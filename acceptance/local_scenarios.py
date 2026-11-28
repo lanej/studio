@@ -426,14 +426,14 @@ def verify_lead(case: Case) -> TaskSnapshot:
     assert verified["task"]["status"] == "in_progress", verified
     assert verified["attempt"]["verification"]["exitCode"] == 0, verified
     terminal.until("verification event is collapsed", lambda:
-                   f"▸ ● Verification passed · {bead}" in pane_text(pane))
+                   f" ✓ Verification passed · {bead}" in pane_text(pane))
     terminal.write_to_pane(pane, 15)
     terminal.until("verification expands typed code links", lambda:
                    "‹›" in pane_text(pane) and "driver.ts:12" in pane_text(pane) and
-                   "▾ ● Verification passed" in pane_text(pane))
+                   " ✓ Verification passed" in pane_text(pane))
     terminal.write_to_pane(pane, 15)
     terminal.until("verification folds again", lambda:
-                   f"▸ ● Verification passed · {bead}" in pane_text(pane))
+                   f" ✓ Verification passed · {bead}" in pane_text(pane))
     return verified
 
 
@@ -496,7 +496,7 @@ def resume_lead(case: Case) -> ResumedLead:
     assert reopened["pid"] != original["pid"] and reopened["live"], reopened
     pane = reopened["pane"]
     terminal.until("verification entry survives resume", lambda:
-                   f"● Verification passed · {bead}" in pane_text(pane))
+                   f"✓ Verification passed · {bead}" in pane_text(pane))
     return ResumedLead(reopened["id"], pane, reopened["checkout"], reopened["verification"]["gitHead"])
 
 

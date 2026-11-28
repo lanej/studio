@@ -76,7 +76,6 @@ export function registerStudio(
         },
         openTasks,
         keybindings,
-        selectProfile,
       )
     : undefined;
   if (discovery) registerProjectPolicy(pi, (ctx) => discovery.runtimeHandoff(ctx)?.target);

@@ -45,7 +45,6 @@ export function registerDiscovery(
   onSelectionChange?: () => void,
   openTasks?: OpenTasks,
   keybindings?: PaneKeybindings,
-  chooseProfile?: (name: string, ctx: ExtensionContext) => Promise<void>,
 ) {
   let pending = false;
   let runningDiscoveryCommand = false;
@@ -586,36 +585,7 @@ export function registerDiscovery(
           return;
         }
         runningDiscoveryCommand = true;
-        if (profile() === undefined) {
-          const config = await loadConfig();
-          const profiles = Object.keys(config.profiles);
-          if (profiles.length === 0 || !chooseProfile) {
-            ctx.ui.notify(
-              "The plan is ready. Configure and select a Studio execution profile to review the handoff.",
-              "info",
-            );
-            return;
-          }
-          const name = await ctx.ui.select("Choose the execution profile", profiles);
-          if (name === undefined || !profiles.includes(name)) return;
-          await chooseProfile(name, ctx);
-          if (profile() === undefined) return;
-        }
-        const background = "Review background execution";
-        const interactive = "Review interactive execution";
-        const choice = await ctx.ui.select("The plan is ready for approval", [background, interactive, "Later"]);
-        if (choice !== background && choice !== interactive) return;
-        const latest = selectedRecord(ctx);
-        if (latest?.approved !== undefined || latest?.handoff) return;
-        if (
-          !latest ||
-          latest.id !== record.id ||
-          latest.revision !== record.revision ||
-          !isDeepStrictEqual(latest.specification, spec) ||
-          !isDeepStrictEqual(latest.leadPlan.draft, draft)
-        )
-          throw new Error("The plan changed before review. Open /plan-approve to review the latest version.");
-        await reviewExecution(choice === interactive ? "interactive" : "background", ctx, true);
+        await reviewExecution("", ctx, true);
       } catch (error) {
         ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
       } finally {

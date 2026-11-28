@@ -292,22 +292,15 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
             confirm_review("freeze spec")
             terminal.until("frozen plan settled", lambda: "The frozen plan is ready for approval." in capture())
             assert discovery()["specification"]["status"] == "frozen"
-            terminal.until("operator is asked to review execution", lambda:
-                           "The plan is ready for approval" in capture())
-            terminal.write_to_pane(lead, *b"\x1b[B")
-            terminal.until("operator selected interactive execution", lambda:
-                           "→ Review interactive execution" in capture())
-            terminal.write_to_pane(lead, 13)
-            terminal.until("retired mode is rejected", lambda: "Use /plan-approve without a" in capture())
-            assert get("issues")["items"] == []
-            type_line(lead, "/plan-approve")
-            terminal.until("review displays detached worker session placement", lambda:
+            terminal.until("automatic review displays detached worker session placement", lambda:
                            "Studio-owned Zellij worker session" in " ".join(capture().split()))
             (fixture.artifacts / "interactive-approval.ansi").write_text(terminal.capture_pane(lead, ansi=True))
             assert get("issues")["items"] == []
             terminal.write_to_pane(lead, 27)
-            terminal.until("review cancelled", lambda: "Enter create tasks and implement" not in terminal.capture_pane(lead))
+            terminal.until("review cancelled", lambda: "Studio-owned Zellij worker session" not in " ".join(capture().split()))
             assert get("issues")["items"] == []
+            type_line(lead, "/plan-approve interactive")
+            terminal.until("retired mode is rejected", lambda: "Use /plan-approve without a" in capture())
             report["interactive_dispatch"] = {"retiredModeRejected": True, "cancelledReviewCreatedNoTasks": True}
         except Exception:
             try:
