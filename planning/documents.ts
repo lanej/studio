@@ -1,4 +1,6 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { keyText, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
+import { selectorText } from "@lanej/pi-components";
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
@@ -394,17 +396,42 @@ export class PlanningDocuments implements PlanningDocumentHooks {
       }
       return undefined;
     });
-    pi.registerTool({
+    const readParameters = Type.Object({});
+    pi.registerTool<typeof readParameters, { kinds?: DocumentKind[] }>({
       name: documentReadTool,
       label: "Read Studio documents",
       description:
         "Read the selected specification and plan with their exact revisions. Recompute replacements from this content and pass its revision as expectedRevision; this read does not authorize previously prepared candidates.",
-      parameters: Type.Object({}),
-      execute: (_call, _params, _signal, _update, ctx) =>
-        Promise.resolve({
-          content: [{ type: "text", text: JSON.stringify(this.capture(ctx)) }],
-          details: {},
-        }),
+      parameters: readParameters,
+      renderCall(_args, theme) {
+        return new Text(theme.fg("toolTitle", theme.bold("Read Studio documents")), 0, 0);
+      },
+      renderResult(result, options, theme, context) {
+        if (context.isError || options.expanded) {
+          const text = result.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+          return new Text(theme.fg(context.isError ? "error" : "muted", selectorText(text)), 0, 0);
+        }
+        const kinds = result.details.kinds;
+        const receipt =
+          kinds === undefined
+            ? "Studio document snapshots"
+            : kinds.length === 0
+              ? "No saved Studio documents"
+              : `Read ${kinds.join(" and ")}`;
+        const shortcut = keyText("app.tools.expand");
+        return new Text(
+          theme.fg("muted", shortcut.length > 0 ? `${receipt} · ${shortcut} for details` : receipt),
+          0,
+          0,
+        );
+      },
+      execute: (_call, _params, _signal, _update, ctx) => {
+        const documents = this.capture(ctx);
+        return Promise.resolve({
+          content: [{ type: "text", text: JSON.stringify(documents) }],
+          details: { kinds: documents.map(({ ref }) => ref.kind) },
+        });
+      },
     });
     pi.registerTool({
       name: documentOutcomeTool,

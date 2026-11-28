@@ -62,6 +62,131 @@ ownership_question = "Which component owns assessment freshness after a requirem
 ownership_answer = "The discovery store"
 ownership_criterion = "After a requirement changes, reopening the sidebar shows the revised evidence recorded by the discovery store."
 release_diagram = Event()
+csv_diagram_seen = Event()
+csv_recap_seen = Event()
+csv_context = "Preview and Apply both need CSV diagnostics."
+csv_question = "Which component should validate the inventory CSV?"
+csv_owner = "Shared validator"
+csv_diagram = "Warehouse CSV import"
+csv_brief = "Plan a read-only warehouse CSV preview. Invalid or changed input must block Apply. Keep the work local."
+csv_complete = csv_brief + " Preview and Apply must share one validator."
+csv_acceptance = "Preview and Apply report the same row errors. An invalid or changed CSV writes zero rows."
+csv_ready = "The CSV import draft is ready for review."
+csv_complete_ready = "The complete brief produced a four-task CSV plan."
+csv_finished = "The CSV import specification is frozen."
+csv_action = "Choose the validation owner."
+automatic_continue = "Continue the saved Socrates discovery automatically."
+csv_plan = {
+    "summary": "Add warehouse CSV preflight",
+    "tasks": [
+        {"key": "validate", "title": "Share CSV validation", "description": "Return common row diagnostics.",
+         "acceptance": "Both entrypoints return identical row errors.", "requirements": ["R1"]},
+        {"key": "preview", "title": "Show import preview", "description": "Show changes without writing.",
+         "acceptance": "Preview reports changes and writes zero rows.", "requirements": ["R1"], "blockedBy": ["validate"]},
+        {"key": "apply", "title": "Guard Apply", "description": "Check that input matches the preview.",
+         "acceptance": "Invalid or changed input writes zero rows.", "requirements": ["R1"], "blockedBy": ["validate"]},
+        {"key": "verify", "title": "Verify the import", "description": "Exercise both entrypoints.",
+         "acceptance": csv_acceptance, "requirements": ["R1"], "blockedBy": ["preview", "apply"]},
+    ],
+}
+
+
+def csv_turn(request, last, draft):
+    call = last.get("tool_call_id", "")
+    text = message_text(last)
+    resuming_automatically = text.startswith(automatic_continue)
+    if (last["role"] == "user" and not resuming_automatically) or call == "csv-question":
+        if text.startswith("The operator froze"):
+            return {"role": "assistant", "content": csv_finished}
+        if text.startswith("Resume Socrates discovery") and "recorded operator answer" not in text:
+            raise AssertionError("The saved CSV question must reopen before the model resumes")
+        if call == "csv-question" and text.startswith("Question remains open"):
+            return {"role": "assistant", "content": "The CSV question is still open."}
+        pending = text == csv_brief
+        resumed = "Resume Socrates discovery using the recorded operator answer." in text
+        if resumed:
+            assert f"Operator answer · {csv_owner}" in "\n".join(
+                message_text(message) for message in request["messages"])
+        elif call == "csv-question":
+            assert text == f"Operator answer for D1: {csv_owner}", text
+        else:
+            assert text in (csv_brief, csv_complete), text
+        decisions = [
+            {"id": "D1", "decision": "Pick the validation owner" if pending else "Use one shared validator",
+             "basis": "observed" if pending else "decided",
+             "evidence": text if text in (csv_brief, csv_complete) else csv_owner,
+             "disposition": "open" if pending else "resolved", "uncertainty": csv_question if pending else "None"},
+            {"id": "D2", "decision": "Keep the proposal local.", "basis": "decided",
+             "evidence": csv_brief, "disposition": "resolved", "uncertainty": "None"},
+        ]
+        assessments = [
+            {"propertyId": item["propertyId"], "status": "satisfied",
+             "reason": "The brief and `R1` define **read-only preview** and guarded apply."}
+            for item in draft["coverage"]["assessments"]
+        ]
+        if pending:
+            for item in assessments:
+                key = item["propertyId"]
+                if key in {"scope", "risk"}:
+                    item.update(status="open" if key == "scope" else "partial", nextAction=csv_action,
+                                reason=("Choose where the entrypoints share validation." if key == "scope"
+                                        else "Separate validators could disagree on row errors."))
+                if key in {"verification", "harmony"}:
+                    item.update(status="partial", reason="Check identical row errors.")
+        candidate = {
+            "objective": "Let operators review inventory changes.",
+            "scope": ["Preview and guarded Apply for warehouse CSV files."],
+            "requirements": [{"id": "R1", "outcome": "Preview and apply the reviewed CSV.",
+                              "acceptance": "Preview writes zero rows." if pending else csv_acceptance}],
+            "decisions": decisions, "blockingQuestions": [csv_question] if pending else [],
+            "deliveryPolicy": {"decisionId": "D2", "pullRequests": "none"},
+            "coverage": {"domains": [], "assessments": assessments, **({"focus": "scope"} if pending else {})},
+        }
+        return candidate_delta(request, "csv-open" if pending else "csv-settle",
+                               "draft_socrates_specification", candidate, creating=pending or text == csv_complete)
+    if call == "csv-open":
+        assert "Draft saved" in text, text
+        return {"role": "assistant", "content": "The validation ownership decision needs input."}
+    if resuming_automatically:
+        assert csv_question in text, text
+        return tool_delta("csv-diagram", "show_diagram", {
+            "title": csv_diagram, "systemId": "import", "view": "container",
+            "nodes": [
+                {"id": "import", "kind": "system", "label": "Inventory import", "detail": "Warehouse CSVs"},
+                {"id": "preview", "kind": "container", "label": "Preview", "detail": "Shows changes"},
+                {"id": "apply", "kind": "container", "label": "Apply", "detail": "Updates inventory"},
+                {"id": "validate", "kind": "container", "label": csv_owner, "detail": "Checks CSV rows"},
+            ],
+            "edges": [{"from": key, "to": "validate", "label": "Gets row diagnostics"} for key in ("preview", "apply")],
+        })
+    if call == "csv-diagram":
+        assert text == "Diagram shown." and csv_diagram_seen.wait(20), text
+        return tool_delta("csv-question", "ask_user_question", {
+            "decisionId": "D1", "question": csv_question, "context": csv_context,
+            "options": [
+                {"label": csv_owner, "description": "Use one validation rule set.",
+                 "tradeoffs": {"benefit": "Same row errors.", "cost": "Coupled fixes.",
+                               "condition": "Rules align."}},
+                {"label": "Separate validators", "description": "Give each path its own policy.",
+                 "tradeoffs": {"benefit": "Preview and Apply can change their rules independently as each path evolves.",
+                               "cost": "Rules may drift."}},
+            ],
+        })
+    if call == "csv-settle":
+        assert "Properties satisfied" in text, text
+        if not any(message_text(message) == csv_complete for message in request["messages"]):
+            assert csv_recap_seen.wait(20), "The saved-answer recap was not visible"
+        return candidate_delta(request, "csv-plan", "draft_implementation_plan", {
+            **csv_plan, "tasks": [{**task, "assignment": {"capability": "standard", "reasoning": "off"}}
+                                  for task in csv_plan["tasks"]],
+        }, creating=True)
+    if call == "csv-plan":
+        assert "Draft saved" in text, text
+        return candidate_delta(request, "csv-assess-plan", "draft_socrates_specification",
+                               {"coverage": {"assessments": []}})
+    assert call == "csv-assess-plan" and "Properties satisfied" in text, last
+    history = [message_text(message) for message in request["messages"] if message["role"] == "user"]
+    return {"role": "assistant", "content": csv_complete_ready if csv_complete in history else csv_ready}
 
 
 def ownership_turn(request, draft):
@@ -216,7 +341,16 @@ Should the native test change R1 and check both views?""")
         # Continue the same scripted action after its native document read.
         messages = request["messages"]
         last = messages[-3] if document_read_result(messages) is not None else messages[-1]
-        if user_messages and ownership_prompt in user_messages[-1]:
+        using_csv = any(f"Selected discovery · CSV {kind}" in system for kind in ("guided", "complete"))
+        if using_csv and (
+            last.get("tool_call_id", "").startswith("csv-") or
+            (last["role"] == "user" and (message_text(last) in (csv_brief, csv_complete) or
+             message_text(last).startswith(("Resume Socrates discovery", "The operator froze", automatic_continue))))
+        ):
+            delta = csv_turn(request, last, self.server.ready_draft)
+        elif message_text(last).startswith(automatic_continue):
+            delta = {"role": "assistant", "content": "Checked the saved discovery for remaining gaps."}
+        elif user_messages and ownership_prompt in user_messages[-1]:
             delta = ownership_turn(request, self.server.in_progress_draft)
         elif user_messages and "Explain which properties remain open" in user_messages[-1]:
             if last["role"] == "user":
@@ -531,7 +665,7 @@ class Terminal:
             self.assert_rail_mark("Scope", "○", "status.error")
             self.assert_rail_mark("Verification", "◐", "status.warning")
             self.assert_foreground("Satisfied 9", "status.success", start)
-            self.assert_foreground("Question and resume are covered.", "text.muted", start)
+            self.assert_foreground("Question and resume are", "text.muted", start)
         rail = self.rail_text()
         spec, _, plan = rail.partition("Implementation")
         assert spec.count("\n") > len([line for line in plan.splitlines() if line.strip()]), rail
@@ -606,7 +740,7 @@ class Terminal:
         assert not any(sentence in line[:x] for line in self.screen.display), f"Lead did not wrap at the rail\n{self.text()}"
 
     def assert_rail_mark(self, title, mark, tone):
-        """The full title and its colored glyph occupy the row; an active property may also carry ◆."""
+        """The full title follows its own colored glyph in the passive rail."""
         start = self.rail_start()
         assert start is not None, self.text()
         for y, line in enumerate(self.screen.display):
@@ -614,8 +748,9 @@ class Terminal:
             if title not in rail:
                 continue
             before, _, after = rail.partition(title)
-            x = before.find(mark)
-            if x >= 0 and after.strip() in ("", "◆"):
+            x = before.rfind(mark)
+            tail = after.strip().removeprefix("◆").strip()
+            if x >= 0 and (not tail or tail.startswith(("—", "·"))):
                 assert self.screen.buffer[y][start + x].fg.upper() == palette["roles"][tone].lstrip("#"), rail
                 return
         raise AssertionError(f"Missing colored {mark} and full title {title!r} in the passive rail\n{self.rail_text()}")
@@ -965,6 +1100,149 @@ console.log(JSON.stringify({id:record.id,session:session.getSessionFile()}));sto
         terminal.close()
 
 
+def check_csv_workflow(terminal, home):
+    def comparison_column():
+        lines = (row.split("│") for row in terminal.screen.display)
+        return " ".join(columns[3].strip() for columns in lines if len(columns) >= 6)
+
+    def saved(kind):
+        with sqlite3.connect(home / "state/discoveries.sqlite") as db:
+            row = db.execute(
+                "SELECT record FROM discoveries WHERE json_extract(record, '$.title') = ?",
+                (f"CSV {kind}",),
+            ).fetchone()
+        assert row is not None, kind
+        return json.loads(row[0])
+
+    terminal.send("/socrates CSV guided\r")
+    terminal.wait_for_rail()
+    terminal.send(csv_brief + "\r")
+    terminal.contains(csv_diagram)
+    terminal.contains("Gets row diagnostics")
+    rail = " ".join(terminal.rail_text().split())
+    assert f"○ Scope ◆ · ◐ Risk — {csv_action}" in rail, rail
+    assert "◐ Verification · ◐ Harmony — Check identical row errors." in rail, rail
+    assert rail.count(csv_action) == 1, rail
+    terminal.capture("workflow-properties")
+    csv_diagram_seen.set()
+    terminal.contains(csv_question)
+    terminal.contains(csv_context)
+    terminal.contains("Gets row diagnostics")
+    terminal.wait(lambda: any("Shared validator" in row and "Use one" in row and "Trade-offs" in row
+                              for row in terminal.screen.display), "Trade-offs did not appear in a third column")
+    terminal.contains("- ↑ Same row errors.")
+    terminal.contains("- ↓ Coupled fixes.")
+    terminal.contains("- ◇ Rules align.")
+    assert saved("guided")["specification"]["exchange"]["prompt"]["question"] == csv_question
+    options = saved("guided")["specification"]["exchange"]["prompt"]["options"]
+    assert options[0]["tradeoffs"]["condition"] == "Rules align."
+    terminal.capture("workflow-question")
+    terminal.send("j")
+    terminal.wait(lambda: "- ↓ Rules may drift." in comparison_column(),
+                  "Changing focus did not update the Trade-offs column")
+    assert "…" in comparison_column(), "The long gain should make room for the cost"
+    terminal.capture("workflow-question-alternative")
+    terminal.send("l")
+    terminal.wait(
+        lambda: "Preview and Apply can change their rules independently as each path evolves."
+        in " ".join(column.strip() for row in terminal.screen.display if row.startswith("│")
+                    for column in row.split("│")[1:2]),
+        "The full trade-off was not visible in details",
+    )
+    terminal.send("h")
+    terminal.wait(lambda: "- ↓ Rules may drift." in comparison_column(), "Details did not return to the chosen option")
+    assert "answer" not in saved("guided")["specification"]["exchange"]
+    terminal.send("k")
+    terminal.contains("- ↓ Coupled fixes.")
+    terminal.send("\x1b")
+    terminal.contains("The CSV question is still open.")
+    assert "answer" not in saved("guided")["specification"]["exchange"]
+    terminal.resize(60, 24)
+    terminal.send("/socrates\r")
+    terminal.contains(csv_context)
+    terminal.contains("→ Shared validator")
+    terminal.contains("- ↑ Same row errors.")
+    terminal.contains("- ↓ Coupled fixes.")
+    terminal.contains("- ◇ Rules align.")
+    terminal.capture("workflow-question")
+    terminal.send("\r")
+    terminal.contains("Decision D1 · Use one shared validator")
+    terminal.contains("R1 acceptance · " + csv_acceptance)
+    terminal.capture("workflow-answer-recap")
+    csv_recap_seen.set()
+    terminal.contains("Freeze specification for CSV guided")
+    assert saved("guided")["specification"]["status"] == "interrogating"
+    terminal.send("\x1b")
+    terminal.wait(lambda: "Freeze specification for CSV guided" not in terminal.text(), "Dismissed freeze reopened")
+    guided = saved("guided")
+    assert "exchange" not in guided["specification"]
+    assert guided["specification"]["draft"]["requirements"][0]["acceptance"] == csv_acceptance
+    terminal.resize(wide_columns, wide_rows)
+    terminal.send("/socrates CSV complete\r")
+    terminal.wait_for_rail()
+    start = len(received_requests)
+    terminal.send(csv_complete + "\r")
+    terminal.contains("Freeze specification for CSV complete")
+    complete = saved("complete")
+    assert "exchange" not in complete["specification"]
+    for request in received_requests[start:]:
+        messages = request["messages"]
+        brief = next((index for index, message in enumerate(messages) if message_text(message) == csv_complete), None)
+        if brief is not None:
+            assert not any(call.get("id") == "csv-question"
+                           for message in messages[brief + 1:] for call in message.get("tool_calls", []))
+    assert complete["specification"]["draft"]["requirements"] == guided["specification"]["draft"]["requirements"]
+    assert complete["leadPlan"]["draft"] == guided["leadPlan"]["draft"]
+    terminal.contains("Tab property evidence")
+    terminal.contains("Acceptance")
+    assert any("Requirements" in line and "Decisions" in line for line in terminal.screen.display), terminal.text()
+    terminal.assert_mark("Acceptance", "◎", "accent")
+    terminal.assert_mark("D1", "●", "status.success")
+    assert not any("· resolved" in line.lower() for line in terminal.screen.display)
+    terminal.capture("workflow-freeze-summary")
+    terminal.send("\t")
+    terminal.contains("Property assessments")
+    terminal.contains("Tab summary")
+    def evidence_text():
+        return " ".join(" ".join(line.strip().strip("│") for line in terminal.screen.display).split())
+    rationale = "The brief and R1 define read-only preview and guarded apply."
+    terminal.wait(lambda: rationale in evidence_text(), "The Markdown evidence omitted its rationale")
+    terminal.assert_mark("Problem First", "●", "status.success")
+    assert "· Satisfied" not in evidence_text()
+    assert evidence_text().count(rationale) == 1
+    assert "**read-only preview**" not in terminal.text() and "`R1`" not in terminal.text()
+    terminal.send("\r")
+    assert saved("complete")["specification"]["status"] == "interrogating"
+    terminal.capture("workflow-freeze-evidence")
+    terminal.send("\x1b")
+    assert saved("complete")["specification"]["status"] == "interrogating"
+    assert "studio:" not in terminal.text()
+    terminal.send("\x0f")
+    terminal.contains("studio:")
+    terminal.send("\x0f")
+    terminal.wait(lambda: "studio:" not in terminal.text(), "Document output did not collapse")
+    terminal.resize(60, 24)
+    terminal.send("/spec-freeze\r")
+    terminal.contains("Tab property evidence")
+    terminal.capture("workflow-freeze-summary")
+    for _ in range(8):
+        if "Enter freeze spec" in terminal.text():
+            break
+        terminal.send("\r")
+    terminal.contains("Enter freeze spec")
+    assert saved("complete")["specification"]["status"] == "interrogating"
+    terminal.send("\r")
+    terminal.contains(csv_finished)
+    complete = saved("complete")
+    assert complete["specification"]["status"] == "frozen"
+    assert "approved" not in complete and "handoff" not in complete
+    terminal.send("/socrates-status spec\r")
+    terminal.contains("Socrates v1")
+    terminal.contains("Requirements")
+    terminal.capture("workflow-specification")
+    terminal.send("\x1b")
+
+
 def run(output, launcher):
     terminal_type = partial(Terminal, launcher=launcher)
     package = launcher.resolve().parents[1]
@@ -1143,6 +1421,8 @@ def run(output, launcher):
 
             terminal.wait_for_rail()
             terminal.send(resolve_prompt + "\r")
+            terminal.contains("Freeze specification for Status inspection")
+            terminal.send("\x1b")
             terminal.check_lead_wrap(review_ready)
             terminal.check_dependency_graph()
             assert "Proposed beads" not in terminal.rail_text(), terminal.rail_text()
@@ -1328,6 +1608,8 @@ def run(output, launcher):
             assert {key for key in revised if revised[key] != original[key]} == {"scope", "verification"}, revised
             assert revised["scope"]["status"] == "satisfied" and revised["scope"]["reason"] == ownership_answer, revised
             assert revised["verification"]["status"] == "partial" and "R1" in revised["verification"]["reason"], revised
+            terminal.contains("Checked the saved discovery for remaining gaps.")
+            check_csv_workflow(terminal, home)
         finally:
             terminal.close()
         check_publication_review(terminal_type, project, env, output, f"http://127.0.0.1:{provider.server_port}")

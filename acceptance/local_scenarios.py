@@ -165,22 +165,25 @@ def exercise_selector(case: Case) -> None:
                    f"→ {ARCHIVE.answer}" in view() and "Retry in the same checkout" in view())
     terminal.send_to_pane(pane, "l")
     terminal.until("choice details open with question context", lambda:
-                   "Keeping the checkout preserves" in view() and "Octo has confirmed the merge" in view()
-                   and "Run archive --retry" in view() and "retention check" in view())
-    assert "**the exact worktree**" not in view() and "`archive --retry`" not in view()
-    assert "https://example.com/retention" not in view()
-    assert "h back" not in view() and "j/k scroll" not in view()
-    (artifacts / "socrates-details.ansi").write_text(terminal.capture_pane(pane, ansi=True))
+                   "Octo has confirmed the merge" in " ".join(view().split()))
     terminal.send_to_pane(pane, "\r")
     assert "answer" not in case.specification()["exchange"]
-    for _ in range(35):
-        if "The retry fixture exited with status 7." in view():
+    detail_markers = {
+        "Keeping the checkout preserves", "Run archive --retry", "retention check",
+        "Recovery procedure", "Archive report", "Fixture source · README.md:1",
+        "The retry fixture exited with status 7.",
+    }
+    for _ in range(55):
+        page = " ".join(view().split())
+        detail_markers = {marker for marker in detail_markers if marker not in page}
+        if "Run archive --retry" in page:
+            assert "`archive --retry`" not in page and "https://example.com/retention" not in page
+            (artifacts / "socrates-details.ansi").write_text(terminal.capture_pane(pane, ansi=True))
+        assert "**the exact worktree**" not in page
+        if not detail_markers:
             break
         terminal.send_to_pane(pane, "j")
-    terminal.until("details scroll to evidence links", lambda:
-                   "Recovery procedure" in view() and "Archive report" in view()
-                   and "Fixture source · README.md:1" in view()
-                   and "The retry fixture exited with status 7." in view())
+    assert not detail_markers, (detail_markers, view())
     terminal.send_to_pane(pane, "h")
     terminal.until("h restores the original focused choice", lambda: f"→ {ARCHIVE.answer}" in view())
 
@@ -303,6 +306,14 @@ def freeze_specification(case: Case, *, interview: bool) -> None:
     terminal.send_to_pane(pane, "/spec-freeze\r")
     terminal.until("specification review opens", lambda:
                    "Freeze specification for " + bead in case.capture(pane))
+    terminal.send_to_pane(pane, "\t")
+    terminal.until("property evidence opens separately", lambda:
+                   "Property assessments" in case.capture(pane) and "Tab summary" in case.capture(pane))
+    terminal.send_to_pane(pane, "\r")
+    assert spec()["status"] == "interrogating" and "approvalAt" not in spec()
+    assert "Tab summary" in case.capture(pane)
+    terminal.send_to_pane(pane, "\t")
+    terminal.until("freeze summary returns", lambda: "Tab property evidence" in case.capture(pane))
     for _ in range(200):
         if "Enter freeze spec" in terminal.capture_pane(pane):
             break

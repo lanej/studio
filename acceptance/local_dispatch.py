@@ -288,12 +288,16 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
             terminal.write_to_pane(lead, 13)
             terminal.until("operator decision incorporated", lambda: "The dependency is recorded in the plan." in capture())
             assert discovery()["leadPlan"]["draft"]["tasks"][1]["blockedBy"] == ["first"]
-            type_line(lead, "/spec-freeze")
             terminal.until("operator reviews specification", lambda: "Freeze specification" in capture())
             confirm_review("freeze spec")
             terminal.until("frozen plan settled", lambda: "The frozen plan is ready for approval." in capture())
             assert discovery()["specification"]["status"] == "frozen"
-            type_line(lead, "/plan-approve interactive")
+            terminal.until("operator is asked to review execution", lambda:
+                           "The plan is ready for approval" in capture())
+            terminal.write_to_pane(lead, *b"\x1b[B")
+            terminal.until("operator selected interactive execution", lambda:
+                           "→ Review interactive execution" in capture())
+            terminal.write_to_pane(lead, 13)
             terminal.until("retired mode is rejected", lambda: "Use /plan-approve without a" in capture())
             assert get("issues")["items"] == []
             type_line(lead, "/plan-approve")

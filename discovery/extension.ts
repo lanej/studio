@@ -12,7 +12,9 @@ import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { registerSocratesControls } from "../lead/extensions/socrates.ts";
-import { SpecStatus } from "../socrates/spec.ts";
+import { specificationGaps, SpecStatus } from "../socrates/spec.ts";
+import { specificationToken } from "../socrates/assessment.ts";
+import { prepareSpecificationFreeze } from "../socrates/freeze.ts";
 import { loadConfig, ModelCapability, ReasoningLevel, requireProfile, workerForTask } from "../config.ts";
 import { socratesGuidance } from "../socrates/guidance.ts";
 import { LeadMode, TaskDelivery, describePlan, draftSchema, planDigest, reviseDelivery } from "../planning/plan.ts";
@@ -23,6 +25,8 @@ import { Discoveries } from "./store.ts";
 import type { Discovery } from "./model.ts";
 
 const selectionType = "studio:discovery";
+const continuationType = "studio:socrates-continue";
+const continueDiscovery = "Continue the saved Socrates discovery automatically.";
 const markerSchema = z.object({
   id: z.uuid().nullable(),
   project: z.string(),
@@ -41,12 +45,15 @@ export function registerDiscovery(
   onSelectionChange?: () => void,
   openTasks?: OpenTasks,
   keybindings?: PaneKeybindings,
+  chooseProfile?: (name: string, ctx: ExtensionContext) => Promise<void>,
 ) {
   let pending = false;
   let runningDiscoveryCommand = false;
   const discoveryBusy = () => pending || runningDiscoveryCommand;
   const documentActionBusy = () => discoveryBusy() || documents.pending();
   let selected: string | undefined;
+  let run: { record: Discovery; session: string; continuing: boolean; completed: boolean } | undefined;
+  const offered = new Map<string, string>();
   const storage = <T>(operation: (store: Discoveries) => T): T => {
     const db = new Discoveries();
     try {
@@ -129,6 +136,8 @@ export function registerDiscovery(
   };
   pi.on("session_start", (event, ctx) => {
     selected = undefined;
+    run = undefined;
+    offered.clear();
     if (event.reason === "fork")
       pi.appendEntry(selectionType, {
         id: null,
@@ -139,6 +148,15 @@ export function registerDiscovery(
   pi.on("before_agent_start", async (event, ctx) => {
     const record = selectedRecord(ctx);
     selected = record?.id;
+    run =
+      !record?.specification || record.handoff || record.approved !== undefined || documents.pending()
+        ? undefined
+        : {
+            record,
+            session: ctx.sessionManager.getSessionId(),
+            continuing: event.messageType === "custom" && event.message.customType === continuationType,
+            completed: false,
+          };
     const directCoding =
       "You are the coding agent in the current checkout. Carry out requested code changes directly, using your editing, shell, and verification tools. For a requested plan, plan locally. Socrates is an optional workflow started by the operator.";
     if (!record) return { systemPrompt: `${event.systemPrompt}\n\n${directCoding}` };
@@ -420,7 +438,7 @@ export function registerDiscovery(
               saved && (saved.pendingReview || saved.coverageRevision === undefined)
                 ? "Draft saved. Review the updated plan with draft_socrates_specification before the next question, freeze, or handoff. Update the affected properties."
                 : saved?.status === SpecStatus.Frozen
-                  ? "Draft saved. /plan to inspect · /plan-approve to review the handoff"
+                  ? "Draft saved. Studio can offer execution review when the frozen plan is ready."
                   : "Draft saved. /plan to inspect the proposed work.",
           },
         ],
@@ -451,59 +469,175 @@ export function registerDiscovery(
       ctx.ui.notify("Delivery proposal updated. Use /plan to review it.", "info");
     },
   });
+  async function reviewExecution(argument: string, ctx: ExtensionContext, alreadyReviewing = false) {
+    if (argument.trim() !== "")
+      throw new Error("Use /plan-approve without a mode; the runtime follows Zellij configuration");
+    if (documents.pending() || !ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
+    const record = await requireBinding(ctx);
+    const draft = handoffDraft(record);
+    const digest = planDigest(draft);
+    if (!alreadyReviewing && discoveryBusy()) throw new Error("Wait for the discovery command");
+    pending = true;
+    try {
+      const { handoffTarget, handoffWorkers, approveHandoff, retainedInteractiveTarget } = await import(
+        "../execution/handoff.ts"
+      );
+      const config = await loadConfig();
+      const target = handoffTarget(config, record);
+      const workers = handoffWorkers(config, draft);
+      const { lead, worker, reviewer } = requireProfile(config);
+      const interactive = retainedInteractiveTarget(record);
+      if (
+        !(await reviewHandoff(ctx, {
+          title: record.title,
+          draft,
+          specification: record.specification,
+          project: target.root,
+          sourceId: target.id,
+          profile: `global · lead ${lead.provider}/${lead.model} · worker ${worker.provider}/${worker.model} · reviewer ${reviewer.provider}/${reviewer.model}`,
+          workers,
+          execution: interactive
+            ? `retained Zellij target ${interactive.session}, tab ${String(interactive.tab)}`
+            : config.integrations.zellij.enabled
+              ? "Studio-owned Zellij worker session"
+              : "Headless (Zellij disabled)",
+        }))
+      )
+        return;
+      const current = await requireBinding(ctx);
+      if (
+        current.id !== record.id ||
+        current.revision !== record.revision ||
+        !isDeepStrictEqual(current.specification, record.specification) ||
+        current.leadPlan.draft === null ||
+        planDigest(current.leadPlan.draft) !== digest
+      )
+        throw new Error("The displayed breakdown changed; review it again");
+      await approveHandoff(current, target, interactive, workers);
+      ctx.ui.notify("Approved work is queued in Beads. The lead remains free.", "info");
+    } finally {
+      pending = false;
+      socrates.refresh(ctx);
+    }
+  }
   pi.registerCommand("plan-approve", {
     description: "Review and authorize the plan for runtime execution",
-    async handler(argument, ctx) {
-      if (argument.trim() !== "")
-        throw new Error("Use /plan-approve without a mode; the runtime follows Zellij configuration");
-      if (documents.pending() || !ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
-      const record = await requireBinding(ctx);
-      const draft = handoffDraft(record);
-      const digest = planDigest(draft);
-      if (discoveryBusy()) throw new Error("Wait for the discovery command");
-      pending = true;
+    handler: (argument, ctx) => reviewExecution(argument, ctx),
+  });
+  pi.on("agent_end", (event) => {
+    if (!run) return;
+    const last = event.messages.findLast((message) => message.role === "assistant");
+    run.completed = last?.stopReason === "stop";
+  });
+  pi.on("agent_settled", async (event, ctx) => {
+    const completed = run;
+    run = undefined;
+    if (
+      completed?.completed !== true ||
+      event.aborted ||
+      !ctx.hasUI ||
+      !ctx.isIdle() ||
+      ctx.hasPendingMessages() ||
+      documentActionBusy() ||
+      completed.session !== ctx.sessionManager.getSessionId()
+    )
+      return;
+    const record = selectedRecord(ctx);
+    const spec = record?.specification;
+    if (
+      !record ||
+      !spec ||
+      record.id !== completed.record.id ||
+      record.handoff ||
+      record.approved !== undefined ||
+      record.leadPlan.mode !== LeadMode.Planning ||
+      (spec.exchange && !spec.exchange.answer)
+    )
+      return;
+    const draft = record.leadPlan.draft;
+    const changed =
+      !isDeepStrictEqual(spec.draft, completed.record.specification?.draft) ||
+      !isDeepStrictEqual(spec.exchange, completed.record.specification?.exchange) ||
+      !isDeepStrictEqual(draft, completed.record.leadPlan.draft) ||
+      !isDeepStrictEqual(spec.pendingReview, completed.record.specification?.pendingReview);
+    const frozen = spec.status === SpecStatus.Frozen;
+    const freezeReady =
+      !frozen &&
+      draft !== null &&
+      draft.tasks.length > 0 &&
+      prepareSpecificationFreeze(record, "discovery").kind === "ready";
+    let readyDraft: ReturnType<typeof handoffDraft> | undefined;
+    let blocker: string | undefined;
+    if (frozen) {
       try {
-        const { handoffTarget, handoffWorkers, approveHandoff, retainedInteractiveTarget } = await import(
-          "../execution/handoff.ts"
-        );
-        const config = await loadConfig();
-        const target = handoffTarget(config, record);
-        const workers = handoffWorkers(config, draft);
-        const { lead, worker, reviewer } = requireProfile(config);
-        const interactive = retainedInteractiveTarget(record);
-        if (
-          !(await reviewHandoff(ctx, {
-            title: record.title,
-            draft,
-            specification: record.specification,
-            project: target.root,
-            sourceId: target.id,
-            profile: `global · lead ${lead.provider}/${lead.model} · worker ${worker.provider}/${worker.model} · reviewer ${reviewer.provider}/${reviewer.model}`,
-            workers,
-            execution: interactive
-              ? `retained Zellij target ${interactive.session}, tab ${String(interactive.tab)}`
-              : config.integrations.zellij.enabled
-                ? "Studio-owned Zellij worker session"
-                : "Headless (Zellij disabled)",
-          }))
-        )
-          return;
-        const current = await requireBinding(ctx);
-        if (
-          current.id !== record.id ||
-          current.revision !== record.revision ||
-          !isDeepStrictEqual(current.specification, record.specification) ||
-          current.leadPlan.draft === null ||
-          planDigest(current.leadPlan.draft) !== digest
-        )
-          throw new Error("The displayed breakdown changed; review it again");
-        await approveHandoff(current, target, interactive, workers);
-        ctx.ui.notify("Approved work is queued in Beads. The lead remains free.", "info");
-      } finally {
-        pending = false;
-        socrates.refresh(ctx);
+        readyDraft = handoffDraft(record);
+      } catch (error) {
+        blocker = error instanceof Error ? error.message : String(error);
       }
-    },
+    }
+    if (freezeReady || readyDraft) {
+      const key = `${record.id}:${spec.status}`;
+      const signature = `${specificationToken(spec)}:${draft === null ? "" : planDigest(draft)}`;
+      if (offered.get(key) === signature) return;
+      offered.set(key, signature);
+      try {
+        if (freezeReady) {
+          await socrates.reviewFreeze(ctx);
+          return;
+        }
+        runningDiscoveryCommand = true;
+        if (profile() === undefined) {
+          const config = await loadConfig();
+          const profiles = Object.keys(config.profiles);
+          if (profiles.length === 0 || !chooseProfile) {
+            ctx.ui.notify(
+              "The plan is ready. Configure and select a Studio execution profile to review the handoff.",
+              "info",
+            );
+            return;
+          }
+          const name = await ctx.ui.select("Choose the execution profile", profiles);
+          if (name === undefined || !profiles.includes(name)) return;
+          await chooseProfile(name, ctx);
+          if (profile() === undefined) return;
+        }
+        const background = "Review background execution";
+        const interactive = "Review interactive execution";
+        const choice = await ctx.ui.select("The plan is ready for approval", [background, interactive, "Later"]);
+        if (choice !== background && choice !== interactive) return;
+        const latest = selectedRecord(ctx);
+        if (latest?.approved !== undefined || latest?.handoff) return;
+        if (
+          !latest ||
+          latest.id !== record.id ||
+          latest.revision !== record.revision ||
+          !isDeepStrictEqual(latest.specification, spec) ||
+          !isDeepStrictEqual(latest.leadPlan.draft, draft)
+        )
+          throw new Error("The plan changed before review. Open /plan-approve to review the latest version.");
+        await reviewExecution(choice === interactive ? "interactive" : "background", ctx, true);
+      } catch (error) {
+        ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
+      } finally {
+        runningDiscoveryCommand = false;
+      }
+      return;
+    }
+    if ((!changed && !spec.exchange?.answer) || completed.continuing) return;
+    const gaps = frozen
+      ? [blocker ?? "Prepare the frozen plan for handoff."]
+      : [
+          ...specificationGaps(spec, record.revision),
+          ...(draft === null || draft.tasks.length === 0 ? ["Draft the proposed work breakdown."] : []),
+        ];
+    pi.sendMessage(
+      {
+        customType: continuationType,
+        display: false,
+        content: `${continueDiscovery} Resolve what you can from evidence now. If a consequential choice requires the operator, save it and open the question in this turn. Current gaps:\n${gaps.join("\n")}`,
+      },
+      { triggerTurn: true },
+    );
   });
   pi.on("session_before_switch", () => (documentActionBusy() ? { cancel: true } : undefined));
   pi.on("session_before_fork", () => (documentActionBusy() ? { cancel: true } : undefined));

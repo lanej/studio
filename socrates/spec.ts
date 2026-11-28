@@ -165,6 +165,13 @@ export const specQuestion = z
         z.strictObject({
           label: text,
           description: text,
+          tradeoffs: z
+            .strictObject({
+              benefit: z.string().trim().min(1).max(240),
+              cost: z.string().trim().min(1).max(240),
+              condition: z.string().trim().min(1).max(240).optional(),
+            })
+            .optional(),
           details: text.optional(),
           evidence: questionEvidence,
         }),
@@ -307,6 +314,20 @@ export function specText(spec: LeadSpecification): string {
   const policy = draftDeliveryPolicy(draft);
   const properties = coverageProperties(draft);
 
+  const evidence = [
+    "Property assessments",
+    ...(properties.some(({ recorded }) => recorded) && !coverageBasisCurrent(spec, spec.acceptedRevision)
+      ? ["Needs review · Reassess the saved evidence against the current brief, specification, plan, and answers."]
+      : []),
+    ...(!spec.pendingReview ? [] : ["Recent changes are pending review."]),
+    ...properties.map(
+      ({ label, status, reason, nextAction }) =>
+        `${label} · ${status} · ${reason}${nextAction === undefined ? "" : `\nNext action · ${nextAction}`}`,
+    ),
+    ...(coverage?.focus === undefined
+      ? []
+      : [`Saved focus · ${properties.find(({ id }) => id === coverage.focus)?.label ?? coverage.focus}`]),
+  ];
   return [
     `Socrates v${String(spec.version)} · ${spec.status}`,
     "",
@@ -329,15 +350,7 @@ export function specText(spec: LeadSpecification): string {
     }),
     "",
     ...(!policy ? [] : ["Pull request policy", deliveryPolicyText(policy), ""]),
-    "Property assessments",
-    ...(properties.some(({ recorded }) => recorded) && !coverageBasisCurrent(spec, spec.acceptedRevision)
-      ? ["Needs review · Reassess the saved evidence against the current brief, specification, plan, and answers."]
-      : []),
-    ...(!spec.pendingReview ? [] : ["Recent changes are pending review."]),
-    ...properties.map(({ label, status, reason }) => `${label} · ${status} · ${reason}`),
-    ...(coverage?.focus === undefined
-      ? []
-      : [`Saved focus · ${properties.find(({ id }) => id === coverage.focus)?.label ?? coverage.focus}`]),
+    ...evidence,
     "",
     ...(!spec.exchange
       ? []

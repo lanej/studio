@@ -385,6 +385,7 @@
   "socrates/selector.ts",
   "socrates/sidebar.ts",
   "socrates/spec.ts",
+  "socrates/specification-panel.ts",
   "socrates/worker-pane.ts",
   "socrates/worker-section.ts",
   "source-files.json",

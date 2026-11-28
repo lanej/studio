@@ -87,6 +87,7 @@ export function socratesPresentation(
       state: conditionStates[property.status],
       stale: property.recorded && !basisCurrent,
       details: property.reason,
+      nextAction: property.nextAction,
     }),
   );
   const counts = conditionCounts(conditions);
@@ -191,6 +192,11 @@ export function socratesPresentation(
   };
   const currentActivity = activity();
   const column = specificationColumn(spec, conditions, currentActivity, implementation);
+  const currentActions = new Map(
+    conditions.flatMap(({ id, stale, nextAction }) =>
+      stale === true || nextAction === undefined ? [] : [[id, nextAction] as const],
+    ),
+  );
   return {
     id: observation.id,
     title: label,
@@ -203,13 +209,38 @@ export function socratesPresentation(
     activity: currentActivity,
     summary,
     implementation,
-    columns: [column, implementationColumn(implementation)],
+    columns: [
+      {
+        ...column,
+        groups: column.groups.map((group) =>
+          group.id !== "attention"
+            ? group
+            : {
+                ...group,
+                items: group.items.map((item) => {
+                  const action = currentActions.get(item.id);
+                  return action === undefined
+                    ? item
+                    : {
+                        ...item,
+                        details: `${item.details ?? ""}\n\nNext action · ${action}`,
+                      };
+                }),
+              },
+        ),
+      },
+      implementationColumn(implementation),
+    ],
     dockColumns: [
       {
         ...column,
         groups: column.groups
           .filter((group) => group.id !== "requirements")
-          .map((group) => ({ ...group, showStatusLabels: false })),
+          .map((group) => ({
+            ...group,
+            showStatusLabels: false,
+            items: group.items.map((item) => ({ ...item, summary: currentActions.get(item.id) })),
+          })),
       },
       implementationColumn(implementation, true),
     ],

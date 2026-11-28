@@ -272,7 +272,9 @@ await test("a substantive draft edit updates affected evidence and preserves oth
   spec.draft.requirements.push(timeRequirement);
   const original = initial.assessments.find(({ propertyId }) => propertyId === "verification");
   assert.ok(original !== undefined);
-  original.reason = "R1/R2 verify transcript recovery.";
+  original.status = "partial";
+  original.reason = "R1 verifies transcript recovery.";
+  original.nextAction = "Compare timestamps against R2.";
   spec.coverageRevision = coverageToken(spec);
   const verification = {
     propertyId: "verification",

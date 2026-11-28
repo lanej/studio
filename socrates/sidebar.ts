@@ -1,6 +1,7 @@
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
   renderStatusMark,
+  conditionMark,
   renderStatusDock,
   renderStatusCounts,
   selectorText,
@@ -107,14 +108,28 @@ function excerpt(lines: string[], height: number, width: number): string[] {
   return [...lines.slice(0, height - 1), truncateToWidth(lines.slice(height - 1).join(" "), width, "…")];
 }
 
-function propertyTitle(item: StatusItem, focusId: string | undefined, theme: StatusTheme, width: number): string[] {
+function propertyTitle(item: StatusItem, focusId: string | undefined, theme: StatusTheme): string {
   const mark = statusPaint(theme, item.status.tone);
   const label = inline(item.label);
   const glyph = mark(inline(item.status.glyph));
   const focus = item.id === focusId ? ` ${theme.accent("◆")}` : "";
-  return wrapTextWithAnsi(label + focus, Math.max(1, width - 2)).map(
-    (line, index) => (index === 0 ? `${glyph} ` : "  ") + line,
-  );
+  return `${glyph} ${label}${focus}`;
+}
+
+function propertyGroups(items: readonly StatusItem[]) {
+  const groups = new Map<string, { text: string; items: StatusItem[] }>();
+  const staleLabel = conditionMark({ stale: true }).label;
+  for (const item of items) {
+    const text = inline(item.summary ?? item.details ?? "");
+    const key =
+      item.status.label === staleLabel || text.length === 0
+        ? `property:${item.id}`
+        : `${item.summary === undefined ? "rationale" : "action"}:${text}`;
+    const existing = groups.get(key);
+    if (existing) existing.items.push(item);
+    else groups.set(key, { text, items: [item] });
+  }
+  return [...groups.values()];
 }
 
 function specificationRows(
@@ -127,44 +142,50 @@ function specificationRows(
   if (height <= 0) return [];
   const rows = [sectionHeading(column, theme, width)];
   const attention = column.groups.find(({ id }) => id === "attention")?.items ?? [];
-  const ordered = [...attention].sort((a, b) => Number(b.id === column.focusId) - Number(a.id === column.focusId));
+  const cards = propertyGroups(attention).sort(
+    (a, b) =>
+      Number(b.items.some(({ id }) => id === column.focusId)) - Number(a.items.some(({ id }) => id === column.focusId)),
+  );
   const groups = column.groups.filter((group) => group.collapsed === true);
-  const reserve = ordered.length === 0 ? Math.min(2, groups.length) : 3;
+  const reserve = cards.length === 0 ? Math.min(2, groups.length) : 3;
   const contextHeight = Math.min(prioritize ? 5 : 2, Math.floor(height / 3), Math.max(0, height - 1 - reserve));
   rows.push(...excerpt(wrapped(column.summary ?? column.emptyMessage, width), contextHeight, width).map(theme.muted));
 
-  // Give each visible property a name and a readable start to its reason. Share
-  // the remaining lines so a lengthy assessment cannot crowd out the next gap.
-  const cards = ordered.map((item) => ({
-    title: propertyTitle(item, column.focusId, theme, width),
-    reason: wrapped(item.details, width - 2),
-    shown: 0,
-  }));
   let room = height - rows.length;
-  let visible = 0;
-  for (const [index, card] of cards.entries()) {
-    const minimum = Math.min(2, card.reason.length);
-    const more = index + 1 < cards.length ? 1 : 0;
-    if (card.title.length + minimum + more > room && visible > 0) break;
-    if (card.title.length > room) break;
-    card.shown = Math.min(minimum, Math.max(0, room - card.title.length - more));
-    room -= card.title.length + card.shown;
-    visible++;
+  let omitted = attention.length;
+  const shown: { lines: string[]; height: number }[] = [];
+  for (const card of cards) {
+    const items = [...card.items].sort((a, b) => Number(b.id === column.focusId) - Number(a.id === column.focusId));
+    const labels = items.map((item) => propertyTitle(item, column.focusId, theme));
+    let count = labels.length;
+    const title = () => labels.slice(0, count).join(" · ");
+    let titleHeight = wrapTextWithAnsi(title(), width).length;
+    while (count > 1 && titleHeight > room - Number(omitted > count)) {
+      count--;
+      titleHeight = wrapTextWithAnsi(title(), width).length;
+    }
+    const available = room - Number(omitted > count);
+    if (available <= 0) break;
+    if (titleHeight > available && shown.length > 0) break;
+    const lines = wrapTextWithAnsi(title() + (card.text.length === 0 ? "" : theme.muted(` — ${card.text}`)), width);
+    const height = Math.min(titleHeight, available);
+    shown.push({ lines, height });
+    omitted -= count;
+    room -= height;
+    if (count < labels.length) break;
   }
-  const omitted = cards.length - visible;
   const footerHeight = Math.min(room, omitted > 0 ? 1 : groups.length);
   room -= footerHeight;
-  const shown = cards.slice(0, visible);
   while (room > 0) {
-    const unfinished = shown.filter((card) => card.shown < card.reason.length);
+    const unfinished = shown.filter((card) => card.height < card.lines.length);
     if (unfinished.length === 0) break;
     for (const card of unfinished.slice(0, room)) {
-      card.shown++;
+      card.height++;
       room--;
     }
   }
   for (const card of shown) {
-    rows.push(...card.title, ...excerpt(card.reason, card.shown, width - 2).map((line) => theme.muted(`  ${line}`)));
+    rows.push(...excerpt(card.lines, card.height, width));
   }
   if (omitted > 0) {
     if (footerHeight > 0) rows.push(theme.muted(`+${String(omitted)} more properties`));

@@ -486,12 +486,10 @@ vim.fn.writefile({vim.json.encode({socket=vim.env.HOME .. '/nvim.sock',pid=vim.f
                 keys(studio, "Reassess the edited document properties against the current specification and plan.\r")
                 terminal.until("native agent reassessed current documents", lambda: bool(saved()["specification"].get("coverageRevision"))
                                and "pendingReview" not in saved()["specification"])
-                terminal.until("reassessment completed", lambda:
-                               "freeze remains an explicit Studio action" in " ".join(terminal.capture_pane(studio).split()))
                 assert saved()["specification"]["status"] == "interrogating" and "approved" not in saved()
                 print("PASS pre-freeze plan edits preserve merge policy and require native property reassessment", flush=True)
-                keys(studio, "/spec-freeze\r")
-                terminal.until("Studio freeze review", lambda: "Freeze specification" in terminal.capture_pane(studio))
+                terminal.until("Studio opens freeze review after reassessment", lambda:
+                               "Freeze specification" in terminal.capture_pane(studio))
                 assert saved()["specification"]["status"] == "interrogating"
                 for _ in range(20):
                     if "Enter freeze spec" in terminal.capture_pane(studio):

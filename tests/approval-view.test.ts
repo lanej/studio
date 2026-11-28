@@ -12,6 +12,8 @@ import {
 import { KeybindingsManager } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/keybindings.js";
 import { theme } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { reviewPlan, showTask } from "../ui.ts";
+import { specificationPanel } from "../socrates/specification-panel.ts";
+import { readySpecification } from "./fixtures/socrates.ts";
 
 function view(columns: number, rows: number) {
   const dimensions = { columns, rows };
@@ -152,4 +154,41 @@ await test("review resize and cancellation preserve authority, and task details 
   assert.equal(details.render()[0], "Detail 0");
   details.input("\x1b");
   await closed;
+});
+
+await test("resizing from the evidence view restarts the summary at its new width", async () => {
+  initTheme("dark", false);
+  const current = view(80, 10);
+  const summary = Array.from({ length: 20 }, (_, index) => `Review item ${String(index)}`).join("\n");
+  const outcome = reviewPlan(current.ctx, "Review specification", summary, "freeze spec", "Property evidence");
+  await Promise.resolve();
+  current.render();
+  current.input("\r");
+  assert.doesNotMatch(current.render().join("\n"), /^Review item 0$/mu);
+  current.input("\t");
+  assert.match(current.render().join("\n"), /Property evidence/u);
+  current.dimensions.columns = 42;
+  current.render();
+  current.input("\t");
+  assert.match(current.render().join("\n"), /^Review item 0$/mu);
+  current.input("\x1b");
+  assert.equal(await outcome, false);
+});
+
+await test("specification panels use columns at wide widths and keep recheck instructions in prose", () => {
+  initTheme("dark", false);
+  const spec = readySpecification("old-brief");
+  const summary = specificationPanel(spec, "summary")(theme);
+  const lines = (width: number) => summary.render(width).map(stripTerminalSequences);
+  assert.ok(lines(110).some((line) => /Requirements +Decisions/u.test(line)));
+  assert.ok(lines(54).every((line) => !/Requirements +Decisions/u.test(line)));
+  assert.ok(
+    lines(54).findIndex((line) => line.includes("Requirements")) <
+      lines(54).findIndex((line) => line.includes("Decisions")),
+  );
+  const evidence = specificationPanel(spec, "evidence", "new-brief")(theme);
+  const rows = evidence.render(64).map(stripTerminalSequences).join(" ").replace(/\s+/gu, " ");
+  assert.match(rows, /Recheck the saved evidence against the current brief/u);
+  assert.match(rows, /↺ Problem First/u);
+  assert.doesNotMatch(rows, /● Problem First|Previous assessment|Satisfied/u);
 });

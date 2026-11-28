@@ -1,10 +1,10 @@
 import { getMarkdownTheme, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createSelector } from "@lanej/pi-components";
-import { matchesKey } from "@earendil-works/pi-tui";
+import { matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { framePaneRows, paintPaneLine } from "../floating-pane.ts";
 import { NavigationKey } from "../runtime.ts";
 import type { QuestionEvidence } from "./evidence.ts";
-import { renderQuestionEvidence } from "./links.ts";
+import { questionLinks, renderQuestionEvidence } from "./links.ts";
 import type { SpecQuestion } from "./spec.ts";
 
 export enum QuestionSelectionKind {
@@ -30,6 +30,7 @@ export async function chooseQuestion(
       const cancel = () => {
         done(undefined);
       };
+      let choiceHeight = 5;
       const selector = createSelector({
         title: prompt.question,
         context: prompt.context,
@@ -37,6 +38,17 @@ export async function chooseQuestion(
         items: [
           ...prompt.options.map((item) => ({
             ...item,
+            comparison:
+              item.tradeoffs === undefined
+                ? undefined
+                : {
+                    heading: "**Trade-offs**",
+                    points: [
+                      `**↑** ${item.tradeoffs.benefit}`,
+                      `**↓** ${item.tradeoffs.cost}`,
+                      ...(item.tradeoffs.condition === undefined ? [] : [`**◇** ${item.tradeoffs.condition}`]),
+                    ],
+                  },
             annotations: annotations(item.evidence),
           })),
           { label: "Type an answer", description: "" },
@@ -48,7 +60,7 @@ export async function chooseQuestion(
           selected: (text) => theme.style(text, { bg: "selectedBg" }),
           markdown: getMarkdownTheme(),
         },
-        height: () => tui.terminal.rows - 4,
+        height: () => choiceHeight,
         requestRender: () => {
           tui.requestRender();
         },
@@ -68,9 +80,24 @@ export async function chooseQuestion(
       return {
         ...selector,
         render(width) {
-          const height = Math.max(0, tui.terminal.rows - 2);
-          choicesVisible = height >= 5 && width >= 12;
-          const body = choicesVisible ? selector.render(width - 4) : ["Resize · Esc cancel"];
+          const height = Math.min(11, Math.max(5, Math.floor(tui.terminal.rows / 3)));
+          choicesVisible = tui.terminal.rows >= 7 && width >= 12;
+          const inner = Math.max(1, width - 4);
+          const context =
+            !choicesVisible || prompt.context === undefined
+              ? []
+              : wrapTextWithAnsi(theme.fg("muted", questionLinks(prompt.context)), inner);
+          const contextHeight = Math.min(context.length, 2, height - 5);
+          const visibleContext = context.slice(0, contextHeight);
+          if (contextHeight > 0 && context.length > contextHeight) {
+            visibleContext[contextHeight - 1] = truncateToWidth(
+              `${visibleContext[contextHeight - 1] ?? ""} …`,
+              inner,
+              "…",
+            );
+          }
+          choiceHeight = height - 2 - visibleContext.length;
+          const body = choicesVisible ? [...visibleContext, ...selector.render(inner)] : ["Resize · Esc cancel"];
           return framePaneRows({
             body: body.slice(0, Math.max(0, height - 2)),
             width,
@@ -80,7 +107,7 @@ export async function chooseQuestion(
             .map((line) => paintPaneLine(theme, "userMessageBg", line));
         },
         handleInput(input) {
-          if (choicesVisible && tui.terminal.rows >= 7) {
+          if (choicesVisible) {
             selector.handleInput(input);
           } else if (matchesKey(input, NavigationKey.Escape) || matchesKey(input, NavigationKey.Cancel)) {
             cancel();
@@ -91,13 +118,6 @@ export async function chooseQuestion(
         },
       };
     },
-    {
-      overlay: true,
-      overlayOptions: {
-        anchor: "center",
-        width: "100%",
-        margin: { top: 1, bottom: 1 },
-      },
-    },
+    { blocked: { kind: "permission", message: prompt.question } },
   );
 }

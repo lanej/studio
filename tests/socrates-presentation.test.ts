@@ -383,4 +383,34 @@ await test("the side panel wraps unresolved reasons and fills the remaining rows
   const short = renderSocratesSections(stale, theme, 33, 18).join(" ");
   assert.match(short, /↺.*Previous assessment/u);
   assert.match(short, /\+\d+ more properties/u);
+  const action = "Compare recovered transcript bytes.";
+  const grouped = specification({
+    domains: ["engineering"],
+    assessments: (ready.draft.coverage?.assessments ?? []).map((item) => {
+      if (item.propertyId === "verification") return { ...item, status: "partial", reason, nextAction: action };
+      if (item.propertyId === "risk")
+        return {
+          ...item,
+          status: "open",
+          reason: "Recovery can expose an incomplete archive.",
+          nextAction: "Compare  recovered transcript bytes.",
+        };
+      if (item.propertyId === "clarity" || item.propertyId === "harmony")
+        return { ...item, status: "open", reason: "Resolve the scope of replay." };
+      return item;
+    }),
+    focus: "verification",
+  });
+  const groupedPanel = observe(grouped);
+  const groupedRows = renderSocratesSections(groupedPanel, theme, 70, 26);
+  const groupedText = groupedRows.join(" ");
+  assert.match(groupedText, /◐ Verification ◆ · ○ Risk — Compare recovered transcript bytes\./u);
+  assert.match(groupedText, /○ Clarity · ○ Harmony — Resolve the scope of replay\./u);
+  assert.equal(groupedText.split(action).length, 2);
+  const individual = groupedPanel.columns[0]?.groups.find(({ id }) => id === "attention")?.items;
+  assert.match(individual?.find(({ id }) => id === "verification")?.details ?? "", /Reopening the archived copy/u);
+  assert.match(individual?.find(({ id }) => id === "risk")?.details ?? "", /incomplete archive/u);
+  const staleRows = renderSocratesSections(observe({ ...grouped, coverageRevision: undefined }), theme, 70, 30);
+  assert.doesNotMatch(staleRows.join(" "), /Compare recovered transcript bytes|Verification ◆? · ○ Risk/u);
+  assert.ok(renderSocratesSections(groupedPanel, theme, 19, 8, true).every((line) => visibleWidth(line) <= 19));
 });
