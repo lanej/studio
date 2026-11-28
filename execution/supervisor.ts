@@ -103,16 +103,8 @@ export async function serveRuntime(signal?: AbortSignal, launchWorkerPane?: Laun
   const store = new ExecutionStore();
   const id = randomUUID();
   const terminalName = `studio-runtime-${id}`;
-  const connectTerminal = workerTerminal(terminalName);
-  const terminal: typeof connectTerminal = async (executable, cwd) => {
-    const target = await connectTerminal(executable, cwd);
-    store.transaction(() => {
-      const owner = store.supervisor();
-      if (owner?.id !== id || owner.stop) throw new Error("Runtime ownership changed before terminal dispatch");
-      if (owner.workerSession !== terminalName) store.setSupervisor({ ...owner, workerSession: terminalName });
-    });
-    return target;
-  };
+  const terminal = workerTerminal(terminalName);
+  let terminalIssue: string | undefined;
   const started = await processStart(process.pid);
   const previous = store.supervisor();
   if (previous && (await processMatchesStart(previous.pid, previous.started))) {
@@ -136,6 +128,22 @@ export async function serveRuntime(signal?: AbortSignal, launchWorkerPane?: Laun
       if (control?.id !== id || control.stop) break;
       const config = await loadConfig();
       if (!config.runtime.enabled) break;
+      if (config.integrations.zellij.enabled && control.workerSession === undefined) {
+        try {
+          await terminal.ensure(await requireIntegration(config, "zellij"), packageRoot);
+          const published = store.transaction(() => {
+            const owner = store.supervisor();
+            if (owner?.id !== id || owner.stop) return false;
+            store.setSupervisor({ ...owner, workerSession: terminalName });
+            return true;
+          });
+          if (!published) break;
+        } catch (error) {
+          const message = processFailure(error).message;
+          if (message !== terminalIssue) console.error(`Studio worker session ${terminalName} unavailable: ${message}`);
+          terminalIssue = message;
+        }
+      }
       const projects = store.projects().filter((project) =>
         config.runtime.projects.some(
           (current) =>
@@ -180,7 +188,7 @@ export async function serveRuntime(signal?: AbortSignal, launchWorkerPane?: Laun
               live.some((other) => ownershipConflict(other, attempt) !== undefined)
             )
               continue;
-            if (!attempt.interactive) await launchHost(store, attempt, project, config, terminalName, terminal);
+            if (!attempt.interactive) await launchHost(store, attempt, project, config, id, terminalName, terminal);
             else await launchInteractive(store, attempt, project, config.runtime.concurrency, launchWorkerPane);
             live.push(store.attempt(attempt.id));
           }
@@ -317,6 +325,7 @@ async function launchHost(
   attempt: Execution,
   project: RuntimeProject,
   config: StudioConfig,
+  supervisorId: string,
   terminalName: string,
   terminal: ReturnType<typeof workerTerminal>,
 ): Promise<void> {
@@ -328,10 +337,14 @@ async function launchHost(
   if (!selection) throw new Error("Runtime lead/control model is not configured");
   const directory = join(store.directory, "runtime-sessions", attempt.id);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  let target: Awaited<ReturnType<typeof terminal>> | undefined;
+  let target: Awaited<ReturnType<typeof terminal.target>> | undefined;
   if (config.integrations.zellij.enabled) {
     try {
-      target = await terminal(await requireIntegration(config, "zellij"), project.root);
+      await requireIntegration(config, "zellij");
+      target = await terminal.target();
+      const owner = store.supervisor();
+      if (owner?.id !== supervisorId || owner.stop || owner.workerSession !== terminalName)
+        throw new Error("Runtime ownership changed before terminal dispatch");
     } catch (error) {
       store.change(attempt.id, (row) => {
         if (row.phase === ExecutionPhase.Queued && row.launchToken === undefined)

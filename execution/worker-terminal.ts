@@ -23,7 +23,7 @@ export function workerTerminal(
   let identity: string | undefined;
   let requested = false;
   let confirmed = false;
-  return async (executable: string, cwd: string) => {
+  async function ensure(executable: string, cwd: string): Promise<WorkerTerminal> {
     if (!requested) {
       requested = true;
       await adapters.run(executable, ["attach", "--create-background", name], {
@@ -36,11 +36,20 @@ export function workerTerminal(
       throw new Error(
         `Creation of Studio worker session ${name} is unconfirmed; inspect it before restarting the runtime`,
       );
+    return connect();
+  }
+  function connect(): WorkerTerminal {
     const zellij = adapters.connect(name);
     if (identity !== undefined && zellij.identity !== identity)
       throw new Error(`Studio worker session ${name} was replaced; inspect it before restarting the runtime`);
     identity ??= zellij.identity;
+    return zellij;
+  }
+  async function target() {
+    if (identity === undefined) throw new Error(`Studio worker session ${name} is not ready`);
+    const zellij = connect();
     const tab = await zellij.detachedTab();
     return { zellij, tab };
-  };
+  }
+  return { ensure, target };
 }
