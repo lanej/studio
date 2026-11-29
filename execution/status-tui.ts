@@ -43,6 +43,7 @@ const phaseMarks = {
   [ExecutionPhase.Waiting]: { ...warning, label: "Correction pending" },
   [ExecutionPhase.AwaitingDecision]: { ...warning, label: "Decision needed" },
   [ExecutionPhase.Complete]: { ...successful, label: "Complete" },
+  [ExecutionPhase.Retired]: { ...idle, label: "Retired" },
   [ExecutionPhase.Parked]: { ...error, label: "Needs review" },
   [ExecutionPhase.Uncertain]: { ...error, label: "Uncertain" },
 } satisfies Record<ExecutionPhase, StatusMark>;
@@ -64,7 +65,7 @@ function attemptItem(attempt: Execution): StatusItem {
 }
 
 function columns(snapshot: RuntimeStatus): StatusColumn[] {
-  const { attention, inProgress, completed } = runtimeAttemptGroups(snapshot.attempts);
+  const { attention, inProgress, completed, retired } = runtimeAttemptGroups(snapshot.attempts);
   const projectNames = new Map(snapshot.projects.map(({ id, root }) => [id, root === "/" ? root : basename(root)]));
   const { supervisor, allocationOwner } = snapshot;
   return [
@@ -80,6 +81,7 @@ function columns(snapshot: RuntimeStatus): StatusColumn[] {
         { id: "attention", label: "Needs attention", items: attention.map(attemptItem) },
         { id: "in-progress", label: "Other unfinished", items: inProgress.map(attemptItem) },
         { id: "complete", label: "Completed", collapsed: true, items: completed.map(attemptItem) },
+        { id: "retired", label: "Retired", collapsed: true, items: retired.map(attemptItem) },
       ].filter((group) => group.items.length > 0),
       emptyMessage: "No retained attempts",
     },

@@ -48,6 +48,7 @@ export function* retainedConflicts<T extends AdmissionAttempt>(
       blocker.id === candidate.id ||
       blocker.bead === undefined ||
       blocker.phase === ExecutionPhase.Complete ||
+      blocker.phase === ExecutionPhase.Retired ||
       (blocker.phase === ExecutionPhase.Queued && index >= position)
     )
       continue;

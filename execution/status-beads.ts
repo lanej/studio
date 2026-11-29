@@ -4,9 +4,11 @@ import { BeadsError } from "@lanej/task-runtime/beads";
 import { z } from "zod";
 import { knownTaskStatus, TaskStatus } from "../beads.ts";
 import { loadConfig } from "../config.ts";
-import { beadSchema, TaskBeads, type NativeBead } from "../task-service.ts";
+import { processGroupExists, processMatchesStart } from "../process.ts";
+import { beadSchema, owner, TaskBeads, type NativeBead } from "../task-service.ts";
 import { ExecutionPhase } from "./phase.ts";
-import { ExecutionStore } from "./store.ts";
+import { retryWriterFence } from "./recovery.ts";
+import { ExecutionStore, pendingDecision, type Execution } from "./store.ts";
 import type { RuntimeProject } from "./target.ts";
 
 export const beadEditSchema = z.strictObject({
@@ -39,7 +41,7 @@ class RuntimeBeads extends TaskBeads {
     super(source);
   }
 
-  async change(bead: NativeBead, action: BeadAction): Promise<NativeBead | undefined> {
+  async change(bead: NativeBead, action: BeadAction, dryRun = false): Promise<NativeBead | undefined> {
     await this.verifyAuthority();
     try {
       if (action.kind === "close") {
@@ -65,11 +67,11 @@ class RuntimeBeads extends TaskBeads {
               expected_version: bead.revision,
               force: false,
               cascade: false,
-              dry_run: false,
+              dry_run: dryRun,
             },
           }),
         );
-        if (!receipt.dry_run && receipt.deleted === 1) return undefined;
+        if (receipt.dry_run === dryRun && receipt.deleted === 1) return undefined;
       } else {
         const patch = beadEditSchema.parse(action.patch);
         const receipt = await this.result(
@@ -119,7 +121,8 @@ function retainedBlocker(target: BeadTarget): string | undefined {
         (attempt) =>
           attempt.project === target.project &&
           attempt.bead?.id === target.id &&
-          (attempt.phase !== ExecutionPhase.Complete || allocation?.attempt === attempt.id),
+          (![ExecutionPhase.Complete, ExecutionPhase.Retired].includes(attempt.phase) ||
+            allocation?.attempt === attempt.id),
       );
     return holder === undefined
       ? undefined
@@ -176,6 +179,7 @@ export async function changeRuntimeBead(before: RuntimeBead, action: BeadAction)
   const current = await inspectRuntimeBead(before.target);
   if (!isDeepStrictEqual(current.source, before.source) || current.bead.revision !== before.bead.revision)
     throw new Error("The bead or its authority changed. Reload it and review the current record.");
+  if (action.kind === "delete" && current.blocked !== undefined) return deleteSettledClaim(current);
   if (current.blocked !== undefined) throw new Error(current.blocked);
   if (action.kind === "close") {
     if (knownTaskStatus(current.bead.status) === TaskStatus.Closed) throw new Error("The bead is already closed");
@@ -184,4 +188,114 @@ export async function changeRuntimeBead(before: RuntimeBead, action: BeadAction)
   }
   const service = new RuntimeBeads(current.source);
   return service.change(current.bead, action);
+}
+
+function retainedForDeletion(store: ExecutionStore, target: BeadTarget): Execution | undefined {
+  const retained = store
+    .attempts()
+    .filter(
+      (row) =>
+        row.project === target.project &&
+        row.bead?.id === target.id &&
+        ![ExecutionPhase.Complete, ExecutionPhase.Retired].includes(row.phase),
+    );
+  const [attempt] = retained;
+  if (
+    retained.length !== 1 ||
+    attempt?.phase !== ExecutionPhase.Parked ||
+    !attempt.launchSettled ||
+    attempt.interactive ||
+    pendingDecision(attempt) !== undefined ||
+    store.allocationOwner()?.attempt === attempt.id
+  )
+    return undefined;
+  return attempt;
+}
+
+async function deletionWriterFence(attempt: Execution): Promise<boolean> {
+  if (await retryWriterFence(attempt)) return true;
+  const verifier = attempt.verifier;
+  if (verifier === undefined) return false;
+  for (const [pid, started] of [
+    [verifier.pid, verifier.started],
+    [verifier.childPid, verifier.childStarted],
+  ] as const) {
+    if (
+      pid === undefined
+        ? started !== undefined
+        : started === undefined || (await processMatchesStart(pid, started)) || processGroupExists(pid)
+    )
+      return true;
+  }
+  return false;
+}
+
+async function deleteSettledClaim(current: RuntimeBead): Promise<undefined> {
+  const service = await runtimeBeads(current.target.project);
+  if (!isDeepStrictEqual(service.source, current.source)) throw new Error("Beads authority changed before deletion");
+  if (service.enrollmentBlock !== undefined || service.source.reviewOnly === true)
+    throw new Error(service.enrollmentBlock ?? "This Beads authority is review-only");
+  const store = new ExecutionStore();
+  try {
+    const attempt = retainedForDeletion(store, current.target);
+    if (
+      !attempt ||
+      knownTaskStatus(current.bead.status) !== TaskStatus.InProgress ||
+      current.bead.assignee !== owner(attempt.id) ||
+      current.bead.metadata["pi.attempt"] !== attempt.id ||
+      current.bead.revision !== attempt.revision ||
+      (await deletionWriterFence(attempt))
+    )
+      throw new Error(current.blocked ?? "The retained claim is not settled");
+    // Beads checks graph safety inside both requests. Never release into the ready queue or force orphaning.
+    await service.change(current.bead, { kind: "delete" }, true);
+    store.change(attempt.id, (row) => {
+      if (!isDeepStrictEqual(retainedForDeletion(store, current.target), attempt))
+        throw new Error("The retained attempt changed before deletion");
+      row.beadDeletionPending = true;
+    });
+    await service.change(current.bead, { kind: "delete" });
+    retireDeletedAttempt(store, attempt.id);
+    return undefined;
+  } finally {
+    store.close();
+  }
+}
+
+function retireDeletedAttempt(store: ExecutionStore, id: string): void {
+  store.change(id, (row) => {
+    if (row.phase === ExecutionPhase.Retired) return;
+    if (!row.beadDeletionPending || row.phase !== ExecutionPhase.Parked)
+      throw new Error("The deletion intent changed; inspect the retained attempt");
+    row.beadDeletionPending = undefined;
+    row.phase = ExecutionPhase.Retired;
+    row.message = "Operator deleted the bead; retained attempt, checkout, and evidence";
+  });
+}
+
+export async function deleteRuntimeBead(target: BeadTarget): Promise<void> {
+  const service = await runtimeBeads(target.project);
+  if (service.enrollmentBlock !== undefined || service.source.reviewOnly === true)
+    throw new Error(service.enrollmentBlock ?? "This Beads authority is review-only");
+  try {
+    await changeRuntimeBead(await inspectRuntimeBead(target), { kind: "delete" });
+  } catch (error) {
+    if (!(error instanceof BeadsError) || error.status !== 404) throw error;
+    const store = new ExecutionStore();
+    try {
+      const attempt = retainedForDeletion(store, target);
+      if (!attempt?.beadDeletionPending || (await deletionWriterFence(attempt))) throw error;
+      // Independently observe absence; a 404 on a write alone is not a deletion receipt.
+      try {
+        await service.get(target.id);
+      } catch (observation) {
+        if (!(observation instanceof BeadsError) || observation.status !== 404) throw observation;
+        retireDeletedAttempt(store, attempt.id);
+        return;
+      }
+      throw error;
+    } finally {
+      store.close();
+    }
+  }
 }
