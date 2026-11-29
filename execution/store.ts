@@ -48,6 +48,7 @@ export const executionSchema = z.object({
   controller: selection.optional(),
   phase: z.enum(ExecutionPhase),
   beadDeletionPending: z.literal(true).optional(),
+  beadDeletionOwner: z.object({ id: z.uuid(), pid: z.number().int().positive(), started: z.string() }).optional(),
   bead: beadSchema.optional(),
   revision: z.string().optional(),
   reservation: worktreeReservation.optional(),

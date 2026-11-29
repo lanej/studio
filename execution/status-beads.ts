@@ -4,7 +4,7 @@ import { BeadsError } from "@lanej/task-runtime/beads";
 import { z } from "zod";
 import { knownTaskStatus, TaskStatus } from "../beads.ts";
 import { loadConfig } from "../config.ts";
-import { processGroupExists, processMatchesStart } from "../process.ts";
+import { processGroupExists, processMatchesStart, processStart } from "../process.ts";
 import { beadSchema, owner, TaskBeads, type NativeBead } from "../task-service.ts";
 import { ExecutionPhase } from "./phase.ts";
 import { retryWriterFence } from "./recovery.ts";
@@ -39,6 +39,17 @@ class RuntimeBeads extends TaskBeads {
     readonly enrollmentBlock?: string,
   ) {
     super(source);
+  }
+
+  async absent(id: string): Promise<boolean> {
+    await this.verifyAuthority();
+    try {
+      await this.result(this.client.GET("/v0/beads/issues/{id}", { params: { path: { id } } }));
+      return false;
+    } catch (error) {
+      if (error instanceof BeadsError && error.status === 404) return true;
+      throw error;
+    }
   }
 
   async change(bead: NativeBead, action: BeadAction, dryRun = false): Promise<NativeBead | undefined> {
@@ -247,14 +258,37 @@ async function deleteSettledClaim(current: RuntimeBead): Promise<undefined> {
       (await deletionWriterFence(attempt))
     )
       throw new Error(current.blocked ?? "The retained claim is not settled");
+    const priorDeletion = attempt.beadDeletionOwner;
+    if (
+      attempt.beadDeletionPending &&
+      (priorDeletion === undefined || (await processMatchesStart(priorDeletion.pid, priorDeletion.started)))
+    )
+      throw new Error(
+        "A prior bead deletion is still live or lacks a settled process receipt; inspect before retrying",
+      );
+    const deletionOwner = { id: crypto.randomUUID(), pid: process.pid, started: await processStart(process.pid) };
     // Beads checks graph safety inside both requests. Never release into the ready queue or force orphaning.
     await service.change(current.bead, { kind: "delete" }, true);
     store.change(attempt.id, (row) => {
       if (!isDeepStrictEqual(retainedForDeletion(store, current.target), attempt))
         throw new Error("The retained attempt changed before deletion");
       row.beadDeletionPending = true;
+      row.beadDeletionOwner = deletionOwner;
     });
-    await service.change(current.bead, { kind: "delete" });
+    try {
+      await service.change(current.bead, { kind: "delete" });
+    } catch (error) {
+      const cause = error instanceof Error ? error.cause : undefined;
+      if (cause instanceof BeadsError && cause.status >= 400 && cause.status < 500 && cause.status !== 404) {
+        store.change(attempt.id, (row) => {
+          if (row.phase === ExecutionPhase.Parked && row.beadDeletionOwner?.id === deletionOwner.id) {
+            row.beadDeletionPending = undefined;
+            row.beadDeletionOwner = undefined;
+          }
+        });
+      }
+      throw error;
+    }
     retireDeletedAttempt(store, attempt.id);
     return undefined;
   } finally {
@@ -268,6 +302,7 @@ function retireDeletedAttempt(store: ExecutionStore, id: string): void {
     if (!row.beadDeletionPending || row.phase !== ExecutionPhase.Parked)
       throw new Error("The deletion intent changed; inspect the retained attempt");
     row.beadDeletionPending = undefined;
+    row.beadDeletionOwner = undefined;
     row.phase = ExecutionPhase.Retired;
     row.message = "Operator deleted the bead; retained attempt, checkout, and evidence";
   });
@@ -286,10 +321,7 @@ export async function deleteRuntimeBead(target: BeadTarget): Promise<void> {
       const attempt = retainedForDeletion(store, target);
       if (!attempt?.beadDeletionPending || (await deletionWriterFence(attempt))) throw error;
       // Independently observe absence; a 404 on a write alone is not a deletion receipt.
-      try {
-        await service.get(target.id);
-      } catch (observation) {
-        if (!(observation instanceof BeadsError) || observation.status !== 404) throw observation;
+      if (await service.absent(target.id)) {
         retireDeletedAttempt(store, attempt.id);
         return;
       }
