@@ -98,7 +98,7 @@ await test("overlapping actions reject conflicts with other overrides and inheri
     { picker: { tasks: "up" } },
     { pane: { up: "right" } },
     { tasks: { refresh: "q" } },
-    { decision: { pageUp: "alt+ctrl+d" } },
+    { decision: { pageUp: "alt+ctrl+d", pageDown: "ctrl+alt+d" } },
   ]) {
     assert.throws(() => paneKeybindingsSchema.parse(bindings), /conflicts with/u);
   }
@@ -113,6 +113,22 @@ await test("overlapping actions reject conflicts with other overrides and inheri
   for (const pageUp of ["j", "shift+x", "space"]) {
     assert.throws(() => paneKeybindingsSchema.parse({ decision: { pageUp } }), /non-printing/u);
   }
+});
+
+await test("explicit shortcuts take precedence over new paging defaults", () => {
+  for (const config of [{ lead: { openPicker: "ctrl+u" } }, { picker: { workers: "ctrl+u" } }]) {
+    const { pane } = paneKeybindingsSchema.parse(config);
+    assert.deepEqual(pane.pageUp, []);
+    assert.deepEqual(pane.pageDown, ["ctrl+d"]);
+  }
+  const configured = paneKeybindingsSchema.parse({
+    pane: { focusWorker: "ctrl+d" },
+    decision: { pageUp: "ctrl+alt+d" },
+  });
+  assert.deepEqual(configured.pane.focusWorker, ["ctrl+d"]);
+  assert.deepEqual(configured.pane.pageDown, []);
+  assert.deepEqual(configured.decision.pageUp, ["ctrl+alt+d"]);
+  assert.deepEqual(configured.decision.pageDown, []);
 });
 
 await test("matching delegates terminal decoding to Pi and hints track configured keys", () => {

@@ -52,3 +52,32 @@ await test("resizing in hint mode withdraws hidden hints and restores them when 
   assert.match(selector.render(32)[1] ?? "", /→ Option Beta/u);
   assert.deepEqual(selections, []);
 });
+
+await test("the preview identifies the selected option when another option is still visible", () => {
+  initTheme("dark", false);
+  const identity = (text: string) => text;
+  const selector = createSelector({
+    title: "Which option?",
+    items: [
+      {
+        label: "Option Alpha",
+        description: "First paragraph\n\nSecond paragraph\n\nThird paragraph\n\nFinal paragraph",
+      },
+      { label: "Option Beta", description: "Second explanation" },
+    ],
+    theme: {
+      accent: identity,
+      muted: identity,
+      bold: identity,
+      selected: identity,
+      markdown: getMarkdownTheme(),
+    },
+    height: () => 9,
+    requestRender() {},
+    onSelect() {},
+  });
+  selector.render(31);
+  selector.handleInput("\x04");
+  const page = selector.render(31).join("\n");
+  assert.match(page, /Selected · Option Alpha/u);
+});

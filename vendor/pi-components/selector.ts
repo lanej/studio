@@ -347,6 +347,7 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
       const optionsLayout = flowOptions(choiceRows, inner, separator);
       const starts = optionsLayout.starts.map((start) => header.length + start);
       const choice = choices[focused];
+      const selectedStart = starts[focused];
       const lines = choice === undefined ? [] : preview(choice, theme, inner);
       const previewRows =
         lines.length === 0 ? [] : [theme.muted("─".repeat(inner)), ...lines];
@@ -358,8 +359,9 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
       const maxPinRows = Math.max(0, height - 2);
       const labelRows =
         choice === undefined ||
+        selectedStart === undefined ||
         maxPinRows === 0 ||
-        unpinnedMaxScroll < previewStart
+        unpinnedMaxScroll <= selectedStart
           ? []
           : wrapTextWithAnsi(
               theme.accent(
@@ -387,10 +389,10 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
         revealFocus = false;
       }
       scroll = Math.min(scroll, maxScroll);
-      const context = scroll >= previewStart ? pin : [];
+      const context =
+        selectedStart !== undefined && scroll > selectedStart ? pin : [];
       const bodyHeight = height - context.length;
       pageStep = Math.max(1, bodyHeight - 1);
-      const selectedStart = starts[focused];
       focusShown =
         selectedStart !== undefined &&
         selectedStart >= scroll &&
