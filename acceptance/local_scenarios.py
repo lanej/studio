@@ -147,17 +147,17 @@ def wait_for_lead(case: Case) -> None:
     terminal.focus_pane(pane)
 
 
-def decision_body(screen: str, *, preview: bool = False) -> str:
+def decision_body(screen: str) -> str:
     body = []
     left = right = None
     for row in screen.splitlines():
-        if "╭─ Socrates decision" in row:
-            left, right = row.index("╭─ Socrates decision"), row.index("╮", row.index("╭─ Socrates decision"))
+        if "╭─ Decision" in row:
+            left, right = row.index("╭─ Decision"), row.index("╮", row.index("╭─ Decision"))
         elif left is not None and right is not None:
             if row[left:left + 1] == "╰":
                 break
             content = row[left + 1:right]
-            body.append(content.partition("│")[2] if preview else content)
+            body.append(content)
     return " ".join(" ".join(body).split())
 
 
@@ -169,14 +169,14 @@ def exercise_selector(case: Case) -> None:
         return terminal.capture_pane(pane)
 
     terminal.until("focused choice shows its explanation", lambda:
-                   "Retry in the same checkout" in decision_body(view(), preview=True))
+                   "Retry in the same checkout" in decision_body(view()))
     terminal.send_to_pane(pane, "j")
     terminal.until("j moves focus and updates the explanation", lambda:
-                   "→ Remove it" in view() and "Recover from the saved transcript" in decision_body(view(), preview=True))
+                   "→ Remove it" in view() and "Recover from the saved transcript" in decision_body(view()))
     assert "answer" not in case.specification()["exchange"]
     terminal.send_to_pane(pane, "k")
     terminal.until("k restores the first choice and explanation", lambda:
-                   f"→ {ARCHIVE.answer}" in view() and "Retry in the same checkout" in decision_body(view(), preview=True))
+                   f"→ {ARCHIVE.answer}" in view() and "Retry in the same checkout" in decision_body(view()))
     terminal.send_to_pane(pane, "l")
     terminal.until("choice details open with question context", lambda:
                    "Octo has confirmed the merge" in decision_body(view()))

@@ -98,7 +98,7 @@ await test("overlapping actions reject conflicts with other overrides and inheri
     { picker: { tasks: "up" } },
     { pane: { up: "right" } },
     { tasks: { refresh: "q" } },
-    { decision: { pageUp: "pagedown" } },
+    { decision: { pageUp: "alt+ctrl+d" } },
   ]) {
     assert.throws(() => paneKeybindingsSchema.parse(bindings), /conflicts with/u);
   }

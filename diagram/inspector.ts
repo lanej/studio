@@ -173,8 +173,8 @@ export async function inspectDiagram(
             let next = inspecting ? scroll : nodeOrder.indexOf(selected[view]);
             if (matchesKey(input, "down") || input === "j") next++;
             else if (matchesKey(input, "up") || input === "k") next--;
-            else if (matchesKey(input, "pageDown")) next += page;
-            else if (matchesKey(input, "pageUp")) next -= page;
+            else if (matchesKey(input, "ctrl+d")) next += page;
+            else if (matchesKey(input, "ctrl+u")) next -= page;
             else if (matchesKey(input, "home")) next = 0;
             else if (matchesKey(input, "end")) next = last;
             else return;

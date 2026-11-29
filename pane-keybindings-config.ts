@@ -92,8 +92,8 @@ const paneGroups = z
         down: binding("down", "j"),
         activate: binding("enter"),
         close: binding("escape", "ctrl+c"),
-        pageUp: binding("pageUp"),
-        pageDown: binding("pageDown"),
+        pageUp: binding("ctrl+u"),
+        pageDown: binding("ctrl+d"),
         focusWorker: binding("right"),
       })
       .prefault({}),
@@ -108,8 +108,8 @@ const paneGroups = z
       .prefault({}),
     decision: z
       .strictObject({
-        pageUp: binding("pageUp"),
-        pageDown: binding("pageDown"),
+        pageUp: binding("ctrl+alt+u"),
+        pageDown: binding("ctrl+alt+d"),
       })
       .prefault({}),
   })

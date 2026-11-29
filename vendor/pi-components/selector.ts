@@ -64,11 +64,13 @@ interface SelectorContent {
 enum NavigationKey {
   Up = "up",
   Down = "down",
+  Left = "left",
+  Right = "right",
   Escape = "escape",
   Enter = "enter",
   Cancel = "ctrl+c",
-  PageUp = "pageUp",
-  PageDown = "pageDown",
+  PageUp = "ctrl+u",
+  PageDown = "ctrl+d",
   VimUp = "k",
   VimDown = "j",
 }
@@ -192,67 +194,54 @@ function details(
   ]);
 }
 
-const columnDivider = " │ ";
-const splitWidth = 50;
-const comparisonWidth = 82;
-
 function preview(
   choice: SelectorItem,
   theme: SelectorTheme,
   width: number,
-  comparison: SelectorItem["comparison"],
 ): string[] {
   return joinBlocks([
     markdownRows(choice.description, width, theme),
-    comparisonRows(comparison, width, theme),
+    comparisonRows(choice.comparison, width, theme),
     markdownRows(choice.details, width, theme),
     annotationBlock(choice.annotations ?? [], width),
   ]);
 }
 
-function previewColumns(
+function flowOptions(
+  choices: readonly string[][],
   width: number,
-  choiceWidth: number,
-  choices: string[],
-  details: string[],
-  height: number,
-  theme: SelectorTheme,
-  comparison?: { width: number; lines: string[] },
-): string[] {
-  const detailWidth =
-    width -
-    choiceWidth -
-    columnDivider.length -
-    (comparison === undefined ? 0 : comparison.width + columnDivider.length);
-  return Array.from({ length: height }, (_, index) => {
-    const choice = choices[index] ?? panelRow(choiceWidth, "", theme);
-    const detail = panelRow(detailWidth, details[index] ?? "", theme);
-    const divider =
-      details.length > 0 ? columnDivider : " ".repeat(columnDivider.length);
-    const extra =
-      comparison === undefined
-        ? ""
-        : `${theme.muted(columnDivider)}${panelRow(comparison.width, comparison.lines[index] ?? "", theme)}`;
-    return `${choice}${theme.muted(divider)}${detail}${extra}`;
-  });
+  separator: string,
+): { rows: string[]; starts: number[] } {
+  const rows: string[] = [];
+  const starts: number[] = [];
+  let line = "";
+  const separatorWidth = visibleWidth(separator);
+  for (const choice of choices) {
+    const first = choice[0] ?? "";
+    if (
+      choice.length > 1 ||
+      visibleWidth(line) + separatorWidth + visibleWidth(first) > width
+    ) {
+      if (line !== "") rows.push(line);
+      line = "";
+    }
+    starts.push(rows.length);
+    if (choice.length > 1) rows.push(...choice);
+    else line = line === "" ? first : line + separator + first;
+  }
+  if (line !== "") rows.push(line);
+  return { rows, starts };
 }
 
-function panelRow(
-  width: number,
-  text: string,
-  theme: SelectorTheme,
-  focused = false,
-): string {
-  const inner = Math.max(1, width - 2);
-  const clipped = truncateToWidth(text, inner);
-  const padding = " ".repeat(Math.max(0, width - 1 - visibleWidth(clipped)));
-  const row = ` ${clipped}${padding}`;
-  return focused ? theme.selected(row) : row;
+function panelRow(width: number, text: string): string {
+  const clipped = truncateToWidth(text, Math.max(1, width - 2));
+  return (
+    " " + clipped + " ".repeat(Math.max(0, width - 1 - visibleWidth(clipped)))
+  );
 }
 
 export function createSelector(options: SelectorOptions): SelectorComponent {
   const { theme, items: choices, requestRender, onSelect } = options;
-  const hasComparison = choices.some((item) => item.comparison !== undefined);
   const prompt = options;
   if (choices.length === 0)
     throw new RangeError("A selector needs at least one item");
@@ -280,14 +269,17 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
   return {
     invalidate() {},
     keyHints(width) {
-      if (view === View.Details) return "j/k scroll · h back";
+      if (view === View.Details)
+        return width >= 40
+          ? "j/k or Ctrl+U/Ctrl+D scroll · h back"
+          : "j/k scroll · h back";
       if (view === View.Hints) return "Type a hint · Esc back";
-      if (!focusShown) return "PgUp/PgDn · Enter show choice · Esc";
+      if (!focusShown) return "Ctrl+U/Ctrl+D · Enter show choice · Esc";
       const labels =
         maxScroll > 0
           ? [
-              "PgUp/PgDn scroll · j/k move · ; hints · l details · Enter · Esc",
-              "PgUp/PgDn · j/k · ; hints · l · Enter · Esc",
+              "Ctrl+U/Ctrl+D scroll · j/k move · ; hints · l details · Enter · Esc",
+              "Ctrl+U/Ctrl+D · j/k · ; hints · l · Enter · Esc",
             ]
           : [
               "j/k move · ; hints · l details · Enter choose · Esc cancel",
@@ -295,14 +287,16 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
             ];
       return (
         labels.find((label) => visibleWidth(label) <= width) ??
-        (maxScroll > 0 ? "PgUp/PgDn · j/k · ↵ · Esc" : "j/k · ; · l · ↵ · Esc")
+        (maxScroll > 0
+          ? "Ctrl+U/Ctrl+D · j/k · ↵ · Esc"
+          : "j/k · ; · l · ↵ · Esc")
       );
     },
     render(width) {
       const inner = Math.max(1, width - 2);
       const height = Math.max(1, options.height());
       pageStep = Math.max(1, height - 1);
-      const panel = (line: string) => panelRow(width, line, theme);
+      const panel = (line: string) => panelRow(width, line);
       if (view === View.Details) {
         const choice = choices[focused];
         const body =
@@ -312,109 +306,80 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
         return body.slice(scroll, scroll + height).map(panel);
       }
 
-      const header = [...questionRows(prompt, theme, inner), ""].map(panel);
-      const split = width >= splitWidth;
-      const third = hasComparison && width >= comparisonWidth;
-      const choiceWidth = split
-        ? Math.min(42, Math.floor(width * (third ? 0.36 : 0.46)))
-        : width;
-      const compareWidth = third
-        ? Math.floor((width - choiceWidth - 2 * columnDivider.length) * 0.55)
-        : 0;
-      const previewWidth = split
-        ? width -
-          choiceWidth -
-          columnDivider.length -
-          2 -
-          (third ? compareWidth + columnDivider.length : 0)
-        : inner;
-      const optionRows = third
-        ? [panelRow(choiceWidth, theme.bold("Options"), theme)]
-        : [];
-      const starts: number[] = [];
-      for (const [index, choice] of choices.entries()) {
-        starts.push(header.length + optionRows.length);
-        const active = index === focused;
-        const hint = visibleHints[hintOptions.indexOf(index)];
-        const indicator =
-          view !== View.Hints
-            ? ""
-            : hint?.startsWith(prefix) === true
-              ? `${theme.accent(theme.bold(hint.padEnd(hintWidth)))} `
-              : " ".repeat(hintWidth + 1);
-        const badge = choice.marker === undefined ? "" : choice.marker + " ";
-        const marker = (active ? "→ " : "  ") + indicator + badge;
-        const label = selectorLinks(oneLine(choice.label));
-        const rows = wrapTextWithAnsi(
-          label,
-          Math.max(1, choiceWidth - 5 - hintWidth - visibleWidth(badge)),
-        );
-        const expandable =
-          choice.comparison !== undefined ||
-          choice.details !== undefined ||
-          (choice.annotations?.length ?? 0) > 0;
-        for (const [row, line] of rows.entries()) {
-          const suffix =
-            expandable &&
-            row === rows.length - 1 &&
-            visibleWidth(marker + line) + 2 <= choiceWidth - 2
-              ? ` ${theme.accent("▸")}`
-              : "";
-          optionRows.push(
-            panelRow(
-              choiceWidth,
-              (row === 0
+      const header = questionRows(prompt, theme, inner);
+      const renderChoices = (hints?: ReadonlyMap<number, string>) =>
+        choices.map((choice, index) => {
+          const active = index === focused;
+          const hint = hints?.get(index);
+          const indicator =
+            hints === undefined
+              ? (active ? "→" : " ").padEnd(hintWidth)
+              : hint?.startsWith(prefix) === true
+                ? theme.accent(theme.bold(hint.padEnd(hintWidth)))
+                : " ".repeat(hintWidth);
+          const badge = choice.marker === undefined ? "" : choice.marker + " ";
+          const marker = indicator + " " + badge;
+          const label = selectorLinks(oneLine(choice.label));
+          const expandable =
+            choice.comparison !== undefined ||
+            choice.details !== undefined ||
+            (choice.annotations?.length ?? 0) > 0;
+          const available = Math.max(1, inner - visibleWidth(marker));
+          const rows = wrapTextWithAnsi(label, available);
+          return rows.map((line, row) => {
+            const suffix =
+              expandable &&
+              row === rows.length - 1 &&
+              visibleWidth(line) + 2 <= available
+                ? ` ${theme.accent("▸")}`
+                : "";
+            const leading =
+              row === 0
                 ? marker
                 : theme.muted(row === rows.length - 1 ? "╰ " : "╎ ") +
-                  " ".repeat(visibleWidth(indicator + badge))) +
-                line +
-                suffix,
-              theme,
-              active,
-            ),
-          );
-        }
-      }
+                  " ".repeat(hintWidth - 1 + visibleWidth(badge));
+            const text = leading + line + suffix;
+            return active ? theme.selected(text) : text;
+          });
+        });
+      const choiceRows = renderChoices();
+      const separator = theme.muted(" │ ");
+      const optionsLayout = flowOptions(choiceRows, inner, separator);
+      const starts = optionsLayout.starts.map((start) => header.length + start);
       const choice = choices[focused];
-      const lines =
-        choice === undefined
+      const lines = choice === undefined ? [] : preview(choice, theme, inner);
+      const previewRows =
+        lines.length === 0 ? [] : [theme.muted("─".repeat(inner)), ...lines];
+      const previewStart = header.length + optionsLayout.rows.length;
+      const unpinnedMaxScroll = Math.max(
+        0,
+        previewStart + previewRows.length - height,
+      );
+      const maxPinRows = Math.max(0, height - 2);
+      const labelRows =
+        choice === undefined ||
+        maxPinRows === 0 ||
+        unpinnedMaxScroll < previewStart
           ? []
-          : preview(
-              choice,
-              theme,
-              previewWidth,
-              third ? undefined : choice.comparison,
+          : wrapTextWithAnsi(
+              theme.accent(
+                theme.bold(
+                  `Selected · ${selectorLinks(oneLine(choice.label))}`,
+                ),
+              ),
+              inner,
             );
-      const answerRows = third ? [theme.bold("Answer"), ...lines] : lines;
-      const comparison = third
-        ? {
-            width: compareWidth,
-            lines: comparisonRows(choice?.comparison, compareWidth - 2, theme),
-          }
-        : undefined;
-      const body = split
-        ? previewColumns(
-            width,
-            choiceWidth,
-            optionRows,
-            answerRows,
-            Math.max(
-              optionRows.length,
-              answerRows.length,
-              comparison?.lines.length ?? 0,
-            ),
-            theme,
-            comparison,
-          )
-        : [
-            ...optionRows,
-            ...(lines.length === 0 ? [] : ["", ...lines].map(panel)),
-          ];
-      const rows = [...header, ...body];
-      maxScroll = Math.max(0, rows.length - height);
+      const pin =
+        labelRows.length <= maxPinRows
+          ? labelRows
+          : wrapTextWithAnsi(
+              theme.accent(theme.bold(`Option ${String(focused + 1)}`)),
+              inner,
+            ).slice(0, maxPinRows);
+      maxScroll = unpinnedMaxScroll + pin.length;
       if (revealFocus) {
         const start = starts[focused] ?? 0;
-        const end = starts[focused + 1] ?? header.length + optionRows.length;
+        const end = start + (choiceRows[focused]?.length ?? 1);
         scroll = Math.min(
           start,
           Math.max(scroll, Math.min(end - height, start)),
@@ -422,20 +387,47 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
         revealFocus = false;
       }
       scroll = Math.min(scroll, maxScroll);
+      const context = scroll >= previewStart ? pin : [];
+      const bodyHeight = height - context.length;
+      pageStep = Math.max(1, bodyHeight - 1);
       const selectedStart = starts[focused];
       focusShown =
         selectedStart !== undefined &&
         selectedStart >= scroll &&
-        selectedStart < scroll + height;
-      if (view === View.Choices) {
-        hintOptions = starts
-          .flatMap((start, index) =>
-            start >= scroll && start < scroll + height ? [index] : [],
-          )
-          .slice(0, maxVisibleChoices);
-        visibleHints = selectorHints(hintOptions.length);
-      }
-      return rows.slice(scroll, scroll + height);
+        selectedStart < scroll + bodyHeight;
+      const nextHintOptions = starts
+        .flatMap((start, index) =>
+          start >= scroll && start < scroll + bodyHeight ? [index] : [],
+        )
+        .slice(0, maxVisibleChoices);
+      if (
+        hintOptions.length !== nextHintOptions.length ||
+        hintOptions.some(
+          (index, position) => index !== nextHintOptions[position],
+        )
+      )
+        prefix = "";
+      hintOptions = nextHintOptions;
+      visibleHints = selectorHints(hintOptions.length);
+      const displayedOptions =
+        view === View.Hints
+          ? flowOptions(
+              renderChoices(
+                new Map(
+                  hintOptions.map((index, position) => [
+                    index,
+                    visibleHints[position] ?? "",
+                  ]),
+                ),
+              ),
+              inner,
+              separator,
+            ).rows
+          : optionsLayout.rows;
+      const rows = [...header, ...displayedOptions, ...previewRows];
+      return [...context, ...rows.slice(scroll, scroll + bodyHeight)].map(
+        panel,
+      );
     },
     handleInput(input) {
       if (finished) return;
@@ -506,11 +498,11 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
         choicesScroll = scroll;
         scroll = 0;
         view = View.Details;
-      } else if (down) {
+      } else if (down || matchesKey(input, NavigationKey.Right)) {
         focused = Math.min(choices.length - 1, focused + 1);
         focusShown = false;
         revealFocus = true;
-      } else if (up) {
+      } else if (up || matchesKey(input, NavigationKey.Left)) {
         focused = Math.max(0, focused - 1);
         focusShown = false;
         revealFocus = true;

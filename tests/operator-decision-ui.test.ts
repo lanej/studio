@@ -55,7 +55,7 @@ await test("long questions scroll independently of multiline answers, and Escape
     true,
   );
   assert.doesNotMatch(render(), /Question begins/u);
-  for (let index = 0; index < 20; index++) editor.handleInput("\x1b[6~");
+  for (let index = 0; index < 20; index++) editor.handleInput("\x1b[100;7u");
   assert.match(render(), /Final option/u);
   const first = "Keep this requirement. ".repeat(20);
   editor.handleInput("\x1b[200~" + first + "\x1b[201~");

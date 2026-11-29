@@ -281,6 +281,30 @@ await test("a daily lead codes directly and can save and revise a private plan w
   assert.equal(discovery.runtimeHandoff(ctx), undefined);
 });
 
+await test("a daily lead can ask a standalone decision without creating a Socrates draft", async (t) => {
+  const { project, store, runner, toolContext, save } = await discoveryFixture(t);
+  const ask = runner.getToolDefinition("ask_user_question");
+  assert.ok(ask !== undefined);
+  const question = { question: "Which marker should we retain?", options: [] };
+  const ui = {
+    ...toolContext,
+    hasUI: true,
+    ui: { ...toolContext.ui, input: () => Promise.resolve("Keep alpha.") },
+  };
+  const answer = await ask.execute("standalone", question, undefined, undefined, ui);
+  assert.deepEqual(answer.details, { answer: { kind: "custom", text: "Keep alpha." } });
+  assert.deepEqual(store.list(project), []);
+
+  await save();
+  const record = store.list(project)[0];
+  assert.ok(record !== undefined);
+  store.change(record.id, (row) => {
+    row.specification = readySpecification(record.revision);
+  });
+  await assert.rejects(ask.execute("standalone", question, undefined, undefined, ui), /decisionId/u);
+  assert.deepEqual(store.get(record.id).specification?.exchange, undefined);
+});
+
 await test("Socrates requires a complete baseline and merges affected assessments after a plan change", async (t) => {
   const { project, store, runner, toolContext, save, assess, draft, firstTask, ctx } = await discoveryFixture(t);
   await save();
