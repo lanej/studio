@@ -56,13 +56,17 @@ export class DecisionEditor {
   }
 
   private questionScrollKeys() {
+    const keys = getKeybindings();
+    const resolved = keys.getResolvedBindings();
     const reserved = new Set(
-      Object.entries(getKeybindings().getResolvedBindings())
-        .filter(
-          ([action]) =>
-            action.startsWith("tui.editor.") || action.startsWith("tui.input.") || action === "tui.select.cancel",
-        )
-        .flatMap(([, keys]) => keys ?? []),
+      [
+        "tui.input.submit",
+        "tui.input.newLine",
+        "tui.select.cancel",
+        ...Object.keys(keys.getUserBindings()).filter(
+          (action) => action.startsWith("tui.editor.") || action.startsWith("tui.input."),
+        ),
+      ].flatMap((action) => resolved[action] ?? []),
     );
     return {
       up: this.bindings.decision.pageUp.filter((key) => !reserved.has(key)),
