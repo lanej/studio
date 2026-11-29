@@ -405,6 +405,8 @@ Should the native test change R1 and check both views?""")
 
 class Terminal:
     def __init__(self, project, env, output, session, mode="fullscreen", columns=wide_columns, rows=wide_rows, model="fixture/tiny", *, launcher=None):
+        # Bound each terminal scenario so slow earlier sessions do not consume its watchdog.
+        faulthandler.dump_traceback_later(120, exit=bool(os.environ.get("CI")))
         print(f"Starting the {mode} lead in a {columns}×{rows} terminal", flush=True)
         self.output = output
         self.master, slave = os.openpty()
