@@ -270,6 +270,7 @@
   "execution/supervisor.ts",
   "execution/target.ts",
   "execution/tools.ts",
+  "execution/usage.ts",
   "execution/verification.ts",
   "execution/worker-terminal.ts",
   "execution/worker.ts",

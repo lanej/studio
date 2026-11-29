@@ -52,6 +52,9 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
       beadsExecutable: "bd",
       verificationReadPaths: [],
     });
+    const now = Date.now();
+    store.recordUsage(now - 20 * 60_000, 100, 25);
+    store.recordUsage(now - 2 * 60_000, 500, 125);
     store.saveAttempt(
       executionSchema.parse({
         id: attempt,
@@ -148,6 +151,16 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await writeFile(join(artifacts, `${name}.ansi`), transcript);
   };
   try {
+    await see("Active workers 0");
+    await see("100 tok/min");
+    await see("600 tokens (1h)");
+    await see("5m buckets");
+    output = "";
+    terminal.resize(32, 26);
+    await see("Workers 0 · Rev 0");
+    await see("100 tok/min · 600/1h");
+    output = "";
+    terminal.resize(100, 26);
     await see("Completed");
     send("\r");
     await see(id);

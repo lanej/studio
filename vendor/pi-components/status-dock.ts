@@ -1,4 +1,8 @@
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  hyperlink,
+  truncateToWidth,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import {
   renderStatusCounts,
   renderStatusMark,
@@ -14,6 +18,7 @@ import {
 export interface StatusItem {
   readonly id: string;
   readonly label: string;
+  readonly href?: string | undefined;
   readonly status: StatusMark;
   readonly summary?: string | undefined;
   readonly details?: string | undefined;
@@ -125,7 +130,8 @@ function itemRow(
       ? theme.accent(presentation.ascii === true ? " *" : " ◆")
       : "";
   const cursor = selected ? (presentation.ascii === true ? "> " : "› ") : "  ";
-  const label = `${cursor}${glyph} ${statusText(item.label)}`;
+  const title = statusText(item.label);
+  const label = `${cursor}${glyph} ${item.href === undefined ? title : hyperlink(theme.accent(title), item.href)}`;
   const state =
     group.showStatusLabels === false
       ? ""

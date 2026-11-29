@@ -7,7 +7,7 @@ import { isAbsolute, join } from "node:path";
 import { Database } from "bun:sqlite";
 import { z } from "zod";
 import { ClientToServerMsgSchema } from "./generated/zellij/client_to_server_pb.js";
-import type { ActionSchema } from "./generated/zellij/common_types_pb.js";
+import { ExitReason, type ActionSchema } from "./generated/zellij/common_types_pb.js";
 import { ServerToClientMsgSchema } from "./generated/zellij/server_to_client_pb.js";
 
 const frameLimit = 4 * 1024 * 1024;
@@ -167,6 +167,14 @@ export class Zellij {
               return;
             }
             if (message.case === "logError") throw new Error(message.value.lines.join("\n"));
+            if (
+              actionType.case === "switchSession" &&
+              message.case === "exit" &&
+              message.value.exitReason === ExitReason.DISCONNECT
+            ) {
+              complete("");
+              return;
+            }
             if (message.case === "exit")
               throw new Error("Zellij exited while processing the action. Its outcome may be unknown");
           }
@@ -335,6 +343,20 @@ export class Zellij {
       {
         case: "focusPaneByPaneId",
         value: { paneId: terminalPane(pane) },
+      },
+      false,
+    );
+  }
+
+  async switchToPane(session: string, pane: number): Promise<void> {
+    if (session === this.session) {
+      await this.focus(pane);
+      return;
+    }
+    await this.request(
+      {
+        case: "switchSession",
+        value: { name: session, paneId: { paneId: pane, isPlugin: false }, closeCurrent: false },
       },
       false,
     );

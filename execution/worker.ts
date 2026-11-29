@@ -34,6 +34,7 @@ import { octo } from "../delivery.ts";
 import { recordDecision, decisionContract, requireDecisionPublicationReconciled } from "./decisions.ts";
 import { withAllocation } from "./allocation.ts";
 import { runtimeModelAllowed } from "./profile.ts";
+import { watchUsage } from "./usage.ts";
 
 const workerResult = z.object({
   summary: z.string().min(1).max(8000),
@@ -301,6 +302,9 @@ export async function executeAssignment(
               row.sessions.push(file ?? created.sessionManager.getSessionId());
               if (role === AgentRole.Worker) row.worker = selection;
               else row.reviewer = selection;
+            });
+            watchUsage(created, (time, total, output) => {
+              store.recordUsage(time, total, output);
             });
           },
         });

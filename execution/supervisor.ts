@@ -349,6 +349,7 @@ async function launchHost(
       row.launchSettled = false;
       row.pid = undefined;
       row.started = undefined;
+      row.hostTerminal = target && { session: terminalName, socket: target.zellij.identity, tab: target.tab };
       row.phase = ExecutionPhase.Launching;
       row.message = target
         ? `Control-host launch reserved in Zellij ${terminalName}; attach with zellij attach ${terminalName}`

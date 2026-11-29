@@ -10,6 +10,7 @@ import { verificationSchema, beadSchema, owner } from "../task-service.ts";
 import { sha } from "../delivery-record.ts";
 import { worktreeReservation, worktreeAllocation } from "../vendor/task-runtime/worktree-contracts.ts";
 import { ExecutionPhase } from "./phase.ts";
+import { initializeUsage, readUsage, recordUsage } from "./usage.ts";
 import { storedHandoffIntentSchema, type HandoffIntent, type RetainedHandoffIntent } from "./handoff-model.ts";
 import {
   executionProfileFields,
@@ -71,6 +72,7 @@ export const executionSchema = z.object({
   launchToken: z.uuid().optional(),
   launchSettled: z.boolean().default(false),
   interactive: interactiveTargetSchema.optional(),
+  hostTerminal: interactiveTargetSchema.optional(),
   pane: z.number().int().nonnegative().optional(),
   workerSessionFile: z.string().optional(),
   recoveries: z.number().int().nonnegative().default(0),
@@ -209,6 +211,13 @@ export class ExecutionStore {
     this.db.run(
       "CREATE TABLE IF NOT EXISTS journal (sequence INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT NOT NULL,id TEXT NOT NULL,record TEXT NOT NULL)",
     );
+    initializeUsage(this.db);
+  }
+  recordUsage(time: number, total: number, output: number): void {
+    recordUsage(this.db, time, total, output);
+  }
+  readUsage(time: number): ReturnType<typeof readUsage> {
+    return readUsage(this.db, time);
   }
   close(): void {
     this.db.close();
