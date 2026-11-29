@@ -33,7 +33,7 @@ def run_cases(fixture: Fixture, terminal: Terminal, report: Report) -> None:
         exercise_assignment_input(fixture, terminal, launcher, tab_id, report)
         fixture.check_sentinels()
         return
-    if selected is Scenario.INTERACTIVE_DISPATCH:
+    if selected in (Scenario.INTERACTIVE_DISPATCH, Scenario.SUPERVISION):
         exercise_interactive_dispatch(fixture, terminal, launcher, tab_id, report)
         fixture.check_sentinels()
         return
@@ -47,11 +47,12 @@ def run_cases(fixture: Fixture, terminal: Terminal, report: Report) -> None:
 
 
 def run_terminal(fixture: Fixture) -> None:
-    assignment_input = fixture.options.scenario in (Scenario.ASSIGNMENT_INPUT, Scenario.INTERACTIVE_DISPATCH)
+    assignment_input = fixture.options.scenario in (Scenario.ASSIGNMENT_INPUT, Scenario.INTERACTIVE_DISPATCH, Scenario.SUPERVISION)
     report: Report = {
         "runtime": ("real Pi TUI and native Zellij with isolated Beads HTTP and Dolt"
                     if assignment_input else "real Pi TUI, native worktree manager, Beads HTTP and Dolt"),
-        "submission": ("native Pi steering; deterministic loopback provider"
+        "submission": ("native Pi steering; live Codex provider" if fixture.options.scenario is Scenario.SUPERVISION else
+                       "native Pi steering; deterministic loopback provider"
                        if assignment_input else "task_submit_result and native /task-submit; deterministic loopback provider, no external inference"),
         "paseo": "unreachable endpoint and failing executable sentinel",
         "session": fixture.name,
@@ -89,6 +90,11 @@ def main() -> None:
     options = RunOptions.read(Path(sys.argv[1]))
     with tempfile.TemporaryDirectory(prefix="pi-zj-", dir="/tmp") as runtime:
         fixture = make_fixture(options, Path(runtime))
+        if options.scenario is Scenario.SUPERVISION:
+            fixture.paths.configure_pi(options, 0)
+            fixture.initialize_repository()
+            run_terminal(fixture)
+            return
         handler = {
             Scenario.ASSIGNMENT_INPUT: AssignmentProvider,
             Scenario.INTERACTIVE_DISPATCH: DispatchProvider,

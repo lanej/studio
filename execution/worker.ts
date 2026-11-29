@@ -15,7 +15,7 @@ import {
   ExecutionStore,
   ExecutionPhase,
   VerificationPhase,
-  completedWithoutExecutable,
+  acceptedVerification,
   hasUnappliedAnswer,
   pendingDecision,
   type Execution,
@@ -70,18 +70,12 @@ export async function resumeReviewedAssignment(
   implement: () => Promise<void>,
   resume: () => void,
 ): Promise<void> {
-  const verification = attempt.verification;
-  const accepted =
-    verification !== undefined &&
-    attempt.verifier?.phase === VerificationPhase.Complete &&
-    isDeepStrictEqual(verification.check, attempt.check) &&
-    (attempt.check.length === 0 ? completedWithoutExecutable(attempt) : verification.exitCode === 0);
   if (
     attempt.head === undefined ||
     attempt.review === undefined ||
     attempt.reviewFinding !== undefined ||
     hasUnappliedAnswer(attempt) ||
-    !accepted
+    !acceptedVerification(attempt)
   )
     await implement();
   else resume();

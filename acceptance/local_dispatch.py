@@ -6,9 +6,10 @@ import sqlite3
 import subprocess
 from pathlib import Path
 from threading import Event
+from time import monotonic
 from urllib.request import Request, urlopen
 
-from local_fixture import Fixture, Report
+from local_fixture import Fixture, Report, Scenario
 from local_provider import ADMITTED_MODEL, Provider, TextDelta, ToolDelta, tool_delta
 from socrates_fixture import CompletionRequest, READ_TOOL, document_read_result, document_revision, message_text
 from zellij_terminal import Terminal
@@ -228,6 +229,7 @@ class DispatchProvider(Provider):
 
 def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: int, _tab: int, report: Report) -> None:
     source = fixture.options.beads
+    supervision = fixture.options.scenario is Scenario.SUPERVISION
 
     def get(path: str) -> dict:
         request = Request(source["url"] + "/v0/beads/" + path,
@@ -245,6 +247,10 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
             "beadsExecutable": fixture.options.bd, "beadsDatabase": get("context")["database"],
         }],
     }
+    if supervision:
+        # Exercise the real scheduler without the interactive fixture's Zellij
+        # launch-fault injection. The lead still runs in the native terminal.
+        config["integrations"]["zellij"]["enabled"] = False
     configuration.write_text(json.dumps(config))
     settings_path = Path(fixture.env["PI_CODING_AGENT_DIR"]) / "settings.json"
     settings = json.loads(settings_path.read_text())
@@ -252,7 +258,7 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
     settings_path.write_text(json.dumps(settings))
     fixture.execute(["git", "config", "user.name", "Interactive fixture"])
     fixture.execute(["git", "config", "user.email", "fixture@example.invalid"])
-    fixture.execute([fixture.options.bd, "-C", str(fixture.options.repository), "context", "--json"])
+    fixture.execute([fixture.options.bd, "--sandbox", "-C", str(fixture.options.repository), "context", "--json"])
 
     def state() -> dict:
         return json.loads(fixture.execute([fixture.driver, "runtime", "status", "--json"]).stdout)
@@ -264,9 +270,23 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
     def capture(pane: int = lead) -> str:
         return terminal.capture_pane(pane, full=True)
 
-    def confirm_review(action: str) -> None:
+    def frame(name: str) -> None:
+        for extension, ansi in (("txt", False), ("ansi", True)):
+            (fixture.artifacts / f"{name}.{extension}").write_text(terminal.capture_pane(lead, ansi=ansi))
+
+    def live_wait(description: str, predicate) -> None:
+        deadline = monotonic() + 110
+        while monotonic() < deadline:
+            if predicate():
+                return
+            terminal.pty.drain(0.4)
+        raise AssertionError(f"Timed out waiting for {description}\n{capture()}")
+
+    def confirm_review(action: str, capture_name: str | None = None) -> None:
         for _ in range(20):
             if f"Enter {action}" in terminal.capture_pane(lead):
+                if capture_name:
+                    frame(capture_name)
                 terminal.write_to_pane(lead, 13)
                 return
             terminal.write_to_pane(lead, 13)
@@ -274,8 +294,12 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
         raise AssertionError(f"Review action {action} did not appear")
 
     diagnostics = fixture.artifacts / "interactive-supervisor.log"
+    supervisor_command = (
+        [fixture.driver, "runtime", "serve"] if supervision
+        else ["bun", str(fixture.options.root / "acceptance/interactive-supervisor.ts")]
+    )
     with diagnostics.open("w") as log, subprocess.Popen(
-        ["bun", str(fixture.options.root / "acceptance/interactive-supervisor.ts")],
+        supervisor_command,
         cwd=fixture.options.repository, env=fixture.env, stdout=log, stderr=subprocess.STDOUT,
     ) as supervisor:
         try:
@@ -285,8 +309,6 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
             type_line(lead, f"cd {shlex.quote(str(fixture.options.repository))} && exec "
                       f"{shlex.quote(fixture.driver)} lead -- --offline --no-mcp --model openai-codex/gpt-6.1-sol")
             terminal.until("native lead", lambda: "⊛ 6.1" in capture())
-            type_line(lead, "/socrates Interactive markers, local integration only")
-            terminal.until("operator decision opens", lambda: WAIT in capture() and "Generate independently" in capture())
             database = Path(fixture.env["STUDIO_STATE_DIR"]) / "discoveries.sqlite"
 
             def discovery() -> dict:
@@ -294,6 +316,71 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
                     [row] = db.execute("SELECT record FROM discoveries")
                 return json.loads(row[0])
 
+            if supervision:
+                type_line(lead, "/socrates Live Codex approval and supervision")
+                type_line(lead, "Plan a local-only change in this disposable Git project. Produce one.txt with alpha and two.txt with beta, "
+                          'each in its own bead with its exact executable argv check: ["/usr/bin/grep","-qx","alpha","one.txt"] '
+                          'and ["/usr/bin/grep","-qx","beta","two.txt"]. Use these arrays verbatim. No PRs or extra deliverables. '
+                          "Use the native decision panel to ask whether two.txt should wait until one.txt is verified or run independently. "
+                          "Give each option weighted benefits and costs and recommend independent execution with a rationale. "
+                          "After I answer, settle the specification and draft a complete execution graph for my approval.")
+                live_wait("the Codex model's native decision panel", lambda: "╭─ Decision" in capture())
+                frame("01-socrates-decision")
+                prompt = discovery()["specification"]["exchange"]["prompt"]
+                options = prompt["options"]
+                recommendation = prompt.get("recommendation")
+                assert recommendation and all(option.get("tradeoffs") for option in options), prompt
+                assert not get("issues")["items"], "Beads changed while the decision was open"
+                labels = [option["label"] for option in options]
+                for _ in range(labels.index(recommendation["option"])):
+                    terminal.write_to_pane(lead, ord("j"))
+                frame("02-model-recommendation")
+                terminal.write_to_pane(lead, 13)
+                live_wait("review of the execution plan", lambda: "This approval records the specification" in capture())
+                assert not get("issues")["items"], "Beads changed before the operator approved the plan"
+                checks = {tuple(task["check"]) for task in discovery()["leadPlan"]["draft"]["tasks"]}
+                assert checks == {
+                    ("/usr/bin/grep", "-qx", "alpha", "one.txt"),
+                    ("/usr/bin/grep", "-qx", "beta", "two.txt"),
+                }, checks
+                confirm_review("approve spec and queue work", "03-plan-approval")
+                terminal.until("confirmed handoff", lambda: discovery().get("handoff", {}).get("phase") == "complete")
+                approved_graph = discovery()["graph"]
+                assert "root" in approved_graph and len(approved_graph) == 3, approved_graph
+                assert {item["id"] for item in get("issues")["items"]} == set(approved_graph.values())
+                frame("04-confirmed-handoff")
+                report["interactive_dispatch"] = {"approvedGraph": approved_graph, "handoff": "confirmed"}
+                live_wait("automatic supervision turn", lambda: "Studio supervision · Supervising" in capture())
+                frame("05-supervising")
+                assert discovery()["handoff"]["supervision"]["dispatched"].count("approved") == 1
+
+                ids = set(approved_graph.values()) - {approved_graph["root"]}
+
+                def completed() -> dict:
+                    attempts = {attempt["bead"]["id"]: attempt for attempt in state()["attempts"]
+                                if "bead" in attempt and attempt["bead"]["id"] in ids}
+                    return attempts if set(attempts) == ids and all(
+                        attempt["phase"] == "complete" for attempt in attempts.values()
+                    ) else {}
+
+                live_wait("both runtime attempts complete", completed)
+                attempts = completed()
+                for attempt in attempts.values():
+                    assert attempt["verification"]["exitCode"] == 0 and attempt["review"] and attempt["integration"], attempt
+                    _, _, expected, path = attempt["check"]
+                    assert fixture.execute(["git", "show", f"{attempt['integration']}:{path}"]).stdout == expected + "\n"
+                for bead in ids:
+                    issue = get(f"issues/{bead}")
+                    assert issue["id"] == bead and issue["status"] == "closed", issue
+                live_wait("the lead receives verified completion", lambda: "Studio supervision · Complete" in capture())
+                type_line(lead, "/goal")
+                live_wait("completed goal status", lambda: "Supervision goal · Complete" in capture() and "2/2 verified" in capture())
+                frame("06-complete")
+                report["interactive_dispatch"]["completedBeads"] = sorted(ids)
+                return
+
+            type_line(lead, "/socrates Interactive markers, local integration only")
+            terminal.until("operator decision opens", lambda: WAIT in capture() and "Generate independently" in capture())
             provisional = discovery()
             assert provisional["specification"]["status"] == "interrogating"
             assessments = provisional["specification"]["draft"]["coverage"]["assessments"]

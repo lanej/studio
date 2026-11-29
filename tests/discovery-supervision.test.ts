@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { discoverySchema, HandoffPhase } from "../discovery/model.ts";
+import { supervisionStatus } from "../discovery/supervision.ts";
+import { ExecutionPhase } from "../execution/phase.ts";
+import { executionSchema, VerificationPhase } from "../execution/store.ts";
+
+const project = crypto.randomUUID();
+const revision = crypto.randomUUID();
+const session = crypto.randomUUID();
+const operation = crypto.randomUUID();
+const record = discoverySchema.parse({
+  id: crypto.randomUUID(),
+  title: "Approved work",
+  project: "/fixture",
+  conversation: session,
+  revision,
+  leadPlan: {
+    mode: "planning",
+    draft: {
+      summary: "Two approved tasks",
+      tasks: [
+        { key: "one", title: "First file", description: "Write it", acceptance: "Check it" },
+        { key: "two", title: "Second file", description: "Write it", acceptance: "Check it", delivery: "pull-request" },
+      ],
+    },
+  },
+  approved: "approved",
+  graph: { root: "work-root", one: "work-one", two: "work-two" },
+  handoff: {
+    operation,
+    revision,
+    digest: "approved",
+    phase: HandoffPhase.Complete,
+    target: {
+      id: project,
+      root: "/fixture",
+      source: { projectId: project, url: "http://127.0.0.1:8080" },
+      base: "main",
+      beadsWorkspace: "/fixture",
+      beadsDatabase: "fixture",
+      profile: "work",
+    },
+    supervision: { session },
+  },
+});
+
+function completed(bead: string) {
+  return executionSchema.parse({
+    id: crypto.randomUUID(),
+    project,
+    profile: "work",
+    phase: ExecutionPhase.Complete,
+    bead: {
+      id: bead,
+      title: "Completed file",
+      status: "closed",
+      revision: "latest",
+      metadata: { "studio.graph": revision, "studio.approval": "approved" },
+    },
+    verification: { summary: "", check: ["/usr/bin/true"], exitCode: 0, gitHead: "old", gitState: "state", output: "" },
+    check: ["/usr/bin/true"],
+    verifier: { phase: VerificationPhase.Complete },
+    integration: "integration",
+    review: "reviewed",
+    message: "Beads closure confirmed",
+  });
+}
+
+await test("a goal reports completion only from matching verification, review and delivery receipts", () => {
+  const one = completed("work-one");
+  const two = completed("work-two");
+  const unrelated = completed("work-other");
+  assert.equal(supervisionStatus(record, [unrelated])?.complete, 0);
+  assert.equal(supervisionStatus(record, [one, { ...two, project: crypto.randomUUID() }])?.complete, 1);
+  assert.equal(supervisionStatus(record, [one, two])?.state, "Attention needed");
+  assert.equal(supervisionStatus(record, [one, { ...two, merged: "merge" }])?.state, "Complete");
+  const manual = executionSchema.parse({
+    ...one,
+    check: [],
+    verification: { ...one.verification, check: [], exitCode: null },
+  });
+  assert.equal(supervisionStatus(record, [manual, { ...two, merged: "merge" }])?.state, "Complete");
+  assert.equal(
+    supervisionStatus(record, [
+      { ...manual, review: undefined },
+      { ...two, merged: "merge" },
+    ])?.state,
+    "Attention needed",
+  );
+});
+
+await test("a pending or uncertain handoff has no dispatchable supervision receipts", () => {
+  const handoff = record.handoff;
+  assert.ok(handoff !== undefined);
+  for (const phase of [HandoffPhase.Pending, HandoffPhase.Uncertain]) {
+    const goal = supervisionStatus({ ...record, handoff: { ...handoff, phase } }, []);
+    assert.equal(goal?.state, "Queuing");
+    assert.deepEqual(goal.receipts, []);
+  }
+  assert.equal(supervisionStatus({ ...record, handoff: { ...handoff, supervision: undefined } }, []), undefined);
+});

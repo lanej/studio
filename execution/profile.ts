@@ -43,16 +43,15 @@ export async function assertRuntimeProfile(
     const model = !selection ? undefined : runtime.getModel(selection.provider, selection.model);
     if (!model || !runtime.hasConfiguredAuth(model.provider) || !runtimeModelAllowed(legacyProfile, model))
       throw new Error(`Configure and authenticate the global profile's ${label} model before enabling execution`);
-    return model;
+    if (selection !== undefined && !getSupportedThinkingLevels(model).includes(selection.reasoning))
+      throw new Error(
+        `${label}: ${selection.provider}/${selection.model} does not support ${selection.reasoning} reasoning`,
+      );
   };
   for (const role of [AgentRole.Lead, AgentRole.Worker, AgentRole.Reviewer]) {
     validate(role, roles[role]);
   }
   for (const [task, worker] of Object.entries(workers)) {
-    const model = validate(`worker for task ${task}`, worker);
-    if (!getSupportedThinkingLevels(model).includes(worker.reasoning))
-      throw new Error(
-        `Task ${task}: ${worker.provider}/${worker.model} does not support ${worker.reasoning} reasoning`,
-      );
+    validate(`Task ${task}`, worker);
   }
 }

@@ -27,6 +27,7 @@ import { saveDiscoveryPlan, handoffDraft, handoffBlocker } from "./plan.ts";
 import { Discoveries } from "./store.ts";
 import { HandoffPhase, type Discovery } from "./model.ts";
 import { stateDirectory } from "../attempts.ts";
+import { registerSupervision } from "./supervision.ts";
 
 const selectionType = "studio:discovery";
 const continuationType = "studio:socrates-continue";
@@ -94,6 +95,7 @@ export function registerDiscovery(
     });
     selected = record.id;
     onSelectionChange?.();
+    supervision.watch(ctx);
   };
   const create = (ctx: ExtensionContext, title: string): void => {
     bind(
@@ -144,6 +146,14 @@ export function registerDiscovery(
     const record = storage((db) => db.find(id));
     return record?.project === realpathSync(ctx.cwd) ? record : undefined;
   };
+  const supervision = registerSupervision(
+    pi,
+    selectedRecord,
+    (id, update) => {
+      storage((db) => db.change(id, update));
+    },
+    documentActionBusy,
+  );
   pi.on("session_start", (event, ctx) => {
     selected = undefined;
     run = undefined;
@@ -158,6 +168,10 @@ export function registerDiscovery(
   pi.on("before_agent_start", async (event, ctx) => {
     const record = selectedRecord(ctx);
     selected = record?.id;
+    if (supervision.active()) {
+      run = undefined;
+      return undefined;
+    }
     run =
       !record?.specification || record.handoff || record.approved !== undefined || documents.pending()
         ? undefined
@@ -605,7 +619,12 @@ export function registerDiscovery(
           owns: Type.Optional(Type.Array(Type.String())),
           hold: Type.Optional(Type.Boolean()),
           delivery: Type.Optional(Type.Enum(TaskDelivery)),
-          check: Type.Optional(Type.Array(Type.String())),
+          check: Type.Optional(
+            Type.Array(Type.String(), {
+              description:
+                'One executable argv array. The first element is the program and each remaining element is one argument. Do not supply shell expressions or multiple commands. Example: ["/usr/bin/grep", "-qx", "alpha", "one.txt"].',
+            }),
+          ),
           assignment: Type.Object({
             capability: Type.Enum(ModelCapability),
             reasoning: Type.Enum(ReasoningLevel),
@@ -701,6 +720,7 @@ export function registerDiscovery(
             draft,
             specification: record.specification,
             includeSpecificationApproval,
+            startSupervision: true,
             publishSpecification: record.handoff === undefined && record.specification !== undefined,
             project: target.root,
             sourceId: target.id,
@@ -729,14 +749,16 @@ export function registerDiscovery(
         try {
           if (!isDeepStrictEqual(handoffPlacement(await loadConfig(), current), placement))
             throw new HandoffPlacementChanged();
+          supervision.watch(ctx, true);
           await approveHandoff(
             current,
             target,
             placement,
             workers,
             includeSpecificationApproval ? new Date().toISOString() : undefined,
+            ctx.sessionManager.getSessionId(),
           );
-          ctx.ui.notify("Approved work is queued in Beads. The lead remains free.", "info");
+          ctx.ui.notify("Approved work is queued in Beads. Studio is supervising the handoff.", "info");
           return;
         } catch (error) {
           if (!(error instanceof HandoffPlacementChanged)) throw error;
@@ -746,6 +768,7 @@ export function registerDiscovery(
     } finally {
       pending = false;
       socrates.refresh(ctx);
+      supervision.watch(ctx);
     }
   }
   pi.registerCommand("plan-approve", {

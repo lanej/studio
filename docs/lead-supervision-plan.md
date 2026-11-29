@@ -1,6 +1,6 @@
 # Studio lead supervision plan
 
-Implementation plan draft p2 for review. The proposed follow-up builds on [PR #84](https://github.com/lanej/studio/pull/84).
+The first implementation slice builds on [PR #84](https://github.com/lanej/studio/pull/84). It binds a supervision goal at approval, wakes the lead on confirmed execution evidence, and displays progress and retained completion receipts through `/goal`. The live marker-file acceptance exercises this route using the Codex provider. Direct-dependent holds, restart and ratification coverage, and reconciliation against a bead reopened after completion remain part of the plan below.
 
 Approving an execution graph starts a supervision goal for that handoff. The operator sees the goal status as Studio queues the approved beads, and the lead takes over when the handoff is confirmed. The lead resolves issues from decisions already made, brings consequential changes back for ratification, and reports completion from verification and delivery receipts. The operator works with bead titles and IDs throughout.
 

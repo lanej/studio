@@ -97,6 +97,7 @@ export async function approveHandoff(
   placement: HandoffPlacement,
   workers?: PlanWorkers,
   specificationApprovalAt?: string,
+  supervisionSession?: string,
 ): Promise<void> {
   const interactive = placement.kind === "retained" ? placement.target : undefined;
   const discoveries = new Discoveries();
@@ -118,6 +119,7 @@ export async function approveHandoff(
       recover,
       workers,
       specificationApprovalAt,
+      supervisionSession,
     );
   } catch (error) {
     discoveries.close();

@@ -19,6 +19,7 @@ interface HandoffReview {
   draft: LeadDraft;
   specification?: LeadSpecification | undefined;
   includeSpecificationApproval?: boolean;
+  startSupervision?: boolean;
   publishSpecification?: boolean;
   project: string;
   sourceId: string;
@@ -68,6 +69,9 @@ function sectionLines(sectionName: ReviewSection, input: HandoffReview, theme: R
               "This approval records the specification on the root bead and queues the proposed work.",
               inner,
             )
+          : []),
+        ...(input.startSupervision === true
+          ? wrapTextWithAnsi("Studio starts the lead’s supervision goal after Beads confirms the graph.", inner)
           : []),
         "",
         ...wrapTextWithAnsi(

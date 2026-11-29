@@ -27,7 +27,8 @@ const bd = process.env["STUDIO_NATIVE_BD"] ?? runtime.bd;
 const dolt = process.env["STUDIO_NATIVE_DOLT"] ?? runtime.dolt;
 
 // The interactive controller uses the managed child runner; do not depend on unit-test order.
-if (process.env["STUDIO_ACCEPTANCE_CASE"] === "interactive-dispatch")
+const scenario = process.env["STUDIO_ACCEPTANCE_CASE"];
+if (scenario === "interactive-dispatch" || scenario === "supervision")
   await execute(process.execPath, [join(root, "scripts/prepare-delegation.mjs")], {
     cwd: root,
   });
@@ -57,13 +58,17 @@ await withBeadsHttp(bd, dolt, async (fixture, source) => {
       bd,
       beadsService: source,
       output: process.env["STUDIO_ACCEPTANCE_OUTPUT"],
-      scenario: process.env["STUDIO_ACCEPTANCE_CASE"],
+      scenario,
+      codexAuth:
+        scenario === "supervision"
+          ? join(process.env["CODEX_HOME"] ?? join(homedir(), ".codex"), "auth.json")
+          : undefined,
     }),
   );
   const result = await execute(
     process.env["STUDIO_NATIVE_PYTHON"] ?? "python3",
     [fileURLToPath(new URL("./local-run.py", import.meta.url)), input],
-    { env, encoding: "utf8", timeout: 240_000, maxBuffer: 4 * 1024 * 1024 },
+    { env, encoding: "utf8", timeout: scenario === "supervision" ? 420_000 : 240_000, maxBuffer: 4 * 1024 * 1024 },
   );
   process.stdout.write(result.stdout);
   process.stderr.write(result.stderr);
