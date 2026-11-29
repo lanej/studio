@@ -282,12 +282,13 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
             terminal.pty.drain(0.4)
         raise AssertionError(f"Timed out waiting for {description}\n{capture()}")
 
-    def confirm_review(action: str, capture_name: str | None = None) -> None:
+    def confirm_review(action: str, capture_name: str | None = None, *, confirm: bool = True) -> None:
         for _ in range(20):
             if f"Enter {action}" in terminal.capture_pane(lead):
                 if capture_name:
                     frame(capture_name)
-                terminal.write_to_pane(lead, 13)
+                if confirm:
+                    terminal.write_to_pane(lead, 13)
                 return
             terminal.write_to_pane(lead, 13)
             terminal.pty.drain(0.15)
@@ -321,9 +322,13 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
                 type_line(lead, "Plan a local-only change in this disposable Git project. Produce one.txt with alpha and two.txt with beta, "
                           'each in its own bead with its exact executable argv check: ["/usr/bin/grep","-qx","alpha","one.txt"] '
                           'and ["/usr/bin/grep","-qx","beta","two.txt"]. Use these arrays verbatim. No PRs or extra deliverables. '
-                          "Use the native decision panel to ask whether two.txt should wait until one.txt is verified or run independently. "
-                          "Give each option weighted benefits and costs and recommend independent execution with a rationale. "
-                          "After I answer, settle the specification and draft a complete execution graph for my approval.")
+                          "Use the native decision panel to ask whether the beta worker should first read the verified alpha file "
+                          "or whether the two markers should be produced independently. Give each option weighted benefits and costs, "
+                          "and recommend requiring alpha first so the beta worker can check it before writing. "
+                          "After I answer, settle the specification and draft the approved dependency as an explicit graph edge. "
+                          "Use bead titles Write alpha marker and Write beta marker. "
+                          "Save two requirements with the outcomes Produce the alpha marker and Produce the beta marker after checking alpha. "
+                          "Map the corresponding requirement to each bead and include checking one.txt in the beta bead description.")
                 live_wait("the Codex model's native decision panel", lambda: "╭─ Decision" in capture())
                 frame("01-socrates-decision")
                 prompt = discovery()["specification"]["exchange"]["prompt"]
@@ -336,23 +341,45 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
                     terminal.write_to_pane(lead, ord("j"))
                 frame("02-model-recommendation")
                 terminal.write_to_pane(lead, 13)
-                live_wait("review of the execution plan", lambda: "This approval records the specification" in capture())
+                live_wait("review of the execution plan", lambda: "▸ Overview" in terminal.capture_pane(lead))
                 assert not get("issues")["items"], "Beads changed before the operator approved the plan"
-                checks = {tuple(task["check"]) for task in discovery()["leadPlan"]["draft"]["tasks"]}
-                assert checks == {
-                    ("/usr/bin/grep", "-qx", "alpha", "one.txt"),
-                    ("/usr/bin/grep", "-qx", "beta", "two.txt"),
-                }, checks
-                confirm_review("approve spec and queue work", "03-plan-approval")
+                proposal = discovery()
+                tasks = {tuple(task["check"]): task for task in proposal["leadPlan"]["draft"]["tasks"]}
+                alpha = tasks[("/usr/bin/grep", "-qx", "alpha", "one.txt")]
+                beta = tasks[("/usr/bin/grep", "-qx", "beta", "two.txt")]
+                assert len(tasks) == 2 and alpha["blockedBy"] == [] and beta["blockedBy"] == [alpha["key"]], tasks
+                assert "one.txt" in beta["description"], beta
+                requirements = {item["id"]: item["outcome"] for item in proposal["specification"]["draft"]["requirements"]}
+                assert alpha["requirements"] and beta["requirements"] and alpha["requirements"] != beta["requirements"], tasks
+                overview = " ".join(terminal.capture_pane(lead).split())
+                assert "After " + alpha["title"] in overview, overview
+                for task in [alpha, beta]:
+                    for identifier in task["requirements"]:
+                        assert identifier + " " + requirements[identifier] in overview, overview
+                frame("03-reviewed-graph")
+                confirm_review("Specification")
+                live_wait("the specification tab", lambda: "▸ Specification" in terminal.capture_pane(lead))
+                frame("04-reviewed-specification")
+                confirm_review("Bead details")
+                live_wait("the bead details tab", lambda: "▸ Bead details" in terminal.capture_pane(lead))
+                frame("05-reviewed-bead-details")
+                confirm_review("approve spec and queue work", "06-plan-approval", confirm=False)
+                assert not get("issues")["items"], "Review navigation queued beads before approval"
+                terminal.write_to_pane(lead, 13)
                 terminal.until("confirmed handoff", lambda: discovery().get("handoff", {}).get("phase") == "complete")
                 approved_graph = discovery()["graph"]
                 assert "root" in approved_graph and len(approved_graph) == 3, approved_graph
                 assert {item["id"] for item in get("issues")["items"]} == set(approved_graph.values())
-                frame("04-confirmed-handoff")
+                frame("07-confirmed-handoff")
                 report["interactive_dispatch"] = {"approvedGraph": approved_graph, "handoff": "confirmed"}
                 live_wait("automatic supervision turn", lambda: "Studio supervision · Supervising" in capture())
-                frame("05-supervising")
                 assert discovery()["handoff"]["supervision"]["dispatched"].count("approved") == 1
+                type_line(lead, "/goal")
+                live_wait("the open supervision view while the second bead waits", lambda: all(
+                    text in terminal.capture_pane(lead) for text in
+                    ["╭─ Supervision goal", "0/2 verified", "After " + alpha["title"]]
+                ))
+                frame("08-supervising")
 
                 ids = set(approved_graph.values()) - {approved_graph["root"]}
 
@@ -369,14 +396,25 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
                     assert attempt["verification"]["exitCode"] == 0 and attempt["review"] and attempt["integration"], attempt
                     _, _, expected, path = attempt["check"]
                     assert fixture.execute(["git", "show", f"{attempt['integration']}:{path}"]).stdout == expected + "\n"
+                alpha_attempt = attempts[approved_graph[alpha["key"]]]
+                beta_attempt = attempts[approved_graph[beta["key"]]]
+                fixture.execute(["git", "merge-base", "--is-ancestor", alpha_attempt["integration"], beta_attempt["integration"]])
+                assert fixture.execute(["git", "show", f"{beta_attempt['integration']}:one.txt"]).stdout == "alpha\n"
                 for bead in ids:
                     issue = get(f"issues/{bead}")
                     assert issue["id"] == bead and issue["status"] == "closed", issue
-                live_wait("the lead receives verified completion", lambda: "Studio supervision · Complete" in capture())
-                type_line(lead, "/goal")
-                live_wait("completed goal status", lambda: "Supervision goal · Complete" in capture() and "2/2 verified" in capture())
-                frame("06-complete")
+                live_wait("the lead receives verified completion with the monitor open",
+                          lambda: "Studio supervision · Complete" in capture())
+                live_wait("completed goal status", lambda: all(
+                    text in terminal.capture_pane(lead) for text in
+                    ["Supervision goal · Complete", "2/2 verified", "Reviewed and integrated", "Root bead"]
+                ))
+                screen = terminal.capture_pane(lead)
+                for attempt in attempts.values():
+                    assert attempt["integration"][:8] in screen, screen
+                frame("09-complete")
                 report["interactive_dispatch"]["completedBeads"] = sorted(ids)
+                report["interactive_dispatch"]["verifiedDependency"] = [approved_graph[alpha["key"]], approved_graph[beta["key"]]]
                 return
 
             type_line(lead, "/socrates Interactive markers, local integration only")

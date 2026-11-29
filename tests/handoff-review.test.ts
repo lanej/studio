@@ -111,7 +111,8 @@ await test("the handoff opens on the dependency graph and PR contents in the Stu
   const plain = rows.map(stripTerminalSequences).join("\n");
   assert.match(plain, /Approve Handbook/u);
   for (const task of draft.tasks) assert.ok(plain.includes(task.title), task.key);
-  assert.match(plain, /├─╮/u);
+  assert.match(plain, /Write handbook[^\n]*\n[^\n]*After {2}Define glossary/u);
+  assert.match(plain, /R1 {2}Find each section/u);
   assert.match(plain, /◆ Frozen.*13 satisfied/u);
   const heading = rows
     .map(stripTerminalSequences)
@@ -122,13 +123,26 @@ await test("the handoff opens on the dependency graph and PR contents in the Stu
     .map((row) => stripTerminalSequences(row).slice(deliveryStart, -1).trim())
     .filter(Boolean)
     .join("\n");
-  assert.match(contents, /guide\nAlso includes terms\nindex\nAlso includes terms\nStays local\nnotes\n/u);
-  assert.ok(
-    rows.some((row) => row.includes(theme.getFgAnsi("syntaxNumber"))),
-    "branch lanes retain separate Nord colors",
+  assert.match(
+    contents,
+    /Write handbook\nAlso includes Define glossary\nIndex headings\nAlso includes Define glossary\nStays local\nCollect notes\n/u,
   );
   assert.match(plain, /manual/iu);
   assert.doesNotMatch(plain, /Verify notes independently|Enter create tasks and implement/u);
+});
+
+await test("a held bead keeps its prerequisite and distinguishes matching titles", () => {
+  const duplicateTitles = {
+    ...draft,
+    tasks: draft.tasks.map((task) => ({
+      ...task,
+      title: task.key === "terms" || task.key === "notes" ? "Prepare text" : task.title,
+      ...(task.key === "guide" ? { hold: true as const } : {}),
+    })),
+  };
+  const overview = handoffOverview(theme, 118, duplicateTitles, specification).map(stripTerminalSequences).join("\n");
+  assert.match(overview, /On hold.*After {2}Prepare text \(terms\)/u);
+  assert.match(overview, /Stays local.*\n.*Prepare text \(notes\)/u);
 });
 
 await test("a follow-up keeps the existing property evidence visible in the handoff overview", () => {
@@ -181,7 +195,9 @@ await test("paging a narrow handoff exposes the full reviewed scope before an ex
     "Owner approved both PRs",
     "Verify notes independently.",
     "tests/index.ts",
-    "Included in PR · guide, index",
+    "Included in PR · Write handbook",
+    "R1  Find each section",
+    "After  Define glossary",
     "Stays local",
     "docs/guide.md",
   ]) {

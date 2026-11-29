@@ -113,6 +113,7 @@
   "discovery/model.ts",
   "discovery/plan.ts",
   "discovery/store.ts",
+  "discovery/supervision-panel.ts",
   "discovery/supervision.ts",
   "docs/architecture.md",
   "docs/assets/archive-preview-60.png",

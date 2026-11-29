@@ -12,7 +12,7 @@ import {
 } from "../planning/plan.ts";
 import { reviewContextValue } from "../plan-review.ts";
 import { specText, type LeadSpecification } from "../socrates/spec.ts";
-import { handoffOverview } from "./handoff-overview.ts";
+import { beadNames, handoffOverview, requirementOutcomes } from "./handoff-overview.ts";
 
 interface HandoffReview {
   title: string;
@@ -31,15 +31,17 @@ interface HandoffReview {
 type ReviewTheme = Pick<Theme, "fg" | "bg" | "bold">;
 const sections = ["Overview", "Specification", "Bead details"] as const;
 
-function beadDetails(draft: LeadDraft, theme: ReviewTheme, width: number, workers?: PlanWorkers): string[] {
+function beadDetails({ draft, specification, workers }: HandoffReview, theme: ReviewTheme, width: number): string[] {
   const groups = publicationGroups(draft);
+  const names = beadNames(draft);
   const tasks = orderedTasks(draft).flatMap((task) => {
     const memberships = groups.filter(({ local }) => local.some(({ key }) => key === task.key));
     const delivery =
       task.delivery === TaskDelivery.PullRequest
         ? "Opens a PR"
         : memberships.length > 0
-          ? "Included in PR · " + memberships.map(({ publisher }) => publisher.key).join(", ")
+          ? "Included in PR · " +
+            memberships.map(({ publisher }) => names.get(publisher.key) ?? publisher.key).join(", ")
           : "Stays local";
     const fields = taskReviewFields(task, "execution", delivery, workers?.[task.key]);
     return [
@@ -49,9 +51,17 @@ function beadDetails(draft: LeadDraft, theme: ReviewTheme, width: number, worker
         width,
       ),
       ...wrapTextWithAnsi(selectorText(task.description), width),
-      ...fields.flatMap(({ label, value }) =>
-        wrapTextWithAnsi(theme.fg("muted", label + "  ") + selectorText(value), width),
-      ),
+      ...fields.flatMap(({ label, value }) => {
+        if (label === "Requirements")
+          return requirementOutcomes(task.requirements, specification).flatMap(({ id, outcome }) =>
+            wrapTextWithAnsi(theme.fg("accent", selectorText(id)) + "  " + selectorText(outcome), width),
+          );
+        const detail =
+          label === "Blocked by"
+            ? task.blockedBy.map((key) => names.get(key) ?? selectorText(key)).join(" · ")
+            : selectorText(value);
+        return wrapTextWithAnsi(theme.fg("muted", label + "  ") + detail, width);
+      }),
     ];
   });
   return [...wrapTextWithAnsi(selectorText(draft.summary), width), ...tasks];
@@ -93,7 +103,7 @@ function sectionLines(sectionName: ReviewSection, input: HandoffReview, theme: R
         inner,
       );
     case "Bead details":
-      return beadDetails(input.draft, theme, inner, input.workers);
+      return beadDetails(input, theme, inner);
   }
 }
 
@@ -163,7 +173,10 @@ export function createHandoffReview(
             ? "Enter approve spec and queue work"
             : "Enter create tasks and implement"
           : "Enter " + nextSection;
-      const hints = theme.fg("muted", section === 0 ? "  ·  Esc cancel" : "  ·  ← back  ·  Esc cancel");
+      const hints = theme.fg(
+        "muted",
+        section === 0 ? "  ·  j/k scroll  ·  Esc cancel" : "  ·  j/k scroll  ·  ← back  ·  Esc cancel",
+      );
       const footer = (action: string) => wrapTextWithAnsi(theme.bold(action) + hints, inner);
       const finalFooter = footer(lastAction);
       const moreFooter = footer("Enter more");

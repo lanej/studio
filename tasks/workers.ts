@@ -24,7 +24,7 @@ function state(role: WorkerState["role"], phase: string, activity: WorkerState["
   return { role, phase, activity };
 }
 
-function runtimeState(attempt: Execution): WorkerState | undefined {
+export function runtimeWorkerState(attempt: Execution): WorkerState | undefined {
   switch (attempt.phase) {
     case ExecutionPhase.Complete:
       return undefined;
@@ -144,7 +144,7 @@ export function workerAssignments(
     } else if ("execution" in receipt) {
       const { execution } = receipt;
       if (execution.project !== projectId || execution.bead?.id !== task.id) continue;
-      assignment = runtimeState(execution);
+      assignment = runtimeWorkerState(execution);
       focusable =
         assignment?.role === "Worker" &&
         hasInteractivePane(execution) &&

@@ -7,8 +7,9 @@ import { stateDirectory } from "../attempts.ts";
 import { ExecutionPhase } from "../execution/phase.ts";
 import { ExecutionStore, acceptedVerification, pendingDecision, type Execution } from "../execution/store.ts";
 import { TaskDelivery } from "../planning/plan.ts";
-import { showTask } from "../ui.ts";
+import { runtimeWorkerState } from "../tasks/workers.ts";
 import { HandoffPhase, type Discovery } from "./model.ts";
+import { showSupervision, type SupervisionBead } from "./supervision-panel.ts";
 
 const statusKey = "studio-supervision";
 const turnType = "studio:supervision";
@@ -17,7 +18,8 @@ const noticeSchema = z.object({ discovery: z.uuid(), operation: z.uuid(), receip
 
 interface GoalStatus {
   state: "Queuing" | "Supervising" | "Attention needed" | "Complete";
-  lines: string[];
+  beads: SupervisionBead[];
+  handoffNote?: string;
   total: number;
   complete: number;
   receipts: string[];
@@ -31,11 +33,11 @@ export function supervisionStatus(record: Discovery, attempts: readonly Executio
   if (handoff.phase !== HandoffPhase.Complete || record.graph === undefined || record.approved === undefined) {
     return {
       state: "Queuing",
-      lines: [
+      beads: [],
+      handoffNote:
         handoff.phase === HandoffPhase.Uncertain
           ? "Beads confirmation is uncertain. Reopen /plan-approve to reconcile the existing handoff."
           : "Waiting for Beads to confirm the approved graph.",
-      ],
       total,
       complete: 0,
       receipts: [],
@@ -45,7 +47,7 @@ export function supervisionStatus(record: Discovery, attempts: readonly Executio
   const graph = record.graph;
   const tally = { complete: 0, attention: false };
   const receipts = ["approved"];
-  const lines = tasks.map((task) => {
+  const beads = tasks.map((task): SupervisionBead => {
     const id = graph[task.key];
     const attempt =
       id === undefined
@@ -57,13 +59,22 @@ export function supervisionStatus(record: Discovery, attempts: readonly Executio
               item.bead.metadata["studio.graph"] === handoff.revision &&
               item.bead.metadata["studio.approval"] === record.approved,
           );
-    const label = id === undefined ? task.title : `${task.title} · ${id}`;
-    if (attempt === undefined) return `${label} · ${task.hold === true ? "Held" : "Queued"}`;
+    const bead = { id, title: task.title };
+    if (attempt === undefined)
+      return {
+        ...bead,
+        group: "Waiting",
+        status: task.hold === true ? "On hold" : "Queued",
+        detail:
+          task.blockedBy.length > 0
+            ? `After ${task.blockedBy.map((key) => tasks.find((item) => item.key === key)?.title ?? key).join(", ")}`
+            : undefined,
+      };
     const decision = pendingDecision(attempt);
     if (decision !== undefined) {
       receipts.push(`decision:${attempt.id}:${decision.id}`);
       tally.attention = true;
-      return `${label} · Operator decision needed`;
+      return { ...bead, group: "Needs attention", status: "Decision pending", detail: decision.question };
     }
     if (attempt.phase === ExecutionPhase.Complete) {
       receipts.push(`settled:${attempt.id}:${attempt.phase}`);
@@ -71,20 +82,45 @@ export function supervisionStatus(record: Discovery, attempts: readonly Executio
       const delivered = task.delivery !== TaskDelivery.PullRequest || typeof attempt.merged === "string";
       if (acceptedVerification(attempt) && reviewed !== undefined && attempt.integration !== undefined && delivered) {
         tally.complete++;
-        return `${label} · Verified and integrated ${attempt.integration.slice(0, 8)}`;
+        return {
+          ...bead,
+          group: "Verified",
+          status: "Reviewed and integrated",
+          detail: `Commit ${attempt.integration.slice(0, 8)}${attempt.pr === undefined ? "" : ` · ${attempt.pr}`}`,
+        };
       }
       tally.attention = true;
-      return `${label} · Completion receipts are incomplete`;
+      const missing = [
+        ...(!acceptedVerification(attempt) ? ["verification"] : []),
+        ...(reviewed === undefined ? ["independent review"] : []),
+        ...(attempt.integration === undefined ? ["integration"] : []),
+        ...(!delivered ? ["pull request merge"] : []),
+      ];
+      return { ...bead, group: "Needs attention", status: "Missing evidence", detail: missing.join(", ") };
     }
-    if (attempt.phase === ExecutionPhase.Parked || attempt.phase === ExecutionPhase.Uncertain) {
-      tally.attention = true;
+    const worker = runtimeWorkerState(attempt);
+    const group =
+      worker?.activity === "attention" ? "Needs attention" : worker?.activity === "waiting" ? "Waiting" : "In progress";
+    if (group === "Needs attention") tally.attention = true;
+    if (attempt.phase === ExecutionPhase.Parked || attempt.phase === ExecutionPhase.Uncertain)
       receipts.push(`settled:${attempt.id}:${attempt.phase}:${String(attempt.recoveries)}`);
-    }
-    return `${label} · ${attempt.phase}`;
+    return {
+      ...bead,
+      group,
+      status: worker?.phase ?? attempt.phase,
+      detail:
+        group !== "In progress"
+          ? attempt.message
+          : worker?.role === "Reviewer"
+            ? attempt.reviewer?.model
+            : worker?.role === "Worker"
+              ? attempt.worker?.model
+              : undefined,
+    };
   });
   return {
     state: total > 0 && tally.complete === total ? "Complete" : tally.attention ? "Attention needed" : "Supervising",
-    lines,
+    beads,
     total,
     complete: tally.complete,
     receipts,
@@ -122,7 +158,6 @@ export function registerSupervision(
 ) {
   let active = false;
   let activeDiscovery: string | undefined;
-  let inspecting = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   let lastStatus: string | undefined;
   const stop = () => {
@@ -170,7 +205,6 @@ export function registerSupervision(
       result.state === "Queuing" ||
       ownership.session !== ctx.sessionManager.getSessionId() ||
       busy() ||
-      inspecting ||
       !ctx.isIdle() ||
       ctx.hasPendingMessages()
     )
@@ -199,7 +233,12 @@ export function registerSupervision(
           content: [
             `Studio supervision · ${result.state}`,
             `Approved graph ${record.title} · ${String(result.complete)}/${String(result.total)} verified.`,
-            ...result.lines,
+            ...result.beads.map(({ title, id, status }) =>
+              [title, id, status]
+                .filter(Boolean)
+                .map((part) => selectorText(part ?? ""))
+                .join(" · "),
+            ),
           ].join("\n"),
         },
         { triggerTurn: true },
@@ -286,28 +325,23 @@ export function registerSupervision(
     async handler(argument, ctx) {
       if (argument.trim() !== "") throw new Error("Use /goal to inspect the selected handoff");
       const record = selected(ctx);
-      const result = record === undefined ? undefined : goal(record);
-      if (result === undefined) {
+      if (record?.handoff?.supervision === undefined) {
         ctx.ui.notify("No supervision goal is active for the selected discovery.", "info");
         return;
       }
-      inspecting = true;
-      try {
-        const queue = record?.handoff?.supervision;
-        const unconfirmed = queue?.dispatched.some((receipt) => !queue.received.includes(receipt)) === true;
-        await showTask(
-          ctx,
-          [
-            `Supervision goal · ${result.state}`,
-            `${selectorText(record?.title ?? "")} · ${String(result.complete)}/${String(result.total)} verified`,
-            "",
-            ...result.lines.map(selectorText),
-            ...(unconfirmed ? ["", "Lead notification receipt is unconfirmed."] : []),
-          ].join("\n"),
-        );
-      } finally {
-        inspecting = false;
-      }
+      await showSupervision(ctx, () => {
+        const current = selected(ctx);
+        if (current === undefined || current.id !== record.id) return undefined;
+        const status = goal(current);
+        if (status === undefined) return undefined;
+        const queue = current.handoff?.supervision;
+        return {
+          ...status,
+          title: current.title,
+          root: current.graph?.["root"],
+          noticePending: queue?.dispatched.some((receipt) => !queue.received.includes(receipt)) === true,
+        };
+      });
     },
   });
   return { watch, active: () => active };

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { discoverySchema, HandoffPhase } from "../discovery/model.ts";
+import { supervisionRows } from "../discovery/supervision-panel.ts";
 import { supervisionStatus } from "../discovery/supervision.ts";
 import { ExecutionPhase } from "../execution/phase.ts";
 import { executionSchema, VerificationPhase } from "../execution/store.ts";
@@ -99,4 +101,31 @@ await test("a pending or uncertain handoff has no dispatchable supervision recei
     assert.deepEqual(goal.receipts, []);
   }
   assert.equal(supervisionStatus({ ...record, handoff: { ...handoff, supervision: undefined } }, []), undefined);
+});
+
+await test("the supervision panel leads with the blocking evidence and wraps the whole message", () => {
+  const waiting = completed("work-two");
+  const status = supervisionStatus(record, [
+    completed("work-one"),
+    {
+      ...waiting,
+      phase: ExecutionPhase.Parked,
+      message: "The reviewer needs a second source to confirm the second file.",
+    },
+  ]);
+  assert.ok(status);
+  for (const width of [34, 118]) {
+    const { header, body } = supervisionRows(
+      { ...status, title: record.title, root: record.graph?.["root"], noticePending: true },
+      width,
+      { fg: (_color, text) => text, bold: (text) => text },
+    );
+    assert.ok([...header, ...body].every((line) => visibleWidth(line) <= width));
+    const text = stripTerminalSequences(body.join(" "));
+    assert.match(
+      text,
+      /Needs attention.*Second file.*Needs inspection.*work-two.*The reviewer needs a second source to confirm the second file.*Verified.*First file.*Commit integrat.*Root bead.*work-root/u,
+    );
+    assert.match(header.join(" "), /1\/2 verified.*1 needs attention/u);
+  }
 });
