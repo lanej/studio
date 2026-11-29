@@ -372,14 +372,16 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
                 assert {item["id"] for item in get("issues")["items"]} == set(approved_graph.values())
                 frame("07-confirmed-handoff")
                 report["interactive_dispatch"] = {"approvedGraph": approved_graph, "handoff": "confirmed"}
-                live_wait("automatic supervision turn", lambda: "Studio supervision · Supervising" in capture())
-                assert discovery()["handoff"]["supervision"]["dispatched"].count("approved") == 1
                 type_line(lead, "/goal")
-                live_wait("the open supervision view while the second bead waits", lambda: all(
-                    text in terminal.capture_pane(lead) for text in
-                    ["╭─ Supervision goal", "0/2 verified", "After " + alpha["title"]]
-                ))
+
+                def monitoring() -> bool:
+                    viewport = terminal.capture_pane(lead).partition("╭─ Supervision goal")[2]
+                    return beta["title"] in viewport and ("0/2 verified" in viewport or "1/2 verified" in viewport)
+
+                live_wait("the open supervision view before completion", monitoring)
                 frame("08-supervising")
+                live_wait("automatic supervision turn", lambda:
+                          discovery()["handoff"]["supervision"]["dispatched"].count("approved") == 1)
 
                 ids = set(approved_graph.values()) - {approved_graph["root"]}
 

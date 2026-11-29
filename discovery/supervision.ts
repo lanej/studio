@@ -60,16 +60,10 @@ export function supervisionStatus(record: Discovery, attempts: readonly Executio
               item.bead.metadata["studio.approval"] === record.approved,
           );
     const bead = { id, title: task.title };
+    const prerequisites = task.blockedBy.map((key) => tasks.find((item) => item.key === key)?.title ?? key);
+    const after = prerequisites.length === 0 ? undefined : `After ${prerequisites.join(", ")}`;
     if (attempt === undefined)
-      return {
-        ...bead,
-        group: "Waiting",
-        status: task.hold === true ? "On hold" : "Queued",
-        detail:
-          task.blockedBy.length > 0
-            ? `After ${task.blockedBy.map((key) => tasks.find((item) => item.key === key)?.title ?? key).join(", ")}`
-            : undefined,
-      };
+      return { ...bead, group: "Waiting", status: task.hold === true ? "On hold" : "Queued", detail: after };
     const decision = pendingDecision(attempt);
     if (decision !== undefined) {
       receipts.push(`decision:${attempt.id}:${decision.id}`);
@@ -104,19 +98,21 @@ export function supervisionStatus(record: Discovery, attempts: readonly Executio
     if (group === "Needs attention") tally.attention = true;
     if (attempt.phase === ExecutionPhase.Parked || attempt.phase === ExecutionPhase.Uncertain)
       receipts.push(`settled:${attempt.id}:${attempt.phase}:${String(attempt.recoveries)}`);
-    return {
-      ...bead,
-      group,
-      status: worker?.phase ?? attempt.phase,
-      detail:
-        group !== "In progress"
-          ? attempt.message
-          : worker?.role === "Reviewer"
-            ? attempt.reviewer?.model
-            : worker?.role === "Worker"
-              ? attempt.worker?.model
-              : undefined,
-    };
+    let detail: string | undefined;
+    if (group === "Needs attention") {
+      const exit = attempt.verification?.exitCode;
+      const inspect = "Inspect the bead’s retained evidence in the Studio dashboard.";
+      detail =
+        attempt.reviewFinding ??
+        (typeof exit === "number" && exit !== 0 ? `Verification exited ${String(exit)}. ${inspect}` : inspect);
+    } else if (attempt.phase === ExecutionPhase.Queued) {
+      detail = after;
+    } else if (worker?.role === "Reviewer") {
+      detail = attempt.reviewer?.model;
+    } else if (worker?.role === "Worker" && group === "In progress") {
+      detail = attempt.worker?.model;
+    }
+    return { ...bead, group, status: worker?.phase ?? attempt.phase, detail };
   });
   return {
     state: total > 0 && tally.complete === total ? "Complete" : tally.attention ? "Attention needed" : "Supervising",

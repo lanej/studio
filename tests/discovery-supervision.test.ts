@@ -110,7 +110,8 @@ await test("the supervision panel leads with the blocking evidence and wraps the
     {
       ...waiting,
       phase: ExecutionPhase.Parked,
-      message: "The reviewer needs a second source to confirm the second file.",
+      reviewFinding: "The reviewer needs a second source to confirm the second file.",
+      message: "Raw runtime diagnostics",
     },
   ]);
   assert.ok(status);
@@ -124,8 +125,30 @@ await test("the supervision panel leads with the blocking evidence and wraps the
     const text = stripTerminalSequences(body.join(" "));
     assert.match(
       text,
-      /Needs attention.*Second file.*Needs inspection.*work-two.*The reviewer needs a second source to confirm the second file.*Verified.*First file.*Commit integrat.*Root bead.*work-root/u,
+      /Needs attention.*Second file.*Changes requested.*work-two.*The reviewer needs a second source to confirm the second file.*Verified.*First file.*Commit integrat.*Root bead.*work-root/u,
     );
     assert.match(header.join(" "), /1\/2 verified.*1 needs attention/u);
+    assert.doesNotMatch(text, /Raw runtime diagnostics/u);
   }
+});
+
+await test("the goal reports the verifier exit without printing raw launch diagnostics", () => {
+  const attempt = completed("work-one");
+  assert.ok(attempt.verification);
+  const status = supervisionStatus(record, [
+    {
+      ...attempt,
+      phase: ExecutionPhase.Parked,
+      verification: {
+        ...attempt.verification,
+        exitCode: 2,
+        reason: "Private launch command",
+        output: "Raw verifier output",
+      },
+    },
+  ]);
+  const row = status?.beads.find(({ id }) => id === "work-one");
+  assert.equal(row?.status, "Check failed");
+  assert.match(row?.detail ?? "", /Verification exited 2.*Studio dashboard/u);
+  assert.doesNotMatch(row?.detail ?? "", /Private launch command|Raw verifier output/u);
 });
