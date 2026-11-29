@@ -95,8 +95,9 @@ function receipt(attempt: string, request: OperatorDecision) {
   return { attempt, request: request.id, answeredAt: request.answer.at };
 }
 
-export async function answerDecision(id: string, requestId: string, input: string) {
+export async function answerDecision(id: string, requestId: string, input: string, leadEvidence?: string) {
   const text = answerText.parse(input);
+  const evidence = z.string().trim().min(1).max(2000).optional().parse(leadEvidence);
   z.uuid().parse(requestId);
   const store = new ExecutionStore();
   let result: ReturnType<typeof receipt>;
@@ -138,9 +139,15 @@ export async function answerDecision(id: string, requestId: string, input: strin
     if (await retryWriterFence(before)) throw new Error("A prior writer appeared during answer validation");
     const answered = {
       ...request,
-      answer: { text, at: new Date().toISOString() },
+      answer: {
+        text,
+        at: new Date().toISOString(),
+        ...(evidence === undefined ? {} : { by: "lead" as const, evidence }),
+      },
     };
     const accepted = store.transaction(() => {
+      if (evidence !== undefined && store.supervisor()?.stop === true)
+        throw new Error("The operator stopped runtime admission");
       const row = store.attempt(id);
       const current = latestDecision(row);
       if (current?.id === requestId && current.answer) {
@@ -159,7 +166,7 @@ export async function answerDecision(id: string, requestId: string, input: strin
       row.launchSettled = true;
       row.pid = undefined;
       row.started = undefined;
-      row.message = "Operator answer recorded; same attempt queued with verification and review still required";
+      row.message = `${evidence === undefined ? "Operator" : "Lead"} answer recorded; same attempt queued with verification and review still required`;
       store.saveAttempt(row);
       return { queued: true, receipt: receipt(id, answered) };
     });
@@ -168,6 +175,7 @@ export async function answerDecision(id: string, requestId: string, input: strin
   } finally {
     store.close();
   }
+  if (evidence !== undefined) return result;
   try {
     await (await import("./supervisor.ts")).ensureRuntime();
   } catch (error) {

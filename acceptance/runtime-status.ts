@@ -9,6 +9,8 @@ import { BeadsError } from "@lanej/task-runtime/beads";
 import { z } from "zod";
 import { ExecutionBeads } from "../execution/beads.ts";
 import { ExecutionStore, executionSchema, ExecutionPhase } from "../execution/store.ts";
+import { Discoveries } from "../discovery/store.ts";
+import { HandoffPhase } from "../discovery/model.ts";
 import type { NativeBeads } from "./beads-fixture.ts";
 import type { BeadsHttpSource } from "./beads-http-fixture.ts";
 
@@ -24,6 +26,8 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
   };
   await writeFile(config, JSON.stringify({ runtime: { projects: [project] } }));
   const title = "Publish the operator handbook";
+  const graph = randomUUID();
+  const leadSession = randomUUID();
   const created = await fixture.command([
     "create",
     "--title",
@@ -36,6 +40,8 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     "Publish the reviewed handbook in the agreed window.",
     "--acceptance",
     "The index links to the new handbook.",
+    "--metadata",
+    JSON.stringify({ "studio.graph": graph }),
     "--json",
   ]);
   assert.equal(created.code, 0, created.stderr);
@@ -44,13 +50,25 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
   const retained = await service.get(id);
   const attempt = randomUUID();
   const store = new ExecutionStore(state);
+  const discoveries = new Discoveries(state);
+  const enrolled = { ...project, id: source.projectId, merge: false, beadsExecutable: "bd", verificationReadPaths: [] };
   try {
-    store.enroll({
-      ...project,
-      id: source.projectId,
-      merge: false,
-      beadsExecutable: "bd",
-      verificationReadPaths: [],
+    store.enroll(enrolled);
+    const now = Date.now();
+    store.recordUsage(now - 20 * 60_000, 100, 25);
+    store.recordUsage(now - 2 * 60_000, 500, 125);
+    const discovery = discoveries.create(project.root, leadSession, "Operator handbook");
+    discoveries.change(discovery.id, (row) => {
+      row.revision = graph;
+      row.approved = "approved";
+      row.graph = { handbook: id };
+      row.handoff = {
+        operation: randomUUID(),
+        digest: "approved",
+        revision: graph,
+        target: enrolled,
+        phase: HandoffPhase.Complete,
+      };
     });
     store.saveAttempt(
       executionSchema.parse({
@@ -74,6 +92,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
       }),
     );
   } finally {
+    discoveries.close();
     store.close();
   }
   const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
@@ -83,6 +102,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     STUDIO_STATE_DIR: state,
     TERM: "xterm-256color",
     COLORTERM: "truecolor",
+    ZELLIJ_SESSION_NAME: undefined,
   };
   const operator = (action: string, target: string, ...flags: string[]) =>
     Bun.spawnSync([process.execPath, cli, "runtime", "bead", action, source.projectId, target, ...flags], {
@@ -148,6 +168,16 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await writeFile(join(artifacts, `${name}.ansi`), transcript);
   };
   try {
+    await see("Active workers 0");
+    await see("100 tok/min");
+    await see("600 tokens (1h)");
+    await see("5m buckets");
+    output = "";
+    terminal.resize(32, 26);
+    await see("Workers 0 · Rev 0");
+    await see("100 tok/min · 600/1h");
+    output = "";
+    terminal.resize(100, 26);
     await see("Completed");
     send("\r");
     await see(id);
@@ -168,6 +198,14 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     assert(output.includes("\x1b[38;2;144;159;149mNone pending"), "Idle decisions use Sage off");
     assert(output.includes("\x1b[38;2;166;205;130mAvailable"), "Available actions use Sage success");
     await capture("runtime-task");
+    const liveChange = await fixture.command(["update", id, "--title", `${title} refresh probe`]);
+    assert.equal(liveChange.code, 0, liveChange.stderr);
+    await see(`${title} refresh probe`);
+    const restored = await fixture.command(["update", id, "--title", title]);
+    assert.equal(restored.code, 0, restored.stderr);
+    output = "";
+    send("r");
+    await see(`${id} · ${title}`);
     output = "";
     terminal.resize(58, 26);
     await see("State / evidence");
@@ -215,7 +253,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     send("\x1b");
     await see("Status matrix");
     send("r");
-    await see("Live record");
+    await see("Bead refreshed");
     send("\t");
     await see("Execution matrix");
     await see("No PID recorded");
@@ -256,7 +294,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     const linked = await fixture.command(["dep", "add", dependentId, id]);
     assert.equal(linked.code, 0, linked.stderr);
     send("r");
-    await see("Live record");
+    await see("Bead refreshed");
     send("d");
     await see("Delete bead");
     await capture("runtime-delete");
@@ -273,12 +311,16 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     const unlinked = await fixture.command(["dep", "remove", dependentId, id]);
     assert.equal(unlinked.code, 0, unlinked.stderr);
     send("r");
-    await see("Live record");
+    await see("Bead refreshed");
     send("d");
     await see("Delete bead");
     send(`${id}\r`);
     await see("deleted in Beads");
     await assert.rejects(service.get(id), (cause) => cause instanceof BeadsError && cause.status === 404);
+    send("l");
+    await see("Owning lead");
+    await see(leadSession);
+    await see(`/tasks ${id}`);
     send("\x1b");
     await see("Studio runtime");
     send("q");

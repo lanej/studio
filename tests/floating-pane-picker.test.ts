@@ -5,11 +5,11 @@ import {
   Input,
   ProcessTerminal,
   TuiMainScreen,
+  isKeyRelease,
   stripTerminalSequences,
-  type OverlayHandle,
+  type Component,
 } from "@earendil-works/pi-tui";
 import { getThemeByName } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
-import { KeybindingsManager } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/keybindings.js";
 import { paneKeybindingsSchema } from "../pane-keybindings-config.ts";
 import { pickLeadPane } from "../floating-pane-picker.ts";
 
@@ -27,38 +27,21 @@ await test("the Studio picker accepts same-read mnemonics, limits allowed choice
   initTheme("dark", false);
   const theme = getThemeByName("dark");
   assert.ok(theme !== undefined);
-  type UI = ExtensionContext["ui"];
-  let guard: Parameters<UI["onTerminalInput"]>[0] | undefined;
-  const custom: UI["custom"] = (factory, options) =>
-    new Promise((resolve, reject) => {
-      assert.equal(options?.overlay, true);
-      let handle: OverlayHandle | undefined;
-      let closed = false;
-      void Promise.resolve(
-        factory(tui, theme, new KeybindingsManager(), (value) => {
-          closed = true;
-          handle?.hide();
-          resolve(value);
-        }),
-      ).then((view) => {
-        if (closed) return;
-        handle = tui.showOverlay(view);
-        options.onHandle?.(handle);
-      }, reject);
-    });
-  const ctx = {
-    ui: {
-      custom,
-      onTerminalInput: (handler: NonNullable<typeof guard>) => {
-        guard = handler;
-        return () => {
-          guard = undefined;
-        };
-      },
-    },
+  let component: (Component & { dispose?(): void }) | undefined;
+  const setWidget: ExtensionContext["ui"]["setWidget"] = (_key, factory) => {
+    if (component) {
+      tui.removeChild(component);
+      component.dispose?.();
+      component = undefined;
+    }
+    if (typeof factory === "function") {
+      component = factory(tui, theme);
+      tui.addChild(component);
+    }
   };
+  const ctx = { ui: { setWidget } };
   const send = (input: string) => {
-    if (guard?.(input)?.consume !== true) tui.getFocusedComponent()?.handleInput?.(input);
+    if (!isKeyRelease(input)) tui.getFocusedComponent()?.handleInput?.(input);
   };
 
   for (const [key, expected] of [
@@ -70,7 +53,6 @@ await test("the Studio picker accepts same-read mnemonics, limits allowed choice
     send("\x1b[32;5:3u"); // A release event must never choose a pane.
     send(key);
     assert.equal(await pick, expected);
-    assert.equal(guard, undefined);
     assert.equal(tui.getFocusedComponent(), lead);
   }
 
@@ -78,7 +60,6 @@ await test("the Studio picker accepts same-read mnemonics, limits allowed choice
   await Promise.resolve();
   const picker = tui.getFocusedComponent();
   assert.ok(picker !== null && picker !== lead);
-  assert.equal(guard, undefined);
   const rows = picker.render(28).map(stripTerminalSequences).join("\n");
   assert.match(rows, /Studio panes[\s\S]*t {2}Tasks[\s\S]*s {2}Toggle status/u);
   assert.doesNotMatch(rows, /Workers/u);

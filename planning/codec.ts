@@ -78,6 +78,7 @@ function heading(path: string, table?: Record<string, unknown>): string {
     evidence: "Evidence",
     uncertainty: "Remaining uncertainty",
     reason: "Evidence or rationale",
+    "next-action": "Next action",
     title: "Title",
     description: "Description",
   };
@@ -278,6 +279,8 @@ export function renderSpecification(value: SpecificationDraft): string {
       );
       if (assessment.reason !== undefined)
         add(fields, `${path}/reason`, "### Evidence or rationale", assessment.reason);
+      if (assessment.nextAction !== undefined)
+        add(fields, `${path}/next-action`, "### Next action", assessment.nextAction);
     });
   }
   return render(DocumentKind.Specification, fields);
@@ -317,9 +320,11 @@ export function parseSpecification(markdown: string): SpecificationDraft {
       assessments: fields.entries("assessments", "/metadata").map((index) => {
         const path = `assessments/${index}`;
         const reason = fields.optionalText(`${path}/reason`);
+        const nextAction = fields.optionalText(`${path}/next-action`);
         return {
           ...assessmentMetadata.parse(fields.table(`${path}/metadata`)),
           ...(reason === undefined ? {} : { reason }),
+          ...(nextAction === undefined ? {} : { nextAction }),
         };
       }),
     };

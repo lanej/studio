@@ -240,7 +240,7 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
           : `${title}   ${activityIndicator(activity, theme, { ...presentation, compact: true })}`;
       const hint = help
         ? inspect
-          ? "j/k scroll · PgUp/PgDn page · Esc back"
+          ? "j/k scroll · Ctrl+U/Ctrl+D page · Esc back"
           : "Tab/h/l column · j/k row · Enter inspect/fold · Esc close"
         : inspect
           ? "Esc back  ·  ? keys"
@@ -373,8 +373,8 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
       const selected = getSelection();
       const down = matchesKey(input, "down") || input === "j";
       const up = matchesKey(input, "up") || input === "k";
-      const pageDown = matchesKey(input, "pageDown");
-      const pageUp = matchesKey(input, "pageUp");
+      const pageDown = matchesKey(input, "ctrl+d");
+      const pageUp = matchesKey(input, "ctrl+u");
       const home = matchesKey(input, "home");
       const end = matchesKey(input, "end");
       if (matchesKey(input, "ctrl+c")) close();

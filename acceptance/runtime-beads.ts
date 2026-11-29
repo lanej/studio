@@ -5,6 +5,17 @@ import { z } from "zod";
 import { withBeadsHttp } from "./beads-http-fixture.ts";
 import { checkRuntimeStatus } from "./runtime-status.ts";
 import { ExecutionBeads, heartbeat, verifyHeartbeatAuthority } from "../execution/beads.ts";
+import {
+  AmendmentBeads,
+  amendmentBeads,
+  correctQueuedBead,
+  leadClarifications,
+  openAmendment,
+} from "../execution/amendment.ts";
+import { recordDecision } from "../execution/decisions.ts";
+import { approvedHandoffTask } from "../execution/publication-graph.ts";
+import { Discoveries } from "../discovery/store.ts";
+import { HandoffPhase } from "../discovery/model.ts";
 import { StudioProfile, configSchema, exampleConfig } from "../config.ts";
 import { profileDigest } from "../execution/profile.ts";
 import { ExecutionStore, executionSchema, ExecutionPhase } from "../execution/store.ts";
@@ -14,6 +25,7 @@ import { writeFile } from "node:fs/promises";
 import { draftSchema, planDigest } from "../planning/plan.ts";
 import { beadSchema, owner } from "../task-service.ts";
 import { randomUUID } from "node:crypto";
+import { specRecord } from "../socrates/spec.ts";
 
 const program = new Command().requiredOption("--bd <path>").requiredOption("--dolt <path>");
 program.parse();
@@ -255,7 +267,274 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     blockedStore.close();
   }
   await checkRuntimeStatus(fixture, source);
+  const amendmentGraph = randomUUID();
+  const amendmentRoot = `${prefix}-${amendmentGraph.replaceAll("-", "")}`;
+  const amendmentIds = {
+    root: amendmentRoot,
+    first: `${amendmentRoot}.first`,
+    second: `${amendmentRoot}.second`,
+    held: `${amendmentRoot}.race`,
+    source: `${amendmentRoot}.source`,
+    manual: `${amendmentRoot}.manual`,
+  };
+  const amendmentDraft = draftSchema.parse({
+    ...draft,
+    tasks: [
+      ...draft.tasks.map((task) => {
+        if (task.key === "held") return { ...task, hold: false };
+        if (task.key === "second") return { ...task, blockedBy: ["first", "source"] };
+        return task;
+      }),
+      {
+        key: "source",
+        title: "Second prerequisite",
+        description: "Check callback evidence",
+        acceptance: "Records the callback",
+      },
+      {
+        key: "manual",
+        title: "Lead correction",
+        description: "Verify CSV output",
+        acceptance: "Validate the output",
+      },
+    ],
+  });
+  const intent = {
+    id: amendmentGraph,
+    project: source.projectId,
+    target: project,
+    draft: amendmentDraft,
+    digest: planDigest(amendmentDraft),
+    ids: amendmentIds,
+  };
+  const specification = specRecord.parse({
+    status: "frozen",
+    version: 2,
+    acceptedRevision: amendmentGraph,
+    approvalAt: "2026-11-28T00:00:00Z",
+    draft: {
+      objective: "Report completed imports",
+      scope: ["CSV validation"],
+      requirements: [{ id: "R1", outcome: "Report verified completion", acceptance: "The callback is recorded" }],
+      decisions: [],
+      blockingQuestions: [],
+    },
+  });
+  await service.createGraph(
+    amendmentGraph,
+    intent.digest,
+    "Amendment fixture",
+    amendmentDraft,
+    amendmentIds,
+    false,
+    undefined,
+    specification,
+    root,
+  );
+  const specBead = await service.get(amendmentRoot);
+  assert.match(specBead.description, /Report verified completion/u);
+  assert.deepEqual(specBead.metadata["studio.specification"], specification);
+  assert.equal(specBead.metadata["studio.revises"], root);
+  await service.createGraph(
+    amendmentGraph,
+    intent.digest,
+    "Amendment fixture",
+    amendmentDraft,
+    amendmentIds,
+    false,
+    undefined,
+    specification,
+    root,
+  );
+  const queued = await service.get(amendmentIds.second);
+  const directory = join(fixture.directory, "amendment-state");
+  const amendmentState = new ExecutionStore(directory);
+  const discoveries = new Discoveries(directory);
+  const previousState = process.env["STUDIO_STATE_DIR"];
+  const amendmentConfig = join(fixture.directory, "amendment-config.json");
+  const configuredProject = Object.fromEntries(
+    Object.entries(project).filter(([key]) => key !== "id" && key !== "profileDigest"),
+  );
+  await writeFile(
+    amendmentConfig,
+    JSON.stringify({
+      ...exampleConfig,
+      runtime: { ...exampleConfig.runtime, enabled: true, projects: [configuredProject] },
+    }),
+  );
+  process.env["STUDIO_STATE_DIR"] = directory;
+  process.env["STUDIO_CONFIG"] = amendmentConfig;
+  try {
+    amendmentState.enroll(project);
+    const worker = randomUUID();
+    await service.claim(await service.get(amendmentIds.first), worker);
+    const prerequisite = await service.get(amendmentIds.first);
+    amendmentState.saveAttempt(
+      executionSchema.parse({
+        id: worker,
+        project: project.id,
+        phase: ExecutionPhase.Running,
+        bead: prerequisite,
+        revision: prerequisite.revision,
+        launchToken: randomUUID(),
+        message: "Runtime worker found new evidence",
+      }),
+    );
+    recordDecision(
+      amendmentState,
+      worker,
+      "Apply reports acceptance before completion. Should reporting wait for completion?",
+    );
+    const discovery = discoveries.create(project.root, randomUUID(), "Amendment example");
+    const handoff = discoveries.change(discovery.id, (row) => {
+      row.revision = amendmentGraph;
+      row.approved = intent.digest;
+      row.leadPlan.draft = amendmentDraft;
+      row.handoff = {
+        operation: randomUUID(),
+        phase: HandoffPhase.Complete,
+        target: project,
+        revision: amendmentGraph,
+        digest: intent.digest,
+      };
+      row.graph = amendmentIds;
+    });
+    assert.deepEqual(await amendmentBeads(handoff), [{ id: queued.id, title: queued.title, held: false }]);
+    await assert.rejects(openAmendment(handoff, amendmentIds.held), /direct prerequisite/u);
+    const corrected = await correctQueuedBead(
+      handoff,
+      amendmentIds.manual,
+      "Verify the scoped CSV output",
+      "The accepted brief covers CSV only",
+    );
+    assert.equal(corrected.status, "open");
+    assert.equal(corrected.acceptance_criteria, "Validate the output");
+    assert.deepEqual(leadClarifications(corrected), [
+      {
+        text: "Verify the scoped CSV output",
+        evidence: "The accepted brief covers CSV only",
+      },
+    ]);
+    approvedHandoffTask(amendmentState, project, corrected, intent);
+    const repeated = await correctQueuedBead(
+      discoveries.get(discovery.id),
+      corrected.id,
+      "Verify the scoped CSV output",
+      "Already applied",
+    );
+    assert.equal(repeated.revision, corrected.revision);
+    await assert.rejects(
+      correctQueuedBead(
+        handoff,
+        corrected.id,
+        "Verify only completed CSV rows",
+        "Approved replacement",
+        "stale-version",
+      ),
+      /changed after review/u,
+    );
+    const replacement = await correctQueuedBead(
+      handoff,
+      corrected.id,
+      "Verify only completed CSV rows",
+      "Approved replacement",
+      corrected.revision,
+    );
+    assert.equal(replacement.acceptance_criteria, "Verify only completed CSV rows");
+    approvedHandoffTask(amendmentState, project, replacement, intent);
+    await assert.rejects(
+      correctQueuedBead(handoff, prerequisite.id, "A replacement acceptance criterion", "Claimed"),
+      /active assignment|live|retained|owned|unclaimed/u,
+    );
+    const otherWorker = randomUUID();
+    await service.claim(await service.get(amendmentIds.source), otherWorker);
+    const otherPrerequisite = await service.get(amendmentIds.source);
+    amendmentState.saveAttempt(
+      executionSchema.parse({
+        id: otherWorker,
+        project: project.id,
+        phase: ExecutionPhase.Running,
+        bead: otherPrerequisite,
+        revision: otherPrerequisite.revision,
+        launchToken: randomUUID(),
+        message: "Second worker found different evidence",
+      }),
+    );
+    recordDecision(amendmentState, otherWorker, "Should reporting verify the callback signature?");
+    const dismissed = await openAmendment(handoff, queued.id, (decisions) => {
+      assert.equal(decisions.length, 2);
+      return Promise.resolve(undefined);
+    });
+    assert.equal(dismissed, undefined);
+    assert.equal((await service.get(queued.id)).revision, queued.revision);
+    const opened = await openAmendment(handoff, queued.id, (decisions) =>
+      Promise.resolve(decisions.find((decision) => decision.binding.bead === prerequisite.id)?.id),
+    );
+    assert(opened);
+    assert.equal(opened.attemptId, worker);
+    const held = opened.bead;
+    assert.equal(held.status, "deferred");
+    assert.deepEqual(await amendmentBeads(handoff), [{ id: queued.id, title: queued.title, held: true }]);
+    assert.equal(held.acceptance_criteria, queued.acceptance_criteria);
+    assert.equal((await openAmendment(handoff, queued.id))?.bead.revision, held.revision);
+    await assert.rejects(service.claim(held, randomUUID()));
+    const evidence = { attempt: worker, request: opened.decision.id };
+    const approval = {
+      id: randomUUID(),
+      bead: queued.id,
+      ...evidence,
+      previous: queued.acceptance_criteria,
+      acceptance: "Consumes the verified prerequisite output",
+    };
+    const revised = await opened.service.release(held, approval);
+    assert.deepEqual(await amendmentBeads(handoff), []);
+    assert.equal(revised.status, "open");
+    assert.equal(revised.acceptance_criteria, approval.acceptance);
+    assert.deepEqual(revised.metadata["studio.task"], queued.metadata["studio.task"]);
+    assert.deepEqual(revised.metadata["studio.approval"], queued.metadata["studio.approval"]);
+    assert.throws(
+      () => approvedHandoffTask(amendmentState, project, revised, intent),
+      /differs from its approved task graph/u,
+    );
+    discoveries.change(discovery.id, (row) => {
+      row.acceptanceAmendments = [...(row.acceptanceAmendments ?? []), approval];
+    });
+    approvedHandoffTask(amendmentState, project, revised, intent);
+    assert.throws(
+      () =>
+        approvedHandoffTask(
+          amendmentState,
+          project,
+          { ...revised, acceptance_criteria: queued.acceptance_criteria },
+          intent,
+        ),
+      /differs from its approved task graph/u,
+    );
+    assert.throws(
+      () => approvedHandoffTask(amendmentState, project, { ...revised, acceptance_criteria: "Unreviewed" }, intent),
+      /differs from its approved task graph/u,
+    );
+    await assert.rejects(opened.service.release(held, approval), /changed|claimed/u);
+    const readyToRace = await service.get(amendmentIds.held);
+    const amendments = new AmendmentBeads(source);
+    const race = await Promise.allSettled([
+      amendments.hold(readyToRace, evidence),
+      service.claim(readyToRace, randomUUID()),
+    ]);
+    assert.equal(race.filter(({ status }) => status === "fulfilled").length, 1);
+    assert.equal(
+      (await service.get(readyToRace.id)).status,
+      race[0].status === "fulfilled" ? "deferred" : "in_progress",
+    );
+  } finally {
+    discoveries.close();
+    amendmentState.close();
+    if (previousState === undefined) delete process.env["STUDIO_STATE_DIR"];
+    else process.env["STUDIO_STATE_DIR"] = previousState;
+    if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
+    else process.env["STUDIO_CONFIG"] = previousConfig;
+  }
   console.log(
-    `Native Beads graph, hold, atomic admission, heartbeat, and completion passed (${join(fixture.workspace, ".beads")}).`,
+    `Native Beads graph, amendment, atomic admission, heartbeat, and completion passed (${join(fixture.workspace, ".beads")}).`,
   );
 });

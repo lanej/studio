@@ -178,10 +178,15 @@ const assessmentSchema = z
     propertyId: coveragePropertyIdSchema,
     status: z.enum([...coverageStatuses, "unknown"]),
     reason: z.string().trim().min(1).max(2000).optional(),
+    nextAction: z.string().trim().min(1).max(2000).optional(),
   })
   .refine(({ status, reason }) => status === "unknown" || reason !== undefined, {
     message: "An assessed property needs its evidence or rationale",
     path: ["reason"],
+  })
+  .refine(({ status, nextAction }) => nextAction === undefined || status === "open" || status === "partial", {
+    message: "A next action belongs to an open or partial property",
+    path: ["nextAction"],
   });
 
 export const savedCoverageSchema = z
@@ -237,6 +242,7 @@ export interface CoverageProperty {
   readonly domain: "universal" | (typeof coverageDomains)[number];
   readonly status: CoverageStatus;
   readonly reason: string;
+  readonly nextAction?: string | undefined;
   readonly recorded: boolean;
 }
 
@@ -294,9 +300,9 @@ export function mergeCoverage(baseline: LeadSpecification["draft"], draft: Draft
   if (changed.length > 0) {
     const updated = new Set(update.assessments.map(({ propertyId }) => propertyId));
     const missing = [];
-    for (const { propertyId, reason } of assessments.values()) {
+    for (const { propertyId, reason, nextAction } of assessments.values()) {
       if (updated.has(propertyId)) continue;
-      const citations = citedSources(reason, changed);
+      const citations = [...new Set([...citedSources(reason, changed), ...citedSources(nextAction, changed)])];
       if (citations.length > 0) missing.push(`${propertyId} (${citations.join(", ")})`);
     }
     if (missing.length > 0) throw new Error(`Reassess properties whose cited evidence changed: ${missing.join(", ")}`);
@@ -337,6 +343,7 @@ export function coverageProperties(draft: LeadSpecification["draft"]): CoverageP
       ...property,
       status: assessment.status,
       reason: assessment.reason ?? property.gap,
+      nextAction: assessment.nextAction,
       recorded: true,
     };
   });

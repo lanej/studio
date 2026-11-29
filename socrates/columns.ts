@@ -40,6 +40,7 @@ function propertyCount(value: number, condition: Parameters<typeof conditionMark
 export interface AssessedCondition extends Condition {
   readonly state: Exclude<ConditionState, ConditionState.Unknown>;
   readonly details: string;
+  readonly nextAction?: string | undefined;
 }
 
 function propertyGroups(conditions: readonly AssessedCondition[]): StatusGroup[] {

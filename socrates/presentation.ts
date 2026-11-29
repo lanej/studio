@@ -26,7 +26,7 @@ import { createPlanInspector } from "./plan-inspector.ts";
 import { planGraphColor } from "../plan-graph.ts";
 import { focusTaskPane } from "../task-run.ts";
 import { WorkerPane } from "./worker-pane.ts";
-import { floatingPaneHeight, floatingPaneOptions, framePaneRows, paneMouse } from "../floating-pane.ts";
+import { attachedPaneHeight, framePaneRows, paneMouse } from "../floating-pane.ts";
 import { renderSocratesDock, renderStatusSidebar, type WorkerSidebarView } from "./sidebar.ts";
 import { renderWorkerDock } from "./worker-section.ts";
 import { createImplementationWatch } from "./implementation-watch.ts";
@@ -87,6 +87,7 @@ export function socratesPresentation(
       state: conditionStates[property.status],
       stale: property.recorded && !basisCurrent,
       details: property.reason,
+      nextAction: property.nextAction,
     }),
   );
   const counts = conditionCounts(conditions);
@@ -191,6 +192,11 @@ export function socratesPresentation(
   };
   const currentActivity = activity();
   const column = specificationColumn(spec, conditions, currentActivity, implementation);
+  const currentActions = new Map(
+    conditions.flatMap(({ id, stale, nextAction }) =>
+      stale === true || nextAction === undefined ? [] : [[id, nextAction] as const],
+    ),
+  );
   return {
     id: observation.id,
     title: label,
@@ -203,13 +209,38 @@ export function socratesPresentation(
     activity: currentActivity,
     summary,
     implementation,
-    columns: [column, implementationColumn(implementation)],
+    columns: [
+      {
+        ...column,
+        groups: column.groups.map((group) =>
+          group.id !== "attention"
+            ? group
+            : {
+                ...group,
+                items: group.items.map((item) => {
+                  const action = currentActions.get(item.id);
+                  return action === undefined
+                    ? item
+                    : {
+                        ...item,
+                        details: `${item.details ?? ""}\n\nNext action · ${action}`,
+                      };
+                }),
+              },
+        ),
+      },
+      implementationColumn(implementation),
+    ],
     dockColumns: [
       {
         ...column,
         groups: column.groups
           .filter((group) => group.id !== "requirements")
-          .map((group) => ({ ...group, showStatusLabels: false })),
+          .map((group) => ({
+            ...group,
+            showStatusLabels: false,
+            items: group.items.map((item) => ({ ...item, summary: currentActions.get(item.id) })),
+          })),
       },
       implementationColumn(implementation, true),
     ],
@@ -265,6 +296,7 @@ export function registerSocratesPresentation(
   let mounted = false;
   // Remember each layout independently when a terminal or Zellij pane is resized.
   let sidebarOpen = true;
+  let decisionActive = false;
   let dockExpanded = false;
   let layoutTui: TUI | undefined;
   const usesSidebar = () =>
@@ -355,7 +387,7 @@ export function registerSocratesPresentation(
               ).map((line) => surface(theme, line, width));
             },
           },
-          (width) => (sidebarOpen && snapshot ? sidebarWidth(width) : 0),
+          (width) => (sidebarOpen && snapshot && !decisionActive && !inspecting ? sidebarWidth(width) : 0),
         );
         return {
           invalidate() {},
@@ -366,7 +398,7 @@ export function registerSocratesPresentation(
             renders.delete(repaint);
           },
           render(width) {
-            if (!snapshot || usesSidebar()) return [];
+            if (!snapshot || decisionActive || inspecting || usesSidebar()) return [];
             const hasWorkers = workers.rows.length > 0 || workers.evidenceError !== undefined;
             const limit = (dockExpanded ? 8 : 3) + Number(hasWorkers);
             const maxRows = Math.max(1, Math.min(limit, Math.floor(tui.terminal.rows / 3)));
@@ -447,67 +479,61 @@ export function registerSocratesPresentation(
     inspecting = true;
     render();
     try {
-      await ctx.ui.custom<undefined>(
-        (tui, theme, _keys, done) => {
-          const options = {
-            title: initial.title,
-            theme: statusTheme(theme),
-            height: () => Math.max(0, floatingPaneHeight(tui.terminal.rows) - 1),
-            requestRender: () => {
-              tui.requestRender();
-            },
-            onClose: () => {
-              done(undefined);
-            },
-          };
-          const panel =
-            column === "implementation"
-              ? createPlanInspector(initial.implementation, theme, options)
-              : createStatusBoard({
-                  ...options,
-                  columns: initial.columns,
-                  initialColumnId: !binding?.specification ? "implementation" : "specification",
-                });
-          let shown = initial;
-          const repaint = () => {
-            if (!snapshot || snapshot.id !== initial.id || snapshot.title !== initial.title) {
-              renders.delete(repaint);
-              done(undefined);
-            } else if (snapshot !== shown) {
-              shown = snapshot;
-              if ("setPlan" in panel) panel.setPlan(snapshot.implementation);
-              else panel.setColumns(snapshot.columns);
-            }
-          };
-          renders.add(repaint);
-          return {
-            ...panel,
-            handleMouse(event) {
-              return paneMouse(event, (delta) => {
-                panel.handleInput(delta < 0 ? "k" : "j");
+      await ctx.ui.custom<undefined>((tui, theme, _keys, done) => {
+        const options = {
+          title: initial.title,
+          theme: statusTheme(theme),
+          height: () => Math.max(0, attachedPaneHeight(tui.terminal.rows) - 1),
+          requestRender: () => {
+            tui.requestRender();
+          },
+          onClose: () => {
+            done(undefined);
+          },
+        };
+        const panel =
+          column === "implementation"
+            ? createPlanInspector(initial.implementation, theme, options)
+            : createStatusBoard({
+                ...options,
+                columns: initial.columns,
+                initialColumnId: !binding?.specification ? "implementation" : "specification",
               });
-            },
-            render(width) {
-              const [title, ...body] = panel.render(Math.max(0, width - 4));
-              return framePaneRows({
-                title,
-                body,
-                width,
-                border: (line) => theme.fg("border", line),
-              })
-                .slice(0, floatingPaneHeight(tui.terminal.rows))
-                .map((line) => surface(theme, line, width));
-            },
-            dispose() {
-              renders.delete(repaint);
-            },
-          };
-        },
-        {
-          overlay: true,
-          overlayOptions: floatingPaneOptions,
-        },
-      );
+        let shown = initial;
+        const repaint = () => {
+          if (!snapshot || snapshot.id !== initial.id || snapshot.title !== initial.title) {
+            renders.delete(repaint);
+            done(undefined);
+          } else if (snapshot !== shown) {
+            shown = snapshot;
+            if ("setPlan" in panel) panel.setPlan(snapshot.implementation);
+            else panel.setColumns(snapshot.columns);
+          }
+        };
+        renders.add(repaint);
+        return {
+          ...panel,
+          handleMouse(event) {
+            return paneMouse(event, (delta) => {
+              panel.handleInput(delta < 0 ? "k" : "j");
+            });
+          },
+          render(width) {
+            const [title, ...body] = panel.render(Math.max(0, width - 4));
+            return framePaneRows({
+              title,
+              body,
+              width,
+              border: (line) => theme.fg("border", line),
+            })
+              .slice(0, attachedPaneHeight(tui.terminal.rows))
+              .map((line) => surface(theme, line, width));
+          },
+          dispose() {
+            renders.delete(repaint);
+          },
+        };
+      });
     } finally {
       inspecting = false;
       render();
@@ -519,7 +545,7 @@ export function registerSocratesPresentation(
     if (!snapshot) return;
     resizeStatus();
   };
-  const openWorkers = (ctx: ExtensionContext) => {
+  const openWorkers = async (ctx: ExtensionContext) => {
     if (!ctx.hasUI || inspecting) return;
     refresh(ctx);
     const request = !binding ? undefined : implementationRead(binding);
@@ -530,9 +556,8 @@ export function registerSocratesPresentation(
     const report = (error: unknown) => {
       if (workerKey === request.key) ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
     };
-    workerPane.open(
-      layoutTui,
-      ctx.ui.theme,
+    await workerPane.open(
+      ctx.ui,
       {
         inspect: (row) => {
           openTasks?.(ctx, row.beadId, request.authority).catch(report);
@@ -545,10 +570,7 @@ export function registerSocratesPresentation(
   };
   pi.registerCommand("workers", {
     description: "Browse worker assignments and inspect their tasks",
-    handler: (_argument, ctx) => {
-      openWorkers(ctx);
-      return Promise.resolve();
-    },
+    handler: (_argument, ctx) => openWorkers(ctx),
   });
   const pickPane = async (ctx: ExtensionContext) => {
     if (!ctx.hasUI || inspecting) return;
@@ -557,7 +579,7 @@ export function registerSocratesPresentation(
       !openTasks ? ["workers", "status"] : ["workers", "tasks", "status"],
       keybindings,
     );
-    if (choice === "workers") openWorkers(ctx);
+    if (choice === "workers") await openWorkers(ctx);
     if (choice === "tasks") await openTasks?.(ctx);
     if (choice === "status") toggle(ctx);
   };
@@ -612,5 +634,13 @@ export function registerSocratesPresentation(
     refresh(ctx);
     if (snapshot) resizeStatus(true);
   }
-  return { refresh, inspect, open };
+  return {
+    refresh,
+    inspect,
+    open,
+    setDecisionActive(active: boolean) {
+      decisionActive = active;
+      render();
+    },
+  };
 }

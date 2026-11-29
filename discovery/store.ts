@@ -13,6 +13,8 @@ import {
 import { LeadMode, type PlanWorkers } from "../planning/plan.ts";
 import { discoverySchema, HandoffPhase, type Discovery, type DiscoveryHandoff } from "./model.ts";
 import { bindHandoffApproval, prepareHandoff } from "./plan.ts";
+import { freezeReviewedSpecification, prepareSpecificationFreeze } from "../socrates/freeze.ts";
+import { SpecStatus } from "../socrates/spec.ts";
 
 /** Discovery is private conversational state, not another task backlog. */
 export class Discoveries {
@@ -34,6 +36,7 @@ export class Discoveries {
     owner?: DiscoveryHandoff["owner"],
     recoverPending = false,
     workers?: PlanWorkers,
+    specificationApprovalAt?: string,
   ): Discovery {
     const approval = bindHandoffApproval(expected);
     return this.change(
@@ -44,7 +47,13 @@ export class Discoveries {
           owner,
           recoverPending,
           workers,
+          includeSpecificationApproval: specificationApprovalAt !== undefined,
         });
+        if (specificationApprovalAt !== undefined) {
+          const review = prepareSpecificationFreeze(row, "discovery");
+          if (review.kind !== "ready") throw new Error("The specification is no longer ready for approval");
+          row.specification = freezeReviewedSpecification(review, row, specificationApprovalAt);
+        }
         row.handoff = {
           ...handoff,
           operation: handoff.operation ?? randomUUID(),
@@ -81,8 +90,54 @@ export class Discoveries {
       history: [],
       leadPlan: { mode: LeadMode.Planning, draft: null },
     };
-    this.db.query("INSERT INTO discoveries VALUES (?,?,?)").run(record.id, record.project, JSON.stringify(record));
-    return record;
+    return this.insert(record);
+  }
+  reviseHandoff(expected: Discovery, conversation: string): Discovery {
+    return transaction(this.db, () => {
+      const previous = this.get(expected.id);
+      const specification = previous.specification;
+      const root = previous.graph?.["root"];
+      if (
+        previous.revision !== expected.revision ||
+        previous.handoff?.phase !== HandoffPhase.Complete ||
+        previous.approved === undefined ||
+        specification?.status !== SpecStatus.Frozen ||
+        root === undefined
+      )
+        throw new Error("Select a completed handoff with an approved specification to revise");
+      const existing = this.list(previous.project).find(
+        (record) =>
+          record.revises?.discovery === previous.id &&
+          record.conversation === conversation &&
+          record.handoff === undefined &&
+          record.approved === undefined,
+      );
+      if (existing !== undefined) return existing;
+      const revision = randomUUID();
+      return this.insert({
+        id: randomUUID(),
+        title: `${previous.title} · revision ${String(specification.version + 1)}`,
+        project: previous.project,
+        conversation,
+        revision,
+        revises: { discovery: previous.id, root },
+        specification: {
+          ...specification,
+          version: specification.version + 1,
+          status: SpecStatus.Interrogating,
+          acceptedRevision: revision,
+          approvalAt: undefined,
+          coverageRevision: undefined,
+        },
+        history: [...previous.history, specification],
+        leadPlan: { mode: LeadMode.Planning, draft: null },
+      });
+    });
+  }
+  private insert(record: Discovery): Discovery {
+    const checked = discoverySchema.parse(record);
+    this.db.query("INSERT INTO discoveries VALUES (?,?,?)").run(checked.id, checked.project, JSON.stringify(checked));
+    return checked;
   }
   change(id: string, update: (record: Discovery) => void, handoff = false): Discovery {
     return transaction(this.db, () => this.update(id, update, handoff));

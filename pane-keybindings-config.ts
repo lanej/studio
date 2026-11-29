@@ -62,11 +62,24 @@ const keySchema = z
     }, "Invalid Pi key identifier"),
   );
 
+const keyList = z
+  .union([keySchema, z.array(keySchema)])
+  .transform((value) => [...new Set(typeof value === "string" ? [value] : value)]);
+
 function binding(...defaults: KeyId[]) {
-  return z
-    .union([keySchema, z.array(keySchema)])
-    .transform((value) => [...new Set(typeof value === "string" ? [value] : value)])
-    .default(() => [...defaults]);
+  return keyList.default(() => [...defaults]);
+}
+
+function pageDefaults(
+  group: { pageUp?: KeyId[] | undefined; pageDown?: KeyId[] | undefined },
+  up: KeyId,
+  down: KeyId,
+  occupied: KeyId[] = [],
+) {
+  return {
+    pageUp: group.pageUp ?? (occupied.includes(up) || group.pageDown?.includes(up) === true ? [] : [up]),
+    pageDown: group.pageDown ?? (occupied.includes(down) || group.pageUp?.includes(down) === true ? [] : [down]),
+  };
 }
 
 const paneGroups = z
@@ -92,8 +105,8 @@ const paneGroups = z
         down: binding("down", "j"),
         activate: binding("enter"),
         close: binding("escape", "ctrl+c"),
-        pageUp: binding("pageUp"),
-        pageDown: binding("pageDown"),
+        pageUp: keyList.optional(),
+        pageDown: keyList.optional(),
         focusWorker: binding("right"),
       })
       .prefault({}),
@@ -108,12 +121,31 @@ const paneGroups = z
       .prefault({}),
     decision: z
       .strictObject({
-        pageUp: binding("pageUp"),
-        pageDown: binding("pageDown"),
+        pageUp: keyList.optional(),
+        pageDown: keyList.optional(),
       })
       .prefault({}),
   })
-  .prefault({});
+  .prefault({})
+  .transform((bindings) => {
+    const { pane, lead, picker, decision } = bindings;
+    return {
+      ...bindings,
+      pane: {
+        ...pane,
+        ...pageDefaults(pane, "ctrl+u", "ctrl+d", [
+          ...pane.up,
+          ...pane.down,
+          ...pane.activate,
+          ...pane.close,
+          ...pane.focusWorker,
+          ...Object.values(picker).flat(),
+          ...lead.openPicker,
+        ]),
+      },
+      decision: pageDefaults(decision, "ctrl+alt+u", "ctrl+alt+d"),
+    };
+  });
 
 export type PaneKeybindings = z.output<typeof paneGroups>;
 

@@ -22,6 +22,7 @@ export const beadEditSchema = z.strictObject({
 });
 export type BeadEdit = z.infer<typeof beadEditSchema>;
 export type BeadAction = { kind: "close"; reason: string } | { kind: "delete" } | { kind: "edit"; patch: BeadEdit };
+export const acceptanceAmendmentKey = "studio.acceptanceAmendment";
 
 type BeadTarget = { project: string; id: string };
 export interface RuntimeBead {
@@ -177,6 +178,8 @@ export async function changeRuntimeBead(before: RuntimeBead, action: BeadAction)
   if (!isDeepStrictEqual(current.source, before.source) || current.bead.revision !== before.bead.revision)
     throw new Error("The bead or its authority changed. Reload it and review the current record.");
   if (current.blocked !== undefined) throw new Error(current.blocked);
+  if (z.object({ state: z.literal("held") }).safeParse(current.bead.metadata[acceptanceAmendmentKey]).success)
+    throw new Error("This bead is held for an amendment. Reopen it with /plan-amend.");
   if (action.kind === "close") {
     if (knownTaskStatus(current.bead.status) === TaskStatus.Closed) throw new Error("The bead is already closed");
     if (action.reason.trim() === "" || /[\p{Cc}\u2028\u2029]/u.test(action.reason))

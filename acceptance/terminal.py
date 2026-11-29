@@ -635,7 +635,7 @@ interactive.close();
             capture("discovery-breakdown")
             os.write(master, b"j\r")
             wait_until(lambda: all(text in "\n".join(screen.display) for text in
-                                   ["Check the review flow", "Work starts after review", "Depends on · first"]))
+                                   ["Check the review flow", "Work starts after review", "Depends on  first"]))
             for _ in range(12):
                 if "Opens a PR" in "\n".join(screen.display):
                     break

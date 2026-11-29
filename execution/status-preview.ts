@@ -5,6 +5,7 @@ import { knownTaskStatus, TaskStatus } from "../beads.ts";
 import { changeRuntimeBead, inspectRuntimeBead, type BeadAction, type RuntimeBead } from "./status-beads.ts";
 import { statusLine } from "./status.ts";
 import { RuntimeBeadEditor } from "./status-edit.ts";
+import { locateRuntimeLead } from "./status-lead.ts";
 import { pendingDecision, VerificationPhase, type Execution } from "./store.ts";
 
 const tabs = ["Task", "Execution", "Evidence"] as const;
@@ -144,6 +145,9 @@ export class RuntimeTaskPreview {
   private form: Confirmation | undefined;
   private edit: RuntimeBeadEditor | undefined;
   private busy = false;
+  private stale: string | undefined;
+  private findingLead = false;
+  private lead: Awaited<ReturnType<typeof locateRuntimeLead>> | undefined;
   private notice: { kind: "success" | "error"; text: string } | undefined;
 
   constructor(
@@ -160,6 +164,7 @@ export class RuntimeTaskPreview {
 
   update(attempt: Execution): void {
     this.attempt = attempt;
+    this.reload();
   }
 
   private projectLabel(): string {
@@ -167,25 +172,25 @@ export class RuntimeTaskPreview {
     return this.projectRoot === "/" ? "/" : basename(this.projectRoot);
   }
 
-  private reload(): void {
+  private reload(manual = false): void {
     const id = this.attempt.bead?.id;
     if (id === undefined) {
       this.live = { kind: "unavailable", message: "This attempt has no claimed bead" };
       return;
     }
-    if (this.busy || this.live.kind === "deleted") return;
+    if (this.busy || this.live.kind === "deleted" || this.edit !== undefined || this.form !== undefined) return;
     this.busy = true;
-    this.live = { kind: "loading" };
     void inspectRuntimeBead({ project: this.attempt.project, id })
       .then(
         (value) => {
           this.live = { kind: "ready", value };
+          this.stale = undefined;
+          if (manual) this.notice = { kind: "success", text: "Bead refreshed" };
         },
         (cause: unknown) => {
-          this.live = {
-            kind: "unavailable",
-            message: statusLine(cause instanceof Error ? cause.message : String(cause)),
-          };
+          const message = statusLine(cause instanceof Error ? cause.message : String(cause));
+          if (this.live.kind === "ready") this.stale = message;
+          else this.live = { kind: "unavailable", message };
         },
       )
       .finally(() => {
@@ -199,7 +204,7 @@ export class RuntimeTaskPreview {
   }
 
   private begin(kind: BeadAction["kind"]): void {
-    if (this.live.kind !== "ready" || this.busy) return;
+    if (this.live.kind !== "ready" || this.busy || this.stale !== undefined) return;
     const before = this.live.value;
     if (before.blocked !== undefined || (kind === "close" && knownTaskStatus(before.bead.status) === TaskStatus.Closed))
       return;
@@ -294,8 +299,9 @@ export class RuntimeTaskPreview {
     } else if (matchesKey(input, "escape")) this.back();
     else if (matchesKey(input, "r")) {
       this.notice = undefined;
-      this.reload();
-    } else if (control !== undefined) this.begin(control.kind);
+      this.reload(true);
+    } else if (matchesKey(input, "l")) this.openLead();
+    else if (control !== undefined) this.begin(control.kind);
     else if (matchesKey(input, "tab") || matchesKey(input, "shift+tab")) {
       this.tab = (this.tab + (matchesKey(input, "tab") ? 1 : tabs.length - 1)) % tabs.length;
       this.offset = 0;
@@ -303,9 +309,31 @@ export class RuntimeTaskPreview {
     else if (matchesKey(input, "end")) this.offset = this.maximum;
     else if (matchesKey(input, "down") || matchesKey(input, "j")) this.offset += 1;
     else if (matchesKey(input, "up") || matchesKey(input, "k")) this.offset -= 1;
-    else if (matchesKey(input, "pageDown")) this.offset += this.page;
-    else if (matchesKey(input, "pageUp")) this.offset -= this.page;
+    else if (matchesKey(input, "ctrl+d")) this.offset += this.page;
+    else if (matchesKey(input, "ctrl+u")) this.offset -= this.page;
     this.redraw();
+  }
+
+  private openLead(): void {
+    if (this.findingLead) return;
+    this.findingLead = true;
+    void locateRuntimeLead(this.attempt, this.projectRoot)
+      .then(
+        (lead) => {
+          this.lead = lead;
+          this.tab = 0;
+          this.offset = 0;
+          this.notice = lead.focused ? { kind: "success", text: "Lead focus requested" } : undefined;
+        },
+        (cause: unknown) => {
+          this.notice = { kind: "error", text: statusLine(cause instanceof Error ? cause.message : String(cause)) };
+        },
+      )
+      .finally(() => {
+        this.findingLead = false;
+        this.redraw();
+      })
+      .catch(() => {});
   }
 
   private sections(): Section[] {
@@ -487,7 +515,11 @@ export class RuntimeTaskPreview {
   render(width: number, height: number): readonly string[] {
     const theme = this.theme;
     const notice =
-      this.notice === undefined ? "" : (this.notice.kind === "success" ? theme.success : theme.error)(this.notice.text);
+      this.stale !== undefined
+        ? theme.warning(`Stale · ${this.stale}`)
+        : this.notice === undefined
+          ? ""
+          : (this.notice.kind === "success" ? theme.success : theme.error)(this.notice.text);
     if (this.edit !== undefined) return this.edit.render(width, height, this.busy, notice);
     if (this.form !== undefined) {
       const { kind, before, input } = this.form;
@@ -522,6 +554,7 @@ export class RuntimeTaskPreview {
       const enabled =
         current !== undefined &&
         current.blocked === undefined &&
+        this.stale === undefined &&
         (kind !== "close" || knownTaskStatus(current.bead.status) !== TaskStatus.Closed);
       const button = `[${key}] ${label}`;
       return enabled ? (kind === "delete" ? theme.error(button) : theme.accent(button)) : theme.off(button);
@@ -532,9 +565,25 @@ export class RuntimeTaskPreview {
       ...wrapTextWithAnsi(buttons.join("  "), width),
       "",
     ];
-    const body = this.sections().flatMap((section) => renderSection(section, width, theme));
+    const body = [
+      ...(this.tab === 0 && this.lead !== undefined
+        ? renderSection(
+            {
+              title: "Owning lead",
+              body: [
+                this.lead.conversation,
+                `In the lead, use /tasks ${this.lead.bead}`,
+                ...(this.lead.focused ? [] : ["Select the saved discovery with /discoveries"]),
+              ],
+            },
+            width,
+            theme,
+          )
+        : []),
+      ...this.sections().flatMap((section) => renderSection(section, width, theme)),
+    ];
     const hint = (scroll: string) =>
-      wrapTextWithAnsi(theme.muted(`Esc back · Tab sections${scroll} · r reload`), width);
+      wrapTextWithAnsi(theme.muted(`Esc back · Tab sections${scroll} · r reload · l lead`), width);
     const usable = height - header.length - 1;
     const baseHint = hint("");
     const footer = body.length > usable - baseHint.length ? hint(" · ↑↓ scroll") : baseHint;

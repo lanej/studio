@@ -3,6 +3,7 @@ import { z } from "zod";
 import { decisionId, deliveryPolicySchema, deliveryPolicyText, draftDeliveryPolicy } from "./delivery-policy.ts";
 
 export { deliveryPolicySchema, draftDeliveryPolicy, type DeliveryPolicy } from "./delivery-policy.ts";
+import { checkDecisionOptions, decisionFields, optionSchema } from "../decision/model.ts";
 import { questionEvidence } from "./evidence.ts";
 import {
   coverageBasisCurrent,
@@ -154,32 +155,14 @@ export function applyDraftUpdate(
   return { ...draft, coverage };
 }
 
-export const specQuestion = z
+export const decisionWithEvidence = z
   .strictObject({
-    decisionId,
-    question: text,
-    context: text.optional(),
+    ...decisionFields,
     evidence: questionEvidence,
-    options: z
-      .array(
-        z.strictObject({
-          label: text,
-          description: text,
-          details: text.optional(),
-          evidence: questionEvidence,
-        }),
-      )
-      .max(4),
+    options: z.array(optionSchema.extend({ evidence: questionEvidence })).max(4),
   })
-  .superRefine(({ options }, ctx) => {
-    const labels = options.map(({ label }) => label);
-    if (labels.length === 1 || new Set(labels).size !== labels.length) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Use zero options for text or two to four distinct choices",
-      });
-    }
-  });
+  .superRefine(checkDecisionOptions);
+export const specQuestion = decisionWithEvidence.safeExtend({ decisionId });
 export type SpecQuestion = z.infer<typeof specQuestion>;
 
 /** Keep delivered guidance available across sessions and transcript compaction until incorporated. */
@@ -307,6 +290,20 @@ export function specText(spec: LeadSpecification): string {
   const policy = draftDeliveryPolicy(draft);
   const properties = coverageProperties(draft);
 
+  const evidence = [
+    "Property assessments",
+    ...(properties.some(({ recorded }) => recorded) && !coverageBasisCurrent(spec, spec.acceptedRevision)
+      ? ["Needs review · Reassess the saved evidence against the current brief, specification, plan, and answers."]
+      : []),
+    ...(!spec.pendingReview ? [] : ["Recent changes are pending review."]),
+    ...properties.map(
+      ({ label, status, reason, nextAction }) =>
+        `${label} · ${status} · ${reason}${nextAction === undefined ? "" : `\nNext action · ${nextAction}`}`,
+    ),
+    ...(coverage?.focus === undefined
+      ? []
+      : [`Saved focus · ${properties.find(({ id }) => id === coverage.focus)?.label ?? coverage.focus}`]),
+  ];
   return [
     `Socrates v${String(spec.version)} · ${spec.status}`,
     "",
@@ -329,15 +326,7 @@ export function specText(spec: LeadSpecification): string {
     }),
     "",
     ...(!policy ? [] : ["Pull request policy", deliveryPolicyText(policy), ""]),
-    "Property assessments",
-    ...(properties.some(({ recorded }) => recorded) && !coverageBasisCurrent(spec, spec.acceptedRevision)
-      ? ["Needs review · Reassess the saved evidence against the current brief, specification, plan, and answers."]
-      : []),
-    ...(!spec.pendingReview ? [] : ["Recent changes are pending review."]),
-    ...properties.map(({ label, status, reason }) => `${label} · ${status} · ${reason}`),
-    ...(coverage?.focus === undefined
-      ? []
-      : [`Saved focus · ${properties.find(({ id }) => id === coverage.focus)?.label ?? coverage.focus}`]),
+    ...evidence,
     "",
     ...(!spec.exchange
       ? []

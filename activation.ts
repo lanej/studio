@@ -263,10 +263,23 @@ export function registerActivationAdmission(pi: ExtensionAPI): void {
   };
 }
 
-export function registerActivation(pi: ExtensionAPI, blocked: (ctx: ExtensionContext) => boolean): void {
+export function registerActivation(
+  pi: ExtensionAPI,
+  blocked: (ctx: ExtensionContext) => boolean,
+  discovery?: (ctx: ExtensionContext) => string | undefined,
+): void {
   if (registered) return;
   registered = true;
   const incarnation = randomUUID();
+  const zellijSession = process.env["ZELLIJ_SESSION_NAME"];
+  const terminalIdentity = (() => {
+    if (zellijSession === undefined) return undefined;
+    try {
+      return new Zellij(zellijSession).identity;
+    } catch {
+      return undefined;
+    }
+  })();
   let restoring = false;
   let context: ExtensionContext | undefined;
   let server: Server | undefined;
@@ -325,6 +338,7 @@ export function registerActivation(pi: ExtensionAPI, blocked: (ctx: ExtensionCon
       transcript_path: current.transcript_path,
       branch_id: current.branch_id,
       cwd: current.cwd,
+      discovery_id: discovery?.(context),
       ...(current.attempt_id === undefined ? {} : { attempt_id: current.attempt_id }),
     };
     return {
@@ -367,7 +381,8 @@ export function registerActivation(pi: ExtensionAPI, blocked: (ctx: ExtensionCon
             restoration_owner: {
               project: "zellij",
               target: process.env["ZELLIJ_SESSION_NAME"],
-              pane_id: Number(process.env["ZELLIJ_PANE_ID"]),
+              pane_id: Number(process.env["ZELLIJ_PANE_ID"]?.replace(/^terminal_/u, "")),
+              identity: terminalIdentity === current.zellij_identity ? terminalIdentity : undefined,
             },
           }),
     };

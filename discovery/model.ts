@@ -14,6 +14,7 @@ export const discoverySchema = z.object({
   project: z.string(),
   conversation: z.string(),
   revision: z.string(),
+  revises: z.object({ discovery: z.uuid(), root: z.string().min(1) }).optional(),
   specification: specRecord.optional(),
   history: z.array(specRecord).default([]),
   leadPlan: leadPlanSchema,
@@ -31,6 +32,19 @@ export const discoverySchema = z.object({
     .optional(),
   approved: z.string().optional(),
   graph: z.record(z.string(), z.string()).optional(),
+  acceptanceAmendments: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        bead: z.string(),
+        attempt: z.uuid().optional(),
+        request: z.uuid(),
+        reason: z.string().optional(),
+        previous: z.string(),
+        acceptance: z.string(),
+      }),
+    )
+    .optional(),
 });
 export type Discovery = z.infer<typeof discoverySchema>;
 

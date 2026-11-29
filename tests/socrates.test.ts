@@ -9,6 +9,7 @@ import {
   SpecStatus,
   preserveDecisions,
   specDraft,
+  specQuestion,
   specificationGaps,
   specRecord,
   specText,
@@ -272,7 +273,9 @@ await test("a substantive draft edit updates affected evidence and preserves oth
   spec.draft.requirements.push(timeRequirement);
   const original = initial.assessments.find(({ propertyId }) => propertyId === "verification");
   assert.ok(original !== undefined);
-  original.reason = "R1/R2 verify transcript recovery.";
+  original.status = "partial";
+  original.reason = "R1 verifies transcript recovery.";
+  original.nextAction = "Compare timestamps against R2.";
   spec.coverageRevision = coverageToken(spec);
   const verification = {
     propertyId: "verification",
@@ -490,6 +493,45 @@ await test("Socrates readiness requires current evidence for every applicable pr
       status,
     );
   }
+});
+
+await test("saved single trade-offs become weight-one entries without losing the condition", () => {
+  const prompt = specQuestion.parse({
+    decisionId: "D1",
+    question: "Where should the archive live?",
+    options: [
+      {
+        label: "Keep it",
+        description: "Retain the archive locally.",
+        tradeoffs: { benefit: "Fast access", cost: "Disk usage", condition: "Space is available" },
+      },
+      { label: "Move it", description: "Move it to shared storage." },
+    ],
+  });
+  assert.deepEqual(prompt.options[0]?.tradeoffs, {
+    benefits: [{ text: "Fast access", weight: 1 }],
+    costs: [{ text: "Disk usage", weight: 1 }],
+    condition: "Space is available",
+  });
+});
+
+await test("a model recommendation must name an offered option and include a reason", () => {
+  const question = {
+    decisionId: "D1",
+    question: "Where should the archive live?",
+    options: [
+      { label: "Keep it", description: "Retain the archive locally." },
+      { label: "Move it", description: "Move it to shared storage." },
+    ],
+  };
+  const recommendation = { option: "Move it", rationale: "Multiple operators need access." };
+  assert.deepEqual(specQuestion.parse({ ...question, recommendation }).recommendation, recommendation);
+  assert.equal(specQuestion.parse(question).recommendation, undefined);
+  assert.equal(specQuestion.safeParse({ ...question, options: [], recommendation }).success, false);
+  assert.equal(
+    specQuestion.safeParse({ ...question, recommendation: { ...recommendation, rationale: " " } }).success,
+    false,
+  );
 });
 
 await test("a pending question or open decision blocks an otherwise assessed specification", () => {

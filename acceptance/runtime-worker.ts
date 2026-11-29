@@ -107,6 +107,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   let rejectedIntegration: string | undefined;
   let correctedIntegration: string | undefined;
   let providerError: unknown;
+  let usageResponses = 0;
   let repairRejected = false;
   const server = createServer((incoming, response) => {
     void (async () => {
@@ -379,8 +380,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
             ],
           };
       response.writeHead(200, { "Content-Type": "text/event-stream" });
+      response.once("finish", () => {
+        usageResponses++;
+      });
       response.end(
-        `data: ${JSON.stringify({ id: "fixture", object: "chat.completion.chunk", created: 1, model: request.model, choices: [{ index: 0, delta, finish_reason: !call ? "stop" : "tool_calls" }] })}\n\ndata: [DONE]\n\n`,
+        `data: ${JSON.stringify({ id: "fixture", object: "chat.completion.chunk", created: 1, model: request.model, choices: [{ index: 0, delta, finish_reason: !call ? "stop" : "tool_calls" }] })}\n\ndata: ${JSON.stringify({ id: "fixture", object: "chat.completion.chunk", created: 1, model: request.model, choices: [], usage: { prompt_tokens: 20, completion_tokens: 5, total_tokens: 25 } })}\n\ndata: [DONE]\n\n`,
       );
     })().catch((error: unknown) => {
       providerError = error;
@@ -933,6 +937,10 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert.equal(interrupted.bead, undefined);
     assert.equal(interruptedReadRequests, 1);
     assert.equal(claimRequests, 4, "Each completed task must have one guarded claim write");
+    const usage = store.readUsage(Date.now());
+    assert(usage && usage.total > 0, "Worker and reviewer responses should record reported tokens");
+    assert.equal(usage.total, usageResponses * 25);
+    assert.equal(usage.output, usageResponses * 5);
     for (const attempt of admitted) assert.equal(claimActors.get(`pi:${attempt.id}`), 1);
     for (const count of claimActors.values()) assert.equal(count, 1);
     console.log(

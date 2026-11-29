@@ -133,34 +133,33 @@ def run(output):
             terminal.send("/plan\r")
             terminal.contains("Enter details")
             terminal.wait(lambda: any("› " in line and "Implement the requested change  ·  standard · off" in line
-                                      for line in terminal.centered_lines()),
+                                      for line in terminal.inspector_lines()),
                           "The selected plan row did not show its worker assignment")
-            terminal.centered_inspector("Prepare the requested change", "Enter details")
+            terminal.attached_inspector("Prepare the requested change", "Enter details")
             terminal.capture("conversation-plan-inspect")
             terminal.send("\r")
             terminal.contains("The native acceptance check passes.")
-            terminal.contains("Worker · ( standard )")
-            terminal.contains("Reasoning · ( Off )")
+            terminal.contains("Capability Standard")
+            terminal.contains("Reasoning Off")
+            assert any("Make the bounded change" in line and "Assignment" in line
+                       for line in terminal.screen.display), terminal.text()
             terminal.capture("conversation-plan-task")
             terminal.resize(60, 24)
-            terminal.contains("◇ Worker · ( standard )")
-            terminal.contains("◐ Reasoning · ( Off )")
-            terminal.contains("( To be decided )")
-            terminal.contains("( Proposed )")
-            terminal.centered_inspector("Prepare the requested change", "Esc back")
-            terminal.assert_styled_text("◎", fg="accent", lines=[
-                row for row, line in enumerate(terminal.screen.display) if "◎ Acceptance" in line
-            ])
-            terminal.assert_styled_text("To be decided", fg="warning", bg="selectedBg")
+            terminal.contains("Capability Standard")
+            terminal.contains("Reasoning Off")
+            terminal.attached_inspector("Prepare the requested change", "Esc back")
+            terminal.send("jjjj")
+            terminal.contains("Owned paths Entire isolated checkout")
+            terminal.contains("Delivery Choose a delivery policy")
+            terminal.attached_inspector("Prepare the requested change", "Esc back")
+            detail = "\n".join(terminal.inspector_lines())
+            assert "( Proposed )" not in detail, detail
             terminal.capture("conversation-plan-task")
             terminal.send("\x1b")
             terminal.contains("Enter details")
             terminal.send("j\r")
-            terminal.contains("Worker · ( advanced )")
-            terminal.contains("Reasoning · ( On ) high")
-            terminal.assert_styled_text("On", fg="success", bg="selectedBg", lines=[
-                row for row, line in enumerate(terminal.screen.display) if "Reasoning · ( On )" in line
-            ])
+            terminal.contains("Capability Advanced")
+            terminal.contains("Reasoning High")
             terminal.capture("conversation-plan-reasoning-on")
             terminal.send("\x1b")
             terminal.contains("Enter details")
@@ -168,7 +167,7 @@ def run(output):
             terminal.wait(lambda: "Enter details" not in terminal.text(), "Escape did not close the plan inspector")
             terminal.resize(ui.wide_columns, ui.wide_rows)
             terminal.send("/plan-approve\r")
-            terminal.contains("Start /socrates and freeze")
+            terminal.contains("Start /socrates and review")
             terminal.send("/tasks\r")
             terminal.contains("Approve a Socrates plan")
             runtime = home / "state/runtime.sqlite"

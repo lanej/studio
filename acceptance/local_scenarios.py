@@ -147,6 +147,20 @@ def wait_for_lead(case: Case) -> None:
     terminal.focus_pane(pane)
 
 
+def decision_body(screen: str) -> str:
+    body = []
+    left = right = None
+    for row in screen.splitlines():
+        if "╭─ Decision" in row:
+            left, right = row.index("╭─ Decision"), row.index("╮", row.index("╭─ Decision"))
+        elif left is not None and right is not None:
+            if row[left:left + 1] == "╰":
+                break
+            content = row[left + 1:right]
+            body.append(content)
+    return " ".join(" ".join(body).split())
+
+
 def exercise_selector(case: Case) -> None:
     terminal, pane = case.terminal, case.pane
     artifacts = case.harness.artifacts
@@ -155,38 +169,41 @@ def exercise_selector(case: Case) -> None:
         return terminal.capture_pane(pane)
 
     terminal.until("focused choice shows its explanation", lambda:
-                   "│" in view() and "Retry in the same checkout" in view())
+                   "Retry in the same checkout" in decision_body(view()))
     terminal.send_to_pane(pane, "j")
     terminal.until("j moves focus and updates the explanation", lambda:
-                   "→ Remove it" in view() and "Recover from the saved" in view())
+                   "→ Remove it" in view() and "Recover from the saved transcript" in decision_body(view()))
     assert "answer" not in case.specification()["exchange"]
     terminal.send_to_pane(pane, "k")
     terminal.until("k restores the first choice and explanation", lambda:
-                   f"→ {ARCHIVE.answer}" in view() and "Retry in the same checkout" in view())
+                   f"→ {ARCHIVE.answer}" in view() and "Retry in the same checkout" in decision_body(view()))
     terminal.send_to_pane(pane, "l")
     terminal.until("choice details open with question context", lambda:
-                   "Keeping the checkout preserves" in view() and "Octo has confirmed the merge" in view()
-                   and "Run archive --retry" in view() and "retention check" in view())
-    assert "**the exact worktree**" not in view() and "`archive --retry`" not in view()
-    assert "https://example.com/retention" not in view()
-    assert "h back" not in view() and "j/k scroll" not in view()
-    (artifacts / "socrates-details.ansi").write_text(terminal.capture_pane(pane, ansi=True))
+                   "Octo has confirmed the merge" in decision_body(view()))
     terminal.send_to_pane(pane, "\r")
     assert "answer" not in case.specification()["exchange"]
-    for _ in range(35):
-        if "The retry fixture exited with status 7." in view():
+    detail_markers = {
+        "Keeping the checkout preserves", "Run archive --retry", "retention check",
+        "Recovery procedure", "Archive report", "Fixture source · README.md:1",
+        "The retry fixture exited with status 7.",
+    }
+    for _ in range(55):
+        page = decision_body(view())
+        detail_markers = {marker for marker in detail_markers if marker not in page}
+        if "Run archive --retry" in page:
+            assert "`archive --retry`" not in page and "https://example.com/retention" not in page
+            (artifacts / "socrates-details.ansi").write_text(terminal.capture_pane(pane, ansi=True))
+        assert "**the exact worktree**" not in page
+        if not detail_markers:
             break
         terminal.send_to_pane(pane, "j")
-    terminal.until("details scroll to evidence links", lambda:
-                   "Recovery procedure" in view() and "Archive report" in view()
-                   and "Fixture source · README.md:1" in view()
-                   and "The retry fixture exited with status 7." in view())
+    assert not detail_markers, (detail_markers, view())
     terminal.send_to_pane(pane, "h")
     terminal.until("h restores the original focused choice", lambda: f"→ {ARCHIVE.answer}" in view())
 
     terminal.send_to_pane(pane, ";")
     terminal.until("hints appear beside all three choices", lambda:
-                   "a Keep the checkout ▸" in view() and "s Remove it" in view() and "d Type an answer" in view())
+                   "a Keep the checkout" in view() and "s Remove it" in view() and "d Type an answer" in view())
     assert all(line not in view() for line in ("j/k move", "Type hint to jump", "l details"))
     (artifacts / "socrates-hints.txt").write_text(view())
     (artifacts / "socrates-hints.ansi").write_text(terminal.capture_pane(pane, ansi=True))
@@ -215,7 +232,7 @@ def exercise_question_exchange(case: Case) -> None:
     assert "exchange" not in spec()
     terminal.send_to_pane(pane, "/socrates\r")
     terminal.until("Socrates choice dialog", lambda:
-                   ARCHIVE.question in " ".join(terminal.capture_pane(pane).split()) and ARCHIVE.answer in terminal.capture_pane(pane))
+                   ARCHIVE.question in decision_body(terminal.capture_pane(pane)) and ARCHIVE.answer in terminal.capture_pane(pane))
     first = spec()["exchange"]
     assert first["prompt"]["decisionId"] == ARCHIVE.id and "answer" not in first, first
     (artifacts / "socrates-question.txt").write_text(terminal.capture_pane(pane))
@@ -303,6 +320,14 @@ def freeze_specification(case: Case, *, interview: bool) -> None:
     terminal.send_to_pane(pane, "/spec-freeze\r")
     terminal.until("specification review opens", lambda:
                    "Freeze specification for " + bead in case.capture(pane))
+    terminal.send_to_pane(pane, "\t")
+    terminal.until("property evidence opens separately", lambda:
+                   "Property assessments" in case.capture(pane) and "Tab summary" in case.capture(pane))
+    terminal.send_to_pane(pane, "\r")
+    assert spec()["status"] == "interrogating" and "approvalAt" not in spec()
+    assert "Tab summary" in case.capture(pane)
+    terminal.send_to_pane(pane, "\t")
+    terminal.until("freeze summary returns", lambda: "Tab property evidence" in case.capture(pane))
     for _ in range(200):
         if "Enter freeze spec" in terminal.capture_pane(pane):
             break
@@ -415,14 +440,14 @@ def verify_lead(case: Case) -> TaskSnapshot:
     assert verified["task"]["status"] == "in_progress", verified
     assert verified["attempt"]["verification"]["exitCode"] == 0, verified
     terminal.until("verification event is collapsed", lambda:
-                   f"▸ ● Verification passed · {bead}" in pane_text(pane))
+                   f" ✓ Verification passed · {bead}" in pane_text(pane))
     terminal.write_to_pane(pane, 15)
     terminal.until("verification expands typed code links", lambda:
                    "‹›" in pane_text(pane) and "driver.ts:12" in pane_text(pane) and
-                   "▾ ● Verification passed" in pane_text(pane))
+                   " ✓ Verification passed" in pane_text(pane))
     terminal.write_to_pane(pane, 15)
     terminal.until("verification folds again", lambda:
-                   f"▸ ● Verification passed · {bead}" in pane_text(pane))
+                   f" ✓ Verification passed · {bead}" in pane_text(pane))
     return verified
 
 
@@ -485,7 +510,7 @@ def resume_lead(case: Case) -> ResumedLead:
     assert reopened["pid"] != original["pid"] and reopened["live"], reopened
     pane = reopened["pane"]
     terminal.until("verification entry survives resume", lambda:
-                   f"● Verification passed · {bead}" in pane_text(pane))
+                   f"✓ Verification passed · {bead}" in pane_text(pane))
     return ResumedLead(reopened["id"], pane, reopened["checkout"], reopened["verification"]["gitHead"])
 
 

@@ -190,6 +190,7 @@ await test("saved sparse coverage remains lossless while writable coverage retai
         propertyId: id,
         status: coverageStatuses[index % coverageStatuses.length],
         reason: `Evidence for ${id}: ${prose}`,
+        ...(id === "verification" ? { status: "partial", nextAction: "Replay the document update." } : {}),
       })),
     },
   });

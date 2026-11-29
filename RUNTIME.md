@@ -12,7 +12,7 @@ Socrates opens the status panel and develops the specification and the proposed 
 
 For newly created children of a task-bound interactive lead, the accepted parent plan and child delivery record are checked before claim or checkout allocation. Local children use `studio start ... --worker`; PR children use the default lead verification and publication path. A mismatched launch mode is rejected rather than silently changing delivery. Older children without a recorded delivery retain existing launch behavior.
 
-`/plan-approve` requires a frozen, property-assessed Socrates specification and a current proposed graph that covers its requirements. The review reads local project configuration. Interactive review also inspects the target Zellij tab. Confirmation enables Beads preflight and graph creation. Approval binds its digest, specification version, project, and a digest of the global profile. Concurrent edits invalidate the displayed approval. A pending or uncertain handoff prevents replacement drafts until the outcome is reconciled. Graph creation uses deterministic IDs and the native atomic batch; oversized graphs fail before mutation. Retrying an uncertain handoff reconciles those same tasks and edges rather than creating another graph.
+`/plan-approve` reviews the property-assessed specification and current graph together. One confirmation records the approved specification and authorizes execution. `/spec-freeze` remains available for a specification-only checkpoint. The review reads local project configuration. Interactive review also inspects the target Zellij tab. Confirmation enables Beads preflight and graph creation. Approval binds the displayed specification, graph, project and global profile. The root Beads epic carries the readable approved specification in its description and the exact record in its metadata. The same atomic batch creates the child beads and dependency edges. Concurrent edits invalidate the displayed approval. A pending or uncertain handoff prevents replacement drafts until the outcome is reconciled. Graph creation uses deterministic IDs and the native atomic batch; oversized graphs fail before mutation. Retrying an uncertain handoff reconciles those same tasks and edges rather than creating another graph.
 
 Approval creates a controller-owned root and executable children in Beads and starts eligible implementation. Held children use Beads' `deferred` status. Dependencies and task state determine admission; existing eligible work in an enrolled project does not need to originate in the current lead. The root is an orchestration container, excluded from worker admission.
 
@@ -20,13 +20,67 @@ Approval creates a controller-owned root and executable children in Beads and st
 
 The Pi worker and controller share the registered process so checkout mutations use the existing owner fence. Reviewer sessions use the separate read-only runner. Pi accepts operator guidance during inference and displays queued messages. When the worker settles, the controller verifies, commits, independently reviews, and integrates the accepted result. Interactive verification or review failures park for inspection. The runtime keeps the same review and Beads completion gates for dependencies.
 
+## Recover a handed-off plan
+
+Select the original discovery and tell the lead what changed. The lead can inspect live bead details, add contextual evidence to an unclaimed bead within the approved scope, or answer a worker question from decisions already settled in the conversation. The lead can retry a parked or uncertain attempt by bead ID after confirming the previous writer is gone. The runtime reuses the same attempt and runs its normal verification and review. Lead recovery queues work for the scheduler and respects an operator stop. A replacement acceptance criterion opens one review of the current and proposed text. When the evidence leaves a consequential decision open, the lead asks for it.
+
+For a specification change, ask the lead to start a linked revision or run `/spec-reopen` on the original discovery. The revision starts with the prior requirements and decisions, and the lead drafts only the additional or changed work. A later approval publishes a new root bead linked to the original. Earlier execution and bead receipts remain available for inspection.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Approved
+    Approved --> Queued: Lead corrects an unclaimed bead
+    Approved --> Paused: Worker requests a decision or stops
+    Paused --> Queued: Grounded answer or guarded retry
+    Paused --> Decision: Context leaves a consequential question
+    Decision --> Queued: Operator answers
+    Approved --> Revision: Scope needs a new specification
+    Revision --> Approved: Approve revised specification and new work
+    Queued --> Approved: Runtime verifies and reviews
+```
+
+## Amend a queued bead
+
+After a handoff, a background worker can report a changed assumption through its retained operator decision. With the original discovery selected, run `/plan-amend` and pick a queued dependent by title. Held amendments appear first so you can resume them. Use `/plan-amend BEAD` to open a specific bead directly. Studio finds pending worker decisions on its direct prerequisites. If several match, choose by prerequisite and question. A held bead reopens with its recorded decision. The target must be an open, unclaimed direct dependent in that approved handoff.
+
+Studio holds the dependent in Beads before opening the amendment. Read the worker's question, draft revised acceptance criteria, and review the current and proposed text. Final confirmation writes the criteria and releases the bead together. Choose **Release unchanged** to keep the original criteria, or dismiss the review to retain the hold. Run the same command to resume or reconcile an unconfirmed response.
+
+```mermaid
+stateDiagram-v2
+    state "Queued and unclaimed" as Queued
+    state "Held for amendment" as Held
+    state "Reviewing the criteria" as Reviewing
+    state "Released to scheduling" as Released
+    state "Claim won, inspect attempt" as Claimed
+    state "Response uncertain, reload bead" as Uncertain
+
+    [*] --> Queued
+    Queued --> Held: Guarded hold wins
+    Queued --> Claimed: Worker claim wins
+    Queued --> Uncertain: Hold response lost
+    Held --> Reviewing: Open or resume amendment
+    Reviewing --> Held: Escape or keep held
+    Reviewing --> Released: Approve revision or release unchanged
+    Reviewing --> Uncertain: Revision guard refuses stale review
+    Reviewing --> Uncertain: Release response lost
+    Uncertain --> Queued: No amendment recorded
+    Uncertain --> Held: Hold is recorded
+    Uncertain --> Released: Release is recorded
+    Uncertain --> Claimed: Claim is recorded
+    Released --> [*]
+```
+
+For example, an Apply worker discovers that a successful CSV response means accepted for processing. Hold the queued success-reporting bead and revise its criteria to wait for the recorded completion result. The original worker's question remains available for an answer. The existing dependency continues to gate the reporter, and unrelated eligible beads can continue.
+
+The worker-evidence hold flow applies one acceptance revision per queued bead. The lead can attach more evidence or propose a replacement criterion while the bead is still unclaimed. Releasing unchanged leaves room for a later amendment from a different worker decision. Studio retains the frozen specification, original approval, task identity, dependency edges, ownership, delivery policy, and configured verification command. Changes to specification scope, dependency rewiring, retirement, and replacement of active or completed work require separate reconciliation.
+
 ## Independent ownership
 
 Enable `runtime.enabled`, configure each project explicitly, and enable the native worktree integration. The configured Beads HTTP project and native CLI workspace/database must agree. HTTP provides atomic claim-next and guarded mutations; the pinned native CLI provides heartbeats. Studio preflights the global profile and verification isolation before approving a graph or admitting work. Missing integrations fail the affected capability; discovery remains usable. Changed project authority or global profile settings suspend new admission until a reviewed handoff reenrolls the project. With unchanged project authority, already admitted attempts continue to use their recorded models. Reconcile retained incomplete attempts before reenrolling with changed settings; project merge defaults remain adjustable independently. An uncertain claim that has not yet recorded its role models requires the original global settings to reconcile.
 
 `studio runtime start` requests a detached supervisor. `studio runtime stop` stops new admission while task hosts continue. Approved work survives closure of all lead terminals. Installation neither enables projects nor proves that an existing process loaded a new release.
 
-`studio runtime status` opens a dashboard in an interactive terminal and refreshes execution records every five seconds. Use Tab to switch columns, arrows or `j`/`k` to move, and Enter to inspect a record or fold completed history. The Sage Midnight preview uses a single bead ID and title header above the status matrix, task brief, and acceptance criteria. Colored categories retain their text labels. It shows live Beads status alongside Studio's retained execution phase. Execution and Evidence have their own matrices, with separate rows for verification, review, publication, and merge. At narrow widths the evidence shares the state column and wraps as needed. Use Tab to switch sections, `r` to reload the live bead, and Escape to return to the dashboard. Press `q` on the dashboard to quit.
+`studio runtime status` opens a dashboard in an interactive terminal and refreshes execution records every five seconds. The overview lists worker and reviewer attempts in their running or reviewing phase with a verified live host. The phase can include setup or verification outside model inference. It shows the reported token rate across the current and previous four minute buckets, the last hour's total, and a five-minute trend. Usage is recorded from runtime worker and reviewer responses as they finish, with no transcript backfill. It includes provider-reported cached tokens and keeps up to 24 hours of minute buckets. The rate can remain at zero during an in-flight response. Use Tab to switch columns, arrows or `j`/`k` to move, and Enter to inspect a record or fold completed history. With the Zellij integration enabled, press `o` on a linked active task to jump to its live worker or review host pane, including in the detached runtime session. When Zellij mouse mode is on, clicking the linked title makes the same jump. Studio verifies the pane again before switching. The Sage Midnight preview uses a single bead ID and title header above the status matrix, task brief, and acceptance criteria. Colored categories retain their text labels. It shows live Beads status alongside Studio's retained execution phase. Execution and Evidence have their own matrices, with separate rows for verification, review, publication, and merge. At narrow widths the evidence shares the state column and wraps as needed. Use Tab to switch sections, `r` to reload the live bead, and Escape to return to the dashboard. The live Bead also refreshes every five seconds. Studio keeps the last observation on a failed read and pauses live refresh while an edit or confirmation is open. Press `l` on an attempt to focus its verified owning lead pane in the current Zellij session. If no pane can prove it has that discovery selected, the inspector shows the original lead session ID. Use `/discoveries` to select the saved discovery and then use the displayed `/tasks BEAD` command. Press `q` on the dashboard to quit.
 
 The preview toolbar shows Edit, Close, and Delete. Press `e` to edit the title, description, acceptance criteria, or priority. Use Tab to move between fields, Ctrl+S to save, and Escape to cancel. Press `c` to close a bead with a reason, or `d` and type the exact bead ID to permanently delete it. Beads checks the inspected revision and enforces its blocker, child, and dependent policies. Studio refuses actions against live assignments and attempts with retained ownership or recovery work. The execution receipt remains available after deletion. For a bead without a dashboard attempt, use `studio runtime bead close PROJECT_ID BEAD_ID --reason TEXT` or `studio runtime bead delete PROJECT_ID BEAD_ID --confirm BEAD_ID` with an enrolled project.
 
@@ -50,7 +104,7 @@ When provided, an agreed verification command runs in a separately owned process
 
 Once the controller verifies and commits the Worker's result, a fresh, read-only Reviewer inspects that exact revision. The Reviewer traces a representative case to the decision that governs it and identifies where a maintainer would change the rule. The Reviewer records both answers with `review_context` before Studio releases the Worker's report and any prior feedback. Studio checks that the verification receipt belongs to the tree under review. A clear change can pass on the first read.
 
-When the code obscures a consequential decision, the Reviewer identifies the question, the source locations, and the maintenance consequence. The Worker receives the finding on the same assignment, makes a scoped correction, and the controller verifies and reviews the new revision. In `/tasks`, icons accompany task titles and the inspector shows the current owner’s reviewer finding. From the lead, `/tasks` opens a focused floating browser that refreshes every five seconds. By default Enter inspects the selected bead, Left returns to its tree row, and Esc closes the browser and restores the lead draft. The Workers section in the lead sidebar or dock stays passive. Choosing **Answer operator decision** opens the question and reply field above the lead editor. Your lead draft keeps its place while you answer. `/workers` opens the floating assignment browser. Use `/panes` to choose a workspace. To open one during a draft, assign a shortcut under `[keybindings.lead]` in Studio’s configuration. Briefs, acceptance criteria, identity and raw execution receipts expand on demand. The next review clears the previous finding. New scope or authority decisions park the task for assessment. Native transcripts retain the detailed execution history.
+When the code obscures a consequential decision, the Reviewer identifies the question, the source locations, and the maintenance consequence. The Worker receives the finding on the same assignment, makes a scoped correction, and the controller verifies and reviews the new revision. In `/tasks`, icons accompany task titles and the inspector shows the current owner’s reviewer finding. From the lead, `/tasks` opens a focused browser in the command area that refreshes every five seconds. By default Enter inspects the selected bead, Left returns to its tree row, and Esc closes the browser and restores the lead draft. The Workers section in the lead sidebar or dock stays passive. Choosing **Answer operator decision** opens the question and reply field above the lead editor. Your lead draft keeps its place while you answer. `/workers` opens the assignment browser in the command area. Use `/panes` to choose a workspace. To open one during a draft, assign a shortcut under `[keybindings.lead]` in Studio’s configuration. Briefs, acceptance criteria, identity and raw execution receipts expand on demand. The next review clears the previous finding. New scope or authority decisions park the task for assessment. Native transcripts retain the detailed execution history.
 
 ![Native task inspector showing the selected reviewer finding, reconstructed from terminal output](docs/assets/task-readability-review.png)
 

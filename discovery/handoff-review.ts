@@ -1,3 +1,4 @@
+import { reviewViewport } from "../floating-pane.ts";
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
@@ -17,6 +18,8 @@ interface HandoffReview {
   title: string;
   draft: LeadDraft;
   specification?: LeadSpecification | undefined;
+  includeSpecificationApproval?: boolean;
+  publishSpecification?: boolean;
   project: string;
   sourceId: string;
   profile: string;
@@ -60,6 +63,12 @@ function sectionLines(sectionName: ReviewSection, input: HandoffReview, theme: R
     case "Overview":
       return [
         ...handoffOverview(theme, inner, input.draft, input.specification),
+        ...(input.publishSpecification === true
+          ? wrapTextWithAnsi(
+              "This approval records the specification on the root bead and queues the proposed work.",
+              inner,
+            )
+          : []),
         "",
         ...wrapTextWithAnsi(
           theme.fg("muted", "Execution  ") +
@@ -144,7 +153,12 @@ export function createHandoffReview(
       const body = content.lines;
       const progress = visibleWidth(steps) <= inner ? steps : theme.bold(sections[section] ?? "");
       const nextSection = sections[section + 1];
-      const lastAction = nextSection === undefined ? "Enter create tasks and implement" : "Enter " + nextSection;
+      const lastAction =
+        nextSection === undefined
+          ? input.includeSpecificationApproval === true
+            ? "Enter approve spec and queue work"
+            : "Enter create tasks and implement"
+          : "Enter " + nextSection;
       const hints = theme.fg("muted", section === 0 ? "  ·  Esc cancel" : "  ·  ← back  ·  Esc cancel");
       const footer = (action: string) => wrapTextWithAnsi(theme.bold(action) + hints, inner);
       const finalFooter = footer(lastAction);
@@ -183,8 +197,8 @@ export function createHandoffReview(
           close(true);
           return;
         }
-      } else if (matchesKey(input, "pageDown")) offset = Math.min(maximum, offset + page);
-      else if (matchesKey(input, "pageUp")) offset = Math.max(0, offset - page);
+      } else if (matchesKey(input, "ctrl+d")) offset = Math.min(maximum, offset + page);
+      else if (matchesKey(input, "ctrl+u")) offset = Math.max(0, offset - page);
       else if (matchesKey(input, "down") || input === "j") offset = Math.min(maximum, offset + 1);
       else if (matchesKey(input, "up") || input === "k") offset = Math.max(0, offset - 1);
       else if (matchesKey(input, "left") && section > 0) go(section - 1);
@@ -204,20 +218,15 @@ export function reviewHandoff(ctx: ExtensionContext, input: HandoffReview): Prom
       createHandoffReview(
         input,
         theme,
-        () => Math.min(36, tui.terminal.rows - 2),
+        () => tui.terminal.rows,
         done,
         () => {
           tui.requestRender();
         },
       ),
     {
-      overlay: true,
+      ...reviewViewport,
       blocked: { kind: "permission", message: `Approve ${input.title}` },
-      overlayOptions: {
-        anchor: "center",
-        width: 116,
-        margin: { left: 1, right: 1, top: 1, bottom: 1 },
-      },
     },
   );
 }

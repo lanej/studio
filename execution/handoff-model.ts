@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { draftSchema, planWorkersSchema, type LeadDraft } from "../planning/plan.ts";
+import { specRecord } from "../socrates/spec.ts";
 import { interactiveTargetSchema, projectSchema, storedProjectSchema } from "./target.ts";
 
 export const handoffIntentSchema = z.object({
@@ -11,6 +12,8 @@ export const handoffIntentSchema = z.object({
   target: projectSchema.optional(),
   draft: draftSchema.optional(),
   workers: planWorkersSchema.optional(),
+  specification: specRecord.optional(),
+  revisesRoot: z.string().min(1).optional(),
 });
 export type HandoffIntent = z.infer<typeof handoffIntentSchema>;
 export type RetainedHandoffIntent = HandoffIntent & { id: string };
@@ -28,6 +31,8 @@ export const storedHandoffIntentSchema = z.object({
   target: storedProjectSchema.optional(),
   draft: draftSchema.optional(),
   workers: planWorkersSchema.optional(),
+  specification: specRecord.optional(),
+  revisesRoot: z.string().min(1).optional(),
 });
 
 /** Reconciliation uses the graph IDs already recorded before the Beads request. */

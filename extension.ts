@@ -95,6 +95,7 @@ export function registerStudio(
       managed?.approvalPending() === true ||
       managed?.activationBlocked?.() === true ||
       delegation.blocks(ctx.sessionManager.getSessionId()),
+    discovery?.selectedId,
   );
   registerPromptLoops(
     pi,
