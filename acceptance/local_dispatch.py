@@ -321,7 +321,11 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
                 type_line(lead, "/socrates Live Codex approval and supervision")
                 type_line(lead, "Plan a local-only change in this disposable Git project. Produce one.txt with alpha and two.txt with beta, "
                           'each in its own bead with its exact executable argv check: ["/usr/bin/grep","-qx","alpha","one.txt"] '
-                          'and ["/usr/bin/grep","-qx","beta","two.txt"]. Use these arrays verbatim. No PRs or extra deliverables. '
+                          'and ["/usr/bin/grep","-qx","beta","two.txt"]. Put the arrays verbatim in the controller-owned check fields. '
+                          "Workers have file tools only. The controller runs both executable checks, including alpha’s check "
+                          "before beta is admitted. The beta worker only reads one.txt, checks its text is alpha, and writes two.txt. "
+                          "Do not require the beta worker to execute alpha’s command or obtain new permission. "
+                          "The approved plan authorizes both writes. No PRs or extra deliverables. "
                           "Use the native decision panel to ask whether the beta worker should first read the verified alpha file "
                           "or whether the two markers should be produced independently. Give each option weighted benefits and costs, "
                           "and recommend requiring alpha first so the beta worker can check it before writing. "
