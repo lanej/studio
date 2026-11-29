@@ -13,7 +13,6 @@ import { Database } from "bun:sqlite";
 import { initTheme, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { stripVTControlCharacters as stripAnsi } from "node:util";
 import { getThemeByName } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
-import { KeybindingsManager } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/keybindings.js";
 import {
   Container,
   Input,
@@ -21,7 +20,6 @@ import {
   ProcessTerminal,
   type Component,
   TuiMainScreen,
-  type OverlayHandle,
   visibleWidth,
 } from "@earendil-works/pi-tui";
 import { attemptSchema, Phase } from "../attempts.ts";
@@ -804,7 +802,7 @@ await test("failed external links and late detail replies preserve the operator'
   assert.match(view(), /↑↓ scroll/u);
 });
 
-await test("live refresh preserves the focused task and Escape closes the floating browser", async () => {
+await test("live refresh preserves the focused task and Escape closes the task browser", async () => {
   const theme: Pick<Theme, "fg" | "bg" | "bold" | "getBgAnsi"> = {
     fg: (_color, value) => value,
     bg: (_color, value) => value,
@@ -895,37 +893,22 @@ await test("the worker answer drawer owns focus above the lead draft and restore
   initTheme("dark", false);
   const theme = getThemeByName("dark");
   assert.ok(theme !== undefined);
-  const custom: ExtensionContext["ui"]["custom"] = (factory, options) =>
-    new Promise((resolve, reject) => {
-      let handle: OverlayHandle | undefined;
-      let closed = false;
-      void Promise.resolve(
-        factory(tui, theme, new KeybindingsManager(), (result) => {
-          closed = true;
-          handle?.hide();
-          resolve(result);
-        }),
-      ).then((component) => {
-        if (closed) return;
-        handle = tui.showOverlay(component);
-        options?.onHandle?.(handle);
-      }, reject);
-    });
-  let widget: (Component & { dispose?(): void }) | undefined;
-  const setWidget: ExtensionContext["ui"]["setWidget"] = (_key, content, options) => {
-    widget?.dispose?.();
+  const widgets = new Map<string, Component & { dispose?(): void }>();
+  const setWidget: ExtensionContext["ui"]["setWidget"] = (key, content, options) => {
+    const previous = widgets.get(key);
+    widgets.delete(key);
+    previous?.dispose?.();
+    if (content) {
+      assert.equal(options?.placement, "aboveEditor");
+      assert.ok(typeof content === "function");
+      widgets.set(key, content(tui, theme));
+    }
     aboveEditor.clear();
-    widget = undefined;
-    if (!content) return;
-    assert.equal(options?.placement, "aboveEditor");
-    assert.ok(typeof content === "function");
-    widget = content(tui, theme);
-    aboveEditor.addChild(widget);
+    for (const widget of widgets.values()) aboveEditor.addChild(widget);
   };
   const ctx = {
     hasUI: true,
     ui: {
-      custom,
       setWidget,
       notify: (message: string) => {
         messages.push(message);
@@ -964,7 +947,7 @@ await test("the worker answer drawer owns focus above the lead draft and restore
   const inspector = tui.getFocusedComponent();
   assert.ok(inspector !== null && inspector !== lead);
   const reply = panel.editAnswer(ctx, "Which behavior should the worker use?", "Restore graph focus");
-  assert.equal(tui.getFocusedComponent(), aboveEditor.children[0]);
+  assert.equal(tui.getFocusedComponent(), aboveEditor.children.at(-1));
   const drawer = view().split("\n").map(stripAnsi).join("\n");
   assert.match(drawer, /Worker question.*Restore graph focus/u);
   assert.match(drawer, /Which behavior should the worker use/u);
@@ -988,7 +971,7 @@ await test("the worker answer drawer owns focus above the lead draft and restore
   assert.equal(tui.getFocusedComponent(), inspector);
   const quickCancel = panel.editAnswer(ctx, "Still needed?");
   send("edit me");
-  const replyField = aboveEditor.children[0];
+  const replyField = aboveEditor.children.at(-1);
   assert.ok(replyField !== undefined);
   tui.setFocus(lead);
   const replyRows = replyField.render(68).map(stripAnsi);

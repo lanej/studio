@@ -55,6 +55,25 @@ export class DecisionEditor {
     this.editor.invalidate();
   }
 
+  private questionScrollKeys() {
+    const keys = getKeybindings();
+    const resolved = keys.getResolvedBindings();
+    const reserved = new Set(
+      [
+        "tui.input.submit",
+        "tui.input.newLine",
+        "tui.select.cancel",
+        ...Object.keys(keys.getUserBindings()).filter(
+          (action) => action.startsWith("tui.editor.") || action.startsWith("tui.input."),
+        ),
+      ].flatMap((action) => resolved[action] ?? []),
+    );
+    return {
+      up: this.bindings.decision.pageUp.filter((key) => !reserved.has(key)),
+      down: this.bindings.decision.pageDown.filter((key) => !reserved.has(key)),
+    };
+  }
+
   render(width: number): string[] {
     if (width < 1) return [];
     const height = Math.max(1, Math.min(12, Math.floor(this.tui.terminal.rows / 3)));
@@ -87,11 +106,8 @@ export class DecisionEditor {
     const submit = keys.getKeys("tui.input.submit");
     const newline = keys.getKeys("tui.input.newLine");
     const cancel = keys.getKeys("tui.select.cancel");
-    const reserved = new Set([...submit, ...newline, ...cancel]);
-    const scroll = paneKeyPair(
-      this.bindings.decision.pageUp.filter((key) => !reserved.has(key)),
-      this.bindings.decision.pageDown.filter((key) => !reserved.has(key)),
-    );
+    const { up, down } = this.questionScrollKeys();
+    const scroll = paneKeyPair(up, down);
     const instructions = [paneKeyHint(submit, "submit"), paneKeyHint(newline, "newline"), paneKeyHint(cancel, "cancel")]
       .filter(Boolean)
       .join("  ");
@@ -152,11 +168,9 @@ export class DecisionEditor {
       this.done(undefined);
       return;
     }
-    if (keys.matches(data, "tui.input.submit") || keys.matches(data, "tui.input.newLine"))
-      this.editor.handleInput(data);
-    else if (this.maxOffset > 0 && matchesPaneKey(data, this.bindings.decision.pageUp))
-      this.offset = Math.max(0, this.offset - this.questionHeight);
-    else if (this.maxOffset > 0 && matchesPaneKey(data, this.bindings.decision.pageDown))
+    const { up, down } = this.questionScrollKeys();
+    if (this.maxOffset > 0 && matchesPaneKey(data, up)) this.offset = Math.max(0, this.offset - this.questionHeight);
+    else if (this.maxOffset > 0 && matchesPaneKey(data, down))
       this.offset = Math.min(this.maxOffset, this.offset + this.questionHeight);
     else this.editor.handleInput(data);
     this.tui.requestRender();

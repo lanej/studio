@@ -21,6 +21,7 @@ import { currentPaneId, requireInteractivePane } from "./interactive-target.ts";
 import { ExecutionPhase, ExecutionStore, VerificationPhase, type Execution } from "./store.ts";
 import { executeAssignment, type InteractiveWorker } from "./worker.ts";
 import { runtimeModelAllowed } from "./profile.ts";
+import { watchUsage } from "./usage.ts";
 
 const [id, token] = z.tuple([z.uuid(), z.uuid()]).parse(process.argv.slice(2));
 const store = new ExecutionStore();
@@ -116,6 +117,9 @@ const runWorker: InteractiveWorker = async ({ cwd, directory, selection, profile
     });
   };
   signal.addEventListener("abort", abortTurn, { once: true });
+  const stopUsage = watchUsage(runtime.session, (time, total, output) => {
+    store.recordUsage(time, total, output);
+  });
   try {
     await mode.runAssignmentTurn(prompt);
     signal.throwIfAborted();
@@ -125,6 +129,7 @@ const runWorker: InteractiveWorker = async ({ cwd, directory, selection, profile
       throw new Error("Native worker stopped before producing a complete result");
     return response;
   } finally {
+    stopUsage();
     signal.removeEventListener("abort", abortTurn);
   }
 };

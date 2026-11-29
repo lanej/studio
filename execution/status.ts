@@ -17,12 +17,24 @@ export interface RuntimeStatus {
     mergePolicy: ReturnType<typeof effectiveMergePolicy>;
   })[];
   attempts: Execution[];
+  activeWorkers: string[];
+  activeReviewers: string[];
+  usage: ReturnType<ExecutionStore["readUsage"]>;
 }
 
 export async function readRuntimeStatus(): Promise<RuntimeStatus> {
   const directory = stateDirectory();
   if (statSync(join(directory, "runtime.sqlite"), { throwIfNoEntry: false }) === undefined)
-    return { supervisor: null, allocationOwner: null, live: false, projects: [], attempts: [] };
+    return {
+      supervisor: null,
+      allocationOwner: null,
+      live: false,
+      projects: [],
+      attempts: [],
+      activeWorkers: [],
+      activeReviewers: [],
+      usage: null,
+    };
 
   const store = new ExecutionStore(directory, true);
   try {
@@ -39,12 +51,32 @@ export async function readRuntimeStatus(): Promise<RuntimeStatus> {
             profileDigest,
             mergePolicy: effectiveMergePolicy(id, config, store.override(id)),
           }));
+    const attempts = store.attempts();
+    const active = await Promise.all(
+      attempts.flatMap((attempt) => {
+        if (
+          (attempt.phase !== ExecutionPhase.Running && attempt.phase !== ExecutionPhase.Reviewing) ||
+          attempt.pid === undefined ||
+          attempt.started === undefined
+        )
+          return [];
+        return [
+          processMatchesStart(attempt.pid, attempt.started).then(
+            (live) => (live ? attempt : undefined),
+            () => undefined,
+          ),
+        ];
+      }),
+    );
     return {
       supervisor: supervisor ?? null,
       allocationOwner: store.allocationOwner() ?? null,
       live: supervisor !== undefined && (await processMatchesStart(supervisor.pid, supervisor.started)),
       projects,
-      attempts: store.attempts(),
+      attempts,
+      activeWorkers: active.flatMap((attempt) => (attempt?.phase === ExecutionPhase.Running ? [attempt.id] : [])),
+      activeReviewers: active.flatMap((attempt) => (attempt?.phase === ExecutionPhase.Reviewing ? [attempt.id] : [])),
+      usage: store.readUsage(Date.now()),
     };
   } finally {
     store.close();

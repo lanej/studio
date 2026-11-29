@@ -420,11 +420,7 @@ await test("discovery approval freezes the displayed version before effects and 
     );
     const displayed = store.change(discovery.id, (record) => {
       const specification = readySpecification(record.revision);
-      record.specification = {
-        ...specification,
-        status: SpecStatus.Frozen,
-        approvalAt: "2026-11-24T00:00:00Z",
-      };
+      record.specification = specification;
       record.planSpecificationRevision = specificationToken(specification);
       record.leadPlan.draft = draft;
     });
@@ -451,7 +447,11 @@ await test("discovery approval freezes the displayed version before effects and 
         })),
       };
     });
-    assert.throws(() => store.beginHandoff(displayed, authority), /changed before approval/u);
+    const approvedAt = "2026-11-24T00:00:00Z";
+    assert.throws(
+      () => store.beginHandoff(displayed, authority, undefined, false, undefined, approvedAt),
+      /changed before approval/u,
+    );
     const current = peer.get(discovery.id);
     const workers = {
       first: {
@@ -466,8 +466,11 @@ await test("discovery approval freezes the displayed version before effects and 
       { pid: process.pid, started: "fixture-start" },
       false,
       workers,
+      approvedAt,
     );
     assert.equal(frozen.handoff?.phase, HandoffPhase.Pending);
+    assert.equal(frozen.specification?.status, SpecStatus.Frozen);
+    assert.equal(frozen.specification.approvalAt, approvedAt);
     assert.throws(
       () =>
         peer.change(discovery.id, (record) => {
@@ -475,7 +478,7 @@ await test("discovery approval freezes the displayed version before effects and 
         }),
       /handoff is pending/u,
     );
-    assert.throws(() => peer.beginHandoff(current, authority, undefined, false, workers), /already in progress/u);
+    assert.throws(() => peer.beginHandoff(frozen, authority, undefined, false, workers), /already in progress/u);
     assert.equal(peer.get(other.id).title, "Separate discovery");
     const retry = peer.beginHandoff(
       peer.get(discovery.id),
@@ -525,6 +528,17 @@ await test("discovery approval freezes the displayed version before effects and 
         }),
       /handoff is pending or uncertain/u,
     );
+    const displayedRetry = store.get(discovery.id);
+    const completed = peer.change(
+      discovery.id,
+      (record) => {
+        if (record.handoff) record.handoff.phase = HandoffPhase.Complete;
+      },
+      true,
+    );
+    assert.throws(() => store.beginHandoff(displayedRetry, authority), /changed before approval/u);
+    assert.throws(() => store.beginHandoff(completed, authority), /already queued/u);
+    assert.deepEqual(store.get(discovery.id), completed);
   } finally {
     peer.close();
     store.close();

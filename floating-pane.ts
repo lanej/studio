@@ -1,31 +1,23 @@
-import type { Theme, ThemeBg } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, Theme, ThemeBg } from "@earendil-works/pi-coding-agent";
 import {
   truncateToWidth,
   visibleWidth,
-  type OverlayOptions,
+  type Component,
+  type TUI,
+  type TuiMainScreen,
   type TuiMouseEvent,
   type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
 
-const verticalInset = 1;
-
-/** Explicitly opened workspaces share a centered viewport over the lead. */
-export const floatingPaneOptions = {
-  anchor: "center",
-  width: 100,
-  maxHeight: "80%",
-  margin: { left: 2, right: 2, top: verticalInset, bottom: verticalInset },
-} satisfies OverlayOptions;
-
-export function floatingPaneHeight(terminalRows: number): number {
-  return Math.max(
-    1,
-    Math.min(
-      terminalRows - 2 * verticalInset,
-      Math.floor((terminalRows * Number.parseInt(floatingPaneOptions.maxHeight, 10)) / 100),
-    ),
-  );
+/** Leave space for the transcript, status widgets, and footer around an attached workspace. */
+export function attachedPaneHeight(terminalRows: number): number {
+  return Math.max(3, Math.floor(terminalRows * 0.7));
 }
+
+export const reviewViewport = {
+  overlay: true,
+  overlayOptions: { anchor: "top-left", width: "100%", maxHeight: "100%" },
+} as const;
 
 /** Frame a pane. A title and optional key hints share the horizontal borders. */
 export function framePaneRows({
@@ -62,12 +54,51 @@ export function paintPaneLine(theme: Pick<Theme, "bg" | "getBgAnsi">, color: The
   return theme.bg(color, text.replaceAll("\x1b[0m", `\x1b[0m${background}`).replaceAll("\x1b[49m", background));
 }
 
-/** Retain pointer events inside a floating pane so they cannot scroll the lead underneath. */
+/** Retain pointer events inside a focused pane so they cannot scroll the lead underneath. */
 export function paneMouse(event: TuiMouseEvent, scroll?: (delta: number) => void): TuiMouseEventResult {
   const delta = event.wheelDelta ?? 0;
   if (event.type === "wheel" && delta !== 0 && scroll) {
     scroll(delta);
     return { handled: true };
   }
+  if (event.type === "click" && event.button === "left") return { handled: true, focus: true };
   return { handled: true, render: false };
+}
+
+function hasFocusReader(tui: TUI): tui is TUI & Pick<TuiMainScreen, "getFocusedComponent"> {
+  return "getFocusedComponent" in tui && typeof tui.getFocusedComponent === "function";
+}
+
+export function currentPaneFocus(tui: TUI): Component | null {
+  return hasFocusReader(tui) ? tui.getFocusedComponent() : null;
+}
+
+export function showAttachedWidget<T>(
+  ui: Pick<ExtensionContext["ui"], "setWidget">,
+  key: string,
+  dismissed: T,
+  create: (tui: TUI, theme: Theme, close: (value: T) => void) => Component & { dispose?(): void },
+): Promise<T> {
+  return new Promise((resolve) => {
+    ui.setWidget(
+      key,
+      (tui, theme) => {
+        const previous = currentPaneFocus(tui);
+        let value = dismissed;
+        const component = create(tui, theme, (result) => {
+          value = result;
+          ui.setWidget(key, undefined);
+        });
+        const dispose = component.dispose?.bind(component);
+        component.dispose = () => {
+          if (currentPaneFocus(tui) === component) tui.setFocus(previous);
+          dispose?.();
+          resolve(value);
+        };
+        tui.setFocus(component);
+        return component;
+      },
+      { placement: "aboveEditor" },
+    );
+  });
 }

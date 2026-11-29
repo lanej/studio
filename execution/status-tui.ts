@@ -24,6 +24,7 @@ import { ExecutionPhase } from "./phase.ts";
 import { readRuntimeStatus, runtimeAttemptGroups, statusLine, supervisorStatus, type RuntimeStatus } from "./status.ts";
 import type { Execution } from "./store.ts";
 import { RuntimeTaskPreview, type RuntimeStatusStyle } from "./status-preview.ts";
+import { activeWorkerPanes, dashboardZellij, type ActiveWorkerPane } from "./worker-terminal.ts";
 
 const active = { glyph: sageUI.states["execution.running"], tone: "accent" } as const;
 const idle = { glyph: sageUI.states["execution.queued"], tone: "muted" } as const;
@@ -54,18 +55,21 @@ function details(fields: readonly (readonly [string, string | number | undefined
     .join("\n");
 }
 
-function attemptItem(attempt: Execution): StatusItem {
+function attemptItem(attempt: Execution, href?: string): StatusItem {
   const title = attempt.bead?.title.trim() ?? "";
   return {
     id: attempt.id,
     label: title === "" ? (attempt.bead?.id ?? "Unclaimed attempt") : title,
+    href,
     summary: title === "" ? undefined : attempt.bead?.id,
     status: phaseMarks[attempt.phase],
   };
 }
 
-function columns(snapshot: RuntimeStatus): StatusColumn[] {
+function columns(snapshot: RuntimeStatus, panes: ReadonlyMap<string, ActiveWorkerPane>): StatusColumn[] {
   const { attention, inProgress, completed, retired } = runtimeAttemptGroups(snapshot.attempts);
+  const activeIds = new Set([...snapshot.activeWorkers, ...snapshot.activeReviewers]);
+  const activeAttempts = inProgress.filter(({ id }) => activeIds.has(id));
   const projectNames = new Map(snapshot.projects.map(({ id, root }) => [id, root === "/" ? root : basename(root)]));
   const { supervisor, allocationOwner } = snapshot;
   return [
@@ -74,14 +78,29 @@ function columns(snapshot: RuntimeStatus): StatusColumn[] {
       title: "Attempts",
       counts: [
         { label: "attention", value: attention.length, tone: "warning" },
-        { label: "other", value: inProgress.length, tone: "accent" },
+        { label: "active", value: activeAttempts.length, tone: "accent" },
+        { label: "other", value: inProgress.length - activeAttempts.length, tone: "muted" },
         { label: "complete", value: completed.length, tone: "success" },
       ],
       groups: [
-        { id: "attention", label: "Needs attention", items: attention.map(attemptItem) },
-        { id: "in-progress", label: "Other unfinished", items: inProgress.map(attemptItem) },
-        { id: "complete", label: "Completed", collapsed: true, items: completed.map(attemptItem) },
-        { id: "retired", label: "Retired", collapsed: true, items: retired.map(attemptItem) },
+        { id: "attention", label: "Needs attention", items: attention.map((attempt) => attemptItem(attempt)) },
+        {
+          id: "active",
+          label: "Active workers and reviews",
+          items: activeAttempts.map((attempt) => attemptItem(attempt, panes.get(attempt.id)?.href)),
+        },
+        {
+          id: "in-progress",
+          label: "Other unfinished",
+          items: inProgress.filter(({ id }) => !activeIds.has(id)).map((attempt) => attemptItem(attempt)),
+        },
+        {
+          id: "complete",
+          label: "Completed",
+          collapsed: true,
+          items: completed.map((attempt) => attemptItem(attempt)),
+        },
+        { id: "retired", label: "Retired", collapsed: true, items: retired.map((attempt) => attemptItem(attempt)) },
       ].filter((group) => group.items.length > 0),
       emptyMessage: "No retained attempts",
     },
@@ -147,9 +166,51 @@ function columns(snapshot: RuntimeStatus): StatusColumn[] {
   ];
 }
 
+const units = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+
+function dashboardOverview(
+  snapshot: RuntimeStatus,
+  theme: RuntimeStatusStyle,
+  width: number,
+  height: number,
+): string[] {
+  const workers = theme.bold(`${width < 38 ? "Workers" : "Active workers"} ${String(snapshot.activeWorkers.length)}`);
+  const reviewers = theme.muted(`${width < 38 ? "Rev" : "Reviewers"} ${String(snapshot.activeReviewers.length)}`);
+  const usage = snapshot.usage;
+  if (usage === null)
+    return [
+      `${workers} · ${reviewers}`,
+      theme.muted(width < 42 ? "No recorded tokens" : "No token usage recorded in the last hour"),
+    ];
+  const rate = theme.accent(`${units.format(usage.tokensPerMinute)} tok/min`);
+  const recent = `${rate} ${theme.muted("(5m)")}`;
+  const hour = theme.muted(`${units.format(usage.total)} tokens (1h)`);
+  const peak = Math.max(1, ...usage.bins);
+  const bars = "▁▂▃▄▅▆▇█";
+  const trend = usage.bins.map((count) => (count === 0 ? "·" : bars[Math.ceil((8 * count) / peak) - 1])).join("");
+  return [
+    `${workers} · ${reviewers}`,
+    width >= 42 ? `${recent} · ${hour}` : `${rate} · ${theme.muted(`${units.format(usage.total)}/1h`)}`,
+    ...(height >= 12 ? [`${theme.info(trend)} ${theme.muted(width >= 42 ? "1h · 5m buckets" : "1h trend")}`] : []),
+  ];
+}
+
 export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
+  const zellij = await dashboardZellij();
+  let panes = zellij === undefined ? new Map<string, ActiveWorkerPane>() : await activeWorkerPanes(initial);
   const terminal = new ProcessTerminal();
-  const tui = new TuiAltScreen(terminal, true, undefined, { mouse: false });
+  const tui = new TuiAltScreen(terminal, true, undefined, {
+    mouse: zellij !== undefined,
+    copyOnSelect: false,
+    openUrl(href) {
+      if (preview !== undefined) return;
+      for (const [id, target] of panes) {
+        if (target.href !== href) continue;
+        void openPane(id).catch(reject);
+        break;
+      }
+    },
+  });
   const mode = getTerminalColorMode();
   const foreground = (value: string) => foregroundAnsi(parseColor(value), mode);
   const background = (value: string) => backgroundAnsi(parseColor(value), mode);
@@ -188,6 +249,8 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   let preview: RuntimeTaskPreview | undefined;
   let previewId: string | undefined;
   let stale: string | undefined;
+  let paneError: string | undefined;
+  let jumping = false;
   const { promise, resolve, reject } = Promise.withResolvers<undefined>();
   const close = () => {
     lifecycle.abort();
@@ -195,14 +258,41 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   };
   const board = createStatusBoard({
     title: "Studio runtime",
-    columns: columns(initial),
+    columns: columns(initial, panes),
     theme: style,
-    height: () => terminal.rows - (stale === undefined ? 0 : 1),
+    height: () =>
+      terminal.rows -
+      dashboardOverview(snapshot, style, terminal.columns, terminal.rows).length -
+      (paneError === undefined && stale === undefined ? 0 : 1),
     requestRender: () => {
       tui.requestRender();
     },
     onClose: close,
   });
+  const openPane = async (id: string) => {
+    const target = panes.get(id);
+    if (target === undefined || zellij === undefined || jumping) return;
+    jumping = true;
+    paneError = undefined;
+    try {
+      const caller = await dashboardZellij();
+      const fresh = caller === undefined ? undefined : (await activeWorkerPanes(await readRuntimeStatus())).get(id);
+      if (lifecycle.signal.aborted) return;
+      if (
+        caller?.identity !== zellij.identity ||
+        fresh?.href !== target.href ||
+        fresh.session !== target.session ||
+        fresh.socket !== target.socket
+      )
+        throw new Error("The worker pane changed or is no longer available");
+      await caller.switchToPane(fresh.session, fresh.pane);
+    } catch (cause) {
+      paneError = statusLine(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      jumping = false;
+      if (!lifecycle.signal.aborted) tui.requestRender();
+    }
+  };
   const showSupervisor = (snapshot: RuntimeStatus) => {
     board.setActivity({
       state: snapshot.live && snapshot.supervisor?.stop !== true ? ActivityState.Working : ActivityState.Paused,
@@ -214,11 +304,13 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
     refreshing = true;
     try {
       const refreshed = await readRuntimeStatus();
+      const workerPanes = zellij === undefined ? panes : await activeWorkerPanes(refreshed);
       if (lifecycle.signal.aborted) return;
       snapshot = refreshed;
+      panes = workerPanes;
       const selected = refreshed.attempts.find(({ id }) => id === previewId);
       if (selected !== undefined) preview?.update(selected);
-      board.setColumns(columns(snapshot));
+      board.setColumns(columns(snapshot, panes));
       showSupervisor(snapshot);
       stale = undefined;
     } catch (cause) {
@@ -263,22 +355,35 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
         return;
       }
       if (matchesKey(input, "q")) close();
-      else if (matchesKey(input, "r")) requestRefresh();
-      else board.handleInput(input);
+      else if (matchesKey(input, "r")) {
+        paneError = undefined;
+        requestRefresh();
+      } else if (matchesKey(input, "o")) {
+        const current = board.selection();
+        if (current?.columnId === "attempts" && current.itemId !== undefined)
+          void openPane(current.itemId).catch(reject);
+      } else board.handleInput(input);
     },
     render(width: number) {
       if (terminal.rows < 8 || width < 22) return surface(["Resize terminal · q quit"], width);
       if (preview !== undefined) return surface(preview.render(width, terminal.rows), width);
+      const overview = dashboardOverview(snapshot, style, width, terminal.rows);
       const lines = board.render(width);
       const keys = lines.at(-1) ?? "";
-      const refreshWarning = stale === undefined ? [] : [truncateToWidth(style.error(`Stale · ${stale}`), width)];
-      const gap = terminal.rows - lines.length - refreshWarning.length;
+      const notice = paneError ?? (stale === undefined ? undefined : `Stale · ${stale}`);
+      const refreshWarning = notice === undefined ? [] : [truncateToWidth(style.error(notice), width)];
+      const gap = terminal.rows - overview.length - lines.length - refreshWarning.length;
+      const current = board.selection();
+      const canJump = current?.columnId === "attempts" && current.itemId !== undefined && panes.has(current.itemId);
+      const actions = `${canJump ? "o worker pane · " : ""}r refresh · q quit`;
       return surface(
         [
-          ...lines.slice(0, -1),
+          ...lines.slice(0, 1),
+          ...overview,
+          ...lines.slice(1, -1),
           ...Array<string>(Math.max(0, gap)).fill(""),
           ...refreshWarning,
-          truncateToWidth(`${style.muted("r refresh · q quit")} · ${keys}`, width),
+          truncateToWidth(`${style.muted(actions)} · ${keys}`, width),
         ],
         width,
       );

@@ -66,6 +66,7 @@ export class TaskBrowser {
   private readonly offsets = new Map<string, number>();
   private readonly expanded = new Set<string>();
   private actions: { action: Action; line: number }[] = [];
+  private detailWidth = 0;
   private activeAction = -1;
   private restoreAction: Action | undefined;
   private maximum = 0;
@@ -318,6 +319,8 @@ export class TaskBrowser {
     const split = width >= 76 && this.rows.length > 0;
     const treeWidth = split ? Math.min(31, Math.floor(inner * 0.41)) : inner;
     const detailWidth = split ? Math.max(1, inner - treeWidth - 3) : inner;
+    const resized = this.detailWidth !== detailWidth || this.bodyHeight !== height - 4;
+    this.detailWidth = detailWidth;
     this.bodyHeight = height - 4;
     const rowIndex = this.rows.findIndex((row) => row.task.id === this.selected);
     this.treeOffset = Math.max(0, Math.min(this.treeOffset, Math.max(0, this.rows.length - this.bodyHeight)));
@@ -352,7 +355,11 @@ export class TaskBrowser {
       this.restoreAction = undefined;
     }
     this.maximum = Math.max(0, details.length - this.bodyHeight);
-    const offset = Math.min(this.maximum, this.offsets.get(this.selected ?? "") ?? 0);
+    let offset = Math.min(this.maximum, this.offsets.get(this.selected ?? "") ?? 0);
+    const activeLine = this.actions[this.activeAction]?.line;
+    if (resized && activeLine !== undefined) {
+      offset = Math.min(activeLine, Math.max(offset, activeLine - this.bodyHeight + 1));
+    }
     this.offsets.set(this.selected ?? "", offset);
     const detail = details.slice(offset, offset + this.bodyHeight).map((line, index) => {
       const actionIndex = this.actions.findIndex((item) => item.line === offset + index);

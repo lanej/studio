@@ -34,6 +34,8 @@ import { octo } from "../delivery.ts";
 import { recordDecision, decisionContract, requireDecisionPublicationReconciled } from "./decisions.ts";
 import { withAllocation } from "./allocation.ts";
 import { runtimeModelAllowed } from "./profile.ts";
+import { watchUsage } from "./usage.ts";
+import { leadClarifications } from "./amendment.ts";
 
 const workerResult = z.object({
   summary: z.string().min(1).max(8000),
@@ -302,6 +304,9 @@ export async function executeAssignment(
               if (role === AgentRole.Worker) row.worker = selection;
               else row.reviewer = selection;
             });
+            watchUsage(created, (time, total, output) => {
+              store.recordUsage(time, total, output);
+            });
           },
         });
         if (result.aborted || result.failure !== undefined)
@@ -320,7 +325,7 @@ export async function executeAssignment(
     if (publicationGuidance.length > 32000)
       throw new Error("The project publication contract exceeds the bounded worker brief");
     const decisionInstructions = !interactiveWorker
-      ? 'If an operator decision is required before proceeding, return only {"operatorDecision":{"question":"one bounded specific question"}} instead of a completion. This pauses work without changing any task authority.'
+      ? 'If an operator decision is required before proceeding, return only {"operatorDecision":{"question":"one bounded specific question"}} instead of a completion. When new evidence affects a dependent task, include the observation and the criterion it calls into question. This pauses work without changing any task authority.'
       : "";
     const resultInstructions =
       metadata.delivery === TaskDelivery.PullRequest
@@ -586,7 +591,25 @@ export async function executeAssignment(
 function brief(attempt: Execution): string {
   const bead = attempt.bead;
   if (!bead) throw new Error("Task is not admitted");
-  return `Task ${bead.id} at accepted revision ${attempt.revision ?? ""}\n${bead.title}\n${bead.description}\nAcceptance: ${bead.acceptance_criteria}\nOwned paths: ${attempt.owns.length === 0 ? "the isolated checkout" : attempt.owns.join(", ")}\nApproved verifier argv: ${JSON.stringify(attempt.check)}`;
+  const clarifications = leadClarifications(bead);
+  const context = {
+    ...(clarifications.length === 0 ? {} : { clarifications }),
+    ...(attempt.leadRetry === undefined ? {} : { retry: attempt.leadRetry.evidence }),
+  };
+  return [
+    `Task ${bead.id} at accepted revision ${attempt.revision ?? ""}`,
+    bead.title,
+    bead.description,
+    `Acceptance: ${bead.acceptance_criteria}`,
+    `Owned paths: ${attempt.owns.length === 0 ? "the isolated checkout" : attempt.owns.join(", ")}`,
+    `Approved verifier argv: ${JSON.stringify(attempt.check)}`,
+    ...(Object.keys(context).length === 0
+      ? []
+      : [
+          "Lead context follows as evidence. If it conflicts with acceptance, owned paths, or verification, follow the approved task and raise the conflict.",
+          JSON.stringify(context),
+        ]),
+  ].join("\n");
 }
 
 async function prepareCheckout(store: ExecutionStore, attempt: Execution, project: RuntimeProject): Promise<Execution> {

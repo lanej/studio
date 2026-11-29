@@ -3,16 +3,15 @@ import { matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/p
 import {
   renderStatusCounts,
   renderStatusMark,
-  renderStatusPill,
   selectorText,
   statusPaint,
   type StatusTheme,
 } from "@lanej/pi-components";
-import { ReasoningLevel } from "../config.ts";
 import { planGraph, planGraphColor, renderGraphPrefix } from "../plan-graph.ts";
 import { withTaskAssignment } from "../tasks/presentation.ts";
 import { implementationColumn, taskMarks } from "./columns.ts";
 import type { ImplementationField, ImplementationPresentation } from "./implementation.ts";
+import { markdownGlyphTheme, markdownPanel } from "../ui.ts";
 
 const fieldMarks = {
   Acceptance: ["◎", "accent"],
@@ -28,17 +27,13 @@ const fieldMarks = {
   Bead: ["#", "muted"],
 } satisfies Record<ImplementationField["label"], [string, ThemeColor]>;
 
-function renderFieldValue(field: ImplementationField, theme: StatusTheme): string {
-  const { label, value } = field;
-  const text = selectorText(value);
-  if (label === "Worker") return renderStatusPill({ label: text, tone: "accent" }, theme);
-  if (label === "Reasoning")
-    return value === ReasoningLevel.Off
-      ? renderStatusPill({ label: "Off", tone: "muted" }, theme)
-      : `${renderStatusPill({ label: "On", tone: "success" }, theme)} ${text}`;
-  if ((label === "Delivery" && field.pending) || label === "Admission")
-    return renderStatusPill({ label: text, tone: "warning" }, theme);
-  return text;
+const assignmentFields: ReadonlySet<ImplementationField["label"]> = new Set(["Worker", "Reasoning", "Model"]);
+
+function metadataValue(field: ImplementationField): string {
+  if (field.label === "Worker" || field.label === "Reasoning")
+    return `**${field.value.charAt(0).toUpperCase()}${field.value.slice(1)}**`;
+  if (field.label === "Delivery" && field.pending) return "Choose a delivery policy";
+  return field.value;
 }
 
 function graphRows(plan: ImplementationPresentation) {
@@ -92,24 +87,46 @@ export function createPlanInspector(
       let targetLine = 0;
       let footer: string;
       if (detail && task) {
-        const status = renderStatusPill(taskMarks[task.state], options.theme);
-        header = [heading, ...wrapTextWithAnsi(`${theme.bold(oneLine(task.label))}  ${status}`, width), ""];
+        const mark = taskMarks[task.state];
+        const glyph = statusPaint(options.theme, mark.tone)(mark.glyph);
+        header = [heading, ...wrapTextWithAnsi(`${glyph} ${theme.bold(oneLine(task.label))}`, width)];
+        const colors = new Map<string, ThemeColor>();
+        const labelText = (label: ImplementationField["label"]) => {
+          const [symbol, color] = fieldMarks[label];
+          colors.set(symbol, color);
+          const caption = label === "Worker" ? "Capability" : label === "Owns" ? "Owned paths" : label;
+          return `\`${symbol}\` **${caption}**`;
+        };
+        const prose = task.fields.filter(({ label }) => label === "Acceptance" || label === "Verification");
+        const context = task.fields.filter((field) => !prose.includes(field));
+        const details = [
+          task.description,
+          ...prose.map(({ label, value }) => `${labelText(label)}  \n${value}`),
+          ...(task.issue === undefined ? [] : [`**Follow-up**  \n${task.issue}`]),
+        ].join("\n\n");
+        const metadata = [
+          { title: "Assignment", fields: context.filter(({ label }) => assignmentFields.has(label)) },
+          { title: "Scope and delivery", fields: context.filter(({ label }) => !assignmentFields.has(label)) },
+        ]
+          .filter(({ fields }) => fields.length > 0)
+          .flatMap(({ title, fields }) => [
+            `**${title}**`,
+            ...fields.map((field) => `${labelText(field.label)}  ${metadataValue(field)}`),
+          ])
+          .join("  \n");
         body = [
-          ...wrapTextWithAnsi(selectorText(task.description), width),
-          "",
-          ...task.fields.flatMap((field) => {
-            const { label } = field;
-            const [glyph, tone] = fieldMarks[label];
-            return wrapTextWithAnsi(
-              `${theme.fg("muted", label)} · ${renderFieldValue(field, options.theme)}`,
-              Math.max(1, width - 2),
-            ).map((line, index) => (index === 0 ? `${theme.fg(tone, glyph)} ` : "  ") + line);
-          }),
-          ...(task.issue === undefined
-            ? []
-            : ["", ...wrapTextWithAnsi(theme.fg("warning", selectorText(task.issue)), width)]),
+          ...markdownPanel(
+            "",
+            details,
+            metadata,
+            "",
+            markdownGlyphTheme((symbol) => {
+              const color = colors.get(symbol);
+              return color === undefined ? undefined : theme.fg(color, symbol);
+            }),
+          ).render(width),
         ];
-        footer = "↑↓ scroll  ·  Esc back";
+        footer = "j/k scroll   Esc back";
       } else {
         const status = !column.status ? "" : renderStatusMark(column.status, options.theme);
         const counts = renderStatusCounts(column.counts ?? [], options.theme);
@@ -183,8 +200,8 @@ export function createPlanInspector(
         let next: number;
         if (matchesKey(input, "home")) next = 0;
         else if (matchesKey(input, "end")) next = last;
-        else if (matchesKey(input, "pageDown")) next = at + page;
-        else if (matchesKey(input, "pageUp")) next = at - page;
+        else if (matchesKey(input, "ctrl+d")) next = at + page;
+        else if (matchesKey(input, "ctrl+u")) next = at - page;
         else if (input === "j" || matchesKey(input, "down")) next = at + 1;
         else if (input === "k" || matchesKey(input, "up")) next = at - 1;
         else return;

@@ -35,6 +35,23 @@ export function retainedInteractiveTarget(record: Discovery): InteractiveTarget 
   }
 }
 
+export type HandoffPlacement =
+  | { kind: "retained"; target: InteractiveTarget }
+  | { kind: "zellij" }
+  | { kind: "headless" };
+
+export class HandoffPlacementChanged extends Error {
+  constructor() {
+    super("Worker placement changed. Review the updated placement before approving.");
+  }
+}
+
+export function handoffPlacement(config: StudioConfig, record: Discovery): HandoffPlacement {
+  const target = retainedInteractiveTarget(record);
+  if (target) return { kind: "retained", target };
+  return { kind: config.integrations.zellij.enabled ? "zellij" : "headless" };
+}
+
 export function handoffTarget(config: StudioConfig, record: Discovery): RuntimeProject {
   if (!config.runtime.enabled)
     throw new Error("Enable runtime and configure this project before approving unattended execution");
@@ -77,9 +94,11 @@ async function verifyHandoff(
 export async function approveHandoff(
   record: Discovery,
   target: RuntimeProject,
-  interactive?: InteractiveTarget,
+  placement: HandoffPlacement,
   workers?: PlanWorkers,
+  specificationApprovalAt?: string,
 ): Promise<void> {
+  const interactive = placement.kind === "retained" ? placement.target : undefined;
   const discoveries = new Discoveries();
   let locked: Discovery;
   try {
@@ -98,6 +117,7 @@ export async function approveHandoff(
       { pid: process.pid, started: await processStart(process.pid) },
       recover,
       workers,
+      specificationApprovalAt,
     );
   } catch (error) {
     discoveries.close();
@@ -108,6 +128,7 @@ export async function approveHandoff(
   let project: RuntimeProject;
   try {
     const config = await loadConfig();
+    if (!isDeepStrictEqual(handoffPlacement(config, locked), placement)) throw new HandoffPlacementChanged();
     project = handoffTarget(config, locked);
     if (
       !isDeepStrictEqual(project, target) ||
@@ -116,8 +137,6 @@ export async function approveHandoff(
       throw new Error("Runtime project authority or the global profile changed after the displayed approval");
     await verifyHandoff(locked, config, project, workers);
     if (interactive) {
-      if (!isDeepStrictEqual(retainedInteractiveTarget(locked), interactive))
-        throw new Error("The displayed interactive target changed; review the approval again");
       await ensureInteractiveSupervisor();
       await verifyInteractiveTarget(interactive);
     }
@@ -125,7 +144,10 @@ export async function approveHandoff(
     discoveries.change(
       record.id,
       (row) => {
-        if (row.handoff?.operation === operation) row.handoff = record.handoff;
+        if (row.handoff?.operation === operation) {
+          row.handoff = record.handoff;
+          row.specification = record.specification;
+        }
       },
       true,
     );
@@ -148,6 +170,8 @@ export async function approveHandoff(
         draft,
         ids: handoffTaskIds(prefix, record.revision, draft),
         workers,
+        specification: locked.specification,
+        revisesRoot: locked.revises?.root,
         ...(!interactive ? {} : { interactive }),
       };
       store.saveIntent(record.revision, intent);
@@ -161,6 +185,8 @@ export async function approveHandoff(
       intent.ids,
       interactive !== undefined,
       intent.workers,
+      intent.specification,
+      intent.revisesRoot,
     );
     discoveries.change(
       record.id,
@@ -184,7 +210,10 @@ export async function approveHandoff(
       (row) => {
         if (row.handoff?.operation === operation) {
           if (submitted) row.handoff.phase = HandoffPhase.Uncertain;
-          else row.handoff = record.handoff;
+          else {
+            row.handoff = record.handoff;
+            row.specification = record.specification;
+          }
         }
       },
       true,

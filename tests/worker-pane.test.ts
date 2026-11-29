@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Input, ProcessTerminal, TuiMainScreen, visibleWidth } from "@earendil-works/pi-tui";
-import { floatingPaneHeight } from "../floating-pane.ts";
+import {
+  Input,
+  ProcessTerminal,
+  TuiMainScreen,
+  visibleWidth,
+  stripTerminalSequences,
+  type Component,
+} from "@earendil-works/pi-tui";
+import { attachedPaneHeight } from "../floating-pane.ts";
 import { defaultPaneKeybindings, paneKeybindingsSchema } from "../pane-keybindings-config.ts";
+import { initTheme, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { getThemeByName } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { WorkerPane } from "../socrates/worker-pane.ts";
 import type { WorkerAssignment } from "../tasks/workers.ts";
 
@@ -37,37 +46,49 @@ function setup(focus?: (row: WorkerAssignment, signal: AbortSignal) => Promise<v
   tui.setFocus(lead);
   const pane = new WorkerPane();
   const events: string[] = [];
-  const theme = {
-    fg: (_color: string, text: string) => text,
-    bg: (_color: string, text: string) => text,
-    bold: (text: string) => text,
-    getBgAnsi: () => "",
+  initTheme("dark", false);
+  const theme = getThemeByName("dark");
+  assert.ok(theme !== undefined);
+  let widget: (Component & { dispose?(): void }) | undefined;
+  const setWidget: ExtensionContext["ui"]["setWidget"] = (_key, factory) => {
+    if (widget) {
+      tui.removeChild(widget);
+      widget.dispose?.();
+      widget = undefined;
+    }
+    if (typeof factory === "function") {
+      widget = factory(tui, theme);
+      tui.addChild(widget);
+    }
   };
   const open = (bindings = defaultPaneKeybindings) => {
-    pane.open(
-      tui,
-      theme,
-      {
-        inspect(row) {
-          events.push(`inspect ${row.beadId}`);
+    pane
+      .open(
+        { setWidget },
+        {
+          inspect(row) {
+            events.push(`inspect ${row.beadId}`);
+          },
+          focusPane(row, signal) {
+            events.push(`focus ${row.attemptId}`);
+            return focus?.(row, signal) ?? Promise.resolve();
+          },
+          onError(error) {
+            events.push(String(error));
+          },
         },
-        focusPane(row, signal) {
-          events.push(`focus ${row.attemptId}`);
-          return focus?.(row, signal) ?? Promise.resolve();
-        },
-        onError(error) {
-          events.push(String(error));
-        },
-      },
-      bindings,
-    );
+        bindings,
+      )
+      .catch((error: unknown) => {
+        events.push(String(error));
+      });
   };
   const type = (key: string) => tui.getFocusedComponent()?.handleInput?.(key);
-  const render = (width = 100) => tui.getFocusedComponent()?.render(width) ?? [];
+  const render = (width = 100) => tui.getFocusedComponent()?.render(width).map(stripTerminalSequences) ?? [];
   return { pane, tui, lead, events, open, type, render };
 }
 
-await test("the workers float shows details, preserves selection across refreshes and restores the lead draft", async () => {
+await test("the attached workers browser shows details, preserves selection across refreshes and restores the lead draft", async () => {
   const { pane, tui, lead, events, open, type, render } = setup();
   pane.setRows([working, blocked]);
   assert.equal(tui.getFocusedComponent(), lead);
@@ -129,7 +150,7 @@ await test("lost ownership disables actions until a current assignment is explic
   assert.deepEqual(events, ["focus replacement"]);
 });
 
-await test("the float can open before the first assignment and report stale evidence", () => {
+await test("the worker browser can open before the first assignment and report stale evidence", () => {
   const { pane, tui, lead, open, render, type } = setup();
   open();
   assert.match(render().join("\n"), /No current assignments/u);
@@ -149,7 +170,7 @@ await test("the float can open before the first assignment and report stale evid
   assert.equal(tui.getFocusedComponent(), lead);
 });
 
-await test("the narrow float stacks a scrolling assignment list over sanitized details within the viewport", () => {
+await test("the narrow browser stacks a scrolling assignment list over sanitized details within the viewport", () => {
   const { pane, tui, open, type, render } = setup();
   const rows = Array.from({ length: 35 }, (_, i) => ({
     ...blocked,
@@ -161,7 +182,7 @@ await test("the narrow float stacks a scrolling assignment list over sanitized d
   for (let i = 0; i < rows.length; i++) type("j");
   for (const width of [36, 56, 100]) {
     const lines = render(width);
-    assert.ok(lines.length <= floatingPaneHeight(tui.terminal.rows));
+    assert.ok(lines.length <= attachedPaneHeight(tui.terminal.rows));
     assert.ok(lines.every((line) => visibleWidth(line) <= width));
     assert.match(lines.join("\n"), /› 項目 34 new/u);
     assert.match(lines.join("\n"), /Which terminal size/u);
@@ -180,11 +201,11 @@ await test("long decision questions can be read in full without leaving the sele
   pane.setRows([{ ...blocked, question: `${"Continue ".repeat(180)}Finished?` }, working]);
   open();
   const initial = render(56).join("\n");
-  assert.match(initial, /PgUp\/PgDn scroll/u);
+  assert.match(initial, /Ctrl\+U\/Ctrl\+D scroll/u);
   assert.doesNotMatch(initial, /Finished/u);
-  for (let i = 0; i < 30; i++) type("\x1b[6~");
+  for (let i = 0; i < 30; i++) type("\x04");
   assert.match(render(56).join("\n"), /Finished\?/u);
-  type("\x1b[5~");
+  type("\x15");
   assert.doesNotMatch(render(56).join("\n"), /Finished/u);
   type("j");
   type("k");

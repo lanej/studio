@@ -4,6 +4,7 @@ import type { PaneKeybindings } from "../../pane-keybindings.ts";
 import type { OpenTasks } from "../../tasks/panel.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { selectorText } from "@lanej/pi-components";
 import { isDeepStrictEqual } from "node:util";
 import { Type } from "typebox";
 import type { Attempt, Attempts } from "../../attempts.ts";
@@ -12,6 +13,7 @@ import {
   assessedSpecDraft,
   applyDraftUpdate,
   DecisionDisposition,
+  decisionWithEvidence,
   SpecStatus,
   isTrackedDecision,
   preserveDecisions,
@@ -19,17 +21,16 @@ import {
   reviewInput,
   specDraft,
   specQuestion,
-  specText,
   specificationGaps,
   type ReviewInput,
-  type SpecQuestion,
 } from "../../socrates/spec.ts";
 import { deliveryPolicyParameter } from "../../socrates/delivery-policy.ts";
 import { questionEvidenceParameter } from "../../socrates/evidence.ts";
 import { freezeReviewedSpecification, prepareSpecificationFreeze } from "../../socrates/freeze.ts";
-import { questionLinks, renderQuestionEvidence } from "../../socrates/links.ts";
-import { chooseQuestion, QuestionSelectionKind } from "../../socrates/selector.ts";
-import { socratesGuidance } from "../../socrates/guidance.ts";
+import { askWithEvidence } from "../../socrates/selector.ts";
+import { questionOptions, questionToolFields, registerQuestionTool } from "../../decision/tool.ts";
+import { specificationPanel } from "../../socrates/specification-panel.ts";
+import { frozenDiscoveryTurn, socratesGuidance } from "../../socrates/guidance.ts";
 import {
   coverageDomains,
   coverageFresh,
@@ -46,7 +47,6 @@ import type { SocratesState } from "../../socrates/implementation.ts";
 import { BeadChanged, TaskBeads } from "../../task-service.ts";
 import { reviewPlan, showTask } from "../../ui.ts";
 
-export const askTool = "ask_user_question";
 export const specTool = "draft_socrates_specification";
 
 export function registerSocrates(
@@ -75,7 +75,7 @@ export function registerSocratesControls<T extends SocratesState>(
   pi: ExtensionAPI,
   db: {
     get(id: string): T;
-    change(id: string, update: (row: T) => void): unknown;
+    change(id: string, update: (row: T) => void): T;
   },
   id: string,
   requireBinding: (ctx: ExtensionContext) => Promise<T>,
@@ -89,6 +89,7 @@ export function registerSocratesControls<T extends SocratesState>(
     snapshot?(ctx: ExtensionContext): T | undefined;
     check(record: T, revision: string): Promise<void>;
     discovery?: boolean;
+    frozenHandoffBlocker?(record: T): string | undefined;
     select?(argument: string, ctx: ExtensionContext): Promise<void>;
     documents?: PlanningDocumentHooks;
   },
@@ -101,7 +102,7 @@ export function registerSocratesControls<T extends SocratesState>(
     }
     approvalPending(true);
     try {
-      await showTask(ctx, specText(record.specification), "floating");
+      await showTask(ctx, specificationPanel(record.specification, "full", record.revision));
     } finally {
       approvalPending(false);
     }
@@ -229,7 +230,10 @@ export function registerSocratesControls<T extends SocratesState>(
     await checkCurrent(record, spec.acceptedRevision, ctx);
     approvalPending(true);
     try {
-      const answer = await ask(ctx, exchange.prompt, signal);
+      presentation.setDecisionActive(true);
+      const answer = await askWithEvidence(ctx, exchange.prompt, signal).finally(() => {
+        presentation.setDecisionActive(false);
+      });
       if (!answer) return undefined;
       await requireBinding(ctx);
       await checkCurrent(record, spec.acceptedRevision, ctx);
@@ -250,42 +254,38 @@ export function registerSocratesControls<T extends SocratesState>(
     }
   }
 
-  pi.registerTool({
-    name: askTool,
-    label: "Ask a question",
-    description:
-      "Ask one open Socrates decision from the saved draft. Use an empty options list for free text. A cancelled dialog leaves the question open until the operator invokes /socrates.",
-    executionMode: "sequential",
-    renderCall(_args, theme) {
-      return new Text(theme.fg("toolTitle", theme.bold("Ask a question")), 0, 0);
-    },
-    parameters: Type.Object({
-      decisionId: Type.String(),
-      question: Type.String(),
-      context: Type.Optional(
-        Type.String({
-          description: "Optional question context, rendered as Markdown in the detail view",
-        }),
+  registerQuestionTool(
+    pi,
+    Type.Object({
+      ...questionToolFields,
+      decisionId: Type.Optional(
+        Type.String({ description: "Required for a saved Socrates decision. Omit for a standalone question." }),
       ),
       evidence: questionEvidenceParameter,
-      options: Type.Array(
-        Type.Object({
-          label: Type.String(),
-          description: Type.String({
-            description: "Short tradeoff shown beside the choice",
-          }),
-          details: Type.Optional(
-            Type.String({
-              description: "Longer Markdown explanation shown in the preview and detail view",
-            }),
-          ),
-          evidence: questionEvidenceParameter,
-        }),
-        { maxItems: 4 },
-      ),
+      options: questionOptions({ evidence: questionEvidenceParameter }),
     }),
-    async execute(_call, params, signal, _update, ctx) {
+    "A Socrates question must match its saved open decision. Esc leaves that question available for /socrates.",
+    async (_call, params, signal, _update, ctx) => {
       if (!ctx.hasUI) throw new Error("Open the Pi TUI to answer");
+      if (
+        params.decisionId === undefined &&
+        scope.discovery === true &&
+        scope.snapshot?.(ctx)?.specification?.status !== SpecStatus.Interrogating
+      ) {
+        const prompt = decisionWithEvidence.parse(params);
+        approvalPending(true);
+        presentation.setDecisionActive(true);
+        try {
+          const answer = await askWithEvidence(ctx, prompt, signal);
+          return {
+            content: [{ type: "text", text: answer?.text ?? "The operator dismissed the question." }],
+            details: { answer },
+          };
+        } finally {
+          presentation.setDecisionActive(false);
+          approvalPending(false);
+        }
+      }
       const record = await requireBinding(ctx);
       const prompt = specQuestion.parse(params);
       const spec = record.specification;
@@ -337,7 +337,7 @@ export function registerSocratesControls<T extends SocratesState>(
         details: { answer, decisionId: prompt.decisionId },
       };
     },
-  });
+  );
 
   pi.registerCommand("socrates", {
     description: `Start or inspect Socrates discovery for ${scope.subject}`,
@@ -372,13 +372,15 @@ export function registerSocratesControls<T extends SocratesState>(
           scope.discovery === true &&
           record.approved === undefined &&
           !record.handoff &&
-          spec.status === SpecStatus.Frozen &&
-          propertyGaps(spec, record.revision).length > 0
+          spec.status === SpecStatus.Frozen
         ) {
-          pi.sendUserMessage(
-            "Review changes since the last assessment and update the affected properties of the frozen specification. Revise the plan to resolve remaining gaps, or offer /spec-reopen if the specification itself must change.",
-          );
-          return;
+          const blocker = scope.frozenHandoffBlocker?.(record);
+          if (blocker !== undefined) {
+            pi.sendUserMessage(
+              `Resume Socrates discovery for the frozen specification. Resolve this handoff blocker: ${blocker}\nRevise the plan or update its assessments, or offer /spec-reopen if the specification itself must change.`,
+            );
+            return;
+          }
         }
         if (scope.discovery !== true) await viewSpecification(ctx);
         return;
@@ -403,75 +405,93 @@ export function registerSocratesControls<T extends SocratesState>(
       pi.sendUserMessage(`Begin Socrates discovery for ${scope.subject} using the shared procedure.`);
     },
   });
-  pi.registerTool({
+  const specificationParameters = Type.Object({
+    expectedRevision: Type.Optional(
+      Type.String({
+        description:
+          "Required when updating an existing specification, including a coverage-only review. Use the exact revision from the document snapshot used to prepare this candidate.",
+      }),
+    ),
+    objective: Type.Optional(Type.String()),
+    scope: Type.Optional(Type.Array(Type.String())),
+    requirements: Type.Optional(
+      Type.Array(
+        Type.Object({
+          id: Type.String(),
+          outcome: Type.String(),
+          acceptance: Type.String(),
+        }),
+      ),
+    ),
+    decisions: Type.Optional(
+      Type.Array(
+        Type.Object({
+          id: Type.String(),
+          decision: Type.String(),
+          disposition: Type.Enum(DecisionDisposition),
+          uncertainty: Type.String({
+            description: "Remaining uncertainty, consequence, and check, or None",
+          }),
+          supersedes: Type.Optional(Type.String()),
+          basis: Type.Union([Type.Literal("observed"), Type.Literal("decided"), Type.Literal("assumed")]),
+          evidence: Type.String(),
+        }),
+      ),
+    ),
+    blockingQuestions: Type.Optional(Type.Array(Type.String())),
+    deliveryPolicy: deliveryPolicyParameter,
+    coverage: Type.Object(
+      {
+        domains: Type.Optional(Type.Array(Type.Union(coverageDomains.map((domain) => Type.Literal(domain))))),
+        assessments: Type.Array(
+          Type.Object({
+            propertyId: Type.Union(coveragePropertyIds.map((property) => Type.Literal(property))),
+            status: Type.Union(coverageStatuses.map((status) => Type.Literal(status))),
+            reason: Type.String({
+              description:
+                "Evidence or concrete rationale for every assessed property. For partial, name what holds and what is missing. Reference requirements, decisions, or sources where relevant.",
+            }),
+            nextAction: Type.Optional(
+              Type.String({
+                minLength: 1,
+                maxLength: 2000,
+                description:
+                  "For open or partial properties, state the concrete next action. Use identical wording when one action addresses several properties.",
+              }),
+            ),
+          }),
+          { maxItems: coveragePropertyIds.length },
+        ),
+        focus: Type.Optional(Type.Union(coveragePropertyIds.map((property) => Type.Literal(property)))),
+      },
+      {
+        description:
+          "List the applicable domains when supplying specification fields. Coverage-only updates inherit the saved domains. Assess all applicable properties on the first draft or a new baseline, and all new properties when adding a domain. Otherwise send only changed assessments. An empty assessments array records a review with no property changes. Focus identifies the next property to address.",
+      },
+    ),
+  });
+  pi.registerTool<typeof specificationParameters, { gaps: string[]; recap: string[] | undefined }>({
     name: specTool,
     label: "Draft Socrates specification",
+    renderCall(_args, theme) {
+      return new Text(theme.fg("toolTitle", theme.bold("Draft Socrates specification")), 0, 0);
+    },
+    renderResult(result, _options, theme, context) {
+      const text =
+        (context.isError ? undefined : result.details.recap) ??
+        result.content.flatMap((part) => (part.type === "text" ? [part.text] : []));
+      return new Text(theme.fg(context.isError ? "error" : "muted", selectorText(text.join("\n"))), 0, 0);
+    },
     description:
       "Save the specification and property evidence. Supply the complete specification fields when drafting or incorporating an answer. For a coverage-only review, supply just coverage. Start with all applicable assessments, then send only those affected by changes to the brief, decisions, evidence, or plan. The operator freezes the specification in /spec-freeze.",
     executionMode: "sequential",
-    parameters: Type.Object({
-      expectedRevision: Type.Optional(
-        Type.String({
-          description:
-            "Required when updating an existing specification, including a coverage-only review. Use the exact revision from the document snapshot used to prepare this candidate.",
-        }),
-      ),
-      objective: Type.Optional(Type.String()),
-      scope: Type.Optional(Type.Array(Type.String())),
-      requirements: Type.Optional(
-        Type.Array(
-          Type.Object({
-            id: Type.String(),
-            outcome: Type.String(),
-            acceptance: Type.String(),
-          }),
-        ),
-      ),
-      decisions: Type.Optional(
-        Type.Array(
-          Type.Object({
-            id: Type.String(),
-            decision: Type.String(),
-            disposition: Type.Enum(DecisionDisposition),
-            uncertainty: Type.String({
-              description: "Remaining uncertainty, consequence, and check, or None",
-            }),
-            supersedes: Type.Optional(Type.String()),
-            basis: Type.Union([Type.Literal("observed"), Type.Literal("decided"), Type.Literal("assumed")]),
-            evidence: Type.String(),
-          }),
-        ),
-      ),
-      blockingQuestions: Type.Optional(Type.Array(Type.String())),
-      deliveryPolicy: deliveryPolicyParameter,
-      coverage: Type.Object(
-        {
-          domains: Type.Optional(Type.Array(Type.Union(coverageDomains.map((domain) => Type.Literal(domain))))),
-          assessments: Type.Array(
-            Type.Object({
-              propertyId: Type.Union(coveragePropertyIds.map((property) => Type.Literal(property))),
-              status: Type.Union(coverageStatuses.map((status) => Type.Literal(status))),
-              reason: Type.String({
-                description:
-                  "Evidence or concrete rationale for every assessed property. For partial, name what holds and what is missing. Reference requirements, decisions, or sources where relevant.",
-              }),
-            }),
-            { maxItems: coveragePropertyIds.length },
-          ),
-          focus: Type.Optional(Type.Union(coveragePropertyIds.map((property) => Type.Literal(property)))),
-        },
-        {
-          description:
-            "List the applicable domains when supplying specification fields. Coverage-only updates inherit the saved domains. Assess all applicable properties on the first draft or a new baseline, and all new properties when adding a domain. Otherwise send only changed assessments. An empty assessments array records a review with no property changes. Focus identifies the next property to address.",
-        },
-      ),
-    }),
+    parameters: specificationParameters,
     async execute(_call, params, _signal, _update, ctx) {
       const record = await requireBinding(ctx);
       const { expectedRevision, ...candidate } = params;
       if (record.revision === null) throw new Error("The accepted revision is missing");
       await checkCurrent(record, record.revision, ctx);
-      db.change(scope.identity(record), (row) => {
+      const saved = db.change(scope.identity(record), (row) => {
         const specification = row.specification;
         if (
           !specification ||
@@ -516,7 +536,6 @@ export function registerSocratesControls<T extends SocratesState>(
       });
       documents?.committed(DocumentKind.Specification, ctx);
       presentation.refresh(ctx);
-      const saved = db.get(id);
       const spec = saved.specification;
       const gaps = !spec
         ? []
@@ -534,77 +553,87 @@ export function registerSocratesControls<T extends SocratesState>(
             : `Draft saved. Update the proposed beads as the work changes. Use evidence or ask one focused question. Open item: ${firstGap}`;
       else if (spec?.status === SpecStatus.Frozen)
         message =
-          "Properties satisfied or accounted for against the frozen specification and current plan. Offer /plan-approve for handoff review.";
+          "Properties satisfied or accounted for against the frozen specification and current plan. Studio can offer execution review when the turn settles.";
       else if (scope.discovery === true)
         message =
-          "Properties satisfied or accounted for. Update the proposed beads if the specification changed, then offer /spec-freeze for review.";
+          "Properties satisfied or accounted for. Update the proposed beads if the specification changed. Studio opens freeze review when both are ready.";
       else
         message =
           "Draft saved. The operator can inspect it with /socrates-status spec and freeze it with /spec-freeze.";
+      const answered = record.specification?.exchange;
+      const draft = spec?.draft;
+      const decision =
+        answered?.answer &&
+        draft?.decisions.find((entry) => isTrackedDecision(entry) && entry.id === answered.prompt.decisionId);
+      const nextStep =
+        scope.discovery === true ? "Review the proposed work for freeze" : "/spec-freeze to review the specification";
+      const recap =
+        !answered?.answer || !draft
+          ? undefined
+          : [
+              decision && isTrackedDecision(decision) && decision.disposition === DecisionDisposition.Resolved
+                ? `Decision ${decision.id} · ${decision.decision}`
+                : `Answer ${answered.prompt.decisionId} recorded · ${answered.answer.text}`,
+              ...draft.requirements
+                .filter(
+                  (requirement) =>
+                    record.specification?.draft?.requirements.find(({ id }) => id === requirement.id)?.acceptance !==
+                    requirement.acceptance,
+                )
+                .map(({ id, acceptance }) => `${id} acceptance · ${acceptance}`),
+              `Next · ${draft.blockingQuestions[0] ?? firstGap ?? nextStep}`,
+            ];
       return {
         content: [{ type: "text", text: message }],
-        details: { gaps },
+        details: { gaps, recap },
       };
     },
   });
-  pi.registerCommand("spec-freeze", {
-    description: "Freeze the reviewed Socrates specification",
-    async handler(_argument, ctx) {
-      if (!ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
-      const record = await requireBinding(ctx);
-      const review = prepareSpecificationFreeze(record, scope.discovery === true ? "discovery" : "managed");
-      if (review.kind === "gaps") throw new Error(`Continue /socrates before freezing: ${review.gaps.join(", ")}`);
-      if (review.kind === "blocked")
-        throw new Error(`Resolve the blocking questions and draft against ${scope.subject}`);
-      approvalPending(true);
-      try {
-        if (
-          !(await reviewPlan(
-            ctx,
-            `Freeze specification for ${scope.label(record)}`,
-            specText(review.specification),
-            "freeze spec",
-          ))
-        )
-          return;
-        await checkCurrent(record, review.specification.acceptedRevision, ctx);
-        db.change(scope.identity(record), (row) => {
-          row.specification = freezeReviewedSpecification(review, row, new Date().toISOString());
-        });
-        presentation.refresh(ctx);
-      } finally {
-        approvalPending(false);
-      }
-      pi.sendUserMessage(
-        scope.discovery === true
-          ? "The operator froze the Socrates specification. Review the proposed beads and requirement links. If the work breakdown changes, save current property assessments against it before presenting /plan-approve. Only operator approval hands it to the runtime."
-          : "The operator froze the Socrates specification. Draft its implementation graph. Link each task to requirement IDs and own only normalized worktree-relative paths. Wait for /plan-approve before editing.",
+  async function reviewFreeze(ctx: ExtensionContext) {
+    if (!ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
+    const record = await requireBinding(ctx);
+    const review = prepareSpecificationFreeze(record, scope.discovery === true ? "discovery" : "managed");
+    if (review.kind === "gaps") throw new Error(`Continue /socrates before freezing: ${review.gaps.join(", ")}`);
+    if (review.kind === "blocked") throw new Error(`Resolve the blocking questions and draft against ${scope.subject}`);
+    approvalPending(true);
+    try {
+      if (
+        !(await reviewPlan(
+          ctx,
+          `Freeze specification for ${scope.label(record)}`,
+          specificationPanel(review.specification, "summary"),
+          "freeze spec",
+          specificationPanel(review.specification, "evidence"),
+        ))
+      )
+        return;
+      await checkCurrent(record, review.specification.acceptedRevision, ctx);
+      db.change(scope.identity(record), (row) => {
+        row.specification = freezeReviewedSpecification(review, row, new Date().toISOString());
+      });
+      presentation.refresh(ctx);
+    } finally {
+      approvalPending(false);
+    }
+    if (scope.discovery === true) {
+      pi.sendMessage(
+        {
+          customType: frozenDiscoveryTurn,
+          display: false,
+          content:
+            "The operator froze the Socrates specification. Review the proposed beads and requirement links now. If the work breakdown changes, save current property assessments against it. Studio offers execution review when the frozen plan is ready.",
+        },
+        { triggerTurn: true },
       );
-    },
-  });
-  return { ...presentation, checkReview };
-}
-
-async function ask(ctx: ExtensionContext, prompt: SpecQuestion, signal?: AbortSignal) {
-  const aborted = () => signal?.aborted === true;
-  const options = !signal ? undefined : { signal };
-  if (aborted()) return undefined;
-  if (prompt.options.length > 0) {
-    const selected = await chooseQuestion(ctx, prompt, signal);
-    if (!selected || aborted()) return undefined;
-    if (selected.kind === QuestionSelectionKind.Choice) {
-      const choice = prompt.options[selected.index];
-      if (!choice) throw new Error("Pi returned an unknown choice");
-      return { kind: "option" as const, text: choice.label };
+    } else {
+      pi.sendUserMessage(
+        "The operator froze the Socrates specification. Draft its implementation graph. Link each task to requirement IDs and own only normalized worktree-relative paths. Wait for /plan-approve before editing.",
+      );
     }
   }
-  const title = [
-    questionLinks(prompt.question),
-    ...(prompt.context === undefined ? [] : [questionLinks(prompt.context)]),
-    ...(prompt.evidence ?? []).map((item) => renderQuestionEvidence(item, ctx.cwd)),
-  ].join("\n\n");
-  const text = (await ctx.ui.input(title, undefined, options))?.trim();
-  if (text === undefined || text.length === 0 || aborted()) return undefined;
-  if (text.length > 2000) throw new Error("Use at most 2000 characters in a Socrates answer");
-  return { kind: "custom" as const, text };
+  pi.registerCommand("spec-freeze", {
+    description: "Freeze the reviewed Socrates specification",
+    handler: (_argument, ctx) => reviewFreeze(ctx),
+  });
+  return { ...presentation, checkReview, reviewFreeze };
 }

@@ -8,7 +8,7 @@ export async function approveManualMerge(id: string, head: string): Promise<void
   await recordManualMergeApproval(id, head);
 }
 
-export async function retryAttempt(id: string): Promise<void> {
+export async function retryAttempt(id: string, leadReason?: string): Promise<void> {
   const { retryWriterFence } = await import("./recovery.ts");
   const { ExecutionStore, ExecutionPhase, pendingDecision } = await import("./store.ts");
   const { ExecutionBeads } = await import("./beads.ts");
@@ -38,6 +38,8 @@ export async function retryAttempt(id: string): Promise<void> {
     await service.requireCurrent(record.bead, record.revision, record.id);
     if (await retryWriterFence(record)) throw new Error("A prior writer appeared during retry validation");
     store.change(id, (row) => {
+      if (leadReason !== undefined && store.supervisor()?.stop === true)
+        throw new Error("The operator stopped runtime admission");
       if (!isDeepStrictEqual(row, record) || !isDeepStrictEqual(store.project(record.project), project))
         throw new Error("The attempt or project changed during retry validation");
       row.launchToken = undefined;
@@ -45,11 +47,16 @@ export async function retryAttempt(id: string): Promise<void> {
       row.phase = ExecutionPhase.Queued;
       row.pid = undefined;
       row.started = undefined;
-      row.message = "Explicit retry requested after confirming the prior host is gone";
+      if (leadReason !== undefined) row.leadRetry = { evidence: leadReason, at: new Date().toISOString() };
+      row.message =
+        leadReason === undefined
+          ? "Explicit retry requested after confirming the prior host is gone"
+          : "Lead retry queued after confirming the prior host is gone";
     });
   } finally {
     store.close();
   }
+  if (leadReason !== undefined) return;
   try {
     await ensureRuntime();
   } catch (error) {

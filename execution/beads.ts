@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { TaskBeads, ClaimRefused, owner, type NativeBead } from "../task-service.ts";
 import { orderedTasks, type LeadDraft, type PlanWorkers } from "../planning/plan.ts";
+import { specText, type LeadSpecification } from "../socrates/spec.ts";
 import { run } from "../process.ts";
 import type { RuntimeProject } from "./target.ts";
 
@@ -176,6 +177,8 @@ export class ExecutionBeads extends TaskBeads {
     ids: Record<string, string>,
     interactive = false,
     workers?: PlanWorkers,
+    specification?: LeadSpecification,
+    revisesRoot?: string,
   ): Promise<Record<string, string>> {
     this.requireWritable();
     const root = z.string().parse(ids["root"]);
@@ -188,7 +191,7 @@ export class ExecutionBeads extends TaskBeads {
           key: "root",
           id: root,
           title,
-          description: draft.summary,
+          description: specification === undefined ? draft.summary : `${draft.summary}\n\n${specText(specification)}`,
           issue_type: "epic",
           status: "in_progress",
           assignee: owner(id),
@@ -196,6 +199,8 @@ export class ExecutionBeads extends TaskBeads {
             "studio.graph": id,
             "studio.approval": digest,
             "studio.container": true,
+            ...(specification === undefined ? {} : { "studio.specification": specification }),
+            ...(revisesRoot === undefined ? {} : { "studio.revises": revisesRoot }),
             ...mergePolicy,
           },
           ephemeral: false,
@@ -267,6 +272,14 @@ export class ExecutionBeads extends TaskBeads {
       );
       if (Object.entries(ids).some(([key, value]) => result.keys[key] !== value))
         throw new Error("Beads returned a different graph identity");
+      if (specification !== undefined || revisesRoot !== undefined) {
+        const saved = await this.get(root);
+        if (
+          !isDeepStrictEqual(saved.metadata["studio.specification"], specification) ||
+          saved.metadata["studio.revises"] !== revisesRoot
+        )
+          throw new Error("The root bead does not retain the approved specification or its revision link");
+      }
     } catch (error) {
       // Deterministic create-only IDs make retries safe even when the first response is lost.
       if (error instanceof BeadsError && ![409, 500, 503].includes(error.status)) throw error;

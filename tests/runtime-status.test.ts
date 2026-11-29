@@ -6,8 +6,9 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { ExecutionPhase } from "../execution/phase.ts";
 import { ExecutionStore, executionSchema } from "../execution/store.ts";
+import { processStart } from "../process.ts";
 
-test("runtime status defaults to a bounded snapshot and preserves full JSON on request", () => {
+test("runtime status defaults to a bounded snapshot and preserves full JSON on request", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "studio-runtime-status-"));
   const state = join(scratch, "state");
   const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
@@ -27,23 +28,33 @@ test("runtime status defaults to a bounded snapshot and preserves full JSON on r
     const project = crypto.randomUUID();
     const store = new ExecutionStore(state);
     const parked = crypto.randomUUID();
+    const worker = crypto.randomUUID();
+    const reviewer = crypto.randomUUID();
+    const started = await processStart(process.pid);
     try {
-      for (const phase of [
+      for (const [index, phase] of [
         ExecutionPhase.Parked,
         ExecutionPhase.Complete,
-        ...Array<ExecutionPhase>(9).fill(ExecutionPhase.Running),
-      ]) {
+        ExecutionPhase.Running,
+        ExecutionPhase.Reviewing,
+        ...Array<ExecutionPhase>(7).fill(ExecutionPhase.Running),
+      ].entries()) {
         store.saveAttempt(
           executionSchema.parse({
-            id: phase === ExecutionPhase.Parked ? parked : crypto.randomUUID(),
+            id: index === 0 ? parked : index === 2 ? worker : index === 3 ? reviewer : crypto.randomUUID(),
             project,
             profile: "work",
             phase,
+            ...(index === 2 || index === 3 ? { pid: process.pid, started } : {}),
             sessions: ["/fixture/worker.jsonl"],
             message: "retained blocker ".repeat(100),
           }),
         );
       }
+      const now = Date.now();
+      store.recordUsage(now - 70 * 60_000, 800, 300);
+      store.recordUsage(now - 20 * 60_000, 100, 25);
+      store.recordUsage(now - 2 * 60_000, 500, 125);
     } finally {
       store.close();
     }
@@ -67,10 +78,26 @@ test("runtime status defaults to a bounded snapshot and preserves full JSON on r
         live: z.literal(false),
         attempts: z.array(executionSchema),
         projects: z.tuple([]),
+        activeWorkers: z.array(z.string()),
+        activeReviewers: z.array(z.string()),
+        usage: z.object({
+          tokensPerMinute: z.number(),
+          total: z.number(),
+          output: z.number(),
+          bins: z.array(z.number()),
+        }),
       })
       .parse(JSON.parse(full.stdout.toString()));
     expect(parsed.attempts).toHaveLength(11);
     expect(parsed.attempts[0]?.sessions).toEqual(["/fixture/worker.jsonl"]);
+    expect(parsed.activeWorkers).toEqual([worker]);
+    expect(parsed.activeReviewers).toEqual([reviewer]);
+    expect(parsed.usage).toEqual({
+      tokensPerMinute: 100,
+      total: 600,
+      output: 150,
+      bins: [...Array<number>(7).fill(0), 100, 0, 0, 0, 500],
+    });
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

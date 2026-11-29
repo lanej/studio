@@ -5,29 +5,44 @@ import type { OpenTasks } from "../tasks/panel.ts";
 import { renderPlanCall } from "../plan-renderer.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { randomUUID } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 import { Type } from "typebox";
+import { Check } from "typebox/value";
 import { isDeepStrictEqual } from "node:util";
 import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { registerSocratesControls } from "../lead/extensions/socrates.ts";
-import { SpecStatus } from "../socrates/spec.ts";
+import { specificationGaps, SpecStatus } from "../socrates/spec.ts";
+import { specificationToken } from "../socrates/assessment.ts";
+import { prepareSpecificationFreeze } from "../socrates/freeze.ts";
 import { loadConfig, ModelCapability, ReasoningLevel, requireProfile, workerForTask } from "../config.ts";
-import { socratesGuidance } from "../socrates/guidance.ts";
+import { frozenDiscoveryTurn, socratesGuidance } from "../socrates/guidance.ts";
 import { LeadMode, TaskDelivery, describePlan, draftSchema, planDigest, reviseDelivery } from "../planning/plan.ts";
 import { isEntry, PiEntryType } from "../runtime.ts";
 import { reviewHandoff } from "./handoff-review.ts";
-import { saveDiscoveryPlan, handoffDraft } from "./plan.ts";
+import { markdownPanel, reviewPlan } from "../ui.ts";
+import { saveDiscoveryPlan, handoffDraft, handoffBlocker } from "./plan.ts";
 import { Discoveries } from "./store.ts";
-import type { Discovery } from "./model.ts";
+import { HandoffPhase, type Discovery } from "./model.ts";
+import { stateDirectory } from "../attempts.ts";
 
 const selectionType = "studio:discovery";
+const continuationType = "studio:socrates-continue";
+const continueDiscovery = "Continue the saved Socrates discovery automatically.";
 const markerSchema = z.object({
   id: z.uuid().nullable(),
   project: z.string(),
   session: z.string().optional(),
 });
+
+function quotedBeadText(text: string): string {
+  return selectorText(text)
+    .split("\n")
+    .map((line) => `> ${line}`)
+    .join("\n");
+}
 
 function discoveryStatus(record: Discovery): string {
   const spec = record.specification;
@@ -47,6 +62,8 @@ export function registerDiscovery(
   const discoveryBusy = () => pending || runningDiscoveryCommand;
   const documentActionBusy = () => discoveryBusy() || documents.pending();
   let selected: string | undefined;
+  let run: { record: Discovery; session: string; trigger: string | undefined; completed: boolean } | undefined;
+  const offered = new Map<string, string>();
   const storage = <T>(operation: (store: Discoveries) => T): T => {
     const db = new Discoveries();
     try {
@@ -129,6 +146,8 @@ export function registerDiscovery(
   };
   pi.on("session_start", (event, ctx) => {
     selected = undefined;
+    run = undefined;
+    offered.clear();
     if (event.reason === "fork")
       pi.appendEntry(selectionType, {
         id: null,
@@ -139,6 +158,15 @@ export function registerDiscovery(
   pi.on("before_agent_start", async (event, ctx) => {
     const record = selectedRecord(ctx);
     selected = record?.id;
+    run =
+      !record?.specification || record.handoff || record.approved !== undefined || documents.pending()
+        ? undefined
+        : {
+            record,
+            session: ctx.sessionManager.getSessionId(),
+            trigger: event.messageType === "custom" ? event.message.customType : undefined,
+            completed: false,
+          };
     const directCoding =
       "You are the coding agent in the current checkout. Carry out requested code changes directly, using your editing, shell, and verification tools. For a requested plan, plan locally. Socrates is an optional workflow started by the operator.";
     if (!record) return { systemPrompt: `${event.systemPrompt}\n\n${directCoding}` };
@@ -147,7 +175,7 @@ export function registerDiscovery(
         systemPrompt: [
           event.systemPrompt,
           directCoding,
-          "The operator has handed off the selected work. Leave its execution to the runtime and continue other work directly in this conversation.",
+          "The selected work is owned by the runtime. Use recover_socrates_work to inspect its beads and resolve issues using settled decisions and evidence from this conversation. Correct a queued bead or resume a fenced attempt when the existing authorization covers the correction. Ask the operator only for missing consequential decisions. Draft a linked specification revision when scope or delivery must change.",
         ].join("\n\n"),
       };
     const config = await loadConfig();
@@ -184,6 +212,11 @@ export function registerDiscovery(
         `Selected discovery · ${record.title}`,
         await socratesGuidance(),
         assignmentGuidance,
+        ...(record.revises === undefined
+          ? []
+          : [
+              `This revision follows Beads root ${record.revises.root}. Plan only work still needed after reconciling the existing beads.`,
+            ]),
         "Develop the specification and its proposed beads together. Keep the decomposition current as answers change task scope, dependencies, acceptance, or verification. Use draft_implementation_plan to persist it locally. Actual beads and worker dispatch require the operator's final handoff approval.",
       ].join("\n\n"),
     };
@@ -224,6 +257,7 @@ export function registerDiscovery(
     },
     {
       discovery: true,
+      frozenHandoffBlocker: handoffBlocker,
       openTasks,
       keybindings,
       subject: "this discovery; Beads is not required",
@@ -311,35 +345,223 @@ export function registerDiscovery(
     },
   });
   pi.registerCommand("spec-reopen", {
-    description: "Preserve the frozen specification and reopen this discovery",
+    description: "Revise the specification, preserving approved work and its Beads history",
     async handler(_arg, ctx) {
       const record = await requireBinding(ctx);
       if (documents.pending() || !ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
-      storage((db) =>
-        db.change(record.id, (row) => {
-          if (row.specification?.status !== SpecStatus.Frozen) throw new Error("No frozen specification to reopen");
-          if (row.approved !== undefined || row.handoff || row.graph)
-            throw new Error(
-              "This discovery has been handed off. Use /tasks to track it or /socrates TITLE to start a separate discovery.",
-            );
-          row.history.push(row.specification);
-          row.revision = randomUUID();
-          row.specification = {
-            ...row.specification,
-            version: row.specification.version + 1,
-            status: SpecStatus.Interrogating,
-            acceptedRevision: row.revision,
-            approvalAt: undefined,
-          };
-          row.leadPlan = { mode: LeadMode.Planning, draft: null };
-          row.planSpecificationRevision = undefined;
-        }),
-      );
+      if (record.handoff || record.approved !== undefined || record.graph) {
+        const followup = storage((db) => db.reviseHandoff(record, ctx.sessionManager.getSessionId()));
+        bind(followup, ctx);
+      } else
+        storage((db) =>
+          db.change(record.id, (row) => {
+            if (row.specification?.status !== SpecStatus.Frozen) throw new Error("No frozen specification to reopen");
+            if (row.approved !== undefined || row.handoff || row.graph)
+              throw new Error("The discovery was handed off. Open its revision again.");
+            row.history.push(row.specification);
+            row.revision = randomUUID();
+            row.specification = {
+              ...row.specification,
+              version: row.specification.version + 1,
+              status: SpecStatus.Interrogating,
+              acceptedRevision: row.revision,
+              approvalAt: undefined,
+            };
+            row.planSpecificationRevision = undefined;
+          }),
+        );
       onSelectionChange?.();
       socrates.refresh(ctx);
       pi.sendUserMessage(
-        "Resume discovery. Preserve settled decisions and explain any changed scope before drafting a new specification.",
+        record.handoff
+          ? "Revise the approved specification using the current evidence. Prepare only new work that the existing beads cannot cover. Keep the existing handoff available for queued-bead repair."
+          : "Revise the specification and retain the useful parts of the existing work breakdown. Reconcile its affected tasks against the revised decisions.",
       );
+    },
+  });
+  const correctionParameters = {
+    bead: Type.String(),
+    acceptance: Type.String({ minLength: 1, maxLength: 8000 }),
+    reason: Type.String({ minLength: 1, maxLength: 2000 }),
+  };
+  const recoveryInput = Type.Union([
+    Type.Object({ action: Type.Literal("inspect"), bead: Type.Optional(Type.String()) }),
+    Type.Object({ action: Type.Literal("correct"), ...correctionParameters }),
+    Type.Object({ action: Type.Literal("replace"), ...correctionParameters }),
+    Type.Object({
+      action: Type.Literal("resume"),
+      bead: Type.String(),
+      reason: Type.String({ minLength: 1, maxLength: 2000 }),
+      answer: Type.Optional(Type.String({ minLength: 1, maxLength: 4000 })),
+    }),
+    Type.Object({ action: Type.Literal("revise") }),
+  ]);
+  pi.registerTool({
+    name: "recover_socrates_work",
+    label: "Recover Socrates work",
+    description:
+      "Recover the selected approved handoff using its current evidence. Inspect first. Correct attaches supporting evidence to a queued bead. Replace requests one review when acceptance criteria must change. Resume the same bead with a grounded answer or justified retry. Start a linked draft revision when the specification needs to change.",
+    parameters: Type.Object({
+      action: Type.Union([
+        Type.Literal("inspect"),
+        Type.Literal("correct"),
+        Type.Literal("replace"),
+        Type.Literal("resume"),
+        Type.Literal("revise"),
+      ]),
+      bead: Type.Optional(correctionParameters.bead),
+      acceptance: Type.Optional(correctionParameters.acceptance),
+      reason: Type.Optional(correctionParameters.reason),
+      answer: Type.Optional(Type.String({ minLength: 1, maxLength: 4000 })),
+    }),
+    async execute(_call, input, signal, _update, ctx) {
+      if (!Check(recoveryInput, input))
+        throw new Error(
+          "Correct and replace need a bead, acceptance criteria, and a reason. Resume needs a bead and a reason.",
+        );
+      if (documentActionBusy()) throw new Error("Wait for the current discovery action");
+      const record = await requireBinding(ctx);
+      const { handoff, graph } = record;
+      if (handoff?.phase !== HandoffPhase.Complete || !graph || record.approved === undefined)
+        throw new Error("Select a completed handoff before recovering work");
+      signal?.throwIfAborted();
+      const report = (text: string) => ({ content: [{ type: "text" as const, text }], details: undefined });
+      if (input.action === "revise") {
+        const followup = storage((db) => db.reviseHandoff(record, ctx.sessionManager.getSessionId()));
+        bind(followup, ctx);
+        run = { record: followup, session: ctx.sessionManager.getSessionId(), trigger: undefined, completed: false };
+        socrates.refresh(ctx);
+        return report(
+          "A linked specification revision is selected. Save the corrections and plan only the work still needed.",
+        );
+      }
+      if (input.action === "correct" || input.action === "replace") {
+        const { correctQueuedBead } = await import("../execution/amendment.ts");
+        let reviewedRevision: string | undefined;
+        if (input.action === "replace") {
+          if (!ctx.hasUI) throw new Error("Open the lead TUI to review a replacement criterion");
+          const { inspectRuntimeBead } = await import("../execution/status-beads.ts");
+          const { bead, source, blocked } = await inspectRuntimeBead({ project: handoff.target.id, id: input.bead });
+          if (blocked !== undefined) throw new Error(blocked);
+          if (
+            !Object.values(graph).includes(bead.id) ||
+            bead.id === graph["root"] ||
+            bead.metadata["studio.graph"] !== handoff.revision ||
+            bead.metadata["studio.approval"] !== record.approved ||
+            !isDeepStrictEqual(source, handoff.target.source)
+          )
+            throw new Error("Choose an implementation bead from this approved handoff");
+          signal?.throwIfAborted();
+          if (
+            !(await reviewPlan(
+              ctx,
+              `Replace acceptance criteria for ${bead.id}`,
+              () =>
+                markdownPanel(
+                  `## Evidence\n\n${quotedBeadText(input.reason)}`,
+                  `## Current criteria\n\n${quotedBeadText(bead.acceptance_criteria)}`,
+                  `## Proposed criteria\n\n${quotedBeadText(input.acceptance)}`,
+                ),
+              "apply change",
+            ))
+          )
+            return report("Replacement dismissed.");
+          if (locate(ctx) !== record.id) throw new Error("The selected handoff changed");
+          reviewedRevision = bead.revision;
+        }
+        signal?.throwIfAborted();
+        const updated = await correctQueuedBead(record, input.bead, input.acceptance, input.reason, reviewedRevision);
+        return report(
+          `${input.action === "correct" ? "Lead context" : "Acceptance criteria"} for ${updated.id} recorded at revision ${updated.revision}. Scheduling follows the existing dependencies.`,
+        );
+      }
+      const { ExecutionPhase, ExecutionStore, pendingDecision } = await import("../execution/store.ts");
+      const beads = new Set(Object.entries(graph).flatMap(([key, bead]) => (key === "root" ? [] : [bead])));
+      const attempts = (() => {
+        const directory = stateDirectory();
+        if (!existsSync(join(directory, "runtime.sqlite"))) return [];
+        const store = new ExecutionStore(directory, true);
+        try {
+          return store
+            .attempts()
+            .filter(
+              ({ project, bead, phase }) =>
+                project === handoff.target.id &&
+                bead !== undefined &&
+                beads.has(bead.id) &&
+                bead.metadata["studio.graph"] === handoff.revision &&
+                bead.metadata["studio.approval"] === record.approved &&
+                phase !== ExecutionPhase.Complete,
+            );
+        } finally {
+          store.close();
+        }
+      })();
+      if (input.action === "inspect") {
+        if (input.bead !== undefined) {
+          const root = input.bead === graph["root"];
+          if (!root && !beads.has(input.bead)) throw new Error("Choose a bead from this approved handoff");
+          const { inspectRuntimeBead } = await import("../execution/status-beads.ts");
+          const { bead, source, blocked } = await inspectRuntimeBead({ project: handoff.target.id, id: input.bead });
+          if (
+            bead.metadata["studio.graph"] !== handoff.revision ||
+            bead.metadata["studio.approval"] !== record.approved ||
+            !isDeepStrictEqual(source, handoff.target.source)
+          )
+            throw new Error("The bead has a different handoff or authority");
+          const { leadClarifications } = await import("../execution/amendment.ts");
+          return report(
+            JSON.stringify({
+              id: bead.id,
+              title: bead.title,
+              description: bead.description,
+              status: bead.status,
+              acceptance: bead.acceptance_criteria,
+              specification: root ? bead.metadata["studio.specification"] : undefined,
+              leadContext: leadClarifications(bead),
+              blocked,
+              attempts: attempts
+                .filter((row) => row.bead?.id === bead.id)
+                .map((row) => ({
+                  phase: row.phase,
+                  message: row.message,
+                  question: pendingDecision(row)?.question,
+                })),
+            }),
+          );
+        }
+        return report(
+          JSON.stringify({
+            root: graph["root"],
+            beads: record.leadPlan.draft?.tasks.map(({ key, title }) => ({ id: graph[key], title })),
+            attempts: attempts.map((attempt) => ({
+              bead: attempt.bead?.id,
+              phase: attempt.phase,
+              message: attempt.message,
+              question: pendingDecision(attempt)?.question,
+            })),
+          }),
+        );
+      }
+      const candidates = attempts.filter((row) => row.bead?.id === input.bead);
+      const [attempt] = candidates;
+      if (candidates.length !== 1 || attempt === undefined)
+        throw new Error("This bead does not identify one unfinished attempt in the selected handoff");
+      const decision = pendingDecision(attempt);
+      if (decision !== undefined) {
+        if (input.answer === undefined) throw new Error("Supply the grounded answer to the pending worker question");
+        const { answerDecision } = await import("../execution/decisions.ts");
+        signal?.throwIfAborted();
+        await answerDecision(attempt.id, decision.id, input.answer, input.reason);
+      } else {
+        if (input.answer !== undefined) throw new Error("This bead has no pending question");
+        if (attempt.phase !== ExecutionPhase.Parked && attempt.phase !== ExecutionPhase.Uncertain)
+          throw new Error("Only a parked or uncertain attempt can be retried here");
+        const { retryAttempt } = await import("../execution/cli.ts");
+        signal?.throwIfAborted();
+        await retryAttempt(attempt.id, z.string().trim().min(1).max(2000).parse(input.reason));
+      }
+      return report(`Queued the same attempt for ${input.bead}. Normal verification and review still apply.`);
     },
   });
   pi.registerCommand("plan-draft", {
@@ -420,7 +642,7 @@ export function registerDiscovery(
               saved && (saved.pendingReview || saved.coverageRevision === undefined)
                 ? "Draft saved. Review the updated plan with draft_socrates_specification before the next question, freeze, or handoff. Update the affected properties."
                 : saved?.status === SpecStatus.Frozen
-                  ? "Draft saved. /plan to inspect · /plan-approve to review the handoff"
+                  ? "Draft saved. Studio can offer execution review when the frozen plan is ready."
                   : "Draft saved. /plan to inspect the proposed work.",
           },
         ],
@@ -451,40 +673,45 @@ export function registerDiscovery(
       ctx.ui.notify("Delivery proposal updated. Use /plan to review it.", "info");
     },
   });
-  pi.registerCommand("plan-approve", {
-    description: "Review and authorize the plan for runtime execution",
-    async handler(argument, ctx) {
-      if (argument.trim() !== "")
-        throw new Error("Use /plan-approve without a mode; the runtime follows Zellij configuration");
-      if (documents.pending() || !ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
-      const record = await requireBinding(ctx);
-      const draft = handoffDraft(record);
-      const digest = planDigest(draft);
-      if (discoveryBusy()) throw new Error("Wait for the discovery command");
-      pending = true;
-      try {
-        const { handoffTarget, handoffWorkers, approveHandoff, retainedInteractiveTarget } = await import(
-          "../execution/handoff.ts"
-        );
+  async function reviewExecution(argument: string, ctx: ExtensionContext, alreadyReviewing = false) {
+    if (argument.trim() !== "")
+      throw new Error("Use /plan-approve without a mode; the runtime follows Zellij configuration");
+    if (documents.pending() || !ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
+    const record = await requireBinding(ctx);
+    if (record.handoff?.phase === HandoffPhase.Complete)
+      throw new Error("This graph is already queued. Inspect /tasks or ask the lead to recover the existing work.");
+    const includeSpecificationApproval = !record.handoff && record.specification?.status === SpecStatus.Interrogating;
+    const draft = handoffDraft(record, includeSpecificationApproval);
+    const digest = planDigest(draft);
+    if (!alreadyReviewing && discoveryBusy()) throw new Error("Wait for the discovery command");
+    pending = true;
+    try {
+      const { handoffTarget, handoffWorkers, approveHandoff, handoffPlacement, HandoffPlacementChanged } = await import(
+        "../execution/handoff.ts"
+      );
+      for (;;) {
         const config = await loadConfig();
         const target = handoffTarget(config, record);
         const workers = handoffWorkers(config, draft);
         const { lead, worker, reviewer } = requireProfile(config);
-        const interactive = retainedInteractiveTarget(record);
+        const placement = handoffPlacement(config, record);
         if (
           !(await reviewHandoff(ctx, {
             title: record.title,
             draft,
             specification: record.specification,
+            includeSpecificationApproval,
+            publishSpecification: record.handoff === undefined && record.specification !== undefined,
             project: target.root,
             sourceId: target.id,
             profile: `global · lead ${lead.provider}/${lead.model} · worker ${worker.provider}/${worker.model} · reviewer ${reviewer.provider}/${reviewer.model}`,
             workers,
-            execution: interactive
-              ? `retained Zellij target ${interactive.session}, tab ${String(interactive.tab)}`
-              : config.integrations.zellij.enabled
-                ? "Studio-owned Zellij worker session"
-                : "Headless (Zellij disabled)",
+            execution:
+              placement.kind === "retained"
+                ? `retained Zellij target ${placement.target.session}, tab ${String(placement.target.tab)}`
+                : placement.kind === "zellij"
+                  ? "Studio-owned Zellij worker session"
+                  : "Headless (Zellij disabled)",
           }))
         )
           return;
@@ -492,23 +719,237 @@ export function registerDiscovery(
         if (
           current.id !== record.id ||
           current.revision !== record.revision ||
+          current.approved !== record.approved ||
+          !isDeepStrictEqual(current.handoff, record.handoff) ||
           !isDeepStrictEqual(current.specification, record.specification) ||
           current.leadPlan.draft === null ||
           planDigest(current.leadPlan.draft) !== digest
         )
           throw new Error("The displayed breakdown changed; review it again");
-        await approveHandoff(current, target, interactive, workers);
-        ctx.ui.notify("Approved work is queued in Beads. The lead remains free.", "info");
+        try {
+          if (!isDeepStrictEqual(handoffPlacement(await loadConfig(), current), placement))
+            throw new HandoffPlacementChanged();
+          await approveHandoff(
+            current,
+            target,
+            placement,
+            workers,
+            includeSpecificationApproval ? new Date().toISOString() : undefined,
+          );
+          ctx.ui.notify("Approved work is queued in Beads. The lead remains free.", "info");
+          return;
+        } catch (error) {
+          if (!(error instanceof HandoffPlacementChanged)) throw error;
+          ctx.ui.notify(error.message, "warning");
+        }
+      }
+    } finally {
+      pending = false;
+      socrates.refresh(ctx);
+    }
+  }
+  pi.registerCommand("plan-approve", {
+    description: "Review and authorize the plan for runtime execution",
+    handler: (argument, ctx) => reviewExecution(argument, ctx),
+  });
+  pi.registerCommand("plan-amend", {
+    description: "Choose a queued bead to amend or resume a held amendment: /plan-amend [BEAD]",
+    async handler(argument, ctx) {
+      if (!ctx.isIdle() || documentActionBusy())
+        throw new Error("Wait for the discovery command or lead turn to settle");
+      const [requested, ...extra] = argument.trim().split(/\s+/u);
+      if (extra.length > 0) throw new Error("Use /plan-amend [BEAD]");
+      pending = true;
+      try {
+        const record = await requireBinding(ctx);
+        const { amendmentBeads, amendedAcceptance, openAmendment } = await import("../execution/amendment.ts");
+        let bead = requested;
+        if (bead === undefined || bead === "") {
+          const choices = await amendmentBeads(record);
+          if (choices.length === 0) {
+            ctx.ui.notify("No queued beads with pending prerequisite decisions or held amendments.", "info");
+            return;
+          }
+          const labels = choices.map(
+            ({ id, title, held }) =>
+              `${selectorText(title).replace(/\s+/gu, " ")} · ${id}${held ? " · Resume amendment" : ""}`,
+          );
+          const selected = await ctx.ui.select("Choose a bead to amend", labels);
+          if (selected === undefined) return;
+          bead = choices[labels.indexOf(selected)]?.id;
+          if (bead === undefined) return;
+        }
+        const amendment = await openAmendment(record, bead, async (decisions) => {
+          const labels = decisions.map(
+            (decision, index) =>
+              `${String(index + 1)}. ${decision.binding.bead} · ${selectorText(decision.question).replace(/\s+/gu, " ")}`,
+          );
+          const selected = await ctx.ui.select("Which worker decision should inform this amendment?", labels);
+          return selected === undefined ? undefined : decisions[labels.indexOf(selected)]?.id;
+        });
+        if (amendment === undefined) return;
+        const action = await ctx.ui.select(`Held ${bead} · ${selectorText(amendment.evidence)}`, [
+          "Revise acceptance criteria",
+          "Release unchanged",
+          "Keep held",
+        ]);
+        if (action !== "Revise acceptance criteria" && action !== "Release unchanged") return;
+        let proposed: string | undefined;
+        if (action === "Revise acceptance criteria") {
+          const input = await ctx.ui.editor("Proposed acceptance criteria", amendment.bead.acceptance_criteria);
+          if (input === undefined) return;
+          proposed = amendedAcceptance.parse(input);
+        }
+        if (
+          !(await reviewPlan(
+            ctx,
+            `Amend queued bead ${bead}`,
+            () =>
+              markdownPanel(
+                `## Worker decision\n\n${quotedBeadText(amendment.evidence)}`,
+                `## Current acceptance criteria\n\n${quotedBeadText(amendment.bead.acceptance_criteria)}`,
+                `## Proposed acceptance criteria\n\n${proposed === undefined ? "Release the bead with its current criteria." : quotedBeadText(proposed)}`,
+              ),
+            "release bead",
+          ))
+        )
+          return;
+        const current = await requireBinding(ctx);
+        if (current.id !== record.id || current.revision !== record.revision || current.approved !== record.approved)
+          throw new Error("The selected handoff changed. The bead is still held.");
+        const { inspectRuntimeBead } = await import("../execution/status-beads.ts");
+        const target = await inspectRuntimeBead({ project: amendment.decision.binding.project, id: bead });
+        if (
+          target.blocked !== undefined ||
+          target.bead.revision !== amendment.bead.revision ||
+          !isDeepStrictEqual(target.source, amendment.source)
+        )
+          throw new Error("The bead or its authority changed. Reopen the amendment to review the current state.");
+        const approval =
+          proposed === undefined
+            ? undefined
+            : {
+                id: randomUUID(),
+                bead,
+                attempt: amendment.attemptId,
+                request: amendment.decision.id,
+                previous: amendment.bead.acceptance_criteria,
+                acceptance: proposed,
+              };
+        if (approval)
+          storage((db) =>
+            db.change(record.id, (row) => {
+              if (row.revision !== record.revision || row.approved !== record.approved)
+                throw new Error("The selected handoff changed. The bead is still held.");
+              row.acceptanceAmendments = [...(row.acceptanceAmendments ?? []), approval];
+            }),
+          );
+        await amendment.service.release(amendment.bead, approval);
+        ctx.ui.notify(`Released ${bead} for normal scheduling.`, "info");
       } finally {
         pending = false;
         socrates.refresh(ctx);
       }
     },
   });
+  pi.on("agent_end", (event) => {
+    if (!run) return;
+    const last = event.messages.findLast((message) => message.role === "assistant");
+    run.completed = last?.stopReason === "stop";
+  });
+  pi.on("agent_settled", async (event, ctx) => {
+    const completed = run;
+    run = undefined;
+    if (
+      completed?.completed !== true ||
+      event.aborted ||
+      !ctx.hasUI ||
+      !ctx.isIdle() ||
+      ctx.hasPendingMessages() ||
+      documentActionBusy() ||
+      completed.session !== ctx.sessionManager.getSessionId()
+    )
+      return;
+    const record = selectedRecord(ctx);
+    const spec = record?.specification;
+    if (
+      !record ||
+      !spec ||
+      record.id !== completed.record.id ||
+      record.handoff ||
+      record.approved !== undefined ||
+      record.leadPlan.mode !== LeadMode.Planning ||
+      (spec.exchange && !spec.exchange.answer)
+    )
+      return;
+    const draft = record.leadPlan.draft;
+    const changed =
+      !isDeepStrictEqual(spec.draft, completed.record.specification?.draft) ||
+      !isDeepStrictEqual(spec.exchange, completed.record.specification?.exchange) ||
+      !isDeepStrictEqual(draft, completed.record.leadPlan.draft) ||
+      !isDeepStrictEqual(spec.pendingReview, completed.record.specification?.pendingReview);
+    const frozen = spec.status === SpecStatus.Frozen;
+    const freezeReady =
+      !frozen &&
+      draft !== null &&
+      draft.tasks.length > 0 &&
+      prepareSpecificationFreeze(record, "discovery").kind === "ready";
+    const configuration = freezeReady ? await loadConfig() : undefined;
+    const combined =
+      configuration?.runtime.enabled === true &&
+      configuration.integrations.worktrees.enabled &&
+      configuration.runtime.projects.some(
+        (project) => realpathSync(project.root) === record.project && project.source.reviewOnly !== true,
+      );
+    const blocker = frozen || combined ? handoffBlocker(record, combined) : undefined;
+    if ((freezeReady && !combined) || ((combined || frozen) && blocker === undefined)) {
+      const key = `${record.id}:${spec.status}`;
+      const signature = `${specificationToken(spec)}:${draft === null ? "" : planDigest(draft)}`;
+      if (offered.get(key) === signature) return;
+      offered.set(key, signature);
+      try {
+        if (freezeReady && !combined) {
+          await socrates.reviewFreeze(ctx);
+          return;
+        }
+        runningDiscoveryCommand = true;
+        await reviewExecution("", ctx, true);
+      } catch (error) {
+        ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
+      } finally {
+        runningDiscoveryCommand = false;
+      }
+      return;
+    }
+    if (completed.trigger === continuationType) {
+      if (blocker !== undefined) ctx.ui.notify(`${blocker} Resume with /socrates.`, "info");
+      return;
+    }
+    if (!changed && !spec.exchange?.answer && completed.trigger !== frozenDiscoveryTurn) return;
+    const gaps =
+      blocker !== undefined
+        ? [blocker]
+        : [
+            ...specificationGaps(spec, record.revision),
+            ...(draft === null || draft.tasks.length === 0 ? ["Draft the proposed work breakdown."] : []),
+          ];
+    const nextAction = frozen
+      ? "Reconcile the work breakdown and its assessments. Offer /spec-reopen if the frozen specification itself needs changes."
+      : "Resolve what you can from evidence now. If a consequential choice requires the operator, save it and open the question in this turn.";
+    pi.sendMessage(
+      {
+        customType: continuationType,
+        display: false,
+        content: `${continueDiscovery} ${nextAction} Current gaps:\n${gaps.join("\n")}`,
+      },
+      { triggerTurn: true },
+    );
+  });
   pi.on("session_before_switch", () => (documentActionBusy() ? { cancel: true } : undefined));
   pi.on("session_before_fork", () => (documentActionBusy() ? { cancel: true } : undefined));
   return {
     pending: documentActionBusy,
+    selectedId: locate,
     runtimeHandoff(ctx: ExtensionContext): Discovery["handoff"] {
       return selectedRecord(ctx)?.handoff;
     },
