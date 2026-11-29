@@ -1,10 +1,10 @@
 import { getMarkdownTheme, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createSelector } from "@lanej/pi-components";
-import { matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { framePaneRows, paintPaneLine } from "../floating-pane.ts";
+import { matchesKey } from "@earendil-works/pi-tui";
+import { attachedPaneHeight, framePaneRows, paintPaneLine } from "../floating-pane.ts";
 import { NavigationKey } from "../runtime.ts";
 import type { QuestionEvidence } from "./evidence.ts";
-import { questionLinks, renderQuestionEvidence } from "./links.ts";
+import { renderQuestionEvidence } from "./links.ts";
 import type { SpecQuestion } from "./spec.ts";
 
 export enum QuestionSelectionKind {
@@ -36,21 +36,41 @@ export async function chooseQuestion(
         context: prompt.context,
         annotations: annotations(prompt.evidence),
         items: [
-          ...prompt.options.map((item) => ({
-            ...item,
-            comparison:
-              item.tradeoffs === undefined
-                ? undefined
-                : {
-                    heading: "**Trade-offs**",
-                    points: [
-                      `**↑** ${item.tradeoffs.benefit}`,
-                      `**↓** ${item.tradeoffs.cost}`,
-                      ...(item.tradeoffs.condition === undefined ? [] : [`**◇** ${item.tradeoffs.condition}`]),
-                    ],
-                  },
-            annotations: annotations(item.evidence),
-          })),
+          ...prompt.options.map((item) => {
+            const { tradeoffs } = item;
+            const recommendation = prompt.recommendation?.option === item.label ? prompt.recommendation : undefined;
+            return {
+              ...item,
+              marker: recommendation === undefined ? undefined : theme.fg("accent", theme.bold("★")),
+              comparison:
+                tradeoffs === undefined && recommendation === undefined
+                  ? undefined
+                  : {
+                      heading: tradeoffs === undefined ? undefined : "Trade-offs",
+                      points:
+                        tradeoffs === undefined
+                          ? []
+                          : [
+                              ...tradeoffs.benefits.map(({ text, weight }) => ({
+                                mark: theme.fg("success", theme.bold("↑".repeat(weight))),
+                                text,
+                              })),
+                              ...tradeoffs.costs.map(({ text, weight }) => ({
+                                mark: theme.fg("error", theme.bold("↓".repeat(weight))),
+                                text,
+                              })),
+                              ...(tradeoffs.condition === undefined
+                                ? []
+                                : [{ mark: theme.fg("warning", theme.bold("◇")), text: tradeoffs.condition }]),
+                            ],
+                      note:
+                        recommendation === undefined
+                          ? undefined
+                          : { heading: "Model recommendation", text: recommendation.rationale, symbol: "★" },
+                    },
+              annotations: annotations(item.evidence),
+            };
+          }),
           { label: "Type an answer", description: "" },
         ],
         theme: {
@@ -79,29 +99,19 @@ export async function chooseQuestion(
       let choicesVisible = false;
       return {
         ...selector,
+        capturesViewportInput: true,
         render(width) {
-          const height = Math.min(11, Math.max(5, Math.floor(tui.terminal.rows / 3)));
+          const height = attachedPaneHeight(tui.terminal.rows);
           choicesVisible = tui.terminal.rows >= 7 && width >= 12;
           const inner = Math.max(1, width - 4);
-          const context =
-            !choicesVisible || prompt.context === undefined
-              ? []
-              : wrapTextWithAnsi(theme.fg("muted", questionLinks(prompt.context)), inner);
-          const contextHeight = Math.min(context.length, 2, height - 5);
-          const visibleContext = context.slice(0, contextHeight);
-          if (contextHeight > 0 && context.length > contextHeight) {
-            visibleContext[contextHeight - 1] = truncateToWidth(
-              `${visibleContext[contextHeight - 1] ?? ""} …`,
-              inner,
-              "…",
-            );
-          }
-          choiceHeight = height - 2 - visibleContext.length;
-          const body = choicesVisible ? [...visibleContext, ...selector.render(inner)] : ["Resize · Esc cancel"];
+          choiceHeight = height - 2;
+          const body = choicesVisible ? selector.render(inner) : ["Resize · Esc cancel"];
           return framePaneRows({
+            title: choicesVisible ? theme.bold("Socrates decision") : undefined,
             body: body.slice(0, Math.max(0, height - 2)),
+            footer: choicesVisible ? theme.fg("muted", selector.keyHints(width - 6)) : undefined,
             width,
-            border: (line) => theme.fg("border", line),
+            border: (line) => theme.fg("borderAccent", line),
           })
             .slice(0, height)
             .map((line) => paintPaneLine(theme, "userMessageBg", line));
@@ -118,6 +128,8 @@ export async function chooseQuestion(
         },
       };
     },
-    { blocked: { kind: "permission", message: prompt.question } },
+    {
+      blocked: { kind: "permission", message: prompt.question },
+    },
   );
 }

@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 
+export const frozenDiscoveryTurn = "studio:socrates-frozen";
+
 export async function socratesGuidance(): Promise<string> {
   try {
     const skill = new URL("../resources/socrates/", import.meta.url);

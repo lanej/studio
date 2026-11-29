@@ -250,6 +250,12 @@ await test("answering tolerates lease renewal while guarding request, writer, ad
       [id],
     );
     const renewedAt = store.attempt(id).heartbeatAt + 1;
+    const evidence = "The approved task requires the accepted marker.";
+    const supervisor = { id: randomUUID(), pid: process.pid, started: "fixture", stop: true };
+    store.setSupervisor(supervisor);
+    await assert.rejects(answerDecision(id, request.id, "accepted marker", evidence), /stopped runtime admission/u);
+    assert.equal(store.attempt(id).phase, ExecutionPhase.AwaitingDecision);
+    store.setSupervisor({ ...supervisor, stop: false });
     race = () => {
       race = () => {};
       store.change(id, (row) => {
@@ -293,6 +299,13 @@ await test("answering tolerates lease renewal while guarding request, writer, ad
     });
     recordDecision(store, id, "A new specific question");
     await assert.rejects(answerDecision(id, request.id, "accepted marker"), /stale or superseded/u);
+    const next = pendingDecision(store.attempt(id));
+    assert.ok(next !== undefined);
+    await answerDecision(id, next.id, "Use the same accepted marker", evidence);
+    const leadAnswer = latestDecision(store.attempt(id))?.answer;
+    assert.equal(leadAnswer?.by, "lead");
+    assert.equal(leadAnswer.evidence, evidence);
+    assert.equal(store.attempt(id).phase, ExecutionPhase.Queued);
   } finally {
     store.close();
     server.closeAllConnections();

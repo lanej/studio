@@ -1,12 +1,12 @@
-import type { Theme } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, wrapTextWithAnsi, type OverlayHandle, type TUI } from "@earendil-works/pi-tui";
+import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import { truncateToWidth, wrapTextWithAnsi, type TUI } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
-import { floatingPaneHeight, floatingPaneOptions, paintPaneLine, paneMouse } from "../floating-pane.ts";
+import { attachedPaneHeight, paintPaneLine, paneMouse, showAttachedWidget } from "../floating-pane.ts";
 import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../pane-keybindings.ts";
 import type { WorkerAssignment } from "../tasks/workers.ts";
 
 type WorkerTheme = Pick<Theme, "fg" | "bg" | "bold" | "getBgAnsi">;
-type WorkerTui = Pick<TUI, "showOverlay" | "terminal" | "requestRender">;
+type WorkerTui = Pick<TUI, "terminal" | "requestRender">;
 
 interface WorkerActions {
   inspect(row: WorkerAssignment): void;
@@ -73,11 +73,11 @@ export class WorkerPane {
   private detailOffset = 0;
   private detailPage = 1;
   private detailMaxOffset = 0;
-  private handle: OverlayHandle | undefined;
+  private closeView: (() => void) | undefined;
   private tui: WorkerTui | undefined;
 
   get focused(): boolean {
-    return this.handle?.isFocused() === true;
+    return this.closeView !== undefined;
   }
 
   setRows(rows: readonly WorkerAssignment[], evidenceError?: string, loading = false): void {
@@ -90,7 +90,7 @@ export class WorkerPane {
       this.selected = rows.find((row) => row.attemptId === previous.attemptId && row.beadId === previous.beadId);
       if (!this.selected) this.reassigned = true;
       if (this.selected?.focusable !== true) this.cancelPendingFocus();
-    } else if (!this.reassigned && this.handle) {
+    } else if (!this.reassigned && this.closeView) {
       this.selected = rows[0];
     }
     this.tui?.requestRender();
@@ -103,8 +103,9 @@ export class WorkerPane {
 
   close(): void {
     this.cancelPendingFocus();
-    this.handle?.hide();
-    this.handle = undefined;
+    const close = this.closeView;
+    this.closeView = undefined;
+    close?.();
     this.tui = undefined;
   }
 
@@ -117,21 +118,25 @@ export class WorkerPane {
     this.evidenceError = undefined;
   }
 
-  open(tui: WorkerTui, theme: WorkerTheme, actions: WorkerActions, bindings = defaultPaneKeybindings): void {
+  async open(
+    ui: Pick<ExtensionContext["ui"], "setWidget">,
+    actions: WorkerActions,
+    bindings = defaultPaneKeybindings,
+  ): Promise<void> {
+    if (this.closeView) return;
     this.bindings = bindings;
-    if (this.handle) {
-      this.handle.focus();
-      return;
-    }
     this.selected ??= this.rows[0];
     this.reassigned = false;
     this.detailOffset = 0;
-    this.tui = tui;
-    this.handle = tui.showOverlay(
-      {
+    await showAttachedWidget(ui, "studio:workers", undefined, (tui, theme, done) => {
+      this.tui = tui;
+      this.closeView = () => {
+        done(undefined);
+      };
+      return {
         capturesViewportInput: true,
         invalidate() {},
-        render: (width) => this.render(theme, width, floatingPaneHeight(tui.terminal.rows)),
+        render: (width) => this.render(theme, width, attachedPaneHeight(tui.terminal.rows)),
         handleInput: (key) => {
           this.handleInput(key, actions);
         },
@@ -139,9 +144,12 @@ export class WorkerPane {
           paneMouse(event, (delta) => {
             this.scrollDetail(delta);
           }),
-      },
-      floatingPaneOptions,
-    );
+        dispose: () => {
+          this.closeView = undefined;
+          this.close();
+        },
+      };
+    });
   }
 
   private scrollDetail(delta: number): void {

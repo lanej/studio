@@ -275,7 +275,7 @@ await test("a daily lead codes directly and can save and revise a private plan w
   assert.equal(store.list(project).length, 1);
   assert.equal(session.getLeafId(), marker.id);
   assert.deepEqual(store.get(first.id).leadPlan.draft, revised);
-  await assert.rejects(approve.handler("", ctx), /socrates.*freeze/iu);
+  await assert.rejects(approve.handler("", ctx), /socrates.*specification/iu);
   assert.equal(store.get(first.id).approved, undefined);
   assert.equal(store.get(first.id).handoff, undefined);
   assert.equal(discovery.runtimeHandoff(ctx), undefined);
@@ -511,7 +511,7 @@ await test("only the current assessed specification and linked plan can reach ha
   };
   await save(linked);
   await assert.rejects(save({ ...draft, tasks: [{ ...firstTask, requirements: ["R9"] }] }), /current specification/u);
-  await assert.rejects(approve.handler("", ctx), /freeze/iu);
+  await assert.rejects(approve.handler("", ctx), /assess|review/u);
   store.change(first.id, (row) => {
     const spec = readySpecification(row.revision);
     spec.draft.requirements[0] = {
@@ -552,7 +552,7 @@ await test("only the current assessed specification and linked plan can reach ha
   );
   await assess(frozen.draft);
   assert.equal(store.get(first.id).specification?.approvalAt, frozen.approvalAt);
-  await assert.rejects(approve.handler("", ctx), /Cover every frozen requirement/u);
+  await assert.rejects(approve.handler("", ctx), /Cover every specification requirement/u);
   await save(linked);
   await assess(frozen.draft);
 
@@ -582,11 +582,43 @@ await test("only the current assessed specification and linked plan can reach ha
   assert.doesNotMatch(await prompt(), /Investigate with read-only tools/u);
   await assert.rejects(save(), /already approved/u);
   await assert.rejects(assess(frozen.draft), /Start or refresh/u);
-  const reopen = runner.getCommand("spec-reopen");
-  assert.ok(reopen !== undefined);
-  await assert.rejects(reopen.handler("", ctx), /\/socrates TITLE/u);
+  const recover = runner.getToolDefinition("recover_socrates_work");
+  assert.ok(recover !== undefined);
+  assert.ok("type" in recover.parameters);
+  assert.equal(recover.parameters.type, "object");
+  await assert.rejects(
+    recover.execute(
+      "correct",
+      { action: "correct", bead: "studio-1.1" },
+      undefined,
+      undefined,
+      runner.createToolContext("correct", undefined),
+    ),
+    /Correct and replace need/u,
+  );
+  const inspected = await recover.execute(
+    "inspect",
+    { action: "inspect" },
+    undefined,
+    undefined,
+    runner.createToolContext("inspect", undefined),
+  );
+  assert.match(JSON.stringify(inspected.content), /studio-1\.1/u);
+  await recover.execute(
+    "revise",
+    { action: "revise" },
+    undefined,
+    undefined,
+    runner.createToolContext("revise", undefined),
+  );
   assert.deepEqual(store.get(first.id), handedOff);
-  assert.deepEqual(discovery.runtimeHandoff(ctx), handedOff.handoff);
+  const followup = store.list(project).find((row) => row.revises?.discovery === first.id);
+  assert.ok(followup !== undefined);
+  assert.equal(followup.revises?.root, "studio-1");
+  assert.equal(followup.specification?.status, SpecStatus.Interrogating);
+  assert.equal(followup.specification.version, frozen.version + 1);
+  assert.equal(followup.leadPlan.draft, null);
+  assert.equal(discovery.runtimeHandoff(ctx), undefined);
 
   const end = runner.getCommand("socrates-end");
   assert.ok(end !== undefined);

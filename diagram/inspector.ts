@@ -1,3 +1,4 @@
+import { attachedPaneHeight } from "../floating-pane.ts";
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import {
   matchesKey,
@@ -73,12 +74,13 @@ export async function inspectDiagram(
       signal?.addEventListener("abort", cancel, { once: true });
       if (signal?.aborted === true) queueMicrotask(cancel);
       return {
+        capturesViewportInput: true,
         invalidate() {},
         render(width) {
           const node = projection.nodes.find((item) => item.id === selected[view]);
           if (!node || width < 6) return [];
           const inner = width - 4;
-          const height = Math.max(1, tui.terminal.rows - 2);
+          const height = attachedPaneHeight(tui.terminal.rows);
           const border = (text: string) => theme.fg("borderAccent", text);
           const title = truncateToWidth(theme.bold(diagram.title), width - 5);
           const header = border("╭─ ") + title + border(" " + "─".repeat(width - 5 - visibleWidth(title)) + "╮");
@@ -184,18 +186,11 @@ export async function inspectDiagram(
         },
         dispose() {
           signal?.removeEventListener("abort", cancel);
-          // Pi can remove an overlay when the session changes, before a key is pressed.
           cancel();
         },
       };
     },
     {
-      overlay: true,
-      overlayOptions: {
-        anchor: "center",
-        width: "100%",
-        margin: { top: 1, bottom: 1, left: 1, right: 1 },
-      },
       ...(question === undefined ? {} : { blocked: { kind: "question", message: question } }),
     },
   );

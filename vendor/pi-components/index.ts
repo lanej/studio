@@ -1,4 +1,9 @@
 export {
+  createCallout,
+  type CalloutContent,
+  type CalloutTheme,
+} from "./callout.ts";
+export {
   createSelector,
   selectorHints,
   type SelectorComponent,

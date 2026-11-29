@@ -28,9 +28,9 @@ try:
     terminal.send(f"/tasks {fixture['task']}\r")
     terminal.contains("Operator decision evidence")
     terminal.select_inspector_action("↗ Answer operator decision")
-    # The inspector shares rows with the tree; assert its wrapped fragments.
-    terminal.contains("Which")
-    terminal.contains("accepted marker should decision.txt contain?")
+    terminal.wait(lambda: fixture["question"] in " ".join(" ".join(
+        row.rpartition("│")[2] for row in terminal.inspector_lines()).split()),
+        "The inspector did not show the full operator question")
     terminal.capture("operator-question")
     terminal.resize(60, 36)
     terminal.contains("Operator decision evidence")
@@ -44,7 +44,7 @@ try:
     terminal.capture("operator-answer-question")
     terminal.send(fixture["answer"] + "\r")
     terminal.contains("Answer recorded")
-    terminal.centered_inspector("Tasks ·")
+    terminal.attached_inspector("Tasks ·")
     terminal.capture("operator-answer-recorded")
 finally:
     pid = terminal.process.pid

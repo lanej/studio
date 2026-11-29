@@ -40,6 +40,7 @@ TASKS = [
 
 QUESTION = "Should the second worker consume the first worker's marker?"
 WAIT = "Wait for first.txt"
+STALE_BREAKDOWN = "Update the work breakdown against the current frozen specification before approval"
 COVERAGE = {
     "problem-first": "Two workers must agree which marker is authoritative.",
     "interpretation": "D1 specifies which result the second worker consumes.",
@@ -122,10 +123,18 @@ def discovery_response(request: CompletionRequest) -> ToolDelta | TextDelta:
         return tool_delta(call, name, {**draft, "expectedRevision": revision})
 
     if last["role"] == "user":
-        if message_text(last).startswith("Begin Socrates discovery"):
+        prompt = message_text(last)
+        if prompt.startswith("Begin Socrates discovery"):
             return tool_delta("open-spec", "draft_socrates_specification", dispatch_spec(False))
-        assert "froze" in message_text(last), last
-        return {"role": "assistant", "content": "The frozen plan is ready for approval."}
+        if prompt.startswith("The operator froze"):
+            return {"role": "assistant", "content": "Reviewing the frozen plan."}
+        assert STALE_BREAKDOWN in prompt, last
+        if prompt.startswith("Continue the saved Socrates discovery automatically."):
+            assert sum(message_text(message).startswith("Continue the saved Socrates discovery automatically.")
+                       for message in messages) == 1, messages
+            return {"role": "assistant", "content": "The automatic retry left the plan unchanged."}
+        assert prompt.startswith("Resume Socrates discovery for the frozen specification."), last
+        return revise("relink-frozen-plan", "draft_implementation_plan", dispatch_plan(True))
     assert last["role"] == "tool", last
     result = message_text(last)
     call = last.get("tool_call_id")
@@ -152,6 +161,9 @@ def discovery_response(request: CompletionRequest) -> ToolDelta | TextDelta:
     if call == "updated-plan":
         assert "Draft saved" in result, result
         return revise("assess-updated-plan", "draft_socrates_specification", dispatch_spec(True, ordered=True))
+    if call == "relink-frozen-plan":
+        assert "Draft saved" in result, result
+        return {"role": "assistant", "content": "The frozen plan is ready for approval."}
     assert call == "assess-updated-plan" and "Properties satisfied" in result, last
     return {"role": "assistant", "content": "The dependency is recorded in the plan."}
 
@@ -178,7 +190,8 @@ class DispatchProvider(Provider):
         tools = [message_text(item) for item in messages if item["role"] == "tool"]
         if "draft_implementation_plan" in names or (
             not names and messages[-1]["role"] == "user"
-            and message_text(messages[-1]).startswith("The operator froze")
+            and message_text(messages[-1]).startswith(("The operator froze", "Continue the saved Socrates discovery automatically.",
+                                                       "Resume Socrates discovery for the frozen specification."))
         ):
             return discovery_response(request)
         assert not names.intersection({"bash", "powershell", "subagent", "task_submit_result"}), names
@@ -233,6 +246,10 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
         }],
     }
     configuration.write_text(json.dumps(config))
+    settings_path = Path(fixture.env["PI_CODING_AGENT_DIR"]) / "settings.json"
+    settings = json.loads(settings_path.read_text())
+    settings["compaction"] = {"enabled": False}
+    settings_path.write_text(json.dumps(settings))
     fixture.execute(["git", "config", "user.name", "Interactive fixture"])
     fixture.execute(["git", "config", "user.email", "fixture@example.invalid"])
     fixture.execute([fixture.options.bd, "-C", str(fixture.options.repository), "context", "--json"])
@@ -285,23 +302,45 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
             assert provisional["specification"]["draft"]["deliveryPolicy"] == {"decisionId": "D2", "pullRequests": "none"}
             assert all(task["delivery"] == "local" for task in provisional["leadPlan"]["draft"]["tasks"])
             assert get("issues")["items"] == []
+            # Keep the standalone freeze path under test here. The combined review is exercised in Socrates status.
+            config["integrations"]["worktrees"]["enabled"] = False
+            configuration.write_text(json.dumps(config))
             terminal.write_to_pane(lead, 13)
             terminal.until("operator decision incorporated", lambda: "The dependency is recorded in the plan." in capture())
             assert discovery()["leadPlan"]["draft"]["tasks"][1]["blockedBy"] == ["first"]
             terminal.until("operator reviews specification", lambda: "Freeze specification" in capture())
+            config["integrations"]["worktrees"]["enabled"] = True
+            configuration.write_text(json.dumps(config))
+            with sqlite3.connect(database) as db:
+                db.execute("UPDATE discoveries SET record = json_set(record, '$.planSpecificationRevision', 'fixture-stale')")
             confirm_review("freeze spec")
-            terminal.until("frozen plan settled", lambda: "The frozen plan is ready for approval." in capture())
+            terminal.until("one automatic retry reports the retained blocker", lambda:
+                           "The automatic retry left the plan unchanged." in " ".join(capture().split())
+                           and "Resume with /socrates." in " ".join(capture().split()))
+            assert discovery()["planSpecificationRevision"] == "fixture-stale"
+            assert get("issues")["items"] == []
+            type_line(lead, "/socrates")
+            terminal.until("frozen plan reconciled", lambda:
+                           discovery().get("planSpecificationRevision") not in (None, "fixture-stale"))
             assert discovery()["specification"]["status"] == "frozen"
             terminal.until("automatic review displays detached worker session placement", lambda:
                            "Studio-owned Zellij worker session" in " ".join(capture().split()))
             (fixture.artifacts / "interactive-approval.ansi").write_text(terminal.capture_pane(lead, ansi=True))
             assert get("issues")["items"] == []
+            config["integrations"]["zellij"]["enabled"] = False
+            configuration.write_text(json.dumps(config))
+            confirm_review("create tasks and implement")
+            terminal.until("approval redraws the new placement", lambda:
+                           "Headless (Zellij disabled)" in " ".join(capture().split()))
+            assert "handoff" not in discovery()
+            assert get("issues")["items"] == []
             terminal.write_to_pane(lead, 27)
-            terminal.until("review cancelled", lambda: "Studio-owned Zellij worker session" not in " ".join(capture().split()))
+            terminal.until("review cancelled", lambda: "Headless (Zellij disabled)" not in " ".join(capture().split()))
             assert get("issues")["items"] == []
             type_line(lead, "/plan-approve interactive")
             terminal.until("retired mode is rejected", lambda: "Use /plan-approve without a" in capture())
-            report["interactive_dispatch"] = {"retiredModeRejected": True, "cancelledReviewCreatedNoTasks": True}
+            report["interactive_dispatch"] = {"retiredModeRejected": True, "cancelledReviewCreatedNoTasks": True,
+                                              "frozenPlanResumed": True, "placementChangeRequiredReview": True}
         except Exception:
             try:
                 for item in terminal.terminals():

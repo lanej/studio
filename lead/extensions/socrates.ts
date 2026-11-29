@@ -30,7 +30,7 @@ import { freezeReviewedSpecification, prepareSpecificationFreeze } from "../../s
 import { questionLinks, renderQuestionEvidence } from "../../socrates/links.ts";
 import { chooseQuestion, QuestionSelectionKind } from "../../socrates/selector.ts";
 import { specificationPanel } from "../../socrates/specification-panel.ts";
-import { socratesGuidance } from "../../socrates/guidance.ts";
+import { frozenDiscoveryTurn, socratesGuidance } from "../../socrates/guidance.ts";
 import {
   coverageDomains,
   coverageFresh,
@@ -46,6 +46,13 @@ import { registerSocratesPresentation } from "../../socrates/presentation.ts";
 import type { SocratesState } from "../../socrates/implementation.ts";
 import { BeadChanged, TaskBeads } from "../../task-service.ts";
 import { reviewPlan, showTask } from "../../ui.ts";
+
+const weightedTradeoffParameter = Type.Object({
+  text: Type.String({ minLength: 1, maxLength: 240, description: "One concrete consequence." }),
+  weight: Type.Union([Type.Literal(1), Type.Literal(2), Type.Literal(3)], {
+    description: "Magnitude for this decision. 1 is minor, 2 is material, and 3 can determine the choice.",
+  }),
+});
 
 export const askTool = "ask_user_question";
 export const specTool = "draft_socrates_specification";
@@ -90,6 +97,7 @@ export function registerSocratesControls<T extends SocratesState>(
     snapshot?(ctx: ExtensionContext): T | undefined;
     check(record: T, revision: string): Promise<void>;
     discovery?: boolean;
+    frozenHandoffBlocker?(record: T): string | undefined;
     select?(argument: string, ctx: ExtensionContext): Promise<void>;
     documents?: PlanningDocumentHooks;
   },
@@ -102,7 +110,7 @@ export function registerSocratesControls<T extends SocratesState>(
     }
     approvalPending(true);
     try {
-      await showTask(ctx, specificationPanel(record.specification, "full", record.revision), "floating");
+      await showTask(ctx, specificationPanel(record.specification, "full", record.revision));
     } finally {
       approvalPending(false);
     }
@@ -230,7 +238,10 @@ export function registerSocratesControls<T extends SocratesState>(
     await checkCurrent(record, spec.acceptedRevision, ctx);
     approvalPending(true);
     try {
-      const answer = await ask(ctx, exchange.prompt, signal);
+      presentation.setDecisionActive(true);
+      const answer = await ask(ctx, exchange.prompt, signal).finally(() => {
+        presentation.setDecisionActive(false);
+      });
       if (!answer) return undefined;
       await requireBinding(ctx);
       await checkCurrent(record, spec.acceptedRevision, ctx);
@@ -255,7 +266,7 @@ export function registerSocratesControls<T extends SocratesState>(
     name: askTool,
     label: "Ask a question",
     description:
-      "Ask one open Socrates decision from the saved draft. For each offered option, explain its main benefit, cost, and any condition that would change the choice. Use an empty options list for free text. A cancelled dialog leaves the question open until the operator invokes /socrates.",
+      "Ask one open Socrates decision from the saved draft. For each option, explain the approach in Markdown and record the consequential benefits, costs, and any condition that changes the choice. Recommend one offered option when you can justify it. Use an empty options list for free text. A cancelled dialog leaves the question open until the operator invokes /socrates.",
     executionMode: "sequential",
     renderCall(_args, theme) {
       return new Text(theme.fg("toolTitle", theme.bold("Ask a question")), 0, 0);
@@ -265,27 +276,35 @@ export function registerSocratesControls<T extends SocratesState>(
       question: Type.String(),
       context: Type.Optional(
         Type.String({
-          description: "Optional question context, rendered as Markdown in the detail view",
+          description: "One short context sentence shown beside the question. Include only the facts needed to decide.",
         }),
       ),
       evidence: questionEvidenceParameter,
+      recommendation: Type.Optional(
+        Type.Object({
+          option: Type.String({ description: "Copy the exact label of the option you recommend." }),
+          rationale: Type.String({
+            description:
+              "In one or two sentences, explain why this option fits the operator’s priorities and name the trade-off or assumption that tips the decision.",
+          }),
+        }),
+      ),
       options: Type.Array(
         Type.Object({
           label: Type.String(),
           description: Type.String({
-            description: "Briefly describe what this option does.",
+            description:
+              "Explain the approach. Use short paragraphs, bold key terms, or a brief list when it clarifies the steps.",
           }),
           tradeoffs: Type.Optional(
             Type.Object({
-              benefit: Type.String({
-                minLength: 1,
-                maxLength: 240,
-                description: "The concrete upside of choosing this option.",
+              benefits: Type.Array(weightedTradeoffParameter, {
+                minItems: 1,
+                description: "Distinct upsides. Lead with the most consequential.",
               }),
-              cost: Type.String({
-                minLength: 1,
-                maxLength: 240,
-                description: "The main downside, risk, or work it adds.",
+              costs: Type.Array(weightedTradeoffParameter, {
+                minItems: 1,
+                description: "Distinct downsides, risks, or added work. Lead with the most consequential.",
               }),
               condition: Type.Optional(
                 Type.String({
@@ -394,13 +413,15 @@ export function registerSocratesControls<T extends SocratesState>(
           scope.discovery === true &&
           record.approved === undefined &&
           !record.handoff &&
-          spec.status === SpecStatus.Frozen &&
-          propertyGaps(spec, record.revision).length > 0
+          spec.status === SpecStatus.Frozen
         ) {
-          pi.sendUserMessage(
-            "Review changes since the last assessment and update the affected properties of the frozen specification. Revise the plan to resolve remaining gaps, or offer /spec-reopen if the specification itself must change.",
-          );
-          return;
+          const blocker = scope.frozenHandoffBlocker?.(record);
+          if (blocker !== undefined) {
+            pi.sendUserMessage(
+              `Resume Socrates discovery for the frozen specification. Resolve this handoff blocker: ${blocker}\nRevise the plan or update its assessments, or offer /spec-reopen if the specification itself must change.`,
+            );
+            return;
+          }
         }
         if (scope.discovery !== true) await viewSpecification(ctx);
         return;
@@ -635,11 +656,21 @@ export function registerSocratesControls<T extends SocratesState>(
     } finally {
       approvalPending(false);
     }
-    pi.sendUserMessage(
-      scope.discovery === true
-        ? "The operator froze the Socrates specification. Review the proposed beads and requirement links now. If the work breakdown changes, save current property assessments against it. Studio offers execution review when the frozen plan is ready."
-        : "The operator froze the Socrates specification. Draft its implementation graph. Link each task to requirement IDs and own only normalized worktree-relative paths. Wait for /plan-approve before editing.",
-    );
+    if (scope.discovery === true) {
+      pi.sendMessage(
+        {
+          customType: frozenDiscoveryTurn,
+          display: false,
+          content:
+            "The operator froze the Socrates specification. Review the proposed beads and requirement links now. If the work breakdown changes, save current property assessments against it. Studio offers execution review when the frozen plan is ready.",
+        },
+        { triggerTurn: true },
+      );
+    } else {
+      pi.sendUserMessage(
+        "The operator froze the Socrates specification. Draft its implementation graph. Link each task to requirement IDs and own only normalized worktree-relative paths. Wait for /plan-approve before editing.",
+      );
+    }
   }
   pi.registerCommand("spec-freeze", {
     description: "Freeze the reviewed Socrates specification",

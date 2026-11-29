@@ -68,6 +68,10 @@ csv_recap_seen = Event()
 csv_context = "Preview and Apply both need CSV diagnostics."
 csv_question = "Which component should validate the inventory CSV?"
 csv_owner = "Shared validator"
+csv_start = "Fullscreen CSV fixture ready."
+csv_alternative = "Separate validators with independently maintained rules"
+csv_rationale = "Preview can stay read-only while Apply tightens its checks."
+csv_rationale_markdown = csv_rationale.replace("read-only", "**read-only**")
 csv_diagram = "Warehouse CSV import"
 csv_brief = "Plan a read-only warehouse CSV preview. Invalid or changed input must block Apply. Keep the work local."
 csv_complete = csv_brief + " Preview and Apply must share one validator."
@@ -164,13 +168,22 @@ def csv_turn(request, last, draft):
         assert text == "Diagram shown." and csv_diagram_seen.wait(20), text
         return tool_delta("csv-question", "ask_user_question", {
             "decisionId": "D1", "question": csv_question, "context": csv_context,
+            "recommendation": {"option": csv_alternative, "rationale": csv_rationale_markdown},
             "options": [
-                {"label": csv_owner, "description": "Use one validation rule set.",
-                 "tradeoffs": {"benefit": "Same row errors.", "cost": "Coupled fixes.",
+                {"label": csv_owner, "description": "Use **one validation rule set**.",
+                 "tradeoffs": {"benefits": [{"text": "Same row errors.", "weight": 3},
+                                               {"text": "One fixture set.", "weight": 2}],
+                               "costs": [{"text": "Coupled fixes.", "weight": 2},
+                                         {"text": "Shared release timing.", "weight": 1}],
                                "condition": "Rules align."}},
-                {"label": "Separate validators", "description": "Give each path its own policy.",
-                 "tradeoffs": {"benefit": "Preview and Apply can change their rules independently as each path evolves.",
-                               "cost": "Rules may drift."}},
+                {"label": csv_alternative,
+                 "description": ("**Give each path its own policy.**\n\n"
+                                 "- **Preview** reports problems without writing warehouse records.\n"
+                                 "- **Apply** enforces the stricter rules needed for an inventory update.\n\n"
+                                 "Keep independent fixtures for rule changes. Review both before rollout."),
+                 "tradeoffs": {"benefits": [{"text": "Preview and Apply can change their rules independently as each path evolves.",
+                                             "weight": 1}],
+                               "costs": [{"text": "Rules may drift.", "weight": 3}]}},
             ],
         })
     if call == "csv-settle":
@@ -470,20 +483,20 @@ class Terminal:
         for key in keys:
             self.send(key)
 
-    def centered_lines(self):
-        """Read the overlay's viewport without the lead or sidebar alongside it."""
-        width = min(100, self.screen.columns - 4)
-        left = (self.screen.columns - width) // 2
-        viewport = [line[left:left + width] for line in self.screen.display]
-        return [line[1:-1] if line.startswith("│") and line.endswith("│") else line
-                for line in viewport]
+    def inspector_lines(self):
+        """Read the command-area frame without the transcript or right rail."""
+        frame = self.find_attached_frame()
+        if frame is None:
+            return []
+        top, bottom, left, right = frame
+        return [row[left + 1:right] for row in self.screen.display[top + 1:bottom]]
 
     def select_inspector_action(self, label):
         """Wait for each Tab to render before advancing the selected inspector action."""
         def selected():
-            for line in self.centered_lines():
-                _, divider, detail = line.partition("│")
-                if divider and detail.strip().startswith("› "):
+            for line in self.inspector_lines():
+                detail = line.rpartition("│")[2]
+                if detail.strip().startswith("› "):
                     return detail.strip().removeprefix("› ")
             return None
 
@@ -495,18 +508,24 @@ class Terminal:
             self.wait(lambda: selected() not in (previous, None), "Tab did not advance the inspector action")
         raise AssertionError(f"Missing inspector action {label!r}\n{self.text()}")
 
-    def framed_pane(self, title=None):
-        """Find the actual frame and check its insets against the live terminal."""
+    def find_attached_frame(self, title=None):
         lines = self.screen.display
-        top, header = next((y, line) for y, line in enumerate(lines)
-                           if "╭" in line and "╮" in line and (title is None or title in line))
-        left, right = header.index("╭"), header.rindex("╮")
-        bottom = next(y for y, line in enumerate(lines[top + 1:], top + 1)
-                      if line[left] == "╰" and line[right] == "╯")
-        assert 0 < left < right < self.screen.columns - 1 and 0 < top < bottom < self.screen.lines - 1, self.text()
-        assert abs(left - (self.screen.columns - right - 1)) <= 1, self.text()
-        assert abs(top - (self.screen.lines - bottom - 1)) <= 1, self.text()
-        return top, bottom, left, right
+        for top in range(len(lines) - 1, -1, -1):
+            header = lines[top]
+            if not header.startswith("╭") or "╮" not in header or (title and title not in header):
+                continue
+            right = header.index("╮")
+            for bottom, row in enumerate(lines[top + 1:], top + 1):
+                if row.startswith("╰") and row[right] == "╯":
+                    return top, bottom, 0, right
+                if not row.startswith("│"):
+                    break
+        return None
+
+    def framed_pane(self, title=None):
+        frame = self.find_attached_frame(title)
+        assert frame is not None, self.text()
+        return frame
 
     def assert_styled_text(self, text, *, fg=None, bg=None, bold=None, lines=None):
         """Check real SGR colors on text before the PNG renderer supplies terminal defaults."""
@@ -560,9 +579,9 @@ class Terminal:
         return header, footer
 
     def inspector_contains(self, text):
-        self.wait(lambda: text in " ".join(" ".join(self.centered_lines()).split()), f"Missing {text!r} in the inspector")
+        self.wait(lambda: text in " ".join(" ".join(self.inspector_lines()).split()), f"Missing {text!r} in the inspector")
 
-    def centered_inspector(self, title, footer=None):
+    def attached_inspector(self, title, footer=None):
         top, bottom, left, right = self.framed_pane(title)
         lines = [line[left + 1:right] for line in self.screen.display[top:bottom + 1]]
         footers = (footer,) if footer else ("Esc close", "? keys")
@@ -575,7 +594,7 @@ class Terminal:
 
     def board_rows(self):
         rows = []
-        for line in self.centered_lines():
+        for line in self.inspector_lines():
             if line.strip() == "? keys":
                 return rows
             rows.append(line.split("│"))
@@ -631,7 +650,7 @@ class Terminal:
         # before sending another key, which could otherwise become an Alt chord.
         self.contains("Esc back")
         self.send("\x1b")
-        self.wait(lambda: any(line.strip() == "? keys" for line in self.centered_lines()),
+        self.wait(lambda: any(line.strip() == "? keys" for line in self.inspector_lines()),
                   "Escape did not return from the evidence detail to the board")
 
     def rail_start(self):
@@ -753,7 +772,7 @@ class Terminal:
             before, _, after = rail.partition(title)
             x = before.rfind(mark)
             tail = after.strip().removeprefix("◆").strip()
-            if x >= 0 and (not tail or tail.startswith(("—", "·"))):
+            if x >= 0 and (not tail or tail.startswith((":", "·"))):
                 assert self.screen.buffer[y][start + x].fg.upper() == palette["roles"][tone].lstrip("#"), rail
                 return
         raise AssertionError(f"Missing colored {mark} and full title {title!r} in the passive rail\n{self.rail_text()}")
@@ -939,7 +958,9 @@ function sessionFor(record) {{
  }}
  return manager.getSessionFile();
 }}
-console.log(JSON.stringify({{covered,question,legacy,approved,beads,inProgress,readyDraft,graphDraft,session:sessionFor(covered),planOnlySession:sessionFor(planOnly.id)}}));store.close();
+const csvSession = SessionManager.create({json.dumps(str(project))});
+csvSession.appendMessage({{role:'user',content:{json.dumps(csv_start)},timestamp:Date.now()}});
+console.log(JSON.stringify({{covered,question,legacy,approved,beads,inProgress,readyDraft,graphDraft,session:sessionFor(covered),planOnlySession:sessionFor(planOnly.id),csvSession:csvSession.getSessionFile()}}));store.close();
 """
     result = subprocess.run(["bun", "--no-env-file", "-e", source], env=env, cwd=root, text=True, capture_output=True, check=True, timeout=30)
     return json.loads(result.stdout)
@@ -997,12 +1018,12 @@ const tasks = [
   ['export-guide','Document the export','Document how to export and validate events.','The guide reproduces the example output.','docs/export.md',['guide-example']],
 ].map(([key,title,description,acceptance,path,blockedBy])=>({key,title,description,acceptance,owns:[path],blockedBy,requirements:['R1'],assignment:{capability:'standard',reasoning:'off'}}));
 const record = store.change(discovery.id,row=>{
-  const spec = {status:SpecStatus.Frozen,version:1,acceptedRevision:row.revision,approvalAt:'2026-11-24T00:00:00Z',draft};
+  const spec = {status:SpecStatus.Interrogating,version:1,acceptedRevision:row.revision,draft};
   row.specification = {...spec,coverageRevision:coverageToken(spec)};
   row.leadPlan.draft = applyDeliveryPolicy(draftSchema.parse({summary:'Ship the CLI and guide independently. Keep exploratory notes local.',tasks}),policy);
   row.planSpecificationRevision = specificationToken(spec);
 });
-handoffDraft(record);
+handoffDraft(record, true);
 const usage = {input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}};
 const turn = (role,content) => session.appendMessage(role === 'user' ? {role,content,timestamp:Date.now()} :
   {role,content:[{type:'text',text:content}],api:'openai-completions',provider:'fixture',model:'tiny',usage,stopReason:'stop',timestamp:Date.now()});
@@ -1013,8 +1034,8 @@ session.appendMessage({role:'assistant',content:[{type:'toolCall',id:'plan-expor
   api:'openai-completions',provider:'fixture',model:'tiny',usage,stopReason:'toolUse',timestamp:Date.now()});
 session.appendMessage({role:'toolResult',toolCallId:'plan-export',toolName:'draft_implementation_plan',content:[{type:'text',text:'Draft saved.'}],isError:false,timestamp:Date.now()});
 turn('assistant','The exporter and the guide each have their own PR. The guide includes a validated sample. The exploratory notes stay in this checkout.');
-turn('user','Freeze this specification. I want to review the graph and both PRs together before creating tasks.');
-turn('assistant','The frozen specification and the five beads are ready for handoff review.');
+turn('user','I want to review the specification, graph and both PRs together before creating tasks.');
+turn('assistant','The specification and the five beads are ready for handoff review.');
 session.appendCustomEntry('studio:discovery',{id:record.id,project:record.project});
 // Restore the lead model with the saved conversation; the profile comes from global configuration.
 session.appendModelChange('openai-codex','local-review');
@@ -1027,7 +1048,7 @@ console.log(JSON.stringify({id:record.id,session:session.getSessionFile()}));sto
     before = list(bead_reads)
     try:
         def frame():
-            # Inspect only the floating review. The transcript behind it also contains a graph.
+            # Inspect only the attached review. The transcript behind it also contains a graph.
             for y, line in enumerate(terminal.screen.display):
                 x = line.find("╭─ Approve Event export and guide")
                 if x >= 0:
@@ -1046,14 +1067,14 @@ console.log(JSON.stringify({id:record.id,session:session.getSessionFile()}));sto
             terminal.wait(lambda: not frame(), "Escape did not dismiss the approval")
 
         # The transcript is restored after extension and shortcut binding. The rail alone can paint before then.
-        terminal.contains("The frozen specification and the five beads are ready for handoff review.")
+        terminal.contains("The specification and the five beads are ready for handoff review.")
         terminal.wait_for_rail()
         terminal.contains("local-review")
         open_review()
         first_page = frame()
         assert any("Implementation" in line and "Delivery" in line for line in first_page), first_page
         wide = " ".join(" ".join(first_page).split())
-        for item in ("◆ Frozen · v1", "● 13 satisfied", "├─╮", "Enter Specification",
+        for item in ("◇ Draft · v1", "● 13 satisfied", "├─╮", "Enter Specification", "records the specification on the root bead",
                      "Profile global · lead openai-codex/local-review · worker openai-codex/local-review · reviewer openai-codex/local-review"):
             assert item in wide, (item, wide)
         column = next(line.index("Delivery") for line in first_page if "Delivery" in line)
@@ -1080,7 +1101,7 @@ console.log(JSON.stringify({id:record.id,session:session.getSessionFile()}));sto
             pages.append(" ".join(" ".join(current).split()))
             if "Worker  standard · openai-codex/local-review" in " ".join(current):
                 terminal.capture("socrates-worker-assignment")
-            if "Enter create tasks and implement" in pages[-1]:
+            if "Enter approve spec and queue work" in pages[-1]:
                 break  # Leave the final authorization to an operator.
             terminal.send("\r")
             terminal.wait(lambda: bool(frame()) and frame() != current, "Enter did not advance the displayed review")
@@ -1099,14 +1120,28 @@ console.log(JSON.stringify({id:record.id,session:session.getSessionFile()}));sto
         with sqlite3.connect(Path(env["STUDIO_STATE_DIR"]) / "discoveries.sqlite") as db:
             saved = json.loads(db.execute("SELECT record FROM discoveries WHERE id=?", (record["id"],)).fetchone()[0])
         assert "handoff" not in saved and "approved" not in saved, saved
+        assert saved["specification"]["status"] == "interrogating", saved
     finally:
         terminal.close()
 
 
 def check_csv_workflow(terminal, home):
+    def decision_rows():
+        display = terminal.screen.display
+        for y, row in enumerate(display):
+            if "╭─ Socrates decision" not in row:
+                continue
+            left = row.index("╭─ Socrates decision")
+            right = row.index("╮", left)
+            return [line[left + 1:right] for line in display[y + 1:] if line[left] == "│"]
+        return []
+
+    def options_column():
+        return " ".join(row.partition("│")[0].strip().lstrip("╰╎★→ ").strip() for row in decision_rows() if "│" in row)
+
     def comparison_column():
-        lines = (row.split("│") for row in terminal.screen.display)
-        return " ".join(columns[3].strip() for columns in lines if len(columns) >= 6)
+        lines = (row.split("│") for row in decision_rows())
+        return " ".join(columns[-1].strip() for columns in lines if len(columns) == 3)
 
     def saved(kind):
         with sqlite3.connect(home / "state/discoveries.sqlite") as db:
@@ -1123,51 +1158,111 @@ def check_csv_workflow(terminal, home):
     terminal.contains(csv_diagram)
     terminal.contains("Gets row diagnostics")
     rail = " ".join(terminal.rail_text().split())
-    assert f"○ Scope ◆ · ◐ Risk — {csv_action}" in rail, rail
-    assert "◐ Verification · ◐ Harmony — Check identical row errors." in rail, rail
+    assert f"○ Scope ◆ · ◐ Risk: {csv_action}" in rail, rail
+    assert "◐ Verification · ◐ Harmony: Check identical row errors." in rail, rail
+    terminal.assert_styled_text("Risk:", bold=True)
+    assert any("Risk: " + csv_action.split()[0] in row for row in terminal.screen.display)
     assert rail.count(csv_action) == 1, rail
     terminal.capture("workflow-properties")
     csv_diagram_seen.set()
     terminal.contains(csv_question)
     terminal.contains(csv_context)
-    terminal.contains("Gets row diagnostics")
-    terminal.wait(lambda: any("Shared validator" in row and "Use one" in row and "Trade-offs" in row
-                              for row in terminal.screen.display), "Trade-offs did not appear in a third column")
-    terminal.contains("- ↑ Same row errors.")
-    terminal.contains("- ↓ Coupled fixes.")
-    terminal.contains("- ◇ Rules align.")
+    terminal.wait(lambda: any(csv_question + " " + csv_context in row for row in decision_rows()),
+                  "The question and its context should share a wrapped line")
+    terminal.wait(lambda: any("Options" in row and "Answer" in row and "Trade-offs" in row
+                              for row in decision_rows()), "Decision did not show the three column headings")
+    terminal.wait(lambda: any("Shared validator" in row and "Use one" in row and "Same row errors" in row
+                              for row in decision_rows()), "The answer and trade-offs did not align with the options")
+    top = next(y for y, row in enumerate(terminal.screen.display) if row.startswith("╭─ Socrates decision"))
+    bottom = next(y for y in range(top + 1, terminal.screen.lines) if terminal.screen.display[y].startswith("╰"))
+    assert terminal.screen.display[top].endswith("╮") and bottom - top >= 7, terminal.text()
+    assert "Waiting for your answer" not in terminal.text(), terminal.text()
+    terminal.wait(lambda: csv_alternative in " ".join(options_column().split()),
+                  "The unfocused option label did not wrap in full")
+    terminal.contains("↑↑↑ Same row errors.")
+    terminal.contains("↑↑ One fixture set.")
+    terminal.contains("↓ Shared release timing.")
+    terminal.contains("↓↓ Coupled fixes.")
+    terminal.contains("◇ Rules align.")
+    for glyph, tone in (("↑", "status.success"), ("↓", "status.error"), ("◇", "status.warning")):
+        terminal.assert_styled_text(glyph, fg=tone, lines=range(top + 1, bottom))
     assert saved("guided")["specification"]["exchange"]["prompt"]["question"] == csv_question
     options = saved("guided")["specification"]["exchange"]["prompt"]["options"]
     assert options[0]["tradeoffs"]["condition"] == "Rules align."
+    assert saved("guided")["specification"]["exchange"]["prompt"]["recommendation"] == {
+        "option": csv_alternative, "rationale": csv_rationale_markdown,
+    }
+    terminal.contains("★ Separate validators")
+    terminal.contains("→ Shared validator")
+    assert csv_rationale not in comparison_column(), terminal.text()
     terminal.capture("workflow-question")
     terminal.send("j")
-    terminal.wait(lambda: "- ↓ Rules may drift." in comparison_column(),
+    terminal.wait(lambda: csv_alternative in " ".join(options_column().split()),
+                  "The focused option label did not wrap in full")
+    terminal.wait(lambda: "↓↓↓ Rules may drift." in comparison_column(),
                   "Changing focus did not update the Trade-offs column")
-    assert "…" in comparison_column(), "The long gain should make room for the cost"
+    terminal.wait(lambda: "as each path evolves." in comparison_column(),
+                  "The wide decision should show the full benefit without hiding the cost")
+    terminal.wait(lambda: "Model recommendation " + csv_rationale in " ".join(comparison_column().replace("▎", "").split()),
+                  "The recommended option did not show its rationale with its trade-offs")
+    terminal.contains("→ ★ Separate validators")
+    terminal.contains("▎ ★ Model recommendation")
+    terminal.assert_styled_text("▎", fg="accent")
+    terminal.assert_styled_text("Model recommendation", fg="accent", bold=True)
+    terminal.assert_styled_text("read-only", bold=True)
+    terminal.assert_styled_text("Give each path its own policy.", bold=True)
+    terminal.assert_styled_text("Preview", bold=True)
+    terminal.assert_styled_text("Apply", bold=True)
     terminal.capture("workflow-question-alternative")
     terminal.send("l")
     terminal.wait(
         lambda: "Preview and Apply can change their rules independently as each path evolves."
-        in " ".join(column.strip() for row in terminal.screen.display if row.startswith("│")
-                    for column in row.split("│")[1:2]),
+        in " ".join(" ".join(decision_rows()).split()),
         "The full trade-off was not visible in details",
     )
+    terminal.wait(lambda: any("▎ ★ Model recommendation" in row for row in decision_rows()),
+                  "The details view should render the same recommendation callout")
     terminal.send("h")
-    terminal.wait(lambda: "- ↓ Rules may drift." in comparison_column(), "Details did not return to the chosen option")
+    terminal.wait(lambda: "↓↓↓ Rules may drift." in comparison_column(), "Details did not return to the chosen option")
     assert "answer" not in saved("guided")["specification"]["exchange"]
     terminal.send("k")
-    terminal.contains("- ↓ Coupled fixes.")
+    terminal.contains("↓↓ Coupled fixes.")
     terminal.send("\x1b")
     terminal.contains("The CSV question is still open.")
+    terminal.wait_for_rail()
     assert "answer" not in saved("guided")["specification"]["exchange"]
     terminal.resize(60, 24)
     terminal.send("/socrates\r")
     terminal.contains(csv_context)
     terminal.contains("→ Shared validator")
-    terminal.contains("- ↑ Same row errors.")
-    terminal.contains("- ↓ Coupled fixes.")
-    terminal.contains("- ◇ Rules align.")
+    terminal.contains("Trade-offs")
+    terminal.contains("↑↑↑ Same row errors.")
+    terminal.contains("↓↓ Coupled fixes.")
+    terminal.contains("◇ Rules align.")
+    terminal.wait(lambda: any(row.startswith("╰─") and "Esc " in row and "…" not in row
+                              for row in terminal.screen.display),
+                  "The narrow decision footer hid a keyboard control")
     terminal.capture("workflow-question")
+    terminal.resize(54, 18)
+    terminal.contains("→ Shared validator")
+    terminal.send("j")
+    terminal.wait(lambda: "PgUp/PgDn" in terminal.text() and "Give each path" in terminal.text(),
+                  "The long answer should advertise scrolling")
+    for _ in range(3):
+        terminal.send("\x1b[6~")
+    terminal.contains("↓↓↓ Rules may drift.")
+    terminal.wait(lambda: csv_rationale in " ".join(" ".join(
+        row.rpartition("│")[2].replace("▎", "") for row in decision_rows()).split()),
+        "The model rationale was not reachable in the narrow comparison")
+    assert sum("▎" in row for row in decision_rows()) >= 3, terminal.text()
+    terminal.contains("Enter show choice")
+    terminal.capture("workflow-question-scrolled-tradeoffs")
+    terminal.send("\r")
+    terminal.contains("→ ★ Separate")
+    assert "answer" not in saved("guided")["specification"]["exchange"]
+    terminal.send("k")
+    terminal.resize(60, 24)
+    terminal.contains("→ Shared validator")
     terminal.send("\r")
     terminal.contains("Decision D1 · Use one shared validator")
     terminal.contains("R1 acceptance · " + csv_acceptance)
@@ -1376,7 +1471,7 @@ def run(output, launcher):
             terminal.send("\x15")
             terminal.send("/socrates-status inspect\r")
             terminal.contains("Needs attention")
-            terminal.centered_inspector("Status inspection")
+            terminal.attached_inspector("Status inspection")
             terminal.contains("▸ Satisfied 9")
             terminal.contains("Wave 2")
             terminal.wait(lambda: any("Specification" in line and "Implementation" in line for line in terminal.screen.display), "Wide inspector did not show parallel columns")
@@ -1453,7 +1548,7 @@ def run(output, launcher):
             terminal.inspector_contains("9 satisfied")
             terminal.assert_foreground("2 open", "status.error")
             terminal.assert_foreground("2 partial", "status.warning")
-            assert "recheck" not in " ".join(terminal.centered_lines()).lower(), terminal.text()
+            assert "recheck" not in " ".join(terminal.inspector_lines()).lower(), terminal.text()
             terminal.select_row("Verification")
             terminal.send("\r")
             terminal.inspector_contains("Question and resume are covered.")
@@ -1508,17 +1603,17 @@ def run(output, launcher):
             terminal.assert_mark('Verify the handoff', '×', 'status.error')
             for title, state in (("Record property evidence", "Closed"), ("Keep the lead available", "In progress"),
                                  ("Verify the handoff", "Blocked")):
-                assert any(title in line and line.rstrip().endswith(state) for line in terminal.centered_lines()), terminal.text()
+                assert any(title in line and line.rstrip().endswith(state) for line in terminal.inspector_lines()), terminal.text()
             terminal.capture('status-board-linked')
             terminal.send('\x1b')
-            terminal.wait(lambda: not any(line.strip() == "? keys" for line in terminal.centered_lines()),
+            terminal.wait(lambda: not any(line.strip() == "? keys" for line in terminal.inspector_lines()),
                           "The evidence board did not close before opening the plan")
             terminal.send('/plan\r')
             terminal.contains('Enter details')
             def selected_task(title):
                 terminal.wait(lambda: any(line.lstrip().startswith('› ') and
                                           (line.rstrip().endswith('  ' + title) or '  ' + title + ' · ' in line)
-                                          for line in terminal.centered_lines()),
+                                          for line in terminal.inspector_lines()),
                               f"The plan graph did not select {title!r}")
             selected_task('Record property evidence')
             for title in ('Keep the lead available', 'Verify the handoff'):
@@ -1526,7 +1621,7 @@ def run(output, launcher):
                 selected_task(title)
             terminal.assert_mark('Verify the handoff', '×', 'status.error')
             linked_beads['bd-verify']['status'] = 'open'
-            terminal.wait(lambda: any("1 open" in line for line in terminal.centered_lines()),
+            terminal.wait(lambda: any("1 open" in line for line in terminal.inspector_lines()),
                           "The open count in the plan inspector did not refresh", timeout=15)
             terminal.send('\r')
             terminal.inspector_contains('The selected bead matches the reviewed work.')
@@ -1566,7 +1661,7 @@ def run(output, launcher):
             terminal.send("/plan\r")
             terminal.contains("Enter details")
             terminal.contains("Record property evidence")
-            plan_view = "\n".join(terminal.centered_inspector("Standalone work breakdown", "Enter details"))
+            plan_view = "\n".join(terminal.attached_inspector("Standalone work breakdown", "Enter details"))
             assert 'No Socrates specification' not in plan_view and 'Wave 1' not in plan_view, plan_view
             terminal.resize(60, 24)
             terminal.contains("Review changes in the dock")
@@ -1612,6 +1707,11 @@ def run(output, launcher):
             assert revised["scope"]["status"] == "satisfied" and revised["scope"]["reason"] == ownership_answer, revised
             assert revised["verification"]["status"] == "partial" and "R1" in revised["verification"]["reason"], revised
             terminal.contains("Checked the saved discovery for remaining gaps.")
+        finally:
+            terminal.close()
+        terminal = terminal_type(project, env, output, records['csvSession'])
+        try:
+            terminal.contains(csv_start)
             check_csv_workflow(terminal, home)
         finally:
             terminal.close()

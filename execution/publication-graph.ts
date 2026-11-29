@@ -13,6 +13,7 @@ import type { RetainedHandoffIntent } from "./handoff-model.ts";
 import { ExecutionPhase } from "./phase.ts";
 import type { Execution, ExecutionStore } from "./store.ts";
 import type { RuntimeProject } from "./target.ts";
+import { acceptanceAmendment, matchesAmendmentApproval } from "./amendment.ts";
 
 type PlanTask = LeadDraft["tasks"][number];
 
@@ -61,7 +62,42 @@ function approvedDraft(store: ExecutionStore, project: RuntimeProject, intent: R
   }
 }
 
-function requireApprovedBead(bead: NativeBead, task: PlanTask, draft: LeadDraft, intent: RetainedHandoffIntent): void {
+function checkedAcceptance(
+  store: ExecutionStore,
+  project: RuntimeProject,
+  bead: NativeBead,
+  task: PlanTask,
+  intent: RetainedHandoffIntent,
+): boolean {
+  const marker = acceptanceAmendment(bead);
+  if (marker === undefined || marker.state === "released") return bead.acceptance_criteria === task.acceptance;
+  if (marker.state !== "applied" || marker.approval === undefined || marker.previous !== task.acceptance) return false;
+  const discoveries = new Discoveries(store.directory);
+  try {
+    return discoveries
+      .list(project.root)
+      .some(
+        (record) =>
+          record.handoff?.phase === HandoffPhase.Complete &&
+          record.handoff.target.id === project.id &&
+          record.revision === intent.id &&
+          record.approved === intent.digest &&
+          record.graph?.[task.key] === bead.id &&
+          record.acceptanceAmendments?.some((approval) => matchesAmendmentApproval(bead, approval)) === true,
+      );
+  } finally {
+    discoveries.close();
+  }
+}
+
+function requireApprovedBead(
+  store: ExecutionStore,
+  project: RuntimeProject,
+  bead: NativeBead,
+  task: PlanTask,
+  draft: LeadDraft,
+  intent: RetainedHandoffIntent,
+): void {
   if (
     bead.id !== intent.ids[task.key] ||
     bead.metadata["studio.graph"] !== intent.id ||
@@ -72,7 +108,7 @@ function requireApprovedBead(bead: NativeBead, task: PlanTask, draft: LeadDraft,
     !isDeepStrictEqual(bead.metadata["studio.worker"], intent.workers?.[task.key]) ||
     bead.title !== task.title ||
     bead.description !== task.description ||
-    bead.acceptance_criteria !== task.acceptance
+    !checkedAcceptance(store, project, bead, task, intent)
   )
     throw new Error(`Task ${bead.id} differs from its approved task graph`);
 }
@@ -86,7 +122,7 @@ export function approvedHandoffTask(
   const draft = approvedDraft(store, project, intent);
   const task = draft.tasks.find((entry) => intent.ids[entry.key] === bead.id);
   if (planDigest(draft) !== intent.digest || !task) throw new Error("The task does not match its approved handoff");
-  requireApprovedBead(bead, task, draft, intent);
+  requireApprovedBead(store, project, bead, task, draft, intent);
   return { draft, task };
 }
 
@@ -128,7 +164,7 @@ export function publicationPrerequisites(
     const receipt = matches[0];
     if (matches.length !== 1 || !receipt?.bead)
       throw new Error(`Cannot confirm one completed execution for prerequisite ${dependency.key}`);
-    requireApprovedBead(receipt.bead, dependency, draft, intent);
+    requireApprovedBead(store, project, receipt.bead, dependency, draft, intent);
     requireExecutionScope(receipt, dependency);
     if (
       (receipt.review?.trim().length ?? 0) === 0 ||

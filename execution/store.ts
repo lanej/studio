@@ -38,7 +38,14 @@ export const operatorDecisionSchema = z.object({
     launchToken: z.uuid(),
     contract: z.string().regex(/^[a-f0-9]{64}$/u),
   }),
-  answer: z.object({ text: z.string().min(1).max(4000), at: z.string() }).optional(),
+  answer: z
+    .object({
+      text: z.string().min(1).max(4000),
+      at: z.string(),
+      by: z.literal("lead").optional(),
+      evidence: z.string().min(1).max(2000).optional(),
+    })
+    .optional(),
   appliedHead: z.string().optional(),
 });
 export type OperatorDecision = z.infer<typeof operatorDecisionSchema>;
@@ -76,6 +83,7 @@ export const executionSchema = z.object({
   pane: z.number().int().nonnegative().optional(),
   workerSessionFile: z.string().optional(),
   recoveries: z.number().int().nonnegative().default(0),
+  leadRetry: z.object({ evidence: z.string().min(1).max(2000), at: z.string() }).optional(),
   controllerSession: z.string().optional(),
   controllerSessionFile: z.string().optional(),
   readyNotice: z.object({ id: z.string(), head: z.string() }).optional(),

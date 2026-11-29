@@ -165,11 +165,10 @@ discoveries.close();
 
         def check_worker_pane():
             console.contains("Enter inspect")
-            # The active selection is inside a pane laid over the middle of the lead.
-            # Neither the bottom dock nor the right sidebar can satisfy these bounds.
+            # The active selection is in the command area, separate from the passive status.
             console.wait(lambda: any("› " in line[:console.screen.columns // 2]
                                      for line in console.screen.display[1:-1]),
-                         "The worker picker did not open over the lead")
+                         "The worker picker did not open in the command area")
             console.framed_pane("Workers")
 
         def check_question_preview():
@@ -222,7 +221,7 @@ discoveries.close();
         check_worker_pane()
         console.contains("worker-restore")
         check_question_preview()
-        console.capture("worker-float")
+        console.capture("worker-browser")
         console.send("\x1bw")
         console.framed_pane("Workers")
         top, bottom, left, right = console.framed_pane("Workers")
@@ -245,7 +244,7 @@ discoveries.close();
         console.send("\r")
         console.contains("Brief & acceptance")
         console.inspector_contains("Keep the graph visible on resize")
-        console.centered_inspector("Tasks ·")
+        console.attached_inspector("Tasks ·")
         console.capture("worker-task")
         console.send("\x1b")
         console.wait(lambda: "Brief & acceptance" not in console.text(),
@@ -264,7 +263,7 @@ discoveries.close();
         open_workers()
         select_first()
         check_question_preview()
-        console.capture("worker-float")
+        console.capture("worker-browser")
         dismiss_workers()
 
         console.resize(128, 34)
@@ -296,11 +295,11 @@ discoveries.close();
         open_workers()
         select_first()
         console.send("\r")
-        console.contains("Brief & acceptance")
+        console.contains("Operator decision evidence")
         console.resize(100, 32)
         console.select_inspector_action("↗ Answer operator decision")
         console.assert_styled_text("› ↗ Answer operator decision", bg="selection.bg")
-        console.assert_styled_text("Brief & acceptance", bg="surface.raised")
+        console.assert_styled_text("Operator decision evidence", bg="surface.raised")
         console.capture("operator-question")
         console.resize(128, 34)
         console.contains("› ↗ Answer operator decision")
@@ -346,9 +345,9 @@ discoveries.close();
         console.contains(second.replace("select", "Xselect"))
         console.send("\x1b")
         console.contains("Answer cancelled")
-        console.contains("Brief & acceptance")
+        console.contains("Operator decision evidence")
         console.send("\x1b")
-        console.wait(lambda: "Brief & acceptance" not in console.text(), "Escape did not return to the lead")
+        console.wait(lambda: "Operator decision evidence" not in console.text(), "Escape did not return to the lead")
         console.contains(preserved_draft)
         console.send("!")
         console.contains(preserved_draft[:-1] + "!.")

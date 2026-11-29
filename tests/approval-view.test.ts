@@ -15,7 +15,7 @@ import { reviewPlan, showTask } from "../ui.ts";
 import { specificationPanel } from "../socrates/specification-panel.ts";
 import { readySpecification } from "./fixtures/socrates.ts";
 
-function view(columns: number, rows: number) {
+function view(columns: number, rows: number, expectFullScreen = true) {
   const dimensions = { columns, rows };
   const terminal = new ProcessTerminal();
   Object.defineProperties(terminal, {
@@ -29,12 +29,13 @@ function view(columns: number, rows: number) {
   let result: unknown;
   const ui: Pick<ExtensionUIContext, "custom"> = {
     custom(factory, options) {
-      assert.equal(options?.overlay, true);
-      assert.deepEqual(options.overlayOptions, {
-        width: "100%",
-        maxHeight: "100%",
-        margin: 1,
-      });
+      assert.equal(options?.overlay === true, expectFullScreen);
+      if (expectFullScreen)
+        assert.deepEqual(options?.overlayOptions, {
+          anchor: "top-left",
+          width: "100%",
+          maxHeight: "100%",
+        });
       return new Promise((resolve, reject) => {
         const created = factory(tui, theme, new KeybindingsManager(), (value) => {
           result = value;
@@ -144,14 +145,14 @@ await test("review resize and cancellation preserve authority, and task details 
   assert.equal(current.result(), undefined);
   current.input("\x1b");
   assert.equal(await outcome, false);
-  const details = view(28, 8);
+  const details = view(28, 8, false);
   const closed = showTask(details.ctx, Array.from({ length: 30 }, (_, index) => `Detail ${String(index)}`).join("\n"));
   await Promise.resolve();
-  assert.equal(details.render()[0], "Detail 0");
+  assert.match(details.render()[1] ?? "", /│ Detail 0 /u);
   details.input("j");
-  assert.equal(details.render()[0], "Detail 1");
+  assert.match(details.render()[1] ?? "", /│ Detail 1 /u);
   details.input("k");
-  assert.equal(details.render()[0], "Detail 0");
+  assert.match(details.render()[1] ?? "", /│ Detail 0 /u);
   details.input("\x1b");
   await closed;
 });

@@ -154,36 +154,62 @@ export function applyDraftUpdate(
   return { ...draft, coverage };
 }
 
+const tradeoffText = z.string().trim().min(1).max(240);
+const weightedTradeoff = z.strictObject({
+  text: tradeoffText,
+  weight: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+});
+const optionTradeoffs = z.union([
+  z.strictObject({
+    benefits: z.array(weightedTradeoff).min(1),
+    costs: z.array(weightedTradeoff).min(1),
+    condition: tradeoffText.optional(),
+  }),
+  z
+    .strictObject({
+      benefit: tradeoffText,
+      cost: tradeoffText,
+      condition: tradeoffText.optional(),
+    })
+    .transform(({ benefit, cost, condition }) => ({
+      benefits: [{ text: benefit, weight: 1 as const }],
+      costs: [{ text: cost, weight: 1 as const }],
+      condition,
+    })),
+]);
+
 export const specQuestion = z
   .strictObject({
     decisionId,
     question: text,
     context: text.optional(),
     evidence: questionEvidence,
+    recommendation: z.strictObject({ option: text, rationale: text }).optional(),
     options: z
       .array(
         z.strictObject({
           label: text,
           description: text,
-          tradeoffs: z
-            .strictObject({
-              benefit: z.string().trim().min(1).max(240),
-              cost: z.string().trim().min(1).max(240),
-              condition: z.string().trim().min(1).max(240).optional(),
-            })
-            .optional(),
+          tradeoffs: optionTradeoffs.optional(),
           details: text.optional(),
           evidence: questionEvidence,
         }),
       )
       .max(4),
   })
-  .superRefine(({ options }, ctx) => {
+  .superRefine(({ options, recommendation }, ctx) => {
     const labels = options.map(({ label }) => label);
     if (labels.length === 1 || new Set(labels).size !== labels.length) {
       ctx.addIssue({
         code: "custom",
         message: "Use zero options for text or two to four distinct choices",
+      });
+    }
+    if (recommendation !== undefined && !labels.includes(recommendation.option)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["recommendation", "option"],
+        message: "Use the exact label of an offered option",
       });
     }
   });

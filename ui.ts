@@ -1,7 +1,7 @@
 import { getMarkdownTheme, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { Markdown, matchesKey, Text, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
-import { floatingPaneHeight, floatingPaneOptions, framePaneRows, paintPaneLine, paneMouse } from "./floating-pane.ts";
+import { attachedPaneHeight, framePaneRows, paintPaneLine, paneMouse, reviewViewport } from "./floating-pane.ts";
 import { NavigationKey } from "./runtime.ts";
 import { renderPlanReview, type PlanReview } from "./plan-review.ts";
 
@@ -60,71 +60,47 @@ export function markdownPanel(
     },
   };
 }
-// Editor-slot components can be clipped by retained widgets. These modal views own
-// an explicit terminal region, so content and action rows share the same height budget.
-const documentOverlay = {
-  overlay: true,
-  overlayOptions: { width: "100%", maxHeight: "100%", margin: 1 },
-} as const;
-
-export async function showTask(
-  ctx: CustomContext,
-  details: string | PanelContent,
-  layout: "inline" | "floating" = "inline",
-): Promise<void> {
-  const floating = layout === "floating";
-  await ctx.ui.custom<undefined>(
-    (tui, theme, _keys, done) => {
-      const text = typeof details === "string" ? new Text(theme.fg("text", details), 0, 0) : details(theme);
-      let offset = 0;
-      let maximum = 0;
-      return {
-        invalidate() {
-          text.invalidate();
-        },
-        render(width) {
-          const inner = floating ? Math.max(1, width - 4) : width;
-          const lines = text.render(inner);
-          const height = floating
-            ? Math.max(0, floatingPaneHeight(tui.terminal.rows) - 2)
-            : Math.max(1, tui.terminal.rows - 2);
-          maximum = Math.max(0, lines.length - height);
-          offset = Math.min(offset, maximum);
-          const visible = lines.slice(offset, offset + height);
-          return floating
-            ? framePaneRows({
-                body: visible,
-                footer: theme.fg("muted", maximum > 0 ? "j/k scroll   Esc close" : "Esc close"),
-                width,
-                border: (line) => theme.fg("border", line),
-              })
-                .slice(0, floatingPaneHeight(tui.terminal.rows))
-                .map((line) => paintPaneLine(theme, "userMessageBg", line))
-            : visible;
-        },
-        handleMouse(event) {
-          if (!floating) return undefined;
-          return paneMouse(event, (delta) => {
-            offset = Math.max(0, Math.min(maximum, offset + delta));
-          });
-        },
-        handleInput(input) {
-          if (
-            matchesKey(input, NavigationKey.Escape) ||
-            matchesKey(input, NavigationKey.Enter) ||
-            matchesKey(input, NavigationKey.Cancel)
-          )
-            done(undefined);
-          else if (matchesKey(input, NavigationKey.Down) || matchesKey(input, NavigationKey.VimDown))
-            offset = Math.min(maximum, offset + 1);
-          else if (matchesKey(input, NavigationKey.Up) || matchesKey(input, NavigationKey.VimUp))
-            offset = Math.max(0, offset - 1);
-          tui.requestRender();
-        },
-      };
-    },
-    floating ? { overlay: true, overlayOptions: floatingPaneOptions } : documentOverlay,
-  );
+export async function showTask(ctx: CustomContext, details: string | PanelContent): Promise<void> {
+  await ctx.ui.custom<undefined>((tui, theme, _keys, done) => {
+    const text = typeof details === "string" ? new Text(theme.fg("text", details), 0, 0) : details(theme);
+    let offset = 0;
+    let maximum = 0;
+    return {
+      invalidate() {
+        text.invalidate();
+      },
+      render(width) {
+        const lines = text.render(Math.max(1, width - 4));
+        const height = attachedPaneHeight(tui.terminal.rows) - 2;
+        maximum = Math.max(0, lines.length - height);
+        offset = Math.min(offset, maximum);
+        return framePaneRows({
+          body: lines.slice(offset, offset + height),
+          footer: theme.fg("muted", maximum > 0 ? "j/k scroll   Esc close" : "Esc close"),
+          width,
+          border: (line) => theme.fg("border", line),
+        }).map((line) => paintPaneLine(theme, "userMessageBg", line));
+      },
+      handleMouse(event) {
+        return paneMouse(event, (delta) => {
+          offset = Math.max(0, Math.min(maximum, offset + delta));
+        });
+      },
+      handleInput(input) {
+        if (
+          matchesKey(input, NavigationKey.Escape) ||
+          matchesKey(input, NavigationKey.Enter) ||
+          matchesKey(input, NavigationKey.Cancel)
+        )
+          done(undefined);
+        else if (matchesKey(input, NavigationKey.Down) || matchesKey(input, NavigationKey.VimDown))
+          offset = Math.min(maximum, offset + 1);
+        else if (matchesKey(input, NavigationKey.Up) || matchesKey(input, NavigationKey.VimUp))
+          offset = Math.max(0, offset - 1);
+        tui.requestRender();
+      },
+    };
+  });
 }
 
 const planReviewBreakpoint = 100;
@@ -184,16 +160,7 @@ export async function reviewPlan(
   return ctx.ui.custom<boolean>(
     (tui, theme, _keys, done) => createPlanApproval(tui, theme, done, heading, details, action, evidence),
     {
-      ...(typeof details !== "object"
-        ? documentOverlay
-        : {
-            overlay: true,
-            overlayOptions: {
-              anchor: "top-left",
-              width: "100%",
-              maxHeight: "100%",
-            },
-          }),
+      ...reviewViewport,
       blocked: { kind: "permission", message: heading },
     },
   );

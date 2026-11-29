@@ -147,6 +147,20 @@ def wait_for_lead(case: Case) -> None:
     terminal.focus_pane(pane)
 
 
+def decision_body(screen: str, *, preview: bool = False) -> str:
+    body = []
+    left = right = None
+    for row in screen.splitlines():
+        if "╭─ Socrates decision" in row:
+            left, right = row.index("╭─ Socrates decision"), row.index("╮", row.index("╭─ Socrates decision"))
+        elif left is not None and right is not None:
+            if row[left:left + 1] == "╰":
+                break
+            content = row[left + 1:right]
+            body.append(content.partition("│")[2] if preview else content)
+    return " ".join(" ".join(body).split())
+
+
 def exercise_selector(case: Case) -> None:
     terminal, pane = case.terminal, case.pane
     artifacts = case.harness.artifacts
@@ -155,17 +169,17 @@ def exercise_selector(case: Case) -> None:
         return terminal.capture_pane(pane)
 
     terminal.until("focused choice shows its explanation", lambda:
-                   "│" in view() and "Retry in the same checkout" in view())
+                   "Retry in the same checkout" in decision_body(view(), preview=True))
     terminal.send_to_pane(pane, "j")
     terminal.until("j moves focus and updates the explanation", lambda:
-                   "→ Remove it" in view() and "Recover from the saved" in view())
+                   "→ Remove it" in view() and "Recover from the saved transcript" in decision_body(view(), preview=True))
     assert "answer" not in case.specification()["exchange"]
     terminal.send_to_pane(pane, "k")
     terminal.until("k restores the first choice and explanation", lambda:
-                   f"→ {ARCHIVE.answer}" in view() and "Retry in the same checkout" in view())
+                   f"→ {ARCHIVE.answer}" in view() and "Retry in the same checkout" in decision_body(view(), preview=True))
     terminal.send_to_pane(pane, "l")
     terminal.until("choice details open with question context", lambda:
-                   "Octo has confirmed the merge" in " ".join(view().split()))
+                   "Octo has confirmed the merge" in decision_body(view()))
     terminal.send_to_pane(pane, "\r")
     assert "answer" not in case.specification()["exchange"]
     detail_markers = {
@@ -174,7 +188,7 @@ def exercise_selector(case: Case) -> None:
         "The retry fixture exited with status 7.",
     }
     for _ in range(55):
-        page = " ".join(view().split())
+        page = decision_body(view())
         detail_markers = {marker for marker in detail_markers if marker not in page}
         if "Run archive --retry" in page:
             assert "`archive --retry`" not in page and "https://example.com/retention" not in page
@@ -189,7 +203,7 @@ def exercise_selector(case: Case) -> None:
 
     terminal.send_to_pane(pane, ";")
     terminal.until("hints appear beside all three choices", lambda:
-                   "a Keep the checkout ▸" in view() and "s Remove it" in view() and "d Type an answer" in view())
+                   "a Keep the checkout" in view() and "s Remove it" in view() and "d Type an answer" in view())
     assert all(line not in view() for line in ("j/k move", "Type hint to jump", "l details"))
     (artifacts / "socrates-hints.txt").write_text(view())
     (artifacts / "socrates-hints.ansi").write_text(terminal.capture_pane(pane, ansi=True))
@@ -218,7 +232,7 @@ def exercise_question_exchange(case: Case) -> None:
     assert "exchange" not in spec()
     terminal.send_to_pane(pane, "/socrates\r")
     terminal.until("Socrates choice dialog", lambda:
-                   ARCHIVE.question in " ".join(terminal.capture_pane(pane).split()) and ARCHIVE.answer in terminal.capture_pane(pane))
+                   ARCHIVE.question in decision_body(terminal.capture_pane(pane)) and ARCHIVE.answer in terminal.capture_pane(pane))
     first = spec()["exchange"]
     assert first["prompt"]["decisionId"] == ARCHIVE.id and "answer" not in first, first
     (artifacts / "socrates-question.txt").write_text(terminal.capture_pane(pane))

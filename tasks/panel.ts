@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { StudioConfig } from "../config.ts";
-import { floatingPaneOptions, floatingPaneHeight, framePaneRows, paneMouse, paintPaneLine } from "../floating-pane.ts";
-import { isKeyRelease, type OverlayHandle, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { attachedPaneHeight, currentPaneFocus, framePaneRows, paneMouse, paintPaneLine } from "../floating-pane.ts";
+import { isKeyRelease, type Component, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { defaultPaneKeybindings } from "../pane-keybindings.ts";
 import { DecisionEditor } from "./decision-editor.ts";
 import { closesTaskBrowser, taskCloseHint, loadTaskSnapshot, TaskBrowser, type BrowserSource } from "./browser.ts";
@@ -16,9 +16,10 @@ export interface PanelSource extends BrowserSource {
   focusPane: (id: string, attemptId: string | undefined, signal: AbortSignal) => Promise<void>;
 }
 type PanelContext = Pick<ExtensionContext, "hasUI"> & {
-  ui: Pick<ExtensionContext["ui"], "custom" | "notify" | "onTerminalInput" | "setWidget">;
+  ui: Pick<ExtensionContext["ui"], "notify" | "onTerminalInput" | "setWidget">;
 };
 
+const browserWidget = "studio:task-browser";
 const answerWidget = "studio:worker-answer";
 
 export class TaskPanel {
@@ -26,7 +27,7 @@ export class TaskPanel {
   private generation = 0;
   private paneFocus: AbortController | undefined;
   private removeInputGuard: (() => void) | undefined;
-  private browserOverlay: OverlayHandle | undefined;
+  private focusBrowser: (() => void) | undefined;
   private closeAnswer: (() => void) | undefined;
   private closeView: (() => void) | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -43,15 +44,14 @@ export class TaskPanel {
     this.timer = undefined;
     const close = this.closeView;
     this.closeView = undefined;
-    // Restore the inspector before closing it so Pi returns focus to the lead editor.
     this.closeAnswer?.();
-    this.browserOverlay = undefined;
+    this.focusBrowser = undefined;
     close?.();
   }
 
   async editAnswer(ctx: PanelContext, question: string, taskTitle?: string): Promise<string | undefined> {
-    const overlay = this.browserOverlay;
-    if (!overlay || this.closeAnswer) return undefined;
+    const focusBrowser = this.focusBrowser;
+    if (!focusBrowser || this.closeAnswer) return undefined;
     const generation = this.generation;
 
     // Keep the inspector mounted so its selection and scroll position survive the reply.
@@ -60,7 +60,7 @@ export class TaskPanel {
         if (this.closeAnswer !== cancel) return;
         this.closeAnswer = undefined;
         if (removeWidget) ctx.ui.setWidget(answerWidget, undefined);
-        if (this.browserOverlay === overlay) overlay.setHidden(false);
+        if (this.focusBrowser === focusBrowser) focusBrowser();
         resolve(value);
       };
       const cancel = () => {
@@ -68,7 +68,6 @@ export class TaskPanel {
       };
       this.closeAnswer = cancel;
       try {
-        overlay.setHidden(true);
         ctx.ui.setWidget(
           answerWidget,
           (tui, theme) => {
@@ -104,115 +103,127 @@ export class TaskPanel {
     const generation = this.generation;
     const current = () => generation === this.generation;
 
-    // Pi attaches a custom overlay in a microtask. Protect the lead draft if a
+    // Pi can receive keys before the task widget takes focus. Protect the lead draft if a
     // terminal sends more keys in the same read as the command/shortcut.
     this.removeInputGuard = ctx.ui.onTerminalInput((input) => {
       if (!isKeyRelease(input) && closesTaskBrowser(input, bindings)) this.close();
       return { consume: true };
     });
-    let start: (() => Promise<void>) | undefined;
     const fail = (error: unknown) => {
       if (!current()) return;
       this.close();
       ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
     };
     try {
-      await ctx.ui.custom<undefined>(
-        (tui, theme, _keys, done) => {
-          this.closeView = () => {
-            done(undefined);
-          };
-          let browser: TaskBrowser | undefined;
-          const schedule = () => {
-            if (!current() || !browser) return;
-            const view = browser;
-            this.timer = setTimeout(() => {
-              view.refresh().then(schedule, fail);
-            }, this.refreshMs);
-            this.timer.unref();
-          };
-          start = async () => {
-            const source = await getSource(current);
-            if (!current()) return;
-            if (!source) {
-              this.close();
-              return;
-            }
-            const snapshot = await loadTaskSnapshot(source, initialId);
-            if (!current()) return;
-            browser = new TaskBrowser(
-              snapshot,
-              source,
-              theme,
-              () => floatingPaneHeight(tui.terminal.rows),
-              () => {
-                tui.requestRender();
-              },
-              (id, attemptId) => {
-                if (id === undefined) this.close();
-                else if (!this.paneFocus) {
-                  const focus = new AbortController();
-                  this.paneFocus = focus;
-                  source.focusPane(id, attemptId, focus.signal).then(
-                    () => {
-                      if (current()) this.close();
-                    },
-                    (error: unknown) => {
-                      if (!current()) return;
-                      this.paneFocus = undefined;
-                      ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
-                    },
-                  );
+      await new Promise<void>((resolve, reject) => {
+        try {
+          ctx.ui.setWidget(
+            browserWidget,
+            (tui, theme) => {
+              const previous = currentPaneFocus(tui);
+              this.closeView = () => {
+                ctx.ui.setWidget(browserWidget, undefined);
+              };
+              let browser: TaskBrowser | undefined;
+              const schedule = () => {
+                if (!current() || !browser) return;
+                const view = browser;
+                this.timer = setTimeout(() => {
+                  view.refresh().then(schedule, fail);
+                }, this.refreshMs);
+                this.timer.unref();
+              };
+              const start = async () => {
+                const source = await getSource(current);
+                if (!current()) return;
+                if (!source) {
+                  this.close();
+                  return;
                 }
-              },
-              initialId,
-              bindings,
-            );
-            schedule();
-            tui.requestRender();
-          };
-          return {
-            capturesViewportInput: true,
-            invalidate() {
-              browser?.invalidate();
+                const snapshot = await loadTaskSnapshot(source, initialId);
+                if (!current()) return;
+                browser = new TaskBrowser(
+                  snapshot,
+                  source,
+                  theme,
+                  () => attachedPaneHeight(tui.terminal.rows),
+                  () => {
+                    tui.requestRender();
+                  },
+                  (id, attemptId) => {
+                    if (id === undefined) this.close();
+                    else if (!this.paneFocus) {
+                      const focus = new AbortController();
+                      this.paneFocus = focus;
+                      source.focusPane(id, attemptId, focus.signal).then(
+                        () => {
+                          if (current()) this.close();
+                        },
+                        (error: unknown) => {
+                          if (!current()) return;
+                          this.paneFocus = undefined;
+                          ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
+                        },
+                      );
+                    }
+                  },
+                  initialId,
+                  bindings,
+                );
+                schedule();
+                tui.requestRender();
+              };
+              const view: Component & { dispose(): void } = {
+                capturesViewportInput: true,
+                invalidate() {
+                  browser?.invalidate();
+                },
+                render: (width) => {
+                  if (this.closeAnswer) return [];
+                  return (
+                    browser?.render(width) ??
+                    framePaneRows({
+                      title: theme.bold("Tasks · Loading…"),
+                      body: [theme.fg("muted", taskCloseHint(bindings))],
+                      width,
+                      border: (line) => theme.fg("border", line),
+                    })
+                      .slice(0, attachedPaneHeight(tui.terminal.rows))
+                      .map((line) => paintPaneLine(theme, "userMessageBg", line))
+                  );
+                },
+                handleInput: (input: string) => {
+                  if (browser) browser.handleInput(input);
+                  else if (closesTaskBrowser(input, bindings)) this.close();
+                },
+                handleMouse(event: TuiMouseEvent) {
+                  return browser?.handleMouse(event) ?? paneMouse(event);
+                },
+                dispose: () => {
+                  browser?.dispose();
+                  this.closeView = undefined;
+                  this.focusBrowser = undefined;
+                  if (currentPaneFocus(tui) === view || this.closeAnswer) tui.setFocus(previous);
+                  resolve();
+                  if (current()) this.close();
+                },
+              };
+              this.focusBrowser = () => {
+                tui.setFocus(view);
+                tui.requestRender();
+              };
+              this.focusBrowser();
+              this.removeInputGuard?.();
+              this.removeInputGuard = undefined;
+              void start().catch(fail);
+              return view;
             },
-            render(width) {
-              return (
-                browser?.render(width) ??
-                framePaneRows({
-                  title: theme.bold("Tasks · Loading…"),
-                  body: [theme.fg("muted", taskCloseHint(bindings))],
-                  width,
-                  border: (line) => theme.fg("border", line),
-                })
-                  .slice(0, floatingPaneHeight(tui.terminal.rows))
-                  .map((line) => paintPaneLine(theme, "userMessageBg", line))
-              );
-            },
-            handleInput: (input: string) => {
-              if (browser) browser.handleInput(input);
-              else if (closesTaskBrowser(input, bindings)) this.close();
-            },
-            handleMouse(event: TuiMouseEvent) {
-              return browser?.handleMouse(event) ?? paneMouse(event);
-            },
-            dispose() {
-              browser?.dispose();
-            },
-          };
-        },
-        {
-          overlay: true,
-          overlayOptions: floatingPaneOptions,
-          onHandle: (handle) => {
-            if (!current()) return;
-            this.browserOverlay = handle;
-            this.removeInputGuard?.();
-            this.removeInputGuard = undefined;
-            start?.().catch(fail);
-          },
-        },
-      );
+            { placement: "aboveEditor" },
+          );
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      });
     } finally {
       if (current()) this.close();
     }

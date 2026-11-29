@@ -113,7 +113,7 @@ function propertyTitle(item: StatusItem, focusId: string | undefined, theme: Sta
   const label = inline(item.label);
   const glyph = mark(inline(item.status.glyph));
   const focus = item.id === focusId ? ` ${theme.accent("◆")}` : "";
-  return `${glyph} ${label}${focus}`;
+  return `${glyph} ${theme.bold(label)}${focus}`;
 }
 
 function propertyGroups(items: readonly StatusItem[]) {
@@ -158,7 +158,7 @@ function specificationRows(
     const items = [...card.items].sort((a, b) => Number(b.id === column.focusId) - Number(a.id === column.focusId));
     const labels = items.map((item) => propertyTitle(item, column.focusId, theme));
     let count = labels.length;
-    const title = () => labels.slice(0, count).join(" · ");
+    const title = () => labels.slice(0, count).join(" · ") + (card.text.length === 0 ? "" : theme.bold(":"));
     let titleHeight = wrapTextWithAnsi(title(), width).length;
     while (count > 1 && titleHeight > room - Number(omitted > count)) {
       count--;
@@ -167,7 +167,7 @@ function specificationRows(
     const available = room - Number(omitted > count);
     if (available <= 0) break;
     if (titleHeight > available && shown.length > 0) break;
-    const lines = wrapTextWithAnsi(title() + (card.text.length === 0 ? "" : theme.muted(` — ${card.text}`)), width);
+    const lines = wrapTextWithAnsi(title() + (card.text.length === 0 ? "" : theme.muted(` ${card.text}`)), width);
     const height = Math.min(titleHeight, available);
     shown.push({ lines, height });
     omitted -= count;

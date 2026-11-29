@@ -404,8 +404,8 @@ await test("the side panel wraps unresolved reasons and fills the remaining rows
   const groupedPanel = observe(grouped);
   const groupedRows = renderSocratesSections(groupedPanel, theme, 70, 26);
   const groupedText = groupedRows.join(" ");
-  assert.match(groupedText, /◐ Verification ◆ · ○ Risk — Compare recovered transcript bytes\./u);
-  assert.match(groupedText, /○ Clarity · ○ Harmony — Resolve the scope of replay\./u);
+  assert.match(groupedText, /◐ Verification ◆ · ○ Risk: Compare recovered transcript bytes\./u);
+  assert.match(groupedText, /○ Clarity · ○ Harmony: Resolve the scope of replay\./u);
   assert.equal(groupedText.split(action).length, 2);
   const individual = groupedPanel.columns[0]?.groups.find(({ id }) => id === "attention")?.items;
   assert.match(individual?.find(({ id }) => id === "verification")?.details ?? "", /Reopening the archived copy/u);
