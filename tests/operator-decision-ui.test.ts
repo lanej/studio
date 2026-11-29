@@ -163,6 +163,22 @@ await test("the answer editor follows Pi text bindings and keeps pane mnemonics 
   }
 });
 
+await test("explicit Studio scroll bindings retain precedence over Pi editor defaults", () => {
+  class TestTui extends TuiMainScreen {
+    override requestRender(): void {}
+  }
+  const editor = new DecisionEditor(
+    new TestTui(new ProcessTerminal()),
+    theme,
+    "First option " + "Question context ".repeat(100),
+    () => {},
+    paneKeybindingsSchema.parse({ decision: { pageUp: "pageUp", pageDown: "pageDown" } }),
+  );
+  assert.match(editor.render(80).join("\n"), /PgUp\/PgDn scroll question/u);
+  editor.handleInput("\x1b[6~");
+  assert.doesNotMatch(editor.render(80).join("\n"), /First option/u);
+});
+
 await test("only explicit owned decisions offer Answer and capture the original request across a dialog refresh", async () => {
   const directory = await mkdtemp(join(tmpdir(), "decision-ui-"));
   const store = new ExecutionStore(directory);
