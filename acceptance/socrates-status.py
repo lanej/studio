@@ -1100,7 +1100,9 @@ console.log(JSON.stringify({id:record.id,session:session.getSessionFile()}));sto
         for _ in range(60):
             current = frame()
             pages.append(" ".join(" ".join(current).split()))
-            if "Worker  standard · openai-codex/local-review" in " ".join(current):
+            if "▸ Specification" in pages[-1] and "Scope" in pages[-1] and "Requirements" in pages[-1]:
+                terminal.capture("socrates-reviewed-specification")
+            if "standard" in pages[-1] and "off reasoning" in pages[-1] and "Owns" in pages[-1]:
                 terminal.capture("socrates-worker-assignment")
             if "Enter approve spec and queue work" in pages[-1]:
                 break  # Leave the final authorization to an operator.
@@ -1112,7 +1114,7 @@ console.log(JSON.stringify({id:record.id,session:session.getSessionFile()}));sto
         for item in ("Delivery 2 PRs", "Also includes Define the event schema, Prepare a guide example", "Merge · Manual approval",
                      "▸ Specification", "R1", "▸ Bead details", "schema/events.json", "notes/export.md", "src/export.ts",
                      "examples/event.json", "docs/export.md", "The guide reproduces the example output.",
-                     "Worker standard · openai-codex/local-review · off reasoning"):
+                     "Worker standard off reasoning", "openai-codex/local-review"):
             assert item in evidence, (item, pages)
         assert "▸ Bead details" in pages[-1], pages[-1]
         cancel()

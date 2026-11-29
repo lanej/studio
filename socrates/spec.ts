@@ -277,21 +277,21 @@ export function propertyGaps(spec: LeadSpecification, currentRevision: string | 
   return gaps;
 }
 
-export function specText(spec: LeadSpecification): string {
+export function specificationTextRows(spec: LeadSpecification): (string | { heading: string })[] {
   const draft = spec.draft;
   if (draft === null)
     return [
       "No specification drafted yet.",
       "",
-      "Open properties",
+      { heading: "Open properties" },
       ...coverageProperties(null).map(({ label, reason }) => `${label} · open · ${reason}`),
-    ].join("\n");
+    ];
   const coverage = draftCoverage(draft);
   const policy = draftDeliveryPolicy(draft);
   const properties = coverageProperties(draft);
 
   const evidence = [
-    "Property assessments",
+    { heading: "Property assessments" },
     ...(properties.some(({ recorded }) => recorded) && !coverageBasisCurrent(spec, spec.acceptedRevision)
       ? ["Needs review · Reassess the saved evidence against the current brief, specification, plan, and answers."]
       : []),
@@ -309,15 +309,15 @@ export function specText(spec: LeadSpecification): string {
     "",
     draft.objective,
     "",
-    "Scope",
+    { heading: "Scope" },
     ...draft.scope,
     "",
-    "Requirements",
+    { heading: "Requirements" },
     ...draft.requirements.map(
       (requirement) => `${requirement.id} · ${requirement.outcome}\nAcceptance · ${requirement.acceptance}`,
     ),
     "",
-    "Decisions",
+    { heading: "Decisions" },
     ...draft.decisions.map((entry) => {
       const basis = `${entry.decision} · ${entry.basis}: ${entry.evidence}`;
       if (!isTrackedDecision(entry)) return basis;
@@ -325,7 +325,7 @@ export function specText(spec: LeadSpecification): string {
       return `${entry.id} · ${entry.disposition} · ${basis}\nUncertainty · ${entry.uncertainty}${history}`;
     }),
     "",
-    ...(!policy ? [] : ["Pull request policy", deliveryPolicyText(policy), ""]),
+    ...(!policy ? [] : [{ heading: "Pull request policy" }, deliveryPolicyText(policy), ""]),
     ...evidence,
     "",
     ...(!spec.exchange
@@ -335,8 +335,14 @@ export function specText(spec: LeadSpecification): string {
           ...(!spec.exchange.answer ? [] : [`Operator answer · ${spec.exchange.answer.text}`]),
           "",
         ]),
-    ...(draft.blockingQuestions.length > 0 ? ["Open questions", ...draft.blockingQuestions] : []),
-  ].join("\n");
+    ...(draft.blockingQuestions.length > 0 ? [{ heading: "Open questions" }, ...draft.blockingQuestions] : []),
+  ];
+}
+
+export function specText(spec: LeadSpecification): string {
+  return specificationTextRows(spec)
+    .map((row) => (typeof row === "string" ? row : row.heading))
+    .join("\n");
 }
 
 export function isTrackedDecision(entry: z.infer<typeof legacyDecision>): entry is z.infer<typeof decision> {

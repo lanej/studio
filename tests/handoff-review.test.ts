@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Theme } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
-import nord from "../resources/theme.json" with { type: "json" };
+import nord from "../resources/sage-midnight.json" with { type: "json" };
 import { handoffOverview } from "../discovery/handoff-overview.ts";
 import { createHandoffReview } from "../discovery/handoff-review.ts";
 import { draftSchema } from "../planning/plan.ts";
@@ -35,6 +35,7 @@ const draft = draftSchema.parse({
     check: ["bun", "test", `tests/${task.key}.ts`],
     owns: [`docs/${task.key}.md`],
     requirements: ["R1"],
+    assignment: { capability: "standard", reasoning: "high" },
   })),
 });
 const specification = specRecord.parse({
@@ -206,6 +207,38 @@ await test("paging a narrow handoff exposes the full reviewed scope before an ex
   component.handleInput("\r");
   component.handleInput("\r");
   assert.deepEqual(decisions, [true], "approval is emitted once");
+});
+
+await test("spec headings, worker pills and owned-file hyperlinks survive review framing", () => {
+  const { component } = review(18, "/work/hand book");
+  const frames: string[] = [];
+  for (let page = 0; page < 80; page++) {
+    const rows = component.render(69);
+    assert.ok(rows.every((row) => visibleWidth(row) <= 69));
+    frames.push(...rows);
+    if (rows.some((row) => row.includes("Enter create tasks and implement"))) break;
+    component.handleInput("\r");
+  }
+  for (const heading of ["Scope", "Requirements", "Decisions"]) {
+    assert.ok(
+      frames.some((row) => row.includes(theme.fg("accent", theme.bold(heading)))),
+      heading,
+    );
+  }
+  assert.ok(
+    frames.some((row) => row.includes(theme.getBgAnsi("selectedBg") + theme.fg("accent", theme.bold(" standard ")))),
+  );
+  assert.ok(
+    frames.some((row) =>
+      row.includes(theme.getBgAnsi("selectedBg") + theme.fg("thinkingHigh", theme.bold(" high reasoning "))),
+    ),
+  );
+  for (const path of ["docs/terms.md", "docs/guide.md", "docs/index.md", "docs/notes.md"]) {
+    assert.ok(
+      frames.some((row) => row.includes(`\x1b]8;;file:///work/hand%20book/${path}\x1b\\`)),
+      path,
+    );
+  }
 });
 
 await test("Escape can cancel both the first page and the final confirmation", () => {

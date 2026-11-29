@@ -148,7 +148,8 @@ await test("the goal reports the verifier exit without printing raw launch diagn
     },
   ]);
   const row = status?.beads.find(({ id }) => id === "work-one");
-  assert.equal(row?.status, "Check failed");
-  assert.match(row?.detail ?? "", /Verification exited 2.*Studio dashboard/u);
-  assert.doesNotMatch(row?.detail ?? "", /Private launch command|Raw verifier output/u);
+  assert.ok(row);
+  assert.equal(row.status, "Check failed");
+  assert.match(row.detail ?? "", /Verification exited 2.*Studio dashboard/u);
+  assert.doesNotMatch(row.detail ?? "", /Private launch command|Raw verifier output/u);
 });
