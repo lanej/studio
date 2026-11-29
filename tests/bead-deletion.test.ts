@@ -7,12 +7,13 @@ import { z } from "zod";
 import { ExecutionStore, executionSchema, ExecutionPhase } from "../execution/store.ts";
 import { runtimeAttemptGroups } from "../execution/status.ts";
 import { processStart } from "../process.ts";
+import { acceptanceAmendmentKey } from "../execution/status-beads.ts";
 
 async function fixture(
   use: (context: {
     store: ExecutionStore;
     attempt: string;
-    mode: { absent: boolean; authorityMissing: boolean; refuseDelete: boolean; writes: number };
+    mode: { absent: boolean; authorityMissing: boolean; refuseDelete: boolean; amendmentHeld: boolean; writes: number };
     command: (action?: "delete" | "retry") => Promise<{ code: number; error: string }>;
   }) => Promise<void>,
 ) {
@@ -27,7 +28,7 @@ async function fixture(
     revision: "accepted",
     metadata: { "pi.attempt": attempt },
   };
-  const mode = { absent: false, authorityMissing: false, refuseDelete: false, writes: 0 };
+  const mode = { absent: false, authorityMissing: false, refuseDelete: false, amendmentHeld: false, writes: 0 };
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -43,7 +44,16 @@ async function fixture(
               dolt_mode: "server",
               capabilities: ["project.enforce", "issues.get", "issues.create", "issues.update"],
             });
-      if (path === "/v0/beads/issues/fixture-task") return mode.absent ? missing() : Response.json(bead);
+      if (path === "/v0/beads/issues/fixture-task")
+        return mode.absent
+          ? missing()
+          : Response.json({
+              ...bead,
+              metadata: {
+                ...bead.metadata,
+                ...(mode.amendmentHeld ? { [acceptanceAmendmentKey]: { state: "held" } } : {}),
+              },
+            });
       if (path === "/v0/beads/issues:delete") {
         const body = z
           .object({
@@ -184,6 +194,18 @@ test("a live deletion owner prevents overlapping destructive requests", async ()
     expect(refused.code).toBe(1);
     expect(refused.error).toContain("prior bead deletion is still live");
     expect(store.attempt(attempt).beadDeletionPending).toBe(true);
+    expect(mode.writes).toBe(0);
+  });
+});
+
+test("an amendment hold still forbids deletion of a settled claim", async () => {
+  await fixture(async ({ store, attempt, mode, command }) => {
+    mode.amendmentHeld = true;
+    const refused = await command();
+    expect(refused.code).toBe(1);
+    expect(refused.error).toContain("held for an amendment");
+    expect(store.attempt(attempt).beadDeletionPending).toBeUndefined();
+    expect(store.attempt(attempt).phase).toBe(ExecutionPhase.Parked);
     expect(mode.writes).toBe(0);
   });
 });
