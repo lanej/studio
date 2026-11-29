@@ -197,8 +197,8 @@ export function createHandoffReview(
           close(true);
           return;
         }
-      } else if (matchesKey(input, "pageDown")) offset = Math.min(maximum, offset + page);
-      else if (matchesKey(input, "pageUp")) offset = Math.max(0, offset - page);
+      } else if (matchesKey(input, "ctrl+d")) offset = Math.min(maximum, offset + page);
+      else if (matchesKey(input, "ctrl+u")) offset = Math.max(0, offset - page);
       else if (matchesKey(input, "down") || input === "j") offset = Math.min(maximum, offset + 1);
       else if (matchesKey(input, "up") || input === "k") offset = Math.max(0, offset - 1);
       else if (matchesKey(input, "left") && section > 0) go(section - 1);

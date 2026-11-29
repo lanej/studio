@@ -21,7 +21,8 @@ import { appendOctoEvents } from "../../transcript-events.ts";
 import { delegateTool } from "../../delegation.ts";
 import { draftSchema, LeadMode, planDigest, reviseDelivery, TaskDelivery } from "../../planning/plan.ts";
 import { SpecStatus } from "../../socrates/spec.ts";
-import { askTool, registerSocrates, specTool } from "./socrates.ts";
+import { askTool } from "../../decision/tool.ts";
+import { registerSocrates, specTool } from "./socrates.ts";
 import { reviewPlan, showTask } from "../../ui.ts";
 import { BeadChanged, owner, TaskBeads } from "../../task-service.ts";
 

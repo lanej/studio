@@ -55,7 +55,7 @@ await test("long questions scroll independently of multiline answers, and Escape
     true,
   );
   assert.doesNotMatch(render(), /Question begins/u);
-  for (let index = 0; index < 20; index++) editor.handleInput("\x1b[6~");
+  for (let index = 0; index < 20; index++) editor.handleInput("\x1b[100;7u");
   assert.match(render(), /Final option/u);
   const first = "Keep this requirement. ".repeat(20);
   editor.handleInput("\x1b[200~" + first + "\x1b[201~");
@@ -118,7 +118,7 @@ await test("the answer editor follows Pi text bindings and keeps pane mnemonics 
   const keys = getKeybindings();
   const previous = keys.getUserBindings();
   const bindings = paneKeybindingsSchema.parse({
-    decision: { pageUp: "f2", pageDown: "f5" },
+    decision: { pageUp: ["f2", "ctrl+alt+u"], pageDown: "f5" },
   });
   const results: (string | undefined)[] = [];
   const open = () =>
@@ -136,17 +136,20 @@ await test("the answer editor follows Pi text bindings and keeps pane mnemonics 
       ...previous,
       "tui.input.submit": "f2",
       "tui.input.newLine": "f3",
+      "tui.editor.deleteToLineStart": "ctrl+alt+u",
       "tui.select.cancel": "f4",
     });
     const editor = open();
     const view = () => editor.render(80).join("\n");
     assert.match(view(), /F2 submit {2}F3 newline {2}F4 cancel/u);
     assert.match(view(), /F5 scroll question/u);
-    assert.doesNotMatch(view(), /F2\/F5|PgUp|Esc cancel/u);
+    assert.doesNotMatch(view(), /F2\/F5|Ctrl\+Alt\+U|PgUp|Esc cancel/u);
     editor.handleInput("\x1b[6~");
     assert.match(view(), /First option/u);
     editor.handleInput("\x1b[15~");
     assert.doesNotMatch(view(), /First option/u);
+    editor.handleInput("discard");
+    editor.handleInput("\x1b[117;7u");
     for (const character of "qjk wts") editor.handleInput(character);
     editor.handleInput("\x1bOR"); // F3
     editor.handleInput("continue");

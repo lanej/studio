@@ -200,8 +200,8 @@ export function createPlanInspector(
         let next: number;
         if (matchesKey(input, "home")) next = 0;
         else if (matchesKey(input, "end")) next = last;
-        else if (matchesKey(input, "pageDown")) next = at + page;
-        else if (matchesKey(input, "pageUp")) next = at - page;
+        else if (matchesKey(input, "ctrl+d")) next = at + page;
+        else if (matchesKey(input, "ctrl+u")) next = at - page;
         else if (input === "j" || matchesKey(input, "down")) next = at + 1;
         else if (input === "k" || matchesKey(input, "up")) next = at - 1;
         else return;

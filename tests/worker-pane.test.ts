@@ -201,11 +201,11 @@ await test("long decision questions can be read in full without leaving the sele
   pane.setRows([{ ...blocked, question: `${"Continue ".repeat(180)}Finished?` }, working]);
   open();
   const initial = render(56).join("\n");
-  assert.match(initial, /PgUp\/PgDn scroll/u);
+  assert.match(initial, /Ctrl\+U\/Ctrl\+D scroll/u);
   assert.doesNotMatch(initial, /Finished/u);
-  for (let i = 0; i < 30; i++) type("\x1b[6~");
+  for (let i = 0; i < 30; i++) type("\x04");
   assert.match(render(56).join("\n"), /Finished\?/u);
-  type("\x1b[5~");
+  type("\x15");
   assert.doesNotMatch(render(56).join("\n"), /Finished/u);
   type("j");
   type("k");

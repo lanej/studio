@@ -41,11 +41,11 @@ flowchart LR
     Discovery --> Adapter["Socrates Pi registration"]
     Attempt --> Adapter
     Adapter --> Rules["Specification and freeze decision"]
-    Adapter --> View["Question view"]
+    Adapter --> View["Shared decision tool and view"]
     View --> Selector["Shared Pi selector and theme"]
 ```
 
-The registration resolves the bound record, checks the accepted revision and saves the pending question. [`socrates/selector.ts`](../socrates/selector.ts) turns its choices and evidence into component inputs and maps Pi theme roles to the selector. Pi replaces the composer with the focused decision and Studio suspends the status rail and dock while the operator answers. The selector wraps the question, choices, and comparisons, with a paged viewport for content that extends below the terminal. Studio interprets the result. Escape leaves the saved question available to resume. A submitted answer passes through binding and revision checks again before the optimistic state update records it. [Question handler](../lead/extensions/socrates.ts)
+The shared [decision tool](../decision/tool.ts) accepts free text or a choice with Markdown explanations, weighted trade-offs and an optional recommendation. The daily lead can ask a standalone question without creating a discovery. During Socrates, the adapter requires a saved open decision, checks the binding and revision, and records the pending question before opening the same [decision panel](../decision/panel.ts). Pi replaces the composer and suspends the status rail and dock during the decision. The panel flows options into as many rows as the terminal needs, then renders the selected explanation, trade-offs, and recommendation below a horizontal rule. Longer option labels wrap. Paging and the detail view expose content that extends beyond the viewport. Escape leaves a saved Socrates question available to resume. A submitted Socrates answer passes through binding and revision checks again before the optimistic state update records it. [Socrates adapter](../lead/extensions/socrates.ts)
 
 The Dotfiles design system authors shared semantic roles and native mappings. Studio bundles its Nord-derived [palette](../resources/colors.json) and [Pi theme](../resources/theme.json) with contrast adjustments for terminal text. Dotfiles authors `tools/pi-components` and Studio consumes a pinned snapshot under [`vendor/pi-components`](../vendor/pi-components/). Studio's [task presentation](../tasks/presentation.ts) maps task status and worker assignments to terminal text and semantic theme roles for the inspector, sidebar and plan views. Follow [extraction provenance](../EXTRACTION.md) to update the snapshot and keep native focus, cancellation, wrapping and resize checks in scope.
 
@@ -72,6 +72,7 @@ The Pi host checks that the task panel still belongs to the current session and 
 | Location | Owns |
 | --- | --- |
 | [`socrates/`](../socrates/) | Specification and evidence, assessed properties, readiness and revision rules, and Socrates-specific question and status projections. |
+| [`decision/`](../decision/) | Shared question contract, model tool presentation, and focused operator decision panel. |
 | [`discovery/`](../discovery/) | Private discovery records, project and conversation binding, draft ownership and review before handoff to execution. |
 | [`planning/`](../planning/) and [`documents/`](../documents/) | Planning document contracts, revisions and guarded saves live with planning. Copydesk provides the protocol, local transport and Neovim plugin, including its buffer-local default mappings. The host launcher supplies the private attachment and a bundled fallback. Studio's document host translates document and feedback requests into planning operations. The planning authority records accepted changes and operation witnesses. [Neovim document guide](neovim-documents.md) |
 | [`execution/`](../execution/) | Admission, launch, verification, review, integration, delivery and recovery. The shell observes processes and services and persists the receipts. [Runtime contracts](../RUNTIME.md) |

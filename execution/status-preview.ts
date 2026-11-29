@@ -309,8 +309,8 @@ export class RuntimeTaskPreview {
     else if (matchesKey(input, "end")) this.offset = this.maximum;
     else if (matchesKey(input, "down") || matchesKey(input, "j")) this.offset += 1;
     else if (matchesKey(input, "up") || matchesKey(input, "k")) this.offset -= 1;
-    else if (matchesKey(input, "pageDown")) this.offset += this.page;
-    else if (matchesKey(input, "pageUp")) this.offset -= this.page;
+    else if (matchesKey(input, "ctrl+d")) this.offset += this.page;
+    else if (matchesKey(input, "ctrl+u")) this.offset -= this.page;
     this.redraw();
   }
 

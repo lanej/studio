@@ -1129,19 +1129,20 @@ def check_csv_workflow(terminal, home):
     def decision_rows():
         display = terminal.screen.display
         for y, row in enumerate(display):
-            if "╭─ Socrates decision" not in row:
+            if "╭─ Decision" not in row:
                 continue
-            left = row.index("╭─ Socrates decision")
+            left = row.index("╭─ Decision")
             right = row.index("╮", left)
             return [line[left + 1:right] for line in display[y + 1:] if line[left] == "│"]
         return []
 
-    def options_column():
-        return " ".join(row.partition("│")[0].strip().lstrip("╰╎★→ ").strip() for row in decision_rows() if "│" in row)
+    def decision_content():
+        return " ".join(" ".join(decision_rows()).replace("▎", "").split())
 
-    def comparison_column():
-        lines = (row.split("│") for row in decision_rows())
-        return " ".join(columns[-1].strip() for columns in lines if len(columns) == 3)
+    def preview_rows():
+        rows = decision_rows()
+        rule = next((i for i, row in enumerate(rows) if row.strip().startswith("────")), -1)
+        return rows[rule + 1:]
 
     def saved(kind):
         with sqlite3.connect(home / "state/discoveries.sqlite") as db:
@@ -1169,16 +1170,18 @@ def check_csv_workflow(terminal, home):
     terminal.contains(csv_context)
     terminal.wait(lambda: any(csv_question + " " + csv_context in row for row in decision_rows()),
                   "The question and its context should share a wrapped line")
-    terminal.wait(lambda: any("Options" in row and "Answer" in row and "Trade-offs" in row
-                              for row in decision_rows()), "Decision did not show the three column headings")
-    terminal.wait(lambda: any("Shared validator" in row and "Use one" in row and "Same row errors" in row
-                              for row in decision_rows()), "The answer and trade-offs did not align with the options")
-    top = next(y for y, row in enumerate(terminal.screen.display) if row.startswith("╭─ Socrates decision"))
+    terminal.wait(lambda: any(
+        "Shared validator" in row and csv_alternative in row and "Type an answer" in row
+        for row in decision_rows()), "Fitting options did not share a single row")
+    terminal.wait(lambda: any("Use one validation rule set." in row for row in preview_rows()),
+                  "The selected option preview did not appear below the option bar")
+    terminal.wait(lambda: any("↑↑↑ Same row errors." in row for row in preview_rows()),
+                  "The selected trade-offs did not appear below the option bar")
+    assert all("│" not in row for row in preview_rows()), decision_rows()
+    top = next(y for y, row in enumerate(terminal.screen.display) if row.startswith("╭─ Decision"))
     bottom = next(y for y in range(top + 1, terminal.screen.lines) if terminal.screen.display[y].startswith("╰"))
     assert terminal.screen.display[top].endswith("╮") and bottom - top >= 7, terminal.text()
     assert "Waiting for your answer" not in terminal.text(), terminal.text()
-    terminal.wait(lambda: csv_alternative in " ".join(options_column().split()),
-                  "The unfocused option label did not wrap in full")
     terminal.contains("↑↑↑ Same row errors.")
     terminal.contains("↑↑ One fixture set.")
     terminal.contains("↓ Shared release timing.")
@@ -1194,16 +1197,21 @@ def check_csv_workflow(terminal, home):
     }
     terminal.contains("★ Separate validators")
     terminal.contains("→ Shared validator")
-    assert csv_rationale not in comparison_column(), terminal.text()
+    assert csv_rationale not in decision_content(), terminal.text()
     terminal.capture("workflow-question")
-    terminal.send("j")
-    terminal.wait(lambda: csv_alternative in " ".join(options_column().split()),
-                  "The focused option label did not wrap in full")
-    terminal.wait(lambda: "↓↓↓ Rules may drift." in comparison_column(),
-                  "Changing focus did not update the Trade-offs column")
-    terminal.wait(lambda: "as each path evolves." in comparison_column(),
+    terminal.send(";")
+    terminal.wait(lambda: any(
+        "a Shared validator" in row and "s ★ Separate validators" in row and "d Type an answer" in row
+        for row in decision_rows()), "Hints changed the geometry of the option row")
+    terminal.capture("workflow-question-hints")
+    terminal.send("\x1b")
+    terminal.contains("→ Shared validator")
+    terminal.send("\x1b[C")
+    terminal.wait(lambda: "↓↓↓ Rules may drift." in decision_content(),
+                  "Changing focus did not update the trade-off section")
+    terminal.wait(lambda: "as each path evolves." in decision_content(),
                   "The wide decision should show the full benefit without hiding the cost")
-    terminal.wait(lambda: "Model recommendation " + csv_rationale in " ".join(comparison_column().replace("▎", "").split()),
+    terminal.wait(lambda: "Model recommendation " + csv_rationale in decision_content(),
                   "The recommended option did not show its rationale with its trade-offs")
     terminal.contains("→ ★ Separate validators")
     terminal.contains("▎ ★ Model recommendation")
@@ -1223,9 +1231,9 @@ def check_csv_workflow(terminal, home):
     terminal.wait(lambda: any("▎ ★ Model recommendation" in row for row in decision_rows()),
                   "The details view should render the same recommendation callout")
     terminal.send("h")
-    terminal.wait(lambda: "↓↓↓ Rules may drift." in comparison_column(), "Details did not return to the chosen option")
+    terminal.wait(lambda: "↓↓↓ Rules may drift." in decision_content(), "Details did not return to the chosen option")
     assert "answer" not in saved("guided")["specification"]["exchange"]
-    terminal.send("k")
+    terminal.send("\x1b[D")
     terminal.contains("↓↓ Coupled fixes.")
     terminal.send("\x1b")
     terminal.contains("The CSV question is still open.")
@@ -1245,20 +1253,30 @@ def check_csv_workflow(terminal, home):
     terminal.capture("workflow-question")
     terminal.resize(54, 18)
     terminal.contains("→ Shared validator")
+    terminal.wait(lambda: csv_alternative in decision_content().replace("╰ ", "").replace("╎ ", ""),
+                  "The narrow layout dropped part of an option label")
     terminal.send("j")
-    terminal.wait(lambda: "PgUp/PgDn" in terminal.text() and "Give each path" in terminal.text(),
+    terminal.wait(lambda: "Ctrl+U/Ctrl+D" in terminal.text() and "Give each path" in terminal.text(),
                   "The long answer should advertise scrolling")
+    terminal.send("\x1b[6~")
+    terminal.pump(0.15)
+    assert "→ ★ Separate" in terminal.text(), terminal.text()
     for _ in range(3):
-        terminal.send("\x1b[6~")
+        terminal.send("\x04")
     terminal.contains("↓↓↓ Rules may drift.")
-    terminal.wait(lambda: csv_rationale in " ".join(" ".join(
-        row.rpartition("│")[2].replace("▎", "") for row in decision_rows()).split()),
-        "The model rationale was not reachable in the narrow comparison")
+    terminal.wait(lambda: csv_rationale in decision_content(),
+                  "The model rationale was not reachable in the narrow decision")
+    assert f"Selected · {csv_alternative}" in decision_content(), decision_rows()
     assert sum("▎" in row for row in decision_rows()) >= 3, terminal.text()
     terminal.contains("Enter show choice")
     terminal.capture("workflow-question-scrolled-tradeoffs")
+    terminal.send("\x15")
+    terminal.contains("Give each path")
+    terminal.send("\x04")
+    terminal.contains("Enter show choice")
     terminal.send("\r")
     terminal.contains("→ ★ Separate")
+    assert "Selected · " not in decision_content(), decision_rows()
     assert "answer" not in saved("guided")["specification"]["exchange"]
     terminal.send("k")
     terminal.resize(60, 24)

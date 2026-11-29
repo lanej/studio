@@ -13,6 +13,7 @@ import {
   assessedSpecDraft,
   applyDraftUpdate,
   DecisionDisposition,
+  decisionWithEvidence,
   SpecStatus,
   isTrackedDecision,
   preserveDecisions,
@@ -22,13 +23,12 @@ import {
   specQuestion,
   specificationGaps,
   type ReviewInput,
-  type SpecQuestion,
 } from "../../socrates/spec.ts";
 import { deliveryPolicyParameter } from "../../socrates/delivery-policy.ts";
 import { questionEvidenceParameter } from "../../socrates/evidence.ts";
 import { freezeReviewedSpecification, prepareSpecificationFreeze } from "../../socrates/freeze.ts";
-import { questionLinks, renderQuestionEvidence } from "../../socrates/links.ts";
-import { chooseQuestion, QuestionSelectionKind } from "../../socrates/selector.ts";
+import { askWithEvidence } from "../../socrates/selector.ts";
+import { questionOptions, questionToolFields, registerQuestionTool } from "../../decision/tool.ts";
 import { specificationPanel } from "../../socrates/specification-panel.ts";
 import { frozenDiscoveryTurn, socratesGuidance } from "../../socrates/guidance.ts";
 import {
@@ -47,14 +47,6 @@ import type { SocratesState } from "../../socrates/implementation.ts";
 import { BeadChanged, TaskBeads } from "../../task-service.ts";
 import { reviewPlan, showTask } from "../../ui.ts";
 
-const weightedTradeoffParameter = Type.Object({
-  text: Type.String({ minLength: 1, maxLength: 240, description: "One concrete consequence." }),
-  weight: Type.Union([Type.Literal(1), Type.Literal(2), Type.Literal(3)], {
-    description: "Magnitude for this decision. 1 is minor, 2 is material, and 3 can determine the choice.",
-  }),
-});
-
-export const askTool = "ask_user_question";
 export const specTool = "draft_socrates_specification";
 
 export function registerSocrates(
@@ -239,7 +231,7 @@ export function registerSocratesControls<T extends SocratesState>(
     approvalPending(true);
     try {
       presentation.setDecisionActive(true);
-      const answer = await ask(ctx, exchange.prompt, signal).finally(() => {
+      const answer = await askWithEvidence(ctx, exchange.prompt, signal).finally(() => {
         presentation.setDecisionActive(false);
       });
       if (!answer) return undefined;
@@ -262,71 +254,38 @@ export function registerSocratesControls<T extends SocratesState>(
     }
   }
 
-  pi.registerTool({
-    name: askTool,
-    label: "Ask a question",
-    description:
-      "Ask one open Socrates decision from the saved draft. For each option, explain the approach in Markdown and record the consequential benefits, costs, and any condition that changes the choice. Recommend one offered option when you can justify it. Use an empty options list for free text. A cancelled dialog leaves the question open until the operator invokes /socrates.",
-    executionMode: "sequential",
-    renderCall(_args, theme) {
-      return new Text(theme.fg("toolTitle", theme.bold("Ask a question")), 0, 0);
-    },
-    parameters: Type.Object({
-      decisionId: Type.String(),
-      question: Type.String(),
-      context: Type.Optional(
-        Type.String({
-          description: "One short context sentence shown beside the question. Include only the facts needed to decide.",
-        }),
+  registerQuestionTool(
+    pi,
+    Type.Object({
+      ...questionToolFields,
+      decisionId: Type.Optional(
+        Type.String({ description: "Required for a saved Socrates decision. Omit for a standalone question." }),
       ),
       evidence: questionEvidenceParameter,
-      recommendation: Type.Optional(
-        Type.Object({
-          option: Type.String({ description: "Copy the exact label of the option you recommend." }),
-          rationale: Type.String({
-            description:
-              "In one or two sentences, explain why this option fits the operator’s priorities and name the trade-off or assumption that tips the decision.",
-          }),
-        }),
-      ),
-      options: Type.Array(
-        Type.Object({
-          label: Type.String(),
-          description: Type.String({
-            description:
-              "Explain the approach. Use short paragraphs, bold key terms, or a brief list when it clarifies the steps.",
-          }),
-          tradeoffs: Type.Optional(
-            Type.Object({
-              benefits: Type.Array(weightedTradeoffParameter, {
-                minItems: 1,
-                description: "Distinct upsides. Lead with the most consequential.",
-              }),
-              costs: Type.Array(weightedTradeoffParameter, {
-                minItems: 1,
-                description: "Distinct downsides, risks, or added work. Lead with the most consequential.",
-              }),
-              condition: Type.Optional(
-                Type.String({
-                  minLength: 1,
-                  maxLength: 240,
-                  description: "The assumption or circumstance that favors this option, if it matters.",
-                }),
-              ),
-            }),
-          ),
-          details: Type.Optional(
-            Type.String({
-              description: "Longer Markdown explanation shown in the preview and detail view",
-            }),
-          ),
-          evidence: questionEvidenceParameter,
-        }),
-        { maxItems: 4 },
-      ),
+      options: questionOptions({ evidence: questionEvidenceParameter }),
     }),
-    async execute(_call, params, signal, _update, ctx) {
+    "A Socrates question must match its saved open decision. Esc leaves that question available for /socrates.",
+    async (_call, params, signal, _update, ctx) => {
       if (!ctx.hasUI) throw new Error("Open the Pi TUI to answer");
+      if (
+        params.decisionId === undefined &&
+        scope.discovery === true &&
+        scope.snapshot?.(ctx)?.specification?.status !== SpecStatus.Interrogating
+      ) {
+        const prompt = decisionWithEvidence.parse(params);
+        approvalPending(true);
+        presentation.setDecisionActive(true);
+        try {
+          const answer = await askWithEvidence(ctx, prompt, signal);
+          return {
+            content: [{ type: "text", text: answer?.text ?? "The operator dismissed the question." }],
+            details: { answer },
+          };
+        } finally {
+          presentation.setDecisionActive(false);
+          approvalPending(false);
+        }
+      }
       const record = await requireBinding(ctx);
       const prompt = specQuestion.parse(params);
       const spec = record.specification;
@@ -378,7 +337,7 @@ export function registerSocratesControls<T extends SocratesState>(
         details: { answer, decisionId: prompt.decisionId },
       };
     },
-  });
+  );
 
   pi.registerCommand("socrates", {
     description: `Start or inspect Socrates discovery for ${scope.subject}`,
@@ -677,28 +636,4 @@ export function registerSocratesControls<T extends SocratesState>(
     handler: (_argument, ctx) => reviewFreeze(ctx),
   });
   return { ...presentation, checkReview, reviewFreeze };
-}
-
-async function ask(ctx: ExtensionContext, prompt: SpecQuestion, signal?: AbortSignal) {
-  const aborted = () => signal?.aborted === true;
-  const options = !signal ? undefined : { signal };
-  if (aborted()) return undefined;
-  if (prompt.options.length > 0) {
-    const selected = await chooseQuestion(ctx, prompt, signal);
-    if (!selected || aborted()) return undefined;
-    if (selected.kind === QuestionSelectionKind.Choice) {
-      const choice = prompt.options[selected.index];
-      if (!choice) throw new Error("Pi returned an unknown choice");
-      return { kind: "option" as const, text: choice.label };
-    }
-  }
-  const title = [
-    questionLinks(prompt.question),
-    ...(prompt.context === undefined ? [] : [questionLinks(prompt.context)]),
-    ...(prompt.evidence ?? []).map((item) => renderQuestionEvidence(item, ctx.cwd)),
-  ].join("\n\n");
-  const text = (await ctx.ui.input(title, undefined, options))?.trim();
-  if (text === undefined || text.length === 0 || aborted()) return undefined;
-  if (text.length > 2000) throw new Error("Use at most 2000 characters in a Socrates answer");
-  return { kind: "custom" as const, text };
 }

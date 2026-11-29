@@ -26,8 +26,8 @@ up = ["up", "k"]
 down = ["down", "j"]
 activate = "enter"
 close = ["escape", "ctrl+c"]
-pageUp = "pageUp"
-pageDown = "pageDown"
+pageUp = "ctrl+u"
+pageDown = "ctrl+d"
 focusWorker = "right"
 
 [keybindings.tasks]
@@ -40,8 +40,8 @@ quit = "q"
 # Question scrolling in the multiline answer editor. Text editing uses Pi's
 # own keybindings.json, including tui.input.submit, tui.input.newLine, and tui.select.cancel.
 [keybindings.decision]
-pageUp = "pageUp"
-pageDown = "pageDown"
+pageUp = "ctrl+alt+u"
+pageDown = "ctrl+alt+d"
 
 # Managed explorers and reviewers are enabled for an eligible lead.
 # To opt out, uncomment both lines.
