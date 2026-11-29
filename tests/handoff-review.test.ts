@@ -5,9 +5,9 @@ import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import nord from "../resources/sage-midnight.json" with { type: "json" };
 import { handoffOverview } from "../discovery/handoff-overview.ts";
 import { createHandoffReview } from "../discovery/handoff-review.ts";
-import { draftSchema } from "../planning/plan.ts";
+import { draftSchema, planWorkersSchema } from "../planning/plan.ts";
 import { coveragePropertyCatalog, coverageToken, pendingCoverageReview } from "../socrates/assessment.ts";
-import { specRecord, SpecStatus } from "../socrates/spec.ts";
+import { specRecord, specText, SpecStatus } from "../socrates/spec.ts";
 
 const theme = new Theme(nord.colors, nord.colors, "truecolor");
 const draft = draftSchema.parse({
@@ -94,6 +94,7 @@ function review(height: number, project = "/work/handbook") {
       sourceId: "handbook-source",
       profile: "personal",
       execution: "background",
+      workers: planWorkersSchema.parse({ terms: { provider: "openai-codex", model: "reviewer", reasoning: "high" } }),
     },
     theme,
     () => height,
@@ -187,15 +188,14 @@ await test("paging a narrow handoff exposes the full reviewed scope before an ex
   assert.match(pages.at(-1) ?? "", /Enter create tasks and implement/u);
   const transcript = pages.join("\n");
   for (const required of [
-    draft.summary,
+    "Publish a searchable handbook.",
     "handbook-source",
     "/work/handbook",
     "personal",
     "background",
-    "Search returns matching headings",
-    "Owner approved both PRs",
-    "Verify notes independently.",
-    "tests/index.ts",
+    "• Documentation",
+    "• R1  Find each section",
+    "• D1  Publish the guide and index",
     "Included in PR · Write handbook",
     "R1  Find each section",
     "After  Define glossary",
@@ -204,6 +204,12 @@ await test("paging a narrow handoff exposes the full reviewed scope before an ex
   ]) {
     assert.ok(transcript.includes(required), required);
   }
+  assert.doesNotMatch(
+    transcript,
+    /Search returns matching headings|Verify notes independently|tests\/index\.ts|Controller check/u,
+  );
+  assert.doesNotMatch(transcript, /Worker {2}/u);
+  assert.match(specText(specification), /Acceptance · Search returns matching headings/u);
   component.handleInput("\r");
   component.handleInput("\r");
   assert.deepEqual(decisions, [true], "approval is emitted once");
@@ -231,6 +237,11 @@ await test("spec headings, worker pills and owned-file hyperlinks survive review
   assert.ok(
     frames.some((row) =>
       row.includes(theme.getBgAnsi("selectedBg") + theme.fg("thinkingHigh", theme.bold(" high reasoning "))),
+    ),
+  );
+  assert.ok(
+    frames.some((row) =>
+      row.includes(theme.getBgAnsi("selectedBg") + theme.fg("muted", theme.bold(" openai-codex/reviewer "))),
     ),
   );
   for (const path of ["docs/terms.md", "docs/guide.md", "docs/index.md", "docs/notes.md"]) {

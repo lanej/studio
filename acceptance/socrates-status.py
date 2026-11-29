@@ -1113,10 +1113,13 @@ console.log(JSON.stringify({id:record.id,session:session.getSessionFile()}));sto
         evidence = " ".join(pages)
         for item in ("Delivery 2 PRs", "Also includes Define the event schema, Prepare a guide example", "Merge · Manual approval",
                      "▸ Specification", "R1", "▸ Bead details", "schema/events.json", "notes/export.md", "src/export.ts",
-                     "examples/event.json", "docs/export.md", "The guide reproduces the example output.",
-                     "Worker standard off reasoning", "openai-codex/local-review"):
+                     "examples/event.json", "docs/export.md", "• R1 Export events using a documented JSON schema",
+                     "standard off reasoning", "openai-codex/local-review"):
             assert item in evidence, (item, pages)
         assert "▸ Bead details" in pages[-1], pages[-1]
+        assert "The guide reproduces the example output." not in evidence, evidence
+        assert "Controller check" not in evidence, evidence
+        assert "Worker standard" not in evidence, evidence
         cancel()
         terminal.contains("Specification")
         assert before == bead_reads, bead_reads

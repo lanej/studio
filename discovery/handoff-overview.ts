@@ -77,6 +77,13 @@ export function beadNames(draft: LeadDraft): ReadonlyMap<string, string> {
   );
 }
 
+export function reviewBullet(theme: ReviewTheme, width: number, text: string, id?: string): string[] {
+  const label = id === undefined ? "" : `${theme.fg("accent", theme.bold(selectorText(id)))}  `;
+  return wrapTextWithAnsi(label + selectorText(text), width - 2).map(
+    (line, index) => (index === 0 ? theme.fg("muted", "• ") : "  ") + line,
+  );
+}
+
 function graphRows(
   theme: ReviewTheme,
   width: number,
@@ -104,7 +111,7 @@ function graphRows(
       ...wrap(theme.bold(inline(task.title)) + "  " + theme.fg("muted", inline(task.key))),
       ...wrap(task.hold === true ? theme.fg("warning", "On hold") + "  ·  " + order : order),
       ...requirementOutcomes(task.requirements, spec).flatMap(({ id, outcome }) =>
-        wrap(theme.fg("accent", inline(id)) + "  " + inline(outcome)),
+        reviewBullet(theme, width, inline(outcome), id),
       ),
     );
   }

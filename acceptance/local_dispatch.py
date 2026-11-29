@@ -332,7 +332,9 @@ def exercise_interactive_dispatch(fixture: Fixture, terminal: Terminal, lead: in
                           "After I answer, settle the specification and draft the approved dependency as an explicit graph edge. "
                           "Use bead titles Write alpha marker and Write beta marker. "
                           "Save two requirements with the outcomes Produce the alpha marker and Produce the beta marker after checking alpha. "
-                          "Map the corresponding requirement to each bead and include checking one.txt in the beta bead description.")
+                          "Keep the readable scope, requirements, decision and bead descriptions concise. "
+                          "Keep command syntax in the check fields only. Map the corresponding requirement to each bead, "
+                          "and mention reading one.txt in the beta bead description.")
                 live_wait("the Codex model's native decision panel", lambda: "╭─ Decision" in capture())
                 frame("01-socrates-decision")
                 prompt = discovery()["specification"]["exchange"]["prompt"]

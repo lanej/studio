@@ -8,7 +8,7 @@ import { paintPaneLine, reviewViewport } from "../floating-pane.ts";
 import { orderedTasks, publicationGroups, TaskDelivery, type LeadDraft, type PlanWorkers } from "../planning/plan.ts";
 import { reviewContextValue } from "../plan-review.ts";
 import { specificationTextRows, type LeadSpecification } from "../socrates/spec.ts";
-import { beadNames, handoffOverview, requirementOutcomes } from "./handoff-overview.ts";
+import { beadNames, handoffOverview, requirementOutcomes, reviewBullet } from "./handoff-overview.ts";
 
 interface HandoffReview {
   title: string;
@@ -68,46 +68,35 @@ function beadDetails(
     const owns = task.owns.map((path) =>
       hyperlink(theme.fg("accent", theme.underline(selectorText(path))), pathToFileURL(resolve(project, path)).href),
     );
-    return [
-      "",
-      ...wrap(`${reviewHeading(theme, selectorText(task.title))}  ${theme.fg("muted", selectorText(task.key))}`),
-      ...wrap(selectorText(task.description)),
-      ...field("Acceptance", selectorText(task.acceptance)),
-      ...(task.requirements.length === 0
+    const heading = `${reviewHeading(theme, selectorText(task.title))}  ${theme.fg("muted", selectorText(task.key))}`;
+    const tags = [
+      ...(task.assignment === undefined
         ? []
         : [
-            ...wrap(reviewHeading(theme, "Requirements")),
-            ...requirementOutcomes(task.requirements, specification).flatMap(({ id, outcome }) =>
-              field(selectorText(id), selectorText(outcome)),
-            ),
+            pill(capabilityTone[task.assignment.capability], task.assignment.capability),
+            pill(reasoningTone[task.assignment.reasoning], `${task.assignment.reasoning} reasoning`),
           ]),
+      ...(worker === undefined ? [] : [pill("muted", selectorText(`${worker.provider}/${worker.model}`))]),
+    ];
+    const title = [heading, ...tags].join("  ");
+    return [
+      "",
+      ...(visibleWidth(title) <= width
+        ? [title]
+        : [...wrap(heading), ...(tags.length === 0 ? [] : wrap(tags.join(" ")))]),
+      ...requirementOutcomes(task.requirements, specification).flatMap(({ id, outcome }) =>
+        reviewBullet(theme, width, outcome, id),
+      ),
+      ...wrap(selectorText(task.description)),
       ...field("Owns", owns.length === 0 ? "Entire isolated checkout" : owns.join(theme.fg("muted", " · "))),
-      ...(!task.assignment
-        ? []
-        : field(
-            "Worker",
-            [
-              pill(capabilityTone[task.assignment.capability], task.assignment.capability),
-              pill(reasoningTone[task.assignment.reasoning], `${task.assignment.reasoning} reasoning`),
-              ...(worker === undefined ? [] : [theme.fg("muted", selectorText(`${worker.provider}/${worker.model}`))]),
-            ].join(" "),
-          )),
       ...field("Delivery", delivery),
       ...(task.hold === true ? field("Admission", theme.fg("warning", "On hold")) : []),
       ...(task.blockedBy.length === 0
         ? []
         : field("After", task.blockedBy.map((key) => names.get(key) ?? selectorText(key)).join(" · "))),
-      ...wrap(
-        theme.fg(
-          "muted",
-          task.check && task.check.length > 0
-            ? `Controller check  ${selectorText(JSON.stringify(task.check))}`
-            : "Verification  Independent review of the acceptance criterion",
-        ),
-      ),
     ];
   });
-  return [...wrap(selectorText(draft.summary)), ...tasks];
+  return tasks.length === 0 ? wrap(selectorText(draft.summary)) : tasks.slice(1);
 }
 
 type ReviewSection = (typeof sections)[number];
@@ -141,9 +130,11 @@ function sectionLines(sectionName: ReviewSection, input: HandoffReview, theme: R
     case "Specification":
       return input.specification === undefined
         ? wrapTextWithAnsi("Recovery of the previously approved handoff", inner)
-        : specificationTextRows(input.specification).flatMap((row) =>
-            wrapTextWithAnsi(typeof row === "string" ? selectorText(row) : reviewHeading(theme, row.heading), inner),
-          );
+        : specificationTextRows(input.specification).flatMap((row) => {
+            if (typeof row === "string") return wrapTextWithAnsi(selectorText(row), inner);
+            if ("heading" in row) return wrapTextWithAnsi(reviewHeading(theme, row.heading), inner);
+            return reviewBullet(theme, inner, row.bullet, row.id);
+          });
     case "Bead details":
       return beadDetails(input, theme, inner);
   }

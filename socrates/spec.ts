@@ -277,7 +277,9 @@ export function propertyGaps(spec: LeadSpecification, currentRevision: string | 
   return gaps;
 }
 
-export function specificationTextRows(spec: LeadSpecification): (string | { heading: string })[] {
+type SpecificationTextRow = string | { heading: string } | { text: string; bullet: string; id?: string | undefined };
+
+export function specificationTextRows(spec: LeadSpecification): SpecificationTextRow[] {
   const draft = spec.draft;
   if (draft === null)
     return [
@@ -310,19 +312,28 @@ export function specificationTextRows(spec: LeadSpecification): (string | { head
     draft.objective,
     "",
     { heading: "Scope" },
-    ...draft.scope,
+    ...draft.scope.map((text) => ({ text, bullet: text })),
     "",
     { heading: "Requirements" },
-    ...draft.requirements.map(
-      (requirement) => `${requirement.id} · ${requirement.outcome}\nAcceptance · ${requirement.acceptance}`,
-    ),
+    ...draft.requirements.map((requirement) => ({
+      id: requirement.id,
+      bullet: requirement.outcome,
+      text: `${requirement.id} · ${requirement.outcome}\nAcceptance · ${requirement.acceptance}`,
+    })),
     "",
     { heading: "Decisions" },
     ...draft.decisions.map((entry) => {
       const basis = `${entry.decision} · ${entry.basis}: ${entry.evidence}`;
-      if (!isTrackedDecision(entry)) return basis;
+      if (!isTrackedDecision(entry)) return { text: basis, bullet: entry.decision };
       const history = entry.supersedes === undefined ? "" : ` · Supersedes ${entry.supersedes}`;
-      return `${entry.id} · ${entry.disposition} · ${basis}\nUncertainty · ${entry.uncertainty}${history}`;
+      return {
+        id:
+          entry.disposition === DecisionDisposition.Resolved
+            ? entry.id
+            : `${entry.id} · ${entry.disposition.replaceAll("-", " ")}`,
+        bullet: entry.decision,
+        text: `${entry.id} · ${entry.disposition} · ${basis}\nUncertainty · ${entry.uncertainty}${history}`,
+      };
     }),
     "",
     ...(!policy ? [] : [{ heading: "Pull request policy" }, deliveryPolicyText(policy), ""]),
@@ -341,7 +352,7 @@ export function specificationTextRows(spec: LeadSpecification): (string | { head
 
 export function specText(spec: LeadSpecification): string {
   return specificationTextRows(spec)
-    .map((row) => (typeof row === "string" ? row : row.heading))
+    .map((row) => (typeof row === "string" ? row : "heading" in row ? row.heading : row.text))
     .join("\n");
 }
 
