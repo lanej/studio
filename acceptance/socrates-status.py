@@ -51,6 +51,7 @@ resume_sentence = "The same property evidence feeds both the sidebar and its rev
 review_sentence = "Changing one requirement should update the assessments that depend on it and preserve the evidence for the other properties."
 linked_sentence = "The handoff check can start once the lead sidebar is complete and its linked dependency has closed."
 wide_columns, wide_rows = 128, 34
+synchronized_output = 2026 << 5  # pyte stores DEC private modes in the shifted namespace.
 resolve_prompt = "Check that revising R1 updates the affected evidence. Keep all four beads local."
 review_ready = "The specification is ready to freeze. Review the four beads and their dependencies before handoff."
 scope_gap = "The lead and its dock share a draft. Decide whether another session sees those changes."
@@ -441,7 +442,7 @@ class Terminal:
         until = time.monotonic() + timeout
         while time.monotonic() < until:
             self.pump()
-            if predicate():
+            if synchronized_output not in self.screen.mode and predicate():
                 return
             if self.process.poll() is not None:
                 break
