@@ -277,16 +277,21 @@ diff --git a/src/handlers/pi-child-process.ts b/src/handlers/pi-child-process.ts
 diff --git a/src/handlers/review-memory-ops.ts b/src/handlers/review-memory-ops.ts
 --- a/src/handlers/review-memory-ops.ts
 +++ b/src/handlers/review-memory-ops.ts
-@@ -2,7 +2,8 @@
+@@ -2,11 +2,12 @@
   * Parse and apply structured memory operations from direct background review.
   */
 
 -import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
-+import { recordMemoryUsage } from "../store/studio-usage.js";
-+import { getSupportedThinkingLevels, type Api, type AssistantMessage, type Context, type Model, type Usage } from "@earendil-works/pi-ai";
++import { recordMemoryAttempt, recordMemoryUsage } from "../store/studio-usage.js";
++import { getSupportedThinkingLevels, type Api, type AssistantMessage, type Context, type Model } from "@earendil-works/pi-ai";
  import { completeSimple, type Message, type SimpleStreamOptions } from "@earendil-works/pi-ai/compat";
  import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
  import { MemoryStore } from "../store/memory-store.js";
+-import type { DatabaseManager } from "../store/db.js";
++import { isDatabaseClosedError, type DatabaseManager } from "../store/db.js";
+ import type { MemoryCategory, MemoryConfig, MemoryResult, ThinkingLevel } from "../types.js";
+
+ export interface ReviewMemoryOperation {
 @@ -35,7 +36,7 @@
  export interface RunDirectMemoryCompletionOptions {
    userPrompt: string;
@@ -343,31 +348,29 @@ diff --git a/src/handlers/review-memory-ops.ts b/src/handlers/review-memory-ops.
    if (models.length === 0) {
      return { ok: false, appliedCount: 0, fallbackReason: "no_model" };
    }
-@@ -833,11 +856,24 @@
+@@ -833,11 +856,27 @@
      const request = { systemPrompt: options.systemPrompt, messages: [userMessage] };
 
      const completeOnce = async () => {
--      const response = await complete(
--        model,
--        request,
--        buildDirectReviewCompletionOptions(model, requestAuth, thinking, controller.signal, sessionId),
--      );
-+      let usage: Usage | undefined;
-+      let response: AssistantMessage;
-+      try {
-+        response = await complete(
-+          model,
-+          request,
-+          buildDirectReviewCompletionOptions(model, requestAuth, thinking, controller.signal, sessionId),
-+        );
-+        usage = response.usage;
-+      } finally {
-+        if (dbManager) {
-+          try {
-+            recordMemoryUsage(dbManager, model.provider, model.id, usage);
-+          } catch (error) {
-+            console.warn(`Personal memory usage could not be recorded: ${error instanceof Error ? error.message : String(error)}`);
-+          }
++      let tracked = false;
++      if (dbManager) {
++        try {
++          recordMemoryAttempt(dbManager, model.provider, model.id);
++          tracked = true;
++        } catch (error) {
++          if (!isDatabaseClosedError(error)) console.warn("Personal memory attempt could not be recorded.", error);
++        }
++      }
+       const response = await complete(
+         model,
+         request,
+         buildDirectReviewCompletionOptions(model, requestAuth, thinking, controller.signal, sessionId),
+       );
++      if (dbManager && tracked) {
++        try {
++          recordMemoryUsage(dbManager, model.provider, model.id, response.usage);
++        } catch (error) {
++          if (!isDatabaseClosedError(error)) console.warn("Personal memory usage could not be recorded.", error);
 +        }
 +      }
        // Pi reports provider failures as an error message, not a throw: HTTP
@@ -376,7 +379,7 @@ diff --git a/src/handlers/review-memory-ops.ts b/src/handlers/review-memory-ops.
 diff --git a/src/index.ts b/src/index.ts
 --- a/src/index.ts
 +++ b/src/index.ts
-@@ -1,481 +1,110 @@
+@@ -1,481 +1,115 @@
 -/**
 - * Pi Hermes Memory Extension
 - *
@@ -411,7 +414,7 @@ diff --git a/src/index.ts b/src/index.ts
 +import { syncMarkdownMemoriesToSqlite } from "./handlers/sync-markdown-memories.js";
 +import { createMemoryInitializer, withMemoryInitialization } from "./memory-initialization.js";
 +import { AGENT_ROOT } from "./paths.js";
-+import { DatabaseManager } from "./store/db.js";
++import { DatabaseManager, DATABASE_CLOSED_MESSAGE } from "./store/db.js";
 +import { MemoryStore } from "./store/memory-store.js";
 +import { formatMemoryUsage } from "./store/studio-usage.js";
 +import { registerMemorySearchTool } from "./tools/memory-search-tool.js";
@@ -496,6 +499,10 @@ diff --git a/src/index.ts b/src/index.ts
 +  const dir = path.join(AGENT_ROOT, "studio-personal-memory");
 +  const store = new MemoryStore({ ...config, memoryDir: dir });
 +  const db = new DatabaseManager(dir);
++  let closed = false;
++  db.setOpenGuard(() => {
++    if (closed) throw new Error(DATABASE_CLOSED_MESSAGE);
++  });
 +  const initialization = createMemoryInitializer(
 +    async () => {
 +      await mkdir(dir, { recursive: true, mode: 0o700 });
@@ -569,6 +576,7 @@ diff --git a/src/index.ts b/src/index.ts
 +
 +  pi.on("session_shutdown", async () => {
 +    await initialization.close();
++    closed = true;
 +    db.close();
    });
  }
@@ -973,6 +981,43 @@ diff --git a/src/memory-initialization.ts b/src/memory-initialization.ts
  export type EnsureMemoryReady = (ctx: MemoryContext, signal?: AbortSignal) => Promise<void>;
 
  /** Cancel one waiter without cancelling initialization shared with other users. */
+diff --git a/src/store/db.ts b/src/store/db.ts
+--- a/src/store/db.ts
++++ b/src/store/db.ts
+@@ -673,6 +673,7 @@
+       messages: this.copyMessages(source, target),
+       session_files: this.copySessionFiles(source, target),
+       memories: this.copyMemories(source, target),
++      studio_memory_usage: this.copyStudioMemoryUsage(source, target),
+     };
+     // Markdown-scope fingerprints describe the rows in their source db; the
+     // copies above coerce invalid values instead of dropping rows, so a copied
+@@ -682,6 +683,25 @@
+     // keeps this strip in step instead of silently missing the new keys.
+     target.prepare("DELETE FROM extension_metadata WHERE key LIKE ?").run(`${MDSYNC_METADATA_KEY_PREFIX}%`);
+     return counts;
++  }
++
++  private copyStudioMemoryUsage(source: DatabaseLike, target: DatabaseLike): number {
++    const fields = ['attempts', 'reported', 'total', 'input', 'output', 'cache_read', 'cache_write'];
++    const insert = target.prepare(`
++      INSERT OR IGNORE INTO studio_memory_usage
++        (provider, model, attempts, reported, total, input, output, cache_read, cache_write)
++      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
++    `);
++    let copied = 0;
++    for (const row of this.readTableRows(source, 'studio_memory_usage', ['provider', 'model', ...fields])) {
++      if (typeof row.provider !== 'string' || typeof row.model !== 'string') continue;
++      const values = fields.map((field) => this.integerOr(row[field], -1));
++      if (values.some((value) => !Number.isSafeInteger(value) || value < 0)) continue;
++      if (this.integerOr(row.reported, 0) > this.integerOr(row.attempts, 0)) continue;
++      insert.run(row.provider, row.model, ...values);
++      copied++;
++    }
++    return copied;
+   }
+
+   private copyExtensionMetadata(source: DatabaseLike, target: DatabaseLike): number {
 diff --git a/src/store/schema.ts b/src/store/schema.ts
 --- a/src/store/schema.ts
 +++ b/src/store/schema.ts
@@ -1012,31 +1057,28 @@ diff --git a/src/store/studio-usage.ts b/src/store/studio-usage.ts
 new file mode 100644
 --- /dev/null
 +++ b/src/store/studio-usage.ts
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,49 @@
 +import type { Usage } from "@earendil-works/pi-ai";
 +import type { DatabaseManager } from "./db.js";
 +
-+export function recordMemoryUsage(
-+  dbManager: DatabaseManager,
-+  provider: string,
-+  model: string,
-+  usage: Usage | undefined,
-+): void {
-+  const counts = usage && [usage.totalTokens, usage.input, usage.output, usage.cacheRead, usage.cacheWrite];
-+  const reported = counts && counts[0] > 0 && counts.every((count) => Number.isSafeInteger(count) && count >= 0);
++export function recordMemoryAttempt(dbManager: DatabaseManager, provider: string, model: string): void {
 +  dbManager.getDb().prepare(`
 +    INSERT INTO studio_memory_usage (
 +      provider, model, attempts, reported, total, input, output, cache_read, cache_write
-+    ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)
-+    ON CONFLICT(provider, model) DO UPDATE SET
-+      attempts = attempts + 1,
-+      reported = reported + excluded.reported,
-+      total = total + excluded.total,
-+      input = input + excluded.input,
-+      output = output + excluded.output,
-+      cache_read = cache_read + excluded.cache_read,
-+      cache_write = cache_write + excluded.cache_write
-+  `).run(provider, model, reported ? 1 : 0, ...(reported ? counts : [0, 0, 0, 0, 0]));
++    ) VALUES (?, ?, 1, 0, 0, 0, 0, 0, 0)
++    ON CONFLICT(provider, model) DO UPDATE SET attempts = attempts + 1
++  `).run(provider, model);
++}
++
++export function recordMemoryUsage(dbManager: DatabaseManager, provider: string, model: string, usage: Usage): void {
++  const counts = [usage.totalTokens, usage.input, usage.output, usage.cacheRead, usage.cacheWrite];
++  if (usage.totalTokens <= 0 || !counts.every((count) => Number.isSafeInteger(count) && count >= 0)) return;
++  dbManager.getDb().prepare(`
++    UPDATE studio_memory_usage SET
++      reported = reported + 1, total = total + ?, input = input + ?, output = output + ?,
++      cache_read = cache_read + ?, cache_write = cache_write + ?
++    WHERE provider = ? AND model = ? AND reported < attempts
++  `).run(...counts, provider, model);
 +}
 +
 +export function formatMemoryUsage(dbManager: DatabaseManager): string {

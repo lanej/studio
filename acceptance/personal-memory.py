@@ -568,6 +568,17 @@ try:
     with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
         assert connection.execute("select count(*) from sessions").fetchone() == (0,)
         assert connection.execute("select count(*) from memories").fetchone() == (0,)
+    late_agent = root / "late-agent"
+    late_agent.mkdir()
+    (late_agent / "hermes-memory-config.json").write_text(
+        json.dumps(dict(nudgeInterval=1, flushOnShutdown=False, flushOnCompact=False))
+    )
+    subprocess.run(
+        ["bun", str(Path(__file__).with_name("personal-memory-shutdown.mjs"))],
+        env={**env, "PI_CODING_AGENT_DIR": str(late_agent)},
+        check=True,
+        timeout=15,
+    )
     print(
         "Studio personal memory capture, recall, correction, forgetting, privacy, token accounting, and Terra routing passed."
     )

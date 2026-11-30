@@ -52,6 +52,7 @@
   "acceptance/model-tools.ts",
   "acceptance/operator-decision-ui.py",
   "acceptance/operator-decision.ts",
+  "acceptance/personal-memory-shutdown.mjs",
   "acceptance/personal-memory.py",
   "acceptance/pi-models.ts",
   "acceptance/pi-resources.ts",
