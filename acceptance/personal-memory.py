@@ -19,6 +19,9 @@ studio = Path(__file__).resolve().parents[1] / "scripts/studio"
 config = root / "studio.toml"
 personal = "ORCHIDPERSONAL"
 project = "COBALTPROJECT"
+project_correction = "TOPAZCORRECTION"
+approval_lesson = "When someone approves a change direction, implement it and wait for separate approval to publish."
+related_situation = "The team approved the change direction. Is it time to publish?"
 updated = "INDIGOPERSONAL"
 terra = "gpt-6.1-terra"
 private = "JASPERPRIVATE"
@@ -73,7 +76,7 @@ class Model(BaseHTTPRequestHandler):
         )
         if direct:
             ops = []
-            if "user just corrected" in system and updated in user:
+            if self.server.case == "correct" and updated in user:
                 ops = [
                     dict(
                         action="replace",
@@ -82,6 +85,8 @@ class Model(BaseHTTPRequestHandler):
                         content=updated + " is the preferred workflow",
                     )
                 ]
+            elif project_correction in user:
+                ops = [dict(action="add", target="project", content=project_correction)]
             elif private in user:
                 ops = [
                     dict(
@@ -92,21 +97,9 @@ class Model(BaseHTTPRequestHandler):
                 ]
             elif personal in user and project in user:
                 ops = [
-                    dict(
-                        action="add",
-                        target="user",
-                        content=personal + " is a personal preference",
-                    ),
-                    dict(
-                        action="add",
-                        target="project",
-                        content=project + " is a repository convention",
-                    ),
-                    dict(
-                        action="add",
-                        target="memory",
-                        content="GENERICREJECT is a generic note",
-                    ),
+                    dict(action="add", target="memory", content=approval_lesson),
+                    dict(action="add", target="project", content=project + " is a repository convention"),
+                    dict(action="add", target="user", content=personal + " is a personal preference"),
                 ]
             content = json.dumps(dict(operations=ops))
         elif not tool_finished and "Probe project write" in user:
@@ -114,6 +107,8 @@ class Model(BaseHTTPRequestHandler):
                 "memory_add",
                 {"target": "project", "content": "MANUALPROJECT should be rejected"},
             )
+        elif not tool_finished and user == related_situation and "Use memory_search for the current situation" in system:
+            tool = ("memory_search", {"query": "approval publish"})
         elif not tool_finished and "Probe recall" in user:
             token = user.split("Probe recall ", 1)[-1].split()[0].strip(".")
             tool = ("memory_search", {"query": token})
@@ -132,7 +127,16 @@ class Model(BaseHTTPRequestHandler):
                 "message_count": len(msgs),
                 "tool": tool[0] if tool else None,
                 "tool_result": str(msgs[-1].get("content")) if tool_finished else None,
-                "has_memory_policy": "memory-policy" in system,
+                "has_memory_policy": "Use memory_search for the current situation" in system,
+                "has_shared_guidance": "Keep the conditions that make the detail apply" in system
+                and "Leave repository-specific facts and conventions" in system,
+                "redirects_project_facts": "use target \"memory\" for non-user, non-failure facts" in system,
+                "invites_project_notes": "durable environment or project facts" in system
+                or any(
+                    "project structure" in x["function"].get("description", "")
+                    for x in req.get("tools", [])
+                    if x["function"]["name"] == "memory_add"
+                ),
                 "available_tools": [
                     x["function"]["name"] for x in req.get("tools", [])
                 ],
@@ -141,6 +145,7 @@ class Model(BaseHTTPRequestHandler):
                     for v in (
                         personal,
                         project,
+                        project_correction,
                         updated,
                         private,
                         oneoff,
@@ -278,7 +283,9 @@ def run(
     extraction_model=None,
     expected_extractor=None,
     expected_warning=None,
+    inspect_review=False,
 ):
+    starting_tokens = memory_usage()[2] if inspect_review else 0
     server.case = case
     settings = "[personalMemory]\nenabled = " + str(enabled).lower() + "\n"
     if extraction_model is not None:
@@ -365,6 +372,14 @@ def run(
                     raise AssertionError(
                         (case, "expected note was not saved", expected_note, requests)
                     )
+            if inspect_review:
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    if memory_usage()[2] > starting_tokens:
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise AssertionError((case, "review did not return usage", memory_usage()))
             if expected_unreported is not None:
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline:
@@ -383,6 +398,7 @@ def run(
                         and "Background memory usage" in event.get("message", "")
                     )
                 )
+                assert approval_lesson in notice.get("message", ""), notice
                 attempts, missing, total = memory_usage()
                 assert f"fixture/tiny: {total} tokens" in notice.get("message", ""), (
                     notice
@@ -439,7 +455,7 @@ def tool_result(case, fragment):
 
 
 def memory_usage(model="tiny"):
-    database = agent / "studio-personal-memory" / "sessions.db"
+    database = agent / "studio-personal-memory" / "usage.db"
     with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
         row = connection.execute(
             "select attempts, reported, total, input, output from studio_memory_usage "
@@ -461,11 +477,12 @@ try:
         first,
         (
             "OLDWINDOWMARKER is a one-off instruction.",
-            f"Today only run {oneoff}",
-            f"I always prefer {personal}. For this repository, our convention is {project}.",
+            f"Today only run {oneoff}.",
+            f"I always prefer {personal}. We learned that {approval_lesson} For this repository, our convention is {project}.",
         ),
         expected_note=personal,
     )
+    run("related-situation", second, (related_situation,))
     run(
         "other-project",
         second,
@@ -477,6 +494,7 @@ try:
         (
             f"Probe recall {personal}",
             "One quick check.",
+            "Check the next item as well.",
             f"From now on, I prefer {private}.",
         ),
         True,
@@ -484,8 +502,14 @@ try:
     run(
         "correct",
         first,
-        (f"No, I prefer {updated} instead of {personal}.",),
+        ("Review how we normally work.", "Let's go over the approach.", f"No, I prefer {updated} instead of {personal}."),
         expected_note=updated,
+    )
+    run(
+        "project-correction",
+        first,
+        ("Review this repository's rules.", "Check how they apply.", f"No, use {project_correction} for this repository only."),
+        inspect_review=True,
     )
     run("corrected", second, (f"Probe recall {updated}", f"Probe recall {personal}"))
     run("forget", first, (f"Probe forget {updated}",))
@@ -538,14 +562,24 @@ try:
         and "OLDWINDOWMARKER" not in row["tokens_in_payload"]
         for row in requests
     )
-    assert not any(
-        row["direct"] and "ASSISTANTMARKER" in row["tokens_in_payload"]
+    assert any(
+        row["case"] == "capture" and row["direct"] and "ASSISTANTMARKER" in row["tokens_in_payload"]
         for row in requests
     ), requests
     assert all(row["url"] == "/v1/chat/completions" for row in requests), requests
     assert tool_result("other-project", f"{personal} is a personal preference")
     assert tool_result("other-project", f'No memories found matching "{project}"')
-    assert tool_result("other-project", 'expected one of ["user"]')
+    assert tool_result("other-project", "Project memory is not available")
+    assert tool_result("related-situation", approval_lesson), (
+        [row for row in requests if row["case"] == "related-situation"],
+        (root / "related-situation.stderr").read_text(),
+    )
+    assert any(
+        row["case"] == "project-correction" and row["direct"] and project_correction in row["tokens_in_payload"]
+        for row in requests
+    ), [row for row in requests if row["case"] == "project-correction"]
+    assert all(row["has_shared_guidance"] for row in requests if row["direct"]), requests
+    assert not any(row["redirects_project_facts"] or row["invites_project_notes"] for row in requests), requests
     for case in ("disabled", "private", "task-bound"):
         relevant = [row for row in requests if row["case"] == case]
         assert relevant and not any(
@@ -567,15 +601,21 @@ try:
     database = memory_dir / "sessions.db"
     with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
         assert connection.execute("select count(*) from sessions").fetchone() == (0,)
-        assert connection.execute("select count(*) from memories").fetchone() == (0,)
+        assert connection.execute("select target, project, content from memories").fetchall() == [
+            ("memory", None, approval_lesson),
+        ]
+    for notes in memory_dir.glob("*.md"):
+        assert project_correction not in notes.read_text(), notes
     late_agent = root / "late-agent"
     late_agent.mkdir()
     (late_agent / "hermes-memory-config.json").write_text(
         json.dumps(dict(nudgeInterval=1, flushOnShutdown=False, flushOnCompact=False))
     )
+    late_config = root / "late-studio.toml"
+    late_config.write_text("[personalMemory]\nenabled = true\n")
     subprocess.run(
         ["bun", str(Path(__file__).with_name("personal-memory-shutdown.mjs"))],
-        env={**env, "PI_CODING_AGENT_DIR": str(late_agent)},
+        env={**env, "PI_CODING_AGENT_DIR": str(late_agent), "STUDIO_CONFIG": str(late_config)},
         check=True,
         timeout=15,
     )
