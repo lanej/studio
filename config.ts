@@ -151,6 +151,7 @@ export const configSchema = z
       .object({ enabled: z.boolean().default(true) })
       .strict()
       .prefault({}),
+    personalMemory: z.strictObject({ enabled: z.boolean().default(false) }).prefault({}),
     archives: z
       .object({
         database: z.string().refine(isAbsolute, "Use an absolute archive database path").optional(),
@@ -282,6 +283,7 @@ export const exampleConfig = {
     octo: { enabled: true, executable: "octo-manager" },
   },
   delegation: { enabled: true },
+  personalMemory: { enabled: false },
   idleCompaction: { enabled: true, idleMs: 300_000, minimumContextPercent: 60 },
   beadsService: {
     url: "http://127.0.0.1:8790",

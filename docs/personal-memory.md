@@ -1,0 +1,12 @@
+# Personal memory
+
+Enable personal memory in the Studio configuration and start a new lead session.
+
+```toml
+[personalMemory]
+enabled = true
+```
+
+Studio can learn lasting preferences and cross-project working habits during ordinary conversation. Use `/memory` to inspect saved notes. Ask the lead to correct or forget a preference to update the personal store. Project conventions belong in the repository's `AGENTS.md` and project docs.
+
+The owner-only personal store lives under `studio-personal-memory/` in the active Pi agent directory. Background learning sends a bounded window of recent user messages and the current personal notes to the active model provider. The model decides which statements express lasting preferences. Use `/memory` to check or correct what it learned. Saved daily lead sessions can use memory. Managed tasks and workers skip it. A lead started with `--no-session` never loads it. The transcript archive is separate from the personal store.

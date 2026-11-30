@@ -48,6 +48,10 @@ pageDown = "ctrl+alt+d"
 # [delegation]
 # enabled = false
 
+# Allow the lead to learn personal preferences using the active model provider.
+[personalMemory]
+enabled = false
+
 # Open specification and plan documents beside Studio when both integrations are enabled.
 [integrations.neovim]
 enabled = false

@@ -28,6 +28,7 @@ import { IdleSession, type IdleSessionHost } from "./idle.ts";
 import { isEntry, PiEntryType, PiEvent, PiMode, piModeSchema } from "./runtime.ts";
 import { registerDocumentWorkspace } from "./documents/workspace.ts";
 import { registerPlanningDocuments, getPlanningDocuments } from "./planning/documents.ts";
+import { registerPersonalMemory } from "./lead/extensions/personal-memory.ts";
 
 const attemptType = "studio:idle-attempt";
 const attemptSchema = z.object({ historyId: z.string() });
@@ -50,6 +51,7 @@ export async function loadLeadKeybindings(): Promise<PaneKeybindings> {
 
 export default async function studioExtension(pi: ExtensionAPI, managed?: ManagedLead): Promise<void> {
   registerStudio(pi, managed, await loadLeadKeybindings());
+  if (managed === undefined) await registerPersonalMemory(pi);
 }
 
 export function registerStudio(

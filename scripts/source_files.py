@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 
 MANIFEST = "source-files.json"
-IGNORED = {".git", "node_modules", ".aot", "__pycache__"}
+IGNORED = {".git", ".socrates", "node_modules", ".aot", "__pycache__"}
 
 
 def source_files(root):
