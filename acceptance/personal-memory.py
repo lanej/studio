@@ -20,6 +20,7 @@ config = root / "studio.toml"
 personal = "ORCHIDPERSONAL"
 project = "COBALTPROJECT"
 updated = "INDIGOPERSONAL"
+terra = "gpt-6.1-terra"
 private = "JASPERPRIVATE"
 oneoff = "COPPERTASK"
 env = {k: os.environ[k] for k in ("PATH", "LANG", "TMPDIR") if k in os.environ}
@@ -124,6 +125,8 @@ class Model(BaseHTTPRequestHandler):
             {
                 "case": self.server.case,
                 "direct": direct,
+                "model": req["model"],
+                "reasoning_effort": req.get("reasoning_effort"),
                 "url": self.path,
                 "stream": req.get("stream", False),
                 "message_count": len(msgs),
@@ -215,13 +218,28 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
                     "baseUrl": f"http://127.0.0.1:{server.server_port}/v1",
                     "api": "openai-completions",
                     "apiKey": "fixture",
-                    "models": [{"id": "tiny"}],
+                    "models": [
+                        {"id": "tiny"},
+                        {
+                            "id": terra,
+                            "reasoning": True,
+                            "samplingParams": {"model": "other-only"},
+                            "samplingParamsByThinkingLevel": {
+                                "low": {"reasoning_effort": "high"}
+                            },
+                        },
+                        {
+                            "id": "other-endpoint",
+                            "reasoning": True,
+                            "baseUrl": f"http://127.0.0.1:{server.server_port}/unexpected/v1",
+                        },
+                    ],
                 },
                 "other": {
                     "baseUrl": f"http://127.0.0.1:{server.server_port}/unexpected/v1",
                     "api": "openai-completions",
                     "apiKey": "fixture",
-                    "models": [{"id": "tiny"}],
+                    "models": [{"id": "tiny"}, {"id": "other-only"}],
                 },
             }
         }
@@ -257,9 +275,15 @@ def run(
     expected_note=None,
     expected_unreported=None,
     inspect_memory=False,
+    extraction_model=None,
+    expected_extractor=None,
+    expected_warning=None,
 ):
     server.case = case
-    config.write_text("[personalMemory]\nenabled = " + str(enabled).lower() + "\n")
+    settings = "[personalMemory]\nenabled = " + str(enabled).lower() + "\n"
+    if extraction_model is not None:
+        settings += f"model = {json.dumps(extraction_model)}\n"
+    config.write_text(settings)
     args = [
         studio,
         "lead",
@@ -367,6 +391,25 @@ def run(
                     f"{attempts} requests; {missing} without token counts"
                     in notice["message"]
                 ), notice
+            if expected_extractor is not None:
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    if memory_usage(expected_extractor)[0] > 0:
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise AssertionError(
+                        (case, "extractor usage not recorded", requests)
+                    )
+            if expected_warning is not None:
+                notices = [
+                    event.get("message", "")
+                    for event in events
+                    if event.get("method") == "notify"
+                ]
+                assert sum(expected_warning in message for message in notices) == 1, (
+                    notices
+                )
         finally:
             with contextlib.suppress(BrokenPipeError):
                 p.stdin.close()
@@ -395,13 +438,17 @@ def tool_result(case, fragment):
     )
 
 
-def memory_usage():
+def memory_usage(model="tiny"):
     database = agent / "studio-personal-memory" / "sessions.db"
     with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
-        attempts, reported, total, inputs, outputs = connection.execute(
+        row = connection.execute(
             "select attempts, reported, total, input, output from studio_memory_usage "
-            "where provider = 'fixture' and model = 'tiny'"
+            "where provider = 'fixture' and model = ?",
+            (model,),
         ).fetchone()
+    if row is None:
+        return (0, 0, 0)
+    attempts, reported, total, inputs, outputs = row
     assert (total, inputs, outputs) == (reported * 15, reported * 10, reported * 5)
     return attempts, attempts - reported, total
 
@@ -454,6 +501,37 @@ try:
     )
     run("usage", second, inspect_memory=True)
     assert memory_usage() == (before[0] + 1, before[1] + 1, before[2])
+    transient_prompts = (
+        "One quick check.",
+        "Next only for this task.",
+        "Last check today.",
+    )
+    run(
+        "terra",
+        first,
+        transient_prompts,
+        extraction_model=terra,
+        expected_extractor=terra,
+    )
+    terra_calls = [row for row in requests if row["case"] == "terra" and row["direct"]]
+    assert terra_calls and all(
+        row["model"] == terra and row["reasoning_effort"] == "low"
+        for row in terra_calls
+    ), terra_calls
+    assert memory_usage(terra) == (len(terra_calls), 0, 15 * len(terra_calls))
+    for model in ("other-only", "other-endpoint", "tiny"):
+        case = f"unavailable-{model}"
+        run(
+            case,
+            first,
+            transient_prompts,
+            extraction_model=model,
+            expected_warning=f"fixture/{model} is unavailable.",
+        )
+        assert not any(row["case"] == case and row["direct"] for row in requests), case
+    assert all(row["model"] == "tiny" for row in requests if not row["direct"]), (
+        requests
+    )
     assert any(
         row["case"] == "capture"
         and row["direct"]
@@ -491,7 +569,7 @@ try:
         assert connection.execute("select count(*) from sessions").fetchone() == (0,)
         assert connection.execute("select count(*) from memories").fetchone() == (0,)
     print(
-        "Studio personal memory capture, recall, correction, forgetting, privacy, and token accounting passed."
+        "Studio personal memory capture, recall, correction, forgetting, privacy, token accounting, and Terra routing passed."
     )
 finally:
     server.shutdown()

@@ -51,6 +51,8 @@ pageDown = "ctrl+alt+d"
 # Allow the lead to learn personal preferences using the active model provider.
 [personalMemory]
 enabled = false
+# Optional extraction model ID on the lead's active provider.
+# model = "gpt-6.1-terra"
 
 # Open specification and plan documents beside Studio when both integrations are enabled.
 [integrations.neovim]
