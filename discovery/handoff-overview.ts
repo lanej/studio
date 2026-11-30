@@ -1,8 +1,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { ConditionState, conditionMark, selectorText } from "@lanej/pi-components";
-import { type LeadDraft, publicationGroups } from "../planning/plan.ts";
-import { planGraph, planGraphColor, renderGraphPrefix } from "../plan-graph.ts";
+import { orderedTasks, type LeadDraft, publicationGroups } from "../planning/plan.ts";
 import { coverageBasisCurrent, coverageProperties } from "../socrates/assessment.ts";
 import { conditionStates } from "../socrates/columns.ts";
 import { type LeadSpecification, SpecStatus } from "../socrates/spec.ts";
@@ -56,62 +55,91 @@ function specificationRows(
   ];
 }
 
-function graphRows(theme: ReviewTheme, width: number, draft: LeadDraft): string[] {
-  const graph = planGraph(draft.tasks);
-  const rows = wrapTextWithAnsi(
-    heading(theme, "Implementation", `${String(graph.length)} ${graph.length === 1 ? "bead" : "beads"}`),
-    width,
+export function requirementOutcomes(
+  ids: readonly string[],
+  specification: LeadSpecification | undefined,
+): { id: string; outcome: string }[] {
+  return ids.map((id) => ({
+    id,
+    outcome:
+      specification?.draft?.requirements.find((requirement) => requirement.id === id)?.outcome ??
+      "Definition unavailable in the saved specification",
+  }));
+}
+
+export function beadNames(draft: LeadDraft): ReadonlyMap<string, string> {
+  const titles = draft.tasks.map(({ title }) => inline(title));
+  return new Map(
+    draft.tasks.map(({ key }, index) => {
+      const title = titles[index] ?? key;
+      return [key, titles.indexOf(title) === titles.lastIndexOf(title) ? title : `${title} (${inline(key)})`];
+    }),
   );
-  const color = planGraphColor(theme);
-  const prerequisites = new Set(draft.tasks.flatMap((task) => task.blockedBy));
-  const keyWidth = Math.max(0, ...graph.map(({ key }) => visibleWidth(key)));
-  for (const row of graph) {
-    const prefix = renderGraphPrefix(row.prefix, color, theme.fg("muted", "◇"));
-    // Carry live lanes through wrapped titles so their fork or join stays attached.
-    const continued = renderGraphPrefix(row.prefix, (lane, glyph) =>
-      color(lane, glyph === "●" ? (prerequisites.has(row.key) ? "│" : " ") : glyph),
+}
+
+export function reviewBullet(theme: ReviewTheme, width: number, text: string, id?: string): string[] {
+  const label = id === undefined ? "" : `${theme.fg("accent", theme.bold(selectorText(id)))}  `;
+  return wrapTextWithAnsi(label + selectorText(text), width - 2).map(
+    (line, index) => (index === 0 ? theme.fg("muted", "• ") : "  ") + line,
+  );
+}
+
+function graphRows(
+  theme: ReviewTheme,
+  width: number,
+  draft: LeadDraft,
+  spec: LeadSpecification | undefined,
+  localOnly = false,
+): string[] {
+  const tasks = orderedTasks(draft);
+  const names = beadNames(draft);
+  const wrap = (text: string) => wrapTextWithAnsi(text, width);
+  const rows = wrap(
+    heading(
+      theme,
+      "Implementation",
+      `${String(tasks.length)} ${tasks.length === 1 ? "bead" : "beads"}${localOnly ? " · Local delivery" : ""}`,
+    ),
+  );
+  for (const task of tasks) {
+    const order =
+      task.blockedBy.length === 0
+        ? theme.fg("muted", "No prerequisites")
+        : theme.fg("accent", "After  ") + task.blockedBy.map((key) => names.get(key) ?? inline(key)).join(" · ");
+    rows.push(
+      "",
+      ...wrap(theme.bold(inline(task.title)) + "  " + theme.fg("muted", inline(task.key))),
+      ...wrap(task.hold === true ? theme.fg("warning", "On hold") + "  ·  " + order : order),
+      ...requirementOutcomes(task.requirements, spec).flatMap(({ id, outcome }) =>
+        reviewBullet(theme, width, inline(outcome), id),
+      ),
     );
-    const title = theme.fg("text", inline(row.task.title));
-    const key = theme.fg("muted", inline(row.key));
-    const hold = row.task.hold === true ? theme.fg("warning", " · On hold") : "";
-    const titleWidth = width - visibleWidth(prefix) - keyWidth - 3;
-    if (titleWidth >= 16) {
-      const lines = wrapTextWithAnsi(title + hold, titleWidth);
-      for (const [index, line] of lines.entries()) {
-        rows.push(
-          index === 0
-            ? prefix + " " + line + " ".repeat(Math.max(2, titleWidth - visibleWidth(line) + 2)) + key
-            : continued + " " + line,
-        );
-      }
-    } else if (width > visibleWidth(prefix) + 1) {
-      const lines = wrapTextWithAnsi(`${title}  ${key}${hold}`, width - visibleWidth(prefix) - 1);
-      rows.push(...lines.map((line, index) => (index === 0 ? prefix : continued) + " " + line));
-    } else {
-      rows.push(...wrapTextWithAnsi(`${prefix} ${title}  ${key}${hold}`, width));
-    }
-    for (const connector of row.connectors) {
-      rows.push(...wrapTextWithAnsi(renderGraphPrefix(connector, color), width));
-    }
   }
   return rows;
 }
 
-function deliveryRows(theme: ReviewTheme, width: number, draft: LeadDraft): string[] {
-  const groups = publicationGroups(draft);
+function deliveryRows(
+  theme: ReviewTheme,
+  width: number,
+  draft: LeadDraft,
+  groups: ReturnType<typeof publicationGroups>,
+): string[] {
   const rows = wrapTextWithAnsi(
     heading(theme, "Delivery", `${String(groups.length)} ${groups.length === 1 ? "PR" : "PRs"}`),
     width,
   );
+  const names = beadNames(draft);
   const published = new Set<string>();
   for (const { publisher, local } of groups) {
     published.add(publisher.key);
-    rows.push(...wrapTextWithAnsi(theme.fg("text", theme.bold(inline(publisher.key))), width));
+    rows.push(
+      ...wrapTextWithAnsi(theme.fg("text", theme.bold(names.get(publisher.key) ?? inline(publisher.key))), width),
+    );
     if (local.length > 0) {
       for (const task of local) published.add(task.key);
       rows.push(
         ...wrapTextWithAnsi(
-          theme.fg("muted", "  Also includes ") + local.map(({ key }) => inline(key)).join(", "),
+          theme.fg("muted", "  Also includes ") + local.map(({ key }) => names.get(key) ?? inline(key)).join(", "),
           width,
         ),
       );
@@ -119,19 +147,17 @@ function deliveryRows(theme: ReviewTheme, width: number, draft: LeadDraft): stri
   }
   const staying = draft.tasks.filter((task) => !published.has(task.key));
   if (staying.length > 0) {
-    if (groups.length > 0) rows.push("");
+    rows.push("");
     rows.push(...wrapTextWithAnsi(theme.fg("text", theme.bold("Stays local")), width));
-    rows.push(...wrapTextWithAnsi(staying.map((task) => inline(task.key)).join(", "), width));
+    rows.push(...wrapTextWithAnsi(staying.map(({ key }) => names.get(key) ?? inline(key)).join(", "), width));
   }
-  if (groups.length > 0) {
-    const rule =
-      draft.pullRequestMerge === "manual"
-        ? "Manual approval"
-        : draft.pullRequestMerge === "project-policy"
-          ? "Project policy"
-          : "Project policy (runtime default)";
-    rows.push("", ...wrapTextWithAnsi(theme.fg("muted", "Merge · ") + theme.fg("text", rule), width));
-  }
+  const rule =
+    draft.pullRequestMerge === "manual"
+      ? "Manual approval"
+      : draft.pullRequestMerge === "project-policy"
+        ? "Project policy"
+        : "Project policy (runtime default)";
+  rows.push("", ...wrapTextWithAnsi(theme.fg("muted", "Merge · ") + theme.fg("text", rule), width));
   return rows;
 }
 
@@ -143,10 +169,19 @@ export function handoffOverview(
 ): string[] {
   if (width < 1) return [];
   const summary = specificationRows(theme, width, draft, specification);
-  if (width < 88) return [...summary, "", ...graphRows(theme, width, draft), "", ...deliveryRows(theme, width, draft)];
-  const leftWidth = Math.floor((width - 3) * 0.58);
-  const left = graphRows(theme, leftWidth, draft);
-  const right = deliveryRows(theme, width - leftWidth - 3, draft);
+  const groups = publicationGroups(draft);
+  if (groups.length === 0) return [...summary, "", ...graphRows(theme, width, draft, specification, true)];
+  if (width < 88)
+    return [
+      ...summary,
+      "",
+      ...graphRows(theme, width, draft, specification),
+      "",
+      ...deliveryRows(theme, width, draft, groups),
+    ];
+  const leftWidth = Math.floor((width - 3) * 0.64);
+  const left = graphRows(theme, leftWidth, draft, specification);
+  const right = deliveryRows(theme, width - leftWidth - 3, draft, groups);
   const divider = theme.fg("borderMuted", " │ ");
   const body = Array.from({ length: Math.max(left.length, right.length) }, (_, index) => {
     const line = left[index] ?? "";

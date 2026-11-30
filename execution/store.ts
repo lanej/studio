@@ -398,5 +398,15 @@ export function completedWithoutExecutable(attempt: Execution): boolean {
   );
 }
 
+export function acceptedVerification(attempt: Execution): boolean {
+  const verification = attempt.verification;
+  return (
+    verification !== undefined &&
+    attempt.verifier?.phase === VerificationPhase.Complete &&
+    isDeepStrictEqual(verification.check, attempt.check) &&
+    (attempt.check.length === 0 ? completedWithoutExecutable(attempt) : verification.exitCode === 0)
+  );
+}
+
 export const unsettled = (record: Execution): boolean =>
   record.phase !== ExecutionPhase.Complete && record.phase !== ExecutionPhase.Parked;

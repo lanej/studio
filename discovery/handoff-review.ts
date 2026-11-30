@@ -1,24 +1,21 @@
-import { reviewViewport } from "../floating-pane.ts";
-import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import { matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
+import { hyperlink, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { selectorText } from "@lanej/pi-components";
-import {
-  orderedTasks,
-  publicationGroups,
-  taskReviewFields,
-  TaskDelivery,
-  type LeadDraft,
-  type PlanWorkers,
-} from "../planning/plan.ts";
+import { ModelCapability, ReasoningLevel } from "../config.ts";
+import { paintPaneLine, reviewViewport } from "../floating-pane.ts";
+import { orderedTasks, publicationGroups, TaskDelivery, type LeadDraft, type PlanWorkers } from "../planning/plan.ts";
 import { reviewContextValue } from "../plan-review.ts";
-import { specText, type LeadSpecification } from "../socrates/spec.ts";
-import { handoffOverview } from "./handoff-overview.ts";
+import { specificationTextRows, type LeadSpecification } from "../socrates/spec.ts";
+import { beadNames, handoffOverview, requirementOutcomes, reviewBullet } from "./handoff-overview.ts";
 
 interface HandoffReview {
   title: string;
   draft: LeadDraft;
   specification?: LeadSpecification | undefined;
   includeSpecificationApproval?: boolean;
+  startSupervision?: boolean;
   publishSpecification?: boolean;
   project: string;
   sourceId: string;
@@ -27,33 +24,79 @@ interface HandoffReview {
   workers?: PlanWorkers | undefined;
 }
 
-type ReviewTheme = Pick<Theme, "fg" | "bg" | "bold">;
+type ReviewTheme = Pick<Theme, "fg" | "bg" | "bold" | "underline" | "getBgAnsi">;
 const sections = ["Overview", "Specification", "Bead details"] as const;
 
-function beadDetails(draft: LeadDraft, theme: ReviewTheme, width: number, workers?: PlanWorkers): string[] {
+const capabilityTone = {
+  [ModelCapability.Fast]: "success",
+  [ModelCapability.Standard]: "accent",
+  [ModelCapability.Advanced]: "thinkingHigh",
+} satisfies Record<ModelCapability, ThemeColor>;
+
+const reasoningTone = {
+  [ReasoningLevel.Off]: "thinkingOff",
+  [ReasoningLevel.Minimal]: "thinkingMinimal",
+  [ReasoningLevel.Low]: "thinkingLow",
+  [ReasoningLevel.Medium]: "thinkingMedium",
+  [ReasoningLevel.High]: "thinkingHigh",
+  [ReasoningLevel.ExtraHigh]: "thinkingXhigh",
+} satisfies Record<ReasoningLevel, ThemeColor>;
+
+function reviewHeading(theme: ReviewTheme, text: string): string {
+  return theme.fg("accent", theme.bold(text));
+}
+
+function beadDetails(
+  { draft, specification, workers, project }: HandoffReview,
+  theme: ReviewTheme,
+  width: number,
+): string[] {
   const groups = publicationGroups(draft);
+  const names = beadNames(draft);
+  const wrap = (text: string) => wrapTextWithAnsi(text, width);
+  const field = (label: string, value: string) => wrap(`${theme.bold(label)}  ${value}`);
+  const pill = (role: ThemeColor, text: string) => theme.bg("selectedBg", theme.fg(role, theme.bold(` ${text} `)));
   const tasks = orderedTasks(draft).flatMap((task) => {
     const memberships = groups.filter(({ local }) => local.some(({ key }) => key === task.key));
     const delivery =
       task.delivery === TaskDelivery.PullRequest
         ? "Opens a PR"
         : memberships.length > 0
-          ? "Included in PR · " + memberships.map(({ publisher }) => publisher.key).join(", ")
+          ? `Included in PR · ${memberships.map(({ publisher }) => names.get(publisher.key) ?? publisher.key).join(", ")}`
           : "Stays local";
-    const fields = taskReviewFields(task, "execution", delivery, workers?.[task.key]);
+    const worker = workers?.[task.key];
+    const owns = task.owns.map((path) =>
+      hyperlink(theme.fg("accent", theme.underline(selectorText(path))), pathToFileURL(resolve(project, path)).href),
+    );
+    const heading = `${reviewHeading(theme, selectorText(task.title))}  ${theme.fg("muted", selectorText(task.key))}`;
+    const tags = [
+      ...(task.assignment === undefined
+        ? []
+        : [
+            pill(capabilityTone[task.assignment.capability], task.assignment.capability),
+            pill(reasoningTone[task.assignment.reasoning], `${task.assignment.reasoning} reasoning`),
+          ]),
+      ...(worker === undefined ? [] : [pill("muted", selectorText(`${worker.provider}/${worker.model}`))]),
+    ];
+    const title = [heading, ...tags].join("  ");
     return [
       "",
-      ...wrapTextWithAnsi(
-        theme.bold(selectorText(task.title)) + "  " + theme.fg("muted", selectorText(task.key)),
-        width,
+      ...(visibleWidth(title) <= width
+        ? [title]
+        : [...wrap(heading), ...(tags.length === 0 ? [] : wrap(tags.join(" ")))]),
+      ...requirementOutcomes(task.requirements, specification).flatMap(({ id, outcome }) =>
+        reviewBullet(theme, width, outcome, id),
       ),
-      ...wrapTextWithAnsi(selectorText(task.description), width),
-      ...fields.flatMap(({ label, value }) =>
-        wrapTextWithAnsi(theme.fg("muted", label + "  ") + selectorText(value), width),
-      ),
+      ...wrap(selectorText(task.description)),
+      ...field("Owns", owns.length === 0 ? "Entire isolated checkout" : owns.join(theme.fg("muted", " · "))),
+      ...field("Delivery", delivery),
+      ...(task.hold === true ? field("Admission", theme.fg("warning", "On hold")) : []),
+      ...(task.blockedBy.length === 0
+        ? []
+        : field("After", task.blockedBy.map((key) => names.get(key) ?? selectorText(key)).join(" · "))),
     ];
   });
-  return [...wrapTextWithAnsi(selectorText(draft.summary), width), ...tasks];
+  return tasks.length === 0 ? wrap(selectorText(draft.summary)) : tasks.slice(1);
 }
 
 type ReviewSection = (typeof sections)[number];
@@ -69,6 +112,9 @@ function sectionLines(sectionName: ReviewSection, input: HandoffReview, theme: R
               inner,
             )
           : []),
+        ...(input.startSupervision === true
+          ? wrapTextWithAnsi("Studio starts the lead’s supervision goal after Beads confirms the graph.", inner)
+          : []),
         "",
         ...wrapTextWithAnsi(
           theme.fg("muted", "Execution  ") +
@@ -82,14 +128,15 @@ function sectionLines(sectionName: ReviewSection, input: HandoffReview, theme: R
         ...wrapTextWithAnsi(theme.fg("muted", "Beads  ") + reviewContextValue(input.sourceId), inner),
       ];
     case "Specification":
-      return wrapTextWithAnsi(
-        selectorText(
-          !input.specification ? "Recovery of the previously approved handoff" : specText(input.specification),
-        ),
-        inner,
-      );
+      return input.specification === undefined
+        ? wrapTextWithAnsi("Recovery of the previously approved handoff", inner)
+        : specificationTextRows(input.specification).flatMap((row) => {
+            if (typeof row === "string") return wrapTextWithAnsi(selectorText(row), inner);
+            if ("heading" in row) return wrapTextWithAnsi(reviewHeading(theme, row.heading), inner);
+            return reviewBullet(theme, inner, row.bullet, row.id);
+          });
     case "Bead details":
-      return beadDetails(input.draft, theme, inner, input.workers);
+      return beadDetails(input, theme, inner);
   }
 }
 
@@ -132,7 +179,7 @@ export function createHandoffReview(
       const inner = width - 4;
       const frame = (text: string) => theme.fg("border", text);
       const framed = (line: string) =>
-        theme.bg("customMessageBg", frame("│ ") + truncateToWidth(line, inner, "", true) + frame(" │"));
+        paintPaneLine(theme, "customMessageBg", frame("│ ") + truncateToWidth(line, inner, "", true) + frame(" │"));
       const title = truncateToWidth(
         theme.bold("Approve " + selectorText(input.title).replace(/\s+/gu, " ")),
         width - 6,
@@ -159,7 +206,10 @@ export function createHandoffReview(
             ? "Enter approve spec and queue work"
             : "Enter create tasks and implement"
           : "Enter " + nextSection;
-      const hints = theme.fg("muted", section === 0 ? "  ·  Esc cancel" : "  ·  ← back  ·  Esc cancel");
+      const hints = theme.fg(
+        "muted",
+        section === 0 ? "  ·  j/k scroll  ·  Esc cancel" : "  ·  j/k scroll  ·  ← back  ·  Esc cancel",
+      );
       const footer = (action: string) => wrapTextWithAnsi(theme.bold(action) + hints, inner);
       const finalFooter = footer(lastAction);
       const moreFooter = footer("Enter more");

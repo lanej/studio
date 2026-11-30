@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Theme } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
-import nord from "../resources/theme.json" with { type: "json" };
+import nord from "../resources/sage-midnight.json" with { type: "json" };
 import { handoffOverview } from "../discovery/handoff-overview.ts";
 import { createHandoffReview } from "../discovery/handoff-review.ts";
-import { draftSchema } from "../planning/plan.ts";
+import { draftSchema, planWorkersSchema } from "../planning/plan.ts";
 import { coveragePropertyCatalog, coverageToken, pendingCoverageReview } from "../socrates/assessment.ts";
-import { specRecord, SpecStatus } from "../socrates/spec.ts";
+import { specRecord, specText, SpecStatus } from "../socrates/spec.ts";
 
 const theme = new Theme(nord.colors, nord.colors, "truecolor");
 const draft = draftSchema.parse({
@@ -35,6 +35,7 @@ const draft = draftSchema.parse({
     check: ["bun", "test", `tests/${task.key}.ts`],
     owns: [`docs/${task.key}.md`],
     requirements: ["R1"],
+    assignment: { capability: "standard", reasoning: "high" },
   })),
 });
 const specification = specRecord.parse({
@@ -93,6 +94,7 @@ function review(height: number, project = "/work/handbook") {
       sourceId: "handbook-source",
       profile: "personal",
       execution: "background",
+      workers: planWorkersSchema.parse({ terms: { provider: "openai-codex", model: "reviewer", reasoning: "high" } }),
     },
     theme,
     () => height,
@@ -111,7 +113,8 @@ await test("the handoff opens on the dependency graph and PR contents in the Stu
   const plain = rows.map(stripTerminalSequences).join("\n");
   assert.match(plain, /Approve Handbook/u);
   for (const task of draft.tasks) assert.ok(plain.includes(task.title), task.key);
-  assert.match(plain, /├─╮/u);
+  assert.match(plain, /Write handbook[^\n]*\n[^\n]*After {2}Define glossary/u);
+  assert.match(plain, /R1 {2}Find each section/u);
   assert.match(plain, /◆ Frozen.*13 satisfied/u);
   const heading = rows
     .map(stripTerminalSequences)
@@ -122,13 +125,26 @@ await test("the handoff opens on the dependency graph and PR contents in the Stu
     .map((row) => stripTerminalSequences(row).slice(deliveryStart, -1).trim())
     .filter(Boolean)
     .join("\n");
-  assert.match(contents, /guide\nAlso includes terms\nindex\nAlso includes terms\nStays local\nnotes\n/u);
-  assert.ok(
-    rows.some((row) => row.includes(theme.getFgAnsi("syntaxNumber"))),
-    "branch lanes retain separate Nord colors",
+  assert.match(
+    contents,
+    /Write handbook\nAlso includes Define glossary\nIndex headings\nAlso includes Define glossary\nStays local\nCollect notes\n/u,
   );
   assert.match(plain, /manual/iu);
   assert.doesNotMatch(plain, /Verify notes independently|Enter create tasks and implement/u);
+});
+
+await test("a held bead keeps its prerequisite and distinguishes matching titles", () => {
+  const duplicateTitles = {
+    ...draft,
+    tasks: draft.tasks.map((task) => ({
+      ...task,
+      title: task.key === "terms" || task.key === "notes" ? "Prepare text" : task.title,
+      ...(task.key === "guide" ? { hold: true as const } : {}),
+    })),
+  };
+  const overview = handoffOverview(theme, 118, duplicateTitles, specification).map(stripTerminalSequences).join("\n");
+  assert.match(overview, /On hold.*After {2}Prepare text \(terms\)/u);
+  assert.match(overview, /Stays local.*\n.*Prepare text \(notes\)/u);
 });
 
 await test("a follow-up keeps the existing property evidence visible in the handoff overview", () => {
@@ -172,24 +188,68 @@ await test("paging a narrow handoff exposes the full reviewed scope before an ex
   assert.match(pages.at(-1) ?? "", /Enter create tasks and implement/u);
   const transcript = pages.join("\n");
   for (const required of [
-    draft.summary,
+    "Publish a searchable handbook.",
     "handbook-source",
     "/work/handbook",
     "personal",
     "background",
-    "Search returns matching headings",
-    "Owner approved both PRs",
-    "Verify notes independently.",
-    "tests/index.ts",
-    "Included in PR · guide, index",
+    "• Documentation",
+    "• R1  Find each section",
+    "• D1  Publish the guide and index",
+    "Included in PR · Write handbook",
+    "R1  Find each section",
+    "After  Define glossary",
     "Stays local",
     "docs/guide.md",
   ]) {
     assert.ok(transcript.includes(required), required);
   }
+  assert.doesNotMatch(
+    transcript,
+    /Search returns matching headings|Verify notes independently|tests\/index\.ts|Controller check/u,
+  );
+  assert.doesNotMatch(transcript, /Worker {2}/u);
+  assert.match(specText(specification), /Acceptance · Search returns matching headings/u);
   component.handleInput("\r");
   component.handleInput("\r");
   assert.deepEqual(decisions, [true], "approval is emitted once");
+});
+
+await test("spec headings, worker pills and owned-file hyperlinks survive review framing", () => {
+  const { component } = review(18, "/work/hand book");
+  const frames: string[] = [];
+  for (let page = 0; page < 80; page++) {
+    const rows = component.render(69);
+    assert.ok(rows.every((row) => visibleWidth(row) <= 69));
+    frames.push(...rows);
+    if (rows.some((row) => row.includes("Enter create tasks and implement"))) break;
+    component.handleInput("\r");
+  }
+  for (const heading of ["Scope", "Requirements", "Decisions"]) {
+    assert.ok(
+      frames.some((row) => row.includes(theme.fg("accent", theme.bold(heading)))),
+      heading,
+    );
+  }
+  assert.ok(
+    frames.some((row) => row.includes(theme.getBgAnsi("selectedBg") + theme.fg("accent", theme.bold(" standard ")))),
+  );
+  assert.ok(
+    frames.some((row) =>
+      row.includes(theme.getBgAnsi("selectedBg") + theme.fg("thinkingHigh", theme.bold(" high reasoning "))),
+    ),
+  );
+  assert.ok(
+    frames.some((row) =>
+      row.includes(theme.getBgAnsi("selectedBg") + theme.fg("muted", theme.bold(" openai-codex/reviewer "))),
+    ),
+  );
+  for (const path of ["docs/terms.md", "docs/guide.md", "docs/index.md", "docs/notes.md"]) {
+    assert.ok(
+      frames.some((row) => row.includes(`\x1b]8;;file:///work/hand%20book/${path}\x1b\\`)),
+      path,
+    );
+  }
 });
 
 await test("Escape can cancel both the first page and the final confirmation", () => {

@@ -1074,18 +1074,19 @@ console.log(JSON.stringify({id:record.id,session:session.getSessionFile()}));sto
         first_page = frame()
         assert any("Implementation" in line and "Delivery" in line for line in first_page), first_page
         wide = " ".join(" ".join(first_page).split())
-        for item in ("◇ Draft · v1", "● 13 satisfied", "├─╮", "Enter Specification", "records the specification on the root bead",
-                     "Profile global · lead openai-codex/local-review · worker openai-codex/local-review · reviewer openai-codex/local-review"):
+        for item in ("◇ Draft · v1", "● 13 satisfied", "After Define the event schema", "R1 Export events using a documented JSON schema",
+                     "No prerequisites"):
             assert item in wide, (item, wide)
         column = next(line.index("Delivery") for line in first_page if "Delivery" in line)
         delivery = [line[column:].strip() for line in first_page if line[column - 2] == "│"]
-        assert [text for text in delivery if text] == [
-            "Delivery  2 PRs", "json-export", "Also includes event-schema", "export-guide",
-            "Also includes event-schema, guide-example", "Stays local", "operator-notes", "Merge · Manual approval",
-        ], delivery
+        assert " ".join(text for text in delivery if text) == (
+            "Delivery  2 PRs Implement the JSON exporter Also includes Define the event schema Document the export "
+            "Also includes Define the event schema, Prepare a guide example Stays local Record exploratory notes "
+            "Merge · Manual approval"
+        ), delivery
         terminal.assert_foreground("● 13 satisfied", "status.success")
         first_x = next(line.index("╭─ Approve") for line in terminal.screen.display if "╭─ Approve" in line)
-        terminal.assert_foreground("├─", "border", start=first_x + 1)
+        terminal.assert_foreground("R1", "accent", start=first_x + 1)
         terminal.capture("socrates-handoff")
         cancel()
         terminal.wait_for_rail()
@@ -1099,7 +1100,9 @@ console.log(JSON.stringify({id:record.id,session:session.getSessionFile()}));sto
         for _ in range(60):
             current = frame()
             pages.append(" ".join(" ".join(current).split()))
-            if "Worker  standard · openai-codex/local-review" in " ".join(current):
+            if "▸ Specification" in pages[-1] and "Scope" in pages[-1] and "Requirements" in pages[-1]:
+                terminal.capture("socrates-reviewed-specification")
+            if "standard" in pages[-1] and "off reasoning" in pages[-1] and "Owns" in pages[-1]:
                 terminal.capture("socrates-worker-assignment")
             if "Enter approve spec and queue work" in pages[-1]:
                 break  # Leave the final authorization to an operator.
@@ -1108,12 +1111,15 @@ console.log(JSON.stringify({id:record.id,session:session.getSessionFile()}));sto
         else:
             raise AssertionError("Final approval was unreachable: " + str(pages))
         evidence = " ".join(pages)
-        for item in ("Delivery 2 PRs", "Also includes event-schema, guide-example", "Merge · Manual approval",
+        for item in ("Delivery 2 PRs", "Also includes Define the event schema, Prepare a guide example", "Merge · Manual approval",
                      "▸ Specification", "R1", "▸ Bead details", "schema/events.json", "notes/export.md", "src/export.ts",
-                     "examples/event.json", "docs/export.md", "The guide reproduces the example output.",
-                     "Worker standard · openai-codex/local-review · off reasoning"):
+                     "examples/event.json", "docs/export.md", "• R1 Export events using a documented JSON schema",
+                     "standard off reasoning", "openai-codex/local-review"):
             assert item in evidence, (item, pages)
         assert "▸ Bead details" in pages[-1], pages[-1]
+        assert "The guide reproduces the example output." not in evidence, evidence
+        assert "Controller check" not in evidence, evidence
+        assert "Worker standard" not in evidence, evidence
         cancel()
         terminal.contains("Specification")
         assert before == bead_reads, bead_reads

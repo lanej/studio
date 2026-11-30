@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import time
 import os
 import runpy
 import shlex
@@ -26,6 +28,7 @@ class Scenario(str, Enum):
     SOCRATES_READY = "socrates-ready"
     ASSIGNMENT_INPUT = "assignment-input"
     INTERACTIVE_DISPATCH = "interactive-dispatch"
+    SUPERVISION = "supervision"
 
 
 class BeadsSource(TypedDict):
@@ -42,6 +45,7 @@ class RunOptions:
     beads: BeadsSource
     scenario: Scenario | None
     output: Path | None
+    codex_auth: Path | None
 
     @classmethod
     def read(cls, input_file: Path) -> RunOptions:
@@ -51,6 +55,7 @@ class RunOptions:
             bd=raw["bd"], beads=raw["beadsService"],
             scenario=Scenario(raw["scenario"]) if raw.get("scenario") else None,
             output=Path(raw["output"]) if raw.get("output") else None,
+            codex_auth=Path(raw["codexAuth"]) if raw.get("codexAuth") else None,
         )
 
 
@@ -123,17 +128,33 @@ class FixturePaths:
         }
 
     def configure_pi(self, options: RunOptions, port: int) -> None:
-        models = (ADMITTED_MODEL, ALTERNATE_MODEL)
-        providers = {model.provider: model.settings(port) for model in models}
-        (self.agent / "models.json").write_text(json.dumps({"providers": providers}))
         settings: dict[str, object] = {"packages": [str(options.root)]}
+        if options.scenario is Scenario.SUPERVISION:
+            assert options.codex_auth is not None and options.codex_auth.is_file(), "A signed-in Codex CLI is required"
+            authentication = json.loads(options.codex_auth.read_text())
+            access = (authentication.get("tokens") or {}).get("access_token")
+            assert access, "Sign into the Codex CLI with a ChatGPT account before running supervision acceptance"
+            claims = json.loads(base64.urlsafe_b64decode(access.split(".")[1] + "==="))
+            expires = claims["exp"] * 1000
+            assert expires > (time.time() + 450) * 1000, "The Codex access token is too close to expiry for this run"
+            auth = self.agent / "auth.json"
+            auth.touch(mode=0o600, exist_ok=False)
+            auth.write_text(json.dumps({"openai-codex": {
+                "type": "oauth", "access": access, "expires": expires, "refresh": "",
+            }}))
+            settings.update({"theme": "sage-midnight", "quietStartup": True})
+        else:
+            models = (ADMITTED_MODEL, ALTERNATE_MODEL)
+            providers = {model.provider: model.settings(port) for model in models}
+            (self.agent / "models.json").write_text(json.dumps({"providers": providers}))
         if options.scenario in (Scenario.SOCRATES, Scenario.SOCRATES_READY, Scenario.ASSIGNMENT_INPUT, Scenario.INTERACTIVE_DISPATCH):
             settings.update({"theme": "dotfiles", "quietStartup": True})
             themes = self.agent / "themes"
             themes.mkdir()
             (themes / "dotfiles.json").symlink_to(options.root / "resources/theme.json")
         (self.agent / "settings.json").write_text(json.dumps(settings))
-        role = {"provider": ADMITTED_MODEL.provider, "model": ADMITTED_MODEL.id, "reasoning": "off"}
+        role = {"provider": ADMITTED_MODEL.provider, "model": ADMITTED_MODEL.id,
+                "reasoning": "minimal" if options.scenario is Scenario.SUPERVISION else "off"}
         (self.work / "driver.json").write_text(json.dumps({
             "beadsService": options.beads,
             "integrations": {name: {"enabled": True} for name in ("zellij", "worktrees", "octo")},
@@ -249,6 +270,9 @@ class Fixture:
             self.execute([self.manager, "finish", checkout["task_id"], "--json"])
             assert not self.execute(["git", "status", "--porcelain", "--untracked-files=all"], cwd=path).stdout, checkout
             assert not self.execute(["git", "ls-files", "--others", "--ignored", "--exclude-standard"], cwd=path).stdout, checkout
+            if self.options.scenario is Scenario.SUPERVISION:
+                # The disposable repository owns worktrees whose integrated result refs may keep them ineligible for pruning.
+                continue
             prune = [self.manager, "prune", "--worktree", path, "--accept-recent"]
             self.execute(prune)
             self.execute([*prune, "-y"])
@@ -263,7 +287,7 @@ def make_fixture(options: RunOptions, runtime: Path) -> Fixture:
     artifacts = options.output / options.work.name if options.output else options.work / "evidence"
     artifacts.mkdir(parents=True, exist_ok=True)
     env = paths.environment()
-    if options.scenario is Scenario.INTERACTIVE_DISPATCH:
+    if options.scenario in (Scenario.INTERACTIVE_DISPATCH, Scenario.SUPERVISION):
         # Native Beads requires its disposable database inside the designated temp root.
         env["TMPDIR"] = str(options.work)
     return Fixture(options, paths, env, binary, manager, "pi-local-" + options.work.name, artifacts)

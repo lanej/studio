@@ -26,6 +26,13 @@ export const discoverySchema = z.object({
       revision: z.string(),
       phase: z.enum(HandoffPhase),
       workers: planWorkersSchema.optional(),
+      supervision: z
+        .object({
+          session: z.string().min(1),
+          dispatched: z.array(z.string()).default([]),
+          received: z.array(z.string()).default([]),
+        })
+        .optional(),
       owner: z.object({ pid: z.number().int().positive(), started: z.string() }).optional(),
       target: projectSchema,
     })

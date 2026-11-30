@@ -37,6 +37,7 @@ export class Discoveries {
     recoverPending = false,
     workers?: PlanWorkers,
     specificationApprovalAt?: string,
+    supervisionSession?: string,
   ): Discovery {
     const approval = bindHandoffApproval(expected);
     return this.change(
@@ -54,9 +55,15 @@ export class Discoveries {
           if (review.kind !== "ready") throw new Error("The specification is no longer ready for approval");
           row.specification = freezeReviewedSpecification(review, row, specificationApprovalAt);
         }
+        const supervision =
+          row.handoff?.supervision ??
+          (supervisionSession === undefined
+            ? undefined
+            : { session: supervisionSession, dispatched: [], received: [] });
         row.handoff = {
           ...handoff,
           operation: handoff.operation ?? randomUUID(),
+          ...(supervision === undefined ? {} : { supervision }),
         };
       },
       true,

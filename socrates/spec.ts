@@ -277,21 +277,23 @@ export function propertyGaps(spec: LeadSpecification, currentRevision: string | 
   return gaps;
 }
 
-export function specText(spec: LeadSpecification): string {
+type SpecificationTextRow = string | { heading: string } | { text: string; bullet: string; id?: string | undefined };
+
+export function specificationTextRows(spec: LeadSpecification): SpecificationTextRow[] {
   const draft = spec.draft;
   if (draft === null)
     return [
       "No specification drafted yet.",
       "",
-      "Open properties",
+      { heading: "Open properties" },
       ...coverageProperties(null).map(({ label, reason }) => `${label} · open · ${reason}`),
-    ].join("\n");
+    ];
   const coverage = draftCoverage(draft);
   const policy = draftDeliveryPolicy(draft);
   const properties = coverageProperties(draft);
 
   const evidence = [
-    "Property assessments",
+    { heading: "Property assessments" },
     ...(properties.some(({ recorded }) => recorded) && !coverageBasisCurrent(spec, spec.acceptedRevision)
       ? ["Needs review · Reassess the saved evidence against the current brief, specification, plan, and answers."]
       : []),
@@ -309,23 +311,32 @@ export function specText(spec: LeadSpecification): string {
     "",
     draft.objective,
     "",
-    "Scope",
-    ...draft.scope,
+    { heading: "Scope" },
+    ...draft.scope.map((text) => ({ text, bullet: text })),
     "",
-    "Requirements",
-    ...draft.requirements.map(
-      (requirement) => `${requirement.id} · ${requirement.outcome}\nAcceptance · ${requirement.acceptance}`,
-    ),
+    { heading: "Requirements" },
+    ...draft.requirements.map((requirement) => ({
+      id: requirement.id,
+      bullet: requirement.outcome,
+      text: `${requirement.id} · ${requirement.outcome}\nAcceptance · ${requirement.acceptance}`,
+    })),
     "",
-    "Decisions",
+    { heading: "Decisions" },
     ...draft.decisions.map((entry) => {
       const basis = `${entry.decision} · ${entry.basis}: ${entry.evidence}`;
-      if (!isTrackedDecision(entry)) return basis;
+      if (!isTrackedDecision(entry)) return { text: basis, bullet: entry.decision };
       const history = entry.supersedes === undefined ? "" : ` · Supersedes ${entry.supersedes}`;
-      return `${entry.id} · ${entry.disposition} · ${basis}\nUncertainty · ${entry.uncertainty}${history}`;
+      return {
+        id:
+          entry.disposition === DecisionDisposition.Resolved
+            ? entry.id
+            : `${entry.id} · ${entry.disposition.replaceAll("-", " ")}`,
+        bullet: entry.decision,
+        text: `${entry.id} · ${entry.disposition} · ${basis}\nUncertainty · ${entry.uncertainty}${history}`,
+      };
     }),
     "",
-    ...(!policy ? [] : ["Pull request policy", deliveryPolicyText(policy), ""]),
+    ...(!policy ? [] : [{ heading: "Pull request policy" }, deliveryPolicyText(policy), ""]),
     ...evidence,
     "",
     ...(!spec.exchange
@@ -335,8 +346,14 @@ export function specText(spec: LeadSpecification): string {
           ...(!spec.exchange.answer ? [] : [`Operator answer · ${spec.exchange.answer.text}`]),
           "",
         ]),
-    ...(draft.blockingQuestions.length > 0 ? ["Open questions", ...draft.blockingQuestions] : []),
-  ].join("\n");
+    ...(draft.blockingQuestions.length > 0 ? [{ heading: "Open questions" }, ...draft.blockingQuestions] : []),
+  ];
+}
+
+export function specText(spec: LeadSpecification): string {
+  return specificationTextRows(spec)
+    .map((row) => (typeof row === "string" ? row : "heading" in row ? row.heading : row.text))
+    .join("\n");
 }
 
 export function isTrackedDecision(entry: z.infer<typeof legacyDecision>): entry is z.infer<typeof decision> {
