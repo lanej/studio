@@ -18,7 +18,8 @@
     "studio": "scripts/studio",
     "test": "bun test tests/",
     "test:beads-native": "bun acceptance/beads-control.ts",
-    "test:pi-native": "bun acceptance/pi-models.ts && bun acceptance/pi-resources.ts && bun test ./acceptance/model-tools.ts",
+    "test:pi-native": "bun acceptance/pi-models.ts && bun acceptance/pi-resources.ts && bun test ./acceptance/model-tools.ts && bun run test:personal-memory-native",
+    "test:personal-memory-native": "python3 acceptance/personal-memory.py",
     "format": "bun scripts/check-typescript.mjs fmt",
     "check": "bun scripts/check-typescript.mjs all",
     "lint": "bun scripts/check-typescript.mjs lint",
@@ -54,6 +55,7 @@
     "commander": "^14.0.0",
     "pi-codex-tools": "0.4.2",
     "pi-git-diff": "0.1.1",
+    "pi-hermes-memory": "0.11.0",
     "zod": "^4.0.0",
     "@lanej/pi-components": "file:./vendor/pi-components",
     "diff": "8.0.4",
@@ -91,6 +93,7 @@
     "@earendil-works/pi-coding-agent@1.6.0": "patches/pi-coding-agent-1.6.0.patch",
     "@earendil-works/pi-tui@1.6.0": "patches/pi-tui-right-column.patch",
     "pi-codex-tools@0.4.2": "patches/pi-codex-tools-0.4.2.patch",
+    "pi-hermes-memory@0.11.0": "patches/pi-hermes-memory-0.11.0.patch",
     "bun-types@1.4.5": "patches/bun-types@1.4.5.patch",
     "gaxios@7.3.1": "patches/gaxios@7.3.1.patch"
   }

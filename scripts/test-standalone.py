@@ -12,7 +12,9 @@ from export import export
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--with-integrations", action="store_true", help="Also exercise native worktree-backed delegation")
-parser.add_argument("--installation-only", action="store_true", help="Exercise export and installation without repeating source quality and unit checks")
+checks = parser.add_mutually_exclusive_group()
+checks.add_argument("--installation-only", action="store_true", help="Skip source quality, unit, and native Pi checks")
+checks.add_argument("--skip-source-checks", action="store_true", help="Skip typecheck, lint, and unit tests while retaining native Pi acceptance")
 args = parser.parse_args()
 ci = os.environ.get("GITHUB_ACTIONS") == "true"
 command_timeout = 240 if ci else 90
@@ -46,6 +48,7 @@ with tempfile.TemporaryDirectory(prefix="studio-standalone-") as temporary:
     env.pop("STUDIO_CONFIG", None)
     env.pop("STUDIO_STATE_DIR", None)
     def run(args, expected=0, cwd=None, stderr_contains=None, timeout=command_timeout):
+        print(shlex.join(args), flush=True)
         try:
             result = subprocess.run(args, cwd=cwd or source, env=env, text=True, capture_output=True, timeout=timeout)
         except subprocess.TimeoutExpired as error:
@@ -79,11 +82,12 @@ with tempfile.TemporaryDirectory(prefix="studio-standalone-") as temporary:
     read_socrates_guidance = [bun, "-e", 'import { socratesGuidance } from "./socrates/guidance.ts"; process.stdout.write(await socratesGuidance());']
     assert data_change_guidance in run(read_socrates_guidance, cwd=work / "manifest-export")
     run([bun, "install", "--frozen-lockfile", "--ignore-scripts"])
-    if not args.installation_only:
+    if not (args.installation_only or args.skip_source_checks):
         run([bun, "install", "--cwd", ".typescript-quality", "--frozen-lockfile", "--ignore-scripts"])
         run([bun, "run", "typecheck"], timeout=quality_timeout)
         run([bun, "run", "lint"], timeout=quality_timeout)
         run([bun, "run", "test"])
+    if not args.installation_only:
         run([bun, "run", "test:pi-native"])
     report = json.loads(run([str(source / "scripts/studio"), "doctor"]))
     assert all(not item["available"] for item in report["integrations"].values())
