@@ -277,7 +277,54 @@ diff --git a/src/handlers/pi-child-process.ts b/src/handlers/pi-child-process.ts
 diff --git a/src/handlers/review-memory-ops.ts b/src/handlers/review-memory-ops.ts
 --- a/src/handlers/review-memory-ops.ts
 +++ b/src/handlers/review-memory-ops.ts
-@@ -474,7 +474,7 @@
+@@ -2,11 +2,12 @@
+  * Parse and apply structured memory operations from direct background review.
+  */
+
+-import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
++import { recordMemoryAttempt, recordMemoryUsage } from "../store/studio-usage.js";
++import { getSupportedThinkingLevels, type Api, type AssistantMessage, type Context, type Model } from "@earendil-works/pi-ai";
+ import { completeSimple, type Message, type SimpleStreamOptions } from "@earendil-works/pi-ai/compat";
+ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+ import { MemoryStore } from "../store/memory-store.js";
+-import type { DatabaseManager } from "../store/db.js";
++import { isDatabaseClosedError, type DatabaseManager } from "../store/db.js";
+ import type { MemoryCategory, MemoryConfig, MemoryResult, ThinkingLevel } from "../types.js";
+
+ export interface ReviewMemoryOperation {
+@@ -35,7 +36,7 @@
+ export interface RunDirectMemoryCompletionOptions {
+   userPrompt: string;
+   systemPrompt: string;
+-  config: Pick<MemoryConfig, "llmModelOverride" | "llmFallbackModels" | "llmThinkingOverride">;
++  config: Pick<MemoryConfig, "llmModelOverride" | "llmFallbackModels" | "llmThinkingOverride" | "studioExtractionModel">;
+   timeoutMs?: number;
+   signal?: AbortSignal;
+   requireAtomicShrink?: boolean;
+@@ -219,6 +220,22 @@
+   return ctxModel;
+ }
+
++export function resolveStudioExtractionModel(
++  active: Model<Api> | undefined,
++  registry: ReviewModelRegistry,
++  id: string,
++): Model<Api> | undefined {
++  if (!active) return undefined;
++  const model = registry.find(active.provider, id);
++  if (!model || model.provider !== active.provider || model.id !== id) return undefined;
++  if (model.api === "pi-virtual" || model.api !== active.api || model.baseUrl !== active.baseUrl) return undefined;
++  if (!getSupportedThinkingLevels(model).includes("low")) return undefined;
++  const extraction = { ...model };
++  delete extraction.samplingParams;
++  delete extraction.samplingParamsByThinkingLevel;
++  return extraction;
++}
++
+ export function resolveReviewModels(
+   ctxModel: Model<Api> | undefined,
+   modelRegistry: ReviewModelRegistry,
+@@ -474,7 +491,7 @@
  }
 
  function isReviewTarget(value: unknown): value is ReviewMemoryOperation["target"] {
@@ -286,10 +333,53 @@ diff --git a/src/handlers/review-memory-ops.ts b/src/handlers/review-memory-ops.
  }
 
  function isReviewAction(value: unknown): value is ReviewMemoryOperation["action"] {
+@@ -781,7 +798,13 @@
+   const aborted = (): DirectReviewResult => ({ ok: false, appliedCount: 0, fallbackReason: "aborted" });
+   if (options.signal?.aborted) return aborted();
+
+-  const models = resolveReviewModels(ctx.model, ctx.modelRegistry, options.config);
++  const extractionId = options.config.studioExtractionModel;
++  const selected = extractionId === undefined
++    ? undefined
++    : resolveStudioExtractionModel(ctx.model, ctx.modelRegistry, extractionId);
++  const models = extractionId === undefined
++    ? resolveReviewModels(ctx.model, ctx.modelRegistry, options.config)
++    : selected ? [selected] : [];
+   if (models.length === 0) {
+     return { ok: false, appliedCount: 0, fallbackReason: "no_model" };
+   }
+@@ -833,11 +856,27 @@
+     const request = { systemPrompt: options.systemPrompt, messages: [userMessage] };
+
+     const completeOnce = async () => {
++      let tracked = false;
++      if (dbManager) {
++        try {
++          recordMemoryAttempt(dbManager, model.provider, model.id);
++          tracked = true;
++        } catch (error) {
++          if (!isDatabaseClosedError(error)) console.warn("Personal memory attempt could not be recorded.", error);
++        }
++      }
+       const response = await complete(
+         model,
+         request,
+         buildDirectReviewCompletionOptions(model, requestAuth, thinking, controller.signal, sessionId),
+       );
++      if (dbManager && tracked) {
++        try {
++          recordMemoryUsage(dbManager, model.provider, model.id, response.usage);
++        } catch (error) {
++          if (!isDatabaseClosedError(error)) console.warn("Personal memory usage could not be recorded.", error);
++        }
++      }
+       // Pi reports provider failures as an error message, not a throw: HTTP
+       // errors from any provider, and setup failures (unknown or unconfigured
+       // provider) from hosts that stream through the model registry. Settling
 diff --git a/src/index.ts b/src/index.ts
 --- a/src/index.ts
 +++ b/src/index.ts
-@@ -1,481 +1,89 @@
+@@ -1,481 +1,115 @@
 -/**
 - * Pi Hermes Memory Extension
 - *
@@ -318,13 +408,15 @@ diff --git a/src/index.ts b/src/index.ts
 +import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 +import { loadConfig } from "./config.js";
 +import { setupBackgroundReview } from "./handlers/background-review.js";
++import { resolveStudioExtractionModel } from "./handlers/review-memory-ops.js";
 +import { setupCorrectionDetector } from "./handlers/correction-detector.js";
 +import { setupSessionFlush } from "./handlers/session-flush.js";
 +import { syncMarkdownMemoriesToSqlite } from "./handlers/sync-markdown-memories.js";
 +import { createMemoryInitializer, withMemoryInitialization } from "./memory-initialization.js";
 +import { AGENT_ROOT } from "./paths.js";
-+import { DatabaseManager } from "./store/db.js";
++import { DatabaseManager, DATABASE_CLOSED_MESSAGE } from "./store/db.js";
 +import { MemoryStore } from "./store/memory-store.js";
++import { formatMemoryUsage } from "./store/studio-usage.js";
 +import { registerMemorySearchTool } from "./tools/memory-search-tool.js";
 +import { registerMemoryTool } from "./tools/memory-tool.js";
 
@@ -368,7 +460,10 @@ diff --git a/src/index.ts b/src/index.ts
 -import { isDatabaseMigrationPending } from "./extension-root-migration.js";
 -import { measureLifecycle, measureLifecycleSync } from "./lifecycle-timing.js";
 -import { createMemoryInitializer, withMemoryInitialization, type EnsureMemoryReady } from "./memory-initialization.js";
--
++const PERSONAL_MEMORY_PROMPT = `<memory-policy>
++Studio retains a personal profile shared across sessions. Use memory_search when a durable user preference or a routine that applies across projects could help. Save only user-stated lasting preferences and explicitly cross-project ways of working. Keep repository conventions, project facts, one-time requests, temporary task state, and secrets out of personal memory. Update or remove obsolete preferences. Follow the user's current request and repository instructions.
++</memory-policy>`;
+
 -export function resolveProjectSkillDiscovery(
 -  skillStore: SkillStore,
 -  projectsMemoryDir: string | undefined,
@@ -376,7 +471,61 @@ diff --git a/src/index.ts b/src/index.ts
 -): { skillPaths: string[] } {
 -  const detected = detectProjectSkills(projectsMemoryDir, cwd);
 -  skillStore.setProjectContext(detected.name, detected.skillsDir);
--
++export default function (pi: ExtensionAPI, options: { model?: string } = {}) {
++  const config = loadConfig();
++  config.memoryMode = "policy-only";
++  config.reviewTransport = "direct";
++  config.reviewRecentMessages = Math.min(config.reviewRecentMessages || 8, 8);
++  config.flushRecentMessages = Math.min(config.flushRecentMessages || 8, 8);
++  delete config.llmModelOverride;
++  delete config.llmFallbackModels;
++  if (options.model !== undefined) {
++    config.studioExtractionModel = options.model;
++    config.llmThinkingOverride = "low";
++  }
++  let unavailableExtraction: string | undefined;
++  const checkExtractionModel = (ctx: ExtensionContext) => {
++    if (options.model === undefined || !ctx.model) return;
++    const model = resolveStudioExtractionModel(ctx.model, ctx.modelRegistry, options.model);
++    if (model) {
++      unavailableExtraction = undefined;
++      return;
++    }
++    const reference = `${ctx.model.provider}/${options.model}`;
++    if (unavailableExtraction === reference) return;
++    unavailableExtraction = reference;
++    ctx.ui.notify(`Personal memory extraction paused: ${reference} is unavailable.`, "warning");
++  };
++  const dir = path.join(AGENT_ROOT, "studio-personal-memory");
++  const store = new MemoryStore({ ...config, memoryDir: dir });
++  const db = new DatabaseManager(dir);
++  let closed = false;
++  db.setOpenGuard(() => {
++    if (closed) throw new Error(DATABASE_CLOSED_MESSAGE);
++  });
++  const initialization = createMemoryInitializer(
++    async () => {
++      await mkdir(dir, { recursive: true, mode: 0o700 });
++      const info = await lstat(dir);
++      if (!info.isDirectory() || (info.mode & 0o077) !== 0) {
++        throw new Error("Personal memory requires an owner-only storage directory.");
++      }
++      await syncMarkdownMemoriesToSqlite(db, dir, undefined, AGENT_ROOT, { onlyProjects: [] });
++    },
++    () => store.loadFromDisk(),
++  );
++  const isPersistent = (ctx: { sessionManager?: ExtensionContext["sessionManager"] }) =>
++    ctx.sessionManager?.getSessionFile() !== undefined;
++  const requirePersistent = (ctx: { sessionManager?: ExtensionContext["sessionManager"] }) => {
++    if (!isPersistent(ctx)) throw new Error("Personal memory requires a saved session.");
++  };
++  const memoryPi = withMemoryInitialization(pi, {
++    async run(ctx, work, signal) {
++      requirePersistent(ctx);
++      return initialization.run(ctx, work, signal);
++    },
++  });
+
 -  // Pi auto-discovers its own `~/.pi/agent/skills/`, but this extension keeps
 -  // its generated skills in a directory of its own so users can audit, wipe, or
 -  // ignore them without touching skills they installed themselves (#126). Both
@@ -385,7 +534,17 @@ diff --git a/src/index.ts b/src/index.ts
 -  if (detected.skillsDir) skillPaths.push(detected.skillsDir);
 -  return { skillPaths };
 -}
--
++  pi.on("before_agent_start", (event, ctx) => {
++    if (!isPersistent(ctx)) return;
++    checkExtractionModel(ctx);
++    const options = event.systemPromptOptions;
++    if (options && "sections" in options) {
++      options.appendSystemPrompt = [options.appendSystemPrompt, PERSONAL_MEMORY_PROMPT].filter(Boolean).join("\n\n");
++      return;
++    }
++    return { systemPrompt: event.systemPrompt + "\n\n" + PERSONAL_MEMORY_PROMPT };
++  });
+
 -export function registerProjectSkillDiscoveryHandler(
 -  pi: Pick<ExtensionAPI, "on">,
 -  skillStore: SkillStore,
@@ -393,14 +552,37 @@ diff --git a/src/index.ts b/src/index.ts
 -): void {
 -  pi.on("resources_discover", async (event, _ctx) => {
 -    return resolveProjectSkillDiscovery(skillStore, projectsMemoryDir, (event as { cwd?: string }).cwd);
--  });
--}
-+const PERSONAL_MEMORY_PROMPT = `<memory-policy>
-+Studio retains a personal profile shared across sessions. Use memory_search when a durable user preference or a routine that applies across projects could help. Save only user-stated lasting preferences and explicitly cross-project ways of working. Keep repository conventions, project facts, one-time requests, temporary task state, and secrets out of personal memory. Update or remove obsolete preferences. Follow the user's current request and repository instructions.
-+</memory-policy>`;
-
- export default function (pi: ExtensionAPI) {
-   const config = loadConfig();
++  registerMemoryTool(memoryPi, store, null, db);
++  registerMemorySearchTool(memoryPi, db, { usageTrackingEnabled: config.usageHitTrackingEnabled });
++  memoryPi.registerCommand("memory", {
++    description: "Show saved personal memory and background token usage",
++    async handler(_args, ctx) {
++      const entries = store.getUserEntries();
++      const notes = entries.length ? entries.join("\n") : "No saved personal memory.";
++      ctx.ui.notify(`${notes}\n\n${formatMemoryUsage(db)}`, "info");
++    },
++  });
++
++  const ensureMemoryReady = async (
++    ctx: { cwd: string; sessionManager?: ExtensionContext["sessionManager"] },
++    signal?: AbortSignal,
++  ) => {
++    requirePersistent(ctx);
++    await initialization.ensure(ctx, signal);
++  };
++  setupBackgroundReview(pi, store, null, config, { dbManager: db, ensureMemoryReady });
++  setupSessionFlush(pi, store, null, config, db, null, { ensureMemoryReady });
++  setupCorrectionDetector(pi, store, null, config, db, null, { ensureMemoryReady });
++
++  pi.on("session_shutdown", async () => {
++    await initialization.close();
++    closed = true;
++    db.close();
+   });
+ }
+-
+-export default function (pi: ExtensionAPI) {
+-  const config = loadConfig();
 -  const lazy = config.lazyInitialization === true && config.memoryMode === "policy-only";
 -  let sessionContext: ExtensionContext | undefined;
 -
@@ -457,31 +639,7 @@ diff --git a/src/index.ts b/src/index.ts
 -      skillsDir: skillStore.getProjectSkillsDir(),
 -      resource,
 -    };
-+  config.memoryMode = "policy-only";
-+  config.reviewTransport = "direct";
-+  config.reviewRecentMessages = Math.min(config.reviewRecentMessages || 8, 8);
-+  config.flushRecentMessages = Math.min(config.flushRecentMessages || 8, 8);
-+  delete config.llmModelOverride;
-+  delete config.llmFallbackModels;
-+  const dir = path.join(AGENT_ROOT, "studio-personal-memory");
-+  const store = new MemoryStore({ ...config, memoryDir: dir });
-+  const db = new DatabaseManager(dir);
-+  const initialization = createMemoryInitializer(
-+    async () => {
-+      await mkdir(dir, { recursive: true, mode: 0o700 });
-+      const info = await lstat(dir);
-+      if (!info.isDirectory() || (info.mode & 0o077) !== 0) {
-+        throw new Error("Personal memory requires an owner-only storage directory.");
-+      }
-+      await syncMarkdownMemoriesToSqlite(db, dir, undefined, AGENT_ROOT, { onlyProjects: [] });
-+    },
-+    () => store.loadFromDisk(),
-+  );
-+  const isPersistent = (ctx: { sessionManager?: ExtensionContext["sessionManager"] }) =>
-+    ctx.sessionManager?.getSessionFile() !== undefined;
-+  const requirePersistent = (ctx: { sessionManager?: ExtensionContext["sessionManager"] }) => {
-+    if (!isPersistent(ctx)) throw new Error("Personal memory requires a saved session.");
-   };
+-  };
 -
 -  // Keep project memory available for users upgrading from the old
 -  // ~/.pi/agent/<project>/ layout. This is non-destructive: legacy folders
@@ -621,13 +779,8 @@ diff --git a/src/index.ts b/src/index.ts
 -      // Even a failed project bind must not leave backfill running past close.
 -      if (lazy) await joinSessionBackfill(backfillState);
 -    }
-+  const memoryPi = withMemoryInitialization(pi, {
-+    async run(ctx, work, signal) {
-+      requirePersistent(ctx);
-+      return initialization.run(ctx, work, signal);
-+    },
-   });
-
+-  });
+-
 -  const ensureMemoryReady: EnsureMemoryReady = (ctx, signal) => initialization.ensure(ctx, signal);
 -  const memoryPi = withMemoryInitialization(pi, initialization);
 -
@@ -641,16 +794,9 @@ diff --git a/src/index.ts b/src/index.ts
 -    if (config.skillsEnabled) {
 -      await skillStore.migrateLegacySkills();
 -      await skillStore.ensureDiscoveredRoots();
-+  pi.on("before_agent_start", (event, ctx) => {
-+    if (!isPersistent(ctx)) return;
-+    const options = event.systemPromptOptions;
-+    if (options && "sections" in options) {
-+      options.appendSystemPrompt = [options.appendSystemPrompt, PERSONAL_MEMORY_PROMPT].filter(Boolean).join("\n\n");
-+      return;
-     }
-+    return { systemPrompt: event.systemPrompt + "\n\n" + PERSONAL_MEMORY_PROMPT };
-   });
-
+-    }
+-  });
+-
 -  if (config.skillsEnabled) registerProjectSkillDiscoveryHandler(pi, skillStore, config.projectsMemoryDir);
 -
 -  // ── 2. Inject memory policy by default; legacy mode keeps full frozen memory blocks ──
@@ -681,16 +827,8 @@ diff --git a/src/index.ts b/src/index.ts
 -    return {
 -      systemPrompt: event.systemPrompt + "\n\n" + promptContext,
 -    };
-+  registerMemoryTool(memoryPi, store, null, db);
-+  registerMemorySearchTool(memoryPi, db, { usageTrackingEnabled: config.usageHitTrackingEnabled });
-+  memoryPi.registerCommand("memory", {
-+    description: "Show saved personal memory",
-+    async handler(_args, ctx) {
-+      const entries = store.getUserEntries();
-+      ctx.ui.notify(entries.length ? entries.join("\n") : "No saved personal memory.", "info");
-+    },
-   });
-
+-  });
+-
 -  // ── 3. Register action-specific memory write tools with SQLite sync ──
 -  configureMemoryToolProjectStore = registerMemoryTool(memoryPi, store, projectStoreRef, dbManager, projectNameRef, bindProjectFromCwd);
 -
@@ -714,10 +852,8 @@ diff --git a/src/index.ts b/src/index.ts
 -    target: "memory" | "user" | "failure",
 -    targetStore: MemoryStore,
 -    toolTarget: "memory" | "user" | "failure" | "project",
-+  const ensureMemoryReady = async (
-+    ctx: { cwd: string; sessionManager?: ExtensionContext["sessionManager"] },
-     signal?: AbortSignal,
-   ) => {
+-    signal?: AbortSignal,
+-  ) => {
 -    const result = await triggerConsolidation(
 -      pi,
 -      targetStore,
@@ -736,13 +872,8 @@ diff --git a/src/index.ts b/src/index.ts
 -      console.warn(`⚠️ Auto-consolidation ${result.partial ? "partially " : ""}failed for '${toolTarget}': ${result.error ?? "no reason reported"}`);
 -    }
 -    return result;
-+    requirePersistent(ctx);
-+    await initialization.ensure(ctx, signal);
-   };
-+  setupBackgroundReview(pi, store, null, config, { dbManager: db, ensureMemoryReady });
-+  setupSessionFlush(pi, store, null, config, db, null, { ensureMemoryReady });
-+  setupCorrectionDetector(pi, store, null, config, db, null, { ensureMemoryReady });
-
+-  };
+-
 -  store.setConsolidator((target, signal) => runAutoConsolidation(target, store, target, signal));
 -  configureProjectStore = (candidate) => {
 -    if (!candidate) return;
@@ -798,8 +929,7 @@ diff --git a/src/index.ts b/src/index.ts
 -    // First, before anything is closed: no further live-index timer may be
 -    // queued for this session (#313).
 -    closeLiveSessionIndex(liveIndexState);
-+  pi.on("session_shutdown", async () => {
-     await initialization.close();
+-    await initialization.close();
 -    if (lazy && !initialization.isReady()) {
 -      databaseClosed = true;
 -      dbManager.close();
@@ -838,9 +968,8 @@ diff --git a/src/index.ts b/src/index.ts
 -        measureLifecycleSync("shutdown.database-close", () => dbManager.close());
 -      } catch { /* best effort — never block shutdown */ }
 -    }
-+    db.close();
-   });
- }
+-  });
+-}
 diff --git a/src/memory-initialization.ts b/src/memory-initialization.ts
 --- a/src/memory-initialization.ts
 +++ b/src/memory-initialization.ts
@@ -852,6 +981,66 @@ diff --git a/src/memory-initialization.ts b/src/memory-initialization.ts
  export type EnsureMemoryReady = (ctx: MemoryContext, signal?: AbortSignal) => Promise<void>;
 
  /** Cancel one waiter without cancelling initialization shared with other users. */
+diff --git a/src/store/db.ts b/src/store/db.ts
+--- a/src/store/db.ts
++++ b/src/store/db.ts
+@@ -673,6 +673,7 @@
+       messages: this.copyMessages(source, target),
+       session_files: this.copySessionFiles(source, target),
+       memories: this.copyMemories(source, target),
++      studio_memory_usage: this.copyStudioMemoryUsage(source, target),
+     };
+     // Markdown-scope fingerprints describe the rows in their source db; the
+     // copies above coerce invalid values instead of dropping rows, so a copied
+@@ -682,6 +683,25 @@
+     // keeps this strip in step instead of silently missing the new keys.
+     target.prepare("DELETE FROM extension_metadata WHERE key LIKE ?").run(`${MDSYNC_METADATA_KEY_PREFIX}%`);
+     return counts;
++  }
++
++  private copyStudioMemoryUsage(source: DatabaseLike, target: DatabaseLike): number {
++    const fields = ['attempts', 'reported', 'total', 'input', 'output', 'cache_read', 'cache_write'];
++    const insert = target.prepare(`
++      INSERT OR IGNORE INTO studio_memory_usage
++        (provider, model, attempts, reported, total, input, output, cache_read, cache_write)
++      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
++    `);
++    let copied = 0;
++    for (const row of this.readTableRows(source, 'studio_memory_usage', ['provider', 'model', ...fields])) {
++      if (typeof row.provider !== 'string' || typeof row.model !== 'string') continue;
++      const values = fields.map((field) => this.integerOr(row[field], -1));
++      if (values.some((value) => !Number.isSafeInteger(value) || value < 0)) continue;
++      if (this.integerOr(row.reported, 0) > this.integerOr(row.attempts, 0)) continue;
++      insert.run(row.provider, row.model, ...values);
++      copied++;
++    }
++    return copied;
+   }
+
+   private copyExtensionMetadata(source: DatabaseLike, target: DatabaseLike): number {
+diff --git a/src/store/schema.ts b/src/store/schema.ts
+--- a/src/store/schema.ts
++++ b/src/store/schema.ts
+@@ -11,6 +11,19 @@
+  */
+
+ export const SCHEMA_SQL = `
++  CREATE TABLE IF NOT EXISTS studio_memory_usage (
++    provider TEXT NOT NULL,
++    model TEXT NOT NULL,
++    attempts INTEGER NOT NULL,
++    reported INTEGER NOT NULL,
++    total INTEGER NOT NULL,
++    input INTEGER NOT NULL,
++    output INTEGER NOT NULL,
++    cache_read INTEGER NOT NULL,
++    cache_write INTEGER NOT NULL,
++    PRIMARY KEY (provider, model)
++  );
++
+   -- Extension key/value metadata
+   CREATE TABLE IF NOT EXISTS extension_metadata (
+     key TEXT PRIMARY KEY,
 diff --git a/src/store/sqlite-memory-store.ts b/src/store/sqlite-memory-store.ts
 --- a/src/store/sqlite-memory-store.ts
 +++ b/src/store/sqlite-memory-store.ts
@@ -864,6 +1053,60 @@ diff --git a/src/store/sqlite-memory-store.ts b/src/store/sqlite-memory-store.ts
  ): SqliteMemoryEntry[] {
    if (query.trim().length === 0) {
      return [];
+diff --git a/src/store/studio-usage.ts b/src/store/studio-usage.ts
+new file mode 100644
+--- /dev/null
++++ b/src/store/studio-usage.ts
+@@ -0,0 +1,49 @@
++import type { Usage } from "@earendil-works/pi-ai";
++import type { DatabaseManager } from "./db.js";
++
++export function recordMemoryAttempt(dbManager: DatabaseManager, provider: string, model: string): void {
++  dbManager.getDb().prepare(`
++    INSERT INTO studio_memory_usage (
++      provider, model, attempts, reported, total, input, output, cache_read, cache_write
++    ) VALUES (?, ?, 1, 0, 0, 0, 0, 0, 0)
++    ON CONFLICT(provider, model) DO UPDATE SET attempts = attempts + 1
++  `).run(provider, model);
++}
++
++export function recordMemoryUsage(dbManager: DatabaseManager, provider: string, model: string, usage: Usage): void {
++  const counts = [usage.totalTokens, usage.input, usage.output, usage.cacheRead, usage.cacheWrite];
++  if (usage.totalTokens <= 0 || !counts.every((count) => Number.isSafeInteger(count) && count >= 0)) return;
++  dbManager.getDb().prepare(`
++    UPDATE studio_memory_usage SET
++      reported = reported + 1, total = total + ?, input = input + ?, output = output + ?,
++      cache_read = cache_read + ?, cache_write = cache_write + ?
++    WHERE provider = ? AND model = ? AND reported < attempts
++  `).run(...counts, provider, model);
++}
++
++export function formatMemoryUsage(dbManager: DatabaseManager): string {
++  const rows = dbManager.getDb().prepare(`
++    SELECT provider, model, attempts, reported, total, input, output, cache_read, cache_write
++    FROM studio_memory_usage ORDER BY total DESC, provider, model
++  `).all() as Array<{
++    provider: string;
++    model: string;
++    attempts: number;
++    reported: number;
++    total: number;
++    input: number;
++    output: number;
++    cache_read: number;
++    cache_write: number;
++  }>;
++  if (rows.length === 0) return "Background memory usage: no requests recorded.";
++  const lines = rows.map((row) => {
++    const tokens = row.reported === 0
++      ? "token counts unavailable"
++      : `${row.total} tokens (${row.input} input, ${row.output} output, ${row.cache_read} cache read, ${row.cache_write} cache write)`;
++    const unreported = row.attempts - row.reported;
++    const missing = unreported > 0 ? `; ${unreported} without token counts` : "";
++    return `${row.provider}/${row.model}: ${tokens}; ${row.attempts} request${row.attempts === 1 ? "" : "s"}${missing}`;
++  });
++  return ["Background memory usage", ...lines].join("\n");
++}
 diff --git a/src/tools/memory-search-tool.ts b/src/tools/memory-search-tool.ts
 --- a/src/tools/memory-search-tool.ts
 +++ b/src/tools/memory-search-tool.ts
@@ -1049,3 +1292,15 @@ diff --git a/src/tools/memory-tool.ts b/src/tools/memory-tool.ts
    });
    const category = StringEnum(["failure", "correction", "insight", "preference", "convention", "tool-quirk"] as const, {
      description: "Category for failure memories.",
+diff --git a/src/types.ts b/src/types.ts
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -59,6 +59,8 @@
+   sessionSearch?: SessionSearchConfig;
+   /** Run a full SQLite quick_check asynchronously after opening. Default: true */
+   quickCheckOnOpen?: boolean;
++  /** Exact extraction model ID on the active Studio provider. */
++  studioExtractionModel?: string;
+   /** Override model used for child pi -p subprocess LLM calls. Default: unset */
+   llmModelOverride?: string;
+   /** Fallback model chain tried in order when the primary review model fails (rate limit, 401/403, 404, 500/503, invalid response). Default: unset */

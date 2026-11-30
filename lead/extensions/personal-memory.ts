@@ -3,7 +3,9 @@ import { loadConfig } from "../../config.ts";
 
 const hermesPackage = "pi-hermes-memory";
 
-function isMemoryExtension(value: unknown): value is { default: (pi: ExtensionAPI) => void } {
+type MemoryExtension = { default: (pi: ExtensionAPI, options: { model: string | undefined }) => void };
+
+function isMemoryExtension(value: unknown): value is MemoryExtension {
   return typeof value === "object" && value !== null && "default" in value && typeof value.default === "function";
 }
 
@@ -15,7 +17,7 @@ export async function registerPersonalMemory(pi: ExtensionAPI): Promise<void> {
   try {
     const extension: unknown = await import(hermesPackage);
     if (!isMemoryExtension(extension)) throw new Error("Hermes did not export an extension.");
-    extension.default(pi);
+    extension.default(pi, { model: config.personalMemory.model });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     pi.on("session_start", (_event, ctx) => {
