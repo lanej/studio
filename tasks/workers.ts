@@ -27,6 +27,7 @@ function state(role: WorkerState["role"], phase: string, activity: WorkerState["
 export function runtimeWorkerState(attempt: Execution): WorkerState | undefined {
   switch (attempt.phase) {
     case ExecutionPhase.Complete:
+    case ExecutionPhase.Retired:
       return undefined;
     case ExecutionPhase.Queued:
       return state("Controller", "Queued", "waiting");

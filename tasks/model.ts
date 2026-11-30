@@ -285,6 +285,7 @@ const phaseNarrative = {
     "Studio is awaiting an explicit operator decision; its claim and checkout remain retained.",
   [ExecutionPhase.Waiting]: "Studio last recorded a wait for a correction.",
   [ExecutionPhase.Complete]: "Studio completed this local attempt.",
+  [ExecutionPhase.Retired]: "The operator deleted the bead; Studio retained the attempt history.",
   [ExecutionPhase.Parked]: "Studio retained this attempt for review.",
   [ExecutionPhase.Uncertain]: "The outcome of this local attempt is uncertain.",
 } satisfies Record<ExecutionPhase, string>;

@@ -55,6 +55,8 @@ export const executionSchema = z.object({
   ...executionProfileFields,
   controller: selection.optional(),
   phase: z.enum(ExecutionPhase),
+  beadDeletionPending: z.literal(true).optional(),
+  beadDeletionOwner: z.object({ id: z.uuid(), pid: z.number().int().positive(), started: z.string() }).optional(),
   bead: beadSchema.optional(),
   revision: z.string().optional(),
   reservation: worktreeReservation.optional(),
@@ -275,7 +277,9 @@ export class ExecutionStore {
     if (
       current &&
       !isDeepStrictEqual({ ...current, merge: undefined }, { ...project, merge: undefined }) &&
-      this.attempts().some((row) => row.project === current.id && row.phase !== ExecutionPhase.Complete)
+      this.attempts().some(
+        (row) => row.project === current.id && ![ExecutionPhase.Complete, ExecutionPhase.Retired].includes(row.phase),
+      )
     )
       throw new Error(
         "Retained attempts pin this project's authority; reconcile them before reenrollment with changed settings",
@@ -315,9 +319,13 @@ export class ExecutionStore {
           row.id !== id &&
           row.launchToken !== undefined &&
           !row.launchSettled &&
-          ![ExecutionPhase.Delivery, ExecutionPhase.Waiting, ExecutionPhase.Complete, ExecutionPhase.Parked].includes(
-            row.phase,
-          ),
+          ![
+            ExecutionPhase.Delivery,
+            ExecutionPhase.Waiting,
+            ExecutionPhase.Complete,
+            ExecutionPhase.Retired,
+            ExecutionPhase.Parked,
+          ].includes(row.phase),
       );
       if (holders.length >= limit) return false;
       const row = this.attempt(id);
@@ -409,4 +417,4 @@ export function acceptedVerification(attempt: Execution): boolean {
 }
 
 export const unsettled = (record: Execution): boolean =>
-  record.phase !== ExecutionPhase.Complete && record.phase !== ExecutionPhase.Parked;
+  ![ExecutionPhase.Complete, ExecutionPhase.Parked, ExecutionPhase.Retired].includes(record.phase);

@@ -95,8 +95,10 @@ export function runtimeAttemptGroups(attempts: readonly Execution[]) {
   const attention: Execution[] = [];
   const inProgress: Execution[] = [];
   const completed: Execution[] = [];
+  const retired: Execution[] = [];
   for (const attempt of [...attempts].reverse()) {
     if (attempt.phase === ExecutionPhase.Complete) completed.push(attempt);
+    else if (attempt.phase === ExecutionPhase.Retired) retired.push(attempt);
     else if (
       pendingDecision(attempt) !== undefined ||
       [
@@ -109,7 +111,7 @@ export function runtimeAttemptGroups(attempts: readonly Execution[]) {
       attention.push(attempt);
     else inProgress.push(attempt);
   }
-  return { attention, inProgress, completed };
+  return { attention, inProgress, completed, retired };
 }
 
 export function statusLine(value: string): string {
@@ -124,12 +126,13 @@ function excerpt(text: string, limit: number): string {
 }
 
 export function formatRuntimeSummary(snapshot: RuntimeStatus): string {
-  const { attention, inProgress, completed } = runtimeAttemptGroups(snapshot.attempts);
+  const { attention, inProgress, completed, retired } = runtimeAttemptGroups(snapshot.attempts);
   const unfinished = [...attention, ...inProgress];
   const owner = snapshot.allocationOwner;
   const lines = [
     supervisorStatus(snapshot),
     `${String(snapshot.projects.length)} enrolled · ${String(attention.length)} need attention · ${String(inProgress.length)} other unfinished · ${String(completed.length)} complete`,
+    ...(retired.length === 0 ? [] : [`${String(retired.length)} retired`]),
     ...(owner === null ? [] : [`Allocation owner recorded for ${owner.attempt} · PID ${String(owner.pid)}`]),
   ];
   const limit = 8;

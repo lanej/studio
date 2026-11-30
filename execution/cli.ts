@@ -16,6 +16,7 @@ export async function retryAttempt(id: string, leadReason?: string): Promise<voi
   const store = new ExecutionStore();
   try {
     const record = store.attempt(id);
+    if (record.beadDeletionPending) throw new Error("Reconcile the pending bead deletion before retrying");
     if (pendingDecision(record) !== undefined)
       throw new Error("An operator decision is pending; answer its exact request instead of retrying");
     if (record.interactive)
@@ -141,8 +142,8 @@ export function registerRuntimeCommands(program: Command): void {
     .requiredOption("--confirm <id>", "Repeat the exact bead ID to confirm deletion")
     .action(async (project: string, id: string, options: { confirm: string }) => {
       if (options.confirm !== id) throw new Error("Confirm deletion with the exact bead ID");
-      const { changeRuntimeBead, inspectRuntimeBead } = await import("./status-beads.ts");
-      await changeRuntimeBead(await inspectRuntimeBead({ project, id }), { kind: "delete" });
+      const { deleteRuntimeBead } = await import("./status-beads.ts");
+      await deleteRuntimeBead({ project, id });
       console.log(`Deleted ${id} in Beads`);
     });
   runtime

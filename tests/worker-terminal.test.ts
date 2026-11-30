@@ -4,6 +4,7 @@ import { workerTerminal } from "../execution/worker-terminal.ts";
 
 await test("creates one detached worker session without inheriting the lead pane address", async () => {
   let starts = 0;
+  let tabChecks = 0;
   const baseline = { TERM: "xterm-256color", ZELLIJ: "1", ZELLIJ_SESSION_NAME: "lead", ZELLIJ_PANE_ID: "7" };
   let identity = "original";
   const target = workerTerminal("studio-runtime-fixture", baseline, {
@@ -16,13 +17,25 @@ await test("creates one detached worker session without inheriting the lead pane
     },
     connect(session) {
       assert.equal(session, "studio-runtime-fixture");
-      return { identity, detachedTab: () => Promise.resolve(12), launch: () => Promise.resolve(42) };
+      return {
+        identity,
+        detachedTab() {
+          tabChecks++;
+          return Promise.resolve(12);
+        },
+        launch: () => Promise.resolve(42),
+      };
     },
   });
-  assert.equal((await target("/fixture/zellij", "/project")).tab, 12);
-  assert.equal((await target("/fixture/zellij", "/project")).tab, 12);
+  await assert.rejects(target.target(), /is not ready/u);
+  await target.ensure("/fixture/zellij", "/project");
+  await target.ensure("/fixture/zellij", "/project");
+  assert.equal(tabChecks, 0);
+  assert.equal((await target.target()).tab, 12);
+  assert.equal((await target.target()).tab, 12);
+  assert.equal(tabChecks, 2);
   identity = "replacement";
-  await assert.rejects(target("/fixture/zellij", "/project"), /was replaced/u);
+  await assert.rejects(target.target(), /was replaced/u);
   assert.equal(starts, 1);
   assert.equal(baseline.ZELLIJ_SESSION_NAME, "lead");
 });
@@ -42,7 +55,8 @@ await test("does not repeat or adopt a session after an unconfirmed creation", a
       },
     },
   );
-  await assert.rejects(target("/fixture/zellij", "/project"), /acknowledgement lost/u);
-  await assert.rejects(target("/fixture/zellij", "/project"), /creation .* is unconfirmed/iu);
+  await assert.rejects(target.ensure("/fixture/zellij", "/project"), /acknowledgement lost/u);
+  await assert.rejects(target.ensure("/fixture/zellij", "/project"), /creation .* is unconfirmed/iu);
+  await assert.rejects(target.target(), /is not ready/u);
   assert.equal(starts, 1);
 });

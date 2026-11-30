@@ -10,6 +10,7 @@ export enum ExecutionPhase {
   Waiting = "correction-pending",
   AwaitingDecision = "awaiting-decision",
   Complete = "complete",
+  Retired = "retired",
   Parked = "needs-review",
   Uncertain = "uncertain",
 }

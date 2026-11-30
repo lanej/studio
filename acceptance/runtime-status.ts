@@ -9,6 +9,7 @@ import { BeadsError } from "@lanej/task-runtime/beads";
 import { z } from "zod";
 import { ExecutionBeads } from "../execution/beads.ts";
 import { ExecutionStore, executionSchema, ExecutionPhase } from "../execution/store.ts";
+import { processStart } from "../process.ts";
 import { Discoveries } from "../discovery/store.ts";
 import { HandoffPhase } from "../discovery/model.ts";
 import type { NativeBeads } from "./beads-fixture.ts";
@@ -336,6 +337,64 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
       assert.equal(history.attempt(attempt).bead?.id, id);
     } finally {
       history.close();
+    }
+    const parkedTask = await fixture.command(["create", "--title", "Superseded task", "--type", "task", "--json"]);
+    assert.equal(parkedTask.code, 0, parkedTask.stderr);
+    const parkedId = z.object({ id: z.string() }).parse(JSON.parse(parkedTask.stdout)).id;
+    const parkedAttempt = randomUUID();
+    await service.claim(await service.get(parkedId), parkedAttempt);
+    const claim = await service.get(parkedId);
+    const retainedState = new ExecutionStore(state);
+    try {
+      retainedState.saveAttempt(
+        executionSchema.parse({
+          id: parkedAttempt,
+          project: source.projectId,
+          bead: claim,
+          revision: claim.revision,
+          phase: ExecutionPhase.Parked,
+          launchSettled: true,
+          message: "Awaiting operator review",
+        }),
+      );
+      const started = await processStart(process.pid);
+      retainedState.change(parkedAttempt, (row) => {
+        row.pid = process.pid;
+        row.started = started;
+      });
+      const liveRefusal = operator("delete", parkedId, "--confirm", parkedId);
+      assert.equal(liveRefusal.exitCode, 1);
+      assert.match(liveRefusal.stderr.toString(), /active assignment/u);
+      assert.equal((await service.get(parkedId)).assignee, claim.assignee);
+      retainedState.change(parkedAttempt, (row) => {
+        row.pid = undefined;
+        row.started = undefined;
+      });
+      const dependentTask = await fixture.command(["create", "--title", "Held dependent", "--type", "task", "--json"]);
+      assert.equal(dependentTask.code, 0, dependentTask.stderr);
+      const dependentTaskId = z.object({ id: z.string() }).parse(JSON.parse(dependentTask.stdout)).id;
+      assert.equal((await fixture.command(["dep", "add", dependentTaskId, parkedId])).code, 0);
+      const refused = operator("delete", parkedId, "--confirm", parkedId);
+      assert.equal(refused.exitCode, 1);
+      assert.match(refused.stderr.toString(), /Beads HTTP 400/u);
+      assert.equal(retainedState.attempt(parkedAttempt).beadDeletionPending, undefined);
+      assert.equal((await service.get(parkedId)).assignee, claim.assignee);
+      assert.equal((await fixture.command(["dep", "remove", dependentTaskId, parkedId])).code, 0);
+      const deletedClaim = operator("delete", parkedId, "--confirm", parkedId);
+      assert.equal(deletedClaim.exitCode, 0, deletedClaim.stderr.toString());
+      await assert.rejects(service.get(parkedId), (cause) => cause instanceof BeadsError && cause.status === 404);
+      assert.equal(retainedState.attempt(parkedAttempt).phase, ExecutionPhase.Retired);
+      assert.equal(retainedState.attempt(parkedAttempt).revision, claim.revision);
+      // Recreate the local state left by a lost response after Beads committed the delete.
+      retainedState.change(parkedAttempt, (row) => {
+        row.phase = ExecutionPhase.Parked;
+        row.beadDeletionPending = true;
+      });
+      const reconciled = operator("delete", parkedId, "--confirm", parkedId);
+      assert.equal(reconciled.exitCode, 0, reconciled.stderr.toString());
+      assert.equal(retainedState.attempt(parkedAttempt).phase, ExecutionPhase.Retired);
+    } finally {
+      retainedState.close();
     }
   } finally {
     if (child.exitCode === null) child.kill();
