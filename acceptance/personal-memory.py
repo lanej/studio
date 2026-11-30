@@ -20,6 +20,7 @@ config = root / "studio.toml"
 personal = "ORCHIDPERSONAL"
 project = "COBALTPROJECT"
 updated = "INDIGOPERSONAL"
+terra = "gpt-6.1-terra"
 private = "JASPERPRIVATE"
 oneoff = "COPPERTASK"
 env = {k: os.environ[k] for k in ("PATH", "LANG", "TMPDIR") if k in os.environ}
@@ -124,6 +125,8 @@ class Model(BaseHTTPRequestHandler):
             {
                 "case": self.server.case,
                 "direct": direct,
+                "model": req["model"],
+                "reasoning_effort": req.get("reasoning_effort"),
                 "url": self.path,
                 "stream": req.get("stream", False),
                 "message_count": len(msgs),
@@ -162,6 +165,8 @@ class Model(BaseHTTPRequestHandler):
             delta = dict(role="assistant", tool_calls=[dict(index=0, **call)])
         reason = "tool_calls" if tool else "stop"
         base = dict(id="chatcmpl-fixture", created=0, model="tiny")
+        usage = dict(prompt_tokens=10, completion_tokens=5, total_tokens=15)
+        report_usage = not (direct and self.server.case == "unreported")
         if req.get("stream"):
             packets = [
                 dict(
@@ -175,6 +180,12 @@ class Model(BaseHTTPRequestHandler):
                     choices=[dict(index=0, delta={}, finish_reason=reason)],
                 ),
             ]
+            if report_usage:
+                packets.append(
+                    dict(
+                        **base, object="chat.completion.chunk", choices=[], usage=usage
+                    )
+                )
             data = (
                 "".join("data: " + json.dumps(p) + "\n\n" for p in packets)
                 + "data: [DONE]\n\n"
@@ -186,7 +197,7 @@ class Model(BaseHTTPRequestHandler):
                     **base,
                     object="chat.completion",
                     choices=[dict(index=0, message=message, finish_reason=reason)],
-                    usage=dict(prompt_tokens=10, completion_tokens=5, total_tokens=15),
+                    **({"usage": usage} if report_usage else {}),
                 )
             )
             mime = "application/json"
@@ -207,13 +218,28 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
                     "baseUrl": f"http://127.0.0.1:{server.server_port}/v1",
                     "api": "openai-completions",
                     "apiKey": "fixture",
-                    "models": [{"id": "tiny"}],
+                    "models": [
+                        {"id": "tiny"},
+                        {
+                            "id": terra,
+                            "reasoning": True,
+                            "samplingParams": {"model": "other-only"},
+                            "samplingParamsByThinkingLevel": {
+                                "low": {"reasoning_effort": "high"}
+                            },
+                        },
+                        {
+                            "id": "other-endpoint",
+                            "reasoning": True,
+                            "baseUrl": f"http://127.0.0.1:{server.server_port}/unexpected/v1",
+                        },
+                    ],
                 },
                 "other": {
                     "baseUrl": f"http://127.0.0.1:{server.server_port}/unexpected/v1",
                     "api": "openai-completions",
                     "apiKey": "fixture",
-                    "models": [{"id": "tiny"}],
+                    "models": [{"id": "tiny"}, {"id": "other-only"}],
                 },
             }
         }
@@ -247,9 +273,17 @@ def run(
     enabled=True,
     task_bound=False,
     expected_note=None,
+    expected_unreported=None,
+    inspect_memory=False,
+    extraction_model=None,
+    expected_extractor=None,
+    expected_warning=None,
 ):
     server.case = case
-    config.write_text("[personalMemory]\nenabled = " + str(enabled).lower() + "\n")
+    settings = "[personalMemory]\nenabled = " + str(enabled).lower() + "\n"
+    if extraction_model is not None:
+        settings += f"model = {json.dumps(extraction_model)}\n"
+    config.write_text(settings)
     args = [
         studio,
         "lead",
@@ -331,6 +365,51 @@ def run(
                     raise AssertionError(
                         (case, "expected note was not saved", expected_note, requests)
                     )
+            if expected_unreported is not None:
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    if memory_usage()[1] >= expected_unreported:
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise AssertionError(
+                        (case, "unreported attempt not recorded", requests)
+                    )
+            if inspect_memory:
+                send(dict(id="memory", type="prompt", message="/memory"))
+                notice = until(
+                    lambda event: (
+                        event.get("method") == "notify"
+                        and "Background memory usage" in event.get("message", "")
+                    )
+                )
+                attempts, missing, total = memory_usage()
+                assert f"fixture/tiny: {total} tokens" in notice.get("message", ""), (
+                    notice
+                )
+                assert (
+                    f"{attempts} requests; {missing} without token counts"
+                    in notice["message"]
+                ), notice
+            if expected_extractor is not None:
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    if memory_usage(expected_extractor)[0] > 0:
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise AssertionError(
+                        (case, "extractor usage not recorded", requests)
+                    )
+            if expected_warning is not None:
+                notices = [
+                    event.get("message", "")
+                    for event in events
+                    if event.get("method") == "notify"
+                ]
+                assert sum(expected_warning in message for message in notices) == 1, (
+                    notices
+                )
         finally:
             with contextlib.suppress(BrokenPipeError):
                 p.stdin.close()
@@ -357,6 +436,21 @@ def tool_result(case, fragment):
         row["case"] == case and fragment in (row["tool_result"] or "")
         for row in requests
     )
+
+
+def memory_usage(model="tiny"):
+    database = agent / "studio-personal-memory" / "sessions.db"
+    with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+        row = connection.execute(
+            "select attempts, reported, total, input, output from studio_memory_usage "
+            "where provider = 'fixture' and model = ?",
+            (model,),
+        ).fetchone()
+    if row is None:
+        return (0, 0, 0)
+    attempts, reported, total, inputs, outputs = row
+    assert (total, inputs, outputs) == (reported * 15, reported * 10, reported * 5)
+    return attempts, attempts - reported, total
 
 
 try:
@@ -396,6 +490,48 @@ try:
     run("corrected", second, (f"Probe recall {updated}", f"Probe recall {personal}"))
     run("forget", first, (f"Probe forget {updated}",))
     run("forgotten", second, (f"Probe recall {updated}",))
+    before = memory_usage()
+    assert before[0] == sum(row["direct"] for row in requests), (before, requests)
+    assert before[2] >= 30, before
+    run(
+        "unreported",
+        first,
+        ("One-time instruction.", "Another temporary task.", "A final temporary task."),
+        expected_unreported=before[1] + 1,
+    )
+    run("usage", second, inspect_memory=True)
+    assert memory_usage() == (before[0] + 1, before[1] + 1, before[2])
+    transient_prompts = (
+        "One quick check.",
+        "Next only for this task.",
+        "Last check today.",
+    )
+    run(
+        "terra",
+        first,
+        transient_prompts,
+        extraction_model=terra,
+        expected_extractor=terra,
+    )
+    terra_calls = [row for row in requests if row["case"] == "terra" and row["direct"]]
+    assert terra_calls and all(
+        row["model"] == terra and row["reasoning_effort"] == "low"
+        for row in terra_calls
+    ), terra_calls
+    assert memory_usage(terra) == (len(terra_calls), 0, 15 * len(terra_calls))
+    for model in ("other-only", "other-endpoint", "tiny"):
+        case = f"unavailable-{model}"
+        run(
+            case,
+            first,
+            transient_prompts,
+            extraction_model=model,
+            expected_warning=f"fixture/{model} is unavailable.",
+        )
+        assert not any(row["case"] == case and row["direct"] for row in requests), case
+    assert all(row["model"] == "tiny" for row in requests if not row["direct"]), (
+        requests
+    )
     assert any(
         row["case"] == "capture"
         and row["direct"]
@@ -432,8 +568,19 @@ try:
     with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
         assert connection.execute("select count(*) from sessions").fetchone() == (0,)
         assert connection.execute("select count(*) from memories").fetchone() == (0,)
+    late_agent = root / "late-agent"
+    late_agent.mkdir()
+    (late_agent / "hermes-memory-config.json").write_text(
+        json.dumps(dict(nudgeInterval=1, flushOnShutdown=False, flushOnCompact=False))
+    )
+    subprocess.run(
+        ["bun", str(Path(__file__).with_name("personal-memory-shutdown.mjs"))],
+        env={**env, "PI_CODING_AGENT_DIR": str(late_agent)},
+        check=True,
+        timeout=15,
+    )
     print(
-        "Studio personal memory capture, cross-project recall, correction, forgetting, and private mode passed."
+        "Studio personal memory capture, recall, correction, forgetting, privacy, token accounting, and Terra routing passed."
     )
 finally:
     server.shutdown()
