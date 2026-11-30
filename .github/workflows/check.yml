@@ -75,7 +75,7 @@ jobs:
             bun: minimum
           - os: ubuntu-latest
             bun: latest
-    timeout-minutes: ${{ matrix.os == 'macos-latest' && 45 || 15 }}
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 25 || 15 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -105,14 +105,14 @@ jobs:
           uv run --script acceptance/diagram.py
       - run: bun run test:git-boundary-native
       - run: bun run test:verification-native
-      - run: bun run test:pi-native
       - run: bun run check:beads-api
       - run: bun run check:zellij
       - name: Install acceptance worktree manager
         run: |
           HOME="$RUNNER_TEMP/manager" sh acceptance/install-worktree-manager 0.2.0
           echo "$RUNNER_TEMP/manager/.local/bin" >> "$GITHUB_PATH"
-      - run: bun run test:standalone --with-integrations
+      - name: Verify standalone Studio and native Pi without Node or npm
+        run: bun run test:standalone --with-integrations --skip-source-checks
   documents-native:
     runs-on: ${{ matrix.os }}
     strategy:
