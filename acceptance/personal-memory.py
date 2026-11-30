@@ -162,6 +162,8 @@ class Model(BaseHTTPRequestHandler):
             delta = dict(role="assistant", tool_calls=[dict(index=0, **call)])
         reason = "tool_calls" if tool else "stop"
         base = dict(id="chatcmpl-fixture", created=0, model="tiny")
+        usage = dict(prompt_tokens=10, completion_tokens=5, total_tokens=15)
+        report_usage = not (direct and self.server.case == "unreported")
         if req.get("stream"):
             packets = [
                 dict(
@@ -175,6 +177,12 @@ class Model(BaseHTTPRequestHandler):
                     choices=[dict(index=0, delta={}, finish_reason=reason)],
                 ),
             ]
+            if report_usage:
+                packets.append(
+                    dict(
+                        **base, object="chat.completion.chunk", choices=[], usage=usage
+                    )
+                )
             data = (
                 "".join("data: " + json.dumps(p) + "\n\n" for p in packets)
                 + "data: [DONE]\n\n"
@@ -186,7 +194,7 @@ class Model(BaseHTTPRequestHandler):
                     **base,
                     object="chat.completion",
                     choices=[dict(index=0, message=message, finish_reason=reason)],
-                    usage=dict(prompt_tokens=10, completion_tokens=5, total_tokens=15),
+                    **({"usage": usage} if report_usage else {}),
                 )
             )
             mime = "application/json"
@@ -247,6 +255,8 @@ def run(
     enabled=True,
     task_bound=False,
     expected_note=None,
+    expected_unreported=None,
+    inspect_memory=False,
 ):
     server.case = case
     config.write_text("[personalMemory]\nenabled = " + str(enabled).lower() + "\n")
@@ -331,6 +341,32 @@ def run(
                     raise AssertionError(
                         (case, "expected note was not saved", expected_note, requests)
                     )
+            if expected_unreported is not None:
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    if memory_usage()[1] >= expected_unreported:
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise AssertionError(
+                        (case, "unreported attempt not recorded", requests)
+                    )
+            if inspect_memory:
+                send(dict(id="memory", type="prompt", message="/memory"))
+                notice = until(
+                    lambda event: (
+                        event.get("method") == "notify"
+                        and "Background memory usage" in event.get("message", "")
+                    )
+                )
+                attempts, missing, total = memory_usage()
+                assert f"fixture/tiny: {total} tokens" in notice.get("message", ""), (
+                    notice
+                )
+                assert (
+                    f"{attempts} requests; {missing} without token counts"
+                    in notice["message"]
+                ), notice
         finally:
             with contextlib.suppress(BrokenPipeError):
                 p.stdin.close()
@@ -357,6 +393,17 @@ def tool_result(case, fragment):
         row["case"] == case and fragment in (row["tool_result"] or "")
         for row in requests
     )
+
+
+def memory_usage():
+    database = agent / "studio-personal-memory" / "sessions.db"
+    with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+        attempts, reported, total, inputs, outputs = connection.execute(
+            "select attempts, reported, total, input, output from studio_memory_usage "
+            "where provider = 'fixture' and model = 'tiny'"
+        ).fetchone()
+    assert (total, inputs, outputs) == (reported * 15, reported * 10, reported * 5)
+    return attempts, attempts - reported, total
 
 
 try:
@@ -396,6 +443,17 @@ try:
     run("corrected", second, (f"Probe recall {updated}", f"Probe recall {personal}"))
     run("forget", first, (f"Probe forget {updated}",))
     run("forgotten", second, (f"Probe recall {updated}",))
+    before = memory_usage()
+    assert before[0] == sum(row["direct"] for row in requests), (before, requests)
+    assert before[2] >= 30, before
+    run(
+        "unreported",
+        first,
+        ("One-time instruction.", "Another temporary task.", "A final temporary task."),
+        expected_unreported=before[1] + 1,
+    )
+    run("usage", second, inspect_memory=True)
+    assert memory_usage() == (before[0] + 1, before[1] + 1, before[2])
     assert any(
         row["case"] == "capture"
         and row["direct"]
@@ -433,7 +491,7 @@ try:
         assert connection.execute("select count(*) from sessions").fetchone() == (0,)
         assert connection.execute("select count(*) from memories").fetchone() == (0,)
     print(
-        "Studio personal memory capture, cross-project recall, correction, forgetting, and private mode passed."
+        "Studio personal memory capture, recall, correction, forgetting, privacy, and token accounting passed."
     )
 finally:
     server.shutdown()

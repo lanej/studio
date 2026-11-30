@@ -277,7 +277,17 @@ diff --git a/src/handlers/pi-child-process.ts b/src/handlers/pi-child-process.ts
 diff --git a/src/handlers/review-memory-ops.ts b/src/handlers/review-memory-ops.ts
 --- a/src/handlers/review-memory-ops.ts
 +++ b/src/handlers/review-memory-ops.ts
-@@ -474,7 +474,7 @@
+@@ -2,7 +2,8 @@
+  * Parse and apply structured memory operations from direct background review.
+  */
+
+-import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
++import { recordMemoryUsage } from "../store/studio-usage.js";
++import type { Api, AssistantMessage, Context, Model, Usage } from "@earendil-works/pi-ai";
+ import { completeSimple, type Message, type SimpleStreamOptions } from "@earendil-works/pi-ai/compat";
+ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+ import { MemoryStore } from "../store/memory-store.js";
+@@ -474,7 +475,7 @@
  }
 
  function isReviewTarget(value: unknown): value is ReviewMemoryOperation["target"] {
@@ -286,10 +296,40 @@ diff --git a/src/handlers/review-memory-ops.ts b/src/handlers/review-memory-ops.
  }
 
  function isReviewAction(value: unknown): value is ReviewMemoryOperation["action"] {
+@@ -833,11 +834,24 @@
+     const request = { systemPrompt: options.systemPrompt, messages: [userMessage] };
+
+     const completeOnce = async () => {
+-      const response = await complete(
+-        model,
+-        request,
+-        buildDirectReviewCompletionOptions(model, requestAuth, thinking, controller.signal, sessionId),
+-      );
++      let usage: Usage | undefined;
++      let response: AssistantMessage;
++      try {
++        response = await complete(
++          model,
++          request,
++          buildDirectReviewCompletionOptions(model, requestAuth, thinking, controller.signal, sessionId),
++        );
++        usage = response.usage;
++      } finally {
++        if (dbManager) {
++          try {
++            recordMemoryUsage(dbManager, model.provider, model.id, usage);
++          } catch (error) {
++            console.warn(`Personal memory usage could not be recorded: ${error instanceof Error ? error.message : String(error)}`);
++          }
++        }
++      }
+       // Pi reports provider failures as an error message, not a throw: HTTP
+       // errors from any provider, and setup failures (unknown or unconfigured
+       // provider) from hosts that stream through the model registry. Settling
 diff --git a/src/index.ts b/src/index.ts
 --- a/src/index.ts
 +++ b/src/index.ts
-@@ -1,481 +1,89 @@
+@@ -1,481 +1,91 @@
 -/**
 - * Pi Hermes Memory Extension
 - *
@@ -325,6 +365,7 @@ diff --git a/src/index.ts b/src/index.ts
 +import { AGENT_ROOT } from "./paths.js";
 +import { DatabaseManager } from "./store/db.js";
 +import { MemoryStore } from "./store/memory-store.js";
++import { formatMemoryUsage } from "./store/studio-usage.js";
 +import { registerMemorySearchTool } from "./tools/memory-search-tool.js";
 +import { registerMemoryTool } from "./tools/memory-tool.js";
 
@@ -684,10 +725,11 @@ diff --git a/src/index.ts b/src/index.ts
 +  registerMemoryTool(memoryPi, store, null, db);
 +  registerMemorySearchTool(memoryPi, db, { usageTrackingEnabled: config.usageHitTrackingEnabled });
 +  memoryPi.registerCommand("memory", {
-+    description: "Show saved personal memory",
++    description: "Show saved personal memory and background token usage",
 +    async handler(_args, ctx) {
 +      const entries = store.getUserEntries();
-+      ctx.ui.notify(entries.length ? entries.join("\n") : "No saved personal memory.", "info");
++      const notes = entries.length ? entries.join("\n") : "No saved personal memory.";
++      ctx.ui.notify(`${notes}\n\n${formatMemoryUsage(db)}`, "info");
 +    },
    });
 
@@ -852,6 +894,29 @@ diff --git a/src/memory-initialization.ts b/src/memory-initialization.ts
  export type EnsureMemoryReady = (ctx: MemoryContext, signal?: AbortSignal) => Promise<void>;
 
  /** Cancel one waiter without cancelling initialization shared with other users. */
+diff --git a/src/store/schema.ts b/src/store/schema.ts
+--- a/src/store/schema.ts
++++ b/src/store/schema.ts
+@@ -11,6 +11,19 @@
+  */
+
+ export const SCHEMA_SQL = `
++  CREATE TABLE IF NOT EXISTS studio_memory_usage (
++    provider TEXT NOT NULL,
++    model TEXT NOT NULL,
++    attempts INTEGER NOT NULL,
++    reported INTEGER NOT NULL,
++    total INTEGER NOT NULL,
++    input INTEGER NOT NULL,
++    output INTEGER NOT NULL,
++    cache_read INTEGER NOT NULL,
++    cache_write INTEGER NOT NULL,
++    PRIMARY KEY (provider, model)
++  );
++
+   -- Extension key/value metadata
+   CREATE TABLE IF NOT EXISTS extension_metadata (
+     key TEXT PRIMARY KEY,
 diff --git a/src/store/sqlite-memory-store.ts b/src/store/sqlite-memory-store.ts
 --- a/src/store/sqlite-memory-store.ts
 +++ b/src/store/sqlite-memory-store.ts
@@ -864,6 +929,63 @@ diff --git a/src/store/sqlite-memory-store.ts b/src/store/sqlite-memory-store.ts
  ): SqliteMemoryEntry[] {
    if (query.trim().length === 0) {
      return [];
+diff --git a/src/store/studio-usage.ts b/src/store/studio-usage.ts
+new file mode 100644
+--- /dev/null
++++ b/src/store/studio-usage.ts
+@@ -0,0 +1,52 @@
++import type { Usage } from "@earendil-works/pi-ai";
++import type { DatabaseManager } from "./db.js";
++
++export function recordMemoryUsage(
++  dbManager: DatabaseManager,
++  provider: string,
++  model: string,
++  usage: Usage | undefined,
++): void {
++  const counts = usage && [usage.totalTokens, usage.input, usage.output, usage.cacheRead, usage.cacheWrite];
++  const reported = counts && counts[0] > 0 && counts.every((count) => Number.isSafeInteger(count) && count >= 0);
++  dbManager.getDb().prepare(`
++    INSERT INTO studio_memory_usage (
++      provider, model, attempts, reported, total, input, output, cache_read, cache_write
++    ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)
++    ON CONFLICT(provider, model) DO UPDATE SET
++      attempts = attempts + 1,
++      reported = reported + excluded.reported,
++      total = total + excluded.total,
++      input = input + excluded.input,
++      output = output + excluded.output,
++      cache_read = cache_read + excluded.cache_read,
++      cache_write = cache_write + excluded.cache_write
++  `).run(provider, model, reported ? 1 : 0, ...(reported ? counts : [0, 0, 0, 0, 0]));
++}
++
++export function formatMemoryUsage(dbManager: DatabaseManager): string {
++  const rows = dbManager.getDb().prepare(`
++    SELECT provider, model, attempts, reported, total, input, output, cache_read, cache_write
++    FROM studio_memory_usage ORDER BY total DESC, provider, model
++  `).all() as Array<{
++    provider: string;
++    model: string;
++    attempts: number;
++    reported: number;
++    total: number;
++    input: number;
++    output: number;
++    cache_read: number;
++    cache_write: number;
++  }>;
++  if (rows.length === 0) return "Background memory usage: no requests recorded.";
++  const lines = rows.map((row) => {
++    const tokens = row.reported === 0
++      ? "token counts unavailable"
++      : `${row.total} tokens (${row.input} input, ${row.output} output, ${row.cache_read} cache read, ${row.cache_write} cache write)`;
++    const unreported = row.attempts - row.reported;
++    const missing = unreported > 0 ? `; ${unreported} without token counts` : "";
++    return `${row.provider}/${row.model}: ${tokens}; ${row.attempts} request${row.attempts === 1 ? "" : "s"}${missing}`;
++  });
++  return ["Background memory usage", ...lines].join("\n");
++}
 diff --git a/src/tools/memory-search-tool.ts b/src/tools/memory-search-tool.ts
 --- a/src/tools/memory-search-tool.ts
 +++ b/src/tools/memory-search-tool.ts

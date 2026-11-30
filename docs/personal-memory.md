@@ -10,3 +10,5 @@ enabled = true
 Studio can learn lasting preferences and cross-project working habits during ordinary conversation. Use `/memory` to inspect saved notes. Ask the lead to correct or forget a preference to update the personal store. Project conventions belong in the repository's `AGENTS.md` and project docs.
 
 The owner-only personal store lives under `studio-personal-memory/` in the active Pi agent directory. Background learning sends a bounded window of recent user messages and the current personal notes to the active model provider. The model decides which statements express lasting preferences. Use `/memory` to check or correct what it learned. Saved daily lead sessions can use memory. Managed tasks and workers skip it. A lead started with `--no-session` never loads it. The transcript archive is separate from the personal store.
+
+The `/memory` summary reports cumulative background request and token counts by provider and model. It counts calls even when no note is saved and indicates requests without reported usage. Foreground turns have their own accounting. These totals describe model usage rather than billing.
