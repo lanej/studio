@@ -46,6 +46,7 @@ with tempfile.TemporaryDirectory(prefix="studio-standalone-") as temporary:
     env.pop("STUDIO_CONFIG", None)
     env.pop("STUDIO_STATE_DIR", None)
     def run(args, expected=0, cwd=None, stderr_contains=None, timeout=command_timeout):
+        print(shlex.join(args), flush=True)
         try:
             result = subprocess.run(args, cwd=cwd or source, env=env, text=True, capture_output=True, timeout=timeout)
         except subprocess.TimeoutExpired as error:
