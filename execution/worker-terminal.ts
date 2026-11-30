@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { join } from "node:path";
 import { run } from "../process.ts";
 import { Zellij } from "../zellij.ts";
 import { loadConfig } from "../config.ts";
@@ -106,10 +107,11 @@ export function workerTerminal(
   async function ensure(executable: string, cwd: string): Promise<WorkerTerminal> {
     if (!requested) {
       requested = true;
-      await adapters.run(executable, ["attach", "--create-background", name], {
-        cwd,
-        env: workerTerminalEnvironment(baseline),
-      });
+      await adapters.run(
+        executable,
+        ["attach", "--create-background", name, "--", join(cwd, "scripts/studio"), "runtime", "status"],
+        { cwd, env: workerTerminalEnvironment(baseline) },
+      );
       confirmed = true;
     }
     if (!confirmed)

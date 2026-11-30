@@ -2,17 +2,35 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { workerTerminal } from "../execution/worker-terminal.ts";
 
-await test("creates one detached worker session without inheriting the lead pane address", async () => {
+await test("opens one detached runtime dashboard without inheriting the lead pane address", async () => {
   let starts = 0;
   let tabChecks = 0;
-  const baseline = { TERM: "xterm-256color", ZELLIJ: "1", ZELLIJ_SESSION_NAME: "lead", ZELLIJ_PANE_ID: "7" };
+  const baseline = {
+    TERM: "xterm-256color",
+    ZELLIJ: "1",
+    ZELLIJ_SESSION_NAME: "lead",
+    ZELLIJ_PANE_ID: "7",
+    STUDIO_CONFIG: "/runtime/config.toml",
+    STUDIO_STATE_DIR: "/runtime/state",
+  };
   let identity = "original";
   const target = workerTerminal("studio-runtime-fixture", baseline, {
     run(executable, args, options) {
       starts++;
       assert.equal(executable, "/fixture/zellij");
-      assert.deepEqual(args, ["attach", "--create-background", "studio-runtime-fixture"]);
-      assert.deepEqual(options, { cwd: "/project", env: { TERM: "xterm-256color" } });
+      assert.deepEqual(args, [
+        "attach",
+        "--create-background",
+        "studio-runtime-fixture",
+        "--",
+        "/Studio release/scripts/studio",
+        "runtime",
+        "status",
+      ]);
+      assert.deepEqual(options, {
+        cwd: "/Studio release",
+        env: { TERM: "xterm-256color", STUDIO_CONFIG: "/runtime/config.toml", STUDIO_STATE_DIR: "/runtime/state" },
+      });
       return Promise.resolve("");
     },
     connect(session) {
@@ -28,8 +46,8 @@ await test("creates one detached worker session without inheriting the lead pane
     },
   });
   await assert.rejects(target.target(), /is not ready/u);
-  await target.ensure("/fixture/zellij", "/project");
-  await target.ensure("/fixture/zellij", "/project");
+  await target.ensure("/fixture/zellij", "/Studio release");
+  await target.ensure("/fixture/zellij", "/Studio release");
   assert.equal(tabChecks, 0);
   assert.equal((await target.target()).tab, 12);
   assert.equal((await target.target()).tab, 12);
