@@ -18,6 +18,8 @@ await test("opens one detached runtime dashboard without inheriting the lead pan
   };
   let identity = "original";
   let dashboard = false;
+  let dashboardExited = false;
+  let worker = false;
   const renames: [number, string][] = [];
   const target = workerTerminal(supervisorId, baseline, {
     run(executable, args, options) {
@@ -57,11 +59,25 @@ await test("opens one detached runtime dashboard without inheriting the lead pan
               is_floating: false,
               is_selectable: true,
               is_suppressed: false,
-              exited: false,
+              exited: dashboardExited,
               terminal_command: dashboard
                 ? `/usr/bin/env STUDIO_RUNTIME_OWNER=${supervisorId} /path/studio runtime status`
                 : "/bin/zsh",
             },
+            ...(worker
+              ? [
+                  {
+                    id: 9,
+                    tab_id: 12,
+                    is_plugin: false,
+                    is_floating: false,
+                    is_selectable: true,
+                    is_suppressed: false,
+                    exited: false,
+                    terminal_command: `/usr/bin/env STUDIO_LAUNCH_TOKEN=${supervisorId} /path/studio`,
+                  },
+                ]
+              : []),
           ]),
         renameTab(tab, name) {
           renames.push([tab, name]);
@@ -92,7 +108,12 @@ await test("opens one detached runtime dashboard without inheriting the lead pan
   assert.equal(tabChecks, 0);
   assert.equal((await target.target()).tab, 12);
   assert.equal((await target.target()).tab, 12);
-  assert.equal(tabChecks, 2);
+  dashboardExited = true;
+  worker = true;
+  assert.deepEqual((await target.target()).placement, { anchor: 9, stack: true });
+  worker = false;
+  assert.equal((await target.target()).placement, "tiled");
+  assert.equal(tabChecks, 4);
   identity = "replacement";
   await assert.rejects(target.target(), /was replaced/u);
   assert.equal(starts, 1);

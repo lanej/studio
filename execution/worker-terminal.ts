@@ -222,8 +222,9 @@ export function workerTerminal(
     const zellij = connect(name);
     const tab = await zellij.detachedTab();
     const panes = (await zellij.panes()).filter((pane) => !pane.is_plugin && pane.tab_id === tab);
-    if (!panes.some((pane) => pane.id === dashboardPane && !pane.exited && hasBinding(pane.terminal_command, marker)))
-      throw new Error("Studio runtime dashboard changed or closed");
+    const dashboard = panes.find(
+      (pane) => pane.id === dashboardPane && !pane.exited && hasBinding(pane.terminal_command, marker),
+    );
     const worker = panes.find(
       (pane) =>
         !pane.exited &&
@@ -236,7 +237,12 @@ export function workerTerminal(
       name,
       tab,
       panes,
-      placement: { anchor: worker?.id ?? dashboardPane, stack: worker !== undefined },
+      placement:
+        worker !== undefined
+          ? { anchor: worker.id, stack: true }
+          : dashboard !== undefined
+            ? { anchor: dashboard.id, stack: false }
+            : ("tiled" as const),
     };
   }
   return { ensure, target };
