@@ -272,6 +272,17 @@ export class Zellij {
       throw new Error("Use an existing Zellij tab with synchronized input turned off");
   }
 
+  async renameTab(tab: number, name: string): Promise<void> {
+    await this.request({ case: "renameTabById", value: { id: BigInt(tab), name } }, false);
+  }
+
+  async renamePane(pane: number, name: string): Promise<void> {
+    await this.request(
+      { case: "renamePaneByPaneId", value: { paneId: terminalPane(pane), name: new TextEncoder().encode(name) } },
+      false,
+    );
+  }
+
   async launch(
     tab: number,
     name: string,

@@ -59,6 +59,7 @@
   "acceptance/plan-review.py",
   "acceptance/runtime-beads.ts",
   "acceptance/runtime-status.ts",
+  "acceptance/runtime-titles.py",
   "acceptance/runtime-worker.ts",
   "acceptance/session-loop.py",
   "acceptance/shell-header.py",

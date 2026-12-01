@@ -22,6 +22,7 @@ import {
 } from "./store.ts";
 import type { RuntimeProject } from "./target.ts";
 import { reviewRevision } from "./review.ts";
+import { setWorkerPaneRole } from "./worker-terminal.ts";
 import { beadSchema } from "../task-service.ts";
 import { requireUnattendedTask, ExecutionBeads, heartbeat } from "./beads.ts";
 import { packageRoot } from "../package-resources.ts";
@@ -332,25 +333,31 @@ export async function executeAssignment(
     };
     let head = attempt.head;
     const review = async (revision: string, feedback: string[]) => {
-      const verification = store.attempt(id).verification;
+      const current = store.attempt(id);
+      const verification = current.verification;
       if (attempt.base === undefined || !verification)
         throw new Error("Missing base or verification evidence for independent review");
       const reviewedTree = (await git(["rev-parse", `${revision}^{tree}`])).trim();
       if (reviewedTree !== verification.gitState)
         throw new Error("Verification evidence belongs to a different tree than the revision under review");
       const paths = await git(["diff", "--name-only", "--no-renames", "-z", attempt.base, revision]);
-      return reviewRevision(
-        {
-          task: brief(attempt),
-          base: attempt.base,
-          head: revision,
-          changedPaths: paths.split("\0").filter(Boolean),
-          verification,
-          workerReport: result,
-          feedback,
-        },
-        async (prompt, tool) => parseResult(await child(AgentRole.Reviewer, prompt, revision, [tool])),
-      );
+      await setWorkerPaneRole(current, token, "Review");
+      try {
+        return await reviewRevision(
+          {
+            task: brief(attempt),
+            base: attempt.base,
+            head: revision,
+            changedPaths: paths.split("\0").filter(Boolean),
+            verification,
+            workerReport: result,
+            feedback,
+          },
+          async (prompt, tool) => parseResult(await child(AgentRole.Reviewer, prompt, revision, [tool])),
+        );
+      } finally {
+        await setWorkerPaneRole(store.attempt(id), token, "Worker");
+      }
     };
     const acquireInference = async (): Promise<void> => {
       store.change(id, (row) => {
