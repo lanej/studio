@@ -25,6 +25,7 @@ import { readRuntimeStatus, runtimeAttemptGroups, statusLine, supervisorStatus, 
 import type { Execution } from "./store.ts";
 import { RuntimeTaskPreview, type RuntimeStatusStyle } from "./status-preview.ts";
 import { activeWorkerPanes, dashboardZellij, type ActiveWorkerPane } from "./worker-terminal.ts";
+import { RuntimeWorkerView } from "./worker-view.ts";
 
 const active = { glyph: sageUI.states["execution.running"], tone: "accent" } as const;
 const idle = { glyph: sageUI.states["execution.queued"], tone: "muted" } as const;
@@ -203,7 +204,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
     mouse: zellij !== undefined,
     copyOnSelect: false,
     openUrl(href) {
-      if (preview !== undefined) return;
+      if (preview !== undefined || workerView !== undefined) return;
       for (const [id, target] of panes) {
         if (target.href !== href) continue;
         void openPane(id).catch(reject);
@@ -247,6 +248,8 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   let refreshing = false;
   let snapshot = initial;
   let preview: RuntimeTaskPreview | undefined;
+  let workerView: RuntimeWorkerView | undefined;
+  let refreshingWorker = false;
   let previewId: string | undefined;
   let stale: string | undefined;
   let paneError: string | undefined;
@@ -323,10 +326,24 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   const requestRefresh = () => {
     void refresh().catch(reject);
   };
+  const refreshWorker = () => {
+    if (workerView === undefined || refreshingWorker) return;
+    refreshingWorker = true;
+    void workerView
+      .refresh()
+      .finally(() => {
+        refreshingWorker = false;
+      })
+      .catch(reject);
+  };
   const view = {
     capturesViewportInput: true,
     handleInput(input: string) {
       if (isKeyRelease(input)) return;
+      if (workerView !== undefined) {
+        workerView.handleInput(input);
+        return;
+      }
       if (preview !== undefined) {
         preview.handleInput(input);
         return;
@@ -362,9 +379,27 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
         const current = board.selection();
         if (current?.columnId === "attempts" && current.itemId !== undefined)
           void openPane(current.itemId).catch(reject);
+      } else if (matchesKey(input, "v")) {
+        const current = board.selection();
+        const attempt =
+          current?.columnId === "attempts" ? snapshot.attempts.find(({ id }) => id === current.itemId) : undefined;
+        if (attempt === undefined) return;
+        workerView = new RuntimeWorkerView(
+          attempt,
+          tui,
+          () => {
+            if (!lifecycle.signal.aborted) tui.requestRender();
+          },
+          () => {
+            workerView = undefined;
+            tui.requestRender();
+          },
+        );
+        refreshWorker();
       } else board.handleInput(input);
     },
     render(width: number) {
+      if (workerView !== undefined) return workerView.render(width, terminal.rows);
       if (terminal.rows < 8 || width < 22) return surface(["Resize terminal · q quit"], width);
       if (preview !== undefined) return surface(preview.render(width, terminal.rows), width);
       const overview = dashboardOverview(snapshot, style, width, terminal.rows);
@@ -375,7 +410,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
       const gap = terminal.rows - overview.length - lines.length - refreshWarning.length;
       const current = board.selection();
       const canJump = current?.columnId === "attempts" && current.itemId !== undefined && panes.has(current.itemId);
-      const actions = `${canJump ? "o worker pane · " : ""}r refresh · q quit`;
+      const actions = `${current?.columnId === "attempts" && current.itemId !== undefined ? "v worker view · " : ""}${canJump ? "o pane · " : ""}r refresh · q quit`;
       return surface(
         [
           ...lines.slice(0, 1),
@@ -397,6 +432,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   process.once("SIGINT", close);
   process.once("SIGTERM", close);
   const timer = setInterval(requestRefresh, 5_000);
+  const workerTimer = setInterval(refreshWorker, 650);
   try {
     tui.start();
     showSupervisor(initial);
@@ -404,6 +440,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   } finally {
     lifecycle.abort();
     clearInterval(timer);
+    clearInterval(workerTimer);
     process.off("SIGINT", close);
     process.off("SIGTERM", close);
     tui.stop();

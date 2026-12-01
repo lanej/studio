@@ -18,7 +18,14 @@ import type { RuntimeProject } from "./target.ts";
 import { assertRuntimeProfile, profileDigest } from "./profile.ts";
 import { verifyInteractiveTarget } from "./interactive-target.ts";
 import type { Zellij } from "../zellij.ts";
-import { workerTerminal } from "./worker-terminal.ts";
+import {
+  workerPaneIdVariable,
+  workerPaneTag,
+  workerPaneTagVariable,
+  workerPaneTitle,
+  workerTerminal,
+  workerTerminalEnvironment,
+} from "./worker-terminal.ts";
 
 export type LaunchWorkerPane = (zellij: Zellij, ...args: Parameters<Zellij["launch"]>) => Promise<number>;
 
@@ -102,8 +109,7 @@ export async function maintainAttempt(
 export async function serveRuntime(signal?: AbortSignal, launchWorkerPane?: LaunchWorkerPane): Promise<void> {
   const store = new ExecutionStore();
   const id = randomUUID();
-  const terminalName = `studio-runtime-${id}`;
-  const terminal = workerTerminal(terminalName);
+  const terminal = workerTerminal(id);
   let terminalIssue: string | undefined;
   const started = await processStart(process.pid);
   const previous = store.supervisor();
@@ -130,7 +136,7 @@ export async function serveRuntime(signal?: AbortSignal, launchWorkerPane?: Laun
       if (!config.runtime.enabled) break;
       if (config.integrations.zellij.enabled && control.workerSession === undefined) {
         try {
-          await terminal.ensure(await requireIntegration(config, "zellij"), packageRoot);
+          const terminalName = await terminal.ensure(await requireIntegration(config, "zellij"), packageRoot);
           const published = store.transaction(() => {
             const owner = store.supervisor();
             if (owner?.id !== id || owner.stop) return false;
@@ -140,7 +146,7 @@ export async function serveRuntime(signal?: AbortSignal, launchWorkerPane?: Laun
           if (!published) break;
         } catch (error) {
           const message = processFailure(error).message;
-          if (message !== terminalIssue) console.error(`Studio worker session ${terminalName} unavailable: ${message}`);
+          if (message !== terminalIssue) console.error(`Studio worker session unavailable: ${message}`);
           terminalIssue = message;
         }
       }
@@ -188,7 +194,7 @@ export async function serveRuntime(signal?: AbortSignal, launchWorkerPane?: Laun
               live.some((other) => ownershipConflict(other, attempt) !== undefined)
             )
               continue;
-            if (!attempt.interactive) await launchHost(store, attempt, project, config, id, terminalName, terminal);
+            if (!attempt.interactive) await launchHost(store, attempt, project, config, id, terminal);
             else await launchInteractive(store, attempt, project, config.runtime.concurrency, launchWorkerPane);
             live.push(store.attempt(attempt.id));
           }
@@ -326,7 +332,6 @@ async function launchHost(
   project: RuntimeProject,
   config: StudioConfig,
   supervisorId: string,
-  terminalName: string,
   terminal: ReturnType<typeof workerTerminal>,
 ): Promise<void> {
   if (attempt.bead && interactiveTask(attempt.bead)) {
@@ -337,23 +342,28 @@ async function launchHost(
   if (!selection) throw new Error("Runtime lead/control model is not configured");
   const directory = join(store.directory, "runtime-sessions", attempt.id);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  let target: Awaited<ReturnType<typeof terminal.target>> | undefined;
+  const token = randomUUID();
+  let target: (Awaited<ReturnType<typeof terminal.target>> & { tag: string }) | undefined;
   if (config.integrations.zellij.enabled) {
     try {
       await requireIntegration(config, "zellij");
-      target = await terminal.target();
+      const placement = await terminal.target();
+      const tag = workerPaneTag(
+        token,
+        placement.panes.map((pane) => pane.terminal_command),
+      );
       const owner = store.supervisor();
-      if (owner?.id !== supervisorId || owner.stop || owner.workerSession !== terminalName)
+      if (owner?.id !== supervisorId || owner.stop || owner.workerSession !== placement.name)
         throw new Error("Runtime ownership changed before terminal dispatch");
+      target = { ...placement, tag };
     } catch (error) {
       store.change(attempt.id, (row) => {
         if (row.phase === ExecutionPhase.Queued && row.launchToken === undefined)
-          row.message = `Studio worker session ${terminalName} unavailable; work remains queued: ${processFailure(error).message}`;
+          row.message = `Studio worker session unavailable; work remains queued: ${processFailure(error).message}`;
       });
       return;
     }
   }
-  const token = randomUUID();
   const launch = { spawned: false };
   const capacity = config.runtime.concurrency;
   if (
@@ -362,10 +372,10 @@ async function launchHost(
       row.launchSettled = false;
       row.pid = undefined;
       row.started = undefined;
-      row.hostTerminal = target && { session: terminalName, socket: target.zellij.identity, tab: target.tab };
+      row.hostTerminal = target && { session: target.name, socket: target.zellij.identity, tab: target.tab };
       row.phase = ExecutionPhase.Launching;
       row.message = target
-        ? `Control-host launch reserved in Zellij ${terminalName}; attach with zellij attach ${terminalName}`
+        ? `Control-host launch reserved in Zellij ${target.name}; attach with zellij attach ${target.name}`
         : "Native control-host launch intent persisted";
     })
   )
@@ -394,33 +404,49 @@ async function launchHost(
     STUDIO_RUN_ID: attempt.id,
     STUDIO_LAUNCH_TOKEN: token,
   };
-  const log = target ? undefined : openSync(join(directory, "host.log"), "a", 0o600);
+  let log: number | undefined;
   try {
+    let pane: number | undefined;
     if (target) {
-      // The pane's process registers the same launch token and PID itself. An uncertain
-      // acknowledgement must retain the writer fence, just as an uncertain spawn does.
-      launch.spawned = true;
-      await target.zellij.launch(target.tab, attempt.bead?.title ?? attempt.id, project.root, [
-        "-u",
-        "STUDIO_ATTEMPT",
-        ...Object.entries(binding).map(([key, value]) => `${key}=${value}`),
-        "/bin/sh",
-        "-c",
-        'exec "$@" </dev/null',
-        "studio-control-host",
-        executable,
-        ...args,
-      ]);
-      return;
+      pane = await target.zellij.launch(
+        target.tab,
+        workerPaneTitle("Worker", target.tag, attempt.bead?.title ?? ""),
+        project.root,
+        [
+          "-u",
+          "STUDIO_ATTEMPT",
+          ...Object.entries(binding).map(([key, value]) => `${key}=${value}`),
+          `${workerPaneTagVariable}=${target.tag}`,
+          join(packageRoot, "scripts/studio"),
+          "runtime",
+          "observe",
+          attempt.id,
+          token,
+        ],
+        target.placement,
+      );
+      const current = store.attempt(attempt.id);
+      const owner = store.supervisor();
+      if (
+        current.launchToken !== token ||
+        current.launchSettled ||
+        current.phase !== ExecutionPhase.Launching ||
+        owner?.id !== supervisorId ||
+        owner.stop
+      )
+        throw new Error("Studio runtime ownership changed before worker launch");
     }
+    log = openSync(join(directory, "host.log"), "a", 0o600);
     const child = spawn(executable, args, {
       cwd: project.root,
       env: {
-        ...process.env,
+        ...workerTerminalEnvironment(process.env),
         ...binding,
         STUDIO_ATTEMPT: undefined,
+        [workerPaneTagVariable]: target?.tag,
+        [workerPaneIdVariable]: pane === undefined ? undefined : String(pane),
       },
-      stdio: ["ignore", log ?? "ignore", log ?? "ignore"],
+      stdio: ["ignore", target ? "ignore" : log, log],
       detached: true,
     });
     await new Promise<void>((resolve, reject) => {

@@ -50,6 +50,8 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
   const service = new ExecutionBeads(source);
   const retained = await service.get(id);
   const attempt = randomUUID();
+  const recording = { id: attempt, token: randomUUID() };
+  const previous = { id: attempt, token: randomUUID() };
   const store = new ExecutionStore(state);
   const discoveries = new Discoveries(state);
   const enrolled = { ...project, id: source.projectId, merge: false, beadsExecutable: "bd", verificationReadPaths: [] };
@@ -76,6 +78,8 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
         id: attempt,
         project: source.projectId,
         phase: ExecutionPhase.Complete,
+        launchToken: recording.token,
+        launchSettled: true,
         bead: retained,
         message: "Previous Studio run settled",
         summary: "Handbook draft validated",
@@ -92,6 +96,17 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
         sessions: ["/retained/worker.jsonl"],
       }),
     );
+    store.observation.start(previous);
+    store.observation.append(previous, { role: "worker", kind: "text", text: "First launch retained before retry" });
+    store.observation.finish(previous);
+    store.observation.start(recording);
+    store.observation.append(recording, { role: "worker", kind: "text", text: "Checked the handbook links" });
+    store.observation.append(recording, {
+      role: "review",
+      kind: "result",
+      text: "Independent review accepted the handbook",
+    });
+    store.observation.finish(recording);
   } finally {
     discoveries.close();
     store.close();
@@ -183,7 +198,19 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     send("\r");
     await see(id);
     await capture("runtime-dashboard");
-    send("j\r");
+    send("jv");
+    await see("Retained transcript");
+    await see("Checked the handbook links");
+    await see("Independent review accepted the handbook");
+    await capture("runtime-retained-transcript");
+    send("h");
+    await see("Previous launch");
+    await see("First launch retained before retry");
+    send("l");
+    await see("Checked the handbook links");
+    send("\x1b");
+    await see("Attempts");
+    send("\r");
     await see("Status matrix");
     await see(`${id} · ${title}`);
     await see("Live record");

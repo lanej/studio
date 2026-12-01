@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { run } from "../process.ts";
+import { stripTerminalSequences, truncateToWidth } from "@earendil-works/pi-tui";
+import { processFailure, run } from "../process.ts";
 import { Zellij } from "../zellij.ts";
 import { loadConfig } from "../config.ts";
 import { requireIntegration } from "../integrations.ts";
-import type { RuntimeStatus } from "./status.ts";
+import { statusLine, type RuntimeStatus } from "./status.ts";
+import type { Execution } from "./store.ts";
 
 export interface ActiveWorkerPane {
   session: string;
@@ -61,7 +63,7 @@ export async function activeWorkerPanes(snapshot: RuntimeStatus): Promise<Map<st
             !pane.is_suppressed &&
             (target === undefined || pane.tab_id === target.tab) &&
             (attempt.interactive === undefined || pane.id === attempt.pane) &&
-            pane.terminal_command?.split(/\s+/u).includes(binding) === true,
+            hasBinding(pane.terminal_command, binding),
         );
         const [pane] = matches;
         if (matches.length !== 1 || pane === undefined) return;
@@ -82,7 +84,62 @@ export async function activeWorkerPanes(snapshot: RuntimeStatus): Promise<Map<st
   return links;
 }
 
-type WorkerTerminal = Pick<Zellij, "identity" | "detachedTab" | "launch">;
+type WorkerTerminal = Pick<Zellij, "identity" | "detachedTab" | "panes" | "launch" | "renamePane" | "renameTab">;
+
+export const workerPaneTagVariable = "STUDIO_WORKER_PANE_TAG";
+export const workerPaneIdVariable = "STUDIO_WORKER_PANE_ID";
+
+function uniqueTag(id: string, occupied: (tag: string) => boolean): string {
+  const compact = id.replaceAll("-", "");
+  for (let length = 8; length <= 12; length++) {
+    const tag = compact.slice(0, length);
+    if (!occupied(tag)) return tag;
+  }
+  const prefix = compact.slice(0, 8);
+  let number = 2;
+  while (occupied(`${prefix}-${String(number)}`)) number++;
+  return `${prefix}-${String(number)}`;
+}
+
+function hasBinding(command: string | null | undefined, binding: string): boolean {
+  return command?.split(/\s+/u).includes(binding) === true;
+}
+
+export function workerPaneTag(token: string, commands: readonly (string | null | undefined)[]): string {
+  return uniqueTag(token, (tag) => commands.some((command) => hasBinding(command, `${workerPaneTagVariable}=${tag}`)));
+}
+
+export function workerPaneTitle(role: "Worker" | "Review", tag: string, title: string): string {
+  const label = statusLine(title);
+  return stripTerminalSequences(truncateToWidth(`${role} ${tag} · ${label === "" ? "Task" : label}`, 48, "…"));
+}
+
+export async function setWorkerPaneRole(attempt: Execution, token: string, role: "Worker" | "Review"): Promise<void> {
+  const target = attempt.hostTerminal;
+  const tag = process.env[workerPaneTagVariable];
+  if (target === undefined || tag === undefined || attempt.interactive !== undefined || attempt.launchToken !== token)
+    return;
+  try {
+    const caller = process.env[workerPaneIdVariable];
+    if (caller === undefined || !/^\d+$/u.test(caller)) throw new Error("Missing the recorded worker pane address");
+    const zellij = new Zellij(target.session, undefined, false);
+    const paneId = Number(caller);
+    if (zellij.identity !== target.socket) throw new Error("Worker session was replaced");
+    const pane = (await zellij.panes()).find(
+      (entry) =>
+        entry.id === paneId &&
+        entry.tab_id === target.tab &&
+        !entry.is_plugin &&
+        !entry.exited &&
+        hasBinding(entry.terminal_command, `STUDIO_LAUNCH_TOKEN=${token}`) &&
+        hasBinding(entry.terminal_command, `${workerPaneTagVariable}=${tag}`),
+    );
+    if (pane === undefined) throw new Error("The current pane does not match the worker launch");
+    await zellij.renamePane(pane.id, workerPaneTitle(role, tag, attempt.bead?.title ?? ""));
+  } catch (error) {
+    console.error(`Studio could not set the worker pane title: ${processFailure(error).message}`);
+  }
+}
 
 export function workerTerminalEnvironment(baseline: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env = { ...baseline };
@@ -94,23 +151,43 @@ export function workerTerminalEnvironment(baseline: NodeJS.ProcessEnv): NodeJS.P
 
 /** One session per supervisor incarnation; do not recreate or adopt a replaced target. */
 export function workerTerminal(
-  name: string,
+  supervisorId: string,
   baseline: NodeJS.ProcessEnv = process.env,
   adapters: { run: typeof run; connect(session: string): WorkerTerminal } = {
     run,
     connect: (session) => new Zellij(session, undefined, false),
   },
 ) {
+  let name: string | undefined;
   let identity: string | undefined;
-  let requested = false;
   let confirmed = false;
-  async function ensure(executable: string, cwd: string): Promise<WorkerTerminal> {
-    if (!requested) {
-      requested = true;
+  let titled = false;
+  let dashboardPane: number | undefined;
+  const marker = `STUDIO_RUNTIME_OWNER=${supervisorId}`;
+  async function ensure(executable: string, cwd: string): Promise<string> {
+    if (name === undefined) {
+      const options = { cwd, env: workerTerminalEnvironment(baseline) };
+      const sessions = await adapters.run(executable, ["list-sessions", "--short"], options).catch((error: unknown) => {
+        const failure = processFailure(error);
+        if (failure.code === 1 && failure.stderr?.trim() === "No active zellij sessions found.") return "";
+        throw error;
+      });
+      const occupied = new Set(sessions.split(/\r?\n/u));
+      name = `studio-runtime-${uniqueTag(supervisorId, (tag) => occupied.has(`studio-runtime-${tag}`))}`;
       await adapters.run(
         executable,
-        ["attach", "--create-background", name, "--", join(cwd, "scripts/studio"), "runtime", "status"],
-        { cwd, env: workerTerminalEnvironment(baseline) },
+        [
+          "attach",
+          "--create-background",
+          name,
+          "--",
+          "/usr/bin/env",
+          marker,
+          join(cwd, "scripts/studio"),
+          "runtime",
+          "status",
+        ],
+        options,
       );
       confirmed = true;
     }
@@ -118,20 +195,55 @@ export function workerTerminal(
       throw new Error(
         `Creation of Studio worker session ${name} is unconfirmed; inspect it before restarting the runtime`,
       );
-    return connect();
+    const zellij = connect(name);
+    if (!titled) {
+      const [dashboard, ...others] = (await zellij.panes()).filter(
+        (pane) => !pane.is_plugin && !pane.exited && hasBinding(pane.terminal_command, marker),
+      );
+      if (dashboard === undefined || others.length > 0)
+        throw new Error(`Could not confirm the dashboard for Studio worker session ${name}`);
+      identity = zellij.identity;
+      await zellij.renameTab(dashboard.tab_id, "Studio Runtime");
+      await zellij.renamePane(dashboard.id, "Runtime Status");
+      dashboardPane = dashboard.id;
+      titled = true;
+    }
+    return name;
   }
-  function connect(): WorkerTerminal {
+  function connect(name: string): WorkerTerminal {
     const zellij = adapters.connect(name);
     if (identity !== undefined && zellij.identity !== identity)
       throw new Error(`Studio worker session ${name} was replaced; inspect it before restarting the runtime`);
-    identity ??= zellij.identity;
     return zellij;
   }
   async function target() {
-    if (identity === undefined) throw new Error(`Studio worker session ${name} is not ready`);
-    const zellij = connect();
+    if (name === undefined || !titled || dashboardPane === undefined)
+      throw new Error("Studio worker session is not ready");
+    const zellij = connect(name);
     const tab = await zellij.detachedTab();
-    return { zellij, tab };
+    const panes = (await zellij.panes()).filter((pane) => !pane.is_plugin && pane.tab_id === tab);
+    const dashboard = panes.find(
+      (pane) => pane.id === dashboardPane && !pane.exited && hasBinding(pane.terminal_command, marker),
+    );
+    const worker = panes.find(
+      (pane) =>
+        !pane.exited &&
+        !pane.is_floating &&
+        !pane.is_suppressed &&
+        /(?:^|\s)STUDIO_LAUNCH_TOKEN=[a-f0-9-]{36}(?:\s|$)/u.test(pane.terminal_command ?? ""),
+    );
+    return {
+      zellij,
+      name,
+      tab,
+      panes,
+      placement:
+        worker !== undefined
+          ? { anchor: worker.id, stack: true }
+          : dashboard !== undefined
+            ? { anchor: dashboard.id, stack: false }
+            : ("tiled" as const),
+    };
   }
   return { ensure, target };
 }

@@ -2,7 +2,8 @@ import { profileDigest } from "../execution/profile.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, readFile, writeFile, rename } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, readFile, writeFile, rename } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -21,25 +22,67 @@ import { processMatchesStart, run } from "../process.ts";
 import { parkedDetails, retainedEvidence } from "../tasks/model.ts";
 import { retryWriterFence } from "../execution/recovery.ts";
 import { safeGit } from "../execution/git.ts";
+import { runtimeAttemptGroups } from "../execution/status.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const fastModel = "fast-worker";
 const program = new Command()
   .requiredOption("--bd <path>")
   .requiredOption("--dolt <path>")
+  .option("--terminal-launcher <path>", "Verify runtime titles with the supplied installed Studio launcher")
+  .option("--terminal-output <directory>", "Keep native terminal title and focus captures")
+  .option("--dotfiles-zellij-home <path>", "Use a disposable copy of the installed dotfiles Zellij configuration")
   .option("--recovery-output <directory>", "Keep guarded-retry receipts and native terminal captures");
 program.parse();
 const options = program.opts<{
   bd: string;
   dolt: string;
+  terminalLauncher?: string;
+  terminalOutput?: string;
+  dotfilesZellijHome?: string;
   recoveryOutput?: string;
 }>();
+const unrelatedContent =
+  options.terminalLauncher === undefined
+    ? "unrelated verified progress\n"
+    : [
+        "unrelated verified progress",
+        ...Array.from({ length: 10 }, (_, index) => `Fixture line ${String(index + 1)}`),
+        "Unfolded write content",
+        "",
+      ].join("\n");
 await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   const agent = join(fixture.directory, "agent");
   // Darwin activation sockets must fit sockaddr_un, including the per-session suffix.
   const state = await mkdtemp(join(process.platform === "darwin" ? "/private/tmp" : fixture.directory, "st-recovery-"));
   const configFile = join(fixture.directory, "runtime.json");
   await mkdir(agent);
+  const zellijConfig = join(fixture.directory, ".config", "zellij");
+  if (options.terminalLauncher !== undefined) {
+    await writeFile(join(agent, "settings.json"), JSON.stringify({ theme: "sage-midnight" }));
+    if (options.dotfilesZellijHome === undefined) {
+      await mkdir(zellijConfig, { recursive: true });
+      await writeFile(join(zellijConfig, "config.kdl"), "show_startup_tips false\nshow_release_notes false\n");
+    } else {
+      const configuredHome = options.dotfilesZellijHome;
+      for (const directory of [".config/zellij", ".local/share/zellij/plugins"])
+        await cp(join(configuredHome, directory), join(fixture.directory, directory), {
+          recursive: true,
+          dereference: true,
+        });
+      const cache = process.platform === "darwin" ? "Library/Caches/org.Zellij-Contributors.Zellij" : ".cache/zellij";
+      const permissionFile = join(configuredHome, cache, "permissions.kdl");
+      if (existsSync(permissionFile)) {
+        await mkdir(join(fixture.directory, cache), { recursive: true });
+        const permissions = await readFile(permissionFile, "utf8");
+        await writeFile(
+          join(fixture.directory, cache, "permissions.kdl"),
+          permissions.replaceAll(configuredHome, fixture.directory),
+          { mode: 0o600 },
+        );
+      }
+    }
+  }
   const env: NodeJS.ProcessEnv = {
     ...Object.fromEntries(
       Object.entries(process.env).filter(([key]) => !/^(GIT_|PI_|WORKTREE_|BEADS_|BD_|DOLT_|STUDIO_)/u.test(key)),
@@ -55,6 +98,58 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     GIT_CONFIG_NOSYSTEM: "1",
     XDG_STATE_HOME: join(fixture.directory, "xdg-state"),
     XDG_CONFIG_HOME: join(fixture.directory, "xdg-config"),
+    ...(options.terminalLauncher === undefined
+      ? {}
+      : {
+          TERM: "xterm-256color",
+          COLORTERM: "truecolor",
+          ZELLIJ_SOCKET_DIR: join(state, "zj"),
+          ZELLIJ_CONFIG_DIR: zellijConfig,
+        }),
+  };
+  const zellij = (args: string[]) => run("zellij", args, { cwd: fixture.workspace, env });
+  const terminalPanes = async (session: string) =>
+    z
+      .array(
+        z.object({
+          id: z.number(),
+          tab_id: z.number(),
+          is_plugin: z.boolean(),
+          exited: z.boolean(),
+          title: z.string(),
+          terminal_command: z.string().nullish(),
+        }),
+      )
+      .parse(JSON.parse(await zellij(["--session", session, "action", "list-panes", "--json"])));
+  let initialWorker: { id: number; title: string } | undefined;
+  const checkDashboardJump = async (session: string, pane: { id: number; title: string }, label: string) => {
+    const active = runtimeAttemptGroups(store.attempts()).inProgress.filter(
+      (attempt) => attempt.phase === ExecutionPhase.Running || attempt.phase === ExecutionPhase.Reviewing,
+    );
+    const index = active.findIndex((attempt) => attempt.bead?.id === `${parent}.third`);
+    const task = active[index];
+    assert(task);
+    let capture = "";
+    if (options.terminalOutput !== undefined) {
+      await mkdir(options.terminalOutput, { recursive: true });
+      capture = join(options.terminalOutput, `${label}.ansi`);
+    }
+    await run(
+      "python3",
+      [
+        "-B",
+        join(root, "acceptance/runtime-titles.py"),
+        session,
+        task.id,
+        String(pane.id),
+        String(index),
+        pane.title,
+        capture,
+        label,
+        options.dotfilesZellijHome === undefined ? "standard" : "dotfiles",
+      ],
+      { cwd: root, env, timeout: 30_000 },
+    );
   };
   const git = (...args: string[]) => run("git", args, { cwd: fixture.workspace, env });
   await writeFile(join(fixture.workspace, ".gitignore"), ".worktrees/\n.beads/\n");
@@ -152,7 +247,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         kind === "rejected" && repairRejected
           ? "corrected prerequisite\n"
           : kind === "third"
-            ? "unrelated verified progress\n"
+            ? unrelatedContent
             : kind === "overlap"
               ? "verified prerequisite\noverlap completed\n"
               : "verified prerequisite\n";
@@ -180,6 +275,42 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         if (kind === "first") sawWorker?.();
         await waitForLeadExit;
         if (kind === "first") await unrelatedReviewed;
+        if (options.terminalLauncher !== undefined && kind === "third" && toolMessages.length === 0) {
+          const supervisor = store.supervisor();
+          assert(supervisor?.workerSession !== undefined);
+          assert.match(supervisor.workerSession, /^studio-runtime-[0-9a-f]{8,12}$/u);
+          const panes = await terminalPanes(supervisor.workerSession);
+          assert.equal(panes.filter((pane) => !pane.is_plugin && pane.title === "Runtime Status").length, 1);
+          const tasks = store
+            .attempts()
+            .filter((row) => row.bead?.id === `${parent}.first` || row.bead?.id === `${parent}.third`);
+          assert.equal(tasks.length, 2);
+          const workers = tasks.map((task) => {
+            assert.equal(task.hostTerminal?.session, supervisor.workerSession);
+            const pane = panes.find(
+              (entry) =>
+                !entry.is_plugin &&
+                !entry.exited &&
+                entry.tab_id === task.hostTerminal?.tab &&
+                entry.terminal_command?.split(/\s+/u).includes(`STUDIO_LAUNCH_TOKEN=${task.launchToken ?? ""}`) ===
+                  true,
+            );
+            assert(pane, `No pane for ${task.bead?.id ?? task.id}`);
+            assert.match(pane.title, /^Worker [0-9a-f]{8,12} · Update fixture$/u);
+            if (task.bead?.id === `${parent}.third`) initialWorker = pane;
+            return pane;
+          });
+          assert.equal(new Set(workers.map((pane) => pane.title)).size, 2);
+          assert(initialWorker);
+          await checkDashboardJump(supervisor.workerSession, initialWorker, "worker");
+        }
+        if (options.terminalLauncher !== undefined && kind === "third" && toolMessages.length > 0) {
+          assert.equal(
+            conversation.split("fixture guidance: keep existing checks").length - 1,
+            1,
+            "The active worker must receive operator guidance exactly once",
+          );
+        }
         if (kind === "second") {
           releaseOverlap?.();
           await overlapIntegrated;
@@ -237,6 +368,19 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
           });
       } else if (request.model === AgentRole.Reviewer) {
         assert.equal(request.reasoning_effort, ReasoningLevel.Low);
+        if (options.terminalLauncher !== undefined && kind === "third" && toolMessages.length === 0) {
+          assert(initialWorker);
+          const session = store.supervisor()?.workerSession;
+          assert(session !== undefined);
+          const pane = (await terminalPanes(session)).find(
+            (entry) => entry.id === initialWorker?.id && !entry.is_plugin,
+          );
+          assert.equal(pane?.title, initialWorker.title.replace(/^Worker/u, "Review"));
+          await checkDashboardJump(session, pane, "review");
+          console.log(
+            "Installed runtime gave duplicate tasks distinct pane titles and kept the same pane through review.",
+          );
+        }
         const inspectIntegratedInput = kind === "second" && approvedSecondHead !== undefined;
         const readCount = inspectIntegratedInput ? 2 : 1;
         if (toolMessages.length <= readCount) {
@@ -565,7 +709,10 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       pollMs: 1000,
       projects: [{ ...project, id: undefined }],
     },
-    integrations: { worktrees: { enabled: true, executable: "worktree" }, zellij: { enabled: false } },
+    integrations: {
+      worktrees: { enabled: true, executable: "worktree" },
+      zellij: { enabled: options.terminalLauncher !== undefined },
+    },
     profile: {
       ...Object.fromEntries(
         Object.values(AgentRole).map((role) => [
@@ -605,7 +752,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     tasks: [
       {
         key: "first",
-        title: "Produce prerequisite",
+        title: options.terminalLauncher === undefined ? "Produce prerequisite" : "Update fixture",
         description: "Produce prerequisite",
         acceptance: "first.txt contains verified prerequisite",
         assignment: {
@@ -639,14 +786,14 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       },
       {
         key: "third",
-        title: "Progress unrelated",
+        title: options.terminalLauncher === undefined ? "Progress unrelated" : "Update fixture",
         description: "Progress unrelated",
         acceptance: "Make independent progress while the first worker waits",
         owns: ["third.txt"],
         check: [
           process.execPath,
           "-e",
-          'if(await Bun.file("third.txt").text()!=="unrelated verified progress\\n")process.exit(1)',
+          `if(await Bun.file("third.txt").text()!==${JSON.stringify(unrelatedContent)})process.exit(1)`,
         ],
       },
       {
@@ -737,7 +884,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   store.enroll({ ...project, profileDigest: profileDigest(await loadConfig(configFile)) });
   let diagnostics = "";
   const startSupervisor = () => {
-    const child = spawn(join(root, "scripts/studio"), ["runtime", "serve"], {
+    const child = spawn(options.terminalLauncher ?? join(root, "scripts/studio"), ["runtime", "serve"], {
       cwd: fixture.workspace,
       env,
       detached: true,
@@ -800,6 +947,37 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       }),
     ]);
     if (startupTimer) clearTimeout(startupTimer);
+    if (options.terminalLauncher !== undefined) {
+      release?.();
+      const until = Date.now() + completionMs;
+      while (store.attempts().find((row) => row.bead?.id === `${parent}.third`)?.phase !== ExecutionPhase.Complete) {
+        if (providerError !== undefined) throw new Error("Terminal fixture provider failed", { cause: providerError });
+        if (Date.now() >= until)
+          throw new Error(`Terminal fixture did not complete: ${diagnostics}\n${JSON.stringify(store.attempts())}`);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      const finished = store.attempts().find((row) => row.bead?.id === `${parent}.third`);
+      assert(finished?.launchToken !== undefined);
+      const binding = { id: finished.id, token: finished.launchToken };
+      const transcript = store.observation.output(binding, undefined);
+      assert.equal(transcript.filter((event) => event.kind === "guidance").length, 1);
+      assert(transcript.some((event) => event.text.includes("Verification passed")));
+      assert(transcript.some((event) => event.role === "review" && event.kind === "result"));
+      assert.equal(finished.attendance, "unattended");
+      if (options.terminalOutput !== undefined) {
+        const receipt = {
+          attempt: finished.id,
+          phase: finished.phase,
+          attendance: finished.attendance,
+          guidance: store.observation.guidance(binding, null),
+          verification: finished.verification?.summary,
+          review: finished.review,
+          events: transcript.map(({ role, kind, text }) => ({ role, kind, text })),
+        };
+        await writeFile(join(options.terminalOutput, "retained-run.json"), JSON.stringify(receipt, null, 2) + "\n");
+      }
+      return;
+    }
     const requestLead = async (command: "get_state" | "get_commands"): Promise<unknown> =>
       new Promise((resolve, reject) => {
         const id = `free-lead-${randomUUID()}`;
@@ -1256,6 +1434,16 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       new Promise((resolve) => setTimeout(resolve, 3000)),
     ]);
     leadLines.close();
+    if (options.terminalLauncher !== undefined) {
+      const sessions = await zellij(["list-sessions", "--short"]).catch(() => "");
+      for (const session of sessions
+        .trim()
+        .split("\n")
+        .filter((name) => name.startsWith("studio-runtime-"))) {
+        await zellij(["kill-session", session]).catch(() => undefined);
+        await zellij(["delete-session", session]).catch(() => undefined);
+      }
+    }
     store.close();
     await rm(state, { recursive: true, force: true });
     server.close();
