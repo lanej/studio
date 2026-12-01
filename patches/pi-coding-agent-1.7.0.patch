@@ -372,7 +372,7 @@ index 179acb7..a39236b 100644
       * Run the interactive mode. This is the main entry point.
       * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
 diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive/interactive-mode.js
-index 6d5d2e0..ada08ba 100644
+index 6d5d2e0..9b6f831 100644
 --- a/dist/modes/interactive/interactive-mode.js
 +++ b/dist/modes/interactive/interactive-mode.js
 @@ -52,7 +52,7 @@ import { checkForNewPiVersion } from "../../utils/version-check.js";
@@ -384,6 +384,15 @@ index 6d5d2e0..ada08ba 100644
  import { BashExecutionComponent } from "./components/bash-execution.js";
  import { BranchSummaryMessageComponent } from "./components/branch-summary-message.js";
  import { CompactionSummaryMessageComponent } from "./components/compaction-summary-message.js";
+@@ -182,7 +182,7 @@ function getResumeArgs(sessionManager) {
+     const sessionFile = sessionManager.getSessionFile();
+     if (!sessionFile || !fs.existsSync(sessionFile))
+         return undefined;
+-    const args = [APP_NAME];
++    const args = [process.env.STUDIO_PI_RESUME_EXECUTABLE ?? APP_NAME];
+     if (!usesDefaultAgentDir()) {
+         args.push("--agent-dir", resolvePath(getAgentDir()));
+     }
 @@ -334,7 +334,7 @@ export class InteractiveMode {
      workingVisible = true;
      workingIndicatorOptions = undefined;
