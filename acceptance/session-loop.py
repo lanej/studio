@@ -4,12 +4,14 @@
 # ///
 """Native Pi fork, foreground loop, and uncertain restoration against a loopback provider."""
 import argparse
+from base64 import b64decode
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import import_module
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import shutil
 import sqlite3
@@ -215,7 +217,7 @@ def run(output):
     retention = {"cleanup_failed": False}
     with fixture_directory(retention, temp_parent) as directory, ThreadingHTTPServer(("127.0.0.1", 0), Provider) as provider:
         home = Path(directory).resolve()
-        agent = home / ".pi/agent"
+        agent = home / "agent"
         agent.mkdir(parents=True)
         project = home / "project"
         project.mkdir()
@@ -264,7 +266,7 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
         session = seed["session"]
         original = Path(session).read_text()
         Thread(target=provider.serve_forever, daemon=True).start()
-        terminal = ui.Terminal(project, env, output, session, columns=120, rows=42)
+        terminal = ui.Terminal(project, {**env, "OSC7577_TOKEN": "studio-resume-fixture"}, output, session, columns=120, rows=42)
         owned = OwnedPty(terminal.process, terminal.master)
 
         def editor():
@@ -312,6 +314,16 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
 
         try:
             terminal.contains("Original later answer retained.")
+            resume = re.compile(rb"\x1b\]7577;[^\x1b]*?:argv=([^:]+):cwd=([^:]+):mac=")
+            terminal.wait(lambda: resume.search(terminal.raw) is not None, "Pi did not register its resume command")
+            encoded_argv, encoded_cwd = resume.findall(terminal.raw)[0]
+            argv = [b64decode(value).decode() for value in encoded_argv.split(b",")]
+            assert argv[0] == str(root / "scripts/pi"), argv
+            assert b64decode(encoded_cwd).decode() == str(project)
+            assert argv[argv.index("--session") + 1] == entries(Path(session))[0]["id"], argv
+            assert argv[argv.index("--agent-dir") + 1] == str(agent), argv
+            assert argv[argv.index("--extension") + 1] == str(root / "extension.ts"), argv
+            assert "--no-mcp" in argv, argv
             original = Path(session).read_text()
             command("/fork")
             terminal.contains("Original later continuation")

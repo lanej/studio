@@ -10,6 +10,7 @@ import {
   type ExtensionContext,
   type ExtensionFactory,
 } from "@earendil-works/pi-coding-agent";
+import { takeProgramResumeToken } from "@earendil-works/pi-tui";
 import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -22,6 +23,9 @@ import { ExecutionPhase, ExecutionStore, VerificationPhase, type Execution } fro
 import { executeAssignment, type InteractiveWorker } from "./worker.ts";
 import { runtimeModelAllowed } from "./profile.ts";
 import { watchUsage } from "./usage.ts";
+
+// This SDK entrypoint bypasses Pi's CLI, which consumes the terminal resume token at startup.
+takeProgramResumeToken();
 
 const [id, token] = z.tuple([z.uuid(), z.uuid()]).parse(process.argv.slice(2));
 const store = new ExecutionStore();

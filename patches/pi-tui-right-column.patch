@@ -1,7 +1,8 @@
 diff --git a/dist/colors.js b/dist/colors.js
+index 4e5c221..8d6c005 100644
 --- a/dist/colors.js
 +++ b/dist/colors.js
-@@ -196,7 +196,7 @@
+@@ -196,7 +196,7 @@ function colorDistance(first, second) {
      const db = first.b - second.b;
      return dr * dr * 0.299 + dg * dg * 0.587 + db * db * 0.114;
  }
@@ -10,7 +11,7 @@ diff --git a/dist/colors.js b/dist/colors.js
      const rIndex = findClosest(CUBE_VALUES, color.r);
      const gIndex = findClosest(CUBE_VALUES, color.g);
      const bIndex = findClosest(CUBE_VALUES, color.b);
-@@ -206,7 +206,8 @@
+@@ -206,7 +206,8 @@ function rgbToAnsi256(color) {
      const grayOffset = findClosest(GRAY_VALUES, gray);
      const grayValue = GRAY_VALUES[grayOffset];
      const spread = Math.max(color.r, color.g, color.b) - Math.min(color.r, color.g, color.b);
@@ -20,7 +21,7 @@ diff --git a/dist/colors.js b/dist/colors.js
          colorDistance(color, { r: grayValue, g: grayValue, b: grayValue }) < colorDistance(color, cubeColor)) {
          return 232 + grayOffset;
      }
-@@ -219,7 +220,7 @@
+@@ -219,7 +220,7 @@ function colorAnsi(color, mode, background) {
      if (mode === "truecolor") {
          return `\x1b[${background ? 48 : 38};2;${Math.round(rgb.r)};${Math.round(rgb.g)};${Math.round(rgb.b)}m`;
      }
@@ -30,7 +31,7 @@ diff --git a/dist/colors.js b/dist/colors.js
  export function foregroundAnsi(color, mode) {
      return colorAnsi(color, mode, false);
 diff --git a/dist/components/image.d.ts b/dist/components/image.d.ts
-index 0a1a84a9e425ef0e6d7df672535fe96a1adefb83..21327f0866563bca6ba934639aeb9e8a2615eb62 100644
+index 0a1a84a..21327f0 100644
 --- a/dist/components/image.d.ts
 +++ b/dist/components/image.d.ts
 @@ -14,7 +14,8 @@ export interface ImageTheme {
@@ -44,7 +45,7 @@ index 0a1a84a9e425ef0e6d7df672535fe96a1adefb83..21327f0866563bca6ba934639aeb9e8a
      filename?: string;
      /** Kitty image ID. If provided, reuses this ID (for animations/updates). */
 diff --git a/dist/components/image.js b/dist/components/image.js
-index 78719cdf0b8c336512256fed7054f06c8bd77c87..41b4aefd2014c675c5629fa1e4187ad290a96169 100644
+index 78719cd..41b4aef 100644
 --- a/dist/components/image.js
 +++ b/dist/components/image.js
 @@ -53,10 +53,6 @@ export class Image {
@@ -74,10 +75,10 @@ index 78719cdf0b8c336512256fed7054f06c8bd77c87..41b4aefd2014c675c5629fa1e4187ad2
                  this.imageId = allocateImageId();
              }
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index b7a963c09ad68b1ad6ebf3f191c78603c5988ed2..d1a1ea245d05a2c48a30922a861f56ea5f107e5d 100644
+index 5779c1f..4a1e1d0 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
-@@ -28,7 +28,7 @@ export { formatProgramStatus, type ProgramStatus } from "./program-status.ts";
+@@ -29,7 +29,7 @@ export { formatProgramStatus, type ProgramStatus } from "./program-status.ts";
  export { StdinBuffer, type StdinBufferEventMap, type StdinBufferOptions } from "./stdin-buffer.ts";
  export { isAppleTerminalSession, ProcessTerminal, type Terminal } from "./terminal.ts";
  export { parseTerminalColorSchemeReport, type RgbColor, type TerminalColorScheme, type TerminalColors, } from "./terminal-colors.ts";
@@ -87,10 +88,10 @@ index b7a963c09ad68b1ad6ebf3f191c78603c5988ed2..d1a1ea245d05a2c48a30922a861f56ea
  export { TuiAltScreen, type TuiAltScreenOptions } from "./tui-alt-screen.ts";
  export { TuiMainScreen, type TuiMainScreenRenderState } from "./tui-main-screen.ts";
 diff --git a/dist/index.js b/dist/index.js
-index 59f005cb5972e69d173a90ce07d31199cfd4272a..645f0b8435e1398937743e00818159a34e0d0f0c 100644
+index 48f5aaf..6605847 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -41,7 +41,7 @@ export { isAppleTerminalSession, ProcessTerminal } from "./terminal.js";
+@@ -43,7 +43,7 @@ export { isAppleTerminalSession, ProcessTerminal } from "./terminal.js";
  // Terminal colors
  export { parseTerminalColorSchemeReport, } from "./terminal-colors.js";
  // Terminal image support
@@ -100,7 +101,7 @@ index 59f005cb5972e69d173a90ce07d31199cfd4272a..645f0b8435e1398937743e00818159a3
  export { TuiAltScreen } from "./tui-alt-screen.js";
  export { TuiMainScreen } from "./tui-main-screen.js";
 diff --git a/dist/layout.js b/dist/layout.js
-index 8b8ffcf18dda28a1d94814dad40b10568196b450..b570fd9d2caa2161b0dc6949d572d1da35635447 100644
+index 8b8ffcf..b570fd9 100644
 --- a/dist/layout.js
 +++ b/dist/layout.js
 @@ -117,7 +117,9 @@ function layoutComponent(context, component, x, y, width, height, clip) {
@@ -124,7 +125,7 @@ index 8b8ffcf18dda28a1d94814dad40b10568196b450..b570fd9d2caa2161b0dc6949d572d1da
              break;
          }
 diff --git a/dist/terminal-image.d.ts b/dist/terminal-image.d.ts
-index 5f611e35c5077c07a4aea0e48e429d707a9b8ede..da56e9202f322cdf1fea22b6634d80f7cdaa29e7 100644
+index 5b23793..9ad2a6a 100644
 --- a/dist/terminal-image.d.ts
 +++ b/dist/terminal-image.d.ts
 @@ -28,6 +28,10 @@ export declare function detectCapabilities(tmuxForwardsHyperlink?: () => boolean
@@ -139,7 +140,7 @@ index 5f611e35c5077c07a4aea0e48e429d707a9b8ede..da56e9202f322cdf1fea22b6634d80f7
  export declare function setCapabilityOverrides(overrides: Partial<TerminalCapabilities>): void;
  /** Override the cached capabilities. Useful in tests to exercise both code paths. */
 diff --git a/dist/terminal-image.js b/dist/terminal-image.js
-index ecac64ba6666f8c28943ff8e5bdd6870460bc77b..a4d6735b12d6fe52c679c7e9b272efe263ca70fd 100644
+index af5a1d0..ac81bfa 100644
 --- a/dist/terminal-image.js
 +++ b/dist/terminal-image.js
 @@ -5,6 +5,24 @@ import { pathToFileURL } from "node:url";
@@ -198,10 +199,10 @@ index ecac64ba6666f8c28943ff8e5bdd6870460bc77b..a4d6735b12d6fe52c679c7e9b272efe2
 +    return before + line.slice(end) + `\x1b[${visibleWidth(before) + 1}G` + line.slice(start, end);
 +}
  /**
-  * Generate a random image ID for Kitty graphics protocol.
+  * Generate a random image ID in [1, 0x7fffffff] for Kitty graphics protocol.
   * Uses random IDs to avoid collisions between different module instances
 diff --git a/dist/tui-alt-screen.js b/dist/tui-alt-screen.js
-index e826d3ddaf6e7d936a851c1a7c166a4c123ffe84..aa321b7bcafad882ddef810ab5e99c038ba3f471 100644
+index 00161ec..d84dd96 100644
 --- a/dist/tui-alt-screen.js
 +++ b/dist/tui-alt-screen.js
 @@ -5,7 +5,8 @@ import { getKeybindings } from "./keybindings.js";
@@ -214,7 +215,7 @@ index e826d3ddaf6e7d936a851c1a7c166a4c123ffe84..aa321b7bcafad882ddef810ab5e99c03
  import { Container, CURSOR_MARKER, compositeTuiLine, dispatchMouseEvent, retargetMouseEvent, TuiBase, VIEWPORT_TUI, } from "./tui.js";
  import { extractAnsiCode, getGraphemeCellRange, getOsc8LinkAtColumn, getWordSegmenter, sliceByColumn, stripTerminalSequences, truncateToWidth, visibleWidth, } from "./utils.js";
  import { WheelScrollAccelerator } from "./wheel-scroll.js";
-@@ -1456,9 +1457,16 @@ export class TuiAltScreen extends TuiBase {
+@@ -1463,9 +1464,16 @@ export class TuiAltScreen extends TuiBase {
      doRender() {
          if (this.stopped || !this.altScreenActive)
              return;
@@ -232,7 +233,7 @@ index e826d3ddaf6e7d936a851c1a7c166a4c123ffe84..aa321b7bcafad882ddef810ab5e99c03
          const requestViewRender = () => this.requestViewRender();
          const reusableOutput = this.contentChanged ? undefined : this.currentLayout?.renderCache;
          this.contentChanged = false;
-@@ -1543,9 +1551,10 @@ export class TuiAltScreen extends TuiBase {
+@@ -1550,9 +1558,10 @@ export class TuiAltScreen extends TuiBase {
              for (let row = 0; row < height; row++) {
                  if (!fullRedraw && !imagesNeedRedraw && screen[row] === this.previousScreen[row])
                      continue;
@@ -246,7 +247,7 @@ index e826d3ddaf6e7d936a851c1a7c166a4c123ffe84..aa321b7bcafad882ddef810ab5e99c03
          }
          else {
 diff --git a/dist/tui-main-screen.js b/dist/tui-main-screen.js
-index e00273ab6b20f916256aea3ddae374a88641e2ed..d6cc2d9687c707a7aa0270733e8b5c9732bb8f0d 100644
+index 0040e19..a5ffee7 100644
 --- a/dist/tui-main-screen.js
 +++ b/dist/tui-main-screen.js
 @@ -1,8 +1,8 @@
@@ -304,9 +305,9 @@ index e00273ab6b20f916256aea3ddae374a88641e2ed..d6cc2d9687c707a7aa0270733e8b5c97
 +            const line = column && isImage ? paintKittyLine(sourceLine) : sourceLine;
              const imageReservedRows = isImage ? this.getKittyImageReservedRows(newLines, i, renderEnd) : 1;
              if (imageReservedRows > 1) {
-                 const imageStartScreenRow = i - viewportTop;
+                 // Pre-clearing may scroll the screen when the image is appended at the bottom, like any appended line.
 diff --git a/dist/tui.d.ts b/dist/tui.d.ts
-index 0934f1de5fb83428e404856474f4f7ce02b20ac3..377ba5b1efca30f04a770d4aeaef8793a5eafb1e 100644
+index 0934f1d..377ba5b 100644
 --- a/dist/tui.d.ts
 +++ b/dist/tui.d.ts
 @@ -86,6 +86,8 @@ export interface Component {
@@ -347,7 +348,7 @@ index 0934f1de5fb83428e404856474f4f7ce02b20ac3..377ba5b1efca30f04a770d4aeaef8793
      /**
       * Set whether to trigger full re-render when content shrinks.
 diff --git a/dist/tui.js b/dist/tui.js
-index e36f266558d7310540dd03f67c567ea38cb1d14e..f24982a78461e1bd678fa9970fbae94b045f7e17 100644
+index e36f266..f24982a 100644
 --- a/dist/tui.js
 +++ b/dist/tui.js
 @@ -180,10 +180,19 @@ export class Container {
@@ -442,9 +443,10 @@ index e36f266558d7310540dd03f67c567ea38cb1d14e..f24982a78461e1bd678fa9970fbae94b
              return resolved.replaceAll(FAKE_CURSOR_START, "\x1b[7m").replaceAll(FAKE_CURSOR_END, "\x1b[27m");
          });
 diff --git a/dist/components/markdown.js b/dist/components/markdown.js
+index 59d4418..818ac52 100644
 --- a/dist/components/markdown.js
 +++ b/dist/components/markdown.js
-@@ -481,12 +481,15 @@
+@@ -484,12 +484,15 @@ export class Markdown {
              }
              case "code": {
                  const indent = this.theme.codeBlockIndent ?? "  ";
@@ -463,7 +465,7 @@ diff --git a/dist/components/markdown.js b/dist/components/markdown.js
                          this.blockHighlightedCode?.set(key, highlighted);
                      }
                      for (const hlLine of highlighted) {
-@@ -500,7 +503,6 @@
+@@ -503,7 +506,6 @@ export class Markdown {
                          lines.push(`${indent}${this.theme.codeBlock(codeLine)}`);
                      }
                  }
