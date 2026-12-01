@@ -11,6 +11,7 @@ import { sha } from "../delivery-record.ts";
 import { worktreeReservation, worktreeAllocation } from "../vendor/task-runtime/worktree-contracts.ts";
 import { ExecutionPhase } from "./phase.ts";
 import { initializeUsage, readUsage, recordUsage } from "./usage.ts";
+import { attendanceSchema, RuntimeObservation } from "./observation.ts";
 import { storedHandoffIntentSchema, type HandoffIntent, type RetainedHandoffIntent } from "./handoff-model.ts";
 import {
   executionProfileFields,
@@ -80,6 +81,7 @@ export const executionSchema = z.object({
   started: z.string().optional(),
   launchToken: z.uuid().optional(),
   launchSettled: z.boolean().default(false),
+  attendance: attendanceSchema.optional(),
   interactive: interactiveTargetSchema.optional(),
   hostTerminal: interactiveTargetSchema.optional(),
   pane: z.number().int().nonnegative().optional(),
@@ -207,12 +209,14 @@ export function activeTaskReviews(
 /** Durable intents and receipts only. Beads owns task state and dependency readiness. */
 export class ExecutionStore {
   private readonly db: Database;
+  readonly observation: RuntimeObservation;
   constructor(
     readonly directory = stateDirectory(),
     readOnly = false,
   ) {
     if (!readOnly) mkdirSync(directory, { recursive: true, mode: 0o700 });
     this.db = new Database(join(directory, "runtime.sqlite"), readOnly ? { readonly: true } : { create: true });
+    this.observation = new RuntimeObservation(this.db);
     this.db.run("PRAGMA busy_timeout=5000");
     if (readOnly) return;
     this.db.run(
@@ -222,6 +226,7 @@ export class ExecutionStore {
       "CREATE TABLE IF NOT EXISTS journal (sequence INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT NOT NULL,id TEXT NOT NULL,record TEXT NOT NULL)",
     );
     initializeUsage(this.db);
+    this.observation.initialize();
   }
   recordUsage(time: number, total: number, output: number): void {
     recordUsage(this.db, time, total, output);

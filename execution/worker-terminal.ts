@@ -162,6 +162,7 @@ export function workerTerminal(
   let identity: string | undefined;
   let confirmed = false;
   let titled = false;
+  let dashboardPane: number | undefined;
   const marker = `STUDIO_RUNTIME_OWNER=${supervisorId}`;
   async function ensure(executable: string, cwd: string): Promise<string> {
     if (name === undefined) {
@@ -204,6 +205,7 @@ export function workerTerminal(
       identity = zellij.identity;
       await zellij.renameTab(dashboard.tab_id, "Studio Runtime");
       await zellij.renamePane(dashboard.id, "Runtime Status");
+      dashboardPane = dashboard.id;
       titled = true;
     }
     return name;
@@ -215,10 +217,27 @@ export function workerTerminal(
     return zellij;
   }
   async function target() {
-    if (name === undefined || !titled) throw new Error("Studio worker session is not ready");
+    if (name === undefined || !titled || dashboardPane === undefined)
+      throw new Error("Studio worker session is not ready");
     const zellij = connect(name);
     const tab = await zellij.detachedTab();
-    return { zellij, name, tab };
+    const panes = (await zellij.panes()).filter((pane) => !pane.is_plugin && pane.tab_id === tab);
+    if (!panes.some((pane) => pane.id === dashboardPane && !pane.exited && hasBinding(pane.terminal_command, marker)))
+      throw new Error("Studio runtime dashboard changed or closed");
+    const worker = panes.find(
+      (pane) =>
+        !pane.exited &&
+        !pane.is_floating &&
+        !pane.is_suppressed &&
+        /(?:^|\s)STUDIO_LAUNCH_TOKEN=[a-f0-9-]{36}(?:\s|$)/u.test(pane.terminal_command ?? ""),
+    );
+    return {
+      zellij,
+      name,
+      tab,
+      panes,
+      placement: { anchor: worker?.id ?? dashboardPane, stack: worker !== undefined },
+    };
   }
   return { ensure, target };
 }

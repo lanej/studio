@@ -341,10 +341,9 @@ async function launchHost(
     try {
       await requireIntegration(config, "zellij");
       const placement = await terminal.target();
-      const panes = await placement.zellij.panes();
       const tag = workerPaneTag(
         token,
-        panes.filter((pane) => !pane.is_plugin && pane.tab_id === placement.tab).map((pane) => pane.terminal_command),
+        placement.panes.map((pane) => pane.terminal_command),
       );
       const owner = store.supervisor();
       if (owner?.id !== supervisorId || owner.stop || owner.workerSession !== placement.name)
@@ -415,11 +414,12 @@ async function launchHost(
           `${workerPaneTagVariable}=${target.tag}`,
           "/bin/sh",
           "-c",
-          'exec "$@" </dev/null',
+          'exec "$@" </dev/null >/dev/null',
           "studio-control-host",
           executable,
           ...args,
         ],
+        target.placement,
       );
       return;
     }

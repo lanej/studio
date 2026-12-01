@@ -7,7 +7,7 @@ import { isAbsolute, join } from "node:path";
 import { Database } from "bun:sqlite";
 import { z } from "zod";
 import { ClientToServerMsgSchema } from "./generated/zellij/client_to_server_pb.js";
-import { ExitReason, type ActionSchema } from "./generated/zellij/common_types_pb.js";
+import { Direction, ExitReason, type ActionSchema } from "./generated/zellij/common_types_pb.js";
 import { ServerToClientMsgSchema } from "./generated/zellij/server_to_client_pb.js";
 
 const frameLimit = 4 * 1024 * 1024;
@@ -112,6 +112,7 @@ export class Zellij {
   private async request(
     actionType: NonNullable<MessageInitShape<typeof ActionSchema>["actionType"]>,
     expectOutput = true,
+    terminalId = this.terminal,
   ): Promise<string> {
     this.validate();
     const payload = toBinary(
@@ -121,7 +122,7 @@ export class Zellij {
           case: "action",
           value: {
             action: { actionType },
-            terminalId: this.terminal,
+            terminalId,
             isCliClient: true,
           },
         },
@@ -288,7 +289,7 @@ export class Zellij {
     name: string,
     cwd: string,
     args: string[],
-    placement: "tiled" | "pinned-floating" = "tiled",
+    placement: "tiled" | "pinned-floating" | { anchor: number; stack: boolean } = "tiled",
   ): Promise<number> {
     const value = {
       tabId: tab,
@@ -296,23 +297,35 @@ export class Zellij {
       noFocus: true,
       command: { command: "/usr/bin/env", args, cwd },
     };
-    const reply = await this.request(
-      placement === "pinned-floating"
-        ? {
-            case: "newFloatingPane",
-            value: {
-              ...value,
-              coordinates: {
-                pinned: true,
-                x: { coordinateType: { case: "percent", value: 25 } },
-                y: { coordinateType: { case: "percent", value: 25 } },
-                width: { coordinateType: { case: "percent", value: 50 } },
-                height: { coordinateType: { case: "percent", value: 50 } },
-              },
-            },
-          }
-        : { case: "newTiledPane", value },
-    );
+    const reply =
+      typeof placement === "object"
+        ? await this.request(
+            placement.stack
+              ? { case: "newStackedPane", value: { ...value, tabId: undefined, nearCurrentPane: true } }
+              : {
+                  case: "newTiledPane",
+                  value: { ...value, tabId: undefined, nearCurrentPane: true, direction: Direction.RIGHT },
+                },
+            true,
+            placement.anchor,
+          )
+        : await this.request(
+            placement === "pinned-floating"
+              ? {
+                  case: "newFloatingPane",
+                  value: {
+                    ...value,
+                    coordinates: {
+                      pinned: true,
+                      x: { coordinateType: { case: "percent", value: 25 } },
+                      y: { coordinateType: { case: "percent", value: 25 } },
+                      width: { coordinateType: { case: "percent", value: 50 } },
+                      height: { coordinateType: { case: "percent", value: 50 } },
+                    },
+                  },
+                }
+              : { case: "newTiledPane", value },
+          );
     const terminal = /^terminal_(\d+)$/u.exec(reply.trim())?.[1];
     if (terminal === undefined) throw new Error("Zellij did not confirm a terminal pane identity");
     return tabId(terminal);

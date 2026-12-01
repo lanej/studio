@@ -2,7 +2,8 @@ import { profileDigest } from "../execution/profile.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, readFile, writeFile, rename } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, readFile, writeFile, rename } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -30,6 +31,7 @@ const program = new Command()
   .requiredOption("--dolt <path>")
   .option("--terminal-launcher <path>", "Verify runtime titles with the supplied installed Studio launcher")
   .option("--terminal-output <directory>", "Keep native terminal title and focus captures")
+  .option("--dotfiles-zellij-home <path>", "Use a disposable copy of the installed dotfiles Zellij configuration")
   .option("--recovery-output <directory>", "Keep guarded-retry receipts and native terminal captures");
 program.parse();
 const options = program.opts<{
@@ -37,6 +39,7 @@ const options = program.opts<{
   dolt: string;
   terminalLauncher?: string;
   terminalOutput?: string;
+  dotfilesZellijHome?: string;
   recoveryOutput?: string;
 }>();
 await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
@@ -45,10 +48,30 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   const state = await mkdtemp(join(process.platform === "darwin" ? "/private/tmp" : fixture.directory, "st-recovery-"));
   const configFile = join(fixture.directory, "runtime.json");
   await mkdir(agent);
-  const zellijConfig = join(fixture.directory, "zellij-config");
+  const zellijConfig = join(fixture.directory, ".config", "zellij");
   if (options.terminalLauncher !== undefined) {
-    await mkdir(zellijConfig);
-    await writeFile(join(zellijConfig, "config.kdl"), "show_startup_tips false\nshow_release_notes false\n");
+    if (options.dotfilesZellijHome === undefined) {
+      await mkdir(zellijConfig, { recursive: true });
+      await writeFile(join(zellijConfig, "config.kdl"), "show_startup_tips false\nshow_release_notes false\n");
+    } else {
+      const configuredHome = options.dotfilesZellijHome;
+      for (const directory of [".config/zellij", ".local/share/zellij/plugins"])
+        await cp(join(configuredHome, directory), join(fixture.directory, directory), {
+          recursive: true,
+          dereference: true,
+        });
+      const cache = process.platform === "darwin" ? "Library/Caches/org.Zellij-Contributors.Zellij" : ".cache/zellij";
+      const permissionFile = join(configuredHome, cache, "permissions.kdl");
+      if (existsSync(permissionFile)) {
+        await mkdir(join(fixture.directory, cache), { recursive: true });
+        const permissions = await readFile(permissionFile, "utf8");
+        await writeFile(
+          join(fixture.directory, cache, "permissions.kdl"),
+          permissions.replaceAll(configuredHome, fixture.directory),
+          { mode: 0o600 },
+        );
+      }
+    }
   }
   const env: NodeJS.ProcessEnv = {
     ...Object.fromEntries(
@@ -111,6 +134,8 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         String(index),
         pane.title,
         capture,
+        label,
+        options.dotfilesZellijHome === undefined ? "standard" : "dotfiles",
       ],
       { cwd: root, env, timeout: 30_000 },
     );
@@ -267,6 +292,13 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
           assert.equal(new Set(workers.map((pane) => pane.title)).size, 2);
           assert(initialWorker);
           await checkDashboardJump(supervisor.workerSession, initialWorker, "worker");
+        }
+        if (options.terminalLauncher !== undefined && kind === "third" && toolMessages.length > 0) {
+          assert.equal(
+            conversation.split("fixture guidance: keep existing checks").length - 1,
+            1,
+            "The active worker must receive operator guidance exactly once",
+          );
         }
         if (kind === "second") {
           releaseOverlap?.();
@@ -912,6 +944,26 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         if (Date.now() >= until)
           throw new Error(`Terminal fixture did not complete: ${diagnostics}\n${JSON.stringify(store.attempts())}`);
         await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      const finished = store.attempts().find((row) => row.bead?.id === `${parent}.third`);
+      assert(finished?.launchToken !== undefined);
+      const binding = { id: finished.id, token: finished.launchToken };
+      const transcript = store.observation.output(binding, undefined);
+      assert.equal(transcript.filter((event) => event.kind === "guidance").length, 1);
+      assert(transcript.some((event) => event.text.includes("Verification passed")));
+      assert(transcript.some((event) => event.role === "review" && event.kind === "result"));
+      assert.equal(finished.attendance, "unattended");
+      if (options.terminalOutput !== undefined) {
+        const receipt = {
+          attempt: finished.id,
+          phase: finished.phase,
+          attendance: finished.attendance,
+          guidance: store.observation.guidance(binding, null),
+          verification: finished.verification?.summary,
+          review: finished.review,
+          events: transcript.map(({ role, kind, text }) => ({ role, kind, text })),
+        };
+        await writeFile(join(options.terminalOutput, "retained-run.json"), JSON.stringify(receipt, null, 2) + "\n");
       }
       return;
     }

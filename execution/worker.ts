@@ -23,6 +23,7 @@ import {
 import type { RuntimeProject } from "./target.ts";
 import { reviewRevision } from "./review.ts";
 import { setWorkerPaneRole } from "./worker-terminal.ts";
+import { observeAssignment, workerAttendance } from "./observe-worker.ts";
 import { beadSchema } from "../task-service.ts";
 import { requireUnattendedTask, ExecutionBeads, heartbeat } from "./beads.ts";
 import { packageRoot } from "../package-resources.ts";
@@ -148,6 +149,7 @@ export async function executeAssignment(
   const abort = AbortSignal.any([signal, controller.signal]);
   const failure: { heartbeat?: string } = {};
   let stopHeartbeat: (() => Promise<void>) | undefined;
+  let observation: ReturnType<typeof observeAssignment> | undefined;
   try {
     let attempt = store.attempt(id);
     if ((attempt.interactive === undefined) !== (interactiveWorker === undefined))
@@ -174,6 +176,7 @@ export async function executeAssignment(
       row.controllerSession = session;
       row.controllerSessionFile = ctx.sessionManager.getSessionFile();
     });
+    if (interactiveWorker === undefined) observation = observeAssignment(store, { id, token }, controller);
     const check = async (): Promise<void> => {
       abort.throwIfAborted();
       const configured = (await loadConfig()).runtime.projects.find(
@@ -245,6 +248,7 @@ export async function executeAssignment(
       const sessionDir = join(store.directory, "runtime-sessions", id, `${role}-${String(round++)}`);
       mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
       let session: AgentSession | undefined;
+      let stopObservation: (() => Promise<void>) | undefined;
       const tools = await snapshotTools(checkout.path, head, git);
       const workerTools =
         role === AgentRole.Worker
@@ -265,7 +269,12 @@ export async function executeAssignment(
         return result;
       }
       try {
-        const result = await runner.runChild(ctx, role, prompt, {
+        const attendance = role === AgentRole.Worker ? store.attempt(id).attendance : undefined;
+        const rolePrompt =
+          role === AgentRole.Worker && observation !== undefined
+            ? `${prompt}\n${workerAttendance(attendance)}`
+            : prompt;
+        const result = await runner.runChild(ctx, role, rolePrompt, {
           pi,
           cwd: checkout.path,
           configCwd: project.root,
@@ -302,6 +311,12 @@ export async function executeAssignment(
             watchUsage(created, (time, total, output) => {
               store.recordUsage(time, total, output);
             });
+            stopObservation = observation?.subscribe(
+              created,
+              role === AgentRole.Worker ? "worker" : "review",
+              check,
+              attendance,
+            );
           },
         });
         if (result.aborted || result.failure !== undefined)
@@ -309,7 +324,11 @@ export async function executeAssignment(
         await check();
         return result.responseText;
       } finally {
-        session?.dispose();
+        try {
+          await stopObservation?.();
+        } finally {
+          session?.dispose();
+        }
       }
     };
     const metadata = taskMetadata.parse(acceptedBead.metadata["studio.task"] ?? {});
@@ -343,7 +362,7 @@ export async function executeAssignment(
       const paths = await git(["diff", "--name-only", "--no-renames", "-z", attempt.base, revision]);
       await setWorkerPaneRole(current, token, "Review");
       try {
-        return await reviewRevision(
+        const verdict = await reviewRevision(
           {
             task: brief(attempt),
             base: attempt.base,
@@ -355,6 +374,10 @@ export async function executeAssignment(
           },
           async (prompt, tool) => parseResult(await child(AgentRole.Reviewer, prompt, revision, [tool])),
         );
+        observation?.note(
+          `Independent review ${verdict.approved ? "approved" : "requested changes"}: ${verdict.summary}`,
+        );
+        return verdict;
       } finally {
         await setWorkerPaneRole(store.attempt(id), token, "Worker");
       }
@@ -413,6 +436,7 @@ export async function executeAssignment(
         );
         if ("operatorDecision" in answer) {
           await check();
+          observation?.note(`Operator decision required: ${answer.operatorDecision.question}`);
           recordDecision(store, id, answer.operatorDecision.question);
           throw new DecisionRecorded();
         }
@@ -422,8 +446,11 @@ export async function executeAssignment(
           body: answer.body ?? answer.summary,
         };
         try {
+          observation?.note("Verification started");
           await verifyChanges(store.attempt(id), check);
+          observation?.note("Verification passed");
         } catch (error) {
+          observation?.note(`Verification did not pass: ${error instanceof Error ? error.message : String(error)}`);
           const verification = store.attempt(id);
           if (verification.verifier?.phase !== VerificationPhase.Complete || pass + 1 === maxPasses) throw error;
           await check();
@@ -572,7 +599,14 @@ export async function executeAssignment(
       row.message = "Accepted result is integrated and Beads completion is confirmed";
     });
   } catch (error) {
-    if (!(error instanceof DecisionRecorded)) throw error;
+    if (!(error instanceof DecisionRecorded)) {
+      try {
+        observation?.note(`Runtime stopped: ${error instanceof Error ? error.message : String(error)}`);
+      } catch {
+        // The original recording or execution failure remains authoritative.
+      }
+      throw error;
+    }
   } finally {
     await stopHeartbeat?.();
     const current = store.attempt(id);
@@ -585,7 +619,11 @@ export async function executeAssignment(
         row.phase = ExecutionPhase.Uncertain;
         row.message = "Operator question retained; heartbeat or control-host shutdown needs reconciliation";
       });
-    store.close();
+    try {
+      observation?.finish();
+    } finally {
+      store.close();
+    }
   }
 }
 

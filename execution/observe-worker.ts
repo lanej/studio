@@ -1,0 +1,207 @@
+import type { AgentSession, AgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import { stripTerminalSequences } from "@earendil-works/pi-tui";
+import type { ExecutionStore } from "./store.ts";
+import { processFailure } from "../process.ts";
+import { ExecutionPhase } from "./phase.ts";
+import type { Attendance, AttemptBinding, ObservationEvent, ObservationRole } from "./observation.ts";
+
+function plain(text: string): string {
+  return stripTerminalSequences(text).replace(/[^\P{Cc}\n\t]/gu, " ");
+}
+
+function blocks(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return (content as unknown[])
+    .flatMap((block) => {
+      if (typeof block !== "object" || block === null || !("type" in block)) return [];
+      if (block.type === "text" && "text" in block && typeof block.text === "string") return [block.text];
+      return block.type === "image" ? ["[image result in Pi transcript]"] : [];
+    })
+    .join("\n");
+}
+
+const modeMessage: Record<Attendance, string> = {
+  unattended:
+    "Attendance is Unattended. Continue within the approved brief without waiting for routine replies. If a genuine blocker requires operator action, record the question and the specific next action.",
+  attended:
+    "Attendance is Attended. The operator is available for questions and guidance. Continue within the approved brief unless a decision is required.",
+};
+export const workerAttendance = (attendance: Attendance | undefined): string => modeMessage[attendance ?? "unattended"];
+
+export function observeAssignment(store: ExecutionStore, binding: AttemptBinding, controller: AbortController) {
+  let problem: string | undefined;
+  const fail = (error: unknown) => {
+    if (problem !== undefined) return;
+    problem = `Live worker recording unavailable: ${processFailure(error).message}`;
+    console.error(problem);
+    controller.abort(new Error(problem, { cause: error }));
+  };
+  const write = (role: ObservationRole, kind: ObservationEvent["kind"], data: string) => {
+    if (problem !== undefined) throw new Error(problem);
+    const text = plain(data);
+    if (text === "") return;
+    try {
+      store.observation.append(binding, { role, kind, text });
+    } catch (error) {
+      fail(error);
+      throw new Error(problem, { cause: error });
+    }
+    if (process.stderr.isTTY) {
+      process.stderr.write(kind === "text" ? text : `\n[${role}] ${text}\n`);
+    }
+  };
+  const note = (text: string) => {
+    write("runtime", "status", text);
+  };
+
+  try {
+    store.observation.start(binding);
+    note("Runtime recording started");
+  } catch (error) {
+    fail(error);
+    throw new Error(problem, { cause: error });
+  }
+  return {
+    note,
+    finish() {
+      try {
+        store.transaction(() => {
+          if (problem === undefined) note("Control host finished");
+          store.observation.finish(binding, problem);
+        });
+      } catch (error) {
+        fail(error);
+      }
+    },
+    subscribe(
+      session: AgentSession,
+      role: "worker" | "review",
+      check: () => Promise<void>,
+      initialAttendance?: Attendance,
+    ) {
+      const worker = session.sessionManager.getSessionId();
+      let done = false;
+      let pending: Promise<void> | undefined;
+      let attendance = initialAttendance;
+      if (role === "worker") {
+        session.agent.steeringMode = "all";
+        store.observation.openWorker(binding, worker);
+      }
+      write(role, "status", `Pi ${role} session started`);
+      const receive = (event: AgentSessionEvent) => {
+        switch (event.type) {
+          case "message_update":
+            if (event.assistantMessageEvent.type === "text_delta")
+              write(role, "text", event.assistantMessageEvent.delta);
+            break;
+          case "tool_execution_start":
+            write(role, "call", `${event.toolName} ${JSON.stringify(event.args)}`);
+            break;
+          case "tool_execution_end": {
+            const result: unknown = event.result;
+            const content =
+              result !== null && typeof result === "object" && "content" in result ? blocks(result.content) : "";
+            write(role, "result", `${event.toolName} ${event.isError ? "failed" : "result"}\n${content}`);
+            break;
+          }
+          case "message_start": {
+            if (role !== "worker" || event.message.role !== "user") break;
+            const id = /^Studio operator guidance \[([a-f0-9-]{36})\]/u.exec(blocks(event.message.content))?.[1];
+            if (id === undefined) break;
+            store.transaction(() => {
+              const accepted = store.observation.accept(binding, worker, id);
+              if (accepted !== undefined) write(role, "guidance", accepted.text);
+            });
+            break;
+          }
+          case "agent_end":
+          case "agent_settled":
+          case "agent_start":
+          case "auto_retry_end":
+          case "auto_retry_start":
+          case "bash_execution_update":
+          case "compaction_end":
+          case "compaction_start":
+          case "entry_appended":
+          case "message_end":
+          case "queue_update":
+          case "session_info_changed":
+          case "summarization_retry_attempt_start":
+          case "summarization_retry_finished":
+          case "summarization_retry_scheduled":
+          case "thinking_level_changed":
+          case "tool_execution_update":
+          case "turn_end":
+          case "turn_start":
+            break;
+        }
+      };
+      const unsubscribe = session.subscribe((event) => {
+        try {
+          receive(event);
+        } catch (error) {
+          fail(error);
+        }
+      });
+      const receiving = () => !done && !controller.signal.aborted && session.isStreaming;
+      const deliver = async () => {
+        const current = store.attempt(binding.id);
+        if (
+          !receiving() ||
+          current.launchToken !== binding.token ||
+          current.phase !== ExecutionPhase.Running ||
+          current.pid !== process.pid ||
+          current.launchSettled
+        )
+          return;
+        if (attendance !== current.attendance) {
+          attendance = current.attendance;
+          try {
+            await session.steer(workerAttendance(attendance));
+          } catch (error) {
+            note(`Could not signal attendance to Pi: ${processFailure(error).message}`);
+          }
+        }
+        const request = store.observation.take(binding, worker);
+        if (request === undefined) return;
+        let dispatchAttempted = false;
+        try {
+          await check();
+          if (!receiving()) {
+            store.observation.stopDelivery(request.id, false);
+            return;
+          }
+          dispatchAttempted = true;
+          const disposition = await session.steer(
+            `Studio operator guidance [${request.id}]\nApply only within the existing approved task, verification, and ownership.\n\n${request.text}`,
+          );
+          if (disposition === "queued") store.observation.sent(request.id);
+          else store.observation.stopDelivery(request.id, true);
+        } catch (error) {
+          store.observation.stopDelivery(request.id, dispatchAttempted);
+          note(`Guidance could not be confirmed: ${processFailure(error).message}`);
+        }
+      };
+      const interval =
+        role === "worker"
+          ? setInterval(() => {
+              if (pending !== undefined || done) return;
+              pending = deliver()
+                .catch(fail)
+                .finally(() => {
+                  pending = undefined;
+                });
+            }, 200)
+          : undefined;
+      return async () => {
+        done = true;
+        clearInterval(interval);
+        await pending;
+        unsubscribe();
+        if (role === "worker") store.observation.closeWorker(binding, worker);
+        write(role, "status", `Pi ${role} session ended`);
+      };
+    },
+  };
+}
