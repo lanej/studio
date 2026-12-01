@@ -66,8 +66,10 @@ const runtime = await createAgentSessionRuntime(
 );
 const mode = new InteractiveMode(runtime, {
   assignmentInput: true,
+  programResumeToken: "studio-assignment-fixture",
   initialMessage: "Begin the assigned turn.",
   initialThemeSetting: "dotfiles",
 });
 assert.equal(mode.assignmentInputEnabled, true, "Pi input policy is missing");
+assert.equal(Reflect.get(mode, "programResume"), undefined, "An assigned worker must not advertise terminal resume");
 await mode.run();
