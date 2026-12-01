@@ -315,6 +315,8 @@
   "keybindings.ts",
   "lead-archive.ts",
   "lead/extensions/managed.ts",
+  "lead/extensions/personal-memory-hermes.ts",
+  "lead/extensions/personal-memory-usage.ts",
   "lead/extensions/personal-memory.ts",
   "lead/extensions/socrates.ts",
   "model-tools/codex-patch-runner.d.mts",
