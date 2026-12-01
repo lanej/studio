@@ -18,7 +18,14 @@ import type { RuntimeProject } from "./target.ts";
 import { assertRuntimeProfile, profileDigest } from "./profile.ts";
 import { verifyInteractiveTarget } from "./interactive-target.ts";
 import type { Zellij } from "../zellij.ts";
-import { workerPaneTag, workerPaneTagVariable, workerPaneTitle, workerTerminal } from "./worker-terminal.ts";
+import {
+  workerPaneIdVariable,
+  workerPaneTag,
+  workerPaneTagVariable,
+  workerPaneTitle,
+  workerTerminal,
+  workerTerminalEnvironment,
+} from "./worker-terminal.ts";
 
 export type LaunchWorkerPane = (zellij: Zellij, ...args: Parameters<Zellij["launch"]>) => Promise<number>;
 
@@ -397,13 +404,11 @@ async function launchHost(
     STUDIO_RUN_ID: attempt.id,
     STUDIO_LAUNCH_TOKEN: token,
   };
-  const log = target ? undefined : openSync(join(directory, "host.log"), "a", 0o600);
+  let log: number | undefined;
   try {
+    let pane: number | undefined;
     if (target) {
-      // The pane's process registers the same launch token and PID itself. An uncertain
-      // acknowledgement must retain the writer fence, just as an uncertain spawn does.
-      launch.spawned = true;
-      await target.zellij.launch(
+      pane = await target.zellij.launch(
         target.tab,
         workerPaneTitle("Worker", target.tag, attempt.bead?.title ?? ""),
         project.root,
@@ -412,25 +417,36 @@ async function launchHost(
           "STUDIO_ATTEMPT",
           ...Object.entries(binding).map(([key, value]) => `${key}=${value}`),
           `${workerPaneTagVariable}=${target.tag}`,
-          "/bin/sh",
-          "-c",
-          'exec "$@" </dev/null >/dev/null',
-          "studio-control-host",
-          executable,
-          ...args,
+          join(packageRoot, "scripts/studio"),
+          "runtime",
+          "observe",
+          attempt.id,
+          token,
         ],
         target.placement,
       );
-      return;
+      const current = store.attempt(attempt.id);
+      const owner = store.supervisor();
+      if (
+        current.launchToken !== token ||
+        current.launchSettled ||
+        current.phase !== ExecutionPhase.Launching ||
+        owner?.id !== supervisorId ||
+        owner.stop
+      )
+        throw new Error("Studio runtime ownership changed before worker launch");
     }
+    log = openSync(join(directory, "host.log"), "a", 0o600);
     const child = spawn(executable, args, {
       cwd: project.root,
       env: {
-        ...process.env,
+        ...workerTerminalEnvironment(process.env),
         ...binding,
         STUDIO_ATTEMPT: undefined,
+        [workerPaneTagVariable]: target?.tag,
+        [workerPaneIdVariable]: pane === undefined ? undefined : String(pane),
       },
-      stdio: ["ignore", log ?? "ignore", log ?? "ignore"],
+      stdio: ["ignore", target ? "ignore" : log, log],
       detached: true,
     });
     await new Promise<void>((resolve, reject) => {

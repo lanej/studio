@@ -14,11 +14,23 @@ const recordingSchema = z.object({
   error: z.string().nullable(),
 });
 export type Recording = z.infer<typeof recordingSchema>;
+const presentationSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("message"), id: z.uuid() }),
+  z.object({ kind: z.literal("call"), id: z.string(), name: z.string(), args: z.json() }),
+  z.object({
+    kind: z.literal("result"),
+    id: z.string(),
+    content: z.string(),
+    isError: z.boolean(),
+    details: z.json().optional(),
+  }),
+]);
 const eventSchema = z.object({
   sequence: z.number(),
   role: z.enum(["runtime", "worker", "review"]),
   kind: z.enum(["status", "text", "call", "result", "guidance"]),
   text: z.string(),
+  presentation: presentationSchema.optional(),
 });
 export type ObservationRole = z.infer<typeof eventSchema>["role"];
 export type ObservationEvent = Omit<z.infer<typeof eventSchema>, "sequence">;
@@ -40,8 +52,15 @@ export class RuntimeObservation {
     this.db.run("CREATE INDEX IF NOT EXISTS runtime_recording_attempt ON runtime_recording (attempt)");
     this.db.run(`CREATE TABLE IF NOT EXISTS runtime_output (
         sequence INTEGER PRIMARY KEY, attempt TEXT NOT NULL, token TEXT NOT NULL,
-        role TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL
+        role TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, presentation TEXT
       )`);
+    if (!this.hasPresentationColumn()) {
+      this.db
+        .transaction(() => {
+          if (!this.hasPresentationColumn()) this.db.run("ALTER TABLE runtime_output ADD COLUMN presentation TEXT");
+        })
+        .immediate();
+    }
     this.db.run("CREATE INDEX IF NOT EXISTS runtime_output_attempt ON runtime_output (attempt,sequence)");
     this.db.run(`CREATE TABLE IF NOT EXISTS runtime_guidance (
         id TEXT PRIMARY KEY, attempt TEXT NOT NULL, token TEXT NOT NULL, worker TEXT NOT NULL,
@@ -52,6 +71,10 @@ export class RuntimeObservation {
 
   private available(): boolean {
     return this.db.query("SELECT 1 FROM sqlite_master WHERE name='runtime_recording'").get() !== null;
+  }
+
+  private hasPresentationColumn(): boolean {
+    return this.db.query("SELECT 1 FROM pragma_table_info('runtime_output') WHERE name='presentation'").get() !== null;
   }
 
   start(binding: AttemptBinding): void {
@@ -79,22 +102,32 @@ export class RuntimeObservation {
 
   append(binding: AttemptBinding, event: ObservationEvent): void {
     this.db
-      .query("INSERT INTO runtime_output (attempt,token,role,kind,text) VALUES (?,?,?,?,?)")
-      .run(binding.id, binding.token, event.role, event.kind, event.text);
+      .query("INSERT INTO runtime_output (attempt,token,role,kind,text,presentation) VALUES (?,?,?,?,?,?)")
+      .run(
+        binding.id,
+        binding.token,
+        event.role,
+        event.kind,
+        event.text,
+        event.presentation ? JSON.stringify(event.presentation) : null,
+      );
   }
 
   output(binding: AttemptBinding, before: number | undefined, limit = 250): z.infer<typeof eventSchema>[] {
     if (!this.available()) return [];
-    return z
-      .array(eventSchema)
-      .parse(
-        this.db
-          .query(
-            "SELECT sequence,role,kind,text FROM runtime_output WHERE attempt=? AND token=? AND sequence<? ORDER BY sequence DESC LIMIT ?",
-          )
-          .all(binding.id, binding.token, before ?? Number.MAX_SAFE_INTEGER, limit),
-      )
-      .reverse();
+    const column = this.hasPresentationColumn() ? "presentation" : "NULL AS presentation";
+    const rows = this.db
+      .query<
+        { presentation: string | null },
+        [string, string, number, number]
+      >(`SELECT sequence,role,kind,text,${column} FROM runtime_output WHERE attempt=? AND token=? AND sequence<? ORDER BY sequence DESC LIMIT ?`)
+      .all(binding.id, binding.token, before ?? Number.MAX_SAFE_INTEGER, limit);
+    return rows.reverse().map(({ presentation, ...event }) =>
+      eventSchema.parse({
+        ...event,
+        ...(presentation === null ? {} : { presentation: JSON.parse(presentation) as unknown }),
+      }),
+    );
   }
 
   guidance(binding: AttemptBinding, worker: string | null): Guidance[] {

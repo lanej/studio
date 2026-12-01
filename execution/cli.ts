@@ -76,6 +76,11 @@ export function registerRuntimeCommands(program: Command): void {
       const { runVerification } = await import("./verification.ts");
       await runVerification(id, options.token);
     });
+  runtime.command("observe <attempt> <launch>", { hidden: true }).action(async (id: string, token: string) => {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("Worker observation needs a terminal");
+    const { showRuntimeWorker } = await import("./worker-view.ts");
+    await showRuntimeWorker(id, token);
+  });
   runtime
     .command("start")
     .description("Start the configured runtime independently of this terminal")

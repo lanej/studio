@@ -42,6 +42,15 @@ const options = program.opts<{
   dotfilesZellijHome?: string;
   recoveryOutput?: string;
 }>();
+const unrelatedContent =
+  options.terminalLauncher === undefined
+    ? "unrelated verified progress\n"
+    : [
+        "unrelated verified progress",
+        ...Array.from({ length: 10 }, (_, index) => `Fixture line ${String(index + 1)}`),
+        "Unfolded write content",
+        "",
+      ].join("\n");
 await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   const agent = join(fixture.directory, "agent");
   // Darwin activation sockets must fit sockaddr_un, including the per-session suffix.
@@ -50,6 +59,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   await mkdir(agent);
   const zellijConfig = join(fixture.directory, ".config", "zellij");
   if (options.terminalLauncher !== undefined) {
+    await writeFile(join(agent, "settings.json"), JSON.stringify({ theme: "sage-midnight" }));
     if (options.dotfilesZellijHome === undefined) {
       await mkdir(zellijConfig, { recursive: true });
       await writeFile(join(zellijConfig, "config.kdl"), "show_startup_tips false\nshow_release_notes false\n");
@@ -92,6 +102,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       ? {}
       : {
           TERM: "xterm-256color",
+          COLORTERM: "truecolor",
           ZELLIJ_SOCKET_DIR: join(state, "zj"),
           ZELLIJ_CONFIG_DIR: zellijConfig,
         }),
@@ -236,7 +247,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         kind === "rejected" && repairRejected
           ? "corrected prerequisite\n"
           : kind === "third"
-            ? "unrelated verified progress\n"
+            ? unrelatedContent
             : kind === "overlap"
               ? "verified prerequisite\noverlap completed\n"
               : "verified prerequisite\n";
@@ -782,7 +793,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         check: [
           process.execPath,
           "-e",
-          'if(await Bun.file("third.txt").text()!=="unrelated verified progress\\n")process.exit(1)',
+          `if(await Bun.file("third.txt").text()!==${JSON.stringify(unrelatedContent)})process.exit(1)`,
         ],
       },
       {

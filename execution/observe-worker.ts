@@ -1,5 +1,7 @@
 import type { AgentSession, AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import type { ExecutionStore } from "./store.ts";
 import { processFailure } from "../process.ts";
 import { ExecutionPhase } from "./phase.ts";
@@ -7,6 +9,13 @@ import type { Attendance, AttemptBinding, ObservationEvent, ObservationRole } fr
 
 function plain(text: string): string {
   return stripTerminalSequences(text).replace(/[^\P{Cc}\n\t]/gu, " ");
+}
+
+function presentationData(data: unknown) {
+  const serialized = JSON.stringify(data ?? null, (_key, value: unknown) =>
+    typeof value === "string" ? plain(value) : value,
+  );
+  return z.json().parse(JSON.parse(serialized) as unknown);
 }
 
 function blocks(content: unknown): string {
@@ -37,18 +46,20 @@ export function observeAssignment(store: ExecutionStore, binding: AttemptBinding
     console.error(problem);
     controller.abort(new Error(problem, { cause: error }));
   };
-  const write = (role: ObservationRole, kind: ObservationEvent["kind"], data: string) => {
+  const write = (
+    role: ObservationRole,
+    kind: ObservationEvent["kind"],
+    data: string,
+    presentation?: ObservationEvent["presentation"],
+  ) => {
     if (problem !== undefined) throw new Error(problem);
     const text = plain(data);
     if (text === "") return;
     try {
-      store.observation.append(binding, { role, kind, text });
+      store.observation.append(binding, { role, kind, text, presentation });
     } catch (error) {
       fail(error);
       throw new Error(problem, { cause: error });
-    }
-    if (process.stderr.isTTY) {
-      process.stderr.write(kind === "text" ? text : `\n[${role}] ${text}\n`);
     }
   };
   const note = (text: string) => {
@@ -84,6 +95,7 @@ export function observeAssignment(store: ExecutionStore, binding: AttemptBinding
       let done = false;
       let pending: Promise<void> | undefined;
       let attendance = initialAttendance;
+      let messageId: string | undefined;
       if (role === "worker") {
         session.agent.steeringMode = "all";
         store.observation.openWorker(binding, worker);
@@ -93,19 +105,40 @@ export function observeAssignment(store: ExecutionStore, binding: AttemptBinding
         switch (event.type) {
           case "message_update":
             if (event.assistantMessageEvent.type === "text_delta")
-              write(role, "text", event.assistantMessageEvent.delta);
+              write(
+                role,
+                "text",
+                event.assistantMessageEvent.delta,
+                messageId === undefined ? undefined : { kind: "message", id: messageId },
+              );
             break;
-          case "tool_execution_start":
-            write(role, "call", `${event.toolName} ${JSON.stringify(event.args)}`);
+          case "tool_execution_start": {
+            const args = presentationData(event.args);
+            write(role, "call", `${event.toolName} ${JSON.stringify(args)}`, {
+              kind: "call",
+              id: event.toolCallId,
+              name: plain(event.toolName),
+              args,
+            });
             break;
+          }
           case "tool_execution_end": {
             const result: unknown = event.result;
             const content =
               result !== null && typeof result === "object" && "content" in result ? blocks(result.content) : "";
-            write(role, "result", `${event.toolName} ${event.isError ? "failed" : "result"}\n${content}`);
+            write(role, "result", `${event.toolName} ${event.isError ? "failed" : "result"}\n${content}`, {
+              kind: "result",
+              id: event.toolCallId,
+              content: plain(content),
+              isError: event.isError,
+              ...(result !== null && typeof result === "object" && "details" in result && result.details !== undefined
+                ? { details: presentationData(result.details) }
+                : {}),
+            });
             break;
           }
           case "message_start": {
+            if (event.message.role === "assistant") messageId = randomUUID();
             if (role !== "worker" || event.message.role !== "user") break;
             const id = /^Studio operator guidance \[([a-f0-9-]{36})\]/u.exec(blocks(event.message.content))?.[1];
             if (id === undefined) break;
@@ -115,6 +148,9 @@ export function observeAssignment(store: ExecutionStore, binding: AttemptBinding
             });
             break;
           }
+          case "message_end":
+            if (event.message.role === "assistant") messageId = undefined;
+            break;
           case "agent_end":
           case "agent_settled":
           case "agent_start":
@@ -124,7 +160,6 @@ export function observeAssignment(store: ExecutionStore, binding: AttemptBinding
           case "compaction_end":
           case "compaction_start":
           case "entry_appended":
-          case "message_end":
           case "queue_update":
           case "session_info_changed":
           case "summarization_retry_attempt_start":

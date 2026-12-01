@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -67,6 +68,41 @@ test("guidance is fenced by both the runtime launch and the exact Pi child", asy
     ]);
   } finally {
     store.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("legacy transcript rows remain readable and accept new Pi tool cards after upgrade", () => {
+  const directory = mkdtempSync(join(tmpdir(), "studio-observation-upgrade-"));
+  const binding = { id: crypto.randomUUID(), token: crypto.randomUUID() };
+  try {
+    const initial = new ExecutionStore(directory);
+    initial.observation.start(binding);
+    initial.observation.append(binding, { role: "worker", kind: "text", text: "Existing response" });
+    initial.close();
+
+    const legacy = new Database(join(directory, "runtime.sqlite"));
+    legacy.run("ALTER TABLE runtime_output DROP COLUMN presentation");
+    legacy.close();
+    const readOnly = new ExecutionStore(directory, true);
+    try {
+      expect(readOnly.observation.output(binding, undefined)).toMatchObject([{ text: "Existing response" }]);
+    } finally {
+      readOnly.close();
+    }
+
+    const upgraded = new ExecutionStore(directory);
+    try {
+      const presentation = { kind: "call", id: "call-1", name: "read", args: { path: "example.ts" } } as const;
+      upgraded.observation.append(binding, { role: "worker", kind: "call", text: "read example.ts", presentation });
+      expect(upgraded.observation.output(binding, undefined)).toMatchObject([
+        { text: "Existing response" },
+        { text: "read example.ts", presentation },
+      ]);
+    } finally {
+      upgraded.close();
+    }
+  } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });

@@ -87,6 +87,7 @@ export async function activeWorkerPanes(snapshot: RuntimeStatus): Promise<Map<st
 type WorkerTerminal = Pick<Zellij, "identity" | "detachedTab" | "panes" | "launch" | "renamePane" | "renameTab">;
 
 export const workerPaneTagVariable = "STUDIO_WORKER_PANE_TAG";
+export const workerPaneIdVariable = "STUDIO_WORKER_PANE_ID";
 
 function uniqueTag(id: string, occupied: (tag: string) => boolean): string {
   const compact = id.replaceAll("-", "");
@@ -119,11 +120,10 @@ export async function setWorkerPaneRole(attempt: Execution, token: string, role:
   if (target === undefined || tag === undefined || attempt.interactive !== undefined || attempt.launchToken !== token)
     return;
   try {
-    const caller = process.env["ZELLIJ_PANE_ID"];
-    if (target.session !== process.env["ZELLIJ_SESSION_NAME"] || !/^(?:terminal_)?\d+$/u.test(caller ?? ""))
-      throw new Error("Missing the recorded worker pane address");
+    const caller = process.env[workerPaneIdVariable];
+    if (caller === undefined || !/^\d+$/u.test(caller)) throw new Error("Missing the recorded worker pane address");
     const zellij = new Zellij(target.session, undefined, false);
-    const paneId = Number(caller?.replace(/^terminal_/u, ""));
+    const paneId = Number(caller);
     if (zellij.identity !== target.socket) throw new Error("Worker session was replaced");
     const pane = (await zellij.panes()).find(
       (entry) =>

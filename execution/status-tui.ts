@@ -386,7 +386,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
         if (attempt === undefined) return;
         workerView = new RuntimeWorkerView(
           attempt,
-          style,
+          tui,
           () => {
             if (!lifecycle.signal.aborted) tui.requestRender();
           },
@@ -399,7 +399,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
       } else board.handleInput(input);
     },
     render(width: number) {
-      if (workerView !== undefined) return surface(workerView.render(width, terminal.rows), width);
+      if (workerView !== undefined) return workerView.render(width, terminal.rows);
       if (terminal.rows < 8 || width < 22) return surface(["Resize terminal · q quit"], width);
       if (preview !== undefined) return surface(preview.render(width, terminal.rows), width);
       const overview = dashboardOverview(snapshot, style, width, terminal.rows);
