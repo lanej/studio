@@ -80,12 +80,10 @@ test("shared runtime inputs and the full CLI integration retain their consumers"
     (await selectedChecks(["socrates/host.md"])).flatMap((item) => item.checks),
     [
       "check (ubuntu-latest, minimum)",
-      "check (macos-latest, minimum)",
       "check (ubuntu-latest, latest)",
+      "host-native (macos-latest)",
       "documents-native (ubuntu-latest)",
-      "documents-native (macos-latest)",
       "beads-native (ubuntu-latest)",
-      "beads-native (macos-latest)",
     ],
   );
   for (const path of [
@@ -110,14 +108,11 @@ test("shared runtime inputs and the full CLI integration retain their consumers"
   const gates = (await selectedChecks(["package.json"])).flatMap((item) => item.checks);
   assert.deepEqual(gates, [
     "check (ubuntu-latest, minimum)",
-    "check (macos-latest, minimum)",
     "check (ubuntu-latest, latest)",
+    "host-native (macos-latest)",
     "documents-native (ubuntu-latest)",
-    "documents-native (macos-latest)",
     "lsp-native (ubuntu-latest)",
-    "lsp-native (macos-latest)",
     "beads-native (ubuntu-latest)",
-    "beads-native (macos-latest)",
   ]);
 });
 
