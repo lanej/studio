@@ -1,6 +1,12 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { StudioConfig } from "../config.ts";
-import { attachedPaneHeight, currentPaneFocus, framePaneRows, paneMouse, paintPaneLine } from "../floating-pane.ts";
+import {
+  attachedPaneHeight,
+  currentPaneFocus,
+  framePaneRows,
+  paneMouse,
+  paintPaneLine,
+} from "../components/floating-pane.ts";
 import { isKeyRelease, type Component, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { defaultPaneKeybindings } from "../pane-keybindings.ts";
 import { DecisionEditor } from "./decision-editor.ts";

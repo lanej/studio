@@ -1,7 +1,13 @@
 import { getMarkdownTheme, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { Markdown, matchesKey, Text, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
-import { attachedPaneHeight, framePaneRows, paintPaneLine, paneMouse, reviewViewport } from "./floating-pane.ts";
+import {
+  attachedPaneHeight,
+  framePaneRows,
+  paintPaneLine,
+  paneMouse,
+  reviewViewport,
+} from "./components/floating-pane.ts";
 import { NavigationKey } from "./runtime.ts";
 import { renderPlanReview, type PlanReview } from "./plan-review.ts";
 

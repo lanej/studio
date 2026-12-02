@@ -1,6 +1,6 @@
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { selectorText, statusPaint, type StatusTheme } from "@lanej/pi-components";
-import { framePaneRows } from "../floating-pane.ts";
+import { framePaneRows } from "../components/floating-pane.ts";
 import type { WorkerAssignment } from "../tasks/workers.ts";
 
 export interface WorkerSidebarView {

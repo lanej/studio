@@ -1,7 +1,7 @@
 import { getMarkdownTheme, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createSelector, selectorLinks } from "@lanej/pi-components";
 import { matchesKey } from "@earendil-works/pi-tui";
-import { framePaneRows, paintPaneLine } from "../floating-pane.ts";
+import { framePaneRows, paintPaneLine } from "../components/floating-pane.ts";
 import { NavigationKey } from "../runtime.ts";
 import type { DecisionPrompt } from "./model.ts";
 

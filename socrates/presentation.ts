@@ -1,5 +1,5 @@
 import { defaultPaneKeybindings, type PaneKeybindings } from "../pane-keybindings.ts";
-import { pickLeadPane } from "../floating-pane-picker.ts";
+import { pickLeadPane } from "../components/floating-pane-picker.ts";
 import type { OpenTasks } from "../tasks/panel.ts";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, type TUI } from "@earendil-works/pi-tui";
@@ -26,7 +26,7 @@ import { createPlanInspector } from "./plan-inspector.ts";
 import { planGraphColor } from "../plan-graph.ts";
 import { focusTaskPane } from "../task-run.ts";
 import { WorkerPane } from "./worker-pane.ts";
-import { attachedPaneHeight, framePaneRows, paneMouse } from "../floating-pane.ts";
+import { attachedPaneHeight, framePaneRows, paneMouse } from "../components/floating-pane.ts";
 import { renderSocratesDock, renderStatusSidebar, type WorkerSidebarView } from "./sidebar.ts";
 import { renderWorkerDock } from "./worker-section.ts";
 import { createImplementationWatch } from "./implementation-watch.ts";

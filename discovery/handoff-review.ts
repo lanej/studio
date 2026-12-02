@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { selectorText } from "@lanej/pi-components";
 import { ModelCapability, ReasoningLevel } from "../config.ts";
-import { paintPaneLine, reviewViewport } from "../floating-pane.ts";
+import { paintPaneLine, reviewViewport } from "../components/floating-pane.ts";
 import { orderedTasks, publicationGroups, TaskDelivery, type LeadDraft, type PlanWorkers } from "../planning/plan.ts";
 import { reviewContextValue } from "../plan-review.ts";
 import { specificationTextRows, type LeadSpecification } from "../socrates/spec.ts";

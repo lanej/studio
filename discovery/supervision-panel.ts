@@ -1,7 +1,7 @@
 import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { matchesKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
-import { attachedPaneHeight, framePaneRows, paintPaneLine, paneMouse } from "../floating-pane.ts";
+import { attachedPaneHeight, framePaneRows, paintPaneLine, paneMouse } from "../components/floating-pane.ts";
 import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import { NavigationKey } from "../runtime.ts";
 

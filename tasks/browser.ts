@@ -2,7 +2,7 @@ import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type TuiMouseEvent, hyperlink, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { taskTree, taskWorkerAssignment, taskWorkerDetails, type Task, type TreeRow } from "../beads.ts";
-import { framePaneRows, paintPaneLine, paneMouse } from "../floating-pane.ts";
+import { framePaneRows, paintPaneLine, paneMouse } from "../components/floating-pane.ts";
 import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../pane-keybindings.ts";
 import { selectorText } from "@lanej/pi-components";
 import { pendingDecision, ExecutionPhase } from "../execution/store.ts";
