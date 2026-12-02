@@ -114,7 +114,8 @@ Studio can also show architecture through its C4 inspector and export editable M
 | [Studio guide](docs/guide.md) | Everyday commands, configuration, models, planning, themes, and task inspection |
 | [Runtime](RUNTIME.md) | Approval, execution, verification, review, delivery, and recovery |
 | [Neovim documents](docs/neovim-documents.md) | Editing specifications and plans, selection feedback, and handling concurrent edits |
-| [Architecture](docs/architecture.md) | Capability ownership, extension boundaries, and where code belongs |
+| [Architecture](docs/architecture.md) | Workflow ownership, effect boundaries, and host composition |
+| [Source layout](docs/source-layout.md) | Directory purposes, dependency rules, and where code belongs |
 | [Development checks](docs/guide.md#checks) | Quality checks and native acceptance workflows |
 | [Updates and activation](ACTIVATION.md) | Versioned releases and restoring running sessions |
 

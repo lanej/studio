@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { IdleCompactor, type IdleSnapshot } from "../idle.ts";
+import { IdleCompactor, type IdleSnapshot } from "../sessions/idle.ts";
 
 function fixture() {
   const snapshot: IdleSnapshot = {

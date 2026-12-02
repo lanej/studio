@@ -1,7 +1,7 @@
 import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { knownTaskStatus, TaskStatus } from "../beads.ts";
+import { knownTaskStatus, TaskStatus } from "./contracts.ts";
 import type { TaskAssignment } from "../config.ts";
 
 const statusTones = {

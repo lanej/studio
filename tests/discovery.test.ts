@@ -33,8 +33,8 @@ import { ExecutionStore, activeTaskReviews, executionSchema, ExecutionPhase } fr
 import { retainClaim, writerFence } from "../execution/recovery.ts";
 import { handoffTarget, handoffWorkers } from "../execution/handoff.ts";
 import { ExecutionBeads } from "../execution/beads.ts";
-import { beadSchema, owner } from "../task-service.ts";
-import { taskDetails } from "../beads.ts";
+import { beadSchema, owner } from "../tasks/service-contracts.ts";
+import { taskDetails } from "../tasks/formatting.ts";
 
 await test("all projects use the same global model settings, including mixed providers", async () => {
   const directory = await mkdtemp(join(tmpdir(), "studio-global-profile-"));

@@ -3,13 +3,13 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { stateDirectory } from "../attempts.ts";
+import { stateDirectory } from "../config/state.ts";
 import {
   commitOperation,
   initializeOperationWitnesses,
   transaction,
   type OperationWitness,
-} from "../operation-witness.ts";
+} from "../planning/operation-witness.ts";
 import { LeadMode, type PlanWorkers } from "../planning/plan.ts";
 import { discoverySchema, HandoffPhase, type Discovery, type DiscoveryHandoff } from "./model.ts";
 import { bindHandoffApproval, prepareHandoff } from "./plan.ts";

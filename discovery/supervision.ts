@@ -3,7 +3,7 @@ import { selectorText } from "@lanej/pi-components";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { stateDirectory } from "../attempts.ts";
+import { stateDirectory } from "../config/state.ts";
 import { ExecutionPhase } from "../execution/phase.ts";
 import { ExecutionStore, acceptedVerification, pendingDecision, type Execution } from "../execution/store.ts";
 import { TaskDelivery } from "../planning/plan.ts";

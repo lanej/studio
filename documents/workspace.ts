@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { EditorWorkspace } from "@lanej/copydesk";
 import { loadConfig } from "../config.ts";
-import { PiMode, piModeSchema } from "../runtime.ts";
+import { PiMode, piModeSchema } from "../integrations/pi-contract.ts";
 import { getPlanningDocuments, type PlanningBinding } from "../planning/documents.ts";
 
 /** Optional editor composition; planning controls do not load the interoperability package. */

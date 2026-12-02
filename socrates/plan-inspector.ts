@@ -7,11 +7,11 @@ import {
   statusPaint,
   type StatusTheme,
 } from "@lanej/pi-components";
-import { planGraph, planGraphColor, renderGraphPrefix } from "../plan-graph.ts";
+import { planGraph, planGraphColor, renderGraphPrefix } from "../planning/graph-renderer.ts";
 import { withTaskAssignment } from "../tasks/presentation.ts";
 import { implementationColumn, taskMarks } from "./columns.ts";
 import type { ImplementationField, ImplementationPresentation } from "./implementation.ts";
-import { markdownGlyphTheme, markdownPanel } from "../ui.ts";
+import { markdownGlyphTheme, markdownPanel } from "../components/panels.ts";
 
 const fieldMarks = {
   Acceptance: ["◎", "accent"],

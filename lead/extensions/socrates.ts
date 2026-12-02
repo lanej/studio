@@ -1,13 +1,13 @@
 import { DocumentKind } from "../../planning/model.ts";
 import { getPlanningDocumentHooks, type PlanningDocumentHooks } from "../../planning/document-hooks.ts";
-import type { PaneKeybindings } from "../../pane-keybindings.ts";
+import type { PaneKeybindings } from "../../components/pane-keybindings.ts";
 import type { OpenTasks } from "../../tasks/panel.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { isDeepStrictEqual } from "node:util";
 import { Type } from "typebox";
-import type { Attempt, Attempts } from "../../attempts.ts";
+import type { Attempt, Attempts } from "../../execution/interactive-attempts.ts";
 import { LeadMode } from "../../planning/plan.ts";
 import {
   assessedSpecDraft,
@@ -44,8 +44,10 @@ import {
 import { registerDiscoveryReview } from "../../socrates/review-context.ts";
 import { registerSocratesPresentation } from "../../socrates/presentation.ts";
 import type { SocratesState } from "../../socrates/implementation.ts";
-import { BeadChanged, TaskBeads } from "../../task-service.ts";
-import { reviewPlan, showTask } from "../../ui.ts";
+import { BeadChanged } from "../../tasks/service-contracts.ts";
+import { TaskBeads } from "../../tasks/service.ts";
+import { reviewPlan } from "../../planning/approval.ts";
+import { showTask } from "../../components/panels.ts";
 
 export const specTool = "draft_socrates_specification";
 

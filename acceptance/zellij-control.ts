@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 import { z } from "zod";
-import { Zellij } from "../zellij.ts";
+import { Zellij } from "../integrations/zellij.ts";
 
 const session = process.argv[2];
 if (session === undefined) throw new Error("Missing fixture Zellij session");

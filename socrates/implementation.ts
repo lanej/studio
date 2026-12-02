@@ -1,11 +1,12 @@
 import { readTaskEvidence } from "../tasks/evidence.ts";
 import { workerAssignments, type WorkerAssignment } from "../tasks/workers.ts";
 import type { ReasoningLevel, StudioConfig, TaskAssignment } from "../config.ts";
-import { TaskStatus, knownTaskStatus } from "../beads.ts";
+import { TaskStatus, knownTaskStatus } from "../tasks/contracts.ts";
 import { HandoffPhase, type Discovery } from "../discovery/model.ts";
 import { LeadMode, deliveryOutcome, orderedTasks, planDigest, type LeadDraft } from "../planning/plan.ts";
 import { taskWaves } from "../planning/graph.ts";
-import { TaskBeads, sameBrief, type NativeBead } from "../task-service.ts";
+import { TaskBeads } from "../tasks/service.ts";
+import { sameBrief, type NativeBead } from "../tasks/service-contracts.ts";
 import { propertyGaps, SpecStatus, type LeadSpecification } from "./spec.ts";
 
 type BeadsAuthority = NonNullable<StudioConfig["beadsService"]>;

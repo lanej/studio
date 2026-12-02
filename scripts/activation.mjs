@@ -1,4 +1,4 @@
-import { backgroundAuthorities } from "../activation-background.ts";
+import { backgroundAuthorities } from "../activation/background.ts";
 import { createConnection } from "node:net";
 import {
   existsSync,

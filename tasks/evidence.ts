@@ -2,7 +2,8 @@ import { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { attemptSchema, type Attempt, stateDirectory } from "../attempts.ts";
+import { attemptSchema, type Attempt } from "../execution/interactive-attempts.ts";
+import { stateDirectory } from "../config/state.ts";
 import { executionSchema, type Execution } from "../execution/store.ts";
 
 /** Reading the inspector must neither create a runtime store nor enroll a project. */

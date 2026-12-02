@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
-import { octo } from "../delivery.ts";
+import { octo } from "../integrations/octo.ts";
 import { draftSchema } from "../planning/plan.ts";
 import { safeGit, networkGit } from "./git.ts";
 import { assertPublicationHead, fetchPublicationTarget, publicationTarget } from "./publication-base.ts";

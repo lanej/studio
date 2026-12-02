@@ -11,7 +11,8 @@ import {
 } from "@earendil-works/pi-tui";
 import { KeybindingsManager } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/keybindings.js";
 import { theme } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
-import { reviewPlan, showTask } from "../ui.ts";
+import { reviewPlan } from "../planning/approval.ts";
+import { showTask } from "../components/panels.ts";
 import { specificationPanel } from "../socrates/specification-panel.ts";
 import { readySpecification } from "./fixtures/socrates.ts";
 

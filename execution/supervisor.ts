@@ -7,17 +7,17 @@ import { closeSync, mkdirSync, openSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { configPath, loadConfig, type StudioConfig } from "../config.ts";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { requireIntegration } from "../integrations.ts";
+import { requireIntegration } from "../integrations/availability.ts";
 import { packageRoot } from "../package-resources.ts";
 import { processFailure, processMatchesStart, processStart } from "../process.ts";
-import { owner } from "../task-service.ts";
+import { owner } from "../tasks/service-contracts.ts";
 import { ownershipConflict, retainedConflicts } from "./admission.ts";
 import { ExecutionBeads, interactiveTask, heartbeat, verifyHeartbeatAuthority } from "./beads.ts";
 import { ExecutionStore, ExecutionPhase, executionSchema, unsettled, type Execution } from "./store.ts";
 import type { RuntimeProject } from "./target.ts";
 import { assertRuntimeProfile, profileDigest } from "./profile.ts";
 import { verifyInteractiveTarget } from "./interactive-target.ts";
-import type { Zellij } from "../zellij.ts";
+import type { Zellij } from "../integrations/zellij.ts";
 import {
   workerPaneIdVariable,
   workerPaneTag,

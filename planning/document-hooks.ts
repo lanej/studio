@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { Attempt } from "../attempts.ts";
-import type { OperationWitness } from "../operation-witness.ts";
+import type { Attempt } from "../execution/interactive-attempts.ts";
+import type { OperationWitness } from "./operation-witness.ts";
 import type { DocumentKind, DocumentOwnerKind } from "./model.ts";
 
 export const documentReadTool = "read_studio_documents";

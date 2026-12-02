@@ -1,7 +1,8 @@
 import { BeadsError, type components } from "@lanej/task-runtime/beads";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { TaskBeads, ClaimRefused, owner, type NativeBead } from "../task-service.ts";
+import { TaskBeads } from "../tasks/service.ts";
+import { ClaimRefused, owner, type NativeBead } from "../tasks/service-contracts.ts";
 import { orderedTasks, type LeadDraft, type PlanWorkers } from "../planning/plan.ts";
 import { specText, type LeadSpecification } from "../socrates/spec.ts";
 import { run } from "../process.ts";

@@ -22,8 +22,8 @@ import {
   TuiMainScreen,
   visibleWidth,
 } from "@earendil-works/pi-tui";
-import { attemptSchema, Phase } from "../attempts.ts";
-import type { Task } from "../beads.ts";
+import { attemptSchema, Phase } from "../execution/interactive-attempts.ts";
+import type { Task } from "../tasks/contracts.ts";
 import { exampleConfig, runtimeProjectSchema, StudioProfile } from "../config.ts";
 import {
   ExecutionPhase,

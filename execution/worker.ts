@@ -6,10 +6,10 @@ import { join } from "node:path";
 import { z } from "zod";
 import { WorktreeManager } from "../vendor/task-runtime/worktrees.ts";
 import { AgentRole, ReasoningLevel, loadConfig } from "../config.ts";
-import { requireIntegration } from "../integrations.ts";
-import { snapshotTools } from "../delegation.ts";
+import { requireIntegration } from "../integrations/availability.ts";
+import { snapshotTools } from "../delegation/snapshot-tools.ts";
 import { processStart, run } from "../process.ts";
-import { gitState } from "../task-verification.ts";
+import { gitState } from "./verification-checks.ts";
 import { TaskDelivery } from "../planning/plan.ts";
 import {
   ExecutionStore,
@@ -24,7 +24,7 @@ import type { RuntimeProject } from "./target.ts";
 import { reviewRevision } from "./review.ts";
 import { setWorkerPaneRole } from "./worker-terminal.ts";
 import { observeAssignment, workerAttendance } from "./observe-worker.ts";
-import { beadSchema } from "../task-service.ts";
+import { beadSchema } from "../tasks/service-contracts.ts";
 import { requireUnattendedTask, ExecutionBeads, heartbeat } from "./beads.ts";
 import { packageRoot } from "../package-resources.ts";
 import { writableTools } from "./tools.ts";
@@ -32,7 +32,7 @@ import { safeGit, networkGit } from "./git.ts";
 import { deliverAssignment } from "./delivery.ts";
 import { preparePublicationBase } from "./publication-base.ts";
 import { approvedHandoffTask } from "./publication-graph.ts";
-import { octo } from "../delivery.ts";
+import { octo } from "../integrations/octo.ts";
 import { recordDecision, decisionContract, requireDecisionPublicationReconciled } from "./decisions.ts";
 import { withAllocation } from "./allocation.ts";
 import { runtimeModelAllowed } from "./profile.ts";
@@ -231,7 +231,7 @@ export async function executeAssignment(
       throw new Error("The admitted role/model snapshot is unavailable");
     if (ctx.model?.provider !== attempt.controller.provider || ctx.model.id !== attempt.controller.model)
       throw new Error("The control host did not retain its admitted model");
-    const runner = await import("../plugin-runner.mjs");
+    const runner = await import("../delegation/runner.mjs");
     let round = 0;
     const child = async (
       role: AgentRole.Worker | AgentRole.Reviewer,

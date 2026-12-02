@@ -1,6 +1,6 @@
 import type { ThemeColor } from "@earendil-works/pi-coding-agent";
 import { conditionMark, type StatusTone } from "@lanej/pi-components";
-import { markdownGlyphTheme, markdownPanel, type PanelContent } from "../ui.ts";
+import { markdownGlyphTheme, markdownPanel, type PanelContent } from "../components/panels.ts";
 import { coverageBasisCurrent, coverageProperties, draftCoverage } from "./assessment.ts";
 import { conditionStates } from "./columns.ts";
 import { deliveryPolicyText, draftDeliveryPolicy } from "./delivery-policy.ts";

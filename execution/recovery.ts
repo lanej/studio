@@ -1,7 +1,7 @@
 import { processGroupExists, processMatchesStart, run } from "../process.ts";
 import { isDeepStrictEqual } from "node:util";
 import { approvedHandoffTask } from "./publication-graph.ts";
-import { sameBrief } from "../task-service.ts";
+import { sameBrief } from "../tasks/service-contracts.ts";
 import {
   loadConfig,
   studioProfileSchema,

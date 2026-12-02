@@ -6,7 +6,13 @@ import { join } from "node:path";
 import test from "node:test";
 import { configSchema, exampleConfig, loadConfig } from "../config.ts";
 import { paneKeybindingsSchema } from "../pane-keybindings-config.ts";
-import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyLabel, paneKeyPair } from "../pane-keybindings.ts";
+import {
+  defaultPaneKeybindings,
+  matchesPaneKey,
+  paneKeyHint,
+  paneKeyLabel,
+  paneKeyPair,
+} from "../components/pane-keybindings.ts";
 
 await test("old configs and the CLI example leave all lead shortcuts available", () => {
   const defaults = configSchema.parse({}).keybindings;

@@ -46,7 +46,7 @@ def run(output):
         # boolean result instead of handing the plan to Beads or the runtime.
         fixture.write_text(f'''
 import {{ writeFileSync }} from 'node:fs';
-import {{ reviewPlan }} from {json.dumps(str(root / 'ui.ts'))};
+import {{ reviewPlan }} from {json.dumps(str(root / 'planning/approval.ts'))};
 import {{ draftSchema }} from {json.dumps(str(root / 'planning/plan.ts'))};
 export default function(pi) {{
   pi.registerCommand('review-plan', {{description:'Review isolated acceptance plan', async handler(_,ctx) {{

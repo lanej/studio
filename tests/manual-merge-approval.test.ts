@@ -10,7 +10,7 @@ import { Command } from "commander";
 import { runtimeProjectSchema } from "../config.ts";
 import { approveManualMerge, registerRuntimeCommands } from "../execution/cli.ts";
 import { ExecutionPhase, ExecutionStore, executionSchema, type Execution } from "../execution/store.ts";
-import { beadSchema } from "../task-service.ts";
+import { beadSchema } from "../tasks/service-contracts.ts";
 
 const head = "a".repeat(40);
 const changedHead = "b".repeat(40);

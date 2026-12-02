@@ -8,7 +8,7 @@ import {
   stripTerminalSequences,
   type Component,
 } from "@earendil-works/pi-tui";
-import { attachedPaneHeight } from "../floating-pane.ts";
+import { attachedPaneHeight } from "../components/floating-pane.ts";
 import { defaultPaneKeybindings, paneKeybindingsSchema } from "../pane-keybindings-config.ts";
 import { initTheme, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { getThemeByName } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";

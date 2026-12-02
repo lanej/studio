@@ -5,7 +5,7 @@ import { Discoveries } from "../discovery/store.ts";
 import { HandoffPhase } from "../discovery/model.ts";
 import { packageRoot } from "../package-resources.ts";
 import { processMatchesStart, run } from "../process.ts";
-import { Zellij } from "../zellij.ts";
+import { Zellij } from "../integrations/zellij.ts";
 import type { Execution } from "./store.ts";
 
 const inventory = z.object({ targets: z.array(z.unknown()) });

@@ -1,4 +1,4 @@
-import { attachedPaneHeight } from "../floating-pane.ts";
+import { attachedPaneHeight } from "../components/floating-pane.ts";
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import {
   matchesKey,

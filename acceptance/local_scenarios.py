@@ -377,7 +377,8 @@ def approve_lead_plan(case: Case) -> ApprovedPlan:
     attempt_id = fresh(bead)["attempt"]["id"]
     # A second reader revises the same disposable draft while the native confirmation is open.
     execute(["bun", "--no-env-file", "-e", (
-        f"import {{Attempts,stateDirectory}} from {json.dumps(str(case.harness.options.root / 'attempts.ts'))};"
+        f"import {{Attempts}} from {json.dumps(str(case.harness.options.root / 'execution/interactive-attempts.ts'))};"
+        f"import {{stateDirectory}} from {json.dumps(str(case.harness.options.root / 'config/state.ts'))};"
         f"import {{reviseDelivery}} from {json.dumps(str(case.harness.options.root / 'planning/plan.ts'))};"
         f"const db=new Attempts(stateDirectory());db.change({json.dumps(attempt_id)},row=>{{"
         "row.leadPlan.draft=reviseDelivery(row.leadPlan.draft,'inspect local');});db.close();"

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { runtimeProjectSchema, StudioProfile } from "../config.ts";
-import { beadSchema } from "../task-service.ts";
+import { beadSchema } from "../tasks/service-contracts.ts";
 import { ExecutionPhase, ExecutionStore, executionSchema } from "../execution/store.ts";
 import { maintainAttempt } from "../execution/supervisor.ts";
 import { startAssignmentHeartbeat } from "../execution/worker.ts";
