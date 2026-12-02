@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { processGroupHasLiveMembers } from "../process.ts";
-import { runCheck } from "../task-verification.ts";
+import { runCheck } from "../execution/verification-checks.ts";
 
 await test("verifier cleanup distinguishes exhausted groups from live descendants", () => {
   const members = "  42 Z\n  42 Z+\n  51 Ss+\n";

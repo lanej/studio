@@ -3,7 +3,7 @@ import { matchesKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-t
 import { selectorText } from "@lanej/pi-components";
 import { attachedPaneHeight, framePaneRows, paintPaneLine, paneMouse } from "../components/floating-pane.ts";
 import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
-import { NavigationKey } from "../runtime.ts";
+import { NavigationKey } from "../components/navigation.ts";
 
 const groups = [
   { name: "Needs attention", tone: "warning", glyph: sageUI.states["execution.input"] },

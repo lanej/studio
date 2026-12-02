@@ -8,7 +8,7 @@ import {
   paintPaneLine,
 } from "../components/floating-pane.ts";
 import { isKeyRelease, type Component, type TuiMouseEvent } from "@earendil-works/pi-tui";
-import { defaultPaneKeybindings } from "../pane-keybindings.ts";
+import { defaultPaneKeybindings } from "../components/pane-keybindings.ts";
 import { DecisionEditor } from "./decision-editor.ts";
 import { closesTaskBrowser, taskCloseHint, loadTaskSnapshot, TaskBrowser, type BrowserSource } from "./browser.ts";
 

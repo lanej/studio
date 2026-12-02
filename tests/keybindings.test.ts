@@ -12,7 +12,7 @@ import {
   type EditorTheme,
 } from "@earendil-works/pi-tui";
 import { KeybindingsManager } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/keybindings.js";
-import { HistoryBindings } from "../keybindings.ts";
+import { HistoryBindings } from "../lead/extensions/history-keybindings.ts";
 
 const identity = (text: string) => text;
 const theme: EditorTheme = {

@@ -287,7 +287,7 @@ try {
     delayedReply,
     `import { Socket } from "node:net";
 import { existsSync, writeFileSync } from "node:fs";
-import { registerActivationAdmission } from ${JSON.stringify(join(status.installed_release, "activation.ts"))};
+import { registerActivationAdmission } from ${JSON.stringify(join(status.installed_release, "activation/extension.ts"))};
 export default function (pi) {
   registerActivationAdmission(pi);
   pi.registerCommand("admission-fixture", {description:"Owned asynchronous admission fixture", handler: async () => {

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { selection, taskAssignmentSchema, type ModelSelection, type TaskAssignment } from "../config.ts";
 import { taskWaves } from "./graph.ts";
-import { worktreeRelativePath } from "../worktree-path.ts";
+import { worktreeRelativePath } from "./paths.ts";
 
 export enum LeadMode {
   Planning = "planning",

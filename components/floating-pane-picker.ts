@@ -1,7 +1,7 @@
 import { getSelectListTheme, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { SelectList, truncateToWidth } from "@earendil-works/pi-tui";
 import { paintPaneLine, paneMouse, showAttachedWidget } from "./floating-pane.ts";
-import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyLabel } from "../pane-keybindings.ts";
+import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyLabel } from "./pane-keybindings.ts";
 
 const actions = {
   workers: "Workers",

@@ -1,14 +1,17 @@
 #!/usr/bin/env bun
-import { inspectIntegrations } from "./integrations.ts";
+import { inspectIntegrations } from "./integrations/availability.ts";
 import { inspectPackageResources } from "./package-resources.ts";
 import { Argument, Command, Option } from "commander";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { registerRuntimeCommands } from "./execution/cli.ts";
-import { startSession } from "./session.ts";
-import { BeadsReader, taskDetails, taskLabel, taskSchema, taskTree } from "./beads.ts";
-import { dispatchGate } from "./capabilities.ts";
+import { startSession } from "./sessions/launcher.ts";
+import { BeadsReader } from "./integrations/beads-cli.ts";
+import { taskDetails, taskLabel } from "./tasks/formatting.ts";
+import { taskSchema } from "./tasks/contracts.ts";
+import { taskTree } from "./tasks/tree.ts";
+import { dispatchGate } from "./execution/capabilities.ts";
 import { configPath, exampleConfig, loadConfig } from "./config.ts";
 
 enum HelpTopic {
@@ -55,7 +58,7 @@ program
   )
   .action(async (options: { example?: boolean; piModels?: boolean | string; region?: string }) => {
     if (options.piModels !== undefined && options.piModels !== false) {
-      const { generatePiModels } = await import("./pi-models.ts");
+      const { generatePiModels } = await import("./integrations/pi-models.ts");
       output(
         await generatePiModels(options.region, typeof options.piModels === "string" ? options.piModels : undefined),
       );
@@ -90,7 +93,7 @@ program
     } = { configured: false, verified: false };
     if (config.beadsService) {
       try {
-        const { TaskBeads } = await import("./task-service.ts");
+        const { TaskBeads } = await import("./tasks/service.ts");
         await new TaskBeads(config.beadsService).verifyAuthority();
         beadsService = { configured: true, verified: true };
       } catch (cause) {
@@ -126,12 +129,13 @@ program
   .action(async (id: string | undefined, options: { json?: boolean }) => {
     const config = await loadConfig();
     if (config.beadsService) {
-      const { TaskBeads } = await import("./task-service.ts");
+      const { TaskBeads } = await import("./tasks/service.ts");
       const service = new TaskBeads(config.beadsService);
       const projectId = config.beadsService.projectId;
       if (id !== undefined) {
         const task = await service.get(id);
-        const { Attempts, stateDirectory } = await import("./attempts.ts");
+        const { Attempts } = await import("./execution/interactive-attempts.ts");
+        const { stateDirectory } = await import("./config/state.ts");
         const directory = stateDirectory();
         let attempt = null;
         if (existsSync(join(directory, "attempts.sqlite"))) {
@@ -191,8 +195,8 @@ program
   .action(async (id: string, verifier: string[], options: { tabId?: string; worker?: boolean }) => {
     if (verifier.length > 0 && !process.argv.slice(2).includes("--"))
       throw new Error("Place the agreed verification command after --");
-    const { tabId } = await import("./zellij.ts");
-    const { startTask } = await import("./task-run.ts");
+    const { tabId } = await import("./integrations/zellij.ts");
+    const { startTask } = await import("./execution/interactive-launch.ts");
     output(
       await startTask(
         id,
@@ -207,8 +211,8 @@ program
   .description("Resume a settled lead in its existing worktree")
   .option("--tab-id <id>", "Place the reopened lead in this Zellij tab")
   .action(async (id: string, options: { tabId?: string }) => {
-    const { resumeLead } = await import("./task-run.ts");
-    const { tabId } = await import("./zellij.ts");
+    const { resumeLead } = await import("./execution/interactive-launch.ts");
+    const { tabId } = await import("./integrations/zellij.ts");
     output(await resumeLead(id, options.tabId === undefined ? undefined : tabId(options.tabId)));
   });
 program
@@ -218,7 +222,7 @@ program
   .requiredOption("--body-file <path>", "Reviewed PR description")
   .requiredOption("--base <branch>", "GitHub base branch")
   .action(async (id: string, options: { title: string; bodyFile: string; base: string }) => {
-    const { publishLead } = await import("./delivery.ts");
+    const { publishLead } = await import("./execution/interactive-delivery.ts");
     output(await publishLead(id, options.title, options.bodyFile, options.base));
   });
 program
@@ -226,7 +230,7 @@ program
   .description("Record owner assessment of current PR feedback in Octo")
   .requiredOption("--head <sha>", "Full verified commit SHA")
   .action(async (id: string, options: { head: string }) => {
-    const { leadDeliveryDecision } = await import("./delivery.ts");
+    const { leadDeliveryDecision } = await import("./execution/interactive-delivery.ts");
     output(await leadDeliveryDecision(id, options.head, undefined));
   });
 program
@@ -235,14 +239,14 @@ program
   .requiredOption("--head <sha>", "Full verified commit SHA")
   .requiredOption("--notice <id>", "Ready notice ID from /octo-inbox")
   .action(async (id: string, options: { head: string; notice: string }) => {
-    const { leadDeliveryDecision } = await import("./delivery.ts");
+    const { leadDeliveryDecision } = await import("./execution/interactive-delivery.ts");
     output(await leadDeliveryDecision(id, options.head, options.notice));
   });
 program
   .command("archive <bead-id>")
   .description("Archive a settled lead after Octo confirms its merge")
   .action(async (id: string) => {
-    const { archiveLead } = await import("./lead-archive.ts");
+    const { archiveLead } = await import("./execution/interactive-archive.ts");
     output(await archiveLead(id));
   });
 program

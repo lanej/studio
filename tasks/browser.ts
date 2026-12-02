@@ -1,12 +1,14 @@
 import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type TuiMouseEvent, hyperlink, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { taskTree, taskWorkerAssignment, taskWorkerDetails, type Task, type TreeRow } from "../beads.ts";
+import { taskTree, type TreeRow } from "./tree.ts";
+import { taskWorkerAssignment, taskWorkerDetails } from "./formatting.ts";
+import type { Task } from "./contracts.ts";
 import { framePaneRows, paintPaneLine, paneMouse } from "../components/floating-pane.ts";
-import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../pane-keybindings.ts";
+import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../components/pane-keybindings.ts";
 import { selectorText } from "@lanej/pi-components";
 import { pendingDecision, ExecutionPhase } from "../execution/store.ts";
-import { githubLink } from "../github-links.ts";
+import { githubLink } from "../components/github-links.ts";
 import { taskStatusGlyph, withTaskAssignment } from "./presentation.ts";
 import {
   currentReviewFinding,

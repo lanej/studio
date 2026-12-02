@@ -1,7 +1,7 @@
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { stateDirectory } from "../attempts.ts";
+import { stateDirectory } from "../config/state.ts";
 import { loadConfig } from "../config.ts";
 import { processMatchesStart } from "../process.ts";
 import { ExecutionPhase } from "./phase.ts";

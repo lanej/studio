@@ -1,7 +1,7 @@
 import { safeGit } from "./git.ts";
 import { verificationSandbox } from "./sandbox.ts";
 import { z } from "zod";
-import { gitState, runCheck } from "../task-verification.ts";
+import { gitState, runCheck } from "./verification-checks.ts";
 import { processFailure, processMatchesStart, processStart } from "../process.ts";
 import { ExecutionStore, VerificationPhase } from "./store.ts";
 import { ExecutionBeads } from "./beads.ts";

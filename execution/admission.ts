@@ -1,4 +1,4 @@
-import { worktreePathsOverlap } from "../worktree-path.ts";
+import { worktreePathsOverlap } from "../planning/paths.ts";
 import { ExecutionPhase } from "./phase.ts";
 
 interface PathOwner {

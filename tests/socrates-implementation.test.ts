@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { HandoffPhase } from "../discovery/model.ts";
 import { DefaultProvider, ReasoningLevel, runtimeProjectSchema } from "../config.ts";
 import { LeadMode, draftSchema, planDigest } from "../planning/plan.ts";
-import { beadSchema, TaskBeads } from "../task-service.ts";
+import { beadSchema } from "../tasks/service-contracts.ts";
+import { TaskBeads } from "../tasks/service.ts";
 import { SpecStatus, specRecord } from "../socrates/spec.ts";
 import { coverageFresh, coverageToken } from "../socrates/assessment.ts";
 import {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { estimateTokens, type AgentToolResult } from "@earendil-works/pi-coding-agent";
-import { estimateShellUsage } from "../shell-usage.ts";
+import { estimateShellUsage } from "../model-tools/shell-usage.ts";
 
 await test("shell usage estimates count the complete model call and all returned blocks", () => {
   const name = "shell_command";

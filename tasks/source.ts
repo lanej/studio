@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import { z } from "zod";
-import { BeadsReader, knownTaskStatus, TaskStatus, taskSchema } from "../beads.ts";
+import { BeadsReader } from "../integrations/beads-cli.ts";
+import { knownTaskStatus, TaskStatus, taskSchema } from "./contracts.ts";
 import type { StudioConfig } from "../config.ts";
 import { retryAttempt } from "../execution/cli.ts";
 import { answerDecision } from "../execution/decisions.ts";
@@ -8,8 +9,8 @@ import { safeGit } from "../execution/git.ts";
 import { hasInteractivePane } from "../execution/interactive-target.ts";
 import { retryWriterFence } from "../execution/recovery.ts";
 import { ExecutionPhase, pendingDecision, type Execution } from "../execution/store.ts";
-import { focusTaskPane, taskPaneBeads } from "../task-run.ts";
-import { TaskBeads } from "../task-service.ts";
+import { focusTaskPane, taskPaneBeads } from "../execution/interactive-launch.ts";
+import { TaskBeads } from "./service.ts";
 import { readTaskEvidence } from "./evidence.ts";
 import type { PanelSource } from "./panel.ts";
 

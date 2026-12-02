@@ -1,10 +1,10 @@
-import { verificationSchema } from "../task-service.ts";
-import { Phase, type Attempt } from "../attempts.ts";
+import { verificationSchema } from "../execution/verification-contract.ts";
+import { Phase, type Attempt } from "../execution/interactive-attempts.ts";
 import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
 import { draftSchema, TaskDelivery } from "../planning/plan.ts";
-import { knownRelationship, knownTaskStatus, parentId, TaskRelationship, TaskStatus, type Task } from "../beads.ts";
+import { knownRelationship, knownTaskStatus, parentId, TaskRelationship, TaskStatus, type Task } from "./contracts.ts";
 import {
   ExecutionPhase,
   completedWithoutExecutable,

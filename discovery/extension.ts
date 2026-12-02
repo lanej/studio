@@ -1,8 +1,8 @@
 import { DocumentKind, DocumentOwnerKind } from "../planning/model.ts";
 import { requirePlanningDocumentHooks } from "../planning/document-hooks.ts";
-import type { PaneKeybindings } from "../pane-keybindings.ts";
+import type { PaneKeybindings } from "../components/pane-keybindings.ts";
 import type { OpenTasks } from "../tasks/panel.ts";
-import { renderPlanCall } from "../plan-renderer.ts";
+import { renderPlanCall } from "../planning/renderer.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
@@ -20,13 +20,14 @@ import { prepareSpecificationFreeze } from "../socrates/freeze.ts";
 import { loadConfig, ModelCapability, ReasoningLevel, requireProfile, workerForTask } from "../config.ts";
 import { frozenDiscoveryTurn, socratesGuidance } from "../socrates/guidance.ts";
 import { LeadMode, TaskDelivery, describePlan, draftSchema, planDigest, reviseDelivery } from "../planning/plan.ts";
-import { isEntry, PiEntryType } from "../runtime.ts";
+import { isEntry, PiEntryType } from "../integrations/pi-contract.ts";
 import { reviewHandoff } from "./handoff-review.ts";
-import { markdownPanel, reviewPlan } from "../ui.ts";
+import { markdownPanel } from "../components/panels.ts";
+import { reviewPlan } from "../planning/approval.ts";
 import { saveDiscoveryPlan, handoffDraft, handoffBlocker } from "./plan.ts";
 import { Discoveries } from "./store.ts";
 import { HandoffPhase, type Discovery } from "./model.ts";
-import { stateDirectory } from "../attempts.ts";
+import { stateDirectory } from "../config/state.ts";
 import { registerSupervision } from "./supervision.ts";
 
 const selectionType = "studio:discovery";

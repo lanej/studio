@@ -2,7 +2,7 @@ import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, wrapTextWithAnsi, type TUI } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { attachedPaneHeight, paintPaneLine, paneMouse, showAttachedWidget } from "../components/floating-pane.ts";
-import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../pane-keybindings.ts";
+import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../components/pane-keybindings.ts";
 import type { WorkerAssignment } from "../tasks/workers.ts";
 
 type WorkerTheme = Pick<Theme, "fg" | "bg" | "bold" | "getBgAnsi">;

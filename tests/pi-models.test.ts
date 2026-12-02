@@ -1,7 +1,7 @@
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mantleModels } from "../pi-models.ts";
+import { mantleModels } from "../integrations/pi-models.ts";
 
 const runtime = await ModelRuntime.create({
   modelsPath: null,

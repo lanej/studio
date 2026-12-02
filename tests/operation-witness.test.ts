@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Database } from "bun:sqlite";
-import { Attempts, attemptSchema, Phase } from "../attempts.ts";
+import { Attempts, attemptSchema, Phase } from "../execution/interactive-attempts.ts";
 
 await test("attempt mutations and immutable operation results survive together, including reopen and intervening edits", async () => {
   const directory = await mkdtemp(join(tmpdir(), "studio-operation-witness-"));

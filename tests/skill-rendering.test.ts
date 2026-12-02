@@ -16,7 +16,7 @@ import {
 import { Text, stripTerminalSequences, visibleWidth, ProcessTerminal, TuiMainScreen } from "@earendil-works/pi-tui";
 import { claudeTools } from "../model-tools/dialects/claude.ts";
 import { modelToolRenderers } from "../model-tools/rendering.ts";
-import { registerSkillRendering } from "../skill-renderer.ts";
+import { registerSkillRendering } from "../model-tools/skill-renderer.ts";
 
 const document =
   "# Skill heading\n\n- first item\n- **second item**\n\n[Documentation](https://example.com/skill)\n\n```ts\nconst answer = 42;\n```\n";

@@ -1,7 +1,7 @@
 import { Input, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type TUI } from "@earendil-works/pi-tui";
 import { selectorText, type StatusMark, type StatusTheme, type StatusTone } from "@lanej/pi-components";
 import { basename } from "node:path";
-import { knownTaskStatus, TaskStatus } from "../beads.ts";
+import { knownTaskStatus, TaskStatus } from "../tasks/contracts.ts";
 import { changeRuntimeBead, inspectRuntimeBead, type BeadAction, type RuntimeBead } from "./status-beads.ts";
 import { statusLine } from "./status.ts";
 import { RuntimeBeadEditor } from "./status-edit.ts";

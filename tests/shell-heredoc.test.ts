@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { shellHeredocs, prepareShellHeredoc } from "../shell-heredoc.ts";
+import { shellHeredocs, prepareShellHeredoc } from "../code-intelligence/shell-heredoc.ts";
 
 await test("a quoted gh issue body keeps its Markdown source and subsequent shell commands", async () => {
   await prepareShellHeredoc();

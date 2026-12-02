@@ -14,11 +14,11 @@ import {
   type CreateAgentSessionRuntimeFactory,
   type ExtensionCommandContext,
 } from "@earendil-works/pi-coding-agent";
-import { registerDirectory } from "../directory.ts";
+import { registerDirectory } from "../lead/extensions/directory.ts";
 import studioExtension from "../extension.ts";
-import { delegateTool } from "../delegation.ts";
+import { delegateTool } from "../delegation/contracts.ts";
 import { AgentRole } from "../config.ts";
-import { PiMode } from "../runtime.ts";
+import { PiMode } from "../integrations/pi-contract.ts";
 
 await test("/cd carries the active conversation and tree into rebuilt native Pi tools and project context", async (t) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "studio-cd-")));

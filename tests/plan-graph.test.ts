@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { planGraph, renderGraphPrefix } from "../plan-graph.ts";
+import { planGraph, renderGraphPrefix } from "../planning/graph-renderer.ts";
 
 function picture(dependencies: Record<string, string[]>): string[] {
   const tasks = Object.entries(dependencies).map(([key, blockedBy]) => ({

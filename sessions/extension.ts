@@ -1,11 +1,11 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { stateDirectory } from "../attempts.ts";
+import { stateDirectory } from "../config/state.ts";
 import { randomUUID } from "node:crypto";
 import { processStart } from "../process.ts";
-import { activationAdmissionBlocked } from "../activation.ts";
-import { isEntry, PiEntryType } from "../runtime.ts";
+import { activationAdmissionBlocked } from "../activation/extension.ts";
+import { isEntry, PiEntryType } from "../integrations/pi-contract.ts";
 import { PromptLoop } from "./controller.ts";
 import { LoopStore, type LoopRecord } from "./store.ts";
 import { z } from "zod";

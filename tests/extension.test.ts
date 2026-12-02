@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { IdleSession, type IdleSessionHost } from "../idle.ts";
-import { PiEvent } from "../runtime.ts";
+import { IdleSession, type IdleSessionHost } from "../sessions/idle.ts";
+import { PiEvent } from "../integrations/pi-contract.ts";
 
 await test("idle session restores attempts and preserves unknown child work across reinitialization", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });

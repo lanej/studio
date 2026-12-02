@@ -56,7 +56,7 @@ await test("Octo executable boundary decodes only pr instructions as text", asyn
         .map(([, path]) => mkdir(path, { recursive: true })),
     );
     Object.assign(process.env, environment);
-    const { octo } = await import("../delivery.ts");
+    const { octo } = await import("../integrations/octo.ts");
     const { processFailure } = await import("../process.ts");
     // Give the fake its own package boundary, so Bun cannot treat the reviewed
     // repository as a location for package metadata or installation outputs.

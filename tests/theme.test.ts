@@ -14,7 +14,7 @@ import palette from "../resources/colors.json" with { type: "json" };
 import sage from "../resources/sage-midnight.json" with { type: "json" };
 import sageSymbols from "../resources/sage-statusline.json" with { type: "json" };
 import theme from "../resources/theme.json" with { type: "json" };
-import { planGraphColor } from "../plan-graph.ts";
+import { planGraphColor } from "../planning/graph-renderer.ts";
 
 function renderedColor(hex: string, mode: TerminalColorMode, background = false) {
   const color = parseColor(hex);

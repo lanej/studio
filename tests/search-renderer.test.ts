@@ -13,8 +13,8 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { type Component, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
-import { highlightSearchOutput, registerSearchRendering } from "../search-renderer.ts";
-import { prepareShellSyntax } from "../shell-syntax.ts";
+import { highlightSearchOutput, registerSearchRendering } from "../model-tools/search-renderer.ts";
+import { prepareShellSyntax } from "../code-intelligence/shell-syntax.ts";
 
 await test("registered Bash renderer styles compound command positions without changing native layout or output detection", async () => {
   const directory = await mkdtemp(join(tmpdir(), "studio-shell-render-"));

@@ -2,7 +2,7 @@ import { getMarkdownTheme, type ExtensionContext } from "@earendil-works/pi-codi
 import { createSelector, selectorLinks } from "@lanej/pi-components";
 import { matchesKey } from "@earendil-works/pi-tui";
 import { framePaneRows, paintPaneLine } from "../components/floating-pane.ts";
-import { NavigationKey } from "../runtime.ts";
+import { NavigationKey } from "../components/navigation.ts";
 import type { DecisionPrompt } from "./model.ts";
 
 interface DecisionAnnotation {

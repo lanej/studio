@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { documentRefSchema, documentSnapshotSchema, DocumentOwnerKind } from "./model.ts";
-import { OperationIdReused } from "../operation-witness.ts";
+import { OperationIdReused } from "./operation-witness.ts";
 
 export enum FeedbackState {
   Queued = "queued",

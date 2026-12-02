@@ -27,7 +27,7 @@ import { inlayText } from "../code-intelligence/diff.ts";
 import { registerCodeIntelligence } from "../code-intelligence/extension.ts";
 import { registerModelTools } from "../model-tools/extension.ts";
 import { applyPatch, replaceText } from "../model-tools/operations.ts";
-import { registerSearchRendering } from "../search-renderer.ts";
+import { registerSearchRendering } from "../model-tools/search-renderer.ts";
 
 async function patchSession(cwd: string, t: TestContext, tools: string[], register: (pi: ExtensionAPI) => void) {
   const services = await createAgentSessionServices({
