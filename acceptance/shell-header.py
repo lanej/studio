@@ -25,9 +25,9 @@ commands = [
 ]
 
 
-def assert_style(terminal, word, token, bold=False):
+def assert_style(terminal, word, token, bold=False, theme=colors):
     matches = []
-    expected = colors.get(token, token).lstrip("#").lower()
+    expected = theme.get(token, token).lstrip("#").lower()
     for row, line in enumerate(terminal.screen.display):
         start = 0
         while (column := line.find(word, start)) >= 0:
@@ -36,6 +36,72 @@ def assert_style(terminal, word, token, bold=False):
                 matches.append((row, column))
             start = column + len(word)
     assert matches, f"Missing {token} styling for {word!r}\n{terminal.text()}"
+
+
+def check_heredocs(project, env, agent, output):
+    theme = json.loads((root / "resources/sage-midnight.json").read_text())["colors"]
+    settings_path = agent / "settings.json"
+    settings = json.loads(settings_path.read_text())
+    settings["theme"] = "sage-midnight"
+    settings_path.write_text(json.dumps(settings))
+    examples = [
+        ("PY", "allow_tag", "repo:EasyPost/tagged"),
+        ("EOF", "allow_file", "repo:EasyPost/filename"),
+    ]
+    sources = [
+        f"cat >> /private/tmp/atlantis-live-wif-policy.py <<'{marker}'\n"
+        f"def {name}(subject):\n    return subject == \"{subject}\"\n{marker}"
+        for marker, name, subject in examples
+    ]
+    source = f"""
+import {{SessionManager}} from '@earendil-works/pi-coding-agent';
+const session=SessionManager.create({json.dumps(str(project))});
+session.appendMessage({{role:'user',content:'Highlight both heredoc bodies as Python.',timestamp:Date.now()}});
+const usage={{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}}};
+for (const [index,command] of {json.dumps(sources)}.entries()) {{
+ const call={{type:'toolCall',id:`heredoc-${{index}}`,name:'bash',arguments:{{command}}}};
+ session.appendMessage({{role:'assistant',content:[call],api:'openai-completions',provider:'fixture',model:'tiny',usage,stopReason:'toolUse',timestamp:Date.now()}});
+ session.appendMessage({{role:'toolResult',toolCallId:call.id,toolName:call.name,content:[{{type:'text',text:'Retained example; command was not executed.'}}],isError:false,timestamp:Date.now()}});
+}}
+console.log(session.getSessionFile());
+"""
+    session = subprocess.run(["bun", "--no-env-file", "-e", source], env=env, cwd=root, text=True, capture_output=True, check=True, timeout=30).stdout.strip()
+    original_palette = ui.palette
+    # Match the terminal's default background when rendering its real SGR cells.
+    ui.palette = json.loads((root / "resources/sage-terminal-ui.json").read_text())
+    try:
+        for width in (128, 60):
+            terminal = ui.Terminal(project, env, output, session, mode="regular", columns=width, rows=24)
+            try:
+                terminal.contains("Retained example; command was not executed.")
+                terminal.pump(0.5)
+                for marker, name, subject in examples:
+                    terminal.contains(f"def {name}(subject):")
+                    terminal.contains(f'return subject == "{subject}"')
+                    assert_style(terminal, name, "syntaxFunction", theme=theme)
+                    assert_style(terminal, f'"{subject}"', "syntaxString", theme=theme)
+                    assert marker not in [line.strip() for line in terminal.screen.display], terminal.text()
+                assert_style(terminal, "return", "syntaxKeyword", theme=theme)
+                compact = "".join(terminal.text().split())
+                for command in sources:
+                    assert "".join(command.splitlines()[0].split()) in compact, terminal.text()
+                terminal.capture("shell-heredoc")
+                terminal.send("\x0f")
+                terminal.wait(lambda: all(marker in [line.strip() for line in terminal.screen.display]
+                                         for marker, _, _ in examples), "Expanded calls lost their closing delimiters")
+                expanded = "".join(terminal.text().split())
+                for command in sources:
+                    assert "".join(command.split()) in expanded, terminal.text()
+                terminal.capture("shell-heredoc-expanded")
+                terminal.send("\x0f")
+                terminal.wait(lambda: all(marker not in [line.strip() for line in terminal.screen.display]
+                                         for marker, _, _ in examples), "Heredoc previews did not return after collapsing")
+                for _, name, _ in examples:
+                    assert_style(terminal, name, "syntaxFunction", theme=theme)
+            finally:
+                terminal.close()
+    finally:
+        ui.palette = original_palette
 
 
 def run(output):
@@ -77,6 +143,7 @@ console.log(session.getSessionFile());
                 heading = f"$ {full_row_command} (timeout 30s)"
                 terminal.contains(heading)
                 terminal.contains("Retained line 7")
+                terminal.pump(0.5)
                 def check_metadata(folded):
                     physical = terminal.screen.display
                     lines = [line.strip() for line in physical]
@@ -113,10 +180,11 @@ console.log(session.getSessionFile());
                 check_metadata(folded=False)
             finally:
                 terminal.close()
+        check_heredocs(project, env, agent, output)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path)
     run(parser.parse_args().output)
-    print("Native Pi retained Bash headers preserve full-width command wrapping and align metadata beside short output or above longer output at 128 and 60 columns; no rendered commands executed.")
+    print("Native Pi retained Bash headers preserve full-width command wrapping and align metadata beside short output or above longer output at 128 and 60 columns. Heredoc language tags and file destinations select Python colors in Sage Midnight and preserve the expanded source; no rendered commands executed.")

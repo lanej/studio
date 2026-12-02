@@ -249,6 +249,34 @@ await test("shell tool aliases render tagged heredocs with the selected syntax a
   }
 });
 
+await test("shell tools color Python heredocs from their marker or output file and preserve the original source", async (t) => {
+  const { component, ctx } = await conversationFixture(t);
+  for (const name of ["bash", "shell_command", "Bash"]) {
+    for (const marker of ["PY", "EOF"]) {
+      const command = [
+        `cat >> /private/tmp/atlantis-live-wif-policy.py <<'${marker}'`,
+        "import json",
+        'print(json.dumps({"ready": True}))',
+        marker,
+        "echo finished",
+      ].join("\n");
+      const call = component(name, { command });
+      const original = plain(call, 100);
+      call.setArgsComplete();
+      const colored = call.render(100).join("\n");
+      assert.ok(colored.includes(ctx.ui.theme.fg("syntaxKeyword", "import")), `${name} ${marker} keyword`);
+      assert.ok(colored.includes(ctx.ui.theme.fg("syntaxString", '"ready"')), `${name} ${marker} string`);
+      assert.match(stripTerminalSequences(colored), /echo finished/u);
+      assert.ok(call.render(24).every((line) => visibleWidth(line) <= 24));
+      call.setExpanded(true);
+      assert.equal(plain(call, 100), original);
+      for (const line of command.split("\n")) assert.ok(original.includes(line));
+      call.setExpanded(false);
+      assert.equal(call.render(100).join("\n"), colored);
+    }
+  }
+});
+
 await test("shell aliases share the shell prompt and file tools keep their invoked names", async (t) => {
   const { component } = await conversationFixture(t);
   const path = "README.md";
