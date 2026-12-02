@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="476" viewBox="0 0 390 476" role="img" aria-labelledby="title description">
+  <title id="title">Studio: decide, run, and follow through</title>
+  <desc id="description">A compact conceptual view of the workflow. Studio holds decisions and approval, Producer organizes execution and verification, and Publisher follows publication and review. A decision graph, work schedule, and review record distinguish the three responsibilities.</desc>
+  <!-- Mobile adaptation of Josh Lane’s published Studio cover.
+       Source: https://github.com/lanej/lanej.github.com/blob/master/static/study/studio-plate.svg
+       Source blob: c1c2102889e734537b906505015ceb0c70aafa7d
+       Retains the copper graph, schedule, and review motifs in a readable stacked composition. -->
+  <defs>
+    <pattern id="grid" width="14" height="14" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".8" fill="#b7afa2" opacity=".17"/>
+    </pattern>
+    <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <path d="M0 0V5" stroke="#dda783" stroke-width="1.4" opacity=".7"/>
+    </pattern>
+    <g id="check" fill="none" stroke="#dda783" stroke-width="1.7">
+      <rect width="12" height="12"/>
+      <path d="m2.7 5.8 2.2 2.5 4.5-5.5"/>
+    </g>
+  </defs>
+  <style>
+    text { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .name { font-size: 24px; font-weight: 600; fill: #eef1ee; }
+    .job { font-size: 16px; fill: #d6d3cd; }
+    .number { font: 14px ui-monospace, 'DejaVu Sans Mono', monospace; fill: #a5a29d; }
+    .panel { fill: #1b1d1b; stroke: #77766e; stroke-width: 1; }
+  </style>
+  <rect width="390" height="476" fill="#070c0a"/>
+  <rect width="390" height="476" fill="url(#grid)"/>
+  <path d="M28 146v30m0 126v30" stroke="#a5a29d" stroke-width="1" stroke-dasharray="2 4"/>
+  <path d="m24 164 4 4 4-4m-8 156 4 4 4-4" stroke="#dda783" stroke-width="1.5" fill="none"/>
+
+  <!-- Studio: decisions branch, then rejoin before approval. -->
+  <rect class="panel" x="16" y="16" width="358" height="130" rx="3"/>
+  <text class="number" x="342" y="44">01</text>
+  <text class="name" x="34" y="51">Studio</text>
+  <text class="job" x="34" y="78">Decide &amp; approve</text>
+  <g transform="translate(35 101)" fill="none" stroke="#dda783" stroke-width="1.8" stroke-linejoin="round">
+    <path d="M0 12h49l15-12h55l16 12h62l17-12h55l16 12h22"/>
+    <path d="M49 12h70l16 13h62l17-13" stroke-width="1.3"/>
+    <path d="M119 0v25" stroke-dasharray="3 3" stroke-width="1"/>
+    <g fill="#dda783" stroke="none">
+      <circle cy="12" r="3.5"/><circle cx="64" r="3.5"/><circle cx="119" r="3.5"/><circle cx="135" cy="12" r="3.5"/><circle cx="197" cy="25" r="3.5"/><circle cx="269" r="3.5"/>
+      <path d="m307 6 6 6-6 6-6-6Z"/>
+    </g>
+    <g fill="#1b1d1b" stroke-width="1.4">
+      <circle cx="49" cy="12" r="3"/><circle cx="214" cy="12" r="3"/>
+    </g>
+  </g>
+
+  <!-- Producer: separate work windows joined by dependencies. -->
+  <rect class="panel" x="16" y="172" width="358" height="130" rx="3"/>
+  <text class="number" x="342" y="200">02</text>
+  <text class="name" x="34" y="207">Producer</text>
+  <text class="job" x="34" y="234">Run &amp; verify</text>
+  <g transform="translate(35 253)">
+    <path d="M0 6h314M0 20h314M0 34h314" stroke="#a5a29d" stroke-width=".7" opacity=".3"/>
+    <path d="M70 6v14h30m69 0v14h49" stroke="#a5a29d" stroke-width="1.2" fill="none"/>
+    <g stroke="#dda783" stroke-width="1">
+      <rect x="0" y="2" width="70" height="8" fill="#dda783"/>
+      <rect x="100" y="16" width="69" height="8" fill="url(#hatch)"/>
+      <rect x="218" y="30" width="96" height="8" fill="#dda783" fill-opacity=".68"/>
+    </g>
+  </g>
+
+  <!-- Publisher: a review record with evidence alongside each check. -->
+  <rect class="panel" x="16" y="328" width="358" height="130" rx="3"/>
+  <text class="number" x="342" y="356">03</text>
+  <text class="name" x="34" y="363">Publisher</text>
+  <text class="job" x="34" y="390">Publish &amp; follow up</text>
+  <g transform="translate(35 409)">
+    <use href="#check"/>
+    <use href="#check" x="111"/>
+    <use href="#check" x="222"/>
+    <g stroke="#dda783" stroke-width="2">
+      <path d="M20 3h57M20 10h39M131 3h61M131 10h44M242 3h70M242 10h45"/>
+    </g>
+    <g stroke="#a5a29d" stroke-width="1.4" opacity=".7">
+      <path d="M20 22h66M20 28h43M131 22h67M131 28h34M242 22h70M242 28h51"/>
+    </g>
+  </g>
+</svg>
