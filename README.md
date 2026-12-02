@@ -74,11 +74,25 @@ See what depends on what, how each task will be checked, and which changes will 
 
 *One review connects the task graph to the proposed deliveries. This representative fixture shows local work alongside two pull requests.*
 
-### Keep working while tasks run
+### Attended or unattended
 
-Producer, Studio’s execution runtime, runs approved tasks in isolated worktrees and retains verification and review evidence. Open `/tasks` to inspect the work, `/workers` to find an assignment, or `studio runtime status` in another terminal to follow execution and steer a live worker.
+Choose how closely you want to follow a task. Producer, Studio’s execution runtime, runs approved work in isolated worktrees and keeps its transcript, verification, and review evidence available.
 
-[See a live worker under review](docs/assets/runtime-worker-review.png) · [Set up managed execution](RUNTIME.md)
+**Attended: work alongside the agent.** Mark yourself available for questions and guidance. Follow the live transcript, expand tool output, and steer the implementation as it runs.
+
+[![Attended Studio worker with Runtime Status on the left and a live guidance editor on the right](docs/assets/runtime-worker-guidance.png)](docs/assets/runtime-worker-guidance.png)
+
+*Send guidance to a running worker while keeping the rest of the work in view.*
+
+**Unattended: let approved work continue.** Tasks proceed without routine replies while you focus elsewhere. Close the view and return later to inspect the result and its independent review. Decisions that need your input still wait for an answer.
+
+[![Unattended Studio task in independent review, with expanded tool output and previously accepted guidance still visible](docs/assets/runtime-worker-review.png)](docs/assets/runtime-worker-review.png)
+
+*Follow the result into independent review, with the transcript and prior guidance still available. Both screenshots are native Sage Midnight captures from a controlled fixture.*
+
+Open `studio runtime status`, select an attempt, and press **v** for its live or saved view. Use **a** to change attendance on a live attempt and **s** to send guidance to a running implementation worker. **Unattended is the default.** Both modes follow the same approval, verification, and review process; closing a view leaves the work running.
+
+[Set up managed execution](RUNTIME.md) · [Inspect tasks and workers](docs/guide.md#discovery-and-approved-work)
 
 ## Bring your tools with you
 
