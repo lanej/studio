@@ -2,6 +2,8 @@
 import './runtime.mjs';
 import { selectedHost, runtimeIdentity } from './host-identity.mjs';
 import { activation } from './activation.mjs';
+import { pruneReleases, releaseKeep } from '../activation/releases.ts';
+import { stateDirectory } from '../config/state.ts';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -59,6 +61,7 @@ try {
     process.exit(await activation(action, status()));
   }
   if (!['build', 'restart'].includes(action)) throw new Error('Usage: bun scripts/lifecycle.mjs build|restart|status');
+  const keep = releaseKeep(process.env.STUDIO_RELEASES_KEEP);
   const selected = selectedHost(minimum);
   const names = files();
   const fingerprint = digest(root, names);
@@ -88,7 +91,7 @@ try {
         revision = run(['git', 'rev-parse', 'HEAD'], root, true);
     } catch { /* A source export can be installed before its first commit. */ }
     const manifest = installedFiles(stage);
-    const installed = { minimum, revision, fingerprint, platform: process.platform, arch: process.arch, files: manifest, sha256: digest(stage, manifest) };
+    const installed = { minimum, revision, fingerprint, platform: process.platform, arch: process.arch, files: manifest, sha256: digest(stage, manifest), installed_at: new Date().toISOString() };
     writeFileSync(join(stage, 'installation.json'), JSON.stringify(installed) + '\n');
     if (existsSync(destination)) {
       const previous = JSON.parse(readFileSync(join(destination, 'installation.json'), 'utf8'));
@@ -104,6 +107,15 @@ try {
       renameSync(link, launcher);
     } finally { rmSync(link, { force: true }); }
     console.error(`Installed studio at ${launcher}. Reload or relaunch Pi when ready.`);
+    try {
+      const retention = pruneReleases(releases, destination, keep, join(stateDirectory(), 'activation'));
+      if (retention.removed.length > 0)
+        console.error(`Removed ${retention.removed.length} old Studio release(s); retained ${retention.retained}.`);
+      if (retention.retained > keep)
+        console.error(`Retained ${retention.retained} Studio releases (limit ${keep}); older releases are still in use.`);
+    } catch (error) {
+      console.error(`Studio release cleanup deferred: ${error instanceof Error ? error.message : String(error)}`);
+    }
   } finally {
     if (stage !== undefined) rmSync(stage, { recursive: true, force: true });
     rmSync(lock, { recursive: true });
