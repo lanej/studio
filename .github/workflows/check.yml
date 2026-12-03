@@ -23,6 +23,7 @@ on:
       - 'scripts/studio'
       - 'acceptance/install-worktree-manager'
       - 'acceptance/install-document-tools'
+      - 'acceptance/fixtures/markdown-theme.md'
       - 'resources/**'
       - 'socrates/host.md'
       - 'vendor/**'
@@ -51,6 +52,7 @@ on:
       - 'scripts/studio'
       - 'acceptance/install-worktree-manager'
       - 'acceptance/install-document-tools'
+      - 'acceptance/fixtures/markdown-theme.md'
       - 'resources/**'
       - 'socrates/host.md'
       - 'vendor/**'
@@ -90,8 +92,17 @@ jobs:
       - name: Check shell entrypoints
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y shellcheck bubblewrap
+          sudo apt-get install -y shellcheck bubblewrap fonts-dejavu-core fd-find ripgrep
           shellcheck scripts/pi scripts/studio acceptance/install-worktree-manager acceptance/install-document-tools
+      - name: Verify Sage Markdown in native Studio
+        run: |
+          python3 -m pip install --disable-pip-version-check uv
+          bun run test:markdown-native -- --output "$RUNNER_TEMP/markdown-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: markdown-theme-${{ matrix.bun }}
+          path: ${{ runner.temp }}/markdown-evidence
       - run: bun run check
       - name: Verify native conversation interfaces
         run: |
