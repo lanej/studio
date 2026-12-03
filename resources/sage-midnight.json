@@ -60,6 +60,7 @@
     "infoBg": "#17231E"
   },
   "vars": {
+    "mdTableHeader": "#DDA783",
     "syntaxNull": "#D89DAE",
     "statusAttention": "#DDA783",
     "footerBg": "#1C2B23",

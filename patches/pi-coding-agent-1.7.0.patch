@@ -925,10 +925,18 @@ index be4a571..bcea3cb 100644
          finally {
              this.scopes.delete(toolCall.id);
 diff --git a/dist/modes/interactive/theme/theme-tokens.js b/dist/modes/interactive/theme/theme-tokens.js
-index ad9c033..8fa0dbb 100644
+index ad9c033..0df0cbe 100644
 --- a/dist/modes/interactive/theme/theme-tokens.js
 +++ b/dist/modes/interactive/theme/theme-tokens.js
-@@ -75,6 +75,7 @@ export const THEME_TOKENS = defineThemeTokens({
+@@ -57,6 +57,7 @@ export const THEME_TOKENS = defineThemeTokens({
+     toolTitle: { slot: "foreground", description: "Tool execution box title color" },
+     toolOutput: { slot: "foreground", description: "Tool execution box output text color" },
+     mdHeading: { slot: "foreground", description: "Markdown heading text" },
++    mdTableHeader: { slot: "foreground", description: "Markdown table header text", fallback: "text" },
+     mdLink: { slot: "foreground", description: "Markdown link text" },
+     mdLinkUrl: { slot: "foreground", description: "Markdown link URL" },
+     mdCode: { slot: "foreground", description: "Markdown inline code" },
+@@ -75,6 +76,7 @@ export const THEME_TOKENS = defineThemeTokens({
      syntaxVariable: { slot: "foreground", description: "Syntax highlighting: variable names" },
      syntaxString: { slot: "foreground", description: "Syntax highlighting: string literals" },
      syntaxNumber: { slot: "foreground", description: "Syntax highlighting: number literals" },
@@ -937,10 +945,22 @@ index ad9c033..8fa0dbb 100644
      syntaxOperator: { slot: "foreground", description: "Syntax highlighting: operators" },
      syntaxPunctuation: { slot: "foreground", description: "Syntax highlighting: punctuation" },
 diff --git a/dist/modes/interactive/theme/theme-tokens.d.ts b/dist/modes/interactive/theme/theme-tokens.d.ts
-index a9110e8..e7bf315 100644
+index a9110e8..99f9023 100644
 --- a/dist/modes/interactive/theme/theme-tokens.d.ts
 +++ b/dist/modes/interactive/theme/theme-tokens.d.ts
-@@ -190,6 +190,11 @@ export declare const THEME_TOKENS: {
+@@ -118,6 +118,11 @@ export declare const THEME_TOKENS: {
+         readonly slot: "foreground";
+         readonly description: "Markdown heading text";
+     };
++    readonly mdTableHeader: {
++        readonly slot: "foreground";
++        readonly description: "Markdown table header text";
++        readonly fallback: "text";
++    };
+     readonly mdLink: {
+         readonly slot: "foreground";
+         readonly description: "Markdown link text";
+@@ -190,6 +195,11 @@ export declare const THEME_TOKENS: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: number literals";
      };
@@ -953,23 +973,25 @@ index a9110e8..e7bf315 100644
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: type names";
 diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/theme/theme.js
-index a5d8838..4b76def 100644
+index a5d8838..aa0e964 100644
 --- a/dist/modes/interactive/theme/theme.js
 +++ b/dist/modes/interactive/theme/theme.js
-@@ -394,7 +394,11 @@ function splitThemeColors(colors) {
+@@ -394,7 +394,13 @@ function splitThemeColors(colors) {
  }
  function createTheme(themeJson, mode, sourcePath) {
      const colorMode = mode ?? getTerminalColorMode();
 -    const resolvedColors = withThemeTokenFallbacks(resolveThemeColors(themeJson.colors, themeJson.vars));
-+    // Accept the Studio role as a theme variable so the same theme file still loads in stock Pi.
-+    const colors = themeJson.vars?.syntaxNull === undefined
-+        ? themeJson.colors
-+        : { syntaxNull: "syntaxNull", ...themeJson.colors };
++    // Accept Studio roles as variables so the same theme file still loads in stock Pi.
++    const colors = {
++        ...(themeJson.vars?.syntaxNull === undefined ? {} : { syntaxNull: "syntaxNull" }),
++        ...(themeJson.vars?.mdTableHeader === undefined ? {} : { mdTableHeader: "mdTableHeader" }),
++        ...themeJson.colors,
++    };
 +    const resolvedColors = withThemeTokenFallbacks(resolveThemeColors(colors, themeJson.vars));
      const { fgColors, bgColors } = splitThemeColors(resolvedColors);
      return new Theme(fgColors, bgColors, colorMode, {
          name: themeJson.name,
-@@ -717,7 +721,7 @@ function buildCliHighlightTheme(t) {
+@@ -717,7 +723,7 @@ function buildCliHighlightTheme(t) {
          default: (s) => t.fg("text", s),
          keyword: (s) => t.fg("syntaxKeyword", s),
          built_in: (s) => t.fg("syntaxType", s),
@@ -978,3 +1000,11 @@ index a5d8838..4b76def 100644
          number: (s) => t.fg("syntaxNumber", s),
          regexp: (s) => t.fg("syntaxString", s),
          string: (s) => t.fg("syntaxString", s),
+@@ -875,6 +881,7 @@ export function getLanguageFromPath(filePath) {
+ export function getMarkdownTheme() {
+     return {
+         heading: (text) => theme.fg("mdHeading", text),
++        tableHeader: (text) => theme.fg("mdTableHeader", theme.bold(text)),
+         link: (text) => theme.fg("mdLink", text),
+         linkUrl: (text) => theme.fg("mdLinkUrl", text),
+         code: (text) => theme.fg("mdCode", text),

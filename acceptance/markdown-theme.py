@@ -10,6 +10,7 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -27,6 +28,7 @@ COLORS = {
     "heading": "#ACC8B7", "text": "#D7DFD9", "link": "#95B5D3",
     "destination": "#A3B1A7", "code": "#B7CB91", "list": "#E8C88B",
     "quote": "#9CAB9F", "number": "#C4B2D9", "surface": "#0D1513",
+    "tableHeader": "#DDA783",
 }
 
 
@@ -116,17 +118,19 @@ def audit(terminal, expected):
 
     def check(anchor, token=None, role=None, **attributes):
         token = token or anchor
-        matches = [(y, line.index(anchor) + anchor.index(token))
+        matches = [(y, line.index(anchor))
                    for y, line in enumerate(terminal.screen.display) if anchor in line]
         assert len(matches) == 1, (anchor, matches, terminal.text())
-        y, x = matches[0]
-        cells = [terminal.screen.buffer[y][x + offset] for offset, char in enumerate(token) if not char.isspace()]
+        y, anchor_x = matches[0]
+        columns = [anchor_x + match.start() + offset for match in re.finditer(re.escape(token), anchor)
+                   for offset, char in enumerate(token) if not char.isspace()]
+        cells = [terminal.screen.buffer[y][x] for x in columns]
         expected_values = dict(attributes)
         if role:
             expected_values["fg"] = expected[role]
         actual = [{field: getattr(cell, field) for field in expected_values} for cell in cells]
         assert cells and all(values == expected_values for values in actual), (anchor, token, expected_values, actual)
-        checks.append({"anchor": anchor, "token": token, "row": y, "column": x,
+        checks.append({"anchor": anchor, "token": token, "row": y, "columns": columns,
                        "expected": expected_values, "actual": actual, "passed": True})
 
     check("Service architecture", role="heading", bold=True, bg="default")
@@ -143,6 +147,14 @@ def audit(terminal, expected):
     check("local retries = 3", "local", role="link")
     check("local retries = 3", "retries", role="text")
     check("local retries = 3", "3", role="number")
+    check("│ Service │ Evidence │", "Service", role="tableHeader", bold=True, bg="default")
+    check("│ Service │ Evidence │", "Evidence", role="tableHeader", bold=True, bg="default")
+    check("│ Service │ Evidence │", "│", fg="default", bold=False, bg="default")
+    check("│ API     │ Current  │", "API", fg="default", bold=False, bg="default")
+    check("│ API     │ Current  │", "Current", fg="default", bold=False, bg="default")
+    check("│ API     │ Current  │", "│", fg="default", bold=False, bg="default")
+    for border in ["┌─────────┬──────────┐", "├─────────┼──────────┤", "└─────────┴──────────┘"]:
+        check(border, fg="default", bold=False, bg="default")
     for anchor in ["Keep the runtime independent.", "Configure", "Retain", "Service", "Evidence", "API", "Current", "return retries"]:
         assert anchor in terminal.text(), anchor
     for forbidden in ["Failed to load", "Error loading", "Cannot load", "Warning: Extension package", "Traceback", "error: Failed to listen"]:
