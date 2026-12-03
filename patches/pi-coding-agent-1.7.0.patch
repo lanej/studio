@@ -372,7 +372,7 @@ index 179acb7..a39236b 100644
       * Run the interactive mode. This is the main entry point.
       * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
 diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive/interactive-mode.js
-index 6d5d2e0..9b6f831 100644
+index 6d5d2e0..45dc1d6 100644
 --- a/dist/modes/interactive/interactive-mode.js
 +++ b/dist/modes/interactive/interactive-mode.js
 @@ -52,7 +52,7 @@ import { checkForNewPiVersion } from "../../utils/version-check.js";
@@ -422,7 +422,41 @@ index 6d5d2e0..9b6f831 100644
              fullscreenWheelScrollLines: this.settingsManager.getFullscreenWheelScrollLines(),
          });
          this.ui = createInteractiveTuiReference(() => this.renderer);
-@@ -876,11 +876,13 @@ export class InteractiveMode {
+@@ -644,6 +644,20 @@ export class InteractiveMode {
+             return;
+         }
+         this.startupNoticesShown = true;
++        const startupArt = process.env.STUDIO_LEAD_STARTUP_ART;
++        if (startupArt) {
++            const artWidth = Math.max(...startupArt.split("\n").map(visibleWidth)) + 2;
++            const art = new ThemedText(() => theme.fg("accent", startupArt), 1, 1);
++            const compact = new ThemedText(() => theme.fg("accent", "Studio lead"), 1, 1);
++            this.chatContainer.addChild({
++                render: (width) => (width >= artWidth ? art : compact).render(width),
++                invalidate: () => {
++                    art.invalidate();
++                    compact.invalidate();
++                },
++            });
++            return;
++        }
+         if (!this.changelogMarkdown && this.extensionChangelogUpdates.length === 0) {
+             return;
+         }
+@@ -760,8 +774,10 @@ export class InteractiveMode {
+             return;
+         this.registerSignalHandlers();
+         // Load changelogs (only show new entries, skip for resumed sessions)
+-        this.changelogMarkdown = this.getChangelogForDisplay();
+-        this.extensionChangelogUpdates = this.getExtensionChangelogUpdates();
++        if (!process.env.STUDIO_LEAD_STARTUP_ART) {
++            this.changelogMarkdown = this.getChangelogForDisplay();
++            this.extensionChangelogUpdates = this.getExtensionChangelogUpdates();
++        }
+         // Fullscreen renders on the alternate screen, so text printed to stdout here would stay in the shell
+         // after exit. Fullscreen shows the notice in the header instead (#11508).
+         if (this.renderer.mode !== "fullscreen") {
+@@ -876,11 +892,13 @@ export class InteractiveMode {
          // Ensure fd and rg are available after mounting the TUI (downloads if missing, adds to PATH via getBinDir)
          // so slow downloads do not make startup appear frozen.
          // Both are needed: fd for autocomplete, rg for grep tool and bash commands.
@@ -441,7 +475,7 @@ index 6d5d2e0..9b6f831 100644
          // Enable the remaining input handlers only after managed-tool setup completes.
          this.setupKeyHandlers();
          this.setupEditorSubmitHandler();
-@@ -923,6 +925,20 @@ export class InteractiveMode {
+@@ -923,6 +941,20 @@ export class InteractiveMode {
              this.ui.terminal.setTitle(`${APP_TITLE} - ${cwdBasename}`);
          }
      }
@@ -462,7 +496,16 @@ index 6d5d2e0..9b6f831 100644
      /**
       * Run the interactive mode. This is the main entry point.
       * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
-@@ -1840,7 +1856,7 @@ export class InteractiveMode {
+@@ -1012,7 +1044,7 @@ export class InteractiveMode {
+         }
+     }
+     async checkForPackageUpdates() {
+-        if (process.env.PI_OFFLINE) {
++        if (process.env.PI_OFFLINE || process.env.STUDIO_LEAD_STARTUP_ART) {
+             return [];
+         }
+         try {
+@@ -1840,7 +1872,7 @@ export class InteractiveMode {
          const cause = change.kind === "updated"
              ? `${APP_NAME} was updated to ${change.version} while this session was running (${VERSION})`
              : `The ${APP_NAME} installation this session runs from was removed or replaced`;
@@ -471,7 +514,7 @@ index 6d5d2e0..9b6f831 100644
          const restart = resumeCommand
              ? `Restart with \`${resumeCommand}\` to continue this session.`
              : `Restart ${APP_NAME}.`;
-@@ -2590,7 +2606,7 @@ export class InteractiveMode {
+@@ -2590,7 +2622,7 @@ export class InteractiveMode {
                  this.isBashMode = false;
                  this.updateEditorBorderColor();
              }
@@ -480,7 +523,7 @@ index 6d5d2e0..9b6f831 100644
                  // Double-escape with empty editor triggers /tree, /fork, or nothing based on setting
                  const action = this.settingsManager.getDoubleEscapeAction();
                  if (action !== "none") {
-@@ -2613,6 +2629,12 @@ export class InteractiveMode {
+@@ -2613,6 +2645,12 @@ export class InteractiveMode {
          // Register app action handlers
          this.defaultEditor.onAction("app.clear", () => this.handleCtrlC());
          this.defaultEditor.onCtrlD = () => this.handleCtrlD();
@@ -493,7 +536,7 @@ index 6d5d2e0..9b6f831 100644
          this.defaultEditor.onAction("app.suspend", () => this.handleCtrlZ());
          this.defaultEditor.onAction("app.thinking.cycle", () => this.cycleThinkingLevel());
          this.defaultEditor.onAction("app.model.cycleForward", () => this.cycleModel("forward"));
-@@ -2702,11 +2724,25 @@ export class InteractiveMode {
+@@ -2702,11 +2740,25 @@ export class InteractiveMode {
          this.editor.setText(text);
          this.showStatus("Startup is still in progress");
      }
@@ -519,7 +562,7 @@ index 6d5d2e0..9b6f831 100644
              // Handle commands
              if (text === "/settings") {
                  this.showSettingsSelector();
-@@ -2882,11 +2918,15 @@ export class InteractiveMode {
+@@ -2882,11 +2934,15 @@ export class InteractiveMode {
              if (this.session.isStreaming) {
                  this.editor.addToHistory?.(text);
                  this.editor.setText("");
@@ -536,7 +579,7 @@ index 6d5d2e0..9b6f831 100644
              // Normal message submission
              // First, move any pending bash components to chat
              this.flushPendingBashComponents();
-@@ -3697,7 +3737,7 @@ export class InteractiveMode {
+@@ -3697,7 +3753,7 @@ export class InteractiveMode {
          this.programResume?.clear();
          this.stop();
          await this.runtimeHost.dispose();
@@ -545,7 +588,7 @@ index 6d5d2e0..9b6f831 100644
          if (resumeCommand) {
              // Own line so the command can be selected with a triple-click (#12237).
              process.stdout.write(`${chalk.dim("To resume this session:")}\n${resumeCommand}\n`);
-@@ -3850,6 +3890,8 @@ export class InteractiveMode {
+@@ -3850,6 +3906,8 @@ export class InteractiveMode {
          const text = (this.editor.getExpandedText?.() ?? this.editor.getText()).trim();
          if (!text)
              return;
@@ -554,7 +597,7 @@ index 6d5d2e0..9b6f831 100644
          // Queue input during compaction (extension commands execute immediately)
          if (this.session.isCompacting) {
              if (this.isExtensionCommand(text)) {
-@@ -3867,7 +3909,7 @@ export class InteractiveMode {
+@@ -3867,7 +3925,7 @@ export class InteractiveMode {
          if (this.session.isStreaming) {
              this.editor.addToHistory?.(text);
              this.editor.setText("");
