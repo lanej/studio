@@ -22,15 +22,15 @@ export function taskStatusGlyph(status: string, theme: Pick<Theme, "fg">): strin
   return theme.fg(tone, glyph);
 }
 
-/** Only passive ancestor continuations use the optional-guide contrast target. */
-export function taskTreeGuides(
-  guides: string,
+/** Passive tree linework shares the optional-guide contrast target. */
+export function taskTreeConnectors(
+  connectors: string,
   selected: boolean,
   theme: Pick<Theme, "fg"> & Partial<Pick<Theme, "name" | "style">>,
 ): string {
-  if (theme.name !== sage.name || theme.style === undefined) return theme.fg("muted", guides);
+  if (theme.name !== sage.name || theme.style === undefined) return theme.fg("muted", connectors);
   const role = selected ? "annotation.guide.selected" : "annotation.guide";
-  return theme.style(guides, { fg: parseColor(sageUI.roles[role]) });
+  return theme.style(connectors, { fg: parseColor(sageUI.roles[role]) });
 }
 
 export function withTaskAssignment(

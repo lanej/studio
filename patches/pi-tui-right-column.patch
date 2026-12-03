@@ -495,3 +495,89 @@ index e2a21e4..1b4ccbd 100644
      bold: (text: string) => string;
      italic: (text: string) => string;
      strikethrough: (text: string) => string;
+diff --git a/dist/components/editor.d.ts b/dist/components/editor.d.ts
+index 577a578..20f0065 100644
+--- a/dist/components/editor.d.ts
++++ b/dist/components/editor.d.ts
+@@ -24,6 +24,8 @@ export interface TextChunk {
+ export declare function wordWrapLine(line: string, maxWidth: number, preSegmented?: Intl.SegmentData[]): TextChunk[];
+ export interface EditorTheme {
+     borderColor: (str: string) => string;
++    /** Optional ink for horizontal strokes; overflow labels keep borderColor. */
++    borderLineColor?: (str: string) => string;
+     selectList: SelectListTheme;
+ }
+ export interface EditorOptions {
+@@ -43,7 +45,10 @@ export declare class Editor implements Component, Focusable {
+     private renderedVisibleLineCount;
+     private renderedAutocompleteHeight;
+     private scrollOffset;
+-    borderColor: (str: string) => string;
++    private currentBorderColor;
++    get borderColor(): (str: string) => string;
++    set borderColor(color: (str: string) => string);
++    borderLineColor: ((str: string) => string) | undefined;
+     private autocompleteProvider?;
+     private autocompleteTriggerCharacters;
+     private autocompleteTriggerPattern;
+@@ -96,6 +101,7 @@ export declare class Editor implements Component, Focusable {
+     /** Internal setText that doesn't reset history state - used by navigateHistory */
+     private setTextInternal;
+     invalidate(): void;
++    protected colorBorder(text: string): string;
+     protected renderTopBorder(width: number, hiddenLineCount: number): string;
+     protected renderBottomBorder(width: number, hiddenLineCount: number): string;
+     render(width: number): string[];
+diff --git a/dist/components/editor.js b/dist/components/editor.js
+index 33970b5..9b10281 100644
+--- a/dist/components/editor.js
++++ b/dist/components/editor.js
+@@ -220,7 +220,16 @@ export class Editor {
+     // Vertical scrolling support
+     scrollOffset = 0;
+     // Border color (can be changed dynamically)
+-    borderColor;
++    currentBorderColor;
++    borderLineColor;
++    get borderColor() {
++        return this.currentBorderColor;
++    }
++    set borderColor(color) {
++        this.currentBorderColor = color;
++        // A caller's explicit focus or mode color still recolors the whole border.
++        this.borderLineColor = undefined;
++    }
+     // Autocomplete support
+     autocompleteProvider;
+     autocompleteTriggerCharacters = [...DEFAULT_AUTOCOMPLETE_TRIGGER_CHARACTERS];
+@@ -267,6 +276,7 @@ export class Editor {
+         this.tui = tui;
+         this.theme = theme;
+         this.borderColor = theme.borderColor;
++        this.borderLineColor = theme.borderLineColor;
+         const paddingX = options.paddingX ?? 0;
+         this.paddingX = Number.isFinite(paddingX) ? Math.max(0, Math.floor(paddingX)) : 0;
+         const maxVisible = options.autocompleteMaxVisible ?? 5;
+@@ -387,13 +397,20 @@ export class Editor {
+     invalidate() {
+         // No cached state to invalidate currently
+     }
++    colorBorder(text) {
++        if (!this.borderLineColor)
++            return this.borderColor(text);
++        // Only native border strokes use the optional ink, never their overflow labels.
++        return text.split(/(─+)/u).map((part) =>
++            part.startsWith("─") ? this.borderLineColor(part) : this.borderColor(part)).join("");
++    }
+     renderTopBorder(width, hiddenLineCount) {
+         const border = hiddenLineCount > 0 ? createScrollBorder("↑", hiddenLineCount, width) : "─".repeat(width);
+-        return this.borderColor(border);
++        return this.colorBorder(border);
+     }
+     renderBottomBorder(width, hiddenLineCount) {
+         const border = hiddenLineCount > 0 ? createScrollBorder("↓", hiddenLineCount, width) : "─".repeat(width);
+-        return this.borderColor(border);
++        return this.colorBorder(border);
+     }
+     render(width) {
+         const maxPadding = Math.max(0, Math.floor((width - 1) / 2));
