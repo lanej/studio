@@ -925,7 +925,7 @@ index be4a571..bcea3cb 100644
          finally {
              this.scopes.delete(toolCall.id);
 diff --git a/dist/modes/interactive/theme/theme-tokens.js b/dist/modes/interactive/theme/theme-tokens.js
-index ad9c033..0df0cbe 100644
+index ad9c033..8efa8f0 100644
 --- a/dist/modes/interactive/theme/theme-tokens.js
 +++ b/dist/modes/interactive/theme/theme-tokens.js
 @@ -57,6 +57,7 @@ export const THEME_TOKENS = defineThemeTokens({
@@ -936,7 +936,12 @@ index ad9c033..0df0cbe 100644
      mdLink: { slot: "foreground", description: "Markdown link text" },
      mdLinkUrl: { slot: "foreground", description: "Markdown link URL" },
      mdCode: { slot: "foreground", description: "Markdown inline code" },
-@@ -75,6 +76,7 @@ export const THEME_TOKENS = defineThemeTokens({
+@@ -71,10 +72,12 @@ export const THEME_TOKENS = defineThemeTokens({
+     toolDiffContext: { slot: "foreground", description: "Context lines in tool diffs" },
+     syntaxComment: { slot: "foreground", description: "Syntax highlighting: comments" },
+     syntaxKeyword: { slot: "foreground", description: "Syntax highlighting: keywords" },
++    syntaxExit: { slot: "foreground", description: "Syntax highlighting: return, throw and raise keywords", fallback: "syntaxKeyword" },
+     syntaxFunction: { slot: "foreground", description: "Syntax highlighting: function names" },
      syntaxVariable: { slot: "foreground", description: "Syntax highlighting: variable names" },
      syntaxString: { slot: "foreground", description: "Syntax highlighting: string literals" },
      syntaxNumber: { slot: "foreground", description: "Syntax highlighting: number literals" },
@@ -945,7 +950,7 @@ index ad9c033..0df0cbe 100644
      syntaxOperator: { slot: "foreground", description: "Syntax highlighting: operators" },
      syntaxPunctuation: { slot: "foreground", description: "Syntax highlighting: punctuation" },
 diff --git a/dist/modes/interactive/theme/theme-tokens.d.ts b/dist/modes/interactive/theme/theme-tokens.d.ts
-index a9110e8..99f9023 100644
+index a9110e8..c7e28f5 100644
 --- a/dist/modes/interactive/theme/theme-tokens.d.ts
 +++ b/dist/modes/interactive/theme/theme-tokens.d.ts
 @@ -118,6 +118,11 @@ export declare const THEME_TOKENS: {
@@ -960,7 +965,19 @@ index a9110e8..99f9023 100644
      readonly mdLink: {
          readonly slot: "foreground";
          readonly description: "Markdown link text";
-@@ -190,6 +195,11 @@ export declare const THEME_TOKENS: {
+@@ -174,6 +179,11 @@ export declare const THEME_TOKENS: {
+         readonly slot: "foreground";
+         readonly description: "Syntax highlighting: keywords";
+     };
++    readonly syntaxExit: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: return, throw and raise keywords";
++        readonly fallback: "syntaxKeyword";
++    };
+     readonly syntaxFunction: {
+         readonly slot: "foreground";
+         readonly description: "Syntax highlighting: function names";
+@@ -190,6 +200,11 @@ export declare const THEME_TOKENS: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: number literals";
      };
@@ -973,10 +990,10 @@ index a9110e8..99f9023 100644
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: type names";
 diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/theme/theme.js
-index a5d8838..aa0e964 100644
+index a5d8838..a2df571 100644
 --- a/dist/modes/interactive/theme/theme.js
 +++ b/dist/modes/interactive/theme/theme.js
-@@ -394,7 +394,13 @@ function splitThemeColors(colors) {
+@@ -394,7 +394,14 @@ function splitThemeColors(colors) {
  }
  function createTheme(themeJson, mode, sourcePath) {
      const colorMode = mode ?? getTerminalColorMode();
@@ -984,6 +1001,7 @@ index a5d8838..aa0e964 100644
 +    // Accept Studio roles as variables so the same theme file still loads in stock Pi.
 +    const colors = {
 +        ...(themeJson.vars?.syntaxNull === undefined ? {} : { syntaxNull: "syntaxNull" }),
++        ...(themeJson.vars?.syntaxExit === undefined ? {} : { syntaxExit: "syntaxExit" }),
 +        ...(themeJson.vars?.mdTableHeader === undefined ? {} : { mdTableHeader: "mdTableHeader" }),
 +        ...themeJson.colors,
 +    };
@@ -991,16 +1009,22 @@ index a5d8838..aa0e964 100644
      const { fgColors, bgColors } = splitThemeColors(resolvedColors);
      return new Theme(fgColors, bgColors, colorMode, {
          name: themeJson.name,
-@@ -717,7 +723,7 @@ function buildCliHighlightTheme(t) {
+@@ -715,9 +722,12 @@ let cachedCliHighlightTheme;
+ function buildCliHighlightTheme(t) {
+     return {
          default: (s) => t.fg("text", s),
-         keyword: (s) => t.fg("syntaxKeyword", s),
+-        keyword: (s) => t.fg("syntaxKeyword", s),
++        keyword: (s) => {
++            const word = s.toLowerCase();
++            return t.fg(word === "return" || word === "throw" || word === "raise" ? "syntaxExit" : "syntaxKeyword", s);
++        },
          built_in: (s) => t.fg("syntaxType", s),
 -        literal: (s) => t.fg("syntaxNumber", s),
 +        literal: (s) => t.fg(s === "nil" || s === "null" || s === "None" ? "syntaxNull" : "syntaxNumber", s),
          number: (s) => t.fg("syntaxNumber", s),
          regexp: (s) => t.fg("syntaxString", s),
          string: (s) => t.fg("syntaxString", s),
-@@ -875,6 +881,7 @@ export function getLanguageFromPath(filePath) {
+@@ -875,6 +885,7 @@ export function getLanguageFromPath(filePath) {
  export function getMarkdownTheme() {
      return {
          heading: (text) => theme.fg("mdHeading", text),

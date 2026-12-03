@@ -19,7 +19,11 @@ import sage from "../resources/sage-midnight.json" with { type: "json" };
 import sageSymbols from "../resources/sage-statusline.json" with { type: "json" };
 import theme from "../resources/theme.json" with { type: "json" };
 import { planGraphColor } from "../planning/graph-renderer.ts";
-import { loadThemeFromPath } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
+import {
+  highlightCode,
+  loadThemeFromPath,
+  setThemeInstance,
+} from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 
 function renderedColor(hex: string, mode: TerminalColorMode, background = false) {
   const color = parseColor(hex);
@@ -205,6 +209,72 @@ await test("table headers opt into copper while themes without the extension ret
     assert.equal(native.getFgAnsi("mdTableHeader"), foregroundAnsi(parseColor(sage.vars.mdTableHeader), mode));
     assert.equal(fallback.getFgAnsi("mdTableHeader"), fallback.getFgAnsi("text"));
     assert.notEqual(native.getFgAnsi("mdTableHeader"), native.getFgAnsi("mdHeading"));
+  }
+});
+
+await test("Sage separates native return, throw and raise keywords from ordinary code structure", () => {
+  const fixtures = [
+    {
+      language: "lua",
+      source: 'local function retry(attempt)\n  if attempt > 3 then return nil end\n  return "return throw raise"\nend',
+      exits: ["return", "return"],
+      structure: ["local", "function", "if", "then", "end"],
+    },
+    {
+      language: "typescript",
+      source: [
+        "function retry(attempt: number) {",
+        "  while (attempt > 0) { if (ready) break; else continue; }",
+        '  try { throw new Error("return throw raise"); }',
+        "  catch (error) { return error; } finally { cleanup(); }",
+        "  const raise = { return: returnValue, throw: throwing }; raise.return;",
+        "  // return throw raise",
+        "}",
+      ].join("\n"),
+      exits: ["throw", "return"],
+      structure: ["function", "while", "if", "break", "else", "continue", "try", "catch", "finally", "const"],
+    },
+    {
+      language: "python",
+      source: [
+        "def retry(attempt):",
+        "    while attempt:",
+        "        if ready: break",
+        "        else: continue",
+        '    try: raise ValueError("return throw raise")',
+        "    except ValueError: return None",
+        "    finally: cleanup()",
+        "    # return throw raise",
+      ].join("\n"),
+      exits: ["raise", "return"],
+      structure: ["def", "while", "if", "break", "else", "continue", "try", "except", "finally"],
+    },
+  ];
+  for (const mode of ["truecolor", "256color"] as const) {
+    const native = loadThemeFromPath(fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)), mode);
+    const fallback = loadThemeFromPath(fileURLToPath(new URL("../resources/theme.json", import.meta.url)), mode);
+    assert.equal(native.getFgAnsi("syntaxKeyword"), foregroundAnsi(parseColor("#ACC8B7"), mode));
+    assert.equal(native.getFgAnsi("syntaxExit"), foregroundAnsi(parseColor("#DDA783"), mode));
+    assert.equal(native.getFgAnsi("syntaxOperator"), native.getFgAnsi("text"));
+    assert.equal(native.getFgAnsi("syntaxPunctuation"), native.getFgAnsi("text"));
+    assert.equal(fallback.getFgAnsi("syntaxExit"), fallback.getFgAnsi("syntaxKeyword"));
+    setThemeInstance(native);
+    try {
+      for (const { language, source, exits, structure } of fixtures) {
+        const rendered = highlightCode(source, language).join("\n");
+        assert.equal(stripTerminalSequences(rendered), source, language);
+        const actualExits = rendered
+          .split(native.getFgAnsi("syntaxExit"))
+          .slice(1)
+          .map((span) => span.split("\x1b", 1)[0]);
+        assert.deepEqual(actualExits, exits, `${mode} ${language}`);
+        for (const keyword of structure) assert.ok(rendered.includes(native.fg("syntaxKeyword", keyword)), keyword);
+        assert.ok(!rendered.includes("\x1b[1m"));
+        assert.ok(!rendered.includes("\x1b[3m"));
+      }
+    } finally {
+      setThemeInstance(fallback);
+    }
   }
 });
 

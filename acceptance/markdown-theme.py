@@ -28,7 +28,7 @@ COLORS = {
     "heading": "#ACC8B7", "text": "#D7DFD9", "link": "#95B5D3",
     "destination": "#A3B1A7", "code": "#B7CB91", "list": "#E8C88B",
     "quote": "#9CAB9F", "number": "#C4B2D9", "surface": "#0D1513",
-    "tableHeader": "#DDA783",
+    "tableHeader": "#DDA783", "keyword": "#ACC8B7", "exit": "#DDA783",
 }
 
 
@@ -144,9 +144,11 @@ def audit(terminal, expected):
     check("context", italics=True)
     check("- Verify the release inputs.", "-", role="list")
     check("Implementation details may change.", role="quote", italics=True)
-    check("local retries = 3", "local", role="link")
+    check("local retries = 3", "local", role="keyword", bold=False)
     check("local retries = 3", "retries", role="text")
     check("local retries = 3", "3", role="number")
+    check("return retries", "return", role="exit", bold=False)
+    check("return retries", "retries", role="text", bold=False)
     check("│ Service │ Evidence │", "Service", role="tableHeader", bold=True, bg="default")
     check("│ Service │ Evidence │", "Evidence", role="tableHeader", bold=True, bg="default")
     check("│ Service │ Evidence │", "│", fg="default", bold=False, bg="default")
