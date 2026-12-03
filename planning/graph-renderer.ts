@@ -1,4 +1,7 @@
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
+import { parseColor } from "@earendil-works/pi-tui";
+import sage from "../resources/sage-midnight.json" with { type: "json" };
+import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import { taskWaves } from "./graph.ts";
 
 interface GraphTask {
@@ -24,8 +27,14 @@ const node = "●";
 // Frost belongs to the rail itself. Task titles use the surrounding text color.
 const laneColors: readonly ThemeColor[] = ["border", "syntaxNumber", "syntaxString", "syntaxKeyword", "warning"];
 
-export function planGraphColor(theme: Pick<Theme, "fg">) {
-  return (lane: number, text: string) => theme.fg(laneColors[lane % laneColors.length] ?? "accent", text);
+export function planGraphColor(theme: Pick<Theme, "fg"> & Partial<Pick<Theme, "name" | "style">>) {
+  return (lane: number, text: string) => {
+    const role = laneColors[lane % laneColors.length] ?? "accent";
+    // Dependency rails and arrows carry unique relationships, so retain structural contrast.
+    if (role === "border" && theme.name === sage.name && theme.style !== undefined)
+      return theme.style(text, { fg: parseColor(sageUI.roles.border) });
+    return theme.fg(role, text);
+  };
 }
 
 export function renderGraphPrefix(

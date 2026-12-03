@@ -74,6 +74,8 @@ The CLI can delete a bead with a settled unattended claim after checking process
 
 The Pi host checks that the task panel still belongs to the current session and handoff. The task source matches the Beads project and URL against the configured enrollment and supplies the panel with task observations and scoped receipts. The panel owns focus, draft-safe reply input and interaction. Retry and answer requests go through the existing execution guards. [Pi binding](../extension.ts), [task source](../tasks/source.ts), [task panel](../tasks/panel.ts)
 
+The task browser keeps each containment depth in a fixed three-column position. Deep trees can widen the tree pane while retaining at least 24 columns for the inspector. When the selected task still needs more space, every row shares one horizontal window, with a uniform ellipsis gutter marking clipped columns. Selection and resize keep the selected task and useful title text visible; ancestors and siblings are never shifted independently.
+
 ## Directory structure
 
 Use the [source layout](source-layout.md) as the directory reference. It distinguishes capability contracts and views, role adapters, shared terminal components, integration mechanics, package support, and the seven root module exceptions. Task-bound session execution uses `execution/interactive-*`; the supervised runtime retains its own store and phases. Shared verification, task and publication contracts are imported directly from their owning modules.

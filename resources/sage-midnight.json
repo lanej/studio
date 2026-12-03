@@ -60,6 +60,9 @@
     "infoBg": "#17231E"
   },
   "vars": {
+    "framePassiveBorder": "#3C4D44",
+    "frameIdleBorder": "#3C4D44",
+    "frameBorderText": "#909F95",
     "mdTableHeader": "#DDA783",
     "syntaxNull": "#D89DAE",
     "statusAttention": "#DDA783",

@@ -3,11 +3,7 @@ import { parentId, type Task } from "./contracts.ts";
 export interface TreeRow {
   task: Task;
   depth: number;
-  branch?: {
-    truncated: boolean;
-    guides: string;
-    endpoint: "├─ " | "└─ ";
-  };
+  branch?: string;
   warning?: string;
 }
 
@@ -43,16 +39,11 @@ export function taskTree(tasks: Task[]): TreeRow[] {
         ...(depth === 0
           ? {}
           : {
-              branch: {
-                truncated: depth > 5,
-                guides,
-                endpoint: moreSiblings ? "├─ " : "└─ ",
-              },
+              branch: `${guides}${moreSiblings ? "├─ " : "└─ "}`,
             }),
         ...(warning === undefined ? {} : { warning }),
       });
-      // Keep deep guides within the panel's width while retaining nearby ancestry.
-      const childGuides = depth === 0 ? "" : `${guides}${moreSiblings ? "│  " : "   "}`.slice(-12);
+      const childGuides = depth === 0 ? "" : `${guides}${moreSiblings ? "│  " : "   "}`;
       const directChildren = (children.get(task.id) ?? []).filter((child) => !seen.has(child.id)).reverse();
       for (const [index, child] of directChildren.entries())
         stack.push({

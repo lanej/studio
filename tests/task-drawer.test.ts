@@ -56,6 +56,7 @@ function browser(
   emptyHint?: string,
   height = 24,
   bindings = defaultPaneKeybindings,
+  palette: Pick<Theme, "fg" | "bg" | "bold" | "getBgAnsi"> & Partial<Pick<Theme, "name" | "style">> = theme,
 ) {
   const calls: string[] = [];
   const component = new TaskBrowser(
@@ -67,7 +68,7 @@ function browser(
       load: () => Promise.resolve(data),
       show: (id) => Promise.resolve(data.tasks.find((task) => task.id === id) ?? selected),
     },
-    theme,
+    palette,
     () => height,
     () => {},
     (id) => {
@@ -79,30 +80,60 @@ function browser(
   return { component, calls };
 }
 
-await test("quiet ancestor rails preserve branch endpoints, clipped ancestry and selected-row visibility", () => {
-  const data: TaskSnapshot = {
+function nestedTasks(depth: number): TaskSnapshot {
+  return {
     ...snapshot,
     attempts: [],
     tasks: [
-      { id: "root", title: "Delivery", status: "open" },
-      ...Array.from({ length: 8 }, (_, index) => {
-        const parent = index === 0 ? "root" : `stage-${String(index - 1)}`;
+      { id: "root", title: "Root", status: "open" },
+      ...Array.from({ length: depth }, (_, index) => {
+        const level = index + 1;
+        const parent = index === 0 ? "root" : `node-${String(index)}`;
         return [
-          { id: `stage-${String(index)}`, title: `Stage ${String(index)}`, parent, status: "open" },
-          { id: `check-${String(index)}`, title: "Checks", parent, status: "closed" },
+          { id: `node-${String(level)}`, title: `Node ${String(level)}`, parent, status: "open" },
+          { id: `tail-${String(level)}`, title: `Tail ${String(level)}`, parent, status: "open" },
         ];
       }).flat(),
     ],
   };
+}
+
+function taskRow(rows: string[], title: string): string {
+  const row = rows.find((line) => line.includes(`○ ${title}`));
+  assert.ok(row !== undefined, title);
+  return row;
+}
+
+await test("rendered task branches retain parent, ancestor and sibling columns beyond five levels", () => {
+  for (const width of [70, 100]) {
+    const { component } = browser(nestedTasks(8), undefined, undefined, 28);
+    for (let index = 0; index < 7; index++) component.handleInput("\x1b[B");
+    const rows = component.render(width);
+    assert(rows.every((line) => visibleWidth(line) === width));
+    const deepest = taskRow(rows, "Node 8");
+    for (let depth = 1; depth <= 8; depth++) {
+      const parent = taskRow(rows, depth === 1 ? "Root" : `Node ${String(depth - 1)}`);
+      const child = taskRow(rows, `Node ${String(depth)}`);
+      const sibling = taskRow(rows, `Tail ${String(depth)}`);
+      const column = child.indexOf("├");
+      assert.equal(column, parent.indexOf("○"), `Depth ${String(depth)} connects below its parent`);
+      assert.equal(sibling.indexOf("└"), column, `Depth ${String(depth)} siblings share a column`);
+      if (depth < 8) assert.equal(deepest.charAt(column), "│", "Ancestor continuation reaches its later sibling");
+    }
+    assert.doesNotMatch(rows.join("\n"), /…/u, "The eight-level tree fits without clipping");
+  }
+});
+
+await test("deep task views share one clipping origin and quiet every connector without dimming status or clipping cues", () => {
   for (const name of [sage.name, "dotfiles"]) {
-    for (const width of [70, 100]) {
+    for (const width of [38, 60, 100]) {
       const painted: { text: string; foreground: unknown }[] = [];
-      const structural: { text: string; tone: string }[] = [];
+      const semantic: { text: string; tone: string }[] = [];
       const palette: Pick<Theme, "fg" | "bg" | "bold" | "getBgAnsi" | "name" | "style"> = {
         ...theme,
         name,
         fg: (tone, text) => {
-          if (/[├└…]/u.test(text)) structural.push({ text, tone });
+          semantic.push({ text, tone });
           return text;
         },
         style: (text, options) => {
@@ -110,35 +141,35 @@ await test("quiet ancestor rails preserve branch endpoints, clipped ancestry and
           return text;
         },
       };
-      const component = new TaskBrowser(
-        data,
-        {
-          label: "Beads",
-          identity: "fixture",
-          load: () => Promise.resolve(data),
-          show: () => Promise.resolve(selected),
-        },
-        palette,
-        () => 28,
-        () => {},
-        () => {},
-      );
-      for (let index = 0; index < 7; index++) component.handleInput("\x1b[B");
+      const { component } = browser(nestedTasks(24), undefined, undefined, 56, defaultPaneKeybindings, palette);
+      for (let index = 0; index < 18; index++) component.handleInput("\x1b[B");
       const rows = component.render(width);
       assert(rows.every((line) => visibleWidth(line) === width));
-      assert.match(rows.join("\n"), /… (?:│ {2}){4}├─/u);
-      for (const text of ["├─ ", "└─ ", "… "])
-        assert(
-          structural.some((mark) => mark.text === text && mark.tone === "muted"),
-          text,
-        );
+      const parent = taskRow(rows, "Node 17");
+      const selectedRow = taskRow(rows, "Node 18");
+      const child = taskRow(rows, "Node 19");
+      const sibling = taskRow(rows, "Tail 18");
+      assert.equal(selectedRow.indexOf("├"), parent.indexOf("○"));
+      assert.equal(child.indexOf("├"), selectedRow.indexOf("○"));
+      assert.equal(sibling.indexOf("└"), selectedRow.indexOf("├"));
+      assert.equal(child.charAt(selectedRow.indexOf("├")), "│");
+      assert.equal(
+        rows[1]?.includes("○"),
+        false,
+        "A parent left of the viewport is clipped, never moved to a new column",
+      );
+      for (const row of rows.slice(1, 50))
+        assert.equal(row.charAt(4), "…", "Every visible row has the same overflow gutter");
+      assert(semantic.some(({ text, tone }) => text === "○" && tone === "muted"));
+      assert(semantic.some(({ text, tone }) => text === "… " && tone === "muted"));
       if (name === sage.name) {
-        assert(painted.every(({ text }) => /^[│ ]*$/u.test(text)));
+        assert(painted.every(({ text }) => /^[│├└─ ]*$/u.test(text)));
+        assert(painted.some(({ text }) => text.includes("└─")));
         for (const role of ["annotation.guide", "annotation.guide.selected"] as const)
           assert(
             painted.some(
               ({ text, foreground }) =>
-                text.includes("│") && isDeepStrictEqual(foreground, parseColor(sageUI.roles[role])),
+                text.includes("├─") && isDeepStrictEqual(foreground, parseColor(sageUI.roles[role])),
             ),
           );
       } else assert.deepEqual(painted, [], "Other themes retain their native muted tree styling");
