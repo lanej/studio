@@ -6,7 +6,7 @@ import { loadConfig } from "../config.ts";
 
 export async function startSession(args: string[] = []): Promise<void> {
   if (args.length === 0 && process.stdin.isTTY && process.stderr.isTTY) {
-    process.stderr.write("Studio lead · Starting Pi…\n");
+    process.stderr.write("Starting Studio lead…\n");
   }
   const lead = args.length === 0 ? (await loadConfig()).profile?.lead : undefined;
   const defaults = !lead ? [] : ["--provider", lead.provider, "--model", lead.model, "--thinking", lead.reasoning];
