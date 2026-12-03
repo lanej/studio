@@ -126,7 +126,7 @@ await test("quiet ancestor rails preserve branch endpoints, clipped ancestry and
       for (let index = 0; index < 7; index++) component.handleInput("\x1b[B");
       const rows = component.render(width);
       assert(rows.every((line) => visibleWidth(line) === width));
-      assert.match(rows.join("\n"), /… │  │  │  │  ├─/u);
+      assert.match(rows.join("\n"), /… (?:│ {2}){4}├─/u);
       for (const text of ["├─ ", "└─ ", "… "])
         assert(
           structural.some((mark) => mark.text === text && mark.tone === "muted"),
