@@ -3,7 +3,11 @@ import { parentId, type Task } from "./contracts.ts";
 export interface TreeRow {
   task: Task;
   depth: number;
-  branch?: string;
+  branch?: {
+    truncated: boolean;
+    guides: string;
+    endpoint: "├─ " | "└─ ";
+  };
   warning?: string;
 }
 
@@ -39,7 +43,11 @@ export function taskTree(tasks: Task[]): TreeRow[] {
         ...(depth === 0
           ? {}
           : {
-              branch: `${depth > 5 ? "… " : ""}${guides}${moreSiblings ? "├─ " : "└─ "}`,
+              branch: {
+                truncated: depth > 5,
+                guides,
+                endpoint: moreSiblings ? "├─ " : "└─ ",
+              },
             }),
         ...(warning === undefined ? {} : { warning }),
       });

@@ -1,6 +1,7 @@
 import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
+import sage from "../resources/sage-midnight.json" with { type: "json" };
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { parseColor, visibleWidth } from "@earendil-works/pi-tui";
 import { knownTaskStatus, TaskStatus } from "./contracts.ts";
 import type { TaskAssignment } from "../config.ts";
 
@@ -19,6 +20,17 @@ export function taskStatusGlyph(status: string, theme: Pick<Theme, "fg">): strin
       ? { glyph: sageUI.symbols["task.unknown"], tone: "muted" as const }
       : statusTones[recognized];
   return theme.fg(tone, glyph);
+}
+
+/** Only passive ancestor continuations use the optional-guide contrast target. */
+export function taskTreeGuides(
+  guides: string,
+  selected: boolean,
+  theme: Pick<Theme, "fg"> & Partial<Pick<Theme, "name" | "style">>,
+): string {
+  if (theme.name !== sage.name || theme.style === undefined) return theme.fg("muted", guides);
+  const role = selected ? "annotation.guide.selected" : "annotation.guide";
+  return theme.style(guides, { fg: parseColor(sageUI.roles[role]) });
 }
 
 export function withTaskAssignment(

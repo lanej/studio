@@ -4,6 +4,8 @@
     "surface.raised": "#17231E",
     "surface.selected": "#26352D",
     "border": "#6B8575",
+    "annotation.guide": "#3C4D44",
+    "annotation.guide.selected": "#4F6558",
     "text": "#D7DFD9",
     "text.strong": "#EEF1EE",
     "text.muted": "#A3B1A7",
