@@ -106,7 +106,7 @@ with tempfile.TemporaryDirectory(prefix="studio-standalone-") as temporary:
     launcher = home / ".local/bin/studio"
     releases = home / ".local/share/studio/releases"
     def retained_releases():
-        return {path for path in releases.iterdir() if path.is_dir() and not path.name.startswith(".")}
+        return {path.resolve() for path in releases.iterdir() if path.is_dir() and not path.name.startswith(".")}
     assert json.loads(run([str(launcher), "config", "--example"])) == json.loads(source_config)
     first = launcher.resolve()
     assert retained_releases() == {first.parents[1]}
