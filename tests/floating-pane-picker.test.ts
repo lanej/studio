@@ -11,7 +11,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { getThemeByName } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { paneKeybindingsSchema } from "../pane-keybindings-config.ts";
-import { pickLeadPane } from "../floating-pane-picker.ts";
+import { pickLeadPane } from "../components/floating-pane-picker.ts";
 
 await test("the Studio picker accepts same-read mnemonics, limits allowed choices and restores the draft at its cursor", async () => {
   class TestTui extends TuiMainScreen {

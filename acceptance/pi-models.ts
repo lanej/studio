@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Type } from "typebox";
 import { z } from "zod";
-import { mantleModels } from "../pi-models.ts";
+import { mantleModels } from "../integrations/pi-models.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), "studio-mantle-"));

@@ -1,7 +1,7 @@
 import { defineTool, keyText, type ExtensionAPI, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { Container, Text } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
-import { isEntry, isMessageRole, PiEntryType, PiMessageRole } from "../runtime.ts";
+import { isEntry, isMessageRole, PiEntryType, PiMessageRole } from "../integrations/pi-contract.ts";
 import { inspectDiagram } from "./inspector.ts";
 import { diagramParameters, parseDiagram } from "./model.ts";
 import { renderDiagram } from "./render.ts";

@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
 import { BeadsError } from "@lanej/task-runtime/beads";
 import { z } from "zod";
-import { knownTaskStatus, TaskStatus } from "../beads.ts";
-import { TaskBeads, beadSchema, type NativeBead } from "../task-service.ts";
+import { knownTaskStatus, TaskStatus } from "../tasks/contracts.ts";
+import { TaskBeads } from "../tasks/service.ts";
+import { beadSchema, type NativeBead } from "../tasks/service-contracts.ts";
 import { draftSchema } from "../planning/plan.ts";
 import { type Discovery, HandoffPhase } from "../discovery/model.ts";
 import { Discoveries } from "../discovery/store.ts";

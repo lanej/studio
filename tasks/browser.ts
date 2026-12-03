@@ -1,13 +1,22 @@
 import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { type TuiMouseEvent, hyperlink, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { taskTree, taskWorkerAssignment, taskWorkerDetails, type Task, type TreeRow } from "../beads.ts";
-import { framePaneRows, paintPaneLine, paneMouse } from "../floating-pane.ts";
-import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../pane-keybindings.ts";
+import {
+  type TuiMouseEvent,
+  hyperlink,
+  sliceByColumn,
+  Text,
+  truncateToWidth,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
+import { taskTree, type TreeRow } from "./tree.ts";
+import { taskWorkerAssignment, taskWorkerDetails } from "./formatting.ts";
+import type { Task } from "./contracts.ts";
+import { framePaneRows, paintPaneLine, paneMouse } from "../components/floating-pane.ts";
+import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../components/pane-keybindings.ts";
 import { selectorText } from "@lanej/pi-components";
 import { pendingDecision, ExecutionPhase } from "../execution/store.ts";
-import { githubLink } from "../github-links.ts";
-import { taskStatusGlyph, withTaskAssignment } from "./presentation.ts";
+import { githubLink } from "../components/github-links.ts";
+import { taskStatusGlyph, taskTreeConnectors, withTaskAssignment } from "./presentation.ts";
 import {
   currentReviewFinding,
   needsAttention,
@@ -82,7 +91,7 @@ export class TaskBrowser {
   constructor(
     private snapshot: TaskSnapshot,
     private readonly source: BrowserSource,
-    private readonly theme: Pick<Theme, "fg" | "bg" | "bold" | "getBgAnsi">,
+    private readonly theme: Pick<Theme, "fg" | "bg" | "bold" | "getBgAnsi"> & Partial<Pick<Theme, "name" | "style">>,
     private readonly height: () => number,
     private readonly changed: () => void,
     private readonly done: (paneTask: string | undefined, attemptId?: string) => void,
@@ -317,7 +326,9 @@ export class TaskBrowser {
     const inner = Math.max(1, width - 4);
     if (width < 7 || height < 5) return frame([], plain(this.row?.task.title ?? "No tasks yet"));
     const split = width >= 76 && this.rows.length > 0;
-    const treeWidth = split ? Math.min(31, Math.floor(inner * 0.41)) : inner;
+    const deepest = this.rows.reduce((depth, row) => Math.max(depth, row.depth), 0);
+    // Keep useful task labels beside deep branches while leaving a usable inspector.
+    const treeWidth = split ? Math.min(Math.max(31, deepest * 3 + 4 + 16), inner - 3 - 24) : inner;
     const detailWidth = split ? Math.max(1, inner - treeWidth - 3) : inner;
     const resized = this.detailWidth !== detailWidth || this.bodyHeight !== height - 4;
     this.detailWidth = detailWidth;
@@ -326,19 +337,36 @@ export class TaskBrowser {
     this.treeOffset = Math.max(0, Math.min(this.treeOffset, Math.max(0, this.rows.length - this.bodyHeight)));
     if (rowIndex < this.treeOffset) this.treeOffset = Math.max(0, rowIndex);
     if (rowIndex >= this.treeOffset + this.bodyHeight) this.treeOffset = rowIndex - this.bodyHeight + 1;
+    const rowWidth = Math.max(1, treeWidth - 2);
+    const croppedWidth = Math.max(1, rowWidth - 2);
+    const selectedColumn = (this.row?.depth ?? 0) * 3;
+    // Pan the whole canvas in depth-sized steps; never move individual ancestors.
+    const treeOrigin =
+      selectedColumn + Math.min(18, rowWidth) <= rowWidth
+        ? 0
+        : Math.ceil((selectedColumn + Math.min(18, croppedWidth) - croppedWidth) / 3) * 3;
+    const gutterWidth = treeOrigin === 0 ? 0 : rowWidth - croppedWidth;
+    const clipping = gutterWidth === 0 ? "" : this.theme.fg("muted", "…".padEnd(gutterWidth));
+    const contentWidth = rowWidth - gutterWidth;
     const tree = this.rows.slice(this.treeOffset, this.treeOffset + this.bodyHeight).map((row) => {
       const selected = row.task.id === this.selected;
       const glyph = needsAttention(row.task, this.snapshot)
         ? this.theme.fg("error", sageUI.states["execution.input"])
         : taskStatusGlyph(row.task.status, this.theme);
-      const branch = this.theme.fg("muted", row.branch ?? "");
-      const label = `${selected ? sageUI.symbols["ui.selection"] : " "} ${branch}${glyph} ${plain(row.task.title)}${row.warning === undefined ? "" : " " + sageUI.symbols["diagnostic.warning"]}`;
-      const padded = this.pad(
-        withTaskAssignment(label, taskWorkerAssignment(row.task)?.assignment, treeWidth, (text) =>
-          this.theme.fg("muted", text),
-        ),
-        treeWidth,
+      const branch = taskTreeConnectors(row.branch ?? "", selected, this.theme);
+      const label = `${branch}${glyph} ${plain(row.task.title)}${row.warning === undefined ? "" : ` ${sageUI.symbols["diagnostic.warning"]}`}`;
+      const content = withTaskAssignment(
+        label,
+        taskWorkerAssignment(row.task)?.assignment,
+        treeOrigin + contentWidth,
+        (text) => this.theme.fg("muted", text),
       );
+      const visible = truncateToWidth(
+        sliceByColumn(content, treeOrigin, visibleWidth(content), true),
+        contentWidth,
+        this.theme.fg("muted", "…"),
+      );
+      const padded = this.pad(`${selected ? sageUI.symbols["ui.selection"] : " "} ${clipping}${visible}`, treeWidth);
       return selected ? paintPaneLine(this.theme, "selectedBg", padded) : padded;
     });
     const details = this.details(detailWidth);

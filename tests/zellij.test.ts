@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { Database } from "bun:sqlite";
 import { test } from "node:test";
 import { ClientToServerMsgSchema } from "../generated/zellij/client_to_server_pb.js";
-import { Zellij } from "../zellij.ts";
+import { Zellij } from "../integrations/zellij.ts";
 
 await test("a lost pane launch is sent once and a replaced server is never focused", async (t) => {
   const root = await mkdtemp("/tmp/pi-zellij-test-");

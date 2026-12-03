@@ -6,11 +6,11 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { z } from "zod";
-import { Attempts, Phase, type Attempt } from "../attempts.ts";
+import { Attempts, Phase, type Attempt } from "../execution/interactive-attempts.ts";
 import { StudioProfile, ReasoningLevel } from "../config.ts";
 import { processFailure, signalProcessGroup } from "../process.ts";
-import { TaskBeads } from "../task-service.ts";
-import { submitResult } from "../task-verification.ts";
+import { TaskBeads } from "../tasks/service.ts";
+import { submitResult } from "../execution/interactive-verification.ts";
 import type { NativeBeads } from "./beads-fixture.ts";
 import type { BeadsHttpSource } from "./beads-http-fixture.ts";
 

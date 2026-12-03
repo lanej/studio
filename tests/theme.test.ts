@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   backgroundAnsi,
   colorToOklch,
@@ -8,13 +9,22 @@ import {
   indexedColor,
   parseColor,
   visibleWidth,
+  Markdown,
+  stripTerminalSequences,
   type TerminalColorMode,
+  type MarkdownTheme,
 } from "@earendil-works/pi-tui";
 import palette from "../resources/colors.json" with { type: "json" };
 import sage from "../resources/sage-midnight.json" with { type: "json" };
 import sageSymbols from "../resources/sage-statusline.json" with { type: "json" };
 import theme from "../resources/theme.json" with { type: "json" };
-import { planGraphColor } from "../plan-graph.ts";
+import { planGraphColor } from "../planning/graph-renderer.ts";
+import {
+  highlightCode,
+  loadThemeFromPath,
+  setThemeInstance,
+} from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
+import { highlight as highlightWithTheme } from "../node_modules/@earendil-works/pi-coding-agent/dist/utils/syntax-highlight.js";
 
 function renderedColor(hex: string, mode: TerminalColorMode, background = false) {
   const color = parseColor(hex);
@@ -42,7 +52,7 @@ await test("Nord text stays readable on every surface in truecolor and 256-color
   const colors = Object.entries(theme.colors);
   const backgrounds = colors.filter(([token]) => token.endsWith("Bg"));
   const foregrounds = colors.filter(([token]) => !token.endsWith("Bg"));
-  const decorativeTokens = new Set(["border", "borderMuted", "mdHr", "mdQuoteBorder", "thinkingOff"]);
+  const decorativeTokens = new Set(["border", "borderMuted", "mdHr", "mdQuoteBorder"]);
   assert.equal(palette.theme, "nord");
   assert.equal(theme.colors.userMessageBg, "#3B4252");
   assert.equal(theme.colors.selectedBg, "#434C5E");
@@ -167,4 +177,269 @@ await test("Studio status line symbols occupy one terminal cell", () => {
     sageSymbols.pullRequest,
   ];
   assert.equal(new Set(marks).size, marks.length);
+});
+
+await test("Sage Markdown uses independent reference, code and structure roles", () => {
+  const { text, accent, mdHeading, mdLink, mdCode, mdQuote, mdListBullet, userMessageBg, selectedBg } = sage.colors;
+  assert.equal(mdHeading, "#ACC8B7");
+  assert.equal(mdLink, "#95B5D3");
+  assert.equal(mdCode, "#B7CB91");
+  assert.equal(mdListBullet, "#E8C88B");
+  assert.equal(mdQuote, "#9CAB9F");
+  assert.equal(accent, mdHeading);
+  assert.equal(sage.vars.mdTableHeader, "#DDA783");
+  for (const mode of ["truecolor", "256color"] as const) {
+    const fg = (hex: string): string => foregroundAnsi(parseColor(hex), mode);
+    const markdown: string[] = [text, mdHeading, mdLink, mdCode, mdListBullet, sage.vars.mdTableHeader].map(fg);
+    assert.equal(new Set(markdown).size, markdown.length, mode);
+    for (const surface of [sage.export.pageBg, userMessageBg, selectedBg]) {
+      const background = renderedColor(surface, mode, true);
+      for (const hex of [text, mdHeading, mdLink, mdCode, mdQuote, mdListBullet, sage.vars.mdTableHeader]) {
+        const foreground = renderedColor(hex, mode);
+        const contrast = (luminance(foreground) + 0.05) / (luminance(background) + 0.05);
+        assert.ok(contrast >= 4.5, `${mode} ${hex} on ${surface} has ${contrast.toFixed(2)}:1 contrast`);
+      }
+    }
+  }
+});
+
+await test("table headers opt into copper while themes without the extension retain body ink", () => {
+  for (const mode of ["truecolor", "256color"] as const) {
+    const native = loadThemeFromPath(fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)), mode);
+    const fallback = loadThemeFromPath(fileURLToPath(new URL("../resources/theme.json", import.meta.url)), mode);
+    assert.equal(native.getFgAnsi("mdTableHeader"), foregroundAnsi(parseColor(sage.vars.mdTableHeader), mode));
+    assert.equal(fallback.getFgAnsi("mdTableHeader"), fallback.getFgAnsi("text"));
+    assert.notEqual(native.getFgAnsi("mdTableHeader"), native.getFgAnsi("mdHeading"));
+  }
+});
+
+await test("Sage separates native return, throw and raise keywords from ordinary code structure", () => {
+  const fixtures = [
+    {
+      language: "lua",
+      source: 'local function retry(attempt)\n  if attempt > 3 then return nil end\n  return "return throw raise"\nend',
+      exits: ["return", "return"],
+      structure: ["local", "function", "if", "then", "end"],
+    },
+    {
+      language: "typescript",
+      source: [
+        "function retry(attempt: number) {",
+        "  while (attempt > 0) { if (ready) break; else continue; }",
+        '  try { throw new Error("return throw raise"); }',
+        "  catch (error) { return error; } finally { cleanup(); }",
+        "  const raise = { return: returnValue, throw: throwing }; raise.return;",
+        "  // return throw raise",
+        "}",
+      ].join("\n"),
+      exits: ["throw", "return"],
+      structure: ["function", "while", "if", "break", "else", "continue", "try", "catch", "finally", "const"],
+    },
+    {
+      language: "python",
+      source: [
+        "def retry(attempt):",
+        "    while attempt:",
+        "        if ready: break",
+        "        else: continue",
+        '    try: raise ValueError("return throw raise")',
+        "    except ValueError: return None",
+        "    finally: cleanup()",
+        "    # return throw raise",
+      ].join("\n"),
+      exits: ["raise", "return"],
+      structure: ["def", "while", "if", "break", "else", "continue", "try", "except", "finally"],
+    },
+  ];
+  for (const mode of ["truecolor", "256color"] as const) {
+    const native = loadThemeFromPath(fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)), mode);
+    const fallback = loadThemeFromPath(fileURLToPath(new URL("../resources/theme.json", import.meta.url)), mode);
+    assert.equal(native.getFgAnsi("syntaxKeyword"), foregroundAnsi(parseColor("#ACC8B7"), mode));
+    assert.equal(native.getFgAnsi("syntaxExit"), foregroundAnsi(parseColor("#DDA783"), mode));
+    assert.equal(native.getFgAnsi("syntaxOperator"), native.getFgAnsi("text"));
+    assert.equal(native.getFgAnsi("syntaxPunctuation"), native.getFgAnsi("text"));
+    assert.equal(fallback.getFgAnsi("syntaxExit"), fallback.getFgAnsi("syntaxKeyword"));
+    setThemeInstance(native);
+    try {
+      for (const { language, source, exits, structure } of fixtures) {
+        const rendered = highlightCode(source, language).join("\n");
+        assert.equal(stripTerminalSequences(rendered), source, language);
+        const actualExits = rendered
+          .split(native.getFgAnsi("syntaxExit"))
+          .slice(1)
+          .map((span) => span.split("\x1b", 1)[0]);
+        assert.deepEqual(actualExits, exits, `${mode} ${language}`);
+        for (const keyword of structure) assert.ok(rendered.includes(native.fg("syntaxKeyword", keyword)), keyword);
+        assert.ok(!rendered.includes("\x1b[1m"));
+        assert.ok(!rendered.includes("\x1b[3m"));
+      }
+    } finally {
+      setThemeInstance(fallback);
+    }
+  }
+});
+
+await test("Sage assigns colors to native semantic roles without broad metadata emphasis", () => {
+  const fixtures = [
+    {
+      language: "py",
+      source:
+        "@dataclass(frozen=True)\nclass Policy:\n    delay: int = 3\n    ready = False\n    empty = None\n    # True False None @dataclass\n    def describe(value): return value\n    print(ready)\n",
+      expected: [
+        ["syntaxSpecial", "@dataclass("],
+        ["syntaxType", "Policy"],
+        ["syntaxType", "int"],
+        // The native built_in scope also includes callable built-ins.
+        ["syntaxType", "print"],
+        ["syntaxNumber", "3"],
+        ["syntaxBooleanTrue", "True"],
+        ["syntaxBooleanFalse", "False"],
+        ["syntaxNull", "None"],
+        ["syntaxComment", "# True False None @dataclass"],
+        ["syntaxFunction", "describe"],
+        ["text", "value"],
+        ["text", "("],
+        ["text", "):"],
+      ],
+    },
+    {
+      language: "ts",
+      source:
+        '@sealed\n@memo({enabled:true})\nclass Policy { delay: number = 3; ready: boolean = true; disabled = false; empty = null; label = "true false null"; }',
+      expected: [
+        ["syntaxAnnotation", "@sealed"],
+        ["syntaxAnnotation", "@memo"],
+        ["text", "({"],
+        ["text", "})"],
+        ["syntaxType", "Policy"],
+        ["syntaxType", "number"],
+        ["syntaxType", "boolean"],
+        ["syntaxNumber", "3"],
+        ["syntaxBooleanTrue", "true"],
+        ["syntaxBooleanFalse", "false"],
+        ["syntaxNull", "null"],
+        ["syntaxString", '"true false null"'],
+      ],
+    },
+    {
+      language: "rb",
+      source: 'status = :ready\nlabel = "value=#{status}\\n"\nkind = "#{class Policy; self; end}"\n',
+      expected: [
+        ["syntaxSymbol", ":ready"],
+        ["syntaxType", "Policy"],
+      ],
+    },
+    {
+      language: "rs",
+      source:
+        "#[derive(Debug)]\n#[path = \"module.rs\"]\nfn read<'a>(value: &'a str) { 'outer: loop { break 'outer; } }",
+      expected: [
+        ["syntaxSpecial", "#[derive(Debug)]"],
+        ["syntaxString", '"module.rs"'],
+        ["text", "'a"],
+        ["text", "'outer"],
+        ["syntaxType", "str"],
+        ["syntaxKeyword", "break"],
+      ],
+    },
+    {
+      // Revisit Ruby after Rust to exercise the language-sensitive theme cache.
+      language: "ruby",
+      source: "status: :ready",
+      expected: [
+        ["syntaxSymbol", "status:"],
+        ["syntaxSymbol", ":ready"],
+      ],
+    },
+    {
+      language: "javascript",
+      source: `"use strict";\nconst message = \`value=\${value}\\n\`;\n`,
+      expected: [["syntaxSpecial", '"use strict"']],
+    },
+  ] as const;
+  for (const mode of ["truecolor", "256color"] as const) {
+    const native = loadThemeFromPath(fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)), mode);
+    const fallback = loadThemeFromPath(fileURLToPath(new URL("../resources/theme.json", import.meta.url)), mode);
+    assert.equal(fallback.getFgAnsi("syntaxBooleanTrue"), fallback.getFgAnsi("syntaxNumber"));
+    assert.equal(fallback.getFgAnsi("syntaxBooleanFalse"), fallback.getFgAnsi("syntaxNumber"));
+    assert.equal(fallback.getFgAnsi("syntaxAnnotation"), fallback.getFgAnsi("muted"));
+    assert.equal(fallback.getFgAnsi("syntaxSymbol"), fallback.getFgAnsi("text"));
+    assert.equal(fallback.getFgAnsi("syntaxSpecial"), fallback.getFgAnsi("muted"));
+    assert.equal(native.getFgAnsi("syntaxSpecial"), native.getFgAnsi("text"));
+    assert.equal(
+      new Set(
+        (["syntaxBooleanTrue", "syntaxBooleanFalse", "syntaxNull"] as const).map((role) => native.getFgAnsi(role)),
+      ).size,
+      3,
+    );
+    setThemeInstance(native);
+    try {
+      for (const { language, source, expected } of fixtures) {
+        const rendered = highlightCode(source, language).join("\n");
+        assert.equal(stripTerminalSequences(rendered), source, language);
+        for (const [role, token] of expected)
+          assert.ok(rendered.includes(native.fg(role, token)), `${mode} ${language}: ${role} ${token}`);
+        assert.ok(
+          !rendered.includes(foregroundAnsi(parseColor("#E8C88B"), mode)),
+          "Native broad scopes must not invent amber boundaries",
+        );
+        assert.ok(!rendered.includes("\x1b[1m"));
+        assert.ok(!rendered.includes("\x1b[3m"));
+      }
+    } finally {
+      setThemeInstance(fallback);
+    }
+  }
+});
+
+await test("native class titles support contextual styles without changing caller defaults", () => {
+  const source = "class Policy:\n    def describe(self): pass";
+  const title = (text: string): string => `[title:${text}]`;
+  const type = (text: string): string => `[type:${text}]`;
+  const legacy = highlightWithTheme(source, { language: "python", theme: { title } });
+  const contextual = highlightWithTheme(source, { language: "python", theme: { title, "class title": type } });
+  assert.ok(legacy.includes("[title:Policy]"));
+  assert.ok(legacy.includes("[title:describe]"));
+  assert.ok(contextual.includes("[type:Policy]"));
+  assert.ok(contextual.includes("[title:describe]"));
+  const nestedSource = 'kind = "#{class Policy; self; end}"';
+  const nested = highlightWithTheme(nestedSource, { language: "ruby", theme: { title, "class title": type } });
+  assert.ok(nested.includes("[type:Policy]"));
+  const specific = highlightWithTheme(nestedSource, {
+    language: "ruby",
+    theme: { title, "class title": type, "string subst class title": (text: string) => `[nested:${text}]` },
+  });
+  assert.ok(specific.includes("[nested:Policy]"));
+});
+
+await test("the optional table-header callback receives only header cells and leaves legacy callers valid", () => {
+  const markdown = "**Decision**\n\n| Service | Evidence |\n| --- | --- |\n| API | Current |";
+  const identity = (text: string): string => text;
+  const native: MarkdownTheme = {
+    heading: identity,
+    link: identity,
+    linkUrl: identity,
+    code: identity,
+    codeBlock: identity,
+    codeBlockBorder: identity,
+    quote: identity,
+    quoteBorder: identity,
+    hr: identity,
+    listBullet: identity,
+    bold: (text) => `\x1b[1m${text}\x1b[22m`,
+    italic: identity,
+    strikethrough: identity,
+    underline: identity,
+  };
+  const seen: string[] = [];
+  const component = new Markdown(markdown, 0, 0, {
+    ...native,
+    tableHeader: (text) => {
+      seen.push(stripTerminalSequences(text).trim());
+      return native.bold(text);
+    },
+  });
+  const actual = component.render(60);
+  assert.deepEqual(seen, ["Service", "Evidence"]);
+  assert.deepEqual(actual, new Markdown(markdown, 0, 0, native).render(60));
 });

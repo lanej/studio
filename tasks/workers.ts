@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { Phase, type Attempt } from "../attempts.ts";
-import { knownTaskStatus, TaskStatus } from "../beads.ts";
+import { Phase, type Attempt } from "../execution/interactive-attempts.ts";
+import { knownTaskStatus, TaskStatus } from "./contracts.ts";
 import { hasInteractivePane } from "../execution/interactive-target.ts";
 import { ExecutionPhase, pendingDecision, VerificationPhase, type Execution } from "../execution/store.ts";
-import { owner, type NativeBead } from "../task-service.ts";
+import { owner, type NativeBead } from "./service-contracts.ts";
 import type { readTaskEvidence } from "./evidence.ts";
 
 interface WorkerState {

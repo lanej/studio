@@ -250,7 +250,7 @@ console.log(JSON.stringify({{discovery:record.id,ready:ready.id}}));store.close(
     if args.task_review:
         seed_reviews = f"""
 import {{ExecutionStore, executionSchema}} from {json.dumps(str(root / 'execution/store.ts'))};
-import {{Attempts, attemptSchema}} from {json.dumps(str(root / 'attempts.ts'))};
+import {{Attempts, attemptSchema}} from {json.dumps(str(root / 'execution/interactive-attempts.ts'))};
 const store = new ExecutionStore();
 for (const bead of {json.dumps(review_tasks)}.filter(task => task.assignee)) {{
     const repairing = bead.id === "ui-12.1";
@@ -365,12 +365,16 @@ interactive.close();
             # Rebuild the native view from recorded messages with the original display setting.
             os.write(master, b"/settings\r")
             pump(.35)
-            os.write(master, b"cache miss notices")
-            wait_text("Cache miss notices")
+            os.write(master, b"notices")
+            wait_text("Notices")
+            os.write(master, b"\r")
+            wait_text("Cache misses")
             os.write(master, b"\r")
             pump(.2)
             os.write(master, b"\r")
             pump(.15)
+            os.write(master, b"\x1b")
+            pump(.25)
             os.write(master, b"\x1b")
             pump(.25)
 
@@ -459,7 +463,7 @@ interactive.close();
                 for label in ["Inline replacements", "The reviewer found:", "chooseLayout()", "renderDiff()"]:
                     assert label in text, text
                 assert "Changes requested" not in text and "Reviewing" not in text, text
-                assert "activation.ts" not in text and "Extension \"" not in text, text
+                assert "activation/extension.ts" not in text and "Extension \"" not in text, text
                 capture("task-readability-review")
                 os.write(master, b"\t\t\t\r")
                 for _ in range(24):

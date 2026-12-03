@@ -24,7 +24,7 @@ import {
   type SaveResult,
 } from "@lanej/copydesk/protocol";
 import { z } from "zod";
-import { OperationIdReused } from "../operation-witness.ts";
+import { OperationIdReused } from "../planning/operation-witness.ts";
 import { type PlanningDocuments, PlanningSaveError, type PlanningBinding } from "../planning/documents.ts";
 import { FeedbackRequestReused, FeedbackState, type FeedbackRecord } from "../planning/feedback.ts";
 import {

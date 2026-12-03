@@ -10,7 +10,7 @@ import {
   type StatusItem,
   type StatusTheme,
 } from "@lanej/pi-components";
-import { planGraph, renderGraphPrefix } from "../plan-graph.ts";
+import { planGraph, renderGraphPrefix } from "../planning/graph-renderer.ts";
 import { withTaskAssignment } from "../tasks/presentation.ts";
 import { renderBeadProgress } from "./bead-progress.ts";
 import { taskMarks } from "./columns.ts";

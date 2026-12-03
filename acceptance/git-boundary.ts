@@ -3,9 +3,9 @@ import { access, chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "../process.ts";
-import { gitState } from "../task-verification.ts";
+import { gitState } from "../execution/verification-checks.ts";
 import { safeGit } from "../execution/git.ts";
-import { snapshotTools } from "../delegation.ts";
+import { snapshotTools } from "../delegation/snapshot-tools.ts";
 
 const fixture = await realpath(await mkdtemp(join(tmpdir(), "studio-git-boundary-")));
 const project = join(fixture, "source");

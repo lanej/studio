@@ -34,6 +34,7 @@
     "test:local": "bun acceptance/local-run.ts",
     "configure": "python3 scripts/configure.py .",
     "test:terminal": "uv run --script acceptance/terminal.py",
+    "test:markdown-native": "uv run --script acceptance/markdown-theme.py",
     "test:socrates-ui": "uv run --script acceptance/socrates-status.py",
     "test:documents-native": "uv run --script acceptance/documents.py",
     "test:standalone": "python3 scripts/test-standalone.py",

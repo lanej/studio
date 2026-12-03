@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { z } from "zod";
-import { tabId, Zellij } from "../zellij.ts";
+import { tabId, Zellij } from "../integrations/zellij.ts";
 import { processStart } from "../process.ts";
 import { ExecutionPhase, type Execution } from "./store.ts";
 import type { InteractiveTarget } from "./target.ts";

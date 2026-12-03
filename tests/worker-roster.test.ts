@@ -5,9 +5,9 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { Attempts, Phase, attemptSchema } from "../attempts.ts";
+import { Attempts, Phase, attemptSchema } from "../execution/interactive-attempts.ts";
 import { ExecutionPhase, ExecutionStore, VerificationPhase, executionSchema } from "../execution/store.ts";
-import { owner } from "../task-service.ts";
+import { owner } from "../tasks/service-contracts.ts";
 import { readTaskEvidence } from "../tasks/evidence.ts";
 import { workerAssignments } from "../tasks/workers.ts";
 

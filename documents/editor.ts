@@ -3,9 +3,9 @@ import { z } from "zod";
 import type { AttachmentState, EditorLauncher, LaunchRequest } from "@lanej/copydesk";
 import type { EditorRegistration } from "@lanej/copydesk/protocol";
 import type { StudioConfig } from "../config.ts";
-import { requireIntegration } from "../integrations.ts";
+import { requireIntegration } from "../integrations/availability.ts";
 import { processStart, run } from "../process.ts";
-import { Zellij } from "../zellij.ts";
+import { Zellij } from "../integrations/zellij.ts";
 
 const processBinding = z.object({
   pid: z.number().int().positive(),

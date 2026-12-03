@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { stateDirectory } from "../attempts.ts";
+import { stateDirectory } from "../config/state.ts";
 
 export const loopSchema = z.object({
   session: z.string().min(1),

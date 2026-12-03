@@ -23,7 +23,7 @@ import { reconcileAttempt, retainClaim } from "../execution/recovery.ts";
 import { maintainAttempt } from "../execution/supervisor.ts";
 import { writeFile } from "node:fs/promises";
 import { draftSchema, planDigest } from "../planning/plan.ts";
-import { beadSchema, owner } from "../task-service.ts";
+import { beadSchema, owner } from "../tasks/service-contracts.ts";
 import { randomUUID } from "node:crypto";
 import { specRecord } from "../socrates/spec.ts";
 

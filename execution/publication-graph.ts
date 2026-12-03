@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { sha } from "../delivery-record.ts";
+import { sha } from "./delivery-record.ts";
 import { HandoffPhase } from "../discovery/model.ts";
 import { Discoveries } from "../discovery/store.ts";
 import {
@@ -8,7 +8,7 @@ import {
   TaskDelivery,
   type LeadDraft,
 } from "../planning/plan.ts";
-import type { NativeBead } from "../task-service.ts";
+import type { NativeBead } from "../tasks/service-contracts.ts";
 import type { RetainedHandoffIntent } from "./handoff-model.ts";
 import { ExecutionPhase } from "./phase.ts";
 import type { Execution, ExecutionStore } from "./store.ts";

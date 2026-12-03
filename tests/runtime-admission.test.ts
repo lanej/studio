@@ -10,7 +10,7 @@ import { z } from "zod";
 import { ExecutionBeads, requireUnattendedTask } from "../execution/beads.ts";
 import { retainClaim, reconcileAttempt } from "../execution/recovery.ts";
 import { ExecutionStore, ExecutionPhase, executionSchema } from "../execution/store.ts";
-import { beadSchema, owner } from "../task-service.ts";
+import { beadSchema, owner } from "../tasks/service-contracts.ts";
 import { StudioProfile, runtimeProjectSchema } from "../config.ts";
 
 await test("unattended admission skips interactive children before claim and fences retained claims", async () => {

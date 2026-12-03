@@ -15,7 +15,7 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { registerPromptLoops } from "../sessions/extension.ts";
-import { registerActivationAdmission } from "../activation.ts";
+import { registerActivationAdmission } from "../activation/extension.ts";
 import { LoopStore } from "../sessions/store.ts";
 
 await test("actual SDK commands preserve live loop ownership, activation gates, and inspected restart recovery", async () => {

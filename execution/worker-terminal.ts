@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { stripTerminalSequences, truncateToWidth } from "@earendil-works/pi-tui";
 import { processFailure, run } from "../process.ts";
-import { Zellij } from "../zellij.ts";
+import { Zellij } from "../integrations/zellij.ts";
 import { loadConfig } from "../config.ts";
-import { requireIntegration } from "../integrations.ts";
+import { requireIntegration } from "../integrations/availability.ts";
 import { statusLine, type RuntimeStatus } from "./status.ts";
 import type { Execution } from "./store.ts";
 

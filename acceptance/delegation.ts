@@ -9,10 +9,10 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { AgentRole, DefaultProvider, ReasoningLevel } from "../config.ts";
 import { run } from "../process.ts";
-import { coldReadInstructions } from "../review-contract.ts";
-import { PiEvent } from "../runtime.ts";
+import { coldReadInstructions } from "../reviewer/contract.ts";
+import { PiEvent } from "../integrations/pi-contract.ts";
 
-import { piExecutable } from "../task-run.ts";
+import { piExecutable } from "../execution/interactive-launch.ts";
 
 enum Scenario {
   Complete = "complete",

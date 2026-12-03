@@ -19,12 +19,14 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { z } from "zod";
-import { taskDetails, taskLabel, taskSchema, taskTree } from "../beads.ts";
+import { taskDetails, taskLabel } from "../tasks/formatting.ts";
+import { taskSchema } from "../tasks/contracts.ts";
+import { taskTree } from "../tasks/tree.ts";
 
-import { githubLink, renderReferences } from "../github-links.ts";
-import { footerModelLabel } from "../footer.ts";
-import { highlightSearchOutput } from "../search-renderer.ts";
-import { prepareShellSyntax } from "../shell-syntax.ts";
+import { githubLink, renderReferences } from "../components/github-links.ts";
+import { footerModelLabel } from "../lead/footer.ts";
+import { highlightSearchOutput } from "../model-tools/search-renderer.ts";
+import { prepareShellSyntax } from "../code-intelligence/shell-syntax.ts";
 
 const execute = promisify(execFile);
 const root = fileURLToPath(new URL("../", import.meta.url));

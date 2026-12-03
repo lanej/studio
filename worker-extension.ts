@@ -1,9 +1,10 @@
-import { recoverManagedBinding, registerActivation, registerActivationAdmission } from "./activation.ts";
-import { FooterStatus } from "./runtime.ts";
+import { recoverManagedBinding, registerActivation, registerActivationAdmission } from "./activation/extension.ts";
+import { FooterStatus } from "./components/status.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { realpath } from "node:fs/promises";
 import { z } from "zod";
-import { Attempts, Phase, stateDirectory, type Attempt } from "./attempts.ts";
+import { Attempts, Phase, type Attempt } from "./execution/interactive-attempts.ts";
+import { stateDirectory } from "./config/state.ts";
 import { loadLeadKeybindings, registerStudio } from "./extension.ts";
 import { registerLeadControls } from "./lead/extensions/managed.ts";
 import { socratesGuidance } from "./socrates/guidance.ts";
@@ -12,9 +13,9 @@ import { LeadMode } from "./planning/plan.ts";
 import { runtimeModelAllowed } from "./execution/profile.ts";
 import { StudioProfile } from "./config.ts";
 import { processStart } from "./process.ts";
-import { TaskBeads } from "./task-service.ts";
-import { submitResult } from "./task-verification.ts";
-import { appendVerificationEvent, registerTranscriptEvents, VerificationOutcome } from "./transcript-events.ts";
+import { TaskBeads } from "./tasks/service.ts";
+import { submitResult } from "./execution/interactive-verification.ts";
+import { appendVerificationEvent, registerTranscriptEvents, VerificationOutcome } from "./execution/transcript.ts";
 import { registerTaskSubmission } from "./worker/extensions/submission.ts";
 
 async function matchWorker(ctx: ExtensionContext, record: Attempt): Promise<number> {

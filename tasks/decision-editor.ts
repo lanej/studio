@@ -9,9 +9,9 @@ import {
   truncateToWidth,
   visibleWidth,
 } from "@earendil-works/pi-tui";
-import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../pane-keybindings.ts";
+import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../components/pane-keybindings.ts";
 import { selectorText } from "@lanej/pi-components";
-import { framePaneRows, paintPaneLine, paneMouse } from "../floating-pane.ts";
+import { framePaneRows, paintPaneLine, paneMouse } from "../components/floating-pane.ts";
 
 export class DecisionEditor {
   readonly capturesViewportInput = true;

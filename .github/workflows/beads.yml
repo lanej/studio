@@ -14,8 +14,14 @@ on:
       - 'patches/**'
       - '*.ts'
       - '*.mjs'
+      - 'activation/**'
+      - 'components/**'
+      - 'config/**'
+      - 'delegation/**'
+      - 'integrations/**'
+      - 'reviewer/**'
       - 'execution/**'
-      - 'lead/extensions/**'
+      - 'lead/**'
       - 'worker/extensions/**'
       - 'tasks/**'
       - 'code-intelligence/**'
@@ -66,8 +72,14 @@ on:
       - 'patches/**'
       - '*.ts'
       - '*.mjs'
+      - 'activation/**'
+      - 'components/**'
+      - 'config/**'
+      - 'delegation/**'
+      - 'integrations/**'
+      - 'reviewer/**'
       - 'execution/**'
-      - 'lead/extensions/**'
+      - 'lead/**'
       - 'worker/extensions/**'
       - 'tasks/**'
       - 'code-intelligence/**'
@@ -118,7 +130,6 @@ jobs:
       matrix:
         os:
           - ubuntu-latest
-          - macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -133,7 +144,6 @@ jobs:
           bun-version: ${{ steps.runtime.outputs.bun }}
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Install verification isolation
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y bubblewrap

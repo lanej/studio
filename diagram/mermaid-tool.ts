@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Type } from "typebox";
-import { stateDirectory } from "../attempts.ts";
+import { stateDirectory } from "../config/state.ts";
 import { mermaidSourceLimit, renderMermaidArtifact, type MermaidArtifact } from "./mermaid-artifact.ts";
 
 export const mermaidTool = "render_mermaid";

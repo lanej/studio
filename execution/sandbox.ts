@@ -17,10 +17,10 @@ import { basename, delimiter, dirname, isAbsolute, join, relative } from "node:p
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { configPath } from "../config.ts";
 import { packageRoot } from "../package-resources.ts";
-import { stateDirectory } from "../attempts.ts";
+import { stateDirectory } from "../config/state.ts";
 import { run, processFailure } from "../process.ts";
 import { safeGit } from "./git.ts";
-import { gitState } from "../task-verification.ts";
+import { gitState } from "./verification-checks.ts";
 
 export interface VerificationSandbox {
   argv: string[];

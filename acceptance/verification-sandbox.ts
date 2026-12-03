@@ -5,7 +5,7 @@ import { delimiter, join } from "node:path";
 import { processMatchesStart, processStart, run } from "../process.ts";
 import { assertVerificationIsolation, verificationSandbox } from "../execution/sandbox.ts";
 import { safeGit } from "../execution/git.ts";
-import { gitState, runCheck } from "../task-verification.ts";
+import { gitState, runCheck } from "../execution/verification-checks.ts";
 import { createServer } from "node:net";
 import { once } from "node:events";
 

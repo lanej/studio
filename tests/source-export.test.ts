@@ -41,7 +41,10 @@ await test("manifest-only source exports preserve extension modules and the inst
       timeout: 15_000,
     });
     assert.match(await readFile(gitProbe, "utf8"), /unavailable/u, "the real source selector used its no-Git fallback");
-    assert.deepEqual(await readFile(join(artifact, "keybindings.ts")), await readFile(join(root, "keybindings.ts")));
+    assert.deepEqual(
+      await readFile(join(artifact, "lead/extensions/history-keybindings.ts")),
+      await readFile(join(root, "lead/extensions/history-keybindings.ts")),
+    );
     for (const resource of [
       "package.json",
       "bun.lock",

@@ -4,9 +4,10 @@ import { BeadsHttp, type components } from "@lanej/task-runtime/beads";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { BeadsReader, parentId, taskSchema } from "../beads.ts";
+import { BeadsReader } from "../integrations/beads-cli.ts";
+import { parentId, taskSchema } from "../tasks/contracts.ts";
 import { run } from "../process.ts";
-import { beadSchema, type NativeBead } from "../task-service.ts";
+import { beadSchema, type NativeBead } from "../tasks/service-contracts.ts";
 import { withBeadsHttp } from "./beads-http-fixture.ts";
 import { verificationControl } from "./verification-control.ts";
 
