@@ -47,6 +47,7 @@ with tempfile.TemporaryDirectory(prefix="studio-standalone-") as temporary:
            "PATH": str(guard) + os.pathsep + os.environ["PATH"]}
     env.pop("STUDIO_CONFIG", None)
     env.pop("STUDIO_STATE_DIR", None)
+    env.pop("STUDIO_RELEASES_KEEP", None)
     def run(args, expected=0, cwd=None, stderr_contains=None, timeout=command_timeout):
         print(shlex.join(args), flush=True)
         try:
@@ -103,8 +104,12 @@ with tempfile.TemporaryDirectory(prefix="studio-standalone-") as temporary:
     source_config = run([str(source / "scripts/studio"), "config", "--example"])
     run([bun, "scripts/lifecycle.mjs", "build"])
     launcher = home / ".local/bin/studio"
+    releases = home / ".local/share/studio/releases"
+    def retained_releases():
+        return {path for path in releases.iterdir() if path.is_dir() and not path.name.startswith(".")}
     assert json.loads(run([str(launcher), "config", "--example"])) == json.loads(source_config)
     first = launcher.resolve()
+    assert retained_releases() == {first.parents[1]}
     assert data_change_guidance in run(read_socrates_guidance, cwd=first.parents[1])
     run([bun, "--no-env-file", "-e", """
 import assert from "node:assert/strict";
@@ -182,6 +187,16 @@ assert.equal(typeof adapter.registerSocrates, "function");
     assert settings["packages"] == [str(first.parents[1])]
     run([bun, "scripts/lifecycle.mjs", "build"])
     assert launcher.resolve() == first
+    assert retained_releases() == {first.parents[1]}, "An unchanged source must reuse its release"
+    settings_before = (home / "agent/settings.json").read_bytes()
+    for invalid_limit in ("", "0", "-1", "1.5", "three"):
+        env["STUDIO_RELEASES_KEEP"] = invalid_limit
+        run([bun, "scripts/lifecycle.mjs", "build"], expected=1, stderr_contains="STUDIO_RELEASES_KEEP")
+        assert launcher.resolve() == first
+        assert retained_releases() == {first.parents[1]}
+        assert (home / "agent/settings.json").read_bytes() == settings_before
+        assert not (home / ".local/share/studio/install.lock").exists()
+    env.pop("STUDIO_RELEASES_KEEP")
     status = json.loads(run([bun, "scripts/lifecycle.mjs", "status"]))
     assert status["installed_fingerprint"] and status["running_revision"] is None
     run([bun, "scripts/lifecycle.mjs", "restart"], expected=3)
@@ -192,14 +207,6 @@ assert.equal(typeof adapter.registerSocrates, "function");
     changed = json.loads(run([bun, "scripts/lifecycle.mjs", "status"]))
     assert changed["installed_fingerprint"] is None
     dependency.write_bytes(original_dependency)
-    # A real staged source validation failure must leave the previous installation usable.
-    cli = source / "cli.ts"
-    original = cli.read_text()
-    cli.write_text("invalid syntax {{{")
-    run([bun, "scripts/lifecycle.mjs", "build"], expected=1)
-    assert launcher.resolve() == first
-    run([str(launcher), "config", "--example"])
-    cli.write_text(original)
     # An insufficient runtime fails before staging and leaves the previous installation usable.
     source_manifest = source / "package.json"
     original_manifest = source_manifest.read_text()
@@ -209,6 +216,7 @@ assert.equal(typeof adapter.registerSocrates, "function");
     run([bun, "scripts/lifecycle.mjs", "build"], expected=1,
         stderr_contains=f"Studio requires Bun {future_minimum}")
     assert launcher.resolve() == first
+    assert retained_releases() == {first.parents[1]}
     run([str(launcher), "config", "--example"])
     assert not (home / ".local/share/studio/install.lock").exists()
     # An environment newer than the declared floor is accepted by installation and both launchers.
@@ -217,6 +225,45 @@ assert.equal(typeof adapter.registerSocrates, "function");
     run([bun, "scripts/lifecycle.mjs", "build"])
     run([str(launcher), "config", "--example"])
     assert "1.7.0" in run([str(launcher.resolve().with_name("pi")), "--version"])
+    second = launcher.resolve()
+    assert second != first
+    assert retained_releases() == {first.parents[1], second.parents[1]}
     source_manifest.write_text(original_manifest)
+    # Four genuine successful builds retain only the three newest releases by default.
+    readme = source / "README.md"
+    original_readme = readme.read_text()
+    readme.write_text(original_readme + "\n<!-- retention acceptance: third build -->\n")
+    run([bun, "scripts/lifecycle.mjs", "build"])
+    third = launcher.resolve()
+    assert retained_releases() == {first.parents[1], second.parents[1], third.parents[1]}
+    readme.write_text(original_readme + "\n<!-- retention acceptance: fourth build -->\n")
+    run([bun, "scripts/lifecycle.mjs", "build"])
+    fourth = launcher.resolve()
+    assert len({first, second, third, fourth}) == 4
+    assert retained_releases() == {second.parents[1], third.parents[1], fourth.parents[1]}
+    assert not first.parents[1].exists(), "The oldest unused release should be pruned"
+    run([str(launcher), "config", "--example"])
+    # Lowering retention cannot prune anything when staged source validation fails.
+    before_failure = retained_releases()
+    settings_before = (home / "agent/settings.json").read_bytes()
+    cli = source / "cli.ts"
+    original_cli = cli.read_text()
+    cli.write_text("invalid syntax {{{")
+    env["STUDIO_RELEASES_KEEP"] = "1"
+    run([bun, "scripts/lifecycle.mjs", "build"], expected=1)
+    assert launcher.resolve() == fourth
+    assert retained_releases() == before_failure
+    assert (home / "agent/settings.json").read_bytes() == settings_before
+    assert not (home / ".local/share/studio/install.lock").exists()
+    assert not any(path.name.startswith(".stage-") for path in releases.iterdir())
+    run([str(launcher), "config", "--example"])
+    cli.write_text(original_cli)
+    # Reinstalling the selected source applies a custom limit without making a new release.
+    env["STUDIO_RELEASES_KEEP"] = "2"
+    run([bun, "scripts/lifecycle.mjs", "build"])
+    assert launcher.resolve() == fourth
+    assert retained_releases() == {third.parents[1], fourth.parents[1]}
+    run([str(launcher), "config", "--example"])
+    readme.write_text(original_readme)
     assert not calls.exists(), calls.read_text() if calls.exists() else ""
 print("Standalone source and installed bundle verified with Node/npm unavailable.")
