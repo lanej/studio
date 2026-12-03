@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyte==0.8.2", "pillow", "fonttools==4.68.0", "brotli==1.2.1"]
 # ///
-"""Check Sage Markdown in the installed Studio lead, retaining native PTY evidence."""
+"""Check Sage Markdown and code in the installed lead, retaining native PTY evidence."""
 import argparse
 import hashlib
 from importlib import import_module
@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw, ImageFont
 ui = import_module("socrates-status")
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "acceptance/fixtures/markdown-theme.md"
+CODE_FIXTURE = ROOT / "acceptance/fixtures/coding-theme.ts.txt"
 THEME = ROOT / "resources/sage-midnight.json"
 SYMBOLS = ROOT / "acceptance/fixtures/symbols.woff2"
 PALETTE = json.loads((ROOT / "resources/sage-terminal-ui.json").read_text())
@@ -28,7 +29,9 @@ COLORS = {
     "heading": "#ACC8B7", "text": "#D7DFD9", "link": "#95B5D3",
     "destination": "#A3B1A7", "code": "#B7CB91", "list": "#E8C88B",
     "quote": "#9CAB9F", "number": "#C4B2D9", "surface": "#0D1513",
-    "tableHeader": "#DDA783",
+    "tableHeader": "#DDA783", "keyword": "#ACC8B7", "exit": "#DDA783",
+    "function": "#8CC5CC", "type": "#B7BDE3", "true": "#95B5D3",
+    "false": "#C4B2D9", "null": "#D89DAE", "comment": "#9CAB9F",
 }
 
 
@@ -113,7 +116,7 @@ def capture(terminal, output, name):
     image.save(output / f"{name}.png")
 
 
-def audit(terminal, expected):
+def cell_checker(terminal, expected):
     checks = []
 
     def check(anchor, token=None, role=None, **attributes):
@@ -133,6 +136,11 @@ def audit(terminal, expected):
         checks.append({"anchor": anchor, "token": token, "row": y, "columns": columns,
                        "expected": expected_values, "actual": actual, "passed": True})
 
+    return checks, check
+
+
+def audit(terminal, expected):
+    checks, check = cell_checker(terminal, expected)
     check("Service architecture", role="heading", bold=True, bg="default")
     check("Release checklist", role="heading", bold=True, bg="default")
     check("Separate policy from mechanism.", fg="default")
@@ -144,9 +152,11 @@ def audit(terminal, expected):
     check("context", italics=True)
     check("- Verify the release inputs.", "-", role="list")
     check("Implementation details may change.", role="quote", italics=True)
-    check("local retries = 3", "local", role="link")
+    check("local retries = 3", "local", role="keyword", bold=False)
     check("local retries = 3", "retries", role="text")
     check("local retries = 3", "3", role="number")
+    check("return retries", "return", role="exit", bold=False)
+    check("return retries", "retries", role="text", bold=False)
     check("│ Service │ Evidence │", "Service", role="tableHeader", bold=True, bg="default")
     check("│ Service │ Evidence │", "Evidence", role="tableHeader", bold=True, bg="default")
     check("│ Service │ Evidence │", "│", fg="default", bold=False, bg="default")
@@ -157,71 +167,128 @@ def audit(terminal, expected):
         check(border, fg="default", bold=False, bg="default")
     for anchor in ["Keep the runtime independent.", "Configure", "Retain", "Service", "Evidence", "API", "Current", "return retries"]:
         assert anchor in terminal.text(), anchor
-    for forbidden in ["Failed to load", "Error loading", "Cannot load", "Warning: Extension package", "Traceback", "error: Failed to listen"]:
-        assert forbidden.encode() not in terminal.raw, forbidden
+    return checks
+
+
+def audit_code(terminal, expected):
+    checks, check = cell_checker(terminal, expected)
+
+    def code(anchor, token=None, role=None):
+        check(anchor, token, role, bold=False, italics=False, underscore=False)
+
+    code("// The words return, throw, and raise", role="comment")
+    code("type Result<T>", "type", "keyword")
+    code("type Result<T>", "Result", "text")
+    code("ok: true; value", "true", "true")
+    code("ok: false; reason", "false", "false")
+    code("reason: string | null", "string", "type")
+    code("reason: string | null", "null", "null")
+    code("interface Policy", "interface", "keyword")
+    code("interface Policy", "Policy", "text")
+    code("attempt: number", "number", "type")
+    code("Promise<number>", "Promise", "type")
+    code("decide(", "decide", "function")
+    code("decide(", "(", "text")
+    code("try { if (n < 0)", "try", "keyword")
+    code("throw new Error", "throw", "exit")
+    code("throw new Error", "Error", "type")
+    code("catch (error)", "catch", "keyword")
+    code("catch (error) { return", "return", "exit")
+    code("finally { n += 0; }", "finally", "keyword")
+    code("finally { n += 0; }", "0", "number")
+    code("const ms = await", "await", "keyword")
+    code("if (ms > 0) return", "return", "exit")
+    code("`retry in", role="code")
+    code("${ms}", role="text")
+    code("ms`", role="code")
+    code("yield", role="keyword")
+    code("break", role="keyword")
+    code("continue", role="keyword")
+    code("return:", "return", "text")
+    code("throw:", "throw", "text")
+    code('"raise"', role="code")
+    code('"return"', role="code")
+    code("labels.throw", "throw", "text")
+    code('"retry\\n"', role="code")
+    # The pinned grammar has no isolated escape or interpolation-boundary scope.
+    # These cells retain string/neutral roles; broad scopes cannot claim amber.
+    first = next(y for y, line in enumerate(terminal.screen.display) if "// The words" in line)
+    last = next(y for y, line in enumerate(terminal.screen.display) if "const note" in line)
+    for y in range(first, last + 1):
+        for cell in terminal.screen.buffer[y].values():
+            assert cell.fg != expected["list"], (y, cell)
+            assert not cell.bold and not cell.italics, (y, cell)
     return checks
 
 
 def run(output):
-    fixture = FIXTURE.read_text()
+    fixtures = [("markdown", FIXTURE.read_text(), audit, "Service architecture", "return retries"),
+                ("code", "```typescript\n" + CODE_FIXTURE.read_text() + "```\n", audit_code,
+                 "// The words return, throw", "const note")]
     manifest = {"nativePi": True, "launcher": "scripts/studio lead", "externalInference": False,
-                "fixtureSha256": digest(FIXTURE), "themeSha256": digest(THEME),
+                "fixtureSha256": digest(FIXTURE), "codingFixtureSha256": digest(CODE_FIXTURE),
+                "themeSha256": digest(THEME),
                 "symbolFontSha256": digest(SYMBOLS),
                 "acceptanceSha256": digest(Path(__file__)), "captures": [],
                 "terminalDefaults": {"foreground": COLORS["text"], "background": COLORS["surface"]},
-                "limitations": ["Pi 1.7.0 uses body-colored bold; its theme has no independent strong foreground slot."]}
+                "limitations": ["Pi 1.7.0 uses body-colored bold; its theme has no independent strong foreground slot.",
+                                "Highlight.js 10.7.3 has no isolated escape or interpolation-boundary scope.",
+                                "Unscoped custom type names stay neutral; generic title scopes in return annotations retain native function coloring."]}
     manifest["commit"] = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
                                          capture_output=True, text=True, check=True).stdout.strip()
     ui.palette = PALETTE
     output.mkdir(parents=True, exist_ok=True)
-    for mode in ["truecolor", "256color"]:
-        with tempfile.TemporaryDirectory(prefix="studio-markdown-") as directory:
-            home = Path(directory)
-            project, agent = home / "project", home / "agent"
-            project.mkdir()
-            agent.mkdir()
-            (home / "config.json").write_text("{}")
-            (agent / "settings.json").write_text(json.dumps({
-                "theme": "sage-midnight", "quietStartup": True, "packages": [str(ROOT)],
-                "retry": {"enabled": False, "maxRetries": 0}}))
-            (agent / "models.json").write_text(json.dumps({"providers": {"fixture": {
-                "baseUrl": "http://127.0.0.1:9/v1", "api": "openai-completions",
-                "apiKey": "fixture", "models": [{"id": "tiny"}]}}}))
-            env = {**os.environ, "HOME": str(home), "PI_CODING_AGENT_DIR": str(agent),
-                   "STUDIO_CONFIG": str(home / "config.json"), "STUDIO_STATE_DIR": str(home / "state"),
-                   "PI_SKIP_VERSION_CHECK": "1", "PI_TELEMETRY": "0", "TERM": "xterm-256color",
-                   "COLORTERM": "truecolor" if mode == "truecolor" else "", "LANG": "C.UTF-8"}
-            for name in ["TERM_PROGRAM", "TERMINAL_EMULATOR", "KITTY_WINDOW_ID", "WEZTERM_PANE", "TMUX",
-                         "ITERM_SESSION_ID", "WT_SESSION", "GHOSTTY_RESOURCES_DIR", "ALACRITTY_WINDOW_ID",
-                         "WARP_SESSION_ID", "WARP_TERMINAL_SESSION_UUID", "NO_COLOR", "FORCE_COLOR"]:
-                env.pop(name, None)
-            source = """import {SessionManager} from '@earendil-works/pi-coding-agent';
-const s=SessionManager.create(%s);
-s.appendMessage({role:'user',content:'Review the shared Markdown fixture.',timestamp:Date.now()});
-s.appendMessage({role:'assistant',content:[{type:'text',text:%s}],api:'openai-completions',provider:'fixture',model:'tiny',usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}},stopReason:'stop',timestamp:Date.now()});
-console.log(s.getSessionFile());""" % (json.dumps(str(project)), json.dumps(fixture))
-            session = subprocess.run(["bun", "--no-env-file", "-e", source], cwd=ROOT, env=env,
-                                     capture_output=True, text=True, check=True).stdout.strip()
-            expected = terminal_colors(mode, env)
-            terminal = ui.Terminal(project, env, output, session, mode="regular", columns=100, rows=44)
-            try:
-                for columns in [100, 60]:
-                    if terminal.screen.columns != columns:
-                        terminal.resize(columns, 44)
-                    terminal.contains("Service architecture")
-                    terminal.contains("return retries")
-                    terminal.pump(0.3)
-                    name = f"sage-markdown-{mode}-{columns}"
-                    capture(terminal, output, name)
-                    checks = audit(terminal, expected)
-                    (output / f"{name}.audit.json").write_text(json.dumps(checks, indent=2) + "\n")
-                    manifest["captures"].append({"name": name, "mode": mode, "columns": columns, "rows": 44,
-                                                "checks": len(checks), "passed": True})
-            finally:
-                terminal.close()
+    for kind, fixture, auditor, first_anchor, last_anchor in fixtures:
+        for mode in ["truecolor", "256color"]:
+            with tempfile.TemporaryDirectory(prefix=f"studio-{kind}-") as directory:
+                home = Path(directory)
+                project, agent = home / "project", home / "agent"
+                project.mkdir()
+                agent.mkdir()
+                (home / "config.json").write_text("{}")
+                (agent / "settings.json").write_text(json.dumps({
+                    "theme": "sage-midnight", "quietStartup": True, "packages": [str(ROOT)],
+                    "retry": {"enabled": False, "maxRetries": 0}}))
+                (agent / "models.json").write_text(json.dumps({"providers": {"fixture": {
+                    "baseUrl": "http://127.0.0.1:9/v1", "api": "openai-completions",
+                    "apiKey": "fixture", "models": [{"id": "tiny"}]}}}))
+                env = {**os.environ, "HOME": str(home), "PI_CODING_AGENT_DIR": str(agent),
+                       "STUDIO_CONFIG": str(home / "config.json"), "STUDIO_STATE_DIR": str(home / "state"),
+                       "PI_SKIP_VERSION_CHECK": "1", "PI_TELEMETRY": "0", "TERM": "xterm-256color",
+                       "COLORTERM": "truecolor" if mode == "truecolor" else "", "LANG": "C.UTF-8"}
+                for name in ["TERM_PROGRAM", "TERMINAL_EMULATOR", "KITTY_WINDOW_ID", "WEZTERM_PANE", "TMUX",
+                             "ITERM_SESSION_ID", "WT_SESSION", "GHOSTTY_RESOURCES_DIR", "ALACRITTY_WINDOW_ID",
+                             "WARP_SESSION_ID", "WARP_TERMINAL_SESSION_UUID", "NO_COLOR", "FORCE_COLOR"]:
+                    env.pop(name, None)
+                source = """import {SessionManager} from '@earendil-works/pi-coding-agent';
+    const s=SessionManager.create(%s);
+    s.appendMessage({role:'user',content:'Review the shared fixture.',timestamp:Date.now()});
+    s.appendMessage({role:'assistant',content:[{type:'text',text:%s}],api:'openai-completions',provider:'fixture',model:'tiny',usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}},stopReason:'stop',timestamp:Date.now()});
+    console.log(s.getSessionFile());""" % (json.dumps(str(project)), json.dumps(fixture))
+                session = subprocess.run(["bun", "--no-env-file", "-e", source], cwd=ROOT, env=env,
+                                         capture_output=True, text=True, check=True).stdout.strip()
+                expected = terminal_colors(mode, env)
+                terminal = ui.Terminal(project, env, output, session, mode="regular", columns=100, rows=44)
+                try:
+                    for columns in [100, 60]:
+                        if terminal.screen.columns != columns:
+                            terminal.resize(columns, 44)
+                        terminal.contains(first_anchor)
+                        terminal.contains(last_anchor)
+                        terminal.pump(0.3)
+                        name = f"sage-{kind}-{mode}-{columns}"
+                        capture(terminal, output, name)
+                        for forbidden in ["Failed to load", "Error loading", "Cannot load", "Warning: Extension package", "Traceback", "error: Failed to listen"]:
+                            assert forbidden.encode() not in terminal.raw, forbidden
+                        checks = auditor(terminal, expected)
+                        (output / f"{name}.audit.json").write_text(json.dumps(checks, indent=2) + "\n")
+                        manifest["captures"].append({"name": name, "fixture": kind, "mode": mode, "columns": columns, "rows": 44,
+                                                    "checks": len(checks), "passed": True})
+                finally:
+                    terminal.close()
     manifest["artifacts"] = {path.name: digest(path) for path in sorted(output.iterdir()) if path.is_file() and path.name != "manifest.json"}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    print("PASS native Studio Sage Markdown: both terminal depths, wide/narrow frames, semantic colors and typography")
+    print("PASS native Studio Sage Markdown and code: both terminal depths, wide/narrow frames, semantic colors and typography")
 
 
 if __name__ == "__main__":
