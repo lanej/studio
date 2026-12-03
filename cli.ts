@@ -372,13 +372,19 @@ _studio_complete() {
 complete -F _studio_complete studio
 `;
   if (shell === "zsh")
-    return `${header}
-_studio_complete() {
+    return `#compdef studio
+${header}
+_studio() {
   local -a candidates
   candidates=("\${(@f)$(studio completion --query -- "\${words[@]:1:$((CURRENT - 1))}")}")
   [[ -n "\${candidates[1]}" ]] && compadd -- "\${candidates[@]}"
 }
-compdef _studio_complete studio
+# Run on the first autoloaded call; sourcing only registers the function.
+if [[ "\${funcstack[1]}" == "_studio" ]]; then
+  _studio "$@"
+else
+  compdef _studio studio
+fi
 `;
   return `${header}
 function __studio_candidates
@@ -393,6 +399,7 @@ complete -c studio -f -a '(__studio_candidates)'
 
 program
   .command("completion")
+  .alias("completions")
   .description("Generate opt-in standalone shell completion (offline)")
   .addArgument(new Argument("[shell]", "shell to generate").choices(["bash", "zsh", "fish"]))
   .addOption(new Option("--query", "Query offline candidates").hideHelp())
@@ -405,7 +412,7 @@ program
 try {
   // Query tokens are data, not generation arguments (which have shell choices).
   const queryIndex = process.argv.indexOf("--query");
-  if (process.argv[2] === "completion" && queryIndex === 3) {
+  if (["completion", "completions"].includes(process.argv[2] ?? "") && queryIndex === 3) {
     const separator = process.argv.indexOf("--", queryIndex);
     const candidates = completionCandidates(separator === -1 ? [] : process.argv.slice(separator + 1));
     if (candidates.length > 0) console.log(candidates.join("\n"));
