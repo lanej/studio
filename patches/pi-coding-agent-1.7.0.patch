@@ -372,7 +372,7 @@ index 179acb7..a39236b 100644
       * Run the interactive mode. This is the main entry point.
       * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
 diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive/interactive-mode.js
-index 6d5d2e0..9b6f831 100644
+index 6d5d2e0..e6f395e 100644
 --- a/dist/modes/interactive/interactive-mode.js
 +++ b/dist/modes/interactive/interactive-mode.js
 @@ -52,7 +52,7 @@ import { checkForNewPiVersion } from "../../utils/version-check.js";
@@ -422,7 +422,41 @@ index 6d5d2e0..9b6f831 100644
              fullscreenWheelScrollLines: this.settingsManager.getFullscreenWheelScrollLines(),
          });
          this.ui = createInteractiveTuiReference(() => this.renderer);
-@@ -876,11 +876,13 @@ export class InteractiveMode {
+@@ -644,6 +644,20 @@ export class InteractiveMode {
+             return;
+         }
+         this.startupNoticesShown = true;
++        const startupArt = process.env.STUDIO_LEAD_STARTUP_ART;
++        if (startupArt) {
++            const artWidth = Math.max(...startupArt.split("\n").map(visibleWidth)) + 2;
++            const art = new ThemedText(() => theme.fg("accent", startupArt), 1, 1);
++            const compact = new ThemedText(() => theme.fg("accent", "Studio lead"), 1, 1);
++            this.chatContainer.addChild({
++                render: (width) => (width >= artWidth ? art : compact).render(width),
++                invalidate: () => {
++                    art.invalidate();
++                    compact.invalidate();
++                },
++            });
++            return;
++        }
+         if (!this.changelogMarkdown && this.extensionChangelogUpdates.length === 0) {
+             return;
+         }
+@@ -760,8 +774,10 @@ export class InteractiveMode {
+             return;
+         this.registerSignalHandlers();
+         // Load changelogs (only show new entries, skip for resumed sessions)
+-        this.changelogMarkdown = this.getChangelogForDisplay();
+-        this.extensionChangelogUpdates = this.getExtensionChangelogUpdates();
++        if (!process.env.STUDIO_LEAD_STARTUP_ART) {
++            this.changelogMarkdown = this.getChangelogForDisplay();
++            this.extensionChangelogUpdates = this.getExtensionChangelogUpdates();
++        }
+         // Fullscreen renders on the alternate screen, so text printed to stdout here would stay in the shell
+         // after exit. Fullscreen shows the notice in the header instead (#11508).
+         if (this.renderer.mode !== "fullscreen") {
+@@ -876,11 +892,13 @@ export class InteractiveMode {
          // Ensure fd and rg are available after mounting the TUI (downloads if missing, adds to PATH via getBinDir)
          // so slow downloads do not make startup appear frozen.
          // Both are needed: fd for autocomplete, rg for grep tool and bash commands.
@@ -441,7 +475,7 @@ index 6d5d2e0..9b6f831 100644
          // Enable the remaining input handlers only after managed-tool setup completes.
          this.setupKeyHandlers();
          this.setupEditorSubmitHandler();
-@@ -923,6 +925,20 @@ export class InteractiveMode {
+@@ -923,6 +941,20 @@ export class InteractiveMode {
              this.ui.terminal.setTitle(`${APP_TITLE} - ${cwdBasename}`);
          }
      }
@@ -462,7 +496,16 @@ index 6d5d2e0..9b6f831 100644
      /**
       * Run the interactive mode. This is the main entry point.
       * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
-@@ -1840,7 +1856,7 @@ export class InteractiveMode {
+@@ -1012,7 +1044,7 @@ export class InteractiveMode {
+         }
+     }
+     async checkForPackageUpdates() {
+-        if (process.env.PI_OFFLINE) {
++        if (process.env.PI_OFFLINE || process.env.STUDIO_LEAD_STARTUP_ART) {
+             return [];
+         }
+         try {
+@@ -1840,7 +1872,7 @@ export class InteractiveMode {
          const cause = change.kind === "updated"
              ? `${APP_NAME} was updated to ${change.version} while this session was running (${VERSION})`
              : `The ${APP_NAME} installation this session runs from was removed or replaced`;
@@ -471,7 +514,17 @@ index 6d5d2e0..9b6f831 100644
          const restart = resumeCommand
              ? `Restart with \`${resumeCommand}\` to continue this session.`
              : `Restart ${APP_NAME}.`;
-@@ -2590,7 +2606,7 @@ export class InteractiveMode {
+@@ -2404,6 +2436,9 @@ export class InteractiveMode {
+             if (newEditor.borderColor !== undefined) {
+                 newEditor.borderColor = this.defaultEditor.borderColor;
+             }
++            if ("borderLineColor" in newEditor) {
++                newEditor.borderLineColor = this.defaultEditor.borderLineColor;
++            }
+             if (newEditor.setPaddingX !== undefined) {
+                 newEditor.setPaddingX(this.defaultEditor.getPaddingX());
+             }
+@@ -2590,7 +2625,7 @@ export class InteractiveMode {
                  this.isBashMode = false;
                  this.updateEditorBorderColor();
              }
@@ -480,7 +533,7 @@ index 6d5d2e0..9b6f831 100644
                  // Double-escape with empty editor triggers /tree, /fork, or nothing based on setting
                  const action = this.settingsManager.getDoubleEscapeAction();
                  if (action !== "none") {
-@@ -2613,6 +2629,12 @@ export class InteractiveMode {
+@@ -2613,6 +2648,12 @@ export class InteractiveMode {
          // Register app action handlers
          this.defaultEditor.onAction("app.clear", () => this.handleCtrlC());
          this.defaultEditor.onCtrlD = () => this.handleCtrlD();
@@ -493,7 +546,7 @@ index 6d5d2e0..9b6f831 100644
          this.defaultEditor.onAction("app.suspend", () => this.handleCtrlZ());
          this.defaultEditor.onAction("app.thinking.cycle", () => this.cycleThinkingLevel());
          this.defaultEditor.onAction("app.model.cycleForward", () => this.cycleModel("forward"));
-@@ -2702,11 +2724,25 @@ export class InteractiveMode {
+@@ -2702,11 +2743,25 @@ export class InteractiveMode {
          this.editor.setText(text);
          this.showStatus("Startup is still in progress");
      }
@@ -519,7 +572,7 @@ index 6d5d2e0..9b6f831 100644
              // Handle commands
              if (text === "/settings") {
                  this.showSettingsSelector();
-@@ -2882,11 +2918,15 @@ export class InteractiveMode {
+@@ -2882,11 +2937,15 @@ export class InteractiveMode {
              if (this.session.isStreaming) {
                  this.editor.addToHistory?.(text);
                  this.editor.setText("");
@@ -536,7 +589,7 @@ index 6d5d2e0..9b6f831 100644
              // Normal message submission
              // First, move any pending bash components to chat
              this.flushPendingBashComponents();
-@@ -3697,7 +3737,7 @@ export class InteractiveMode {
+@@ -3697,7 +3756,7 @@ export class InteractiveMode {
          this.programResume?.clear();
          this.stop();
          await this.runtimeHost.dispose();
@@ -545,7 +598,7 @@ index 6d5d2e0..9b6f831 100644
          if (resumeCommand) {
              // Own line so the command can be selected with a triple-click (#12237).
              process.stdout.write(`${chalk.dim("To resume this session:")}\n${resumeCommand}\n`);
-@@ -3850,6 +3890,8 @@ export class InteractiveMode {
+@@ -3850,6 +3909,8 @@ export class InteractiveMode {
          const text = (this.editor.getExpandedText?.() ?? this.editor.getText()).trim();
          if (!text)
              return;
@@ -554,7 +607,7 @@ index 6d5d2e0..9b6f831 100644
          // Queue input during compaction (extension commands execute immediately)
          if (this.session.isCompacting) {
              if (this.isExtensionCommand(text)) {
-@@ -3867,7 +3909,7 @@ export class InteractiveMode {
+@@ -3867,7 +3928,7 @@ export class InteractiveMode {
          if (this.session.isStreaming) {
              this.editor.addToHistory?.(text);
              this.editor.setText("");
@@ -563,11 +616,23 @@ index 6d5d2e0..9b6f831 100644
              this.updatePendingMessagesDisplay();
              this.ui.requestRender();
          }
+@@ -3894,6 +3955,11 @@ export class InteractiveMode {
+             const level = this.session.thinkingLevel || "off";
+             this.editor.borderColor = theme.getThinkingBorderColor(level);
+         }
++        if ("borderLineColor" in this.editor) {
++            this.editor.borderLineColor = !this.isBashMode && (this.session.thinkingLevel || "off") === "off"
++                ? (text) => theme.fg("frameIdleBorder", text)
++                : undefined;
++        }
+         this.activeStatusIndicator?.invalidate();
+         this.ui.requestRender();
+     }
 diff --git a/docs/settings.md b/docs/settings.md
 index c9ac1e3..8daaf53 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -107,7 +107,7 @@ ## Terminal and display
+@@ -107,7 +107,7 @@ See [Compaction Reference](compaction.md) for trigger, summarization, and valida
  | `autocompleteMaxVisible` | number | `5` | Visible autocomplete entries, from 3 to 20. |
  | `showHardwareCursor` | boolean | `false` | Use the terminal cursor instead of Pi's drawn cursor. Pi still positions it for input methods. |
  | `terminal.showImages` | boolean | `true` | Display inline images when supported. |
@@ -925,7 +990,7 @@ index be4a571..bcea3cb 100644
          finally {
              this.scopes.delete(toolCall.id);
 diff --git a/dist/modes/interactive/theme/theme-tokens.js b/dist/modes/interactive/theme/theme-tokens.js
-index ad9c033..65dbfd3 100644
+index ad9c033..650c2af 100644
 --- a/dist/modes/interactive/theme/theme-tokens.js
 +++ b/dist/modes/interactive/theme/theme-tokens.js
 @@ -57,6 +57,7 @@ export const THEME_TOKENS = defineThemeTokens({
@@ -936,7 +1001,7 @@ index ad9c033..65dbfd3 100644
      mdLink: { slot: "foreground", description: "Markdown link text" },
      mdLinkUrl: { slot: "foreground", description: "Markdown link URL" },
      mdCode: { slot: "foreground", description: "Markdown inline code" },
-@@ -71,10 +72,17 @@ export const THEME_TOKENS = defineThemeTokens({
+@@ -71,14 +72,23 @@ export const THEME_TOKENS = defineThemeTokens({
      toolDiffContext: { slot: "foreground", description: "Context lines in tool diffs" },
      syntaxComment: { slot: "foreground", description: "Syntax highlighting: comments" },
      syntaxKeyword: { slot: "foreground", description: "Syntax highlighting: keywords" },
@@ -954,8 +1019,14 @@ index ad9c033..65dbfd3 100644
      syntaxType: { slot: "foreground", description: "Syntax highlighting: type names" },
      syntaxOperator: { slot: "foreground", description: "Syntax highlighting: operators" },
      syntaxPunctuation: { slot: "foreground", description: "Syntax highlighting: punctuation" },
+     thinkingOff: { slot: "foreground", description: "Thinking level border: off" },
++    frameIdleBorder: { slot: "foreground", description: "Idle editor border strokes", fallback: "thinkingOff" },
++    frameBorderText: { slot: "foreground", description: "Editor border labels", fallback: "borderMuted" },
+     thinkingMinimal: { slot: "foreground", description: "Thinking level border: minimal" },
+     thinkingLow: { slot: "foreground", description: "Thinking level border: low" },
+     thinkingMedium: { slot: "foreground", description: "Thinking level border: medium" },
 diff --git a/dist/modes/interactive/theme/theme-tokens.d.ts b/dist/modes/interactive/theme/theme-tokens.d.ts
-index a9110e8..494c0d4 100644
+index a9110e8..bb10f0f 100644
 --- a/dist/modes/interactive/theme/theme-tokens.d.ts
 +++ b/dist/modes/interactive/theme/theme-tokens.d.ts
 @@ -118,6 +118,11 @@ export declare const THEME_TOKENS: {
@@ -1019,8 +1090,25 @@ index a9110e8..494c0d4 100644
      readonly syntaxType: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: type names";
+@@ -206,6 +246,16 @@ export declare const THEME_TOKENS: {
+         readonly slot: "foreground";
+         readonly description: "Thinking level border: off";
+     };
++    readonly frameIdleBorder: {
++        readonly slot: "foreground";
++        readonly description: "Idle editor border strokes";
++        readonly fallback: "thinkingOff";
++    };
++    readonly frameBorderText: {
++        readonly slot: "foreground";
++        readonly description: "Editor border labels";
++        readonly fallback: "borderMuted";
++    };
+     readonly thinkingMinimal: {
+         readonly slot: "foreground";
+         readonly description: "Thinking level border: minimal";
 diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/theme/theme.js
-index a5d8838..c8cfc8e 100644
+index a5d8838..3fc7fb2 100644
 --- a/dist/modes/interactive/theme/theme.js
 +++ b/dist/modes/interactive/theme/theme.js
 @@ -4,7 +4,7 @@ import { backgroundAnsi, colorToHex, colorToOklch, foregroundAnsi, getTerminalCo
@@ -1032,7 +1120,7 @@ index a5d8838..c8cfc8e 100644
  import { stripBom } from "../../../utils/text.js";
  import { generateSystemThemeColors, SYSTEM_THEME_NAME, terminalAppearance } from "./system-theme.js";
  import { THEME_TOKENS, } from "./theme-tokens.js";
-@@ -394,7 +394,19 @@ function splitThemeColors(colors) {
+@@ -394,7 +394,24 @@ function splitThemeColors(colors) {
  }
  function createTheme(themeJson, mode, sourcePath) {
      const colorMode = mode ?? getTerminalColorMode();
@@ -1047,13 +1135,18 @@ index a5d8838..c8cfc8e 100644
 +        ...(themeJson.vars?.syntaxSymbol === undefined ? {} : { syntaxSymbol: "syntaxSymbol" }),
 +        ...(themeJson.vars?.syntaxSpecial === undefined ? {} : { syntaxSpecial: "syntaxSpecial" }),
 +        ...(themeJson.vars?.mdTableHeader === undefined ? {} : { mdTableHeader: "mdTableHeader" }),
++        ...(themeJson.vars?.frameIdleBorder === undefined ? {} : { frameIdleBorder: "frameIdleBorder" }),
++        ...(themeJson.vars?.frameBorderText === undefined ? {} : { frameBorderText: "frameBorderText" }),
 +        ...themeJson.colors,
++        ...(themeJson.vars?.framePassiveBorder === undefined ? {} : {
++            border: "framePassiveBorder", borderMuted: "framePassiveBorder",
++        }),
 +    };
 +    const resolvedColors = withThemeTokenFallbacks(resolveThemeColors(colors, themeJson.vars));
      const { fgColors, bgColors } = splitThemeColors(resolvedColors);
      return new Theme(fgColors, bgColors, colorMode, {
          name: themeJson.name,
-@@ -711,23 +723,45 @@ export function getThemeExportColors(themeName) {
+@@ -711,23 +728,45 @@ export function getThemeExportColors(themeName) {
      }
  }
  let cachedHighlightThemeFor;
@@ -1105,7 +1198,7 @@ index a5d8838..c8cfc8e 100644
          type: (s) => t.fg("syntaxType", s),
          tag: (s) => t.fg("syntaxPunctuation", s),
          name: (s) => t.fg("syntaxKeyword", s),
-@@ -743,10 +777,12 @@ function buildCliHighlightTheme(t) {
+@@ -743,10 +782,12 @@ function buildCliHighlightTheme(t) {
          deletion: (s) => t.fg("toolDiffRemoved", s),
      };
  }
@@ -1121,7 +1214,7 @@ index a5d8838..c8cfc8e 100644
      }
      return cachedCliHighlightTheme;
  }
-@@ -766,7 +802,7 @@ export function highlightCode(code, lang) {
+@@ -766,7 +807,7 @@ export function highlightCode(code, lang) {
      const opts = {
          language: validLang,
          ignoreIllegals: true,
@@ -1130,7 +1223,7 @@ index a5d8838..c8cfc8e 100644
      };
      try {
          return highlight(code, opts).split("\n");
-@@ -875,6 +911,7 @@ export function getLanguageFromPath(filePath) {
+@@ -875,6 +916,7 @@ export function getLanguageFromPath(filePath) {
  export function getMarkdownTheme() {
      return {
          heading: (text) => theme.fg("mdHeading", text),
@@ -1138,6 +1231,16 @@ index a5d8838..c8cfc8e 100644
          link: (text) => theme.fg("mdLink", text),
          linkUrl: (text) => theme.fg("mdLinkUrl", text),
          code: (text) => theme.fg("mdCode", text),
+@@ -902,7 +944,8 @@ export function getSelectListTheme() {
+ }
+ export function getEditorTheme() {
+     return {
+-        borderColor: (text) => theme.fg("borderMuted", text),
++        borderColor: (text) => theme.fg("frameBorderText", text),
++        borderLineColor: (text) => theme.fg("borderMuted", text),
+         selectList: getSelectListTheme(),
+     };
+ }
 diff --git a/dist/utils/syntax-highlight.d.ts b/dist/utils/syntax-highlight.d.ts
 index c226a86..c72b4e8 100644
 --- a/dist/utils/syntax-highlight.d.ts
@@ -1182,3 +1285,32 @@ index 43884ce..13f49a1 100644
  /**
   * Number of registered grammars. It grows when the deferred grammars load, which can change the highlighting of
   * code that embeds another language, such as HTML in a JavaScript template literal.
+diff --git a/dist/modes/interactive/components/custom-editor.js b/dist/modes/interactive/components/custom-editor.js
+index f051190..0834978 100644
+--- a/dist/modes/interactive/components/custom-editor.js
++++ b/dist/modes/interactive/components/custom-editor.js
+@@ -39,19 +39,19 @@ export class CustomEditor extends Editor {
+         }
+         if (canFitOverflow()) {
+             const leftBlockWidth = 3 + statusWidth + 1;
+-            return (this.borderColor("── ") +
++            return (this.colorBorder("── ") +
+                 status +
+-                this.borderColor(` ${"─".repeat(overflowStart - leftBlockWidth)}${overflowLabel}${"─".repeat(width - overflowStart - overflowLabelWidth)}`));
++                this.colorBorder(` ${"─".repeat(overflowStart - leftBlockWidth)}${overflowLabel}${"─".repeat(width - overflowStart - overflowLabelWidth)}`));
+         }
+         if (width >= statusWidth + 5) {
+-            return this.borderColor("── ") + status + this.borderColor(` ${"─".repeat(width - statusWidth - 4)}`);
++            return this.colorBorder("── ") + status + this.colorBorder(` ${"─".repeat(width - statusWidth - 4)}`);
+         }
+         status = this.workingStatusIndicator.renderSpinnerInBorder(width);
+         statusWidth = visibleWidth(status);
+         const prefixWidth = Math.min(3, Math.max(0, width - statusWidth));
+-        return (this.borderColor("─".repeat(prefixWidth)) +
++        return (this.colorBorder("─".repeat(prefixWidth)) +
+             status +
+-            this.borderColor("─".repeat(Math.max(0, width - prefixWidth - statusWidth))));
++            this.colorBorder("─".repeat(Math.max(0, width - prefixWidth - statusWidth))));
+     }
+     /**
+      * Register a handler for an app action.

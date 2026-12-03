@@ -52,7 +52,7 @@ await test("Nord text stays readable on every surface in truecolor and 256-color
   const colors = Object.entries(theme.colors);
   const backgrounds = colors.filter(([token]) => token.endsWith("Bg"));
   const foregrounds = colors.filter(([token]) => !token.endsWith("Bg"));
-  const decorativeTokens = new Set(["border", "borderMuted", "mdHr", "mdQuoteBorder", "thinkingOff"]);
+  const decorativeTokens = new Set(["border", "borderMuted", "mdHr", "mdQuoteBorder"]);
   assert.equal(palette.theme, "nord");
   assert.equal(theme.colors.userMessageBg, "#3B4252");
   assert.equal(theme.colors.selectedBg, "#434C5E");

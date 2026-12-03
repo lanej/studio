@@ -365,12 +365,16 @@ interactive.close();
             # Rebuild the native view from recorded messages with the original display setting.
             os.write(master, b"/settings\r")
             pump(.35)
-            os.write(master, b"cache miss notices")
-            wait_text("Cache miss notices")
+            os.write(master, b"notices")
+            wait_text("Notices")
+            os.write(master, b"\r")
+            wait_text("Cache misses")
             os.write(master, b"\r")
             pump(.2)
             os.write(master, b"\r")
             pump(.15)
+            os.write(master, b"\x1b")
+            pump(.25)
             os.write(master, b"\x1b")
             pump(.25)
 
