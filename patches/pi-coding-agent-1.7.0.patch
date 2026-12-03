@@ -925,7 +925,7 @@ index be4a571..bcea3cb 100644
          finally {
              this.scopes.delete(toolCall.id);
 diff --git a/dist/modes/interactive/theme/theme-tokens.js b/dist/modes/interactive/theme/theme-tokens.js
-index ad9c033..8efa8f0 100644
+index ad9c033..65dbfd3 100644
 --- a/dist/modes/interactive/theme/theme-tokens.js
 +++ b/dist/modes/interactive/theme/theme-tokens.js
 @@ -57,6 +57,7 @@ export const THEME_TOKENS = defineThemeTokens({
@@ -936,7 +936,7 @@ index ad9c033..8efa8f0 100644
      mdLink: { slot: "foreground", description: "Markdown link text" },
      mdLinkUrl: { slot: "foreground", description: "Markdown link URL" },
      mdCode: { slot: "foreground", description: "Markdown inline code" },
-@@ -71,10 +72,12 @@ export const THEME_TOKENS = defineThemeTokens({
+@@ -71,10 +72,17 @@ export const THEME_TOKENS = defineThemeTokens({
      toolDiffContext: { slot: "foreground", description: "Context lines in tool diffs" },
      syntaxComment: { slot: "foreground", description: "Syntax highlighting: comments" },
      syntaxKeyword: { slot: "foreground", description: "Syntax highlighting: keywords" },
@@ -946,11 +946,16 @@ index ad9c033..8efa8f0 100644
      syntaxString: { slot: "foreground", description: "Syntax highlighting: string literals" },
      syntaxNumber: { slot: "foreground", description: "Syntax highlighting: number literals" },
 +    syntaxNull: { slot: "foreground", description: "Syntax highlighting: null literals", fallback: "syntaxNumber" },
++    syntaxBooleanTrue: { slot: "foreground", description: "Syntax highlighting: true literals", fallback: "syntaxNumber" },
++    syntaxBooleanFalse: { slot: "foreground", description: "Syntax highlighting: false literals", fallback: "syntaxNumber" },
++    syntaxAnnotation: { slot: "foreground", description: "Syntax highlighting: annotations and decorators", fallback: "muted" },
++    syntaxSymbol: { slot: "foreground", description: "Syntax highlighting: named symbol literals", fallback: "text" },
++    syntaxSpecial: { slot: "foreground", description: "Syntax highlighting: unclassified metadata", fallback: "muted" },
      syntaxType: { slot: "foreground", description: "Syntax highlighting: type names" },
      syntaxOperator: { slot: "foreground", description: "Syntax highlighting: operators" },
      syntaxPunctuation: { slot: "foreground", description: "Syntax highlighting: punctuation" },
 diff --git a/dist/modes/interactive/theme/theme-tokens.d.ts b/dist/modes/interactive/theme/theme-tokens.d.ts
-index a9110e8..c7e28f5 100644
+index a9110e8..494c0d4 100644
 --- a/dist/modes/interactive/theme/theme-tokens.d.ts
 +++ b/dist/modes/interactive/theme/theme-tokens.d.ts
 @@ -118,6 +118,11 @@ export declare const THEME_TOKENS: {
@@ -977,7 +982,7 @@ index a9110e8..c7e28f5 100644
      readonly syntaxFunction: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: function names";
-@@ -190,6 +200,11 @@ export declare const THEME_TOKENS: {
+@@ -190,6 +200,36 @@ export declare const THEME_TOKENS: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: number literals";
      };
@@ -986,14 +991,48 @@ index a9110e8..c7e28f5 100644
 +        readonly description: "Syntax highlighting: null literals";
 +        readonly fallback: "syntaxNumber";
 +    };
++    readonly syntaxBooleanTrue: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: true literals";
++        readonly fallback: "syntaxNumber";
++    };
++    readonly syntaxBooleanFalse: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: false literals";
++        readonly fallback: "syntaxNumber";
++    };
++    readonly syntaxAnnotation: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: annotations and decorators";
++        readonly fallback: "muted";
++    };
++    readonly syntaxSymbol: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: named symbol literals";
++        readonly fallback: "text";
++    };
++    readonly syntaxSpecial: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: unclassified metadata";
++        readonly fallback: "muted";
++    };
      readonly syntaxType: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: type names";
 diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/theme/theme.js
-index a5d8838..a2df571 100644
+index a5d8838..c8cfc8e 100644
 --- a/dist/modes/interactive/theme/theme.js
 +++ b/dist/modes/interactive/theme/theme.js
-@@ -394,7 +394,14 @@ function splitThemeColors(colors) {
+@@ -4,7 +4,7 @@ import { backgroundAnsi, colorToHex, colorToOklch, foregroundAnsi, getTerminalCo
+ import chalk from "chalk";
+ import { getCustomThemesDir, getThemesDir } from "../../../config.js";
+ import { closeWatcher, watchWithErrorHandler } from "../../../utils/fs-watch.js";
+-import { getHighlightLanguageCount, highlight, supportsLanguage } from "../../../utils/syntax-highlight.js";
++import { getHighlightLanguageCount, getHighlightLanguageName, highlight, supportsLanguage } from "../../../utils/syntax-highlight.js";
+ import { stripBom } from "../../../utils/text.js";
+ import { generateSystemThemeColors, SYSTEM_THEME_NAME, terminalAppearance } from "./system-theme.js";
+ import { THEME_TOKENS, } from "./theme-tokens.js";
+@@ -394,7 +394,19 @@ function splitThemeColors(colors) {
  }
  function createTheme(themeJson, mode, sourcePath) {
      const colorMode = mode ?? getTerminalColorMode();
@@ -1002,6 +1041,11 @@ index a5d8838..a2df571 100644
 +    const colors = {
 +        ...(themeJson.vars?.syntaxNull === undefined ? {} : { syntaxNull: "syntaxNull" }),
 +        ...(themeJson.vars?.syntaxExit === undefined ? {} : { syntaxExit: "syntaxExit" }),
++        ...(themeJson.vars?.syntaxBooleanTrue === undefined ? {} : { syntaxBooleanTrue: "syntaxBooleanTrue" }),
++        ...(themeJson.vars?.syntaxBooleanFalse === undefined ? {} : { syntaxBooleanFalse: "syntaxBooleanFalse" }),
++        ...(themeJson.vars?.syntaxAnnotation === undefined ? {} : { syntaxAnnotation: "syntaxAnnotation" }),
++        ...(themeJson.vars?.syntaxSymbol === undefined ? {} : { syntaxSymbol: "syntaxSymbol" }),
++        ...(themeJson.vars?.syntaxSpecial === undefined ? {} : { syntaxSpecial: "syntaxSpecial" }),
 +        ...(themeJson.vars?.mdTableHeader === undefined ? {} : { mdTableHeader: "mdTableHeader" }),
 +        ...themeJson.colors,
 +    };
@@ -1009,8 +1053,14 @@ index a5d8838..a2df571 100644
      const { fgColors, bgColors } = splitThemeColors(resolvedColors);
      return new Theme(fgColors, bgColors, colorMode, {
          name: themeJson.name,
-@@ -715,9 +722,12 @@ let cachedCliHighlightTheme;
- function buildCliHighlightTheme(t) {
+@@ -711,23 +723,45 @@ export function getThemeExportColors(themeName) {
+     }
+ }
+ let cachedHighlightThemeFor;
++let cachedHighlightLanguageFor;
+ let cachedCliHighlightTheme;
+-function buildCliHighlightTheme(t) {
++function buildCliHighlightTheme(t, language) {
      return {
          default: (s) => t.fg("text", s),
 -        keyword: (s) => t.fg("syntaxKeyword", s),
@@ -1020,11 +1070,67 @@ index a5d8838..a2df571 100644
 +        },
          built_in: (s) => t.fg("syntaxType", s),
 -        literal: (s) => t.fg("syntaxNumber", s),
-+        literal: (s) => t.fg(s === "nil" || s === "null" || s === "None" ? "syntaxNull" : "syntaxNumber", s),
++        literal: (s) => {
++            switch (s.toLowerCase()) {
++                case "true": return t.fg("syntaxBooleanTrue", s);
++                case "false": return t.fg("syntaxBooleanFalse", s);
++                case "nil": case "null": case "none": return t.fg("syntaxNull", s);
++                default: return t.fg("syntaxNumber", s);
++            }
++        },
          number: (s) => t.fg("syntaxNumber", s),
          regexp: (s) => t.fg("syntaxString", s),
          string: (s) => t.fg("syntaxString", s),
-@@ -875,6 +885,7 @@ export function getLanguageFromPath(filePath) {
+         subst: (s) => t.fg("text", s),
+         comment: (s) => t.fg("syntaxComment", s),
+         doctag: (s) => t.fg("syntaxComment", s),
+-        meta: (s) => t.fg("muted", s),
+-        function: (s) => t.fg("syntaxFunction", s),
++        meta: (s) => {
++            // TypeScript isolates @name. Python and Rust metadata spans also
++            // contain arguments and punctuation, so they keep the neutral role.
++            const annotation = language === "TypeScript" && s.startsWith("@");
++            return t.fg(annotation ? "syntaxAnnotation" : "syntaxSpecial", s);
++        },
++        "meta-string": (s) => t.fg("syntaxString", s),
++        // Rust shares its symbol scope between lifetimes and loop labels.
++        // Only Ruby exposes a reliable named-literal distinction here.
++        symbol: (s) => t.fg(language === "Ruby" ? "syntaxSymbol" : "text", s),
++        // Declaration containers include punctuation and unclassified names.
++        function: (s) => t.fg("text", s),
+         title: (s) => t.fg("syntaxFunction", s),
+-        class: (s) => t.fg("syntaxType", s),
++        "class title": (s) => t.fg("syntaxType", s),
++        class: (s) => t.fg("text", s),
+         type: (s) => t.fg("syntaxType", s),
+         tag: (s) => t.fg("syntaxPunctuation", s),
+         name: (s) => t.fg("syntaxKeyword", s),
+@@ -743,10 +777,12 @@ function buildCliHighlightTheme(t) {
+         deletion: (s) => t.fg("toolDiffRemoved", s),
+     };
+ }
+-function getCliHighlightTheme(t) {
+-    if (cachedHighlightThemeFor !== t || !cachedCliHighlightTheme) {
++function getCliHighlightTheme(t, language) {
++    const name = getHighlightLanguageName(language);
++    if (cachedHighlightThemeFor !== t || cachedHighlightLanguageFor !== name || !cachedCliHighlightTheme) {
+         cachedHighlightThemeFor = t;
+-        cachedCliHighlightTheme = buildCliHighlightTheme(t);
++        cachedHighlightLanguageFor = name;
++        cachedCliHighlightTheme = buildCliHighlightTheme(t, name);
+     }
+     return cachedCliHighlightTheme;
+ }
+@@ -766,7 +802,7 @@ export function highlightCode(code, lang) {
+     const opts = {
+         language: validLang,
+         ignoreIllegals: true,
+-        theme: getCliHighlightTheme(theme),
++        theme: getCliHighlightTheme(theme, validLang),
+     };
+     try {
+         return highlight(code, opts).split("\n");
+@@ -875,6 +911,7 @@ export function getLanguageFromPath(filePath) {
  export function getMarkdownTheme() {
      return {
          heading: (text) => theme.fg("mdHeading", text),
@@ -1032,3 +1138,47 @@ index a5d8838..a2df571 100644
          link: (text) => theme.fg("mdLink", text),
          linkUrl: (text) => theme.fg("mdLinkUrl", text),
          code: (text) => theme.fg("mdCode", text),
+diff --git a/dist/utils/syntax-highlight.d.ts b/dist/utils/syntax-highlight.d.ts
+index c226a86..c72b4e8 100644
+--- a/dist/utils/syntax-highlight.d.ts
++++ b/dist/utils/syntax-highlight.d.ts
+@@ -10,6 +10,8 @@ export interface HighlightOptions {
+ export declare function renderHighlightedHtml(html: string, theme?: HighlightTheme): string;
+ export declare function highlight(code: string, options?: HighlightOptions): string;
+ export declare function supportsLanguage(name: string): boolean;
++/** Resolve aliases through the registered native grammar. */
++export declare function getHighlightLanguageName(name: string): string | undefined;
+ /**
+  * Number of registered grammars. It grows when the deferred grammars load, which can change the highlighting of
+  * code that embeds another language, such as HTML in a JavaScript template literal.
+diff --git a/dist/utils/syntax-highlight.js b/dist/utils/syntax-highlight.js
+index 43884ce..13f49a1 100644
+--- a/dist/utils/syntax-highlight.js
++++ b/dist/utils/syntax-highlight.js
+@@ -103,6 +103,15 @@ function getActiveFormatter(scopes, theme) {
+         if (!scope) {
+             continue;
+         }
++        // Match native ancestor paths from most specific to least specific.
++        // A class title keeps its role inside a string interpolation as well.
++        const path = scopes.slice(0, i + 1).filter(Boolean);
++        for (let start = 0; start < path.length - 1; start++) {
++            const contextual = theme[path.slice(start).join(" ")];
++            if (contextual) {
++                return contextual;
++            }
++        }
+         const formatter = getScopeFormatter(scope, theme);
+         if (formatter) {
+             return formatter;
+@@ -181,6 +190,10 @@ export function highlight(code, options = {}) {
+ export function supportsLanguage(name) {
+     return hljs.getLanguage(name) !== undefined;
+ }
++/** Resolve aliases through the registered native grammar. */
++export function getHighlightLanguageName(name) {
++    return hljs.getLanguage(name)?.name;
++}
+ /**
+  * Number of registered grammars. It grows when the deferred grammars load, which can change the highlighting of
+  * code that embeds another language, such as HTML in a JavaScript template literal.
