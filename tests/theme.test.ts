@@ -178,8 +178,8 @@ await test("Sage Markdown uses independent reference, code and structure roles",
   assert.equal(mdQuote, "#9CAB9F");
   assert.equal(accent, mdHeading);
   for (const mode of ["truecolor", "256color"] as const) {
-    const fg = (hex: string) => foregroundAnsi(parseColor(hex), mode);
-    const markdown = [text, mdHeading, mdLink, mdCode, mdListBullet].map(fg);
+    const fg = (hex: string): string => foregroundAnsi(parseColor(hex), mode);
+    const markdown: string[] = [text, mdHeading, mdLink, mdCode, mdListBullet].map(fg);
     assert.equal(new Set(markdown).size, markdown.length, mode);
     for (const surface of [sage.export.pageBg, userMessageBg, selectedBg]) {
       const background = renderedColor(surface, mode, true);
