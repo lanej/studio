@@ -324,7 +324,9 @@ studio completion fish | source
 
 You can also save `studio completion <bash|zsh|fish>` to a file and source it explicitly. Generation changes no shell configuration. Tab completes commands, nested runtime commands, command-specific options, help topics, and completion shell names. Suggestions come from the same Commander declarations used to parse the CLI. They are static and offline: completion reads no Studio configuration, credentials, task or attempt IDs, and contacts no Beads or Octo service. Native Pi arguments after `--` remain under Pi's control.
 
-Run `bun test tests/cli-completion.test.ts` for offline candidate and metadata checks, and `bun acceptance/cli-completion.ts` for real Bash, Zsh, and Fish Tab acceptance. The native check requires those shells and Python on `PATH` and uses disposable isolated shell state.
+Zsh output also supports autoloading: save `studio completion zsh` as `_studio` in a directory on `fpath` before running `compinit`. Dotfiles users can register it with `recomp add studio`. Both `completion` and `completions` generate the same scripts.
+
+Run `bun test tests/cli-completion.test.ts` for offline candidate and metadata checks, and `bun acceptance/cli-completion.ts` for real Bash, Zsh, and Fish Tab acceptance, including Zsh's sourced and autoloaded modes. The native check requires those shells and Python on `PATH` and uses disposable isolated shell state.
 
 ## Checks
 

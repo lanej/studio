@@ -57,6 +57,11 @@ try {
     if (generated.status !== 0 || generated.stderr.length !== 0)
       throw new Error(`Generation failed: ${generated.stderr.toString()}`);
     writeFileSync(join(directory, `${shell}.completion`), generated.stdout);
+    if (shell === "zsh") {
+      const completions = join(directory, "zsh-completions");
+      mkdirSync(completions);
+      writeFileSync(join(completions, "_studio"), generated.stdout);
+    }
   }
   const python = String.raw`
 import fcntl, os, pty, select, signal, struct, sys, termios, time
@@ -91,7 +96,8 @@ def read_for(fd, seconds):
                 os.write(fd, b'\x1b]11;rgb:0000/0000/0000\x1b\\')
     return output
 
-for shell in shells:
+for session in shells:
+    shell = 'zsh' if session == 'zsh-autoload' else session
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(root)
@@ -105,20 +111,23 @@ for shell in shells:
         if shell == 'bash':
             setup = "PS1='native> '; set -o emacs; source ./bash.completion"
         elif shell == 'zsh':
-            setup = "PROMPT='native> '; bindkey -e; autoload -Uz compinit; compinit -D; source ./zsh.completion"
+            setup = "PROMPT='native> '; bindkey -e; "
+            if session == 'zsh-autoload':
+                setup += 'fpath=("$PWD/zsh-completions" $fpath); autoload -Uz compinit; compinit -D'
+            else:
+                setup += "autoload -Uz compinit; compinit -D; source ./zsh.completion"
         else:
             setup = "function fish_prompt; printf 'native> '; end; source ./fish.completion"
         os.write(fd, (setup + '\n').encode())
         transcript += read_for(fd, 3)
-        # Retain the real multi-candidate display as well as insertion checks.
-        os.write(fd, b'\x15studio runtime sta\t\t')
-        transcript += read_for(fd, 2)
-        os.write(fd, b'\x15')
         # Positive prefixes are unique, so real TAB must insert the suffix.
+        # The first TAB must work before any completion can initialize it;
+        # repeat the same prefix later to cover subsequent autoloaded calls.
         # Negative cases must remain unchanged: no unrelated flags, files, or
         # unavailable integration IDs. Prefix printf only AFTER completion;
         # no Studio command action is ever executed.
-        cases = [('studio start offline-id --wor', '--worker'),
+        cases = [('studio runt', 'runtime'),
+                 ('studio start offline-id --wor', '--worker'),
                  ('studio skill --topic=comp', '--topic=compaction'),
                  ('studio runt', 'runtime'),
                  ('studio runtime stat', 'status'),
@@ -137,12 +146,16 @@ for shell in shells:
             transcript += output
             needle = ('\nRESULT:' + expected + '\r\n').encode()
             if needle not in output:
-                raise RuntimeError(shell + ' native TAB failed for ' + repr(line) + '\n' + transcript.decode(errors='replace'))
-        print(shell + ': real native TAB nested/flag/topic/help cases passed')
+                raise RuntimeError(session + ' native TAB failed for ' + repr(line) + '\n' + transcript.decode(errors='replace'))
+        # Retain the real multi-candidate display after checking first TAB.
+        os.write(fd, b'\x15studio runtime sta\t\t')
+        transcript += read_for(fd, 2)
+        os.write(fd, b'\x15')
+        print(session + ': real native TAB first/repeated/nested/flag/topic/help cases passed')
     finally:
         capture = os.environ.get('STUDIO_COMPLETION_CAPTURE_DIR')
         if capture:
-            with open(os.path.join(capture, shell + '.ansi'), 'wb') as saved:
+            with open(os.path.join(capture, session + '.ansi'), 'wb') as saved:
                 saved.write(transcript)
         try:
             os.kill(pid, signal.SIGKILL)
@@ -151,9 +164,9 @@ for shell in shells:
         os.waitpid(pid, 0)
         os.close(fd)
 `;
-  const result = run(["python3", "-c", python, directory, ...shells], {
+  const result = run(["python3", "-c", python, directory, ...shells, "zsh-autoload"], {
     env,
-    timeout: 210_000,
+    timeout: 280_000,
     maxBuffer: 4 * 1024 * 1024,
   });
   process.stdout.write(result.stdout);
