@@ -443,7 +443,7 @@ index e36f266..f24982a 100644
              return resolved.replaceAll(FAKE_CURSOR_START, "\x1b[7m").replaceAll(FAKE_CURSOR_END, "\x1b[27m");
          });
 diff --git a/dist/components/markdown.js b/dist/components/markdown.js
-index 59d4418..818ac52 100644
+index 59d4418..e5231cc 100644
 --- a/dist/components/markdown.js
 +++ b/dist/components/markdown.js
 @@ -484,12 +484,15 @@ export class Markdown {
@@ -473,3 +473,25 @@ index 59d4418..818ac52 100644
                  if (nextTokenType && nextTokenType !== "space") {
                      lines.push(""); // Add spacing after code blocks (unless space token follows)
                  }
+@@ -905,7 +907,7 @@ export class Markdown {
+             const rowParts = headerCellLines.map((cellLines, colIdx) => {
+                 const text = cellLines[lineIdx] || "";
+                 const padded = text + " ".repeat(Math.max(0, columnWidths[colIdx] - visibleWidth(text)));
+-                return this.theme.bold(padded);
++                return this.theme.tableHeader ? this.theme.tableHeader(padded) : this.theme.bold(padded);
+             });
+             lines.push(`│ ${rowParts.join(" │ ")} │`);
+         }
+diff --git a/dist/components/markdown.d.ts b/dist/components/markdown.d.ts
+index e2a21e4..1b4ccbd 100644
+--- a/dist/components/markdown.d.ts
++++ b/dist/components/markdown.d.ts
+@@ -32,6 +32,8 @@ export interface MarkdownTheme {
+     quoteBorder: (text: string) => string;
+     hr: (text: string) => string;
+     listBullet: (text: string) => string;
++    /** Optional table-header style; omitted themes retain ordinary bold headers. */
++    tableHeader?: (text: string) => string;
+     bold: (text: string) => string;
+     italic: (text: string) => string;
+     strikethrough: (text: string) => string;

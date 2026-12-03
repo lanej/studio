@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   backgroundAnsi,
   colorToOklch,
@@ -8,13 +9,17 @@ import {
   indexedColor,
   parseColor,
   visibleWidth,
+  Markdown,
+  stripTerminalSequences,
   type TerminalColorMode,
+  type MarkdownTheme,
 } from "@earendil-works/pi-tui";
 import palette from "../resources/colors.json" with { type: "json" };
 import sage from "../resources/sage-midnight.json" with { type: "json" };
 import sageSymbols from "../resources/sage-statusline.json" with { type: "json" };
 import theme from "../resources/theme.json" with { type: "json" };
 import { planGraphColor } from "../planning/graph-renderer.ts";
+import { loadThemeFromPath } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 
 function renderedColor(hex: string, mode: TerminalColorMode, background = false) {
   const color = parseColor(hex);
@@ -167,4 +172,70 @@ await test("Studio status line symbols occupy one terminal cell", () => {
     sageSymbols.pullRequest,
   ];
   assert.equal(new Set(marks).size, marks.length);
+});
+
+await test("Sage Markdown uses independent reference, code and structure roles", () => {
+  const { text, accent, mdHeading, mdLink, mdCode, mdQuote, mdListBullet, userMessageBg, selectedBg } = sage.colors;
+  assert.equal(mdHeading, "#ACC8B7");
+  assert.equal(mdLink, "#95B5D3");
+  assert.equal(mdCode, "#B7CB91");
+  assert.equal(mdListBullet, "#E8C88B");
+  assert.equal(mdQuote, "#9CAB9F");
+  assert.equal(accent, mdHeading);
+  assert.equal(sage.vars.mdTableHeader, "#DDA783");
+  for (const mode of ["truecolor", "256color"] as const) {
+    const fg = (hex: string): string => foregroundAnsi(parseColor(hex), mode);
+    const markdown: string[] = [text, mdHeading, mdLink, mdCode, mdListBullet, sage.vars.mdTableHeader].map(fg);
+    assert.equal(new Set(markdown).size, markdown.length, mode);
+    for (const surface of [sage.export.pageBg, userMessageBg, selectedBg]) {
+      const background = renderedColor(surface, mode, true);
+      for (const hex of [text, mdHeading, mdLink, mdCode, mdQuote, mdListBullet, sage.vars.mdTableHeader]) {
+        const foreground = renderedColor(hex, mode);
+        const contrast = (luminance(foreground) + 0.05) / (luminance(background) + 0.05);
+        assert.ok(contrast >= 4.5, `${mode} ${hex} on ${surface} has ${contrast.toFixed(2)}:1 contrast`);
+      }
+    }
+  }
+});
+
+await test("table headers opt into copper while themes without the extension retain body ink", () => {
+  for (const mode of ["truecolor", "256color"] as const) {
+    const native = loadThemeFromPath(fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)), mode);
+    const fallback = loadThemeFromPath(fileURLToPath(new URL("../resources/theme.json", import.meta.url)), mode);
+    assert.equal(native.getFgAnsi("mdTableHeader"), foregroundAnsi(parseColor(sage.vars.mdTableHeader), mode));
+    assert.equal(fallback.getFgAnsi("mdTableHeader"), fallback.getFgAnsi("text"));
+    assert.notEqual(native.getFgAnsi("mdTableHeader"), native.getFgAnsi("mdHeading"));
+  }
+});
+
+await test("the optional table-header callback receives only header cells and leaves legacy callers valid", () => {
+  const markdown = "**Decision**\n\n| Service | Evidence |\n| --- | --- |\n| API | Current |";
+  const identity = (text: string): string => text;
+  const native: MarkdownTheme = {
+    heading: identity,
+    link: identity,
+    linkUrl: identity,
+    code: identity,
+    codeBlock: identity,
+    codeBlockBorder: identity,
+    quote: identity,
+    quoteBorder: identity,
+    hr: identity,
+    listBullet: identity,
+    bold: (text) => `\x1b[1m${text}\x1b[22m`,
+    italic: identity,
+    strikethrough: identity,
+    underline: identity,
+  };
+  const seen: string[] = [];
+  const component = new Markdown(markdown, 0, 0, {
+    ...native,
+    tableHeader: (text) => {
+      seen.push(stripTerminalSequences(text).trim());
+      return native.bold(text);
+    },
+  });
+  const actual = component.render(60);
+  assert.deepEqual(seen, ["Service", "Evidence"]);
+  assert.deepEqual(actual, new Markdown(markdown, 0, 0, native).render(60));
 });
