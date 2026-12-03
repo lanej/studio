@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { parseColor, visibleWidth } from "@earendil-works/pi-tui";
+import sage from "../resources/sage-midnight.json" with { type: "json" };
+import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import { defaultPaneKeybindings, paneKeybindingsSchema } from "../pane-keybindings-config.ts";
 import { TaskBrowser } from "../tasks/browser.ts";
 import { currentReviewFinding, type TaskSnapshot } from "../tasks/model.ts";
@@ -75,6 +78,73 @@ function browser(
   );
   return { component, calls };
 }
+
+await test("quiet ancestor rails preserve branch endpoints, clipped ancestry and selected-row visibility", () => {
+  const data: TaskSnapshot = {
+    ...snapshot,
+    attempts: [],
+    tasks: [
+      { id: "root", title: "Delivery", status: "open" },
+      ...Array.from({ length: 8 }, (_, index) => {
+        const parent = index === 0 ? "root" : `stage-${String(index - 1)}`;
+        return [
+          { id: `stage-${String(index)}`, title: `Stage ${String(index)}`, parent, status: "open" },
+          { id: `check-${String(index)}`, title: "Checks", parent, status: "closed" },
+        ];
+      }).flat(),
+    ],
+  };
+  for (const name of [sage.name, "dotfiles"]) {
+    for (const width of [70, 100]) {
+      const painted: { text: string; foreground: unknown }[] = [];
+      const structural: { text: string; tone: string }[] = [];
+      const palette: Pick<Theme, "fg" | "bg" | "bold" | "getBgAnsi" | "name" | "style"> = {
+        ...theme,
+        name,
+        fg: (tone, text) => {
+          if (/[├└…]/u.test(text)) structural.push({ text, tone });
+          return text;
+        },
+        style: (text, options) => {
+          painted.push({ text, foreground: options.fg });
+          return text;
+        },
+      };
+      const component = new TaskBrowser(
+        data,
+        {
+          label: "Beads",
+          identity: "fixture",
+          load: () => Promise.resolve(data),
+          show: () => Promise.resolve(selected),
+        },
+        palette,
+        () => 28,
+        () => {},
+        () => {},
+      );
+      for (let index = 0; index < 7; index++) component.handleInput("\x1b[B");
+      const rows = component.render(width);
+      assert(rows.every((line) => visibleWidth(line) === width));
+      assert.match(rows.join("\n"), /… (?:│ {2}){4}├─/u);
+      for (const text of ["├─ ", "└─ ", "… "])
+        assert(
+          structural.some((mark) => mark.text === text && mark.tone === "muted"),
+          text,
+        );
+      if (name === sage.name) {
+        assert(painted.every(({ text }) => /^[│ ]*$/u.test(text)));
+        for (const role of ["annotation.guide", "annotation.guide.selected"] as const)
+          assert(
+            painted.some(
+              ({ text, foreground }) =>
+                text.includes("│") && isDeepStrictEqual(foreground, parseColor(sageUI.roles[role])),
+            ),
+          );
+      } else assert.deepEqual(painted, [], "Other themes retain their native muted tree styling");
+    }
+  }
+});
 
 await test("the compact inspector preserves the current owner's reviewer finding and strips terminal payloads", () => {
   for (const width of [80, 60]) {

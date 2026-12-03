@@ -9,7 +9,7 @@ import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from
 import { selectorText } from "@lanej/pi-components";
 import { pendingDecision, ExecutionPhase } from "../execution/store.ts";
 import { githubLink } from "../components/github-links.ts";
-import { taskStatusGlyph, withTaskAssignment } from "./presentation.ts";
+import { taskStatusGlyph, taskTreeGuides, withTaskAssignment } from "./presentation.ts";
 import {
   currentReviewFinding,
   needsAttention,
@@ -84,7 +84,7 @@ export class TaskBrowser {
   constructor(
     private snapshot: TaskSnapshot,
     private readonly source: BrowserSource,
-    private readonly theme: Pick<Theme, "fg" | "bg" | "bold" | "getBgAnsi">,
+    private readonly theme: Pick<Theme, "fg" | "bg" | "bold" | "getBgAnsi"> & Partial<Pick<Theme, "name" | "style">>,
     private readonly height: () => number,
     private readonly changed: () => void,
     private readonly done: (paneTask: string | undefined, attemptId?: string) => void,
@@ -333,7 +333,12 @@ export class TaskBrowser {
       const glyph = needsAttention(row.task, this.snapshot)
         ? this.theme.fg("error", sageUI.states["execution.input"])
         : taskStatusGlyph(row.task.status, this.theme);
-      const branch = this.theme.fg("muted", row.branch ?? "");
+      const branch =
+        row.branch === undefined
+          ? ""
+          : this.theme.fg("muted", row.branch.truncated ? "… " : "") +
+            taskTreeGuides(row.branch.guides, selected, this.theme) +
+            this.theme.fg("muted", row.branch.endpoint);
       const label = `${selected ? sageUI.symbols["ui.selection"] : " "} ${branch}${glyph} ${plain(row.task.title)}${row.warning === undefined ? "" : " " + sageUI.symbols["diagnostic.warning"]}`;
       const padded = this.pad(
         withTaskAssignment(label, taskWorkerAssignment(row.task)?.assignment, treeWidth, (text) =>
