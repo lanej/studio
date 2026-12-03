@@ -168,3 +168,26 @@ await test("Studio status line symbols occupy one terminal cell", () => {
   ];
   assert.equal(new Set(marks).size, marks.length);
 });
+
+await test("Sage Markdown uses independent reference, code and structure roles", () => {
+  const { text, accent, mdHeading, mdLink, mdCode, mdQuote, mdListBullet, userMessageBg, selectedBg } = sage.colors;
+  assert.equal(mdHeading, "#ACC8B7");
+  assert.equal(mdLink, "#95B5D3");
+  assert.equal(mdCode, "#B7CB91");
+  assert.equal(mdListBullet, "#E8C88B");
+  assert.equal(mdQuote, "#9CAB9F");
+  assert.equal(accent, mdHeading);
+  for (const mode of ["truecolor", "256color"] as const) {
+    const fg = (hex: string) => foregroundAnsi(parseColor(hex), mode);
+    const markdown = [text, mdHeading, mdLink, mdCode, mdListBullet].map(fg);
+    assert.equal(new Set(markdown).size, markdown.length, mode);
+    for (const surface of [sage.export.pageBg, userMessageBg, selectedBg]) {
+      const background = renderedColor(surface, mode, true);
+      for (const hex of [text, mdHeading, mdLink, mdCode, mdQuote, mdListBullet]) {
+        const foreground = renderedColor(hex, mode);
+        const contrast = (luminance(foreground) + 0.05) / (luminance(background) + 0.05);
+        assert.ok(contrast >= 4.5, `${mode} ${hex} on ${surface} has ${contrast.toFixed(2)}:1 contrast`);
+      }
+    }
+  }
+});
