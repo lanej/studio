@@ -1,0 +1,27 @@
+{
+  "sourceCommit": "03f9dd223ae895490ffc047aff141947c4ab0215",
+  "capturedMergeCommit": "90162e07a2a9762aa5d53663a1c530f7800f3806",
+  "workflowRun": "https://github.com/lanej/studio/actions/runs/47040318172",
+  "artifact": "https://github.com/lanej/studio/actions/runs/47040318172/artifacts/15688227874",
+  "fixtureSha256": "c93e0f9687f3c97056ad056003b77affafada12afb23436d55ee11190727f9d8",
+  "themeSha256": "5720a03731f0987316eb11abd17cdbcf6ee8cf85c023e3a67a7dc9d8d2952a8f",
+  "captureMethod": "PNG reconstruction of exact native Studio PTY cells. Re-rendered with the pinned symbol font to preserve footer glyphs; no cell data, colors or attributes changed.",
+  "rendererSha256": "f6bb04100632c0c63ca60f458b986c4c5f1be8d0adb133360fee2923a64f6be6",
+  "symbolFontSha256": "b1e56c1ff645dae788f46417a92ffe705db998957154956f00118900fe897cde",
+  "screenshots": [
+    {
+      "file": "sage-markdown-wide.png",
+      "sha256": "1d8ca5c6a61872dbc06ab17578221e611e19305e033290e52459fdb56f40eac1",
+      "gridSha256": "54a9ff6f9061d4e2edbd45f5bc4d8fc2c493b7007e41d619cafde94a79c86ab8",
+      "ansiSha256": "66fb488b57b0f0af46774169721eb42228486c8e03e58e8a1045bf9594f5c82a",
+      "auditSha256": "c328a8c53ed66d1e0cd9c69d2f60a76f84ea32100df57cf1f84e8dc2eef0008c"
+    },
+    {
+      "file": "sage-markdown-narrow.png",
+      "sha256": "2f2270c25e42cbd4dd20c845ac9ec4bc350bb0f6bad7d9e9c889cc26a537ddec",
+      "gridSha256": "cc138eb482e46a61eac2afd1892eb81d2aa2d95fd1329d24b58d44c216fb4a4f",
+      "ansiSha256": "41d04ab08a01cd1802fe4cbc95ee8ca5c4217319a34ca9d970cb9728e600b8ab",
+      "auditSha256": "c328a8c53ed66d1e0cd9c69d2f60a76f84ea32100df57cf1f84e8dc2eef0008c"
+    }
+  ]
+}
