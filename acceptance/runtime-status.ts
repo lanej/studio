@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { BeadsError } from "@lanej/task-runtime/beads";
 import { z } from "zod";
+import sage from "../resources/sage-midnight.json" with { type: "json" };
 import { ExecutionBeads } from "../execution/beads.ts";
 import { ExecutionStore, executionSchema, ExecutionPhase } from "../execution/store.ts";
 import { processStart } from "../process.ts";
@@ -27,6 +28,8 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
   };
   await writeFile(config, JSON.stringify({ runtime: { projects: [project] } }));
   const title = "Publish the operator handbook";
+  const description = "Publish the `reviewed handbook` in the agreed window.";
+  const criteria = "The **index** links to the new handbook.";
   const graph = randomUUID();
   const leadSession = randomUUID();
   const created = await fixture.command([
@@ -38,9 +41,9 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     "--priority",
     "2",
     "--description",
-    "Publish the reviewed handbook in the agreed window.",
+    description,
     "--acceptance",
-    "The index links to the new handbook.",
+    criteria,
     "--metadata",
     JSON.stringify({ "studio.graph": graph }),
     "--json",
@@ -100,7 +103,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     store.observation.append(previous, { role: "worker", kind: "text", text: "First launch retained before retry" });
     store.observation.finish(previous);
     store.observation.start(recording);
-    store.observation.append(recording, { role: "worker", kind: "text", text: "Checked the handbook links" });
+    store.observation.append(recording, { role: "worker", kind: "text", text: "Checked the `handbook links`" });
     store.observation.append(recording, {
       role: "review",
       kind: "result",
@@ -112,8 +115,16 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     store.close();
   }
   const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
+  const agent = join(fixture.directory, "status-agent");
+  await mkdir(join(agent, "themes"), { recursive: true });
+  await writeFile(join(agent, "settings.json"), JSON.stringify({ theme: "sage-midnight" }));
+  await writeFile(
+    join(agent, "themes", "sage-midnight.json"),
+    JSON.stringify({ ...sage, colors: { ...sage.colors, mdCode: sage.colors.error } }),
+  );
   const env = {
     ...process.env,
+    PI_CODING_AGENT_DIR: agent,
     STUDIO_CONFIG: config,
     STUDIO_STATE_DIR: state,
     TERM: "xterm-256color",
@@ -201,6 +212,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     send("jv");
     await see("Retained transcript");
     await see("Checked the handbook links");
+    assert(output.includes("\x1b[38;2;241;140;150mhandbook links"), "Worker transcript honors the configured theme");
     await see("Independent review accepted the handbook");
     await capture("runtime-retained-transcript");
     send("h");
@@ -216,15 +228,20 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Live record");
     await see("Retained attempt");
     await see("Acceptance criteria");
+    await see("Publish the reviewed handbook in the agreed window.");
+    await see("The index links to the new handbook.");
+    assert(output.includes("\x1b[38;2;183;203;145mreviewed handbook"), "Task preview uses the bundled Sage theme");
+    assert.doesNotMatch(stripTerminalSequences(output), /`reviewed handbook`|\*\*index\*\*/u);
     await see("[e] Edit");
     await see("[c] Close");
     await see("[d] Delete");
     assert(output.includes("\x1b[48;2;13;21;19m"), "Sage Midnight surface");
     assert(output.includes("\x1b[38;2;140;197;204mLive record"), "Live record uses Sage info");
-    assert(output.includes("\x1b[38;2;196;178;217mP2"), "P2 uses Sage numeric emphasis");
-    assert(output.includes("\x1b[38;2;221;167;131mUnassigned"), "Unassigned uses Sage attention");
+    const pillFill = "\x1b[48;2;38;53;45m";
+    assert(output.includes(`${pillFill}\x1b[38;2;196;178;217m P2 `), "P2 has a compact Sage pill");
+    assert(output.includes(`${pillFill}\x1b[38;2;221;167;131m Unassigned `), "Unassigned uses Sage attention");
     assert(output.includes("\x1b[38;2;144;159;149mNone pending"), "Idle decisions use Sage off");
-    assert(output.includes("\x1b[38;2;166;205;130mAvailable"), "Available actions use Sage success");
+    assert(output.includes(`${pillFill}\x1b[38;2;166;205;130m Available `), "Available actions use Sage success");
     await capture("runtime-task");
     const liveChange = await fixture.command(["update", id, "--title", `${title} refresh probe`]);
     assert.equal(liveChange.code, 0, liveChange.stderr);
@@ -261,11 +278,8 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("updated in Beads");
     const edited = await service.get(id);
     assert.equal(edited.title, `${title} revised`);
-    assert.equal(
-      edited.description,
-      "Publish the reviewed handbook in the agreed window.\nRetain the publication receipt.",
-    );
-    assert.equal(edited.acceptance_criteria, "The index links to the new handbook.\nRecord the link check.");
+    assert.equal(edited.description, `${description}\nRetain the publication receipt.`);
+    assert.equal(edited.acceptance_criteria, `${criteria}\nRecord the link check.`);
     assert.equal(edited["priority"], 1);
     send("e");
     await see("Edit bead");
@@ -282,6 +296,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Status matrix");
     send("r");
     await see("Bead refreshed");
+    assert(output.includes("\x1b[7m\x1b[38;2;241;140;150m P0 "), "P0 uses the Sage error color as its fill");
     send("\t");
     await see("Execution matrix");
     await see("No PID recorded");
@@ -297,13 +312,20 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await capture("runtime-evidence-matrix");
     send("c");
     await see("Close bead");
-    const changed = await fixture.command(["update", id, "--description", "Changed after the preview loaded"]);
+    const changed = await fixture.command([
+      "update",
+      id,
+      "--description",
+      "Changed after the preview loaded\n\n- Review the `receipt`.",
+    ]);
     assert.equal(changed.code, 0, changed.stderr);
     send("Superseded by the published handbook\r");
     await see("authority changed");
     assert.equal((await service.get(id)).status, "open");
     send("\tr");
     await see("Changed after the preview loaded");
+    await see("Review the receipt.");
+    assert.doesNotMatch(stripTerminalSequences(output), /`receipt`/u);
     send("c");
     await see("Close bead");
     send("Superseded by the published handbook\r");
@@ -344,6 +366,9 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Delete bead");
     send(`${id}\r`);
     await see("deleted in Beads");
+    await see("Retained brief");
+    await see("Publish the reviewed handbook in the agreed window.");
+    assert.doesNotMatch(stripTerminalSequences(output), /`reviewed handbook`/u);
     await assert.rejects(service.get(id), (cause) => cause instanceof BeadsError && cause.status === 404);
     send("l");
     await see("Owning lead");

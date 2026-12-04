@@ -223,6 +223,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   const baseForeground = foreground(sage.colors.text);
   const baseBackground = background(sage.export.pageBg);
   const style: RuntimeStatusStyle = {
+    inverse: (text) => styleTextWithAnsi(text, undefined, undefined, { inverse: true }),
     accent: paint(sage.colors.accent),
     muted: paint(sage.colors.muted),
     bold: (text) => styleTextWithAnsi(text, foreground(sage.colors.userMessageText), undefined, { bold: true }),
