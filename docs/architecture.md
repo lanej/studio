@@ -31,7 +31,7 @@ The role that receives the command or tool owns its Pi wiring. The file a host l
 
 ### Prompt history
 
-The [daily lead history adapter](../lead/extensions/history.ts) records interactive submissions from saved sessions through the [prompt history store](../sessions/prompt-history.ts). The SQLite store belongs to the Pi agent directory and shares recency across projects. Recall reads a fresh snapshot at the start of each browse. The history picker opens above the editor and uses Studio's fuzzy matcher. The highlighted prompt renders in the normal editor slot through a transient view. The live draft and its undo state stay intact until the operator accepts a result. The normal submit action sends the prompt.
+The [daily lead history adapter](../lead/extensions/history.ts) records interactive submissions from saved sessions through the [prompt history store](../sessions/prompt-history.ts). The SQLite store belongs to the Pi agent directory and shares recency across projects. Recall reads a fresh snapshot at the start of each browse. The history picker opens above the editor and uses Studio's fuzzy matcher. The composer keeps focus and routes picker keys to the attached view. A transient editor view renders the highlighted prompt and caret in the composer, while the filter appears in the picker header. The live draft and its undo state stay intact until the operator accepts a result. The normal submit action sends the prompt.
 
 ### Socrates through Pi
 

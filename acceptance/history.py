@@ -251,6 +251,15 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
                 return text in "\n".join(screen.display[index + 1:])
         return False
 
+    def composer_caret(text):
+        for y, row in enumerate(screen.display):
+            if row.strip() != text:
+                continue
+            for x in range(columns):
+                if screen.buffer[y][x].reverse:
+                    return y, x
+        return None
+
     try:
         initial = wait(lambda: state().get("selected") == "history-a", "native Pi startup")
         assert sorted(initial["available"]) == models and sorted(initial["scoped"]) == models, initial
@@ -329,8 +338,9 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         send(b"OLD")
         wait(lambda: visible("No matching prompts"), "uppercase query uses smart case")
         send(b"\x15")
-        send(b"a" * 257)
+        send(b"a" * 257 + b"tail")
         wait(lambda: visible("Search up to 256 characters"), "oversized query is bounded")
+        assert picker_visible("tail"), "long filters scroll to the active end in the header"
         send(b"\x1b")
         wait(lambda: not visible("Prompt history") and state().get("text") == "Unsaved draft", "cancel preserves draft")
         send(b"X")
@@ -345,10 +355,15 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         match_row = next(index for index, row in enumerate(screen.display) if "→ History older prompt" in row)
         match_column = screen.display[match_row].index("History")
         assert screen.buffer[match_row][match_column].fg.lower() == palette["roles"]["match"][1:].lower()
+        wait(lambda: composer_caret("History older prompt") is not None, "composer already owns the caret")
+        caret = composer_caret("History older prompt")
+        assert picker_visible("Prompt history  / hist oldpr"), "search query appears in the picker header"
         capture("global-history-search")
         send(b"\r")
         wait(lambda: not visible("Prompt history") and state().get("text") == "History older prompt",
              "close picker with recalled prompt in the editor")
+        wait(lambda: composer_caret("History older prompt") == caret, "selection keeps the caret on the same cell")
+        capture("global-history-confirmed")
         send(b" edited")
         wait(lambda: state().get("text") == "History older prompt edited", "typing edits recalled prompt in place")
         assert len(provider.models) == requests_before_recall, provider.models

@@ -78,6 +78,7 @@ export function showAttachedWidget<T>(
   key: string,
   dismissed: T,
   create: (tui: TUI, theme: Theme, close: (value: T) => void) => Component & { dispose?(): void },
+  options: { focus?: boolean } = {},
 ): Promise<T> {
   return new Promise((resolve) => {
     ui.setWidget(
@@ -95,7 +96,7 @@ export function showAttachedWidget<T>(
           dispose?.();
           resolve(value);
         };
-        tui.setFocus(component);
+        if (options.focus !== false) tui.setFocus(component);
         return component;
       },
       { placement: "aboveEditor" },

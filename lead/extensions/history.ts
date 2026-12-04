@@ -4,6 +4,7 @@ import {
   type ExtensionAPI,
   type ExtensionContext,
   type ExtensionUIContext,
+  type Theme,
   type KeybindingsManager,
 } from "@earendil-works/pi-coding-agent";
 import {
@@ -41,7 +42,7 @@ const nextKey = "tui.editor.historyNext";
 
 class HistoryEditor extends CustomEditor {
   private browsing: { prompts: string[]; index: number; draft: string } | undefined;
-  private picker: { view: Editor | undefined; dismiss: () => void } | undefined;
+  private picker: { view: Editor | undefined; input: (data: string) => void; dismiss: () => void } | undefined;
 
   constructor(
     tui: TUI,
@@ -58,22 +59,34 @@ class HistoryEditor extends CustomEditor {
     super.setText(text);
   }
 
-  showHistorySelection(prompt: string | undefined, dismiss: () => void): void {
+  showHistorySelection(prompt: string | undefined, input: (data: string) => void, dismiss: () => void): void {
     let view: Editor | undefined;
     if (prompt !== undefined) {
       view = new Editor(this.tui, this.editorTheme, { paddingX: this.getPaddingX() });
       view.borderColor = this.borderColor;
+      view.borderLineColor = this.borderLineColor;
       view.setText(prompt);
     }
-    this.picker = { view, dismiss };
+    this.picker = { view, input, dismiss };
   }
 
   clearHistorySelection(): void {
     this.picker = undefined;
   }
 
+  override get capturesViewportInput(): boolean {
+    return this.picker !== undefined || super.capturesViewportInput;
+  }
+
+  get hideInactiveCursors(): boolean {
+    return this.picker !== undefined;
+  }
+
   override render(width: number): string[] {
-    return this.picker?.view?.render(width) ?? super.render(width);
+    const view = this.picker?.view;
+    if (view === undefined) return super.render(width);
+    view.focused = this.focused;
+    return view.render(width);
   }
 
   override handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
@@ -86,7 +99,7 @@ class HistoryEditor extends CustomEditor {
 
   override handleInput(data: string): void {
     if (this.picker !== undefined) {
-      this.picker.dismiss();
+      this.picker.input(data);
       return;
     }
     const search =
@@ -161,9 +174,9 @@ function pickPrompt(
   query: string,
   editor: HistoryEditor | undefined,
 ): Promise<void> {
-  return showAttachedWidget(ctx.ui, "studio:prompt-history", undefined, (tui, theme, done) => {
+  const create = (tui: TUI, theme: Theme, done: (value: undefined) => void) => {
     const keys = getKeybindings();
-    const input = new Input({ placeholder: "Fuzzy search prompts" });
+    const input = new Input(editor === undefined ? { placeholder: "Fuzzy search prompts" } : { prompt: "" });
     input.setValue(query);
     const candidates = prompts.map((prompt) => ({ prompt, label: prompt.replace(/\s+/gu, " "), positions: [] }));
     let matches = matchPrompts(candidates, query);
@@ -184,13 +197,12 @@ function pickPrompt(
       selected = matches.length === 0 ? 0 : (index + matches.length) % matches.length;
       offset = 0;
       column = 0;
-      editor?.showHistorySelection(matches[selected]?.prompt, () => {
+      editor?.showHistorySelection(matches[selected]?.prompt, component.handleInput, () => {
         done(undefined);
       });
     };
-    select(0);
 
-    return {
+    const component = {
       get focused() {
         return input.focused;
       },
@@ -206,7 +218,7 @@ function pickPrompt(
       dispose() {
         editor?.clearHistorySelection();
       },
-      render(width) {
+      render(width: number) {
         const limit = Math.max(1, Math.min(12, tui.terminal.rows - 6));
         const prompt = matches[selected]?.prompt;
         if (prompt !== undefined && cachedPreview?.prompt !== prompt) {
@@ -281,9 +293,14 @@ function pickPrompt(
           }
         }
 
-        return [theme.fg("accent", truncateToWidth("Prompt history", width)), ...input.render(width), ...rows];
+        const title = theme.fg("accent", "Prompt history");
+        if (editor === undefined) return [truncateToWidth(title, width), ...input.render(width), ...rows];
+        if (input.getValue() === "") return [truncateToWidth(title, width), ...rows];
+        const prefix = `${title}  ${theme.fg("muted", "/")} `;
+        const [filter = ""] = input.render(Math.max(1, width - visibleWidth(prefix)));
+        return [truncateToWidth(prefix + theme.fg("text", filter), width), ...rows];
       },
-      handleInput(data) {
+      handleInput: (data: string) => {
         const pageIndex = getSelectPageIndex(keys, data, selected, matches.length, pageSize);
         const previewScroll = previewVisible && (matchesKey(data, "ctrl+j") || matchesKey(data, "ctrl+k"));
         // Legacy terminals send LF for Ctrl+J, which Pi also accepts as default Enter.
@@ -320,7 +337,10 @@ function pickPrompt(
         tui.requestRender();
       },
     };
-  });
+    select(0);
+    return component;
+  };
+  return showAttachedWidget(ctx.ui, "studio:prompt-history", undefined, create, { focus: editor === undefined });
 }
 
 export function registerPromptHistory(pi: ExtensionAPI): void {
