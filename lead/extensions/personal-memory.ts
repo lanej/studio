@@ -40,7 +40,7 @@ function createModelSelector(extractionId: string | undefined) {
       delete extraction.samplingParamsByThinkingLevel;
       return { model: extraction, thinking: clampThinkingLevel(extraction, "low") };
     }
-    const reference = `${active.provider}/${extractionId}`;
+    const reference = `${active.provider}/${extractionId ?? active.id}`;
     if (ui && unavailableExtraction !== reference) {
       unavailableExtraction = reference;
       ui.notify(`Personal memory extraction paused: ${reference} is unavailable.`, "warning");
