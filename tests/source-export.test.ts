@@ -75,6 +75,7 @@ await test("manifest-only source exports preserve extension modules and the inst
     for (const resource of [
       "package.json",
       "bun.lock",
+      "justfile",
       "docs/architecture.md",
       "lead/extensions/managed.ts",
       "lead/extensions/socrates.ts",

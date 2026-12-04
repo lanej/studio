@@ -52,6 +52,7 @@ test("workflow file filters select consumers without duplicate branch-push suite
   assert.deepEqual(await selected("README.md", "docs/assets/transcript.png", ".github/workflows/README.md"), []);
   assert.deepEqual(await selected("tests/lsp.test.ts"), ["check.yml"]);
   assert.deepEqual(await selected(".prettierrc.json"), ["check.yml"]);
+  assert.deepEqual(await selected("justfile"), ["check.yml"]);
   assert.deepEqual(await selected("acceptance/lsp.ts"), ["check.yml", "lsp.yml"]);
   assert.deepEqual(await selected("execution/worker.ts"), ["check.yml", "beads.yml"]);
   assert.deepEqual(await selected("acceptance/beads-control.ts"), ["check.yml", "beads.yml"]);

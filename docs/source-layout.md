@@ -33,6 +33,7 @@ The root contains package metadata, build configuration, the main project guides
 | Module | Reason for its location |
 | --- | --- |
 | [`cli.ts`](../cli.ts) | The CLI composition entrypoint used by the package launcher. Commands delegate to their owning capability. |
+| [`justfile`](../justfile) | Optional shortcuts for the Bun scripts used to install, configure, and verify the checkout. |
 | [`extension.ts`](../extension.ts) | The Pi package entrypoint declared in [`package.json`](../package.json), composing daily and managed lead behavior. |
 | [`worker-extension.ts`](../worker-extension.ts) | The explicitly loaded task-bound host entrypoint, selecting managed-lead or ordinary worker wiring from the admitted binding. |
 | [`config.ts`](../config.ts) | The application configuration schema, loading, defaults and model selections used across hosts and capabilities. |
