@@ -7,11 +7,8 @@ import {
   createReadToolDefinition,
   createWriteToolDefinition,
   DynamicBorder,
-  getMarkdownTheme,
-  initTheme,
   SettingsManager,
   ToolExecutionComponent,
-  type Theme,
   UserMessageComponent,
 } from "@earendil-works/pi-coding-agent";
 import {
@@ -27,11 +24,10 @@ import {
   TuiAltScreen,
   wrapTextWithAnsi,
   type Component,
-  type EditorTheme,
+  type MarkdownTheme,
   type TUI,
 } from "@earendil-works/pi-tui";
-import { join } from "node:path";
-import { packageRoot } from "../package-resources.ts";
+import { piTheme, runtimeMarkdownTheme } from "./pi-theme.ts";
 import { processFailure, processMatchesStart } from "../process.ts";
 import {
   changeObservation,
@@ -57,41 +53,6 @@ type Transcript = ReturnType<RuntimeObservation["output"]>;
 type TranscriptItem = Component | string;
 const toolExpansionKey = "ctrl+o";
 
-interface PiThemeApi {
-  theme: Theme;
-  getEditorTheme(): EditorTheme;
-  getTerminalTheme(): "light" | "dark";
-  resolveThemeSetting(setting: string | undefined, terminal: "light" | "dark"): string | undefined;
-  loadThemeFromPath(path: string): Theme;
-  getThemeByName(name: string): Theme | undefined;
-  setThemeInstance(theme: Theme): void;
-}
-
-function isPiThemeApi(value: unknown): value is PiThemeApi {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "theme" in value &&
-    [
-      "getEditorTheme",
-      "getTerminalTheme",
-      "resolveThemeSetting",
-      "loadThemeFromPath",
-      "getThemeByName",
-      "setThemeInstance",
-    ].every((name) => typeof Reflect.get(value, name) === "function")
-  );
-}
-
-// Pi exposes chat widgets publicly and keeps their theme loader in the pinned package.
-const themeModule = new URL(
-  "./modes/interactive/theme/theme.js",
-  import.meta.resolve("@earendil-works/pi-coding-agent"),
-);
-const themeExports: unknown = await import(themeModule.href);
-if (!isPiThemeApi(themeExports)) throw new Error("The installed Pi package does not provide its chat theme loader");
-const piTheme = themeExports;
-
 export class RuntimeWorkerView {
   private readonly id: string;
   private binding: AttemptBinding | undefined;
@@ -112,7 +73,7 @@ export class RuntimeWorkerView {
   private busy = false;
   private toolsExpanded = false;
   private readonly settings = SettingsManager.create(process.cwd());
-  private readonly markdownTheme: ReturnType<typeof getMarkdownTheme>;
+  private readonly markdownTheme: MarkdownTheme;
   private readonly border: DynamicBorder;
   private readonly renderers = new Map(
     [
@@ -147,10 +108,7 @@ export class RuntimeWorkerView {
     const token = pinnedToken ?? attempt.launchToken;
     if (token !== undefined) this.binding = { id: attempt.id, token };
     const name = piTheme.resolveThemeSetting(this.settings.getTheme(), piTheme.getTerminalTheme());
-    if (name === "sage-midnight" && piTheme.getThemeByName(name) === undefined)
-      piTheme.setThemeInstance(piTheme.loadThemeFromPath(join(packageRoot, "resources/sage-midnight.json")));
-    else initTheme(name);
-    this.markdownTheme = getMarkdownTheme();
+    this.markdownTheme = runtimeMarkdownTheme(name);
     this.border = new DynamicBorder(this.markdownTheme.hr);
   }
 
