@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { isAbsolute, relative, sep } from "node:path";
+import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ExtensionContext, SessionEntry, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { parseColor, sliceByColumn, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { z } from "zod";
@@ -48,13 +49,15 @@ const modeGlyph = {
 } satisfies Record<LeadMode, [keyof typeof sageSymbols, ThemeColor]>;
 
 const reasoningGlyph = {
-  [ReasoningLevel.Off]: [sageUI.symbols["model.reasoning.off"], "thinkingOff"],
-  [ReasoningLevel.Minimal]: [sageUI.symbols["model.reasoning.minimal"], "thinkingMinimal"],
-  [ReasoningLevel.Low]: [sageUI.symbols["model.reasoning.low"], "thinkingLow"],
-  [ReasoningLevel.Medium]: [sageUI.symbols["model.reasoning.medium"], "thinkingMedium"],
-  [ReasoningLevel.High]: [sageUI.symbols["model.reasoning.high"], "thinkingHigh"],
-  [ReasoningLevel.ExtraHigh]: [sageUI.symbols["model.reasoning.extra_high"], "thinkingXhigh"],
-} satisfies Record<ReasoningLevel, [string, ThemeColor]>;
+  [ReasoningLevel.Off]: sageUI.symbols["model.reasoning.off"],
+  [ReasoningLevel.Minimal]: sageUI.symbols["model.reasoning.minimal"],
+  [ReasoningLevel.Low]: sageUI.symbols["model.reasoning.low"],
+  [ReasoningLevel.Medium]: sageUI.symbols["model.reasoning.medium"],
+  [ReasoningLevel.High]: sageUI.symbols["model.reasoning.high"],
+  [ReasoningLevel.ExtraHigh]: sageUI.symbols["model.reasoning.extra_high"],
+  max: sageUI.symbols["model.reasoning.extra_high"],
+} satisfies Record<ModelThinkingLevel, string>;
+const reasoningLevelSchema = z.enum([...Object.values(ReasoningLevel), "max"]);
 
 const modelVariantGlyph = new Map([
   ["sol", "\uE30D"],
@@ -159,8 +162,12 @@ export function installFooter(
         const branch = clean(data.getGitBranch() ?? "");
         const model = footerModelLabel(clean(ctx.model?.id ?? "No model"));
         const usage = ctx.getContextUsage()?.percent ?? 0;
-        const level = z.enum(ReasoningLevel).safeParse(reasoning());
-        const effort = ctx.model?.reasoning === true && level.success ? reasoningGlyph[level.data] : undefined;
+        const level = reasoningLevelSchema.safeParse(reasoning());
+        const activeEffort = ctx.model?.reasoning === true && level.success ? level.data : undefined;
+        const effortColor =
+          activeEffort === undefined || activeEffort === ReasoningLevel.Off
+            ? (text: string) => theme.fg("muted", text)
+            : theme.getThinkingBorderColor(activeEffort);
         const inner = width - 2;
         const isSage = theme.name === sage.name;
         const symbols = isSage ? sageSymbols : defaultSymbols;
@@ -194,7 +201,7 @@ export function installFooter(
                 [
                   theme.fg("syntaxType", `↑${tokenCount.format(input)}`),
                   theme.fg("success", `↓${tokenCount.format(output)}`),
-                  theme.fg("thinkingHigh", `(${thinkingTokenGlyph} ${thinkingCount})`),
+                  effortColor(`(${thinkingTokenGlyph} ${thinkingCount})`),
                 ].join(separator),
               );
         const price = fit(cost > 0 ? theme.fg("warning", cost < 0.01 ? "<$0.01" : `~$${cost.toFixed(2)}`) : "");
@@ -212,7 +219,8 @@ export function installFooter(
               .filter((part) => part !== "")
               .join(" ");
         const changes = fit(stats);
-        const reasoningLevel = fit(!effort || effort[0] === "" ? "" : theme.fg(effort[1], effort[0]));
+        const effort = activeEffort === undefined ? "" : reasoningGlyph[activeEffort];
+        const reasoningLevel = fit(effort === "" ? "" : effortColor(effort));
         const task = fit(
           bead === ""
             ? ""

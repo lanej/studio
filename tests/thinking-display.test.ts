@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { AssistantMessageComponent, getMarkdownTheme, initTheme } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  loadThemeFromPath,
+  setThemeInstance,
+} from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 
 type AssistantMessage = Parameters<AssistantMessageComponent["updateContent"]>[0];
 
@@ -152,7 +157,11 @@ await test("the brain shares the first prose or heading row while narrow Markdow
 });
 
 await test("thinking metadata follows the response from streaming to completion and replay", () => {
-  initTheme("dark", false);
+  const sage = loadThemeFromPath(
+    fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)),
+    "truecolor",
+  );
+  setThemeInstance(sage);
   const input = message([
     { type: "thinking", thinking: "First note." },
     { type: "text", text: "Progress." },
@@ -168,6 +177,7 @@ await test("thinking metadata follows the response from streaming to completion 
   assert.ok(plain(80).some((line) => line.trim() === "▾ \u{F09D1} high"));
   assert.doesNotMatch(plain(80).join("\n"), /tokens/u);
   component.updateContent(input, false);
+  assert.ok(component.render(80).join("\n").includes(sage.fg("thinkingHigh", "high · 1,280 tokens")));
   for (const width of [80, 24]) {
     const lines = plain(width);
     const text = lines.join("\n");
@@ -181,4 +191,5 @@ await test("thinking metadata follows the response from streaming to completion 
   const foldedLines = folded.render(80).map(stripTerminalSequences);
   assert.equal(foldedLines.filter((line) => line.trim() === "▸ \u{F09D1} medium · 1,280 tokens").length, 1);
   assert.doesNotMatch(foldedLines.join("\n"), /note\./u);
+  assert.ok(folded.render(80).join("\n").includes(sage.fg("thinkingMedium", "medium · 1,280 tokens")));
 });
