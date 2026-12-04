@@ -104,7 +104,9 @@ export function readRenderers(base: ToolRenderers, markdownTheme = getMarkdownTh
         body.addChild(
           markdown
             ? {
-                invalidate: () => native.invalidate(),
+                invalidate() {
+                  native.invalidate();
+                },
                 render(width) {
                   const rows = native.render(width);
                   return rows[0]?.trim() === "" && rows[1]?.trim() === "" ? rows.slice(1) : rows;
