@@ -215,7 +215,7 @@ async function checkStatus(
   };
   try {
     await terminal.wait(
-      () => terminal.screen.display.some((line) => line.includes("▸ ~/project") && line.includes("tiny")),
+      () => terminal.screen.display.some((line) => line.includes("\u{F0104} ~/project") && line.includes("tiny")),
       "Studio's native session did not finish initialization",
     );
     await terminal.contains(initialPrompt);

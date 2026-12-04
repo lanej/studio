@@ -19,6 +19,7 @@ import { TerminalScreen, type TerminalCell } from "./terminal-screen.ts";
 const fixturePath = join(root, "acceptance/fixtures/markdown-theme.md");
 const codePath = join(root, "acceptance/fixtures/coding-theme.ts.txt");
 const symbols = join(root, "acceptance/fixtures/symbols.woff2");
+const aperture = join(root, "acceptance/fixtures/aperture.ttf");
 export const theme = join(root, "resources/sage-midnight.json");
 const palette = z
   .object({ ansi: z.array(z.string()) })
@@ -335,6 +336,7 @@ console.log(s.getSessionFile());
     themeSha256: await digest(theme),
     symbolFontSha256: await digest(symbols),
     symbolRenderFontSha256: await digest(join(root, "acceptance/fixtures/symbols.ttf")),
+    apertureFontSha256: await digest(aperture),
     acceptanceSha256: await digest(import.meta.path),
     captures,
     artifacts: await artifactDigests(output),

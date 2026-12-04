@@ -579,7 +579,7 @@ async function exerciseTitles(
   design: string,
   discovery: string,
 ): Promise<void> {
-  await terminal.contains("▸ ~/design");
+  await terminal.contains("\u{F0104} ~/design");
   await terminal.send("/discoveries\r");
   await terminal.contains("No saved discoveries for this project.");
   assert.deepEqual(store.list(design), []);

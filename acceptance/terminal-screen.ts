@@ -92,7 +92,7 @@ async function loadRenderer() {
         return (await file.exists()) ? await file.bytes() : undefined;
       }),
     );
-  const [base, bundledSymbols, nerd, palette] = await Promise.all([
+  const [base, bundledSymbols, aperture, nerd, palette] = await Promise.all([
     readFonts(
       mac
         ? ["/System/Library/Fonts/Menlo.ttc", "/System/Library/Fonts/Apple Symbols.ttf"]
@@ -104,6 +104,7 @@ async function loadRenderer() {
           ],
     ),
     Bun.file(new URL("./fixtures/symbols.ttf", import.meta.url)).bytes(),
+    Bun.file(new URL("./fixtures/aperture.ttf", import.meta.url)).bytes(),
     readFonts([join(fontDirectory, "HackNerdFontMono-Regular.ttf"), join(fontDirectory, "HackNerdFontMono-Bold.ttf")]),
     Bun.file(new URL("../resources/colors.json", import.meta.url))
       .json()
@@ -112,7 +113,7 @@ async function loadRenderer() {
   ]);
   if (!base.some((font) => font !== undefined))
     throw new Error("Install a monospace font for native acceptance captures (Menlo or DejaVu Sans Mono)");
-  const available = [...base, bundledSymbols, ...nerd].filter((font) => font !== undefined);
+  const available = [...base, bundledSymbols, aperture, ...nerd].filter((font) => font !== undefined);
   return {
     fonts: available,
     family: mac ? "Menlo" : "DejaVu Sans Mono",
@@ -274,7 +275,10 @@ export class TerminalScreen {
               );
           });
         } else {
-          const font = point !== undefined && point >= 0xe000 && point <= 0xf8ff ? "Hack Nerd Font Mono" : family;
+          const font =
+            cell.data === "\u{F0104}" || (point !== undefined && point >= 0xe000 && point <= 0xf8ff)
+              ? "Hack Nerd Font Mono"
+              : family;
           glyphs.push(
             `<text x="${String(x)}" y="${String(y + height * 0.78)}" fill="${ink}" font-family="${font}" font-weight="${cell.bold ? "bold" : "normal"}" font-style="${cell.italic ? "italic" : "normal"}">${escapeXml(cell.data)}</text>`,
           );

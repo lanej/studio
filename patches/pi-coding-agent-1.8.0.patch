@@ -1,3 +1,16 @@
+diff --git a/dist/config.js b/dist/config.js
+index fc54807..4e9a868 100644
+--- a/dist/config.js
++++ b/dist/config.js
+@@ -488,7 +488,7 @@ catch (e) {
+ const piConfigName = pkg.piConfig?.name;
+ export const PACKAGE_NAME = pkg.name || "@earendil-works/pi-coding-agent";
+ export const APP_NAME = piConfigName || "pi";
+-export const APP_TITLE = piConfigName ? APP_NAME : "π";
++export const APP_TITLE = "\u{F0104} Studio";
+ export const CONFIG_DIR_NAME = pkg.piConfig?.configDir || ".pi";
+ export const VERSION = pkg.version || "0.0.0";
+ // e.g., PI_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
 diff --git a/dist/core/agent-session.d.ts b/dist/core/agent-session.d.ts
 index ea7625e..70abac4 100644
 --- a/dist/core/agent-session.d.ts
@@ -752,7 +765,7 @@ index 0064737..c058899 100644
       * Run the interactive mode. This is the main entry point.
       * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
 diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive/interactive-mode.js
-index ef880e8..75d6b6d 100644
+index ef880e8..fc73423 100644
 --- a/dist/modes/interactive/interactive-mode.js
 +++ b/dist/modes/interactive/interactive-mode.js
 @@ -52,7 +52,7 @@ import { checkForNewPiVersion } from "../../utils/version-check.js";
@@ -810,7 +823,7 @@ index ef880e8..75d6b6d 100644
 +        if (startupArt) {
 +            const artWidth = Math.max(...startupArt.split("\n").map(visibleWidth)) + 2;
 +            const art = new ThemedText(() => theme.fg("accent", startupArt), 1, 1);
-+            const compact = new ThemedText(() => theme.fg("accent", "Studio lead"), 1, 1);
++            const compact = new ThemedText(() => theme.fg("accent", `${APP_TITLE} lead`), 1, 1);
 +            this.chatContainer.addChild({
 +                render: (width) => (width >= artWidth ? art : compact).render(width),
 +                invalidate: () => {

@@ -120,7 +120,7 @@ console.log(session.getSessionFile());
   const terminal = new PiTerminal({ project, env, output, session });
   try {
     await terminal.wait(
-      () => terminal.screen.display.some((line) => line.includes("▸ ~/project") && line.includes("tiny")),
+      () => terminal.screen.display.some((line) => line.includes("\u{F0104} ~/project") && line.includes("tiny")),
       "Native lead did not initialize",
     );
     await terminal.contains("Fresh conversation");

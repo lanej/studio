@@ -1,4 +1,4 @@
-# Studio
+<h1><img src="docs/brand/studio-lockup-midnight.svg" alt="Studio" width="324" height="120"></h1>
 
 **A workshop for coding agents.**
 
