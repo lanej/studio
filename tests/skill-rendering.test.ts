@@ -260,6 +260,7 @@ await test("Pi continuation notices are distinct from source across file types a
     ["checks.yml", yaml, "# more\n# end"],
     ["checks.yaml", yaml, "# more\n# end"],
     ["module.ts", "const n = 1;\nexport { n };", "// more\n// end"],
+    ["module.py", 'message = """first line\nstill in the string', 'last line"""\nprint(message)'],
     ["notes.unknown", "source one\nsource two", `\n${notice}`],
     ["NOTICE", "source one\nsource two", `\n${notice}`],
   ] as const) {
@@ -296,7 +297,7 @@ await test("Pi continuation notices are distinct from source across file types a
     const block = result.content[0];
     assert.ok(block?.type === "text");
     const continuation = block.text.split("\n").at(-1);
-    assert.ok(continuation);
+    assert.ok(continuation !== undefined);
     assert.match(continuation, /^\[Showing lines .*to continue\.\]$/u);
     const rows = render(args, result, registered);
     assert.ok(rows.join("\n").includes(theme.fg("muted", continuation)), cap);

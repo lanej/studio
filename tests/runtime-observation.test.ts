@@ -43,7 +43,7 @@ test("recorded reads retain CRLF source, explicit ranges and automatic truncatio
       const recorded = recordedToolResult("read", result);
       expect(recorded.verbatimRead).toBe(true);
       expect(recorded.content).toBe(block.text);
-      expect(recorded.details).toEqual(result.details);
+      assert.deepEqual(recorded.details, result.details);
     }
     for (const control of ["\r", "\0"]) {
       expect(recordedToolResult("read", { content: [{ type: "text", text: `a${control}b\r\nc` }] })).toEqual({

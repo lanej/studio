@@ -15,7 +15,7 @@ function presentationData(data: unknown, readText?: string) {
   const serialized = JSON.stringify(data ?? null, (key, value: unknown) => {
     if (typeof value !== "string") return value;
     // Pi repeats the returned source in its truncation receipt. A line cut can leave a final CR there.
-    if (key === "content" && readText?.startsWith(value + "\n\n[")) return value;
+    if (key === "content" && readText?.startsWith(value + "\n\n[") === true) return value;
     return plain(value);
   });
   return z.json().parse(JSON.parse(serialized) as unknown);
