@@ -1,0 +1,16 @@
+---
+title: Review and release
+---
+flowchart TB
+    start([Select work]) --> inputs
+    start --> candidate
+    subgraph review[Candidate review]
+        candidate[Pin candidate inputs] --> compare[Compare with prior release]
+        compare --> notes[(Save review notes)]
+    end
+    baseline[(Prior completed release)] -. Read compatible baseline .-> compare
+    subgraph release[Release assessment]
+        inputs[Pin approved inputs] --> validate[Validate approved changes]
+        validate --> publish[Publish release]
+    end
+    policy[Versioned policy] --> validate

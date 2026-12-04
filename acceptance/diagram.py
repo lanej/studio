@@ -8,6 +8,7 @@ import base64
 from contextlib import closing, ExitStack
 from http.server import ThreadingHTTPServer
 from importlib import import_module
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,8 @@ import sys
 import tempfile
 from xml.etree import ElementTree
 from threading import Thread
+
+from PIL import Image
 
 from local_provider import Provider, tool_delta
 from socrates_fixture import message_text
@@ -151,6 +154,14 @@ def verify_mermaid(terminal, session, state, output):
     assert all(label in "".join(document.itertext()) for label in ("Merchant webhook", "Already processed"))
     image = png.read_bytes()
     assert image.startswith(b"\x89PNG\r\n\x1a\n")
+    # Check the actual export, independently of the renderer configuration.
+    with Image.open(BytesIO(image)) as picture:
+        rendered = picture.convert("RGB")
+        assert rendered.getpixel((0, 0)) == (13, 21, 19), "Mermaid canvas must use Sage Midnight"
+        colors = dict((color, count) for count, color in rendered.getcolors(rendered.width * rendered.height))
+        for color in ((23, 35, 30), (238, 241, 238), (163, 177, 167)):
+            assert colors.get(color, 0) > 20, f"Missing readable Sage diagram role: {color}"
+    assert "drop-shadow( 1px 2px 2px rgba(185,185,185,1))" not in svg.read_text(), "Keep diagram surfaces flat"
     assert base64.b64decode(next(c["data"] for c in result["content"] if c["type"] == "image")) == image
     terminal.wait(lambda: image in kitty_pngs(terminal.raw),
                   "Native TUI did not transmit the exported PNG over the Kitty graphics protocol")
@@ -185,6 +196,10 @@ def run(output, *, mermaid=False):
                "PI_TELEMETRY": "0"}
         subprocess.run([sys.executable, str(root / "scripts/configure.py"), str(root)], env=env,
                        check=True, stdout=subprocess.DEVNULL, timeout=30)
+        settings_path = agent / "settings.json"
+        settings = json.loads(settings_path.read_text())
+        settings["theme"] = "sage-midnight"
+        settings_path.write_text(json.dumps(settings))
         session = home / "conversation.jsonl"
         thread = Thread(target=provider.serve_forever, daemon=True)
         thread.start()
