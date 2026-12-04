@@ -1078,7 +1078,7 @@ async function discoveryDeliveryReview(item: Case): Promise<void> {
     await terminal.until("discovery approval opens", async () =>
       (await capture(item, pane)).includes("Approve Native delivery approval"),
     );
-    await reviewAction(item, pane, "Enter create tasks and implement", 20);
+    await reviewAction(item, pane, "Enter to create tasks and implement", 20);
     await writeFile(join(fixture.artifacts, "discovery-delivery-review.txt"), await capture(item, pane));
     store.change(discovery.id, (row) => {
       assert.ok(row.leadPlan.draft);

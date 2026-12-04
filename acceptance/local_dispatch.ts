@@ -460,13 +460,13 @@ export async function exerciseInteractiveDispatch(
           for (const id of task.requirements)
             assert.ok(overview.includes(`${id} ${String(requirements.get(id))}`), overview);
         await frame("03-reviewed-graph");
-        await confirmReview("Specification");
+        await confirmReview("to review specification");
         await liveWait("the specification tab", async () => (await terminal.capture(lead)).includes("▸ Specification"));
         await frame("04-reviewed-specification");
-        await confirmReview("Bead details");
+        await confirmReview("to review bead details");
         await liveWait("the bead details tab", async () => (await terminal.capture(lead)).includes("▸ Bead details"));
         await frame("05-reviewed-bead-details");
-        await confirmReview("approve spec and queue work", "06-plan-approval", false);
+        await confirmReview("to approve and queue work", "06-plan-approval", false);
         assert.deepEqual(await issues(), [], "Review navigation queued beads before approval");
         await terminal.keys(lead, 13);
         await terminal.until("confirmed handoff", () => discovery().handoff?.phase === HandoffPhase.Complete);
@@ -596,7 +596,7 @@ export async function exerciseInteractiveDispatch(
         assert.deepEqual(await issues(), []);
         config.integrations.zellij.enabled = false;
         await configure();
-        await confirmReview("create tasks and implement");
+        await confirmReview("to create tasks and implement");
         await terminal.until("approval redraws the new placement", async () =>
           normalize(await capture()).includes("Headless (Zellij disabled)"),
         );
