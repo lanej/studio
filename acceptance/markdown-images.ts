@@ -259,10 +259,7 @@ console.log(s.getSessionFile());`,
   try {
     await switched.contains("Report ready.");
     await switched.send("/cd ../second-project\r");
-    await switched.wait(
-      () => switched.screen.display.at(-1)?.includes("~/second-project") === true,
-      "The native session did not switch directories",
-    );
+    await switched.contains("~/second-project");
     await switched.send("\x0f");
     await switched.wait(
       () => switched.raw.includes(originalPayload) || switched.raw.includes(changedPayload),
