@@ -1,0 +1,242 @@
+import assert from "node:assert/strict";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { PhotonImage, resize, SamplingFilter, watermark } from "@silvia-odwyer/photon-node";
+import { z } from "zod";
+import terminalTheme from "../resources/sage-terminal-ui.json" with { type: "json" };
+import { sageFixture } from "./markdown-theme.ts";
+import {
+  complete,
+  completionSchema,
+  messageText,
+  readJson,
+  outputArgument,
+  PiTerminal,
+  root,
+  seedSession,
+  temporary,
+  tool,
+  writeJson,
+} from "./pi-terminal-fixture.ts";
+import { TerminalScreen } from "./terminal-screen.ts";
+
+const output = resolve(outputArgument() ?? join(root, ".aot/markdown-images"));
+const file = "reports/release.md";
+const before = "Jobs completed in the latest release run.";
+const after = "All three suites finished.";
+const alt = "Completed jobs by suite";
+const missing = "Historical comparison unavailable";
+const markdown = [
+  "# Release verification",
+  "",
+  before,
+  "",
+  `![${alt}](./assets/dashboard.png)`,
+  "",
+  after,
+  "",
+  `![${missing}](./assets/missing.png)`,
+  "",
+].join("\n");
+const imageFile = join(root, "acceptance/fixtures/markdown-image-dashboard.png");
+const columns = 90;
+const rows = 34;
+const cellWidth = 9;
+const cellHeight = 18;
+const captureStyle = {
+  foreground: terminalTheme.roles.text,
+  background: terminalTheme.roles.surface,
+  ansiPalette: terminalTheme.ansi,
+  cellWidth,
+  cellHeight,
+};
+
+// The fullscreen TUI transmits the image at its cursor (Kitty C=1) and can later
+// redraw it by ID. Xterm reconstructs the text grid; replaying to the latest
+// placement recovers the exact origin without inferring it from the captions.
+async function captureGraphic(terminal: PiTerminal) {
+  const raw = terminal.raw;
+  const stream = raw.toString("latin1");
+  const start = stream.lastIndexOf("\x1b_Ga=T,");
+  assert(start >= 0, "The host never transmitted a Kitty image");
+  let offset = start;
+  let chunks = "";
+  let placement = start;
+  let geometry = "";
+  let id: string | undefined;
+  while (offset !== -1) {
+    const end = stream.indexOf("\x1b\\", offset + 3);
+    assert(end >= 0, "Incomplete Kitty command");
+    const [controls = "", payload = ""] = stream.slice(offset + 3, end).split(";");
+    if (offset === start) {
+      id = /(?:^|,)i=(\d+)(?:,|$)/u.exec(controls)?.[1];
+      geometry = controls;
+      chunks = payload;
+    } else if (controls.startsWith("m=")) {
+      chunks += payload;
+    } else if (controls.startsWith("a=p,") && controls.split(",").includes(`i=${id ?? ""}`)) {
+      placement = offset;
+      geometry = controls;
+    } else if (
+      controls.startsWith("a=d,") &&
+      (controls.split(",").some((control) => control.toLowerCase() === "d=a") ||
+        controls.split(",").includes(`i=${id ?? ""}`))
+    ) {
+      placement = -1;
+    }
+    offset = stream.indexOf("\x1b_G", end + 2);
+  }
+  assert(placement >= 0, "The dashboard placement was removed before capture");
+  assert(id !== undefined && geometry.split(",").includes("C=1"));
+  const widthCells = Number(/(?:^|,)c=(\d+)(?:,|$)/u.exec(geometry)?.[1]);
+  const heightCells = Number(/(?:^|,)r=(\d+)(?:,|$)/u.exec(geometry)?.[1]);
+  assert(widthCells > 0 && heightCells > 0);
+  const png = Buffer.from(chunks, "base64");
+  assert.deepEqual(png, await readFile(imageFile), "The transmitted image must match the linked file");
+  const replay = new TerminalScreen(columns, rows);
+  try {
+    await replay.feed(raw.subarray(0, placement));
+    const { x, y } = replay.cursor;
+    const base = PhotonImage.new_from_byteslice(await terminal.screen.png(captureStyle));
+    const graphic = PhotonImage.new_from_byteslice(png);
+    try {
+      const width = widthCells * cellWidth;
+      const height = heightCells * cellHeight;
+      const prior = terminal.screen.display.findIndex((line) => line.includes(before));
+      const next = terminal.screen.display.findIndex((line) => line.includes(after));
+      assert(
+        prior >= 0 && prior < y && y + Math.ceil(height / cellHeight) <= next,
+        `Image at ${String(x)},${String(y)} falls outside the surrounding text\n${terminal.text()}`,
+      );
+      assert(x * cellWidth + width <= base.get_width());
+      const scaled = resize(graphic, width, height, SamplingFilter.Lanczos3);
+      try {
+        watermark(base, scaled, BigInt(x * cellWidth), BigInt(y * cellHeight));
+      } finally {
+        scaled.free();
+      }
+      await writeFile(join(output, "local-markdown-image.png"), base.get_bytes());
+    } finally {
+      graphic.free();
+      base.free();
+    }
+  } finally {
+    replay.dispose();
+  }
+}
+
+const entry = z.object({
+  message: z.object({ role: z.string(), toolCallId: z.string().optional(), content: z.unknown() }).optional(),
+});
+const home = await temporary("studio-md-image-");
+let modelRead = false;
+const server = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  async fetch(request) {
+    const messages = completionSchema.parse(await request.json()).messages;
+    assert(
+      messages.some(
+        (message) =>
+          message.role === "system" &&
+          messageText(message).includes("display the local image with the file-read tool first"),
+      ),
+      "Missing attachment preview guidance in provider request",
+    );
+    const last = messages.at(-1);
+    if (last?.role === "tool") {
+      assert.equal(last.content, markdown);
+      modelRead = true;
+      return complete({ role: "assistant", content: "Report ready." });
+    }
+    return complete(tool("read", { path: file }, "read-report"), "tiny", "tool_calls");
+  },
+});
+try {
+  await mkdir(output, { recursive: true });
+  const { project, agent, env } = await sageFixture(home);
+  assert(server.port !== undefined);
+  await writeJson(join(agent, "models.json"), {
+    providers: {
+      fixture: {
+        baseUrl: `http://127.0.0.1:${String(server.port)}/v1`,
+        api: "openai-completions",
+        apiKey: "fixture",
+        models: [{ id: "tiny", contextWindow: 32768, maxTokens: 2048 }],
+      },
+    },
+  });
+  await mkdir(join(project, "reports/assets"), { recursive: true });
+  await copyFile(imageFile, join(project, "reports/assets/dashboard.png"));
+  await writeFile(join(project, file), markdown);
+  const session = (
+    await seedSession(
+      `
+import { SessionManager } from "@earendil-works/pi-coding-agent";
+const s = SessionManager.create(process.argv[1]);
+s.appendMessage({role:"user",content:"Open the release review.",timestamp:Date.now()});
+s.appendMessage({role:"assistant",content:[{type:"text",text:"Ready for review."}],api:"openai-completions",provider:"fixture",model:"tiny",usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}},stopReason:"stop",timestamp:Date.now()});
+console.log(s.getSessionFile());`,
+      env,
+      [project],
+    )
+  ).trim();
+  const settingsPath = join(agent, "settings.json");
+  const settings = z.looseObject({ terminal: z.looseObject({}).optional() }).parse(await readJson(settingsPath));
+  for (const scenario of ["kitty", "iterm2", "none", "disabled"]) {
+    const protocol = scenario === "disabled" ? "kitty" : scenario;
+    if (scenario === "iterm2" || scenario === "disabled")
+      await writeJson(settingsPath, {
+        ...settings,
+        terminal: { ...settings.terminal, showImages: scenario !== "disabled", imageWidthCells: 36 },
+      });
+    const terminal = new PiTerminal({
+      project,
+      env: { ...env, PI_IMAGE_PROTOCOL: protocol },
+      session,
+      mode: protocol === "kitty" ? "fullscreen" : "regular",
+      output,
+      columns,
+      rows,
+    });
+    try {
+      if (scenario === "kitty") {
+        await terminal.contains("Ready for review.");
+        await terminal.send("Read the release report.\r");
+      }
+      await terminal.contains("Report ready.");
+      await terminal.send("\x0f");
+      await terminal.contains(missing);
+      if (scenario === "kitty") {
+        await terminal.wait(() => terminal.raw.includes("\x1b_Ga=T,"), "Expected native Kitty graphics");
+        await captureGraphic(terminal);
+      } else if (scenario === "iterm2") {
+        const payload = (await readFile(imageFile)).toString("base64");
+        await terminal.wait(
+          () => terminal.raw.includes(`;width=36;height=auto:${payload}\x07`),
+          "Expected native iTerm2 graphics",
+        );
+      } else {
+        await terminal.contains(alt);
+        assert(!terminal.raw.includes("\x1b]1337;File=") && !terminal.raw.includes("\x1b_Ga=T"));
+        if (scenario === "none")
+          await writeFile(join(output, "markdown-image-fallback.png"), await terminal.screen.png(captureStyle));
+      }
+    } finally {
+      await terminal.close();
+    }
+  }
+  assert(modelRead);
+  const saved = (await readFile(session, "utf8"))
+    .trimEnd()
+    .split("\n")
+    .map((line) => entry.parse(JSON.parse(line)).message)
+    .find((message) => message?.role === "toolResult" && message.toolCallId === "read-report");
+  assert.deepEqual(saved?.content, [{ type: "text", text: markdown }]);
+  console.log(
+    "Native Studio rendered a document-relative image in order, preserved fallback text and retained the original provider and transcript Markdown.",
+  );
+} finally {
+  await server.stop(true);
+  await rm(home, { recursive: true, force: true });
+}

@@ -176,7 +176,12 @@ export function registerModelTools(pi: ExtensionAPI, { coding = true } = {}): vo
   pi.on("session_tree", (_event, ctx) => {
     select(ctx.model);
   });
-  pi.on("before_agent_start", (_event, ctx) => {
+  pi.on("before_agent_start", (event, ctx) => {
     select(ctx.model);
+    if (ctx.mode === "tui" && pi.getActiveTools().includes("read"))
+      return {
+        systemPrompt: `${event.systemPrompt}\nWhen attaching a generated image to a pull request, display the local image with the file-read tool first unless the image is already visible in this interaction.`,
+      };
+    return;
   });
 }

@@ -100,6 +100,8 @@ jobs:
           path: ${{ runner.temp }}/markdown-evidence
       - name: Verify Markdown and syntax-highlighted file reads
         run: bun acceptance/skill-rendering.ts --output "$RUNNER_TEMP/read-evidence"
+      - name: Verify inline Markdown images in Studio
+        run: bun acceptance/markdown-images.ts --output "$RUNNER_TEMP/markdown-image-evidence"
       - name: Verify mixed search output in native Studio
         run: bun run test:search-native -- --output "$RUNNER_TEMP/search-evidence"
       - uses: actions/upload-artifact@v4
