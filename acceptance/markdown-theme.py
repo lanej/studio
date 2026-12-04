@@ -144,7 +144,7 @@ def audit(terminal, expected):
     check("Service architecture", role="heading", bold=True, bg="default")
     check("Release checklist", role="heading", bold=True, bg="default")
     check("Separate policy from mechanism.", fg="default")
-    # Pi 1.7.0 exposes weight but no independent strong foreground theme slot.
+    # Pi 1.8.0 exposes weight but no independent strong foreground theme slot.
     check("Decision:", fg="default", bold=True)
     check("runbook", role="link", underscore=True)
     check("https://example.com/docs", role="destination", underscore=False)
@@ -231,7 +231,7 @@ def run(output):
                 "symbolFontSha256": digest(SYMBOLS),
                 "acceptanceSha256": digest(Path(__file__)), "captures": [],
                 "terminalDefaults": {"foreground": COLORS["text"], "background": COLORS["surface"]},
-                "limitations": ["Pi 1.7.0 uses body-colored bold; its theme has no independent strong foreground slot.",
+                "limitations": ["Pi 1.8.0 uses body-colored bold; its theme has no independent strong foreground slot.",
                                 "Highlight.js 10.7.3 has no isolated escape or interpolation-boundary scope.",
                                 "Unscoped custom type names stay neutral; generic title scopes in return annotations retain native function coloring."]}
     manifest["commit"] = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,

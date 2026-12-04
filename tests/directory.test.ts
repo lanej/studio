@@ -76,6 +76,7 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
   const notifications: string[] = [];
   let children = false;
   let cancel = false;
+  let cancelledSwitches = 0;
   let fullStudio = false;
   let standaloneTool: string | undefined;
   const factory: CreateAgentSessionRuntimeFactory = async (options) => {
@@ -104,7 +105,10 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
                 ...createReadToolDefinition(options.cwd),
                 name: standaloneTool,
               });
-            pi.on("session_before_switch", () => ({ cancel }));
+            pi.on("session_before_switch", () => {
+              if (cancel) cancelledSwitches++;
+              return { cancel };
+            });
           },
         ],
       },
@@ -196,6 +200,7 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
     cancel = true;
     await cd(target);
     assert.equal(runtime.cwd, source);
+    assert.equal(cancelledSwitches, 1, notifications.at(-1));
     const targetManager = SessionManager.create(target);
     assert.deepEqual(await readdir(targetManager.getSessionDir()), []);
     cancel = false;

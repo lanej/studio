@@ -1,8 +1,8 @@
 import { SessionManager, type ExtensionAPI, type ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { constants } from "node:fs";
-import { access, realpath, stat, unlink, writeFile } from "node:fs/promises";
+import { access, mkdir, realpath, stat, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { processFailure } from "../../process.ts";
 import { PiMode, piModeSchema } from "../../integrations/pi-contract.ts";
 
@@ -69,6 +69,7 @@ export function registerDirectory(pi: ExtensionAPI, hasChildWork: (sessionId: st
           `Working directory changed from ${ctx.cwd} to ${target}.`,
           false,
         );
+        await mkdir(dirname(file), { recursive: true });
         await writeFile(
           file,
           `${[manager.getHeader(), ...manager.getEntries()].map((entry) => JSON.stringify(entry)).join("\n")}\n`,

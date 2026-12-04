@@ -57,6 +57,7 @@ test("workflow file filters select consumers without duplicate branch-push suite
   assert.deepEqual(await selected("acceptance/beads-control.ts"), ["check.yml", "beads.yml"]);
   assert.deepEqual(await selected(".github/workflows/lsp.yml"), ["check.yml", "lsp.yml"]);
   assert.deepEqual(await selected(".github/workflows/beads.yml"), ["check.yml", "beads.yml"]);
+  assert.deepEqual(await selected(".github/workflows/update-pi.yml"), ["check.yml"]);
 });
 
 test("shared runtime inputs and the full CLI integration retain their consumers", async () => {
