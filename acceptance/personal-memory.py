@@ -24,6 +24,7 @@ approval_lesson = "When someone approves a change direction, implement it and wa
 related_situation = "The team approved the change direction. Is it time to publish?"
 updated = "INDIGOPERSONAL"
 terra = "gpt-6.1-terra"
+inherited = "inherited-reasoning"
 private = "JASPERPRIVATE"
 oneoff = "COPPERTASK"
 env = {k: os.environ[k] for k in ("PATH", "LANG", "TMPDIR") if k in os.environ}
@@ -50,7 +51,11 @@ class Model(BaseHTTPRequestHandler):
 
     def do_POST(self):
         req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        msgs = req["messages"]
+        responses = self.path.endswith("/responses")
+        msgs = req["input"] if responses else req["messages"]
+        if responses and req.get("instructions"):
+            msgs = [{"role": "system", "content": req["instructions"]}, *msgs]
+        tools = [tool.get("function", tool) for tool in req.get("tools", [])]
         system = " ".join(
             str(m["content"]) for m in msgs if m["role"] in ("developer", "system")
         )
@@ -121,7 +126,7 @@ class Model(BaseHTTPRequestHandler):
                 "case": self.server.case,
                 "direct": direct,
                 "model": req["model"],
-                "reasoning_effort": req.get("reasoning_effort"),
+                "reasoning_effort": req.get("reasoning", {}).get("effort") if responses else req.get("reasoning_effort"),
                 "url": self.path,
                 "stream": req.get("stream", False),
                 "message_count": len(msgs),
@@ -133,13 +138,11 @@ class Model(BaseHTTPRequestHandler):
                 "redirects_project_facts": "use target \"memory\" for non-user, non-failure facts" in system,
                 "invites_project_notes": "durable environment or project facts" in system
                 or any(
-                    "project structure" in x["function"].get("description", "")
-                    for x in req.get("tools", [])
-                    if x["function"]["name"] == "memory_add"
+                    "project structure" in tool.get("description", "")
+                    for tool in tools
+                    if tool["name"] == "memory_add"
                 ),
-                "available_tools": [
-                    x["function"]["name"] for x in req.get("tools", [])
-                ],
+                "available_tools": [tool["name"] for tool in tools],
                 "tokens_in_payload": [
                     v
                     for v in (
@@ -157,6 +160,41 @@ class Model(BaseHTTPRequestHandler):
                 "payload_characters": len(whole),
             }
         )
+        if direct and (self.server.case == "direct-failure" or responses and req.get("reasoning", {}).get("effort") != "low"):
+            data = json.dumps({"error": {"message": "Fixture memory request rejected: low reasoning is required", "type": "invalid_request_error"}})
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data.encode())))
+            self.end_headers()
+            self.wfile.write(data.encode())
+            return
+        if responses:
+            assert tool is None, (self.server.case, tool)
+            item = dict(
+                type="message",
+                id="msg_fixture",
+                role="assistant",
+                content=[dict(type="output_text", text=content, annotations=[])],
+            )
+            packets = [
+                dict(type="response.output_item.done", output_index=0, item=item),
+                dict(
+                    type="response.completed",
+                    response=dict(
+                        id="resp_fixture",
+                        status="completed",
+                        output=[item],
+                        usage=dict(input_tokens=10, output_tokens=5, total_tokens=15),
+                    ),
+                ),
+            ]
+            data = "".join(f"event: {packet['type']}\ndata: {json.dumps(packet)}\n\n" for packet in packets)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Length", str(len(data.encode())))
+            self.end_headers()
+            self.wfile.write(data.encode())
+            return
         message = dict(role="assistant", content=content)
         delta = dict(role="assistant", content=content)
         if tool:
@@ -226,6 +264,15 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
                     "models": [
                         {"id": "tiny"},
                         {
+                            "id": inherited,
+                            "api": "openai-responses",
+                            "reasoning": True,
+                            "samplingParams": {"reasoning": {"effort": "high"}},
+                            "samplingParamsByThinkingLevel": {
+                                "low": {"reasoning": {"effort": "high"}}
+                            },
+                        },
+                        {
                             "id": terra,
                             "reasoning": True,
                             "samplingParams": {"model": "other-only"},
@@ -284,8 +331,10 @@ def run(
     expected_extractor=None,
     expected_warning=None,
     inspect_review=False,
+    lead_model="tiny",
 ):
-    starting_tokens = memory_usage()[2] if inspect_review else 0
+    usage_model = expected_extractor or "tiny"
+    starting_tokens = memory_usage(usage_model)[2] if inspect_review else 0
     server.case = case
     settings = "[personalMemory]\nenabled = " + str(enabled).lower() + "\n"
     if extraction_model is not None:
@@ -300,7 +349,7 @@ def run(
         "--offline",
         "--no-mcp",
         "--model",
-        "fixture/tiny",
+        f"fixture/{lead_model}",
     ]
     if private_mode:
         args += ["--no-session"]
@@ -375,11 +424,11 @@ def run(
             if inspect_review:
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline:
-                    if memory_usage()[2] > starting_tokens:
+                    if memory_usage(usage_model)[2] > starting_tokens:
                         break
                     time.sleep(0.05)
                 else:
-                    raise AssertionError((case, "review did not return usage", memory_usage()))
+                    raise AssertionError((case, "review did not return usage", memory_usage(usage_model)))
             if expected_unreported is not None:
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline:
@@ -418,6 +467,8 @@ def run(
                         (case, "extractor usage not recorded", requests)
                     )
             if expected_warning is not None:
+                if not any(expected_warning in event.get("message", "") for event in events):
+                    until(lambda event: event.get("method") == "notify" and expected_warning in event.get("message", ""))
                 notices = [
                     event.get("message", "")
                     for event in events
@@ -445,6 +496,7 @@ def run(
             p.returncode,
             (root / f"{case}.stderr").read_text(),
         )
+        return events
 
 
 def tool_result(case, fragment):
@@ -543,6 +595,35 @@ try:
         for row in terra_calls
     ), terra_calls
     assert memory_usage(terra) == (len(terra_calls), 0, 15 * len(terra_calls))
+    run(
+        "inherited-reasoning",
+        first,
+        transient_prompts,
+        lead_model=inherited,
+        expected_extractor=inherited,
+        inspect_review=True,
+    )
+    inherited_calls = [row for row in requests if row["case"] == "inherited-reasoning"]
+    assert any(row["direct"] for row in inherited_calls), inherited_calls
+    assert all(
+        row["model"] == inherited
+        and row["reasoning_effort"] == ("low" if row["direct"] else "high")
+        for row in inherited_calls
+    ), inherited_calls
+    assert memory_usage(inherited) == (1, 0, 15), inherited_calls
+    assert all(row["reasoning_effort"] is None for row in requests if row["model"] == "tiny"), requests
+    failures = run(
+        "direct-failure",
+        first,
+        transient_prompts,
+        expected_warning="Memory auto-review failed. Direct:",
+    )
+    failure_notices = [event["message"] for event in failures if event.get("method") == "notify"]
+    assert any(
+        "Fixture memory request rejected" in message and "Subprocess fallback is disabled" in message
+        for message in failure_notices
+    ), failure_notices
+    assert not any("both transports" in message or "llmModelOverride" in message for message in failure_notices), failure_notices
     for model in ("other-only", "other-endpoint", "tiny"):
         case = f"unavailable-{model}"
         run(
@@ -553,7 +634,7 @@ try:
             expected_warning=f"fixture/{model} is unavailable.",
         )
         assert not any(row["case"] == case and row["direct"] for row in requests), case
-    assert all(row["model"] == "tiny" for row in requests if not row["direct"]), (
+    assert all(row["model"] == (inherited if row["case"] == "inherited-reasoning" else "tiny") for row in requests if not row["direct"]), (
         requests
     )
     assert any(
@@ -566,7 +647,7 @@ try:
         row["case"] == "capture" and row["direct"] and "ASSISTANTMARKER" in row["tokens_in_payload"]
         for row in requests
     ), requests
-    assert all(row["url"] == "/v1/chat/completions" for row in requests), requests
+    assert all(row["url"] == ("/v1/responses" if row["case"] == "inherited-reasoning" else "/v1/chat/completions") for row in requests), requests
     assert tool_result("other-project", f"{personal} is a personal preference")
     assert tool_result("other-project", f'No memories found matching "{project}"')
     assert tool_result("other-project", "Project memory is not available")
@@ -620,7 +701,7 @@ try:
         timeout=15,
     )
     print(
-        "Studio personal memory capture, recall, correction, forgetting, privacy, token accounting, and Terra routing passed."
+        "Studio personal memory capture, recall, correction, forgetting, privacy, token accounting, inherited reasoning, Terra routing, and direct-failure diagnostics passed."
     )
 finally:
     server.shutdown()

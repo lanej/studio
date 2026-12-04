@@ -1,10 +1,11 @@
+import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { completeSimple } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 type HermesModelConfig = {
   llmModelOverride?: string;
   llmFallbackModels?: string[];
-  llmThinkingOverride?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+  llmThinkingOverride?: ModelThinkingLevel;
 };
 
 interface HermesConfig extends HermesModelConfig {
