@@ -575,6 +575,7 @@
   "tests/operator-decision.test.ts",
   "tests/pane-keybindings.test.ts",
   "tests/pi-models.test.ts",
+  "tests/pi-terminal-fixture.test.ts",
   "tests/plan-delivery.test.ts",
   "tests/plan-graph.test.ts",
   "tests/plan-review.test.ts",

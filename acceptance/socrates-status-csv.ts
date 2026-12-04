@@ -45,15 +45,14 @@ export async function checkCsvWorkflow(
   assertMark: (terminal: PiTerminal, label: string, mark: string, tone: string) => void,
 ): Promise<void> {
   const decisionRows = () => {
-    const display = terminal.screen.display;
-    for (const [y, row] of display.entries()) {
-      const left = row.indexOf("╭─ Decision");
-      if (left === -1) continue;
-      const right = row.indexOf("╮", left);
-      return display
-        .slice(y + 1)
-        .filter((line) => line[left] === "│")
-        .map((line) => line.slice(left + 1, right));
+    for (let y = 0; y < terminal.screen.rows; y++) {
+      const left = terminal.screen.findText(y, "╭─ Decision")[0]?.[0];
+      if (left === undefined) continue;
+      const right = terminal.screen.findText(y, "╮", left)[0]?.[0];
+      if (right === undefined) continue;
+      return Array.from({ length: terminal.screen.rows - y - 1 }, (_, row) => y + 1 + row)
+        .filter((row) => terminal.screen.cell(row, left).data === "│")
+        .map((row) => terminal.screen.rowText(row, left + 1, right));
     }
     return [];
   };

@@ -85,11 +85,11 @@ function saved(state: string, query: string, value: string) {
 function assertMark(terminal: PiTerminal, label: string, mark: string, tone: string, rail = false): void {
   const start = rail ? terminal.railStart() : 0;
   assert(start !== undefined, terminal.text());
-  for (const [row, line] of terminal.screen.display.entries()) {
-    const labelAt = line.indexOf(label, start);
-    if (labelAt === -1) continue;
-    const x = line.lastIndexOf(mark, labelAt);
-    if (x < start) continue;
+  for (let row = 0; row < terminal.screen.rows; row++) {
+    const labelAt = terminal.screen.findText(row, label, start)[0]?.[0];
+    if (labelAt === undefined) continue;
+    const x = terminal.screen.findText(row, mark, start, labelAt + 1).at(-1)?.[0];
+    if (x === undefined) continue;
     if (terminal.screen.cell(row, x).fg.toLowerCase() === terminalColor(tone)) return;
   }
   assert.fail(`Missing ${tone} ${mark} before ${label}\n${terminal.text()}`);
@@ -163,16 +163,16 @@ async function checkLeadWrap(terminal: PiTerminal, sentence: string): Promise<vo
       const x = terminal.railStart();
       return (
         x !== undefined &&
-        flat(terminal.screen.display.map((line) => line.slice(0, x).replace(/[ │┃]+$/u, "")).join(" ")).includes(
-          sentence,
-        )
+        flat(
+          terminal.screen.display.map((_, row) => terminal.screen.rowText(row, 0, x).replace(/[ │┃]+$/u, "")).join(" "),
+        ).includes(sentence)
       );
     },
     `The lead clipped or covered part of ${JSON.stringify(sentence)}`,
   );
   const x = terminal.railStart();
   assert(
-    x !== undefined && !terminal.screen.display.some((line) => line.slice(0, x).includes(sentence)),
+    x !== undefined && !terminal.screen.display.some((_, row) => terminal.screen.rowText(row, 0, x).includes(sentence)),
     terminal.text(),
   );
 }
@@ -209,8 +209,8 @@ async function checkStatus(
     if (output === undefined) return;
     const start = terminal.railStart();
     assert(start !== undefined, terminal.text());
-    const divider = terminal.screen.display[0]?.lastIndexOf("│", start - 1) ?? -1;
-    assert(divider >= 0, terminal.text());
+    const divider = terminal.screen.findText(0, "│", 0, start).at(-1)?.[0];
+    assert(divider !== undefined, terminal.text());
     await writeFile(join(output, file), await terminal.screen.png({ firstColumn: divider }));
   };
   try {
@@ -521,7 +521,10 @@ async function checkRegular(
     await terminal.waitForRail();
     await terminal.contains("Local plan");
     await checkGraph(terminal);
-    const transcript = () => terminal.screen.display.map((line) => line.slice(0, terminal.railStart())).join("\n");
+    const transcript = () => {
+      const end = terminal.railStart();
+      return terminal.screen.display.map((_, row) => terminal.screen.rowText(row, 0, end)).join("\n");
+    };
     await terminal.wait(
       () =>
         ["4 tasks", "Keep assessment history", "Review changes in the dock"].every((text) =>
@@ -667,7 +670,9 @@ async function checkPublication(
     const geometry = terminal.findAttachedFrame("Approve Event export and guide");
     if (geometry === undefined) return [];
     const [top, bottom, left, right] = geometry;
-    return terminal.screen.display.slice(top + 1, bottom).map((line) => line.slice(left + 2, right - 1));
+    return Array.from({ length: bottom - top - 1 }, (_, row) =>
+      terminal.screen.rowText(top + 1 + row, left + 2, right - 1),
+    );
   };
   const open = async () => {
     await terminal.send("/plan-approve\r");
@@ -699,11 +704,15 @@ async function checkPublication(
       "No prerequisites",
     ])
       assert(wide.includes(field), wide);
-    const column = first.find((line) => line.includes("Delivery"))?.indexOf("Delivery");
+    const deliveryFrame = terminal.findAttachedFrame("Approve Event export and guide");
+    assert(deliveryFrame !== undefined, terminal.text());
+    const [top, bottom, left, right] = deliveryFrame;
+    const rows = Array.from({ length: bottom - top - 1 }, (_, row) => top + 1 + row);
+    const column = rows.flatMap((row) => terminal.screen.findText(row, "Delivery", left + 2, right - 1))[0]?.[0];
     assert(column !== undefined);
-    const delivery = first
-      .filter((line) => line[column - 2] === "│")
-      .map((line) => line.slice(column).trim())
+    const delivery = rows
+      .filter((row) => terminal.screen.cell(row, column - 2).data === "│")
+      .map((row) => terminal.screen.rowText(row, column, right - 1).trim())
       .filter(Boolean)
       .join(" ");
     assert.equal(
