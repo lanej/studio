@@ -4,9 +4,17 @@ import { randomUUID } from "node:crypto";
 import { renameSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 
-/** Test-only observation: never handles a key or changes editor/model state. */
+/** Test-only observation with an opt-in competing shortcut. */
 export default function observeHistory(pi: ExtensionAPI): void {
   const destination = z.string().min(1).parse(process.env["STUDIO_HISTORY_PROBE"]);
+  if (process.env["STUDIO_HISTORY_SHORTCUT_FIXTURE"] === "1") {
+    pi.registerShortcut("ctrl+r", {
+      description: "Fixture shortcut precedence",
+      handler(ctx) {
+        ctx.ui.setEditorText("Extension shortcut handled");
+      },
+    });
+  }
   const generation = randomUUID();
   let settled = 0;
   let cycles = 0;
