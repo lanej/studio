@@ -323,8 +323,14 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         recall(b"\x10", "History newer prompt", "history-a")
         recall(b"\x0e", "Model B selected through the picker", "history-a")
         recall(b"\x0e", "Unsaved draft", "history-a")
-
         send(b"\x01")
+        recall(b"\x10", "Model B selected through the picker", "history-a")
+        send(b"\x1b[C")
+        recall(b"\x0e", "Unsaved draft", "history-a")
+        send(b"X")
+        wait(lambda: state().get("text") == "XUnsaved draft", "Ctrl-N restores the draft at the original cursor")
+        send(b"\x01\x04")
+        wait(lambda: state().get("text") == "Unsaved draft", "restore the fixture draft")
         send(b"\x12")
         wait(lambda: picker_open() and composer_visible("Model B selected through the picker"),
              "picker keeps the normal prompt editor visible with the highlighted prompt")
@@ -354,7 +360,8 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         requests_before_recall = len(provider.models)
         send(b"\x12")
         wait(lambda: picker_open(), "reopen history picker")
-        send(b"hist oldpr")
+        paste_start = len(recorded)
+        send(b"\x1b[200~\x1b[38;5;123mhist oldpr\x1b[0m\x1b[201~")
         wait(lambda: picker_visible("History older prompt") and not picker_visible("History newer prompt"),
              "noncontiguous fuzzy match")
         match_row = next(index for index, row in enumerate(screen.display) if "→ History older prompt" in row)
@@ -363,6 +370,7 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         wait(lambda: composer_caret("History older prompt") is not None, "composer already owns the caret")
         caret = composer_caret("History older prompt")
         assert picker_visible("/ hist oldpr"), "search query appears in the picker header"
+        assert b"\x1b[38;5;123m" not in recorded[paste_start:], "pasted formatting is not emitted to the terminal"
         capture("global-history-search")
         send(b"\r")
         wait(lambda: not picker_open() and state().get("text") == "History older prompt",

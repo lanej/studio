@@ -15,6 +15,7 @@ import {
   matchesKey,
   parseColor,
   sliceByColumn,
+  stripTerminalSequences,
   truncateToWidth,
   visibleWidth,
   type EditorTheme,
@@ -37,37 +38,32 @@ import {
 
 const searchKey = "ctrl+r";
 type EditorFactory = NonNullable<ReturnType<ExtensionUIContext["getEditorComponent"]>>;
-const previousKey = "tui.editor.historyPrevious";
-const nextKey = "tui.editor.historyNext";
 
 class HistoryEditor extends CustomEditor {
-  private browsing: { prompts: string[]; index: number; draft: string } | undefined;
   private picker: { view: Editor | undefined; input: (data: string) => void; dismiss: () => void } | undefined;
 
   constructor(
     tui: TUI,
     private readonly editorTheme: EditorTheme,
     private readonly keys: KeybindingsManager,
-    private readonly load: () => string[],
+    load: () => string[],
     private readonly search: () => void,
   ) {
     super(tui, editorTheme, keys, { embedWorkingStatus: true });
-  }
-
-  override setText(text: string): void {
-    this.browsing = undefined;
-    super.setText(text);
+    this.setHistorySource?.(load);
   }
 
   showHistorySelection(prompt: string | undefined, input: (data: string) => void, dismiss: () => void): void {
-    let view: Editor | undefined;
-    if (prompt !== undefined) {
-      view = new Editor(this.tui, this.editorTheme, { paddingX: this.getPaddingX() });
-      view.borderColor = this.borderColor;
-      view.borderLineColor = this.borderLineColor;
-      view.setText(prompt);
-    }
+    const view = prompt === undefined ? undefined : this.createPreview(prompt);
     this.picker = { view, input, dismiss };
+  }
+
+  private createPreview(prompt: string): Editor {
+    const view = new Editor(this.tui, this.editorTheme, { paddingX: this.getPaddingX() });
+    view.borderColor = this.borderColor;
+    view.borderLineColor = this.borderLineColor;
+    view.setText(prompt);
+    return view;
   }
 
   clearHistorySelection(): void {
@@ -107,41 +103,11 @@ class HistoryEditor extends CustomEditor {
       !Object.values(this.keys.getUserBindings())
         .flat()
         .some((key) => key !== undefined && matchesKey(data, key));
-    const previous = this.keys.matches(data, previousKey);
-    const next = this.keys.matches(data, nextKey);
-    if ((search || previous || next) && this.onExtensionShortcut?.(data) === true) return;
     if (search) {
-      this.search();
+      if (this.onExtensionShortcut?.(data) !== true) this.search();
       return;
     }
-    if ((previous || next) && this.recall(previous)) return;
-
-    const before = this.browsing === undefined ? undefined : this.getText();
     super.handleInput(data);
-    if (before !== undefined && this.getText() !== before) this.browsing = undefined;
-  }
-
-  private recall(previous: boolean): boolean {
-    if (!this.browsing) {
-      if (!previous) return false;
-      const prompts = this.load();
-      if (prompts.length === 0) return false;
-      this.browsing = { prompts, index: -1, draft: this.getExpandedText() };
-    }
-
-    const browsing = this.browsing;
-    const index = browsing.index + (previous ? 1 : -1);
-    if (index === -1) {
-      super.setText(browsing.draft);
-      this.browsing = undefined;
-    } else {
-      const prompt = browsing.prompts[index];
-      if (prompt !== undefined) {
-        browsing.index = index;
-        super.setText(prompt);
-      }
-    }
-    return true;
   }
 }
 
@@ -168,6 +134,10 @@ function markedPrompt(
   return truncateToWidth(text + plain(match.label.slice(cursor)), Math.max(1, width));
 }
 
+function cleanQuery(query: string): string {
+  return stripTerminalSequences(query).replace(/\p{Cc}/gu, " ");
+}
+
 function pickPrompt(
   ctx: ExtensionContext,
   prompts: string[],
@@ -177,9 +147,9 @@ function pickPrompt(
   const create = (tui: TUI, theme: Theme, done: (value: undefined) => void) => {
     const keys = getKeybindings();
     const input = new Input(editor === undefined ? { placeholder: "Fuzzy search prompts" } : { prompt: "" });
-    input.setValue(query);
+    input.setValue(cleanQuery(query));
     const candidates = prompts.map((prompt) => ({ prompt, label: prompt.replace(/\s+/gu, " "), positions: [] }));
-    let matches = matchPrompts(candidates, query);
+    let matches = matchPrompts(candidates, input.getValue());
     let selected = 0;
     let previewOverride: boolean | undefined;
     let previewVisible = false;
@@ -328,8 +298,10 @@ function pickPrompt(
         } else {
           const before = input.getValue();
           input.handleInput(data);
-          if (input.getValue() !== before) {
-            matches = matchPrompts(candidates, input.getValue());
+          const next = cleanQuery(input.getValue());
+          if (next !== input.getValue()) input.setValue(next);
+          if (next !== before) {
+            matches = matchPrompts(candidates, next);
             select(0);
           }
         }
