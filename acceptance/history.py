@@ -360,6 +360,11 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         requests_before_recall = len(provider.models)
         send(b"\x12")
         wait(lambda: picker_open(), "reopen history picker")
+        send(b"^History !newer")
+        wait(lambda: picker_visible("History older prompt") and not picker_visible("History newer prompt"),
+             "fzf prefix and exclusion narrow shared history")
+        send(b"\x15")
+        wait(lambda: picker_visible("History newer prompt"), "clear the fzf filter")
         paste_start = len(recorded)
         send(b"\x1b[200~\x1b[38;5;123mhist oldpr\x1b[0m\x1b[201~")
         wait(lambda: picker_visible("History older prompt") and not picker_visible("History newer prompt"),

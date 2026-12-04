@@ -29,8 +29,8 @@ import nordUI from "../../resources/colors.json" with { type: "json" };
 import sageUI from "../../resources/sage-terminal-ui.json" with { type: "json" };
 import { processFailure } from "../../process.ts";
 import {
+  createPromptSearch,
   historyQueryLimit,
-  matchPrompts,
   recentPrompts,
   rememberPrompt,
   type PromptMatch,
@@ -117,7 +117,7 @@ function markedPrompt(
   mark: (text: string) => string,
   width: number,
 ): string {
-  const positions = [...new Set(match.positions)].sort((a, b) => a - b);
+  const positions = [...match.positions].sort((a, b) => a - b);
   let text = "";
   let cursor = 0;
   while (positions.length > 0) {
@@ -148,8 +148,8 @@ function pickPrompt(
     const keys = getKeybindings();
     const input = new Input(editor === undefined ? { placeholder: "Fuzzy search prompts" } : { prompt: "" });
     input.setValue(cleanQuery(query));
-    const candidates = prompts.map((prompt) => ({ prompt, label: prompt.replace(/\s+/gu, " "), positions: [] }));
-    let matches = matchPrompts(candidates, input.getValue());
+    const search = createPromptSearch(prompts);
+    let matches = search(input.getValue());
     let selected = 0;
     let previewOverride: boolean | undefined;
     let previewVisible = false;
@@ -301,7 +301,7 @@ function pickPrompt(
           const next = cleanQuery(input.getValue());
           if (next !== input.getValue()) input.setValue(next);
           if (next !== before) {
-            matches = matchPrompts(candidates, next);
+            matches = search(next);
             select(0);
           }
         }
