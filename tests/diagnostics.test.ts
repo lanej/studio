@@ -103,7 +103,7 @@ await test("edit diffs switch between aligned split and unified layouts without 
   ].join("\n");
   const highlight = (text: string) => text.split("\n");
   const scope = { row: 1, label: "applyRetry(limit: number)" };
-  for (const width of [60, 92, 93, 100, 140]) {
+  for (const width of [60, 93, 94, 95, 100, 140]) {
     const rows = syntaxDiffRows(diff, "retry.ts", plain, width, "/project", highlight, undefined, [], {
       scopes: [scope],
     });
@@ -121,9 +121,9 @@ await test("edit diffs switch between aligned split and unified layouts without 
     assert.ok(text.indexOf(scope.label) < text.indexOf("const label"));
     assert.doesNotMatch(text.slice(0, text.indexOf(scope.label)), /\.\.\./u);
     assert.match(text.slice(text.indexOf("added()")), /\.\.\./u);
-    assert.equal(text.includes(" │ "), width >= 93);
-    assert.doesNotMatch(text, /Original.*Updated/u);
-    if (width >= 93) {
+    assert.equal(text.includes(" │ "), width >= 95);
+    assert.equal(/Before.*│.*After/u.test(text), width >= 95);
+    if (width >= 95) {
       assert.match(text, /-\s*7 const retries = 3;.*│.*\+\s*7 const retries = "three";/u);
       assert.match(text, /9 finish\(\).*│.*8 finish\(\)/u);
     }
@@ -141,6 +141,46 @@ function renderDiff(diff: string, width: number, replacements: SyntaxReplacement
   assert.ok(rows.every((row) => visibleWidth(row) <= width));
   return rows.map(stripTerminalSequences).join("\n");
 }
+
+await test("long statements use the full width before wrapping either split side", () => {
+  const original =
+    '            terminal.assert_styled_text("Approve Event export and guide", fg="accent", bold=True, lines=[0])';
+  const updated = '            terminal.assert_styled_text(title, fg="borderAccent", bold=True, lines=[0])';
+  const diff = ` 1083 assert terminal.ready()\n-1084 ${original}\n+1084 ${updated}\n 1085 finish()`;
+  const full = renderDiff(diff, 210);
+  assert.doesNotMatch(full, / │ |Before|After|↪/u);
+  assert.ok(full.includes(`- 1084 ${original}`));
+  assert.ok(full.includes(`+ 1084 ${updated}`));
+  assert.equal(full.split("assert terminal.ready()").length, 2);
+  assert.match(renderDiff(diff, 260), /Before.*│.*After/u);
+
+  const wide = `-1 const label = "${"漢字😀".repeat(20)}";\n+1 const label = "short";`;
+  assert.doesNotMatch(renderDiff(wide, 210), / │ |↪/u);
+  const longContext = ` 1 ${original}\n-2 before()\n+2 after()`;
+  assert.doesNotMatch(renderDiff(longContext, 210), / │ |↪/u);
+});
+
+await test("wrapped source has a continuation gutter without repeating source numbers", () => {
+  const text = renderDiff(`-1084 call(${"argument, ".repeat(7)}old)\n+1084 call(new)`, 60);
+  assert.match(text, /- 1084 call\(/u);
+  assert.match(text, /\+ 1084 call\(new\)/u);
+  assert.equal(text.match(/1084/gu)?.length, 2);
+  const continuations = text.split("\n").filter((row) => row.includes("↪"));
+  assert.ok(continuations.length > 0);
+  assert.ok(continuations.every((row) => /^ {6}↪ /u.test(row)));
+  assert.doesNotMatch(text, / │ /u);
+});
+
+await test("split column labels fit even with a very small configured minimum", () => {
+  for (const width of [15, 16, 20]) {
+    const rows = syntaxDiffRows("-1 x\n+1 y", "retry.ts", plain, width, "/project", (text) => text.split("\n"), {
+      min_split_columns: 1,
+      inline_diagnostics: true,
+    });
+    assert.ok(rows.every((row) => visibleWidth(row) <= width));
+    assert.match(rows.join("\n"), /- 1 x.*│.*\+ 1 y/u);
+  }
+});
 
 await test("small replacements show both tokens inline and shared code once", () => {
   const diff = [
@@ -186,8 +226,8 @@ await test("compact rows use UTF-16 syntax offsets and require matching saved so
 });
 
 await test("changing an operator or whitespace with a value preserves both expressions", () => {
-  assert.match(renderDiff("-1 base-2\n+1 base+4", 120), /-1 base-2\s*│\s*\+1 base\+4/u);
-  assert.match(renderDiff("-1 retries: 2\n+1 retries:  4", 120), /-1 retries: 2\s*│\s*\+1 retries: {2}4/u);
+  assert.match(renderDiff("-1 base-2\n+1 base+4", 120), /- 1 base-2\s*│\s*\+ 1 base\+4/u);
+  assert.match(renderDiff("-1 retries: 2\n+1 retries:  4", 120), /- 1 retries: 2\s*│\s*\+ 1 retries: {2}4/u);
 });
 
 await test("file reasons share the heading and a creation marks the file once", () => {
@@ -208,7 +248,7 @@ await test("file reasons share the heading and a creation marks the file once", 
   assert.match(lines[1] ?? "", /^\s*1 export/u);
   assert.doesNotMatch(lines.join("\n"), /\+\s*\d/u);
   const inFile = render(72, false);
-  assert.match(inFile.join("\n"), /\+1 export/u);
+  assert.match(inFile.join("\n"), /\+ 1 export/u);
   for (const width of [12, 18, 33]) {
     const narrow = render(width, true);
     assert.ok(narrow.every((row) => visibleWidth(row) <= width));
@@ -233,12 +273,12 @@ await test("token fills and gutter roles survive compact, paired and wrapped dif
       return ansi + text + (ansi === "" ? "" : "\x1b[39m");
     },
     style(text: string, options: ThemeStyle) {
-      assert.ok(typeof options.fg === "object");
+      assert.ok(options.fg === undefined || typeof options.fg === "object");
       assert.ok(options.bg === undefined || typeof options.bg === "object");
       return styleText(
         text,
         {
-          fg: options.fg,
+          ...(!options.fg ? {} : { fg: options.fg }),
           ...(!options.bg ? {} : { bg: options.bg }),
           bold: options.bold === true,
         },
@@ -298,7 +338,7 @@ await test("token fills and gutter roles survive compact, paired and wrapped dif
     assert.ok(view.includes("\x1b[38;2;163;190;140m"), "original green addition ink");
     if (withIssue && width === 120) assert.ok(view.includes(`${gray}Out of range`));
     if (!withIssue) {
-      assert.ok(view.includes("\x1b[33m~\x1b[39m\x1b[34m12 "));
+      assert.ok(view.includes("\x1b[33m~\x1b[39m \x1b[34m12 "));
       assert.ok(view.includes("\x1b[38;2;191;97;106m\x1b[48;2;71;52;63m2"));
       assert.ok(view.includes("\x1b[38;2;163;190;140m\x1b[48;2;48;70;57m4"));
       assert.match(stripTerminalSequences(view), /return attempts < 2 → 4;/u);
@@ -353,16 +393,16 @@ await test("token fills and gutter roles survive compact, paired and wrapped dif
 
 await test("a replacement that cannot fit inline keeps both source lines", () => {
   const diff = "-1 mode: previousMode,\n+1 mode: proposedMode,";
-  const text = renderDiff(diff, 24, [{ row: 1, start: 6, original: "previousMode", updated: "proposedMode" }]);
-  assert.match(text, /-1 mode: previousMode,/u);
-  assert.match(text, /\+1 mode: proposedMode,/u);
+  const text = renderDiff(diff, 25, [{ row: 1, start: 6, original: "previousMode", updated: "proposedMode" }]);
+  assert.match(text, /- 1 mode: previousMode,/u);
+  assert.match(text, /\+ 1 mode: proposedMode,/u);
 });
 
 await test("one-sided diffs use a single column even with surrounding context", () => {
   for (const sign of ["+", "-"]) {
     const text = renderDiff(` 1 start();\n${sign}2 retry();`, 120);
     assert.doesNotMatch(text, /Original|Updated| │ /u);
-    assert.ok(text.includes(`${sign}2 retry();`));
+    assert.ok(text.includes(`${sign} 2 retry();`));
     assert.equal(text.split("start();").length, 2);
   }
 });
