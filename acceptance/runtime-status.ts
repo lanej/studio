@@ -174,6 +174,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
 
   let output = "";
   let transcript = "";
+  let screenError: Error | undefined;
   const artifacts = process.env["STUDIO_ACCEPTANCE_OUTPUT"];
   const decoder = new TextDecoder();
   const screen = new TerminalScreen(160, 26);
@@ -183,7 +184,9 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
       cols: screen.columns,
       rows: screen.rows,
       data(_terminal, data) {
-        void screen.feed(data);
+        screen.feed(data).catch((cause: unknown) => {
+          screenError ??= new Error("Could not reconstruct native terminal output", { cause });
+        });
         const text = decoder.decode(data, { stream: true });
         output += text;
         if (artifacts !== undefined) transcript += text;
@@ -196,6 +199,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     const deadline = Date.now() + 10_000;
     while (!stripTerminalSequences(output).includes(expected) && Date.now() < deadline && child.exitCode === null)
       await Bun.sleep(20);
+    if (screenError !== undefined) throw screenError;
     assert(
       stripTerminalSequences(output).includes(expected),
       `Missing ${expected} in PTY output:\n${output.slice(-4000)}`,
@@ -269,7 +273,10 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     resize(22, 8);
     await see("Completed");
     await screen.settled();
-    assert(screen.display.at(-1)?.includes("q quit"), "The minimum viewport keeps the footer and attempt list");
+    assert(
+      screen.display.at(-1)?.includes("q quit") === true,
+      "The minimum viewport keeps the footer and attempt list",
+    );
     resize(100, 26);
     await see("Completed");
     send("\r");

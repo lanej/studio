@@ -72,7 +72,7 @@ function tokenChart(
     for (let y = 0; y < rows; y++) {
       const level = Math.max(0, Math.min(8, height - 8 * (rows - y - 1)));
       const glyph = peak === 0 && y === rows - 1 ? "─" : " ▁▂▃▄▅▆▇█".charAt(level);
-      bars[y] += glyph.repeat(span);
+      bars[y] = (bars[y] ?? "") + glyph.repeat(span);
     }
   }
   const axis = `−${window}${" ".repeat(width - window.length - 4)}now`;
