@@ -10,6 +10,7 @@ import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import hljs from "highlight.js/lib/core.js";
 import { z } from "zod";
 import { captureSyntax } from "../acceptance/syntax-capture.ts";
+import manifest from "../package.json" with { type: "json" };
 import sage from "../resources/sage-midnight.json" with { type: "json" };
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -83,7 +84,12 @@ await test(
         assert.equal(captured.width, 112);
         assert.deepEqual(captured.source, { sha256: sha256(Buffer.from(source)), bytes: Buffer.byteLength(source) });
         assert.deepEqual(captured.theme, { sha256: sha256(themeBytes), name: "sage-midnight" });
-        assert.deepEqual(captured.native, { engine: "highlight.js", version: "10.7.3", pi: "1.7.0", pi_tui: "1.7.0" });
+        assert.deepEqual(captured.native, {
+          engine: "highlight.js",
+          version: manifest.dependencies["highlight.js"],
+          pi: manifest.devDependencies["@earendil-works/pi-coding-agent"],
+          pi_tui: manifest.devDependencies["@earendil-works/pi-tui"],
+        });
         const plain = captured.ansi_rows.map(stripTerminalSequences);
         for (const line of source.trimEnd().split("\n"))
           assert.ok(

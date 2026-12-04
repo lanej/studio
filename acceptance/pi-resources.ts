@@ -147,7 +147,7 @@ try {
   assert.ok(checkedModel, "Pi did not return the active model");
   assert.ok(rejectedSwitch, "Pi silently rejected the unauthenticated profile");
   assert.doesNotMatch(errors, /Failed to load|Error loading|Cannot load|Warning: Extension package/);
-  console.log("Pi 1.7.0 discovered the Studio commands and kept the current model after a rejected profile switch.");
+  console.log("Pi 1.8.0 discovered the Studio commands and kept the current model after a rejected profile switch.");
 } finally {
   clearTimeout(timeout);
   if (!lifecycle.closed) {

@@ -38,7 +38,7 @@ Standard output contains exactly one JSON object followed by a newline:
   "width": 112,
   "source": { "sha256": "<SHA-256 of exact input bytes>", "bytes": 123 },
   "theme": { "sha256": "<SHA-256 of loaded Pi JSON bytes>", "name": "sage-midnight" },
-  "native": { "engine": "highlight.js", "version": "10.7.3", "pi": "1.7.0", "pi_tui": "1.7.0" },
+  "native": { "engine": "highlight.js", "version": "10.7.3", "pi": "1.8.0", "pi_tui": "1.8.0" },
   "studio": { "revision": "<full Git commit>", "dirty": false },
   "ansi_rows": ["<unmodified component row>"]
 }
