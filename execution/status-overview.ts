@@ -3,12 +3,10 @@ import { ActivityState, activityIndicator } from "@lanej/pi-components";
 import { supervisorLabel, type RuntimeStatus } from "./status.ts";
 import type { RuntimeStatusStyle } from "./status-preview.ts";
 
-export const runtimeTitle = "Studio runtime";
-
 const units = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const separator = " · ";
 
-function header(snapshot: RuntimeStatus, theme: RuntimeStatusStyle, width: number): string[] {
+function header(title: string, snapshot: RuntimeStatus, theme: RuntimeStatusStyle, width: number): string[] {
   const supervisor = activityIndicator(
     {
       state: snapshot.live && snapshot.supervisor?.stop !== true ? ActivityState.Working : ActivityState.Paused,
@@ -18,7 +16,7 @@ function header(snapshot: RuntimeStatus, theme: RuntimeStatusStyle, width: numbe
     { compact: true },
   );
   const fields = (compact: boolean) => [
-    theme.bold(runtimeTitle),
+    title,
     supervisor,
     ...(snapshot.supervisor === null ? [] : [theme.muted(`PID ${String(snapshot.supervisor.pid)}`)]),
     theme.bold(`${compact ? "Workers" : "Active workers"} ${String(snapshot.activeWorkers.length)}`),
@@ -79,8 +77,14 @@ function tokenChart(
   return [title, ...bars.map(paint), ...(rows === 1 ? [] : [theme.muted(axis)])];
 }
 
-export function dashboardOverview(snapshot: RuntimeStatus, theme: RuntimeStatusStyle, width: number, height: number) {
-  const lines = header(snapshot, theme, width);
+export function dashboardOverview(
+  title: string,
+  snapshot: RuntimeStatus,
+  theme: RuntimeStatusStyle,
+  width: number,
+  height: number,
+) {
+  const lines = header(title, snapshot, theme, width);
   const maxHeaderRows = Math.max(1, height - 5);
   if (lines.length > maxHeaderRows) {
     const last = lines[maxHeaderRows - 1] ?? "";

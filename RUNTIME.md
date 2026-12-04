@@ -1,6 +1,6 @@
-# Studio runtime
+<h1><img src="docs/brand/producer-lockup-midnight.svg" alt="Producer" width="405" height="120"></h1>
 
-Studio separates the daily-driver lead, the approved work queue, and execution. The lead is a native Pi conversation that can research, edit and test code directly in the current checkout. Beads owns tasks and dependency readiness. Studio stores discovery and execution receipts outside disposable checkouts. The pinned Pi subagent runner executes workers and reviewers in native sessions; the native worktree manager owns their checkouts. Octo owns PR publication, feedback, and merge effects.
+Producer is Studio’s execution runtime. It runs approved work and retains evidence for verification and review. The lead is a native Pi conversation that can research, edit and test code directly in the current checkout. Beads owns tasks and dependency readiness. Studio stores discovery and execution receipts outside disposable checkouts. The pinned Pi subagent runner executes workers and reviewers in native sessions; the native worktree manager owns their checkouts. Octo owns PR publication, feedback, and merge effects.
 
 ## Discovery and approval
 

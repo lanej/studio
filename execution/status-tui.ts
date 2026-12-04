@@ -18,7 +18,7 @@ import { basename } from "node:path";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
 import { ExecutionPhase } from "./phase.ts";
 import { readRuntimeStatus, runtimeAttemptGroups, statusLine, type RuntimeStatus } from "./status.ts";
-import { dashboardOverview, runtimeTitle } from "./status-overview.ts";
+import { dashboardOverview } from "./status-overview.ts";
 import type { Execution } from "./store.ts";
 import { RuntimeTaskPreview, type RuntimeStatusStyle } from "./status-preview.ts";
 import { activeWorkerPanes, dashboardZellij, type ActiveWorkerPane } from "./worker-terminal.ts";
@@ -207,6 +207,8 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
     priority: paint(sage.colors.syntaxNumber),
     selected: (text) => styleTextWithAnsi(text, undefined, selected, {}),
   };
+  const runtimeTitle = "Producer";
+  const title = `${paint(sage.colors.mdLink)("\u{F0FCE}")} ${style.bold(runtimeTitle)}`;
   const surface = (lines: readonly string[], width: number): string[] =>
     Array.from({ length: terminal.rows }, (_, index) => {
       const line = truncateToWidth(lines[index] ?? "", width, "", true)
@@ -390,7 +392,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
       const notice = paneError ?? (stale === undefined ? undefined : `Stale · ${stale}`);
       const refreshWarning = notice === undefined ? [] : [truncateToWidth(style.error(notice), width)];
       const available = terminal.rows - refreshWarning.length;
-      const overview = dashboardOverview(snapshot, style, width, available);
+      const overview = dashboardOverview(title, snapshot, style, width, available);
       // The overview replaces the board's built-in title row.
       boardHeight = available - overview.length + 1;
       const lines = board.render(width);

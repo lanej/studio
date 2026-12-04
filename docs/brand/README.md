@@ -36,3 +36,9 @@ The canvas is Midnight `#0D1513` and the wordmark is off-white `#EEF1EE`. Use th
 The canonical mark is [studio-mark.svg](studio-mark.svg): six identical curved triangular paths rotated in 60-degree increments on a 256-unit canvas. The outer radius is 112 units, with 8-unit seams. All variants retain those paths. The terminal’s corresponding single-cell symbol remains Nerd Fonts `nf-md-camera_iris`, `U+F0104`.
 
 The outlined wordmark uses Noto Sans Display Bold by Google under the [SIL Open Font License 1.1](OFL-Noto.txt). Its glyph shapes are unmodified. The assets contain vector paths and fixed colors, with no live text, embedded font, raster image, script, or external resource. They introduce no website font dependency.
+
+## Producer
+
+Producer is [Studio’s execution runtime](../../RUNTIME.md). Its [open clapperboard](producer-mark.svg) uses the outline of `nf-md-movie_open` (`U+F0FCE`) from Hack Nerd Font Mono v3.4.0. The slate is Sage Midnight blue (`#95B5D3`). From hinge to tip, the raised arm alternates blue, off-white (`#EEF1EE`), blue, and off-white. The terminal uses the same silhouette in a single blue cell. The [Midnight lockup](producer-lockup-midnight.svg) pairs the mark with the Noto Sans Display Bold wordmark on an opaque background for GitHub.
+
+![Producer brand sheet with the blue clapperboard, off-white stripes, terminal glyph, and display sizes](producer-brand-sheet.png)
