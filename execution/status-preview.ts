@@ -12,7 +12,7 @@ import { selectorText, type StatusMark, type StatusTheme, type StatusTone } from
 import { basename } from "node:path";
 import { knownTaskStatus, TaskStatus } from "../tasks/contracts.ts";
 import { changeRuntimeBead, inspectRuntimeBead, type BeadAction, type RuntimeBead } from "./status-beads.ts";
-import { runtimeMarkdownTheme } from "./pi-theme.ts";
+import { bundledSageMarkdownTheme } from "./pi-theme.ts";
 import { statusLine } from "./status.ts";
 import { RuntimeBeadEditor } from "./status-edit.ts";
 import { locateRuntimeLead } from "./status-lead.ts";
@@ -192,7 +192,7 @@ interface Confirmation {
 }
 
 export class RuntimeTaskPreview {
-  private readonly markdown = runtimeMarkdownTheme("sage-midnight");
+  private readonly markdown = bundledSageMarkdownTheme();
   private readonly description = taskProse(this.markdown);
   private readonly acceptance = taskProse(this.markdown);
   private tab = 0;

@@ -38,9 +38,13 @@ const themeExports: unknown = await import(themeModule.href);
 if (!isPiThemeApi(themeExports)) throw new Error("The installed Pi package does not provide its chat theme loader");
 export const piTheme = themeExports;
 
-export function runtimeMarkdownTheme(name: string | undefined) {
-  if (name === "sage-midnight" && piTheme.getThemeByName(name) === undefined)
-    piTheme.setThemeInstance(piTheme.loadThemeFromPath(join(packageRoot, "resources/sage-midnight.json")));
-  else initTheme(name);
+export function bundledSageMarkdownTheme() {
+  piTheme.setThemeInstance(piTheme.loadThemeFromPath(join(packageRoot, "resources/sage-midnight.json")));
+  return getMarkdownTheme();
+}
+
+export function configuredMarkdownTheme(name: string | undefined) {
+  if (name === "sage-midnight" && piTheme.getThemeByName(name) === undefined) return bundledSageMarkdownTheme();
+  initTheme(name);
   return getMarkdownTheme();
 }

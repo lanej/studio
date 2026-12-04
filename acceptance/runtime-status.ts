@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { BeadsError } from "@lanej/task-runtime/beads";
 import { z } from "zod";
+import sage from "../resources/sage-midnight.json" with { type: "json" };
 import { ExecutionBeads } from "../execution/beads.ts";
 import { ExecutionStore, executionSchema, ExecutionPhase } from "../execution/store.ts";
 import { processStart } from "../process.ts";
@@ -102,7 +103,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     store.observation.append(previous, { role: "worker", kind: "text", text: "First launch retained before retry" });
     store.observation.finish(previous);
     store.observation.start(recording);
-    store.observation.append(recording, { role: "worker", kind: "text", text: "Checked the handbook links" });
+    store.observation.append(recording, { role: "worker", kind: "text", text: "Checked the `handbook links`" });
     store.observation.append(recording, {
       role: "review",
       kind: "result",
@@ -114,8 +115,16 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     store.close();
   }
   const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
+  const agent = join(fixture.directory, "status-agent");
+  await mkdir(join(agent, "themes"), { recursive: true });
+  await writeFile(join(agent, "settings.json"), JSON.stringify({ theme: "sage-midnight" }));
+  await writeFile(
+    join(agent, "themes", "sage-midnight.json"),
+    JSON.stringify({ ...sage, colors: { ...sage.colors, mdCode: sage.colors.error } }),
+  );
   const env = {
     ...process.env,
+    PI_CODING_AGENT_DIR: agent,
     STUDIO_CONFIG: config,
     STUDIO_STATE_DIR: state,
     TERM: "xterm-256color",
@@ -203,6 +212,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     send("jv");
     await see("Retained transcript");
     await see("Checked the handbook links");
+    assert(output.includes("\x1b[38;2;241;140;150mhandbook links"), "Worker transcript honors the configured theme");
     await see("Independent review accepted the handbook");
     await capture("runtime-retained-transcript");
     send("h");
@@ -220,7 +230,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Acceptance criteria");
     await see("Publish the reviewed handbook in the agreed window.");
     await see("The index links to the new handbook.");
-    assert(output.includes("\x1b[38;2;183;203;145mreviewed handbook"), "Inline code uses Sage Markdown code");
+    assert(output.includes("\x1b[38;2;183;203;145mreviewed handbook"), "Task preview uses the bundled Sage theme");
     assert.doesNotMatch(stripTerminalSequences(output), /`reviewed handbook`|\*\*index\*\*/u);
     await see("[e] Edit");
     await see("[c] Close");

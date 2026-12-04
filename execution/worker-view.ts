@@ -27,7 +27,7 @@ import {
   type MarkdownTheme,
   type TUI,
 } from "@earendil-works/pi-tui";
-import { piTheme, runtimeMarkdownTheme } from "./pi-theme.ts";
+import { configuredMarkdownTheme, piTheme } from "./pi-theme.ts";
 import { processFailure, processMatchesStart } from "../process.ts";
 import {
   changeObservation,
@@ -108,7 +108,7 @@ export class RuntimeWorkerView {
     const token = pinnedToken ?? attempt.launchToken;
     if (token !== undefined) this.binding = { id: attempt.id, token };
     const name = piTheme.resolveThemeSetting(this.settings.getTheme(), piTheme.getTerminalTheme());
-    this.markdownTheme = runtimeMarkdownTheme(name);
+    this.markdownTheme = configuredMarkdownTheme(name);
     this.border = new DynamicBorder(this.markdownTheme.hr);
   }
 
