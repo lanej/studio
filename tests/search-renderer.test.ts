@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   createAgentSessionFromServices,
   createAgentSessionServices,
@@ -13,8 +14,17 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { type Component, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
-import { highlightSearchOutput, registerSearchRendering } from "../model-tools/search-renderer.ts";
+import {
+  highlightSearchOutput,
+  registerSearchRendering,
+  searchSourceRows,
+  type SearchSyntax,
+} from "../model-tools/search-renderer.ts";
 import { prepareShellSyntax } from "../code-intelligence/shell-syntax.ts";
+import {
+  loadThemeFromPath,
+  setThemeInstance,
+} from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 
 await test("registered Bash renderer styles compound command positions without changing native layout or output detection", async () => {
   const directory = await mkdtemp(join(tmpdir(), "studio-shell-render-"));
@@ -247,6 +257,104 @@ await test("combined shell searches keep a language only when each output row ca
     render("echo 'first.ts:14:const value = 1;'; rg -n --with-filename value second.py", prefixed),
     prefixed,
   );
+});
+
+await test("mixed shell output highlights complete search records within the rg targets", async () => {
+  await prepareShellSyntax();
+  const command =
+    "bd version; dolt version; zellij --version; worktree --version; git status --short; ls -ld .aot; rg -n 'STUDIO_NATIVE_BD|BD_VERSION|beads-service' .github/workflows acceptance/beads-http-fixture.ts acceptance/beads-fixture.ts | head -50";
+  const source = [
+    '            python3 "$RUNNER_TEMP/dotfiles/tools/beads/beads-service.py" install --no-start',
+    '            manifest="$HOME/.local/share/beads-service/runtime.json"',
+  ] as const;
+  const rows = [
+    "zellij 0.46.0",
+    "worktree 0.2.0",
+    "drwxr-xr-x@ 2 joshlane staff 64 Nov 30 12:12 .aot",
+    `.github/workflows/beads.yml:158:${source[0]}`,
+    `.github/workflows/beads.yml:163:${source[1]}`,
+  ];
+  const output = rows.join("\n");
+  const color = (code: string, language: string) => [`[${language}]${code}`];
+  assert.equal(
+    highlightSearchOutput("bash", { command }, output, color),
+    [
+      ...rows.slice(0, 3),
+      `.github/workflows/beads.yml:158:[yaml]${source[0]}`,
+      `.github/workflows/beads.yml:163:[yaml]${source[1]}`,
+    ].join("\n"),
+  );
+  assert.deepEqual(searchSourceRows("bash", { command }, output), [
+    { row: 3, path: ".github/workflows/beads.yml", line: 158, source: source[0] },
+    { row: 4, path: ".github/workflows/beads.yml", line: 163, source: source[1] },
+  ]);
+
+  const mixed = "status ready\nsrc/app.ts:4:const value = 1;\nother.ts:8:const value = 2;\n4:const value = 3;";
+  for (const command of ["git status --short; rg -n value src", "rg -n value src | head -10; git status --short"])
+    assert.equal(
+      highlightSearchOutput("bash", { command }, mixed, color),
+      mixed.replace("src/app.ts:4:const", "src/app.ts:4:[typescript]const"),
+    );
+  const explicit = "echo ready; rg -n -H -A2 value app.ts";
+  assert.equal(
+    highlightSearchOutput(
+      "bash",
+      { command: explicit },
+      "ready\napp.ts:4:const value = 1;\napp.ts-5-return value",
+      color,
+    ),
+    "ready\napp.ts:4:[typescript]const value = 1;\napp.ts-5-[typescript]return value",
+  );
+  for (const command of [
+    "git status --short; rg -n value app.ts",
+    "git status --short; rg --json value src",
+    "rg -n value src; rg -n --replace synthetic value src",
+    "git status --short; rg -n value src | head -c 10",
+    "git status --short; rg -n value src | wc -l",
+  ]) {
+    assert.equal(highlightSearchOutput("bash", { command }, mixed, color), mixed, command);
+    assert.deepEqual(searchSourceRows("bash", { command }, mixed), [], command);
+  }
+});
+
+await test("source row observations and language overrides preserve exact output and Sage syntax colors", async () => {
+  await prepareShellSyntax();
+  const command = "zellij --version; rg -n needle .github/workflows";
+  const source = '            manifest="$HOME/.local/share/beads-service/runtime.json"';
+  const output = `zellij 0.46.0\n.github/workflows/beads.yml:163:${source}`;
+  const syntax = new Map<number, SearchSyntax>([[1, { source, language: "bash" }]]);
+  const theme = loadThemeFromPath(
+    fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)),
+    "truecolor",
+  );
+  setThemeInstance(theme);
+  try {
+    const highlighted = highlightSearchOutput("bash", { command }, output, undefined, syntax);
+    assert.equal(stripTerminalSequences(highlighted), output);
+    assert.ok(highlighted.includes(theme.fg("syntaxString", '/.local/share/beads-service/runtime.json"')));
+    assert.ok(highlighted.startsWith("zellij 0.46.0\n.github/workflows/beads.yml:163:"));
+    const fallback = highlightSearchOutput("bash", { command }, output);
+    assert.ok(!fallback.includes(theme.fg("syntaxString", '/.local/share/beads-service/runtime.json"')));
+    for (const mismatched of [
+      new Map([[1, { source: `${source} changed`, language: "bash" }]]),
+      new Map([[0, { source, language: "bash" }]]),
+    ])
+      assert.equal(highlightSearchOutput("bash", { command }, output, undefined, mismatched), fallback);
+  } finally {
+    initTheme("dark", false);
+  }
+
+  const numbered = { command: "rg -n -A2 needle 'workflow file.yml'" };
+  assert.deepEqual(searchSourceRows("bash", numbered, `163:${source}\n164-  echo done`), [
+    { row: 0, path: "workflow file.yml", line: 163, source },
+    { row: 1, path: "workflow file.yml", line: 164, source: "  echo done" },
+  ]);
+  assert.deepEqual(searchSourceRows("bash", { command: "rg -H needle app.ts" }, "app.ts:const value = 1;"), []);
+  const footer = "\n\n[Showing 1 line. Full output: /tmp/output.txt]\nsynthetic.ts:2:const value = 1;";
+  assert.deepEqual(searchSourceRows("grep", {}, `app.ts:1:const value = 1;${footer}`), [
+    { row: 0, path: "app.ts", line: 1, source: "const value = 1;" },
+  ]);
+  assert.deepEqual(searchSourceRows("grep", {}, "\x1b[31mapp.ts:1:const value = 1;"), []);
 });
 
 await test("ripgrep filenames identify numbered and bare source across search filters", async () => {
