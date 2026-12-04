@@ -32,6 +32,7 @@ const siteConfig = {
     "maxTextSize",
     "suppressErrorRendering",
     "maxEdges",
+    "look",
     "theme",
     "themeCSS",
     "themeVariables",

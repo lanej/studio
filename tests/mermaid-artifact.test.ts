@@ -33,6 +33,8 @@ assert.equal(config.securityLevel,"strict");
 assert.ok(config.secure.includes("securityLevel"));
 assert.ok(config.secure.includes("theme"));
 assert.ok(config.secure.includes("themeVariables"));
+assert.ok(config.secure.includes("look"));
+assert.equal(config.look,"classic");
 assert.equal(config.themeVariables.primaryTextColor,"#EEF1EE");
 assert.equal(config.themeVariables.primaryColor,"#17231E");
 assert.equal(config.themeVariables.noteBkgColor,"#17231E");
