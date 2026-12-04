@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -25,6 +25,9 @@ await test("manifest-only source exports preserve extension modules and the inst
     }
     const guard = join(temporary, "guard");
     await mkdir(guard);
+    await mkdir(join(snapshot, ".socrates"));
+    await writeFile(join(snapshot, ".socrates/private.json"), '{"fixture":true}\n');
+    await writeFile(join(snapshot, "source-files.json"), JSON.stringify([...names, ".socrates/private.json"]));
     const git = join(guard, "git");
     const gitProbe = join(temporary, "git-probed");
     await writeFile(git, '#!/bin/sh\nprintf "unavailable\\n" >> "$STUDIO_EXPORT_GIT_PROBE"\nexit 1\n');
@@ -36,15 +39,39 @@ await test("manifest-only source exports preserve extension modules and the inst
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
     };
     const artifact = join(temporary, "export");
-    await execute("python3", [join(snapshot, "scripts/export.py"), artifact], {
+    await execute(process.execPath, ["--no-env-file", join(snapshot, "scripts/export.ts"), artifact], {
       env,
       timeout: 15_000,
     });
     assert.match(await readFile(gitProbe, "utf8"), /unavailable/u, "the real source selector used its no-Git fallback");
+    await assert.rejects(stat(join(artifact, ".socrates")), { code: "ENOENT" });
     assert.deepEqual(
       await readFile(join(artifact, "lead/extensions/history-keybindings.ts")),
       await readFile(join(root, "lead/extensions/history-keybindings.ts")),
     );
+    assert.equal(
+      (await stat(join(artifact, "scripts/studio"))).mode & 0o777,
+      (await stat(join(root, "scripts/studio"))).mode & 0o777,
+    );
+    const outside = join(temporary, "outside");
+    await mkdir(outside);
+    await writeFile(join(outside, "private.txt"), "outside the source package");
+    await symlink(outside, join(snapshot, "linked"));
+    const badExport = join(temporary, "bad-export");
+    for (const [name, failure] of [
+      ["linked/private.txt", /Refusing source symlink/u],
+      ["../outside/private.txt", /Invalid source path/u],
+      ["missing.txt", /Missing declared source/u],
+    ] as const) {
+      await writeFile(join(snapshot, "source-files.json"), JSON.stringify([...names, name]));
+      await assert.rejects(
+        execute(process.execPath, ["--no-env-file", join(snapshot, "scripts/export.ts"), badExport], {
+          env,
+          timeout: 15_000,
+        }),
+        failure,
+      );
+    }
     for (const resource of [
       "package.json",
       "bun.lock",

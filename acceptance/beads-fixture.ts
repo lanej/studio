@@ -25,7 +25,16 @@ export interface NativeBeads {
   command: (args: string[], actor?: string, environment?: NodeJS.ProcessEnv) => Promise<CommandResult>;
 }
 
-export async function withBeads<T>(bd: string, dolt: string, use: (fixture: NativeBeads) => Promise<T>): Promise<T> {
+export interface FixtureRetention {
+  retainDirectory?: () => boolean;
+}
+
+export async function withBeads<T>(
+  bd: string,
+  dolt: string,
+  use: (fixture: NativeBeads) => Promise<T>,
+  retention: FixtureRetention = {},
+): Promise<T> {
   // The acceptance process also calls Studio APIs that spawn the CLI directly.
   Object.assign(process.env, fixtureMetricsEnv);
   const directory = await mkdtemp(join(tmpdir(), "studio-native-"));
@@ -135,6 +144,8 @@ export async function withBeads<T>(bd: string, dolt: string, use: (fixture: Nati
         clearTimeout(timer);
       }
     }
-    await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+    if (retention.retainDirectory?.() === true)
+      console.error(`Preserved fixture directory for cleanup inspection: ${directory}`);
+    else await rm(directory, { recursive: true, force: true, maxRetries: 3 });
   }
 }

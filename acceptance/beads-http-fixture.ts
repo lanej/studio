@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { withBeads, fixtureMetricsEnv, type NativeBeads } from "./beads-fixture.ts";
+import { withBeads, fixtureMetricsEnv, type FixtureRetention, type NativeBeads } from "./beads-fixture.ts";
 
 export interface BeadsHttpSource {
   url: string;
@@ -128,47 +128,53 @@ export async function withBeadsHttp<T>(
   bd: string,
   dolt: string,
   use: (fixture: NativeBeads, source: BeadsHttpSource) => Promise<T>,
+  retention?: FixtureRetention,
 ): Promise<T> {
-  return withBeads(bd, dolt, async (fixture) => {
-    const env: NodeJS.ProcessEnv = {
-      ...Object.fromEntries(
-        Object.entries(process.env).filter(
-          ([key]) => !/^(BEADS_|BD_|DOLT_|GIT_|WORKTREE_|ZELLIJ|TMUX|PI_|PASEO_)/.test(key),
+  return withBeads(
+    bd,
+    dolt,
+    async (fixture) => {
+      const env: NodeJS.ProcessEnv = {
+        ...Object.fromEntries(
+          Object.entries(process.env).filter(
+            ([key]) => !/^(BEADS_|BD_|DOLT_|GIT_|WORKTREE_|ZELLIJ|TMUX|PI_|PASEO_)/.test(key),
+          ),
         ),
-      ),
-      HOME: fixture.directory,
-      DOLT_ROOT_PATH: join(fixture.directory, "dolt-home"),
-      DOLT_CLI_NO_UPDATE_CHECK: "1",
-      ...fixtureMetricsEnv,
-      PATH: `${dirname(dolt)}:${process.env["PATH"] ?? ""}`,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-    };
-    return await withBeadsServer(
-      bd,
-      { cwd: fixture.workspace, env },
-      async ({ url, deadline, assertRunning, diagnostics }) => {
-        let projectId: string | undefined;
-        while (Date.now() < deadline && projectId === undefined) {
-          assertRunning();
-          try {
-            const response = await fetch(`${url}/v0/beads/context`, {
-              signal: AbortSignal.timeout(1000),
-            });
-            if (response.ok)
-              projectId = z.object({ project_id: z.string().min(1) }).parse(await response.json()).project_id;
-          } catch {
-            // The bound service may still be preparing its project context.
+        HOME: fixture.directory,
+        DOLT_ROOT_PATH: join(fixture.directory, "dolt-home"),
+        DOLT_CLI_NO_UPDATE_CHECK: "1",
+        ...fixtureMetricsEnv,
+        PATH: `${dirname(dolt)}:${process.env["PATH"] ?? ""}`,
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
+      };
+      return await withBeadsServer(
+        bd,
+        { cwd: fixture.workspace, env },
+        async ({ url, deadline, assertRunning, diagnostics }) => {
+          let projectId: string | undefined;
+          while (Date.now() < deadline && projectId === undefined) {
+            assertRunning();
+            try {
+              const response = await fetch(`${url}/v0/beads/context`, {
+                signal: AbortSignal.timeout(1000),
+              });
+              if (response.ok)
+                projectId = z.object({ project_id: z.string().min(1) }).parse(await response.json()).project_id;
+            } catch {
+              // The bound service may still be preparing its project context.
+            }
+            assertRunning();
+            if (projectId === undefined) await new Promise((resolve) => setTimeout(resolve, 100));
           }
-          assertRunning();
-          if (projectId === undefined) await new Promise((resolve) => setTimeout(resolve, 100));
-        }
-        assert(
-          projectId !== undefined && projectId.length > 0,
-          `Beads HTTP fixture project context did not become ready: ${diagnostics()}`,
-        );
-        return await use(fixture, { url, projectId });
-      },
-    );
-  });
+          assert(
+            projectId !== undefined && projectId.length > 0,
+            `Beads HTTP fixture project context did not become ready: ${diagnostics()}`,
+          );
+          return await use(fixture, { url, projectId });
+        },
+      );
+    },
+    retention,
+  );
 }

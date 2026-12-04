@@ -44,18 +44,24 @@ on:
       - 'scripts/lifecycle.mjs'
       - 'scripts/activation.mjs'
       - 'scripts/prepare-delegation.mjs'
+      - 'scripts/configure.ts'
+      - 'scripts/source-files.ts'
       - 'acceptance/beads-control.ts'
       - 'acceptance/beads-fixture.ts'
       - 'acceptance/beads-http-fixture.ts'
       - 'acceptance/runtime-beads.ts'
       - 'acceptance/runtime-status.ts'
       - 'acceptance/runtime-worker.ts'
-      - 'acceptance/task-recovery.py'
-      - 'acceptance/socrates_fixture.py'
-      - 'acceptance/local_provider.py'
-      - 'acceptance/task_panel_session.py'
+      - 'acceptance/install-beads-fixture.ts'
+      - 'acceptance/native-pty.ts'
+      - 'acceptance/terminal-screen.ts'
+      - 'acceptance/fixtures/symbols.ttf'
+      - 'acceptance/task-recovery.ts'
+      - 'acceptance/socrates_fixture.ts'
+      - 'acceptance/pi-terminal-fixture.ts'
+      - 'acceptance/task_panel_session.ts'
       - 'acceptance/operator-decision.ts'
-      - 'acceptance/operator-decision-ui.py'
+      - 'acceptance/operator-decision-ui.ts'
       - 'acceptance/verification-control.ts'
       - 'acceptance/install-worktree-manager'
       - 'source-files.json'
@@ -102,18 +108,24 @@ on:
       - 'scripts/lifecycle.mjs'
       - 'scripts/activation.mjs'
       - 'scripts/prepare-delegation.mjs'
+      - 'scripts/configure.ts'
+      - 'scripts/source-files.ts'
       - 'acceptance/beads-control.ts'
       - 'acceptance/beads-fixture.ts'
       - 'acceptance/beads-http-fixture.ts'
       - 'acceptance/runtime-beads.ts'
       - 'acceptance/runtime-status.ts'
       - 'acceptance/runtime-worker.ts'
-      - 'acceptance/task-recovery.py'
-      - 'acceptance/socrates_fixture.py'
-      - 'acceptance/local_provider.py'
-      - 'acceptance/task_panel_session.py'
+      - 'acceptance/install-beads-fixture.ts'
+      - 'acceptance/native-pty.ts'
+      - 'acceptance/terminal-screen.ts'
+      - 'acceptance/fixtures/symbols.ttf'
+      - 'acceptance/task-recovery.ts'
+      - 'acceptance/socrates_fixture.ts'
+      - 'acceptance/pi-terminal-fixture.ts'
+      - 'acceptance/task_panel_session.ts'
       - 'acceptance/operator-decision.ts'
-      - 'acceptance/operator-decision-ui.py'
+      - 'acceptance/operator-decision-ui.ts'
       - 'acceptance/verification-control.ts'
       - 'acceptance/install-worktree-manager'
       - 'source-files.json'
@@ -133,12 +145,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
       - name: Read the Bun minimum
         id: runtime
-        run: python3 -c 'import json; print("bun=" + json.load(open("package.json"))["engines"]["bun"].removeprefix(">="))' >> "$GITHUB_OUTPUT"
+        run: jq -er '.engines.bun | capture("^>=(?<version>[0-9]+[.][0-9]+[.][0-9]+)$").version | "bun=\(.)"' package.json >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ steps.runtime.outputs.bun }}
@@ -146,27 +155,24 @@ jobs:
       - name: Install verification isolation
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y bubblewrap
+          sudo apt-get install -y bubblewrap fonts-dejavu-mono
       - name: Install acceptance worktree manager
         run: |
           HOME="$RUNNER_TEMP/manager" sh acceptance/install-worktree-manager 0.2.0
           echo "$RUNNER_TEMP/manager/.local/bin" >> "$GITHUB_PATH"
       - name: Install the pinned external Beads fixture
+        id: fixture
         run: |
-          git clone --no-checkout https://github.com/lanej/dotfiles.git "$RUNNER_TEMP/dotfiles"
-          git -C "$RUNNER_TEMP/dotfiles" checkout 9b4ea91344ec854c1463569e84b37ce12b1248ea -- bootstrap/tools.toml tools/beads config/beads
-          python3 "$RUNNER_TEMP/dotfiles/tools/beads/beads-service.py" install --no-start
-      - name: Install native terminal capture dependencies
-        run: python3 -m pip install --disable-pip-version-check uv
+          manifest="$(bun acceptance/install-beads-fixture.ts "$RUNNER_TEMP")"
+          echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
       - name: Verify native admission and completion
+        env:
+          BEADS_FIXTURE_MANIFEST: ${{ steps.fixture.outputs.manifest }}
         run: |
-          manifest="$HOME/.local/share/beads-service/runtime.json"
-          bun run test:beads-native -- \
-            --bd "$(jq -er .bd "$manifest")" --dolt "$(jq -er .dolt "$manifest")"
-          bun run test:runtime-beads-native -- \
-            --bd "$(jq -er .bd "$manifest")" --dolt "$(jq -er .dolt "$manifest")"
-          bun run test:runtime-worker-native -- \
-            --bd "$(jq -er .bd "$manifest")" --dolt "$(jq -er .dolt "$manifest")"
-          bun acceptance/operator-decision.ts \
-            --bd "$(jq -er .bd "$manifest")" --dolt "$(jq -er .dolt "$manifest")" \
+          bd="$(jq -er .bd "$BEADS_FIXTURE_MANIFEST")"
+          dolt="$(jq -er .dolt "$BEADS_FIXTURE_MANIFEST")"
+          bun run test:beads-native -- --bd "$bd" --dolt "$dolt"
+          bun run test:runtime-beads-native -- --bd "$bd" --dolt "$dolt"
+          bun run test:runtime-worker-native -- --bd "$bd" --dolt "$dolt"
+          bun acceptance/operator-decision.ts --bd "$bd" --dolt "$dolt" \
             --output "$RUNNER_TEMP/operator-decision"

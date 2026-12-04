@@ -2,6 +2,7 @@ import { spawnSync, type SpawnSyncOptionsWithBufferEncoding } from "node:child_p
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { NativePty } from "./native-pty.ts";
 
 function run(argv: string[], options: SpawnSyncOptionsWithBufferEncoding) {
   const [executable, ...args] = argv;
@@ -12,7 +13,7 @@ function run(argv: string[], options: SpawnSyncOptionsWithBufferEncoding) {
 // Real interactive shells and their native TAB bindings, not mocked completion
 // widgets. All files and shell state are isolated and removed on failure too.
 const shells = ["bash", "zsh", "fish"];
-for (const shell of [...shells, "python3"]) {
+for (const shell of shells) {
   if (run([shell, "--version"], { timeout: 5000 }).error)
     throw new Error(`Required native completion verifier unavailable: ${shell}`);
 }
@@ -63,114 +64,89 @@ try {
       writeFileSync(join(completions, "_studio"), generated.stdout);
     }
   }
-  const python = String.raw`
-import fcntl, os, pty, select, signal, struct, sys, termios, time
-
-def interrupted(signum, frame):
-    raise SystemExit('Native completion verifier interrupted')
-
-signal.signal(signal.SIGTERM, interrupted)
-root = sys.argv[1]
-shells = sys.argv[2:]
-
-def read_for(fd, seconds):
-    output = b''
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        ready, _, _ = select.select([fd], [], [], min(0.1, max(0, end-time.monotonic())))
-        if ready:
-            try:
-                data = os.read(fd, 65536)
-            except OSError:
-                break
-            if not data:
-                break
-            output += data
-            # Answer the shell's terminal negotiation like a basic xterm.
-            # Fish waits for these responses before opening its native editor.
-            if b'\x1b[0c' in data:
-                os.write(fd, b'\x1b[?1;2c')
-            if b'\x1b[?u' in data:
-                os.write(fd, b'\x1b[?0u')
-            if b'\x1b]11;?' in data:
-                os.write(fd, b'\x1b]11;rgb:0000/0000/0000\x1b\\')
-    return output
-
-for session in shells:
-    shell = 'zsh' if session == 'zsh-autoload' else session
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.chdir(root)
-        args = {'bash': ['--noprofile', '--norc', '-i'],
-                'zsh': ['-f', '-i'], 'fish': ['--no-config', '-i']}[shell]
-        os.execvp(shell, [shell] + args)
-    transcript = b''
-    try:
-        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 160, 0, 0))
-        transcript += read_for(fd, 1)
-        if shell == 'bash':
-            setup = "PS1='native> '; set -o emacs; source ./bash.completion"
-        elif shell == 'zsh':
-            setup = "PROMPT='native> '; bindkey -e; "
-            if session == 'zsh-autoload':
-                setup += 'fpath=("$PWD/zsh-completions" $fpath); autoload -Uz compinit; compinit -D'
-            else:
-                setup += "autoload -Uz compinit; compinit -D; source ./zsh.completion"
-        else:
-            setup = "function fish_prompt; printf 'native> '; end; source ./fish.completion"
-        os.write(fd, (setup + '\n').encode())
-        transcript += read_for(fd, 3)
-        # Positive prefixes are unique, so real TAB must insert the suffix.
-        # The first TAB must work before any completion can initialize it;
-        # repeat the same prefix later to cover subsequent autoloaded calls.
-        # Negative cases must remain unchanged: no unrelated flags, files, or
-        # unavailable integration IDs. Prefix printf only AFTER completion;
-        # no Studio command action is ever executed.
-        cases = [('studio runt', 'runtime'),
-                 ('studio start offline-id --wor', '--worker'),
-                 ('studio skill --topic=comp', '--topic=compaction'),
-                 ('studio runt', 'runtime'),
-                 ('studio runtime stat', 'status'),
-                 ('studio runtime status --he', '--help'),
-                 ('studio tasks --js', '--json'),
-                 ('studio start offline-id --profile=p', '--profile=p'),
-                 ('studio skill --topic comp', 'compaction'),
-                 ('studio runtime help stat', 'status'),
-                 ('studio doctor --js', '--js'),
-                 ('studio tasks unavailable-id', 'unavailable-id')]
-        for line, expected in cases:
-            os.write(fd, b'\x15' + line.encode() + b'\t')
-            transcript += read_for(fd, 2)
-            os.write(fd, b"\x01printf 'RESULT:%s\\n' \x05\n")
-            output = read_for(fd, 2)
-            transcript += output
-            needle = ('\nRESULT:' + expected + '\r\n').encode()
-            if needle not in output:
-                raise RuntimeError(session + ' native TAB failed for ' + repr(line) + '\n' + transcript.decode(errors='replace'))
-        # Retain the real multi-candidate display after checking first TAB.
-        os.write(fd, b'\x15studio runtime sta\t\t')
-        transcript += read_for(fd, 2)
-        os.write(fd, b'\x15')
-        print(session + ': real native TAB first/repeated/nested/flag/topic/help cases passed')
-    finally:
-        capture = os.environ.get('STUDIO_COMPLETION_CAPTURE_DIR')
-        if capture:
-            with open(os.path.join(capture, session + '.ansi'), 'wb') as saved:
-                saved.write(transcript)
-        try:
-            os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        os.waitpid(pid, 0)
-        os.close(fd)
-`;
-  const result = run(["python3", "-c", python, directory, ...shells, "zsh-autoload"], {
-    env,
-    timeout: 280_000,
-    maxBuffer: 4 * 1024 * 1024,
-  });
-  process.stdout.write(result.stdout);
-  if (result.status !== 0) throw new Error(`Native shell completion failed:\n${result.stderr.toString()}`);
+  const launch = [
+    {
+      shell: "zsh",
+      session: "zsh-autoload",
+      args: ["-f", "-i"],
+      setup: `PROMPT='native> '; bindkey -e; fpath=("$PWD/zsh-completions" $fpath); autoload -Uz compinit; compinit -D`,
+    },
+    {
+      shell: "bash",
+      args: ["--noprofile", "--norc", "-i"],
+      setup: "PS1='native> '; set -o emacs; source ./bash.completion",
+    },
+    {
+      shell: "zsh",
+      args: ["-f", "-i"],
+      setup: "PROMPT='native> '; bindkey -e; autoload -Uz compinit; compinit -D; source ./zsh.completion",
+    },
+    {
+      shell: "fish",
+      args: ["--no-config", "-i"],
+      setup: "function fish_prompt; printf 'native> '; end; source ./fish.completion",
+    },
+  ];
+  const cases: [string, string][] = [
+    ["studio runt", "runtime"],
+    ["studio start offline-id --wor", "--worker"],
+    ["studio skill --topic=comp", "--topic=compaction"],
+    ["studio runt", "runtime"],
+    ["studio runtime stat", "status"],
+    ["studio runtime status --he", "--help"],
+    ["studio tasks --js", "--json"],
+    ["studio start offline-id --profile=p", "--profile=p"],
+    ["studio skill --topic comp", "compaction"],
+    ["studio runtime help stat", "status"],
+    ["studio doctor --js", "--js"],
+    ["studio tasks unavailable-id", "unavailable-id"],
+  ];
+  for (const { shell, session = shell, args, setup } of launch) {
+    let tail = "";
+    const terminal = new NativePty([shell, ...args], {
+      cwd: directory,
+      env,
+      columns: 160,
+      rows: 40,
+      onData(data) {
+        const received = tail + Buffer.from(data).toString("latin1");
+        // Fish waits for terminal negotiation before opening its native editor.
+        for (const [query, reply] of [
+          ["\x1b[0c", "\x1b[?1;2c"],
+          ["\x1b[?u", "\x1b[?0u"],
+          ["\x1b]11;?", "\x1b]11;rgb:0000/0000/0000\x1b\\"],
+        ] as const) {
+          if (received.lastIndexOf(query) + query.length > tail.length && received.includes(query))
+            terminal.send(reply);
+        }
+        tail = received.slice(-6);
+      },
+    });
+    try {
+      await terminal.pump(1_000);
+      terminal.send(`${setup}\n`);
+      await terminal.pump(3_000);
+      for (const [line, expected] of cases) {
+        terminal.send(`\x15${line}\t`);
+        await terminal.pump(2_000);
+        const start = terminal.raw.length;
+        // Turn the completed input into a printf only after the real Tab binding ran.
+        terminal.send("\x01printf 'RESULT:%s\\n' \x05\n");
+        const needle = `\nRESULT:${expected}\r\n`;
+        const deadline = performance.now() + 2_000;
+        while (!terminal.raw.subarray(start).includes(needle) && performance.now() < deadline) await terminal.pump();
+        if (!terminal.raw.subarray(start).includes(needle))
+          throw new Error(`${session} native Tab failed for ${JSON.stringify(line)}\n${terminal.raw.toString()}`);
+      }
+      terminal.send("\x15studio runtime sta\t\t");
+      await terminal.pump(2_000);
+      terminal.send("\x15");
+      console.log(`${session}: real native TAB first/repeated/nested/flag/topic/help cases passed`);
+    } finally {
+      if (captureDirectory !== undefined) writeFileSync(join(captureDirectory, `${session}.ansi`), terminal.raw);
+      await terminal.close();
+    }
+  }
 
   // Also exercise Fish's public native candidate-query API (no fake commandline).
   const fish = run(
