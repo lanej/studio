@@ -47,10 +47,11 @@
     },
   },
   "patchedDependencies": {
-    "pi-hermes-memory@0.11.0": "patches/pi-hermes-memory-0.11.0.patch",
+    "highlight.js@10.7.3": "patches/highlight.js@10.7.3.patch",
     "gaxios@7.3.1": "patches/gaxios@7.3.1.patch",
     "@earendil-works/pi-coding-agent@1.8.0": "patches/pi-coding-agent-1.8.0.patch",
     "@earendil-works/pi-tui@1.8.0": "patches/pi-tui-right-column.patch",
+    "pi-hermes-memory@0.11.0": "patches/pi-hermes-memory-0.11.0.patch",
     "bun-types@1.4.5": "patches/bun-types@1.4.5.patch",
     "pi-codex-tools@0.4.2": "patches/pi-codex-tools-0.4.2.patch",
   },

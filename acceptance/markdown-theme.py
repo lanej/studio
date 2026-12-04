@@ -31,7 +31,7 @@ COLORS = {
     "quote": "#9CAB9F", "number": "#C4B2D9", "surface": "#0D1513",
     "tableHeader": "#DDA783", "keyword": "#ACC8B7", "exit": "#DDA783",
     "function": "#8CC5CC", "type": "#B7BDE3", "true": "#95B5D3",
-    "false": "#C4B2D9", "null": "#D89DAE", "comment": "#9CAB9F",
+    "false": "#C4B2D9", "null": "#D89DAE", "comment": "#9CAB9F", "member": "#8FB9A8",
 }
 
 
@@ -204,8 +204,8 @@ def audit_code(terminal, expected):
     code("yield", role="keyword")
     code("break", role="keyword")
     code("continue", role="keyword")
-    code("return:", "return", "text")
-    code("throw:", "throw", "text")
+    code("return:", "return", "member")
+    code("throw:", "throw", "member")
     code('"raise"', role="code")
     code('"return"', role="code")
     code("labels.throw", "throw", "text")
@@ -232,7 +232,7 @@ def run(output):
                 "acceptanceSha256": digest(Path(__file__)), "captures": [],
                 "terminalDefaults": {"foreground": COLORS["text"], "background": COLORS["surface"]},
                 "limitations": ["Pi 1.8.0 uses body-colored bold; its theme has no independent strong foreground slot.",
-                                "Highlight.js 10.7.3 has no isolated escape or interpolation-boundary scope.",
+                                "Highlight.js 10.7.3's TypeScript grammar has no isolated escape or interpolation-boundary scope.",
                                 "Unscoped custom type names stay neutral; generic title scopes in return annotations retain native function coloring."]}
     manifest["commit"] = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
                                          capture_output=True, text=True, check=True).stdout.strip()

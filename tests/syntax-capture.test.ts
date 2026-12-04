@@ -112,6 +112,99 @@ await test(
   },
 );
 
+await test("production components distinguish data syntax from literal counterexamples", async (t) => {
+  const directory = await temporary(t);
+  const sourcePath = join(directory, "input.txt");
+  const fixtures = [
+    {
+      language: "json",
+      source: String.raw`{"return":"raise","message":"left\nright","literal":"\\n"}`,
+      checks: [
+        { anchor: '"return":"raise"', ink: "143;185;168", text: '"return"' },
+        { anchor: '"return":"raise"', ink: "183;203;145", text: '"raise"' },
+        { anchor: String.raw`"message":"left\nright"`, ink: "232;200;139", text: "\\n" },
+        { anchor: String.raw`"literal":"\\n"`, ink: "183;203;145", text: 'n"' },
+      ],
+    },
+    {
+      language: "toml",
+      source: String.raw`[["quoted.section".bare]]
+return = "raise"
+message = "left\nright"
+literal = 'left\nright'`,
+      checks: [
+        { anchor: '[["quoted.section".bare]]', ink: "215;223;217", text: '[["' },
+        { anchor: '[["quoted.section".bare]]', ink: "172;200;183", text: "quoted.section" },
+        { anchor: '[["quoted.section".bare]]', ink: "215;223;217", text: '".' },
+        { anchor: 'return = "raise"', ink: "143;185;168", text: "return" },
+        { anchor: String.raw`message = "left\nright"`, ink: "232;200;139", text: "\\n" },
+        { anchor: String.raw`literal = 'left\nright'`, ink: "183;203;145", text: "'left\\nright'" },
+      ],
+    },
+    {
+      language: "yaml",
+      source: String.raw`defaults: &base
+  return: "raise"
+  escape: "left\nright"
+  literal: 'left\nright'
+  plain: text ~ &base \n
+  tilde_text: ~ trailing
+  comma_text: ~, trailing
+  bracket_text: ~]
+  brace_text: ~}
+copy: *base
+empty: ~`,
+      checks: [
+        { anchor: "defaults: &base", ink: "215;223;217", text: ": &" },
+        { anchor: "defaults: &base", ink: "143;185;168", text: "base" },
+        { anchor: "copy: *base", ink: "215;223;217", text: ": *" },
+        { anchor: "copy: *base", ink: "143;185;168", text: "base" },
+        { anchor: 'return: "raise"', ink: "143;185;168", text: "return" },
+        { anchor: String.raw`escape: "left\nright"`, ink: "232;200;139", text: "\\n" },
+        { anchor: String.raw`literal: 'left\nright'`, ink: "183;203;145", text: "'left\\nright'" },
+        { anchor: String.raw`plain: text ~ &base \n`, ink: "183;203;145", text: "text ~ &base \\n" },
+        { anchor: "tilde_text: ~ trailing", ink: "183;203;145", text: "~ trailing" },
+        { anchor: "comma_text: ~, trailing", ink: "183;203;145", text: "~, trailing" },
+        { anchor: "bracket_text: ~]", ink: "183;203;145", text: "~]" },
+        { anchor: "brace_text: ~}", ink: "183;203;145", text: "~}" },
+        { anchor: "empty: ~", ink: "216;157;174", text: "~" },
+      ],
+    },
+    {
+      language: "typescript",
+      source: 'const labels = {return: "raise", name: "return"};',
+      checks: [
+        { anchor: 'const labels = {return: "raise"', ink: "143;185;168", text: "return" },
+        { anchor: 'const labels = {return: "raise"', ink: "183;203;145", text: '"return"' },
+      ],
+    },
+  ];
+  for (const fixture of fixtures) {
+    await writeFile(sourcePath, fixture.source);
+    for (const surface of ["codeblock", "tool-output"]) {
+      const captured = await captureSyntax({
+        source: sourcePath,
+        language: fixture.language,
+        theme: bundledTheme,
+        surface,
+        width: 112,
+      });
+      for (const check of fixture.checks) {
+        const rows = captured.ansi_rows.filter((row) => stripTerminalSequences(row).includes(check.anchor));
+        assert.equal(rows.length, 1, `${fixture.language}/${surface}: ${check.anchor}`);
+        assert.ok(
+          rows[0]?.includes(`\x1b[38;2;${check.ink}m${check.text}`) === true,
+          `${fixture.language}/${surface}: ${check.text}`,
+        );
+      }
+      assert.ok(
+        !captured.ansi_rows.some((row) => row.includes("\x1b[38;2;221;167;131m")),
+        "Exit-word data must not acquire copper keyword ink",
+      );
+    }
+  }
+});
+
 await test(
   "the explicit theme and source bytes affect native CLI output, including native wrapping",
   { timeout: 30000 },
