@@ -381,6 +381,20 @@ Language servers can execute project code; for example, [rust-analyzer runs buil
 
 LSP support is enabled by default and starts installed servers on demand only after project execution is approved: `gopls` for Go, `rust-analyzer` for Rust, and `typescript-language-server` for TypeScript and JavaScript. Servers need their normal project dependencies; TypeScript projects need an accessible TypeScript installation. Pi does not install servers. Set `"lsp": { "enabled": false }` in Studio configuration to disable this capability. `/studio-status` reports server state and failures; restart or reload Pi after correcting a failed server startup.
 
+To run the TypeScript language server with Bun, install the version used by Studio's acceptance test into a dedicated directory and put its launcher on `PATH` before starting Studio. Add the final `export` to your shell configuration to keep the launcher available in new sessions.
+
+```sh
+lsp_dir="${XDG_DATA_HOME:-$HOME/.local/share}/studio/typescript-lsp"
+mkdir -p "$lsp_dir/bin"
+bun add --cwd "$lsp_dir" --exact --ignore-scripts typescript-language-server@4.3.3
+cat > "$lsp_dir/bin/typescript-language-server" <<'EOF'
+#!/bin/sh
+exec bun "$(dirname "$0")/../node_modules/typescript-language-server/lib/cli.mjs" "$@"
+EOF
+chmod +x "$lsp_dir/bin/typescript-language-server"
+export PATH="$lsp_dir/bin:$PATH"
+```
+
 `studio_lsp` provides definitions, references, implementations, hover/types, document/workspace symbols, and diagnostics when the selected server supports them. File paths select the project; tool positions and returned locations use one-based lines and UTF-16 columns. Text search remains available for discovery, configuration, strings, and unsupported languages. Protocol initialization does not guarantee that project indexing has finished.
 
 Successful Pi edits and writes show readable error/warning diagnostics directly below their result in the conversation, with severity glyphs and source locations. By default, each diagnostic on a visible resulting line appears as an inlay. Inlays sit beside the code when space permits and wrap underneath it otherwise. Diagnostics with a known source range also undercurl the affected code. Messages for other lines appear below the diff. Set `display.inline_diagnostics = false` to move every message below the diff, where identical messages of the same severity share an entry.
