@@ -39,3 +39,58 @@ export function rememberPrompt(path: string, input: string): void {
     db.close();
   }
 }
+
+export const historyQueryLimit = 256;
+
+export interface PromptMatch {
+  readonly prompt: string;
+  readonly label: string;
+  readonly positions: readonly number[];
+}
+
+export function matchPrompts(candidates: readonly PromptMatch[], query: string): readonly PromptMatch[] {
+  const trimmed = query.trim();
+  if (trimmed === "") return candidates;
+  if (trimmed.length > historyQueryLimit) return [];
+  const matchCase = /\p{Lu}/u.test(trimmed);
+  const terms = new Set((matchCase ? trimmed : trimmed.toLowerCase()).split(/\s+/u));
+  const ranked: { match: PromptMatch; score: number }[] = [];
+  for (const candidate of candidates) {
+    const text = matchCase ? candidate.label : candidate.label.toLowerCase();
+    const positions: number[] = [];
+    let score = 0;
+    for (const term of terms) {
+      const exact = text.indexOf(term);
+      if (exact >= 0) {
+        for (let offset = 0; offset < term.length; offset++) positions.push(exact + offset);
+        score += exact;
+        continue;
+      }
+      const start = positions.length;
+      let cursor = 0;
+      for (const character of term) {
+        const index = text.indexOf(character, cursor);
+        if (index < 0) {
+          positions.length = start;
+          break;
+        }
+        cursor = index + character.length;
+        for (let offset = index; offset < cursor; offset++) positions.push(offset);
+      }
+      if (positions.length === start) {
+        score = Infinity;
+        break;
+      }
+      score += cursor + 32 + (cursor - (positions[start] ?? 0) - term.length) * 3;
+    }
+    if (Number.isFinite(score)) {
+      ranked.push({
+        match: { ...candidate, positions: text.length === candidate.label.length ? positions : [] },
+        score,
+      });
+    }
+  }
+  return ranked
+    .sort((a, b) => (a.score === b.score ? a.match.label.length - b.match.label.length : a.score - b.score))
+    .map(({ match }) => match);
+}

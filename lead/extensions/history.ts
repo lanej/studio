@@ -1,24 +1,29 @@
 import {
   CustomEditor,
   getAgentDir,
-  getSelectListTheme,
   type ExtensionAPI,
   type ExtensionContext,
   type ExtensionUIContext,
   type KeybindingsManager,
 } from "@earendil-works/pi-coding-agent";
 import {
-  fuzzyFilter,
+  getSelectPageIndex,
   Input,
   matchesKey,
-  SelectList,
   truncateToWidth,
+  wrapTextWithAnsi,
   type EditorTheme,
   type TUI,
 } from "@earendil-works/pi-tui";
 import { join } from "node:path";
 import { processFailure } from "../../process.ts";
-import { recentPrompts, rememberPrompt } from "../../sessions/prompt-history.ts";
+import {
+  historyQueryLimit,
+  matchPrompts,
+  recentPrompts,
+  rememberPrompt,
+  type PromptMatch,
+} from "../../sessions/prompt-history.ts";
 
 const searchKey = "ctrl+r";
 type EditorFactory = NonNullable<ReturnType<ExtensionUIContext["getEditorComponent"]>>;
@@ -87,34 +92,49 @@ class HistoryEditor extends CustomEditor {
   }
 }
 
+function markedPrompt(match: PromptMatch, underline: (text: string) => string, width: number): string {
+  const positions = [...new Set(match.positions)].sort((a, b) => a - b);
+  let text = "";
+  let cursor = 0;
+  while (positions.length > 0) {
+    const start = positions.shift();
+    if (start === undefined) break;
+    let end = start + 1;
+    while (positions[0] === end) {
+      positions.shift();
+      end++;
+    }
+    text += match.label.slice(cursor, start) + underline(match.label.slice(start, end));
+    cursor = end;
+  }
+  return truncateToWidth(text + match.label.slice(cursor), Math.max(1, width));
+}
+
 function pickPrompt(ctx: ExtensionContext, prompts: string[], query: string): Promise<string | undefined> {
   return ctx.ui.custom<string | undefined>((tui, theme, keys, done) => {
     const input = new Input({ placeholder: "Fuzzy search prompts" });
     input.setValue(query);
-    const listTheme = getSelectListTheme();
-    const makeList = () => {
-      const matches = fuzzyFilter(prompts, input.getValue(), (prompt) => prompt);
-      const list = new SelectList(
-        matches.map((prompt) => ({ value: prompt, label: prompt.replace(/\s+/gu, " ") })),
-        Math.max(1, Math.min(8, tui.terminal.rows - 8)),
-        listTheme,
-      );
-      list.onSelect = ({ value }) => {
-        done(value);
-      };
-      list.onCancel = () => {
-        done(undefined);
-      };
-      return { list, count: matches.length };
-    };
-    let results = makeList();
-    const navigation = ["up", "down", "pageUp", "pageDown", "confirm", "cancel"] as const;
+    const candidates = prompts.map((prompt) => ({ prompt, label: prompt.replace(/\s+/gu, " "), positions: [] }));
+    let matches = matchPrompts(candidates, query);
+    let selected = 0;
+    let preview = false;
+    let offset = 0;
+    let pageSize = 1;
+    let wrapped: { prompt: string; width: number; lines: string[] } | undefined;
     const confirm = keys.getKeys("tui.select.confirm").join("/");
     const cancel = keys.getKeys("tui.select.cancel").join("/");
-    const hint = [
-      ...(confirm === "" ? [] : [`${confirm} to recall`]),
-      ...(cancel === "" ? [] : [`${cancel} to close`]),
-    ].join(" · ");
+    const hints = [
+      "ctrl+p/n move",
+      "ctrl+/ preview",
+      ...(confirm === "" ? [] : [`${confirm} recall`]),
+      ...(cancel === "" ? [] : [`${cancel} close`]),
+    ];
+    const height = () => Math.max(1, Math.min(8, tui.terminal.rows - 8));
+    const select = (index: number) => {
+      if (matches.length === 0) return;
+      selected = (index + matches.length) % matches.length;
+      offset = 0;
+    };
 
     return {
       get focused() {
@@ -125,25 +145,86 @@ function pickPrompt(ctx: ExtensionContext, prompts: string[], query: string): Pr
       },
       invalidate() {
         input.invalidate();
-        results.list.invalidate();
+        wrapped = undefined;
       },
       render(width) {
+        const limit = height();
+        const prompt = matches[selected]?.prompt;
+        const sideBySide = preview && prompt !== undefined && width >= 86;
+        const paneWidth = sideBySide ? Math.floor(width * 0.4) : width;
+        const resultHeight = preview && !sideBySide ? Math.max(1, Math.floor(limit / 2)) : limit;
+        pageSize = resultHeight;
+        const start = Math.min(Math.max(0, selected - resultHeight + 1), Math.max(0, matches.length - resultHeight));
+        const rows = matches.slice(start, start + resultHeight).map((match, index) => {
+          const current = start + index === selected;
+          const suffix = markedPrompt(match, (text) => theme.underline(text), paneWidth - 3);
+          return current
+            ? theme.bg("selectedBg", truncateToWidth(theme.fg("accent", `→ ${suffix}`), paneWidth, "", true))
+            : `  ${suffix}`;
+        });
+        if (rows.length === 0) {
+          const message =
+            input.getValue().trim().length > historyQueryLimit
+              ? `Search up to ${String(historyQueryLimit)} characters`
+              : "No matching prompts";
+          rows.push(theme.fg("muted", truncateToWidth(message, paneWidth)));
+        }
+
+        if (preview && prompt !== undefined && limit >= 2) {
+          const previewWidth = sideBySide ? width - paneWidth - 3 : width;
+          const previewHeight = sideBySide ? limit : Math.max(1, limit - rows.length);
+          if (wrapped?.prompt !== prompt || wrapped.width !== previewWidth) {
+            wrapped = {
+              prompt,
+              width: previewWidth,
+              lines: wrapTextWithAnsi(prompt.replace(/\t/gu, "    "), previewWidth),
+            };
+          }
+          const heading = theme.fg("muted", truncateToWidth("Prompt preview · ctrl+j/k scroll", previewWidth));
+          const bodyHeight = Math.max(1, previewHeight - 1);
+          offset = Math.max(0, Math.min(offset, wrapped.lines.length - bodyHeight));
+          const previewRows = [heading, ...wrapped.lines.slice(offset, offset + bodyHeight)];
+          if (sideBySide) {
+            for (const [index, line] of previewRows.entries()) {
+              rows[index] =
+                `${truncateToWidth(rows[index] ?? "", paneWidth, "", true)}${theme.fg("border", " │ ")}${line}`;
+            }
+          } else {
+            rows.push(...previewRows);
+          }
+        }
+
         return [
           theme.fg("accent", truncateToWidth("Prompt history", width)),
           ...input.render(width),
-          ...(results.count === 0
-            ? [theme.fg("muted", truncateToWidth("No matching prompts", width))]
-            : results.list.render(width)),
-          theme.fg("dim", truncateToWidth(hint, width)),
+          ...rows,
+          ...wrapTextWithAnsi(hints.join(" · "), width).map((line) => theme.fg("dim", line)),
         ];
       },
       handleInput(data) {
-        if (navigation.some((key) => keys.matches(data, `tui.select.${key}`))) {
-          results.list.handleInput(data);
+        const pageIndex = getSelectPageIndex(keys, data, selected, matches.length, pageSize);
+        if (keys.matches(data, "tui.select.cancel")) {
+          done(undefined);
+        } else if (matchesKey(data, "ctrl+/") || matchesKey(data, "ctrl+_")) {
+          preview = !preview;
+        } else if (preview && (matchesKey(data, "ctrl+j") || matchesKey(data, "ctrl+k"))) {
+          offset += matchesKey(data, "ctrl+j") ? 1 : -1;
+        } else if (keys.matches(data, "tui.select.confirm")) {
+          const match = matches[selected];
+          if (match !== undefined) done(match.prompt);
+        } else if (matchesKey(data, "ctrl+p") || keys.matches(data, "tui.select.up")) {
+          select(selected - 1);
+        } else if (matchesKey(data, "ctrl+n") || keys.matches(data, "tui.select.down")) {
+          select(selected + 1);
+        } else if (pageIndex !== undefined) {
+          select(pageIndex);
         } else {
           const before = input.getValue();
           input.handleInput(data);
-          if (input.getValue() !== before) results = makeList();
+          if (input.getValue() !== before) {
+            matches = matchPrompts(candidates, input.getValue());
+            select(0);
+          }
         }
         tui.requestRender();
       },

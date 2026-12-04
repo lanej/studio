@@ -169,6 +169,8 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
                     foreground, background = background, foreground
                 draw.rectangle((x * width, y * height, (x + 1) * width - 1, (y + 1) * height - 1), fill=background)
                 draw.text((x * width, y * height), cell.data, font=font, fill=foreground)
+                if cell.underscore:
+                    draw.line((x * width, y * height + 18, (x + 1) * width - 1, y * height + 18), fill=foreground)
         image.save(output / f"{name}.png")
 
     def submit(prompt):
@@ -293,11 +295,18 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
 
         send(b"\x12")
         wait(lambda: visible("Prompt history"), "global prompt history picker")
-        send(b"\x1b[B")
-        wait(lambda: visible("→ History newer prompt"), "browse global results with arrow keys")
+        send(b"\x10")
+        wait(lambda: visible("→ History older prompt"), "Ctrl-P wraps to the oldest result")
+        send(b"\x0e")
+        wait(lambda: visible("→ Model B selected through the picker"), "Ctrl-N wraps to the newest result")
+        send(b"\x0e")
+        wait(lambda: visible("→ History newer prompt"), "Ctrl-N moves to the next result")
         capture("global-history-browse")
-        send(b"zzzzzz")
-        wait(lambda: visible("No matching prompts"), "empty fuzzy search")
+        send(b"OLD")
+        wait(lambda: visible("No matching prompts"), "uppercase query uses smart case")
+        send(b"\x15")
+        send(b"a" * 257)
+        wait(lambda: visible("Search up to 256 characters"), "oversized query is bounded")
         send(b"\x1b")
         wait(lambda: not visible("Prompt history") and state().get("text") == "Unsaved draft", "cancel preserves draft")
 
@@ -312,9 +321,35 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         assert len(provider.models) == requests_before_recall, provider.models
 
         send(b"\x01\x0b")
-        cross_project_prompt = "Other project newest prompt\nSecond line is preserved"
+        cross_project_prompt = "\n".join([
+            "Other project newest prompt",
+            "Second line is preserved",
+            "Third line",
+            "Fourth line",
+            "Fifth line",
+            "Sixth line",
+            "Seventh line",
+            "Eighth line",
+            "The last line",
+        ])
         submit(cross_project_prompt)
         restart(project)
+        send(b"/history oth newest\r")
+        wait(lambda: visible("Prompt history") and visible("Other project newest prompt"), "find multiline prompt")
+        send(b"\x1b[47;5u")
+        wait(lambda: visible("Prompt preview") and visible("Second line is preserved"), "Ctrl-/ previews full prompt")
+        capture("global-history-preview")
+        assert not visible("The last line"), "preview starts at the top"
+        for _ in range(3):
+            send(b"\n")
+        wait(lambda: visible("Prompt preview") and visible("The last line"), "Ctrl-J scrolls the preview")
+        for _ in range(3):
+            send(b"\x0b")
+        wait(lambda: visible("Second line is preserved") and not visible("The last line"), "Ctrl-K scrolls back")
+        send(b"\x1f")
+        wait(lambda: not visible("Prompt preview"), "legacy Ctrl-/ hides the preview")
+        send(b"\x1b")
+        wait(lambda: not visible("Prompt history"), "close the preview picker")
         recall(b"\x10", cross_project_prompt, "history-a")
         recall(b"\x0e", "", "history-a")
         send(b"/history his oldpr\r")
