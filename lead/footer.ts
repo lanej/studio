@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { isAbsolute, relative, sep } from "node:path";
-import type { ExtensionContext, ThemeColor } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, SessionEntry, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { parseColor, sliceByColumn, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { z } from "zod";
 import { ReasoningLevel } from "../config.ts";
@@ -16,6 +16,8 @@ import { isEntry, isMessageRole, PiEntryType, PiMessageRole } from "../integrati
 
 const clean = (value: string) => value.replace(/\p{Cc}/gu, " ").trim();
 const separator = " ";
+const tokenCount = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const thinkingTokenGlyph = "\u{F09D1}";
 const sageFooter = {
   background: parseColor(sage.vars.footerBg),
   directoryBackground: parseColor(sage.vars.footerDirectoryBg),
@@ -46,12 +48,12 @@ const modeGlyph = {
 } satisfies Record<LeadMode, [keyof typeof sageSymbols, ThemeColor]>;
 
 const reasoningGlyph = {
-  [ReasoningLevel.Off]: [sageUI.symbols["model.reasoning.off"], "dim"],
-  [ReasoningLevel.Minimal]: [sageUI.symbols["model.reasoning.minimal"], "muted"],
-  [ReasoningLevel.Low]: [sageUI.symbols["model.reasoning.low"], "muted"],
-  [ReasoningLevel.Medium]: [sageUI.symbols["model.reasoning.medium"], "accent"],
-  [ReasoningLevel.High]: [sageUI.symbols["model.reasoning.high"], "accent"],
-  [ReasoningLevel.ExtraHigh]: [sageUI.symbols["model.reasoning.extra_high"], "accent"],
+  [ReasoningLevel.Off]: [sageUI.symbols["model.reasoning.off"], "thinkingOff"],
+  [ReasoningLevel.Minimal]: [sageUI.symbols["model.reasoning.minimal"], "thinkingMinimal"],
+  [ReasoningLevel.Low]: [sageUI.symbols["model.reasoning.low"], "thinkingLow"],
+  [ReasoningLevel.Medium]: [sageUI.symbols["model.reasoning.medium"], "thinkingMedium"],
+  [ReasoningLevel.High]: [sageUI.symbols["model.reasoning.high"], "thinkingHigh"],
+  [ReasoningLevel.ExtraHigh]: [sageUI.symbols["model.reasoning.extra_high"], "thinkingXhigh"],
 } satisfies Record<ReasoningLevel, [string, ThemeColor]>;
 
 const modelVariantGlyph = new Map([
@@ -71,6 +73,22 @@ export function footerModelLabel(id: string): string {
       ? ""
       : (modelVariantGlyph.get(variant) ?? `${variant.charAt(0).toUpperCase()}${variant.slice(1)}`);
   return name === "" ? `⊛ ${version}` : `⊛ ${version} ${name}`;
+}
+
+function entryUsage(entry: SessionEntry) {
+  if (isEntry(entry, PiEntryType.Message)) {
+    const { message } = entry;
+    if (isMessageRole(message, PiMessageRole.Assistant) || isMessageRole(message, PiMessageRole.ToolResult)) {
+      return message.usage;
+    }
+  } else if (
+    isEntry(entry, PiEntryType.Usage) ||
+    isEntry(entry, PiEntryType.Compaction) ||
+    isEntry(entry, PiEntryType.BranchSummary)
+  ) {
+    return entry.usage;
+  }
+  return undefined;
 }
 
 export function installFooter(
@@ -118,17 +136,20 @@ export function installFooter(
       render(width) {
         if (width <= 2) return [];
         let cost = 0;
+        let input = 0;
+        let output = 0;
+        let thinking: number | undefined;
+        let incompleteThinking = false;
         for (const entry of ctx.sessionManager.getEntries()) {
-          if (isEntry(entry, PiEntryType.Message) && isMessageRole(entry.message, PiMessageRole.Assistant)) {
-            cost += entry.message.usage.cost.total;
-          } else if (isEntry(entry, PiEntryType.Message) && isMessageRole(entry.message, PiMessageRole.ToolResult)) {
-            cost += entry.message.usage?.cost.total ?? 0;
-          } else if (
-            isEntry(entry, PiEntryType.Usage) ||
-            isEntry(entry, PiEntryType.Compaction) ||
-            isEntry(entry, PiEntryType.BranchSummary)
-          ) {
-            cost += entry.usage?.cost.total ?? 0;
+          const usage = entryUsage(entry);
+          if (usage === undefined) continue;
+          cost += usage.cost.total;
+          input += usage.input + usage.cacheRead + usage.cacheWrite;
+          output += usage.output;
+          if (usage.reasoning !== undefined) {
+            thinking = (thinking ?? 0) + usage.reasoning;
+          } else if (usage.output > 0) {
+            incompleteThinking = true;
           }
         }
         const statuses = data.getExtensionStatuses();
@@ -157,19 +178,31 @@ export function installFooter(
         };
 
         const context = fit(
-          usage > 0 ? theme.fg("muted", `${symbols.contextUsage}${Math.round(usage).toString()}%`) : "",
+          usage > 0 ? theme.fg("syntaxFunction", `${symbols.contextUsage}${Math.round(usage).toString()}%`) : "",
         );
-        const price = fit(cost > 0 ? theme.fg("muted", cost < 0.01 ? "<$0.01" : `~$${cost.toFixed(2)}`) : "");
         const pr = fit(
           git.pullRequest === undefined
             ? ""
             : theme.fg("accent", githubLink(git.pullRequest, true, symbols.pullRequest) ?? ""),
         );
+        const thinkingCount =
+          thinking === undefined ? "—" : `${incompleteThinking ? "≥" : ""}${tokenCount.format(thinking)}`;
+        const tokens =
+          input === 0 && output === 0 && thinking === undefined
+            ? ""
+            : fit(
+                [
+                  theme.fg("syntaxType", `↑${tokenCount.format(input)}`),
+                  theme.fg("success", `↓${tokenCount.format(output)}`),
+                  theme.fg("thinkingHigh", `(${thinkingTokenGlyph} ${thinkingCount})`),
+                ].join(separator),
+              );
+        const price = fit(cost > 0 ? theme.fg("warning", cost < 0.01 ? "<$0.01" : `~$${cost.toFixed(2)}`) : "");
         const counts = git.changes;
         const stats = !counts
           ? ""
           : [
-              counts.files > 0 ? theme.fg("muted", `${symbols.changedFiles}${counts.files.toString()}`) : "",
+              counts.files > 0 ? theme.fg("accent", `${symbols.changedFiles}${counts.files.toString()}`) : "",
               counts.added > 0 ? theme.fg("success", `${symbols.addedLines}${counts.added.toString()}`) : "",
               counts.removed > 0 ? theme.fg("error", `${symbols.removedLines}${counts.removed.toString()}`) : "",
               counts.untracked > 0
@@ -187,12 +220,12 @@ export function installFooter(
                 .filter((part) => part !== "")
                 .join(" "),
         );
-        const branchLabel = fit(branch === "" ? "" : theme.fg("muted", `${symbols.branch} ${branch}`));
+        const branchLabel = fit(branch === "" ? "" : theme.fg("syntaxType", `${symbols.branch} ${branch}`));
         const secondary = [...statuses].flatMap(([key, value]) =>
           primaryStatus.has(key) || value.trim() === "" ? [] : [fit(value)],
         );
         const left = [task, branchLabel, changes, pr, ...secondary].filter((part) => part !== "").join(separator);
-        const right = [theme.fg("accent", modelLabel), reasoningLevel, context, price]
+        const right = [theme.fg("accent", modelLabel), reasoningLevel, context, tokens, price]
           .filter((part) => part !== "")
           .join(separator);
         const pathRoom = Math.min(pathWidth, minimumPath + remaining);
@@ -202,7 +235,9 @@ export function installFooter(
             : pathRoom > 3
               ? `${marker} …${sliceByColumn(directory, Math.max(0, visibleWidth(directory) - pathRoom + 3), pathRoom - 3, true)}`
               : truncateToWidth(`${marker} ${directory}`, pathRoom);
-        const path = theme.fg("text", pathLabel);
+        const path = pathLabel.startsWith(marker)
+          ? theme.fg("accent", marker) + theme.fg("text", pathLabel.slice(marker.length))
+          : theme.fg("text", pathLabel);
         const metadata = left === "" ? "" : separator + left;
         const gap = " ".repeat(Math.max(0, inner - visibleWidth(path + metadata + right)));
         if (!isSage) return [theme.bg("userMessageBg", ` ${path}${metadata}${gap}${right} `)];

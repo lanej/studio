@@ -150,3 +150,35 @@ await test("the brain shares the first prose or heading row while narrow Markdow
     }
   }
 });
+
+await test("thinking metadata follows the response from streaming to completion and replay", () => {
+  initTheme("dark", false);
+  const input = message([
+    { type: "thinking", thinking: "First note." },
+    { type: "text", text: "Progress." },
+    { type: "thinking", thinking: "Second note." },
+  ]);
+  input.thinkingLevel = "medium";
+  input.providerThinkingLevel = "high";
+  input.usage.output = 1400;
+  input.usage.reasoning = 1280;
+  const component = new AssistantMessageComponent(undefined, false, getMarkdownTheme());
+  const plain = (width: number) => component.render(width).map(stripTerminalSequences);
+  component.updateContent(input, true);
+  assert.ok(plain(80).some((line) => line.trim() === "▾ \u{F09D1} high"));
+  assert.doesNotMatch(plain(80).join("\n"), /tokens/u);
+  component.updateContent(input, false);
+  for (const width of [80, 24]) {
+    const lines = plain(width);
+    const text = lines.join("\n");
+    assert.equal(text.match(/▾ \u{F09D1} high · 1,280\s+tokens/gu)?.length, 1, text);
+    assert.match(text, /First note\.[\s\S]*Progress\.[\s\S]*Second note\./u);
+    assert.ok(lines.every((line) => visibleWidth(line) <= width));
+  }
+
+  delete input.providerThinkingLevel;
+  const folded = new AssistantMessageComponent(input, true, getMarkdownTheme());
+  const foldedLines = folded.render(80).map(stripTerminalSequences);
+  assert.equal(foldedLines.filter((line) => line.trim() === "▸ \u{F09D1} medium · 1,280 tokens").length, 1);
+  assert.doesNotMatch(foldedLines.join("\n"), /note\./u);
+});

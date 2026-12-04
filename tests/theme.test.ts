@@ -149,11 +149,13 @@ await test("Sage footer and model status stay distinct and readable in both term
   for (const mode of ["truecolor", "256color"] as const) {
     const backgrounds = surfaces.map((hex) => backgroundAnsi(parseColor(hex), mode));
     assert.equal(new Set(backgrounds).size, surfaces.length, mode);
-    const { text, accent, muted, success, error, warning } = sage.colors;
+    const { text, accent, success, error, warning, syntaxType, syntaxFunction, thinkingHigh } = sage.colors;
+    const usageAtoms = [syntaxType, success, thinkingHigh, syntaxFunction, warning];
+    assert.equal(new Set(usageAtoms.map((hex) => foregroundAnsi(parseColor(hex), mode))).size, usageAtoms.length, mode);
     const cases = [
-      { surface: sage.vars.footerDirectoryBg, foregrounds: [text] },
-      { surface: sage.vars.footerBg, foregrounds: [text, accent, muted, success, error, warning] },
-      { surface: sage.vars.footerModelBg, foregrounds: [accent, muted] },
+      { surface: sage.vars.footerDirectoryBg, foregrounds: [text, accent] },
+      { surface: sage.vars.footerBg, foregrounds: [text, accent, syntaxType, success, error, warning] },
+      { surface: sage.vars.footerModelBg, foregrounds: [accent, ...usageAtoms] },
     ];
     for (const { surface, foregrounds } of cases) {
       const background = renderedColor(surface, mode, true);
