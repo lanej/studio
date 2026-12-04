@@ -1,14 +1,14 @@
 # Studio identity
 
-Studio’s **Cut** mark carries the aperture from the terminal into the repository and website. Six solid blades surround an open hexagon. The mark uses original geometric paths, with a circular exterior and transparent seams. Its shape and orientation stay consistent across the supplied assets.
+**Full Spectrum** is the default color treatment for Studio’s **Cut** aperture. Six colored blades surround an open hexagon in the README, website, and Studio favicon. The silhouette also identifies Studio in its terminal status line, where the one-cell glyph uses the theme accent.
 
-![Studio Cut mark, wordmark, color treatments, and small-size examples](studio-brand-sheet.png)
+![Studio’s Full Spectrum aperture, wordmark, palette, and small-size examples](studio-brand-sheet.png)
 
 ## Assets
 
 | Asset | Use |
 | --- | --- |
-| [Sage mark](studio-mark.svg) | Website headings and discovery entries on dark surfaces. |
+| [Full Spectrum mark](studio-mark.svg) | Website headings and discovery entries on dark surfaces. |
 | [Midnight mark](studio-mark-midnight.svg) | A square mark with a background for mixed document themes. |
 | [Transparent lockup](studio-lockup.svg) | Mark and outlined Studio wordmark on an existing dark surface. |
 | [Midnight lockup](studio-lockup-midnight.svg) | README identity with a fixed background for legibility in either GitHub theme. |
@@ -18,14 +18,18 @@ Use the mark alone where space is limited. The website retains its existing titl
 
 ## Color and size
 
-| Role | Color |
-| --- | --- |
-| Primary mark | Sage `#ACC8B7` |
-| Canvas | Midnight `#0D1513` |
-| Wordmark or monochrome mark | Off-white `#EEF1EE` |
-| Editorial alternative | Copper `#DDA783` |
+Read the blades clockwise from the left edge. The flat fills come from [Studio’s Sage Midnight theme](../../resources/sage-midnight.json).
 
-These colors come from [Studio’s Sage Midnight theme](../../resources/sage-midnight.json). Keep the primary mark sage on a dark surface. Use the opaque variants when the surrounding document theme is unknown. The same geometry was inspected at 16, 20, 24, 32, and 48 pixels; the central opening stays visible at 16 pixels and blade separation is clearer from 20 pixels upward.
+| Blade position | Color |
+| --- | --- |
+| Left | Sage `#ACC8B7` |
+| Upper left | Aqua `#8CC5CC` |
+| Upper right | Lavender `#C4B2D9` |
+| Right | Rose `#D89DAE` |
+| Lower right | Copper `#DDA783` |
+| Lower left | Amber `#E8C88B` |
+
+The canvas is Midnight `#0D1513` and the wordmark is off-white `#EEF1EE`. Use the opaque variants when the surrounding document theme is unknown. The same geometry was inspected at 16, 20, 24, 32, and 48 pixels; the central opening stays visible at 16 pixels and blade separation is clearer from 20 pixels upward.
 
 ## Construction and typography
 
