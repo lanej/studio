@@ -21,6 +21,7 @@ const presentationSchema = z.discriminatedUnion("kind", [
     kind: z.literal("result"),
     id: z.string(),
     content: z.string(),
+    verbatimRead: z.literal(true).optional(),
     isError: z.boolean(),
     details: z.json().optional(),
   }),

@@ -28,6 +28,7 @@ import {
   type TUI,
 } from "@earendil-works/pi-tui";
 import { configuredMarkdownTheme, piTheme } from "./pi-theme.ts";
+import { markdownReadRenderers } from "../model-tools/markdown-read-renderer.ts";
 import { processFailure, processMatchesStart } from "../process.ts";
 import {
   changeObservation,
@@ -75,6 +76,10 @@ export class RuntimeWorkerView {
   private readonly settings = SettingsManager.create(process.cwd());
   private readonly markdownTheme: MarkdownTheme;
   private readonly border: DynamicBorder;
+  private readonly markdownRead = markdownReadRenderers(
+    createReadToolDefinition(process.cwd()),
+    () => this.markdownTheme,
+  );
   private readonly renderers = new Map(
     [
       createBashToolDefinition,
@@ -263,6 +268,11 @@ export class RuntimeWorkerView {
     const items: (TranscriptItem | { message: string })[] = [];
     const tools = new Map<string, ToolExecutionComponent>();
     const messages = new Map<string, { message: string }>();
+    const verbatimReads = new Set(
+      this.events.flatMap(({ role, presentation }) =>
+        presentation?.kind === "result" && presentation.verbatimRead ? [`${role}:${presentation.id}`] : [],
+      ),
+    );
     const pad = this.settings.getOutputPad();
     let legacy: { role: ObservationRole; block: { message: string } } | undefined;
     for (const event of this.events) {
@@ -288,19 +298,20 @@ export class RuntimeWorkerView {
       }
       legacy = undefined;
       if (detail?.kind === "call") {
+        const key = `${event.role}:${detail.id}`;
         const card = new ToolExecutionComponent(
           detail.name,
           detail.id,
           detail.args,
           { showImages: false, outputPad: pad },
-          this.renderers.get(detail.name.replace(/^base_/u, "")),
+          verbatimReads.has(key) ? this.markdownRead : this.renderers.get(detail.name.replace(/^base_/u, "")),
           this.tui,
           this.attempt.checkout?.path ?? process.cwd(),
         );
         card.markExecutionStarted();
         card.setArgsComplete();
         card.setExpanded(this.toolsExpanded);
-        tools.set(`${event.role}:${detail.id}`, card);
+        tools.set(key, card);
         items.push(card);
       } else if (detail?.kind === "result") {
         const card = tools.get(`${event.role}:${detail.id}`);

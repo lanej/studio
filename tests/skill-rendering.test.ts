@@ -16,15 +16,16 @@ import {
 import { Text, stripTerminalSequences, visibleWidth, ProcessTerminal, TuiMainScreen } from "@earendil-works/pi-tui";
 import { claudeTools } from "../model-tools/dialects/claude.ts";
 import { modelToolRenderers } from "../model-tools/rendering.ts";
-import { registerSkillRendering } from "../model-tools/skill-renderer.ts";
+import { registerMarkdownReadRendering } from "../model-tools/markdown-read-renderer.ts";
+import { theme } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 
 const document =
   "# Skill heading\n\n- first item\n- **second item**\n\n[Documentation](https://example.com/skill)\n\n```ts\nconst answer = 42;\n```\n";
 type Resolver = Parameters<ExtensionAPI["registerToolRenderer"]>[0];
 
-await test("skill read middleware composes without changing other tools or call renderers", () => {
+await test("Markdown read middleware composes without changing other tools or call renderers", () => {
   let resolver: Resolver | undefined;
-  registerSkillRendering({
+  registerMarkdownReadRendering({
     registerToolRenderer(value: Resolver) {
       resolver = value;
     },
@@ -57,12 +58,15 @@ await test("skill read middleware composes without changing other tools or call 
   );
 });
 
-await test("registered renderer formats actual builtin skill reads and retains native fallbacks and bytes", async (t) => {
+await test("expanded Markdown reads render documents and ranges while retaining native fallbacks", async (t) => {
   initTheme("dark", false);
   const cwd = await mkdtemp(join(tmpdir(), "studio-skill-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   await mkdir(join(cwd, "example"));
   await writeFile(join(cwd, "example/SKILL.md"), document);
+  const referencePath = "example/verification.MD";
+  const section = ["## Verification", "", "| Layer | Status |", "| --- | --- |", "| Tile | Ready |"].join("\n");
+  await writeFile(join(cwd, referencePath), ["Preface", section, "", "Closing notes"].join("\n"));
   const created = await createAgentSessionFromServices({
     services: await createAgentSessionServices({
       cwd,
@@ -73,7 +77,7 @@ await test("registered renderer formats actual builtin skill reads and retains n
         noSkills: true,
         noPromptTemplates: true,
         noThemes: true,
-        extensionFactories: [registerSkillRendering],
+        extensionFactories: [registerMarkdownReadRendering],
       },
     }),
     sessionManager: SessionManager.inMemory(cwd),
@@ -120,13 +124,50 @@ await test("registered renderer formats actual builtin skill reads and retains n
       original.setExpanded(false);
       assert.deepEqual(actual.render(60), original.render(60));
     }
+    const reference = createReadTool(cwd);
     for (const args of [
-      { path: "ordinary.md" },
-      { path: "SKILL.md.bak" },
-      { path: "example/skill.md" },
-      { path: "example/SKILL.md", offset: 2 },
-      { path: "example/SKILL.md", limit: 2 },
+      { path: referencePath },
+      { path: referencePath, offset: 1, limit: 105 },
+      { path: referencePath, offset: 2, limit: 5 },
     ]) {
+      const response = { ...(await reference.execute("reference", args)), isError: false };
+      const beforeRender = structuredClone(response);
+      const actual = component(args);
+      const original = component(args, native);
+      actual.updateResult(response);
+      original.updateResult(response);
+      assert.deepEqual(actual.render(100), original.render(100));
+      actual.setExpanded(true);
+      const plain = stripTerminalSequences(actual.render(100).join("\n"));
+      assert.match(plain, /Verification/u);
+      assert.match(plain, /│ Layer\s*│ Status\s*│/u);
+      assert.match(plain, /│ Tile\s*│ Ready\s*│/u);
+      assert.doesNotMatch(plain, /## Verification|\| ---/u);
+      if (args.offset === 2) {
+        assert.match(plain, /verification\.MD:2-6/u);
+        assert.match(plain, /\[2 more lines in file\. Use offset=7 to continue\.\]/u);
+        assert.doesNotMatch(plain, /Preface|Closing notes/u);
+      } else {
+        if (args.limit === 105) assert.match(plain, /verification\.MD:1-105/u);
+        assert.match(plain, /Preface/u);
+        assert.match(plain, /Closing notes/u);
+      }
+      assert.deepEqual(response, beforeRender);
+    }
+    // The same text is Pi's continuation at limit 2, and literal code at EOF.
+    const notice = "[2 more lines in file. Use offset=3 to continue.]";
+    const fencePath = "example/fence.md";
+    await writeFile(join(cwd, fencePath), ["```", "example", "", notice].join("\n"));
+    for (const limit of [2, 105]) {
+      const args = { path: fencePath, limit };
+      const actual = component(args);
+      actual.updateResult({ ...(await reference.execute("fence", args)), isError: false });
+      actual.setExpanded(true);
+      const rows = actual.render(100);
+      const style = limit === 2 ? "muted" : "mdCodeBlock";
+      assert.ok(rows.some((row) => row.includes(theme.fg(style, notice))));
+    }
+    for (const args of [{ path: "ordinary.txt" }, { path: "SKILL.md.bak" }]) {
       const actual = component(args);
       const original = component(args, native);
       actual.updateResult(result);
@@ -185,7 +226,7 @@ await test("registered renderer formats actual builtin skill reads and retains n
   }
 });
 
-await test("Claude's numbered Read renders the same expanded skill Markdown as a Pi read", () => {
+await test("Claude's numbered Read renders Markdown ranges and retains the range header", () => {
   initTheme("dark", false);
   let canonical: Resolver | undefined;
   const host = {
@@ -193,7 +234,7 @@ await test("Claude's numbered Read renders the same expanded skill Markdown as a
       canonical = renderer;
     },
   };
-  registerSkillRendering(host);
+  registerMarkdownReadRendering(host);
   assert.ok(canonical !== undefined);
   const ui = new TuiMainScreen(new ProcessTerminal());
   const binding = claudeTools.find(({ operation }) => operation === "read");
@@ -201,7 +242,7 @@ await test("Claude's numbered Read renders the same expanded skill Markdown as a
   const read = new ToolExecutionComponent(
     "Read",
     "skill",
-    { file_path: "example/SKILL.md" },
+    { file_path: "example/reference.md", offset: 7, limit: 105 },
     { showImages: false },
     modelToolRenderers(host, binding),
     ui,
@@ -209,7 +250,7 @@ await test("Claude's numbered Read renders the same expanded skill Markdown as a
   );
   const numbered = document
     .split("\n")
-    .map((line, i, lines) => (i === lines.length - 1 ? line : `${String(i + 1)}\t${line}`))
+    .map((line, i, lines) => (i === lines.length - 1 ? line : `${String(i + 7)}\t${line}`))
     .join("\n");
   read.updateResult({
     content: [{ type: "text", text: numbered }],
@@ -218,7 +259,8 @@ await test("Claude's numbered Read renders the same expanded skill Markdown as a
   });
   read.setExpanded(true);
   const plain = stripTerminalSequences(read.render(80).join("\n"));
+  assert.match(plain, /reference\.md:7-111/u);
   assert.match(plain, /Skill heading/u);
   assert.match(plain, /second item/u);
-  assert.doesNotMatch(plain, /# Skill heading|\*\*second item\*\*|1\t/u);
+  assert.doesNotMatch(plain, /# Skill heading|\*\*second item\*\*|7\s+Skill heading/u);
 });

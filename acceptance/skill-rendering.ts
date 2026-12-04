@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
+import { sageFixture } from "./markdown-theme.ts";
 import {
   complete,
   completionSchema,
-  fixtureHome,
   messageText,
   outputArgument,
   PiTerminal,
-  readJson,
   seedSession,
   temporary,
   tool,
@@ -18,9 +17,26 @@ import {
 
 const document =
   "# Skill heading\n\n- first item\n- **second item**\n\n[Documentation](https://example.com/skill)\n\n```ts\nconst answer = 42;\n```\n";
-const ordinary = "# Ordinary read stays literal\n";
+const referencePath = "skills/demo/references/verification.md";
+const reference = [
+  "# Render verification",
+  "",
+  "Render the saved view at its intended width.",
+  "",
+  "```sh",
+  "render report --width 1280",
+  "```",
+  "",
+  "| Check | Evidence |",
+  "| --- | --- |",
+  "| Layout | Labels fit |",
+  "| Data | Totals match |",
+];
+const continuation = "[2 more lines in file. Use offset=13 to continue.]";
+const expectedRange = `${reference.join("\n")}\n\n${continuation}`;
+const ordinary = "A plain text read.\n";
 const fallbackCalls = [
-  { id: "ordinary-read", args: { path: "ordinary.md" } },
+  { id: "ordinary-read", args: { path: "ordinary.txt" } },
   { id: "missing-read", args: { path: "missing/SKILL.md" } },
   { id: "range-read", args: { path: "skills/demo/SKILL.md", limit: 2 } },
   { id: "truncated-read", args: { path: "large/SKILL.md" } },
@@ -60,9 +76,19 @@ const server = Bun.serve({
       assert.equal(messageText(last), document);
       return complete({ role: "assistant", content: "Skill result ready." });
     }
-    const fallback = fallbackCalls[step - 3];
+    if (step === 3)
+      return complete(
+        tool("read", { path: referencePath, offset: 1, limit: reference.length }, "reference-read"),
+        "tiny",
+        "tool_calls",
+      );
+    if (step === 4) {
+      assert.equal(messageText(last), expectedRange);
+      return complete({ role: "assistant", content: "Reference ready." });
+    }
+    const fallback = fallbackCalls[step - 5];
     if (fallback !== undefined) return complete(tool("read", fallback.args, fallback.id), "tiny", "tool_calls");
-    assert.equal(step, 7);
+    assert.equal(step, 9);
     assert.match(messageText(last), /Showing lines/u);
     return complete({ role: "assistant", content: "Native read checks complete." });
   },
@@ -71,16 +97,13 @@ const server = Bun.serve({
 try {
   const port = server.port;
   assert(port !== undefined, "The skill fixture provider did not bind a loopback port");
-  const { project, agent, env } = await fixtureHome(home, { port });
-  env["LANG"] = "en_US.UTF-8";
-  await mkdir(join(project, "skills/demo"), { recursive: true });
+  const { project, agent, env } = await sageFixture(home);
+  await mkdir(join(project, "skills/demo/references"), { recursive: true });
   await mkdir(join(project, "large"));
   await writeFile(join(project, "skills/demo/SKILL.md"), document);
-  await writeFile(join(project, "ordinary.md"), ordinary);
+  await writeFile(join(project, referencePath), [...reference, "", "Out-of-range appendix."].join("\n"));
+  await writeFile(join(project, "ordinary.txt"), ordinary);
   await writeFile(join(project, "large/SKILL.md"), "# Truncated raw heading\n".repeat(2200));
-  const settingsFile = join(agent, "settings.json");
-  const settings = z.looseObject({}).parse(await readJson(settingsFile));
-  await writeJson(settingsFile, { ...settings, retry: { enabled: false, maxRetries: 0 } });
   await writeJson(join(agent, "models.json"), {
     providers: {
       fixture: {
@@ -128,6 +151,17 @@ console.log(session.getSessionFile());`,
     await terminal.contains("[skill] demo");
     await terminal.capture("skill-collapsed");
     await terminal.resize(100, 32);
+    await terminal.send("Read the verification reference.\r");
+    await terminal.contains("Reference ready.");
+    await terminal.send("\x0f");
+    await terminal.contains(`${referencePath}:1-${String(reference.length)}`);
+    await terminal.contains(continuation);
+    terminal.assertStyledText("Render verification", { bold: true });
+    await terminal.contains("render report --width 1280");
+    assert.match(terminal.text(), /│\s*Data\s*│\s*Totals match\s*│/u);
+    assert.doesNotMatch(terminal.text(), /# Render verification|```sh|\| Check \| Evidence \||Out-of-range appendix/u);
+    await terminal.capture("markdown-reference-expanded");
+    await terminal.send("\x0f");
     await terminal.send("Read the fallback fixtures.\r");
     await terminal.contains("Native read checks complete.");
     await terminal.send("\x0f");
@@ -144,25 +178,27 @@ console.log(session.getSessionFile());`,
     }
     assert.equal(results.get("skill-read")?.toolName, "read");
     assert.deepEqual(results.get("skill-read")?.content, [{ type: "text", text: document }]);
+    assert.deepEqual(results.get("reference-read")?.content, [{ type: "text", text: expectedRange }]);
     assert.deepEqual(results.get("ordinary-read")?.content, [{ type: "text", text: ordinary }]);
     assert.equal(results.get("missing-read")?.isError, true);
     assert.match(results.get("range-read")?.content[0]?.text ?? "", /more lines in file/u);
     assert.equal(results.get("truncated-read")?.details?.truncation?.truncated, true);
-    assert.equal(requests.length, 7);
+    assert.equal(requests.length, 9);
     await writeFile(join(output, "private-transcript.jsonl"), transcript);
     await writeJson(join(output, "private-provider-requests.json"), requests);
     await writeJson(join(output, "proof.json"), {
       nativePi: true,
-      producer: "builtin read of SKILL.md with native [skill] header",
+      producer: "builtin read of a skill and a Markdown reference",
       providerRequests: requests.length,
-      modelAndPersistedSkillBytesUnchanged: true,
+      modelAndPersistedMarkdownBytesUnchanged: true,
+      rangedReferenceRenderedWithContinuation: true,
       collapsedExpandedResize: [100, 60],
-      ordinaryReadErrorRangeTruncationRetained: true,
+      plainTextErrorsAndTruncationRetained: true,
       captureMethod: "reconstruction of actual Pi PTY frames",
       externalInference: false,
     });
     console.log(
-      "Native builtin skill read, Markdown expansion, collapse and resize, unchanged result bytes, and fallback receipts passed.",
+      "Native skill and ranged Markdown reads, expansion, collapse and resize, continuation, unchanged result bytes, and fallback receipts passed.",
     );
   } finally {
     await terminal.close();

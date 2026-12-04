@@ -30,6 +30,23 @@ function blocks(content: unknown): string {
     .join("\n");
 }
 
+const singleText = z.tuple([z.object({ type: z.literal("text"), text: z.string() })]);
+
+export function recordedToolResult(toolName: string, result: unknown) {
+  const content = result !== null && typeof result === "object" && "content" in result ? result.content : undefined;
+  const text = plain(blocks(content));
+  // Replay can interpret a read as a document only when the original text survived recording intact.
+  const verbatimRead =
+    (toolName === "read" || toolName === "base_read") && singleText.safeParse(content).data?.[0].text === text;
+  return {
+    content: text,
+    ...(verbatimRead ? { verbatimRead: true as const } : {}),
+    ...(result !== null && typeof result === "object" && "details" in result && result.details !== undefined
+      ? { details: presentationData(result.details) }
+      : {}),
+  };
+}
+
 const modeMessage: Record<Attendance, string> = {
   unattended:
     "Attendance is Unattended. Continue within the approved brief without waiting for routine replies. If a genuine blocker requires operator action, record the question and the specific next action.",
@@ -123,17 +140,12 @@ export function observeAssignment(store: ExecutionStore, binding: AttemptBinding
             break;
           }
           case "tool_execution_end": {
-            const result: unknown = event.result;
-            const content =
-              result !== null && typeof result === "object" && "content" in result ? blocks(result.content) : "";
-            write(role, "result", `${event.toolName} ${event.isError ? "failed" : "result"}\n${content}`, {
+            const output = recordedToolResult(event.toolName, event.result);
+            write(role, "result", `${event.toolName} ${event.isError ? "failed" : "result"}\n${output.content}`, {
               kind: "result",
               id: event.toolCallId,
-              content: plain(content),
               isError: event.isError,
-              ...(result !== null && typeof result === "object" && "details" in result && result.details !== undefined
-                ? { details: presentationData(result.details) }
-                : {}),
+              ...output,
             });
             break;
           }

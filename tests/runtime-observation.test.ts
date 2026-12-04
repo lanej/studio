@@ -6,7 +6,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { processStart } from "../process.ts";
 import { changeObservation } from "../execution/observation.ts";
+import { recordedToolResult } from "../execution/observe-worker.ts";
 import { ExecutionPhase, ExecutionStore, executionSchema } from "../execution/store.ts";
+
+test("only a single read text block preserved verbatim can become a document in replay", () => {
+  const text = { type: "text", text: "# Evidence" };
+  for (const name of ["read", "base_read"])
+    expect(recordedToolResult(name, { content: [text] })).toEqual({ content: text.text, verbatimRead: true });
+  expect(recordedToolResult("grep", { content: [text] })).toEqual({ content: text.text });
+  expect(recordedToolResult("read", { content: [text, { type: "image" }] })).toEqual({
+    content: "# Evidence\n[image result in Pi transcript]",
+  });
+  expect(recordedToolResult("read", { content: [{ ...text, text: "\x1b[31m# Evidence\x1b[0m" }] })).toEqual({
+    content: text.text,
+  });
+  const details = { truncation: { truncated: true } };
+  expect(recordedToolResult("read", { content: [text], details }).details).toEqual(details);
+});
 
 test("guidance is fenced by both the runtime launch and the exact Pi child", async () => {
   const directory = mkdtempSync(join(tmpdir(), "studio-observation-"));
