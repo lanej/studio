@@ -1,0 +1,45 @@
+{
+  "nativePi": true,
+  "launcher": "scripts/pi --no-extensions --extension <code-intelligence adapter>",
+  "rendererOnly": true,
+  "externalInference": false,
+  "resultSource": "ExtensionRunner.createToolContext.executeTool(edit)",
+  "themeSha256": "c52c987d3deb48cad9f932d8f64131bd30538a331e3ec99ae5d437124415fd7f",
+  "acceptanceSha256": "c2129ae9e26c8330d660429c59dbb52be88c1c8cc077e86f765a11ac53d9fce9",
+  "captures": [
+    {
+      "name": "sage-diff-structural-210",
+      "columns": 210,
+      "rows": 40,
+      "checks": 4,
+      "passed": true
+    },
+    {
+      "name": "sage-diff-structural-90",
+      "columns": 90,
+      "rows": 56,
+      "checks": 4,
+      "passed": true
+    },
+    {
+      "name": "sage-diff-split-120",
+      "columns": 120,
+      "rows": 28,
+      "checks": 4,
+      "passed": true
+    }
+  ],
+  "artifacts": {
+    "after.png": "8ac76ba12674dbd85a6288036f67b026caee3ed085daa5a708fc15c524adbfbf",
+    "before.png": "5a20c497f6023f5dff549422a1c2e08671bd7d270641504d921c31666d77ec94",
+    "narrow.png": "b1924bc1b9df1b6cfd4aa54738ef9607ebe0c81a95a9d3b2903ec989e1b8c455",
+    "split.png": "85a683f5f0db31c233485427207abe985c0289078450b51163cb722029f0b435"
+  },
+  "baselineCommit": "35016e83c6d33c3cf034b80f4fa801e49e04e804",
+  "selectedCaptures": {
+    "before.png": "main renderer, structural-210",
+    "after.png": "structural-210",
+    "narrow.png": "structural-90",
+    "split.png": "split-120"
+  }
+}

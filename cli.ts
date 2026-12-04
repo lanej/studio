@@ -262,7 +262,7 @@ program
       [HelpTopic.Profile]:
         "Configure one global profile using studio config --example. Choose each role’s provider and model independently. studio config --pi-models --region REGION generates Mantle entries for Pi models.json. /studio-profile applies the configured lead model in Pi.",
       [HelpTopic.Dispatch]:
-        "From the repository in Zellij: studio start BEAD_ID -- make test. Supply a check that covers the accepted criteria; omit it for human review. Repeat the command to focus the registered worker. Use /task-submit SUMMARY in its Pi pane. Inspect studio tasks BEAD_ID --json for the result.",
+        "From the repository in Zellij: studio start BEAD_ID -- bun run test. Supply a check that covers the accepted criteria; omit it for human review. Repeat the command to focus the registered worker. Use /task-submit SUMMARY in its Pi pane. Inspect studio tasks BEAD_ID --json for the result.",
       [HelpTopic.Runtime]:
         "Use studio runtime status --summary for a bounded snapshot with attempt and pending request IDs, or --json for full receipts. In a terminal, Enter opens the task preview. Use studio runtime bead close PROJECT_ID BEAD_ID --reason TEXT or studio runtime bead delete PROJECT_ID BEAD_ID --confirm BEAD_ID to act on one eligible bead in an enrolled project.",
     } satisfies Record<HelpTopic, string>;
@@ -372,13 +372,19 @@ _studio_complete() {
 complete -F _studio_complete studio
 `;
   if (shell === "zsh")
-    return `${header}
-_studio_complete() {
+    return `#compdef studio
+${header}
+_studio() {
   local -a candidates
   candidates=("\${(@f)$(studio completion --query -- "\${words[@]:1:$((CURRENT - 1))}")}")
   [[ -n "\${candidates[1]}" ]] && compadd -- "\${candidates[@]}"
 }
-compdef _studio_complete studio
+# Run on the first autoloaded call; sourcing only registers the function.
+if [[ "\${funcstack[1]}" == "_studio" ]]; then
+  _studio "$@"
+else
+  compdef _studio studio
+fi
 `;
   return `${header}
 function __studio_candidates
@@ -393,6 +399,7 @@ complete -c studio -f -a '(__studio_candidates)'
 
 program
   .command("completion")
+  .alias("completions")
   .description("Generate opt-in standalone shell completion (offline)")
   .addArgument(new Argument("[shell]", "shell to generate").choices(["bash", "zsh", "fish"]))
   .addOption(new Option("--query", "Query offline candidates").hideHelp())
@@ -405,7 +412,7 @@ program
 try {
   // Query tokens are data, not generation arguments (which have shell choices).
   const queryIndex = process.argv.indexOf("--query");
-  if (process.argv[2] === "completion" && queryIndex === 3) {
+  if (["completion", "completions"].includes(process.argv[2] ?? "") && queryIndex === 3) {
     const separator = process.argv.indexOf("--", queryIndex);
     const candidates = completionCandidates(separator === -1 ? [] : process.argv.slice(separator + 1));
     if (candidates.length > 0) console.log(candidates.join("\n"));

@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { mkdir, mkdtemp, writeFile, rm, copyFile } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir, homedir } from "node:os";
+import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -451,11 +451,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       }),
     );
     await run(
-      "uv",
+      process.execPath,
       [
-        "run",
-        "--script",
-        join(root, "acceptance/operator-decision-ui.py"),
+        "--no-env-file",
+        "--config=resources/bunfig.toml",
+        join(root, "acceptance/operator-decision-ui.ts"),
         "--input",
         input,
         "--output",
@@ -463,11 +463,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       ],
       {
         cwd: root,
-        env: {
-          ...env,
-          UV_PYTHON_DOWNLOADS: "never",
-          UV_CACHE_DIR: process.env["UV_CACHE_DIR"] ?? join(homedir(), ".cache", "uv"),
-        },
+        env,
         timeout: 90000,
       },
     );

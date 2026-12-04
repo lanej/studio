@@ -345,6 +345,7 @@ export function registerActivation(
     return {
       target: `pi:${current.session_id}`,
       running_identity: identity,
+      loaded_release: packageRoot,
       checkpoint_binding: "exact-session-v1",
       admitted_commands: admission.pending,
       admitted_bash_dispatches: nativeBashAdmission().pending,

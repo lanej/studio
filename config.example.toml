@@ -1,9 +1,9 @@
 [display]
 inline_diagnostics = true
-# Minimum code columns per side, excluding line numbers and the divider.
+# Minimum code columns per side; split view also requires source lines to fit.
 min_split_columns = 40
 
-# Optional RGB backgrounds for changed rows or split cells.
+# Optional RGB overrides for the theme-derived changed-row backgrounds.
 # added_background = "#304639"
 # removed_background = "#47343f"
 
@@ -48,11 +48,9 @@ pageDown = "ctrl+alt+d"
 # [delegation]
 # enabled = false
 
-# Allow the lead to learn personal preferences using the active model provider.
+# Allow the lead to learn personal preferences through background extraction.
 [personalMemory]
 enabled = false
-# Optional extraction model ID on the lead's active provider.
-# model = "gpt-6.1-terra"
 
 # Open specification and plan documents beside Studio when both integrations are enabled.
 [integrations.neovim]
@@ -99,6 +97,13 @@ pollMs = 5000
 # [profile.explorer]
 # provider = "openai-codex"
 # model = "gpt-6.1-sol"
+# reasoning = "low"
+
+# Optional independent background extraction assignment. Requires personalMemory.enabled.
+# Without it, extraction keeps the lead's model and capability-aware low reasoning.
+# [profile.memory]
+# provider = "openai-codex"
+# model = "gpt-6.1-terra"
 # reasoning = "low"
 
 # Optional worker capabilities. Standard uses profile.worker.

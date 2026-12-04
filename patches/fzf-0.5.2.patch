@@ -1,0 +1,21 @@
+diff --git a/dist/fzf.es.js b/dist/fzf.es.js
+--- a/dist/fzf.es.js
++++ b/dist/fzf.es.js
+@@ -229,7 +229,7 @@
+ function maxInt16(num1, num2) {
+   return num1 > num2 ? num1 : num2;
+ }
+-const strToRunes = (str) => str.split("").map((s) => s.codePointAt(0));
++const strToRunes = (str) => Array.from(str, (s) => s.codePointAt(0));
+ const runesToStr = (runes) => runes.map((r) => String.fromCodePoint(r)).join("");
+ const whitespaceRunes = new Set(
+   " \f\n\r	\v\xA0\u1680\u2028\u2029\u202F\u205F\u3000\uFEFF".split("").map((v) => v.codePointAt(0))
+@@ -858,7 +858,7 @@
+       }
+     }
+   } else {
+-    let runesStr = runesToStr(text).substring(trimmedLen, text.length - trimmedEndLen);
++    let runesStr = runesToStr(text.slice(trimmedLen, text.length - trimmedEndLen));
+     if (!caseSensitive) {
+       runesStr = runesStr.toLowerCase();
+     }

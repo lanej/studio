@@ -13,7 +13,7 @@ on:
       - '**/*.ts'
       - '**/*.mts'
       - '**/*.mjs'
-      - '**/*.py'
+      - 'justfile'
       - 'package.json'
       - 'bun.lock'
       - 'tsconfig.json'
@@ -42,7 +42,7 @@ on:
       - '**/*.ts'
       - '**/*.mts'
       - '**/*.mjs'
-      - '**/*.py'
+      - 'justfile'
       - 'package.json'
       - 'bun.lock'
       - 'tsconfig.json'
@@ -78,12 +78,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
       - name: Read the Bun minimum
         id: runtime
-        run: python3 -c 'import json; print("bun=" + json.load(open("package.json"))["engines"]["bun"].removeprefix(">="))' >> "$GITHUB_OUTPUT"
+        run: jq -er '.engines.bun | capture("^>=(?<version>[0-9]+[.][0-9]+[.][0-9]+)$").version | "bun=\(.)"' package.json >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ matrix.bun == 'latest' && 'latest' || steps.runtime.outputs.bun }}
@@ -92,25 +89,36 @@ jobs:
       - name: Check shell entrypoints
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y shellcheck bubblewrap fonts-dejavu-core fd-find ripgrep
+          sudo apt-get install -y shellcheck bubblewrap fonts-dejavu-mono fd-find ripgrep
           shellcheck scripts/pi scripts/studio acceptance/install-worktree-manager acceptance/install-document-tools
       - name: Verify Sage Markdown in native Studio
-        run: |
-          python3 -m pip install --disable-pip-version-check uv
-          bun run test:markdown-native -- --output "$RUNNER_TEMP/markdown-evidence"
+        run: bun run test:markdown-native -- --output "$RUNNER_TEMP/markdown-evidence"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: markdown-theme-${{ matrix.bun }}
           path: ${{ runner.temp }}/markdown-evidence
+      - name: Verify mixed search output in native Studio
+        run: bun run test:search-native -- --output "$RUNNER_TEMP/search-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: search-output-${{ matrix.bun }}
+          path: ${{ runner.temp }}/search-evidence
+      - name: Verify edit diff readability in native Studio
+        run: bun run test:diff-native -- --output "$RUNNER_TEMP/diff-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diff-readability-${{ matrix.bun }}
+          path: ${{ runner.temp }}/diff-evidence
       - run: bun run check
       - name: Verify native conversation interfaces
         run: |
-          python3 -m pip install --disable-pip-version-check uv
           bun run test:socrates-ui
-          uv run --script acceptance/plan-review.py
-          uv run --script acceptance/session-loop.py
-          uv run --script acceptance/diagram.py
+          bun acceptance/plan-review.ts
+          bun acceptance/session-loop.ts
+          bun acceptance/diagram.ts
       - run: bun run test:git-boundary-native
       - run: bun run test:verification-native
       - run: bun run check:beads-api
@@ -130,12 +138,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
       - name: Read the Bun minimum
         id: runtime
-        run: python3 -c 'import json; print("bun=" + json.load(open("package.json"))["engines"]["bun"].removeprefix(">="))' >> "$GITHUB_OUTPUT"
+        run: jq -er '.engines.bun | capture("^>=(?<version>[0-9]+[.][0-9]+[.][0-9]+)$").version | "bun=\(.)"' package.json >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ steps.runtime.outputs.bun }}
@@ -153,12 +158,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
       - name: Read the Bun minimum
         id: runtime
-        run: python3 -c 'import json; print("bun=" + json.load(open("package.json"))["engines"]["bun"].removeprefix(">="))' >> "$GITHUB_OUTPUT"
+        run: jq -er '.engines.bun | capture("^>=(?<version>[0-9]+[.][0-9]+[.][0-9]+)$").version | "bun=\(.)"' package.json >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ steps.runtime.outputs.bun }}
@@ -168,16 +170,20 @@ jobs:
         with:
           path: ${{ runner.temp }}/studio-terminal-tools
           key: document-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('zellij-revision', 'acceptance/install-document-tools') }}
-      - name: Install native build dependencies
-        if: steps.terminal-tools.outputs.cache-hit != 'true'
+      - name: Install native document dependencies
+        env:
+          BUILD_TERMINAL_TOOLS: ${{ steps.terminal-tools.outputs.cache-hit != 'true' }}
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y protobuf-compiler pkg-config libssl-dev cmake
+          packages=(fonts-dejavu-mono)
+          if [[ "$BUILD_TERMINAL_TOOLS" == true ]]; then
+            packages+=(protobuf-compiler pkg-config libssl-dev cmake)
+          fi
+          sudo apt-get install -y "${packages[@]}"
       - name: Install pinned terminal tools
         run: |
           bash acceptance/install-document-tools "$RUNNER_TEMP/studio-terminal-tools"
           echo "$RUNNER_TEMP/studio-terminal-tools/bin" >> "$GITHUB_PATH"
-          python3 -m pip install --disable-pip-version-check uv
       - name: Verify the native document workflow
         run: |
           bun run test:documents-native -- --output "$RUNNER_TEMP/document-evidence"

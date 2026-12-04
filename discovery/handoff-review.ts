@@ -24,7 +24,7 @@ interface HandoffReview {
   workers?: PlanWorkers | undefined;
 }
 
-type ReviewTheme = Pick<Theme, "fg" | "bg" | "bold" | "underline" | "getBgAnsi">;
+type ReviewTheme = Pick<Theme, "fg" | "bg" | "bold" | "underline" | "getBgAnsi" | "inverse">;
 const sections = ["Overview", "Specification", "Bead details"] as const;
 
 const capabilityTone = {
@@ -46,6 +46,39 @@ function reviewHeading(theme: ReviewTheme, text: string): string {
   return theme.fg("accent", theme.bold(text));
 }
 
+function reviewRule(theme: ReviewTheme, width: number): string {
+  return theme.fg("borderMuted", "─".repeat(width));
+}
+
+function reviewFooter(
+  theme: ReviewTheme,
+  width: number,
+  action: string,
+  compactAction: string,
+  canGoBack: boolean,
+): string[] {
+  // Reverse the semantic foreground onto the fill; this keeps the palette's
+  // contrast with the review surface and makes actions distinct from metadata.
+  const pill = (color: ThemeColor, label: string) => theme.inverse(theme.fg(color, theme.bold(` ${label} `)));
+  const items = [
+    pill("success", visibleWidth(action) + 2 <= width ? action : compactAction),
+    pill("error", "Esc to cancel"),
+    theme.fg("muted", "j/k scroll"),
+    ...(canGoBack ? [theme.fg("muted", "← back")] : []),
+  ];
+  const lines: string[] = [];
+  let line = "";
+  for (const item of items) {
+    if (line.length === 0) line = item;
+    else if (visibleWidth(line) + 2 + visibleWidth(item) <= width) line += `  ${item}`;
+    else {
+      lines.push(line);
+      line = item;
+    }
+  }
+  return [...lines, line];
+}
+
 function beadDetails(
   { draft, specification, workers, project }: HandoffReview,
   theme: ReviewTheme,
@@ -56,6 +89,7 @@ function beadDetails(
   const wrap = (text: string) => wrapTextWithAnsi(text, width);
   const field = (label: string, value: string) => wrap(`${theme.bold(label)}  ${value}`);
   const pill = (role: ThemeColor, text: string) => theme.bg("selectedBg", theme.fg(role, theme.bold(` ${text} `)));
+  const rule = reviewRule(theme, width);
   const tasks = orderedTasks(draft).flatMap((task) => {
     const memberships = groups.filter(({ local }) => local.some(({ key }) => key === task.key));
     const delivery =
@@ -80,7 +114,7 @@ function beadDetails(
     ];
     const title = [heading, ...tags].join("  ");
     return [
-      "",
+      rule,
       ...(visibleWidth(title) <= width
         ? [title]
         : [...wrap(heading), ...(tags.length === 0 ? [] : wrap(tags.join(" ")))]),
@@ -130,10 +164,16 @@ function sectionLines(sectionName: ReviewSection, input: HandoffReview, theme: R
     case "Specification":
       return input.specification === undefined
         ? wrapTextWithAnsi("Recovery of the previously approved handoff", inner)
-        : specificationTextRows(input.specification).flatMap((row) => {
+        : specificationTextRows(input.specification).flatMap((row, index, rows) => {
             if (typeof row === "string") return wrapTextWithAnsi(selectorText(row), inner);
             if ("heading" in row) return wrapTextWithAnsi(reviewHeading(theme, row.heading), inner);
-            return reviewBullet(theme, inner, row.bullet, row.id);
+            const previous = rows[index - 1];
+            const separate =
+              row.kind === "requirement" &&
+              typeof previous === "object" &&
+              "bullet" in previous &&
+              previous.kind === "requirement";
+            return [...(separate ? [reviewRule(theme, inner)] : []), ...reviewBullet(theme, inner, row.bullet, row.id)];
           });
     case "Bead details":
       return beadDetails(input, theme, inner);
@@ -172,19 +212,20 @@ export function createHandoffReview(
     },
     render(width: number): string[] {
       const rows = height();
-      if (width < 8 || rows < 5) {
+      const paint = (text: string) => paintPaneLine(theme, "customMessageBg", text);
+      const unavailable = () => {
         displayed = false;
-        return [truncateToWidth("Enlarge pane · Esc cancel", width)];
-      }
+        const cancel = width >= 13 ? "Esc to cancel" : "Esc";
+        const lines = rows > 1 ? ["Enlarge pane to review", cancel] : [cancel];
+        return Array.from({ length: rows }, (_, index) => paint(truncateToWidth(lines[index] ?? "", width, "…", true)));
+      };
+      if (width < 24 || rows < 6) return unavailable();
       const inner = width - 4;
       const frame = (text: string) => theme.fg("border", text);
-      const framed = (line: string) =>
-        paintPaneLine(theme, "customMessageBg", frame("│ ") + truncateToWidth(line, inner, "", true) + frame(" │"));
-      const title = truncateToWidth(
-        theme.bold("Approve " + selectorText(input.title).replace(/\s+/gu, " ")),
-        width - 6,
-      );
-      const header = frame("╭─ ") + title + frame(" " + "─".repeat(width - 5 - visibleWidth(title)) + "╮");
+      const framed = (line: string) => paint(frame("│ ") + truncateToWidth(line, inner, "", true) + frame(" │"));
+      const title = truncateToWidth(`Approve ${selectorText(input.title).replace(/\s+/gu, " ")}`, width - 6, "…");
+      const titleHighlight = theme.inverse(theme.fg("borderAccent", theme.bold(title)));
+      const header = frame("╭─ ") + titleHighlight + frame(` ${"─".repeat(width - 5 - visibleWidth(title))}╮`);
       const steps = sections
         .map((name, i) => (i === section ? theme.bold("▸ " + name) : theme.fg("muted", name)))
         .join("   ");
@@ -203,34 +244,35 @@ export function createHandoffReview(
       const lastAction =
         nextSection === undefined
           ? input.includeSpecificationApproval === true
-            ? "Enter approve spec and queue work"
-            : "Enter create tasks and implement"
-          : "Enter " + nextSection;
-      const hints = theme.fg(
-        "muted",
-        section === 0 ? "  ·  j/k scroll  ·  Esc cancel" : "  ·  j/k scroll  ·  ← back  ·  Esc cancel",
+            ? "Enter to approve and queue work"
+            : "Enter to create tasks and implement"
+          : `Enter to review ${nextSection.toLowerCase()}`;
+      const finalFooter = reviewFooter(
+        theme,
+        inner,
+        lastAction,
+        nextSection === undefined ? "Enter to approve" : `Enter: ${nextSection}`,
+        section > 0,
       );
-      const footer = (action: string) => wrapTextWithAnsi(theme.bold(action) + hints, inner);
-      const finalFooter = footer(lastAction);
-      const moreFooter = footer("Enter more");
+      const moreFooter = reviewFooter(theme, inner, "Enter for more", "Enter for more", section > 0);
       // Both footers share a page height so wrapping the final action cannot
       // move the last evidence row past the furthest reachable scroll offset.
       page = rows - 4 - Math.max(finalFooter.length, moreFooter.length);
-      if (page < 1) {
-        displayed = false;
-        return [truncateToWidth("Enlarge pane · Esc cancel", width)];
-      }
+      if (page < 1) return unavailable();
       maximum = Math.max(0, body.length - page);
       offset = Math.min(offset, maximum);
       const footerLines = offset === maximum ? finalFooter : moreFooter;
+      const viewport = body.slice(offset, offset + page);
+      // Pi composites only the rows returned by the overlay. Paint all rows so
+      // even the shortest page hides the transcript, editor and inactive cursor.
+      const fill = Array<string>(rows - 4 - viewport.length - footerLines.length).fill("");
       displayed = true;
       return [
-        header,
+        paint(header),
         framed(progress),
         framed(""),
-        ...body.slice(offset, offset + page).map(framed),
-        ...footerLines.map(framed),
-        frame("╰" + "─".repeat(width - 2) + "╯"),
+        ...[...viewport, ...fill, ...footerLines].map(framed),
+        paint(frame("╰" + "─".repeat(width - 2) + "╯")),
       ];
     },
     handleInput(input: string) {

@@ -24,7 +24,10 @@ import {
   loadThemeFromPath,
   setThemeInstance,
 } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
-import { highlight as highlightWithTheme } from "../node_modules/@earendil-works/pi-coding-agent/dist/utils/syntax-highlight.js";
+import {
+  highlight as highlightWithTheme,
+  loadAllHighlightLanguages,
+} from "../node_modules/@earendil-works/pi-coding-agent/dist/utils/syntax-highlight.js";
 
 function renderedColor(hex: string, mode: TerminalColorMode, background = false) {
   const color = parseColor(hex);
@@ -149,11 +152,22 @@ await test("Sage footer and model status stay distinct and readable in both term
   for (const mode of ["truecolor", "256color"] as const) {
     const backgrounds = surfaces.map((hex) => backgroundAnsi(parseColor(hex), mode));
     assert.equal(new Set(backgrounds).size, surfaces.length, mode);
-    const { text, accent, muted, success, error, warning } = sage.colors;
+    const { text, accent, success, error, warning, syntaxType, syntaxFunction, thinkingHigh } = sage.colors;
+    const usageAtoms = [syntaxType, success, thinkingHigh, syntaxFunction, warning];
+    assert.equal(new Set(usageAtoms.map((hex) => foregroundAnsi(parseColor(hex), mode))).size, usageAtoms.length, mode);
     const cases = [
-      { surface: sage.vars.footerDirectoryBg, foregrounds: [text] },
-      { surface: sage.vars.footerBg, foregrounds: [text, accent, muted, success, error, warning] },
-      { surface: sage.vars.footerModelBg, foregrounds: [accent, muted] },
+      { surface: sage.vars.footerDirectoryBg, foregrounds: [text, accent] },
+      { surface: sage.vars.footerBg, foregrounds: [text, accent, syntaxType, success, error, warning] },
+      {
+        surface: sage.vars.footerModelBg,
+        foregrounds: [
+          accent,
+          ...usageAtoms,
+          sage.colors.thinkingMinimal,
+          sage.colors.thinkingLow,
+          sage.colors.thinkingMedium,
+        ],
+      },
     ];
     for (const { surface, foregrounds } of cases) {
       const background = renderedColor(surface, mode, true);
@@ -410,6 +424,151 @@ await test("native class titles support contextual styles without changing calle
     theme: { title, "class title": type, "string subst class title": (text: string) => `[nested:${text}]` },
   });
   assert.ok(specific.includes("[nested:Policy]"));
+});
+
+await test("data keys, references and escapes keep their roles without coloring literal counterexamples", async () => {
+  await loadAllHighlightLanguages();
+  const fixtures = [
+    {
+      language: "json",
+      source: String.raw`{"return":"raise","name":"return","message":"left\nright","literal":"\\n","unicode":"\u0061"}`,
+      teal: ['"return"', '"name"', '"message"', '"literal"', '"unicode"'],
+      escapes: ["\\n", "\\\\", "\\u0061"],
+      strings: ['"raise"', '"return"', '"left', 'right"', 'n"'],
+    },
+    {
+      language: "toml",
+      source: [
+        '[["quoted.section".bare]]',
+        'return = "raise"',
+        '"quoted key" = "return"',
+        'limits."maximum.value" = 3',
+        String.raw`message = "left\nright"`,
+        String.raw`literal = 'left\nright'`,
+        String.raw`multiline = '''left\nright'''`,
+        String.raw`basic = """left\nright"""`,
+        String.raw`# return \n [section] &defaults`,
+      ].join("\n"),
+      teal: ["return", '"quoted key"', "limits", '"maximum.value"', "message", "literal", "multiline", "basic"],
+      escapes: ["\\n", "\\n"],
+      strings: ['"raise"', '"return"', "'left\\nright'", "'''left\\nright'''"],
+      sections: ["quoted.section", "bare"],
+    },
+    {
+      language: "yml",
+      source: [
+        "service: &defaults",
+        '  "return": "raise"',
+        String.raw`  message: "left\nright"`,
+        String.raw`  literal: 'left\nright'`,
+        String.raw`  plain: left\nright ~ false &defaults`,
+        "  tilde_text: ~ trailing",
+        "  hash_text: ~#fragment",
+        "  comma_text: ~, trailing",
+        "  bracket_text: ~]",
+        "  brace_text: ~}",
+        "  empty: ~",
+        '  null_text: "~"',
+        "  flow: {key: value, copy: *defaults, empty: ~}",
+        "copy: *defaults",
+        'typed: !!str "~"',
+        "block: |",
+        String.raw`  ~ \n &defaults`,
+        "",
+      ].join("\n"),
+      teal: [
+        "service",
+        "defaults",
+        '"return"',
+        "message",
+        "literal",
+        "plain",
+        "tilde_text",
+        "hash_text",
+        "comma_text",
+        "bracket_text",
+        "brace_text",
+        "empty",
+        "null_text",
+        "flow",
+        "key",
+        "copy",
+        "defaults",
+        "empty",
+        "copy",
+        "defaults",
+        "typed",
+        "block",
+      ],
+      escapes: ["\\n"],
+      strings: [
+        '"raise"',
+        "'left\\nright'",
+        "left\\nright ~ false &defaults",
+        "~ trailing",
+        "~#fragment",
+        "~, trailing",
+        "~]",
+        "~}",
+        '"~"',
+        "  ~ \\n &defaults",
+      ],
+      nulls: ["~", "~"],
+    },
+    {
+      language: "ts",
+      source: 'const labels = {return: "raise", name: "return"}; // return: "raise"',
+      teal: ["return", "name"],
+      escapes: [],
+      strings: ['"raise"', '"return"'],
+    },
+  ];
+  for (const mode of ["truecolor", "256color"] as const) {
+    const native = loadThemeFromPath(fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)), mode);
+    const fallback = loadThemeFromPath(fileURLToPath(new URL("../resources/theme.json", import.meta.url)), mode);
+    for (const [role, hex] of [
+      ["syntaxMember", "#8FB9A8"],
+      ["syntaxReference", "#8FB9A8"],
+      ["syntaxSection", "#ACC8B7"],
+      ["syntaxEscape", "#E8C88B"],
+    ] as const)
+      assert.equal(native.getFgAnsi(role), foregroundAnsi(parseColor(hex), mode));
+    assert.equal(fallback.getFgAnsi("syntaxMember"), fallback.getFgAnsi("syntaxVariable"));
+    assert.equal(fallback.getFgAnsi("syntaxReference"), fallback.getFgAnsi("syntaxVariable"));
+    assert.equal(fallback.getFgAnsi("syntaxSection"), fallback.getFgAnsi("syntaxKeyword"));
+    assert.equal(fallback.getFgAnsi("syntaxEscape"), fallback.getFgAnsi("syntaxString"));
+    setThemeInstance(native);
+    try {
+      for (const fixture of fixtures) {
+        const rendered = highlightCode(fixture.source, fixture.language).join("\n");
+        const spans = (role: Parameters<typeof native.getFgAnsi>[0]) =>
+          rendered
+            .split(native.getFgAnsi(role))
+            .slice(1)
+            .map((span) => span.split("\x1b", 1)[0]);
+        assert.equal(stripTerminalSequences(rendered), fixture.source);
+        // Member/reference inks intentionally alias, so compare their combined native spans without inferring a role.
+        assert.deepEqual(spans("syntaxMember"), fixture.teal, fixture.language);
+        assert.deepEqual(spans("syntaxEscape"), fixture.escapes, fixture.language);
+        if (fixture.sections) assert.deepEqual(spans("syntaxSection"), fixture.sections);
+        if (fixture.nulls) assert.deepEqual(spans("syntaxNull"), fixture.nulls);
+        for (const value of fixture.strings)
+          assert.ok(rendered.includes(native.fg("syntaxString", value)), `${fixture.language}: string ${value}`);
+        assert.ok(!rendered.includes(native.getFgAnsi("syntaxExit")), `${fixture.language}: exit words are data`);
+        assert.ok(!rendered.includes("\x1b[1m"));
+        assert.ok(!rendered.includes("\x1b[3m"));
+      }
+      const table = highlightCode('[["quoted.section".bare]]', "toml").join("\n");
+      for (const punctuation of ['[["', '".', "]]"])
+        assert.ok(table.includes(native.fg("text", punctuation)), `Section punctuation: ${punctuation}`);
+      const dotted = highlightCode('limits."maximum.value" = 3', "toml").join("\n");
+      assert.ok(dotted.includes(native.fg("text", ".")));
+      const references = highlightCode("source: &base\ncopy: *base", "yaml").join("\n");
+      for (const marker of [": &", ": *"]) assert.ok(references.includes(native.fg("text", marker)));
+    } finally {
+      setThemeInstance(fallback);
+    }
+  }
 });
 
 await test("the optional table-header callback receives only header cells and leaves legacy callers valid", () => {

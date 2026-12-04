@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { stripTerminalSequences } from "@earendil-works/pi-tui";
+import { parseColor, stripTerminalSequences } from "@earendil-works/pi-tui";
 import { z } from "zod";
 import {
   createAgentSessionFromServices,
@@ -190,10 +190,12 @@ try {
   assert.doesNotMatch(splitText, /Original.*Updated/u);
   assert.match(splitText, /answer: string.*│.*answer: number/u);
   assert.doesNotMatch(callComponent.render(100).join("\n"), /Original.*Updated| │ /u);
+  const addedBackground = theme.style("", { bg: parseColor("#304639") }).replace("\x1b[49m", "");
+  const removedBackground = theme.style("", { bg: parseColor("#47343f") }).replace("\x1b[49m", "");
   for (const width of [100, 120]) {
     const output = callComponent.render(width).join("\n");
-    assert.ok(output.includes("\x1b[48;2;48;70;57m"));
-    assert.ok(output.includes("\x1b[48;2;71;52;63m"));
+    assert.ok(output.includes(addedBackground));
+    assert.ok(output.includes(removedBackground));
   }
   const policySource = [
     "export class Policy {",

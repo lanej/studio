@@ -2,6 +2,9 @@
 import './runtime.mjs';
 import { selectedHost, runtimeIdentity } from './host-identity.mjs';
 import { activation } from './activation.mjs';
+import { pruneReleases, releaseKeep } from '../activation/releases.ts';
+import { stateDirectory } from '../config/state.ts';
+import { selectSourceFiles } from './source-files.ts';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -19,10 +22,6 @@ function run(argv, cwd = root, capture = false) {
   const result = spawnSync(argv[0], argv.slice(1), { cwd, encoding: 'utf8', stdio: capture ? 'pipe' : ['inherit', 'inherit', 'inherit'] });
   if (result.error || result.status !== 0) throw new Error(`${argv[0]} failed: ${result.error?.message ?? result.stderr ?? result.status}`);
   return result.stdout?.trim() ?? '';
-}
-// Source identity includes local edits and portable resources, never installed dependencies.
-function files() {
-  return JSON.parse(run(['python3', join(root, 'scripts/source_files.py')], root, true));
 }
 function installedFiles(directory, relative = '') {
   return readdirSync(directory, { withFileTypes: true }).sort((a,b) => a.name.localeCompare(b.name)).flatMap(entry => {
@@ -59,8 +58,10 @@ try {
     process.exit(await activation(action, status()));
   }
   if (!['build', 'restart'].includes(action)) throw new Error('Usage: bun scripts/lifecycle.mjs build|restart|status');
+  const keep = releaseKeep(process.env.STUDIO_RELEASES_KEEP);
   const selected = selectedHost(minimum);
-  const names = files();
+  // Source identity includes local edits and portable resources, never installed dependencies.
+  const names = selectSourceFiles(root);
   const fingerprint = digest(root, names);
   if (existsSync(launcher) && !lstatSync(launcher).isSymbolicLink()) throw new Error(`Preserving local executable: ${launcher}`);
   mkdirSync(store, { recursive: true });
@@ -88,7 +89,7 @@ try {
         revision = run(['git', 'rev-parse', 'HEAD'], root, true);
     } catch { /* A source export can be installed before its first commit. */ }
     const manifest = installedFiles(stage);
-    const installed = { minimum, revision, fingerprint, platform: process.platform, arch: process.arch, files: manifest, sha256: digest(stage, manifest) };
+    const installed = { minimum, revision, fingerprint, platform: process.platform, arch: process.arch, files: manifest, sha256: digest(stage, manifest), installed_at: new Date().toISOString() };
     writeFileSync(join(stage, 'installation.json'), JSON.stringify(installed) + '\n');
     if (existsSync(destination)) {
       const previous = JSON.parse(readFileSync(join(destination, 'installation.json'), 'utf8'));
@@ -96,7 +97,7 @@ try {
       rmSync(stage, { recursive: true });
     } else renameSync(stage, destination);
     stage = undefined;
-    run(['python3', join(destination, 'scripts/configure.py'), destination]);
+    run([bun, '--no-env-file', `--config=${join(destination, 'resources/bunfig.toml')}`, join(destination, 'scripts/configure.ts'), destination]);
     mkdirSync(dirname(launcher), { recursive: true });
     const link = `${launcher}.stage-${process.pid}`;
     try {
@@ -104,6 +105,15 @@ try {
       renameSync(link, launcher);
     } finally { rmSync(link, { force: true }); }
     console.error(`Installed studio at ${launcher}. Reload or relaunch Pi when ready.`);
+    try {
+      const retention = pruneReleases(releases, destination, keep, join(stateDirectory(), 'activation'));
+      if (retention.removed.length > 0)
+        console.error(`Removed ${retention.removed.length} old Studio release(s); retained ${retention.retained}.`);
+      if (retention.retained > keep)
+        console.error(`Retained ${retention.retained} Studio releases (limit ${keep}); older releases are still in use.`);
+    } catch (error) {
+      console.error(`Studio release cleanup deferred: ${error instanceof Error ? error.message : String(error)}`);
+    }
   } finally {
     if (stage !== undefined) rmSync(stage, { recursive: true, force: true });
     rmSync(lock, { recursive: true });

@@ -4,6 +4,8 @@ import { link, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "no
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { selectorText } from "@lanej/pi-components";
 import { processFailure, signalProcessGroup } from "../process.ts";
+import { mermaidBackground, mermaidTheme } from "./mermaid-theme.ts";
+import { findMermaidBrowser, missingMermaidBrowser } from "./mermaid-browser.ts";
 
 export const mermaidSourceLimit = 50_000;
 
@@ -18,7 +20,7 @@ interface RenderOptions {
 }
 
 const siteConfig = {
-  theme: "dark",
+  ...mermaidTheme,
   securityLevel: "strict",
   maxTextSize: mermaidSourceLimit,
   // Preserve Mermaid's default site-controlled keys and the Studio palette
@@ -30,12 +32,19 @@ const siteConfig = {
     "maxTextSize",
     "suppressErrorRendering",
     "maxEdges",
+    "look",
     "theme",
     "themeCSS",
     "themeVariables",
     "dompurifyConfig",
   ],
 };
+
+// Source identity stays stable for editable files. Theme or renderer policy
+// changes get a new image directory without replacing a prior export.
+const renderDirectory = `rendered-${createHash("sha256")
+  .update(JSON.stringify({ config: siteConfig, background: mermaidBackground }))
+  .digest("hex")}`;
 
 async function runRenderer(executable: string, args: string[], cwd: string, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted();
@@ -161,7 +170,7 @@ export async function renderMermaidArtifact(
   const stage = await mkdtemp(join(directory, ".render-"));
   const input = join(stage, "diagram.mmd");
   const sourcePath = join(directory, "diagram.mmd");
-  const output = join(directory, "rendered");
+  const output = join(directory, renderDirectory);
   const rendered = {
     status: "rendered",
     sourcePath,
@@ -200,14 +209,32 @@ export async function renderMermaidArtifact(
       await mkdir(drafts, { mode: 0o700 });
       const config = join(stage, "mermaid.json");
       await writeFile(config, JSON.stringify(siteConfig), { mode: 0o600 });
+      let browserConfig: string | undefined;
       for (const format of missing) {
         const destination = join(drafts, `diagram.${format}`);
-        await runRenderer(
-          options.executable ?? "mmdc",
-          ["-i", input, "-o", destination, "-c", config, "-t", "dark", "-b", "#2E3440"],
-          stage,
-          signal,
-        );
+        const args = ["-i", input, "-o", destination, "-c", config, "-t", mermaidTheme.theme, "-b", mermaidBackground];
+        try {
+          await runRenderer(
+            options.executable ?? "mmdc",
+            browserConfig === undefined ? args : [...args, "-p", browserConfig],
+            stage,
+            signal,
+          );
+        } catch (error) {
+          signal.throwIfAborted();
+          const reason = processFailure(error).message;
+          if (browserConfig !== undefined || !missingMermaidBrowser(reason, process.env["PUPPETEER_EXECUTABLE_PATH"]))
+            throw error;
+          const browser = await findMermaidBrowser();
+          signal.throwIfAborted();
+          if (browser === undefined)
+            throw new Error(
+              `${reason} Set PUPPETEER_EXECUTABLE_PATH to an installed Chrome or Chromium executable, or install Puppeteer's browser and retry.`,
+            );
+          browserConfig = join(stage, "puppeteer.json");
+          await writeFile(browserConfig, JSON.stringify({ executablePath: browser }), { mode: 0o600 });
+          await runRenderer(options.executable ?? "mmdc", [...args, "-p", browserConfig], stage, signal);
+        }
         await checkImage(destination, format);
       }
       signal.throwIfAborted();

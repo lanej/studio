@@ -60,6 +60,7 @@
     "infoBg": "#17231E"
   },
   "vars": {
+    "searchPath": "#C4B2D9",
     "syntaxNull": "#D89DAE",
     "framePassiveBorder": "#3C4D44",
     "frameIdleBorder": "#3C4D44",
@@ -70,6 +71,10 @@
     "syntaxAnnotation": "#8CC5CC",
     "syntaxSymbol": "#B7CB91",
     "syntaxSpecial": "#D7DFD9",
+    "syntaxMember": "#8FB9A8",
+    "syntaxReference": "#8FB9A8",
+    "syntaxSection": "#ACC8B7",
+    "syntaxEscape": "#E8C88B",
     "mdTableHeader": "#DDA783",
     "footerBg": "#1C2B23",
     "footerDirectoryBg": "#35493E",

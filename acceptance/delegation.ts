@@ -196,7 +196,13 @@ process.exit(lose ? 1 : (result.status ?? 1));
     ]);
     const source = (await command("git", ["rev-parse", "HEAD"])).trim();
     await writeFile(join(repo, "fixture.txt"), "uncommitted change\n");
-    await command("python3", [join(root, "scripts/configure.py"), root, agent]);
+    await command(process.execPath, [
+      "--no-env-file",
+      `--config=${join(root, "resources/bunfig.toml")}`,
+      join(root, "scripts/configure.ts"),
+      root,
+      agent,
+    ]);
 
     const models = Object.values(AgentRole).map((id) => ({
       id,

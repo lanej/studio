@@ -1,10 +1,11 @@
+import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { completeSimple } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 type HermesModelConfig = {
   llmModelOverride?: string;
   llmFallbackModels?: string[];
-  llmThinkingOverride?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+  llmThinkingOverride?: ModelThinkingLevel;
 };
 
 interface HermesConfig extends HermesModelConfig {
@@ -39,7 +40,7 @@ type RunDirect = (
   ctx: DirectContext,
   store: HermesStore,
   projectStore: HermesStore | null,
-  options: { config: HermesModelConfig; systemPrompt: string; userPrompt: string },
+  options: { config: HermesModelConfig; systemPrompt: string; userPrompt: string; signal?: AbortSignal },
   database?: HermesDatabase | null,
   projectName?: string | null,
   deps?: { completeSimple?: typeof completeSimple },

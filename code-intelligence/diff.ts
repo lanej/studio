@@ -243,25 +243,44 @@ export function syntaxDiffRows(
   const digits = lines.reduce((digits, line) => Math.max(digits, line.beforeNumber.length, line.afterNumber.length), 1);
   const leftWidth = Math.floor((inner - 3) / 2);
   const rightWidth = inner - 3 - leftWidth;
-  const gutter = digits + 2;
+  const gutter = digits + 3;
   const hasAdditions = lines.some((line) => line.prefix === "+");
   const hasDeletions = lines.some((line) => line.prefix === "-");
-  const split = hasAdditions && hasDeletions && leftWidth - gutter >= display.min_split_columns;
+  // The minimum keeps short edits readable; the source width keeps long statements intact.
+  const split =
+    hasAdditions &&
+    hasDeletions &&
+    leftWidth - gutter >= display.min_split_columns &&
+    lines.every((line) => {
+      if (line.prefix === undefined) return true;
+      const columns = visibleWidth(line.code);
+      return (
+        (line.prefix === "+" || columns <= leftWidth - gutter) &&
+        (line.prefix === "-" || columns <= rightWidth - gutter)
+      );
+    });
   const pad = (text: string, columns: number) => text + " ".repeat(Math.max(0, columns - visibleWidth(text)));
   const toolBackground = theme.bg("toolSuccessBg", "").replace("\x1b[49m", "");
   const restoreBackground = toolBackground === "" ? "\x1b[49m" : toolBackground;
+  const rowBackground = (role: "toolDiffAdded" | "toolDiffRemoved", override: string | undefined) => {
+    const bg =
+      override === undefined
+        ? mixColors(theme.colors.toolSuccessBg, theme.colors[role], 0.08, "srgb")
+        : parseColor(override);
+    return theme.style("", { bg }).replace("\x1b[49m", "");
+  };
+  const addedBackground = rowBackground("toolDiffAdded", display.added_background);
+  const removedBackground = rowBackground("toolDiffRemoved", display.removed_background);
   const background = (line: DiffLine, row: string): string => {
-    const color =
-      line.prefix === "+" ? display.added_background : line.prefix === "-" ? display.removed_background : undefined;
-    if (color === undefined) return row.replaceAll("\x1b[49m", restoreBackground);
-    const rgb = [1, 3, 5].map((offset) => Number.parseInt(color.slice(offset, offset + 2), 16));
-    const start = `\x1b[48;2;${rgb.join(";")}m`;
+    const start = line.prefix === "+" ? addedBackground : line.prefix === "-" ? removedBackground : "";
+    if (start === "") return row.replaceAll("\x1b[49m", restoreBackground);
     return start + row.replaceAll("\x1b[0m", `\x1b[0m${start}`).replaceAll("\x1b[49m", start) + restoreBackground;
   };
   const lineLabel = (mark: string, number: string) => {
     const tone = mark === "+" ? "toolDiffAdded" : mark === "-" ? "toolDiffRemoved" : "warning";
     return (
       (mark === " " ? " " : theme.fg(tone, theme.bold(mark))) +
+      " " +
       theme.fg("toolDiffContext", `${number.padStart(digits)} `)
     );
   };
@@ -315,6 +334,7 @@ export function syntaxDiffRows(
         : [];
     const label = lineLabel(details.addedFile === true ? " " : line.prefix, number);
     const indent = columns > gutter ? " ".repeat(gutter) : "";
+    const continuation = theme.fg("toolDiffContext", `${"↪".padStart(gutter - 1)} `);
     let cursor = 0;
     const sourceRows =
       columns <= gutter
@@ -324,7 +344,7 @@ export function syntaxDiffRows(
             const start = line.code.indexOf(plain, cursor);
             if (start >= 0) cursor = start + plain.length;
             const marked = start < 0 ? row : undercurl(row, line, ranges, visibleWidth(line.code.slice(0, start)));
-            return (index === 0 ? label : indent) + marked;
+            return (index === 0 ? label : continuation) + marked;
           });
     const inlayRows: string[] = [];
     for (const issue of issues) {
@@ -362,6 +382,12 @@ export function syntaxDiffRows(
       );
     });
   const body: string[] = [];
+  if (!compact && split)
+    body.push(
+      pad(truncateToWidth(theme.fg("toolDiffContext", `${" ".repeat(gutter)}Before`), leftWidth), leftWidth) +
+        theme.fg("dim", " │ ") +
+        pad(truncateToWidth(theme.fg("toolDiffContext", `${" ".repeat(gutter)}After`), rightWidth), rightWidth),
+    );
   const scopes = new Map(details.scopes?.map(({ row, label }) => [row, label]));
   let index = 0;
   while (index < lines.length) {

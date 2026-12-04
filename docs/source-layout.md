@@ -7,7 +7,7 @@ Studio groups application source by the capability that owns its behavior. A dir
 | Directory | Purpose and placement |
 | --- | --- |
 | [`activation/`](../activation/) | Loaded release identity, activation admission and background-authority checks. The Pi adapter is [`extension.ts`](../activation/extension.ts); activation keeps running sessions and unsettled work fenced during release changes. |
-| [`code-intelligence/`](../code-intelligence/) | Language services, diagnostics, source scopes, edits and syntax observations. Shell and heredoc parsing live beside the Tree-sitter loader. Tool-specific display consumes those observations. |
+| [`code-intelligence/`](../code-intelligence/) | Language services, diagnostics, source scopes, edits and syntax observations. Shell, heredoc and embedded workflow-language parsing live beside the Tree-sitter loader. Tool-specific display consumes those observations. |
 | [`components/`](../components/) | Studio-owned terminal presentation shared across capabilities: pane framing and focus, Markdown/detail panels, navigation, key hints, status keys and terminal links. Use the shared Pi component API and semantic theme roles. |
 | [`config/`](../config/) | Supporting application configuration concerns. [`state.ts`](../config/state.ts) supplies shared `stateDirectory()` resolution from `STUDIO_STATE_DIR` or the XDG default; individual capabilities own their records and stores. |
 | [`decision/`](../decision/) | The shared operator-question contract, model tool and focused decision panel. Socrates and standalone questions use the same interaction. |
@@ -33,6 +33,7 @@ The root contains package metadata, build configuration, the main project guides
 | Module | Reason for its location |
 | --- | --- |
 | [`cli.ts`](../cli.ts) | The CLI composition entrypoint used by the package launcher. Commands delegate to their owning capability. |
+| [`justfile`](../justfile) | Optional shortcuts for the Bun scripts used to install, configure, and verify the checkout. |
 | [`extension.ts`](../extension.ts) | The Pi package entrypoint declared in [`package.json`](../package.json), composing daily and managed lead behavior. |
 | [`worker-extension.ts`](../worker-extension.ts) | The explicitly loaded task-bound host entrypoint, selecting managed-lead or ordinary worker wiring from the admitted binding. |
 | [`config.ts`](../config.ts) | The application configuration schema, loading, defaults and model selections used across hosts and capabilities. |
@@ -69,7 +70,7 @@ Share operations and contracts when both paths need the same behavior, as with [
 | [`patches/`](../patches/) | Reviewed patches to pinned dependencies, applied during installation. |
 | [`scripts/`](../scripts/) | Launchers, installation/export tooling, source identity, generation and quality/CI selection. |
 | [`tests/`](../tests/) | Automated checks of contracts, decisions, presentation and integration boundaries, with local fixtures/helpers. |
-| [`acceptance/`](../acceptance/) | Native host, terminal and external-service fixtures that exercise normal entrypoints with isolated state. See [local setup](../acceptance/local-run.md). |
+| [`acceptance/`](../acceptance/) | Native host, terminal and external-service fixtures that exercise normal entrypoints with isolated state. The [syntax capture](../acceptance/syntax-capture.md) exports production component ANSI without starting a host. See [local setup](../acceptance/local-run.md). |
 | [`docs/`](./) | Architecture and usage guides, design explanations and retained visual evidence. |
 | [`.github/`](../.github/) | Workflow definitions, path-based suite selection and the pull-request template. |
 | [`.typescript-quality/`](../.typescript-quality/) | Pinned quality tools and the strict TypeScript/lint profiles. |

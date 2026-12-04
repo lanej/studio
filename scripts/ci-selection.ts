@@ -23,6 +23,7 @@ const workflow = z.object({
   jobs,
 });
 export const workflowFiles = ["check.yml", "lsp.yml", "beads.yml"] as const;
+const maintenanceWorkflows = ["update-pi.yml"];
 export type WorkflowFile = (typeof workflowFiles)[number];
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -86,7 +87,8 @@ export async function selectedChecks(paths: string[]) {
 }
 
 function requireManaged(files: string[]) {
-  const unknown = files.find((file) => /\.ya?ml$/u.test(file) && !workflowFiles.some((managed) => managed === file));
+  const managed = new Set<string>([...workflowFiles, ...maintenanceWorkflows]);
+  const unknown = files.find((file) => /\.ya?ml$/u.test(file) && !managed.has(file));
   if (unknown !== undefined) throw new Error(`Unmapped CI workflow: ${unknown}`);
 }
 

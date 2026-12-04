@@ -25,7 +25,10 @@ export function runtimeModelAllowed(
 }
 
 export function profileDigest(config: StudioConfig): string | undefined {
-  return !config.profile ? undefined : createHash("sha256").update(JSON.stringify(config.profile)).digest("hex");
+  if (!config.profile) return undefined;
+  const executionProfile = { ...config.profile };
+  delete executionProfile.memory;
+  return createHash("sha256").update(JSON.stringify(executionProfile)).digest("hex");
 }
 
 export async function assertRuntimeProfile(

@@ -1,4 +1,4 @@
-# Studio
+<h1><img src="docs/brand/studio-lockup-midnight.svg" alt="Studio" width="324" height="120"></h1>
 
 **A workshop for coding agents.**
 
@@ -17,7 +17,7 @@ Investigate a codebase, shape a plan, and make changes with an agent in your ter
 
 ## Install
 
-Studio runs on **macOS and Linux**. You need **Git, Python 3, and Bun 1.4.5 or newer** on your `PATH`. The [package manifest](package.json) records the current Bun minimum. Studio includes its pinned [Pi coding-agent host](https://github.com/earendil-works/pi/tree/v1.7.0/packages/coding-agent).
+Studio runs on **macOS and Linux**. You need **Git and Bun 1.4.5 or newer** on your `PATH`. The [package manifest](package.json) records the current Bun minimum. Studio includes its pinned [Pi coding-agent host](https://github.com/earendil-works/pi/tree/v1.8.0/packages/coding-agent).
 
 ```sh
 git clone https://github.com/lanej/studio.git ~/src/studio

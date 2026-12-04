@@ -18,6 +18,24 @@ diff --git a/src/handlers/background-review.ts b/src/handlers/background-review.
        } catch {
          return;
        }
+@@ -315,6 +316,17 @@
+
+       if (sessionCancelled()) return;
+
++      if (config.disableSubprocess) {
++        if (directFailure) {
++          ctx.ui.notify(
++            `Memory auto-review failed. Direct: ${diagnosticDetail(directFailure)}. `
++              + "Subprocess fallback is disabled. Check the selected model/provider.",
++            "warning",
++          );
++        }
++        return;
++      }
++
+       let subprocessResult: { code: number; stdout?: string; stderr?: string };
+       try {
+         subprocessResult = await runSubprocessReview(
 diff --git a/src/handlers/pi-child-process.ts b/src/handlers/pi-child-process.ts
 --- a/src/handlers/pi-child-process.ts
 +++ b/src/handlers/pi-child-process.ts
@@ -58,6 +76,38 @@ diff --git a/src/handlers/session-flush.ts b/src/handlers/session-flush.ts
        try {
          await deps.ensureMemoryReady?.(ctx);
        } catch {
+@@ -191,6 +192,7 @@
+
+       const budget = linkBudget(signal, timeoutMs);
+       try {
++        let directFailure = "direct transport was not selected";
+         if (usesDirectTransport(config)) {
+           try {
+             const directResult = await runDirect(
+@@ -212,9 +214,22 @@
+               activeProjectName,
+             );
+             if (directResult.ok) return;
+-          } catch {
++            directFailure = [directResult.fallbackReason ?? "failed", directResult.error].filter(Boolean).join(": ");
++          } catch (error) {
++            directFailure = error instanceof Error ? error.message : String(error);
+             // Fall through with leftover, not a copied ceiling.
+           }
++        }
++
++        if (config.disableSubprocess) {
++          if (kind === "compact" && !signal?.aborted) {
++            ctx.ui?.notify(
++              `Memory flush before compact did not save. Direct: ${directFailure}. `
++                + "Subprocess fallback is disabled. Compaction continues.",
++              "warning",
++            );
++          }
++          return;
+         }
+
+         const handoff = resolveFlushHandoff(Boolean(signal?.aborted), timeoutMs, now() - started);
 diff --git a/src/types.ts b/src/types.ts
 --- a/src/types.ts
 +++ b/src/types.ts

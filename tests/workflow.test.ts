@@ -288,9 +288,19 @@ await test("opt-in registration preserves local settings and is idempotent", asy
     );
     await chmod(join(agent, "settings.json"), 0o600);
     const install = () =>
-      execute("python3", [join(root, "scripts/configure.py"), root, agent], {
-        env: { ...process.env, PI_CODING_AGENT_DIR: agent },
-      });
+      execute(
+        process.execPath,
+        [
+          "--no-env-file",
+          `--config=${join(root, "resources/bunfig.toml")}`,
+          join(root, "scripts/configure.ts"),
+          root,
+          agent,
+        ],
+        {
+          env: { ...process.env, PI_CODING_AGENT_DIR: agent },
+        },
+      );
     await install();
     await install();
     assert.equal((await stat(join(agent, "settings.json"))).mode & 0o777, 0o600);
@@ -339,9 +349,19 @@ await test("opt-in registration preserves local settings and is idempotent", asy
     const registration = join(upgradeAgent, "studio-package.json");
     await writeFile(registration, JSON.stringify({ packages: [previous] }));
     const upgrade = () =>
-      execute("python3", [join(root, "scripts/configure.py"), root, upgradeAgent], {
-        env: { ...process.env, PI_CODING_AGENT_DIR: upgradeAgent },
-      });
+      execute(
+        process.execPath,
+        [
+          "--no-env-file",
+          `--config=${join(root, "resources/bunfig.toml")}`,
+          join(root, "scripts/configure.ts"),
+          root,
+          upgradeAgent,
+        ],
+        {
+          env: { ...process.env, PI_CODING_AGENT_DIR: upgradeAgent },
+        },
+      );
     await upgrade();
     assert.deepEqual(JSON.parse(await readFile(join(upgradeAgent, "settings.json"), "utf8")), {
       ...upgradeSettings,

@@ -116,7 +116,10 @@ describe("offline Commander completion", () => {
         expect(script).toContain("# Opt-in");
         expect(script).toContain("studio completion --query --");
         expect(script).toContain("offline");
+        expect(invoke("completions", shell)).toBe(script);
+        if (shell === "zsh") expect(script.startsWith("#compdef studio\n")).toBe(true);
       }
+      expect(invoke("completions", "--query", "--", "runtime", "stat")).toBe("status");
     });
   });
 });
