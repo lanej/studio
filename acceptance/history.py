@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import select
+import signal
 import sqlite3
 import struct
 import subprocess
@@ -89,7 +90,7 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
             process = subprocess.Popen([str(root / "scripts/studio"), "lead", "--", "--offline", "--no-mcp",
                                         "--model", "fixture/history-a", "--extension",
                                         str(root / "acceptance/history-observer.ts"), *args],
-                                       env=env, cwd=cwd, stdin=slave, stdout=slave, stderr=slave)
+                                       env=env, cwd=cwd, stdin=slave, stdout=slave, stderr=slave, process_group=0)
         except BaseException:
             os.close(master)
             raise
@@ -321,15 +322,11 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         assert len(provider.models) == requests_before_recall, provider.models
 
         send(b"\x01\x0b")
+        long_line = "Second line is preserved " + "and stays on one physical row " * 2 + "far-right marker"
         cross_project_prompt = "\n".join([
             "Other project newest prompt",
-            "Second line is preserved",
-            "Third line",
-            "Fourth line",
-            "Fifth line",
-            "Sixth line",
-            "Seventh line",
-            "Eighth line",
+            long_line,
+            *(f"Original line {index}" for index in range(3, 15)),
             "The last line",
         ])
         submit(cross_project_prompt)
@@ -338,14 +335,37 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         wait(lambda: visible("Prompt history") and visible("Other project newest prompt"), "find multiline prompt")
         send(b"\x1b[47;5u")
         wait(lambda: visible("Prompt preview") and visible("Second line is preserved"), "Ctrl-/ previews full prompt")
+        assert not visible("far-right marker"), "long preview line stays on one physical row"
+        assert not any("│ Prompt preview" in row for row in screen.display), "long preview gets full width"
         capture("global-history-preview")
-        assert not visible("The last line"), "preview starts at the top"
+
         for _ in range(3):
+            send(b"\x1b[1;3C")
+        wait(lambda: visible("far-right marker") and visible("Original line 3"), "Alt-Right reveals the end while short lines stay visible")
+        capture("global-history-panned")
+        for _ in range(3):
+            send(b"\x1b[1;3D")
+        wait(lambda: visible("Second line is preserved") and not visible("far-right marker"), "Alt-Left returns to start")
+
+        for _ in range(7):
             send(b"\n")
-        wait(lambda: visible("Prompt preview") and visible("The last line"), "Ctrl-J scrolls the preview")
-        for _ in range(3):
+        wait(lambda: visible("Prompt preview") and visible("The last line"), "Ctrl-J scrolls original lines")
+        for _ in range(7):
             send(b"\x0b")
         wait(lambda: visible("Second line is preserved") and not visible("The last line"), "Ctrl-K scrolls back")
+
+        previous_columns = columns
+        columns = 160
+        screen.resize(rows, columns)
+        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+        os.killpg(process.pid, signal.SIGWINCH)
+        wait(lambda: visible("│ Prompt preview") and visible(long_line), "live resize fits the entire line beside results")
+        capture("global-history-wide")
+        columns = previous_columns
+        screen.resize(rows, columns)
+        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+        os.killpg(process.pid, signal.SIGWINCH)
+        wait(lambda: not visible("│ Prompt preview") and visible("Second line is preserved"), "live shrink restores full-width preview")
         send(b"\x1f")
         wait(lambda: not visible("Prompt preview"), "legacy Ctrl-/ hides the preview")
         send(b"\x1b")

@@ -10,7 +10,9 @@ import {
   getSelectPageIndex,
   Input,
   matchesKey,
+  sliceByColumn,
   truncateToWidth,
+  visibleWidth,
   wrapTextWithAnsi,
   type EditorTheme,
   type TUI,
@@ -119,8 +121,10 @@ function pickPrompt(ctx: ExtensionContext, prompts: string[], query: string): Pr
     let selected = 0;
     let preview = false;
     let offset = 0;
+    let column = 0;
+    let panStep = 1;
     let pageSize = 1;
-    let wrapped: { prompt: string; width: number; lines: string[] } | undefined;
+    let cachedPreview: { prompt: string; lines: { text: string; width: number }[]; width: number } | undefined;
     const confirm = keys.getKeys("tui.select.confirm").join("/");
     const cancel = keys.getKeys("tui.select.cancel").join("/");
     const hints = [
@@ -129,11 +133,13 @@ function pickPrompt(ctx: ExtensionContext, prompts: string[], query: string): Pr
       ...(confirm === "" ? [] : [`${confirm} recall`]),
       ...(cancel === "" ? [] : [`${cancel} close`]),
     ];
-    const height = () => Math.max(1, Math.min(8, tui.terminal.rows - 8));
+    const windowStart = (rows: number) =>
+      Math.min(Math.max(0, selected - rows + 1), Math.max(0, matches.length - rows));
     const select = (index: number) => {
       if (matches.length === 0) return;
       selected = (index + matches.length) % matches.length;
       offset = 0;
+      column = 0;
     };
 
     return {
@@ -145,16 +151,40 @@ function pickPrompt(ctx: ExtensionContext, prompts: string[], query: string): Pr
       },
       invalidate() {
         input.invalidate();
-        wrapped = undefined;
+        cachedPreview = undefined;
       },
       render(width) {
-        const limit = height();
+        const footer = wrapTextWithAnsi(
+          [...hints, ...(preview ? ["ctrl+j/k scroll", "alt+←/→ pan"] : [])].join(" · "),
+          width,
+        );
+        const limit = Math.max(1, Math.min(12, tui.terminal.rows - footer.length - 6));
         const prompt = matches[selected]?.prompt;
-        const sideBySide = preview && prompt !== undefined && width >= 86;
-        const paneWidth = sideBySide ? Math.floor(width * 0.4) : width;
-        const resultHeight = preview && !sideBySide ? Math.max(1, Math.floor(limit / 2)) : limit;
+        if (preview && prompt !== undefined && cachedPreview?.prompt !== prompt) {
+          const lines = prompt.split(/\r\n?|\n/u).map((line) => {
+            const text = line.replace(/\t/gu, "    ");
+            return { text, width: visibleWidth(text) };
+          });
+          cachedPreview = { prompt, lines, width: lines.reduce((maximum, line) => Math.max(maximum, line.width), 0) };
+        }
+        const details = preview && prompt !== undefined ? cachedPreview : undefined;
+        const availableResults = width - Math.max(20, (details?.width ?? 0) + 2) - 3;
+        const sideBySide = details !== undefined && limit >= 2 && availableResults >= 28;
+        const fittedResultWidth = (match: PromptMatch) =>
+          visibleWidth(truncateToWidth(match.label, availableResults - 3, "")) + 3;
+        const paneWidth = sideBySide
+          ? Math.min(
+              availableResults,
+              Math.max(
+                28,
+                Math.floor(width * 0.4),
+                ...matches.slice(windowStart(limit), windowStart(limit) + limit).map(fittedResultWidth),
+              ),
+            )
+          : width;
+        const resultHeight = details !== undefined && !sideBySide ? Math.max(1, Math.floor(limit / 2)) : limit;
         pageSize = resultHeight;
-        const start = Math.min(Math.max(0, selected - resultHeight + 1), Math.max(0, matches.length - resultHeight));
+        const start = windowStart(resultHeight);
         const rows = matches.slice(start, start + resultHeight).map((match, index) => {
           const current = start + index === selected;
           const suffix = markedPrompt(match, (text) => theme.underline(text), paneWidth - 3);
@@ -170,20 +200,23 @@ function pickPrompt(ctx: ExtensionContext, prompts: string[], query: string): Pr
           rows.push(theme.fg("muted", truncateToWidth(message, paneWidth)));
         }
 
-        if (preview && prompt !== undefined && limit >= 2) {
+        if (details !== undefined && limit >= 2) {
           const previewWidth = sideBySide ? width - paneWidth - 3 : width;
           const previewHeight = sideBySide ? limit : Math.max(1, limit - rows.length);
-          if (wrapped?.prompt !== prompt || wrapped.width !== previewWidth) {
-            wrapped = {
-              prompt,
-              width: previewWidth,
-              lines: wrapTextWithAnsi(prompt.replace(/\t/gu, "    "), previewWidth),
-            };
-          }
-          const heading = theme.fg("muted", truncateToWidth("Prompt preview · ctrl+j/k scroll", previewWidth));
           const bodyHeight = Math.max(1, previewHeight - 1);
-          offset = Math.max(0, Math.min(offset, wrapped.lines.length - bodyHeight));
-          const previewRows = [heading, ...wrapped.lines.slice(offset, offset + bodyHeight)];
+          const showEdges = previewWidth >= 3;
+          const textWidth = showEdges ? previewWidth - 2 : previewWidth;
+          offset = Math.max(0, Math.min(offset, details.lines.length - bodyHeight));
+          column = Math.max(0, Math.min(column, details.width - textWidth));
+          panStep = Math.max(1, Math.floor(textWidth / 2));
+          const heading = theme.fg("muted", truncateToWidth("Prompt preview", previewWidth));
+          const body = details.lines.slice(offset, offset + bodyHeight).map(({ text, width: lineWidth }) => {
+            const lineColumn = Math.min(column, Math.max(0, lineWidth - textWidth));
+            const left = showEdges ? (lineColumn > 0 ? theme.fg("muted", "‹") : " ") : "";
+            const right = showEdges && lineWidth > lineColumn + textWidth ? theme.fg("muted", "›") : "";
+            return `${left}${truncateToWidth(sliceByColumn(text, lineColumn, textWidth, true), textWidth, "", true)}${right}`;
+          });
+          const previewRows = previewHeight > 1 ? [heading, ...body] : body;
           if (sideBySide) {
             for (const [index, line] of previewRows.entries()) {
               rows[index] =
@@ -198,7 +231,7 @@ function pickPrompt(ctx: ExtensionContext, prompts: string[], query: string): Pr
           theme.fg("accent", truncateToWidth("Prompt history", width)),
           ...input.render(width),
           ...rows,
-          ...wrapTextWithAnsi(hints.join(" · "), width).map((line) => theme.fg("dim", line)),
+          ...footer.map((line) => theme.fg("dim", line)),
         ];
       },
       handleInput(data) {
@@ -218,6 +251,8 @@ function pickPrompt(ctx: ExtensionContext, prompts: string[], query: string): Pr
           select(selected + 1);
         } else if (pageIndex !== undefined) {
           select(pageIndex);
+        } else if (preview && (matchesKey(data, "alt+left") || matchesKey(data, "alt+right"))) {
+          column += matchesKey(data, "alt+right") ? panStep : -panStep;
         } else {
           const before = input.getValue();
           input.handleInput(data);
