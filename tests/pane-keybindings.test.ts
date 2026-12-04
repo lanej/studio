@@ -68,6 +68,37 @@ await test("TOML and JSON resolve the same aliases, replacements, and disabled a
   }
 });
 
+await test("new focused bindings allow contextual defaults and reject same-view conflicts", () => {
+  const customized = paneKeybindingsSchema.parse({
+    diagram: { zoom: "z", inspect: [] },
+    handoff: { activate: "f8" },
+    runtimeTask: { nextTab: "n" },
+  });
+  assert.deepEqual(customized.diagram.zoom, ["z"]);
+  assert.deepEqual(customized.diagram.inspect, []);
+  assert.deepEqual(customized.diagram.choose, ["enter"]);
+  assert.deepEqual(customized.handoff.activate, ["f8"]);
+  assert.deepEqual(customized.runtimeTask.nextTab, ["n"]);
+  assert.match(
+    String(paneKeybindingsSchema.safeParse({ diagram: { zoom: "enter" } }).error),
+    /diagram.choose conflicts with diagram.zoom/u,
+  );
+  assert.equal(paneKeybindingsSchema.safeParse({ runtimeStatus: { refresh: "o" } }).success, false);
+});
+
+await test("focused views always have a way to dismiss them", () => {
+  for (const settings of [
+    { handoff: { close: [] } },
+    { runtimeTask: { back: [] } },
+    { runtimeStatus: { close: [] } },
+    { diagram: { close: [] } },
+    { plan: { close: [] } },
+  ]) {
+    assert.match(String(paneKeybindingsSchema.safeParse(settings).error), /Keep at least one key/u);
+  }
+  assert.deepEqual(paneKeybindingsSchema.parse({ handoff: { close: "f2" } }).handoff.close, ["f2"]);
+});
+
 await test("Pi key identifiers cover modifiers, punctuation, aliases and function keys", () => {
   for (const key of Object.values(Key)) {
     if (typeof key !== "string") continue;

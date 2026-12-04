@@ -8,6 +8,7 @@ import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { BeadsError } from "@lanej/task-runtime/beads";
 import { z } from "zod";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
+import { defaultPaneKeybindings, paneKeyHint, paneKeyPair } from "../components/pane-keybindings.ts";
 import { ExecutionBeads } from "../execution/beads.ts";
 import { ExecutionStore, executionSchema, ExecutionPhase } from "../execution/store.ts";
 import { processStart } from "../process.ts";
@@ -172,6 +173,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     database.close();
   }
 
+  const closeHint = paneKeyHint(defaultPaneKeybindings.runtimeStatus.close, "close");
   let output = "";
   let transcript = "";
   let screenError: Error | undefined;
@@ -222,7 +224,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
   const captureUsage = async (name: string) => {
     if (artifacts === undefined) return;
     await mkdir(artifacts, { recursive: true });
-    const lastRow = screen.display.findLastIndex((line) => line.trim() !== "" && !line.includes("q quit"));
+    const lastRow = screen.display.slice(0, -1).findLastIndex((line) => line.trim() !== "");
     await writeFile(
       join(artifacts, `${name}.png`),
       await screen.png({ lastRow: lastRow + 2, foreground: sage.colors.text, background: sage.export.pageBg }),
@@ -253,7 +255,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Tokens/hour");
     await screen.settled();
     const compact = screen.display.join("\n");
-    for (const label of ["Workers 0", "Rev 0", "Tokens/min", "Tokens/hour", "60m", "24h", "q quit"])
+    for (const label of ["Workers 0", "Rev 0", "Tokens/min", "Tokens/hour", "60m", "24h", closeHint])
       assert(compact.includes(label), `Missing ${label} in the narrow dashboard:\n${compact}`);
     assert(!screen.display.some((line) => line.includes("Tokens/min") && line.includes("Tokens/hour")));
     await captureUsage("runtime-usage-narrow");
@@ -266,7 +268,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
         `Missing ${fact} at 32 columns`,
       );
     resize(100, 8);
-    await see("q quit");
+    await see(closeHint);
     await screen.settled();
     assert.doesNotMatch(screen.display.join("\n"), /Tokens\/min|Tokens\/hour/u);
     assert(screen.display.some((line) => line.includes("Attempts")));
@@ -274,7 +276,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Completed");
     await screen.settled();
     assert(
-      screen.display.at(-1)?.includes("q quit") === true,
+      screen.display.at(-1)?.includes(closeHint) === true,
       "The minimum viewport keeps the footer and attempt list",
     );
     resize(100, 26);
@@ -423,7 +425,8 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Enter the exact bead ID");
     assert.equal((await service.get(id)).status, "closed");
     send("\x1b");
-    await see("Tab sections");
+    const { nextTab, previousTab } = defaultPaneKeybindings.runtimeTask;
+    await see(`${paneKeyPair(nextTab, previousTab)} sections`);
     send("d");
     await see("Delete bead");
     send(`${id}\r`);

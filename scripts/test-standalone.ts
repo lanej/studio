@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { exportSource } from "./export.ts";
@@ -362,7 +362,10 @@ assert.equal(typeof adapter.registerSocrates, "function");
   run([launcher, "config", "--example"]);
   writeFileSync(cli, originalCli);
 
-  env["STUDIO_RELEASES_KEEP"] = "2";
+  const retentionConfig = join(home, "studio-retention.toml");
+  writeFileSync(retentionConfig, "[installation.releases]\nkeep = 2\n");
+  env["STUDIO_CONFIG"] = relative(source, retentionConfig);
+  delete env["STUDIO_RELEASES_KEEP"];
   lifecycle("build");
   assert.equal(selectedRelease(), fourth);
   assert.deepEqual(retainedReleases(), new Set([third, fourth]));

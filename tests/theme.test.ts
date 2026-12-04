@@ -1,3 +1,4 @@
+import { configuredThemeName, usesThemeBase } from "../components/theme-identity.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -601,4 +602,11 @@ await test("the optional table-header callback receives only header cells and le
   const actual = component.render(60);
   assert.deepEqual(seen, ["Service", "Evidence"]);
   assert.deepEqual(actual, new Markdown(markdown, 0, 0, native).render(60));
+});
+
+await test("a TOML override retains the base palette identity", () => {
+  const name = configuredThemeName("sage-midnight", "a".repeat(64));
+  assert.equal(usesThemeBase(name, "sage-midnight"), true);
+  assert.equal(usesThemeBase(name, "dotfiles"), false);
+  assert.equal(usesThemeBase("studio-toml-sage-midnight-custom", "sage-midnight"), false);
 });

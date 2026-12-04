@@ -7,6 +7,29 @@ min_split_columns = 40
 # added_background = "#304639"
 # removed_background = "#47343f"
 
+# Omit this table to use Pi's saved theme. Define any Pi color roles here.
+# [display.theme]
+# base = "sage-midnight"
+# appearance = "dark"
+# [display.theme.colors]
+# accent = "#ACC8B7"
+# borderAccent = "#C4B2D9"
+# [display.theme.export]
+# pageBg = "#2E3440"
+
+[display.mermaid]
+theme = "base"
+background = "#0D1513"
+
+[display.refresh]
+tasks_ms = 5000
+runtime_status_ms = 5000
+git_footer_ms = 8000
+
+# Optional cap for the selected release and newest rollback releases.
+# [installation.releases]
+# keep = 3
+
 # Global lead shortcuts are opt-in. For example, set openPicker to a free chord
 # to open the picker while drafting. Run /reload in Pi to apply changes.
 # Each action takes a Pi key name, an array of aliases, or [] to disable it.
@@ -42,6 +65,52 @@ quit = "q"
 [keybindings.decision]
 pageUp = "ctrl+alt+u"
 pageDown = "ctrl+alt+d"
+
+# These views also expose up, down, pageUp, and pageDown.
+[keybindings.diagram]
+inspect = ["enter", "right", "l"]
+choose = "enter"
+back = ["escape", "left", "h"]
+close = ["escape", "ctrl+c"]
+zoom = ["tab", "shift+tab"]
+first = "home"
+last = "end"
+
+[keybindings.plan]
+inspect = "enter"
+back = ["escape", "left", "h"]
+close = ["escape", "ctrl+c"]
+first = "home"
+last = "end"
+
+[keybindings.handoff]
+activate = "enter"
+back = "left"
+close = ["escape", "ctrl+c"]
+
+[keybindings.runtimeStatus]
+activate = "enter"
+switchColumn = ["tab", "shift+tab", "left", "right", "h", "l"]
+back = ["escape", "h", "left"]
+close = ["escape", "ctrl+c", "q"]
+help = "?"
+refresh = "r"
+workerPane = "o"
+workerView = "v"
+first = "home"
+last = "end"
+
+[keybindings.runtimeTask]
+back = "escape"
+refresh = "r"
+openLead = "l"
+nextTab = "tab"
+previousTab = "shift+tab"
+editTask = "e"
+closeTask = "c"
+deleteTask = "d"
+first = "home"
+last = "end"
 
 # Managed explorers and reviewers are enabled for an eligible lead.
 # To opt out, uncomment both lines.

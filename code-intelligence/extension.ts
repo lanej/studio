@@ -1,3 +1,4 @@
+import type { DiffDisplay } from "./diff.ts";
 import { registerPatchDiagnostics } from "../model-tools/patch-diagnostics.ts";
 import { registerReasonedEdit } from "./edit-tool.ts";
 import { registerDiagnosticRendering } from "./rendering.ts";
@@ -9,7 +10,7 @@ import { getAgentDir, ProjectTrustStore } from "@earendil-works/pi-coding-agent"
 import { readFile, realpath } from "node:fs/promises";
 import { Type } from "typebox";
 import { z } from "zod";
-import { defaultMinSplitColumns, loadConfig, type StudioConfig } from "../config.ts";
+import { defaultMinSplitColumns, loadConfig } from "../config.ts";
 import { CodeIntelligence, Lookup } from "./service.ts";
 
 export const lspTool = "studio_lsp";
@@ -41,7 +42,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export function registerCodeIntelligence(pi: ExtensionAPI): CodeIntelligence {
   registerReasonedEdit(pi);
   const intelligence = new CodeIntelligence();
-  let diffDisplay: StudioConfig["display"] = {
+  let diffDisplay: DiffDisplay = {
     min_split_columns: defaultMinSplitColumns,
     inline_diagnostics: true,
   };

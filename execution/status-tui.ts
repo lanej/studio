@@ -1,15 +1,17 @@
+import { matchesPaneKey, paneKeyHint, paneKeyPair } from "../components/pane-keybindings.ts";
+import { loadConfig } from "../config.ts";
 import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import {
   backgroundAnsi,
   foregroundAnsi,
   getTerminalColorMode,
   isKeyRelease,
-  matchesKey,
   parseColor,
   ProcessTerminal,
   TuiAltScreen,
   styleTextWithAnsi,
   truncateToWidth,
+  visibleWidth,
 } from "@earendil-works/pi-tui";
 import { createStatusBoard, type StatusColumn, type StatusItem, type StatusMark } from "@lanej/pi-components";
 import { basename } from "node:path";
@@ -163,6 +165,8 @@ function columns(snapshot: RuntimeStatus, panes: ReadonlyMap<string, ActiveWorke
 }
 
 export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
+  const config = await loadConfig();
+  const keys = config.keybindings.runtimeStatus;
   const zellij = await dashboardZellij();
   let panes = zellij === undefined ? new Map<string, ActiveWorkerPane>() : await activeWorkerPanes(initial);
   const terminal = new ProcessTerminal();
@@ -236,6 +240,28 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
       tui.requestRender();
     },
     onClose: close,
+    controls: {
+      matches: (input, action) => matchesPaneKey(input, keys[action]),
+      hint: (inspecting, expanded) => {
+        const move = paneKeyPair(keys.up, keys.down);
+        const page = paneKeyPair(keys.pageUp, keys.pageDown);
+        return [
+          ...(expanded
+            ? [
+                move === "" ? "" : `${move} ${inspecting ? "scroll" : "row"}`,
+                page === "" ? "" : `${page} page`,
+                ...(inspecting
+                  ? []
+                  : [paneKeyHint(keys.switchColumn, "column"), paneKeyHint(keys.activate, "inspect/fold")]),
+              ]
+            : []),
+          paneKeyHint(inspecting ? keys.back : keys.close, inspecting ? "back" : "close"),
+          paneKeyHint(keys.help, "keys"),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+      },
+    },
   });
   const openPane = async (id: string) => {
     const target = panes.get(id);
@@ -306,7 +332,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
         preview.handleInput(input);
         return;
       }
-      const selection = matchesKey(input, "enter") ? board.selection() : undefined;
+      const selection = matchesPaneKey(input, keys.activate) ? board.selection() : undefined;
       if (selection?.columnId === "attempts" && selection.itemId !== undefined) {
         const attempt = snapshot.attempts.find(({ id }) => id === selection.itemId);
         if (attempt === undefined) return;
@@ -326,18 +352,18 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
             previewId = undefined;
             tui.requestRender();
           },
+          config.keybindings.runtimeTask,
         );
         return;
       }
-      if (matchesKey(input, "q")) close();
-      else if (matchesKey(input, "r")) {
+      if (matchesPaneKey(input, keys.refresh)) {
         paneError = undefined;
         requestRefresh();
-      } else if (matchesKey(input, "o")) {
+      } else if (matchesPaneKey(input, keys.workerPane)) {
         const current = board.selection();
         if (current?.columnId === "attempts" && current.itemId !== undefined)
           void openPane(current.itemId).catch(reject);
-      } else if (matchesKey(input, "v")) {
+      } else if (matchesPaneKey(input, keys.workerView)) {
         const current = board.selection();
         const attempt =
           current?.columnId === "attempts" ? snapshot.attempts.find(({ id }) => id === current.itemId) : undefined;
@@ -358,7 +384,8 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
     },
     render(width: number) {
       if (workerView !== undefined) return workerView.render(width, terminal.rows);
-      if (terminal.rows < 8 || width < 22) return surface(["Resize terminal · q quit"], width);
+      if (terminal.rows < 8 || width < 22)
+        return surface([["Resize terminal", paneKeyHint(keys.close, "close")].filter(Boolean).join(" · ")], width);
       if (preview !== undefined) return surface(preview.render(width, terminal.rows), width);
       const notice = paneError ?? (stale === undefined ? undefined : `Stale · ${stale}`);
       const refreshWarning = notice === undefined ? [] : [truncateToWidth(style.error(notice), width)];
@@ -367,18 +394,29 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
       // The overview replaces the board's built-in title row.
       boardHeight = available - overview.length + 1;
       const lines = board.render(width);
-      const keys = lines.at(-1) ?? "";
+      const boardHint = lines.at(-1) ?? "";
       const gap = boardHeight - lines.length;
       const current = board.selection();
       const canJump = current?.columnId === "attempts" && current.itemId !== undefined && panes.has(current.itemId);
-      const actions = `${current?.columnId === "attempts" && current.itemId !== undefined ? "v worker view · " : ""}${canJump ? "o pane · " : ""}r refresh · q quit`;
+      const actions = [
+        current?.columnId === "attempts" && current.itemId !== undefined
+          ? paneKeyHint(keys.workerView, "worker view")
+          : "",
+        canJump ? paneKeyHint(keys.workerPane, "worker pane") : "",
+        paneKeyHint(keys.refresh, "refresh"),
+      ];
+      let footer = boardHint;
+      for (const action of actions.filter(Boolean).reverse()) {
+        const candidate = [style.muted(action), footer].filter(Boolean).join(" · ");
+        if (visibleWidth(candidate) <= width) footer = candidate;
+      }
       return surface(
         [
           ...overview,
           ...lines.slice(1, -1),
           ...Array<string>(Math.max(0, gap)).fill(""),
           ...refreshWarning,
-          truncateToWidth(`${style.muted(actions)} · ${keys}`, width),
+          truncateToWidth(footer, width),
         ],
         width,
       );
@@ -391,7 +429,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   tui.setFocus(view);
   process.once("SIGINT", close);
   process.once("SIGTERM", close);
-  const timer = setInterval(requestRefresh, 5_000);
+  const timer = setInterval(requestRefresh, config.display.refresh.runtime_status_ms);
   const workerTimer = setInterval(refreshWorker, 650);
   try {
     tui.start();

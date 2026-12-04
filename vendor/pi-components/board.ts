@@ -26,6 +26,19 @@ import {
   type StatusColumn,
 } from "./status-dock.ts";
 
+type BoardAction =
+  | "down"
+  | "up"
+  | "pageDown"
+  | "pageUp"
+  | "first"
+  | "last"
+  | "close"
+  | "help"
+  | "back"
+  | "switchColumn"
+  | "activate";
+
 export interface StatusBoardOptions {
   title: string;
   initialColumnId?: string | undefined;
@@ -36,6 +49,10 @@ export interface StatusBoardOptions {
   onClose?: (() => void) | undefined;
   activity?: Activity | undefined;
   presentation?: StatusPresentation | undefined;
+  controls?: {
+    matches: (input: string, action: BoardAction) => boolean;
+    hint: (inspecting: boolean, expanded: boolean) => string;
+  };
 }
 
 export interface StatusSelection {
@@ -238,13 +255,15 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
         activity === undefined
           ? title
           : `${title}   ${activityIndicator(activity, theme, { ...presentation, compact: true })}`;
-      const hint = help
-        ? inspect
-          ? "j/k scroll · Ctrl+U/Ctrl+D page · Esc back"
-          : "Tab/h/l column · j/k row · Enter inspect/fold · Esc close"
-        : inspect
-          ? "Esc back  ·  ? keys"
-          : "? keys";
+      const hint =
+        options.controls?.hint(inspect, help) ??
+        (help
+          ? inspect
+            ? "j/k scroll · Ctrl+U/Ctrl+D page · Esc back"
+            : "Tab/h/l column · j/k row · Enter inspect/fold · Esc close"
+          : inspect
+            ? "Esc back  ·  ? keys"
+            : "? keys");
       const footer = theme.muted(
         presentation.ascii === true ? hint.replaceAll("·", "-") : hint,
       );
@@ -371,21 +390,39 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
     handleInput(input) {
       if (closed) return;
       const selected = getSelection();
-      const down = matchesKey(input, "down") || input === "j";
-      const up = matchesKey(input, "up") || input === "k";
-      const pageDown = matchesKey(input, "ctrl+d");
-      const pageUp = matchesKey(input, "ctrl+u");
-      const home = matchesKey(input, "home");
-      const end = matchesKey(input, "end");
-      if (matchesKey(input, "ctrl+c")) close();
-      else if (input === "?") help = !help;
+      const match = (action: BoardAction, fallback: () => boolean) =>
+        options.controls?.matches(input, action) ?? fallback();
+      const down = match(
+        "down",
+        () => matchesKey(input, "down") || input === "j",
+      );
+      const up = match("up", () => matchesKey(input, "up") || input === "k");
+      const pageDown = match("pageDown", () => matchesKey(input, "ctrl+d"));
+      const pageUp = match("pageUp", () => matchesKey(input, "ctrl+u"));
+      const home = match("first", () => matchesKey(input, "home"));
+      const end = match("last", () => matchesKey(input, "end"));
+      const back =
+        inspect &&
+        match(
+          "back",
+          () =>
+            matchesKey(input, "escape") ||
+            input === "h" ||
+            matchesKey(input, "left"),
+        );
+      if (
+        match(
+          "close",
+          () =>
+            matchesKey(input, "ctrl+c") ||
+            (!inspect && matchesKey(input, "escape")),
+        ) &&
+        !back
+      )
+        close();
+      else if (match("help", () => input === "?")) help = !help;
       else if (inspect) {
-        if (
-          matchesKey(input, "escape") ||
-          input === "h" ||
-          matchesKey(input, "left")
-        )
-          inspect = false;
+        if (back) inspect = false;
         else if (down || pageDown || end)
           detailOffset = Math.min(
             detailMaximum,
@@ -396,19 +433,25 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
             0,
             home ? 0 : detailOffset - (pageUp ? pageSize : 1),
           );
-      } else if (matchesKey(input, "escape")) close();
-      else if (
-        matchesKey(input, "tab") ||
-        matchesKey(input, "shift+tab") ||
-        matchesKey(input, "left") ||
-        matchesKey(input, "right") ||
-        input === "h" ||
-        input === "l"
+      } else if (
+        match(
+          "switchColumn",
+          () =>
+            matchesKey(input, "tab") ||
+            matchesKey(input, "shift+tab") ||
+            matchesKey(input, "left") ||
+            matchesKey(input, "right") ||
+            input === "h" ||
+            input === "l",
+        )
       )
         switchColumn();
       else if (selected !== undefined) {
         const { cursor, rows, row } = selected;
-        if (matchesKey(input, "enter") && row !== undefined) {
+        if (
+          match("activate", () => matchesKey(input, "enter")) &&
+          row !== undefined
+        ) {
           if (row.item !== undefined) {
             inspect = true;
             detailOffset = 0;
