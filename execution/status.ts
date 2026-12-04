@@ -8,8 +8,9 @@ import { ExecutionPhase } from "./phase.ts";
 import { effectiveMergePolicy } from "./policy.ts";
 import { ExecutionStore, pendingDecision, type AllocationOwner, type Execution, type Supervisor } from "./store.ts";
 import type { RuntimeProject } from "./target.ts";
+import type { UsageSnapshot } from "./usage.ts";
 
-export interface RuntimeStatus {
+export interface RuntimeStatus extends UsageSnapshot {
   supervisor: Supervisor | null;
   allocationOwner: AllocationOwner | null;
   live: boolean;
@@ -19,7 +20,6 @@ export interface RuntimeStatus {
   attempts: Execution[];
   activeWorkers: string[];
   activeReviewers: string[];
-  usage: ReturnType<ExecutionStore["readUsage"]>;
 }
 
 export async function readRuntimeStatus(): Promise<RuntimeStatus> {
@@ -34,6 +34,7 @@ export async function readRuntimeStatus(): Promise<RuntimeStatus> {
       activeWorkers: [],
       activeReviewers: [],
       usage: null,
+      tokenHistory: null,
     };
 
   const store = new ExecutionStore(directory, true);
@@ -76,19 +77,22 @@ export async function readRuntimeStatus(): Promise<RuntimeStatus> {
       attempts,
       activeWorkers: active.flatMap((attempt) => (attempt?.phase === ExecutionPhase.Running ? [attempt.id] : [])),
       activeReviewers: active.flatMap((attempt) => (attempt?.phase === ExecutionPhase.Reviewing ? [attempt.id] : [])),
-      usage: store.readUsage(Date.now()),
+      ...store.readUsageSnapshot(Date.now()),
     };
   } finally {
     store.close();
   }
 }
 
-export function supervisorStatus({ live, supervisor }: RuntimeStatus): string {
+export function supervisorLabel({ live, supervisor }: RuntimeStatus): string {
   if (supervisor === null) return "No supervisor recorded";
-  const pid = String(supervisor.pid);
-  if (!live) return `Supervisor not live · PID ${pid}`;
-  if (supervisor.stop) return `Admission stop requested · PID ${pid}`;
-  return `Supervisor live · PID ${pid}`;
+  if (!live) return "Supervisor not live";
+  return supervisor.stop ? "Admission stop requested" : "Supervisor live";
+}
+
+export function supervisorStatus(snapshot: RuntimeStatus): string {
+  const label = supervisorLabel(snapshot);
+  return snapshot.supervisor === null ? label : `${label} · PID ${String(snapshot.supervisor.pid)}`;
 }
 
 export function runtimeAttemptGroups(attempts: readonly Execution[]) {

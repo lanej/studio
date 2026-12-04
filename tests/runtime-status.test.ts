@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +7,38 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { ExecutionPhase } from "../execution/phase.ts";
 import { ExecutionStore, executionSchema } from "../execution/store.ts";
+import { initializeUsage, readUsageSnapshot, recordUsage } from "../execution/usage.ts";
 import { processStart } from "../process.ts";
+
+test("usage history groups recorded minutes into rolling hours and ages out idle history", () => {
+  using db = new Database(":memory:");
+  const minute = 60_000;
+  const now = 2_880 * minute + 15_000;
+  expect(readUsageSnapshot(db, now)).toEqual({ usage: null, tokenHistory: null });
+  initializeUsage(db);
+  expect(readUsageSnapshot(db, now)).toEqual({ usage: null, tokenHistory: null });
+
+  recordUsage(db, now - 1_439 * minute, 20, 1);
+  recordUsage(db, now - 60 * minute, 30, 2);
+  recordUsage(db, now - 59 * minute, 40, 3);
+  recordUsage(db, now - 5 * minute, 50, 4);
+  recordUsage(db, now - 4 * minute, 60, 5);
+  recordUsage(db, now, 70, 6);
+  recordUsage(db, now + 1_000, 10, 1);
+
+  const { usage, tokenHistory } = readUsageSnapshot(db, now + 1_000);
+  expect(tokenHistory?.minuteBins).toEqual([40, ...Array<number>(53).fill(0), 50, 60, 0, 0, 0, 80]);
+  expect(tokenHistory?.hourBins).toEqual([20, ...Array<number>(21).fill(0), 30, 230]);
+  expect(usage?.tokensPerMinute).toBe(28);
+  expect(usage?.total).toBe(230);
+  expect(usage?.output).toBe(19);
+
+  const idle = readUsageSnapshot(db, now + 60 * minute);
+  expect(idle.usage).toBeNull();
+  expect(idle.tokenHistory?.minuteBins).toEqual(Array<number>(60).fill(0));
+  expect(idle.tokenHistory?.hourBins).toEqual([...Array<number>(21).fill(0), 30, 230, 0]);
+  expect(readUsageSnapshot(db, now + 1_440 * minute)).toEqual({ usage: null, tokenHistory: null });
+});
 
 test("runtime status defaults to a bounded snapshot and preserves full JSON on request", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "studio-runtime-status-"));
@@ -80,6 +112,10 @@ test("runtime status defaults to a bounded snapshot and preserves full JSON on r
         projects: z.tuple([]),
         activeWorkers: z.array(z.string()),
         activeReviewers: z.array(z.string()),
+        tokenHistory: z.object({
+          minuteBins: z.array(z.number()).length(60),
+          hourBins: z.array(z.number()).length(24),
+        }),
         usage: z.object({
           tokensPerMinute: z.number(),
           total: z.number(),
@@ -92,6 +128,8 @@ test("runtime status defaults to a bounded snapshot and preserves full JSON on r
     expect(parsed.attempts[0]?.sessions).toEqual(["/fixture/worker.jsonl"]);
     expect(parsed.activeWorkers).toEqual([worker]);
     expect(parsed.activeReviewers).toEqual([reviewer]);
+    expect(parsed.tokenHistory.minuteBins.filter((amount) => amount > 0)).toEqual([100, 500]);
+    expect(parsed.tokenHistory.hourBins).toEqual([...Array<number>(22).fill(0), 800, 600]);
     expect(parsed.usage).toEqual({
       tokensPerMinute: 100,
       total: 600,

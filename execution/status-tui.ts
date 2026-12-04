@@ -11,18 +11,14 @@ import {
   TuiAltScreen,
   styleTextWithAnsi,
   truncateToWidth,
+  visibleWidth,
 } from "@earendil-works/pi-tui";
-import {
-  ActivityState,
-  createStatusBoard,
-  type StatusColumn,
-  type StatusItem,
-  type StatusMark,
-} from "@lanej/pi-components";
+import { createStatusBoard, type StatusColumn, type StatusItem, type StatusMark } from "@lanej/pi-components";
 import { basename } from "node:path";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
 import { ExecutionPhase } from "./phase.ts";
-import { readRuntimeStatus, runtimeAttemptGroups, statusLine, supervisorStatus, type RuntimeStatus } from "./status.ts";
+import { readRuntimeStatus, runtimeAttemptGroups, statusLine, type RuntimeStatus } from "./status.ts";
+import { dashboardOverview } from "./status-overview.ts";
 import type { Execution } from "./store.ts";
 import { RuntimeTaskPreview, type RuntimeStatusStyle } from "./status-preview.ts";
 import { activeWorkerPanes, dashboardZellij, type ActiveWorkerPane } from "./worker-terminal.ts";
@@ -168,35 +164,6 @@ function columns(snapshot: RuntimeStatus, panes: ReadonlyMap<string, ActiveWorke
   ];
 }
 
-const units = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-
-function dashboardOverview(
-  snapshot: RuntimeStatus,
-  theme: RuntimeStatusStyle,
-  width: number,
-  height: number,
-): string[] {
-  const workers = theme.bold(`${width < 38 ? "Workers" : "Active workers"} ${String(snapshot.activeWorkers.length)}`);
-  const reviewers = theme.muted(`${width < 38 ? "Rev" : "Reviewers"} ${String(snapshot.activeReviewers.length)}`);
-  const usage = snapshot.usage;
-  if (usage === null)
-    return [
-      `${workers} · ${reviewers}`,
-      theme.muted(width < 42 ? "No recorded tokens" : "No token usage recorded in the last hour"),
-    ];
-  const rate = theme.accent(`${units.format(usage.tokensPerMinute)} tok/min`);
-  const recent = `${rate} ${theme.muted("(5m)")}`;
-  const hour = theme.muted(`${units.format(usage.total)} tokens (1h)`);
-  const peak = Math.max(1, ...usage.bins);
-  const bars = "▁▂▃▄▅▆▇█";
-  const trend = usage.bins.map((count) => (count === 0 ? "·" : bars[Math.ceil((8 * count) / peak) - 1])).join("");
-  return [
-    `${workers} · ${reviewers}`,
-    width >= 42 ? `${recent} · ${hour}` : `${rate} · ${theme.muted(`${units.format(usage.total)}/1h`)}`,
-    ...(height >= 12 ? [`${theme.info(trend)} ${theme.muted(width >= 42 ? "1h · 5m buckets" : "1h trend")}`] : []),
-  ];
-}
-
 export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   const config = await loadConfig();
   const keys = config.keybindings.runtimeStatus;
@@ -222,7 +189,6 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
     const ansi = foreground(value);
     return (text: string) => styleTextWithAnsi(text, ansi, undefined, {});
   };
-  const producerMark = paint(sage.colors.mdLink)("\u{F0FCE}");
   const selected = background(sage.colors.selectedBg);
   const baseForeground = foreground(sage.colors.text);
   const baseBackground = background(sage.export.pageBg);
@@ -241,6 +207,8 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
     priority: paint(sage.colors.syntaxNumber),
     selected: (text) => styleTextWithAnsi(text, undefined, selected, {}),
   };
+  const runtimeTitle = "Producer";
+  const title = `${paint(sage.colors.mdLink)("\u{F0FCE}")} ${style.bold(runtimeTitle)}`;
   const surface = (lines: readonly string[], width: number): string[] =>
     Array.from({ length: terminal.rows }, (_, index) => {
       const line = truncateToWidth(lines[index] ?? "", width, "", true)
@@ -264,14 +232,12 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
     lifecycle.abort();
     resolve(undefined);
   };
+  let boardHeight = terminal.rows;
   const board = createStatusBoard({
-    title: "Producer",
+    title: runtimeTitle,
     columns: columns(initial, panes),
     theme: style,
-    height: () =>
-      terminal.rows -
-      dashboardOverview(snapshot, style, terminal.columns, terminal.rows).length -
-      (paneError === undefined && stale === undefined ? 0 : 1),
+    height: () => boardHeight,
     requestRender: () => {
       tui.requestRender();
     },
@@ -323,12 +289,6 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
       if (!lifecycle.signal.aborted) tui.requestRender();
     }
   };
-  const showSupervisor = (snapshot: RuntimeStatus) => {
-    board.setActivity({
-      state: snapshot.live && snapshot.supervisor?.stop !== true ? ActivityState.Working : ActivityState.Paused,
-      label: supervisorStatus(snapshot),
-    });
-  };
   const refresh = async () => {
     if (refreshing) return;
     refreshing = true;
@@ -341,7 +301,6 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
       const selected = refreshed.attempts.find(({ id }) => id === previewId);
       if (selected !== undefined) preview?.update(selected);
       board.setColumns(columns(snapshot, panes));
-      showSupervisor(snapshot);
       stale = undefined;
     } catch (cause) {
       stale = statusLine(cause instanceof Error ? cause.message : String(cause));
@@ -430,12 +389,15 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
       if (terminal.rows < 8 || width < 22)
         return surface([["Resize terminal", paneKeyHint(keys.close, "close")].filter(Boolean).join(" · ")], width);
       if (preview !== undefined) return surface(preview.render(width, terminal.rows), width);
-      const overview = dashboardOverview(snapshot, style, width, terminal.rows);
-      const lines = board.render(width);
-      const boardHint = lines.at(-1) ?? "";
       const notice = paneError ?? (stale === undefined ? undefined : `Stale · ${stale}`);
       const refreshWarning = notice === undefined ? [] : [truncateToWidth(style.error(notice), width)];
-      const gap = terminal.rows - overview.length - lines.length - refreshWarning.length;
+      const available = terminal.rows - refreshWarning.length;
+      const overview = dashboardOverview(title, snapshot, style, width, available);
+      // The overview replaces the board's built-in title row.
+      boardHeight = available - overview.length + 1;
+      const lines = board.render(width);
+      const boardHint = lines.at(-1) ?? "";
+      const gap = boardHeight - lines.length;
       const current = board.selection();
       const canJump = current?.columnId === "attempts" && current.itemId !== undefined && panes.has(current.itemId);
       const actions = [
@@ -445,10 +407,13 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
         canJump ? paneKeyHint(keys.workerPane, "worker pane") : "",
         paneKeyHint(keys.refresh, "refresh"),
       ];
-      const footer = [...actions.filter(Boolean).map(style.muted), boardHint].filter(Boolean).join(" · ");
+      let footer = boardHint;
+      for (const action of actions.filter(Boolean).reverse()) {
+        const candidate = [style.muted(action), footer].filter(Boolean).join(" · ");
+        if (visibleWidth(candidate) <= width) footer = candidate;
+      }
       return surface(
         [
-          `${producerMark} ${lines[0] ?? ""}`,
           ...overview,
           ...lines.slice(1, -1),
           ...Array<string>(Math.max(0, gap)).fill(""),
@@ -470,7 +435,6 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   const workerTimer = setInterval(refreshWorker, 650);
   try {
     tui.start();
-    showSupervisor(initial);
     await promise;
   } finally {
     lifecycle.abort();

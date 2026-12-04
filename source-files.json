@@ -377,6 +377,7 @@
   "execution/status-beads.ts",
   "execution/status-edit.ts",
   "execution/status-lead.ts",
+  "execution/status-overview.ts",
   "execution/status-preview.ts",
   "execution/status-tui.ts",
   "execution/status.ts",
