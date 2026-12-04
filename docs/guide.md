@@ -392,7 +392,7 @@ cat > "$lsp_dir/bin/typescript-language-server" <<'EOF'
 exec bun "$(dirname "$0")/../node_modules/typescript-language-server/lib/cli.mjs" "$@"
 EOF
 chmod +x "$lsp_dir/bin/typescript-language-server"
-export PATH="$lsp_dir/bin:$PATH"
+export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/studio/typescript-lsp/bin:$PATH"
 ```
 
 `studio_lsp` provides definitions, references, implementations, hover/types, document/workspace symbols, and diagnostics when the selected server supports them. File paths select the project; tool positions and returned locations use one-based lines and UTF-16 columns. Text search remains available for discovery, configuration, strings, and unsupported languages. Protocol initialization does not guarantee that project indexing has finished.
