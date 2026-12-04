@@ -294,6 +294,8 @@ await Bun.write(legacy, [manager.getHeader(),...entries].map(e=>JSON.stringify(e
   const old = new PiTerminal({ ...replayOptions, project: destination, session: legacy });
   try {
     await old.contains("Report ready.");
+    await old.send("Check the preview settings.\r");
+    await old.contains("Preview settings checked.");
     await old.send("\x0f");
     await old.contains(alt);
     await old.pump(250);
