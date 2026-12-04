@@ -488,7 +488,7 @@ export default function (pi) {
   while (requestCount() < 2 && Date.now() < deadline) await delay(20);
   assert.equal(requestCount(), 2, first.errors);
   const nextSource = join(temporary, "next-source");
-  await run("python3", [join(root, "scripts/export.py"), nextSource], { env });
+  await run(process.execPath, ["--no-env-file", join(root, "scripts/export.ts"), nextSource], { env });
   const nextReadme = join(nextSource, "README.md");
   await writeFile(
     nextReadme,

@@ -58,6 +58,8 @@ test("workflow file filters select consumers without duplicate branch-push suite
   assert.deepEqual(await selected(".github/workflows/lsp.yml"), ["check.yml", "lsp.yml"]);
   assert.deepEqual(await selected(".github/workflows/beads.yml"), ["check.yml", "beads.yml"]);
   assert.deepEqual(await selected(".github/workflows/update-pi.yml"), ["check.yml"]);
+  assert.deepEqual(await selected("scripts/update-pi.ts"), ["check.yml"]);
+  assert.deepEqual(await selected("acceptance/markdown-theme.ts", "acceptance/search-output.ts"), ["check.yml"]);
 });
 
 test("shared runtime inputs and the full CLI integration retain their consumers", async () => {
@@ -88,8 +90,15 @@ test("shared runtime inputs and the full CLI integration retain their consumers"
     ],
   );
   for (const path of [
+    "acceptance/install-beads-fixture.ts",
+    "acceptance/native-pty.ts",
     "acceptance/operator-decision.ts",
-    "acceptance/operator-decision-ui.py",
+    "acceptance/operator-decision-ui.ts",
+    "acceptance/pi-terminal-fixture.ts",
+    "acceptance/task-recovery.ts",
+    "acceptance/terminal-screen.ts",
+    "acceptance/fixtures/symbols.ttf",
+    "scripts/source-files.ts",
     "lead/extensions/managed.ts",
     "worker/extensions/assignment-input.ts",
     "worker/extensions/submission.ts",
@@ -102,8 +111,6 @@ test("shared runtime inputs and the full CLI integration retain their consumers"
     await access(fileURLToPath(new URL(`../${path}`, import.meta.url)));
     assert.deepEqual(await selected(path), ["check.yml", "beads.yml"]);
   }
-  await access(fileURLToPath(new URL("../acceptance/task-recovery.py", import.meta.url)));
-  assert.deepEqual(await selected("acceptance/task-recovery.py"), ["check.yml", "beads.yml"]);
   assert.deepEqual(await selected("vendor/task-runtime/beads.ts"), ["check.yml", "beads.yml"]);
   assert.deepEqual(await selected(".typescript-quality/eslint.config.mjs"), ["check.yml"]);
   const gates = (await selectedChecks(["package.json"])).flatMap((item) => item.checks);
@@ -218,8 +225,12 @@ test("native workflow filters cover static imports and literal process inputs", 
       workflow: "beads.yml",
       roots: [
         "acceptance/beads-control.ts",
+        "acceptance/install-beads-fixture.ts",
+        "acceptance/operator-decision.ts",
+        "acceptance/operator-decision-ui.ts",
         "acceptance/runtime-beads.ts",
         "acceptance/runtime-worker.ts",
+        "acceptance/task-recovery.ts",
         "cli.ts",
         "extension.ts",
         "execution/host-extension.ts",

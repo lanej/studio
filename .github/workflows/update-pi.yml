@@ -23,77 +23,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Read the Bun minimum
+        id: runtime
+        run: jq -er '.engines.bun | capture("^>=(?<version>[0-9]+[.][0-9]+[.][0-9]+)$").version | "bun=\(.)"' package.json >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ steps.runtime.outputs.bun }}
       - name: Resolve the latest stable Pi version
         id: version
         run: |
           curl --fail --silent --show-error --retry 3 --max-time 30 \
             'https://registry.npmjs.org/@earendil-works%2Fpi-coding-agent/latest' > "$RUNNER_TEMP/pi-latest.json"
-          python3 - <<'PY'
-          import json
-          import os
-          import re
-          from pathlib import Path
-
-          def stable_version(value):
-              if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", value):
-                  raise ValueError(f"Expected a stable Pi version, got {value!r}")
-              return tuple(map(int, value.split(".")))
-
-          manifest = json.loads(Path("package.json").read_text())
-          current = manifest["devDependencies"]["@earendil-works/pi-coding-agent"]
-          latest = json.loads((Path(os.environ["RUNNER_TEMP"]) / "pi-latest.json").read_text())["version"]
-          if stable_version(latest) > stable_version(current):
-              with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
-                  print(f"current={current}\nlatest={latest}", file=output)
-          print(f"Studio pins Pi {current}. npm latest is Pi {latest}.")
-          PY
-      - name: Read the Bun minimum
-        id: runtime
-        if: steps.version.outputs.latest != ''
-        run: python3 -c 'import json; print("bun=" + json.load(open("package.json"))["engines"]["bun"].removeprefix(">="))' >> "$GITHUB_OUTPUT"
-      - uses: oven-sh/setup-bun@v2
-        if: steps.version.outputs.latest != ''
-        with:
-          bun-version: ${{ steps.runtime.outputs.bun }}
+          bun --no-env-file scripts/update-pi.ts select "$RUNNER_TEMP/pi-latest.json" "$GITHUB_OUTPUT"
       - name: Update pins and carry forward Studio's patches
         if: steps.version.outputs.latest != ''
         env:
           CURRENT: ${{ steps.version.outputs.current }}
           LATEST: ${{ steps.version.outputs.latest }}
         run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import re
-          from pathlib import Path
-
-          current, latest = os.environ["CURRENT"], os.environ["LATEST"]
-          manifest_path = Path("package.json")
-          manifest = json.loads(manifest_path.read_text())
-          packages = [f"@earendil-works/pi-{name}" for name in ("ai", "coding-agent", "tui")]
-          for package in packages:
-              if manifest["devDependencies"][package] != current:
-                  raise ValueError(f"Expected {package} to share the Pi {current} pin")
-              manifest["devDependencies"][package] = latest
-
-          patches = manifest["patchedDependencies"]
-          for package in packages[1:]:
-              path = Path(patches.pop(f"{package}@{current}"))
-              target = path.with_name(path.name.replace(current, latest))
-              if target != path:
-                  path.rename(target)
-              patches[f"{package}@{latest}"] = target.as_posix()
-          manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
-
-          version = re.compile(rf"(?<![0-9.]){re.escape(current)}(?![0-9]|\.[0-9])")
-          for name in (
-              "EXTRACTION.md", "README.md", "acceptance/markdown-theme.py",
-              "acceptance/pi-resources.ts", "docs/guide.md",
-              "scripts/test-standalone.py", "source-files.json",
-          ):
-              path = Path(name)
-              path.write_text(version.sub(latest, path.read_text()))
-          PY
+          bun --no-env-file scripts/update-pi.ts prepare "$CURRENT" "$LATEST"
           bun install --ignore-scripts
           bun install --frozen-lockfile --ignore-scripts
           test "$(scripts/pi --version)" = "$LATEST"
