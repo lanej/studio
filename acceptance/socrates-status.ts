@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite";
 import { readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import sage from "../resources/sage-midnight.json" with { type: "json" };
 import { z } from "zod";
 import {
   fixtureHome,
@@ -192,7 +193,14 @@ async function resumeDiscovery(terminal: PiTerminal, title: string, offset: numb
 
 type TerminalFactory = (
   session: string,
-  settings?: { mode?: string; columns?: number; rows?: number; model?: string; env?: NodeJS.ProcessEnv },
+  settings?: {
+    mode?: string;
+    columns?: number;
+    rows?: number;
+    model?: string;
+    env?: NodeJS.ProcessEnv;
+    args?: string[];
+  },
 ) => PiTerminal;
 type Records = Awaited<ReturnType<typeof seedSocrates>>;
 
@@ -664,10 +672,12 @@ async function checkPublication(
     columns: 132,
     rows: 36,
     model: "openai-codex/local-review",
+    args: ["--use-theme", "sage-midnight"],
   });
   const before = [...provider.reads];
+  const title = "Approve Event export and guide";
   const frame = () => {
-    const geometry = terminal.findAttachedFrame("Approve Event export and guide");
+    const geometry = terminal.findAttachedFrame(title);
     if (geometry === undefined) return [];
     const [top, bottom, left, right] = geometry;
     return Array.from({ length: bottom - top - 1 }, (_, row) =>
@@ -685,11 +695,43 @@ async function checkPublication(
     await terminal.send("\x1b");
     await terminal.wait(() => frame().length === 0, "Escape did not dismiss the approval");
   };
+  const leadTranscript = "The specification and the five beads are ready for handoff review.";
+  const assertModal = () => {
+    const { rows, columns } = terminal.screen;
+    assert.deepEqual(terminal.findAttachedFrame(title), [0, rows - 1, 0, columns - 1], terminal.text());
+    assert(!terminal.text().includes(leadTranscript));
+    terminal.assertStyledText(title, { fg: sage.colors.borderAccent, bold: true, lines: [0] });
+    const bounds = terminal.screen.findText(0, title)[0];
+    assert(bounds !== undefined);
+    const [start, end] = bounds;
+    for (let column = 0; column < columns; column++)
+      assert.equal(terminal.screen.cell(0, column).reverse, column >= start && column < end, terminal.text());
+  };
+  const assertAction = (label: string, fg: string) => {
+    const footer = terminal.screen.rows - 1;
+    const lines = [footer - 3, footer - 2, footer - 1];
+    terminal.assertStyledText(label, { fg, bold: true, lines });
+    assert(
+      lines.some((row) =>
+        terminal.screen
+          .findText(row, label)
+          .some(([start, end]) =>
+            Array.from({ length: end - start + 2 }, (_, i) => terminal.screen.cell(row, start - 1 + i)).every(
+              (cell) => cell.reverse,
+            ),
+          ),
+      ),
+      terminal.text(),
+    );
+  };
   try {
-    await terminal.contains("The specification and the five beads are ready for handoff review.");
+    await terminal.contains(leadTranscript);
     await terminal.waitForRail();
     await terminal.contains("local-review");
     await open();
+    assertModal();
+    assertAction("Enter to review specification", sage.colors.success);
+    assertAction("Esc to cancel", sage.colors.error);
     const first = frame();
     assert(
       first.some((line) => line.includes("Implementation") && line.includes("Delivery")),
@@ -704,7 +746,7 @@ async function checkPublication(
       "No prerequisites",
     ])
       assert(wide.includes(field), wide);
-    const deliveryFrame = terminal.findAttachedFrame("Approve Event export and guide");
+    const deliveryFrame = terminal.findAttachedFrame(title);
     assert(deliveryFrame !== undefined, terminal.text());
     const [top, bottom, left, right] = deliveryFrame;
     const rows = Array.from({ length: bottom - top - 1 }, (_, row) => top + 1 + row);
@@ -719,37 +761,50 @@ async function checkPublication(
       delivery,
       "Delivery  2 PRs Implement the JSON exporter Also includes Define the event schema Document the export Also includes Define the event schema, Prepare a guide example Stays local Record exploratory notes Merge · Manual approval",
     );
-    terminal.assertStyledText("● 13 satisfied", { fg: "status.success" });
-    terminal.assertStyledText("R1", { fg: "accent" });
+    terminal.assertStyledText("● 13 satisfied", { fg: sage.colors.success });
+    terminal.assertStyledText("R1", { fg: sage.colors.accent });
     await terminal.capture("socrates-handoff");
     await cancel();
     await terminal.waitForRail();
+    await terminal.contains(leadTranscript);
     await terminal.resize(60, 24);
     await open();
+    assertModal();
+    assertAction("Enter for more", sage.colors.success);
     assert(
-      ["Implementation", "Enter more"].every((text) => frame().join(" ").includes(text)),
+      ["Implementation", "Enter for more"].every((text) => frame().join(" ").includes(text)),
       frame().join("\n"),
     );
     assert(!frame().some((line) => line.includes("Implementation") && line.includes("Delivery")), frame().join("\n"));
     await terminal.capture("socrates-handoff");
     const pages: string[] = [];
+    const rulesIn = new Set<string>();
+    const finalAction = "Enter to approve and queue work";
     for (let page = 0; page < 60; page++) {
-      const current = frame().join("\n");
+      const visible = frame();
+      const current = visible.join("\n");
       const content = flat(current);
       pages.push(content);
+      if (visible.some((row) => row === "─".repeat(terminal.screen.columns - 4)))
+        for (const tab of ["Specification", "Bead details"]) if (content.includes(`▸ ${tab}`)) rulesIn.add(tab);
       if (["▸ Specification", "Scope", "Requirements"].every((text) => content.includes(text)))
         await terminal.capture("socrates-reviewed-specification");
       if (["standard", "off reasoning", "Owns"].every((text) => content.includes(text)))
         await terminal.capture("socrates-worker-assignment");
-      if (content.includes("Enter approve spec and queue work")) break;
+      if (content.includes(finalAction)) break;
       await terminal.send("\r");
       await terminal.wait(
         () => frame().length > 0 && frame().join("\n") !== current,
         "Enter did not advance the displayed review",
       );
     }
-    assert(pages.at(-1)?.includes("Enter approve spec and queue work") === true, pages.join("\n"));
+    assert(pages.at(-1)?.includes(finalAction) === true, pages.join("\n"));
     assert(pages.at(-1)?.includes("▸ Bead details") === true, pages.at(-1));
+    assert.deepEqual(rulesIn, new Set(["Specification", "Bead details"]));
+    assertModal();
+    assertAction(finalAction, sage.colors.success);
+    assertAction("Esc to cancel", sage.colors.error);
+    await terminal.capture("socrates-handoff-confirm");
     const evidence = pages.join(" ");
     for (const field of [
       "Delivery 2 PRs",

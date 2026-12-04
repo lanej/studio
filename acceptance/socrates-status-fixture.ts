@@ -159,7 +159,10 @@ const policy = {decisionId:'D1',pullRequests:'selected',publish:['json-export','
 const objective = 'Publish the event exporter and its guide in separate pull requests.';
 const draft = {
   objective, scope: ['Event schema, JSON export and documentation.'],
-  requirements: [{id:'R1',outcome:'Export events using a documented JSON schema',acceptance:'The CLI and guide share the reviewed event format.'}],
+  requirements: [
+    {id:'R1',outcome:'Export events using a documented JSON schema',acceptance:'The CLI and guide share the reviewed event format.'},
+    {id:'R2',outcome:'Show a validated example in the guide',acceptance:'The example validates against the schema.'},
+  ],
   decisions: [{id:'D1',decision:'Publish the exporter and guide separately; merge after operator review.',basis:'decided',
     evidence:'The operator selected the exporter and guide as publishers.',disposition:'resolved',uncertainty:'None'}],
   blockingQuestions: [], deliveryPolicy: policy,
@@ -179,7 +182,7 @@ const tasks = [
   ['json-export','Implement the JSON exporter','Write the CLI exporter.','A sample export validates against the schema.','src/export.ts',['event-schema']],
   ['guide-example','Prepare a guide example','Create a sample event.','The sample validates against the shared schema.','examples/event.json',['event-schema']],
   ['export-guide','Document the export','Document how to export and validate events.','The guide reproduces the example output.','docs/export.md',['guide-example']],
-].map(([key,title,description,acceptance,path,blockedBy])=>({key,title,description,acceptance,owns:[path],blockedBy,requirements:['R1'],assignment:{capability:'standard',reasoning:'off'}}));
+].map(([key,title,description,acceptance,path,blockedBy])=>({key,title,description,acceptance,owns:[path],blockedBy,requirements:[key==='guide-example'?'R2':'R1'],assignment:{capability:'standard',reasoning:'off'}}));
 const record = store.change(discovery.id,row=>{
   const spec = {status:SpecStatus.Interrogating,version:1,acceptedRevision:row.revision,draft};
   row.specification = {...spec,coverageRevision:coverageToken(spec)};

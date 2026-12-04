@@ -277,7 +277,10 @@ export function propertyGaps(spec: LeadSpecification, currentRevision: string | 
   return gaps;
 }
 
-type SpecificationTextRow = string | { heading: string } | { text: string; bullet: string; id?: string | undefined };
+type SpecificationTextRow =
+  | string
+  | { heading: string }
+  | { text: string; bullet: string; id?: string | undefined; kind?: "requirement" };
 
 export function specificationTextRows(spec: LeadSpecification): SpecificationTextRow[] {
   const draft = spec.draft;
@@ -316,6 +319,7 @@ export function specificationTextRows(spec: LeadSpecification): SpecificationTex
     "",
     { heading: "Requirements" },
     ...draft.requirements.map((requirement) => ({
+      kind: "requirement" as const,
       id: requirement.id,
       bullet: requirement.outcome,
       text: `${requirement.id} · ${requirement.outcome}\nAcceptance · ${requirement.acceptance}`,
