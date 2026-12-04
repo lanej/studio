@@ -284,6 +284,7 @@ interactive.close();
     except OSError:
         font = ImageFont.truetype("DejaVuSansMono.ttf", font_size)
         bold = ImageFont.truetype("DejaVuSansMono-Bold.ttf", font_size)
+    aperture = ImageFont.truetype(str(root / "acceptance/fixtures/aperture.ttf"), font_size)
     cell_width, cell_height = (11, 23) if args.task_review else (9, 18)
     wide_viewport = (100, 26) if args.discovery_only else (80, 24)
     viewports = [wide_viewport, (60, 20)]
@@ -344,7 +345,10 @@ interactive.close();
                     top = (y - first) * cell_height
                     left = x * cell_width
                     draw.rectangle((left, top, left + cell_width - 1, top + cell_height - 1), fill=bg)
-                    draw.text((left, top), cell.data, font=bold if cell.bold else font, fill=fg)
+                    glyph_font = bold if cell.bold else font
+                    if cell.data == "\U000f0104":
+                        glyph_font = aperture
+                    draw.text((left, top), cell.data, font=glyph_font, fill=fg)
             filename = name if args.task_review and columns == viewports[0][0] else f"{name}-{columns}"
             destination = output / f"{filename}.png"
             # Replace the capture itself, never write through an existing link.
@@ -534,7 +538,7 @@ interactive.close();
                 wait_text("Review before creating tasks")
                 continue
             if cwd == design:
-                wait_text("▸ ~/design")
+                wait_text("\U000f0104 ~/design")
                 os.write(master, b"/discoveries\r")
                 wait_text("No saved discoveries for this project.")
 

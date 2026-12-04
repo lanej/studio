@@ -24,6 +24,7 @@ FIXTURE = ROOT / "acceptance/fixtures/markdown-theme.md"
 CODE_FIXTURE = ROOT / "acceptance/fixtures/coding-theme.ts.txt"
 THEME = ROOT / "resources/sage-midnight.json"
 SYMBOLS = ROOT / "acceptance/fixtures/symbols.woff2"
+APERTURE = ROOT / "acceptance/fixtures/aperture.ttf"
 PALETTE = json.loads((ROOT / "resources/sage-terminal-ui.json").read_text())
 COLORS = {
     "heading": "#ACC8B7", "text": "#D7DFD9", "link": "#95B5D3",
@@ -82,6 +83,7 @@ def capture(terminal, output, name):
     symbol_bytes = BytesIO()
     symbols.save(symbol_bytes)
     symbol_font = ImageFont.truetype(BytesIO(symbol_bytes.getvalue()), 16)
+    aperture_font = ImageFont.truetype(str(APERTURE), 16)
     ansi_names = ["black", "red", "green", "brown", "blue", "magenta", "cyan", "white",
                   "brightblack", "brightred", "brightgreen", "brightbrown", "brightblue",
                   "brightmagenta", "brightcyan", "brightwhite"]
@@ -105,7 +107,9 @@ def capture(terminal, output, name):
             left, top = x * width, y * height
             draw.rectangle((left, top, left + width, top + height), fill=background)
             font = fonts[cell["bold"], cell["italics"]]
-            if len(cell["data"]) == 1 and 0xE000 <= ord(cell["data"]) <= 0xF8FF:
+            if cell["data"] == "\U000f0104":
+                font = aperture_font
+            elif len(cell["data"]) == 1 and 0xE000 <= ord(cell["data"]) <= 0xF8FF:
                 assert ord(cell["data"]) in symbol_codepoints, f"Missing symbol: {cell['data']!r}"
                 font = symbol_font
             draw.text((left, top), cell["data"], fill=foreground, font=font)
@@ -229,6 +233,7 @@ def run(output):
                 "fixtureSha256": digest(FIXTURE), "codingFixtureSha256": digest(CODE_FIXTURE),
                 "themeSha256": digest(THEME),
                 "symbolFontSha256": digest(SYMBOLS),
+                "apertureFontSha256": digest(APERTURE),
                 "acceptanceSha256": digest(Path(__file__)), "captures": [],
                 "terminalDefaults": {"foreground": COLORS["text"], "background": COLORS["surface"]},
                 "limitations": ["Pi 1.8.0 uses body-colored bold; its theme has no independent strong foreground slot.",

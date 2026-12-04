@@ -809,6 +809,7 @@ class Terminal:
                 break
         braille_path = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
         braille = ImageFont.truetype(str(braille_path), 16) if braille_path.is_file() else font
+        aperture = ImageFont.truetype(str(root / "acceptance/fixtures/aperture.ttf"), 16)
         cell_width, cell_height = 10, 21
         # Retain the complete native console so both docks and explicitly opened overlays can be judged in context.
         first, last = 0, self.screen.lines
@@ -832,7 +833,9 @@ class Terminal:
                 top = (y - first) * cell_height
                 draw.rectangle((x * cell_width, top, (x + 1) * cell_width, top + cell_height), fill=bg)
                 glyph_font = bold if cell.bold else font
-                if len(cell.data) == 1 and "\u2800" <= cell.data <= "\u28ff":
+                if cell.data == "\U000f0104":
+                    glyph_font = aperture
+                elif len(cell.data) == 1 and "\u2800" <= cell.data <= "\u28ff":
                     glyph_font = braille
                 draw.text((x * cell_width, top), cell.data, font=glyph_font, fill=fg)
         image.save(self.output / f"{name}-{self.screen.columns}.png")
@@ -1411,7 +1414,7 @@ def run(output, launcher):
 
         try:
             terminal.wait(
-                lambda: any("▸ ~/project" in line and "tiny" in line for line in terminal.screen.display),
+                lambda: any("\U000f0104 ~/project" in line and "tiny" in line for line in terminal.screen.display),
                 "Studio's native session did not finish initialization",
             )
             terminal.wait_for_session()

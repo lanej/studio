@@ -18,6 +18,7 @@ import { isEntry, isMessageRole, PiEntryType, PiMessageRole } from "../integrati
 const clean = (value: string) => value.replace(/\p{Cc}/gu, " ").trim();
 const separator = " ";
 const tokenCount = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const studioGlyph = "\u{F0104}";
 const thinkingTokenGlyph = "\u{F09D1}";
 const sageFooter = {
   background: parseColor(sage.vars.footerBg),
@@ -171,9 +172,10 @@ export function installFooter(
         const inner = width - 2;
         const isSage = theme.name === sage.name;
         const symbols = isSage ? sageSymbols : defaultSymbols;
-        const marker = git.linked === true ? symbols.linkedWorktree : symbols.directory;
+        const marker = git.linked === true ? `${studioGlyph} ${symbols.linkedWorktree}` : studioGlyph;
+        const truncatedPathOverhead = visibleWidth(marker) + 2;
         const pathWidth = visibleWidth(`${marker} ${directory}`);
-        const minimumPath = Math.min(pathWidth, inner - 1, Math.max(8, Math.floor(inner / 4)));
+        const minimumPath = Math.min(pathWidth, inner, Math.max(8, Math.floor(inner / 4)));
         const modelBudget = Math.max(0, inner - minimumPath - 1);
         const modelLabel = truncateToWidth(model, modelBudget);
         let remaining = Math.max(0, modelBudget - visibleWidth(modelLabel));
@@ -237,15 +239,14 @@ export function installFooter(
           .filter((part) => part !== "")
           .join(separator);
         const pathRoom = Math.min(pathWidth, minimumPath + remaining);
+        const visibleMarker = truncateToWidth(marker, pathRoom, "");
         const pathLabel =
           pathRoom >= pathWidth
             ? `${marker} ${directory}`
-            : pathRoom > 3
-              ? `${marker} …${sliceByColumn(directory, Math.max(0, visibleWidth(directory) - pathRoom + 3), pathRoom - 3, true)}`
-              : truncateToWidth(`${marker} ${directory}`, pathRoom);
-        const path = pathLabel.startsWith(marker)
-          ? theme.fg("accent", marker) + theme.fg("text", pathLabel.slice(marker.length))
-          : theme.fg("text", pathLabel);
+            : pathRoom >= truncatedPathOverhead
+              ? `${marker} …${sliceByColumn(directory, Math.max(0, visibleWidth(directory) - pathRoom + truncatedPathOverhead), pathRoom - truncatedPathOverhead, true)}`
+              : visibleMarker;
+        const path = theme.fg("accent", visibleMarker) + theme.fg("text", pathLabel.slice(visibleMarker.length));
         const metadata = left === "" ? "" : separator + left;
         const gap = " ".repeat(Math.max(0, inner - visibleWidth(path + metadata + right)));
         if (!isSage) return [theme.bg("userMessageBg", ` ${path}${metadata}${gap}${right} `)];

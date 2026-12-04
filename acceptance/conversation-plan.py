@@ -102,7 +102,7 @@ def run(output):
         Thread(target=provider.serve_forever, daemon=True).start()
         terminal = ui.Terminal(project, env, output, session)
         try:
-            terminal.wait(lambda: any("▸ ~/project" in line and "tiny" in line for line in terminal.screen.display), "Native lead did not initialize")
+            terminal.wait(lambda: any("\U000f0104 ~/project" in line and "tiny" in line for line in terminal.screen.display), "Native lead did not initialize")
             terminal.contains("Fresh conversation")
             terminal.send(coding_request + "\r")
             terminal.contains("Verified greeting.txt in this checkout.")
