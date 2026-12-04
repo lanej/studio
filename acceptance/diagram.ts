@@ -267,10 +267,19 @@ try {
     port: server.port,
     models: [{ id: "tiny" }, { id: "claude-sonnet-4-6" }],
   });
+  const config = join(home, "config.toml");
+  await writeFile(config, "");
+  env["STUDIO_CONFIG"] = config;
+  const delayed = join(agent, "delayed-resource.ts");
+  await writeFile(
+    delayed,
+    'export default (pi) => { pi.on("resources_discover", async () => { await Bun.sleep(60); }); };\n',
+  );
   const settings = join(agent, "settings.json");
   await writeJson(settings, {
     ...z.record(z.string(), z.unknown()).parse(await readJson(settings)),
     theme: "sage-midnight",
+    extensions: [delayed],
   });
   const session = join(home, "conversation.jsonl");
   if (mermaid === true) {
@@ -413,6 +422,31 @@ try {
       await restored.wait(() => !restored.text().includes("Tab zoom"), "Inspector did not close");
       await waitForTurn(restored, responseText.dismiss);
       assert.equal(requests, 6);
+      await writeFile(config, '[display.theme.colors]\nborderAccent = "#91C4F7"\n[keybindings.diagram]\nzoom = "z"\n');
+      await restored.send("/reload\r");
+      await restored.contains("Reloaded");
+      const offset = restored.raw.length;
+      await restored.send("/diagram\r");
+      await restored.contains("z zoom");
+      await restored.wait(
+        () => restored.raw.subarray(offset).includes("38;2;145;196;247m"),
+        "TOML theme color did not reach the inspector",
+      );
+      await restored.send("z");
+      await restored.contains("▸ System context");
+      await restored.capture("diagram-toml-theme");
+      await restored.send("\x1b");
+      await restored.wait(() => !restored.text().includes("z zoom"), "Remapped inspector did not close");
+      await writeFile(config, "");
+      await restored.send("/reload\r");
+      await restored.contains("Reloaded");
+      const restoredOffset = restored.raw.length;
+      await restored.send("/diagram\r");
+      await restored.contains("Tab zoom");
+      await restored.wait(
+        () => restored.raw.subarray(restoredOffset).includes("38;2;196;178;217m"),
+        "Sage Midnight was not restored",
+      );
     } finally {
       await restored.close();
     }

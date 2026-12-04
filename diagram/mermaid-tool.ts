@@ -1,3 +1,4 @@
+import { loadConfig } from "../config.ts";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getCapabilities, hyperlink, Text } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
@@ -82,11 +83,10 @@ export function mermaidDefinition(name = mermaidTool) {
     },
     parameters,
     async execute(_call, args, signal) {
-      const artifact = await renderMermaidArtifact(
-        join(stateDirectory(), "artifacts", "mermaid"),
-        args.source,
-        !signal ? {} : { signal },
-      );
+      const artifact = await renderMermaidArtifact(join(stateDirectory(), "artifacts", "mermaid"), args.source, {
+        ...(signal ? { signal } : {}),
+        appearance: (await loadConfig()).display.mermaid,
+      });
       const image =
         artifact.status === "rendered" ? await inlinePreview(artifact.pngPath).catch(() => undefined) : undefined;
       signal?.throwIfAborted();

@@ -70,6 +70,10 @@ function binding(...defaults: KeyId[]) {
   return keyList.default(() => [...defaults]);
 }
 
+function exitBinding(...defaults: KeyId[]) {
+  return binding(...defaults).refine((keys) => keys.length > 0, "Keep at least one key to leave the focused view");
+}
+
 function pageDefaults(
   group: { pageUp?: KeyId[] | undefined; pageDown?: KeyId[] | undefined },
   up: KeyId,
@@ -81,6 +85,14 @@ function pageDefaults(
     pageDown: group.pageDown ?? (occupied.includes(down) || group.pageUp?.includes(down) === true ? [] : [down]),
   };
 }
+
+const navigation = {
+  up: binding("up", "k"),
+  down: binding("down", "j"),
+  pageUp: binding("ctrl+u"),
+  pageDown: binding("ctrl+d"),
+};
+const jump = { first: binding("home"), last: binding("end") };
 
 const paneGroups = z
   .strictObject({
@@ -117,6 +129,62 @@ const paneGroups = z
         nextLink: binding("tab"),
         previousLink: binding("shift+tab"),
         quit: binding("q"),
+      })
+      .prefault({}),
+    diagram: z
+      .strictObject({
+        ...navigation,
+        ...jump,
+        inspect: binding("enter", "right", "l"),
+        choose: binding("enter"),
+        back: binding("escape", "left", "h"),
+        close: exitBinding("escape", "ctrl+c"),
+        zoom: binding("tab", "shift+tab"),
+      })
+      .prefault({}),
+    plan: z
+      .strictObject({
+        ...navigation,
+        ...jump,
+        inspect: binding("enter"),
+        back: binding("escape", "left", "h"),
+        close: exitBinding("escape", "ctrl+c"),
+      })
+      .prefault({}),
+    handoff: z
+      .strictObject({
+        ...navigation,
+        activate: binding("enter"),
+        back: binding("left"),
+        close: exitBinding("escape", "ctrl+c"),
+      })
+      .prefault({}),
+    runtimeStatus: z
+      .strictObject({
+        ...navigation,
+        ...jump,
+        activate: binding("enter"),
+        switchColumn: binding("tab", "shift+tab", "left", "right", "h", "l"),
+        back: binding("escape", "h", "left"),
+        close: exitBinding("escape", "ctrl+c", "q"),
+        help: binding("?"),
+        refresh: binding("r"),
+        workerPane: binding("o"),
+        workerView: binding("v"),
+      })
+      .prefault({}),
+    runtimeTask: z
+      .strictObject({
+        ...navigation,
+        ...jump,
+        back: exitBinding("escape"),
+        refresh: binding("r"),
+        openLead: binding("l"),
+        nextTab: binding("tab"),
+        previousTab: binding("shift+tab"),
+        editTask: binding("e"),
+        closeTask: binding("c"),
+        deleteTask: binding("d"),
       })
       .prefault({}),
     decision: z
@@ -189,6 +257,36 @@ export const paneKeybindingsSchema = paneGroups.superRefine((bindings, ctx) => {
   check("tasks", tasks);
   claims.clear();
   check("decision", decision);
+  const { diagram, plan, handoff, runtimeStatus } = bindings;
+  const { inspect, choose, back, close, ...diagramNavigation } = diagram;
+  claims.clear();
+  check("diagram", { ...diagramNavigation, choose, inspect: inspect.filter((key) => !choose.includes(key)), close });
+  claims.clear();
+  check("diagram", {
+    ...diagramNavigation,
+    choose,
+    back,
+    inspect: inspect.filter((key) => !choose.includes(key)),
+    close: close.filter((key) => !back.includes(key)),
+  });
+  const { back: planBack, close: planClose, inspect: planInspect, ...planNavigation } = plan;
+  claims.clear();
+  check("plan", { ...planNavigation, inspect: planInspect, close: planClose });
+  claims.clear();
+  check("plan", { ...planNavigation, back: planBack, close: planClose.filter((key) => !planBack.includes(key)) });
+  claims.clear();
+  check("handoff", handoff);
+  const { back: runtimeBack, switchColumn, close: runtimeClose, ...runtimeNavigation } = runtimeStatus;
+  claims.clear();
+  check("runtimeStatus", { ...runtimeNavigation, switchColumn, close: runtimeClose });
+  claims.clear();
+  check("runtimeStatus", {
+    ...runtimeNavigation,
+    back: runtimeBack,
+    close: runtimeClose.filter((key) => !runtimeBack.includes(key)),
+  });
+  claims.clear();
+  check("runtimeTask", bindings.runtimeTask);
   for (const [action, keys] of Object.entries(decision)) {
     if (keys.some((key) => /^(?:shift\+)?(?:[!-~]|space)$/u.test(key))) {
       ctx.addIssue({

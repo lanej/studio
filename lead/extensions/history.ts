@@ -1,3 +1,4 @@
+import { usesThemeBase } from "../../components/theme-identity.ts";
 import {
   CustomEditor,
   getAgentDir,
@@ -164,8 +165,11 @@ function pickPrompt(
     let column = 0;
     let panStep = 1;
     let pageSize = 1;
-    const matchRole =
-      theme.name === "sage-midnight" ? sageUI.roles.match : theme.name === "dotfiles" ? nordUI.roles.match : undefined;
+    const matchRole = usesThemeBase(theme.name, "sage-midnight")
+      ? sageUI.roles.match
+      : usesThemeBase(theme.name, "dotfiles")
+        ? nordUI.roles.match
+        : undefined;
     const matchColor = matchRole === undefined ? undefined : parseColor(matchRole);
     let cachedPreview: { prompt: string; lines: { text: string; width: number }[]; width: number } | undefined;
     const windowStart = (rows: number) =>

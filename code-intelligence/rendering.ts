@@ -1,6 +1,5 @@
 import { registerCodingRenderer } from "../model-tools/rendering.ts";
-import type { StudioConfig } from "../config.ts";
-import { editFileHeading, inlineDiagnosticLines, syntaxDiffRows } from "./diff.ts";
+import { editFileHeading, inlineDiagnosticLines, syntaxDiffRows, type DiffDisplay } from "./diff.ts";
 import { diffScope, type DiffScope } from "./scopes.ts";
 import { syntaxReplacement, type SyntaxReplacement } from "./syntax-analysis.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -36,7 +35,7 @@ interface View {
 export function registerDiagnosticRendering(
   pi: ExtensionAPI,
   intelligence: CodeIntelligence,
-  diffDisplay: () => StudioConfig["display"],
+  diffDisplay: () => DiffDisplay,
 ) {
   const views = new Map<string, View>();
   const latest = new Map<string, string>();

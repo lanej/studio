@@ -716,24 +716,28 @@ export function registerDiscovery(
         const { lead, worker, reviewer } = requireProfile(config);
         const placement = handoffPlacement(config, record);
         if (
-          !(await reviewHandoff(ctx, {
-            title: record.title,
-            draft,
-            specification: record.specification,
-            includeSpecificationApproval,
-            startSupervision: true,
-            publishSpecification: record.handoff === undefined && record.specification !== undefined,
-            project: target.root,
-            sourceId: target.id,
-            profile: `global · lead ${lead.provider}/${lead.model} · worker ${worker.provider}/${worker.model} · reviewer ${reviewer.provider}/${reviewer.model}`,
-            workers,
-            execution:
-              placement.kind === "retained"
-                ? `retained Zellij target ${placement.target.session}, tab ${String(placement.target.tab)}`
-                : placement.kind === "zellij"
-                  ? "Studio-owned Zellij worker session"
-                  : "Headless (Zellij disabled)",
-          }))
+          !(await reviewHandoff(
+            ctx,
+            {
+              title: record.title,
+              draft,
+              specification: record.specification,
+              includeSpecificationApproval,
+              startSupervision: true,
+              publishSpecification: record.handoff === undefined && record.specification !== undefined,
+              project: target.root,
+              sourceId: target.id,
+              profile: `global · lead ${lead.provider}/${lead.model} · worker ${worker.provider}/${worker.model} · reviewer ${reviewer.provider}/${reviewer.model}`,
+              workers,
+              execution:
+                placement.kind === "retained"
+                  ? `retained Zellij target ${placement.target.session}, tab ${String(placement.target.tab)}`
+                  : placement.kind === "zellij"
+                    ? "Studio-owned Zellij worker session"
+                    : "Headless (Zellij disabled)",
+            },
+            config.keybindings.handoff,
+          ))
         )
           return;
         const current = await requireBinding(ctx);

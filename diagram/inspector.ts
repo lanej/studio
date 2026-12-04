@@ -1,12 +1,7 @@
+import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../components/pane-keybindings.ts";
 import { attachedPaneHeight } from "../components/floating-pane.ts";
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import {
-  matchesKey,
-  stripTerminalSequences,
-  truncateToWidth,
-  visibleWidth,
-  wrapTextWithAnsi,
-} from "@earendil-works/pi-tui";
+import { stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { diagramNodeLabel, diagramProjection, initialView, type Diagram, type DiagramView } from "./model.ts";
 import { renderDiagramCanvas } from "./render.ts";
 
@@ -51,6 +46,7 @@ export async function inspectDiagram(
   ctx: ExtensionContext,
   diagram: Diagram,
   signal?: AbortSignal,
+  keys = defaultPaneKeybindings.diagram,
 ): Promise<string | undefined> {
   if (!ctx.hasUI || signal?.aborted === true) return undefined;
   let view = initialView(diagram);
@@ -62,6 +58,8 @@ export async function inspectDiagram(
   let projection = diagramProjection(diagram, view);
   let nodeOrder = projection.nodes.map((node) => node.id);
   const question = diagram.question;
+  const inspectKeys = question === undefined ? keys.inspect : keys.inspect.filter((key) => !keys.choose.includes(key));
+  const moveHint = paneKeyPair(keys.up, keys.down);
   return ctx.ui.custom<string | undefined>(
     (tui, theme, _keys, done) => {
       let inspecting = false;
@@ -133,13 +131,14 @@ export async function inspectDiagram(
                     ];
             }
           }
-          const action = question === undefined ? (inspecting ? "" : "Enter details") : "Enter choose";
           const hint = [
-            action,
-            inner < 60 ? "↑↓" : inspecting ? "↑↓ scroll" : "↑↓ browse",
-            ...(!inspecting && question !== undefined ? ["l details"] : []),
-            ...(!firstContainer ? [] : ["Tab zoom"]),
-            inspecting ? "Esc back" : question === undefined ? "Esc close" : "Esc cancel",
+            question === undefined ? "" : paneKeyHint(keys.choose, "choose"),
+            inspecting ? "" : paneKeyHint(inspectKeys, "details"),
+            moveHint === "" || inner < 60 ? moveHint : moveHint + (inspecting ? " scroll" : " browse"),
+            firstContainer ? paneKeyHint(keys.zoom, "zoom") : "",
+            inspecting
+              ? paneKeyHint(keys.back, "back")
+              : paneKeyHint(keys.close, question === undefined ? "close" : "cancel"),
           ]
             .filter(Boolean)
             .join(" · ");
@@ -150,33 +149,33 @@ export async function inspectDiagram(
           ].slice(0, height);
         },
         handleInput(input: string) {
-          if (matchesKey(input, "ctrl+c") || (matchesKey(input, "escape") && !inspecting)) {
+          if (matchesPaneKey(input, keys.close) && !(inspecting && matchesPaneKey(input, keys.back))) {
             cancel();
             return;
           }
-          if (matchesKey(input, "enter") && question !== undefined) {
+          if (question !== undefined && matchesPaneKey(input, keys.choose)) {
             done(selected[view]);
             return;
           }
-          if ((matchesKey(input, "tab") || matchesKey(input, "shift+tab")) && firstContainer) {
+          if (firstContainer && matchesPaneKey(input, keys.zoom)) {
             view = view === "context" ? "container" : "context";
             projection = diagramProjection(diagram, view);
             nodeOrder = projection.nodes.map((item) => item.id);
             inspecting = false;
-          } else if (inspecting && (matchesKey(input, "escape") || matchesKey(input, "left") || input === "h")) {
+          } else if (inspecting && matchesPaneKey(input, keys.back)) {
             inspecting = false;
-          } else if (matchesKey(input, "enter") || matchesKey(input, "right") || input === "l") {
+          } else if (matchesPaneKey(input, inspectKeys)) {
             inspecting = true;
             scroll = 0;
           } else {
             const last = inspecting ? maximum : nodeOrder.length - 1;
             let next = inspecting ? scroll : nodeOrder.indexOf(selected[view]);
-            if (matchesKey(input, "down") || input === "j") next++;
-            else if (matchesKey(input, "up") || input === "k") next--;
-            else if (matchesKey(input, "ctrl+d")) next += page;
-            else if (matchesKey(input, "ctrl+u")) next -= page;
-            else if (matchesKey(input, "home")) next = 0;
-            else if (matchesKey(input, "end")) next = last;
+            if (matchesPaneKey(input, keys.down)) next++;
+            else if (matchesPaneKey(input, keys.up)) next--;
+            else if (matchesPaneKey(input, keys.pageDown)) next += page;
+            else if (matchesPaneKey(input, keys.pageUp)) next -= page;
+            else if (matchesPaneKey(input, keys.first)) next = 0;
+            else if (matchesPaneKey(input, keys.last)) next = last;
             else return;
             next = Math.max(0, Math.min(last, next));
             if (inspecting) scroll = next;
