@@ -6,7 +6,7 @@ The README uses Josh Lane’s published Studio artwork and terminal captures fro
 
 `studio-overview.svg` adapts [`static/study/studio-plate.svg`](https://github.com/lanej/lanej.github.com/blob/c18481700cb630bd07e91ba74feed804e63069ae/static/study/studio-plate.svg), source blob `c1c2102889e734537b906505015ceb0c70aafa7d`. It adds an opaque Midnight canvas, self-contained colors, and an accessible description so the artwork works in either GitHub theme.
 
-`studio-overview-mobile.svg` uses the same graph, schedule, and review motifs in a stacked composition. The README selects it at viewport widths of 600 pixels or less. Both illustrations describe responsibilities; they are not screenshots of the application.
+`studio-overview-mobile.svg` uses the same graph, schedule, and review motifs in a stacked composition. The README selects it at viewport widths of 600 pixels or less. Both illustrations pair the Studio and Producer labels with their [approved marks](../brand/README.md). The illustrations describe responsibilities; they are not screenshots of the application.
 
 Edit these SVGs directly. They require no external fonts, scripts, linked resources, or image-generation pipeline.
 

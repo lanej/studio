@@ -195,12 +195,15 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await writeFile(join(artifacts, `${name}.ansi`), transcript);
   };
   try {
+    await see("\u{F0FCE} Producer");
+    assert(output.includes("\x1b[38;2;149;181;211m\u{F0FCE}"), "Producer uses its blue terminal glyph");
     await see("Active workers 0");
     await see("100 tok/min");
     await see("600 tokens (1h)");
     await see("5m buckets");
     output = "";
     terminal.resize(32, 26);
+    await see("\u{F0FCE} Producer");
     await see("Workers 0 · Rev 0");
     await see("100 tok/min · 600/1h");
     output = "";
@@ -375,7 +378,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see(leadSession);
     await see(`/tasks ${id}`);
     send("\x1b");
-    await see("Studio runtime");
+    await see("\u{F0FCE} Producer");
     send("q");
     assert.equal(await Promise.race([child.exited, Bun.sleep(5000).then(() => undefined)]), 0);
     const close = operator("close", dependentId, "--reason", "Index published");
