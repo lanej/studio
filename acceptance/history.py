@@ -234,16 +234,20 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
     def visible(text):
         return text in "\n".join(screen.display)
 
-    def picker_visible(text):
-        picker = []
+    def picker_lines():
+        before_composer = []
         for row in screen.display:
-            if row.lstrip().startswith("Prompt history"):
-                picker = [row]
-            elif picker:
-                if row.lstrip().startswith("──"):
-                    break
-                picker.append(row)
-        return text in "\n".join(picker)
+            if row.lstrip().startswith("──"):
+                break
+            before_composer.append(row)
+        return before_composer
+
+    def picker_open():
+        return any(row.lstrip().startswith(("→ ", "No matching prompts", "Search up to 256 characters"))
+                   for row in picker_lines())
+
+    def picker_visible(text):
+        return text in "\n".join(picker_lines())
 
     def composer_visible(text):
         for index, row in enumerate(screen.display):
@@ -322,8 +326,9 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
 
         send(b"\x01")
         send(b"\x12")
-        wait(lambda: picker_visible("Prompt history") and composer_visible("Model B selected through the picker"),
+        wait(lambda: picker_open() and composer_visible("Model B selected through the picker"),
              "picker keeps the normal prompt editor visible with the highlighted prompt")
+        assert not picker_visible("Prompt history"), "picker opens directly on the matches"
         assert not picker_visible("ctrl+p/n move"), "picker leaves keyboard instructions in the guide"
         assert not picker_visible("Prompt preview"), "short prompts have no automatic preview"
         send(b"\x10")
@@ -342,13 +347,13 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         wait(lambda: visible("Search up to 256 characters"), "oversized query is bounded")
         assert picker_visible("tail"), "long filters scroll to the active end in the header"
         send(b"\x1b")
-        wait(lambda: not visible("Prompt history") and state().get("text") == "Unsaved draft", "cancel preserves draft")
+        wait(lambda: not picker_open() and state().get("text") == "Unsaved draft", "cancel preserves draft")
         send(b"X")
         wait(lambda: state().get("text") == "XUnsaved draft", "cancel preserves the draft cursor")
 
         requests_before_recall = len(provider.models)
         send(b"\x12")
-        wait(lambda: visible("Prompt history"), "reopen history picker")
+        wait(lambda: picker_open(), "reopen history picker")
         send(b"hist oldpr")
         wait(lambda: picker_visible("History older prompt") and not picker_visible("History newer prompt"),
              "noncontiguous fuzzy match")
@@ -357,10 +362,10 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         assert screen.buffer[match_row][match_column].fg.lower() == palette["roles"]["match"][1:].lower()
         wait(lambda: composer_caret("History older prompt") is not None, "composer already owns the caret")
         caret = composer_caret("History older prompt")
-        assert picker_visible("Prompt history  / hist oldpr"), "search query appears in the picker header"
+        assert picker_visible("/ hist oldpr"), "search query appears in the picker header"
         capture("global-history-search")
         send(b"\r")
-        wait(lambda: not visible("Prompt history") and state().get("text") == "History older prompt",
+        wait(lambda: not picker_open() and state().get("text") == "History older prompt",
              "close picker with recalled prompt in the editor")
         wait(lambda: composer_caret("History older prompt") == caret, "selection keeps the caret on the same cell")
         capture("global-history-confirmed")
@@ -379,7 +384,7 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         submit(cross_project_prompt)
         restart(project)
         send(b"/history oth newest\r")
-        wait(lambda: visible("Prompt history") and visible("Other project newest prompt"), "find multiline prompt")
+        wait(lambda: picker_open() and visible("Other project newest prompt"), "find multiline prompt")
         wait(lambda: picker_visible("Prompt preview") and picker_visible("Second line is preserved"), "multiline prompt previews automatically")
         assert not picker_visible("ctrl+j/k scroll") and not picker_visible("alt+←/→ pan"), "preview has no keyboard footer"
         assert not picker_visible("far-right marker"), "long preview line stays on one physical row"
@@ -417,12 +422,12 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         send(b"\x1f")
         wait(lambda: not picker_visible("Prompt preview"), "legacy Ctrl-/ hides the preview")
         send(b"\x1b")
-        wait(lambda: not picker_visible("Prompt history") and state().get("text") == "",
+        wait(lambda: not picker_open() and state().get("text") == "",
              "closing the picker restores the empty composer")
         recall(b"\x10", cross_project_prompt, "history-a")
         recall(b"\x0e", "", "history-a")
         send(b"/history his oldpr\r")
-        wait(lambda: visible("Prompt history") and visible("History older prompt"), "search from slash command")
+        wait(lambda: picker_open() and visible("History older prompt"), "search from slash command")
         send(b"\r")
         wait(lambda: state().get("text") == "History older prompt", "slash command recalls into editor")
 
@@ -430,7 +435,7 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         send(b"/history oth newest\r")
         wait(lambda: picker_visible("Prompt preview"), "automatic preview with authored confirm key")
         send(b"\n")
-        wait(lambda: not picker_visible("Prompt history") and state().get("text") == cross_project_prompt,
+        wait(lambda: not picker_open() and state().get("text") == cross_project_prompt,
              "authored Ctrl-J confirms instead of scrolling the preview")
         unchanged(before)
         send(b"\x03")
@@ -439,7 +444,7 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         before = reload({"tui.editor.deleteWordBackward": "ctrl+r"})
         send(b"Retain only")
         send(b"\x12")
-        assert state()["text"] == "Retain " and not visible("Prompt history"), state()
+        assert state()["text"] == "Retain " and not picker_open(), state()
         unchanged(before)
 
         keybindings.unlink(missing_ok=True)

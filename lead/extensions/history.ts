@@ -293,10 +293,9 @@ function pickPrompt(
           }
         }
 
-        const title = theme.fg("accent", "Prompt history");
-        if (editor === undefined) return [truncateToWidth(title, width), ...input.render(width), ...rows];
-        if (input.getValue() === "") return [truncateToWidth(title, width), ...rows];
-        const prefix = `${title}  ${theme.fg("muted", "/")} `;
+        if (editor === undefined) return [...input.render(width), ...rows];
+        if (input.getValue() === "") return rows;
+        const prefix = theme.fg("muted", "/ ");
         const [filter = ""] = input.render(Math.max(1, width - visibleWidth(prefix)));
         return [truncateToWidth(prefix + theme.fg("text", filter), width), ...rows];
       },

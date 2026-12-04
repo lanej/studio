@@ -81,7 +81,7 @@ Run `studio` or `studio lead` from the directory where you want to work. Studio 
 
 ![Studio editing and verifying a file in the current checkout](assets/direct-coding-100.png)
 
-In the daily lead editor, **Ctrl+P** and **Ctrl+N** move through submitted prompts across Studio projects and sessions. Moving forward past the newest result restores the draft. Open fuzzy search with **Ctrl+R** or `/history [query]`. Type part of a prompt to filter the list. The query appears in the picker header, and the highlighted prompt and caret stay in the editor. Press **Enter** to recall it for editing, or **Esc** to return to the draft and its cursor position. **Ctrl+L** opens Pi's model picker.
+In the daily lead editor, **Ctrl+P** and **Ctrl+N** move through submitted prompts across Studio projects and sessions. Moving forward past the newest result restores the draft. Open fuzzy search with **Ctrl+R** or `/history [query]`. Type part of a prompt to filter the list. The query appears above the matches, and the highlighted prompt and caret stay in the editor. Press **Enter** to recall it for editing, or **Esc** to return to the draft and its cursor position. **Ctrl+L** opens Pi's model picker.
 
 In the history picker, **Ctrl+P** and **Ctrl+N** cycle through matches. Search ignores case until the query uses an uppercase letter. Match and selection colors follow the shared Dotfiles picker theme. Multiline and long prompts open a bottom preview automatically, and **Ctrl+/** toggles it. **Alt+Left** and **Alt+Right** pan long lines, and **Ctrl+J** and **Ctrl+K** scroll through the original lines.
 
