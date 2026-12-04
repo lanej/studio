@@ -10,7 +10,6 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { z } from "zod";
-import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { fixtureMetricsEnv } from "./beads-fixture.ts";
 import { withBeadsHttp } from "./beads-http-fixture.ts";
@@ -62,7 +61,10 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     await writeFile(join(agent, "settings.json"), JSON.stringify({ theme: "sage-midnight" }));
     if (options.dotfilesZellijHome === undefined) {
       await mkdir(zellijConfig, { recursive: true });
-      await writeFile(join(zellijConfig, "config.kdl"), "show_startup_tips false\nshow_release_notes false\n");
+      await writeFile(
+        join(zellijConfig, "config.kdl"),
+        'show_startup_tips false\nshow_release_notes false\nkeybinds { normal { unbind "Ctrl o"; }; }\n',
+      );
     } else {
       const configuredHome = options.dotfilesZellijHome;
       for (const directory of [".config/zellij", ".local/share/zellij/plugins"])
@@ -135,10 +137,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       capture = join(options.terminalOutput, `${label}.ansi`);
     }
     await run(
-      "python3",
+      process.execPath,
       [
-        "-B",
-        join(root, "acceptance/runtime-titles.py"),
+        "--no-env-file",
+        "--config=resources/bunfig.toml",
+        join(root, "acceptance/runtime-titles.ts"),
         session,
         task.id,
         String(pane.id),
@@ -1323,8 +1326,6 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
               "GIT_CONFIG_NOSYSTEM",
               "XDG_STATE_HOME",
               "XDG_CONFIG_HOME",
-              "UV_PYTHON",
-              "UV_PYTHON_DOWNLOADS",
             ].flatMap((key) => (env[key] === undefined ? [] : [[key, env[key]]])),
           ),
           session,
@@ -1332,11 +1333,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         }),
       );
       await run(
-        "uv",
+        process.execPath,
         [
-          "run",
-          "--script",
-          join(root, "acceptance/task-recovery.py"),
+          "--no-env-file",
+          "--config=resources/bunfig.toml",
+          join(root, "acceptance/task-recovery.ts"),
           "--input",
           input,
           "--output",
@@ -1344,10 +1345,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         ],
         {
           cwd: root,
-          env: {
-            ...env,
-            UV_CACHE_DIR: process.env["UV_CACHE_DIR"] ?? join(homedir(), ".cache", "uv"),
-          },
+          env,
           timeout: 90000,
         },
       );

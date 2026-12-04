@@ -95,7 +95,8 @@ function liveProcesses(): LiveProcess[] {
     .trim()
     .split("\n")
     .flatMap((line) => {
-      const match = /^\s*(\d+)\s+(\d+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d{4})\s+(.*)$/u.exec(line);
+      // macOS can print the nobody UID as -2. Keep the row parseable before filtering to our UID.
+      const match = /^\s*(\d+)\s+(-?\d+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d{4})\s+(.*)$/u.exec(line);
       const [, pid, owner, started, command] = match ?? [];
       if (pid === undefined || owner === undefined || started === undefined || command === undefined)
         throw new Error("Process inventory is incomplete.");

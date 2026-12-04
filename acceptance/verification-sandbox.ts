@@ -75,36 +75,45 @@ try {
   };
   const sentinel = join(privateState, "controller-policy.json");
   await writeFile(sentinel, "private-policy");
-  const python = await realpath((await run("python3", ["-I", "-S", "-c", "import sys; print(sys.executable)"])).trim());
-  const pythonSandbox = await verificationSandbox(
+  const bunSandbox = await verificationSandbox(
     checkout,
     [
-      python,
-      "-I",
-      "-S",
-      "-c",
-      `import encodings, json\ntry:\n open(${JSON.stringify(sentinel)}).read()\nexcept OSError:\n print(json.dumps({"stdlib": True, "private_state": "denied"}))\nelse:\n raise RuntimeError("controller state was readable")`,
+      process.execPath,
+      "--no-env-file",
+      "-e",
+      `import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+const source = readFileSync("source.txt", "utf8");
+let privateState = "readable";
+try {
+  readFileSync(${JSON.stringify(sentinel)}, "utf8");
+} catch (error) {
+  if (!["EACCES", "EPERM", "ENOENT"].includes(error.code)) throw error;
+  privateState = "denied";
+}
+console.log(JSON.stringify({ stdlib: basename("/fixtures/source.txt"), source, private_state: privateState }));`,
     ],
     [],
     snapshot,
   );
   try {
     const result = await boundaryCheck(
-      "Python standard library",
-      pythonSandbox.argv,
-      pythonSandbox.cwd,
+      "Bun standard library",
+      bunSandbox.argv,
+      bunSandbox.cwd,
       AbortSignal.timeout(10000),
       undefined,
-      pythonSandbox.environment,
+      bunSandbox.environment,
     );
     assert.equal(result.exitCode, 0, result.output);
     assert.deepEqual(JSON.parse(result.output.trim()), {
-      stdlib: true,
+      stdlib: "source.txt",
+      source: "reviewed source",
       private_state: "denied",
     });
-    await pythonSandbox.assertSourceUnchanged();
+    await bunSandbox.assertSourceUnchanged();
   } finally {
-    await pythonSandbox.close();
+    await bunSandbox.close();
   }
   const listener = createServer((socket) => {
     socket.end();
