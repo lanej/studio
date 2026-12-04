@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
+import sage from "../resources/sage-midnight.json" with { type: "json" };
+import terminalTheme from "../resources/sage-terminal-ui.json" with { type: "json" };
 import { sageFixture } from "./markdown-theme.ts";
 import {
   complete,
@@ -34,6 +36,21 @@ const reference = [
 ];
 const continuation = "[2 more lines in file. Use offset=13 to continue.]";
 const expectedRange = `${reference.join("\n")}\n\n${continuation}`;
+const yamlPath = "references/metrics.yaml";
+const yamlExcerpt = [
+  "- name: run_metrics",
+  "  fields:",
+  "    - name: completion_pct",
+  "      description: Runs completed, rounded to 2 decimals. NULL when no runs are recorded.",
+  "      default: NULL",
+  "      precision: 2",
+  "    - name: sample_count",
+  "      description: NULL when the first sample is pending.",
+  "      enabled: true",
+];
+const yamlOffset = 116 - yamlExcerpt.length;
+const yamlContinuation = "[72 more lines in file. Use offset=116 to continue.]";
+const expectedYaml = `${yamlExcerpt.join("\n")}\n\n${yamlContinuation}`;
 const ordinary = "A plain text read.\n";
 const fallbackCalls = [
   { id: "ordinary-read", args: { path: "ordinary.txt" } },
@@ -86,9 +103,19 @@ const server = Bun.serve({
       assert.equal(messageText(last), expectedRange);
       return complete({ role: "assistant", content: "Reference ready." });
     }
-    const fallback = fallbackCalls[step - 5];
+    if (step === 5)
+      return complete(
+        tool("read", { path: yamlPath, offset: yamlOffset, limit: yamlExcerpt.length }, "yaml-read"),
+        "tiny",
+        "tool_calls",
+      );
+    if (step === 6) {
+      assert.equal(messageText(last), expectedYaml);
+      return complete({ role: "assistant", content: "Metrics ready." });
+    }
+    const fallback = fallbackCalls[step - 7];
     if (fallback !== undefined) return complete(tool("read", fallback.args, fallback.id), "tiny", "tool_calls");
-    assert.equal(step, 9);
+    assert.equal(step, 11);
     assert.match(messageText(last), /Showing lines/u);
     return complete({ role: "assistant", content: "Native read checks complete." });
   },
@@ -102,6 +129,11 @@ try {
   await mkdir(join(project, "large"));
   await writeFile(join(project, "skills/demo/SKILL.md"), document);
   await writeFile(join(project, referencePath), [...reference, "", "Out-of-range appendix."].join("\n"));
+  await mkdir(join(project, "references"));
+  await writeFile(
+    join(project, yamlPath),
+    "# Previous metric\n".repeat(yamlOffset - 1) + yamlExcerpt.join("\n") + "\n# Later metric".repeat(72),
+  );
   await writeFile(join(project, "ordinary.txt"), ordinary);
   await writeFile(join(project, "large/SKILL.md"), "# Truncated raw heading\n".repeat(2200));
   await writeJson(join(agent, "models.json"), {
@@ -162,6 +194,34 @@ console.log(session.getSessionFile());`,
     assert.doesNotMatch(terminal.text(), /# Render verification|```sh|\| Check \| Evidence \||Out-of-range appendix/u);
     await terminal.capture("markdown-reference-expanded");
     await terminal.send("\x0f");
+    await terminal.resize(100, 26);
+    await terminal.send("Read the metrics excerpt.\r");
+    await terminal.contains("Metrics ready.");
+    await terminal.send("\x0f");
+    await terminal.contains(`${yamlPath}:${String(yamlOffset)}-115`);
+    await terminal.contains(yamlContinuation);
+    const noticeRow = terminal.screen.display.findIndex((line) => line.trim() === yamlContinuation);
+    assert(noticeRow > 0 && terminal.screen.rowText(noticeRow - 1).trim() === "", terminal.text());
+    terminal.assertStyledText(yamlContinuation, { fg: sage.colors.muted, lines: [noticeRow] });
+    const defaultRow = terminal.screen.display.findIndex((line) => line.includes("default: NULL"));
+    terminal.assertStyledText("description", { fg: sage.vars.syntaxMember });
+    terminal.assertStyledText("NULL when no runs are recorded.", { fg: sage.colors.syntaxString });
+    terminal.assertStyledText("NULL when the first sample is pending.", { fg: sage.colors.syntaxString });
+    terminal.assertStyledText("NULL", { fg: sage.vars.syntaxNull, lines: [defaultRow] });
+    terminal.assertStyledText("true", { fg: sage.vars.syntaxBooleanTrue });
+    assert.doesNotMatch(terminal.text(), /Previous metric|Later metric/u);
+    await writeFile(
+      join(output, "ranged-yaml.png"),
+      await terminal.screen.png({
+        foreground: terminalTheme.roles.text,
+        background: terminalTheme.roles.surface,
+        ansiPalette: terminalTheme.ansi,
+        cellWidth: 10,
+        cellHeight: 23,
+      }),
+    );
+    await terminal.send("\x0f");
+    await terminal.resize(100, 32);
     await terminal.send("Read the fallback fixtures.\r");
     await terminal.contains("Native read checks complete.");
     await terminal.send("\x0f");
@@ -179,26 +239,28 @@ console.log(session.getSessionFile());`,
     assert.equal(results.get("skill-read")?.toolName, "read");
     assert.deepEqual(results.get("skill-read")?.content, [{ type: "text", text: document }]);
     assert.deepEqual(results.get("reference-read")?.content, [{ type: "text", text: expectedRange }]);
+    assert.deepEqual(results.get("yaml-read")?.content, [{ type: "text", text: expectedYaml }]);
     assert.deepEqual(results.get("ordinary-read")?.content, [{ type: "text", text: ordinary }]);
     assert.equal(results.get("missing-read")?.isError, true);
     assert.match(results.get("range-read")?.content[0]?.text ?? "", /more lines in file/u);
     assert.equal(results.get("truncated-read")?.details?.truncation?.truncated, true);
-    assert.equal(requests.length, 9);
+    assert.equal(requests.length, 11);
     await writeFile(join(output, "private-transcript.jsonl"), transcript);
     await writeJson(join(output, "private-provider-requests.json"), requests);
     await writeJson(join(output, "proof.json"), {
       nativePi: true,
-      producer: "builtin read of a skill and a Markdown reference",
+      producer: "builtin read of a skill, a Markdown reference and YAML source",
       providerRequests: requests.length,
-      modelAndPersistedMarkdownBytesUnchanged: true,
+      modelAndPersistedReadBytesUnchanged: true,
       rangedReferenceRenderedWithContinuation: true,
+      rangedYamlStyledWithSeparateContinuation: true,
       collapsedExpandedResize: [100, 60],
       plainTextErrorsAndTruncationRetained: true,
       captureMethod: "reconstruction of actual Pi PTY frames",
       externalInference: false,
     });
     console.log(
-      "Native skill and ranged Markdown reads, expansion, collapse and resize, continuation, unchanged result bytes, and fallback receipts passed.",
+      "Native skill, ranged Markdown and YAML reads, expansion, collapse and resize, continuation, unchanged result bytes, and fallback receipts passed.",
     );
   } finally {
     await terminal.close();

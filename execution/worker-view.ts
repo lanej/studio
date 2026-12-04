@@ -29,7 +29,7 @@ import {
   type TUI,
 } from "@earendil-works/pi-tui";
 import { configuredMarkdownTheme, piTheme } from "./pi-theme.ts";
-import { markdownReadRenderers } from "../model-tools/markdown-read-renderer.ts";
+import { readRenderers } from "../model-tools/read-renderer.ts";
 import { processFailure, processMatchesStart } from "../process.ts";
 import {
   changeObservation,
@@ -77,7 +77,7 @@ export class RuntimeWorkerView {
   private readonly settings = SettingsManager.create(process.cwd());
   private readonly markdownTheme: MarkdownTheme;
   private readonly border: DynamicBorder;
-  private readonly markdownRead = markdownReadRenderers(
+  private readonly fileRead = readRenderers(
     defineTool(createReadToolDefinition(process.cwd())),
     () => this.markdownTheme,
   );
@@ -305,7 +305,7 @@ export class RuntimeWorkerView {
           detail.id,
           detail.args,
           { showImages: false, outputPad: pad },
-          verbatimReads.has(key) ? this.markdownRead : this.renderers.get(detail.name.replace(/^base_/u, "")),
+          verbatimReads.has(key) ? this.fileRead : this.renderers.get(detail.name.replace(/^base_/u, "")),
           this.tui,
           this.attempt.checkout?.path ?? process.cwd(),
         );

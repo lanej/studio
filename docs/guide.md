@@ -61,7 +61,7 @@ The footer keeps Studio’s aperture at the bottom left, followed by the linked-
 
 In a shell tool call, a heredoc delimiter can name its language. For example, `cat <<'MD'` renders Markdown, `psql <<'SQL'` highlights SQL, and `cat <<'SHELL'` highlights shell source. Tags are case-insensitive. Studio also recognizes a GitHub issue or PR body supplied with `--body-file - <<'EOF'`. Expand the call with `Ctrl+O` to see the original source and delimiters.
 
-Press `Ctrl+O` to expand a `.md` or `.markdown` read. Studio formats the returned headings, links, lists, tables, and code using the active Markdown theme. For a line range, the header shows the requested range and a continuation notice appears below the excerpt when more lines are available. Pi keeps its compact skill label for `SKILL.md` and shows its native diagnostics for errors and output-size limits.
+Press `Ctrl+O` to expand a file read. Studio renders `.md` and `.markdown` documents with the active Markdown theme and uses Pi’s source highlighting for other file types. For a line range, the header shows the requested range. If the range or Pi’s output limit leaves more lines to read, the next offset appears below the source in muted text. Pi keeps its compact skill label for `SKILL.md` and its diagnostics for errors and output-size limits.
 
 A lead can show software architecture in two C4 views. **System context** shows the system in scope, the people who use it, and the other systems it talks to. **Containers** opens that boundary to show the applications and data stores inside, with labeled connections and known protocols. Both views come from the same model. For example, ask “Show the system boundary for parcel tracking, then let me inspect how carrier events reach the scan store.” See the [system context](assets/diagram-context.png) and [container view](assets/diagram-containers.png).
 
@@ -357,7 +357,7 @@ The native Beads probe uses a disposable service to race claims, edit the accept
 The capture shows the native worker and verified Beads result in an isolated Zellij session with the installed `dotfiles` theme, `tmux` layout, and `lane-status` bar. The trial used a deterministic loopback provider.
 
 
-Run `bun acceptance/skill-rendering.ts --output /path/to/captures` to exercise built-in Markdown reads through a disposable native Pi session and loopback provider. The fixture checks skill expansion, collapse and resize, a ranged reference with a continuation notice, raw model and transcript content, and native error and truncation diagnostics.
+Run `bun acceptance/skill-rendering.ts --output /path/to/captures` to exercise file reads through a disposable native Pi session and loopback provider. The fixture covers Markdown documents, ranged YAML with a continuation notice, expansion and resize, raw model and transcript content, and native error and truncation diagnostics.
 
 Run `bun acceptance/terminal.ts` to exercise discovery, task navigation and details, directory switching, and draft entry through actual Pi PTYs with controlled services. The task views check theme colors, title-first icons, collapsed identity and evidence, dependency links, and selection persistence at 80 and 60 columns. Pass `--discovery-only` for title entry, selection, Escape, and saved-answer resume at 100 and 60 columns. Captures reconstruct native PTY cells and go to the ignored `.aot/terminal` directory by default. PNG captures use Menlo on macOS and DejaVu Sans Mono on Linux.
 

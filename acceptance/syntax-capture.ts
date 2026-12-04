@@ -10,7 +10,7 @@ import { ProcessTerminal, TuiMainScreen, visibleWidth } from "@earendil-works/pi
 import hljs from "highlight.js/lib/core.js";
 import { z } from "zod";
 import { modelToolRenderers } from "../model-tools/rendering.ts";
-import { registerMarkdownReadRendering } from "../model-tools/markdown-read-renderer.ts";
+import { registerReadRendering } from "../model-tools/read-renderer.ts";
 import pi from "../node_modules/@earendil-works/pi-coding-agent/package.json" with { type: "json" };
 import piTui from "../node_modules/@earendil-works/pi-tui/package.json" with { type: "json" };
 import {
@@ -95,7 +95,7 @@ class CaptureScreen extends TuiMainScreen {
 function readOutput(source: string, language: Request["language"]): ToolExecutionComponent {
   // The ordinary Studio read route uses Pi's renderer; its skill middleware passes these files through.
   const host = { registerToolRenderer() {} };
-  registerMarkdownReadRendering(host);
+  registerReadRendering(host);
   const renderers = modelToolRenderers(host, { operation: "read", tool: { name: "read" } });
   const component = new ToolExecutionComponent(
     "read",

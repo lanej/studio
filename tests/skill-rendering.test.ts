@@ -7,6 +7,12 @@ import {
   createAgentSessionFromServices,
   createAgentSessionServices,
   createReadTool,
+  createReadToolDefinition,
+  defineTool,
+  DEFAULT_MAX_BYTES,
+  DEFAULT_MAX_LINES,
+  type ReadToolInput,
+  type ToolRenderers,
   SessionManager,
   SettingsManager,
   initTheme,
@@ -16,16 +22,17 @@ import {
 import { Text, stripTerminalSequences, visibleWidth, ProcessTerminal, TuiMainScreen } from "@earendil-works/pi-tui";
 import { claudeTools } from "../model-tools/dialects/claude.ts";
 import { modelToolRenderers } from "../model-tools/rendering.ts";
-import { registerMarkdownReadRendering } from "../model-tools/markdown-read-renderer.ts";
+import { readRenderers, registerReadRendering } from "../model-tools/read-renderer.ts";
+import { loadAllHighlightLanguages } from "../node_modules/@earendil-works/pi-coding-agent/dist/utils/syntax-highlight.js";
 import { theme } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 
 const document =
   "# Skill heading\n\n- first item\n- **second item**\n\n[Documentation](https://example.com/skill)\n\n```ts\nconst answer = 42;\n```\n";
 type Resolver = Parameters<ExtensionAPI["registerToolRenderer"]>[0];
 
-await test("Markdown read middleware composes without changing other tools or call renderers", () => {
+await test("File read middleware composes without changing other tools or call renderers", () => {
   let resolver: Resolver | undefined;
-  registerMarkdownReadRendering({
+  registerReadRendering({
     registerToolRenderer(value: Resolver) {
       resolver = value;
     },
@@ -77,7 +84,7 @@ await test("expanded Markdown reads render documents and ranges while retaining 
         noSkills: true,
         noPromptTemplates: true,
         noThemes: true,
-        extensionFactories: [registerMarkdownReadRendering],
+        extensionFactories: [registerReadRendering],
       },
     }),
     sessionManager: SessionManager.inMemory(cwd),
@@ -226,7 +233,79 @@ await test("expanded Markdown reads render documents and ranges while retaining 
   }
 });
 
-await test("Claude's numbered Read renders Markdown ranges and retains the range header", () => {
+await test("Pi continuation notices are distinct from source across file types and automatic caps", async (t) => {
+  initTheme("dark", false);
+  await loadAllHighlightLanguages();
+  const cwd = await mkdtemp(join(tmpdir(), "studio-read-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const read = createReadTool(cwd);
+  const native = defineTool(createReadToolDefinition(cwd));
+  const registered = readRenderers(native);
+  const ui = new TuiMainScreen(new ProcessTerminal());
+  const render = (
+    args: ReadToolInput,
+    result: Parameters<ToolExecutionComponent["updateResult"]>[0],
+    renderers: ToolRenderers,
+  ) => {
+    const card = new ToolExecutionComponent("read", "fixture", args, { showImages: false }, renderers, ui, cwd);
+    card.updateResult(result);
+    card.setExpanded(true);
+    return card.render(100);
+  };
+
+  const notice = "[2 more lines in file. Use offset=3 to continue.]";
+  const description = "Cast as STRING. NULL when no rating operations recorded.";
+  const yaml = `description: ${description}\nvalue: NULL`;
+  for (const [path, source, remainder] of [
+    ["checks.yml", yaml, "# more\n# end"],
+    ["checks.yaml", yaml, "# more\n# end"],
+    ["module.ts", "const n = 1;\nexport { n };", "// more\n// end"],
+    ["notes.unknown", "source one\nsource two", `\n${notice}`],
+    ["NOTICE", "source one\nsource two", `\n${notice}`],
+  ] as const) {
+    await writeFile(join(cwd, path), source + "\n" + remainder);
+    const args = { path, limit: 2 };
+    const result = { ...(await read.execute("read", args)), isError: false };
+    const before = structuredClone(result);
+    const rows = render(args, result, registered);
+    const display = rows.join("\n");
+    assert.ok(display.includes(theme.fg("muted", notice)), path);
+    const nativeRows = render(args, { ...result, content: [{ type: "text", text: source }] }, native);
+    for (const line of source.split("\n")) {
+      const original = nativeRows.find((row) => stripTerminalSequences(row).trim() === line);
+      assert.ok(original !== undefined && rows.includes(original), `${path}: ${line}`);
+    }
+    if (source === yaml) {
+      assert.ok(display.includes(theme.fg("syntaxString", description)), path);
+      assert.ok(display.includes(theme.fg("syntaxNull", "NULL")), path);
+    }
+    assert.deepEqual(result, before);
+    const full = { ...(await read.execute("read", { path })), isError: false };
+    for (const args of [{ path }, { path, limit: 4 }]) {
+      assert.deepEqual(render(args, full, registered), render(args, full, native), path);
+    }
+  }
+
+  for (const [cap, content] of [
+    ["lines", "row\n".repeat(DEFAULT_MAX_LINES) + "end"],
+    ["bytes", "retained\n" + "x".repeat(DEFAULT_MAX_BYTES)],
+  ] as const) {
+    const args = { path: cap + ".log" };
+    await writeFile(join(cwd, args.path), content);
+    const result = { ...(await read.execute("read", args)), isError: false };
+    const block = result.content[0];
+    assert.ok(block?.type === "text");
+    const continuation = block.text.split("\n").at(-1);
+    assert.ok(continuation);
+    assert.match(continuation, /^\[Showing lines .*to continue\.\]$/u);
+    const rows = render(args, result, registered);
+    assert.ok(rows.join("\n").includes(theme.fg("muted", continuation)), cap);
+    const warning = render(args, result, native).find((row) => stripTerminalSequences(row).includes("[Truncated:"));
+    assert.ok(warning !== undefined && rows.includes(warning), cap);
+  }
+});
+
+await test("Claude's numbered Read preserves Markdown, range headers, and source continuations", () => {
   initTheme("dark", false);
   let canonical: Resolver | undefined;
   const host = {
@@ -234,7 +313,7 @@ await test("Claude's numbered Read renders Markdown ranges and retains the range
       canonical = renderer;
     },
   };
-  registerMarkdownReadRendering(host);
+  registerReadRendering(host);
   assert.ok(canonical !== undefined);
   const ui = new TuiMainScreen(new ProcessTerminal());
   const binding = claudeTools.find(({ operation }) => operation === "read");
@@ -263,4 +342,24 @@ await test("Claude's numbered Read renders Markdown ranges and retains the range
   assert.match(plain, /Skill heading/u);
   assert.match(plain, /second item/u);
   assert.doesNotMatch(plain, /# Skill heading|\*\*second item\*\*|7\s+Skill heading/u);
+
+  const notice = "[9 more lines in file. Use offset=8 to continue.]";
+  const yaml = new ToolExecutionComponent(
+    "Read",
+    "range",
+    { file_path: "config.yml", offset: 7, limit: 1 },
+    { showImages: false },
+    modelToolRenderers(host, binding),
+    ui,
+    process.cwd(),
+  );
+  yaml.updateResult({
+    content: [{ type: "text", text: `7\tvalue: NULL\n\n${notice}` }],
+    details: undefined,
+    isError: false,
+  });
+  yaml.setExpanded(true);
+  const rows = yaml.render(100);
+  assert.ok(rows.some((row) => stripTerminalSequences(row).trim() === "value: NULL"));
+  assert.ok(rows.some((row) => row.includes(theme.fg("muted", notice))));
 });

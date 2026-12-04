@@ -11,10 +11,13 @@ function plain(text: string): string {
   return stripTerminalSequences(text).replace(/[^\P{Cc}\n\t]/gu, " ");
 }
 
-function presentationData(data: unknown) {
-  const serialized = JSON.stringify(data ?? null, (_key, value: unknown) =>
-    typeof value === "string" ? plain(value) : value,
-  );
+function presentationData(data: unknown, readText?: string) {
+  const serialized = JSON.stringify(data ?? null, (key, value: unknown) => {
+    if (typeof value !== "string") return value;
+    // Pi repeats the returned source in its truncation receipt. A line cut can leave a final CR there.
+    if (key === "content" && readText?.startsWith(value + "\n\n[")) return value;
+    return plain(value);
+  });
   return z.json().parse(JSON.parse(serialized) as unknown);
 }
 
@@ -34,15 +37,16 @@ const singleText = z.tuple([z.object({ type: z.literal("text"), text: z.string()
 
 export function recordedToolResult(toolName: string, result: unknown) {
   const content = result !== null && typeof result === "object" && "content" in result ? result.content : undefined;
-  const text = plain(blocks(content));
-  // Replay can interpret a read as a document only when the original text survived recording intact.
-  const verbatimRead =
-    (toolName === "read" || toolName === "base_read") && singleText.safeParse(content).data?.[0].text === text;
+  const source =
+    toolName === "read" || toolName === "base_read" ? singleText.safeParse(content).data?.[0].text : undefined;
+  // CRLF is a line ending. Only use the normalized copy to distinguish it from a standalone control.
+  const lines = source?.replaceAll("\r\n", "\n");
+  const verbatim = lines !== undefined && lines === plain(lines) ? source : undefined;
   return {
-    content: text,
-    ...(verbatimRead ? { verbatimRead: true as const } : {}),
+    content: verbatim ?? plain(blocks(content)),
+    ...(verbatim !== undefined ? { verbatimRead: true as const } : {}),
     ...(result !== null && typeof result === "object" && "details" in result && result.details !== undefined
-      ? { details: presentationData(result.details) }
+      ? { details: presentationData(result.details, verbatim) }
       : {}),
   };
 }

@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { ReasoningLevel } from "../config.ts";
 import { packageRoot } from "../package-resources.ts";
-import { registerMarkdownReadRendering } from "../model-tools/markdown-read-renderer.ts";
+import { registerReadRendering } from "../model-tools/read-renderer.ts";
 import { processFailure, processStart } from "../process.ts";
 import { assignmentInputExtension } from "../worker/extensions/assignment-input.ts";
 import { currentPaneId, requireInteractivePane } from "./interactive-target.ts";
@@ -93,7 +93,7 @@ const runWorker: InteractiveWorker = async ({ cwd, directory, selection, profile
   if (mode) throw new Error("This attempt already used its native worker");
   await check();
   const sessionManager = SessionManager.create(cwd, directory, { id });
-  const extensions = [assignmentInputExtension(check), registerMarkdownReadRendering];
+  const extensions = [assignmentInputExtension(check), registerReadRendering];
   const runtime = await createAgentSessionRuntime(
     async ({ sessionManager: current }) => {
       if (current !== sessionManager) throw new Error("The assigned session cannot change");

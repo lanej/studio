@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
+import { createReadTool, DEFAULT_MAX_BYTES } from "@earendil-works/pi-coding-agent";
 import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { processStart } from "../process.ts";
@@ -22,6 +23,36 @@ test("only a single read text block preserved verbatim can become a document in 
   });
   const details = { truncation: { truncated: true } };
   expect(recordedToolResult("read", { content: [text], details }).details).toEqual(details);
+});
+
+test("recorded reads retain CRLF source, explicit ranges and automatic truncation receipts", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "studio-crlf-read-"));
+  try {
+    const path = "example.yml";
+    const source = "enabled: true\r\nvalue: 42\r";
+    writeFileSync(join(directory, path), source + "\n" + "x".repeat(DEFAULT_MAX_BYTES));
+    const read = createReadTool(directory);
+    for (const args of [{ path, limit: 2 }, { path }]) {
+      const result = await read.execute("fixture", args);
+      const block = result.content[0];
+      assert.ok(block?.type === "text");
+      assert.ok(block.text.startsWith(source + "\n\n["));
+      if (args.limit === undefined) {
+        expect(result.details).toMatchObject({ truncation: { truncatedBy: "bytes", content: source } });
+      }
+      const recorded = recordedToolResult("read", result);
+      expect(recorded.verbatimRead).toBe(true);
+      expect(recorded.content).toBe(block.text);
+      expect(recorded.details).toEqual(result.details);
+    }
+    for (const control of ["\r", "\0"]) {
+      expect(recordedToolResult("read", { content: [{ type: "text", text: `a${control}b\r\nc` }] })).toEqual({
+        content: "a b \nc",
+      });
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("guidance is fenced by both the runtime launch and the exact Pi child", async () => {
