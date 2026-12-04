@@ -32,7 +32,7 @@ output = options.output.resolve()
 output.mkdir(parents=True, exist_ok=True)
 columns, rows = options.columns, 28
 (output / "geometry.json").write_text(json.dumps({"columns": columns, "rows": rows}))
-palette = json.loads((root / "resources/colors.json").read_text())
+palette = json.loads((root / "resources/sage-terminal-ui.json").read_text())
 
 class Provider(BaseHTTPRequestHandler):
     def log_message(self, *_args):
@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
                    env=env, check=True, stdout=subprocess.DEVNULL)
     settings_path = agent / "settings.json"
     settings = json.loads(settings_path.read_text())
-    settings.update({"enabledModels": [f"fixture/{model}" for model in models],
+    settings.update({"theme": "sage-midnight", "enabledModels": [f"fixture/{model}" for model in models],
                      "retry": {"enabled": False}, "historyFixtureSentinel": "preserved"})
     settings_path.write_text(json.dumps(settings))
     keybindings = agent / "keybindings.json"
@@ -234,6 +234,23 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
     def visible(text):
         return text in "\n".join(screen.display)
 
+    def picker_visible(text):
+        picker = []
+        for row in screen.display:
+            if row.lstrip().startswith("Prompt history"):
+                picker = [row]
+            elif picker:
+                if row.lstrip().startswith("──"):
+                    break
+                picker.append(row)
+        return text in "\n".join(picker)
+
+    def composer_visible(text):
+        for index, row in enumerate(screen.display):
+            if row.lstrip().startswith("──"):
+                return text in "\n".join(screen.display[index + 1:])
+        return False
+
     try:
         initial = wait(lambda: state().get("selected") == "history-a", "native Pi startup")
         assert sorted(initial["available"]) == models and sorted(initial["scoped"]) == models, initial
@@ -294,10 +311,16 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         recall(b"\x0e", "Model B selected through the picker", "history-a")
         recall(b"\x0e", "Unsaved draft", "history-a")
 
+        send(b"\x01")
         send(b"\x12")
-        wait(lambda: visible("Prompt history"), "global prompt history picker")
+        wait(lambda: picker_visible("Prompt history") and composer_visible("Model B selected through the picker"),
+             "picker keeps the normal prompt editor visible with the highlighted prompt")
+        assert not picker_visible("ctrl+p/n move"), "picker leaves keyboard instructions in the guide"
+        assert not picker_visible("Prompt preview"), "short prompts have no automatic preview"
         send(b"\x10")
-        wait(lambda: visible("→ History older prompt"), "Ctrl-P wraps to the oldest result")
+        wait(lambda: picker_visible("→ History older prompt") and composer_visible("History older prompt"),
+             "Ctrl-P wraps to the oldest result and shows it in the composer")
+        assert state()["text"] == "Unsaved draft", "highlighting leaves the actual draft intact"
         send(b"\x0e")
         wait(lambda: visible("→ Model B selected through the picker"), "Ctrl-N wraps to the newest result")
         send(b"\x0e")
@@ -310,15 +333,24 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         wait(lambda: visible("Search up to 256 characters"), "oversized query is bounded")
         send(b"\x1b")
         wait(lambda: not visible("Prompt history") and state().get("text") == "Unsaved draft", "cancel preserves draft")
+        send(b"X")
+        wait(lambda: state().get("text") == "XUnsaved draft", "cancel preserves the draft cursor")
 
         requests_before_recall = len(provider.models)
         send(b"\x12")
         wait(lambda: visible("Prompt history"), "reopen history picker")
         send(b"hist oldpr")
-        wait(lambda: visible("History older prompt") and not visible("History newer prompt"), "noncontiguous fuzzy match")
+        wait(lambda: picker_visible("History older prompt") and not picker_visible("History newer prompt"),
+             "noncontiguous fuzzy match")
+        match_row = next(index for index, row in enumerate(screen.display) if "→ History older prompt" in row)
+        match_column = screen.display[match_row].index("History")
+        assert screen.buffer[match_row][match_column].fg.lower() == palette["roles"]["match"][1:].lower()
         capture("global-history-search")
         send(b"\r")
-        wait(lambda: state().get("text") == "History older prompt", "recall result into editor")
+        wait(lambda: not visible("Prompt history") and state().get("text") == "History older prompt",
+             "close picker with recalled prompt in the editor")
+        send(b" edited")
+        wait(lambda: state().get("text") == "History older prompt edited", "typing edits recalled prompt in place")
         assert len(provider.models) == requests_before_recall, provider.models
 
         send(b"\x01\x0b")
@@ -333,49 +365,61 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         restart(project)
         send(b"/history oth newest\r")
         wait(lambda: visible("Prompt history") and visible("Other project newest prompt"), "find multiline prompt")
-        send(b"\x1b[47;5u")
-        wait(lambda: visible("Prompt preview") and visible("Second line is preserved"), "Ctrl-/ previews full prompt")
-        assert not visible("far-right marker"), "long preview line stays on one physical row"
+        wait(lambda: picker_visible("Prompt preview") and picker_visible("Second line is preserved"), "multiline prompt previews automatically")
+        assert not picker_visible("ctrl+j/k scroll") and not picker_visible("alt+←/→ pan"), "preview has no keyboard footer"
+        assert not picker_visible("far-right marker"), "long preview line stays on one physical row"
         assert not any("│ Prompt preview" in row for row in screen.display), "long preview gets full width"
         capture("global-history-preview")
 
         for _ in range(3):
             send(b"\x1b[1;3C")
-        wait(lambda: visible("far-right marker") and visible("Original line 3"), "Alt-Right reveals the end while short lines stay visible")
+        wait(lambda: picker_visible("far-right marker") and picker_visible("Original line 3"), "Alt-Right reveals the end while short lines stay visible")
         capture("global-history-panned")
         for _ in range(3):
             send(b"\x1b[1;3D")
-        wait(lambda: visible("Second line is preserved") and not visible("far-right marker"), "Alt-Left returns to start")
+        wait(lambda: picker_visible("Second line is preserved") and not picker_visible("far-right marker"), "Alt-Left returns to start")
 
-        for _ in range(7):
+        for _ in range(12):
             send(b"\n")
-        wait(lambda: visible("Prompt preview") and visible("The last line"), "Ctrl-J scrolls original lines")
-        for _ in range(7):
+        wait(lambda: picker_visible("Prompt preview") and picker_visible("The last line"), "Ctrl-J scrolls original lines")
+        for _ in range(12):
             send(b"\x0b")
-        wait(lambda: visible("Second line is preserved") and not visible("The last line"), "Ctrl-K scrolls back")
+        wait(lambda: picker_visible("Second line is preserved") and not picker_visible("The last line"), "Ctrl-K scrolls back")
 
         previous_columns = columns
         columns = 160
         screen.resize(rows, columns)
         fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
         os.killpg(process.pid, signal.SIGWINCH)
-        wait(lambda: visible("│ Prompt preview") and visible(long_line), "live resize fits the entire line beside results")
+        wait(lambda: picker_visible("─ Prompt preview") and picker_visible(long_line), "live resize fits the entire line in the bottom preview")
         capture("global-history-wide")
         columns = previous_columns
         screen.resize(rows, columns)
         fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
         os.killpg(process.pid, signal.SIGWINCH)
-        wait(lambda: not visible("│ Prompt preview") and visible("Second line is preserved"), "live shrink restores full-width preview")
+        wait(lambda: picker_visible("─ Prompt preview") and picker_visible("Second line is preserved")
+             and not picker_visible("far-right marker"), "live shrink keeps the preview below with pan available")
         send(b"\x1f")
-        wait(lambda: not visible("Prompt preview"), "legacy Ctrl-/ hides the preview")
+        wait(lambda: not picker_visible("Prompt preview"), "legacy Ctrl-/ hides the preview")
         send(b"\x1b")
-        wait(lambda: not visible("Prompt history"), "close the preview picker")
+        wait(lambda: not picker_visible("Prompt history") and state().get("text") == "",
+             "closing the picker restores the empty composer")
         recall(b"\x10", cross_project_prompt, "history-a")
         recall(b"\x0e", "", "history-a")
         send(b"/history his oldpr\r")
         wait(lambda: visible("Prompt history") and visible("History older prompt"), "search from slash command")
         send(b"\r")
         wait(lambda: state().get("text") == "History older prompt", "slash command recalls into editor")
+
+        before = reload({"tui.select.confirm": "ctrl+j"})
+        send(b"/history oth newest\r")
+        wait(lambda: picker_visible("Prompt preview"), "automatic preview with authored confirm key")
+        send(b"\n")
+        wait(lambda: not picker_visible("Prompt history") and state().get("text") == cross_project_prompt,
+             "authored Ctrl-J confirms instead of scrolling the preview")
+        unchanged(before)
+        send(b"\x03")
+        wait(lambda: state().get("text") == "", "clear recalled multiline prompt")
 
         before = reload({"tui.editor.deleteWordBackward": "ctrl+r"})
         send(b"Retain only")
@@ -397,7 +441,7 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         assert prompts == [cross_project_prompt, "Model B selected through the picker",
                            "History newer prompt", "History older prompt"], prompts
         (output / "result.json").write_text(json.dumps({"passed": True, "modelsRequested": provider.models,
-                                                        "available": initial["available"], "reloads": 7,
+                                                        "available": initial["available"], "reloads": 8,
                                                         "globalHistory": True}, indent=2))
         print("Native Pi history passed across projects and restarts, including fuzzy recall, draft restoration, private sessions and authored bindings")
     finally:

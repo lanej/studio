@@ -81,9 +81,9 @@ Run `studio` or `studio lead` from the directory where you want to work. Studio 
 
 ![Studio editing and verifying a file in the current checkout](assets/direct-coding-100.png)
 
-In the daily lead editor, **Ctrl+P** and **Ctrl+N** move through submitted prompts across Studio projects and sessions. Moving forward past the newest result restores the draft. Open fuzzy search with **Ctrl+R** or `/history [query]`. Type part of a prompt, use the arrow keys to choose a match, and press **Enter** to load it into the editor. Press **Esc** to return to the draft. **Ctrl+L** opens Pi's model picker.
+In the daily lead editor, **Ctrl+P** and **Ctrl+N** move through submitted prompts across Studio projects and sessions. Moving forward past the newest result restores the draft. Open fuzzy search with **Ctrl+R** or `/history [query]`. Type part of a prompt and move through the matches to see each one in the prompt editor. Press **Enter** to recall it for editing, or **Esc** to return to the draft and its cursor position. **Ctrl+L** opens Pi's model picker.
 
-In the history picker, **Ctrl+P** and **Ctrl+N** cycle through matches. Search ignores case until the query uses an uppercase letter, and underlines the matching characters. **Ctrl+/** toggles the full prompt preview. The preview moves below the results when the prompt needs the full width. **Alt+Left** and **Alt+Right** pan long lines, and **Ctrl+J** and **Ctrl+K** scroll through the original lines.
+In the history picker, **Ctrl+P** and **Ctrl+N** cycle through matches. Search ignores case until the query uses an uppercase letter. Match and selection colors follow the shared Dotfiles picker theme. Multiline and long prompts open a bottom preview automatically, and **Ctrl+/** toggles it. **Alt+Left** and **Alt+Right** pan long lines, and **Ctrl+J** and **Ctrl+K** scroll through the original lines.
 
 Studio records the latest 2,000 distinct prompts up to 64 KiB each in `studio-prompt-history.sqlite` inside the active Pi agent directory. The shared history starts recording when this version is loaded. Managed leads and `--no-session` retain Pi's local history. Explicit Pi keybindings take precedence, including empty history-action arrays. Studio applies its defaults in memory on startup and reload. With a custom Pi editor, use `/history` for global recall.
 

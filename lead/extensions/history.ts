@@ -7,17 +7,24 @@ import {
   type KeybindingsManager,
 } from "@earendil-works/pi-coding-agent";
 import {
+  Editor,
+  getKeybindings,
   getSelectPageIndex,
   Input,
   matchesKey,
+  parseColor,
   sliceByColumn,
   truncateToWidth,
   visibleWidth,
-  wrapTextWithAnsi,
   type EditorTheme,
   type TUI,
+  type TuiMouseEvent,
+  type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
 import { join } from "node:path";
+import { paintPaneLine, showAttachedWidget } from "../../components/floating-pane.ts";
+import nordUI from "../../resources/colors.json" with { type: "json" };
+import sageUI from "../../resources/sage-terminal-ui.json" with { type: "json" };
 import { processFailure } from "../../process.ts";
 import {
   historyQueryLimit,
@@ -34,15 +41,16 @@ const nextKey = "tui.editor.historyNext";
 
 class HistoryEditor extends CustomEditor {
   private browsing: { prompts: string[]; index: number; draft: string } | undefined;
+  private picker: { view: Editor | undefined; dismiss: () => void } | undefined;
 
   constructor(
     tui: TUI,
-    theme: EditorTheme,
+    private readonly editorTheme: EditorTheme,
     private readonly keys: KeybindingsManager,
     private readonly load: () => string[],
     private readonly search: () => void,
   ) {
-    super(tui, theme, keys, { embedWorkingStatus: true });
+    super(tui, editorTheme, keys, { embedWorkingStatus: true });
   }
 
   override setText(text: string): void {
@@ -50,7 +58,37 @@ class HistoryEditor extends CustomEditor {
     super.setText(text);
   }
 
+  showHistorySelection(prompt: string | undefined, dismiss: () => void): void {
+    let view: Editor | undefined;
+    if (prompt !== undefined) {
+      view = new Editor(this.tui, this.editorTheme, { paddingX: this.getPaddingX() });
+      view.borderColor = this.borderColor;
+      view.setText(prompt);
+    }
+    this.picker = { view, dismiss };
+  }
+
+  clearHistorySelection(): void {
+    this.picker = undefined;
+  }
+
+  override render(width: number): string[] {
+    return this.picker?.view?.render(width) ?? super.render(width);
+  }
+
+  override handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+    if (this.picker !== undefined) {
+      if (event.type === "press" && event.button === "left") this.picker.dismiss();
+      return { handled: true };
+    }
+    return super.handleMouse(event);
+  }
+
   override handleInput(data: string): void {
+    if (this.picker !== undefined) {
+      this.picker.dismiss();
+      return;
+    }
     const search =
       matchesKey(data, searchKey) &&
       !Object.values(this.keys.getUserBindings())
@@ -94,7 +132,12 @@ class HistoryEditor extends CustomEditor {
   }
 }
 
-function markedPrompt(match: PromptMatch, underline: (text: string) => string, width: number): string {
+function markedPrompt(
+  match: PromptMatch,
+  plain: (text: string) => string,
+  mark: (text: string) => string,
+  width: number,
+): string {
   const positions = [...new Set(match.positions)].sort((a, b) => a - b);
   let text = "";
   let cursor = 0;
@@ -106,41 +149,46 @@ function markedPrompt(match: PromptMatch, underline: (text: string) => string, w
       positions.shift();
       end++;
     }
-    text += match.label.slice(cursor, start) + underline(match.label.slice(start, end));
+    text += plain(match.label.slice(cursor, start)) + mark(match.label.slice(start, end));
     cursor = end;
   }
-  return truncateToWidth(text + match.label.slice(cursor), Math.max(1, width));
+  return truncateToWidth(text + plain(match.label.slice(cursor)), Math.max(1, width));
 }
 
-function pickPrompt(ctx: ExtensionContext, prompts: string[], query: string): Promise<string | undefined> {
-  return ctx.ui.custom<string | undefined>((tui, theme, keys, done) => {
+function pickPrompt(
+  ctx: ExtensionContext,
+  prompts: string[],
+  query: string,
+  editor: HistoryEditor | undefined,
+): Promise<void> {
+  return showAttachedWidget(ctx.ui, "studio:prompt-history", undefined, (tui, theme, done) => {
+    const keys = getKeybindings();
     const input = new Input({ placeholder: "Fuzzy search prompts" });
     input.setValue(query);
     const candidates = prompts.map((prompt) => ({ prompt, label: prompt.replace(/\s+/gu, " "), positions: [] }));
     let matches = matchPrompts(candidates, query);
     let selected = 0;
-    let preview = false;
+    let previewOverride: boolean | undefined;
+    let previewVisible = false;
     let offset = 0;
     let column = 0;
     let panStep = 1;
     let pageSize = 1;
+    const matchRole =
+      theme.name === "sage-midnight" ? sageUI.roles.match : theme.name === "dotfiles" ? nordUI.roles.match : undefined;
+    const matchColor = matchRole === undefined ? undefined : parseColor(matchRole);
     let cachedPreview: { prompt: string; lines: { text: string; width: number }[]; width: number } | undefined;
-    const confirm = keys.getKeys("tui.select.confirm").join("/");
-    const cancel = keys.getKeys("tui.select.cancel").join("/");
-    const hints = [
-      "ctrl+p/n move",
-      "ctrl+/ preview",
-      ...(confirm === "" ? [] : [`${confirm} recall`]),
-      ...(cancel === "" ? [] : [`${cancel} close`]),
-    ];
     const windowStart = (rows: number) =>
       Math.min(Math.max(0, selected - rows + 1), Math.max(0, matches.length - rows));
     const select = (index: number) => {
-      if (matches.length === 0) return;
-      selected = (index + matches.length) % matches.length;
+      selected = matches.length === 0 ? 0 : (index + matches.length) % matches.length;
       offset = 0;
       column = 0;
+      editor?.showHistorySelection(matches[selected]?.prompt, () => {
+        done(undefined);
+      });
     };
+    select(0);
 
     return {
       get focused() {
@@ -149,47 +197,49 @@ function pickPrompt(ctx: ExtensionContext, prompts: string[], query: string): Pr
       set focused(value: boolean) {
         input.focused = value;
       },
+      capturesViewportInput: true,
+      hideInactiveCursors: true,
       invalidate() {
         input.invalidate();
         cachedPreview = undefined;
       },
+      dispose() {
+        editor?.clearHistorySelection();
+      },
       render(width) {
-        const footer = wrapTextWithAnsi(
-          [...hints, ...(preview ? ["ctrl+j/k scroll", "alt+←/→ pan"] : [])].join(" · "),
-          width,
-        );
-        const limit = Math.max(1, Math.min(12, tui.terminal.rows - footer.length - 6));
+        const limit = Math.max(1, Math.min(12, tui.terminal.rows - 6));
         const prompt = matches[selected]?.prompt;
-        if (preview && prompt !== undefined && cachedPreview?.prompt !== prompt) {
+        if (prompt !== undefined && cachedPreview?.prompt !== prompt) {
           const lines = prompt.split(/\r\n?|\n/u).map((line) => {
             const text = line.replace(/\t/gu, "    ");
             return { text, width: visibleWidth(text) };
           });
           cachedPreview = { prompt, lines, width: lines.reduce((maximum, line) => Math.max(maximum, line.width), 0) };
         }
-        const details = preview && prompt !== undefined ? cachedPreview : undefined;
-        const availableResults = width - Math.max(20, (details?.width ?? 0) + 2) - 3;
-        const sideBySide = details !== undefined && limit >= 2 && availableResults >= 28;
-        const fittedResultWidth = (match: PromptMatch) =>
-          visibleWidth(truncateToWidth(match.label, availableResults - 3, "")) + 3;
-        const paneWidth = sideBySide
-          ? Math.min(
-              availableResults,
-              Math.max(
-                28,
-                Math.floor(width * 0.4),
-                ...matches.slice(windowStart(limit), windowStart(limit) + limit).map(fittedResultWidth),
-              ),
-            )
-          : width;
-        const resultHeight = details !== undefined && !sideBySide ? Math.max(1, Math.floor(limit / 2)) : limit;
+        const details = prompt === undefined ? undefined : cachedPreview;
+        previewVisible =
+          limit >= 3 &&
+          details !== undefined &&
+          (previewOverride ?? (details.lines.length > 1 || details.width > width - 3));
+        const previewHeight = previewVisible ? Math.max(2, Math.ceil(limit * 0.3)) : 0;
+        const resultHeight = limit - previewHeight;
         pageSize = resultHeight;
         const start = windowStart(resultHeight);
         const rows = matches.slice(start, start + resultHeight).map((match, index) => {
           const current = start + index === selected;
-          const suffix = markedPrompt(match, (text) => theme.underline(text), paneWidth - 3);
+          const text = (value: string) =>
+            theme.style(value, { fg: current ? "userMessageText" : "text", bold: current });
+          const mark = (value: string) =>
+            matchColor === undefined
+              ? theme.underline(text(value))
+              : theme.style(value, { fg: matchColor, bold: current });
+          const suffix = markedPrompt(match, text, mark, width - 3);
           return current
-            ? theme.bg("selectedBg", truncateToWidth(theme.fg("accent", `→ ${suffix}`), paneWidth, "", true))
+            ? paintPaneLine(
+                theme,
+                "selectedBg",
+                truncateToWidth(`${theme.fg("accent", "→")} ${suffix}`, width, "", true),
+              )
             : `  ${suffix}`;
         });
         if (rows.length === 0) {
@@ -197,61 +247,67 @@ function pickPrompt(ctx: ExtensionContext, prompts: string[], query: string): Pr
             input.getValue().trim().length > historyQueryLimit
               ? `Search up to ${String(historyQueryLimit)} characters`
               : "No matching prompts";
-          rows.push(theme.fg("muted", truncateToWidth(message, paneWidth)));
+          rows.push(theme.fg("muted", truncateToWidth(message, width)));
         }
 
-        if (details !== undefined && limit >= 2) {
-          const previewWidth = sideBySide ? width - paneWidth - 3 : width;
-          const previewHeight = sideBySide ? limit : Math.max(1, limit - rows.length);
-          const bodyHeight = Math.max(1, previewHeight - 1);
-          const showEdges = previewWidth >= 3;
-          const textWidth = showEdges ? previewWidth - 2 : previewWidth;
+        if (previewVisible && details !== undefined) {
+          const bodyHeight = previewHeight - 1;
+          const textWidth = Math.max(1, width - 2);
           offset = Math.max(0, Math.min(offset, details.lines.length - bodyHeight));
           column = Math.max(0, Math.min(column, details.width - textWidth));
           panStep = Math.max(1, Math.floor(textWidth / 2));
-          const heading = theme.fg("muted", truncateToWidth("Prompt preview", previewWidth));
-          const body = details.lines.slice(offset, offset + bodyHeight).map(({ text, width: lineWidth }) => {
+          const heading = " Prompt preview ";
+          const border = (text: string) => theme.fg("borderMuted", text);
+          rows.push(
+            truncateToWidth(
+              border("─") +
+                theme.fg("muted", heading) +
+                border("─".repeat(Math.max(0, width - visibleWidth(heading) - 1))),
+              width,
+              "",
+            ),
+          );
+          for (const { text, width: lineWidth } of details.lines.slice(offset, offset + bodyHeight)) {
             const lineColumn = Math.min(column, Math.max(0, lineWidth - textWidth));
-            const left = showEdges ? (lineColumn > 0 ? theme.fg("muted", "‹") : " ") : "";
-            const right = showEdges && lineWidth > lineColumn + textWidth ? theme.fg("muted", "›") : "";
-            return `${left}${truncateToWidth(sliceByColumn(text, lineColumn, textWidth, true), textWidth, "", true)}${right}`;
-          });
-          const previewRows = previewHeight > 1 ? [heading, ...body] : body;
-          if (sideBySide) {
-            for (const [index, line] of previewRows.entries()) {
-              rows[index] =
-                `${truncateToWidth(rows[index] ?? "", paneWidth, "", true)}${theme.fg("border", " │ ")}${line}`;
-            }
-          } else {
-            rows.push(...previewRows);
+            const left = lineColumn > 0 ? theme.fg("muted", "‹") : " ";
+            const right = lineWidth > lineColumn + textWidth ? theme.fg("muted", "›") : "";
+            rows.push(
+              truncateToWidth(
+                `${left}${truncateToWidth(sliceByColumn(text, lineColumn, textWidth, true), textWidth, "", true)}${right}`,
+                width,
+                "",
+              ),
+            );
           }
         }
 
-        return [
-          theme.fg("accent", truncateToWidth("Prompt history", width)),
-          ...input.render(width),
-          ...rows,
-          ...footer.map((line) => theme.fg("dim", line)),
-        ];
+        return [theme.fg("accent", truncateToWidth("Prompt history", width)), ...input.render(width), ...rows];
       },
       handleInput(data) {
         const pageIndex = getSelectPageIndex(keys, data, selected, matches.length, pageSize);
+        const previewScroll = previewVisible && (matchesKey(data, "ctrl+j") || matchesKey(data, "ctrl+k"));
+        // Legacy terminals send LF for Ctrl+J, which Pi also accepts as default Enter.
+        const scrollWithDefaultEnter =
+          previewScroll && data === "\n" && keys.getUserBindings()["tui.select.confirm"] === undefined;
         if (keys.matches(data, "tui.select.cancel")) {
           done(undefined);
-        } else if (matchesKey(data, "ctrl+/") || matchesKey(data, "ctrl+_")) {
-          preview = !preview;
-        } else if (preview && (matchesKey(data, "ctrl+j") || matchesKey(data, "ctrl+k"))) {
-          offset += matchesKey(data, "ctrl+j") ? 1 : -1;
-        } else if (keys.matches(data, "tui.select.confirm")) {
+        } else if (!scrollWithDefaultEnter && keys.matches(data, "tui.select.confirm")) {
           const match = matches[selected];
-          if (match !== undefined) done(match.prompt);
+          if (match !== undefined) {
+            ctx.ui.setEditorText(match.prompt);
+            done(undefined);
+          }
         } else if (matchesKey(data, "ctrl+p") || keys.matches(data, "tui.select.up")) {
           select(selected - 1);
         } else if (matchesKey(data, "ctrl+n") || keys.matches(data, "tui.select.down")) {
           select(selected + 1);
         } else if (pageIndex !== undefined) {
           select(pageIndex);
-        } else if (preview && (matchesKey(data, "alt+left") || matchesKey(data, "alt+right"))) {
+        } else if (matchesKey(data, "ctrl+/") || matchesKey(data, "ctrl+_")) {
+          previewOverride = !previewVisible;
+        } else if (previewScroll) {
+          offset += matchesKey(data, "ctrl+j") ? 1 : -1;
+        } else if (previewVisible && (matchesKey(data, "alt+left") || matchesKey(data, "alt+right"))) {
           column += matchesKey(data, "alt+right") ? panStep : -panStep;
         } else {
           const before = input.getValue();
@@ -270,6 +326,7 @@ function pickPrompt(ctx: ExtensionContext, prompts: string[], query: string): Pr
 export function registerPromptHistory(pi: ExtensionAPI): void {
   const path = join(getAgentDir(), "studio-prompt-history.sqlite");
   let factory: EditorFactory | undefined;
+  let activeEditor: HistoryEditor | undefined;
   const enabled = (ctx: ExtensionContext) => ctx.mode === "tui" && ctx.sessionManager.getSessionFile() !== undefined;
   const report = (ctx: ExtensionContext, action: "read" | "save" | "open", error: unknown) => {
     ctx.ui.notify(`Could not ${action} prompt history: ${processFailure(error).message}`, "warning");
@@ -284,8 +341,8 @@ export function registerPromptHistory(pi: ExtensionAPI): void {
       ctx.ui.notify("No saved prompts in global history yet.", "info");
       return;
     }
-    const selected = await pickPrompt(ctx, prompts, query);
-    if (selected !== undefined) ctx.ui.setEditorText(selected);
+    const editor = ctx.ui.getEditorComponent() === factory ? activeEditor : undefined;
+    await pickPrompt(ctx, prompts, query, editor);
   };
 
   pi.registerCommand("history", {
@@ -339,6 +396,7 @@ export function registerPromptHistory(pi: ExtensionAPI): void {
           );
         }
       }
+      activeEditor = historyEditor;
       return historyEditor;
     };
     ctx.ui.setEditorComponent(factory);
