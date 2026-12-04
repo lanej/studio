@@ -139,7 +139,7 @@ export class WorktreeManager implements Worktrees {
       await command(primary, this.executable, ["--version"]);
     } catch {
       throw new Error(
-        "Worktree manager is unavailable; run make install before allocating a coding worker",
+        "Worktree manager is unavailable; install it before allocating a coding worker",
       );
     }
     const baseCommit = await command(repository, "git", [

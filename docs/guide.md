@@ -273,10 +273,10 @@ File edits show the name the model called, including Claude `Edit` and Codex `ap
 
 ## Run a bead locally
 
-From the repository in a running Zellij session, use the full ID of a ready, unassigned bead. Supply the agreed verification command as separate arguments after `--`. For example, if the bead's acceptance criteria are covered by `make test`:
+From the repository in a running Zellij session, use the full ID of a ready, unassigned bead. Supply the agreed verification command as separate arguments after `--`. For example, in a Bun project where `bun run test` covers the bead's acceptance criteria:
 
 ```sh
-studio start "$BEAD_ID" -- make test
+studio start "$BEAD_ID" -- bun run test
 studio tasks "$BEAD_ID" --json
 ```
 
@@ -336,15 +336,17 @@ Run `bun test tests/cli-completion.test.ts` for offline candidate and metadata c
 
 ## Checks
 
+Install `just` to use the checkout's task shortcuts. Run `just` to list them. `just install` and `just configure` invoke the same Bun scripts as `bun run install:local` and `bun run configure`.
+
 ```sh
-bun run quality:tools
-make check
+just quality-tools
+just check
 bun run test:beads-native -- --bd /absolute/path/to/bd --dolt /absolute/path/to/dolt
 ```
 
-The tools command explicitly installs the pinned quality dependencies from their Bun lockfile. `make check` runs the repository's complete strict TypeScript profile for this package: compiler checks, typed ESLint, Biome, Prettier, workflow tests and dependency audit, followed by loading the configured package and bundled theme through the actual pinned Pi runtime without a provider request. All authored TypeScript sources, including tests, acceptance scripts, and the adapted vendored client, are covered without a baseline. Generated declarations are checked by the strict compiler and regeneration. Run `bun run typecheck` or `run lint` for focused checks; `run format -- FILE.ts` requires explicit package-relative paths.
+`just quality-tools` installs the pinned quality dependencies from their Bun lockfile. `just check` runs `bun run check` followed by `bun run test:pi-native`. The strict profile covers compiler checks, typed ESLint, Biome, Prettier, workflow tests and dependency audit across all authored TypeScript. Native Pi acceptance exercises the configured package and bundled theme without a live provider. Generated declarations are checked by the strict compiler and regeneration. Use `just test`, `just typecheck`, or `just lint` for focused checks. `just format FILE.ts` takes explicit package-relative paths.
 
-CI runs quality and unit checks with the declared Bun minimum and latest stable Bun on Linux, alongside the native document, Beads, and LSP integration checks. A focused macOS job verifies its sandbox and process cleanup, installation, and shared Bun runtime selection with the declared minimum. The standalone acceptance checks use the same environment runtime for the installed CLI and Pi host, reject missing or insufficient runtimes, and preserve the previous installation when validation fails. For an installation change, `bun run test:standalone --installation-only` runs export, runtime preflight, staged installation, rollback, and native host checks. The default command additionally reruns quality and unit checks from the exported source.
+CI runs quality and unit checks with the declared Bun minimum and latest stable Bun on Linux, alongside the native document, Beads, and LSP integration checks. A focused macOS job verifies its sandbox and process cleanup, installation, and shared Bun runtime selection with the declared minimum. The standalone acceptance checks use the same environment runtime for the installed CLI and Pi host, reject missing or insufficient runtimes, and preserve the previous installation when validation fails. For an installation change, `just test-standalone --installation-only` runs export, runtime preflight, staged installation, rollback, and native host checks. The default command additionally reruns quality and unit checks from the exported source.
 
 The package retains the canonical compiler and typed lint rules under `.typescript-quality/`. Studio uses 120-column Prettier formatting. Vendored source keeps its existing width. Typed lint permits truthiness checks for optional objects and requires explicit comparisons for nullable booleans, strings, and numbers. The compiler loads Bun's declarations and checks dependency declarations. Two pinned Bun patches resolve compatibility errors in Bun's and Gaxios's type definitions. Bundler resolution matches Pi's native TypeScript loader and the CLI's Bun runtime. The Biome profile retains the previous recommended lint rules alongside the canonical correctness rules; only its stylistic `useLiteralKeys` rule is disabled because strict `noPropertyAccessFromIndexSignature` requires bracket access. Runtime modes, events, session/message kinds, navigation keys, roles, reasoning levels, task states and relationships use enums. External data is validated before enum-specific decisions; custom provider IDs, task states and relationship types remain representable.
 
