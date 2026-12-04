@@ -294,16 +294,15 @@ export class PiTerminal {
   }
 
   findAttachedFrame(title?: string): Frame | undefined {
-    const lines = this.screen.display;
-    for (let top = lines.length - 1; top >= 0; top--) {
-      const header = lines[top];
-      if (header === undefined || !header.startsWith("╭") || (title !== undefined && !header.includes(title))) continue;
-      const right = header.indexOf("╮");
-      if (right === -1) continue;
-      for (let bottom = top + 1; bottom < lines.length; bottom++) {
-        const row = lines[bottom];
-        if (row?.startsWith("╰") === true && row[right] === "╯") return [top, bottom, 0, right];
-        if (!(row?.startsWith("│") === true)) break;
+    for (let top = this.screen.rows - 1; top >= 0; top--) {
+      const header = this.screen.rowText(top);
+      if (!header.startsWith("╭") || (title !== undefined && !header.includes(title))) continue;
+      const right = this.screen.findText(top, "╮")[0]?.[0];
+      if (right === undefined) continue;
+      for (let bottom = top + 1; bottom < this.screen.rows; bottom++) {
+        if (this.screen.cell(bottom, 0).data === "╰" && this.screen.cell(bottom, right).data === "╯")
+          return [top, bottom, 0, right];
+        if (this.screen.cell(bottom, 0).data !== "│") break;
       }
     }
     return undefined;
@@ -313,7 +312,7 @@ export class PiTerminal {
     const frame = this.findAttachedFrame();
     if (frame === undefined) return [];
     const [top, bottom, left, right] = frame;
-    return this.screen.display.slice(top + 1, bottom).map((row) => row.slice(left + 1, right));
+    return Array.from({ length: bottom - top - 1 }, (_, row) => this.screen.rowText(top + 1 + row, left + 1, right));
   }
 
   async inspectorContains(text: string): Promise<void> {
@@ -345,13 +344,15 @@ export class PiTerminal {
     const frame = this.findAttachedFrame(title);
     assert(frame !== undefined, this.text());
     const [top, bottom, left, right] = frame;
-    const lines = this.screen.display.slice(top, bottom + 1).map((line) => line.slice(left + 1, right));
+    const lines = Array.from({ length: bottom - top + 1 }, (_, row) => this.screen.rowText(top + row, left + 1, right));
     assert(
       (footer === undefined ? ["Esc close", "? keys"] : [footer]).some((hint) => lines.at(-2)?.includes(hint) === true),
       this.text(),
     );
     assert(
-      this.screen.display.slice(top + 1, bottom).every((row) => row[left] === "│" && row[right] === "│"),
+      Array.from({ length: bottom - top - 1 }, (_, row) => top + 1 + row).every(
+        (row) => this.screen.cell(row, left).data === "│" && this.screen.cell(row, right).data === "│",
+      ),
       this.text(),
     );
     this.assertStyledText("╭", { fg: "border", lines: [top] });
@@ -368,19 +369,7 @@ export class PiTerminal {
     const expectedBg = color(bg);
     const display = this.screen.display;
     for (const y of lines ?? display.keys()) {
-      let row = "";
-      const columns: number[] = [];
-      for (let column = 0; column < this.screen.columns; column++) {
-        const data = this.screen.cell(y, column).data;
-        row += data;
-        // Every UTF-16 unit points to its native cell, including combined glyphs.
-        for (let unit = 0; unit < data.length; unit++) columns.push(column);
-      }
-      for (let offset = row.indexOf(text); offset !== -1; offset = row.indexOf(text, offset + 1)) {
-        const first = columns[offset];
-        const last = columns[offset + text.length - 1];
-        if (first === undefined || last === undefined) continue;
-        const end = Math.min(this.screen.columns, last + Math.max(1, this.screen.cell(y, last).width));
+      for (const [first, end] of this.screen.findText(y, text)) {
         const cells = Array.from({ length: end - first }, (_, i) => this.screen.cell(y, first + i));
         if (
           cells.every(
@@ -399,16 +388,14 @@ export class PiTerminal {
   }
 
   railStart(): number | undefined {
-    const lines = this.screen.display;
-    for (const [y, row] of lines.entries()) {
-      const start = row.indexOf("Specification", Math.floor(this.screen.columns / 2));
-      if (
-        start >= 0 &&
-        lines
-          .slice(y + 1)
-          .some((line) => Math.abs(line.indexOf("Implementation", Math.floor(this.screen.columns / 2)) - start) <= 1)
-      )
-        return start;
+    const firstColumn = Math.floor(this.screen.columns / 2);
+    for (let row = 0; row < this.screen.rows; row++) {
+      const start = this.screen.findText(row, "Specification", firstColumn)[0]?.[0];
+      if (start === undefined) continue;
+      for (let below = row + 1; below < this.screen.rows; below++) {
+        const implementation = this.screen.findText(below, "Implementation", firstColumn)[0]?.[0];
+        if (implementation !== undefined && Math.abs(implementation - start) <= 1) return start;
+      }
     }
     return undefined;
   }
@@ -417,12 +404,7 @@ export class PiTerminal {
     const start = this.railStart();
     return start === undefined
       ? ""
-      : Array.from({ length: this.screen.rows }, (_, row) =>
-          Array.from(
-            { length: this.screen.columns - start },
-            (_, column) => this.screen.cell(row, start + column).data,
-          ).join(""),
-        ).join("\n");
+      : Array.from({ length: this.screen.rows }, (_, row) => this.screen.rowText(row, start)).join("\n");
   }
 
   waitForRail(): Promise<void> {
@@ -431,11 +413,15 @@ export class PiTerminal {
 
   workerFrame(title: string): { rows: string[]; header: number; footer: number } {
     const rail = this.railStart();
-    const display = this.screen.display;
-    const railHeader =
-      rail === undefined ? undefined : display.find((row) => row.slice(rail).startsWith("Specification"));
-    const width = railHeader?.lastIndexOf("│", rail) ?? this.screen.columns;
-    const rows = display.map((row) => row.slice(0, width));
+    let width = this.screen.columns;
+    if (rail !== undefined) {
+      for (let row = 0; row < this.screen.rows; row++) {
+        if (!this.screen.rowText(row, rail).startsWith("Specification")) continue;
+        width = this.screen.findText(row, "│", 0, rail).at(-1)?.[0] ?? this.screen.columns;
+        break;
+      }
+    }
+    const rows = Array.from({ length: this.screen.rows }, (_, row) => this.screen.rowText(row, 0, width));
     const header = rows.findIndex((row) => row.includes(title) && row.startsWith("╭") && row.endsWith("╮"));
     assert(header >= 0, this.text());
     const footer = rows.findIndex((row, index) => index > header && row.startsWith("╰"));

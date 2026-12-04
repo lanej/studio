@@ -177,6 +177,35 @@ export class TerminalScreen {
     });
   }
 
+  rowText(row: number, firstColumn = 0, lastColumn = this.columns): string {
+    let text = "";
+    for (let column = Math.max(0, firstColumn); column < Math.min(this.columns, lastColumn); column++)
+      text += this.cell(row, column).data;
+    return text;
+  }
+
+  /** Find text as half-open cell ranges contained within the requested columns. */
+  findText(row: number, text: string, firstColumn = 0, lastColumn = this.columns): [start: number, end: number][] {
+    if (text.length === 0) return [];
+    let content = "";
+    const columns: number[] = [];
+    for (let column = Math.max(0, firstColumn); column < Math.min(this.columns, lastColumn); column++) {
+      const data = this.cell(row, column).data;
+      content += data;
+      // String searches use UTF-16 units; every unit belongs to a native cell.
+      for (let unit = 0; unit < data.length; unit++) columns.push(column);
+    }
+    const matches: [start: number, end: number][] = [];
+    for (let offset = content.indexOf(text); offset !== -1; offset = content.indexOf(text, offset + 1)) {
+      const first = columns[offset];
+      const last = columns[offset + text.length - 1];
+      if (first === undefined || last === undefined) continue;
+      const end = Math.min(this.columns, last + Math.max(1, this.cell(row, last).width));
+      if (end <= lastColumn) matches.push([first, end]);
+    }
+    return matches;
+  }
+
   cell(row: number, column: number): TerminalCell {
     const placed = this.#placed.get(row)?.get(column);
     if (placed !== undefined) return placed;

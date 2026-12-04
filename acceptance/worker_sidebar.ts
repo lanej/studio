@@ -179,7 +179,7 @@ export async function checkWorkerSidebar(
         () =>
           ui.screen.display
             .slice(1, -1)
-            .some((line) => line.slice(0, Math.floor(ui.screen.columns / 2)).includes("› ")),
+            .some((_, row) => ui.screen.rowText(row + 1, 0, Math.floor(ui.screen.columns / 2)).includes("› ")),
         "The worker picker did not open in the command area",
       );
       assert(ui.findAttachedFrame("Workers") !== undefined, ui.text());
@@ -193,7 +193,9 @@ export async function checkWorkerSidebar(
       const frame = ui.findAttachedFrame("Workers");
       assert(frame !== undefined, ui.text());
       const [top, bottom, left, right] = frame;
-      const lines = ui.screen.display.slice(top + 1, bottom).map((line) => line.slice(left + 1, right));
+      const lines = Array.from({ length: bottom - top - 1 }, (_, row) =>
+        ui.screen.rowText(top + 1 + row, left + 1, right),
+      );
       const preview = flat(lines.map((line) => line.slice(line.lastIndexOf("│") + 1)).join(" "));
       assert(preview.includes(question), preview);
     };
@@ -220,10 +222,10 @@ export async function checkWorkerSidebar(
     const picker = ui.findAttachedFrame("Studio panes");
     assert(picker !== undefined, ui.text());
     const [pickerTop, pickerBottom, pickerLeft, pickerRight] = picker;
-    const labels = ui.screen.display.slice(pickerTop + 1, pickerBottom).map((line) =>
+    const labels = Array.from({ length: pickerBottom - pickerTop - 1 }, (_, row) =>
       flat(
-        line
-          .slice(pickerLeft + 1, pickerRight)
+        ui.screen
+          .rowText(pickerTop + 1 + row, pickerLeft + 1, pickerRight)
           .trim()
           .replace(/^[→› ]+/u, ""),
       ),
@@ -371,7 +373,8 @@ export async function checkWorkerSidebar(
       for (const text of [first, second]) ui.assertStyledText(text, { bg: "surface.raised", lines: scoped });
       replyRow = ui.screen.display.findIndex((line, row) => row >= header && row < footer && line.includes(second));
       assert(replyRow >= 0, ui.text());
-      const cursor = (ui.screen.display[replyRow]?.indexOf(second) ?? -1) + second.length;
+      const cursor = ui.screen.findText(replyRow, second)[0]?.[1];
+      assert(cursor !== undefined, ui.text());
       assert(ui.screen.cell(replyRow, cursor).reverse, ui.text());
       for (let y = footer + 1; y < ui.screen.rows - 1; y++) {
         for (let x = 0; x < (ui.railStart() ?? ui.screen.columns); x++)
@@ -383,8 +386,11 @@ export async function checkWorkerSidebar(
     assert(leadRow >= 0 && replyRow >= 0, ui.text());
     const click = (x: number, y: number) =>
       ui.send(`\x1b[<0;${String(x + 1)};${String(y + 1)}M\x1b[<0;${String(x + 1)};${String(y + 1)}m`);
-    await click((ui.screen.display[leadRow]?.indexOf(preserved) ?? -1) + preserved.length - 1, leadRow);
-    await click(ui.screen.display[replyRow]?.indexOf("select") ?? -1, replyRow);
+    const leadEnd = ui.screen.findText(leadRow, preserved)[0]?.[1];
+    const selection = ui.screen.findText(replyRow, "select")[0]?.[0];
+    assert(leadEnd !== undefined && selection !== undefined, ui.text());
+    await click(leadEnd - 1, leadRow);
+    await click(selection, replyRow);
     await ui.send("X");
     await ui.contains(second.replace("select", "Xselect"));
     await ui.send("\x1b");
