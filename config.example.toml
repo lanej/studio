@@ -1,9 +1,9 @@
 [display]
 inline_diagnostics = true
-# Minimum code columns per side, excluding line numbers and the divider.
+# Minimum code columns per side; split view also requires source lines to fit.
 min_split_columns = 40
 
-# Optional RGB backgrounds for changed rows or split cells.
+# Optional RGB overrides for the theme-derived changed-row backgrounds.
 # added_background = "#304639"
 # removed_background = "#47343f"
 
