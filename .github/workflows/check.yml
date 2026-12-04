@@ -110,6 +110,13 @@ jobs:
         with:
           name: search-output-${{ matrix.bun }}
           path: ${{ runner.temp }}/search-evidence
+      - name: Verify edit diff readability in native Studio
+        run: bun run test:diff-native -- --output "$RUNNER_TEMP/diff-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diff-readability-${{ matrix.bun }}
+          path: ${{ runner.temp }}/diff-evidence
       - run: bun run check
       - name: Verify native conversation interfaces
         run: |
