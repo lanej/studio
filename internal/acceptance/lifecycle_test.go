@@ -252,6 +252,126 @@ func TestCallerResponses(t *testing.T) {
 	}
 }
 
+func TestAgentStatusAndOwnerLookup(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	f.env["PI_SESSION_ID"] = "lead-session"
+
+	created := f.call("create", "--owner-id", "allocation-owner")
+	status := f.decodeResult(f.run(f.binary, "status"))
+	lifecycleRow(t, status, "tasks", "id", created["id"])
+
+	registry := filepath.Join(f.env["XDG_STATE_HOME"], "git-worktree-policy", "repositories")
+	f.write(filepath.Join(registry, "unavailable.json"), `{"common_gitdir":"/missing-worktree-manager-test-repository"}`)
+	global := f.decodeResult(f.fail(f.binary, "status"))
+	lifecycleCheck(t, global["complete"] == false, "global status hid unavailable repository: %v", global)
+
+	scoped := f.decodeResult(f.run(f.binary, "status", "--owner-id", "allocation-owner"))
+	row := lifecycleRow(t, scoped, "tasks", "id", created["id"])
+	lifecycleCheck(t, scoped["complete"] == true && row["observation"] == "available", "owner status did not confirm checkout: %v", scoped)
+
+	absent := f.decodeResult(f.run(f.binary, "status", "--owner-id", "another-allocation"))
+	lifecycleCheck(t, absent["complete"] == true && len(lifecycleRows(t, absent["tasks"])) == 0, "owner status did not confirm the empty result: %v", absent)
+
+	path := lifecycleString(t, created, "path")
+	if err := os.Rename(path, path+"-offline"); err != nil {
+		t.Fatal(err)
+	}
+
+	unknown := f.decodeResult(f.fail(f.binary, "status", "--owner-id", "allocation-owner"))
+	row = lifecycleRow(t, unknown, "tasks", "id", created["id"])
+	lifecycleCheck(t, unknown["complete"] == false && row["observation"] == "identity_unverified" && row["observation_error"] != nil, "owner status treated an unreadable registration as absent: %v", unknown)
+
+	f.mkdir(path)
+	enclosing := f.decodeResult(f.fail(f.binary, "status", "--owner-id", "allocation-owner"))
+	row = lifecycleRow(t, enclosing, "tasks", "id", created["id"])
+	lifecycleCheck(t, enclosing["complete"] == false && row["observation"] == "identity_unverified", "owner status trusted the enclosing Git directory: %v", enclosing)
+
+	bad := f.fail(f.binary, "status", "--owner-id=")
+	problem := lifecycleObject(t, lifecycleJSON(t, bad.stdout)["error"])
+	lifecycleCheck(t, bad.code == 2 && problem["code"] == "invalid_arguments", "invalid owner lost its error envelope: %v", bad)
+
+	delete(f.env, "PI_SESSION_ID")
+	human := f.fail(f.binary, "status", "--owner-id", "allocation-owner").stdout
+	lifecycleCheck(t, strings.Contains(human, "identity_unverified") && strings.Contains(human, "allocation-owner"), "human status hid the unknown checkout: %s", human)
+
+	empty := f.run(f.binary, "status", "--owner-id", "another-allocation").stdout
+	lifecycleCheck(t, strings.Contains(empty, "No recorded tasks") && strings.Contains(empty, "another-allocation"), "human status did not explain the empty result: %s", empty)
+}
+
+func TestOwnerStatusDuringCreation(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+
+	created := f.call("create", "--owner-id", "pending-owner")
+	id := lifecycleString(t, created, "id")
+	path := lifecycleString(t, created, "path")
+
+	f.call("finish", id)
+	f.git("worktree", "remove", path)
+
+	recordPath := filepath.Join(f.env["XDG_STATE_HOME"], "worktree-manager", "tasks", id+".json")
+	record := lifecycleJSON(t, f.read(recordPath))
+	record["state"] = "creating"
+	record["gitdir"] = ""
+	delete(record, "finished_at")
+
+	recordJSON, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f.write(recordPath, string(recordJSON))
+	report := f.callFail("status", "--owner-id", "pending-owner")
+	row := lifecycleRow(t, report, "tasks", "id", id)
+	lifecycleCheck(t, report["complete"] == false && row["observation"] == "unknown", "pending create looked like confirmed absence: %v", report)
+}
+
+func TestOwnerStatusPrefersDurableIdentity(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+
+	first := f.call("create", "--owner-id", "first-owner")
+	second := f.call("create", "--owner-id", "second-owner")
+	secondID := lifecycleString(t, second, "id")
+	f.call("finish", secondID)
+	f.git("worktree", "remove", lifecycleString(t, second, "path"))
+
+	firstPath := lifecycleString(t, first, "path")
+	f.git("worktree", "unlock", firstPath)
+	f.git("worktree", "lock", "--reason", "worktree-manager:"+secondID, firstPath)
+
+	report := f.callFail("status", "--owner-id", "second-owner")
+	row := lifecycleRow(t, report, "tasks", "id", secondID)
+	lifecycleCheck(t, report["complete"] == false && row["observation"] == "identity_unverified", "mutable lock overrode another task's durable marker: %v", report)
+
+	report = f.call("status", "--owner-id", "first-owner")
+	row = lifecycleRow(t, report, "tasks", "id", first["id"])
+	lifecycleCheck(t, row["observation"] == "available" && row["observed_path"] == firstPath, "the durable marker did not identify its own checkout: %v", report)
+}
+
+func TestOwnerStatusChecksRegistrationBacklink(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	f.git("config", "worktree.useRelativePaths", "true")
+
+	aliasPath := filepath.Join(f.repo, ".worktrees", "a-alias")
+	targetPath := filepath.Join(f.repo, ".worktrees", "z-target")
+	alias := f.call("create", "--path", aliasPath, "--owner-id", "alias-owner")
+	target := f.call("create", "--path", targetPath, "--owner-id", "target-owner")
+
+	gitDir := lifecycleString(t, target, "gitdir")
+	f.write(filepath.Join(aliasPath, ".git"), "gitdir: "+gitDir+"\n")
+
+	report := f.call("status", "--owner-id", "target-owner")
+	row := lifecycleRow(t, report, "tasks", "id", target["id"])
+	lifecycleCheck(t, row["observation"] == "available" && row["observed_path"] == targetPath, "another checkout's pointer displaced the registered checkout: %v", report)
+
+	report = f.callFail("status", "--owner-id", "alias-owner")
+	row = lifecycleRow(t, report, "tasks", "id", alias["id"])
+	lifecycleCheck(t, report["complete"] == false && row["observation"] == "identity_unverified", "conflicting Git pointer lost uncertainty: %v", report)
+}
+
 func TestCallerConflicts(t *testing.T) {
 	f := newFixture(t)
 	lifecycleInit(f)

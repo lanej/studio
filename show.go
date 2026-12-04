@@ -114,6 +114,10 @@ func show(command string, value any) error {
 
 		return nil
 	case "status", "backfill":
+		if owner := object["owner_id"]; owner != nil {
+			return showOwnerStatus(object, owner)
+		}
+
 		rows, validRows := object["repositories"].([]any)
 		if !validRows {
 			return fmt.Errorf("invalid %s repository list", command)
@@ -199,4 +203,44 @@ func show(command string, value any) error {
 	default:
 		return fmt.Errorf("no display formatter for %s", command)
 	}
+}
+
+func showOwnerStatus(report map[string]any, owner any) error {
+	rows, ok := report["tasks"].([]any)
+	if !ok {
+		return errors.New("invalid owner status tasks")
+	}
+
+	if len(rows) == 0 {
+		_, err := fmt.Fprintf(os.Stdout, "No recorded tasks for owner %s.\n", printable(owner))
+		return err
+	}
+
+	if _, err := fmt.Fprintf(os.Stdout, "Owner %s (complete: %t)\n", printable(owner), report["complete"] == true); err != nil {
+		return err
+	}
+
+	for _, item := range rows {
+		row, valid := item.(map[string]any)
+		if !valid {
+			return errors.New("invalid owner status task")
+		}
+
+		path := row["observed_path"]
+		if path == nil {
+			path = row["path"]
+		}
+
+		if _, err := fmt.Fprintf(os.Stdout, "Task %s (%s): %s at %s\n", printable(row["id"]), printable(row["state"]), printable(row["observation"]), printable(path)); err != nil {
+			return err
+		}
+
+		if problem := row["observation_error"]; problem != nil {
+			if _, err := fmt.Fprintln(os.Stdout, " ", printable(problem)); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
 }

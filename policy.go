@@ -485,6 +485,10 @@ func (p *policy) records() ([]map[string]any, error) {
 			common := string(*stored.Common)
 			record["common_gitdir"] = *stored.Common
 
+			if _, statErr := os.Stat(common); statErr != nil {
+				return statErr
+			}
+
 			resolved, err := canonical(common)
 			if err != nil {
 				return err

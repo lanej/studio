@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -76,7 +77,7 @@ Usage: worktree COMMAND [OPTIONS]
          [--path PATH] [--repo PATH] [--json] [--verbose]
   finish TASK_ID|PATH [--json] [--verbose]  Finish protection; never delete
   backfill ROOT... [--json]          Discover existing repositories explicitly
-  status [--json]                    Reconcile all known repositories and tasks
+  status [--owner-id ID] [--json]    Inspect all repositories or tasks by owner
   cleanup-archived [--apply] [--json] [--watch 1m]  Configured Codex archive cleanup
   prune [OPTIONS] [ROOT]             Preview; --apply/-y explicitly removes
   prune --all [OPTIONS]              Inspect all known repositories
@@ -97,8 +98,8 @@ WORKTREE_AGENT and optional WORKTREE_OWNER_ID; AI_AGENT also identifies callers.
 Explicit flags override inference. Conflicting clients require an explicit agent;
 without signals the agent is manual. See README for the signals and owner rules.
 The destination must be ignored; linked checkouts use the same primary repository.
-Detected callers receive compact create/finish JSON (id, path, branch,
-state, agent, optional owner_id and any error). Use --verbose for the full task record.
+Detected callers receive JSON for create, finish, and status. Create and finish
+return compact task records by default. Use --verbose for the full task record.
 
 Installed runtime: Git; cleanup also needs Bash, lsof and standard Unix tools.
 Codex session reporting uses optional sqlite3. No Python or Go installation needed.`)
@@ -180,22 +181,7 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 	case "backfill":
 		return p.backfill(rest)
 	case "status":
-		statusArgs, machine := jsonFlag(rest)
-		if len(statusArgs) > 0 {
-			return 2, errors.New("status takes no arguments")
-		}
-
-		result, err := p.snapshot()
-		if err != nil {
-			return 1, err
-		}
-
-		status := 0
-		if result["complete"] != true {
-			status = 1
-		}
-
-		return status, p.result("status", result, machine)
+		return p.statusCommand(rest)
 	case "limits":
 		return p.limits(rest)
 	default:
@@ -203,7 +189,45 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 	}
 }
 
-func (p *policy) snapshot() (map[string]any, error) {
+func (p *policy) statusCommand(args []string) (int, error) {
+	args, machine := jsonFlag(args)
+	f := flags("status")
+	ownerID := f.String("owner-id", "", "inspect tasks with this recorded owner")
+
+	if err := f.Parse(args); err != nil {
+		return 2, err
+	}
+
+	if f.NArg() != 0 || (*ownerID == "" && f.NFlag() != 0) {
+		return 2, errors.New("status accepts only a nonempty --owner-id and --json")
+	}
+
+	var err error
+
+	report := map[string]any{"repositories": []any{}, "complete": true}
+
+	if *ownerID == "" {
+		report, err = p.repositorySnapshot()
+		if err != nil {
+			return 1, err
+		}
+	} else {
+		report["owner_id"] = *ownerID
+	}
+
+	if err := p.addTaskObservations(report, *ownerID); err != nil {
+		return 1, err
+	}
+
+	status := 0
+	if report["complete"] != true {
+		status = 1
+	}
+
+	return status, p.result("status", report, machine || currentCaller().detected)
+}
+
+func (p *policy) repositorySnapshot() (map[string]any, error) {
 	executable, err := os.Executable()
 	if err != nil {
 		return nil, err
@@ -228,14 +252,22 @@ func (p *policy) snapshot() (map[string]any, error) {
 		return nil, errors.New("invalid policy report")
 	}
 
+	return report, nil
+}
+
+func (p *policy) addTaskObservations(report map[string]any, ownerID string) error {
 	tasks, err := loadTasks()
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	taskRows, taskErr := p.taskReports(tasks)
-	if taskErr != nil {
-		return nil, taskErr
+	if ownerID != "" {
+		tasks = slices.DeleteFunc(tasks, func(t task) bool { return t.OwnerID != ownerID })
+	}
+
+	taskRows, err := p.taskReports(tasks)
+	if err != nil {
+		return err
 	}
 
 	report["tasks"] = taskRows
@@ -245,7 +277,7 @@ func (p *policy) snapshot() (map[string]any, error) {
 		}
 	}
 
-	return report, nil
+	return nil
 }
 
 func exactNumbers(value any) any {
@@ -402,7 +434,7 @@ func entry() int {
 	p := &policy{ctx: ctx, archiveSessions: codexSQLiteSessionRepository{}}
 
 	status, err := p.app(os.Args[1:])
-	machine := len(os.Args) > 1 && (contains(os.Args[2:], "--json") || (currentCaller().detected && (os.Args[1] == "create" || os.Args[1] == "finish")))
+	machine := len(os.Args) > 1 && (contains(os.Args[2:], "--json") || (currentCaller().detected && contains([]string{"create", "finish", "status"}, os.Args[1])))
 
 	if err != nil && !p.reported && machine && os.Args[1] != "policy" && os.Args[1] != "legacy-cleanup" && !strings.HasPrefix(os.Args[1], "internal-") {
 		code, outcome := "operation_failed", "unconfirmed"

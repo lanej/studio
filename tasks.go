@@ -659,6 +659,66 @@ func (p *policy) finish(args []string) (status int, resultErr error) {
 	return 0, p.taskResult("finish", t, machine, compact)
 }
 
+func (p *policy) observeTaskIdentity(path gitText, id string) (string, bool, error) {
+	// rationale: Without its own Git entry, a directory can resolve to an enclosing checkout's Git directory.
+	if _, err := os.Lstat(filepath.Join(string(path), ".git")); err != nil {
+		return "", false, err
+	}
+
+	dir, err := p.gitDirAt(string(path))
+	if err != nil {
+		return "", false, err
+	}
+
+	owner, err := registrationOwner(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		//nolint:gosec // rationale: Match the task's native lock before the manager pins the durable registration marker.
+		reason, lockErr := os.ReadFile(filepath.Join(dir, "locked"))
+		if errors.Is(lockErr, os.ErrNotExist) {
+			return dir, false, nil
+		}
+
+		if lockErr != nil || strings.TrimSpace(string(reason)) != "worktree-manager:"+id {
+			return dir, false, lockErr
+		}
+	} else if err != nil || owner != id {
+		return dir, false, err
+	}
+
+	backlinkErr := verifyRegistrationBacklink(dir, string(path))
+
+	return dir, backlinkErr == nil, backlinkErr
+}
+
+func verifyRegistrationBacklink(dir, checkout string) error {
+	//nolint:gosec // rationale: Read the Git-owned backlink of the candidate native registration.
+	data, err := os.ReadFile(filepath.Join(dir, "gitdir"))
+	if err != nil {
+		return err
+	}
+
+	gitFile := strings.TrimSuffix(string(data), "\n")
+	if !filepath.IsAbs(gitFile) {
+		gitFile = filepath.Join(dir, gitFile)
+	}
+
+	registeredCheckout, err := canonical(filepath.Dir(gitFile))
+	if err != nil {
+		return err
+	}
+
+	checkout, err = canonical(checkout)
+	if err != nil {
+		return err
+	}
+
+	if filepath.Base(gitFile) != ".git" || registeredCheckout != checkout {
+		return errors.New("registration backlink points to a different checkout")
+	}
+
+	return nil
+}
+
 func (p *policy) taskReports(tasks []task) ([]map[string]any, error) {
 	rows := []map[string]any{}
 
@@ -690,7 +750,11 @@ func (p *policy) taskReports(tasks []task) ([]map[string]any, error) {
 			continue
 		}
 
-		row["observation"] = "missing"
+		if t.State == taskCreating {
+			row["observation_error"] = "worktree creation has not settled"
+		} else {
+			row["observation"] = "missing"
+		}
 
 		for _, checkout := range state.Worktrees {
 			path, validPath := checkout["worktree"].(gitText)
@@ -698,34 +762,34 @@ func (p *policy) taskReports(tasks []task) ([]map[string]any, error) {
 				continue
 			}
 
-			dir, dirErr := p.gitDirAt(string(path))
-			if dirErr != nil {
+			dir, matches, identityErr := p.observeTaskIdentity(path, t.ID)
+			if !matches {
+				managerLock := checkout["locked"] == gitText("worktree-manager:"+t.ID)
+				recordedCheckout := t.State != taskFinished && t.State != taskFailed &&
+					(path == t.Path || (dir != "" && dir == string(t.GitDir)) || checkout["branch"] == gitText("refs/heads/"+string(t.Branch)))
+
+				if managerLock || recordedCheckout {
+					row["observation"] = "identity_unverified"
+					row["observation_error"] = "Git lists a possible checkout but its task identity could not be verified"
+
+					if identityErr != nil {
+						row["observation_error"] = identityErr.Error()
+					}
+				}
+
 				continue
 			}
 
-			owner, ownerErr := registrationOwner(dir)
+			delete(row, "observation_error")
+			row["observed_path"] = path
 
-			matches := ownerErr == nil && owner == t.ID
-			if !matches && string(t.GitDir) == dir && t.State != taskFinished && t.State != taskFailed {
-				row["observation"] = "identity_unverified"
+			if branch, named := checkout["branch"].(gitText); named {
+				row["observed_branch"] = gitText(strings.TrimPrefix(string(branch), "refs/heads/"))
 			}
 
-			if !matches {
-				//nolint:gosec // rationale: Match the task's own native lock token while observing existing Git registrations.
-				reason, readErr := os.ReadFile(filepath.Join(dir, "locked"))
-				matches = readErr == nil && strings.TrimSpace(string(reason)) == "worktree-manager:"+t.ID
-			}
+			row["observation"] = "available"
 
-			if matches {
-				row["observed_path"] = path
-				if branch, named := checkout["branch"].(gitText); named {
-					row["observed_branch"] = gitText(strings.TrimPrefix(string(branch), "refs/heads/"))
-				}
-
-				row["observation"] = "available"
-
-				break
-			}
+			break
 		}
 
 		rows = append(rows, row)
