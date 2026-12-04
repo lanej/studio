@@ -103,6 +103,13 @@ jobs:
         with:
           name: markdown-theme-${{ matrix.bun }}
           path: ${{ runner.temp }}/markdown-evidence
+      - name: Verify mixed search output in native Studio
+        run: bun run test:search-native -- --output "$RUNNER_TEMP/search-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: search-output-${{ matrix.bun }}
+          path: ${{ runner.temp }}/search-evidence
       - run: bun run check
       - name: Verify native conversation interfaces
         run: |
