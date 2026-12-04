@@ -29,6 +29,10 @@ The role that receives the command or tool owns its Pi wiring. The file a host l
 | Runtime workers | [`execution/worker.ts`](../execution/worker.ts) supplies scoped assignment tools. The [supervisor](../execution/supervisor.ts) owns control-host launch and fences; [terminal placement](../execution/worker-terminal.ts) owns the detached Zellij session when enabled. The unattended worker runs as an isolated child through [`delegation/runner.mjs`](../delegation/runner.mjs), which disables extension discovery. Retained interactive assignments still use their original [interactive host](../execution/interactive-host.ts). |
 | Reviewer and explorer | The isolated runner and its callers supply role prompts and scoped tools. Runtime review uses committed snapshot tools and its review contract. Delegated review and exploration use the assigned snapshot. Future explicitly admitted Pi adapters follow the same role-local convention, such as `reviewer/extensions/`. [Runtime reviewer](../execution/review.ts), [delegation adapter](../lead/extensions/delegation.ts) |
 
+### Prompt history
+
+The [daily lead history adapter](../lead/extensions/history.ts) records interactive submissions from saved sessions through the [prompt history store](../sessions/prompt-history.ts). The SQLite store belongs to the Pi agent directory and shares recency across projects. Recall reads a fresh snapshot at the start of each browse. The search uses Pi's fuzzy matcher and an inline command-area picker. A selection fills the editor, and the normal submit action sends the prompt.
+
 ### Socrates through Pi
 
 Studio browsers, inspectors, and decisions open in the command area. Larger decision views can temporarily use the status rail’s space and restore its prior layout on dismissal. Approvals use the full viewport so the confirmation and its evidence share a reliable height budget. Keep persistent status passive and reserve floating shells for ad hoc commands.

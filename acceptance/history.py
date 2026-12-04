@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyte", "pillow"]
 # ///
-"""Exercise Studio's real Pi history, model picker and authored binding precedence."""
+"""Exercise Studio's cross-project Pi history, fuzzy recall and authored keybindings."""
 import argparse
 import fcntl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import select
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -23,11 +24,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--output", type=Path, default=Path(".aot/history"))
+parser.add_argument("--columns", type=int, default=100)
 options = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 output = options.output.resolve()
 output.mkdir(parents=True, exist_ok=True)
-columns, rows = 100, 28
+columns, rows = options.columns, 28
 (output / "geometry.json").write_text(json.dumps({"columns": columns, "rows": rows}))
 palette = json.loads((root / "resources/colors.json").read_text())
 
@@ -80,14 +82,23 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
                      "retry": {"enabled": False}, "historyFixtureSentinel": "preserved"})
     settings_path.write_text(json.dumps(settings))
     keybindings = agent / "keybindings.json"
-    master, slave = os.openpty()
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
-    process = subprocess.Popen([str(root / "scripts/studio"), "lead", "--", "--offline", "--no-mcp",
-                                "--model", "fixture/history-a", "--extension", str(root / "acceptance/history-observer.ts")],
-                               env=env, cwd=project, stdin=slave, stdout=slave, stderr=slave)
-    os.close(slave)
-    screen = pyte.Screen(columns, rows)
-    stream = pyte.ByteStream(screen)
+    def launch(cwd, *args):
+        master, slave = os.openpty()
+        try:
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+            process = subprocess.Popen([str(root / "scripts/studio"), "lead", "--", "--offline", "--no-mcp",
+                                        "--model", "fixture/history-a", "--extension",
+                                        str(root / "acceptance/history-observer.ts"), *args],
+                                       env=env, cwd=cwd, stdin=slave, stdout=slave, stderr=slave)
+        except BaseException:
+            os.close(master)
+            raise
+        finally:
+            os.close(slave)
+        screen = pyte.Screen(columns, rows)
+        return process, master, screen, pyte.ByteStream(screen)
+
+    process, master, screen, stream = launch(project)
     recorded = bytearray()
 
     def pump(seconds=.05):
@@ -162,7 +173,10 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
 
     def submit(prompt):
         settled = state().get("settled", 0)
-        send(prompt.encode() + b"\r")
+        data = prompt.encode()
+        if "\n" in prompt:
+            data = b"\x1b[200~" + data + b"\x1b[201~"
+        send(data + b"\r")
         wait(lambda: state().get("settled", 0) > settled, f"settled {prompt}")
         assert state()["text"] == "", state()
 
@@ -191,6 +205,32 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         assert (keybindings.read_bytes() if keybindings.exists() else None) == before
         assert json.loads(settings_path.read_text())["historyFixtureSentinel"] == "preserved"
 
+    def stop():
+        try:
+            if process.poll() is None:
+                os.write(master, b"\x01\x0b/quit\r")
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+        finally:
+            os.close(master)
+
+    def restart(cwd, *args):
+        global process, master, screen, stream
+        stop()
+        probe.unlink(missing_ok=True)
+        process, master, screen, stream = launch(cwd, *args)
+        wait(lambda: state().get("selected") == "history-a", f"native Pi startup in {cwd.name}")
+
+    def visible(text):
+        return text in "\n".join(screen.display)
+
     try:
         initial = wait(lambda: state().get("selected") == "history-a", "native Pi startup")
         assert sorted(initial["available"]) == models and sorted(initial["scoped"]) == models, initial
@@ -211,6 +251,8 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         before = reload(None)
         recall(b"\x10", "Model B selected through the picker", "history-b")
         capture("history-after-reload")
+        send(b"\x01\x0b")
+        recall(b"\x1b[A", "Model B selected through the picker", "history-b")
         unchanged(before)
         send(b"\x01\x0b")
         empty = {"tui.editor.historyPrevious": [], "tui.editor.historyNext": [], "app.tools.expand": "alt+o"}
@@ -240,21 +282,70 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         assert state()["bindings"] == {"tui.editor.historyPrevious": "ctrl+p", "tui.editor.historyNext": "ctrl+n"}, state()
         unchanged(before)
         capture("history-restored-defaults")
+        other_project = home / "other-project"
+        other_project.mkdir()
+        restart(other_project)
+        send(b"Unsaved draft")
+        recall(b"\x10", "Model B selected through the picker", "history-a")
+        recall(b"\x10", "History newer prompt", "history-a")
+        recall(b"\x0e", "Model B selected through the picker", "history-a")
+        recall(b"\x0e", "Unsaved draft", "history-a")
+
+        send(b"\x12")
+        wait(lambda: visible("Prompt history"), "global prompt history picker")
+        send(b"\x1b[B")
+        wait(lambda: visible("→ History newer prompt"), "browse global results with arrow keys")
+        capture("global-history-browse")
+        send(b"zzzzzz")
+        wait(lambda: visible("No matching prompts"), "empty fuzzy search")
+        send(b"\x1b")
+        wait(lambda: not visible("Prompt history") and state().get("text") == "Unsaved draft", "cancel preserves draft")
+
+        requests_before_recall = len(provider.models)
+        send(b"\x12")
+        wait(lambda: visible("Prompt history"), "reopen history picker")
+        send(b"hist oldpr")
+        wait(lambda: visible("History older prompt") and not visible("History newer prompt"), "noncontiguous fuzzy match")
+        capture("global-history-search")
+        send(b"\r")
+        wait(lambda: state().get("text") == "History older prompt", "recall result into editor")
+        assert len(provider.models) == requests_before_recall, provider.models
+
+        send(b"\x01\x0b")
+        cross_project_prompt = "Other project newest prompt\nSecond line is preserved"
+        submit(cross_project_prompt)
+        restart(project)
+        recall(b"\x10", cross_project_prompt, "history-a")
+        recall(b"\x0e", "", "history-a")
+        send(b"/history his oldpr\r")
+        wait(lambda: visible("Prompt history") and visible("History older prompt"), "search from slash command")
+        send(b"\r")
+        wait(lambda: state().get("text") == "History older prompt", "slash command recalls into editor")
+
+        before = reload({"tui.editor.deleteWordBackward": "ctrl+r"})
+        send(b"Retain only")
+        send(b"\x12")
+        assert state()["text"] == "Retain " and not visible("Prompt history"), state()
+        unchanged(before)
+
+        keybindings.unlink(missing_ok=True)
+        env["STUDIO_HISTORY_SHORTCUT_FIXTURE"] = "1"
+        restart(other_project)
+        send(b"\x12")
+        wait(lambda: state().get("text") == "Extension shortcut handled", "extension retains Ctrl+R")
+        env.pop("STUDIO_HISTORY_SHORTCUT_FIXTURE")
+        restart(other_project, "--no-session")
+        submit("Private session prompt")
+        recall(b"\x10", "Private session prompt", "history-a")
+        with sqlite3.connect(agent / "studio-prompt-history.sqlite") as database:
+            prompts = [row[0] for row in database.execute("SELECT prompt FROM prompts ORDER BY id DESC")]
+        assert prompts == [cross_project_prompt, "Model B selected through the picker",
+                           "History newer prompt", "History older prompt"], prompts
         (output / "result.json").write_text(json.dumps({"passed": True, "modelsRequested": provider.models,
-                                                        "available": initial["available"], "reloads": 6}, indent=2))
-        print("Native Pi history/model picker: two available models, history sequence, first key after reload, empty/conflicting/explicit overrides and repeated reload passed")
+                                                        "available": initial["available"], "reloads": 7,
+                                                        "globalHistory": True}, indent=2))
+        print("Native Pi history passed across projects and restarts, including fuzzy recall, draft restoration, private sessions and authored bindings")
     finally:
         (output / "transcript.ansi").write_bytes(recorded)
-        if process.poll() is None:
-            os.write(master, b"\x01\x0b/quit\r")
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.terminate()
-                try:
-                    process.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-        os.close(master)
+        stop()
         provider.shutdown()
