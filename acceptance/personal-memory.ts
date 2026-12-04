@@ -326,7 +326,7 @@ async function check(directory: string): Promise<void> {
           "memory extraction status did not appear",
           ({ method, message }) => method === "notify" && message?.includes("Memory extraction:") === true,
         );
-        assert.ok(message, label);
+        assert.ok(message !== undefined, label);
         if (expectedSelection !== undefined) assert.ok(message.includes(expectedSelection), message);
         if (expectedFailure !== undefined) {
           assert.ok(message.includes("Last extraction failure:"), message);
