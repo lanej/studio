@@ -62,6 +62,7 @@ const profile = z
     [AgentRole.Worker]: selection,
     [AgentRole.Reviewer]: selection,
     [AgentRole.Explorer]: selection,
+    memory: selection.optional(),
     workerModels: z
       .strictObject({
         [ModelCapability.Fast]: modelIdentity.optional(),
@@ -267,6 +268,11 @@ const roles = (provider: string, model: string) => ({
     reasoning: ReasoningLevel.Medium,
   },
   [AgentRole.Explorer]: {
+    provider,
+    model,
+    reasoning: ReasoningLevel.Low,
+  },
+  memory: {
     provider,
     model,
     reasoning: ReasoningLevel.Low,

@@ -3,7 +3,8 @@ import type { completeSimple } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { lstat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { loadConfig } from "../../config.ts";
+import { loadConfig, type ModelSelection } from "../../config.ts";
+import { runtimeModelAllowed } from "../../execution/profile.ts";
 import { loadHermesMemory, type MemoryHistory } from "./personal-memory-hermes.ts";
 import { PersonalMemoryUsage } from "./personal-memory-usage.ts";
 
@@ -15,37 +16,74 @@ const TARGET_GUIDANCE = `Use target "user" for preferences and personal details,
 
 type ModelContext = Pick<ExtensionContext, "model" | "modelRegistry"> & Partial<Pick<ExtensionContext, "ui">>;
 
-function createModelSelector(extractionId: string | undefined) {
+type ExtractionSelection = {
+  model: ExtensionContext["model"];
+  thinking?: ModelThinkingLevel;
+  description: string;
+  error?: string;
+};
+
+function createModelSelector(extractionId: string | undefined, assignment: ModelSelection | undefined) {
   let unavailableExtraction: string | undefined;
-  return ({
-    model: active,
-    modelRegistry,
-    ui,
-  }: ModelContext): { model: ExtensionContext["model"]; thinking?: ModelThinkingLevel } => {
-    if (!active) return { model: active };
-    const model = extractionId === undefined ? active : modelRegistry.find(active.provider, extractionId);
-    if (
-      model &&
-      (extractionId === undefined ||
-        (model.provider === active.provider &&
-          model.id === extractionId &&
-          model.api !== "pi-virtual" &&
-          model.api === active.api &&
-          model.baseUrl === active.baseUrl &&
-          getSupportedThinkingLevels(model).includes("low")))
-    ) {
-      unavailableExtraction = undefined;
-      const extraction = { ...model };
-      delete extraction.samplingParams;
-      delete extraction.samplingParamsByThinkingLevel;
-      return { model: extraction, thinking: clampThinkingLevel(extraction, "low") };
+  return ({ model: active, modelRegistry, ui }: ModelContext): ExtractionSelection => {
+    const paused = (error: string): ExtractionSelection => {
+      if (ui && unavailableExtraction !== error) {
+        unavailableExtraction = error;
+        ui.notify(`Personal memory extraction paused: ${error}`, "warning");
+      }
+      return { model: undefined, description: "Memory extraction: paused.", error };
+    };
+    let model: ExtensionContext["model"];
+    let thinking: ModelThinkingLevel;
+    let source: string;
+    if (assignment) {
+      const reference = `${assignment.provider}/${assignment.model}`;
+      const configured = modelRegistry.find(assignment.provider, assignment.model);
+      if (
+        !configured ||
+        configured.provider !== assignment.provider ||
+        configured.id !== assignment.model ||
+        configured.api === "pi-virtual"
+      )
+        return paused(`${reference} is unavailable. Check profile.memory and the Pi model registry.`);
+      if (!runtimeModelAllowed(undefined, configured))
+        return paused(`${reference} has an unsupported provider endpoint. Check its Pi model configuration.`);
+      if (!modelRegistry.hasConfiguredAuth(configured))
+        return paused(`${reference} has no configured credentials. Authenticate the profile.memory provider.`);
+      const supported = getSupportedThinkingLevels(configured);
+      if (!supported.includes(assignment.reasoning))
+        return paused(
+          `${reference} does not support ${assignment.reasoning} reasoning. Set profile.memory.reasoning to one of: ${supported.join(", ")}.`,
+        );
+      model = configured;
+      thinking = assignment.reasoning;
+      source = "profile.memory";
+    } else {
+      if (!active) return { model: undefined, description: "Memory extraction: waiting for a lead model." };
+      model = extractionId === undefined ? active : modelRegistry.find(active.provider, extractionId);
+      if (
+        !model ||
+        (extractionId !== undefined &&
+          (model.provider !== active.provider ||
+            model.id !== extractionId ||
+            model.api === "pi-virtual" ||
+            model.api !== active.api ||
+            model.baseUrl !== active.baseUrl ||
+            !getSupportedThinkingLevels(model).includes("low")))
+      )
+        return paused(`${active.provider}/${extractionId ?? active.id} is unavailable.`);
+      thinking = clampThinkingLevel(model, "low");
+      source = extractionId === undefined ? "lead model" : "personalMemory.model";
     }
-    const reference = `${active.provider}/${extractionId ?? active.id}`;
-    if (ui && unavailableExtraction !== reference) {
-      unavailableExtraction = reference;
-      ui.notify(`Personal memory extraction paused: ${reference} is unavailable.`, "warning");
-    }
-    return { model: undefined };
+    unavailableExtraction = undefined;
+    const extraction = { ...model };
+    delete extraction.samplingParams;
+    delete extraction.samplingParamsByThinkingLevel;
+    return {
+      model: extraction,
+      thinking,
+      description: `Memory extraction: ${extraction.provider}/${extraction.id} · reasoning ${thinking} (${source}).`,
+    };
   };
 }
 
@@ -103,7 +141,11 @@ function filterConversation(entries: MemoryHistory): MemoryHistory {
   );
 }
 
-async function registerSharedMemory(pi: ExtensionAPI, extractionId: string | undefined): Promise<void> {
+async function registerSharedMemory(
+  pi: ExtensionAPI,
+  extractionId: string | undefined,
+  assignment: ModelSelection | undefined,
+): Promise<void> {
   const hermes = await loadHermesMemory();
   const agentDirectory = hermes.AGENT_ROOT;
   const directory = join(agentDirectory, "studio-personal-memory");
@@ -118,7 +160,8 @@ async function registerSharedMemory(pi: ExtensionAPI, extractionId: string | und
   delete config.llmFallbackModels;
 
   const usage = new PersonalMemoryUsage();
-  const selectModel = createModelSelector(extractionId);
+  const selectModel = createModelSelector(extractionId, assignment);
+  let lastFailure: string | undefined;
   const store = new hermes.MemoryStore(config);
   const database = new hermes.DatabaseManager(directory);
   let closed = false;
@@ -154,7 +197,7 @@ async function registerSharedMemory(pi: ExtensionAPI, extractionId: string | und
   hermes.registerMemoryTool(memoryPi, store, null, database);
   hermes.registerMemorySearchTool(memoryPi, database, { usageTrackingEnabled: config.usageHitTrackingEnabled ?? true });
   memoryPi.registerCommand("memory", {
-    description: "Show saved personal memory and background token usage",
+    description: "Show personal memory, extraction settings, and background token usage",
     handler(_args, ctx) {
       const entries = [...store.getUserEntries(), ...store.getMemoryEntries(), ...store.getAllFailureEntries()];
       const notes = entries.length === 0 ? "No saved personal memory." : entries.join("\n");
@@ -165,7 +208,15 @@ async function registerSharedMemory(pi: ExtensionAPI, extractionId: string | und
         console.warn("Personal memory usage could not be read.", error);
         summary = "Background memory usage: unavailable.";
       }
-      ctx.ui.notify(`${notes}\n\n${summary}`, "info");
+      const selection = selectModel(ctx);
+      const status = [
+        selection.description,
+        selection.error,
+        lastFailure === undefined ? undefined : `Last extraction failure: ${lastFailure}`,
+      ]
+        .filter((line) => line !== undefined)
+        .join("\n");
+      ctx.ui.notify(`${notes}\n\n${status}\n\n${summary}`, "info");
       return Promise.resolve();
     },
   });
@@ -174,10 +225,17 @@ async function registerSharedMemory(pi: ExtensionAPI, extractionId: string | und
     requirePersistent(ctx);
     await initialization.ensure(ctx, signal);
   };
-  const runDirect: typeof hermes.runDirectMemoryCompletion = (ctx, store, projectStore, options, db, projectName) => {
+  const runDirect: typeof hermes.runDirectMemoryCompletion = async (
+    ctx,
+    store,
+    projectStore,
+    options,
+    db,
+    projectName,
+  ) => {
     const selection = selectModel(ctx);
     const systemPrompt = options.systemPrompt.replace(hermes.buildMemoryTargetRoutingGuidance(false), TARGET_GUIDANCE);
-    return hermes.runDirectMemoryCompletion(
+    const result = await hermes.runDirectMemoryCompletion(
       { ...ctx, model: selection.model },
       store,
       projectStore,
@@ -193,6 +251,13 @@ async function registerSharedMemory(pi: ExtensionAPI, extractionId: string | und
       projectName,
       { completeSimple: trackCompletion(ctx.modelRegistry, usage) },
     );
+    if (selection.model && options.signal?.aborted !== true)
+      lastFailure = result.ok
+        ? undefined
+        : (result.error ??
+          (result.fallbackReason === "aborted" ? "Request aborted or timed out" : result.fallbackReason) ??
+          "Unknown direct request failure");
+    return result;
   };
   hermes.setupBackgroundReview(pi, store, null, config, {
     dbManager: database,
@@ -222,7 +287,7 @@ export async function registerPersonalMemory(pi: ExtensionAPI): Promise<void> {
   if (config?.personalMemory.enabled !== true) return;
 
   try {
-    await registerSharedMemory(pi, config.personalMemory.model);
+    await registerSharedMemory(pi, config.personalMemory.model, config.profile?.memory);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     pi.on("session_start", (_event, ctx) => {
