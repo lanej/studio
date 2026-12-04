@@ -1,3 +1,4 @@
+import { defaultPaneKeybindings } from "../components/pane-keybindings.ts";
 import { defineTool, keyText, type ExtensionAPI, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { Container, Text } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
@@ -35,7 +36,7 @@ function latestDiagram(entries: SessionEntry[]) {
   return undefined;
 }
 
-export function diagramDefinition(name = diagramTool) {
+export function diagramDefinition(name = diagramTool, keys = defaultPaneKeybindings.diagram) {
   return defineTool<typeof diagramParameters, DiagramReceipt | undefined>({
     name,
     label: "Show architecture",
@@ -67,7 +68,7 @@ export function diagramDefinition(name = diagramTool) {
           details: { status: "displayed" },
         };
 
-      const nodeId = await inspectDiagram(ctx, diagram, signal);
+      const nodeId = await inspectDiagram(ctx, diagram, signal, keys);
       const selected = diagram.nodes.find((node) => node.id === nodeId);
       if (!selected || signal?.aborted === true)
         return {
@@ -122,9 +123,9 @@ export function diagramDefinition(name = diagramTool) {
   });
 }
 
-export function registerDiagrams(pi: ExtensionAPI): void {
+export function registerDiagrams(pi: ExtensionAPI, keys = defaultPaneKeybindings.diagram): void {
   pi.registerTool({
-    ...diagramDefinition(),
+    ...diagramDefinition(diagramTool, keys),
     modelOnlyAliases: [claudeDiagramTool],
   });
   pi.registerCommand("diagram", {
@@ -138,7 +139,7 @@ export function registerDiagrams(pi: ExtensionAPI): void {
       }
       // Reopening a question is inspection; only its original tool call can take an answer.
       delete diagram.question;
-      await inspectDiagram(ctx, diagram);
+      await inspectDiagram(ctx, diagram, undefined, keys);
     },
   });
 }

@@ -1,3 +1,4 @@
+import { usesThemeBase } from "../components/theme-identity.ts";
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { parseColor } from "@earendil-works/pi-tui";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
@@ -31,7 +32,7 @@ export function planGraphColor(theme: Pick<Theme, "fg"> & Partial<Pick<Theme, "n
   return (lane: number, text: string) => {
     const role = laneColors[lane % laneColors.length] ?? "accent";
     // Dependency rails and arrows carry unique relationships, so retain structural contrast.
-    if (role === "border" && theme.name === sage.name && theme.style !== undefined)
+    if (role === "border" && usesThemeBase(theme.name, sage.name) && theme.style !== undefined)
       return theme.style(text, { fg: parseColor(sageUI.roles.border) });
     return theme.fg(role, text);
   };

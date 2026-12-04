@@ -1,4 +1,11 @@
 import {
+  defaultPaneKeybindings,
+  matchesPaneKey,
+  paneKeyHint,
+  paneKeyLabel,
+  paneKeyPair,
+} from "../components/pane-keybindings.ts";
+import {
   Input,
   Markdown,
   matchesKey,
@@ -20,9 +27,9 @@ import { pendingDecision, VerificationPhase, type Execution } from "./store.ts";
 
 const tabs = ["Task", "Execution", "Evidence"] as const;
 const controls = [
-  { kind: "edit", key: "e", label: "Edit" },
-  { kind: "close", key: "c", label: "Close" },
-  { kind: "delete", key: "d", label: "Delete" },
+  { kind: "edit", action: "editTask", label: "Edit" },
+  { kind: "close", action: "closeTask", label: "Close" },
+  { kind: "delete", action: "deleteTask", label: "Delete" },
 ] as const;
 
 function taskProse(theme: MarkdownTheme) {
@@ -216,6 +223,7 @@ export class RuntimeTaskPreview {
     private readonly tui: TUI,
     private readonly redraw: () => void,
     private readonly back: () => void,
+    private readonly keys = defaultPaneKeybindings.runtimeTask,
   ) {
     this.reload();
   }
@@ -346,7 +354,8 @@ export class RuntimeTaskPreview {
       this.redraw();
       return;
     }
-    const control = controls.find(({ key }) => matchesKey(input, key));
+    const { keys } = this;
+    const control = controls.find(({ action }) => matchesPaneKey(input, keys[action]));
     if (this.form !== undefined) {
       if (this.busy) return;
       if (matchesKey(input, "escape")) {
@@ -354,21 +363,21 @@ export class RuntimeTaskPreview {
         this.notice = undefined;
       } else if (matchesKey(input, "enter")) this.submit(this.form);
       else this.form.input.handleInput(input);
-    } else if (matchesKey(input, "escape")) this.back();
-    else if (matchesKey(input, "r")) {
+    } else if (matchesPaneKey(input, keys.back)) this.back();
+    else if (matchesPaneKey(input, keys.refresh)) {
       this.notice = undefined;
       this.reload(true);
-    } else if (matchesKey(input, "l")) this.openLead();
+    } else if (matchesPaneKey(input, keys.openLead)) this.openLead();
     else if (control !== undefined) this.begin(control.kind);
-    else if (matchesKey(input, "tab") || matchesKey(input, "shift+tab")) {
-      this.tab = (this.tab + (matchesKey(input, "tab") ? 1 : tabs.length - 1)) % tabs.length;
+    else if (matchesPaneKey(input, keys.nextTab) || matchesPaneKey(input, keys.previousTab)) {
+      this.tab = (this.tab + (matchesPaneKey(input, keys.nextTab) ? 1 : tabs.length - 1)) % tabs.length;
       this.offset = 0;
-    } else if (matchesKey(input, "home")) this.offset = 0;
-    else if (matchesKey(input, "end")) this.offset = this.maximum;
-    else if (matchesKey(input, "down") || matchesKey(input, "j")) this.offset += 1;
-    else if (matchesKey(input, "up") || matchesKey(input, "k")) this.offset -= 1;
-    else if (matchesKey(input, "ctrl+d")) this.offset += this.page;
-    else if (matchesKey(input, "ctrl+u")) this.offset -= this.page;
+    } else if (matchesPaneKey(input, keys.first)) this.offset = 0;
+    else if (matchesPaneKey(input, keys.last)) this.offset = this.maximum;
+    else if (matchesPaneKey(input, keys.down)) this.offset += 1;
+    else if (matchesPaneKey(input, keys.up)) this.offset -= 1;
+    else if (matchesPaneKey(input, keys.pageDown)) this.offset += this.page;
+    else if (matchesPaneKey(input, keys.pageUp)) this.offset -= this.page;
     this.redraw();
   }
 
@@ -611,7 +620,10 @@ export class RuntimeTaskPreview {
       beadId === undefined
         ? theme.bold(title)
         : `${theme.info(statusLine(beadId))}${theme.muted(" · ")}${theme.bold(title)}`;
-    const buttons = controls.map(({ kind, key, label }) => {
+    const { keys } = this;
+    const buttons = controls.flatMap(({ kind, action, label }) => {
+      const key = paneKeyLabel(keys[action]);
+      if (key === "") return [];
       const enabled =
         current !== undefined &&
         current.blocked === undefined &&
@@ -643,11 +655,26 @@ export class RuntimeTaskPreview {
         : []),
       ...this.sections().flatMap((section) => renderSection(section, width, theme)),
     ];
-    const hint = (scroll: string) =>
-      wrapTextWithAnsi(theme.muted(`Esc back · Tab sections${scroll} · r reload · l lead`), width);
+    const scrollKeys = paneKeyPair(keys.up, keys.down);
+    const tabKeys = paneKeyPair(keys.nextTab, keys.previousTab);
+    const hint = (scroll: boolean) =>
+      wrapTextWithAnsi(
+        theme.muted(
+          [
+            paneKeyHint(keys.back, "back"),
+            tabKeys === "" ? "" : `${tabKeys} sections`,
+            scroll && scrollKeys !== "" ? `${scrollKeys} scroll` : "",
+            paneKeyHint(keys.refresh, "reload"),
+            paneKeyHint(keys.openLead, "lead"),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+        width,
+      );
     const usable = height - header.length - 1;
-    const baseHint = hint("");
-    const footer = body.length > usable - baseHint.length ? hint(" · ↑↓ scroll") : baseHint;
+    const baseHint = hint(false);
+    const footer = body.length > usable - baseHint.length ? hint(true) : baseHint;
     this.page = Math.max(1, usable - footer.length);
     this.maximum = Math.max(0, body.length - this.page);
     this.offset = Math.min(this.maximum, Math.max(0, this.offset));

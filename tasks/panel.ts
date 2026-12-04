@@ -1,5 +1,5 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { StudioConfig } from "../config.ts";
+import { defaultDisplayRefresh, type StudioConfig } from "../config.ts";
 import {
   attachedPaneHeight,
   currentPaneFocus,
@@ -38,7 +38,7 @@ export class TaskPanel {
   private closeView: (() => void) | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly refreshMs = 5000) {}
+  constructor(private readonly refreshMs = defaultDisplayRefresh.tasks_ms) {}
 
   close(): void {
     this.generation++;
@@ -102,6 +102,7 @@ export class TaskPanel {
     getSource: (current: () => boolean) => Promise<PanelSource | undefined>,
     initialId?: string,
     bindings = defaultPaneKeybindings,
+    refreshMs = this.refreshMs,
   ): Promise<void> {
     if (!ctx.hasUI) return;
     this.close();
@@ -136,7 +137,7 @@ export class TaskPanel {
                 const view = browser;
                 this.timer = setTimeout(() => {
                   view.refresh().then(schedule, fail);
-                }, this.refreshMs);
+                }, refreshMs);
                 this.timer.unref();
               };
               const start = async () => {

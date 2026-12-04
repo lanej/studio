@@ -40,6 +40,7 @@ export function watchFooterGit(
   cwd: string,
   trackedPullRequest: (() => string | undefined) | undefined,
   update: (status: FooterGit) => void,
+  refreshMs: number,
 ): () => void {
   let disposed = false;
   let busy = false;
@@ -77,7 +78,7 @@ export function watchFooterGit(
     void refresh().catch(() => {});
   };
   tick();
-  const timer = setInterval(tick, 8000).unref();
+  const timer = setInterval(tick, refreshMs).unref();
   return () => {
     disposed = true;
     clearInterval(timer);

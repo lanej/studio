@@ -69,3 +69,5 @@ Studio’s prompt history uses the [Dotfiles fuzzy picker roles](https://github.
 The Pi TUI patch lets the native editor read a shared prompt snapshot for dedicated history bindings. Pi keeps ownership of history navigation, cursor and draft restoration, undo and session-local arrow recall. Studio supplies the snapshot from its history store. Pi builds without the hook retain their native session-local bindings.
 
 Studio pins [FZF for JavaScript](https://github.com/ajitid/fzf-for-js) 0.5.2 and patches its ES module to use Unicode code points for matching, including anchored exact queries. Studio maps the returned offsets onto whole graphemes for terminal highlighting. Recheck the emoji, anchored search, and native history tests when updating the dependency.
+
+The Pi coding-agent patch retains an extension-applied in-memory theme across reload and rebind. A session that applies no theme uses Pi’s saved selection. The native diagram acceptance verifies this with a second extension that delays resource discovery.

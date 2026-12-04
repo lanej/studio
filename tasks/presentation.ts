@@ -1,3 +1,4 @@
+import { usesThemeBase } from "../components/theme-identity.ts";
 import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import sage from "../resources/sage-midnight.json" with { type: "json" };
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
@@ -28,7 +29,7 @@ export function taskTreeConnectors(
   selected: boolean,
   theme: Pick<Theme, "fg"> & Partial<Pick<Theme, "name" | "style">>,
 ): string {
-  if (theme.name !== sage.name || theme.style === undefined) return theme.fg("muted", connectors);
+  if (!usesThemeBase(theme.name, sage.name) || theme.style === undefined) return theme.fg("muted", connectors);
   const role = selected ? "annotation.guide.selected" : "annotation.guide";
   return theme.style(connectors, { fg: parseColor(sageUI.roles[role]) });
 }

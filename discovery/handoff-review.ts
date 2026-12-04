@@ -1,5 +1,6 @@
+import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyLabel } from "../components/pane-keybindings.ts";
 import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
-import { hyperlink, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { hyperlink, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { selectorText } from "@lanej/pi-components";
@@ -55,16 +56,18 @@ function reviewFooter(
   width: number,
   action: string,
   compactAction: string,
+  keys: typeof defaultPaneKeybindings.handoff,
   canGoBack: boolean,
 ): string[] {
   // Reverse the semantic foreground onto the fill; this keeps the palette's
   // contrast with the review surface and makes actions distinct from metadata.
   const pill = (color: ThemeColor, label: string) => theme.inverse(theme.fg(color, theme.bold(` ${label} `)));
+  const scroll = [paneKeyLabel(keys.down.slice(-1)), paneKeyLabel(keys.up.slice(-1))].filter(Boolean).join("/");
   const items = [
-    pill("success", visibleWidth(action) + 2 <= width ? action : compactAction),
-    pill("error", "Esc to cancel"),
-    theme.fg("muted", "j/k scroll"),
-    ...(canGoBack ? [theme.fg("muted", "← back")] : []),
+    ...(action === "" ? [] : [pill("success", visibleWidth(action) + 2 <= width ? action : compactAction)]),
+    ...(keys.close.length === 0 ? [] : [pill("error", paneKeyHint(keys.close, "to cancel"))]),
+    ...(scroll === "" ? [] : [theme.fg("muted", `${scroll} scroll`)]),
+    ...(canGoBack && keys.back.length > 0 ? [theme.fg("muted", paneKeyHint(keys.back, "back"))] : []),
   ];
   const lines: string[] = [];
   let line = "";
@@ -186,6 +189,7 @@ export function createHandoffReview(
   height: () => number,
   finish: (confirmed: boolean) => void,
   requestRender: () => void,
+  keys = defaultPaneKeybindings.handoff,
 ) {
   let section = 0;
   let offset = 0;
@@ -215,7 +219,7 @@ export function createHandoffReview(
       const paint = (text: string) => paintPaneLine(theme, "customMessageBg", text);
       const unavailable = () => {
         displayed = false;
-        const cancel = width >= 13 ? "Esc to cancel" : "Esc";
+        const cancel = width >= 13 ? paneKeyHint(keys.close, "to cancel") : paneKeyLabel(keys.close);
         const lines = rows > 1 ? ["Enlarge pane to review", cancel] : [cancel];
         return Array.from({ length: rows }, (_, index) => paint(truncateToWidth(lines[index] ?? "", width, "…", true)));
       };
@@ -244,17 +248,19 @@ export function createHandoffReview(
       const lastAction =
         nextSection === undefined
           ? input.includeSpecificationApproval === true
-            ? "Enter to approve and queue work"
-            : "Enter to create tasks and implement"
-          : `Enter to review ${nextSection.toLowerCase()}`;
+            ? "to approve and queue work"
+            : "to create tasks and implement"
+          : `to review ${nextSection.toLowerCase()}`;
       const finalFooter = reviewFooter(
         theme,
         inner,
-        lastAction,
-        nextSection === undefined ? "Enter to approve" : `Enter: ${nextSection}`,
+        paneKeyHint(keys.activate, lastAction),
+        paneKeyHint(keys.activate, nextSection === undefined ? "to approve" : nextSection),
+        keys,
         section > 0,
       );
-      const moreFooter = reviewFooter(theme, inner, "Enter for more", "Enter for more", section > 0);
+      const more = paneKeyHint(keys.activate, "for more");
+      const moreFooter = reviewFooter(theme, inner, more, more, keys, section > 0);
       // Both footers share a page height so wrapping the final action cannot
       // move the last evidence row past the furthest reachable scroll offset.
       page = rows - 4 - Math.max(finalFooter.length, moreFooter.length);
@@ -277,23 +283,23 @@ export function createHandoffReview(
     },
     handleInput(input: string) {
       if (settled) return;
-      if (matchesKey(input, "escape") || matchesKey(input, "ctrl+c")) {
+      if (matchesPaneKey(input, keys.close)) {
         close(false);
         return;
       }
       if (!displayed) return;
-      if (matchesKey(input, "enter")) {
+      if (matchesPaneKey(input, keys.activate)) {
         if (offset < maximum) offset = Math.min(maximum, offset + page);
         else if (section < sections.length - 1) go(section + 1);
         else {
           close(true);
           return;
         }
-      } else if (matchesKey(input, "ctrl+d")) offset = Math.min(maximum, offset + page);
-      else if (matchesKey(input, "ctrl+u")) offset = Math.max(0, offset - page);
-      else if (matchesKey(input, "down") || input === "j") offset = Math.min(maximum, offset + 1);
-      else if (matchesKey(input, "up") || input === "k") offset = Math.max(0, offset - 1);
-      else if (matchesKey(input, "left") && section > 0) go(section - 1);
+      } else if (matchesPaneKey(input, keys.pageDown)) offset = Math.min(maximum, offset + page);
+      else if (matchesPaneKey(input, keys.pageUp)) offset = Math.max(0, offset - page);
+      else if (matchesPaneKey(input, keys.down)) offset = Math.min(maximum, offset + 1);
+      else if (matchesPaneKey(input, keys.up)) offset = Math.max(0, offset - 1);
+      else if (matchesPaneKey(input, keys.back) && section > 0) go(section - 1);
       else return;
       displayed = false;
       requestRender();
@@ -304,7 +310,11 @@ export function createHandoffReview(
   };
 }
 
-export function reviewHandoff(ctx: ExtensionContext, input: HandoffReview): Promise<boolean> {
+export function reviewHandoff(
+  ctx: ExtensionContext,
+  input: HandoffReview,
+  keys = defaultPaneKeybindings.handoff,
+): Promise<boolean> {
   return ctx.ui.custom<boolean>(
     (tui, theme, _keys, done) =>
       createHandoffReview(
@@ -315,6 +325,7 @@ export function reviewHandoff(ctx: ExtensionContext, input: HandoffReview): Prom
         () => {
           tui.requestRender();
         },
+        keys,
       ),
     {
       ...reviewViewport,

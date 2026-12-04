@@ -58,7 +58,8 @@ try {
     process.exit(await activation(action, status()));
   }
   if (!['build', 'restart'].includes(action)) throw new Error('Usage: bun scripts/lifecycle.mjs build|restart|status');
-  const keep = releaseKeep(process.env.STUDIO_RELEASES_KEEP);
+  const override = process.env.STUDIO_RELEASES_KEEP;
+  const overrideKeep = override === undefined ? undefined : releaseKeep(override);
   const selected = selectedHost(minimum);
   // Source identity includes local edits and portable resources, never installed dependencies.
   const names = selectSourceFiles(root);
@@ -83,6 +84,18 @@ try {
     run([bun, 'install', '--frozen-lockfile', '--ignore-scripts'], stage);
     run([bun, 'scripts/prepare-delegation.mjs'], stage);
     run([bun, 'scripts/check-build.mjs'], stage);
+    let keep = overrideKeep;
+    if (keep === undefined) {
+      try {
+        const configuration = JSON.parse(run(
+          [bun, '--no-env-file', `--config=${join(stage, 'resources/bunfig.toml')}`, join(stage, 'cli.ts'), 'config'],
+          process.cwd(), true,
+        )).configuration;
+        keep = configuration.installation?.releases?.keep ?? releaseKeep(undefined);
+      } catch (error) {
+        console.error(`Studio release cleanup deferred: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     let revision = null;
     try {
       if (run(['git', 'status', '--porcelain', '--untracked-files=all', '--', '.'], root, true) === '')
@@ -105,7 +118,7 @@ try {
       renameSync(link, launcher);
     } finally { rmSync(link, { force: true }); }
     console.error(`Installed studio at ${launcher}. Reload or relaunch Pi when ready.`);
-    try {
+    if (keep !== undefined) try {
       const retention = pruneReleases(releases, destination, keep, join(stateDirectory(), 'activation'));
       if (retention.removed.length > 0)
         console.error(`Removed ${retention.removed.length} old Studio release(s); retained ${retention.retained}.`);
