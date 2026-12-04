@@ -40,7 +40,7 @@ type RunDirect = (
   ctx: DirectContext,
   store: HermesStore,
   projectStore: HermesStore | null,
-  options: { config: HermesModelConfig; systemPrompt: string; userPrompt: string },
+  options: { config: HermesModelConfig; systemPrompt: string; userPrompt: string; signal?: AbortSignal },
   database?: HermesDatabase | null,
   projectName?: string | null,
   deps?: { completeSimple?: typeof completeSimple },

@@ -68,6 +68,15 @@ await test("all projects use the same global model settings, including mixed pro
     assert.match(targets[0]?.profileDigest ?? "", /^[a-f0-9]{64}$/u);
     assert.equal(targets[0]?.profileDigest, targets[1]?.profileDigest);
     for (const target of targets) assert.equal(target.profile, undefined);
+    const changedMemory = configSchema.parse({
+      ...config,
+      profile: {
+        ...config.profile,
+        memory: { provider: "memory-provider", model: "memory-model", reasoning: ReasoningLevel.Low },
+      },
+    });
+    for (const record of records)
+      assert.equal(handoffTarget(changedMemory, record).profileDigest, targets[0]?.profileDigest);
     const draft = draftSchema.parse({
       summary: "Global worker",
       tasks: [

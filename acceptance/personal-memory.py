@@ -25,6 +25,7 @@ related_situation = "The team approved the change direction. Is it time to publi
 updated = "INDIGOPERSONAL"
 terra = "gpt-6.1-terra"
 inherited = "inherited-reasoning"
+assigned = "assigned-extractor"
 private = "JASPERPRIVATE"
 oneoff = "COPPERTASK"
 env = {k: os.environ[k] for k in ("PATH", "LANG", "TMPDIR") if k in os.environ}
@@ -124,8 +125,10 @@ class Model(BaseHTTPRequestHandler):
         requests.append(
             {
                 "case": self.server.case,
+                "phase": self.server.phase,
                 "direct": direct,
                 "model": req["model"],
+                "authorization": self.headers.get("Authorization"),
                 "reasoning_effort": req.get("reasoning", {}).get("effort") if responses else req.get("reasoning_effort"),
                 "url": self.path,
                 "stream": req.get("stream", False),
@@ -160,7 +163,8 @@ class Model(BaseHTTPRequestHandler):
                 "payload_characters": len(whole),
             }
         )
-        if direct and (self.server.case == "direct-failure" or responses and req.get("reasoning", {}).get("effort") != "low"):
+        expected_reasoning = "medium" if req["model"] == assigned else "low"
+        if direct and (self.server.case == "direct-failure" or responses and req.get("reasoning", {}).get("effort") != expected_reasoning):
             data = json.dumps({"error": {"message": "Fixture memory request rejected: low reasoning is required", "type": "invalid_request_error"}})
             self.send_response(400)
             self.send_header("Content-Type", "application/json")
@@ -293,6 +297,29 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
                     "apiKey": "fixture",
                     "models": [{"id": "tiny"}, {"id": "other-only"}],
                 },
+                "memory-fixture": {
+                    "baseUrl": f"http://127.0.0.1:{server.server_port}/memory/v1",
+                    "api": "openai-responses",
+                    "apiKey": "memory-key",
+                    "models": [{
+                        "id": assigned,
+                        "reasoning": True,
+                        "thinkingLevelMap": {"off": None, "minimal": None},
+                        "samplingParams": {"model": "other-only", "reasoning": {"effort": "high"}},
+                        "samplingParamsByThinkingLevel": {"medium": {"reasoning": {"effort": "high"}}},
+                    }],
+                },
+                "unauthenticated": {
+                    "baseUrl": f"http://127.0.0.1:{server.server_port}/unauthenticated/v1",
+                    "api": "openai-responses",
+                    "models": [{"id": assigned, "reasoning": True}],
+                },
+                "bedrock-mantle": {
+                    "baseUrl": f"http://127.0.0.1:{server.server_port}/disallowed/v1",
+                    "api": "openai-responses",
+                    "apiKey": "disallowed-key",
+                    "models": [{"id": assigned, "reasoning": True}],
+                },
             }
         }
     )
@@ -332,13 +359,25 @@ def run(
     expected_warning=None,
     inspect_review=False,
     lead_model="tiny",
+    extraction_assignment=None,
+    expected_selection=None,
+    expected_failure=None,
+    switch_lead=None,
 ):
     usage_model = expected_extractor or "tiny"
-    starting_tokens = memory_usage(usage_model)[2] if inspect_review else 0
+    usage_provider = extraction_assignment["provider"] if extraction_assignment else "fixture"
+    starting_tokens = memory_usage(usage_model, usage_provider)[2] if inspect_review else 0
     server.case = case
+    server.phase = "initial"
     settings = "[personalMemory]\nenabled = " + str(enabled).lower() + "\n"
     if extraction_model is not None:
         settings += f"model = {json.dumps(extraction_model)}\n"
+    if extraction_assignment is not None:
+        for role in ("lead", "worker", "reviewer", "explorer"):
+            settings += f'\n[profile.{role}]\nprovider = "fixture"\nmodel = "tiny"\nreasoning = "off"\n'
+        settings += "\n[profile.memory]\n" + "".join(
+            f"{key} = {json.dumps(value)}\n" for key, value in extraction_assignment.items()
+        )
     config.write_text(settings)
     args = [
         studio,
@@ -405,7 +444,19 @@ def run(
             assert ("memory" in command_names) == (
                 enabled and not private_mode and not task_bound
             ), (case, command_names)
-            for message in prompts:
+            for index, message in enumerate(prompts):
+                if switch_lead is not None and index == 3:
+                    deadline = time.monotonic() + 5
+                    while time.monotonic() < deadline:
+                        if memory_usage(usage_model, usage_provider)[2] > starting_tokens:
+                            break
+                        time.sleep(0.05)
+                    else:
+                        raise AssertionError((case, "first extraction did not settle before switching models"))
+                    send(dict(id="switch-lead", type="set_model", provider=switch_lead[0], modelId=switch_lead[1]))
+                    switched = until(lambda event: event.get("id") == "switch-lead")
+                    assert switched.get("success"), switched
+                    server.phase = "switched"
                 send(dict(id="prompt", type="prompt", message=message))
                 end = until(lambda e: e.get("type") == "agent_end")
                 if not end:
@@ -424,11 +475,12 @@ def run(
             if inspect_review:
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline:
-                    if memory_usage(usage_model)[2] > starting_tokens:
+                    minimum = starting_tokens + (15 if switch_lead else 0)
+                    if memory_usage(usage_model, usage_provider)[2] > minimum:
                         break
                     time.sleep(0.05)
                 else:
-                    raise AssertionError((case, "review did not return usage", memory_usage(usage_model)))
+                    raise AssertionError((case, "review did not return usage", memory_usage(usage_model, usage_provider)))
             if expected_unreported is not None:
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline:
@@ -459,7 +511,7 @@ def run(
             if expected_extractor is not None:
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline:
-                    if memory_usage(expected_extractor)[0] > 0:
+                    if memory_usage(expected_extractor, usage_provider)[0] > 0:
                         break
                     time.sleep(0.05)
                 else:
@@ -477,6 +529,16 @@ def run(
                 assert sum(expected_warning in message for message in notices) == 1, (
                     notices
                 )
+            if expected_selection is not None or expected_failure is not None:
+                send(dict(id="memory-status", type="prompt", message="/memory"))
+                notice = until(
+                    lambda event: event.get("method") == "notify"
+                    and "Memory extraction:" in event.get("message", "")
+                )
+                if expected_selection is not None:
+                    assert expected_selection in notice.get("message", ""), notice
+                if expected_failure is not None:
+                    assert "Last extraction failure:" in notice.get("message", "") and expected_failure in notice["message"], notice
         finally:
             with contextlib.suppress(BrokenPipeError):
                 p.stdin.close()
@@ -506,13 +568,13 @@ def tool_result(case, fragment):
     )
 
 
-def memory_usage(model="tiny"):
+def memory_usage(model="tiny", provider="fixture"):
     database = agent / "studio-personal-memory" / "usage.db"
     with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
         row = connection.execute(
             "select attempts, reported, total, input, output from studio_memory_usage "
-            "where provider = 'fixture' and model = ?",
-            (model,),
+            "where provider = ? and model = ?",
+            (provider, model),
         ).fetchone()
     if row is None:
         return (0, 0, 0)
@@ -617,6 +679,8 @@ try:
         first,
         transient_prompts,
         expected_warning="Memory auto-review failed. Direct:",
+        expected_selection="fixture/tiny · reasoning off (lead model)",
+        expected_failure="Fixture memory request rejected",
     )
     failure_notices = [event["message"] for event in failures if event.get("method") == "notify"]
     assert any(
@@ -634,6 +698,45 @@ try:
             expected_warning=f"fixture/{model} is unavailable.",
         )
         assert not any(row["case"] == case and row["direct"] for row in requests), case
+    assignment = {"provider": "memory-fixture", "model": assigned, "reasoning": "medium"}
+    run(
+        "assigned",
+        first,
+        transient_prompts * 2,
+        extraction_model="missing-legacy-model",
+        extraction_assignment=assignment,
+        expected_extractor=assigned,
+        inspect_review=True,
+        switch_lead=("other", "tiny"),
+        expected_selection=f"memory-fixture/{assigned} · reasoning medium (profile.memory)",
+    )
+    assigned_calls = [row for row in requests if row["case"] == "assigned" and row["direct"]]
+    assert {row["phase"] for row in assigned_calls} == {"initial", "switched"}, assigned_calls
+    assert all(
+        row["model"] == assigned
+        and row["reasoning_effort"] == "medium"
+        and row["url"] == "/memory/v1/responses"
+        and row["authorization"] == "Bearer memory-key"
+        for row in assigned_calls
+    ), assigned_calls
+    assert memory_usage(assigned, "memory-fixture") == (len(assigned_calls), 0, 15 * len(assigned_calls))
+    assigned_foreground = [row for row in requests if row["case"] == "assigned" and not row["direct"]]
+    assert [row["url"] for row in assigned_foreground] == ["/v1/chat/completions"] * 3 + ["/unexpected/v1/chat/completions"] * 3, assigned_foreground
+    for case, selection, warning in (
+        ("unsupported-reasoning", {**assignment, "reasoning": "off"}, f"memory-fixture/{assigned} does not support off reasoning."),
+        ("unavailable-assignment", {**assignment, "model": "missing"}, "memory-fixture/missing is unavailable."),
+        ("unauthenticated-assignment", {**assignment, "provider": "unauthenticated"}, f"unauthenticated/{assigned} has no configured credentials."),
+        ("disallowed-endpoint", {**assignment, "provider": "bedrock-mantle"}, f"bedrock-mantle/{assigned} has an unsupported provider endpoint."),
+    ):
+        run(
+            case,
+            first,
+            transient_prompts,
+            extraction_assignment=selection,
+            expected_warning=warning,
+            expected_selection=warning,
+        )
+        assert not any(row["case"] == case and row["direct"] for row in requests), case
     assert all(row["model"] == (inherited if row["case"] == "inherited-reasoning" else "tiny") for row in requests if not row["direct"]), (
         requests
     )
@@ -647,7 +750,10 @@ try:
         row["case"] == "capture" and row["direct"] and "ASSISTANTMARKER" in row["tokens_in_payload"]
         for row in requests
     ), requests
-    assert all(row["url"] == ("/v1/responses" if row["case"] == "inherited-reasoning" else "/v1/chat/completions") for row in requests), requests
+    assert all(
+        row["url"] == ("/v1/responses" if row["case"] == "inherited-reasoning" else "/v1/chat/completions")
+        for row in requests if row["case"] != "assigned"
+    ), requests
     assert tool_result("other-project", f"{personal} is a personal preference")
     assert tool_result("other-project", f'No memories found matching "{project}"')
     assert tool_result("other-project", "Project memory is not available")
@@ -701,7 +807,7 @@ try:
         timeout=15,
     )
     print(
-        "Studio personal memory capture, recall, correction, forgetting, privacy, token accounting, inherited reasoning, Terra routing, and direct-failure diagnostics passed."
+        "Studio personal memory capture, recall, correction, forgetting, privacy, token accounting, inherited reasoning, explicit model assignment, Terra routing, and direct-failure diagnostics passed."
     )
 finally:
     server.shutdown()
