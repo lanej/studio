@@ -31,6 +31,13 @@ export const recordSchema = z.object({
   model: z.string(),
   reasoning: z.string(),
   state: z.enum(State),
+  allocationAuthority: z
+    .object({
+      executable: z.string().refine(isAbsolute),
+      stateDirectory: z.string().refine(isAbsolute),
+    })
+    .optional(),
+  allocationExited: z.boolean().optional(),
   worktree: allocation.optional(),
   session: z.string().optional(),
   sessionFile: z.string().optional(),
