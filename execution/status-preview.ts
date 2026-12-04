@@ -5,11 +5,21 @@ import {
   paneKeyLabel,
   paneKeyPair,
 } from "../components/pane-keybindings.ts";
-import { Input, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type TUI } from "@earendil-works/pi-tui";
+import {
+  Input,
+  Markdown,
+  matchesKey,
+  truncateToWidth,
+  visibleWidth,
+  wrapTextWithAnsi,
+  type MarkdownTheme,
+  type TUI,
+} from "@earendil-works/pi-tui";
 import { selectorText, type StatusMark, type StatusTheme, type StatusTone } from "@lanej/pi-components";
 import { basename } from "node:path";
 import { knownTaskStatus, TaskStatus } from "../tasks/contracts.ts";
 import { changeRuntimeBead, inspectRuntimeBead, type BeadAction, type RuntimeBead } from "./status-beads.ts";
+import { bundledSageMarkdownTheme } from "./pi-theme.ts";
 import { statusLine } from "./status.ts";
 import { RuntimeBeadEditor } from "./status-edit.ts";
 import { locateRuntimeLead } from "./status-lead.ts";
@@ -21,19 +31,31 @@ const controls = [
   { kind: "close", action: "closeTask", label: "Close" },
   { kind: "delete", action: "deleteTask", label: "Delete" },
 ] as const;
-const summary = (value: string | undefined) => {
-  const text = value?.trim() ?? "";
-  return text === "" ? "Unavailable" : text;
-};
+
+function taskProse(theme: MarkdownTheme) {
+  const block = new Markdown("", 0, 0, theme);
+  let previous: string | undefined;
+  return (value: string | undefined) => {
+    const source = value ?? "";
+    if (source !== previous) {
+      previous = source;
+      const clean = selectorText(source.replaceAll("\r\n", "\n"));
+      block.setText(clean.trim() === "" ? "Unavailable" : clean);
+    }
+    return block;
+  };
+}
+
 type Field = readonly [string, string | number | undefined];
 export interface RuntimeStatusStyle extends StatusTheme {
+  inverse: (text: string) => string;
   info: (text: string) => string;
   attention: (text: string) => string;
   off: (text: string) => string;
   priority: (text: string) => string;
 }
 type CategoryTone = StatusTone | "info" | "attention" | "off" | "priority";
-type Category = readonly [text: string, tone: CategoryTone];
+type Category = readonly [text: string, tone: CategoryTone, presentation?: "pill"];
 type StatusRow = readonly [
   dimension: string,
   state: string,
@@ -43,6 +65,7 @@ type StatusRow = readonly [
 
 const priorityTones: readonly CategoryTone[] = ["error", "warning", "priority", "muted", "off"];
 type Section =
+  | { title: string; markdown: Markdown }
   | { title: string; body: readonly string[] }
   | { title: string; fields: readonly Field[] }
   | { title: string; matrix: readonly StatusRow[] };
@@ -64,12 +87,46 @@ function verificationRow(attempt: Execution): StatusRow {
   return ["Verification", "No result", "muted", command];
 }
 
+function categoryLines([value, tone, presentation]: Category, width: number, theme: RuntimeStatusStyle): string[] {
+  const text = statusLine(value);
+  const paint = theme[tone] ?? theme.accent;
+  if (presentation === "pill" && visibleWidth(text) + 2 <= width) {
+    const fill = tone === "warning" || tone === "error" ? theme.inverse : theme.selected;
+    return [fill(paint(` ${text} `))];
+  }
+  return wrapTextWithAnsi(text, width).map(paint);
+}
+
+function matrixEvidence(evidence: StatusRow[3], width: number, theme: RuntimeStatusStyle): string[] {
+  if (typeof evidence === "string") {
+    const text = selectorText(evidence);
+    return text === "" ? [] : wrapTextWithAnsi(text, width).map(theme.muted);
+  }
+  const lines: string[] = [];
+  const separator = theme.muted(" · ");
+  for (const category of evidence ?? []) {
+    const parts = categoryLines(category, width, theme);
+    const last = lines.at(-1);
+    const [first] = parts;
+    if (
+      last !== undefined &&
+      parts.length === 1 &&
+      first !== undefined &&
+      visibleWidth(last + separator + first) <= width
+    )
+      lines[lines.length - 1] = last + separator + first;
+    else lines.push(...parts);
+  }
+  return lines;
+}
+
 function renderSection(section: Section, width: number, theme: RuntimeStatusStyle): string[] {
-  const paint = (tone: CategoryTone) => theme[tone] ?? theme.accent;
   const wrap = (value: string, columns: number) =>
     wrapTextWithAnsi(selectorText(value).replaceAll("\t", "  "), columns);
-  let lines: string[];
-  if ("body" in section) {
+  let lines: readonly string[];
+  if ("markdown" in section) {
+    lines = section.markdown.render(width);
+  } else if ("body" in section) {
     lines = section.body.flatMap((line) => wrap(line, width));
   } else {
     const labels =
@@ -93,15 +150,13 @@ function renderSection(section: Section, width: number, theme: RuntimeStatusStyl
             : theme.muted("State / evidence"),
         ),
         ...section.matrix.flatMap(([label, state, tone, evidence]) => {
-          const stateLines = wrap(state, stateWidth).map(paint(tone));
-          const evidenceText =
-            typeof evidence === "string"
-              ? theme.muted(selectorText(evidence))
-              : evidence?.map(([value, color]) => paint(color)(statusLine(value))).join(theme.muted(" · "));
-          const evidenceLines =
-            evidenceText === undefined || visibleWidth(evidenceText) === 0
-              ? []
-              : wrapTextWithAnsi(evidenceText, evidenceColumn ? valueWidth - stateWidth - 3 : valueWidth);
+          const stateCategory: Category = tone === "muted" || tone === "off" ? [state, tone] : [state, tone, "pill"];
+          const stateLines = categoryLines(stateCategory, stateWidth, theme);
+          const evidenceLines = matrixEvidence(
+            evidence,
+            evidenceColumn ? valueWidth - stateWidth - 3 : valueWidth,
+            theme,
+          );
           if (!evidenceColumn) {
             const stateText = stateLines[0] ?? "";
             const detail = evidenceLines[0];
@@ -144,6 +199,9 @@ interface Confirmation {
 }
 
 export class RuntimeTaskPreview {
+  private readonly markdown = bundledSageMarkdownTheme();
+  private readonly description = taskProse(this.markdown);
+  private readonly acceptance = taskProse(this.markdown);
   private tab = 0;
   private offset = 0;
   private page = 1;
@@ -360,7 +418,7 @@ export class RuntimeTaskPreview {
       if (typeof issueType === "string" && issueType !== "") classification.push([issueType, "accent"]);
       if (typeof priority === "number") {
         const tone = priorityTones[priority];
-        if (tone !== undefined) classification.push([`P${String(priority)}`, tone]);
+        if (tone !== undefined) classification.push([`P${String(priority)}`, tone, "pill"]);
       }
       const beadRow: StatusRow =
         this.live.kind === "ready"
@@ -420,8 +478,11 @@ export class RuntimeTaskPreview {
                 ["Request ID", decision.id],
               ]),
             ]),
-        { title: current === undefined ? "Retained brief" : "Description", body: [summary(bead?.description)] },
-        { title: "Acceptance criteria", body: [summary(bead?.acceptance_criteria)] },
+        {
+          title: current === undefined ? "Retained brief" : "Description",
+          markdown: this.description(bead?.description),
+        },
+        { title: "Acceptance criteria", markdown: this.acceptance(bead?.acceptance_criteria) },
       ];
     }
     if (this.tab === 1)
