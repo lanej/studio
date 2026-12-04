@@ -96,7 +96,9 @@ function audit(terminal: PiTerminal) {
   const start = observedText.indexOf(expected);
   assert(start >= 0, `Output text was lost or changed\n${terminal.text()}`);
   assert.equal(observedText.indexOf(expected, start + 1), -1, "Output must appear exactly once");
-  const stdout = observed.slice(start, start + expected.length);
+  // String matches use UTF-16 offsets; observed entries correspond to code points.
+  const outputStart = Array.from(observedText.slice(0, start)).length;
+  const stdout = observed.slice(outputStart, outputStart + Array.from(expected).length);
   const checks: object[] = [];
   function check(
     token: string,
@@ -116,7 +118,8 @@ function audit(terminal: PiTerminal) {
     const body = colors.get("text")?.replace(/^#/u, "").toLowerCase();
     assert(target !== undefined && body !== undefined, `Missing color for ${role}`);
     for (const [occurrence, offset] of offsets.entries()) {
-      const cells = stdout.slice(offset, offset + needle.length);
+      const tokenStart = Array.from(expected.slice(0, offset)).length;
+      const cells = stdout.slice(tokenStart, tokenStart + Array.from(needle).length);
       const actual: string[] = cells.map(({ cell }) => (cell.fg === "default" ? body : cell.fg.toLowerCase()));
       assert(
         actual.length > 0 && actual.every((color) => color === target),
