@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { mermaidSourceLimit, renderMermaidArtifact } from "../diagram/mermaid-artifact.ts";
@@ -26,12 +26,16 @@ import assert from "node:assert/strict";
 const args = process.argv.slice(2);
 const opt = flag => args[args.indexOf(flag) + 1];
 const dest = opt("-o");
-assert.equal(opt("-t"),"dark");
-assert.equal(opt("-b"),"#2E3440");
+assert.equal(opt("-t"),"base");
+assert.equal(opt("-b"),"#0D1513");
 const config = JSON.parse(await readFile(opt("-c"),"utf8"));
 assert.equal(config.securityLevel,"strict");
 assert.ok(config.secure.includes("securityLevel"));
 assert.ok(config.secure.includes("theme"));
+assert.ok(config.secure.includes("themeVariables"));
+assert.equal(config.themeVariables.primaryTextColor,"#EEF1EE");
+assert.equal(config.themeVariables.primaryColor,"#17231E");
+assert.equal(config.themeVariables.noteBkgColor,"#17231E");
 assert.equal(await readFile(opt("-i"),"utf8"), ${JSON.stringify(source)});
 ${behavior}
 `;
@@ -59,10 +63,11 @@ await test("source survives a missing renderer; competing retries publish one co
   assert.deepEqual(a, b);
   assert.ok(a.status === "rendered");
   assert.equal(a.sourcePath, first.sourcePath);
-  assert.equal(a.svgPath, resolve(dirname(a.sourcePath), "rendered", "diagram.svg"));
+  assert.match(basename(dirname(a.svgPath)), /^rendered-[a-f0-9]{64}$/u);
+  assert.equal(a.svgPath, resolve(dirname(a.sourcePath), basename(dirname(a.svgPath)), "diagram.svg"));
   assert.match(await readFile(a.svgPath, "utf8"), /<path/u);
   assert.equal((await readFile(a.pngPath)).toString("base64"), png);
-  assert.deepEqual((await readdir(dirname(first.sourcePath))).sort(), ["diagram.mmd", "rendered"]);
+  assert.deepEqual((await readdir(dirname(first.sourcePath))).sort(), ["diagram.mmd", basename(dirname(a.svgPath))]);
   const cached = await renderMermaidArtifact(root, source, {
     executable: missing,
   });
@@ -80,6 +85,25 @@ if(dest.endsWith(".png")) await writeFile(dest,"Not a PNG");`,
   assert.ok(result.status === "source-only");
   assert.match(result.reason, /complete PNG/u);
   assert.deepEqual(await readdir(dirname(result.sourcePath)), ["diagram.mmd"]);
+  assert.equal(await readFile(result.sourcePath, "utf8"), source);
+});
+
+await test("a legacy palette export is retained while the same source renders with Sage", async (t) => {
+  const directory = await workspace(t);
+  const root = join(directory, "diagrams");
+  const retained = await renderMermaidArtifact(root, source, { executable: join(directory, "missing") });
+  const oldDirectory = join(dirname(retained.sourcePath), "rendered");
+  await mkdir(oldDirectory);
+  const oldSvg = '<svg xmlns="http://www.w3.org/2000/svg"><title>Previous palette</title></svg>';
+  await writeFile(join(oldDirectory, "diagram.svg"), oldSvg);
+  await writeFile(join(oldDirectory, "diagram.png"), Buffer.from(png, "base64"));
+
+  const result = await renderMermaidArtifact(root, source, { executable: await cli(directory, output) });
+  assert.ok(result.status === "rendered");
+  assert.equal(result.sourcePath, retained.sourcePath);
+  assert.notEqual(dirname(result.svgPath), oldDirectory);
+  assert.equal(await readFile(join(oldDirectory, "diagram.svg"), "utf8"), oldSvg);
+  assert.match(await readFile(result.svgPath, "utf8"), /<path/u);
   assert.equal(await readFile(result.sourcePath, "utf8"), source);
 });
 
@@ -201,7 +225,10 @@ await test("a missing export is repaired without replacing surviving or concurre
   assert.deepEqual(await renderMermaidArtifact(root, source, { executable }), original);
   assert.equal((await stat(original.pngPath)).ino, (await stat(saved)).ino);
   assert.equal(await readFile(original.svgPath, "utf8"), edited);
-  assert.deepEqual((await readdir(dirname(original.sourcePath))).sort(), ["diagram.mmd", "rendered"]);
+  assert.deepEqual((await readdir(dirname(original.sourcePath))).sort(), [
+    "diagram.mmd",
+    basename(dirname(original.svgPath)),
+  ]);
 });
 
 await test(
