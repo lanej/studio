@@ -69,7 +69,7 @@ Share operations and contracts when both paths need the same behavior, as with [
 | [`patches/`](../patches/) | Reviewed patches to pinned dependencies, applied during installation. |
 | [`scripts/`](../scripts/) | Launchers, installation/export tooling, source identity, generation and quality/CI selection. |
 | [`tests/`](../tests/) | Automated checks of contracts, decisions, presentation and integration boundaries, with local fixtures/helpers. |
-| [`acceptance/`](../acceptance/) | Native host, terminal and external-service fixtures that exercise normal entrypoints with isolated state. See [local setup](../acceptance/local-run.md). |
+| [`acceptance/`](../acceptance/) | Native host, terminal and external-service fixtures that exercise normal entrypoints with isolated state. The [syntax capture](../acceptance/syntax-capture.md) exports production component ANSI without starting a host. See [local setup](../acceptance/local-run.md). |
 | [`docs/`](./) | Architecture and usage guides, design explanations and retained visual evidence. |
 | [`.github/`](../.github/) | Workflow definitions, path-based suite selection and the pull-request template. |
 | [`.typescript-quality/`](../.typescript-quality/) | Pinned quality tools and the strict TypeScript/lint profiles. |

@@ -1,0 +1,201 @@
+diff --git a/lib/languages/ini.js b/lib/languages/ini.js
+index 1e027314ad703be9c0a38708cb0d3e3f7b89e5ab..49c2a432fedd97f09a01f56e966df27b946c1e73 100644
+--- a/lib/languages/ini.js
++++ b/lib/languages/ini.js
+@@ -52,6 +52,8 @@ Website: https://github.com/toml-lang/toml
+ */
+ 
+ function ini(hljs) {
++  const ESCAPE = { className: 'char.escape', begin: /\\(?:["\\bfnrt]|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})/, relevance: 0 };
++  const BASIC_ESCAPES = [ESCAPE, hljs.BACKSLASH_ESCAPE];
+   const NUMBERS = {
+     className: 'number',
+     relevance: 0,
+@@ -92,7 +94,6 @@ function ini(hljs) {
+   };
+   const STRINGS = {
+     className: "string",
+-    contains: [hljs.BACKSLASH_ESCAPE],
+     variants: [
+       {
+         begin: "'''",
+@@ -102,11 +103,13 @@ function ini(hljs) {
+       {
+         begin: '"""',
+         end: '"""',
++        contains: BASIC_ESCAPES,
+         relevance: 10
+       },
+       {
+         begin: '"',
+-        end: '"'
++        end: '"',
++        contains: BASIC_ESCAPES
+       },
+       {
+         begin: "'",
+@@ -147,13 +150,23 @@ function ini(hljs) {
+     contains: [
+       COMMENTS,
+       {
+-        className: 'section',
+         begin: /\[+/,
+-        end: /\]+/
++        end: /\]+/,
++        contains: [
++          { className: 'section', begin: BARE_KEY, relevance: 0 },
++          { begin: /"/, end: /"/, contains: [ESCAPE, { className: 'section', begin: /[^"\\]+/, relevance: 0 }] },
++          { begin: /'/, end: /'/, contains: [{ className: 'section', begin: /[^']+/, relevance: 0 }] }
++        ]
+       },
+       {
+         begin: DOTTED_KEY,
+-        className: 'attr',
++        returnBegin: true,
++        end: /(?=\s*=)/,
++        contains: [
++          { className: 'attr', begin: BARE_KEY, relevance: 0 },
++          { className: 'attr', begin: /"/, end: /"/, contains: BASIC_ESCAPES },
++          { className: 'attr', begin: /'/, end: /'/ }
++        ],
+         starts: {
+           end: /$/,
+           contains: [
+diff --git a/lib/languages/json.js b/lib/languages/json.js
+index 83e52bb36fbb219ee000612513a0b4c90c7ba108..b0d4ddb37dee6b95b5d9e006d77db96576d5153e 100644
+--- a/lib/languages/json.js
++++ b/lib/languages/json.js
+@@ -7,6 +7,7 @@ Category: common, protocols
+ */
+ 
+ function json(hljs) {
++  const ESCAPE = { className: 'char.escape', begin: /\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4})/, relevance: 0 };
+   const LITERALS = {
+     literal: 'true false null'
+   };
+@@ -15,7 +16,7 @@ function json(hljs) {
+     hljs.C_BLOCK_COMMENT_MODE
+   ];
+   const TYPES = [
+-    hljs.QUOTE_STRING_MODE,
++    hljs.inherit(hljs.QUOTE_STRING_MODE, { contains: [ESCAPE, hljs.BACKSLASH_ESCAPE] }),
+     hljs.C_NUMBER_MODE
+   ];
+   const VALUE_CONTAINER = {
+@@ -33,7 +34,7 @@ function json(hljs) {
+         className: 'attr',
+         begin: /"/,
+         end: /"/,
+-        contains: [hljs.BACKSLASH_ESCAPE],
++        contains: [ESCAPE, hljs.BACKSLASH_ESCAPE],
+         illegal: '\\n'
+       },
+       hljs.inherit(VALUE_CONTAINER, {
+diff --git a/lib/languages/yaml.js b/lib/languages/yaml.js
+index 80e59449ccadaf68e3a5c1820703d4ec9951179e..328edc0b368b45cd3c931426a3fcc76634207790 100644
+--- a/lib/languages/yaml.js
++++ b/lib/languages/yaml.js
+@@ -9,6 +9,10 @@ Category: common, config
+ */
+ function yaml(hljs) {
+   var LITERALS = 'true false yes no null';
++  var ESCAPE = { className: 'char.escape', begin: /\\(?:[0abtnvfre "\/\\N_LP]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})/, relevance: 0 };
++  var DOUBLE_QUOTED = { begin: /"/, end: /"/, contains: [ESCAPE, hljs.BACKSLASH_ESCAPE] };
++  var SINGLE_QUOTED = { begin: /'/, end: /'/, contains: [{ begin: /''/, relevance: 0 }] };
++  var NULL_LITERAL = { className: 'literal', begin: /~(?=[ \t]*$|[ \t]+#)/, relevance: 0 };
+ 
+   // YAML spec allows non-reserved URI characters in tags.
+   var URI_CHARACTERS = '[\\w#;/?:@&=+$,.~*\'()[\\]]+';
+@@ -19,10 +23,14 @@ function yaml(hljs) {
+   // The YAML spec allows for much more than this, but this covers most use-cases.
+   var KEY = {
+     className: 'attr',
++    returnBegin: true,
++    end: /:(?=[ \t]|$)/,
++    excludeEnd: true,
++    contains: [DOUBLE_QUOTED, SINGLE_QUOTED],
+     variants: [
+       { begin: '\\w[\\w :\\/.-]*:(?=[ \t]|$)' },
+-      { begin: '"\\w[\\w :\\/.-]*":(?=[ \t]|$)' }, // double quoted keys
+-      { begin: '\'\\w[\\w :\\/.-]*\':(?=[ \t]|$)' } // single quoted keys
++      { begin: /"(?:\\.|[^"\\])*":(?=[ \t]|$)/ }, // double quoted keys
++      { begin: /'(?:''|[^'])*':(?=[ \t]|$)/ } // single quoted keys
+     ]
+   };
+ 
+@@ -33,16 +41,17 @@ function yaml(hljs) {
+       { begin: /%\{/, end: /\}/ } // Ruby i18n
+     ]
+   };
++  DOUBLE_QUOTED.contains.push(TEMPLATE_VARIABLES);
++  SINGLE_QUOTED.contains.push(TEMPLATE_VARIABLES);
+   var STRING = {
+     className: 'string',
+     relevance: 0,
+     variants: [
+-      { begin: /'/, end: /'/ },
+-      { begin: /"/, end: /"/ },
+-      { begin: /\S+/ }
++      SINGLE_QUOTED,
++      DOUBLE_QUOTED,
++      { begin: /\S+/, end: /(?=[ \t]+#|$)/, contains: [TEMPLATE_VARIABLES] }
+     ],
+     contains: [
+-      hljs.BACKSLASH_ESCAPE,
+       TEMPLATE_VARIABLES
+     ]
+   };
+@@ -51,9 +60,9 @@ function yaml(hljs) {
+   // brackets, or commas
+   var CONTAINER_STRING = hljs.inherit(STRING, {
+     variants: [
+-      { begin: /'/, end: /'/ },
+-      { begin: /"/, end: /"/ },
+-      { begin: /[^\s,{}[\]]+/ }
++      SINGLE_QUOTED,
++      DOUBLE_QUOTED,
++      { begin: /[^\s,{}[\]]+/, end: /(?=[,{}[\]]|[ \t]+#|$)/, contains: [TEMPLATE_VARIABLES] }
+     ]
+   });
+ 
+@@ -129,12 +138,16 @@ function yaml(hljs) {
+       begin: '!!' + URI_CHARACTERS
+     },
+     { // fragment id &ref
+-      className: 'meta',
+-      begin: '&' + hljs.UNDERSCORE_IDENT_RE + '$'
++      className: 'variable.reference',
++      begin: /&(?=[^\s,{}[\]])/,
++      excludeBegin: true,
++      end: /(?=[\s,{}[\]]|$)/
+     },
+     { // fragment reference *ref
+-      className: 'meta',
+-      begin: '\\*' + hljs.UNDERSCORE_IDENT_RE + '$'
++      className: 'variable.reference',
++      begin: /\*(?=[^\s,{}[\]])/,
++      excludeBegin: true,
++      end: /(?=[\s,{}[\]]|$)/
+     },
+     { // array listing
+       className: 'bullet',
+@@ -147,6 +160,7 @@ function yaml(hljs) {
+       beginKeywords: LITERALS,
+       keywords: { literal: LITERALS }
+     },
++    NULL_LITERAL,
+     TIMESTAMP,
+     // numbers are any valid C-style number that
+     // sit isolated from other words
+@@ -160,7 +174,10 @@ function yaml(hljs) {
+     STRING
+   ];
+ 
+-  var VALUE_MODES = [...MODES];
++  // Commas and closing delimiters end flow values, but are ordinary text in block scalars.
++  var VALUE_MODES = MODES.map(mode => mode === NULL_LITERAL
++    ? hljs.inherit(NULL_LITERAL, { begin: /~(?=[ \t]*(?:[,}\]]|$)|[ \t]+#)/ })
++    : mode);
+   VALUE_MODES.pop();
+   VALUE_MODES.push(CONTAINER_STRING);
+   VALUE_CONTAINER.contains = VALUE_MODES;
