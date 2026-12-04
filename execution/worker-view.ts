@@ -6,6 +6,7 @@ import {
   createLsToolDefinition,
   createReadToolDefinition,
   createWriteToolDefinition,
+  defineTool,
   DynamicBorder,
   SettingsManager,
   ToolExecutionComponent,
@@ -77,7 +78,7 @@ export class RuntimeWorkerView {
   private readonly markdownTheme: MarkdownTheme;
   private readonly border: DynamicBorder;
   private readonly markdownRead = markdownReadRenderers(
-    createReadToolDefinition(process.cwd()),
+    defineTool(createReadToolDefinition(process.cwd())),
     () => this.markdownTheme,
   );
   private readonly renderers = new Map(
@@ -270,7 +271,7 @@ export class RuntimeWorkerView {
     const messages = new Map<string, { message: string }>();
     const verbatimReads = new Set(
       this.events.flatMap(({ role, presentation }) =>
-        presentation?.kind === "result" && presentation.verbatimRead ? [`${role}:${presentation.id}`] : [],
+        presentation?.kind === "result" && presentation.verbatimRead === true ? [`${role}:${presentation.id}`] : [],
       ),
     );
     const pad = this.settings.getOutputPad();

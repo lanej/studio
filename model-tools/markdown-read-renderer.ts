@@ -25,7 +25,7 @@ function splitRangeNotice(text: string, limit: number | null | undefined) {
     if (
       lines.length === limit + 2 &&
       lines[limit] === "" &&
-      notice &&
+      notice !== undefined &&
       /^\[\d+ more lines in file\. Use offset=\d+ to continue\.\]$/u.test(notice)
     )
       return { source: lines.slice(0, limit).join("\n"), notice };
@@ -48,7 +48,7 @@ export function markdownReadRenderers(base: ToolRenderers, markdownTheme = getMa
         options.isPartial ||
         context.isError ||
         result.isError === true ||
-        !path ||
+        path == null ||
         getLanguageFromPath(extname(path)) !== "markdown" ||
         (result.details !== undefined && !noDetails.safeParse(result.details).success) ||
         result.content.length !== 1 ||
