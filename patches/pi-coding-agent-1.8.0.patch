@@ -1,0 +1,1339 @@
+diff --git a/dist/core/agent-session.d.ts b/dist/core/agent-session.d.ts
+index ea7625e..70abac4 100644
+--- a/dist/core/agent-session.d.ts
++++ b/dist/core/agent-session.d.ts
+@@ -183,6 +183,8 @@ export interface PromptOptions {
+     images?: ImageContent[];
+     /** When streaming, how to queue the message: "steer" (interrupt) or "followUp" (wait). Required if streaming. */
+     streamingBehavior?: "steer" | "followUp";
++    /** Drop guidance if the turn settles during input preflight. */
++    requireStreaming?: boolean;
+     /** Source of input for extension input event handlers. Defaults to "interactive". */
+     source?: InputSource;
+     /** Internal hook used by RPC mode to observe how an accepted prompt was dispatched. Not called if the prompt is rejected. */
+diff --git a/dist/core/agent-session.js b/dist/core/agent-session.js
+index 0d618ad..f0ca0bd 100644
+--- a/dist/core/agent-session.js
++++ b/dist/core/agent-session.js
+@@ -456,11 +456,11 @@ export class AgentSession {
+      * Run a call that the tool call `parentToolCallId` made through `ctx.executeTool()`. It goes
+      * through the agent's tool pipeline with the session's hooks, against the callable tools.
+      */
+-    async _executeNestedToolCall(parentToolCallId, name, args, options) {
++    async _executeNestedToolCall(parentToolCallId, name, args, options, caller) {
+         this._nestedToolCalls ??= new NestedToolCallRunner({
+             getTools: () => this._getCallableTools(),
+             isSequential: () => this.agent.toolExecution === "sequential",
+-            runToolCall: (toolCall, parentId, signal, onUpdate) => {
++            runToolCall: (toolCall, parentId, signal, onUpdate, tools) => {
+                 const assistantMessage = this._findLastAssistantMessage();
+                 if (!assistantMessage) {
+                     return Promise.resolve({
+@@ -470,7 +470,7 @@ export class AgentSession {
+                     });
+                 }
+                 return runToolCall(toolCall, {
+-                    tools: this._getCallableTools(),
++                    tools,
+                     assistantMessage,
+                     context: { messages: this.agent.state.messages, tools: this.agent.state.tools },
+                     beforeToolCall: (context) => this._beforeToolCall(context, parentId),
+@@ -484,7 +484,22 @@ export class AgentSession {
+                 this._emit(event);
+             },
+         });
+-        return this._nestedToolCalls.execute(parentToolCallId, name, args, options);
++        // A model-only alias may delegate to its own active canonical tool. The caller
++        // comes from Pi's registered wrapper, never the model input or executeTool options.
++        const toolsForCall = () => {
++            const tools = this._getCallableTools();
++            if (caller?.definition.exposure !== "model-only") return tools;
++            const alias = this._toolDefinitions.get(caller.definition.name);
++            const target = this._toolDefinitions.get(name);
++            if (alias?.definition !== caller.definition || alias.sourceInfo !== caller.sourceInfo ||
++                target?.definition.exposure !== "model-only" || target.sourceInfo !== caller.sourceInfo ||
++                target.definition.parameters !== caller.definition.parameters ||
++                !target.definition.modelOnlyAliases?.includes(caller.definition.name)) return tools;
++            const active = this.agent.state.tools;
++            const canonical = active.find(tool => tool.name === name);
++            return canonical && active.some(tool => tool.name === caller.definition.name) ? [...tools, canonical] : tools;
++        };
++        return this._nestedToolCalls.execute(parentToolCallId, name, args, options, toolsForCall);
+     }
+     /** Whether `projection`, the current session projection, exceeds the compaction threshold of `model`. */
+     _exceedsCompactionThreshold(model, projection) {
+@@ -1178,6 +1193,7 @@ export class AgentSession {
+             promptGuidelines: definition.promptGuidelines,
+             exposure: this._getToolExposure(definition.name),
+             ...(definition.namespace ? { namespace: definition.namespace } : {}),
++            ...(definition.modelOnlyAliases ? { modelOnlyAliases: [...definition.modelOnlyAliases] } : {}),
+             ...(definition.annotations ? { annotations: { ...definition.annotations } } : {}),
+             ...(definition.reachesTools ? { reachesTools: definition.reachesTools } : {}),
+             sourceInfo,
+@@ -1743,6 +1759,10 @@ export class AgentSession {
+             prepared = await this._preparePrompt(text, options);
+             if (!prepared)
+                 return;
++            if (options?.requireStreaming && !this.isStreaming) {
++                preflightResult?.("handled");
++                return;
++            }
+             // A prompt sent while a run streams is queued into it, without requiring a model and auth.
+             if (this.isStreaming) {
+                 await this._queuePrompt(prepared.text, prepared.images, options);
+@@ -2982,7 +3002,7 @@ export class AgentSession {
+             },
+             getSystemPrompt: () => this.systemPrompt,
+             getSystemPromptOptions: () => this._baseSystemPromptOptions,
+-            executeTool: (callerId, name, args, options) => this._executeNestedToolCall(callerId, name, args, options),
++            executeTool: (callerId, name, args, options, caller) => this._executeNestedToolCall(callerId, name, args, options, caller),
+             getCallableTools: () => this._getCallableTools(),
+         }, {
+             registerProvider: (name, config) => {
+diff --git a/dist/core/extensions/runner.d.ts b/dist/core/extensions/runner.d.ts
+index 237dcfb..bae0b74 100644
+--- a/dist/core/extensions/runner.d.ts
++++ b/dist/core/extensions/runner.d.ts
+@@ -175,7 +175,7 @@ export declare class ExtensionRunner {
+      * Create the context for executing the tool call `toolCallId`: the extension context plus
+      * `tools` and `executeTool()`. `signal` is the default signal of nested calls.
+      */
+-    createToolContext(toolCallId: string, signal: AbortSignal | undefined): ExtensionToolContext;
++    createToolContext(toolCallId: string, signal: AbortSignal | undefined, caller?: RegisteredTool): ExtensionToolContext;
+     createCommandContext(): ExtensionCommandContext;
+     emitBoundary(baseEvent: BoundaryBaseEvent, buildContext: (entries: SessionBoundaryDraft[]) => BoundaryContextPreview | Promise<BoundaryContextPreview>): Promise<BoundaryDispatchResult>;
+     private isSessionBeforeEvent;
+diff --git a/dist/core/extensions/runner.js b/dist/core/extensions/runner.js
+index f1396e2..0053360 100644
+--- a/dist/core/extensions/runner.js
++++ b/dist/core/extensions/runner.js
+@@ -708,7 +708,7 @@ export class ExtensionRunner {
+      * Create the context for executing the tool call `toolCallId`: the extension context plus
+      * `tools` and `executeTool()`. `signal` is the default signal of nested calls.
+      */
+-    createToolContext(toolCallId, signal) {
++    createToolContext(toolCallId, signal, caller) {
+         const runner = this;
+         // createContext() returns a fresh object, so adding properties does not affect other contexts.
+         return Object.defineProperties(this.createContext(), {
+@@ -731,7 +731,7 @@ export class ExtensionRunner {
+                             isError: true,
+                         };
+                     }
+-                    return runner.executeToolFn(toolCallId, name, args, { ...options, signal: options.signal ?? signal });
++                    return runner.executeToolFn(toolCallId, name, args, { ...options, signal: options.signal ?? signal }, caller);
+                 },
+             },
+         });
+diff --git a/dist/core/extensions/types.d.ts b/dist/core/extensions/types.d.ts
+index 524f6f3..8a3d082 100644
+--- a/dist/core/extensions/types.d.ts
++++ b/dist/core/extensions/types.d.ts
+@@ -370,6 +370,12 @@ export interface ToolRenderResultOptions {
+ }
+ /** Context passed to tool renderers. */
+ export interface ToolRenderContext<TState = any, TArgs = any> extends KeybindingHints {
++    /** Visible tool name when reusing a native renderer. An empty edit name shows only its file path. */
++    displayToolName?: string;
++    /** Format a Studio edit heading using the native styled path, including in previews and errors. */
++    renderEditHeading?: (pathLabel: string) => string;
++    /** Render sanitized shell output and its native timer. Truncation warnings stay with the shell renderer. */
++    renderShellOutput?: (output: string, timerText: string | undefined) => Component;
+     /** Current tool call arguments. Shared across call/result renders for the same tool call. */
+     args: TArgs;
+     /** Unique id for this tool execution. Stable across call/result renders for the same tool call. */
+@@ -503,6 +509,8 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
+      * How the model reaches the tool. Default: `"direct"`. See {@link ToolExposure}.
+      */
+     exposure?: ToolExposure;
++    /** Same-extension model-only aliases allowed to invoke this active tool with its original schema and hooks. */
++    modelOnlyAliases?: readonly string[];
+     /** Group the tool belongs to, for example its MCP server. */
+     namespace?: ToolNamespace;
+     /**
+@@ -1635,7 +1643,7 @@ export type SetSessionNameHandler = (name: string) => void;
+ export type GetSessionNameHandler = () => string | undefined;
+ export type GetActiveToolsHandler = () => string[];
+ /** Tool info with name, description, parameter schema, prompt guidelines, and source metadata. */
+-export type ToolInfo = Pick<ToolDefinition, "name" | "description" | "parameters" | "promptGuidelines" | "reachesTools"> & {
++export type ToolInfo = Pick<ToolDefinition, "name" | "description" | "parameters" | "promptGuidelines" | "reachesTools" | "modelOnlyAliases"> & {
+     exposure: ToolExposure;
+     namespace?: ToolNamespace;
+     annotations?: ToolAnnotations;
+@@ -1739,7 +1747,7 @@ export interface ExtensionContextActions {
+     getSystemPrompt: () => string;
+     getSystemPromptOptions?: () => BuildSystemPromptOptions;
+     /** Backs `ExtensionToolContext.executeTool()`. Without it, nested calls fail. */
+-    executeTool?: (callerId: string, name: string, args: unknown, options: ExecuteToolOptions) => Promise<AgentToolCallOutcome>;
++    executeTool?: (callerId: string, name: string, args: unknown, options: ExecuteToolOptions, caller?: RegisteredTool) => Promise<AgentToolCallOutcome>;
+     /** Backs `ExtensionToolContext.tools`. */
+     getCallableTools?: () => readonly AgentTool[];
+ }
+diff --git a/dist/core/extensions/wrapper.js b/dist/core/extensions/wrapper.js
+index 9b663aa..5ca8c03 100644
+--- a/dist/core/extensions/wrapper.js
++++ b/dist/core/extensions/wrapper.js
+@@ -10,7 +10,7 @@ import { wrapToolDefinition } from "../tools/tool-definition-wrapper.js";
+  * Uses the runner's createToolContext() for consistent context across tools and event handlers.
+  */
+ export function wrapRegisteredTool(registeredTool, runner) {
+-    return wrapToolDefinition(registeredTool.definition, (toolCallId, signal) => runner.createToolContext(toolCallId, signal));
++    return wrapToolDefinition(registeredTool.definition, (toolCallId, signal) => runner.createToolContext(toolCallId, signal, registeredTool));
+ }
+ /**
+  * Wrap all registered tools into AgentTools.
+diff --git a/dist/core/nested-tool-calls.d.ts b/dist/core/nested-tool-calls.d.ts
+index 1d3adb1..6b0188e 100644
+--- a/dist/core/nested-tool-calls.d.ts
++++ b/dist/core/nested-tool-calls.d.ts
+@@ -81,7 +81,7 @@ export interface NestedToolCallHost {
+     /** Whether every nested call runs exclusively, as when the agent executes tool calls sequentially. */
+     isSequential(): boolean;
+     /** Run the call through the tool pipeline, with hooks that report `parentToolCallId`. */
+-    runToolCall(toolCall: AgentToolCall, parentToolCallId: string, signal: AbortSignal | undefined, onUpdate: (partialResult: AgentToolResult<unknown>) => Promise<void>): Promise<AgentToolCallOutcome>;
++    runToolCall(toolCall: AgentToolCall, parentToolCallId: string, signal: AbortSignal | undefined, onUpdate: (partialResult: AgentToolResult<unknown>) => Promise<void>, tools: readonly AgentTool[]): Promise<AgentToolCallOutcome>;
+     emit(event: NestedToolExecutionEvent): Promise<void>;
+ }
+ export declare class NestedToolCallRunner {
+@@ -95,7 +95,7 @@ export declare class NestedToolCallRunner {
+      * Run `name` on behalf of the call `callerId`. The nested call gets the id `<callerId>/<n>`.
+      * Never rejects for tool failures: they come back as `isError: true`.
+      */
+-    execute(callerId: string, name: string, args: unknown, options?: NestedToolCallOptions): Promise<AgentToolCallOutcome>;
++    execute(callerId: string, name: string, args: unknown, options?: NestedToolCallOptions, getTools?: () => readonly AgentTool[]): Promise<AgentToolCallOutcome>;
+     /** Remove and return the record of the nested calls a model-issued call made. */
+     takeRecord(toolCallId: string): NestedCallSummary | undefined;
+     clear(): void;
+diff --git a/dist/core/nested-tool-calls.js b/dist/core/nested-tool-calls.js
+index be4a571..bcea3cb 100644
+--- a/dist/core/nested-tool-calls.js
++++ b/dist/core/nested-tool-calls.js
+@@ -95,7 +95,7 @@ export class NestedToolCallRunner {
+      * Run `name` on behalf of the call `callerId`. The nested call gets the id `<callerId>/<n>`.
+      * Never rejects for tool failures: they come back as `isError: true`.
+      */
+-    async execute(callerId, name, args, options = {}) {
++    async execute(callerId, name, args, options = {}, getTools = () => this.host.getTools()) {
+         let scope = this.scopes.get(callerId);
+         if (!scope) {
+             scope = { recorder: new NestedCallRecorder(), nextId: 1, holdsQueue: false };
+@@ -117,7 +117,7 @@ export class NestedToolCallRunner {
+         });
+         const exclusive = !scope.holdsQueue &&
+             (this.host.isSequential() ||
+-                this.host.getTools().find((tool) => tool.name === name)?.executionMode === "sequential");
++                getTools().find((tool) => tool.name === name)?.executionMode === "sequential");
+         let release;
+         if (exclusive) {
+             const previous = this.queueTail;
+@@ -143,7 +143,7 @@ export class NestedToolCallRunner {
+                     partialResult,
+                     parentToolCallId: callerId,
+                 });
+-            });
++            }, getTools());
+         }
+         finally {
+             this.scopes.delete(toolCall.id);
+diff --git a/dist/core/settings-defaults.d.ts b/dist/core/settings-defaults.d.ts
+index 1acc34b..cc28e78 100644
+--- a/dist/core/settings-defaults.d.ts
++++ b/dist/core/settings-defaults.d.ts
+@@ -30,7 +30,7 @@ export declare const SETTINGS_DEFAULTS: {
+     readonly enableSkillCommands: true;
+     readonly terminal: {
+         readonly showImages: true;
+-        readonly imageWidthCells: 60;
++        readonly imageWidthCells: "auto";
+         readonly clearOnShrink: false;
+         readonly showTerminalProgress: false;
+     };
+diff --git a/dist/core/settings-defaults.js b/dist/core/settings-defaults.js
+index e6e458c..66b3bde 100644
+--- a/dist/core/settings-defaults.js
++++ b/dist/core/settings-defaults.js
+@@ -31,7 +31,7 @@ export const SETTINGS_DEFAULTS = {
+     enableSkillCommands: true,
+     terminal: {
+         showImages: true,
+-        imageWidthCells: 60,
++        imageWidthCells: "auto",
+         clearOnShrink: false,
+         showTerminalProgress: false,
+     },
+diff --git a/dist/core/settings-manager.d.ts b/dist/core/settings-manager.d.ts
+index e923b62..ac31f82 100644
+--- a/dist/core/settings-manager.d.ts
++++ b/dist/core/settings-manager.d.ts
+@@ -204,8 +204,8 @@ export declare class SettingsManager {
+     getTerminalCapabilityOverrides(): Partial<TerminalCapabilities>;
+     getShowImages(): boolean;
+     setShowImages(show: boolean): void;
+-    getImageWidthCells(): number;
+-    setImageWidthCells(width: number): void;
++    getImageWidthCells(): number | "auto";
++    setImageWidthCells(width: number | "auto"): void;
+     getClearOnShrink(): boolean;
+     setClearOnShrink(enabled: boolean): void;
+     getShowTerminalProgress(): boolean;
+diff --git a/dist/core/settings-manager.js b/dist/core/settings-manager.js
+index f5da15c..7d6254e 100644
+--- a/dist/core/settings-manager.js
++++ b/dist/core/settings-manager.js
+@@ -960,7 +960,7 @@ export class SettingsManager {
+         if (!this.globalSettings.terminal) {
+             this.globalSettings.terminal = {};
+         }
+-        this.globalSettings.terminal.imageWidthCells = Math.max(1, Math.floor(width));
++        this.globalSettings.terminal.imageWidthCells = width === "auto" ? width : Math.max(1, Math.floor(width));
+         this.markModified("terminal", "imageWidthCells");
+         this.save();
+     }
+diff --git a/dist/core/settings-schema.d.ts b/dist/core/settings-schema.d.ts
+index d8685a1..5ce6d05 100644
+--- a/dist/core/settings-schema.d.ts
++++ b/dist/core/settings-schema.d.ts
+@@ -35,7 +35,7 @@ declare const RetrySettingsSchema: Type.TObject<{
+ }>;
+ declare const TerminalSettingsSchema: Type.TObject<{
+     showImages: Type.TOptional<Type.TBoolean>;
+-    imageWidthCells: Type.TOptional<Type.TNumber>;
++    imageWidthCells: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TLiteral<"auto">]>>;
+     clearOnShrink: Type.TOptional<Type.TBoolean>;
+     showTerminalProgress: Type.TOptional<Type.TBoolean>;
+     hyperlinks: Type.TOptional<Type.TUnion<[Type.TBoolean, Type.TLiteral<"auto">]>>;
+@@ -146,7 +146,7 @@ export declare const SettingsSchema: Type.TObject<{
+     enableSkillCommands: Type.TOptional<Type.TBoolean>;
+     terminal: Type.TOptional<Type.TObject<{
+         showImages: Type.TOptional<Type.TBoolean>;
+-        imageWidthCells: Type.TOptional<Type.TNumber>;
++        imageWidthCells: Type.TOptional<Type.TUnion<[Type.TNumber, Type.TLiteral<"auto">]>>;
+         clearOnShrink: Type.TOptional<Type.TBoolean>;
+         showTerminalProgress: Type.TOptional<Type.TBoolean>;
+         hyperlinks: Type.TOptional<Type.TUnion<[Type.TBoolean, Type.TLiteral<"auto">]>>;
+diff --git a/dist/core/settings-schema.js b/dist/core/settings-schema.js
+index bd7990f..9c41176 100644
+--- a/dist/core/settings-schema.js
++++ b/dist/core/settings-schema.js
+@@ -56,8 +56,8 @@ const TerminalSettingsSchema = Type.Object({
+         description: "Show images when the terminal supports them.",
+         default: SETTINGS_DEFAULTS.terminal.showImages,
+     })),
+-    imageWidthCells: Type.Optional(Type.Number({
+-        description: "Preferred inline image width in terminal cells.",
++    imageWidthCells: Type.Optional(Type.Union([Type.Number(), Type.Literal("auto")], {
++        description: "Auto fits the image to its source size and the pane. A number sets the preferred width in terminal cells.",
+         default: SETTINGS_DEFAULTS.terminal.imageWidthCells,
+     })),
+     clearOnShrink: Type.Optional(Type.Boolean({
+diff --git a/dist/core/tools/renderers/bash.js b/dist/core/tools/renderers/bash.js
+index 541dd5c..8ecc33b 100644
+--- a/dist/core/tools/renderers/bash.js
++++ b/dist/core/tools/renderers/bash.js
+@@ -20,9 +20,10 @@ function formatShellCall(args, prompt) {
+     const commandDisplay = command === null ? invalidArgText(theme) : command ? command : theme.fg("toolOutput", "...");
+     return theme.fg("toolTitle", theme.bold(`${prompt} ${commandDisplay}`)) + timeoutSuffix;
+ }
+-function rebuildBashResultRenderComponent(component, result, options, showImages, timerText) {
++function rebuildBashResultRenderComponent(component, result, options, showImages, timerText, renderShellOutput) {
+     component.clear();
+-    let output = getTextOutput(result, showImages).trim();
++    const text = getTextOutput(result, showImages);
++    let output = renderShellOutput ? text.trimEnd() : text.trim();
+     const truncation = result.details?.truncation;
+     const fullOutputPath = result.details?.fullOutputPath;
+     const fullOutputError = result.details?.fullOutputError;
+@@ -34,7 +35,10 @@ function rebuildBashResultRenderComponent(component, result, options, showImages
+             output = output.slice(0, footerStart).trimEnd();
+         }
+     }
+-    if (output) {
++    if (renderShellOutput) {
++        component.addChild(renderShellOutput(output, timerText));
++    }
++    else if (output) {
+         const styledOutput = output
+             .split("\n")
+             .map((line) => theme.fg("toolOutput", line))
+@@ -71,7 +75,7 @@ function rebuildBashResultRenderComponent(component, result, options, showImages
+         }
+         component.addChild(new Text(`\n${theme.fg("warning", `[${warnings.join(". ")}]`)}`, 0, 0));
+     }
+-    if (timerText)
++    if (timerText && !renderShellOutput)
+         component.addChild(new Text(`\n${theme.fg("muted", timerText)}`, 0, 0));
+ }
+ /** Shell renderers are shared by bash and powershell, which differ only in the prompt they display. */
+@@ -80,13 +84,13 @@ export function createShellRenderers(prompt) {
+         renderCall(args, _theme, context) {
+             startToolTimer(context);
+             const text = context.lastComponent ?? new Text("", 0, 0);
+-            text.setText(formatShellCall(args, prompt));
++            text.setText(formatShellCall(args, context.displayToolName ?? prompt));
+             return text;
+         },
+         renderResult(result, options, _theme, context) {
+             const timerText = toolTimerText(context, options.isPartial);
+             const component = context.lastComponent ?? new Container();
+-            rebuildBashResultRenderComponent(component, result, options, context.showImages, timerText);
++            rebuildBashResultRenderComponent(component, result, options, context.showImages, timerText, context.renderShellOutput);
+             component.invalidate();
+             return component;
+         },
+diff --git a/dist/core/tools/renderers/edit.js b/dist/core/tools/renderers/edit.js
+index a64a3d1..d512d87 100644
+--- a/dist/core/tools/renderers/edit.js
++++ b/dist/core/tools/renderers/edit.js
+@@ -48,9 +48,10 @@ function getRenderablePreviewInput(args) {
+     }
+     return null;
+ }
+-function formatEditCall(args, theme, cwd) {
++function formatEditCall(args, theme, cwd, toolName = "edit", renderHeading) {
+     const pathDisplay = renderToolPath(str(args?.file_path ?? args?.path), theme, cwd);
+-    return `${theme.fg("toolTitle", theme.bold("edit"))} ${pathDisplay}`;
++    if (renderHeading) return renderHeading(pathDisplay);
++    return toolName === "" ? pathDisplay : `${theme.fg("toolTitle", theme.bold(toolName))} ${pathDisplay}`;
+ }
+ function formatEditResult(args, preview, result, theme, isError) {
+     const rawPath = str(args?.file_path ?? args?.path);
+@@ -84,11 +85,11 @@ function getEditHeaderBg(preview, settledError, theme) {
+     }
+     return (text) => theme.bg("toolPendingBg", text);
+ }
+-function buildEditCallComponent(component, args, theme, cwd, outputPad) {
++function buildEditCallComponent(component, args, theme, cwd, outputPad, toolName) {
+     component.setBgFn(getEditHeaderBg(component.preview, component.settledError, theme));
+     component.setPaddingX(outputPad);
+     component.clear();
+-    component.addChild(new Text(formatEditCall(args, theme, cwd), 0, 0));
++    component.addChild(new Text(formatEditCall(args, theme, cwd, toolName, component.renderEditHeading), 0, 0));
+     if (!component.preview) {
+         return component;
+     }
+@@ -114,6 +115,7 @@ function setEditPreview(component, preview, argsKey) {
+ export const editRenderers = {
+     renderCall(args, theme, context) {
+         const component = getEditCallRenderComponent(context.state, context.lastComponent);
++        component.renderEditHeading = context.renderEditHeading;
+         const previewInput = getRenderablePreviewInput(args);
+         const argsKey = previewInput ? JSON.stringify({ path: previewInput.path, edits: previewInput.edits }) : undefined;
+         if (component.previewArgsKey !== argsKey) {
+@@ -132,7 +134,7 @@ export const editRenderers = {
+                 }
+             });
+         }
+-        return buildEditCallComponent(component, args, theme, context.cwd, context.outputPad);
++        return buildEditCallComponent(component, args, theme, context.cwd, context.outputPad, context.displayToolName);
+     },
+     renderResult(result, _options, theme, context) {
+         const callComponent = context.state.callComponent;
+@@ -151,7 +153,7 @@ export const editRenderers = {
+                 changed = true;
+             }
+             if (changed) {
+-                buildEditCallComponent(callComponent, context.args, theme, context.cwd, context.outputPad);
++                buildEditCallComponent(callComponent, context.args, theme, context.cwd, context.outputPad, context.displayToolName);
+             }
+         }
+         const output = formatEditResult(context.args, callComponent?.preview, typedResult, theme, context.isError);
+diff --git a/dist/core/tools/renderers/read.js b/dist/core/tools/renderers/read.js
+index 1aaa89c..71b162f 100644
+--- a/dist/core/tools/renderers/read.js
++++ b/dist/core/tools/renderers/read.js
+@@ -19,9 +19,9 @@ function styledReadLineRange(args, theme) {
+     const range = formatReadLineRange(args?.offset, args?.limit);
+     return range ? theme.fg("warning", range) : "";
+ }
+-function formatReadCall(args, theme, cwd) {
++function formatReadCall(args, theme, cwd, toolName = "read") {
+     const pathDisplay = renderToolPath(str(args?.file_path ?? args?.path), theme, cwd);
+-    return `${theme.fg("toolTitle", theme.bold("read"))} ${pathDisplay}${styledReadLineRange(args, theme)}`;
++    return `${theme.fg("toolTitle", theme.bold(toolName))} ${pathDisplay}${styledReadLineRange(args, theme)}`;
+ }
+ function trimTrailingEmptyLines(lines) {
+     let end = lines.length;
+@@ -65,15 +65,16 @@ function getCompactReadClassification(args, cwd) {
+     }
+     return undefined;
+ }
+-function formatCompactReadCall(classification, args, theme) {
++function formatCompactReadCall(classification, args, theme, toolName) {
+     const expandHint = theme.fg("dim", ` (${keyText("app.tools.expand")} to expand)`);
+     if (classification.kind === "skill") {
+-        return (theme.fg("customMessageLabel", `\x1b[1m[skill]\x1b[22m `) +
++        const prefix = toolName === undefined ? "" : `${theme.fg("toolTitle", theme.bold(toolName))} `;
++        return (prefix + theme.fg("customMessageLabel", `\x1b[1m[skill]\x1b[22m `) +
+             theme.fg("customMessageText", classification.label) +
+             styledReadLineRange(args, theme) +
+             expandHint);
+     }
+-    return (theme.fg("toolTitle", theme.bold(`read ${classification.kind}`)) +
++    return (theme.fg("toolTitle", theme.bold(`${toolName ?? "read"} ${classification.kind}`)) +
+         " " +
+         theme.fg("accent", classification.label) +
+         styledReadLineRange(args, theme) +
+@@ -118,7 +119,7 @@ export const readRenderers = {
+         const args = rawArgs;
+         const text = context.lastComponent ?? new Text("", 0, 0);
+         const classification = !context.expanded ? getCompactReadClassification(args, context.cwd) : undefined;
+-        text.setText(classification ? formatCompactReadCall(classification, args, theme) : formatReadCall(args, theme, context.cwd));
++        text.setText(classification ? formatCompactReadCall(classification, args, theme, context.displayToolName) : formatReadCall(args, theme, context.cwd, context.displayToolName));
+         return text;
+     },
+     renderResult(result, options, theme, context) {
+diff --git a/dist/core/tools/renderers/write.js b/dist/core/tools/renderers/write.js
+index 58828fe..77bb8fb 100644
+--- a/dist/core/tools/renderers/write.js
++++ b/dist/core/tools/renderers/write.js
+@@ -87,11 +87,11 @@ function trimTrailingEmptyLines(lines) {
+     }
+     return lines.slice(0, end);
+ }
+-function formatWriteCall(args, options, theme, cache, highlighter, cwd) {
++function formatWriteCall(args, options, theme, cache, highlighter, cwd, toolName = "write") {
+     const rawPath = str(args?.file_path ?? args?.path);
+     const fileContent = str(args?.content);
+     const pathDisplay = renderToolPath(rawPath, theme, cwd);
+-    let text = `${theme.fg("toolTitle", theme.bold("write"))} ${pathDisplay}`;
++    let text = `${theme.fg("toolTitle", theme.bold(toolName))} ${pathDisplay}`;
+     if (fileContent === null) {
+         text += `\n\n${theme.fg("error", "[invalid content arg - expected string]")}`;
+     }
+@@ -135,7 +135,7 @@ export const writeRenderers = {
+             fileContent !== null && !context.argsComplete
+                 ? updateWriteHighlightCacheIncremental(component.cache, rawPath, fileContent, component.highlighter)
+                 : undefined;
+-        component.setText(formatWriteCall(renderArgs, { expanded: context.expanded, isPartial: context.isPartial }, theme, component.cache, component.highlighter, context.cwd));
++        component.setText(formatWriteCall(renderArgs, { expanded: context.expanded, isPartial: context.isPartial }, theme, component.cache, component.highlighter, context.cwd, context.displayToolName));
+         return component;
+     },
+     renderResult(result, _options, theme, context) {
+diff --git a/dist/modes/interactive/components/assistant-message.js b/dist/modes/interactive/components/assistant-message.js
+index 4789d61..d7881f2 100644
+--- a/dist/modes/interactive/components/assistant-message.js
++++ b/dist/modes/interactive/components/assistant-message.js
+@@ -1,9 +1,37 @@
+-import { Container, Markdown, MouseRegion, Spacer, Text, } from "@earendil-works/pi-tui";
++import { Container, Markdown, MouseRegion, Spacer, Text, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
+ import { getMarkdownTheme, theme } from "../theme/theme.js";
+ import { createMarkdownTransform } from "./markdown-transform.js";
+ const OSC133_ZONE_START = "\x1b]133;A\x07";
+ const OSC133_ZONE_END = "\x1b]133;B\x07";
+ const OSC133_ZONE_FINAL = "\x1b]133;C\x07";
++const thinkingLevels = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
++export const DEFAULT_THINKING_LABEL = "\u{F09D1}"; // Nerd Fonts: nf-md-brain
++// Let Pi reflow the original Markdown to the conversation width.
++class ExpandedThinkingBlock extends Markdown {
++    constructor(text, outputPad, markdownTheme, transform) {
++        super(text, 0, 0, markdownTheme, { color: (value) => theme.fg("text", value) }, { transform });
++        this.outputPad = outputPad;
++    }
++    render(width) {
++        const padding = Math.min(this.outputPad, Math.max(0, Math.floor((width - 1) / 2)));
++        const available = width - 2 * padding;
++        // Reserve the marker before Markdown reflow so its first row keeps its full text.
++        const marker = available >= 5 ? "▾ " + DEFAULT_THINKING_LABEL + " " : available >= 2 ? "▾" : "";
++        const markerWidth = visibleWidth(marker);
++        const body = super.render(Math.max(1, available - markerWidth));
++        if (body.length === 0 || available <= 0)
++            return [];
++        const first = body.findIndex((line) => stripTerminalSequences(line).trim().length > 0);
++        const margin = " ".repeat(padding);
++        const heading = theme.fg("thinkingText", marker); // The trailing cell leaves room for Kitty's Nerd Font icon.
++        const rail = markerWidth >= 2 ? " ".repeat(markerWidth - 2) + theme.fg("borderMuted", "│") + " " : " ".repeat(markerWidth);
++        if (this.details && available >= 8) {
++            const header = new Text(heading + this.details, 0, 0).render(available);
++            return [...header.map((line) => margin + line), ...body.map((line) => margin + rail + line)];
++        }
++        return body.map((line, index) => margin + (index === first ? heading : rail) + line);
++    }
++}
+ /**
+  * Component that renders a complete assistant message
+  */
+@@ -22,7 +50,7 @@ export class AssistantMessageComponent extends Container {
+     thinkingVisibilityOverrides = new Map();
+     markdownSlots = [];
+     zoneLines;
+-    constructor(message, hideThinkingBlock = false, markdownTheme = getMarkdownTheme(), hiddenThinkingLabel = "Thinking...", outputPad = 1, markdownTransformers = [], messageId, timestamp) {
++    constructor(message, hideThinkingBlock = false, markdownTheme = getMarkdownTheme(), hiddenThinkingLabel = DEFAULT_THINKING_LABEL, outputPad = 1, markdownTransformers = [], messageId, timestamp) {
+         super();
+         this.hideThinkingBlock = hideThinkingBlock;
+         this.markdownTheme = markdownTheme;
+@@ -106,6 +134,13 @@ export class AssistantMessageComponent extends Container {
+         };
+         // Render content in order
+         let thinkingRunIndex = 0;
++        const effort = (message.providerThinkingLevel ?? message.thinkingLevel)?.replace(/\p{Cc}/gu, "").trim();
++        const tokens = isStreaming ? undefined : message.usage.reasoning;
++        const colorLevel = thinkingLevels.has(effort) ? effort : message.thinkingLevel;
++        const colorDetails = colorLevel === undefined || colorLevel === "off" ? (text) => theme.fg("muted", text) : theme.getThinkingBorderColor(colorLevel);
++        // Usage is response-wide, so only the first visible run carries its metadata.
++        const details = [effort, tokens === undefined ? undefined : tokens.toLocaleString("en") + " tokens"].filter(Boolean).join(" · ");
++        let thinkingDetails = details ? colorDetails(details) : "";
+         for (let i = 0; i < message.content.length; i++) {
+             const content = message.content[i];
+             if (content.type === "text" && content.text.trim()) {
+@@ -140,13 +175,13 @@ export class AssistantMessageComponent extends Container {
+                 }
+                 const thinking = thinkingBlocks.join("\n\n");
+                 const thinkingComponent = hidden
+-                    ? new Text(theme.italic(theme.fg("thinkingText", this.hiddenThinkingLabel)), this.outputPad, 0)
+-                    : markdownBlock("thinking", thinking, () => new Markdown(thinking, this.outputPad, 0, this.markdownTheme, {
+-                        color: (text) => theme.fg("thinkingText", text),
+-                        italic: true,
+-                    }, {
+-                        transform: createMarkdownTransform("assistant-thinking", () => this.isStreaming, this.markdownTransformers, this.messageId, this.timestamp),
+-                    }));
++                    ? new Text(theme.fg("thinkingText", "▸ " + this.hiddenThinkingLabel + (thinkingDetails ? " " : "")) +
++                        thinkingDetails, this.outputPad, 0)
++                    : markdownBlock("thinking", thinking, () => new ExpandedThinkingBlock(thinking, this.outputPad, this.markdownTheme,
++                        createMarkdownTransform("assistant-thinking", () => this.isStreaming, this.markdownTransformers, this.messageId, this.timestamp)));
++                if (thinkingComponent instanceof ExpandedThinkingBlock)
++                    thinkingComponent.details = thinkingDetails;
++                thinkingDetails = "";
+                 addVisibleChild(new MouseRegion(thinkingComponent, (event) => {
+                     if (event.type !== "click" || event.button !== "left")
+                         return undefined;
+diff --git a/dist/modes/interactive/components/custom-editor.js b/dist/modes/interactive/components/custom-editor.js
+index f051190..0834978 100644
+--- a/dist/modes/interactive/components/custom-editor.js
++++ b/dist/modes/interactive/components/custom-editor.js
+@@ -39,19 +39,19 @@ export class CustomEditor extends Editor {
+         }
+         if (canFitOverflow()) {
+             const leftBlockWidth = 3 + statusWidth + 1;
+-            return (this.borderColor("── ") +
++            return (this.colorBorder("── ") +
+                 status +
+-                this.borderColor(` ${"─".repeat(overflowStart - leftBlockWidth)}${overflowLabel}${"─".repeat(width - overflowStart - overflowLabelWidth)}`));
++                this.colorBorder(` ${"─".repeat(overflowStart - leftBlockWidth)}${overflowLabel}${"─".repeat(width - overflowStart - overflowLabelWidth)}`));
+         }
+         if (width >= statusWidth + 5) {
+-            return this.borderColor("── ") + status + this.borderColor(` ${"─".repeat(width - statusWidth - 4)}`);
++            return this.colorBorder("── ") + status + this.colorBorder(` ${"─".repeat(width - statusWidth - 4)}`);
+         }
+         status = this.workingStatusIndicator.renderSpinnerInBorder(width);
+         statusWidth = visibleWidth(status);
+         const prefixWidth = Math.min(3, Math.max(0, width - statusWidth));
+-        return (this.borderColor("─".repeat(prefixWidth)) +
++        return (this.colorBorder("─".repeat(prefixWidth)) +
+             status +
+-            this.borderColor("─".repeat(Math.max(0, width - prefixWidth - statusWidth))));
++            this.colorBorder("─".repeat(Math.max(0, width - prefixWidth - statusWidth))));
+     }
+     /**
+      * Register a handler for an app action.
+diff --git a/dist/modes/interactive/components/settings-selector.d.ts b/dist/modes/interactive/components/settings-selector.d.ts
+index 5650afe..1167bc4 100644
+--- a/dist/modes/interactive/components/settings-selector.d.ts
++++ b/dist/modes/interactive/components/settings-selector.d.ts
+@@ -9,7 +9,7 @@ export interface SettingsConfig {
+     currentModel?: Model<any>;
+     availableDefaultModels: readonly Model<any>[];
+     showImages: boolean;
+-    imageWidthCells: number;
++    imageWidthCells: number | "auto";
+     autoResizeImages: boolean;
+     blockImages: boolean;
+     enableSkillCommands: boolean;
+@@ -49,7 +49,7 @@ export interface SettingsConfig {
+ export interface SettingsCallbacks {
+     onAutoCompactChange: (enabled: boolean) => void;
+     onShowImagesChange: (enabled: boolean) => void;
+-    onImageWidthCellsChange: (width: number) => void;
++    onImageWidthCellsChange: (width: number | "auto") => void;
+     onAutoResizeImagesChange: (enabled: boolean) => void;
+     onBlockImagesChange: (blocked: boolean) => void;
+     onEnableSkillCommandsChange: (enabled: boolean) => void;
+diff --git a/dist/modes/interactive/components/settings-selector.js b/dist/modes/interactive/components/settings-selector.js
+index 3f41c8f..a5352e7 100644
+--- a/dist/modes/interactive/components/settings-selector.js
++++ b/dist/modes/interactive/components/settings-selector.js
+@@ -562,9 +562,9 @@ export class SettingsSelectorComponent extends Container {
+             items.splice(2, 0, {
+                 id: "image-width-cells",
+                 label: "Image width",
+-                description: "Preferred inline image width in terminal cells",
++                description: "Auto fits the source image to the pane; expand the tool to magnify",
+                 currentValue: String(config.imageWidthCells),
+-                values: ["60", "80", "120"],
++                values: ["auto", "60", "80", "120"],
+             });
+         }
+         // Image auto-resize toggle (always available, affects both attached and read images)
+@@ -658,7 +658,7 @@ export class SettingsSelectorComponent extends Container {
+                     callbacks.onShowImagesChange(newValue === "true");
+                     break;
+                 case "image-width-cells":
+-                    callbacks.onImageWidthCellsChange(parseInt(newValue, 10));
++                    callbacks.onImageWidthCellsChange(newValue === "auto" ? newValue : parseInt(newValue, 10));
+                     break;
+                 case "auto-resize-images":
+                     callbacks.onAutoResizeImagesChange(newValue === "true");
+diff --git a/dist/modes/interactive/components/tool-execution.d.ts b/dist/modes/interactive/components/tool-execution.d.ts
+index 0c69a2e..9228579 100644
+--- a/dist/modes/interactive/components/tool-execution.d.ts
++++ b/dist/modes/interactive/components/tool-execution.d.ts
+@@ -4,7 +4,7 @@ import type { ToolDefinition, ToolRenderers } from "../../../core/extensions/typ
+ export type { ToolRenderers };
+ export interface ToolExecutionOptions {
+     showImages?: boolean;
+-    imageWidthCells?: number;
++    imageWidthCells?: number | "auto";
+     outputPad?: number;
+ }
+ export declare class ToolExecutionComponent extends Container {
+@@ -68,7 +68,7 @@ export declare class ToolExecutionComponent extends Container {
+     setExpanded(expanded: boolean): void;
+     setOutputPad(outputPad: number): void;
+     setShowImages(show: boolean): void;
+-    setImageWidthCells(width: number): void;
++    setImageWidthCells(width: number | "auto"): void;
+     invalidate(): void;
+     render(width: number): readonly string[];
+     handleMouse(event: TuiMouseEvent): ReturnType<Container["handleMouse"]>;
+diff --git a/dist/modes/interactive/components/tool-execution.js b/dist/modes/interactive/components/tool-execution.js
+index ec6a2f6..a45fa31 100644
+--- a/dist/modes/interactive/components/tool-execution.js
++++ b/dist/modes/interactive/components/tool-execution.js
+@@ -41,7 +41,7 @@ export class ToolExecutionComponent extends Container {
+         this.args = args;
+         this.toolDefinition = toolDefinition;
+         this.showImages = options.showImages ?? true;
+-        this.imageWidthCells = options.imageWidthCells ?? 60;
++        this.imageWidthCells = options.imageWidthCells ?? "auto";
+         this.outputPad = options.outputPad ?? 1;
+         this.ui = ui;
+         this.cwd = cwd;
+@@ -158,7 +158,7 @@ export class ToolExecutionComponent extends Container {
+         this.updateDisplay();
+     }
+     setImageWidthCells(width) {
+-        this.imageWidthCells = Math.max(1, Math.floor(width));
++        this.imageWidthCells = width === "auto" ? width : Math.max(1, Math.floor(width));
+         this.updateDisplay();
+     }
+     invalidate() {
+@@ -295,7 +295,9 @@ export class ToolExecutionComponent extends Container {
+                     const spacer = new Spacer(1);
+                     this.addChild(spacer);
+                     this.imageSpacers.push(spacer);
+-                    const source = { data: img.data, mimeType: img.mimeType, widthCells: this.imageWidthCells };
++                    // The expanded auto preview may grow beyond the source's native size.
++                    const widthCells = this.expanded && this.imageWidthCells === "auto" ? Infinity : this.imageWidthCells;
++                    const source = { data: img.data, mimeType: img.mimeType, widthCells };
+                     const index = this.imageComponents.length;
+                     const previous = previousSources[index];
+                     const imageComponent = previous?.data === source.data &&
+diff --git a/dist/modes/interactive/interactive-mode.d.ts b/dist/modes/interactive/interactive-mode.d.ts
+index 0064737..c058899 100644
+--- a/dist/modes/interactive/interactive-mode.d.ts
++++ b/dist/modes/interactive/interactive-mode.d.ts
+@@ -25,6 +25,8 @@ export declare function getProgramResumeCommand(sessionManager: SessionManager,
+  * Options for InteractiveMode initialization.
+  */
+ export interface InteractiveModeOptions {
++    /** Limit native terminal input to guidance and quitting an assigned session. The host must supply restricted tools and resources. */
++    assignmentInput?: boolean;
+     /** Providers that were migrated to auth.json (shows warning) */
+     migratedProviders?: string[];
+     /** Diagnostics collected before the interactive TUI was initialized. */
+@@ -170,6 +172,10 @@ export declare class InteractiveMode {
+      * Update terminal title with session name and cwd.
+      */
+     private updateTerminalTitle;
++    get assignmentInputEnabled(): boolean;
++    private rejectAssignmentCommand;
++    runAssignmentTurn(prompt: string): Promise<void>;
++    closeAssignment(): Promise<void>;
+     /**
+      * Run the interactive mode. This is the main entry point.
+      * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
+diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive/interactive-mode.js
+index ef880e8..75d6b6d 100644
+--- a/dist/modes/interactive/interactive-mode.js
++++ b/dist/modes/interactive/interactive-mode.js
+@@ -52,7 +52,7 @@ import { checkForNewPiVersion } from "../../utils/version-check.js";
+ import { reportBug } from "./bug-report.js";
+ import { createChatViewport } from "./chat-viewport.js";
+ import { ArminComponent } from "./components/armin.js";
+-import { AssistantMessageComponent } from "./components/assistant-message.js";
++import { AssistantMessageComponent, DEFAULT_THINKING_LABEL } from "./components/assistant-message.js";
+ import { BashExecutionComponent } from "./components/bash-execution.js";
+ import { BranchSummaryMessageComponent } from "./components/branch-summary-message.js";
+ import { CompactionSummaryMessageComponent } from "./components/compaction-summary-message.js";
+@@ -188,7 +188,7 @@ function getResumeArgs(sessionManager) {
+     const sessionFile = sessionManager.getSessionFile();
+     if (!sessionFile || !fs.existsSync(sessionFile))
+         return undefined;
+-    const args = [APP_NAME];
++    const args = [process.env.STUDIO_PI_RESUME_EXECUTABLE ?? APP_NAME];
+     if (!usesDefaultAgentDir()) {
+         args.push("--agent-dir", resolvePath(getAgentDir()));
+     }
+@@ -347,7 +347,7 @@ export class InteractiveMode {
+     workingVisible = true;
+     workingIndicatorOptions = undefined;
+     defaultWorkingMessage = "Working";
+-    defaultHiddenThinkingLabel = "Thinking...";
++    defaultHiddenThinkingLabel = DEFAULT_THINKING_LABEL;
+     hiddenThinkingLabel = this.defaultHiddenThinkingLabel;
+     lastSigintTime = 0;
+     lastEscapeTime = 0;
+@@ -453,7 +453,7 @@ export class InteractiveMode {
+         const tuiMode = options.tuiMode ?? this.settingsManager.getTuiMode();
+         this.options = { ...options, tuiMode };
+         this.autoTrustOnReloadCwd = options.autoTrustOnReloadCwd;
+-        if (options.programResumeToken) {
++        if (options.programResumeToken && !this.assignmentInputEnabled) {
+             this.programResume = new ProgramResumeReporter(options.programResumeToken, () => this.ui.terminal, () => getProgramResumeCommand(this.sessionManager, options.programResumeFlags ?? []));
+         }
+         this.runtimeHost.setBeforeSessionInvalidate(() => {
+@@ -470,8 +470,8 @@ export class InteractiveMode {
+             showHardwareCursor: this.settingsManager.getShowHardwareCursor(),
+             logDirectory: getAgentDir(),
+             terminal: options.terminal,
+-            onRightClickPaste: this.onRightClickPaste,
+-            fullscreenCopyOnSelect: this.settingsManager.getFullscreenCopyOnSelect(),
++            onRightClickPaste: options.assignmentInput ? undefined : this.onRightClickPaste,
++            fullscreenCopyOnSelect: !options.assignmentInput && this.settingsManager.getFullscreenCopyOnSelect(),
+             fullscreenWheelScrollLines: this.settingsManager.getFullscreenWheelScrollLines(),
+         });
+         this.ui = createInteractiveTuiReference(() => this.renderer);
+@@ -657,6 +657,20 @@ export class InteractiveMode {
+             return;
+         }
+         this.startupNoticesShown = true;
++        const startupArt = process.env.STUDIO_LEAD_STARTUP_ART;
++        if (startupArt) {
++            const artWidth = Math.max(...startupArt.split("\n").map(visibleWidth)) + 2;
++            const art = new ThemedText(() => theme.fg("accent", startupArt), 1, 1);
++            const compact = new ThemedText(() => theme.fg("accent", "Studio lead"), 1, 1);
++            this.chatContainer.addChild({
++                render: (width) => (width >= artWidth ? art : compact).render(width),
++                invalidate: () => {
++                    art.invalidate();
++                    compact.invalidate();
++                },
++            });
++            return;
++        }
+         if (!this.changelogMarkdown && this.extensionChangelogUpdates.length === 0) {
+             return;
+         }
+@@ -773,8 +787,10 @@ export class InteractiveMode {
+             return;
+         this.registerSignalHandlers();
+         // Load changelogs (only show new entries, skip for resumed sessions)
+-        this.changelogMarkdown = this.getChangelogForDisplay();
+-        this.extensionChangelogUpdates = this.getExtensionChangelogUpdates();
++        if (!process.env.STUDIO_LEAD_STARTUP_ART) {
++            this.changelogMarkdown = this.getChangelogForDisplay();
++            this.extensionChangelogUpdates = this.getExtensionChangelogUpdates();
++        }
+         // Fullscreen renders on the alternate screen, so text printed to stdout here would stay in the shell
+         // after exit. Fullscreen shows the notice in the header instead (#11508).
+         if (this.renderer.mode !== "fullscreen") {
+@@ -889,11 +905,13 @@ export class InteractiveMode {
+         // Ensure fd and rg are available after mounting the TUI (downloads if missing, adds to PATH via getBinDir)
+         // so slow downloads do not make startup appear frozen.
+         // Both are needed: fd for autocomplete, rg for grep tool and bash commands.
+-        const [fdPath] = await Promise.all([
+-            ensureTool("fd", (status) => this.showManagedToolStatus(status)),
+-            ensureTool("rg", (status) => this.showManagedToolStatus(status)),
+-        ]);
+-        this.fdPath = fdPath;
++        if (!this.assignmentInputEnabled) {
++            const [fdPath] = await Promise.all([
++                ensureTool("fd", (status) => this.showManagedToolStatus(status)),
++                ensureTool("rg", (status) => this.showManagedToolStatus(status)),
++            ]);
++            this.fdPath = fdPath;
++        }
+         // Enable the remaining input handlers only after managed-tool setup completes.
+         this.setupKeyHandlers();
+         this.setupEditorSubmitHandler();
+@@ -936,6 +954,20 @@ export class InteractiveMode {
+             this.ui.terminal.setTitle(`${APP_TITLE} - ${cwdBasename}`);
+         }
+     }
++    get assignmentInputEnabled() {
++        return this.options.assignmentInput === true;
++    }
++    async runAssignmentTurn(prompt) {
++        if (!this.assignmentInputEnabled)
++            throw new Error("Assignment input is required");
++        await this.init();
++        await this.session.prompt(prompt, { source: "extension", expandPromptTemplates: false });
++    }
++    async closeAssignment() {
++        if (!this.assignmentInputEnabled)
++            throw new Error("Assignment input is required");
++        await this.shutdown();
++    }
+     /**
+      * Run the interactive mode. This is the main entry point.
+      * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
+@@ -1027,7 +1059,7 @@ export class InteractiveMode {
+         }
+     }
+     async checkForPackageUpdates() {
+-        if (process.env.PI_OFFLINE) {
++        if (process.env.PI_OFFLINE || process.env.STUDIO_LEAD_STARTUP_ART) {
+             return [];
+         }
+         try {
+@@ -1855,7 +1887,7 @@ export class InteractiveMode {
+         const cause = change.kind === "updated"
+             ? `${APP_NAME} was updated to ${change.version} while this session was running (${VERSION})`
+             : `The ${APP_NAME} installation this session runs from was removed or replaced`;
+-        const resumeCommand = formatResumeCommand(this.sessionManager);
++        const resumeCommand = this.assignmentInputEnabled ? undefined : formatResumeCommand(this.sessionManager);
+         const restart = resumeCommand
+             ? `Restart with \`${resumeCommand}\` to continue this session.`
+             : `Restart ${APP_NAME}.`;
+@@ -2419,6 +2451,9 @@ export class InteractiveMode {
+             if (newEditor.borderColor !== undefined) {
+                 newEditor.borderColor = this.defaultEditor.borderColor;
+             }
++            if ("borderLineColor" in newEditor) {
++                newEditor.borderLineColor = this.defaultEditor.borderLineColor;
++            }
+             if (newEditor.setPaddingX !== undefined) {
+                 newEditor.setPaddingX(this.defaultEditor.getPaddingX());
+             }
+@@ -2605,7 +2640,7 @@ export class InteractiveMode {
+                 this.isBashMode = false;
+                 this.updateEditorBorderColor();
+             }
+-            else if (!this.editor.getText().trim()) {
++            else if (!this.assignmentInputEnabled && !this.editor.getText().trim()) {
+                 // Double-escape with empty editor triggers /tree, /fork, or nothing based on setting
+                 const action = this.settingsManager.getDoubleEscapeAction();
+                 if (action !== "none") {
+@@ -2628,6 +2663,12 @@ export class InteractiveMode {
+         // Register app action handlers
+         this.defaultEditor.onAction("app.clear", () => this.handleCtrlC());
+         this.defaultEditor.onCtrlD = () => this.handleCtrlD();
++        if (this.assignmentInputEnabled) {
++            this.defaultEditor.onAction("app.tools.expand", () => this.toggleToolOutputExpansion());
++            this.defaultEditor.onAction("app.message.followUp", () => this.handleFollowUp());
++            this.defaultEditor.onAction("app.message.dequeue", () => this.handleDequeue());
++            return;
++        }
+         this.defaultEditor.onAction("app.suspend", () => this.handleCtrlZ());
+         this.defaultEditor.onAction("app.thinking.cycle", () => this.cycleThinkingLevel());
+         this.defaultEditor.onAction("app.model.cycleForward", () => this.cycleModel("forward"));
+@@ -2717,11 +2758,25 @@ export class InteractiveMode {
+         this.editor.setText(text);
+         this.showStatus("Startup is still in progress");
+     }
++    rejectAssignmentCommand(text) {
++        if (!this.assignmentInputEnabled || !/^[!/]/.test(text))
++            return false;
++        this.editor.setText("");
++        this.showWarning("Assigned worker: enter guidance or /quit.");
++        return true;
++    }
+     setupEditorSubmitHandler() {
+         this.defaultEditor.onSubmit = async (text) => {
+             text = text.trim();
+             if (!text)
+                 return;
++            if (this.assignmentInputEnabled && text === "/quit") {
++                this.editor.setText("");
++                await this.shutdown();
++                return;
++            }
++            if (this.rejectAssignmentCommand(text))
++                return;
+             // Handle commands
+             if (text === "/settings") {
+                 this.showSettingsSelector();
+@@ -2897,11 +2952,15 @@ export class InteractiveMode {
+             if (this.session.isStreaming) {
+                 this.editor.addToHistory?.(text);
+                 this.editor.setText("");
+-                await this.session.prompt(text, { streamingBehavior: "steer" });
++                await this.session.prompt(text, { streamingBehavior: "steer", requireStreaming: this.assignmentInputEnabled });
+                 this.updatePendingMessagesDisplay();
+                 this.ui.requestRender();
+                 return;
+             }
++            if (this.assignmentInputEnabled) {
++                this.showStatus("Guidance is available while the worker is running.");
++                return;
++            }
+             // Normal message submission
+             // First, move any pending bash components to chat
+             this.flushPendingBashComponents();
+@@ -3715,7 +3774,7 @@ export class InteractiveMode {
+         this.programResume?.clear();
+         this.stop();
+         await this.runtimeHost.dispose();
+-        const resumeCommand = formatResumeCommand(this.sessionManager);
++        const resumeCommand = this.assignmentInputEnabled ? undefined : formatResumeCommand(this.sessionManager);
+         if (resumeCommand) {
+             // Own line so the command can be selected with a triple-click (#12237).
+             process.stdout.write(`${chalk.dim("To resume this session:")}\n${resumeCommand}\n`);
+@@ -3889,6 +3948,8 @@ export class InteractiveMode {
+         const text = (this.editor.getExpandedText?.() ?? this.editor.getText()).trim();
+         if (!text)
+             return;
++        if (this.rejectAssignmentCommand(text))
++            return;
+         // Queue input during compaction (extension commands execute immediately)
+         if (this.session.isCompacting) {
+             if (this.isExtensionCommand(text)) {
+@@ -3906,7 +3967,7 @@ export class InteractiveMode {
+         if (this.session.isStreaming) {
+             this.editor.addToHistory?.(text);
+             this.editor.setText("");
+-            await this.session.prompt(text, { streamingBehavior: "followUp" });
++            await this.session.prompt(text, { streamingBehavior: "followUp", requireStreaming: this.assignmentInputEnabled });
+             this.updatePendingMessagesDisplay();
+             this.ui.requestRender();
+         }
+@@ -3933,6 +3994,11 @@ export class InteractiveMode {
+             const level = this.session.thinkingLevel || "off";
+             this.editor.borderColor = theme.getThinkingBorderColor(level);
+         }
++        if ("borderLineColor" in this.editor) {
++            this.editor.borderLineColor = !this.isBashMode && (this.session.thinkingLevel || "off") === "off"
++                ? (text) => theme.fg("frameIdleBorder", text)
++                : undefined;
++        }
+         this.activeStatusIndicator?.invalidate();
+         this.ui.requestRender();
+     }
+diff --git a/dist/modes/interactive/theme/theme-tokens.d.ts b/dist/modes/interactive/theme/theme-tokens.d.ts
+index a9110e8..bb10f0f 100644
+--- a/dist/modes/interactive/theme/theme-tokens.d.ts
++++ b/dist/modes/interactive/theme/theme-tokens.d.ts
+@@ -118,6 +118,11 @@ export declare const THEME_TOKENS: {
+         readonly slot: "foreground";
+         readonly description: "Markdown heading text";
+     };
++    readonly mdTableHeader: {
++        readonly slot: "foreground";
++        readonly description: "Markdown table header text";
++        readonly fallback: "text";
++    };
+     readonly mdLink: {
+         readonly slot: "foreground";
+         readonly description: "Markdown link text";
+@@ -174,6 +179,11 @@ export declare const THEME_TOKENS: {
+         readonly slot: "foreground";
+         readonly description: "Syntax highlighting: keywords";
+     };
++    readonly syntaxExit: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: return, throw and raise keywords";
++        readonly fallback: "syntaxKeyword";
++    };
+     readonly syntaxFunction: {
+         readonly slot: "foreground";
+         readonly description: "Syntax highlighting: function names";
+@@ -190,6 +200,36 @@ export declare const THEME_TOKENS: {
+         readonly slot: "foreground";
+         readonly description: "Syntax highlighting: number literals";
+     };
++    readonly syntaxNull: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: null literals";
++        readonly fallback: "syntaxNumber";
++    };
++    readonly syntaxBooleanTrue: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: true literals";
++        readonly fallback: "syntaxNumber";
++    };
++    readonly syntaxBooleanFalse: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: false literals";
++        readonly fallback: "syntaxNumber";
++    };
++    readonly syntaxAnnotation: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: annotations and decorators";
++        readonly fallback: "muted";
++    };
++    readonly syntaxSymbol: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: named symbol literals";
++        readonly fallback: "text";
++    };
++    readonly syntaxSpecial: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: unclassified metadata";
++        readonly fallback: "muted";
++    };
+     readonly syntaxType: {
+         readonly slot: "foreground";
+         readonly description: "Syntax highlighting: type names";
+@@ -206,6 +246,16 @@ export declare const THEME_TOKENS: {
+         readonly slot: "foreground";
+         readonly description: "Thinking level border: off";
+     };
++    readonly frameIdleBorder: {
++        readonly slot: "foreground";
++        readonly description: "Idle editor border strokes";
++        readonly fallback: "thinkingOff";
++    };
++    readonly frameBorderText: {
++        readonly slot: "foreground";
++        readonly description: "Editor border labels";
++        readonly fallback: "borderMuted";
++    };
+     readonly thinkingMinimal: {
+         readonly slot: "foreground";
+         readonly description: "Thinking level border: minimal";
+diff --git a/dist/modes/interactive/theme/theme-tokens.js b/dist/modes/interactive/theme/theme-tokens.js
+index ad9c033..650c2af 100644
+--- a/dist/modes/interactive/theme/theme-tokens.js
++++ b/dist/modes/interactive/theme/theme-tokens.js
+@@ -57,6 +57,7 @@ export const THEME_TOKENS = defineThemeTokens({
+     toolTitle: { slot: "foreground", description: "Tool execution box title color" },
+     toolOutput: { slot: "foreground", description: "Tool execution box output text color" },
+     mdHeading: { slot: "foreground", description: "Markdown heading text" },
++    mdTableHeader: { slot: "foreground", description: "Markdown table header text", fallback: "text" },
+     mdLink: { slot: "foreground", description: "Markdown link text" },
+     mdLinkUrl: { slot: "foreground", description: "Markdown link URL" },
+     mdCode: { slot: "foreground", description: "Markdown inline code" },
+@@ -71,14 +72,23 @@ export const THEME_TOKENS = defineThemeTokens({
+     toolDiffContext: { slot: "foreground", description: "Context lines in tool diffs" },
+     syntaxComment: { slot: "foreground", description: "Syntax highlighting: comments" },
+     syntaxKeyword: { slot: "foreground", description: "Syntax highlighting: keywords" },
++    syntaxExit: { slot: "foreground", description: "Syntax highlighting: return, throw and raise keywords", fallback: "syntaxKeyword" },
+     syntaxFunction: { slot: "foreground", description: "Syntax highlighting: function names" },
+     syntaxVariable: { slot: "foreground", description: "Syntax highlighting: variable names" },
+     syntaxString: { slot: "foreground", description: "Syntax highlighting: string literals" },
+     syntaxNumber: { slot: "foreground", description: "Syntax highlighting: number literals" },
++    syntaxNull: { slot: "foreground", description: "Syntax highlighting: null literals", fallback: "syntaxNumber" },
++    syntaxBooleanTrue: { slot: "foreground", description: "Syntax highlighting: true literals", fallback: "syntaxNumber" },
++    syntaxBooleanFalse: { slot: "foreground", description: "Syntax highlighting: false literals", fallback: "syntaxNumber" },
++    syntaxAnnotation: { slot: "foreground", description: "Syntax highlighting: annotations and decorators", fallback: "muted" },
++    syntaxSymbol: { slot: "foreground", description: "Syntax highlighting: named symbol literals", fallback: "text" },
++    syntaxSpecial: { slot: "foreground", description: "Syntax highlighting: unclassified metadata", fallback: "muted" },
+     syntaxType: { slot: "foreground", description: "Syntax highlighting: type names" },
+     syntaxOperator: { slot: "foreground", description: "Syntax highlighting: operators" },
+     syntaxPunctuation: { slot: "foreground", description: "Syntax highlighting: punctuation" },
+     thinkingOff: { slot: "foreground", description: "Thinking level border: off" },
++    frameIdleBorder: { slot: "foreground", description: "Idle editor border strokes", fallback: "thinkingOff" },
++    frameBorderText: { slot: "foreground", description: "Editor border labels", fallback: "borderMuted" },
+     thinkingMinimal: { slot: "foreground", description: "Thinking level border: minimal" },
+     thinkingLow: { slot: "foreground", description: "Thinking level border: low" },
+     thinkingMedium: { slot: "foreground", description: "Thinking level border: medium" },
+diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/theme/theme.js
+index a5d8838..3fc7fb2 100644
+--- a/dist/modes/interactive/theme/theme.js
++++ b/dist/modes/interactive/theme/theme.js
+@@ -4,7 +4,7 @@ import { backgroundAnsi, colorToHex, colorToOklch, foregroundAnsi, getTerminalCo
+ import chalk from "chalk";
+ import { getCustomThemesDir, getThemesDir } from "../../../config.js";
+ import { closeWatcher, watchWithErrorHandler } from "../../../utils/fs-watch.js";
+-import { getHighlightLanguageCount, highlight, supportsLanguage } from "../../../utils/syntax-highlight.js";
++import { getHighlightLanguageCount, getHighlightLanguageName, highlight, supportsLanguage } from "../../../utils/syntax-highlight.js";
+ import { stripBom } from "../../../utils/text.js";
+ import { generateSystemThemeColors, SYSTEM_THEME_NAME, terminalAppearance } from "./system-theme.js";
+ import { THEME_TOKENS, } from "./theme-tokens.js";
+@@ -394,7 +394,24 @@ function splitThemeColors(colors) {
+ }
+ function createTheme(themeJson, mode, sourcePath) {
+     const colorMode = mode ?? getTerminalColorMode();
+-    const resolvedColors = withThemeTokenFallbacks(resolveThemeColors(themeJson.colors, themeJson.vars));
++    // Accept Studio roles as variables so the same theme file still loads in stock Pi.
++    const colors = {
++        ...(themeJson.vars?.syntaxNull === undefined ? {} : { syntaxNull: "syntaxNull" }),
++        ...(themeJson.vars?.syntaxExit === undefined ? {} : { syntaxExit: "syntaxExit" }),
++        ...(themeJson.vars?.syntaxBooleanTrue === undefined ? {} : { syntaxBooleanTrue: "syntaxBooleanTrue" }),
++        ...(themeJson.vars?.syntaxBooleanFalse === undefined ? {} : { syntaxBooleanFalse: "syntaxBooleanFalse" }),
++        ...(themeJson.vars?.syntaxAnnotation === undefined ? {} : { syntaxAnnotation: "syntaxAnnotation" }),
++        ...(themeJson.vars?.syntaxSymbol === undefined ? {} : { syntaxSymbol: "syntaxSymbol" }),
++        ...(themeJson.vars?.syntaxSpecial === undefined ? {} : { syntaxSpecial: "syntaxSpecial" }),
++        ...(themeJson.vars?.mdTableHeader === undefined ? {} : { mdTableHeader: "mdTableHeader" }),
++        ...(themeJson.vars?.frameIdleBorder === undefined ? {} : { frameIdleBorder: "frameIdleBorder" }),
++        ...(themeJson.vars?.frameBorderText === undefined ? {} : { frameBorderText: "frameBorderText" }),
++        ...themeJson.colors,
++        ...(themeJson.vars?.framePassiveBorder === undefined ? {} : {
++            border: "framePassiveBorder", borderMuted: "framePassiveBorder",
++        }),
++    };
++    const resolvedColors = withThemeTokenFallbacks(resolveThemeColors(colors, themeJson.vars));
+     const { fgColors, bgColors } = splitThemeColors(resolvedColors);
+     return new Theme(fgColors, bgColors, colorMode, {
+         name: themeJson.name,
+@@ -711,23 +728,45 @@ export function getThemeExportColors(themeName) {
+     }
+ }
+ let cachedHighlightThemeFor;
++let cachedHighlightLanguageFor;
+ let cachedCliHighlightTheme;
+-function buildCliHighlightTheme(t) {
++function buildCliHighlightTheme(t, language) {
+     return {
+         default: (s) => t.fg("text", s),
+-        keyword: (s) => t.fg("syntaxKeyword", s),
++        keyword: (s) => {
++            const word = s.toLowerCase();
++            return t.fg(word === "return" || word === "throw" || word === "raise" ? "syntaxExit" : "syntaxKeyword", s);
++        },
+         built_in: (s) => t.fg("syntaxType", s),
+-        literal: (s) => t.fg("syntaxNumber", s),
++        literal: (s) => {
++            switch (s.toLowerCase()) {
++                case "true": return t.fg("syntaxBooleanTrue", s);
++                case "false": return t.fg("syntaxBooleanFalse", s);
++                case "nil": case "null": case "none": return t.fg("syntaxNull", s);
++                default: return t.fg("syntaxNumber", s);
++            }
++        },
+         number: (s) => t.fg("syntaxNumber", s),
+         regexp: (s) => t.fg("syntaxString", s),
+         string: (s) => t.fg("syntaxString", s),
+         subst: (s) => t.fg("text", s),
+         comment: (s) => t.fg("syntaxComment", s),
+         doctag: (s) => t.fg("syntaxComment", s),
+-        meta: (s) => t.fg("muted", s),
+-        function: (s) => t.fg("syntaxFunction", s),
++        meta: (s) => {
++            // TypeScript isolates @name. Python and Rust metadata spans also
++            // contain arguments and punctuation, so they keep the neutral role.
++            const annotation = language === "TypeScript" && s.startsWith("@");
++            return t.fg(annotation ? "syntaxAnnotation" : "syntaxSpecial", s);
++        },
++        "meta-string": (s) => t.fg("syntaxString", s),
++        // Rust shares its symbol scope between lifetimes and loop labels.
++        // Only Ruby exposes a reliable named-literal distinction here.
++        symbol: (s) => t.fg(language === "Ruby" ? "syntaxSymbol" : "text", s),
++        // Declaration containers include punctuation and unclassified names.
++        function: (s) => t.fg("text", s),
+         title: (s) => t.fg("syntaxFunction", s),
+-        class: (s) => t.fg("syntaxType", s),
++        "class title": (s) => t.fg("syntaxType", s),
++        class: (s) => t.fg("text", s),
+         type: (s) => t.fg("syntaxType", s),
+         tag: (s) => t.fg("syntaxPunctuation", s),
+         name: (s) => t.fg("syntaxKeyword", s),
+@@ -743,10 +782,12 @@ function buildCliHighlightTheme(t) {
+         deletion: (s) => t.fg("toolDiffRemoved", s),
+     };
+ }
+-function getCliHighlightTheme(t) {
+-    if (cachedHighlightThemeFor !== t || !cachedCliHighlightTheme) {
++function getCliHighlightTheme(t, language) {
++    const name = getHighlightLanguageName(language);
++    if (cachedHighlightThemeFor !== t || cachedHighlightLanguageFor !== name || !cachedCliHighlightTheme) {
+         cachedHighlightThemeFor = t;
+-        cachedCliHighlightTheme = buildCliHighlightTheme(t);
++        cachedHighlightLanguageFor = name;
++        cachedCliHighlightTheme = buildCliHighlightTheme(t, name);
+     }
+     return cachedCliHighlightTheme;
+ }
+@@ -766,7 +807,7 @@ export function highlightCode(code, lang) {
+     const opts = {
+         language: validLang,
+         ignoreIllegals: true,
+-        theme: getCliHighlightTheme(theme),
++        theme: getCliHighlightTheme(theme, validLang),
+     };
+     try {
+         return highlight(code, opts).split("\n");
+@@ -875,6 +916,7 @@ export function getLanguageFromPath(filePath) {
+ export function getMarkdownTheme() {
+     return {
+         heading: (text) => theme.fg("mdHeading", text),
++        tableHeader: (text) => theme.fg("mdTableHeader", theme.bold(text)),
+         link: (text) => theme.fg("mdLink", text),
+         linkUrl: (text) => theme.fg("mdLinkUrl", text),
+         code: (text) => theme.fg("mdCode", text),
+@@ -902,7 +944,8 @@ export function getSelectListTheme() {
+ }
+ export function getEditorTheme() {
+     return {
+-        borderColor: (text) => theme.fg("borderMuted", text),
++        borderColor: (text) => theme.fg("frameBorderText", text),
++        borderLineColor: (text) => theme.fg("borderMuted", text),
+         selectList: getSelectListTheme(),
+     };
+ }
+diff --git a/dist/utils/syntax-highlight.d.ts b/dist/utils/syntax-highlight.d.ts
+index c226a86..c72b4e8 100644
+--- a/dist/utils/syntax-highlight.d.ts
++++ b/dist/utils/syntax-highlight.d.ts
+@@ -10,6 +10,8 @@ export interface HighlightOptions {
+ export declare function renderHighlightedHtml(html: string, theme?: HighlightTheme): string;
+ export declare function highlight(code: string, options?: HighlightOptions): string;
+ export declare function supportsLanguage(name: string): boolean;
++/** Resolve aliases through the registered native grammar. */
++export declare function getHighlightLanguageName(name: string): string | undefined;
+ /**
+  * Number of registered grammars. It grows when the deferred grammars load, which can change the highlighting of
+  * code that embeds another language, such as HTML in a JavaScript template literal.
+diff --git a/dist/utils/syntax-highlight.js b/dist/utils/syntax-highlight.js
+index 43884ce..13f49a1 100644
+--- a/dist/utils/syntax-highlight.js
++++ b/dist/utils/syntax-highlight.js
+@@ -103,6 +103,15 @@ function getActiveFormatter(scopes, theme) {
+         if (!scope) {
+             continue;
+         }
++        // Match native ancestor paths from most specific to least specific.
++        // A class title keeps its role inside a string interpolation as well.
++        const path = scopes.slice(0, i + 1).filter(Boolean);
++        for (let start = 0; start < path.length - 1; start++) {
++            const contextual = theme[path.slice(start).join(" ")];
++            if (contextual) {
++                return contextual;
++            }
++        }
+         const formatter = getScopeFormatter(scope, theme);
+         if (formatter) {
+             return formatter;
+@@ -181,6 +190,10 @@ export function highlight(code, options = {}) {
+ export function supportsLanguage(name) {
+     return hljs.getLanguage(name) !== undefined;
+ }
++/** Resolve aliases through the registered native grammar. */
++export function getHighlightLanguageName(name) {
++    return hljs.getLanguage(name)?.name;
++}
+ /**
+  * Number of registered grammars. It grows when the deferred grammars load, which can change the highlighting of
+  * code that embeds another language, such as HTML in a JavaScript template literal.
+diff --git a/docs/settings.md b/docs/settings.md
+index c9ac1e3..8daaf53 100644
+--- a/docs/settings.md
++++ b/docs/settings.md
+@@ -107,7 +107,7 @@ ## Terminal and display
+ | `autocompleteMaxVisible` | number | `5` | Visible autocomplete entries, from 3 to 20. |
+ | `showHardwareCursor` | boolean | `false` | Use the terminal cursor instead of Pi's drawn cursor. Pi still positions it for input methods. |
+ | `terminal.showImages` | boolean | `true` | Display inline images when supported. |
+-| `terminal.imageWidthCells` | number | `60` | Preferred inline image width in terminal cells. |
++| `terminal.imageWidthCells` | number or `"auto"` | `"auto"` | Fit inline images to their source size and pane, or limit their width in terminal cells. |
+ | `terminal.clearOnShrink` | boolean | `false` | Clear empty rows when rendered content shrinks. When unset, `PI_CLEAR_ON_SHRINK=1` enables it. |
+ | `terminal.showTerminalProgress` | boolean | `false` | Show OSC 9;4 progress in the terminal tab. |
+ | `terminal.hyperlinks` | `boolean \| "auto"` | `"auto"` | Override OSC 8 hyperlink detection. |
+diff --git a/schemas/settings.schema.json b/schemas/settings.schema.json
+index f1dce70..fb22063 100644
+--- a/schemas/settings.schema.json
++++ b/schemas/settings.schema.json
+@@ -401,9 +401,12 @@
+           "default": true
+         },
+         "imageWidthCells": {
+-          "type": "number",
+-          "description": "Preferred inline image width in terminal cells.",
+-          "default": 60
++          "anyOf": [
++            { "type": "number" },
++            { "type": "string", "const": "auto" }
++          ],
++          "description": "Auto fits the image to its source size and the pane. A number sets the preferred width in terminal cells.",
++          "default": "auto"
+         },
+         "clearOnShrink": {
+           "type": "boolean",

@@ -2,6 +2,7 @@ import { defaultPaneKeybindings, type PaneKeybindings } from "./components/pane-
 import { registerSessionForks, registerPromptLoops } from "./sessions/extension.ts";
 import { registerModelTools } from "./model-tools/extension.ts";
 import { registerHistoryBindings } from "./lead/extensions/history-keybindings.ts";
+import { registerPromptHistory } from "./lead/extensions/history.ts";
 import { TaskPanel, type OpenTasks } from "./tasks/panel.ts";
 import { createTaskPanelSource } from "./tasks/source.ts";
 import { isDeepStrictEqual } from "node:util";
@@ -62,6 +63,7 @@ export function registerStudio(
 ): OpenTasks {
   registerPlanningDocuments(pi);
   registerHistoryBindings(pi);
+  if (managed === undefined) registerPromptHistory(pi);
   registerActivationAdmission(pi);
   registerSessionForks(pi);
   const intelligence = registerCodeIntelligence(pi);
