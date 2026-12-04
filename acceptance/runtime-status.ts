@@ -124,6 +124,24 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
       kind: "result",
       text: "Independent review accepted the handbook",
     });
+    for (const [id, text, verbatimRead] of [
+      ["reference", "# Release notes\n\nSee the `rollout guide`.", true],
+      ["legacy", "# Historical read", false],
+    ] as const) {
+      const path = `reference/${id}.md`;
+      store.observation.append(recording, {
+        role: "worker",
+        kind: "call",
+        text: `read ${path}`,
+        presentation: { kind: "call", id, name: "read", args: { path } },
+      });
+      store.observation.append(recording, {
+        role: "worker",
+        kind: "result",
+        text,
+        presentation: { kind: "result", id, content: text, isError: false, ...(verbatimRead ? { verbatimRead } : {}) },
+      });
+    }
     store.observation.finish(recording);
   } finally {
     discoveries.close();
@@ -296,6 +314,11 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Checked the handbook links");
     assert(output.includes("\x1b[38;2;241;140;150mhandbook links"), "Worker transcript honors the configured theme");
     await see("Independent review accepted the handbook");
+    send("\x0f");
+    await see("See the rollout guide.");
+    await see("# Historical read");
+    assert.doesNotMatch(stripTerminalSequences(output), /# Release notes|`rollout guide`/u);
+    assert(output.includes("\x1b[38;2;241;140;150mrollout guide"), "Worker file reads honor the configured theme");
     await capture("runtime-retained-transcript");
     send("h");
     await see("Previous launch");

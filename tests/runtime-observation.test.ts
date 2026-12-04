@@ -1,12 +1,59 @@
 import { expect, test } from "bun:test";
+import { createReadTool, DEFAULT_MAX_BYTES } from "@earendil-works/pi-coding-agent";
 import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { processStart } from "../process.ts";
 import { changeObservation } from "../execution/observation.ts";
+import { recordedToolResult } from "../execution/observe-worker.ts";
 import { ExecutionPhase, ExecutionStore, executionSchema } from "../execution/store.ts";
+
+test("only a single read text block preserved verbatim can become a document in replay", () => {
+  const text = { type: "text", text: "# Evidence" };
+  for (const name of ["read", "base_read"])
+    expect(recordedToolResult(name, { content: [text] })).toEqual({ content: text.text, verbatimRead: true });
+  expect(recordedToolResult("grep", { content: [text] })).toEqual({ content: text.text });
+  expect(recordedToolResult("read", { content: [text, { type: "image" }] })).toEqual({
+    content: "# Evidence\n[image result in Pi transcript]",
+  });
+  expect(recordedToolResult("read", { content: [{ ...text, text: "\x1b[31m# Evidence\x1b[0m" }] })).toEqual({
+    content: text.text,
+  });
+  const details = { truncation: { truncated: true } };
+  expect(recordedToolResult("read", { content: [text], details }).details).toEqual(details);
+});
+
+test("recorded reads retain CRLF source, explicit ranges and automatic truncation receipts", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "studio-crlf-read-"));
+  try {
+    const path = "example.yml";
+    const source = "enabled: true\r\nvalue: 42\r";
+    writeFileSync(join(directory, path), source + "\n" + "x".repeat(DEFAULT_MAX_BYTES));
+    const read = createReadTool(directory);
+    for (const args of [{ path, limit: 2 }, { path }]) {
+      const result = await read.execute("fixture", args);
+      const block = result.content[0];
+      assert.ok(block?.type === "text");
+      assert.ok(block.text.startsWith(source + "\n\n["));
+      if (args.limit === undefined) {
+        expect(result.details).toMatchObject({ truncation: { truncatedBy: "bytes", content: source } });
+      }
+      const recorded = recordedToolResult("read", result);
+      expect(recorded.verbatimRead).toBe(true);
+      expect(recorded.content).toBe(block.text);
+      assert.deepEqual(recorded.details, result.details);
+    }
+    for (const control of ["\r", "\0"]) {
+      expect(recordedToolResult("read", { content: [{ type: "text", text: `a${control}b\r\nc` }] })).toEqual({
+        content: "a b \nc",
+      });
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 test("guidance is fenced by both the runtime launch and the exact Pi child", async () => {
   const directory = mkdtempSync(join(tmpdir(), "studio-observation-"));

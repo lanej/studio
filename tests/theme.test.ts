@@ -572,6 +572,68 @@ await test("data keys, references and escapes keep their roles without coloring 
   }
 });
 
+await test("YAML accents typed values only when they occupy the full plain scalar", async () => {
+  await loadAllHighlightLanguages();
+  const source = [
+    "description: NULL when the first sample is pending.",
+    "quoted: 'false alarm'",
+    'quoted_null: "NULL"',
+    "duration: 12 hours",
+    "date_text: 2024-01-01 reports",
+    "hash: NULL#fragment",
+    "comma: NULL, then continue",
+    "folded: true",
+    "",
+    "   ",
+    "  when ready",
+    "another: a folded line",
+    "  NULL",
+    "sequence:",
+    "  - key: NULL",
+    "    next: false # explanation",
+    "block: |",
+    "  true",
+    "  42",
+    "flow: [null, no alarm, ~, 42, 12 hours, 2024-01-01, NULL",
+    "  when pending, true]",
+    "items: [null",
+    "  # before a comma",
+    "  , 7",
+    "  # before a closing bracket",
+    "  ]",
+    "mapping: {label: false",
+    "  alarm    # end of folded text",
+    "  , count: 8",
+    "  # before a closing brace",
+    "  }",
+    "separators: [NULL#fragment, true\u00a0, plain",
+    "# unindented comment",
+    "  , false]",
+  ].join("\n");
+  const literals: string[] = [];
+  const numbers: string[] = [];
+  const comments: string[] = [];
+  const collect = (values: string[]) => (text: string) => {
+    values.push(text);
+    return text;
+  };
+  const output = highlightWithTheme(source, {
+    language: "yaml",
+    theme: { literal: collect(literals), number: collect(numbers), comment: collect(comments) },
+  });
+  assert.equal(stripTerminalSequences(output), source);
+  assert.deepEqual(literals, ["NULL", "false", "null", "~", "true", "null", "false"]);
+  assert.deepEqual(numbers, ["42", "2024-01-01", "7", "8"]);
+  assert.deepEqual(comments, [
+    "# explanation",
+    "# before a comma",
+    "# before a closing bracket",
+    "# end of folded text",
+    "# before a closing brace",
+    "# unindented comment",
+  ]);
+});
+
 await test("the optional table-header callback receives only header cells and leaves legacy callers valid", () => {
   const markdown = "**Decision**\n\n| Service | Evidence |\n| --- | --- |\n| API | Current |";
   const identity = (text: string): string => text;

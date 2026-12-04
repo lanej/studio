@@ -16,7 +16,7 @@ import { registerDiagrams } from "./diagram/extension.ts";
 import { registerMermaidPreview } from "./diagram/mermaid-preview.ts";
 import { registerMermaidTool } from "./diagram/mermaid-tool.ts";
 import { registerSearchRendering } from "./model-tools/search-renderer.ts";
-import { registerSkillRendering } from "./model-tools/skill-renderer.ts";
+import { registerReadRendering } from "./model-tools/read-renderer.ts";
 import { installFooter } from "./lead/footer.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
@@ -121,7 +121,7 @@ export function registerStudio(
   registerMermaidPreview(pi);
   registerMermaidTool(pi);
   registerSearchRendering(pi);
-  registerSkillRendering(pi);
+  registerReadRendering(pi);
   const release = () => {
     lifecycle++;
     idle.stop();
