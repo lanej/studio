@@ -142,7 +142,7 @@ function audit(terminal: PiTerminal, fixture: FixtureCase, columns: number) {
     let cells = 0;
     for (let y = heading; y < terminal.screen.rows; y++) {
       if (display[y]?.[divider] !== "│") continue;
-      for (let x = divider - 1; x <= divider + 1; x++) {
+      for (let x: number = divider - 1; x <= divider + 1; x++) {
         assert.equal(terminal.screen.cell(y, x).bg.toLowerCase(), context, text);
         cells++;
       }
@@ -192,13 +192,16 @@ const launcherName = rendererOnly
 const home = await temporary("studio-diff-readability-");
 try {
   await mkdir(output, { recursive: true });
-  const { project, agent, env } = await sageFixture(home);
+  const { project, agent, env: fixtureEnv } = await sageFixture(home);
   const config = join(home, "config/studio/config.toml");
   await mkdir(dirname(config), { recursive: true });
   await writeFile(config, "[lsp]\nenabled = false\n");
-  env["XDG_CONFIG_HOME"] = join(home, "config");
-  env["XDG_DATA_HOME"] = join(home, "data");
-  env["STUDIO_CONFIG"] = config;
+  const env = {
+    ...fixtureEnv,
+    XDG_CONFIG_HOME: join(home, "config"),
+    XDG_DATA_HOME: join(home, "data"),
+    STUDIO_CONFIG: config,
+  };
   let launcher: string | undefined;
   if (rendererOnly) {
     const adapter = join(home, "code-intelligence.ts");
