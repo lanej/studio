@@ -76,7 +76,7 @@ await test("runner defaults require a consistent supported operating system", ()
     ["{group: private, labels: windows}", "powershell"],
     ["[self-hosted, custom-runner]", undefined],
     ["[linux, windows]", undefined],
-    ["${{ inputs.runner }}", undefined],
+    [`\${{ inputs.runner }}`, undefined],
   ]) {
     const source = `jobs:\n  check:\n    runs-on: ${runner ?? ""}\n    steps:\n      - run: |\n          runner-code\n`;
     assert.equal(languageAt(source, "runner-code"), language, runner);
