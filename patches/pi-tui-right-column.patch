@@ -533,7 +533,7 @@ diff --git a/dist/components/editor.d.ts b/dist/components/editor.d.ts
       */
      addToHistory(text: string): void;
 +    /** Supply shared prompts for the dedicated history actions. Arrow recall defaults to the session history. */
-+    setHistorySource(source: () => readonly string[]): void;
++    setHistorySource?(source: () => readonly string[]): void;
      private isEditorEmpty;
      private isOnFirstVisualLine;
      private isOnLastVisualLine;
