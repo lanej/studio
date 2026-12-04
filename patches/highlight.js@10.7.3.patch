@@ -92,7 +92,7 @@ index 83e52bb36fbb219ee000612513a0b4c90c7ba108..b0d4ddb37dee6b95b5d9e006d77db965
        },
        hljs.inherit(VALUE_CONTAINER, {
 diff --git a/lib/languages/yaml.js b/lib/languages/yaml.js
-index 80e59449ccadaf68e3a5c1820703d4ec9951179e..c58c5cbd3ae142284a40ba1d6106757ded6e0834 100644
+index 80e59449ccadaf68e3a5c1820703d4ec9951179e..240aa111af0a5873efb673cf525442a868fa40f3 100644
 --- a/lib/languages/yaml.js
 +++ b/lib/languages/yaml.js
 @@ -8,7 +8,27 @@ Website: https://yaml.org
@@ -106,7 +106,7 @@ index 80e59449ccadaf68e3a5c1820703d4ec9951179e..c58c5cbd3ae142284a40ba1d6106757d
 +  // A typed YAML value must occupy the whole plain scalar. Flow delimiters
 +  // terminate values only inside a collection; a comment requires separation.
 +  var BLOCK_END = '(?=[ \\t]*\\r?$|[ \\t]+#)';
-+  var FLOW_END = '(?=\\s*(?:[,}\\]]|(?![\\s\\S]))|[ \\t]+#)';
++  var FLOW_END = '(?=[ \\t\\r\\n]*(?:[,}\\]]|(?![\\s\\S]))|[ \\t\\r\\n]+#)';
 +
 +  // Folded plain text can extend past an end of line, unlike a typed scalar.
 +  // A compact sequence mapping ("- key: value") starts at the key's column.
@@ -141,7 +141,7 @@ index 80e59449ccadaf68e3a5c1820703d4ec9951179e..c58c5cbd3ae142284a40ba1d6106757d
      ]
    };
  
-@@ -33,16 +57,23 @@ function yaml(hljs) {
+@@ -33,16 +57,24 @@ function yaml(hljs) {
        { begin: /%\{/, end: /\}/ } // Ruby i18n
      ]
    };
@@ -157,7 +157,8 @@ index 80e59449ccadaf68e3a5c1820703d4ec9951179e..c58c5cbd3ae142284a40ba1d6106757d
 +      SINGLE_QUOTED,
 +      DOUBLE_QUOTED,
 +      {
-+        begin: /\S+/, end: /(?=[ \t]+#)|\r?\n|(?![\s\S])/, excludeEnd: true, contains: [TEMPLATE_VARIABLES],
++        // Probe comments once per separator run and process consecutive blank lines as one fold.
++        begin: /\S+/, end: /(?<![ \t])(?=[ \t]+#)|\r?\n(?:[ \t]*\r?\n)*|(?![\s\S])/, excludeEnd: true, contains: [TEMPLATE_VARIABLES],
 +        'on:begin': (match, response) => { response.data.indent = contentIndent(match); },
 +        'on:end': (match, response) => {
 +          if (continuesBlock(match.input, match.index, response.data.indent)) response.ignoreMatch();
@@ -169,7 +170,7 @@ index 80e59449ccadaf68e3a5c1820703d4ec9951179e..c58c5cbd3ae142284a40ba1d6106757d
        TEMPLATE_VARIABLES
      ]
    };
-@@ -51,9 +82,9 @@ function yaml(hljs) {
+@@ -51,9 +83,9 @@ function yaml(hljs) {
    // brackets, or commas
    var CONTAINER_STRING = hljs.inherit(STRING, {
      variants: [
@@ -178,11 +179,11 @@ index 80e59449ccadaf68e3a5c1820703d4ec9951179e..c58c5cbd3ae142284a40ba1d6106757d
 -      { begin: /[^\s,{}[\]]+/ }
 +      SINGLE_QUOTED,
 +      DOUBLE_QUOTED,
-+      { begin: /[^\s,{}[\]]+/, end: /(?=[,{}[\]]|[ \t]+#|(?![\s\S]))/, contains: [TEMPLATE_VARIABLES] }
++      { begin: /[^\s,{}[\]]+/, end: /(?=[,{}[\]]|(?![\s\S]))|(?<![ \t\r\n])(?=[ \t\r\n]+#)/, contains: [TEMPLATE_VARIABLES] }
      ]
    });
  
-@@ -70,7 +101,6 @@ function yaml(hljs) {
+@@ -70,7 +102,6 @@ function yaml(hljs) {
      end: ',',
      endsWithParent: true,
      excludeEnd: true,
@@ -190,7 +191,7 @@ index 80e59449ccadaf68e3a5c1820703d4ec9951179e..c58c5cbd3ae142284a40ba1d6106757d
      relevance: 0
    };
    var OBJECT = {
-@@ -129,12 +159,16 @@ function yaml(hljs) {
+@@ -129,12 +160,16 @@ function yaml(hljs) {
        begin: '!!' + URI_CHARACTERS
      },
      { // fragment id &ref
@@ -211,7 +212,7 @@ index 80e59449ccadaf68e3a5c1820703d4ec9951179e..c58c5cbd3ae142284a40ba1d6106757d
      },
      { // array listing
        className: 'bullet',
-@@ -143,32 +177,27 @@ function yaml(hljs) {
+@@ -143,32 +178,27 @@ function yaml(hljs) {
        relevance: 0
      },
      hljs.HASH_COMMENT_MODE,

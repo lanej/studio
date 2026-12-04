@@ -288,21 +288,38 @@ await test("Pi continuation notices are distinct from source across file types a
   }
 
   for (const [cap, content] of [
-    ["lines", "row\n".repeat(DEFAULT_MAX_LINES) + "end"],
-    ["bytes", "retained\n" + "x".repeat(DEFAULT_MAX_BYTES)],
+    ["lines", "# Retained heading\n" + "row\n".repeat(DEFAULT_MAX_LINES)],
+    ["bytes", "# Retained heading\n" + "x".repeat(DEFAULT_MAX_BYTES)],
   ] as const) {
-    const args = { path: cap + ".log" };
-    await writeFile(join(cwd, args.path), content);
-    const result = { ...(await read.execute("read", args)), isError: false };
-    const block = result.content[0];
-    assert.ok(block?.type === "text");
-    const continuation = block.text.split("\n").at(-1);
-    assert.ok(continuation !== undefined);
-    assert.match(continuation, /^\[Showing lines .*to continue\.\]$/u);
-    const rows = render(args, result, registered);
-    assert.ok(rows.join("\n").includes(theme.fg("muted", continuation)), cap);
-    const warning = render(args, result, native).find((row) => stripTerminalSequences(row).includes("[Truncated:"));
-    assert.ok(warning !== undefined && rows.includes(warning), cap);
+    for (const extension of ["log", "md"]) {
+      const args = { path: `${cap}.${extension}` };
+      await writeFile(join(cwd, args.path), content);
+      const result = { ...(await read.execute("read", args)), isError: false };
+      const before = structuredClone(result);
+      const block = result.content[0];
+      assert.ok(block?.type === "text");
+      const continuation = block.text.split("\n").at(-1);
+      assert.ok(continuation !== undefined);
+      assert.match(continuation, /^\[Showing lines .*to continue\.\]$/u);
+      const rows = render(args, result, registered);
+      const display = rows.join("\n");
+      assert.ok(display.includes(theme.fg("muted", continuation)), cap);
+      const warning = render(args, result, native).find((row) => stripTerminalSequences(row).includes("[Truncated:"));
+      assert.ok(warning !== undefined && rows.includes(warning), cap);
+      if (extension === "md") {
+        assert.ok(display.includes(theme.fg("mdHeading", theme.bold(theme.underline("Retained heading")))), cap);
+        assert.doesNotMatch(stripTerminalSequences(display), /# Retained heading/u);
+        const beforeWarning = rows.slice(0, rows.indexOf(warning)).map((row) => stripTerminalSequences(row).trim());
+        assert.equal(beforeWarning.at(-1), "");
+        assert.notEqual(beforeWarning.at(-2), "");
+        const inconsistent = {
+          ...result,
+          content: [{ type: "text" as const, text: block.text.replace("Retained", "Changed") }],
+        };
+        assert.deepEqual(render(args, inconsistent, registered), render(args, inconsistent, native), cap);
+      }
+      assert.deepEqual(result, before);
+    }
   }
 });
 

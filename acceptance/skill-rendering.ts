@@ -135,7 +135,10 @@ try {
     "# Previous metric\n".repeat(yamlOffset - 1) + yamlExcerpt.join("\n") + "\n# Later metric".repeat(72),
   );
   await writeFile(join(project, "ordinary.txt"), ordinary);
-  await writeFile(join(project, "large/SKILL.md"), "# Truncated raw heading\n".repeat(2200));
+  await writeFile(
+    join(project, "large/SKILL.md"),
+    "\n".repeat(1999) + "# Retained heading\n" + "Omitted section\n".repeat(200),
+  );
   await writeJson(join(agent, "models.json"), {
     providers: {
       fixture: {
@@ -225,7 +228,10 @@ console.log(session.getSessionFile());`,
     await terminal.send("Read the fallback fixtures.\r");
     await terminal.contains("Native read checks complete.");
     await terminal.send("\x0f");
-    await terminal.contains("[Truncated:");
+    await terminal.contains("[Truncated: showing 2000 of 2200 lines (2000 line limit)]");
+    await terminal.contains("[Showing lines 1-2000 of 2201. Use offset=2001 to continue.]");
+    terminal.assertStyledText("Retained heading", { fg: sage.colors.mdHeading, bold: true });
+    assert.doesNotMatch(terminal.text(), /# Retained heading|Omitted section/u);
     await terminal.capture("private-fallbacks");
 
     const transcript = await readFile(session, "utf8");

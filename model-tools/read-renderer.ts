@@ -20,6 +20,9 @@ const truncatedRead = z.strictObject({
   truncation: z.object({
     truncated: z.literal(true),
     firstLineExceedsLimit: z.literal(false),
+    truncatedBy: z.enum(["lines", "bytes"]),
+    outputLines: z.int().nonnegative(),
+    totalLines: z.int().nonnegative(),
     content: z.string(),
   }),
 });
@@ -82,24 +85,33 @@ export function readRenderers(base: ToolRenderers, markdownTheme = getMarkdownTh
 
       const ordinary = result.details === undefined || noDetails.safeParse(result.details).success;
       const retainedSource = ordinary ? undefined : truncatedRead.safeParse(result.details).data?.truncation.content;
-      if (!ordinary && retainedSource === undefined) return render(result, options, theme, nativeContext);
-
       const continuation = readContinuation(block.text, args, retainedSource);
+      if (!ordinary && (retainedSource === undefined || !continuation))
+        return render(result, options, theme, nativeContext);
       const source = continuation?.source ?? block.text;
       const markdown =
-        getLanguageFromPath(extname(path)) === "markdown" &&
-        ordinary &&
-        source.trim() !== "" &&
-        !/[^\P{Cc}\n\r\t]/u.test(source);
+        getLanguageFromPath(extname(path)) === "markdown" && source.trim() !== "" && !/[^\P{Cc}\n\r\t]/u.test(source);
       if (!markdown && !continuation) return render(result, options, theme, nativeContext);
 
       const body = new Container();
-      if (markdown) {
-        body.addChild(new Markdown(source, 0, 0, markdownTheme()));
-      } else {
-        // Delegate source highlighting, sanitization and truncation warnings
-        // to Pi. Only this presentation copy excludes the generated footer.
-        body.addChild(render({ ...result, content: [{ ...block, text: source }] }, options, theme, nativeContext));
+      if (markdown) body.addChild(new Markdown(source, 0, 0, markdownTheme()));
+      if (!markdown || !ordinary) {
+        // Pi owns source highlighting and truncation warnings. Capped Markdown already
+        // displays the retained source above, so ask Pi for just the warning.
+        const content = markdown ? [] : [{ ...block, text: source }];
+        const native = render({ ...result, content }, options, theme, nativeContext);
+        // With no source, Pi still adds the source's top margin before the warning's own margin.
+        body.addChild(
+          markdown
+            ? {
+                invalidate: () => native.invalidate(),
+                render(width) {
+                  const rows = native.render(width);
+                  return rows[0]?.trim() === "" && rows[1]?.trim() === "" ? rows.slice(1) : rows;
+                },
+              }
+            : native,
+        );
       }
       if (continuation) {
         body.addChild(new Spacer());

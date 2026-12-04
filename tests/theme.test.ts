@@ -582,6 +582,8 @@ await test("YAML accents typed values only when they occupy the full plain scala
     "hash: NULL#fragment",
     "comma: NULL, then continue",
     "folded: true",
+    "",
+    "   ",
     "  when ready",
     "another: a folded line",
     "  NULL",
@@ -593,20 +595,42 @@ await test("YAML accents typed values only when they occupy the full plain scala
     "  42",
     "flow: [null, no alarm, ~, 42, 12 hours, 2024-01-01, NULL",
     "  when pending, true]",
+    "items: [null",
+    "  # before a comma",
+    "  , 7",
+    "  # before a closing bracket",
+    "  ]",
+    "mapping: {label: false",
+    "  alarm    # end of folded text",
+    "  , count: 8",
+    "  # before a closing brace",
+    "  }",
+    "separators: [NULL#fragment, true\u00a0, plain",
+    "# unindented comment",
+    "  , false]",
   ].join("\n");
   const literals: string[] = [];
   const numbers: string[] = [];
+  const comments: string[] = [];
   const collect = (values: string[]) => (text: string) => {
     values.push(text);
     return text;
   };
   const output = highlightWithTheme(source, {
     language: "yaml",
-    theme: { literal: collect(literals), number: collect(numbers) },
+    theme: { literal: collect(literals), number: collect(numbers), comment: collect(comments) },
   });
   assert.equal(stripTerminalSequences(output), source);
-  assert.deepEqual(literals, ["NULL", "false", "null", "~", "true"]);
-  assert.deepEqual(numbers, ["42", "2024-01-01"]);
+  assert.deepEqual(literals, ["NULL", "false", "null", "~", "true", "null", "false"]);
+  assert.deepEqual(numbers, ["42", "2024-01-01", "7", "8"]);
+  assert.deepEqual(comments, [
+    "# explanation",
+    "# before a comma",
+    "# before a closing bracket",
+    "# end of folded text",
+    "# before a closing brace",
+    "# unindented comment",
+  ]);
 });
 
 await test("the optional table-header callback receives only header cells and leaves legacy callers valid", () => {
