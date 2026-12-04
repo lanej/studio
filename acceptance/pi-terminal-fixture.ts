@@ -368,9 +368,20 @@ export class PiTerminal {
     const expectedBg = color(bg);
     const display = this.screen.display;
     for (const y of lines ?? display.keys()) {
-      const row = display[y] ?? "";
-      for (let x = row.indexOf(text); x !== -1; x = row.indexOf(text, x + 1)) {
-        const cells = Array.from(text, (_, i) => this.screen.cell(y, x + i));
+      let row = "";
+      const columns: number[] = [];
+      for (let column = 0; column < this.screen.columns; column++) {
+        const data = this.screen.cell(y, column).data;
+        row += data;
+        // Every UTF-16 unit points to its native cell, including combined glyphs.
+        for (let unit = 0; unit < data.length; unit++) columns.push(column);
+      }
+      for (let offset = row.indexOf(text); offset !== -1; offset = row.indexOf(text, offset + 1)) {
+        const first = columns[offset];
+        const last = columns[offset + text.length - 1];
+        if (first === undefined || last === undefined) continue;
+        const end = Math.min(this.screen.columns, last + Math.max(1, this.screen.cell(y, last).width));
+        const cells = Array.from({ length: end - first }, (_, i) => this.screen.cell(y, first + i));
         if (
           cells.every(
             (cell) =>
@@ -404,7 +415,14 @@ export class PiTerminal {
 
   railText(): string {
     const start = this.railStart();
-    return start === undefined ? "" : this.screen.display.map((line) => line.slice(start)).join("\n");
+    return start === undefined
+      ? ""
+      : Array.from({ length: this.screen.rows }, (_, row) =>
+          Array.from(
+            { length: this.screen.columns - start },
+            (_, column) => this.screen.cell(row, start + column).data,
+          ).join(""),
+        ).join("\n");
   }
 
   waitForRail(): Promise<void> {
