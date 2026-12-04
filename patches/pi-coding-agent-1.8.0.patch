@@ -510,10 +510,10 @@ index 58828fe..77bb8fb 100644
      },
      renderResult(result, _options, theme, context) {
 diff --git a/dist/modes/interactive/components/assistant-message.js b/dist/modes/interactive/components/assistant-message.js
-index 4789d61..349e605 100644
+index 4789d61..d7881f2 100644
 --- a/dist/modes/interactive/components/assistant-message.js
 +++ b/dist/modes/interactive/components/assistant-message.js
-@@ -1,9 +1,32 @@
+@@ -1,9 +1,37 @@
 -import { Container, Markdown, MouseRegion, Spacer, Text, } from "@earendil-works/pi-tui";
 +import { Container, Markdown, MouseRegion, Spacer, Text, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
  import { getMarkdownTheme, theme } from "../theme/theme.js";
@@ -521,6 +521,7 @@ index 4789d61..349e605 100644
  const OSC133_ZONE_START = "\x1b]133;A\x07";
  const OSC133_ZONE_END = "\x1b]133;B\x07";
  const OSC133_ZONE_FINAL = "\x1b]133;C\x07";
++const thinkingLevels = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 +export const DEFAULT_THINKING_LABEL = "\u{F09D1}"; // Nerd Fonts: nf-md-brain
 +// Let Pi reflow the original Markdown to the conversation width.
 +class ExpandedThinkingBlock extends Markdown {
@@ -541,13 +542,17 @@ index 4789d61..349e605 100644
 +        const margin = " ".repeat(padding);
 +        const heading = theme.fg("thinkingText", marker); // The trailing cell leaves room for Kitty's Nerd Font icon.
 +        const rail = markerWidth >= 2 ? " ".repeat(markerWidth - 2) + theme.fg("borderMuted", "│") + " " : " ".repeat(markerWidth);
++        if (this.details && available >= 8) {
++            const header = new Text(heading + this.details, 0, 0).render(available);
++            return [...header.map((line) => margin + line), ...body.map((line) => margin + rail + line)];
++        }
 +        return body.map((line, index) => margin + (index === first ? heading : rail) + line);
 +    }
 +}
  /**
   * Component that renders a complete assistant message
   */
-@@ -22,7 +45,7 @@ export class AssistantMessageComponent extends Container {
+@@ -22,7 +50,7 @@ export class AssistantMessageComponent extends Container {
      thinkingVisibilityOverrides = new Map();
      markdownSlots = [];
      zoneLines;
@@ -556,7 +561,21 @@ index 4789d61..349e605 100644
          super();
          this.hideThinkingBlock = hideThinkingBlock;
          this.markdownTheme = markdownTheme;
-@@ -140,13 +163,9 @@ export class AssistantMessageComponent extends Container {
+@@ -106,6 +134,13 @@ export class AssistantMessageComponent extends Container {
+         };
+         // Render content in order
+         let thinkingRunIndex = 0;
++        const effort = (message.providerThinkingLevel ?? message.thinkingLevel)?.replace(/\p{Cc}/gu, "").trim();
++        const tokens = isStreaming ? undefined : message.usage.reasoning;
++        const colorLevel = thinkingLevels.has(effort) ? effort : message.thinkingLevel;
++        const colorDetails = colorLevel === undefined || colorLevel === "off" ? (text) => theme.fg("muted", text) : theme.getThinkingBorderColor(colorLevel);
++        // Usage is response-wide, so only the first visible run carries its metadata.
++        const details = [effort, tokens === undefined ? undefined : tokens.toLocaleString("en") + " tokens"].filter(Boolean).join(" · ");
++        let thinkingDetails = details ? colorDetails(details) : "";
+         for (let i = 0; i < message.content.length; i++) {
+             const content = message.content[i];
+             if (content.type === "text" && content.text.trim()) {
+@@ -140,13 +175,13 @@ export class AssistantMessageComponent extends Container {
                  }
                  const thinking = thinkingBlocks.join("\n\n");
                  const thinkingComponent = hidden
@@ -567,9 +586,13 @@ index 4789d61..349e605 100644
 -                    }, {
 -                        transform: createMarkdownTransform("assistant-thinking", () => this.isStreaming, this.markdownTransformers, this.messageId, this.timestamp),
 -                    }));
-+                    ? new Text(theme.fg("thinkingText", "▸ " + this.hiddenThinkingLabel), this.outputPad, 0)
++                    ? new Text(theme.fg("thinkingText", "▸ " + this.hiddenThinkingLabel + (thinkingDetails ? " " : "")) +
++                        thinkingDetails, this.outputPad, 0)
 +                    : markdownBlock("thinking", thinking, () => new ExpandedThinkingBlock(thinking, this.outputPad, this.markdownTheme,
 +                        createMarkdownTransform("assistant-thinking", () => this.isStreaming, this.markdownTransformers, this.messageId, this.timestamp)));
++                if (thinkingComponent instanceof ExpandedThinkingBlock)
++                    thinkingComponent.details = thinkingDetails;
++                thinkingDetails = "";
                  addVisibleChild(new MouseRegion(thinkingComponent, (event) => {
                      if (event.type !== "click" || event.button !== "left")
                          return undefined;
