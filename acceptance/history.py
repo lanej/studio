@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import select
 import signal
 import sqlite3
@@ -386,16 +387,37 @@ with tempfile.TemporaryDirectory(prefix="studio-history-native-") as directory, 
         wait(lambda: state().get("text") == "History older prompt edited", "typing edits recalled prompt in place")
         assert len(provider.models) == requests_before_recall, provider.models
 
+        send(b"\x12")
+        wait(lambda: picker_open(), "open picker for an immediate confirm")
+        send(b"^History\x1b[B\r")
+        wait(lambda: not picker_open() and state().get("text") == "History older prompt",
+             "navigation and confirmation in the same input burst apply to the current query")
+        send(b"\x12")
+        wait(lambda: picker_open(), "open picker for confirm before navigation")
+        send(b"^History\r\x1b[B")
+        wait(lambda: not picker_open() and state().get("text") == "History newer prompt",
+             "navigation after a queued confirmation cannot change the accepted prompt")
+        assert len(provider.models) == requests_before_recall, provider.models
+
         send(b"\x01\x0b")
         long_line = "Second line is preserved " + "and stays on one physical row " * 2 + "far-right marker"
         cross_project_prompt = "\n".join([
-            "Other project newest prompt",
+            "Other project newest prompt 🧑‍💻",
             long_line,
             *(f"Original line {index}" for index in range(3, 15)),
             "The last line",
         ])
         submit(cross_project_prompt)
         restart(project)
+        unicode_search_start = len(recorded)
+        send("/history 🧑\r".encode())
+        match_rgb = bytes.fromhex(palette["roles"]["match"][1:])
+        match_sgr = f"\x1b[38;2;{match_rgb[0]};{match_rgb[1]};{match_rgb[2]}m".encode()
+        styled_grapheme = re.escape(match_sgr) + rb"(?:\x1b\[[0-9;]*m)*" + "🧑‍💻".encode()
+        wait(lambda: re.search(styled_grapheme, recorded[unicode_search_start:]) is not None,
+             "a partial Unicode match highlights the full grapheme in the terminal")
+        send(b"\x1b")
+        wait(lambda: not picker_open(), "dismiss the Unicode search")
         send(b"/history oth newest\r")
         wait(lambda: picker_open() and visible("Other project newest prompt"), "find multiline prompt")
         wait(lambda: picker_visible("Prompt preview") and picker_visible("Second line is preserved"), "multiline prompt previews automatically")
