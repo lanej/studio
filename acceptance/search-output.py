@@ -18,7 +18,8 @@ ui = import_module("socrates-status")
 evidence = import_module("markdown-theme")
 ROOT = Path(__file__).resolve().parents[1]
 THEME = ROOT / "resources/sage-midnight.json"
-COLORS = json.loads(THEME.read_text())["colors"]
+THEME_DATA = json.loads(THEME.read_text())
+COLORS = {**THEME_DATA["colors"], "searchPath": THEME_DATA["vars"]["searchPath"]}
 COMMAND = (
     "bd version; dolt version; zellij --version; worktree --version; "
     "git status --short; ls -ld .aot; "
@@ -121,19 +122,25 @@ def audit(terminal):
     stdout = observed[start:start + len(expected)]
     checks = []
 
-    def check(token, role, *, bold=None):
+    def check(token, role, *, bold=None, occurrences=1):
         needle = "".join(token.split())
-        offset = expected.find(needle)
-        assert offset >= 0 and expected.find(needle, offset + 1) < 0, token
-        cells = stdout[offset:offset + len(needle)]
+        offsets = []
+        offset = 0
+        while (offset := expected.find(needle, offset)) >= 0:
+            offsets.append(offset)
+            offset += len(needle)
+        assert len(offsets) == occurrences, (token, occurrences, offsets)
         target = COLORS[role].lstrip("#").lower()
-        actual = [COLORS["text"].lstrip("#").lower() if cell.fg == "default" else cell.fg.lower()
-                  for _, _, _, cell in cells]
-        assert cells and all(color == target for color in actual), (token, role, target, actual)
-        if bold is not None:
-            assert all(cell.bold == bold for _, _, _, cell in cells), (token, bold)
-        checks.append({"token": token, "role": role, "expected": target, "actual": actual,
-                       "cells": [[y, x] for _, y, x, _ in cells], "bold": bold, "passed": True})
+        for occurrence, offset in enumerate(offsets):
+            cells = stdout[offset:offset + len(needle)]
+            actual = [COLORS["text"].lstrip("#").lower() if cell.fg == "default" else cell.fg.lower()
+                      for _, _, _, cell in cells]
+            assert cells and all(color == target for color in actual), (token, occurrence, role, target, actual)
+            if bold is not None:
+                assert all(cell.bold == bold for _, _, _, cell in cells), (token, occurrence, bold)
+            checks.append({"token": token, "occurrence": occurrence, "role": role,
+                           "expected": target, "actual": actual,
+                           "cells": [[y, x] for _, y, x, _ in cells], "bold": bold, "passed": True})
 
     check("python3", "syntaxFunction", bold=True)
     check("--no-start", "syntaxKeyword")
@@ -141,8 +148,9 @@ def audit(terminal):
     check("/.local/share/beads-service/runtime.json", "syntaxString")
     for line in OUTPUT_LINES[:5]:
         check(line, "toolOutput")
+    check(".github/workflows/beads.yml", "searchPath", occurrences=2)
     for number in (158, 163):
-        check(f".github/workflows/beads.yml:{number}:", "toolOutput")
+        check(f":{number}:", "muted")
     return checks
 
 

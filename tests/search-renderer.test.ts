@@ -13,7 +13,8 @@ import {
   SessionManager,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { type Component, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
+import { type Component, parseColor, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
+import sage from "../resources/sage-midnight.json" with { type: "json" };
 import {
   highlightSearchOutput,
   registerSearchRendering,
@@ -329,17 +330,36 @@ await test("source row observations and language overrides preserve exact output
   );
   setThemeInstance(theme);
   try {
-    const highlighted = highlightSearchOutput("bash", { command }, output, undefined, syntax);
+    const highlighted = highlightSearchOutput("bash", { command }, output, undefined, syntax, theme);
     assert.equal(stripTerminalSequences(highlighted), output);
     assert.ok(highlighted.includes(theme.fg("syntaxString", '/.local/share/beads-service/runtime.json"')));
-    assert.ok(highlighted.startsWith("zellij 0.46.0\n.github/workflows/beads.yml:163:"));
-    const fallback = highlightSearchOutput("bash", { command }, output);
+    assert.ok(
+      highlighted.startsWith(
+        "zellij 0.46.0\n" +
+          theme.style(".github/workflows/beads.yml", { fg: parseColor(sage.vars.searchPath) }) +
+          theme.fg("muted", ":163:"),
+      ),
+    );
+    const fallback = highlightSearchOutput("bash", { command }, output, undefined, undefined, theme);
     assert.ok(!fallback.includes(theme.fg("syntaxString", '/.local/share/beads-service/runtime.json"')));
     for (const mismatched of [
       new Map([[1, { source: `${source} changed`, language: "bash" }]]),
       new Map([[0, { source, language: "bash" }]]),
     ])
-      assert.equal(highlightSearchOutput("bash", { command }, output, undefined, mismatched), fallback);
+      assert.equal(highlightSearchOutput("bash", { command }, output, undefined, mismatched, theme), fallback);
+    const unknown = "events.log:8:plain output";
+    const unknownStyled = highlightSearchOutput("grep", {}, unknown, undefined, undefined, theme);
+    assert.equal(stripTerminalSequences(unknownStyled), unknown);
+    assert.ok(unknownStyled.startsWith(theme.style("events.log", { fg: parseColor(sage.vars.searchPath) })));
+    const numbered = highlightSearchOutput(
+      "bash",
+      { command: "rg -n needle app.ts" },
+      "14:const needle = 1;",
+      undefined,
+      undefined,
+      theme,
+    );
+    assert.ok(numbered.startsWith(theme.fg("muted", "14:")));
   } finally {
     initTheme("dark", false);
   }

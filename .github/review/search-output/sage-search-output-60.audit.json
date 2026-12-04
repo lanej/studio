@@ -1,6 +1,7 @@
 [
   {
     "token": "python3",
+    "occurrence": 0,
     "role": "syntaxFunction",
     "expected": "8cc5cc",
     "actual": [
@@ -47,6 +48,7 @@
   },
   {
     "token": "--no-start",
+    "occurrence": 0,
     "role": "syntaxKeyword",
     "expected": "acc8b7",
     "actual": [
@@ -108,6 +110,7 @@
   },
   {
     "token": "/dotfiles/tools/beads/beads-service.py",
+    "occurrence": 0,
     "role": "syntaxString",
     "expected": "b7cb91",
     "actual": [
@@ -309,6 +312,7 @@
   },
   {
     "token": "/.local/share/beads-service/runtime.json",
+    "occurrence": 0,
     "role": "syntaxString",
     "expected": "b7cb91",
     "actual": [
@@ -520,6 +524,7 @@
   },
   {
     "token": "bd version 1.3.4",
+    "occurrence": 0,
     "role": "toolOutput",
     "expected": "d7dfd9",
     "actual": [
@@ -601,6 +606,7 @@
   },
   {
     "token": "dolt version 1.81.10",
+    "occurrence": 0,
     "role": "toolOutput",
     "expected": "d7dfd9",
     "actual": [
@@ -702,6 +708,7 @@
   },
   {
     "token": "zellij 0.46.0",
+    "occurrence": 0,
     "role": "toolOutput",
     "expected": "d7dfd9",
     "actual": [
@@ -773,6 +780,7 @@
   },
   {
     "token": "worktree 0.2.0",
+    "occurrence": 0,
     "role": "toolOutput",
     "expected": "d7dfd9",
     "actual": [
@@ -849,6 +857,7 @@
   },
   {
     "token": "drwxr-xr-x@ 2 joshlane  staff  64 Nov 30 12:12 .aot",
+    "occurrence": 0,
     "role": "toolOutput",
     "expected": "d7dfd9",
     "actual": [
@@ -1064,42 +1073,38 @@
     "passed": true
   },
   {
-    "token": ".github/workflows/beads.yml:158:",
-    "role": "toolOutput",
-    "expected": "d7dfd9",
+    "token": ".github/workflows/beads.yml",
+    "occurrence": 0,
+    "role": "searchPath",
+    "expected": "c4b2d9",
     "actual": [
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9"
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9"
     ],
     "cells": [
       [
@@ -1209,7 +1214,171 @@
       [
         15,
         27
+      ]
+    ],
+    "bold": null,
+    "passed": true
+  },
+  {
+    "token": ".github/workflows/beads.yml",
+    "occurrence": 1,
+    "role": "searchPath",
+    "expected": "c4b2d9",
+    "actual": [
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9",
+      "c4b2d9"
+    ],
+    "cells": [
+      [
+        18,
+        1
       ],
+      [
+        18,
+        2
+      ],
+      [
+        18,
+        3
+      ],
+      [
+        18,
+        4
+      ],
+      [
+        18,
+        5
+      ],
+      [
+        18,
+        6
+      ],
+      [
+        18,
+        7
+      ],
+      [
+        18,
+        8
+      ],
+      [
+        18,
+        9
+      ],
+      [
+        18,
+        10
+      ],
+      [
+        18,
+        11
+      ],
+      [
+        18,
+        12
+      ],
+      [
+        18,
+        13
+      ],
+      [
+        18,
+        14
+      ],
+      [
+        18,
+        15
+      ],
+      [
+        18,
+        16
+      ],
+      [
+        18,
+        17
+      ],
+      [
+        18,
+        18
+      ],
+      [
+        18,
+        19
+      ],
+      [
+        18,
+        20
+      ],
+      [
+        18,
+        21
+      ],
+      [
+        18,
+        22
+      ],
+      [
+        18,
+        23
+      ],
+      [
+        18,
+        24
+      ],
+      [
+        18,
+        25
+      ],
+      [
+        18,
+        26
+      ],
+      [
+        18,
+        27
+      ]
+    ],
+    "bold": null,
+    "passed": true
+  },
+  {
+    "token": ":158:",
+    "occurrence": 0,
+    "role": "muted",
+    "expected": "a3b1a7",
+    "actual": [
+      "a3b1a7",
+      "a3b1a7",
+      "a3b1a7",
+      "a3b1a7",
+      "a3b1a7"
+    ],
+    "cells": [
       [
         15,
         28
@@ -1235,152 +1404,18 @@
     "passed": true
   },
   {
-    "token": ".github/workflows/beads.yml:163:",
-    "role": "toolOutput",
-    "expected": "d7dfd9",
+    "token": ":163:",
+    "occurrence": 0,
+    "role": "muted",
+    "expected": "a3b1a7",
     "actual": [
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9",
-      "d7dfd9"
+      "a3b1a7",
+      "a3b1a7",
+      "a3b1a7",
+      "a3b1a7",
+      "a3b1a7"
     ],
     "cells": [
-      [
-        18,
-        1
-      ],
-      [
-        18,
-        2
-      ],
-      [
-        18,
-        3
-      ],
-      [
-        18,
-        4
-      ],
-      [
-        18,
-        5
-      ],
-      [
-        18,
-        6
-      ],
-      [
-        18,
-        7
-      ],
-      [
-        18,
-        8
-      ],
-      [
-        18,
-        9
-      ],
-      [
-        18,
-        10
-      ],
-      [
-        18,
-        11
-      ],
-      [
-        18,
-        12
-      ],
-      [
-        18,
-        13
-      ],
-      [
-        18,
-        14
-      ],
-      [
-        18,
-        15
-      ],
-      [
-        18,
-        16
-      ],
-      [
-        18,
-        17
-      ],
-      [
-        18,
-        18
-      ],
-      [
-        18,
-        19
-      ],
-      [
-        18,
-        20
-      ],
-      [
-        18,
-        21
-      ],
-      [
-        18,
-        22
-      ],
-      [
-        18,
-        23
-      ],
-      [
-        18,
-        24
-      ],
-      [
-        18,
-        25
-      ],
-      [
-        18,
-        26
-      ],
-      [
-        18,
-        27
-      ],
       [
         18,
         28

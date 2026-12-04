@@ -19,12 +19,14 @@ import {
   Markdown,
   Spacer,
   Text,
+  parseColor,
   sliceByColumn,
   truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { z } from "zod";
+import sage from "../resources/sage-midnight.json" with { type: "json" };
 
 const MAX_HIGHLIGHT_BYTES = 50_000;
 const commandArgs = z.object({ command: z.string() });
@@ -94,6 +96,7 @@ type SearchFormat =
 
 interface SearchRow {
   prefix: string;
+  filename?: string;
   source: string;
   language: string | undefined;
   path?: string | undefined;
@@ -252,6 +255,7 @@ function explicitSearchRow(line: string, files: SearchFile[]): SearchRow | null 
     if (row !== undefined && (row.prefix.length !== offset || row.language !== file.language)) return null;
     row = {
       prefix: line.slice(0, offset),
+      filename: file.path,
       source: line.slice(offset),
       language: file.language,
       path: file.path,
@@ -301,6 +305,7 @@ function parseSearchRow(line: string, format: SearchFormat): SearchRow | undefin
     return undefined;
   return {
     prefix: line.slice(0, line.length - source.length),
+    filename: path,
     source,
     language: getLanguageFromPath(path),
     path,
@@ -329,12 +334,25 @@ export function searchSourceRows(tool: string, args: unknown, output: string): S
   });
 }
 
+function searchPrefix(source: SearchRow, theme: Theme): string {
+  const { filename, prefix } = source;
+  if (prefix === "") return "";
+  const path =
+    filename === undefined
+      ? ""
+      : theme.name === sage.name
+        ? theme.style(filename, { fg: parseColor(sage.vars.searchPath) })
+        : theme.fg("accent", filename);
+  return path + theme.fg("muted", prefix.slice(filename?.length ?? 0));
+}
+
 export function highlightSearchOutput(
   tool: string,
   args: unknown,
   output: string,
   highlight: Highlighter = highlightCode,
   syntax?: ReadonlyMap<number, SearchSyntax>,
+  theme?: Theme,
 ): string {
   const parsed = searchOutput(tool, args, output);
   if (!parsed) return output;
@@ -347,7 +365,12 @@ export function highlightSearchOutput(
           if (!source) return line;
           const override = syntax?.get(row);
           const language = override?.source === source.source ? override.language : source.language;
-          return language === undefined ? line : source.prefix + highlight(source.source, language).join("\n");
+          const prefix = theme === undefined ? source.prefix : searchPrefix(source, theme);
+          const code =
+            language === undefined
+              ? (theme?.fg("toolOutput", source.source) ?? source.source)
+              : highlight(source.source, language).join("\n");
+          return prefix + code;
         });
   return styled.join("\n") + footer;
 }
@@ -536,6 +559,7 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                     output,
                     highlight,
                     nativeShellSyntax(args, block.text, output, syntax),
+                    theme,
                   )
                 : output;
               const originalRows = output.split("\n");
@@ -561,7 +585,7 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
               : context,
           );
         if (!eligible) return fallback();
-        const highlighted = highlightSearchOutput(name, args, block.text, highlight, syntax);
+        const highlighted = highlightSearchOutput(name, args, block.text, highlight, syntax, theme);
         if (highlighted === block.text) return fallback();
         const component: Component = {
           invalidate() {},
