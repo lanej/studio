@@ -1,4 +1,4 @@
-import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
+import { clampThinkingLevel, getSupportedThinkingLevels, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { completeSimple } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { lstat, mkdir } from "node:fs/promises";
@@ -21,25 +21,26 @@ function createModelSelector(extractionId: string | undefined) {
     model: active,
     modelRegistry,
     ui,
-  }: ModelContext): { model: ExtensionContext["model"]; thinking?: "low" } => {
-    if (extractionId === undefined || !active) return { model: active };
-    const model = modelRegistry.find(active.provider, extractionId);
+  }: ModelContext): { model: ExtensionContext["model"]; thinking?: ModelThinkingLevel } => {
+    if (!active) return { model: active };
+    const model = extractionId === undefined ? active : modelRegistry.find(active.provider, extractionId);
     if (
       model &&
-      model.provider === active.provider &&
-      model.id === extractionId &&
-      model.api !== "pi-virtual" &&
-      model.api === active.api &&
-      model.baseUrl === active.baseUrl &&
-      getSupportedThinkingLevels(model).includes("low")
+      (extractionId === undefined ||
+        (model.provider === active.provider &&
+          model.id === extractionId &&
+          model.api !== "pi-virtual" &&
+          model.api === active.api &&
+          model.baseUrl === active.baseUrl &&
+          getSupportedThinkingLevels(model).includes("low")))
     ) {
       unavailableExtraction = undefined;
       const extraction = { ...model };
       delete extraction.samplingParams;
       delete extraction.samplingParamsByThinkingLevel;
-      return { model: extraction, thinking: "low" };
+      return { model: extraction, thinking: clampThinkingLevel(extraction, "low") };
     }
-    const reference = `${active.provider}/${extractionId}`;
+    const reference = `${active.provider}/${extractionId ?? active.id}`;
     if (ui && unavailableExtraction !== reference) {
       unavailableExtraction = reference;
       ui.notify(`Personal memory extraction paused: ${reference} is unavailable.`, "warning");

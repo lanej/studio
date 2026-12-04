@@ -129,4 +129,32 @@ const retry = new PersonalMemoryUsage();
 retry.initialize(retryDirectory);
 retry.close();
 assert.deepEqual(usage("legacy", join(retryDirectory, "usage.db")), { attempts: 4, reported: 2, total: 30 });
-console.log("Shutdown preserves attempts. Legacy totals migrate once, and a failed import preserves new counts.");
+
+writeFileSync(
+  join(process.env.PI_CODING_AGENT_DIR, "hermes-memory-config.json"),
+  JSON.stringify({ reviewEnabled: false, flushOnCompact: true, flushOnShutdown: true, flushMinTurns: 1 }),
+);
+handlers.clear();
+const notices = [];
+let childCalls = 0;
+pi.exec = async () => {
+  childCalls++;
+  throw new Error("A disabled fallback must not launch a child.");
+};
+ctx.ui.notify = (message) => notices.push(message);
+ctx.modelRegistry.streamSimple = () => ({
+  async result() {
+    throw new Error("Fixture direct flush rejected");
+  },
+});
+await registerPersonalMemory(pi);
+await emit("message_end", { message: messages[0] });
+await emit("session_before_compact", { signal: new AbortController().signal });
+assert.equal(notices.length, 1);
+assert.match(notices[0], /Direct: .*Fixture direct flush rejected/);
+assert.match(notices[0], /Subprocess fallback is disabled\. Compaction continues\./);
+assert.doesNotMatch(notices[0], /child exited|both transports|llmModelOverride|Raise flushCompactTimeoutMs/);
+await emit("session_shutdown");
+assert.equal(notices.length, 1, "Shutdown failures remain silent.");
+assert.equal(childCalls, 0);
+console.log("Shutdown preserves attempts. Legacy totals migrate once, and disabled fallbacks report only the direct failure.");
