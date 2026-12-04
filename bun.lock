@@ -15,6 +15,7 @@
         "@vscode/tree-sitter-wasm": "0.3.1",
         "commander": "^14.0.0",
         "diff": "8.0.4",
+        "fzf": "0.5.2",
         "highlight.js": "10.7.3",
         "lovely-mermaid": "0.3.3",
         "pi-codex-tools": "0.4.2",
@@ -51,6 +52,7 @@
     "gaxios@7.3.1": "patches/gaxios@7.3.1.patch",
     "@earendil-works/pi-coding-agent@1.8.0": "patches/pi-coding-agent-1.8.0.patch",
     "@earendil-works/pi-tui@1.8.0": "patches/pi-tui-right-column.patch",
+    "fzf@0.5.2": "patches/fzf-0.5.2.patch",
     "pi-hermes-memory@0.11.0": "patches/pi-hermes-memory-0.11.0.patch",
     "bun-types@1.4.5": "patches/bun-types@1.4.5.patch",
     "pi-codex-tools@0.4.2": "patches/pi-codex-tools-0.4.2.patch",
@@ -340,6 +342,8 @@
     "fresh": ["fresh@2.0.0", "", {}, "sha512-Rx/WycZ60HOaqLKAi6cHRKKI7zxWbJ31MhntmtwMoaTeF7XFH9hhBp8vITaMidfljRQ6eYWCKkaTK+ykVJHP2A=="],
 
     "function-bind": ["function-bind@1.1.2", "", {}, "sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA=="],
+
+    "fzf": ["fzf@0.5.2", "", {}, "sha512-Tt4kuxLXFKHy8KT40zwsUPUkg1CrsgY25FxA2U/j/0WgEDCk3ddc/zLTCCcbSHX9FcKtLuVaDGtGE/STWC+j3Q=="],
 
     "gaxios": ["gaxios@7.3.1", "", { "dependencies": { "extend": "^3.0.2", "https-proxy-agent": "^7.0.1", "node-fetch": "^3.3.2" } }, "sha512-kB3rzJV7d9juLZh8/56QTXCwQfxyhdOMdyYk1HdQKFtF8TJTDTZQJtixWIwXdE9Jji91mC41DUNpjleo4L4eAQ=="],
 

@@ -29,8 +29,8 @@ import nordUI from "../../resources/colors.json" with { type: "json" };
 import sageUI from "../../resources/sage-terminal-ui.json" with { type: "json" };
 import { processFailure } from "../../process.ts";
 import {
+  createPromptSearch,
   historyQueryLimit,
-  matchPrompts,
   recentPrompts,
   rememberPrompt,
   type PromptMatch,
@@ -111,25 +111,31 @@ class HistoryEditor extends CustomEditor {
   }
 }
 
+const graphemes = new Intl.Segmenter();
+
 function markedPrompt(
   match: PromptMatch,
   plain: (text: string) => string,
   mark: (text: string) => string,
   width: number,
 ): string {
-  const positions = [...new Set(match.positions)].sort((a, b) => a - b);
+  const positions = [...match.positions].sort((a, b) => a - b);
+  if (positions.length === 0) return truncateToWidth(plain(match.label), Math.max(1, width));
+  const visible = sliceByColumn(match.label, 0, Math.max(1, width), true);
   let text = "";
   let cursor = 0;
-  while (positions.length > 0) {
-    const start = positions.shift();
-    if (start === undefined) break;
-    let end = start + 1;
-    while (positions[0] === end) {
-      positions.shift();
-      end++;
+  let position = 0;
+  let rune = 0;
+  for (const { segment, index } of graphemes.segment(visible)) {
+    const nextRune = rune + Array.from(segment).length;
+    const matchPosition = positions[position];
+    if (matchPosition === undefined) break;
+    if (matchPosition < nextRune) {
+      text += plain(visible.slice(cursor, index)) + mark(segment);
+      cursor = index + segment.length;
+      while ((positions[position] ?? Infinity) < nextRune) position++;
     }
-    text += plain(match.label.slice(cursor, start)) + mark(match.label.slice(start, end));
-    cursor = end;
+    rune = nextRune;
   }
   return truncateToWidth(text + plain(match.label.slice(cursor)), Math.max(1, width));
 }
@@ -148,8 +154,9 @@ function pickPrompt(
     const keys = getKeybindings();
     const input = new Input(editor === undefined ? { placeholder: "Fuzzy search prompts" } : { prompt: "" });
     input.setValue(cleanQuery(query));
-    const candidates = prompts.map((prompt) => ({ prompt, label: prompt.replace(/\s+/gu, " "), positions: [] }));
-    let matches = matchPrompts(candidates, input.getValue());
+    const search = createPromptSearch(prompts);
+    let matches: readonly PromptMatch[] = input.getValue().trim() === "" ? search.recent : [];
+    let pending: { controller: AbortController; moves: ((index: number) => number)[]; confirm: boolean } | undefined;
     let selected = 0;
     let previewOverride: boolean | undefined;
     let previewVisible = false;
@@ -163,13 +170,57 @@ function pickPrompt(
     let cachedPreview: { prompt: string; lines: { text: string; width: number }[]; width: number } | undefined;
     const windowStart = (rows: number) =>
       Math.min(Math.max(0, selected - rows + 1), Math.max(0, matches.length - rows));
+    const wrap = (index: number) =>
+      matches.length === 0 ? 0 : ((index % matches.length) + matches.length) % matches.length;
     const select = (index: number) => {
-      selected = matches.length === 0 ? 0 : (index + matches.length) % matches.length;
+      selected = wrap(index);
       offset = 0;
       column = 0;
       editor?.showHistorySelection(matches[selected]?.prompt, component.handleInput, () => {
         done(undefined);
       });
+    };
+
+    const move = (change: (index: number) => number) => {
+      if (pending === undefined) select(change(selected));
+      else if (!pending.confirm) pending.moves.push(change);
+    };
+    const confirm = () => {
+      const match = matches[selected];
+      if (match !== undefined) {
+        ctx.ui.setEditorText(match.prompt);
+        done(undefined);
+      }
+    };
+    const refresh = (value: string) => {
+      pending?.controller.abort();
+      const query = value.trim();
+      if (query === "" || query.length > historyQueryLimit) {
+        pending = undefined;
+        matches = query === "" ? search.recent : [];
+        select(0);
+        return;
+      }
+      pending = { controller: new AbortController(), moves: [], confirm: false };
+      matches = [];
+      select(0);
+      const current = pending;
+      const { signal } = current.controller;
+      search
+        .find(query, signal)
+        .then((results) => {
+          if (signal.aborted) return;
+          pending = undefined;
+          matches = results;
+          select(current.moves.reduce((index, change) => wrap(change(index)), 0));
+          if (current.confirm) confirm();
+          tui.requestRender();
+        })
+        .catch((error: unknown) => {
+          if (signal.aborted) return;
+          done(undefined);
+          ctx.ui.notify(`Could not search prompt history: ${processFailure(error).message}`, "warning");
+        });
     };
 
     const component = {
@@ -186,6 +237,7 @@ function pickPrompt(
         cachedPreview = undefined;
       },
       dispose() {
+        pending?.controller.abort();
         editor?.clearHistorySelection();
       },
       render(width: number) {
@@ -228,7 +280,9 @@ function pickPrompt(
           const message =
             input.getValue().trim().length > historyQueryLimit
               ? `Search up to ${String(historyQueryLimit)} characters`
-              : "No matching prompts";
+              : pending === undefined
+                ? "No matching prompts"
+                : "Searching…";
           rows.push(theme.fg("muted", truncateToWidth(message, width)));
         }
 
@@ -278,17 +332,14 @@ function pickPrompt(
         if (keys.matches(data, "tui.select.cancel")) {
           done(undefined);
         } else if (!scrollWithDefaultEnter && keys.matches(data, "tui.select.confirm")) {
-          const match = matches[selected];
-          if (match !== undefined) {
-            ctx.ui.setEditorText(match.prompt);
-            done(undefined);
-          }
+          if (pending === undefined) confirm();
+          else pending.confirm = true;
         } else if (matchesKey(data, "ctrl+p") || keys.matches(data, "tui.select.up")) {
-          select(selected - 1);
+          move((index) => index - 1);
         } else if (matchesKey(data, "ctrl+n") || keys.matches(data, "tui.select.down")) {
-          select(selected + 1);
+          move((index) => index + 1);
         } else if (pageIndex !== undefined) {
-          select(pageIndex);
+          move((index) => getSelectPageIndex(keys, data, index, matches.length, pageSize) ?? index);
         } else if (matchesKey(data, "ctrl+/") || matchesKey(data, "ctrl+_")) {
           previewOverride = !previewVisible;
         } else if (previewScroll) {
@@ -300,15 +351,13 @@ function pickPrompt(
           input.handleInput(data);
           const next = cleanQuery(input.getValue());
           if (next !== input.getValue()) input.setValue(next);
-          if (next !== before) {
-            matches = matchPrompts(candidates, next);
-            select(0);
-          }
+          if (next !== before) refresh(next);
         }
         tui.requestRender();
       },
     };
     select(0);
+    if (input.getValue().trim() !== "") refresh(input.getValue());
     return component;
   };
   return showAttachedWidget(ctx.ui, "studio:prompt-history", undefined, create, { focus: editor === undefined });

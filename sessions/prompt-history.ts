@@ -1,5 +1,7 @@
 import { Database } from "bun:sqlite";
+import { extendedMatch, Fzf, type FzfResultItem } from "fzf";
 import { closeSync, openSync, statSync } from "node:fs";
+import { setImmediate } from "node:timers/promises";
 import { z } from "zod";
 
 const retainedPrompts = 2000;
@@ -40,6 +42,7 @@ export function rememberPrompt(path: string, input: string): void {
   }
 }
 
+const searchBatchSize = 256 * 1024;
 export const historyQueryLimit = 256;
 
 export interface PromptMatch {
@@ -48,49 +51,50 @@ export interface PromptMatch {
   readonly positions: readonly number[];
 }
 
-export function matchPrompts(candidates: readonly PromptMatch[], query: string): readonly PromptMatch[] {
-  const trimmed = query.trim();
-  if (trimmed === "") return candidates;
-  if (trimmed.length > historyQueryLimit) return [];
-  const matchCase = /\p{Lu}/u.test(trimmed);
-  const terms = new Set((matchCase ? trimmed : trimmed.toLowerCase()).split(/\s+/u));
-  const ranked: { match: PromptMatch; score: number }[] = [];
-  for (const candidate of candidates) {
-    const text = matchCase ? candidate.label : candidate.label.toLowerCase();
-    const positions: number[] = [];
-    let score = 0;
-    for (const term of terms) {
-      const exact = text.indexOf(term);
-      if (exact >= 0) {
-        for (let offset = 0; offset < term.length; offset++) positions.push(exact + offset);
-        score += exact;
-        continue;
-      }
-      const start = positions.length;
-      let cursor = 0;
-      for (const character of term) {
-        const index = text.indexOf(character, cursor);
-        if (index < 0) {
-          positions.length = start;
-          break;
-        }
-        cursor = index + character.length;
-        for (let offset = index; offset < cursor; offset++) positions.push(offset);
-      }
-      if (positions.length === start) {
-        score = Infinity;
-        break;
-      }
-      score += cursor + 32 + (cursor - (positions[start] ?? 0) - term.length) * 3;
+function createFinder(candidates: PromptMatch[]): Fzf<PromptMatch[]> {
+  return new Fzf(candidates, {
+    selector: (candidate) => candidate.label,
+    match: extendedMatch,
+    fuzzy: "v1",
+  });
+}
+
+export function createPromptSearch(prompts: readonly string[]) {
+  const recent: PromptMatch[] = prompts.map((prompt) => ({
+    prompt,
+    label: prompt.replace(/\s+/gu, " ").normalize(),
+    positions: [],
+  }));
+  const batches: PromptMatch[][] = [];
+  let batch: PromptMatch[] = [];
+  let length = 0;
+  for (const candidate of recent) {
+    if (length + candidate.label.length > searchBatchSize && batch.length > 0) {
+      batches.push(batch);
+      batch = [];
+      length = 0;
     }
-    if (Number.isFinite(score)) {
-      ranked.push({
-        match: { ...candidate, positions: text.length === candidate.label.length ? positions : [] },
-        score,
-      });
-    }
+    batch.push(candidate);
+    length += candidate.label.length;
   }
-  return ranked
-    .sort((a, b) => (a.score === b.score ? a.match.label.length - b.match.label.length : a.score - b.score))
-    .map(({ match }) => match);
+  batches.push(batch);
+  let finder: Fzf<PromptMatch[]> | undefined;
+  return {
+    recent,
+    async find(query: string, signal: AbortSignal): Promise<readonly PromptMatch[]> {
+      const trimmed = query.trim();
+      if (trimmed === "") return recent;
+      if (trimmed.length > historyQueryLimit) return [];
+      const results: FzfResultItem<PromptMatch>[] = [];
+      for (const items of batches) {
+        await setImmediate();
+        if (signal.aborted) return [];
+        if (batches.length === 1) finder ??= createFinder(items);
+        const batchFinder = finder ?? createFinder(items);
+        for (const result of batchFinder.find(trimmed)) results.push(result);
+      }
+      results.sort((a, b) => (a.score === b.score ? a.item.label.length - b.item.label.length : b.score - a.score));
+      return results.map(({ item, positions }) => ({ ...item, positions: [...positions] }));
+    },
+  };
 }

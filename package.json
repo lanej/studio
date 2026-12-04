@@ -62,6 +62,7 @@
     "zod": "^4.0.0",
     "@lanej/pi-components": "file:./vendor/pi-components",
     "diff": "8.0.4",
+    "fzf": "0.5.2",
     "highlight.js": "10.7.3",
     "lovely-mermaid": "0.3.3",
     "smol-toml": "1.9.1",
@@ -94,6 +95,7 @@
     "undici": "8.12.4"
   },
   "patchedDependencies": {
+    "fzf@0.5.2": "patches/fzf-0.5.2.patch",
     "@earendil-works/pi-coding-agent@1.8.0": "patches/pi-coding-agent-1.8.0.patch",
     "@earendil-works/pi-tui@1.8.0": "patches/pi-tui-right-column.patch",
     "pi-codex-tools@0.4.2": "patches/pi-codex-tools-0.4.2.patch",
