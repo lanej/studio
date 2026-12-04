@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import manifest from "./package.json" with { type: "json" };
 import { inspectIntegrations } from "./integrations/availability.ts";
 import { inspectPackageResources } from "./package-resources.ts";
 import { Argument, Command, Option } from "commander";
@@ -25,7 +26,7 @@ enum HelpTopic {
 const program = new Command()
   .name("studio")
   .description("Start a daily-driver Pi session or run and inspect an existing bead")
-  .version("0.1.0")
+  .version(manifest.version)
   .action(async () => {
     await startSession();
   });

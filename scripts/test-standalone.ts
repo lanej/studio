@@ -164,7 +164,15 @@ try {
   assert(Object.values(report.integrations).every((item) => !item.available));
   if (values["with-integrations"] === true) {
     for (const name of optionalTools) rmSync(join(guard, name));
-    for (const args of [[], ["--lost-allocation"], ["--cancel"]]) run([bun, "run", "test:delegation-native", ...args]);
+    for (const args of [
+      [],
+      ["--lost-allocation"],
+      ["--absent-allocation"],
+      ["--status-error"],
+      ["--unconfirmed-exit"],
+      ["--cancel"],
+    ])
+      run([bun, "run", "test:delegation-native", ...args]);
     for (const name of optionalTools) deny(name);
   }
 

@@ -10,13 +10,14 @@ import { AgentRole, type ModelSelection, loadConfig, ReasoningLevel } from "../.
 import { processFailure, run } from "../../process.ts";
 import { commit, delegateTool, roleSchema, State, textResult, type Attempt } from "../../delegation/contracts.ts";
 import { existing, save, stateHome, unresolved } from "../../delegation/store.ts";
-import { allocate } from "../../delegation/worktree.ts";
+import { allocate, allocationAuthority, observeAllocation } from "../../delegation/worktree.ts";
 import { snapshotTools } from "../../delegation/snapshot-tools.ts";
 
 const delegateInput = z.object({ role: roleSchema, brief: z.string().trim().min(1).max(8000) }).strict();
 
 export function registerDelegation(pi: ExtensionAPI, onChange: () => void) {
   const active = new Map<string, AbortController>();
+  const reconciling = new Set<string>();
   let leadModel: ModelSelection | undefined;
 
   const sessionBlocker = (ctx: ExtensionContext): string | undefined => {
@@ -63,6 +64,37 @@ export function registerDelegation(pi: ExtensionAPI, onChange: () => void) {
     for (const child of active.values()) child.abort();
   });
 
+  const blockedAttempt = (parent: string) =>
+    existing().find((attempt) => attempt.parent === parent && unresolved(attempt) && !active.has(attempt.id));
+
+  const reconcile = async (attempt: Attempt, executable: string) => {
+    const blocked = `Delegation ${attempt.id} (${attempt.state})`;
+    const session = attempt.session ?? attempt.sessionFile;
+    if (session !== undefined) throw new Error(`${blocked} retained child session ${session}`);
+    if (attempt.worktree !== undefined)
+      throw new Error(`${blocked} retained worktree ${attempt.worktree.id} at ${attempt.worktree.path}`);
+    if (attempt.state !== State.Uncertain)
+      throw new Error(`${blocked}: the original allocation or child launch has not settled`);
+
+    let recovered: Awaited<ReturnType<typeof observeAllocation>>;
+    try {
+      recovered = await observeAllocation(attempt, executable);
+    } catch (error) {
+      throw new Error(`${blocked}: owner lookup failed: ${processFailure(error).message}`, { cause: error });
+    }
+    if (recovered !== undefined) {
+      attempt.worktree = recovered;
+      save(attempt);
+      throw new Error(`${blocked} retained worktree ${recovered.id} at ${recovered.path}`);
+    }
+    if (attempt.allocationExited !== true || attempt.allocationAuthority === undefined)
+      throw new Error(
+        `${blocked}: owner lookup found no checkout, but the original allocation process has not been confirmed stopped`,
+      );
+    attempt.state = State.Failed;
+    save(attempt);
+  };
+
   pi.registerTool({
     name: delegateTool,
     label: "Delegate repository inspection",
@@ -84,7 +116,17 @@ export function registerDelegation(pi: ExtensionAPI, onChange: () => void) {
     async execute(_call, params, signal, _update, ctx) {
       const { role, brief } = delegateInput.parse(params);
       const config = await loadConfig();
-      const managerExecutable = await requireIntegration(config, "worktrees");
+      const parent = ctx.sessionManager.getSessionId();
+      const managerExecutable = await requireIntegration(config, "worktrees").catch((error: unknown) => {
+        const pending = blockedAttempt(parent);
+        if (pending === undefined) throw error;
+        throw new Error(
+          `Delegation ${pending.id} (${pending.state}): owner lookup unavailable: ${processFailure(error).message}`,
+          {
+            cause: error,
+          },
+        );
+      });
       const roles = config.profile;
       const settings = roles?.[role];
       const lead = roles?.[AgentRole.Lead];
@@ -107,12 +149,18 @@ export function registerDelegation(pi: ExtensionAPI, onChange: () => void) {
         !runtimeModelAllowed(undefined, model)
       )
         throw new Error("The configured role model is unavailable in the global Studio profile");
-      const parent = ctx.sessionManager.getSessionId();
-      if (
-        active.size >= 2 ||
-        existing().some((attempt) => attempt.parent === parent && unresolved(attempt) && !active.has(attempt.id))
-      )
-        throw new Error("Delegation is at capacity or has an unresolved attempt");
+      for (let pending = blockedAttempt(parent); pending !== undefined; pending = blockedAttempt(parent)) {
+        if (reconciling.has(parent))
+          throw new Error(`Delegation ${pending.id} (${pending.state}) is already being reconciled`);
+        reconciling.add(parent);
+        try {
+          await reconcile(pending, managerExecutable);
+        } finally {
+          reconciling.delete(parent);
+          onChange();
+        }
+      }
+      if (active.size >= 2) throw new Error("Delegation is at capacity (two active attempts)");
       const id = randomUUID();
       const controller = new AbortController();
       active.set(id, controller);
@@ -143,6 +191,7 @@ export function registerDelegation(pi: ExtensionAPI, onChange: () => void) {
           model: `${model.provider}/${model.id}`,
           reasoning: settings.reasoning,
           state: State.Allocating,
+          allocationAuthority: allocationAuthority(managerExecutable, ctx.cwd),
         };
         save(attempt);
         const worktree = await allocate(attempt, primary, managerExecutable);
@@ -210,7 +259,7 @@ export function registerDelegation(pi: ExtensionAPI, onChange: () => void) {
   });
   return {
     blocks(parent: string): boolean {
-      if (active.size > 0) return true;
+      if (active.size > 0 || reconciling.has(parent)) return true;
       try {
         return existing().some((attempt) => attempt.parent === parent && unresolved(attempt));
       } catch {
