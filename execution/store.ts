@@ -11,7 +11,7 @@ import { beadSchema, owner } from "../tasks/service-contracts.ts";
 import { sha } from "./delivery-record.ts";
 import { worktreeReservation, worktreeAllocation } from "../vendor/task-runtime/worktree-contracts.ts";
 import { ExecutionPhase } from "./phase.ts";
-import { initializeUsage, readUsage, recordUsage } from "./usage.ts";
+import { initializeUsage, readUsageSnapshot, recordUsage, type UsageSnapshot } from "./usage.ts";
 import { attendanceSchema, RuntimeObservation } from "./observation.ts";
 import { storedHandoffIntentSchema, type HandoffIntent, type RetainedHandoffIntent } from "./handoff-model.ts";
 import {
@@ -232,8 +232,11 @@ export class ExecutionStore {
   recordUsage(time: number, total: number, output: number): void {
     recordUsage(this.db, time, total, output);
   }
-  readUsage(time: number): ReturnType<typeof readUsage> {
-    return readUsage(this.db, time);
+  readUsage(time: number): UsageSnapshot["usage"] {
+    return this.readUsageSnapshot(time).usage;
+  }
+  readUsageSnapshot(time: number): UsageSnapshot {
+    return readUsageSnapshot(this.db, time);
   }
   close(): void {
     this.db.close();
