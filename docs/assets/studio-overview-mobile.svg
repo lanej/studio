@@ -26,6 +26,13 @@
         <path fill="#95B5D3" d="M159 1108 99 1096Q51 1085 23.0 1044.0Q-5 1003 3 952L29 836L323 893Z"/>
       </g>
     </symbol>
+    <!-- Publisher hand stamp: Material Design Icons via Hack Nerd Font Mono v3.4.0, U+F0D39. License notices are in docs/brand/producer-mark.svg. -->
+    <symbol id="publisher-identity" viewBox="0 0 256 256">
+      <g transform="translate(24.22843931 247.34150289) scale(0.16832370 -0.16832370)">
+        <path fill="#D89DAE" d="M616 1401Q519 1401 452.5 1334.5Q386 1268 386 1171Q386 1128 407 1066Q418 1030 447 962Q497 847 505 799Q512 720 444 680Q361 633 155 633Q90 633 45.0 588.0Q0 543 0 478V323H1233V478Q1233 543 1188.0 588.0Q1143 633 1078 633Q873 633 789 680Q721 720 728 799Q735 846 786 962Q816 1030 826 1066Q848 1127 847 1171Q847 1283 782.0 1342.0Q717 1401 616 1401Z"/>
+        <path fill="#EEF1EE" d="M155 172V17H1078V172Z"/>
+      </g>
+    </symbol>
     <pattern id="grid" width="14" height="14" patternUnits="userSpaceOnUse">
       <circle cx="1" cy="1" r=".8" fill="#b7afa2" opacity=".17"/>
     </pattern>
@@ -87,7 +94,8 @@
   <!-- Publisher: a review record with evidence alongside each check. -->
   <rect class="panel" x="16" y="328" width="358" height="130" rx="3"/>
   <text class="number" x="342" y="356">03</text>
-  <text class="name" x="34" y="363">Publisher</text>
+  <use href="#publisher-identity" x="33" y="342" width="25" height="25"/>
+  <text class="name" x="67" y="363">Publisher</text>
   <text class="job" x="34" y="390">Publish &amp; follow up</text>
   <g transform="translate(35 409)">
     <use href="#check"/>
