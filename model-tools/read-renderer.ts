@@ -5,8 +5,9 @@ import {
   getMarkdownTheme,
   type ToolRenderers,
 } from "@earendil-works/pi-coding-agent";
-import { type Component, Container, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
+import { Container, getCapabilities, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
 import { z } from "zod";
+import { MarkdownImages } from "./markdown-images.ts";
 import { registerCodingRenderer } from "./rendering.ts";
 
 const readArgs = z.object({
@@ -57,17 +58,29 @@ function readContinuation(text: string, { offset, limit }: z.infer<typeof readAr
   return undefined;
 }
 
-export function readRenderers(base: ToolRenderers, markdownTheme = getMarkdownTheme): ToolRenderers {
+class ReadBody extends Container {
+  images?: MarkdownImages;
+  source?: string;
+}
+
+type ReadDirectory = (toolCallId: string, currentCwd: string) => string | undefined;
+
+export function readRenderers(
+  base: ToolRenderers,
+  markdownTheme = getMarkdownTheme,
+  readDirectory?: ReadDirectory,
+): ToolRenderers {
   const render = base.renderResult;
   if (!render) return base;
-  const painted = new WeakSet<Component>();
   return {
     ...base,
     renderResult(result, options, theme, context) {
-      const nativeContext =
-        context.lastComponent && painted.has(context.lastComponent)
-          ? { ...context, lastComponent: undefined }
-          : context;
+      const previous = context.lastComponent instanceof ReadBody ? context.lastComponent : undefined;
+      const nativeContext = previous ? { ...context, lastComponent: undefined } : context;
+      const nativeResult = () => {
+        previous?.images?.dispose();
+        return render(result, options, theme, nativeContext);
+      };
       const args = readArgs.safeParse(context.args).data;
       const path = args?.file_path ?? args?.path;
       const block = result.content[0];
@@ -81,20 +94,50 @@ export function readRenderers(base: ToolRenderers, markdownTheme = getMarkdownTh
         result.content.length !== 1 ||
         block?.type !== "text"
       )
-        return render(result, options, theme, nativeContext);
+        return nativeResult();
 
       const ordinary = result.details === undefined || noDetails.safeParse(result.details).success;
       const retainedSource = ordinary ? undefined : truncatedRead.safeParse(result.details).data?.truncation.content;
       const continuation = readContinuation(block.text, args, retainedSource);
-      if (!ordinary && (retainedSource === undefined || !continuation))
-        return render(result, options, theme, nativeContext);
+      if (!ordinary && (retainedSource === undefined || !continuation)) return nativeResult();
       const source = continuation?.source ?? block.text;
       const markdown =
         getLanguageFromPath(extname(path)) === "markdown" && source.trim() !== "" && !/[^\P{Cc}\n\r\t]/u.test(source);
-      if (!markdown && !continuation) return render(result, options, theme, nativeContext);
+      if (!markdown && !continuation) return nativeResult();
 
-      const body = new Container();
-      if (markdown) body.addChild(new Markdown(source, 0, 0, markdownTheme()));
+      const body = new ReadBody();
+      if (markdown) {
+        const protocol = context.showImages && source.includes("![") ? getCapabilities().images : null;
+        const widthCells = context.imageWidthCells ?? "auto";
+        let gallery = previous?.images;
+        const cwd = readDirectory ? readDirectory(context.toolCallId, context.cwd) : context.cwd;
+        if (protocol !== null && cwd !== undefined) {
+          if (
+            gallery?.path !== path ||
+            gallery.cwd !== cwd ||
+            previous?.source !== source ||
+            gallery.protocol !== protocol ||
+            gallery.widthCells !== widthCells
+          )
+            gallery = new MarkdownImages(path, cwd, protocol, widthCells, context.invalidate);
+          body.images = gallery;
+          body.source = source;
+        }
+        const images = body.images;
+        body.addChild(
+          new Markdown(
+            source,
+            0,
+            0,
+            markdownTheme(),
+            undefined,
+            images
+              ? { renderImage: (href, alt, _width, occurrence) => images.render(href, alt, occurrence) }
+              : undefined,
+          ),
+        );
+      }
+      if (previous?.images !== body.images) previous?.images?.dispose();
       if (!markdown || !ordinary) {
         // Pi owns source highlighting and truncation warnings. Capped Markdown already
         // displays the retained source above, so ask Pi for just the warning.
@@ -119,15 +162,17 @@ export function readRenderers(base: ToolRenderers, markdownTheme = getMarkdownTh
         body.addChild(new Spacer());
         body.addChild(new Text(theme.fg("muted", continuation.notice), 0, 0));
       }
-      painted.add(body);
       return body;
     },
   };
 }
 
-export function registerReadRendering(pi: Pick<ExtensionAPI, "registerToolRenderer">): void {
+export function registerReadRendering(
+  pi: Pick<ExtensionAPI, "registerToolRenderer">,
+  readDirectory?: ReadDirectory,
+): void {
   registerCodingRenderer(pi, (name, next) => {
     const base = next();
-    return name === "read" && base ? readRenderers(base) : base;
+    return name === "read" && base ? readRenderers(base, getMarkdownTheme, readDirectory) : base;
   });
 }

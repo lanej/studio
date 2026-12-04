@@ -139,7 +139,7 @@ index f1396e2..0053360 100644
              },
          });
 diff --git a/dist/core/extensions/types.d.ts b/dist/core/extensions/types.d.ts
-index 524f6f3..8a3d082 100644
+index 524f6f3..f367b7e 100644
 --- a/dist/core/extensions/types.d.ts
 +++ b/dist/core/extensions/types.d.ts
 @@ -370,6 +370,12 @@ export interface ToolRenderResultOptions {
@@ -155,7 +155,16 @@ index 524f6f3..8a3d082 100644
      /** Current tool call arguments. Shared across call/result renders for the same tool call. */
      args: TArgs;
      /** Unique id for this tool execution. Stable across call/result renders for the same tool call. */
-@@ -503,6 +509,8 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
+@@ -392,6 +398,8 @@ export interface ToolRenderContext<TState = any, TArgs = any> extends Keybinding
+     expanded: boolean;
+     /** Whether inline images are currently shown in the TUI. */
+     showImages: boolean;
++    /** Image width setting from the tool card, in terminal cells or natural-size auto mode. */
++    imageWidthCells?: number | "auto";
+     /** Whether the current result is an error. */
+     isError: boolean;
+     /**
+@@ -503,6 +511,8 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
       * How the model reaches the tool. Default: `"direct"`. See {@link ToolExposure}.
       */
      exposure?: ToolExposure;
@@ -164,7 +173,7 @@ index 524f6f3..8a3d082 100644
      /** Group the tool belongs to, for example its MCP server. */
      namespace?: ToolNamespace;
      /**
-@@ -1635,7 +1643,7 @@ export type SetSessionNameHandler = (name: string) => void;
+@@ -1635,7 +1645,7 @@ export type SetSessionNameHandler = (name: string) => void;
  export type GetSessionNameHandler = () => string | undefined;
  export type GetActiveToolsHandler = () => string[];
  /** Tool info with name, description, parameter schema, prompt guidelines, and source metadata. */
@@ -173,7 +182,7 @@ index 524f6f3..8a3d082 100644
      exposure: ToolExposure;
      namespace?: ToolNamespace;
      annotations?: ToolAnnotations;
-@@ -1739,7 +1747,7 @@ export interface ExtensionContextActions {
+@@ -1739,7 +1749,7 @@ export interface ExtensionContextActions {
      getSystemPrompt: () => string;
      getSystemPromptOptions?: () => BuildSystemPromptOptions;
      /** Backs `ExtensionToolContext.executeTool()`. Without it, nested calls fail. */
@@ -708,7 +717,7 @@ index 0c69a2e..9228579 100644
      render(width: number): readonly string[];
      handleMouse(event: TuiMouseEvent): ReturnType<Container["handleMouse"]>;
 diff --git a/dist/modes/interactive/components/tool-execution.js b/dist/modes/interactive/components/tool-execution.js
-index ec6a2f6..a45fa31 100644
+index ec6a2f6..31e6af8 100644
 --- a/dist/modes/interactive/components/tool-execution.js
 +++ b/dist/modes/interactive/components/tool-execution.js
 @@ -41,7 +41,7 @@ export class ToolExecutionComponent extends Container {
@@ -720,7 +729,15 @@ index ec6a2f6..a45fa31 100644
          this.outputPad = options.outputPad ?? 1;
          this.ui = ui;
          this.cwd = cwd;
-@@ -158,7 +158,7 @@ export class ToolExecutionComponent extends Container {
+@@ -89,6 +89,7 @@ export class ToolExecutionComponent extends Container {
+             isPartial: this.isPartial,
+             expanded: this.expanded,
+             showImages: this.showImages,
++            imageWidthCells: this.imageWidthCells,
+             isError: this.result?.isError ?? false,
+             durationMs: this.isPartial ? undefined : this.result?.durationMs,
+             outputPad: this.outputPad,
+@@ -158,7 +159,7 @@ export class ToolExecutionComponent extends Container {
          this.updateDisplay();
      }
      setImageWidthCells(width) {
@@ -729,7 +746,7 @@ index ec6a2f6..a45fa31 100644
          this.updateDisplay();
      }
      invalidate() {
-@@ -295,7 +295,9 @@ export class ToolExecutionComponent extends Container {
+@@ -295,7 +296,9 @@ export class ToolExecutionComponent extends Container {
                      const spacer = new Spacer(1);
                      this.addChild(spacer);
                      this.imageSpacers.push(spacer);
@@ -1439,3 +1456,46 @@ index f1dce70..fb22063 100644
          },
          "clearOnShrink": {
            "type": "boolean",
+diff --git a/dist/index.js b/dist/index.js
+index 592c645..54bd784 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -28,6 +28,7 @@ export { createSyntheticSourceInfo } from "./core/source-info.js";
+ export { generateDiffString, generateUnifiedPatch } from "./core/tools/edit-diff.js";
+ // Tools
+ export { createBashToolDefinition, createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition, createLocalBashOperations, createLocalPowerShellOperations, createLsToolDefinition, createPowerShellToolDefinition, createReadToolDefinition, createWriteToolDefinition, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, truncateHead, truncateLine, truncateTail, withFileMutationQueue, } from "./core/tools/index.js";
++export { resolveReadPathAsync } from "./core/tools/path-utils.js";
+ export { formatReadLineRange } from "./core/tools/render-utils.js";
+ export { hasTrustRequiringProjectResources, ProjectTrustStore, } from "./core/trust-manager.js";
+ export { VIRTUAL_MODEL_STATE_ENTRY, } from "./core/virtual-models.js";
+@@ -48,7 +49,7 @@ export { copyToClipboard } from "./utils/clipboard.js";
+ export { parseFrontmatter, stripFrontmatter } from "./utils/frontmatter.js";
+ export { convertToPng } from "./utils/image-convert.js";
+ export { formatDimensionNote, resizeImage } from "./utils/image-resize.js";
+-export { detectSupportedImageMimeTypeFromFile } from "./utils/mime.js";
++export { detectSupportedImageMimeType, detectSupportedImageMimeTypeFromFile } from "./utils/mime.js";
+ // Shell utilities
+ export { getPowerShellConfig, getShellConfig, SHELL_COMMAND_ENV_VAR } from "./utils/shell.js";
+ //# sourceMappingURL=index.js.map
+\ No newline at end of file
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 69cd52b..08a40ed 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -24,6 +24,7 @@ export { formatSkillsForPrompt, type LoadSkillsFromDirOptions, type LoadSkillsRe
+ export { createSyntheticSourceInfo } from "./core/source-info.ts";
+ export { type EditDiffResult, generateDiffString, generateUnifiedPatch } from "./core/tools/edit-diff.ts";
+ export { type BashOperations, type BashSpawnContext, type BashSpawnHook, type BashToolDetails, type BashToolInput, type BashToolOptions, createBashToolDefinition, createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition, createLocalBashOperations, createLocalPowerShellOperations, createLsToolDefinition, createPowerShellToolDefinition, createReadToolDefinition, createWriteToolDefinition, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, type EditOperations, type EditToolDetails, type EditToolInput, type EditToolOptions, type FindOperations, type FindToolDetails, type FindToolInput, type FindToolOptions, formatSize, type GrepOperations, type GrepToolDetails, type GrepToolInput, type GrepToolOptions, type LsOperations, type LsToolDetails, type LsToolInput, type LsToolOptions, type PowerShellOperations, type PowerShellSpawnContext, type PowerShellSpawnHook, type PowerShellToolDetails, type PowerShellToolInput, type PowerShellToolOptions, type ReadOperations, type ReadToolDetails, type ReadToolInput, type ReadToolOptions, type ToolsOptions, type TruncationOptions, type TruncationResult, truncateHead, truncateLine, truncateTail, type WriteOperations, type WriteToolInput, type WriteToolOptions, withFileMutationQueue, } from "./core/tools/index.ts";
++export { resolveReadPathAsync } from "./core/tools/path-utils.ts";
+ export { formatReadLineRange } from "./core/tools/render-utils.ts";
+ export { hasTrustRequiringProjectResources, type ProjectTrustDecision, ProjectTrustStore, type ProjectTrustStoreEntry, type ProjectTrustUpdate, } from "./core/trust-manager.ts";
+ export { type ModelRoute, type ModelRouteReason, type ModelRouteRequest, VIRTUAL_MODEL_STATE_ENTRY, type VirtualModelDefinition, type VirtualModelStateData, } from "./core/virtual-models.ts";
+@@ -40,6 +41,6 @@ export { copyToClipboard } from "./utils/clipboard.ts";
+ export { parseFrontmatter, stripFrontmatter } from "./utils/frontmatter.ts";
+ export { convertToPng } from "./utils/image-convert.ts";
+ export { formatDimensionNote, type ResizedImage, resizeImage } from "./utils/image-resize.ts";
+-export { detectSupportedImageMimeTypeFromFile } from "./utils/mime.ts";
++export { detectSupportedImageMimeType, detectSupportedImageMimeTypeFromFile } from "./utils/mime.ts";
+ export { getPowerShellConfig, getShellConfig, SHELL_COMMAND_ENV_VAR, type ShellConfig } from "./utils/shell.ts";
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
