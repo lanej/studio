@@ -1,13 +1,13 @@
-Studio aperture capture fixture
+Studio and Producer identity glyph capture fixture
 
-aperture.ttf is a subset of Hack Nerd Font Mono Regular from Nerd Fonts v3.4.0 (Hack 3.003), containing only U+F0104 (md-camera_iris) plus the unmapped .notdef glyph. It is used only to render captured terminal cells. The glyph outline, metrics, hinting, and original font name/license records are retained.
+identity-glyphs.ttf is a subset of Hack Nerd Font Mono Regular from Nerd Fonts v3.4.0 (Hack 3.003), containing U+F0104 (md-camera_iris) and U+F0FCE (md-movie_open) plus the unmapped .notdef glyph. It is used only to render captured terminal cells. The glyph outlines, metrics, hinting, and original font name/license records are retained.
 
 Source: https://github.com/ryanoasis/nerd-fonts/blob/v3.4.0/patched-fonts/Hack/Regular/HackNerdFontMono-Regular.ttf
 Source Git blob: 2dc643c2e15aecea8dc4529523c865ecf4333e05
 Source SHA-256: 03e60d3c1a9f8bef4e1f78836f80aacb9ec005260a6b094f5bfc10043bb115ab
-Subset SHA-256: c3efc134fa88870f61284a8cdd52cd880f84f886fcceab4e024943aea193a959
+Subset SHA-256: b7548aae177ebaf1cbe212b8a14f5ae3c144e6e1fb25433a469553dd1c83f9d5
 
-Generated with fontTools 4.61.1 using Subsetter.populate(unicodes=[0xF0104]), name_IDs=['*'], name_legacy=True, name_languages=['*'], notdef_glyph=True, notdef_outline=True, recalc_timestamp=False, and TTFont(recalcTimestamp=False). Other subsetting options retain their defaults.
+Generated with fontTools 4.61.1 using Subsetter.populate(unicodes=[0xF0104, 0xF0FCE]), name_IDs=['*'], name_legacy=True, name_languages=['*'], notdef_glyph=True, notdef_outline=True, recalc_timestamp=False, and TTFont(recalcTimestamp=False). Other subsetting options retain their defaults.
 
 Hack font license (preserved from the source font's name ID 13):
 https://github.com/ryanoasis/nerd-fonts/blob/v3.4.0/patched-fonts/Hack/Regular/LICENSE.md

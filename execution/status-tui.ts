@@ -222,6 +222,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
     const ansi = foreground(value);
     return (text: string) => styleTextWithAnsi(text, ansi, undefined, {});
   };
+  const producerMark = paint(sage.colors.mdLink)("\u{F0FCE}");
   const selected = background(sage.colors.selectedBg);
   const baseForeground = foreground(sage.colors.text);
   const baseBackground = background(sage.export.pageBg);
@@ -264,7 +265,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
     resolve(undefined);
   };
   const board = createStatusBoard({
-    title: "Studio runtime",
+    title: "Producer",
     columns: columns(initial, panes),
     theme: style,
     height: () =>
@@ -447,7 +448,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
       const footer = [...actions.filter(Boolean).map(style.muted), boardHint].filter(Boolean).join(" · ");
       return surface(
         [
-          ...lines.slice(0, 1),
+          `${producerMark} ${lines[0] ?? ""}`,
           ...overview,
           ...lines.slice(1, -1),
           ...Array<string>(Math.max(0, gap)).fill(""),

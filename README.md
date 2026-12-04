@@ -76,7 +76,7 @@ See what depends on what, how each task will be checked, and which changes will 
 
 ### Attended or unattended
 
-Choose how closely you want to follow a task. Producer, Studio’s execution runtime, runs approved work in isolated worktrees and keeps its transcript, verification, and review evidence available.
+Choose how closely you want to follow a task. [Producer](RUNTIME.md), Studio’s execution runtime, runs approved work in isolated worktrees and keeps its transcript, verification, and review evidence available.
 
 **Attended: work alongside the agent.** Mark yourself available for questions and guidance. Follow the live transcript, expand tool output, and steer the implementation as it runs.
 
