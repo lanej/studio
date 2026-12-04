@@ -63,7 +63,13 @@ class ReadBody extends Container {
   source?: string;
 }
 
-export function readRenderers(base: ToolRenderers, markdownTheme = getMarkdownTheme): ToolRenderers {
+type ReadDirectory = (toolCallId: string, currentCwd: string) => string | undefined;
+
+export function readRenderers(
+  base: ToolRenderers,
+  markdownTheme = getMarkdownTheme,
+  readDirectory?: ReadDirectory,
+): ToolRenderers {
   const render = base.renderResult;
   if (!render) return base;
   return {
@@ -104,15 +110,16 @@ export function readRenderers(base: ToolRenderers, markdownTheme = getMarkdownTh
         const protocol = context.showImages && source.includes("![") ? getCapabilities().images : null;
         const widthCells = context.imageWidthCells ?? "auto";
         let gallery = previous?.images;
-        if (protocol !== null) {
+        const cwd = readDirectory ? readDirectory(context.toolCallId, context.cwd) : context.cwd;
+        if (protocol !== null && cwd !== undefined) {
           if (
             gallery?.path !== path ||
-            gallery.cwd !== context.cwd ||
+            gallery.cwd !== cwd ||
             previous?.source !== source ||
             gallery.protocol !== protocol ||
             gallery.widthCells !== widthCells
           )
-            gallery = new MarkdownImages(path, context.cwd, protocol, widthCells, context.invalidate);
+            gallery = new MarkdownImages(path, cwd, protocol, widthCells, context.invalidate);
           body.images = gallery;
           body.source = source;
         }
@@ -160,9 +167,12 @@ export function readRenderers(base: ToolRenderers, markdownTheme = getMarkdownTh
   };
 }
 
-export function registerReadRendering(pi: Pick<ExtensionAPI, "registerToolRenderer">): void {
+export function registerReadRendering(
+  pi: Pick<ExtensionAPI, "registerToolRenderer">,
+  readDirectory?: ReadDirectory,
+): void {
   registerCodingRenderer(pi, (name, next) => {
     const base = next();
-    return name === "read" && base ? readRenderers(base) : base;
+    return name === "read" && base ? readRenderers(base, getMarkdownTheme, readDirectory) : base;
   });
 }

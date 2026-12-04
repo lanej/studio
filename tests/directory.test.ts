@@ -78,6 +78,7 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
   let cancel = false;
   let cancelledSwitches = 0;
   let fullStudio = false;
+  let readDirectory: ReturnType<typeof registerDirectory> = (_id, cwd) => cwd;
   let standaloneTool: string | undefined;
   const factory: CreateAgentSessionRuntimeFactory = async (options) => {
     const services = await createAgentSessionServices({
@@ -99,7 +100,7 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
         extensionFactories: [
           async (pi) => {
             if (fullStudio) await studioExtension(pi);
-            else registerDirectory(pi, () => children);
+            else readDirectory = registerDirectory(pi, () => children);
             if (standaloneTool !== undefined)
               pi.registerTool({
                 ...createReadToolDefinition(options.cwd),
@@ -161,6 +162,16 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
     content: "This abandoned branch must not become the active conversation.",
     timestamp: Date.now(),
   });
+  const recordImageRead = (sessionManager: SessionManager, toolCallId: string) =>
+    sessionManager.appendMessage({
+      role: "toolResult",
+      toolCallId,
+      toolName: "read",
+      content: [{ type: "text", text: "![Chart](./chart.png)" }],
+      isError: false,
+      timestamp: Date.now(),
+    });
+  const abandonedRead = recordImageRead(manager, "source-image");
   manager.branch(selected);
   runtime.session.refreshContext();
   const conversation = manager.buildSessionProjection().messages;
@@ -215,6 +226,16 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
       continued.getBranch().some((entry) => entry.id === inactive),
       false,
     );
+    assert.equal(readDirectory("source-image", target), source);
+    const continuationFile = continued.getSessionFile();
+    assert.ok(continuationFile !== undefined);
+    // A native fork at the abandoned read drops the subsequent /cd marker.
+    const fork = SessionManager.open(continuationFile).createBranchedSession(abandonedRead);
+    assert.ok(fork !== undefined);
+    await runtime.switchSession(fork);
+    assert.equal(runtime.cwd, target);
+    assert.equal(readDirectory("source-image", target), source);
+    await runtime.switchSession(continuationFile);
     assert.equal(continued.getSessionName(), "Moving conversation");
     const modelContext = JSON.stringify(runtime.session.agent.state.messages);
     assert.match(modelContext, /deployment target is cobalt/u);
@@ -238,8 +259,12 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
     const sessionId = runtime.session.sessionId;
     await cd(".");
     assert.equal(runtime.session.sessionId, sessionId);
+    recordImageRead(runtime.session.sessionManager, "target-image");
+    assert.equal(readDirectory("target-image", target), target);
     await cd(source);
     assert.equal(runtime.cwd, source);
+    assert.equal(readDirectory("source-image", source), source);
+    assert.equal(readDirectory("target-image", source), target);
     assert.match(runtime.session.systemPrompt, /SOURCE_PROJECT_INSTRUCTIONS/u);
     assert.deepEqual(
       runtime.session.sessionManager.buildSessionProjection().messages.slice(0, conversation.length),

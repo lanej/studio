@@ -443,7 +443,7 @@ index e36f266..f24982a 100644
              return resolved.replaceAll(FAKE_CURSOR_START, "\x1b[7m").replaceAll(FAKE_CURSOR_END, "\x1b[27m");
          });
 diff --git a/dist/components/markdown.js b/dist/components/markdown.js
-index 50518e1..1d1fb0e 100644
+index 50518e1..9859360 100644
 --- a/dist/components/markdown.js
 +++ b/dist/components/markdown.js
 @@ -2,7 +2,7 @@ import { Marked, Tokenizer } from "marked";
@@ -564,7 +564,7 @@ index 50518e1..1d1fb0e 100644
                      const styledLine = applyQuoteStyle(quoteLine);
                      const wrappedLines = wrapTextWithAnsi(styledLine, quoteContentWidth);
                      for (const wrappedLine of wrappedLines) {
-@@ -605,6 +624,65 @@ export class Markdown {
+@@ -605,6 +624,76 @@ export class Markdown {
          }
          return lines;
      }
@@ -586,7 +586,7 @@ index 50518e1..1d1fb0e 100644
 +            return rows;
 +        });
 +    }
-+    splitInlineImages(tokens, width) {
++    splitInlineImages(tokens, width, insideLink = false) {
 +        const parts = [];
 +        let text = [];
 +        const addImage = (image) => {
@@ -599,22 +599,33 @@ index 50518e1..1d1fb0e 100644
 +            if (token.type === "image") {
 +                const image = this.options.renderImage(token.href, token.text, width, this.imageOccurrence++);
 +                if (image) {
++                    // Terminal graphics cannot carry an OSC 8 hyperlink. Leave the image's
++                    // alt text in the link as a clickable label immediately before its graphic.
++                    if (insideLink && token.text)
++                        text.push(token);
 +                    addImage(image);
 +                    continue;
 +                }
 +            }
 +            else if (token.tokens?.length) {
-+                const children = this.splitInlineImages(token.tokens, width);
++                const link = token.type === "link";
++                const children = this.splitInlineImages(token.tokens, width, insideLink || link);
 +                if (children) {
-+                    // A graphics transfer cannot be wrapped in OSC 8. Keep the clickable
-+                    // label and destination together and display its image immediately after it.
-+                    if (token.type === "link")
-+                        text.push(token);
++                    let lastLinkLabel;
++                    if (link) {
++                        const labels = children.filter(Array.isArray);
++                        if (labels.some((part) => stripTerminalSequences(this.renderInlineTokens(part)).trim()))
++                            lastLinkLabel = labels[labels.length - 1];
++                        else
++                            // An image-only link with empty alt still needs an actionable destination.
++                            children.unshift([{ type: "text", text: token.href, raw: token.href }]);
++                    }
 +                    for (const part of children) {
 +                        if (!Array.isArray(part))
 +                            addImage(part);
-+                        else if (token.type !== "link")
-+                            text.push({ ...token, tokens: part });
++                        else
++                            // Keep each text run clickable. Terminals without OSC 8 print the URL once.
++                            text.push({ ...token, tokens: part, suppressLinkUrl: link && part !== lastLinkLabel });
 +                    }
 +                    continue;
 +                }
@@ -630,7 +641,16 @@ index 50518e1..1d1fb0e 100644
      renderInlineTokens(tokens, styleContext) {
          let result = "";
          const resolvedStyleContext = styleContext ?? this.getDefaultInlineStyleContext();
-@@ -742,7 +820,8 @@ export class Markdown {
+@@ -674,7 +763,7 @@ export class Markdown {
+                         // For mailto: links strip the prefix (autolinked emails use text="foo@bar.com"
+                         // but href="mailto:foo@bar.com").
+                         const hrefForComparison = token.href.startsWith("mailto:") ? token.href.slice(7) : token.href;
+-                        if (token.text === token.href || token.text === hrefForComparison) {
++                        if (token.suppressLinkUrl || token.text === token.href || token.text === hrefForComparison) {
+                             result += styledLink + stylePrefix;
+                         }
+                         else {
+@@ -742,7 +831,8 @@ export class Markdown {
              const marker = bullet + taskMarker;
              const firstPrefix = indent + this.theme.listBullet(marker) + (styleContext?.stylePrefix ?? "");
              const continuationPrefix = indent + " ".repeat(visibleWidth(marker));
@@ -640,7 +660,7 @@ index 50518e1..1d1fb0e 100644
              let renderedAnyLine = false;
              for (const itemToken of item.tokens) {
                  if (itemToken.type === "list") {
-@@ -752,6 +831,15 @@ export class Markdown {
+@@ -752,6 +842,15 @@ export class Markdown {
                  }
                  const itemLines = this.renderToken(itemToken, itemWidth, undefined, styleContext);
                  for (const line of itemLines) {
@@ -656,7 +676,7 @@ index 50518e1..1d1fb0e 100644
                      for (const wrappedLine of wrapTextWithAnsi(line, itemWidth)) {
                          const linePrefix = renderedAnyLine ? continuationPrefix : firstPrefix;
                          lines.push(linePrefix + wrappedLine);
-@@ -909,7 +997,7 @@ export class Markdown {
+@@ -909,7 +1008,7 @@ export class Markdown {
              const rowParts = headerCellLines.map((cellLines, colIdx) => {
                  const text = cellLines[lineIdx] || "";
                  const padded = text + " ".repeat(Math.max(0, columnWidths[colIdx] - visibleWidth(text)));

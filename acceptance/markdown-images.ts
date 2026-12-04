@@ -129,27 +129,32 @@ const entry = z.object({
   message: z.object({ role: z.string(), toolCallId: z.string().optional(), content: z.unknown() }).optional(),
 });
 const home = await temporary("studio-md-image-");
+let readCalls = 0;
 let modelRead = false;
+let previewGuidanceExpected = true;
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
   async fetch(request) {
     const messages = completionSchema.parse(await request.json()).messages;
-    assert(
+    assert.equal(
       messages.some(
         (message) =>
           message.role === "system" &&
           messageText(message).includes("display the local image with the file-read tool first"),
       ),
-      "Missing attachment preview guidance in provider request",
+      previewGuidanceExpected,
+      "Attachment preview guidance must match the terminal’s ability to display the image",
     );
     const last = messages.at(-1);
+    if (last?.role === "user" && messageText(last) === "Check the preview settings.")
+      return complete({ role: "assistant", content: "Preview settings checked." });
     if (last?.role === "tool") {
       assert.equal(last.content, markdown);
       modelRead = true;
       return complete({ role: "assistant", content: "Report ready." });
     }
-    return complete(tool("read", { path: file }, "read-report"), "tiny", "tool_calls");
+    return complete(tool("read", { path: file }, `read-report-${String(++readCalls)}`), "tiny", "tool_calls");
   },
 });
 try {
@@ -184,16 +189,20 @@ console.log(s.getSessionFile());`,
   const settingsPath = join(agent, "settings.json");
   const settings = z.looseObject({ terminal: z.looseObject({}).optional() }).parse(await readJson(settingsPath));
   for (const scenario of ["kitty", "iterm2", "none", "disabled"]) {
+    previewGuidanceExpected = scenario === "kitty" || scenario === "iterm2";
     const protocol = scenario === "disabled" ? "kitty" : scenario;
     if (scenario === "iterm2" || scenario === "disabled")
       await writeJson(settingsPath, {
         ...settings,
         terminal: { ...settings.terminal, showImages: scenario !== "disabled", imageWidthCells: 36 },
       });
+    // Replay the same original read and keep each settings probe out of later transcripts.
+    const replay = scenario === "kitty" ? session : join(home, `${scenario}.jsonl`);
+    if (replay !== session) await copyFile(session, replay);
     const terminal = new PiTerminal({
       project,
       env: { ...env, PI_IMAGE_PROTOCOL: protocol },
-      session,
+      session: replay,
       mode: protocol === "kitty" ? "fullscreen" : "regular",
       output,
       columns,
@@ -205,6 +214,11 @@ console.log(s.getSessionFile());`,
         await terminal.send("Read the release report.\r");
       }
       await terminal.contains("Report ready.");
+      // A completed live turn also confirms a replay has bound its editor shortcuts.
+      if (scenario !== "kitty") {
+        await terminal.send("Check the preview settings.\r");
+        await terminal.contains("Preview settings checked.");
+      }
       await terminal.send("\x0f");
       await terminal.contains(missing);
       if (scenario === "kitty") {
@@ -226,12 +240,73 @@ console.log(s.getSessionFile());`,
       await terminal.close();
     }
   }
+  // A retained relative read after /cd must use its original assets, even when the same
+  // Markdown and image filenames exist in both projects. A fresh read uses the new cwd.
+  previewGuidanceExpected = true;
+  await writeJson(settingsPath, settings);
+  const destination = join(home, "second-project");
+  await mkdir(join(destination, "reports/assets"), { recursive: true });
+  await writeFile(join(destination, file), markdown);
+  const pixel = new PhotonImage(new Uint8Array([45, 66, 55, 255]), 1, 1);
+  const changedImage = Buffer.from(pixel.get_bytes());
+  pixel.free();
+  await writeFile(join(destination, "reports/assets/dashboard.png"), changedImage);
+  const originalPayload = (await readFile(imageFile)).toString("base64");
+  const changedPayload = changedImage.toString("base64");
+  const legacy = join(home, "legacy-continuation.jsonl");
+  const replayOptions = { env: { ...env, PI_IMAGE_PROTOCOL: "iterm2" }, mode: "regular", output, columns, rows };
+  const switched = new PiTerminal({ ...replayOptions, project, session });
+  try {
+    await switched.contains("Report ready.");
+    await switched.send("/cd ../second-project\r");
+    await switched.wait(
+      () => switched.screen.display.at(-1)?.includes("~/second-project") === true,
+      "The native session did not switch directories",
+    );
+    await switched.send("\x0f");
+    await switched.wait(
+      () => switched.raw.includes(originalPayload) || switched.raw.includes(changedPayload),
+      "The retained read did not display its image",
+    );
+    assert(
+      switched.raw.includes(originalPayload) && !switched.raw.includes(changedPayload),
+      "Retained read displayed an image from the new cwd",
+    );
+    await seedSession(
+      `
+import { SessionManager } from "@earendil-works/pi-coding-agent";
+const [directory, legacy] = process.argv.slice(1);
+const [fork] = await SessionManager.list(directory);
+const manager = SessionManager.open(fork.path);
+const entries = manager.getEntries().map(({studioReadCwd, ...entry}) => entry);
+await Bun.write(legacy, [manager.getHeader(),...entries].map(e=>JSON.stringify(e)).join("\\n")+"\\n");`,
+      env,
+      [destination, legacy],
+    );
+    await switched.send("Read the release report.\r");
+    await switched.wait(
+      () => switched.raw.includes(changedPayload),
+      "A fresh read did not display the destination image",
+    );
+  } finally {
+    await switched.close();
+  }
+  const old = new PiTerminal({ ...replayOptions, project: destination, session: legacy });
+  try {
+    await old.contains("Report ready.");
+    await old.send("\x0f");
+    await old.contains(alt);
+    await old.pump(250);
+    assert(!old.raw.includes("\x1b]1337;File="), "Legacy read displayed an image despite an unknown original cwd");
+  } finally {
+    await old.close();
+  }
   assert(modelRead);
   const saved = (await readFile(session, "utf8"))
     .trimEnd()
     .split("\n")
     .map((line) => entry.parse(JSON.parse(line)).message)
-    .find((message) => message?.role === "toolResult" && message.toolCallId === "read-report");
+    .find((message) => message?.role === "toolResult" && message.toolCallId === "read-report-1");
   assert.deepEqual(saved?.content, [{ type: "text", text: markdown }]);
   console.log(
     "Native Studio rendered a document-relative image in order, preserved fallback text and retained the original provider and transcript Markdown.",

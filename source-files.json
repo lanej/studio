@@ -577,6 +577,7 @@
   "tests/lsp-trust.test.ts",
   "tests/lsp.test.ts",
   "tests/manual-merge-approval.test.ts",
+  "tests/markdown-image-links.test.ts",
   "tests/markdown-images.test.ts",
   "tests/mermaid-artifact.test.ts",
   "tests/mermaid-browser.test.ts",

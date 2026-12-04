@@ -113,7 +113,7 @@ export function registerStudio(
       delegation.blocks(ctx.sessionManager.getSessionId()),
   );
   registerArchives(pi);
-  registerDirectory(
+  const readDirectory = registerDirectory(
     pi,
     (sessionId) => documentPending() || delegation.blocks(sessionId) || discovery?.pending() === true,
   );
@@ -121,7 +121,7 @@ export function registerStudio(
   registerMermaidPreview(pi);
   registerMermaidTool(pi);
   registerSearchRendering(pi);
-  registerReadRendering(pi);
+  registerReadRendering(pi, readDirectory);
   const release = () => {
     lifecycle++;
     idle.stop();

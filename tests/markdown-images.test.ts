@@ -15,6 +15,7 @@ import {
   deleteKittyImage,
   getCapabilities,
   getCellDimensions,
+  getPngDimensions,
   ProcessTerminal,
   setCapabilities,
   setCellDimensions,
@@ -23,6 +24,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { PhotonImage } from "@silvia-odwyer/photon-node";
 import { readRenderers } from "../model-tools/read-renderer.ts";
+import { run } from "../process.ts";
 
 async function readCard(
   cwd: string,
@@ -164,11 +166,13 @@ await test("local image paths stay inside the checkout or an external document's
   await writeFile(join(docs, "readme.md"), "![Outside link](linked.png)\n\n![Project chart](../assets/chart.png)");
   const externalDoc = join(external, "review.md");
   await writeFile(externalDoc, "![Outside directory](../checkout/assets/chart.png)\n\n![Review chart](chart.png)");
-  for (const [path, allowed, denied, alt] of [
-    ["docs/readme.md", internalBytes, externalBytes, "Outside link"],
-    [externalDoc, externalBytes, internalBytes, "Outside directory"],
+  await run("git", ["init", "--quiet"], { cwd });
+  for (const [sessionDir, path, allowed, denied, alt] of [
+    [cwd, "docs/readme.md", internalBytes, externalBytes, "Outside link"],
+    [docs, "readme.md", internalBytes, externalBytes, "Outside link"],
+    [docs, externalDoc, externalBytes, internalBytes, "Outside directory"],
   ] as const) {
-    const { card } = await readCard(cwd, path);
+    const { card } = await readCard(sessionDir, path);
     card.setExpanded(true);
     const frame = await awaitFrame(card, 100, (value) => value.includes(allowed.toString("base64")));
     assert.ok(!frame.includes(denied.toString("base64")), path);
@@ -276,4 +280,59 @@ await test("Kitty Markdown placements retain identity across redraw and resize, 
   const fallback = card.render(100).join("\n");
   assert.deepEqual(placements(fallback), []);
   assert.ok(fallback.includes("First") && fallback.includes("Second"));
+});
+
+await test("missing image links do not consume successful placements", async (t) => {
+  initTheme("dark", false);
+  const caps = getCapabilities();
+  t.after(() => {
+    setCapabilities(caps);
+  });
+  setCapabilities({ ...caps, images: "iterm2" });
+  const cwd = await mkdtemp(join(tmpdir(), "studio-md-missing-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const png = await readFile(preview);
+  await writeFile(join(cwd, "real.png"), png);
+  const missing = Array.from({ length: 34 }, (_, i) => `![Missing ${String(i)}](missing-${String(i)}.png)`);
+  await writeFile(join(cwd, "guide.md"), [...missing, "![Available](real.png)"].join("\n\n"));
+  const { card } = await readCard(cwd, "guide.md");
+  card.setExpanded(true);
+  const frame = await awaitFrame(card, 80, (output) => output.includes(png.toString("base64")));
+  assert.equal(frame.split("\x1b]1337;File=").length - 1, 1);
+  assert.ok(stripTerminalSequences(frame).includes("Missing 33"));
+});
+
+await test("Markdown GIF and WebP previews keep source bytes on iTerm2 and transmit PNG on Kitty", async (t) => {
+  initTheme("dark", false);
+  const caps = getCapabilities();
+  t.after(() => {
+    setCapabilities(caps);
+  });
+  const cwd = await mkdtemp(join(tmpdir(), "studio-md-formats-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const gif = "R0lGODdhAwACAIEAAGKFcAAAAAAAAAAAACwAAAAAAwACAAAIBgABCBwYEAA7";
+  const webp = "UklGRh4AAABXRUJQVlA4TBEAAAAvAYAAAAfQwooVrv+BiOh/AAA=";
+  await writeFile(join(cwd, "three-wide.gif"), Buffer.from(gif, "base64"));
+  await writeFile(join(cwd, "three-tall.webp"), Buffer.from(webp, "base64"));
+  await writeFile(join(cwd, "guide.md"), "![Wide](three-wide.gif)\n\n![Tall](three-tall.webp)");
+  for (const protocol of ["iterm2", "kitty"] as const) {
+    setCapabilities({ ...caps, images: protocol });
+    const { card } = await readCard(cwd, "guide.md");
+    card.setExpanded(true);
+    const header = protocol === "kitty" ? "\x1b_Ga=T," : "\x1b]1337;File=";
+    const frame = await awaitFrame(card, 80, (output) => output.split(header).length === 3);
+    if (protocol === "iterm2") {
+      assert.ok(frame.includes(`:${gif}\x07`));
+      assert.ok(frame.includes(`:${webp}\x07`));
+    } else {
+      const dimensions = frame
+        .split(header)
+        .slice(1)
+        .map((command) => getPngDimensions(command.slice(command.indexOf(";") + 1, command.indexOf("\x1b\\"))));
+      assert.deepEqual(dimensions, [
+        { widthPx: 3, heightPx: 2 },
+        { widthPx: 2, heightPx: 3 },
+      ]);
+    }
+  }
 });

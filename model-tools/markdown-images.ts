@@ -10,6 +10,8 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { getImageDimensions, Image, type ImageDimensions, type ImageProtocol } from "@earendil-works/pi-tui";
 
+import { run } from "../process.ts";
+
 const maxFileBytes = 16 * 1024 * 1024;
 const maxPixels = 16_000_000;
 const resizeTargetBytes = 1024 * 1024;
@@ -24,9 +26,17 @@ function inside(root: string, path: string) {
 
 async function documentLocation(path: string, cwd: string) {
   const document = await resolveReadPathAsync(path, cwd);
-  const dir = dirname(document);
-  // A document outside the checkout (e.g. a generated PR body) can use its own assets.
-  return { base: pathToFileURL(document), root: await realpath(inside(cwd, dir) ? cwd : dir) };
+  const [dir, workingDir] = await Promise.all([realpath(dirname(document)), realpath(cwd)]);
+  const env = { ...process.env };
+  delete env["GIT_DIR"];
+  delete env["GIT_WORK_TREE"];
+  delete env["GIT_COMMON_DIR"];
+  const top = await run("git", ["rev-parse", "--show-toplevel"], { cwd: workingDir, env, timeout: 2000 })
+    .then((value) => realpath(value.replace(/\r?\n$/u, "")))
+    .catch(() => workingDir);
+  const root = inside(top, workingDir) ? top : workingDir;
+  // Generated documents outside the working tree may reference their own directory.
+  return { base: pathToFileURL(document), root: inside(root, dir) ? root : dir };
 }
 
 interface Raster {
@@ -103,7 +113,8 @@ async function localRaster(
 
 // One expanded read owns its bytes and placements. Image links never enter the model's tool result.
 export class MarkdownImages {
-  private readonly assets = new Map<string, Raster | undefined>();
+  private readonly requested = new Set<string>();
+  private readonly assets = new Map<string, Raster>();
   private readonly placements = new Map<number, Image>();
   private location?: ReturnType<typeof documentLocation>;
   private loading = Promise.resolve();
@@ -121,8 +132,19 @@ export class MarkdownImages {
 
   dispose() {
     this.active = false;
+    this.requested.clear();
     this.assets.clear();
     this.placements.clear();
+  }
+
+  private canLoad() {
+    return (
+      this.active &&
+      this.assets.size < maxPreviews &&
+      this.placements.size < maxPreviews &&
+      this.storedCharacters < maxEncodedCharacters &&
+      this.displayedCharacters < maxEncodedCharacters
+    );
   }
 
   render(href: string, alt: string, occurrence: number): Image | undefined {
@@ -146,14 +168,20 @@ export class MarkdownImages {
       }
       return image;
     }
-    if (!this.assets.has(href) && this.assets.size < maxPreviews) {
-      this.assets.set(href, undefined);
+    // A rejected href is probed once, but only a successful raster uses a preview slot.
+    if (!this.requested.has(href) && this.canLoad()) {
+      this.requested.add(href);
       this.loading = this.loading
         .then(async () => {
-          if (!this.active) return;
+          if (!this.canLoad()) return;
           this.location ??= documentLocation(this.path, this.cwd);
           const raster = await localRaster(href, await this.location, this.protocol);
-          if (raster && this.assets.has(href) && this.storedCharacters + raster.data.length <= maxEncodedCharacters) {
+          if (
+            raster &&
+            this.canLoad() &&
+            this.storedCharacters + raster.data.length <= maxEncodedCharacters &&
+            this.displayedCharacters + raster.data.length <= maxEncodedCharacters
+          ) {
             this.storedCharacters += raster.data.length;
             this.assets.set(href, raster);
             this.invalidate();
