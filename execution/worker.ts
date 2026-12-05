@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { WorktreeManager } from "../vendor/task-runtime/worktrees.ts";
-import { AgentRole, ReasoningLevel, loadConfig } from "../config.ts";
+import { AgentRole, defaultVerificationTimeoutMs, ReasoningLevel, loadConfig } from "../config.ts";
 import { requireIntegration } from "../integrations/availability.ts";
 import { snapshotTools } from "../delegation/snapshot-tools.ts";
 import { processStart, run } from "../process.ts";
@@ -697,15 +697,15 @@ async function verifyChanges(attempt: Execution, check: () => Promise<void>): Pr
   const cwd = attempt.checkout?.path;
   if (cwd === undefined) throw new Error("Missing owned checkout");
   await check();
-  const project = new ExecutionStore();
-  let projectRoot: string;
+  const authority = new ExecutionStore();
+  let project: RuntimeProject;
   try {
-    projectRoot = project.project(attempt.project).root;
+    project = authority.project(attempt.project);
   } finally {
-    project.close();
+    authority.close();
   }
   const git = (args: string[], env?: NodeJS.ProcessEnv) =>
-    safeGit(projectRoot, cwd, args, {
+    safeGit(project.root, cwd, args, {
       ...(env?.["GIT_INDEX_FILE"] === undefined ? {} : { indexFile: env["GIT_INDEX_FILE"] }),
     });
   const changed = [
@@ -743,7 +743,7 @@ async function verifyChanges(attempt: Execution, check: () => Promise<void>): Pr
       await run(
         join(packageRoot, "scripts/studio"),
         ["runtime", "verify", attempt.id, "--token", attempt.launchToken],
-        { cwd, timeout: 150000 },
+        { cwd, timeout: (project.verificationTimeoutMs ?? defaultVerificationTimeoutMs) + 30_000 },
       );
       const result = store.attempt(attempt.id);
       if (result.verifier?.phase !== VerificationPhase.Complete || result.verification?.exitCode !== 0)

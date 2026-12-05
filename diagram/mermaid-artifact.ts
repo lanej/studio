@@ -1,4 +1,9 @@
-import { defaultMermaidAppearance, type StudioConfig } from "../config.ts";
+import {
+  defaultMermaidAppearance,
+  defaultMermaidTimeoutMs,
+  maximumMermaidTimeoutMs,
+  type StudioConfig,
+} from "../config.ts";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { link, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -155,9 +160,9 @@ export async function renderMermaidArtifact(
   options.signal?.throwIfAborted();
   if (source.trim() === "" || source.length > mermaidSourceLimit)
     throw new Error(`Mermaid diagrams must contain between 1 and ${String(mermaidSourceLimit)} characters`);
-  const timeoutMs = options.timeoutMs ?? 45_000;
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 120_000)
-    throw new Error("Mermaid rendering requires a timeout of 1 to 120000 ms");
+  const timeoutMs = options.timeoutMs ?? defaultMermaidTimeoutMs;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > maximumMermaidTimeoutMs)
+    throw new Error(`Mermaid rendering requires a timeout of 1 to ${String(maximumMermaidTimeoutMs)} ms`);
   const { theme, background } = options.appearance ?? defaultMermaidAppearance;
   const siteConfig = { ...(theme === mermaidTheme.theme ? mermaidTheme : { theme }), ...rendererPolicy };
   const digest = createHash("sha256").update(source, "utf8").digest("hex");

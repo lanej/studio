@@ -566,6 +566,22 @@ try {
     assert(!pickerOpen());
     await unchanged(before);
 
+    await send("\x03");
+    await terminal.wait(async () => (await observed()).text === "", "Could not clear the draft before reloading");
+    await writeJson(config, {
+      idleCompaction: { enabled: false },
+      keybindings: { history: { togglePreview: ["ctrl+m", "f4"] } },
+    });
+    await send("/reload\r");
+    await terminal.contains("Reloaded");
+    await send("/history oth newest\r");
+    await terminal.wait(() => pickerVisible("F4 hide"), "The remapped history preview did not show the new binding");
+    assert(!pickerVisible("Ctrl+M"), "The history preview advertised a key that Pi treats as Enter");
+    await send("\x1bOS");
+    await terminal.wait(() => !pickerVisible("Prompt preview"), "F4 did not toggle the configured history preview");
+    await send("\x1b");
+    await terminal.wait(() => !pickerOpen(), "The remapped history search did not close");
+
     await rm(keybindings, { force: true });
     env["STUDIO_HISTORY_SHORTCUT_FIXTURE"] = "1";
     await restart(other);

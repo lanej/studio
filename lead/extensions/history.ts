@@ -1,3 +1,4 @@
+import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../../components/pane-keybindings.ts";
 import { usesThemeBase } from "../../components/theme-identity.ts";
 import {
   CustomEditor,
@@ -150,9 +151,37 @@ function pickPrompt(
   prompts: string[],
   query: string,
   editor: HistoryEditor | undefined,
+  configured: typeof defaultPaneKeybindings.history,
 ): Promise<void> {
   const create = (tui: TUI, theme: Theme, done: (value: undefined) => void) => {
     const keys = getKeybindings();
+    const otherSelectKeys = [
+      ...keys.getKeys("tui.select.up"),
+      ...keys.getKeys("tui.select.down"),
+      ...keys.getKeys("tui.select.cancel"),
+      ...keys.getKeys("tui.select.pageUp"),
+      ...keys.getKeys("tui.select.pageDown"),
+    ];
+    const selectKeys = [...otherSelectKeys, ...keys.getKeys("tui.select.confirm")];
+    const defaultConfirm = keys.getUserBindings()["tui.select.confirm"] === undefined;
+    const scrollMayUseLineFeed = defaultConfirm && !otherSelectKeys.some((key) => matchesKey("\n", key));
+    const controlInputs = [...Array.from({ length: 32 }, (_, code) => String.fromCharCode(code)), "\x7f"];
+    const selectorInputs = controlInputs.filter((data) => selectKeys.some((key) => matchesKey(data, key)));
+    const available = (bindings: typeof configured.previous, scroll = false) =>
+      bindings.filter(
+        (key) =>
+          !selectKeys.includes(key) &&
+          !selectorInputs.some((data) => !(scroll && scrollMayUseLineFeed && data === "\n") && matchesKey(data, key)),
+      );
+    const bindings = {
+      previous: available(configured.previous),
+      next: available(configured.next),
+      togglePreview: available(configured.togglePreview),
+      scrollUp: available(configured.scrollUp, true),
+      scrollDown: available(configured.scrollDown, true),
+      panLeft: available(configured.panLeft),
+      panRight: available(configured.panRight),
+    };
     const input = new Input(editor === undefined ? { placeholder: "Fuzzy search prompts" } : { prompt: "" });
     input.setValue(cleanQuery(query));
     const search = createPromptSearch(prompts);
@@ -296,7 +325,14 @@ function pickPrompt(
           offset = Math.max(0, Math.min(offset, details.lines.length - bodyHeight));
           column = Math.max(0, Math.min(column, details.width - textWidth));
           panStep = Math.max(1, Math.floor(textWidth / 2));
-          const heading = " Prompt preview ";
+          const scroll = paneKeyPair(bindings.scrollUp, bindings.scrollDown);
+          const pan = paneKeyPair(bindings.panLeft, bindings.panRight);
+          const hints = [
+            scroll === "" ? "" : `${scroll} scroll`,
+            pan === "" ? "" : `${pan} pan`,
+            paneKeyHint(bindings.togglePreview, "hide"),
+          ].filter(Boolean);
+          const heading = ` ${["Prompt preview", ...hints].join(" · ")} `;
           const border = (text: string) => theme.fg("borderMuted", text);
           rows.push(
             truncateToWidth(
@@ -329,27 +365,33 @@ function pickPrompt(
       },
       handleInput: (data: string) => {
         const pageIndex = getSelectPageIndex(keys, data, selected, matches.length, pageSize);
-        const previewScroll = previewVisible && (matchesKey(data, "ctrl+j") || matchesKey(data, "ctrl+k"));
+        const scrollDown = previewVisible && matchesPaneKey(data, bindings.scrollDown);
+        const scrollUp = previewVisible && matchesPaneKey(data, bindings.scrollUp);
+        const panRight = previewVisible && matchesPaneKey(data, bindings.panRight);
+        const panLeft = previewVisible && matchesPaneKey(data, bindings.panLeft);
         // Legacy terminals send LF for Ctrl+J, which Pi also accepts as default Enter.
-        const scrollWithDefaultEnter =
-          previewScroll && data === "\n" && keys.getUserBindings()["tui.select.confirm"] === undefined;
+        const scrollWithDefaultEnter = (scrollDown || scrollUp) && data === "\n" && scrollMayUseLineFeed;
         if (keys.matches(data, "tui.select.cancel")) {
           done(undefined);
         } else if (!scrollWithDefaultEnter && keys.matches(data, "tui.select.confirm")) {
           if (pending === undefined) confirm();
           else pending.confirm = true;
-        } else if (matchesKey(data, "ctrl+p") || keys.matches(data, "tui.select.up")) {
+        } else if (keys.matches(data, "tui.select.up")) {
           move((index) => index - 1);
-        } else if (matchesKey(data, "ctrl+n") || keys.matches(data, "tui.select.down")) {
+        } else if (keys.matches(data, "tui.select.down")) {
           move((index) => index + 1);
         } else if (pageIndex !== undefined) {
           move((index) => getSelectPageIndex(keys, data, index, matches.length, pageSize) ?? index);
-        } else if (matchesKey(data, "ctrl+/") || matchesKey(data, "ctrl+_")) {
+        } else if (matchesPaneKey(data, bindings.previous)) {
+          move((index) => index - 1);
+        } else if (matchesPaneKey(data, bindings.next)) {
+          move((index) => index + 1);
+        } else if (matchesPaneKey(data, bindings.togglePreview)) {
           previewOverride = !previewVisible;
-        } else if (previewScroll) {
-          offset += matchesKey(data, "ctrl+j") ? 1 : -1;
-        } else if (previewVisible && (matchesKey(data, "alt+left") || matchesKey(data, "alt+right"))) {
-          column += matchesKey(data, "alt+right") ? panStep : -panStep;
+        } else if (scrollDown || scrollUp) {
+          offset += scrollDown ? 1 : -1;
+        } else if (panRight || panLeft) {
+          column += panRight ? panStep : -panStep;
         } else {
           const before = input.getValue();
           input.handleInput(data);
@@ -367,7 +409,7 @@ function pickPrompt(
   return showAttachedWidget(ctx.ui, "studio:prompt-history", undefined, create, { focus: editor === undefined });
 }
 
-export function registerPromptHistory(pi: ExtensionAPI): void {
+export function registerPromptHistory(pi: ExtensionAPI, bindings = defaultPaneKeybindings.history): void {
   const path = join(getAgentDir(), "studio-prompt-history.sqlite");
   let factory: EditorFactory | undefined;
   let activeEditor: HistoryEditor | undefined;
@@ -386,7 +428,7 @@ export function registerPromptHistory(pi: ExtensionAPI): void {
       return;
     }
     const editor = ctx.ui.getEditorComponent() === factory ? activeEditor : undefined;
-    await pickPrompt(ctx, prompts, query, editor);
+    await pickPrompt(ctx, prompts, query, editor, bindings);
   };
 
   pi.registerCommand("history", {

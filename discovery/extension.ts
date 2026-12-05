@@ -154,6 +154,7 @@ export function registerDiscovery(
       storage((db) => db.change(id, update));
     },
     documentActionBusy,
+    keybindings?.supervision,
   );
   pi.on("session_start", (event, ctx) => {
     selected = undefined;

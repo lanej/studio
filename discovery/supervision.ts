@@ -1,3 +1,5 @@
+import { loadConfig } from "../config.ts";
+import { defaultPaneKeybindings } from "../components/pane-keybindings.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { selectorText } from "@lanej/pi-components";
 import { existsSync } from "node:fs";
@@ -12,6 +14,7 @@ import { HandoffPhase, type Discovery } from "./model.ts";
 import { showSupervision, type SupervisionBead } from "./supervision-panel.ts";
 
 const statusKey = "studio-supervision";
+const supervisionPollMs = 1_500;
 const turnType = "studio:supervision";
 const superviseTools = new Set(["recover_socrates_work", "ask_user_question", "read", "grep", "find", "ls"]);
 const noticeSchema = z.object({ discovery: z.uuid(), operation: z.uuid(), receipts: z.array(z.string()).min(1) });
@@ -151,6 +154,7 @@ export function registerSupervision(
   selected: (ctx: ExtensionContext) => Discovery | undefined,
   change: (id: string, update: (row: Discovery) => void) => void,
   busy: () => boolean,
+  keys = defaultPaneKeybindings.supervision,
 ) {
   let active = false;
   let activeDiscovery: string | undefined;
@@ -257,7 +261,7 @@ export function registerSupervision(
     };
     update();
     if (!approving && selected(ctx)?.handoff?.supervision === undefined) return;
-    timer = setInterval(update, 1500);
+    timer = setInterval(update, supervisionPollMs);
     timer.unref();
   };
   pi.on("session_start", (_event, ctx) => {
@@ -325,19 +329,25 @@ export function registerSupervision(
         ctx.ui.notify("No supervision goal is active for the selected discovery.", "info");
         return;
       }
-      await showSupervision(ctx, () => {
-        const current = selected(ctx);
-        if (current === undefined || current.id !== record.id) return undefined;
-        const status = goal(current);
-        if (status === undefined) return undefined;
-        const queue = current.handoff?.supervision;
-        return {
-          ...status,
-          title: current.title,
-          root: current.graph?.["root"],
-          noticePending: queue?.dispatched.some((receipt) => !queue.received.includes(receipt)) === true,
-        };
-      });
+      const { supervision_ms: refreshMs } = (await loadConfig()).display.refresh;
+      await showSupervision(
+        ctx,
+        () => {
+          const current = selected(ctx);
+          if (current === undefined || current.id !== record.id) return undefined;
+          const status = goal(current);
+          if (status === undefined) return undefined;
+          const queue = current.handoff?.supervision;
+          return {
+            ...status,
+            title: current.title,
+            root: current.graph?.["root"],
+            noticePending: queue?.dispatched.some((receipt) => !queue.received.includes(receipt)) === true,
+          };
+        },
+        keys,
+        refreshMs,
+      );
     },
   });
   return { watch, active: () => active };

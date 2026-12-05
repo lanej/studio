@@ -83,9 +83,12 @@ export function mermaidDefinition(name = mermaidTool) {
     },
     parameters,
     async execute(_call, args, signal) {
+      const { timeout_ms: timeoutMs, executable, ...appearance } = (await loadConfig()).display.mermaid;
       const artifact = await renderMermaidArtifact(join(stateDirectory(), "artifacts", "mermaid"), args.source, {
         ...(signal ? { signal } : {}),
-        appearance: (await loadConfig()).display.mermaid,
+        appearance,
+        ...(timeoutMs === undefined ? {} : { timeoutMs }),
+        ...(executable === undefined ? {} : { executable }),
       });
       const image =
         artifact.status === "rendered" ? await inlinePreview(artifact.pngPath).catch(() => undefined) : undefined;

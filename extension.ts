@@ -64,7 +64,7 @@ export function registerStudio(
 ): OpenTasks {
   registerPlanningDocuments(pi);
   registerHistoryBindings(pi);
-  if (managed === undefined) registerPromptHistory(pi);
+  if (managed === undefined) registerPromptHistory(pi, keybindings.history);
   registerActivationAdmission(pi);
   registerSessionForks(pi);
   const intelligence = registerCodeIntelligence(pi);

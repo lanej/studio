@@ -18,7 +18,7 @@ import { Discoveries } from "../discovery/store.ts";
 import { HandoffPhase } from "../discovery/model.ts";
 import { StudioProfile, configSchema, exampleConfig } from "../config.ts";
 import { profileDigest } from "../execution/profile.ts";
-import { ExecutionStore, executionSchema, ExecutionPhase } from "../execution/store.ts";
+import { ExecutionStore, executionSchema, ExecutionPhase, VerificationPhase } from "../execution/store.ts";
 import { reconcileAttempt, retainClaim } from "../execution/recovery.ts";
 import { maintainAttempt } from "../execution/supervisor.ts";
 import { writeFile } from "node:fs/promises";
@@ -26,6 +26,101 @@ import { draftSchema, planDigest } from "../planning/plan.ts";
 import { beadSchema, owner } from "../tasks/service-contracts.ts";
 import { randomUUID } from "node:crypto";
 import { specRecord } from "../socrates/spec.ts";
+import { run, processStart } from "../process.ts";
+import { safeGit } from "../execution/git.ts";
+import { gitState } from "../execution/verification-checks.ts";
+import type { RuntimeProject } from "../execution/target.ts";
+import type { NativeBeads } from "./beads-fixture.ts";
+import { fileURLToPath } from "node:url";
+
+async function checkVerificationDeadline(fixture: NativeBeads, project: RuntimeProject): Promise<void> {
+  const id = randomUUID();
+  const token = randomUUID();
+  const created = await fixture.command([
+    "create",
+    "--title",
+    "Check the verifier deadline",
+    "--type",
+    "task",
+    "--json",
+  ]);
+  assert.equal(created.code, 0, created.stderr);
+  const beadId = z.object({ id: z.string() }).parse(JSON.parse(created.stdout)).id;
+  const service = new ExecutionBeads(project.source);
+  await service.claim(await service.get(beadId), id);
+  const bead = await service.bind(await service.get(beadId), id);
+  const repo = join(fixture.directory, "deadline-repository");
+  const checkout = join(fixture.directory, "deadline-worktree");
+  await run("git", ["init", "--initial-branch=main", repo], { cwd: fixture.directory });
+  const git = (args: string[]) =>
+    run(
+      "git",
+      [
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "-c",
+        "core.hooksPath=/dev/null",
+        ...args,
+      ],
+      { cwd: repo },
+    );
+  await git(["commit", "--quiet", "--allow-empty", "-m", "Deadline fixture"]);
+  await git(["worktree", "add", "-b", "deadline", checkout]);
+  const before = await gitState(checkout, "deadline", (args, env) =>
+    safeGit(repo, checkout, args, env?.["GIT_INDEX_FILE"] === undefined ? {} : { indexFile: env["GIT_INDEX_FILE"] }),
+  );
+  const state = join(fixture.directory, "deadline-state");
+  const store = new ExecutionStore(state);
+  try {
+    store.enroll({ ...project, root: repo, verificationTimeoutMs: 1_000 });
+    const check = [process.execPath, "-e", "await Bun.sleep(10_000)"];
+    store.saveAttempt(
+      executionSchema.parse({
+        id,
+        project: project.id,
+        bead,
+        revision: bead.revision,
+        launchToken: token,
+        phase: ExecutionPhase.Running,
+        pid: process.pid,
+        started: await processStart(process.pid),
+        checkout: {
+          primary: repo,
+          root: repo,
+          path: checkout,
+          task_id: id,
+          owner_id: id,
+          agent: "codex",
+          branch: "deadline",
+          created_at: new Date().toISOString(),
+          base_ref: "main",
+        },
+        check,
+        verification: { summary: "Deadline fixture", check, ...before, exitCode: null, output: "" },
+        verifier: { phase: VerificationPhase.Launching },
+        message: "Admitted deadline fixture",
+      }),
+    );
+    const cli = fileURLToPath(new URL("../scripts/studio", import.meta.url));
+    await assert.rejects(
+      run(cli, ["runtime", "verify", id, "--token", token], {
+        cwd: checkout,
+        env: { ...process.env, STUDIO_STATE_DIR: state },
+        timeout: 15_000,
+      }),
+      /exceeded its 1000 ms timeout/u,
+    );
+    const completed = store.attempt(id);
+    assert.equal(completed.verifier?.phase, VerificationPhase.Complete);
+    assert.equal(completed.verification?.exitCode, -1);
+    assert.match(completed.verification.reason ?? "", /exceeded its 1000 ms timeout/u);
+    assert.equal((await service.get(beadId)).status, "in_progress");
+  } finally {
+    store.close();
+  }
+}
 
 const program = new Command().requiredOption("--bd <path>").requiredOption("--dolt <path>");
 program.parse();
@@ -534,7 +629,8 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
     else process.env["STUDIO_CONFIG"] = previousConfig;
   }
+  await checkVerificationDeadline(fixture, project);
   console.log(
-    `Native Beads graph, amendment, atomic admission, heartbeat, and completion passed (${join(fixture.workspace, ".beads")}).`,
+    `Native Beads graph, amendment, atomic admission, heartbeat, completion, and verifier deadline passed (${join(fixture.workspace, ".beads")}).`,
   );
 });

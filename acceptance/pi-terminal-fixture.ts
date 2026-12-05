@@ -153,6 +153,8 @@ export function tool(name: string, argumentsValue: unknown, id = name) {
   };
 }
 
+type CaptureColors = { foreground: string; background: string; ansiPalette?: string[] };
+
 type TerminalOptions = {
   project: string;
   env: NodeJS.ProcessEnv;
@@ -164,6 +166,7 @@ type TerminalOptions = {
   model?: string;
   launcher?: string | undefined;
   args?: string[];
+  captureColors?: CaptureColors;
 };
 type Frame = [top: number, bottom: number, left: number, right: number];
 type Selection = [row: number, column: number, label: string];
@@ -174,6 +177,7 @@ export class PiTerminal {
   readonly screen: TerminalScreen;
   readonly pty: NativePty;
   readonly output: string | undefined;
+  #captureColors: CaptureColors;
   #screenFailure: Error | undefined;
   #synchronizedOutput = false;
   #modePrefix = "";
@@ -191,6 +195,10 @@ export class PiTerminal {
       args = [],
     } = options;
     this.output = output;
+    this.#captureColors = options.captureColors ?? {
+      foreground: palette["text"] ?? "#ffffff",
+      background: palette["surface"] ?? "#000000",
+    };
     this.screen = new TerminalScreen(columns, rows);
     this.pty = new NativePty(
       [
@@ -283,9 +291,7 @@ export class PiTerminal {
     await Promise.all([
       writeFile(`${prefix}.txt`, `${this.text()}\n`),
       writeFile(`${prefix}.ansi`, this.raw),
-      this.screen
-        .png({ foreground: palette["text"] ?? "#ffffff", background: palette["surface"] ?? "#000000" })
-        .then((png) => writeFile(`${prefix}.png`, png)),
+      this.screen.png(this.#captureColors).then((png) => writeFile(`${prefix}.png`, png)),
     ]);
   }
 
