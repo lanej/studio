@@ -54,24 +54,115 @@ const captureStyle = {
   cellHeight,
 };
 
-function hasKittyPng(terminal: PiTerminal, png: string) {
-  // Kitty sends large images in consecutive 4 KiB chunks.
-  const stream = terminal.raw.toString("latin1").replaceAll("\x1b\\\x1b_Gm=1;", "").replaceAll("\x1b\\\x1b_Gm=0;", "");
-  return stream.includes("\x1b_Ga=T,") && stream.includes(`;${png}\x1b\\`);
+// Kitty splits a single PNG across consecutive 4 KiB uploads; iTerm2 sends a single OSC sequence.
+function imagePayloads(terminal: PiTerminal, protocol: string): string[] {
+  const kitty = protocol === "kitty";
+  const raw = terminal.raw.toString("latin1");
+  const stream = kitty ? raw.replaceAll("\x1b\\\x1b_Gm=1;", "").replaceAll("\x1b\\\x1b_Gm=0;", "") : raw;
+  const images = new Set<string>();
+  for (const frame of stream.split(kitty ? "\x1b_Ga=T," : "\x1b]1337;File=").slice(1)) {
+    const header = frame.indexOf(kitty ? ";" : ":");
+    const end = frame.indexOf(kitty ? "\x1b\\" : "\x07");
+    if (header >= 0 && end > header) images.add(frame.slice(header + 1, end));
+  }
+  return [...images];
 }
 
-async function checkLeadStartup(terminal: PiTerminal, scenario: string): Promise<void> {
+type Bounds = { x: number; y: number; width: number; height: number };
+
+function checkGrid(hero: Bounds, companions: Bounds[]): void {
+  const perRow = companions.length > 2 ? 2 : 1;
+  for (const [i, tile] of companions.entries()) {
+    assert(tile.x >= hero.x + hero.width, "Companions must sit to the right of Studio");
+    assert(tile.y >= hero.y && tile.y + tile.height <= hero.y + hero.height, "The grid must fit beside the hero");
+    const above = companions[i - perRow];
+    if (above) {
+      assert.equal(tile.x, above.x, "Companions must share a left edge within each column");
+      assert(tile.y >= above.y + above.height, "The lower row must sit below the upper row");
+    }
+    const left = companions[i - 1];
+    if (i % perRow !== 0 && left) {
+      assert.equal(tile.y, left.y);
+      assert(tile.x >= left.x + left.width, "Companions must appear in brand order across each row");
+    }
+  }
+}
+
+// Locate the exact source artwork inside the transmitted PNG, independent of the designer's choice
+// of gutters. Erase each verified rectangle so that any extra badge or caption is detected.
+function takeTile(canvas: Buffer, canvasWidth: number, png: Uint8Array): Bounds {
+  const tile = PhotonImage.new_from_byteslice(png);
+  const width = tile.get_width();
+  const height = tile.get_height();
+  const source = Buffer.from(tile.get_raw_pixels());
+  tile.free();
+  const tileStride = width * 4;
+  const canvasStride = canvasWidth * 4;
+  const middle = Math.floor(height / 2);
+  const scanline = source.subarray(middle * tileStride, (middle + 1) * tileStride);
+  for (let hit = canvas.indexOf(scanline); hit >= 0; hit = canvas.indexOf(scanline, hit + 1)) {
+    const start = hit - middle * canvasStride;
+    if (start < 0 || start % 4 !== 0 || (start % canvasStride) + tileStride > canvasStride) continue;
+    const matches = Array.from({ length: height }, (_, row) => {
+      const offset = start + row * canvasStride;
+      return canvas
+        .subarray(offset, offset + tileStride)
+        .equals(source.subarray(row * tileStride, (row + 1) * tileStride));
+    });
+    if (!matches.every(Boolean)) continue;
+    for (let row = 0; row < height; row++) {
+      const offset = start + row * canvasStride;
+      canvas.fill(0, offset, offset + tileStride);
+    }
+    return { x: (start % canvasStride) / 4, y: Math.floor(start / canvasStride), width, height };
+  }
+  throw new Error("The transmitted graphic does not contain the original artwork");
+}
+
+async function checkPiecePixels(payload: string, pieces: string[]): Promise<void> {
+  const image = PhotonImage.new_from_byteslice(Buffer.from(payload, "base64"));
+  const width = image.get_width();
+  const pixels = Buffer.from(image.get_raw_pixels());
+  image.free();
+  const hero = takeTile(pixels, width, Buffer.from(startupPng, "base64"));
+  const tiles = await Promise.all(
+    pieces.map((name) => readFile(join(root, "resources/startup", `${name.toLowerCase()}.png`))),
+  );
+  checkGrid(
+    hero,
+    tiles.map((tile) => takeTile(pixels, width, tile)),
+  );
+  assert(
+    pixels.every((byte) => byte === 0),
+    "The startup image contained extra artwork or a heading",
+  );
+}
+
+async function checkLeadStartup(terminal: PiTerminal, scenario: string, pieces: string[] = []): Promise<void> {
   const textAperture = () => terminal.screen.display.some((line) => line.includes("Studio") && /[▀-▟]/u.test(line));
   if (scenario === "kitty" || scenario === "iterm2") {
     await terminal.wait(
-      () => (scenario === "kitty" ? hasKittyPng(terminal, startupPng) : terminal.raw.includes(`:${startupPng}\x07`)),
-      `Expected the SVG-derived Studio lockup on the ${scenario} opening screen`,
+      () =>
+        imagePayloads(terminal, scenario).some((image) =>
+          pieces.length > 0 ? image !== startupPng : image === startupPng,
+        ),
+      `Expected the Studio opening image on ${scenario}`,
       30_000,
     );
+    const images = imagePayloads(terminal, scenario);
+    assert.equal(images.length, 1, "Studio and its companion grid must use a single graphic");
+    assert(images[0] !== undefined);
+    if (pieces.length > 0) await checkPiecePixels(images[0], pieces);
+    else assert.equal(images[0], startupPng);
     assert(!textAperture(), "Startup rendered both the text aperture and the image");
     await terminal.send("kept draft");
     await terminal.contains("kept draft");
-    if (scenario === "kitty") {
+    if (scenario === "kitty" && pieces.length > 0) {
+      await terminal.resize(64, 27);
+      await terminal.wait(
+        () => imagePayloads(terminal, scenario).includes(startupPng) && terminal.text().includes("kept draft"),
+        "A narrow pane should restore the original Studio graphic and retain the draft",
+      );
       const offset = terminal.raw.length;
       await terminal.resize(15, 10);
       await terminal.wait(
@@ -83,8 +174,32 @@ async function checkLeadStartup(terminal: PiTerminal, scenario: string): Promise
     }
   } else {
     await terminal.wait(textAperture, `Expected the text aperture for ${scenario}`, 30_000);
+    if (pieces.length > 0) {
+      await terminal.wait(() => pieces.every((name) => terminal.text().includes(name)), "Missing startup companion");
+      const screen = terminal.screen.display;
+      const y = screen.findIndex((line) => /[▀-▟]/u.test(line));
+      const lockup = screen.find((line) => line.includes("Studio") && /[▀-▟]/u.test(line));
+      assert(lockup !== undefined && y >= 0);
+      const hero = {
+        x: 0,
+        y,
+        width: lockup.indexOf("Studio") + "Studio".length,
+        height: screen.filter((line) => /[▀-▟]/u.test(line)).length,
+      };
+      checkGrid(
+        hero,
+        pieces.map((name) => {
+          const row = screen.findIndex((line) => line.includes(name));
+          return { x: screen[row]?.indexOf(name) ?? -1, y: row, width: name.length, height: 1 };
+        }),
+      );
+      for (const name of ["Producer", "Publisher", "Copydesk", "Stagehand"]) {
+        assert.equal(terminal.text().includes(name), pieces.includes(name));
+      }
+    }
     assert(!terminal.raw.includes("\x1b]1337;File=") && !terminal.raw.includes("\x1b_Ga=T,"));
   }
+  assert(!terminal.text().includes("Enabled"), "Startup should have no Enabled heading");
 }
 
 // The fullscreen TUI transmits the image at its cursor (Kitty C=1) and can later
@@ -242,11 +357,41 @@ console.log(s.getSessionFile());`,
       rows,
       output,
     };
-    const fresh = new PiTerminal(terminalOptions);
+    const enabled = { enabled: true };
+    const all = {
+      runtime: enabled,
+      integrations: { octo: enabled, neovim: enabled, zellij: enabled, worktrees: enabled },
+    };
+    const pair = { integrations: { octo: enabled, neovim: enabled, zellij: enabled } };
+    const single = { integrations: { worktrees: enabled } };
+    const startup =
+      scenario === "iterm2"
+        ? { config: pair, pieces: ["Publisher", "Copydesk"] }
+        : scenario === "disabled"
+          ? { config: single, pieces: ["Stagehand"] }
+          : { config: all, pieces: ["Producer", "Publisher", "Copydesk", "Stagehand"] };
+    const enabledConfig = join(home, "startup-pieces.json");
+    await writeJson(enabledConfig, startup.config);
+    const fresh = new PiTerminal({ ...terminalOptions, env: { ...terminalOptions.env, STUDIO_CONFIG: enabledConfig } });
     try {
-      await checkLeadStartup(fresh, scenario);
+      await checkLeadStartup(fresh, scenario, startup.pieces);
     } finally {
       await fresh.close();
+    }
+    if (scenario === "kitty") {
+      for (const config of [{}, { display: { startup: "studio-only" }, integrations: { octo: enabled } }]) {
+        const configPath = join(home, "startup-studio-only.json");
+        await writeJson(configPath, config);
+        const compact = new PiTerminal({
+          ...terminalOptions,
+          env: { ...terminalOptions.env, STUDIO_CONFIG: configPath },
+        });
+        try {
+          await checkLeadStartup(compact, scenario);
+        } finally {
+          await compact.close();
+        }
+      }
     }
     // Replay the same original read and keep each settings probe out of later transcripts.
     const replay = scenario === "kitty" ? session : join(home, `${scenario}.jsonl`);
@@ -267,7 +412,7 @@ console.log(s.getSessionFile());`,
       await terminal.contains(missing);
       if (scenario === "kitty") {
         await terminal.wait(
-          () => hasKittyPng(terminal, dashboardPng),
+          () => imagePayloads(terminal, "kitty").includes(dashboardPng),
           "Expected the dashboard in native Kitty graphics",
         );
         await captureGraphic(terminal);
@@ -341,10 +486,8 @@ await Bun.write(legacy, [manager.getHeader(),...entries].map(e=>JSON.stringify(e
     await old.send("\x0f");
     await old.contains(alt);
     await old.pump(250);
-    for (const image of old.raw.toString("latin1").split("\x1b]1337;File=").slice(1)) {
-      const data = image.slice(image.indexOf(":") + 1, image.indexOf("\x07"));
-      assert.equal(data, startupPng, "Legacy read displayed an image despite an unknown original cwd");
-    }
+    for (const image of imagePayloads(old, "iterm2"))
+      assert.equal(image, startupPng, "Legacy read displayed an image despite an unknown original cwd");
   } finally {
     await old.close();
   }
@@ -356,7 +499,7 @@ await Bun.write(legacy, [manager.getHeader(),...entries].map(e=>JSON.stringify(e
     .find((message) => message?.role === "toolResult" && message.toolCallId === "read-report-1");
   assert.deepEqual(saved?.content, [{ type: "text", text: markdown }]);
   console.log(
-    "Native Studio rendered the SVG-derived startup image in Kitty and iTerm2, preserved the text fallback, and displayed document-relative images with the original provider and transcript Markdown.",
+    "Native Studio displayed its right-hand companion grid in Kitty, iTerm2 and text, and displayed document-relative images with the original provider and transcript Markdown.",
   );
 } finally {
   await server.stop(true);

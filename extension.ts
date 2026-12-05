@@ -13,6 +13,7 @@ import { registerActivation, registerActivationAdmission } from "./activation/ex
 import { registerCodeIntelligence } from "./code-intelligence/extension.ts";
 import { inspectIntegrations } from "./integrations/availability.ts";
 import { registerDiagrams } from "./diagram/extension.ts";
+import { installStartupPieces } from "./lead/startup-pieces.ts";
 import { registerMermaidPreview } from "./diagram/mermaid-preview.ts";
 import { registerMermaidTool } from "./diagram/mermaid-tool.ts";
 import { registerSearchRendering } from "./model-tools/search-renderer.ts";
@@ -139,6 +140,7 @@ export function registerStudio(
       const mode = piModeSchema.parse(ctx.mode);
       displayRefresh = config.display.refresh;
       if (mode === PiMode.Tui) {
+        if (!managed) installStartupPieces(ctx.ui, config);
         if (config.display.theme !== undefined) {
           try {
             const theme = await loadTerminalTheme(config.display.theme, ctx.ui);

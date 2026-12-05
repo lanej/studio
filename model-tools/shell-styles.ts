@@ -1,4 +1,5 @@
 import type { Theme, ThemeBg } from "@earendil-works/pi-coding-agent";
+import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { z } from "zod";
 import { shellColorAnsi } from "./shell-palette.ts";
 
@@ -35,6 +36,7 @@ export function shellStyleRows(
   metadata: unknown,
   theme: Theme,
   background: ThemeBg,
+  displayedRows?: readonly string[],
 ): Map<number, string> {
   const rows = new Map<number, string>();
   if (!Array.isArray(metadata) || metadata.length === 0 || metadata.length > 1024) return rows;
@@ -69,12 +71,17 @@ export function shellStyleRows(
   let index = 0;
   for (const [row, line] of output.split("\n").entries()) {
     const end = start + line.length;
-    let cursor = start;
+    // A compact search row drops leading path components. Clip source ranges
+    // in UTF-16 offsets so wide characters in that prefix cannot shift its colors.
+    const rendered = displayedRows?.[row];
+    const suffix = rendered === undefined || rendered === line ? line : stripTerminalSequences(rendered);
+    const visibleStart = line.endsWith(suffix) ? end - suffix.length : end;
+    let cursor = visibleStart;
     let styled = "";
     while (index < parsed.data.length) {
       const range = parsed.data[index];
       if (!range || range[0] >= end) break;
-      const from = Math.max(start, range[0]);
+      const from = Math.max(visibleStart, range[0]);
       const to = Math.min(end, range[1]);
       if (from < to) {
         if (cursor < from) styled += theme.fg("toolOutput", output.slice(cursor, from));

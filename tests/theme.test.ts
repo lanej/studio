@@ -1,4 +1,6 @@
 import { configuredThemeName, usesThemeBase } from "../components/theme-identity.ts";
+import { configSchema } from "../config.ts";
+import { enabledStudioPieces } from "../lead/startup-pieces.ts";
 import { shellColorAnsi } from "../model-tools/shell-palette.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -54,6 +56,29 @@ function luminance({ r, g, b }: ReturnType<typeof colorToRgb>): number {
   }
   return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 }
+
+await test("the startup lists the configured Studio companions in brand order", () => {
+  const enabled = { enabled: true };
+  const cases = [
+    { config: {}, pieces: [] },
+    { config: { runtime: enabled }, pieces: ["producer"] },
+    { config: { integrations: { octo: enabled } }, pieces: ["publisher"] },
+    { config: { integrations: { worktrees: enabled } }, pieces: ["stagehand"] },
+    { config: { integrations: { neovim: enabled } }, pieces: [] },
+    { config: { integrations: { zellij: enabled } }, pieces: [] },
+    { config: { integrations: { neovim: enabled, zellij: enabled } }, pieces: ["copydesk"] },
+    {
+      config: {
+        runtime: enabled,
+        integrations: { worktrees: enabled, neovim: enabled, zellij: enabled, octo: enabled },
+      },
+      pieces: ["producer", "publisher", "copydesk", "stagehand"],
+    },
+  ];
+  for (const { config, pieces } of cases) {
+    assert.deepEqual(enabledStudioPieces(configSchema.parse(config)), pieces);
+  }
+});
 
 await test("Studio's high-resolution terminal image matches the canonical Full Spectrum lockup", async () => {
   const wasm = Bun.file(new URL(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm")));
