@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { Parser, type Language, type Tree } from "@vscode/tree-sitter-wasm";
 import { loadLanguage, type SyntaxNode } from "./tree-sitter.ts";
 
@@ -62,8 +63,8 @@ function headerStyles(root: SyntaxNode): ShellStyle[] {
 }
 
 // Tree-sitter supplies the word boundaries and quoting mode. Only resolve
-// literal arguments: expansions and globs can change both argv and its length.
-function literal(node: SyntaxNode): string | undefined {
+// words with a known value: substitutions and globs can also change argv's length.
+function literal(node: SyntaxNode, wholeArgument = false): string | undefined {
   const raw = node.text;
   switch (node.type) {
     case "raw_string":
@@ -74,11 +75,16 @@ function literal(node: SyntaxNode): string | undefined {
         : undefined;
     case "number":
       return raw;
-    case "word":
+    case "word": {
       // Each escape consumes one literal character. Unescaped glob or brace
       // syntax can expand to several arguments, even within one word node.
-      if (raw.startsWith("~") || !/^(?:\\[^\n]|[^\\*?[\]{}`$])+$/u.test(raw)) return undefined;
-      return raw.replace(/\\([^\n])/gu, "$1");
+      if (!/^(?:\\[^\n]|[^\\*?[\]{}`$])+$/u.test(raw)) return undefined;
+      const value = raw.replace(/\\([^\n])/gu, "$1");
+      if (!raw.startsWith("~")) return value;
+      // Bash expands the current user's unquoted home prefix to exactly one word.
+      // A quoted tilde or one inside a concatenation has different shell semantics.
+      return wholeArgument && (raw === "~" || raw.startsWith("~/")) ? homedir() + value.slice(1) : undefined;
+    }
     case "concatenation": {
       let value = "";
       for (const child of node.namedChildren) {
@@ -107,7 +113,7 @@ function commandWords(command: SyntaxNode): string[] | undefined {
       if (value === undefined) return undefined;
       words.push(value);
     } else if (field === "argument") {
-      const value = literal(child);
+      const value = literal(child, true);
       if (value === undefined) return undefined;
       words.push(value);
     } else {
