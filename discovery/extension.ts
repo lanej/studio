@@ -22,6 +22,7 @@ import { frozenDiscoveryTurn, socratesGuidance } from "../socrates/guidance.ts";
 import { LeadMode, TaskDelivery, describePlan, draftSchema, planDigest, reviseDelivery } from "../planning/plan.ts";
 import { isEntry, PiEntryType } from "../integrations/pi-contract.ts";
 import { producerOnPath } from "../integrations/producer.ts";
+import { isUnattended } from "../sessions/attendance.ts";
 import { reviewHandoff } from "./handoff-review.ts";
 import { markdownPanel } from "../components/panels.ts";
 import { reviewPlan } from "../planning/approval.ts";
@@ -895,6 +896,7 @@ export function registerDiscovery(
     if (
       completed?.completed !== true ||
       event.aborted ||
+      isUnattended(ctx) ||
       !ctx.hasUI ||
       !ctx.isIdle() ||
       ctx.hasPendingMessages() ||

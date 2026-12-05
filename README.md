@@ -86,13 +86,13 @@ Choose how closely you want to follow a task. [Producer](RUNTIME.md) runs approv
 
 *Send guidance to a running worker while keeping the rest of the work in view.*
 
-**Unattended: let approved work continue.** Tasks proceed without routine replies while you focus elsewhere. Close the view and return later to inspect the result and its independent review. Decisions that need your input still wait for an answer.
+**Unattended: let work continue without interaction.** A consequential decision pauses the affected work and leaves a blocker for you to review when you return.
 
 [![Unattended Studio task in independent review, with expanded tool output and previously accepted guidance still visible](docs/assets/runtime-worker-review.png)](docs/assets/runtime-worker-review.png)
 
 *Follow the result into independent review, with the transcript and prior guidance still available. Both screenshots are native Sage Midnight captures from a controlled fixture.*
 
-Open `producer status`, select an attempt, and press **v** for its live or saved view. Use **a** to change attendance on a live attempt and **s** to send guidance to a running implementation worker. **Unattended is the default.** Both modes follow the same approval, verification, and review process; closing a view leaves the work running.
+In the Studio conversation, use `/attendance unattended TASK` to run a task in the current session, and `/attendance attended` to take part again. For delegated work, open `producer status`, select an attempt, and press **v**. Press **a** to change attendance, then **s** to send guidance in Attended mode. Delegated work starts Unattended.
 
 [Set up managed execution](RUNTIME.md) · [Inspect tasks and workers](docs/guide.md#discovery-and-approved-work)
 

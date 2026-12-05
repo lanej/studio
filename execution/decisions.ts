@@ -162,6 +162,7 @@ export async function answerDecision(id: string, requestId: string, input: strin
       )
         throw new Error("The attempt or project changed during answer validation; refresh and retry");
       row.operatorDecisions = [...(row.operatorDecisions ?? []).slice(0, -1), answered];
+      if (evidence === undefined) row.attendance = "attended";
       row.phase = ExecutionPhase.Queued;
       row.launchToken = undefined;
       row.launchSettled = true;
