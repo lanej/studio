@@ -75,6 +75,18 @@ describe("offline Commander completion", () => {
     expect(query("runtime", "help", "sta")).toEqual(["start", "status"]);
   });
 
+  test("bug template and filing guidance work offline", () => {
+    expect(query("bug", "tem")).toEqual(["template"]);
+    offline((invoke) => {
+      const template = invoke("bug", "template");
+      expect(template).toContain("## Observed behavior");
+      expect(template).toContain("## Expected behavior");
+      const guide = invoke("skill", "--topic", "bug-report");
+      expect(guide).toContain("studio bug template");
+      expect(guide).toContain("octo-manager issue file --repo lanej/studio");
+    });
+  });
+
   test("flags are command-specific and prefix filtered", () => {
     expect(query("tasks", "--j")).toEqual(["--json"]);
     expect(query("config", "--r")).toEqual(["--region"]);

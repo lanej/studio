@@ -252,16 +252,25 @@ program
     output(await archiveLead(id));
   });
 program
+  .command("bug")
+  .description("Prepare a Studio bug report")
+  .command("template")
+  .description("Print the bundled Studio bug report template")
+  .action(() => {
+    process.stdout.write(readFileSync(join(packageRoot, "resources/bug-report.md"), "utf8"));
+  });
+program
   .command("skill")
   .description("Read compact agent guidance without configuration or services")
   .addOption(new Option("--topic <topic>", "Choose a Studio workflow").choices(Object.values(HelpTopic)))
   .action((options: { topic?: string }) => {
     const topic = options.topic === undefined ? undefined : z.enum(HelpTopic).parse(options.topic);
-    if (topic === HelpTopic.BugReport) {
-      process.stdout.write(readFileSync(join(packageRoot, "resources/bug-report.md"), "utf8"));
-      return;
-    }
     const topics = {
+      [HelpTopic.BugReport]: `# Reporting a Studio bug
+
+Run \`studio bug template > report.md\` to get the repository's template. Draft a short title and fill in the report from observed behavior and supplied evidence. Agent callers use the drafting-only bug-reporter. Review the title, body, and evidence before filing.
+
+File the reviewed report with \`octo-manager issue file --repo lanej/studio --title TITLE --body-file report.md\`. Octo returns the issue URL and request ID. If the outcome is unconfirmed, retry with that request ID and the same report to check for the saved issue.`,
       [HelpTopic.Tasks]:
         "Use studio tasks [FULL_ID] [--json]. Use beadsService.url and projectId for the HTTP workflow. Existing workspace/database/branch settings still support read-only inspection. Containment and blockers remain separate. Observed descriptions are not accepted execution scope.",
       [HelpTopic.Compaction]:
@@ -272,7 +281,7 @@ program
         "From the repository in Zellij: studio start BEAD_ID -- bun run test. Supply a check that covers the accepted criteria; omit it for human review. Repeat the command to focus the registered worker. Use /task-submit SUMMARY in its Pi pane. Inspect studio tasks BEAD_ID --json for the result.",
       [HelpTopic.Runtime]:
         "Use studio runtime status --summary for a bounded snapshot with attempt and pending request IDs, or --json for full receipts. In a terminal, Enter opens the task preview. Use studio runtime bead close PROJECT_ID BEAD_ID --reason TEXT or studio runtime bead delete PROJECT_ID BEAD_ID --confirm BEAD_ID to act on one eligible bead in an enrolled project.",
-    } satisfies Record<Exclude<HelpTopic, HelpTopic.BugReport>, string>;
+    } satisfies Record<HelpTopic, string>;
     console.log(
       topic !== undefined
         ? topics[topic]
