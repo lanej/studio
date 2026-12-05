@@ -5,6 +5,7 @@ import { processFailure, run } from "../process.ts";
 import { Zellij } from "../integrations/zellij.ts";
 import { loadConfig } from "../config.ts";
 import { requireIntegration } from "../integrations/availability.ts";
+import { ExecutionPhase } from "./phase.ts";
 import { statusLine, type RuntimeStatus } from "./status.ts";
 import type { Execution } from "./store.ts";
 
@@ -15,28 +16,38 @@ export interface ActiveWorkerPane {
   href: string;
 }
 
-export async function dashboardZellij(): Promise<Zellij | undefined> {
+interface WorkerPaneCaller {
+  session: string;
+  pane: number;
+  tab: number;
+  terminal: Pick<Zellij, "identity" | "switchToPane">;
+}
+
+export async function workerPaneCaller(): Promise<WorkerPaneCaller | undefined> {
   const session = process.env["ZELLIJ_SESSION_NAME"];
-  if (session === undefined || session === "" || !/^(?:terminal_)?\d+$/u.test(process.env["ZELLIJ_PANE_ID"] ?? ""))
-    return undefined;
+  const pane = /^(?:terminal_)?(\d+)$/u.exec(process.env["ZELLIJ_PANE_ID"] ?? "")?.[1];
+  if (session === undefined || session === "" || pane === undefined) return undefined;
   try {
     await requireIntegration(await loadConfig(), "zellij");
-    const caller = new Zellij(session);
-    await caller.launchTab();
-    return caller;
+    const terminal = new Zellij(session);
+    return { session, pane: Number(pane), tab: await terminal.launchTab(), terminal };
   } catch {
     return undefined;
   }
 }
 
-export async function activeWorkerPanes(snapshot: RuntimeStatus): Promise<Map<string, ActiveWorkerPane>> {
-  const active = new Set([...snapshot.activeWorkers, ...snapshot.activeReviewers]);
+export async function activeWorkerPanes(
+  snapshot: RuntimeStatus,
+  connect: (session: string) => Pick<Zellij, "identity" | "panes"> = (session) => new Zellij(session, undefined, false),
+): Promise<Map<string, ActiveWorkerPane>> {
+  const workers = new Set(snapshot.activeWorkers);
+  const reviewers = new Set(snapshot.activeReviewers);
   const sessions = new Map<string, Promise<{ socket: string; panes: Awaited<ReturnType<Zellij["panes"]>> }>>();
   const observe = (session: string) => {
     let observation = sessions.get(session);
     if (observation === undefined) {
       observation = Promise.resolve().then(async () => {
-        const zellij = new Zellij(session, undefined, false);
+        const zellij = connect(session);
         return { socket: zellij.identity, panes: await zellij.panes() };
       });
       sessions.set(session, observation);
@@ -46,8 +57,11 @@ export async function activeWorkerPanes(snapshot: RuntimeStatus): Promise<Map<st
   const links = new Map<string, ActiveWorkerPane>();
   await Promise.all(
     snapshot.attempts.map(async (attempt) => {
-      const token = attempt.launchToken;
-      if (!active.has(attempt.id) || token === undefined || attempt.launchSettled) return;
+      const { phase, pid, started, launchToken: token } = attempt;
+      const active =
+        (phase === ExecutionPhase.Running && workers.has(attempt.id)) ||
+        (phase === ExecutionPhase.Reviewing && reviewers.has(attempt.id));
+      if (!active || pid === undefined || started === undefined || token === undefined || attempt.launchSettled) return;
       const target = attempt.interactive ?? attempt.hostTerminal;
       const session = target?.session ?? snapshot.supervisor?.workerSession;
       if (session === undefined) return;
@@ -68,7 +82,7 @@ export async function activeWorkerPanes(snapshot: RuntimeStatus): Promise<Map<st
         const [pane] = matches;
         if (matches.length !== 1 || pane === undefined) return;
         const key = createHash("sha256")
-          .update(JSON.stringify([session, socket, pane.id, token]))
+          .update(JSON.stringify([session, socket, pane.tab_id, pane.id, pid, started, token, phase]))
           .digest("hex");
         links.set(attempt.id, {
           session,
@@ -82,6 +96,35 @@ export async function activeWorkerPanes(snapshot: RuntimeStatus): Promise<Map<st
     }),
   );
   return links;
+}
+
+/** Re-observe instead of trusting a rendered link or a picker selection. */
+export async function switchToWorkerPane(
+  caller: WorkerPaneCaller,
+  id: string,
+  target: ActiveWorkerPane,
+  read: () => Promise<RuntimeStatus | undefined>,
+  stillCurrent: () => boolean,
+  observe = { caller: workerPaneCaller, panes: activeWorkerPanes },
+): Promise<void> {
+  const snapshot = await read();
+  const fresh = snapshot === undefined ? undefined : (await observe.panes(snapshot)).get(id);
+  const source = fresh === undefined ? undefined : await observe.caller();
+  if (
+    source === undefined ||
+    fresh === undefined ||
+    source.session !== caller.session ||
+    source.pane !== caller.pane ||
+    source.tab !== caller.tab ||
+    source.terminal.identity !== caller.terminal.identity ||
+    fresh.href !== target.href ||
+    fresh.session !== target.session ||
+    fresh.socket !== target.socket ||
+    fresh.pane !== target.pane ||
+    !stillCurrent()
+  )
+    throw new Error("The worker pane changed or is no longer available");
+  await source.terminal.switchToPane(fresh.session, fresh.pane);
 }
 
 type WorkerTerminal = Pick<Zellij, "identity" | "detachedTab" | "panes" | "launch" | "renamePane" | "renameTab">;

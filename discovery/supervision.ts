@@ -1,23 +1,29 @@
-import { loadConfig } from "../config.ts";
-import { defaultPaneKeybindings } from "../components/pane-keybindings.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { selectorText } from "@lanej/pi-components";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { defaultPaneKeybindings } from "../components/pane-keybindings.ts";
+import { defaultDisplayRefresh, loadConfig } from "../config.ts";
 import { stateDirectory } from "../config/state.ts";
 import { ExecutionPhase } from "../execution/phase.ts";
+import { readRuntimeStatus, statusLine, type RuntimeStatus } from "../execution/status.ts";
 import { ExecutionStore, acceptedVerification, pendingDecision, type Execution } from "../execution/store.ts";
+import { activeWorkerPanes, switchToWorkerPane, workerPaneCaller } from "../execution/worker-terminal.ts";
 import { TaskDelivery } from "../planning/plan.ts";
 import { runtimeWorkerState } from "../tasks/workers.ts";
 import { HandoffPhase, type Discovery } from "./model.ts";
-import { showSupervision, type SupervisionBead } from "./supervision-panel.ts";
+import { showSupervision, type SupervisionBead, type SupervisionPaneTarget } from "./supervision-panel.ts";
 
 const statusKey = "studio-supervision";
-const supervisionPollMs = 1_500;
 const turnType = "studio:supervision";
 const superviseTools = new Set(["recover_socrates_work", "ask_user_question", "read", "grep", "find", "ls"]);
-const noticeSchema = z.object({ discovery: z.uuid(), operation: z.uuid(), receipts: z.array(z.string()).min(1) });
+const noticeSchema = z.object({
+  discovery: z.uuid(),
+  operation: z.uuid(),
+  receipts: z.array(z.string()).min(1),
+});
 
 interface GoalStatus {
   state: "Queuing" | "Supervising" | "Attention needed" | "Complete";
@@ -26,6 +32,61 @@ interface GoalStatus {
   total: number;
   complete: number;
   receipts: string[];
+}
+
+function latestGoalAttempt(
+  attempts: readonly Execution[],
+  project: string,
+  revision: string,
+  approval: string,
+  bead: string,
+): Execution | undefined {
+  return attempts.findLast(
+    (item) =>
+      item.project === project &&
+      item.bead?.id === bead &&
+      item.bead.metadata["studio.graph"] === revision &&
+      item.bead.metadata["studio.approval"] === approval,
+  );
+}
+
+export function supervisionPaneScope(record: Discovery | undefined) {
+  const handoff = record?.handoff;
+  if (
+    record === undefined ||
+    handoff?.phase !== HandoffPhase.Complete ||
+    handoff.supervision === undefined ||
+    record.graph?.["root"] === undefined ||
+    record.approved !== handoff.digest ||
+    record.revision !== handoff.revision
+  )
+    return undefined;
+  return {
+    discovery: record.id,
+    project: record.project,
+    operation: handoff.operation,
+    session: handoff.supervision.session,
+    target: handoff.target,
+    revision: handoff.revision,
+    approval: handoff.digest,
+    graph: record.graph,
+  };
+}
+
+function scopedGoalRuntime(record: Discovery, snapshot: RuntimeStatus): RuntimeStatus {
+  const scope = supervisionPaneScope(record);
+  const attempts = new Map<string, Execution>();
+  if (scope !== undefined) {
+    for (const task of record.leadPlan.draft?.tasks ?? []) {
+      const bead = scope.graph[task.key];
+      if (bead === undefined || bead === scope.graph["root"]) continue;
+      const attempt = latestGoalAttempt(snapshot.attempts, scope.target.id, scope.revision, scope.approval, bead);
+      // A newer non-live attempt must not expose an older launch for the same bead.
+      if (attempt !== undefined && (attempt.interactive ?? attempt.hostTerminal) !== undefined)
+        attempts.set(attempt.id, attempt);
+    }
+  }
+  return { ...snapshot, attempts: [...attempts.values()] };
 }
 
 export function supervisionStatus(record: Discovery, attempts: readonly Execution[]): GoalStatus | undefined {
@@ -47,31 +108,33 @@ export function supervisionStatus(record: Discovery, attempts: readonly Executio
     };
   }
 
-  const graph = record.graph;
+  const { graph, approved } = record;
   const tally = { complete: 0, attention: false };
   const receipts = ["approved"];
   const beads = tasks.map((task): SupervisionBead => {
     const id = graph[task.key];
     const attempt =
-      id === undefined
-        ? undefined
-        : attempts.findLast(
-            (item) =>
-              item.project === handoff.target.id &&
-              item.bead?.id === id &&
-              item.bead.metadata["studio.graph"] === handoff.revision &&
-              item.bead.metadata["studio.approval"] === record.approved,
-          );
+      id === undefined ? undefined : latestGoalAttempt(attempts, handoff.target.id, handoff.revision, approved, id);
     const bead = { id, title: task.title };
     const prerequisites = task.blockedBy.map((key) => tasks.find((item) => item.key === key)?.title ?? key);
     const after = prerequisites.length === 0 ? undefined : `After ${prerequisites.join(", ")}`;
     if (attempt === undefined)
-      return { ...bead, group: "Waiting", status: task.hold === true ? "On hold" : "Queued", detail: after };
+      return {
+        ...bead,
+        group: "Waiting",
+        status: task.hold === true ? "On hold" : "Queued",
+        detail: after,
+      };
     const decision = pendingDecision(attempt);
     if (decision !== undefined) {
       receipts.push(`decision:${attempt.id}:${decision.id}`);
       tally.attention = true;
-      return { ...bead, group: "Needs attention", status: "Decision pending", detail: decision.question };
+      return {
+        ...bead,
+        group: "Needs attention",
+        status: "Decision pending",
+        detail: decision.question,
+      };
     }
     if (attempt.phase === ExecutionPhase.Complete) {
       receipts.push(`settled:${attempt.id}:${attempt.phase}`);
@@ -93,7 +156,12 @@ export function supervisionStatus(record: Discovery, attempts: readonly Executio
         ...(attempt.integration === undefined ? ["integration"] : []),
         ...(!delivered ? ["pull request merge"] : []),
       ];
-      return { ...bead, group: "Needs attention", status: "Missing evidence", detail: missing.join(", ") };
+      return {
+        ...bead,
+        group: "Needs attention",
+        status: "Missing evidence",
+        detail: missing.join(", "),
+      };
     }
     const worker = runtimeWorkerState(attempt);
     const group =
@@ -134,6 +202,112 @@ function goal(record: Discovery): GoalStatus | undefined {
     return supervisionStatus(record, store.attempts());
   } finally {
     store.close();
+  }
+}
+
+const goalPaneAdapters = {
+  keys: async () => {
+    const config = await loadConfig();
+    return {
+      ...config.keybindings.runtimeStatus,
+      refreshMs: config.display.refresh.supervision_ms,
+    };
+  },
+  caller: workerPaneCaller,
+  panes: activeWorkerPanes,
+  read: readRuntimeStatus,
+  status: goal,
+  show: showSupervision,
+};
+
+type GoalContext = Pick<ExtensionContext, "hasUI"> & {
+  sessionManager: Pick<ExtensionContext["sessionManager"], "getSessionId">;
+  ui: Pick<ExtensionContext["ui"], "custom" | "notify">;
+};
+
+export async function inspectSupervisionGoal(
+  ctx: GoalContext,
+  selected: () => Discovery | undefined,
+  adapters = goalPaneAdapters,
+  navigation = defaultPaneKeybindings.supervision,
+): Promise<void> {
+  const record = selected();
+  if (record?.handoff?.supervision === undefined) {
+    ctx.ui.notify("No supervision goal is active for the selected discovery.", "info");
+    return;
+  }
+  if (!ctx.hasUI) return;
+
+  const session = ctx.sessionManager.getSessionId();
+  const scope = supervisionPaneScope(record);
+  const controls = await adapters.keys().catch(() => undefined);
+  const occupied = new Set([...navigation.close, ...navigation.up, ...navigation.down, ...navigation.refresh]);
+  const workerPane = (controls?.workerPane ?? []).filter((key) => !occupied.has(key));
+  const activate = (controls?.activate ?? []).filter((key) => !occupied.has(key));
+  const keys = { ...navigation, workerPane, activate };
+  const caller = keys.workerPane.length === 0 || scope === undefined ? undefined : await adapters.caller();
+  const currentSelection = () => {
+    if (ctx.sessionManager.getSessionId() !== session) return undefined;
+    const current = selected();
+    return current?.id === record.id ? current : undefined;
+  };
+  const sameScope = (current: Discovery | undefined) =>
+    scope !== undefined && isDeepStrictEqual(scope, supervisionPaneScope(current));
+
+  const target = await adapters.show(
+    ctx,
+    keys,
+    async () => {
+      const snapshot = caller === undefined ? undefined : await adapters.read().catch(() => undefined);
+      const current = currentSelection();
+      if (current === undefined) return undefined;
+      const status = snapshot === undefined ? adapters.status(current) : supervisionStatus(current, snapshot.attempts);
+      if (status === undefined) return undefined;
+      const panes: SupervisionPaneTarget[] = [];
+      if (snapshot !== undefined && sameScope(current)) {
+        const scoped = scopedGoalRuntime(current, snapshot);
+        const observed = await adapters.panes(scoped);
+        if (sameScope(currentSelection())) {
+          for (const attempt of scoped.attempts) {
+            const pane = observed.get(attempt.id);
+            if (pane !== undefined && attempt.bead !== undefined)
+              panes.push({
+                attempt: attempt.id,
+                bead: attempt.bead.id,
+                title: attempt.bead.title,
+                role: attempt.phase === ExecutionPhase.Reviewing ? "Reviewer" : "Worker",
+                pane,
+              });
+          }
+        }
+      }
+      const queue = current.handoff?.supervision;
+      return {
+        ...status,
+        title: current.title,
+        root: current.graph?.["root"],
+        noticePending: queue?.dispatched.some((receipt) => !queue.received.includes(receipt)) === true,
+        panes,
+      };
+    },
+    controls?.refreshMs ?? defaultDisplayRefresh.supervision_ms,
+  );
+  if (target === undefined || caller === undefined) return;
+  try {
+    await switchToWorkerPane(
+      caller,
+      target.attempt,
+      target.pane,
+      async () => {
+        const snapshot = await adapters.read();
+        const current = currentSelection();
+        return current !== undefined && sameScope(current) ? scopedGoalRuntime(current, snapshot) : undefined;
+      },
+      () => sameScope(currentSelection()),
+      adapters,
+    );
+  } catch (error) {
+    ctx.ui.notify(statusLine(error instanceof Error ? error.message : String(error)), "warning");
   }
 }
 
@@ -261,7 +435,7 @@ export function registerSupervision(
     };
     update();
     if (!approving && selected(ctx)?.handoff?.supervision === undefined) return;
-    timer = setInterval(update, supervisionPollMs);
+    timer = setInterval(update, defaultDisplayRefresh.supervision_ms);
     timer.unref();
   };
   pi.on("session_start", (_event, ctx) => {
@@ -324,30 +498,7 @@ export function registerSupervision(
     description: "Inspect the selected Studio supervision goal",
     async handler(argument, ctx) {
       if (argument.trim() !== "") throw new Error("Use /goal to inspect the selected handoff");
-      const record = selected(ctx);
-      if (record?.handoff?.supervision === undefined) {
-        ctx.ui.notify("No supervision goal is active for the selected discovery.", "info");
-        return;
-      }
-      const { supervision_ms: refreshMs } = (await loadConfig()).display.refresh;
-      await showSupervision(
-        ctx,
-        () => {
-          const current = selected(ctx);
-          if (current === undefined || current.id !== record.id) return undefined;
-          const status = goal(current);
-          if (status === undefined) return undefined;
-          const queue = current.handoff?.supervision;
-          return {
-            ...status,
-            title: current.title,
-            root: current.graph?.["root"],
-            noticePending: queue?.dispatched.some((receipt) => !queue.received.includes(receipt)) === true,
-          };
-        },
-        keys,
-        refreshMs,
-      );
+      await inspectSupervisionGoal(ctx, () => selected(ctx), goalPaneAdapters, keys);
     },
   });
   return { watch, active: () => active };

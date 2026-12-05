@@ -16,6 +16,8 @@ import { withBeadsHttp } from "./beads-http-fixture.ts";
 import { AgentRole, loadConfig, ReasoningLevel, ModelCapability, DefaultProvider } from "../config.ts";
 import { ExecutionBeads } from "../execution/beads.ts";
 import { ExecutionStore, ExecutionPhase } from "../execution/store.ts";
+import { HandoffPhase } from "../discovery/model.ts";
+import { Discoveries } from "../discovery/store.ts";
 import { draftSchema, planDigest } from "../planning/plan.ts";
 import { processMatchesStart, run } from "../process.ts";
 import { parkedDetails, retainedEvidence } from "../tasks/model.ts";
@@ -25,6 +27,9 @@ import { runtimeAttemptGroups } from "../execution/status.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const fastModel = "fast-worker";
+const goalTitle = "Unattended fixture goal";
+const leadReady = "Native lead ready for goal inspection";
+const terminalCheckTimeout = 45_000;
 const program = new Command()
   .requiredOption("--bd <path>")
   .requiredOption("--dolt <path>")
@@ -87,7 +92,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   }
   const env: NodeJS.ProcessEnv = {
     ...Object.fromEntries(
-      Object.entries(process.env).filter(([key]) => !/^(GIT_|PI_|WORKTREE_|BEADS_|BD_|DOLT_|STUDIO_)/u.test(key)),
+      Object.entries(process.env).filter(([key]) => !/^(GIT_|PI_|WORKTREE_|BEADS_|BD_|DOLT_|STUDIO_|ZELLIJ)/u.test(key)),
     ),
     ...fixtureMetricsEnv,
     HOME: fixture.directory,
@@ -105,6 +110,8 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       : {
           TERM: "xterm-256color",
           COLORTERM: "truecolor",
+          TMPDIR: state,
+          XDG_CACHE_HOME: join(fixture.directory, ".cache"),
           ZELLIJ_SOCKET_DIR: join(state, "zj"),
           ZELLIJ_CONFIG_DIR: zellijConfig,
         }),
@@ -124,35 +131,86 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       )
       .parse(JSON.parse(await zellij(["--session", session, "action", "list-panes", "--json"])));
   let initialWorker: { id: number; title: string } | undefined;
-  const checkDashboardJump = async (session: string, pane: { id: number; title: string }, label: string) => {
-    const active = runtimeAttemptGroups(store.attempts()).inProgress.filter(
-      (attempt) => attempt.phase === ExecutionPhase.Running || attempt.phase === ExecutionPhase.Reviewing,
-    );
-    const index = active.findIndex((attempt) => attempt.bead?.id === `${parent}.third`);
-    const task = active[index];
-    assert(task);
+  let fixtureLeadSession: string | undefined;
+  const checkTerminal = async (
+    session: string,
+    attempt: string,
+    pane: { id: number; title: string },
+    stage: "goal" | "worker" | "review" | "retained",
+    row = 0,
+    detail?: string,
+  ) => {
     let capture = "";
     if (options.terminalOutput !== undefined) {
       await mkdir(options.terminalOutput, { recursive: true });
-      capture = join(options.terminalOutput, `${label}.ansi`);
+      capture = join(options.terminalOutput, `${stage}.ansi`);
     }
-    await run(
+    const output = await run(
       process.execPath,
       [
         "--no-env-file",
         "--config=resources/bunfig.toml",
         join(root, "acceptance/runtime-titles.ts"),
         session,
-        task.id,
+        attempt,
         String(pane.id),
-        String(index),
+        String(row),
         pane.title,
         capture,
-        label,
+        stage,
         options.dotfilesZellijHome === undefined ? "standard" : "dotfiles",
+        ...(detail === undefined ? [] : [detail]),
       ],
-      { cwd: root, env, timeout: 30_000 },
+      { cwd: root, env, timeout: terminalCheckTimeout },
     );
+    if (output.trim() !== "") console.log(output.trim());
+  };
+  const checkGoalJump = async (
+    launcher: string,
+    session: string,
+    attempt: string,
+    pane: { id: number; title: string },
+  ) => {
+    const conversation = (
+      await run(
+        process.execPath,
+        [
+          "--no-env-file",
+          "-e",
+          'import { SessionManager } from "@earendil-works/pi-coding-agent"; const session = SessionManager.create(process.argv[1]); session.appendMessage({ role: "user", content: process.argv[2], timestamp: Date.now() }); console.log(session.getSessionFile());',
+          fixture.workspace,
+          leadReady,
+        ],
+        { cwd: root, env, timeout: 10_000 },
+      )
+    ).trim();
+    const leadSession = `studio-goal-${randomUUID().slice(0, 8)}`;
+    fixtureLeadSession = leadSession;
+    await zellij([
+      "attach",
+      "--create-background",
+      leadSession,
+      "--",
+      launcher,
+      "lead",
+      "--",
+      "--offline",
+      "--no-mcp",
+      "--model",
+      "openai-codex/lead",
+      "--session",
+      conversation,
+    ]);
+    await checkTerminal(session, attempt, pane, "goal", 0, JSON.stringify({ leadSession, goalTitle, leadReady }));
+  };
+  const checkDashboardJump = async (session: string, pane: { id: number; title: string }, stage: "worker" | "review") => {
+    const active = runtimeAttemptGroups(store.attempts()).inProgress.filter(
+      (attempt) => attempt.phase === ExecutionPhase.Running || attempt.phase === ExecutionPhase.Reviewing,
+    );
+    const row = active.findIndex((attempt) => attempt.bead?.id === `${parent}.third`);
+    const task = active[row];
+    assert(task);
+    await checkTerminal(session, task.id, pane, stage, row);
   };
   const git = (...args: string[]) => run("git", args, { cwd: fixture.workspace, env });
   await writeFile(join(fixture.workspace, ".gitignore"), ".worktrees/\n.beads/\n");
@@ -279,6 +337,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         await waitForLeadExit;
         if (kind === "first") await unrelatedReviewed;
         if (options.terminalLauncher !== undefined && kind === "third" && toolMessages.length === 0) {
+          const launcher = options.terminalLauncher;
           const supervisor = store.supervisor();
           assert(supervisor?.workerSession !== undefined);
           assert.match(supervisor.workerSession, /^studio-runtime-[0-9a-f]{8,12}$/u);
@@ -305,6 +364,19 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
           });
           assert.equal(new Set(workers.map((pane) => pane.title)).size, 2);
           assert(initialWorker);
+          const task = tasks.find((attempt) => attempt.bead?.id === `${parent}.third`);
+          assert(task !== undefined && nativeGoal !== undefined);
+          await checkGoalJump(launcher, supervisor.workerSession, task.id, initialWorker);
+          const current = store.attempt(task.id);
+          assert.equal(current.phase, ExecutionPhase.Running);
+          assert.equal(current.launchToken, task.launchToken);
+          assert.equal(current.pid, task.pid);
+          const discoveries = new Discoveries(state);
+          try {
+            assert.deepEqual(discoveries.get(nativeGoal.id), nativeGoal);
+          } finally {
+            discoveries.close();
+          }
           await checkDashboardJump(supervisor.workerSession, initialWorker, "worker");
         }
         if (options.terminalLauncher !== undefined && kind === "third" && toolMessages.length > 0) {
@@ -820,21 +892,15 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       reasoning: ReasoningLevel.High,
     },
   };
-  await service.createGraph(
-    graph,
-    planDigest(draft),
-    "Unattended acceptance",
-    draft,
-    {
-      root: parent,
-      first: `${parent}.first`,
-      second: `${parent}.second`,
-      third: `${parent}.third`,
-      held: `${parent}.held`,
-    },
-    false,
-    approvedWorkers,
-  );
+  const beads = {
+    root: parent,
+    first: `${parent}.first`,
+    second: `${parent}.second`,
+    third: `${parent}.third`,
+    held: `${parent}.held`,
+  };
+  const approval = planDigest(draft);
+  await service.createGraph(graph, approval, "Unattended acceptance", draft, beads, false, approvedWorkers);
   // Separate approved breakdowns can overlap even though each individual draft rejects same-wave overlap.
   const overlappingGraph = randomUUID();
   const overlappingRoot = `${prefix}-${overlappingGraph.replaceAll("-", "")}`;
@@ -884,7 +950,33 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert.equal(prioritize.code, 0, prioritize.stderr);
   }
   const store = new ExecutionStore(state);
-  store.enroll({ ...project, profileDigest: profileDigest(await loadConfig(configFile)) });
+  const target = { ...project, profileDigest: profileDigest(await loadConfig(configFile)) };
+  store.enroll(target);
+  const nativeGoal = options.terminalLauncher === undefined ? undefined : seedNativeGoal();
+  function seedNativeGoal() {
+    const discoveries = new Discoveries(state);
+    try {
+      const owner = randomUUID();
+      const record = discoveries.create(fixture.workspace, owner, goalTitle);
+      return discoveries.change(record.id, (row) => {
+        row.leadPlan.draft = draft;
+        row.revision = graph;
+        row.approved = approval;
+        row.graph = beads;
+        // The inspecting lead is not the notification owner. It cannot trigger a supervision turn.
+        row.handoff = {
+          operation: randomUUID(),
+          digest: approval,
+          revision: graph,
+          phase: HandoffPhase.Complete,
+          target,
+          supervision: { session: owner, dispatched: [], received: [] },
+        };
+      });
+    } finally {
+      discoveries.close();
+    }
+  }
   let diagnostics = "";
   const startSupervisor = () => {
     const child = spawn(options.terminalLauncher ?? join(root, "scripts/studio"), ["runtime", "serve"], {
@@ -952,15 +1044,20 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     if (startupTimer) clearTimeout(startupTimer);
     if (options.terminalLauncher !== undefined) {
       release?.();
-      const until = Date.now() + completionMs;
-      while (store.attempts().find((row) => row.bead?.id === `${parent}.third`)?.phase !== ExecutionPhase.Complete) {
+      const until = Date.now() + completionMs + 3 * terminalCheckTimeout;
+      while (store.attempts().find((row) => row.bead?.id === beads.third)?.phase !== ExecutionPhase.Complete) {
         if (providerError !== undefined) throw new Error("Terminal fixture provider failed", { cause: providerError });
         if (Date.now() >= until)
           throw new Error(`Terminal fixture did not complete: ${diagnostics}\n${JSON.stringify(store.attempts())}`);
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
-      const finished = store.attempts().find((row) => row.bead?.id === `${parent}.third`);
-      assert(finished?.launchToken !== undefined);
+      const complete = runtimeAttemptGroups(store.attempts()).completed;
+      const row = complete.findIndex((attempt) => attempt.bead?.id === beads.third);
+      const finished = complete[row];
+      const session = store.supervisor()?.workerSession;
+      assert(finished?.launchToken !== undefined && session !== undefined && initialWorker !== undefined);
+      await checkTerminal(session, finished.id, initialWorker, "retained", row, beads.third);
+      assert(!requests.includes(AgentRole.Lead), "Goal inspection must not start a lead turn");
       const binding = { id: finished.id, token: finished.launchToken };
       const transcript = store.observation.output(binding, undefined);
       assert.equal(transcript.filter((event) => event.kind === "guidance").length, 1);
@@ -1437,7 +1534,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       for (const session of sessions
         .trim()
         .split("\n")
-        .filter((name) => name.startsWith("studio-runtime-"))) {
+        .filter((name) => name.startsWith("studio-runtime-") || name === fixtureLeadSession)) {
         await zellij(["kill-session", session]).catch(() => undefined);
         await zellij(["delete-session", session]).catch(() => undefined);
       }

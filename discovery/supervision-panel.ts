@@ -1,15 +1,28 @@
 import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { isKeyRelease, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { attachedPaneHeight, framePaneRows, paintPaneLine, paneMouse } from "../components/floating-pane.ts";
-import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import { matchesPaneKey, paneKeyHint, paneKeyPair, type PaneKeybindings } from "../components/pane-keybindings.ts";
+import type { ActiveWorkerPane } from "../execution/worker-terminal.ts";
+import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 
 const groups = [
-  { name: "Needs attention", tone: "warning", glyph: sageUI.states["execution.input"] },
-  { name: "In progress", tone: "accent", glyph: sageUI.states["execution.running"] },
+  {
+    name: "Needs attention",
+    tone: "warning",
+    glyph: sageUI.states["execution.input"],
+  },
+  {
+    name: "In progress",
+    tone: "accent",
+    glyph: sageUI.states["execution.running"],
+  },
   { name: "Waiting", tone: "muted", glyph: sageUI.states["execution.queued"] },
-  { name: "Verified", tone: "success", glyph: sageUI.states["execution.succeeded"] },
+  {
+    name: "Verified",
+    tone: "success",
+    glyph: sageUI.states["execution.succeeded"],
+  },
 ] as const;
 
 export interface SupervisionBead {
@@ -18,6 +31,14 @@ export interface SupervisionBead {
   group: (typeof groups)[number]["name"];
   status: string;
   detail?: string | undefined;
+}
+
+export interface SupervisionPaneTarget {
+  attempt: string;
+  bead: string;
+  title: string;
+  role: "Worker" | "Reviewer";
+  pane: ActiveWorkerPane;
 }
 
 interface SupervisionSnapshot {
@@ -29,6 +50,7 @@ interface SupervisionSnapshot {
   beads: readonly SupervisionBead[];
   noticePending: boolean;
   handoffNote?: string;
+  panes?: readonly SupervisionPaneTarget[];
 }
 
 export function supervisionRows(snapshot: SupervisionSnapshot, width: number, theme: Pick<Theme, "fg" | "bold">) {
@@ -73,83 +95,146 @@ export function supervisionRows(snapshot: SupervisionSnapshot, width: number, th
   return { header, body };
 }
 
-export async function showSupervision(
-  ctx: ExtensionContext,
-  read: () => SupervisionSnapshot | undefined,
-  keys: PaneKeybindings["supervision"],
+type GoalKeys = PaneKeybindings["supervision"] & Pick<PaneKeybindings["runtimeStatus"], "activate" | "workerPane">;
+type ReadGoal = () => Promise<SupervisionSnapshot | undefined>;
+
+export function supervisionPanel(
+  tui: { terminal: { rows: number }; requestRender(): void },
+  theme: Pick<Theme, "fg" | "bold" | "bg" | "getBgAnsi">,
+  keys: GoalKeys,
+  read: ReadGoal,
+  done: (target: SupervisionPaneTarget | undefined) => void,
   refreshMs: number,
-) {
-  await ctx.ui.custom<undefined>((tui, theme, _keys, done) => {
-    let snapshot: SupervisionSnapshot | undefined;
-    let statusUnavailable = false;
-    let offset = 0;
-    let maximum = 0;
-    const refresh = () => {
-      try {
-        snapshot = read();
+): Component & { dispose(): void } {
+  let snapshot: SupervisionSnapshot | undefined;
+  let statusUnavailable = false;
+  let refreshing = false;
+  let closed = false;
+  let offset = 0;
+  let maximum = 0;
+  let choices: readonly SupervisionPaneTarget[] | undefined;
+  let selected = 0;
+  const finishRefresh = () => {
+    refreshing = false;
+    if (!closed) tui.requestRender();
+  };
+  const refresh = () => {
+    if (refreshing || closed) return;
+    refreshing = true;
+    read().then(
+      (current) => {
+        snapshot = current;
         statusUnavailable = false;
-      } catch {
+        finishRefresh();
+      },
+      () => {
         statusUnavailable = true;
-      }
-      tui.requestRender();
-    };
-    refresh();
-    const timer = setInterval(refresh, refreshMs);
-    timer.unref();
-    const scroll = (delta: number) => {
-      offset = Math.max(0, Math.min(maximum, offset + delta));
-    };
-    return {
-      capturesViewportInput: true,
-      invalidate() {},
-      render(width) {
-        const height = attachedPaneHeight(tui.terminal.rows) - 2;
-        if (width < 8 || height < 2) return [];
-        const inner = width - 4;
-        const title =
-          theme.bold("Supervision goal") + (snapshot === undefined ? "" : theme.fg("muted", ` · ${snapshot.state}`));
-        const { header, body } =
-          snapshot === undefined
-            ? {
-                header: [],
-                body: wrapTextWithAnsi(statusUnavailable ? "Status unavailable" : "No selected goal", inner),
-              }
-            : supervisionRows(snapshot, inner, theme);
-        if (snapshot !== undefined && statusUnavailable)
-          header.unshift(...wrapTextWithAnsi("Refresh failed · last observed", inner));
-        const list = [...header, ...(header.length > 0 && body.length > 0 ? [""] : []), ...body];
-        // Pi may clip the editor dock when other widgets are visible. Each row must be able to reach its top.
-        maximum = Math.max(0, list.length - 1);
-        offset = Math.min(offset, maximum);
-        const scrollKeys = paneKeyPair(keys.up, keys.down);
-        const footer = [
-          paneKeyHint(keys.close, "close"),
-          maximum > 0 && scrollKeys !== "" ? `${scrollKeys} scroll` : "",
-          paneKeyHint(keys.refresh, "refresh"),
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        return framePaneRows({
+        finishRefresh();
+      },
+    );
+  };
+  refresh();
+  const timer = setInterval(refresh, refreshMs);
+  timer.unref();
+  const available = () => (statusUnavailable || keys.workerPane.length === 0 ? [] : (snapshot?.panes ?? []));
+  const activate = keys.activate.length > 0 ? keys.activate : keys.workerPane;
+  const scroll = (delta: number) => {
+    if (choices !== undefined) selected = Math.max(0, Math.min(choices.length - 1, selected + delta));
+    else offset = Math.max(0, Math.min(maximum, offset + delta));
+  };
+  return {
+    capturesViewportInput: true,
+    invalidate() {},
+    render(width) {
+      const height = attachedPaneHeight(tui.terminal.rows) - 2;
+      if (width < 8 || height < 2) return [];
+      const inner = width - 4;
+      const frame = (title: string, body: string[], hints: string[]) =>
+        framePaneRows({
           title,
-          body: list.slice(offset, offset + height),
-          footer: theme.fg("muted", truncateToWidth(footer, inner)),
+          body,
+          footer: theme.fg("muted", truncateToWidth(hints.filter(Boolean).join(" · "), inner)),
           width,
           border: (line) => theme.fg("borderAccent", line),
         }).map((line) => paintPaneLine(theme, "userMessageBg", line));
-      },
-      handleMouse(event) {
-        return paneMouse(event, scroll);
-      },
-      handleInput(input) {
-        if (matchesPaneKey(input, keys.close)) done(undefined);
-        else if (matchesPaneKey(input, keys.down)) scroll(1);
-        else if (matchesPaneKey(input, keys.up)) scroll(-1);
-        else if (matchesPaneKey(input, keys.refresh)) refresh();
-        tui.requestRender();
-      },
-      dispose() {
-        clearInterval(timer);
-      },
-    };
-  });
+      const move = paneKeyPair(keys.up, keys.down);
+      if (choices !== undefined) {
+        const start = Math.max(0, selected - height + 1);
+        const body = choices.slice(start, start + height).map((target, index) => {
+          const row = start + index;
+          const focused = row === selected;
+          const label = selectorText(`${target.bead} · ${target.title}`).replace(/\s+/gu, " ").trim();
+          const text = `${focused ? "›" : " "} ${String(row + 1)}. ${target.role} · ${label}`;
+          return theme.fg(focused ? "accent" : "text", focused ? theme.bold(text) : text);
+        });
+        return frame(theme.bold("Choose a worker pane"), body, [
+          paneKeyHint(activate, "switch"),
+          move === "" ? "" : `${move} select`,
+          paneKeyHint(keys.close, "cancel"),
+        ]);
+      }
+      const title =
+        theme.bold("Supervision goal") + (snapshot === undefined ? "" : theme.fg("muted", ` · ${snapshot.state}`));
+      const { header, body } =
+        snapshot === undefined
+          ? {
+              header: [],
+              body: wrapTextWithAnsi(
+                statusUnavailable ? "Status unavailable" : refreshing ? "Reading goal…" : "No selected goal",
+                inner,
+              ),
+            }
+          : supervisionRows(snapshot, inner, theme);
+      if (snapshot !== undefined && statusUnavailable)
+        header.unshift(...wrapTextWithAnsi("Refresh failed · last observed", inner));
+      const list = [...header, ...(header.length > 0 && body.length > 0 ? [""] : []), ...body];
+      // Pi may clip the editor dock when other widgets are visible. Each row must be able to reach its top.
+      maximum = Math.max(0, list.length - 1);
+      offset = Math.min(offset, maximum);
+      return frame(title, list.slice(offset, offset + height), [
+        paneKeyHint(keys.close, "close"),
+        available().length > 0 ? paneKeyHint(keys.workerPane, "worker pane") : "",
+        maximum > 0 && move !== "" ? `${move} scroll` : "",
+        paneKeyHint(keys.refresh, "refresh"),
+      ]);
+    },
+    handleMouse(event) {
+      return paneMouse(event, scroll);
+    },
+    handleInput(input) {
+      if (isKeyRelease(input)) return;
+      if (matchesPaneKey(input, keys.close)) {
+        if (choices === undefined) return done(undefined);
+        choices = undefined;
+      } else if (choices !== undefined && matchesPaneKey(input, activate)) {
+        const target = choices[selected];
+        if (target !== undefined) return done(target);
+      } else if (matchesPaneKey(input, keys.down)) scroll(1);
+      else if (matchesPaneKey(input, keys.up)) scroll(-1);
+      else if (choices === undefined && matchesPaneKey(input, keys.workerPane)) {
+        const targets = available();
+        if (targets.length === 1) return done(targets[0]);
+        if (targets.length > 1) {
+          selected = 0;
+          choices = targets;
+        }
+      } else if (matchesPaneKey(input, keys.refresh)) refresh();
+      tui.requestRender();
+    },
+    dispose() {
+      closed = true;
+      clearInterval(timer);
+    },
+  };
+}
+
+export function showSupervision(
+  ctx: { ui: Pick<ExtensionContext["ui"], "custom"> },
+  keys: GoalKeys,
+  read: ReadGoal,
+  refreshMs: number,
+) {
+  return ctx.ui.custom<SupervisionPaneTarget | undefined>((tui, theme, _keys, done) =>
+    supervisionPanel(tui, theme, keys, read, done, refreshMs),
+  );
 }

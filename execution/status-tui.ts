@@ -21,7 +21,7 @@ import { readRuntimeStatus, runtimeAttemptGroups, statusLine, type RuntimeStatus
 import { dashboardOverview } from "./status-overview.ts";
 import type { Execution } from "./store.ts";
 import { RuntimeTaskPreview, type RuntimeStatusStyle } from "./status-preview.ts";
-import { activeWorkerPanes, dashboardZellij, type ActiveWorkerPane } from "./worker-terminal.ts";
+import { activeWorkerPanes, switchToWorkerPane, workerPaneCaller, type ActiveWorkerPane } from "./worker-terminal.ts";
 import { RuntimeWorkerView } from "./worker-view.ts";
 
 const active = { glyph: sageUI.states["execution.running"], tone: "accent" } as const;
@@ -167,7 +167,7 @@ function columns(snapshot: RuntimeStatus, panes: ReadonlyMap<string, ActiveWorke
 export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   const config = await loadConfig();
   const keys = config.keybindings.runtimeStatus;
-  const zellij = await dashboardZellij();
+  const zellij = await workerPaneCaller();
   let panes = zellij === undefined ? new Map<string, ActiveWorkerPane>() : await activeWorkerPanes(initial);
   const terminal = new ProcessTerminal();
   const tui = new TuiAltScreen(terminal, true, undefined, {
@@ -267,21 +267,11 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   });
   const openPane = async (id: string) => {
     const target = panes.get(id);
-    if (target === undefined || zellij === undefined || jumping) return;
+    if (target === undefined || zellij === undefined || jumping || lifecycle.signal.aborted) return;
     jumping = true;
     paneError = undefined;
     try {
-      const caller = await dashboardZellij();
-      const fresh = caller === undefined ? undefined : (await activeWorkerPanes(await readRuntimeStatus())).get(id);
-      if (lifecycle.signal.aborted) return;
-      if (
-        caller?.identity !== zellij.identity ||
-        fresh?.href !== target.href ||
-        fresh.session !== target.session ||
-        fresh.socket !== target.socket
-      )
-        throw new Error("The worker pane changed or is no longer available");
-      await caller.switchToPane(fresh.session, fresh.pane);
+      await switchToWorkerPane(zellij, id, target, readRuntimeStatus, () => !lifecycle.signal.aborted);
     } catch (cause) {
       paneError = statusLine(cause instanceof Error ? cause.message : String(cause));
     } finally {
