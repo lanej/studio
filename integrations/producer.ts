@@ -18,11 +18,15 @@ export async function requireProducer(): Promise<string> {
   return executable;
 }
 
+function producerEnvironment(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, STUDIO_STATE_DIR: stateDirectory() };
+  if (process.env["STUDIO_CONFIG"] !== undefined) env["STUDIO_CONFIG"] = resolve(configPath());
+  return env;
+}
+
 export async function startProducer(executable?: string): Promise<void> {
   if (!(await loadConfig()).runtime.enabled) throw new Error("Studio runtime is disabled");
-  await run(executable ?? (await requireProducer()), ["start"], {
-    env: { ...process.env, STUDIO_CONFIG: resolve(configPath()), STUDIO_STATE_DIR: stateDirectory() },
-  });
+  await run(executable ?? (await requireProducer()), ["start"], { env: producerEnvironment() });
 }
 
 export async function showProducerTerminal(args: string[]): Promise<void> {
@@ -30,7 +34,7 @@ export async function showProducerTerminal(args: string[]): Promise<void> {
     stdin: "inherit",
     stdout: "inherit",
     stderr: "inherit",
-    env: { ...process.env, STUDIO_CONFIG: resolve(configPath()), STUDIO_STATE_DIR: stateDirectory() },
+    env: producerEnvironment(),
   });
   const interrupt = () => {
     child.kill("SIGINT");

@@ -164,6 +164,12 @@ jobs:
           git -C "$producer" checkout --detach FETCH_HEAD
           bun "$producer/scripts/link-studio.ts" "$GITHUB_WORKSPACE"
           printf '%s\n' "$producer/scripts" >> "$GITHUB_PATH"
+      - name: Check Producer against this Studio revision
+        run: |
+          cd "$RUNNER_TEMP/producer"
+          bun "$GITHUB_WORKSPACE/node_modules/typescript/lib/tsc.js" -p tsconfig.json
+          bun run check:build
+          bun test tests/
       - name: Install verification isolation
         run: |
           sudo apt-get update -qq

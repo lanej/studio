@@ -201,7 +201,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
   const artifacts = process.env["STUDIO_ACCEPTANCE_OUTPUT"];
   const decoder = new TextDecoder();
   const screen = new TerminalScreen(160, 26);
-  const child = Bun.spawn([producerLauncher, "status"], {
+  const child = Bun.spawn([process.execPath, cli, "runtime", "status"], {
     env,
     terminal: {
       cols: screen.columns,
