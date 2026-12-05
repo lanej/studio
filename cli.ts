@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 import manifest from "./package.json" with { type: "json" };
 import { inspectIntegrations } from "./integrations/availability.ts";
-import { inspectPackageResources } from "./package-resources.ts";
+import { inspectPackageResources, packageRoot } from "./package-resources.ts";
 import { Argument, Command, Option } from "commander";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { registerRuntimeCommands } from "./execution/cli.ts";
@@ -16,6 +16,7 @@ import { dispatchGate } from "./execution/capabilities.ts";
 import { configPath, exampleConfig, loadConfig } from "./config.ts";
 
 enum HelpTopic {
+  BugReport = "bug-report",
   Tasks = "tasks",
   Compaction = "compaction",
   Profile = "profile",
@@ -255,6 +256,11 @@ program
   .description("Read compact agent guidance without configuration or services")
   .addOption(new Option("--topic <topic>", "Choose a Studio workflow").choices(Object.values(HelpTopic)))
   .action((options: { topic?: string }) => {
+    const topic = options.topic === undefined ? undefined : z.enum(HelpTopic).parse(options.topic);
+    if (topic === HelpTopic.BugReport) {
+      process.stdout.write(readFileSync(join(packageRoot, "resources/bug-report.md"), "utf8"));
+      return;
+    }
     const topics = {
       [HelpTopic.Tasks]:
         "Use studio tasks [FULL_ID] [--json]. Use beadsService.url and projectId for the HTTP workflow. Existing workspace/database/branch settings still support read-only inspection. Containment and blockers remain separate. Observed descriptions are not accepted execution scope.",
@@ -266,12 +272,11 @@ program
         "From the repository in Zellij: studio start BEAD_ID -- bun run test. Supply a check that covers the accepted criteria; omit it for human review. Repeat the command to focus the registered worker. Use /task-submit SUMMARY in its Pi pane. Inspect studio tasks BEAD_ID --json for the result.",
       [HelpTopic.Runtime]:
         "Use studio runtime status --summary for a bounded snapshot with attempt and pending request IDs, or --json for full receipts. In a terminal, Enter opens the task preview. Use studio runtime bead close PROJECT_ID BEAD_ID --reason TEXT or studio runtime bead delete PROJECT_ID BEAD_ID --confirm BEAD_ID to act on one eligible bead in an enrolled project.",
-    } satisfies Record<HelpTopic, string>;
-    const topic = options.topic === undefined ? undefined : z.enum(HelpTopic).parse(options.topic);
+    } satisfies Record<Exclude<HelpTopic, HelpTopic.BugReport>, string>;
     console.log(
       topic !== undefined
         ? topics[topic]
-        : `# Studio\n\nRun studio or studio lead for a daily-driver Pi session in the current directory. No bead or integrations are required. Use studio lead -- PI_OPTIONS for native Pi options, including --continue and --resume. Apply the configured lead model inside Pi with /studio-profile.\n\nCommands: lead, config, doctor, tasks, start, resume.\nTopics: ${Object.keys(topics).join(", ")}. Read one with studio skill --topic NAME.\n\n${topics[HelpTopic.Dispatch]}`,
+        : `# Studio\n\nRun studio or studio lead for a daily-driver Pi session in the current directory. No bead or integrations are required. Use studio lead -- PI_OPTIONS for native Pi options, including --continue and --resume. Apply the configured lead model inside Pi with /studio-profile.\n\nCommands: lead, config, doctor, tasks, start, resume.\nTopics: ${Object.values(HelpTopic).join(", ")}. Read one with studio skill --topic NAME.\n\n${topics[HelpTopic.Dispatch]}`,
     );
   });
 

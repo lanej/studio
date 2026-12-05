@@ -241,6 +241,10 @@ assert.equal(typeof adapter.registerSocrates, "function");
   assertPiVersion(run([pi, "--version"], { cwd: hostile }));
   assert.deepEqual(JSON.parse(run([launcher, "config", "--example"], { cwd: hostile })), sourceConfig);
   assertPiVersion(run([launcher, "lead", "--", "--version"], { cwd: hostile }));
+  assert.equal(
+    run([launcher, "skill", "--topic", "bug-report"], { cwd: hostile }),
+    readFileSync(join(source, "resources/bug-report.md"), "utf8"),
+  );
   assert(!existsSync(bootstrapMarker));
 
   const bunCalls = join(work, "bun-calls");

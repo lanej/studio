@@ -91,7 +91,14 @@ describe("offline Commander completion", () => {
     expect(query("start", "--profile=p")).toEqual([]);
     expect(query("start", "--profile", "missing")).toEqual([]);
     expect(query("skill", "--topic", "pro")).toEqual(["profile"]);
-    expect(query("skill", "--topic", "")).toEqual(["compaction", "dispatch", "profile", "runtime", "tasks"]);
+    expect(query("skill", "--topic", "")).toEqual([
+      "bug-report",
+      "compaction",
+      "dispatch",
+      "profile",
+      "runtime",
+      "tasks",
+    ]);
     expect(query("skill", "--topic=ta")).toEqual(["--topic=tasks"]);
     expect(query("completion", "")).toEqual(["bash", "fish", "zsh"]);
     expect(query("completion", "z")).toEqual(["zsh"]);
