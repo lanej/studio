@@ -348,18 +348,59 @@ export function searchSourceRows(tool: string, args: unknown, output: string): S
   });
 }
 
-function searchPrefix(source: SearchRow, theme: Theme): string {
+interface PathSuffix {
+  count: number;
+  parents: Map<string, PathSuffix>;
+}
+
+// Count distinct paths sharing each filename suffix across the whole result,
+// including rows that will be hidden when the terminal preview is clipped.
+function compactSearchPaths(rows: readonly (SearchRow | undefined)[]): Map<string, string> {
+  const paths = new Set(rows.flatMap((row) => (row?.filename === undefined ? [] : [row.filename])));
+  const roots = new Map<string, PathSuffix>();
+  const labels = new Map<string, string>();
+  for (const path of paths) {
+    let parents = roots;
+    for (const part of path.split("/").reverse()) {
+      let suffix = parents.get(part);
+      if (!suffix) {
+        suffix = { count: 0, parents: new Map() };
+        parents.set(part, suffix);
+      }
+      suffix.count++;
+      parents = suffix.parents;
+    }
+  }
+  for (const path of paths) {
+    let parents = roots;
+    let start = path.length;
+    for (const part of path.split("/").reverse()) {
+      start -= part.length;
+      const suffix = parents.get(part);
+      if (!suffix || suffix.count === 1 || start === 0) break;
+      parents = suffix.parents;
+      start--; // Include the separator before the next component.
+    }
+    labels.set(path, path.slice(start));
+  }
+  return labels;
+}
+
+function searchPrefix(source: SearchRow, theme?: Theme, labels?: ReadonlyMap<string, string>): string {
   const { filename, prefix } = source;
   if (prefix === "") return "";
+  const displayName = filename === undefined ? undefined : (labels?.get(filename) ?? filename);
+  const gutter = prefix.slice(filename?.length ?? 0);
+  if (!theme) return (displayName ?? "") + gutter;
   const path =
-    filename === undefined
+    displayName === undefined
       ? ""
       : usesThemeBase(theme.name, sage.name)
-        ? theme.style(filename, {
+        ? theme.style(displayName, {
             fg: parseColor(configuredThemeVariables(theme)?.["searchPath"] ?? sage.vars.searchPath),
           })
-        : theme.fg("accent", filename);
-  return path + theme.fg("muted", prefix.slice(filename?.length ?? 0));
+        : theme.fg("accent", displayName);
+  return path + theme.fg("muted", gutter);
 }
 
 export function highlightSearchOutput(
@@ -369,25 +410,27 @@ export function highlightSearchOutput(
   highlight: Highlighter = highlightCode,
   syntax?: ReadonlyMap<number, SearchSyntax>,
   theme?: Theme,
+  compactPaths = false,
 ): string {
   const parsed = searchOutput(tool, args, output);
   if (!parsed) return output;
   const { format, text, footer } = parsed;
-  const styled =
-    format.kind === "excerpt"
-      ? highlight(text, format.language)
-      : text.split("\n").map((line, row) => {
-          const source = parseSearchRow(line, format);
-          if (!source) return line;
-          const override = syntax?.get(row);
-          const language = override?.source === source.source ? override.language : source.language;
-          const prefix = theme === undefined ? source.prefix : searchPrefix(source, theme);
-          const code =
-            language === undefined
-              ? (theme?.fg("toolOutput", source.source) ?? source.source)
-              : highlight(source.source, language).join("\n");
-          return prefix + code;
-        });
+  if (format.kind === "excerpt") return highlight(text, format.language).join("\n") + footer;
+  const lines = text.split("\n");
+  const rows = lines.map((line) => parseSearchRow(line, format));
+  const labels = compactPaths ? compactSearchPaths(rows) : undefined;
+  const styled = lines.map((line, row) => {
+    const source = rows[row];
+    if (!source) return line;
+    const override = syntax?.get(row);
+    const language = override?.source === source.source ? override.language : source.language;
+    const prefix = searchPrefix(source, theme, labels);
+    const code =
+      language === undefined
+        ? (theme?.fg("toolOutput", source.source) ?? source.source)
+        : highlight(source.source, language).join("\n");
+    return prefix + code;
+  });
   return styled.join("\n") + footer;
 }
 
@@ -582,6 +625,7 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                     highlight,
                     nativeShellSyntax(args, block.text, output, syntax),
                     theme,
+                    !options.expanded,
                   )
                 : output;
               const originalRows = output.split("\n");
@@ -607,7 +651,7 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
               : context,
           );
         if (!eligible) return fallback();
-        const highlighted = highlightSearchOutput(name, args, block.text, highlight, syntax, theme);
+        const highlighted = highlightSearchOutput(name, args, block.text, highlight, syntax, theme, !options.expanded);
         if (highlighted === block.text) return fallback();
         const component: Component = {
           invalidate() {},
