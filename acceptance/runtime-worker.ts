@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { cp, mkdir, mkdtemp, rm, readFile, writeFile, rename } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
@@ -92,10 +92,15 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   }
   const env: NodeJS.ProcessEnv = {
     ...Object.fromEntries(
-      Object.entries(process.env).filter(([key]) => !/^(GIT_|PI_|WORKTREE_|BEADS_|BD_|DOLT_|STUDIO_|ZELLIJ)/u.test(key)),
+      Object.entries(process.env).filter(
+        ([key]) => !/^(GIT_|PI_|WORKTREE_|BEADS_|BD_|DOLT_|STUDIO_|ZELLIJ)/u.test(key),
+      ),
     ),
     ...fixtureMetricsEnv,
     HOME: fixture.directory,
+    DOLT_ROOT_PATH: join(fixture.directory, "dolt-home"),
+    DOLT_CLI_NO_UPDATE_CHECK: "1",
+    PATH: `${dirname(options.dolt)}:${process.env["PATH"] ?? ""}`,
     PI_CODING_AGENT_DIR: agent,
     STUDIO_CONFIG: configFile,
     STUDIO_STATE_DIR: state,
@@ -110,7 +115,8 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       : {
           TERM: "xterm-256color",
           COLORTERM: "truecolor",
-          TMPDIR: state,
+          // Beads rejects repositories under a temporary root outside the caller's TMPDIR.
+          TMPDIR: fixture.directory,
           XDG_CACHE_HOME: join(fixture.directory, ".cache"),
           ZELLIJ_SOCKET_DIR: join(state, "zj"),
           ZELLIJ_CONFIG_DIR: zellijConfig,
@@ -203,7 +209,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     ]);
     await checkTerminal(session, attempt, pane, "goal", 0, JSON.stringify({ leadSession, goalTitle, leadReady }));
   };
-  const checkDashboardJump = async (session: string, pane: { id: number; title: string }, stage: "worker" | "review") => {
+  const checkDashboardJump = async (
+    session: string,
+    pane: { id: number; title: string },
+    stage: "worker" | "review",
+  ) => {
     const active = runtimeAttemptGroups(store.attempts()).inProgress.filter(
       (attempt) => attempt.phase === ExecutionPhase.Running || attempt.phase === ExecutionPhase.Reviewing,
     );

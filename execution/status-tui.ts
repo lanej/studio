@@ -267,16 +267,17 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   });
   const openPane = async (id: string) => {
     const target = panes.get(id);
-    if (target === undefined || zellij === undefined || jumping || lifecycle.signal.aborted) return;
+    const isActive = () => !lifecycle.signal.aborted;
+    if (target === undefined || zellij === undefined || jumping || !isActive()) return;
     jumping = true;
     paneError = undefined;
     try {
-      await switchToWorkerPane(zellij, id, target, readRuntimeStatus, () => !lifecycle.signal.aborted);
+      await switchToWorkerPane(zellij, id, target, readRuntimeStatus, isActive);
     } catch (cause) {
       paneError = statusLine(cause instanceof Error ? cause.message : String(cause));
     } finally {
       jumping = false;
-      if (!lifecycle.signal.aborted) tui.requestRender();
+      if (isActive()) tui.requestRender();
     }
   };
   const refresh = async () => {

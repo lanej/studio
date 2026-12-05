@@ -75,12 +75,20 @@ async function checkGoal(input: NonNullable<typeof goal>): Promise<void> {
   await terminal.until("real lead restored its fixture conversation", () => shows(input.leadReady));
   const lead = (await panes(input.leadSession)).find((pane) => pane.is_focused && !pane.is_plugin && !pane.exited);
   assert.ok(lead, "The isolated lead must have client focus before the jump");
-  await send("/discoveries\r");
-  await terminal.until("fixture discovery available in the lead", () => shows(input.goalTitle));
+  const command = async (name: string) => {
+    await send(`${escapeCode}[200~${name}${escapeCode}[201~`);
+    await terminal.until(`lead entered ${name}`, () => shows(name));
+    await send("\r");
+  };
+  await command("/discoveries");
+  await terminal.until("fixture discovery available in the lead", async () => {
+    const lines = (await display()).join("\n");
+    return lines.includes("Select a saved discovery") && lines.includes(input.goalTitle);
+  });
   await send("\r");
   await terminal.until("discovery selection closed", async () => !(await shows("Select a saved discovery")));
   const openGoal = async () => {
-    await send("/goal\r");
+    await command("/goal");
     await terminal.until("selected goal and its live action rendered", async () => {
       const lines = (await display()).join("\n");
       return ["Supervision goal", input.goalTitle, "o worker pane"].every((label) => lines.includes(label));
@@ -98,8 +106,9 @@ async function checkGoal(input: NonNullable<typeof goal>): Promise<void> {
     await writeFile(join(dir, `${name}.png`), png);
   }
   await send("o");
-  await terminal.until(`/goal switched to ${title}`, async () =>
-    windowTitle() === `${session} | ${title}` && (await paneFocused(paneId)),
+  await terminal.until(
+    `/goal switched to ${title}`,
+    async () => windowTitle() === `${session} | ${title}` && (await paneFocused(paneId)),
   );
   await terminal.until("worker view focused", () => currentOutput("Esc close view"));
   await save("focus");
@@ -107,8 +116,9 @@ async function checkGoal(input: NonNullable<typeof goal>): Promise<void> {
 }
 
 async function checkRetained(dashboard: number, bead: string): Promise<void> {
-  await terminal.until("settled worker pane is gone", async () =>
-    !(await panes()).some((pane) => pane.id === paneId && !pane.is_plugin && !pane.exited),
+  await terminal.until(
+    "settled worker pane is gone",
+    async () => !(await panes()).some((pane) => pane.id === paneId && !pane.is_plugin && !pane.exited),
   );
   await send("r");
   await terminal.until("dashboard has completed attempts", () => shows("▸ Completed"));
@@ -186,8 +196,9 @@ async function checkDashboardJump(): Promise<void> {
   await send(escapeCode);
   await terminal.until("dashboard restored", () => shows("o worker pane"));
   await send("o");
-  await terminal.until(`dashboard jumped to ${title}`, async () =>
-    windowTitle() === `${session} | ${title}` && (await paneFocused(paneId)),
+  await terminal.until(
+    `dashboard jumped to ${title}`,
+    async () => windowTitle() === `${session} | ${title}` && (await paneFocused(paneId)),
   );
   await terminal.until("pane shows the same Pi transcript controls", () => currentOutput("Esc close view"));
   if (stage === "worker") {

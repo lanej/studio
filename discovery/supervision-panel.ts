@@ -204,16 +204,25 @@ export function supervisionPanel(
     handleInput(input) {
       if (isKeyRelease(input)) return;
       if (matchesPaneKey(input, keys.close)) {
-        if (choices === undefined) return done(undefined);
+        if (choices === undefined) {
+          done(undefined);
+          return;
+        }
         choices = undefined;
       } else if (choices !== undefined && matchesPaneKey(input, activate)) {
         const target = choices[selected];
-        if (target !== undefined) return done(target);
+        if (target !== undefined) {
+          done(target);
+          return;
+        }
       } else if (matchesPaneKey(input, keys.down)) scroll(1);
       else if (matchesPaneKey(input, keys.up)) scroll(-1);
       else if (choices === undefined && matchesPaneKey(input, keys.workerPane)) {
         const targets = available();
-        if (targets.length === 1) return done(targets[0]);
+        if (targets.length === 1) {
+          done(targets[0]);
+          return;
+        }
         if (targets.length > 1) {
           selected = 0;
           choices = targets;
