@@ -1,3 +1,238 @@
+diff --git a/lib/languages/bash.js b/lib/languages/bash.js
+index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..665b5146b2fac8a182ca0f689092ba1c12242e67 100644
+--- a/lib/languages/bash.js
++++ b/lib/languages/bash.js
+@@ -34,44 +34,60 @@ Category: common
+ /** @type LanguageFn */
+ function bash(hljs) {
+-  const VAR = {};
++  const NAME = /[A-Za-z_][A-Za-z_0-9]*/;
+   const BRACED_VAR = {
++    className: 'variable',
+     begin: /\$\{/,
+-    end:/\}/,
++    end: /\}/,
+     contains: [
+-      "self",
+       {
+-        begin: /:-/,
+-        contains: [ VAR ]
+-      } // default values
++        className: 'variable.reference',
++        // Shell parameter operators and Zsh flags stay outside the name.
++        begin: /(?<=\$\{(?:[#!=^~]|\([^()]*\))?)[A-Za-z_][A-Za-z_0-9]*/,
++        relevance: 0
++      }
+     ]
+   };
+-  Object.assign(VAR,{
+-    className: 'variable',
++  const VAR = {
++    className: 'variable.reference',
+     variants: [
+-      {begin: concat(/\$[\w\d#@][\w\d_]*/,
+-        // negative look-ahead tries to avoid matching patterns that are not
+-        // Perl at all like $ident$, @ident@, etc.
+-        `(?![\\w\\d])(?![$])`) },
+-      BRACED_VAR
++      {begin: concat(/\$/, NAME)},
++      {begin: concat(/\$\{/, NAME, /\}/)}
+     ]
+-  });
++  };
++  const SPECIAL_VAR = {className: 'variable', begin: /\$(?:\d+|[?#@!$*-])/};
+-
++
++  // Delimiters are separate tokens. The body uses the shell grammar, so
++  // arguments, quotes and nested substitutions retain their own scope.
+   const SUBST = {
+-    className: 'subst',
+-    begin: /\$\(/, end: /\)/,
+-    contains: [hljs.BACKSLASH_ESCAPE]
+-  };
+-  const HERE_DOC = {
+-    begin: /<<-?\s*(?=\w+)/,
++    className: 'punctuation.interpolation',
++    begin: /\$\((?!\()/,
+     starts: {
+-      contains: [
+-        hljs.END_SAME_AS_BEGIN({
+-          begin: /(\w+)/,
+-          end: /(\w+)/,
+-          className: 'string'
+-        })
+-      ]
++      className: 'subst',
++      end: /\)/,
++      returnEnd: true,
++      contains: [],
++      starts: {className: 'punctuation.interpolation', end: /\)/}
+     }
+   };
++  // Keep input data out of command positions, even with a pipeline or
++  // other redirects after the marker. Only <<- permits an indented ending.
++  function heredoc(operator, closingLine) {
++    return hljs.END_SAME_AS_BEGIN({
++      className: 'string',
++      begin: concat(operator, /[ \t]*['"\\]?(\w+)['"]?(?=[\s;&|<>]|$)[^\n]*/),
++      excludeBegin: true,
++      end: closingLine,
++      relevance: 0
++    });
++  }
++  const ARITHMETIC = {
++    begin: /\$?\(\(/,
++    end: /\)\)/,
++    contains: [
++      { begin: /\d+#[0-9a-f]+/, className: "number" },
++      hljs.NUMBER_MODE,
++      VAR, BRACED_VAR, SPECIAL_VAR
++    ]
++  };
+   const QUOTE_STRING = {
+     className: 'string',
+@@ -80,26 +96,16 @@ function bash(hljs) {
+       hljs.BACKSLASH_ESCAPE,
+       VAR,
++      BRACED_VAR,
++      SPECIAL_VAR,
++      ARITHMETIC,
+       SUBST
+     ]
+   };
+-  SUBST.contains.push(QUOTE_STRING);
+-  const ESCAPED_QUOTE = {
+-    className: '',
+-    begin: /\\"/
+-
+-  };
+   const APOS_STRING = {
+     className: 'string',
+     begin: /'/, end: /'/
+   };
+-  const ARITHMETIC = {
+-    begin: /\$\(\(/,
+-    end: /\)\)/,
+-    contains: [
+-      { begin: /\d+#[0-9a-f]+/, className: "number" },
+-      hljs.NUMBER_MODE,
+-      VAR
+-    ]
+-  };
++  BRACED_VAR.contains.push(hljs.BACKSLASH_ESCAPE, VAR, SPECIAL_VAR, "self",
++    ARITHMETIC, SUBST, QUOTE_STRING, APOS_STRING);
+   const SH_LIKE_SHELLS = [
+     "fish",
+@@ -119,5 +125,5 @@ function bash(hljs) {
+   const FUNCTION = {
+     className: 'function',
+-    begin: /\w[\w\d_]*\s*\(\s*\)\s*\{/,
++    begin: /\b\w[\w\d_]*\s*\(\s*\)\s*\{/,
+     returnBegin: true,
+     contains: [hljs.inherit(hljs.TITLE_MODE, {begin: /\w[\w\d_]*/})],
+@@ -125,42 +131,69 @@ function bash(hljs) {
+   };
+-
++
++  const ARRAY = {
++    begin: /\b[A-Za-z_][A-Za-z_0-9]*\+?=\(/, end: /\)/,
++    contains: [hljs.HASH_COMMENT_MODE, QUOTE_STRING, APOS_STRING, hljs.BACKSLASH_ESCAPE,
++      ARITHMETIC, SUBST, VAR, BRACED_VAR, SPECIAL_VAR],
++    relevance: 0
++  };
++  // Mark a bare command word only at an unambiguous command boundary.
++  // Quoted words, assignment names, arguments and continued lines are not
++  // command positions. More complex command prefixes keep native styling.
++  const lineStart = /(?<!\\\n)^/;
++  const separator = /(?<!\\)[;|&]/;
++  const groupStart = /(?:\$\(|(?:^|[;|&(])[ \t]*\(|(?:^|[;)])[ \t]*\{(?=[ \t]))/;
++  const boundary = `(?<=(?:${source(lineStart)}|${source(separator)}|${source(groupStart)})[ \\t]*)`;
++  const branchStart = concat(boundary, /(?:if|elif|then|else|while|until|do|!)\s+/);
++  // Check the word first, avoiding repeated scans across long indentation.
++  const commandPosition = `(?=\\b[A-Za-z_])(?:${boundary}|(?<=${branchStart}))`;
++  const wordEnd = /(?=$|[\s;&|)<>])/;
++  const STRUCTURAL = 'if then else elif fi for while until in do done case esac function select time coproc repeat foreach end';
++  const structuralToken = `(?:${STRUCTURAL.split(' ').join('|')})`;
++  const commandWord = {
++    className: 'title',
++    begin: concat(commandPosition, /[A-Za-z_][A-Za-z_0-9.-]*/, wordEnd),
++    relevance: 0
++  };
++  const CONDITIONAL = {
++    begin: /\[\[(?=\s)/, end: /(?<=\s)\]\]/,
++    contains: [QUOTE_STRING, APOS_STRING, hljs.BACKSLASH_ESCAPE, ARITHMETIC,
++      SUBST, VAR, BRACED_VAR, SPECIAL_VAR],
++    relevance: 0
++  };
++  // A plain subshell group in a substitution consumes its own parenthesis.
++  // Only the outer substitution's closing parenthesis receives the accent.
++  const GROUP = {begin: /\((?!\()/, end: /\)/, contains: [], relevance: 0};
++  const body = [
++    FUNCTION,
++    ARRAY,
++    CONDITIONAL,
++    ARITHMETIC,
++    hljs.HASH_COMMENT_MODE,
++    heredoc(/(?<!<)<<-/, /^\t*(\w+)$/),
++    heredoc(/(?<!<)<</, /^(\w+)$/),
++    QUOTE_STRING,
++    APOS_STRING,
++    hljs.BACKSLASH_ESCAPE,
++    VAR, BRACED_VAR, SPECIAL_VAR,
++    SUBST,
++    {className: 'keyword.exit', begin: concat(commandPosition, /(?:exit|return)/, wordEnd)},
++    {className: 'keyword', begin: concat(commandPosition, /(?:break|continue)/, wordEnd)},
++    {className: 'keyword', begin: concat(commandPosition, structuralToken, wordEnd)},
++    {className: 'keyword', begin: /(?=\bin\b)(?<=(?:^|[;|&])[ \t]*(?:for|select|case)[ \t]+[^\s;|&]+[ \t]+)in\b/},
++    commandWord
++  ];
++  // A standalone case label can look like a command followed by ')'.
++  // Preserve the source word; commands after the case marker are separate.
++  const caseLabel = {begin: /^[ \t]*[A-Za-z_][A-Za-z_0-9.-]*(?=\))/, relevance: 0};
++  body.unshift(caseLabel);
++  GROUP.contains = [...body, "self"];
++  SUBST.starts.contains = [...body, GROUP];
+   return {
+     name: 'Bash',
+     aliases: ['sh', 'zsh'],
+-    keywords: {
+-      $pattern: /\b[a-z._-]+\b/,
+-      keyword:
+-        'if then else elif fi for while in do done case esac function',
+-      literal:
+-        'true false',
+-      built_in:
+-        // Shell built-ins
+-        // http://www.gnu.org/software/bash/manual/html_node/Shell-Builtin-Commands.html
+-        'break cd continue eval exec exit export getopts hash pwd readonly return shift test times ' +
+-        'trap umask unset ' +
+-        // Bash built-ins
+-        'alias bind builtin caller command declare echo enable help let local logout mapfile printf ' +
+-        'read readarray source type typeset ulimit unalias ' +
+-        // Shell modifiers
+-        'set shopt ' +
+-        // Zsh built-ins
+-        'autoload bg bindkey bye cap chdir clone comparguments compcall compctl compdescribe compfiles ' +
+-        'compgroups compquote comptags comptry compvalues dirs disable disown echotc echoti emulate ' +
+-        'fc fg float functions getcap getln history integer jobs kill limit log noglob popd print ' +
+-        'pushd pushln rehash sched setcap setopt stat suspend ttyctl unfunction unhash unlimit ' +
+-        'unsetopt vared wait whence where which zcompile zformat zftp zle zmodload zparseopts zprof ' +
+-        'zpty zregexparse zsocket zstyle ztcp'
+-    },
+     contains: [
+       KNOWN_SHEBANG, // to catch known shells and boost relevancy
+       hljs.SHEBANG(), // to catch unknown shells but still highlight the shebang
+-      FUNCTION,
+-      ARITHMETIC,
+-      hljs.HASH_COMMENT_MODE,
+-      HERE_DOC,
+-      QUOTE_STRING,
+-      ESCAPED_QUOTE,
+-      APOS_STRING,
+-      VAR
++      ...body
+     ]
+   };
 diff --git a/lib/languages/ini.js b/lib/languages/ini.js
 index 1e027314ad703be9c0a38708cb0d3e3f7b89e5ab..49c2a432fedd97f09a01f56e966df27b946c1e73 100644
 --- a/lib/languages/ini.js

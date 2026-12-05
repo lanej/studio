@@ -1111,7 +1111,7 @@ index a9110e8..28d8e2b 100644
      readonly syntaxFunction: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: function names";
-@@ -182,6 +192,26 @@ export declare const THEME_TOKENS: {
+@@ -182,6 +192,31 @@ export declare const THEME_TOKENS: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: variable names";
      };
@@ -1130,6 +1130,11 @@ index a9110e8..28d8e2b 100644
 +        readonly description: "Syntax highlighting: configuration sections";
 +        readonly fallback: "syntaxKeyword";
 +    };
++    readonly syntaxInterpolation: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: embedded-expression delimiters";
++        readonly fallback: "syntaxPunctuation";
++    };
 +    readonly syntaxEscape: {
 +        readonly slot: "foreground";
 +        readonly description: "Syntax highlighting: escape sequences";
@@ -1138,7 +1143,7 @@ index a9110e8..28d8e2b 100644
      readonly syntaxString: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: string literals";
-@@ -190,6 +220,36 @@ export declare const THEME_TOKENS: {
+@@ -190,6 +225,36 @@ export declare const THEME_TOKENS: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: number literals";
      };
@@ -1175,7 +1180,7 @@ index a9110e8..28d8e2b 100644
      readonly syntaxType: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: type names";
-@@ -206,6 +266,16 @@ export declare const THEME_TOKENS: {
+@@ -206,6 +271,16 @@ export declare const THEME_TOKENS: {
          readonly slot: "foreground";
          readonly description: "Thinking level border: off";
      };
@@ -1204,7 +1209,7 @@ index ad9c033..3961df6 100644
      mdLink: { slot: "foreground", description: "Markdown link text" },
      mdLinkUrl: { slot: "foreground", description: "Markdown link URL" },
      mdCode: { slot: "foreground", description: "Markdown inline code" },
-@@ -71,14 +72,27 @@ export const THEME_TOKENS = defineThemeTokens({
+@@ -71,14 +72,28 @@ export const THEME_TOKENS = defineThemeTokens({
      toolDiffContext: { slot: "foreground", description: "Context lines in tool diffs" },
      syntaxComment: { slot: "foreground", description: "Syntax highlighting: comments" },
      syntaxKeyword: { slot: "foreground", description: "Syntax highlighting: keywords" },
@@ -1214,6 +1219,7 @@ index ad9c033..3961df6 100644
 +    syntaxMember: { slot: "foreground", description: "Syntax highlighting: member and mapping keys", fallback: "syntaxVariable" },
 +    syntaxReference: { slot: "foreground", description: "Syntax highlighting: named references", fallback: "syntaxVariable" },
 +    syntaxSection: { slot: "foreground", description: "Syntax highlighting: configuration sections", fallback: "syntaxKeyword" },
++    syntaxInterpolation: { slot: "foreground", description: "Syntax highlighting: embedded-expression delimiters", fallback: "syntaxPunctuation" },
 +    syntaxEscape: { slot: "foreground", description: "Syntax highlighting: escape sequences", fallback: "syntaxString" },
      syntaxString: { slot: "foreground", description: "Syntax highlighting: string literals" },
      syntaxNumber: { slot: "foreground", description: "Syntax highlighting: number literals" },
@@ -1244,7 +1250,7 @@ diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/them
  import { stripBom } from "../../../utils/text.js";
  import { generateSystemThemeColors, SYSTEM_THEME_NAME, terminalAppearance } from "./system-theme.js";
  import { THEME_TOKENS, } from "./theme-tokens.js";
-@@ -394,7 +394,29 @@
+@@ -394,7 +394,30 @@
  }
  function createTheme(themeJson, mode, sourcePath) {
      const colorMode = mode ?? getTerminalColorMode();
@@ -1261,6 +1267,7 @@ diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/them
 +        ...(themeJson.vars?.syntaxMember === undefined ? {} : { syntaxMember: "syntaxMember" }),
 +        ...(themeJson.vars?.syntaxReference === undefined ? {} : { syntaxReference: "syntaxReference" }),
 +        ...(themeJson.vars?.syntaxSection === undefined ? {} : { syntaxSection: "syntaxSection" }),
++        ...(themeJson.vars?.syntaxInterpolation === undefined ? {} : { syntaxInterpolation: "syntaxInterpolation" }),
 +        ...(themeJson.vars?.syntaxEscape === undefined ? {} : { syntaxEscape: "syntaxEscape" }),
 +        ...(themeJson.vars?.mdTableHeader === undefined ? {} : { mdTableHeader: "mdTableHeader" }),
 +        ...(themeJson.vars?.frameIdleBorder === undefined ? {} : { frameIdleBorder: "frameIdleBorder" }),
@@ -1275,7 +1282,7 @@ diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/them
      const { fgColors, bgColors } = splitThemeColors(resolvedColors);
      return new Theme(fgColors, bgColors, colorMode, {
          name: themeJson.name,
-@@ -711,28 +733,53 @@
+@@ -711,28 +734,55 @@
      }
  }
  let cachedHighlightThemeFor;
@@ -1303,6 +1310,8 @@ diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/them
          number: (s) => t.fg("syntaxNumber", s),
          regexp: (s) => t.fg("syntaxString", s),
          string: (s) => t.fg("syntaxString", s),
++        "punctuation.interpolation": (s) => t.fg("syntaxInterpolation", s),
++        "keyword.exit": (s) => t.fg("syntaxExit", s),
 +        "char.escape": (s) => t.fg("syntaxEscape", s),
          subst: (s) => t.fg("text", s),
          comment: (s) => t.fg("syntaxComment", s),
@@ -1336,7 +1345,7 @@ diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/them
          params: (s) => t.fg("syntaxVariable", s),
          operator: (s) => t.fg("syntaxOperator", s),
          punctuation: (s) => t.fg("syntaxPunctuation", s),
-@@ -743,10 +790,12 @@
+@@ -743,10 +793,12 @@
          deletion: (s) => t.fg("toolDiffRemoved", s),
      };
  }
@@ -1352,7 +1361,7 @@ diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/them
      }
      return cachedCliHighlightTheme;
  }
-@@ -766,7 +815,7 @@
+@@ -766,7 +818,7 @@
      const opts = {
          language: validLang,
          ignoreIllegals: true,
@@ -1361,7 +1370,7 @@ diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/them
      };
      try {
          return highlight(code, opts).split("\n");
-@@ -875,6 +924,7 @@
+@@ -875,6 +927,7 @@
  export function getMarkdownTheme() {
      return {
          heading: (text) => theme.fg("mdHeading", text),
@@ -1369,7 +1378,7 @@ diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/them
          link: (text) => theme.fg("mdLink", text),
          linkUrl: (text) => theme.fg("mdLinkUrl", text),
          code: (text) => theme.fg("mdCode", text),
-@@ -902,7 +952,8 @@
+@@ -902,7 +955,8 @@
  }
  export function getEditorTheme() {
      return {
