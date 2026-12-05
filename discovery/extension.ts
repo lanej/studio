@@ -969,6 +969,7 @@ export function registerDiscovery(
             ...specificationGaps(spec, record.revision),
             ...(draft === null || draft.tasks.length === 0 ? ["Draft the proposed work breakdown."] : []),
           ];
+    if (gaps.length === 0) return;
     const nextAction = frozen
       ? "Reconcile the work breakdown and its assessments. Offer /spec-reopen if the frozen specification itself needs changes."
       : "Resolve what you can from evidence now. If a consequential choice requires the operator, save it and open the question in this turn.";
