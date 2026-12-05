@@ -1,14 +1,51 @@
-import { defineTool } from "@earendil-works/pi-coding-agent";
+import { createGrepToolDefinition, defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { z } from "zod";
 import { APPLY_PATCH_GRAMMAR } from "../codex-patch-runner.mjs";
 import { patchEditRenderers } from "../codex-rendering.ts";
-import { applyPatch, runShell } from "../operations.ts";
+import { applyPatch, runShell, searchFiles } from "../operations.ts";
 import { piShellArguments, type ShellRequest } from "../shell.ts";
 
 export function codexShellRequest(command: string, workdir?: string, timeoutMs?: number): ShellRequest {
   return { command, workdir, timeoutMs };
 }
+
+const grepFields = createGrepToolDefinition(".").parameters.properties;
+const search = defineTool({
+  name: "rg",
+  label: "Search file contents",
+  description:
+    "Search file contents with ripgrep and return matching lines with paths and line numbers. Give the pattern and options as separate fields.",
+  promptSnippet: "Search file contents with ripgrep",
+  promptGuidelines: [
+    "Use rg for text, regex, and literal searches in files. Use a shell for pipelines or unsupported ripgrep options when a shell tool is available.",
+  ],
+  parameters: Type.Object(
+    {
+      pattern: grepFields.pattern,
+      path: grepFields.path,
+      glob: grepFields.glob,
+      ignore_case: grepFields.ignoreCase,
+      fixed_strings: grepFields.literal,
+      context: Type.Optional(Type.Integer({ minimum: 0, description: "Surrounding lines on each side of a match." })),
+      limit: Type.Optional(
+        Type.Integer({ minimum: 1, description: "Maximum matches across all files (default: 100)." }),
+      ),
+    },
+    { additionalProperties: false },
+  ),
+  execute(_id, { ignore_case, fixed_strings, ...range }, _signal, onUpdate, ctx) {
+    return searchFiles(
+      ctx,
+      {
+        ...range,
+        ...(ignore_case === undefined ? {} : { ignoreCase: ignore_case }),
+        ...(fixed_strings === undefined ? {} : { literal: fixed_strings }),
+      },
+      onUpdate,
+    );
+  },
+});
 
 const shell = defineTool({
   name: "shell_command",
@@ -62,6 +99,7 @@ const streamedShell = z
   .catch({});
 
 export const codexTools = [
+  { operation: "search", tool: search },
   {
     operation: "shell",
     tool: shell,

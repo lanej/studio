@@ -410,3 +410,21 @@ await test("ripgrep filenames identify numbered and bare source across search fi
   assert.equal(render("rg needle a.ts a.ts-tools.py", ambiguous), "a.ts-tools.py:[python]needle");
   assert.equal(render("rg -u --replace value needle app.ts", "app.ts:4:value"), "app.ts:4:value");
 });
+
+await test("grep decorates only complete numbered content records", () => {
+  const row = "src/notes.ts:42:return";
+  const color = (code: string, language: string) => [`[${language}]${code}`];
+  assert.equal(
+    highlightSearchOutput("grep", { outputMode: "content" }, row, color),
+    "src/notes.ts:42:[typescript]return",
+  );
+  for (const args of [
+    { outputMode: "files_with_matches" },
+    { outputMode: "count" },
+    { lineNumbers: false },
+    { onlyMatching: true },
+  ]) {
+    assert.equal(highlightSearchOutput("grep", args, row, color), row);
+    assert.deepEqual(searchSourceRows("grep", args, row), []);
+  }
+});

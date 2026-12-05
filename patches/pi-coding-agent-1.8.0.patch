@@ -299,9 +299,18 @@ index e923b62..ac31f82 100644
      setClearOnShrink(enabled: boolean): void;
      getShowTerminalProgress(): boolean;
 diff --git a/dist/core/settings-manager.js b/dist/core/settings-manager.js
-index f5da15c..7d6254e 100644
+index f5da15c..bcdfdea 100644
 --- a/dist/core/settings-manager.js
 +++ b/dist/core/settings-manager.js
+@@ -32,7 +32,7 @@ function deepMergeObjects(base, overrides) {
+     return result;
+ }
+ /** Tools enabled at startup when `defaultTools` does not change them. */
+-export const DEFAULT_TOOL_NAMES = ["read", "bash", "edit", "write"];
++export const DEFAULT_TOOL_NAMES = ["read", "bash", "edit", "write", "grep"];
+ /** Whether a tool selection entry is a `+name` or `-name` modifier. */
+ export function isToolModifier(entry) {
+     return typeof entry === "string" && (entry.startsWith("+") || entry.startsWith("-"));
 @@ -960,7 +960,7 @@ export class SettingsManager {
          if (!this.globalSettings.terminal) {
              this.globalSettings.terminal = {};
@@ -1466,9 +1475,18 @@ index 43884ce..13f49a1 100644
   * Number of registered grammars. It grows when the deferred grammars load, which can change the highlighting of
   * code that embeds another language, such as HTML in a JavaScript template literal.
 diff --git a/docs/settings.md b/docs/settings.md
-index c9ac1e3..8daaf53 100644
+index c9ac1e3..ca92baa 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
+@@ -42,7 +42,7 @@ See [Choose a Model](models.md) for model selection and thinking controls.
+
+ | Setting | Type | Default | Description |
+ |---|---|---|---|
+-| `defaultTools` | `string[]` | `read`, `bash`, `edit`, `write` | Tools enabled at startup. Plain names replace the defaults; `+name` adds a tool and `-name` removes one. An empty array disables all built-in tools but not extension or SDK tools. |
++| `defaultTools` | `string[]` | `read`, `bash`, `edit`, `write`, `grep` | Tools enabled at startup. Plain names replace the defaults; `+name` adds a tool and `-name` removes one. An empty array disables all built-in tools but not extension or SDK tools. |
+ | `codemode.mode` | `"on"` \| `"only"` | `"on"` | How the `codemode` tool presents tools while it is active. `on`: declared tools get a note on calling them from scripts appended to their description, and `codemode` lists only tools that are not declared. `only`: `codemode` lists every tool scripts can call, and active built-in and extension tools are hidden from the model, so it reaches them through `codemode`. |
+ | `codemode.inlineBudget` | number | `3000` | Estimated tokens (characters / 4) the `codemode` tool's description may spend on tool declarations. Tools that do not fit are left out and found with `searchTools()`. `0` lists only namespaces. |
+
 @@ -107,7 +107,7 @@ See [Compaction Reference](compaction.md) for trigger, summarization, and valida
  | `autocompleteMaxVisible` | number | `5` | Visible autocomplete entries, from 3 to 20. |
  | `showHardwareCursor` | boolean | `false` | Use the terminal cursor instead of Pi's drawn cursor. Pi still positions it for input methods. |
@@ -1541,3 +1559,391 @@ index 69cd52b..08a40ed 100644
  export { getPowerShellConfig, getShellConfig, SHELL_COMMAND_ENV_VAR, type ShellConfig } from "./utils/shell.ts";
  //# sourceMappingURL=index.d.ts.map
 \ No newline at end of file
+diff --git a/dist/cli/args.js b/dist/cli/args.js
+index bfd9e89..d12ac2a 100644
+--- a/dist/cli/args.js
++++ b/dist/cli/args.js
+@@ -316,7 +316,7 @@ export function printHelp(extensionFlags) {
+         })
+             .join("\n")}\n`
+         : "";
+-    console.log(`${chalk.bold(APP_NAME)} - AI coding assistant with read, bash, edit, write tools
++    console.log(`${chalk.bold(APP_NAME)} - AI coding assistant with read, bash, edit, write, and grep tools
+
+ ${chalk.bold("Usage:")}
+   ${APP_NAME} [options] [--] [@files...] [messages...]
+diff --git a/dist/core/tools/grep.d.ts b/dist/core/tools/grep.d.ts
+index 5155633..ba01721 100644
+--- a/dist/core/tools/grep.d.ts
++++ b/dist/core/tools/grep.d.ts
+@@ -6,6 +6,15 @@ declare const grepSchema: Type.TObject<{
+     pattern: Type.TString;
+     path: Type.TOptional<Type.TString>;
+     glob: Type.TOptional<Type.TString>;
++    outputMode: Type.TOptional<Type.TUnion<[Type.TLiteral<"content">, Type.TLiteral<"files_with_matches">, Type.TLiteral<"count">]>>;
++    fileType: Type.TOptional<Type.TString>;
++    lineNumbers: Type.TOptional<Type.TBoolean>;
++    beforeContext: Type.TOptional<Type.TInteger>;
++    afterContext: Type.TOptional<Type.TInteger>;
++    headLimit: Type.TOptional<Type.TInteger>;
++    offset: Type.TOptional<Type.TInteger>;
++    multiline: Type.TOptional<Type.TBoolean>;
++    onlyMatching: Type.TOptional<Type.TBoolean>;
+     ignoreCase: Type.TOptional<Type.TBoolean>;
+     literal: Type.TOptional<Type.TBoolean>;
+     context: Type.TOptional<Type.TNumber>;
+@@ -13,7 +22,7 @@ declare const grepSchema: Type.TObject<{
+ }>;
+ export declare const grepToolSystemPromptContribution: {
+     readonly snippet: "Search file contents for patterns (respects .gitignore)";
+-    readonly guidelines: readonly [];
++    readonly guidelines: readonly string[];
+ };
+ export type GrepToolInput = Static<typeof grepSchema>;
+ export interface GrepToolDetails {
+diff --git a/dist/core/tools/grep.js b/dist/core/tools/grep.js
+index 7ef0a0d..52ab3a5 100644
+--- a/dist/core/tools/grep.js
++++ b/dist/core/tools/grep.js
+@@ -14,6 +14,15 @@ const grepSchema = Type.Object({
+     glob: Type.Optional(Type.String({
+         description: "Filter files by glob pattern relative to path, e.g. 'src/**/*.ts'. Without '/', e.g. '*.ts', it matches file names at any depth",
+     })),
++    outputMode: Type.Optional(Type.Union([Type.Literal("content"), Type.Literal("files_with_matches"), Type.Literal("count")])),
++    fileType: Type.Optional(Type.String({ description: "Ripgrep file type, such as js or rust" })),
++    lineNumbers: Type.Optional(Type.Boolean({ description: "Include source line numbers in content (default: true)" })),
++    beforeContext: Type.Optional(Type.Integer({ minimum: 0, description: "Leading context, overriding context" })),
++    afterContext: Type.Optional(Type.Integer({ minimum: 0, description: "Trailing context, overriding context" })),
++    headLimit: Type.Optional(Type.Integer({ minimum: 0, description: "Page size in output rows. Zero means no row cap." })),
++    offset: Type.Optional(Type.Integer({ minimum: 0, description: "Number of output rows to skip" })),
++    multiline: Type.Optional(Type.Boolean({ description: "Allow matches across lines and dot to match newlines" })),
++    onlyMatching: Type.Optional(Type.Boolean({ description: "Print only matching fragments in content mode" })),
+     ignoreCase: Type.Optional(Type.Boolean({ description: "Case-insensitive search (default: false)" })),
+     literal: Type.Optional(Type.Boolean({ description: "Treat pattern as literal string instead of regex (default: false)" })),
+     context: Type.Optional(Type.Number({ description: "Number of lines to show before and after each match (default: 0)" })),
+@@ -21,7 +30,7 @@ const grepSchema = Type.Object({
+ });
+ export const grepToolSystemPromptContribution = {
+     snippet: "Search file contents for patterns (respects .gitignore)",
+-    guidelines: [],
++    guidelines: ["Use the content search tool for regex or literal searches in files. Use the shell for pipelines and search options outside its schema."],
+ };
+ const DEFAULT_LIMIT = 100;
+ const defaultGrepOperations = {
+@@ -40,10 +49,11 @@ export function createGrepToolDefinition(cwd, options) {
+     return {
+         name: "grep",
+         label: "grep",
+-        description: `Search file contents for a pattern. Returns matching lines with file paths and line numbers. Respects .gitignore. Output is truncated to ${DEFAULT_LIMIT} matches or ${DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first). Long lines are truncated to ${GREP_MAX_LINE_LENGTH} chars.`,
++        description: `Search file contents for a pattern. Returns numbered matching lines by default. Select files_with_matches for paths, or count for per-file occurrences and a whole-search total. Respects .gitignore. Output is truncated to ${DEFAULT_LIMIT} matches or ${DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first). Long lines are truncated to ${GREP_MAX_LINE_LENGTH} chars.`,
+         promptSnippet: grepToolSystemPromptContribution.snippet,
++        promptGuidelines: [...grepToolSystemPromptContribution.guidelines],
+         parameters: grepSchema,
+-        async execute(_toolCallId, { pattern, path: searchDir, glob, ignoreCase, literal, context, limit, }, signal, _onUpdate, ctx) {
++        async execute(_toolCallId, { pattern, path: searchDir, glob, ignoreCase, literal, context, limit, outputMode = "content", fileType, lineNumbers = true, beforeContext, afterContext, headLimit, offset = 0, multiline, onlyMatching }, signal, _onUpdate, ctx) {
+             return new Promise((resolve, reject) => {
+                 if (signal?.aborted) {
+                     reject(new Error("Operation aborted"));
+@@ -75,12 +85,19 @@ export function createGrepToolDefinition(cwd, options) {
+                         }
+                         // Clamp so String() never yields exponent notation, which rg rejects.
+                         const contextValue = context && context > 0 ? Math.min(Math.floor(context), Number.MAX_SAFE_INTEGER) : 0;
+-                        const effectiveLimit = Math.max(1, Math.floor(limit ?? DEFAULT_LIMIT));
++                        const leading = beforeContext ?? contextValue;
++                        const trailing = afterContext ?? contextValue;
++                        const summary = outputMode !== "content";
++                        // Native limit counts matching records, preserving trailing context. Dialect pagination
++                        // counts rendered rows, including context. Summary pages count matched files.
++                        const rowPage = headLimit !== undefined || offset > 0 || summary;
++                        const pageSize = rowPage ? (headLimit ?? limit ?? DEFAULT_LIMIT) : undefined;
++                        const effectiveLimit = rowPage ? Infinity : Math.max(1, Math.floor(limit ?? DEFAULT_LIMIT));
+                         const formatPath = (filePath) => {
+                             if (isDirectory) {
+                                 const relative = path.relative(searchPath, path.resolve(searchPath, filePath));
+-                                if (relative && !relative.startsWith("..")) {
+-                                    return relative.replace(/\\/g, "/");
++                                if (relative && relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative)) {
++                                    return relative.split(path.sep).join("/");
+                                 }
+                             }
+                             return path.basename(filePath);
+@@ -95,9 +112,21 @@ export function createGrepToolDefinition(cwd, options) {
+                         // rg never matches a leading "./" ("./src/*.ts" finds nothing), so drop it; "!" negates.
+                         if (glob)
+                             args.push("--glob", glob.replace(/^(!?)(?:\.\/)+/, "$1"));
++                        // A page's offset must address the same sequence on the next call. Parallel
++                        // ripgrep traversal can return unchanged files in a different order.
++                        if (rowPage)
++                            args.push("--sort", "path");
++                        if (fileType !== undefined)
++                            args.push("--type", fileType);
++                        if (multiline)
++                            args.push("--multiline", "--multiline-dotall");
++                        if (outputMode === "files_with_matches")
++                            args.push("--max-count", "1");
+                         // rg emits the surrounding lines as `context` events, so no matched file is ever read here (#9276).
+-                        if (contextValue > 0)
+-                            args.push("--context", String(contextValue));
++                        if (!summary && leading > 0)
++                            args.push("--before-context", String(leading));
++                        if (!summary && trailing > 0)
++                            args.push("--after-context", String(trailing));
+                         // rg roots --glob at its own cwd, so a directory search runs inside searchPath (#11807).
+                         // It searches "." because rg canonicalizes its cwd: with an absolute path, a symlinked
+                         // searchPath (macOS /tmp) would no longer lie under the glob root.
+@@ -109,6 +138,9 @@ export function createGrepToolDefinition(cwd, options) {
+                         const rl = createInterface({ input: child.stdout });
+                         let stderr = "";
+                         let matchCount = 0;
++                        let fileCount = 0;
++                        let pageRows = 0;
++                        let pageLimitReached = false;
+                         let matchLimitReached = false;
+                         let linesTruncated = false;
+                         let aborted = false;
+@@ -129,12 +161,15 @@ export function createGrepToolDefinition(cwd, options) {
+                             stopChild();
+                         };
+                         signal?.addEventListener("abort", onAbort, { once: true });
++                        if (signal?.aborted)
++                            onAbort();
+                         child.stderr?.on("data", (chunk) => {
+                             stderr += chunk.toString();
+                         });
+                         // Size of the full output, including lines past the byte cap that are counted but not stored.
+                         let outputBytes = 0;
+                         let outputLineCount = 0;
++                        let visibleRows = 0;
+                         let lastFile;
+                         // Set at the last allowed match. rg still sends that match's trailing context, kept up to
+                         // trailingContextEnd, and the limit notice waits for proof of one more match.
+@@ -145,25 +180,66 @@ export function createGrepToolDefinition(cwd, options) {
+                             done = true;
+                             stopChild(true);
+                         };
+-                        const pushLine = (filePath, lineNumber, lineText, isMatch) => {
+-                            lastFile = filePath;
+-                            const relativePath = formatPath(filePath);
+-                            // Strip only the line terminator: a lone CR inside a line is content, as in the read tool.
+-                            const sanitized = lineText.replace(/\r?\n?$/, "");
+-                            // Truncate long lines so grep output stays compact.
+-                            const { text: truncatedText, wasTruncated } = truncateLine(sanitized);
+-                            if (wasTruncated)
+-                                linesTruncated = true;
+-                            const line = isMatch
+-                                ? `${relativePath}:${lineNumber}: ${truncatedText}`
+-                                : `${relativePath}-${lineNumber}- ${truncatedText}`;
+-                            // Byte truncation below drops everything past the cap, so keep counting but stop storing (#9276).
+-                            // outputBytes counts a newline after every line; the joined output has one fewer.
++                        const append = (line) => {
++                            // Byte truncation drops the tail: keep counting, but stop storing beyond the cap.
+                             if (outputBytes - 1 <= DEFAULT_MAX_BYTES)
+                                 outputLines.push(line);
+                             outputBytes += Buffer.byteLength(line, "utf-8") + 1;
++                            if (outputBytes - 1 <= DEFAULT_MAX_BYTES)
++                                visibleRows++;
+                             outputLineCount++;
+                         };
++                        const includeRow = () => {
++                            if (pageRows++ < offset)
++                                return false;
++                            if (pageSize > 0 && pageRows - offset > pageSize) {
++                                pageLimitReached = true;
++                                if (outputMode !== "count")
++                                    finish();
++                                return false;
++                            }
++                            return true;
++                        };
++                        const pushLine = (filePath, lineNumber, lineText, isMatch) => {
++                            lastFile = filePath;
++                            if (!includeRow())
++                                return;
++                            const { text, wasTruncated } = truncateLine(lineText);
++                            if (wasTruncated)
++                                linesTruncated = true;
++                            const separator = isMatch ? ":" : "-";
++                            const gutter = lineNumbers ? separator + lineNumber : "";
++                            append(formatPath(filePath) + gutter + separator + " " + text);
++                        };
++                        const emitLines = (filePath, lineNumber, source, isMatch) => {
++                            const lines = source.replace(/\r?\n$/, "").split(/\r?\n/);
++                            for (const line of lines) {
++                                if (done)
++                                    break;
++                                pushLine(filePath, lineNumber++, line, isMatch);
++                            }
++                        };
++                        const emitMatch = (filePath, lineNumber, data) => {
++                            const source = decodeRgText(data.lines);
++                            if (!onlyMatching) {
++                                emitLines(filePath, lineNumber, source, true);
++                                return;
++                            }
++                            // rg offsets are bytes. Multiline matches can start on different source lines.
++                            const bytes = data.lines.bytes ? Buffer.from(data.lines.bytes, "base64") : Buffer.from(source);
++                            let cursor = 0;
++                            for (const part of data.submatches) {
++                                if (done)
++                                    break;
++                                if (part.start === part.end)
++                                    continue;
++                                while (cursor < part.start) {
++                                    if (bytes[cursor++] === 10)
++                                        lineNumber++;
++                                }
++                                emitLines(filePath, lineNumber, decodeRgText(part.match), true);
++                            }
++                        };
+                         rl.on("line", (line) => {
+                             if (done || !line.trim())
+                                 return;
+@@ -174,29 +250,45 @@ export function createGrepToolDefinition(cwd, options) {
+                             catch {
+                                 return;
+                             }
+-                            const isMatch = event.type === "match";
+-                            if (!isMatch && event.type !== "context")
+-                                return;
+                             const filePath = decodeRgText(event.data?.path);
+-                            const lineNumber = event.data?.line_number;
+-                            if (!filePath || typeof lineNumber !== "number")
++                            if (!filePath)
++                                return;
++                            if (summary) {
++                                if (event.type !== "end")
++                                    return;
++                                const occurrences = event.data.stats.matches;
++                                if (occurrences === 0)
++                                    return;
++                                matchCount += occurrences;
++                                fileCount++;
++                                if (includeRow()) {
++                                    const label = formatPath(filePath);
++                                    append(outputMode === "count" ? `${label}:${occurrences}` : label);
++                                }
++                                return;
++                            }
++                            const isMatch = event.type === "match";
++                            const lineNumber = event.data.line_number;
++                            if ((!isMatch && event.type !== "context") || typeof lineNumber !== "number")
+                                 return;
+-                            const lineText = decodeRgText(event.data?.lines);
+                             if (!limitHit) {
+-                                pushLine(filePath, lineNumber, lineText, isMatch);
+-                                if (!isMatch)
++                                if (!isMatch) {
++                                    emitLines(filePath, lineNumber, decodeRgText(event.data.lines), false);
+                                     return;
++                                }
++                                emitMatch(filePath, lineNumber, event.data);
+                                 matchCount++;
+                                 if (matchCount >= effectiveLimit) {
+                                     limitHit = true;
+-                                    trailingContextEnd = lineNumber + contextValue;
++                                    const extraLines = multiline ? decodeRgText(event.data.lines).replace(/\r?\n$/, "").split("\n").length - 1 : 0;
++                                    trailingContextEnd = lineNumber + extraLines + trailing;
+                                 }
+                                 return;
+                             }
+                             const inWindow = filePath === lastFile && lineNumber <= trailingContextEnd;
+                             // A match inside the last match's trailing context is shown as context.
+                             if (inWindow)
+-                                pushLine(filePath, lineNumber, lineText, false);
++                                emitLines(filePath, lineNumber, decodeRgText(event.data.lines), false);
+                             // Only another match proves that the limit cut results off.
+                             if (isMatch)
+                                 matchLimitReached = true;
+@@ -226,11 +318,19 @@ export function createGrepToolDefinition(cwd, options) {
+                             // Apply byte truncation. There is no line limit here because the match limit already capped rows.
+                             const truncation = truncateHead(rawOutput, { maxLines: Number.MAX_SAFE_INTEGER });
+                             truncation.totalLines = outputLineCount;
+-                            truncation.totalBytes = outputBytes - 1;
++                            truncation.totalBytes = Math.max(0, outputBytes - 1);
+                             let output = truncation.content;
++                            if (offset > 0 && pageRows <= offset)
++                                output = "No entries at this offset";
++                            if (outputMode === "count")
++                                output += `\n\nFound ${matchCount} total occurrences across ${fileCount} files.`;
+                             const details = {};
+                             // Build actionable notices for truncation and match limits.
+                             const notices = [];
++                            // Resume at the first unseen row even when the byte cap shortened this page.
++                            if (rowPage && visibleRows > 0 && (pageLimitReached || truncation.truncated)) {
++                                notices.push(`More results. Continue with offset=${offset + visibleRows}`);
++                            }
+                             if (matchLimitReached) {
+                                 notices.push(`${effectiveLimit} matches limit reached. Use limit=${effectiveLimit * 2} for more, or refine pattern`);
+                                 details.matchLimitReached = effectiveLimit;
+@@ -263,4 +363,4 @@ export function createGrepToolDefinition(cwd, options) {
+ export function createGrepTool(cwd, options) {
+     return wrapToolDefinition(createGrepToolDefinition(cwd, options));
+ }
+-//# sourceMappingURL=grep.js.map
+\ No newline at end of file
++//# sourceMappingURL=grep.js.map
+diff --git a/dist/core/tools/renderers/grep.js b/dist/core/tools/renderers/grep.js
+index c8d832e..140a316 100644
+--- a/dist/core/tools/renderers/grep.js
++++ b/dist/core/tools/renderers/grep.js
+@@ -9,20 +9,22 @@ import { Text } from "@earendil-works/pi-tui";
+ import { keyHint } from "../../../modes/interactive/components/keybinding-hints.js";
+ import { getTextOutput, invalidArgText, shortenPath, str } from "../render-utils.js";
+ import { DEFAULT_MAX_BYTES, formatSize } from "../truncate.js";
+-function formatGrepCall(args, theme) {
++function formatGrepCall(args, theme, title) {
+     const pattern = str(args?.pattern);
+-    const rawPath = str(args?.path);
+-    const path = rawPath !== null ? shortenPath(rawPath || ".") : null;
++    const rawPath = str(args?.path ?? ".");
++    const path = rawPath === null ? invalidArgText(theme) : shortenPath(rawPath || ".");
+     const glob = str(args?.glob);
+-    const limit = args?.limit;
++    const limit = args?.headLimit ?? args?.limit;
+     const invalidArg = invalidArgText(theme);
+-    let text = theme.fg("toolTitle", theme.bold("grep")) +
++    let text = theme.fg("toolTitle", theme.bold(title)) +
+         " " +
+         (pattern === null ? invalidArg : theme.fg("accent", `/${pattern || ""}/`)) +
+-        theme.fg("toolOutput", ` in ${path === null ? invalidArg : path}`);
++        theme.fg("toolOutput", ` in ${path}`);
++    if (args?.outputMode && args.outputMode !== "content")
++        text += theme.fg("muted", ` · ${args.outputMode === "count" ? "count" : "files"}`);
+     if (glob)
+         text += theme.fg("toolOutput", ` (${glob})`);
+-    if (limit !== undefined)
++    if (limit > 0)
+         text += theme.fg("toolOutput", ` limit ${limit}`);
+     return text;
+ }
+@@ -57,7 +59,7 @@ function formatGrepResult(result, options, theme, showImages) {
+ export const grepRenderers = {
+     renderCall(args, theme, context) {
+         const text = context.lastComponent ?? new Text("", 0, 0);
+-        text.setText(formatGrepCall(args, theme));
++        text.setText(formatGrepCall(args, theme, context.displayToolName ?? "grep"));
+         return text;
+     },
+     renderResult(result, options, theme, context) {
+diff --git a/docs/cli.md b/docs/cli.md
+index 8308d78..f5f5b7d 100644
+--- a/docs/cli.md
++++ b/docs/cli.md
+@@ -129,7 +129,7 @@ See [Settings](settings.md#tools) for configuring the default tool selection.
+ - `-nt`, `--no-tools`<br>
+   Starts with all built-in, extension, custom, and MCP tools disabled.
+
+-Default enabled tools are `read`, `bash`, `edit`, and `write`, unless `defaultTools` changes them. `--tools` with plain names replaces the whole selection, so name every tool you want. Like `defaultTools`, it also accepts a list of only `+name` and `-name` entries, which adds tools to or removes them from the default selection: `pi --tools +codemode,-write` keeps the other default tools, enables `codemode`, and disables `write`. These entries take exact tool names, not `*` patterns; use `--exclude-tools` to disable tools by pattern. Plain names and `+name`/`-name` entries cannot be mixed. `/reload` enables tools newly added to `defaultTools`, but a tool removed with `-name` stays removed.
++Default enabled tools are `read`, `bash`, `edit`, `write`, and `grep`, unless `defaultTools` changes them. `--tools` with plain names replaces the whole selection, so name every tool you want. Like `defaultTools`, it also accepts a list of only `+name` and `-name` entries, which adds tools to or removes them from the default selection: `pi --tools +codemode,-write` keeps the other default tools, enables `codemode`, and disables `write`. These entries take exact tool names, not `*` patterns; use `--exclude-tools` to disable tools by pattern. Plain names and `+name`/`-name` entries cannot be mixed. `/reload` enables tools newly added to `defaultTools`, but a tool removed with `-name` stays removed.
+
+ <a id="mcp-tools"></a>
+
+@@ -169,7 +169,7 @@ To turn on `codemode` for every session, add it to the default tools in `~/.pi/a
+ }
+ ```
+
+-This keeps `read`, `bash`, `edit`, and `write` and adds `codemode`. For one invocation, add it with `--tools`:
++This keeps `read`, `bash`, `edit`, `write`, and `grep` and adds `codemode`. For one invocation, add it with `--tools`:
+
+ ```sh
+ pi --tools +codemode

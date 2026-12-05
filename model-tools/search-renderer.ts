@@ -35,6 +35,11 @@ const searchArgs = commandArgs.extend({ sourceCommand: z.string().optional() });
 const searchCaptureArgs = commandArgs.extend({ workdir: z.string().optional() });
 const shellCallArgs = commandArgs.extend({ timeout: z.number().optional() });
 const originalArgs = z.object({ invocationArgs: z.unknown() });
+const grepSourceArgs = z.object({
+  outputMode: z.literal("content").optional(),
+  lineNumbers: z.literal(true).optional(),
+  onlyMatching: z.literal(false).optional(),
+});
 
 function highlightHeredocLines(lines: string[], heredocs: ShellHeredocs): string[] {
   // Keep the shell grammar from interpreting quotes or comments in another language.
@@ -329,6 +334,8 @@ function parseSearchRow(line: string, format: SearchFormat): SearchRow | undefin
 
 function searchOutput(tool: string, args: unknown, output: string) {
   if (Buffer.byteLength(output) > MAX_HIGHLIGHT_BYTES || output.includes("\x1b")) return undefined;
+  // Filename lists, counts, and unnumbered or partial matches can resemble source records.
+  if (tool === "grep" && !grepSourceArgs.safeParse(args ?? {}).success) return undefined;
   const format: SearchFormat | undefined =
     tool === "grep" ? { kind: "filename" } : tool === "bash" ? shellSearchFormat(args, output) : undefined;
   if (!format) return undefined;
