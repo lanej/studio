@@ -27,6 +27,7 @@ import { inlayText } from "../code-intelligence/diff.ts";
 import { registerCodeIntelligence } from "../code-intelligence/extension.ts";
 import { registerModelTools } from "../model-tools/extension.ts";
 import { applyPatch, replaceText } from "../model-tools/operations.ts";
+import { shellColorAnsi } from "../model-tools/shell-palette.ts";
 import { registerSearchRendering } from "../model-tools/search-renderer.ts";
 
 async function patchSession(cwd: string, t: TestContext, tools: string[], register: (pi: ExtensionAPI) => void) {
@@ -374,6 +375,35 @@ await test("Codex shows JavaScript matches from a home-relative search directory
     assert.ok(row.includes(theme.fg("muted", ":551:")), "Expected a muted line number");
     assert.ok(row.includes(highlighted), "Expected the JavaScript string and keyword colors");
     assert.ok(plain(shell, 160).includes(`≈${String(tokens)} tokens`));
+  }
+  assert.deepEqual(result.content, [{ type: "text", text }]);
+});
+
+await test("native shell styles follow compact search paths and restore full paths on expansion", async (t) => {
+  const { component, theme } = await conversationFixture(t);
+  const search = component("shell_command", { command: "rg -n error packages" });
+  search.setArgsComplete();
+  const filename = "packages/🌲/error.ts";
+  const text = `${filename}:3: error`;
+  const source = text.lastIndexOf("error");
+  const result = {
+    content: [{ type: "text", text }],
+    isError: false,
+    details: {
+      shellStyles: [
+        [0, filename.length, 0, 2, -1],
+        [source, text.length, 0, 1, -1],
+      ],
+    },
+  };
+  search.updateResult(result);
+  for (const expanded of [false, true, false]) {
+    search.setExpanded(expanded);
+    const label = expanded ? filename : "error.ts";
+    const row = search.render(100).find((line) => stripTerminalSequences(line).trim() === `${label}:3: error`);
+    assert.ok(row !== undefined);
+    assert.ok(row.includes(shellColorAnsi(theme, 2, false) + label));
+    assert.ok(row.includes(shellColorAnsi(theme, 1, false) + "error"));
   }
   assert.deepEqual(result.content, [{ type: "text", text }]);
 });

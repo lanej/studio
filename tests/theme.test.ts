@@ -1,6 +1,7 @@
 import { configuredThemeName, usesThemeBase } from "../components/theme-identity.ts";
 import { configSchema } from "../config.ts";
 import { enabledStudioPieces } from "../lead/startup-pieces.ts";
+import { shellColorAnsi } from "../model-tools/shell-palette.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -839,4 +840,20 @@ await test("a TOML override retains the base palette identity", () => {
   assert.equal(usesThemeBase(name, "sage-midnight"), true);
   assert.equal(usesThemeBase(name, "dotfiles"), false);
   assert.equal(usesThemeBase("studio-toml-sage-midnight-custom", "sage-midnight"), false);
+});
+
+await test("shell output resolves basic colors against the selected palette and preserves explicit colors", () => {
+  const active = {
+    name: configuredThemeName("sage-midnight", "a".repeat(64)),
+    getColorMode: () => "truecolor" as const,
+  };
+  assert.equal(shellColorAnsi(active, 1, false), "\x1b[38;2;241;140;150m");
+  assert.equal(shellColorAnsi(active, 14, true), "\x1b[48;2;143;185;168m");
+  assert.equal(shellColorAnsi(active, 113, false), "\x1b[38;5;113m");
+  assert.equal(shellColorAnsi(active, [17, 34, 51], false), "\x1b[38;2;17;34;51m");
+  assert.equal(shellColorAnsi({ ...active, name: "custom" }, 1, false), "\x1b[38;5;1m");
+  assert.equal(
+    shellColorAnsi({ ...active, getColorMode: () => "256color" }, 1, true),
+    backgroundAnsi(parseColor("#F18C96"), "256color"),
+  );
 });
