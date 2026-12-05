@@ -58,7 +58,9 @@ function note(source: string): Markdown {
 function preview(body: Component, context: RenderContext, rows: number, more = false): Component {
   if (context.expanded) return body;
   return {
-    invalidate: () => body.invalidate(),
+    invalidate() {
+      body.invalidate();
+    },
     render(width) {
       const lines = body.render(width);
       if (lines.length <= rows && !more) return lines;
@@ -72,14 +74,14 @@ function preview(body: Component, context: RenderContext, rows: number, more = f
 }
 
 function entryList(body: Container, title: string, entries: readonly string[] | undefined, theme: Theme) {
-  if (!entries?.length) return;
+  if (!entries || entries.length === 0) return;
   body.addChild(new Text(theme.fg("muted", title), 0, 0));
   for (const entry of entries) body.addChild(note(entry));
 }
 
 function writeReceipt(data: Receipt, failed: boolean, expanded: boolean, theme: Theme): Container {
   const body = new Container();
-  const warnings = new Set([...(data.warnings ?? []), ...(data.warning ? [data.warning] : [])]);
+  const warnings = new Set([...(data.warnings ?? []), ...(data.warning === undefined ? [] : [data.warning])]);
   // Hermes also appends each warning to message. Give it its own visible row once.
   let message = data.error ?? data.message ?? (failed ? "Memory operation failed." : "Memory updated.");
   for (const warning of [...warnings].reverse()) {
@@ -91,11 +93,11 @@ function writeReceipt(data: Receipt, failed: boolean, expanded: boolean, theme: 
   const detail = [count === undefined ? undefined : `${String(count)} ${count === 1 ? "entry" : "entries"}`, data.usage]
     .filter(Boolean)
     .join(" · ");
-  body.addChild(new Text(status + (detail ? theme.fg("muted", `  ·  ${detail}`) : ""), 0, 0));
+  body.addChild(new Text(status + (detail !== "" ? theme.fg("muted", `  ·  ${detail}`) : ""), 0, 0));
   for (const warning of warnings) body.addChild(new Text(theme.fg("warning", warning), 0, 0));
   entryList(body, "Matching entries", data.matches, theme);
   entryList(body, "Rotated out", data.evicted_entries, theme);
-  if (data.evicted_entries?.length) {
+  if ((data.evicted_entries?.length ?? 0) > 0) {
     body.addChild(new Text(theme.fg("muted", "Add a rotated entry again to keep it active."), 0, 0));
   }
   if (expanded) entryList(body, "Current entries", data.entries, theme);
@@ -103,7 +105,7 @@ function writeReceipt(data: Receipt, failed: boolean, expanded: boolean, theme: 
 }
 
 function searchResults(data: Receipt, theme: Theme): Component {
-  if (!data.hits?.length) {
+  if (!data.hits || data.hits.length === 0) {
     // Saved searches from earlier Hermes versions retain the formatted listing.
     return note(data.message ?? data.output ?? "No memories found.");
   }
@@ -140,16 +142,18 @@ export function memoryRenderers(name: string, label: string): ToolRenderers {
       const body = new Container();
       const title = theme.fg("toolTitle", theme.bold(toolTitles.get(name) ?? label));
       const metadata = [
-        input?.target && `target ${input.target}`,
+        input?.target === undefined ? undefined : `target ${input.target}`,
         input?.category,
-        input?.project && `project ${input.project}`,
+        input?.project === undefined ? undefined : `project ${input.project}`,
         input?.limit === undefined ? undefined : `limit ${String(input.limit)}`,
       ];
       const heading = [title, input?.query, theme.fg("muted", metadata.filter(Boolean).join(" · "))];
       body.addChild(new Text(heading.filter(Boolean).join("  "), 0, 0));
-      if (input?.old_text) body.addChild(new Text(theme.fg("muted", "Matching  ") + input.old_text, 0, 0));
-      if (input?.content) body.addChild(note(input.content));
-      if (input?.failure_reason) body.addChild(new Text(theme.fg("muted", "Reason  ") + input.failure_reason, 0, 0));
+      if (input?.old_text !== undefined)
+        body.addChild(new Text(theme.fg("muted", "Matching  ") + input.old_text, 0, 0));
+      if (input?.content !== undefined) body.addChild(note(input.content));
+      if (input?.failure_reason !== undefined)
+        body.addChild(new Text(theme.fg("muted", "Reason  ") + input.failure_reason, 0, 0));
       return preview(body, context, 3);
     },
     renderResult(result, options, theme, context) {
