@@ -300,7 +300,11 @@ await test("opt-in registration preserves local settings and is idempotent", asy
       }),
     );
     await chmod(join(agent, "settings.json"), 0o600);
-    const install = () =>
+    const configHome = join(temporary, "config");
+    const configDirectory = join(configHome, "studio");
+    const toml = join(configDirectory, "config.toml");
+    const json = join(configDirectory, "config.json");
+    const install = (explicitConfig?: string) =>
       execute(
         process.execPath,
         [
@@ -311,11 +315,31 @@ await test("opt-in registration preserves local settings and is idempotent", asy
           agent,
         ],
         {
-          env: { ...process.env, PI_CODING_AGENT_DIR: agent },
+          env: {
+            ...process.env,
+            PI_CODING_AGENT_DIR: agent,
+            XDG_CONFIG_HOME: configHome,
+            STUDIO_CONFIG: explicitConfig,
+          },
         },
       );
     await install();
+    assert.equal((await stat(toml)).mode & 0o777, 0o600);
+    const customized = "[display]\nmin_split_columns = 72\n";
+    await writeFile(toml, customized);
     await install();
+    assert.equal(await readFile(toml, "utf8"), customized);
+    await rm(toml);
+    const legacy = '{"lsp":{"enabled":false}}';
+    await writeFile(json, legacy);
+    await install();
+    assert.equal(await readFile(json, "utf8"), legacy);
+    await assert.rejects(stat(toml), { code: "ENOENT" });
+    await rm(json);
+    const explicit = join(temporary, "explicit.toml");
+    await install(explicit);
+    await assert.rejects(stat(explicit), { code: "ENOENT" });
+    await assert.rejects(stat(toml), { code: "ENOENT" });
     assert.equal((await stat(join(agent, "settings.json"))).mode & 0o777, 0o600);
     const settings = z
       .object({
@@ -372,7 +396,12 @@ await test("opt-in registration preserves local settings and is idempotent", asy
           upgradeAgent,
         ],
         {
-          env: { ...process.env, PI_CODING_AGENT_DIR: upgradeAgent },
+          env: {
+            ...process.env,
+            PI_CODING_AGENT_DIR: upgradeAgent,
+            XDG_CONFIG_HOME: configHome,
+            STUDIO_CONFIG: undefined,
+          },
         },
       );
     await upgrade();

@@ -2,9 +2,9 @@ import { mermaidBackground, mermaidTheme } from "./diagram/mermaid-theme.ts";
 import { parse } from "smol-toml";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { extname, isAbsolute, join } from "node:path";
+import { extname, isAbsolute } from "node:path";
 import { z } from "zod";
+import { defaultConfigPaths } from "./config/paths.ts";
 import { defaultPaneKeybindings, paneKeybindingsSchema } from "./pane-keybindings-config.ts";
 
 /** Provider restrictions on attempts written before the global profile. */
@@ -260,9 +260,7 @@ export function workerForTask(roles: z.infer<typeof profile>, assignment?: TaskA
 export function configPath(): string {
   const explicit = process.env["STUDIO_CONFIG"];
   if (explicit !== undefined) return explicit;
-  const directory = join(process.env["XDG_CONFIG_HOME"] ?? join(homedir(), ".config"), "studio");
-  const toml = join(directory, "config.toml");
-  const json = join(directory, "config.json");
+  const { toml, json } = defaultConfigPaths();
   return existsSync(toml) || !existsSync(json) ? toml : json;
 }
 

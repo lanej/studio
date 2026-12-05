@@ -5,6 +5,7 @@ import {
   closeSync,
   constants,
   fchmodSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -19,6 +20,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { defaultConfigPaths } from "../config/paths.ts";
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -63,6 +65,27 @@ function withConfigureLock(agent: string, operation: () => void): void {
     }
   } finally {
     libc.close();
+  }
+}
+
+function installDefaultConfig(root: string): void {
+  if (process.env["STUDIO_CONFIG"] !== undefined) return;
+  const { directory, toml, json } = defaultConfigPaths();
+  if ([toml, json].some((path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined)) return;
+
+  const contents = readFileSync(join(root, "config.example.toml"));
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const temporary = join(directory, `.studio-config-${randomUUID()}`);
+  const fd = openSync(temporary, "wx", 0o600);
+  try {
+    writeFileSync(fd, contents);
+    if (lstatSync(json, { throwIfNoEntry: false }) !== undefined) return;
+    linkSync(temporary, toml);
+  } catch (error) {
+    if (!object(error) || error["code"] !== "EEXIST") throw error;
+  } finally {
+    closeSync(fd);
+    rmSync(temporary, { force: true });
   }
 }
 
@@ -122,6 +145,7 @@ function configure(packagePath: string, agent: string): void {
     }
 
     run("prepare-delegation.mjs");
+    installDefaultConfig(root);
     // Retain both sides until settings commit so a retry can remove only Studio registrations.
     atomicJson(registration, { packages: [...owned] });
     mkdirSync(dirname(link), { recursive: true });

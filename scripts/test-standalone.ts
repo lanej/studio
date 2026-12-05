@@ -179,6 +179,9 @@ try {
 
   run([bun, "run", "check:build"]);
   assert(resourcesResult.parse(JSON.parse(run([sourceLauncher, "doctor"]))).resources.available);
+  const defaultConfig = join(home, ".config/studio/config.toml");
+  assert(!existsSync(defaultConfig));
+  const builtInConfig = TOML.parse(run([sourceLauncher, "config"]));
   const sourceConfig = TOML.parse(run([sourceLauncher, "config", "--example"]));
   lifecycle("build");
   const launcher = join(home, ".local/bin/studio");
@@ -187,8 +190,10 @@ try {
   const legacyStore = join(home, ".local/share/studio/releases");
   assert(lstatSync(launcher).isFile(), "Studio installs one regular executable on PATH");
   assert(!existsSync(legacyStore), "A clean install must not create a release store");
+  assert.equal(readFileSync(defaultConfig, "utf8"), readFileSync(join(source, "config.example.toml"), "utf8"));
   env["PATH"] = [join(home, ".local/bin"), normalPath].join(delimiter);
   assert.deepEqual(TOML.parse(run(["studio", "config", "--example"])), sourceConfig);
+  assert.deepEqual(TOML.parse(run(["studio", "config"])), builtInConfig);
   env["PATH"] = normalPath;
   const pi = join(installed, "scripts/pi");
   assert(run(readGuidance, { cwd: installed }).includes(guidance));
