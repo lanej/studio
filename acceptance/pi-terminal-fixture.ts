@@ -283,7 +283,7 @@ export class PiTerminal {
     await this.pump(300);
   }
 
-  async capture(name: string): Promise<void> {
+  async capture(name: string, rows?: { firstRow: number; lastRow: number }): Promise<void> {
     if (this.output === undefined) return;
     await this.screen.settled();
     await mkdir(this.output, { recursive: true });
@@ -291,7 +291,7 @@ export class PiTerminal {
     await Promise.all([
       writeFile(`${prefix}.txt`, `${this.text()}\n`),
       writeFile(`${prefix}.ansi`, this.raw),
-      this.screen.png(this.#captureColors).then((png) => writeFile(`${prefix}.png`, png)),
+      this.screen.png({ ...this.#captureColors, ...rows }).then((png) => writeFile(`${prefix}.png`, png)),
     ]);
   }
 
