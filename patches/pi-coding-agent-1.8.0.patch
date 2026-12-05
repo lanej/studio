@@ -139,10 +139,21 @@ index f1396e2..0053360 100644
              },
          });
 diff --git a/dist/core/extensions/types.d.ts b/dist/core/extensions/types.d.ts
-index 524f6f3..f367b7e 100644
 --- a/dist/core/extensions/types.d.ts
 +++ b/dist/core/extensions/types.d.ts
-@@ -370,6 +370,12 @@ export interface ToolRenderResultOptions {
+@@ -131,6 +131,11 @@
+     setHeader(factory: ((tui: TUI, theme: Theme) => Component & {
+         dispose?(): void;
+     }) | undefined): void;
++    /** Add optional details to the wide Studio startup notice. */
++    setStartupDetails?(details: {
++        render(width: number, rows: number, images: boolean): readonly string[];
++        invalidate(): void;
++    } | undefined): void;
+     /** Set the terminal window/tab title. */
+     setTitle(title: string): void;
+     /** Show a custom component with keyboard focus. */
+@@ -370,6 +375,12 @@ export interface ToolRenderResultOptions {
  }
  /** Context passed to tool renderers. */
  export interface ToolRenderContext<TState = any, TArgs = any> extends KeybindingHints {
@@ -155,7 +166,7 @@ index 524f6f3..f367b7e 100644
      /** Current tool call arguments. Shared across call/result renders for the same tool call. */
      args: TArgs;
      /** Unique id for this tool execution. Stable across call/result renders for the same tool call. */
-@@ -392,6 +398,8 @@ export interface ToolRenderContext<TState = any, TArgs = any> extends Keybinding
+@@ -392,6 +403,8 @@ export interface ToolRenderContext<TState = any, TArgs = any> extends Keybinding
      expanded: boolean;
      /** Whether inline images are currently shown in the TUI. */
      showImages: boolean;
@@ -164,7 +175,7 @@ index 524f6f3..f367b7e 100644
      /** Whether the current result is an error. */
      isError: boolean;
      /**
-@@ -503,6 +511,8 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
+@@ -503,6 +516,8 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
       * How the model reaches the tool. Default: `"direct"`. See {@link ToolExposure}.
       */
      exposure?: ToolExposure;
@@ -173,7 +184,7 @@ index 524f6f3..f367b7e 100644
      /** Group the tool belongs to, for example its MCP server. */
      namespace?: ToolNamespace;
      /**
-@@ -1635,7 +1645,7 @@ export type SetSessionNameHandler = (name: string) => void;
+@@ -1635,7 +1650,7 @@ export type SetSessionNameHandler = (name: string) => void;
  export type GetSessionNameHandler = () => string | undefined;
  export type GetActiveToolsHandler = () => string[];
  /** Tool info with name, description, parameter schema, prompt guidelines, and source metadata. */
@@ -182,7 +193,7 @@ index 524f6f3..f367b7e 100644
      exposure: ToolExposure;
      namespace?: ToolNamespace;
      annotations?: ToolAnnotations;
-@@ -1739,7 +1749,7 @@ export interface ExtensionContextActions {
+@@ -1739,7 +1754,7 @@ export interface ExtensionContextActions {
      getSystemPrompt: () => string;
      getSystemPromptOptions?: () => BuildSystemPromptOptions;
      /** Backs `ExtensionToolContext.executeTool()`. Without it, nested calls fail. */
@@ -850,7 +861,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              fullscreenWheelScrollLines: this.settingsManager.getFullscreenWheelScrollLines(),
          });
          this.ui = createInteractiveTuiReference(() => this.renderer);
-@@ -657,6 +660,53 @@
+@@ -657,6 +660,56 @@
              return;
          }
          this.startupNoticesShown = true;
@@ -884,7 +895,9 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
 +                render: (width) => {
 +                    if (width >= fullWidth && this.ui.terminal.rows >= 22) {
 +                        const image = startupImage("regular");
-+                        return image ? ["", ...image.render(width), ""] : full.render(width);
++                        const details = this.startupDetails?.render(width, this.ui.terminal.rows, Boolean(image)) ?? [];
++                        if (image) return ["", ...image.render(width), ...details, ""];
++                        return details.length ? [...full.render(width), ...details] : full.render(width);
 +                    }
 +                    if (width >= compactWidth && this.ui.terminal.rows >= 12) {
 +                        return (startupImage("compact") ?? compact).render(width);
@@ -895,6 +908,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
 +                    full.invalidate();
 +                    compact.invalidate();
 +                    label.invalidate();
++                    this.startupDetails?.invalidate();
 +                    graphics?.regular.invalidate();
 +                    graphics?.compact.invalidate();
 +                },
@@ -904,7 +918,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          if (!this.changelogMarkdown && this.extensionChangelogUpdates.length === 0) {
              return;
          }
-@@ -773,8 +823,10 @@
+@@ -773,8 +826,10 @@
              return;
          this.registerSignalHandlers();
          // Load changelogs (only show new entries, skip for resumed sessions)
@@ -917,7 +931,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          // Fullscreen renders on the alternate screen, so text printed to stdout here would stay in the shell
          // after exit. Fullscreen shows the notice in the header instead (#11508).
          if (this.renderer.mode !== "fullscreen") {
-@@ -889,11 +941,13 @@
+@@ -889,11 +944,13 @@
          // Ensure fd and rg are available after mounting the TUI (downloads if missing, adds to PATH via getBinDir)
          // so slow downloads do not make startup appear frozen.
          // Both are needed: fd for autocomplete, rg for grep tool and bash commands.
@@ -936,7 +950,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          // Enable the remaining input handlers only after managed-tool setup completes.
          this.setupKeyHandlers();
          this.setupEditorSubmitHandler();
-@@ -936,6 +990,20 @@
+@@ -936,6 +993,20 @@
              this.ui.terminal.setTitle(`${APP_TITLE} - ${cwdBasename}`);
          }
      }
@@ -957,7 +971,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
      /**
       * Run the interactive mode. This is the main entry point.
       * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
-@@ -1027,7 +1095,7 @@
+@@ -1027,7 +1098,7 @@
          }
      }
      async checkForPackageUpdates() {
@@ -966,7 +980,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              return [];
          }
          try {
-@@ -1855,7 +1923,7 @@
+@@ -1855,7 +1926,7 @@
          const cause = change.kind === "updated"
              ? `${APP_NAME} was updated to ${change.version} while this session was running (${VERSION})`
              : `The ${APP_NAME} installation this session runs from was removed or replaced`;
@@ -975,7 +989,26 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          const restart = resumeCommand
              ? `Restart with \`${resumeCommand}\` to continue this session.`
              : `Restart ${APP_NAME}.`;
-@@ -2280,7 +2348,10 @@
+@@ -2080,6 +2151,7 @@
+         this.renderWidgets();
+     }
+     resetExtensionUI() {
++        this.startupDetails = undefined;
+         if (this.extensionDialogs.length > 0) {
+             for (const dialog of this.extensionDialogs) {
+                 dialog.component.dispose?.();
+@@ -2255,6 +2327,10 @@
+             setWidget: (key, content, options) => this.setExtensionWidget(key, content, options),
+             setFooter: (factory) => this.setExtensionFooter(factory),
+             setHeader: (factory) => this.setExtensionHeader(factory),
++            setStartupDetails: (details) => {
++                this.startupDetails = details;
++                this.ui.requestRender();
++            },
+             setTitle: (title) => this.ui.terminal.setTitle(title),
+             custom: (factory, options) => this.showExtensionCustom(factory, options),
+             pasteToEditor: (text) => {
+@@ -2280,7 +2356,10 @@
              getTheme: (name) => getThemeByName(name),
              setTheme: (themeOrName) => {
                  if (themeOrName instanceof Theme) {
@@ -987,7 +1020,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
                  }
                  const result = this.themeController.setThemeName(themeOrName);
                  if (result.success) {
-@@ -2418,6 +2489,9 @@
+@@ -2418,6 +2497,9 @@
              // Copy appearance settings if supported
              if (newEditor.borderColor !== undefined) {
                  newEditor.borderColor = this.defaultEditor.borderColor;
@@ -997,7 +1030,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              }
              if (newEditor.setPaddingX !== undefined) {
                  newEditor.setPaddingX(this.defaultEditor.getPaddingX());
-@@ -2605,7 +2679,7 @@
+@@ -2605,7 +2687,7 @@
                  this.isBashMode = false;
                  this.updateEditorBorderColor();
              }
@@ -1006,7 +1039,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
                  // Double-escape with empty editor triggers /tree, /fork, or nothing based on setting
                  const action = this.settingsManager.getDoubleEscapeAction();
                  if (action !== "none") {
-@@ -2628,6 +2702,12 @@
+@@ -2628,6 +2710,12 @@
          // Register app action handlers
          this.defaultEditor.onAction("app.clear", () => this.handleCtrlC());
          this.defaultEditor.onCtrlD = () => this.handleCtrlD();
@@ -1019,7 +1052,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          this.defaultEditor.onAction("app.suspend", () => this.handleCtrlZ());
          this.defaultEditor.onAction("app.thinking.cycle", () => this.cycleThinkingLevel());
          this.defaultEditor.onAction("app.model.cycleForward", () => this.cycleModel("forward"));
-@@ -2717,10 +2797,24 @@
+@@ -2717,10 +2805,24 @@
          this.editor.setText(text);
          this.showStatus("Startup is still in progress");
      }
@@ -1044,7 +1077,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
                  return;
              // Handle commands
              if (text === "/settings") {
-@@ -2897,9 +2991,13 @@
+@@ -2897,9 +2999,13 @@
              if (this.session.isStreaming) {
                  this.editor.addToHistory?.(text);
                  this.editor.setText("");
@@ -1059,7 +1092,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
                  return;
              }
              // Normal message submission
-@@ -3715,7 +3813,7 @@
+@@ -3715,7 +3821,7 @@
          this.programResume?.clear();
          this.stop();
          await this.runtimeHost.dispose();
@@ -1068,7 +1101,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          if (resumeCommand) {
              // Own line so the command can be selected with a triple-click (#12237).
              process.stdout.write(`${chalk.dim("To resume this session:")}\n${resumeCommand}\n`);
-@@ -3889,6 +3987,8 @@
+@@ -3889,6 +3995,8 @@
          const text = (this.editor.getExpandedText?.() ?? this.editor.getText()).trim();
          if (!text)
              return;
@@ -1077,7 +1110,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          // Queue input during compaction (extension commands execute immediately)
          if (this.session.isCompacting) {
              if (this.isExtensionCommand(text)) {
-@@ -3906,7 +4006,7 @@
+@@ -3906,7 +4014,7 @@
          if (this.session.isStreaming) {
              this.editor.addToHistory?.(text);
              this.editor.setText("");
@@ -1086,7 +1119,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              this.updatePendingMessagesDisplay();
              this.ui.requestRender();
          }
-@@ -3932,6 +4032,11 @@
+@@ -3932,6 +4040,11 @@
          else {
              const level = this.session.thinkingLevel || "off";
              this.editor.borderColor = theme.getThinkingBorderColor(level);
@@ -1098,7 +1131,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          }
          this.activeStatusIndicator?.invalidate();
          this.ui.requestRender();
-@@ -5651,6 +5756,7 @@
+@@ -5651,6 +5764,7 @@
              this.rebuildChatFromMessages();
              chatRestoredBeforeSessionStart = true;
          };
@@ -1106,7 +1139,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          try {
              await this.session.reload({ beforeSessionStart: restoreChatBeforeSessionStart });
              restoreChatBeforeSessionStart();
-@@ -5661,7 +5767,8 @@
+@@ -5661,7 +5775,8 @@
              }
              setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
              this.applyRuntimeSettings();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { PhotonImage, resize, SamplingFilter, watermark } from "@silvia-odwyer/photon-node";
+import { crop, PhotonImage, resize, SamplingFilter, watermark } from "@silvia-odwyer/photon-node";
 import { z } from "zod";
 import terminalTheme from "../resources/sage-terminal-ui.json" with { type: "json" };
 import { sageFixture } from "./markdown-theme.ts";
@@ -54,24 +54,87 @@ const captureStyle = {
   cellHeight,
 };
 
-function hasKittyPng(terminal: PiTerminal, png: string) {
-  // Kitty sends large images in consecutive 4 KiB chunks.
-  const stream = terminal.raw.toString("latin1").replaceAll("\x1b\\\x1b_Gm=1;", "").replaceAll("\x1b\\\x1b_Gm=0;", "");
-  return stream.includes("\x1b_Ga=T,") && stream.includes(`;${png}\x1b\\`);
+// Kitty splits a single PNG across consecutive 4 KiB uploads; iTerm2 sends a single OSC sequence.
+function imagePayloads(terminal: PiTerminal, protocol: string): string[] {
+  const kitty = protocol === "kitty";
+  const raw = terminal.raw.toString("latin1");
+  const stream = kitty ? raw.replaceAll("\x1b\\\x1b_Gm=1;", "").replaceAll("\x1b\\\x1b_Gm=0;", "") : raw;
+  const images = new Set<string>();
+  for (const frame of stream.split(kitty ? "\x1b_Ga=T," : "\x1b]1337;File=").slice(1)) {
+    const header = frame.indexOf(kitty ? ";" : ":");
+    const end = frame.indexOf(kitty ? "\x1b\\" : "\x07");
+    if (header >= 0 && end > header) images.add(frame.slice(header + 1, end));
+  }
+  return [...images];
 }
 
-async function checkLeadStartup(terminal: PiTerminal, scenario: string): Promise<void> {
+async function checkPiecePixels(payload: string, pieces: string[]): Promise<void> {
+  const tiles = await Promise.all(
+    pieces.map(async (piece) =>
+      PhotonImage.new_from_byteslice(await readFile(join(root, "resources/startup", `${piece.toLowerCase()}.png`))),
+    ),
+  );
+  const strip = PhotonImage.new_from_byteslice(Buffer.from(payload, "base64"));
+  try {
+    const width = strip.get_width();
+    const height = strip.get_height();
+    const gap = 45;
+    assert.equal(
+      width,
+      tiles.reduce((sum, tile) => sum + tile.get_width(), gap * (tiles.length - 1)),
+    );
+    assert.equal(height, Math.max(...tiles.map((tile) => tile.get_height())));
+    let x = 0;
+    for (const tile of tiles) {
+      const top = Math.floor((height - tile.get_height()) / 2);
+      const actual = crop(strip, x, top, x + tile.get_width(), top + tile.get_height());
+      try {
+        assert(
+          Buffer.from(actual.get_raw_pixels()).equals(tile.get_raw_pixels()),
+          "The startup displayed the wrong brand tile",
+        );
+      } finally {
+        actual.free();
+      }
+      x += tile.get_width() + gap;
+    }
+  } finally {
+    strip.free();
+    for (const tile of tiles) tile.free();
+  }
+}
+
+async function checkLeadStartup(terminal: PiTerminal, scenario: string, pieces: string[] = []): Promise<void> {
   const textAperture = () => terminal.screen.display.some((line) => line.includes("Studio") && /[▀-▟]/u.test(line));
   if (scenario === "kitty" || scenario === "iterm2") {
     await terminal.wait(
-      () => (scenario === "kitty" ? hasKittyPng(terminal, startupPng) : terminal.raw.includes(`:${startupPng}\x07`)),
+      () => imagePayloads(terminal, scenario).includes(startupPng),
       `Expected the SVG-derived Studio lockup on the ${scenario} opening screen`,
       30_000,
     );
+    if (pieces.length > 0) {
+      await terminal.contains("Enabled");
+      await terminal.wait(
+        () => imagePayloads(terminal, scenario).some((image) => image !== startupPng),
+        "The enabled companion strip was never uploaded",
+      );
+      const images = imagePayloads(terminal, scenario).filter((image) => image !== startupPng);
+      assert.equal(images.length, 1);
+      assert(images[0] !== undefined);
+      await checkPiecePixels(images[0], pieces);
+    } else {
+      assert(!terminal.text().includes("Enabled"));
+      assert.deepEqual(imagePayloads(terminal, scenario), [startupPng]);
+    }
     assert(!textAperture(), "Startup rendered both the text aperture and the image");
     await terminal.send("kept draft");
     await terminal.contains("kept draft");
-    if (scenario === "kitty") {
+    if (scenario === "kitty" && pieces.length > 0) {
+      await terminal.resize(64, 27);
+      await terminal.wait(
+        () => !terminal.text().includes("Enabled") && terminal.text().includes("kept draft"),
+        "The companion strip should collapse in a narrow pane",
+      );
       const offset = terminal.raw.length;
       await terminal.resize(15, 10);
       await terminal.wait(
@@ -83,6 +146,12 @@ async function checkLeadStartup(terminal: PiTerminal, scenario: string): Promise
     }
   } else {
     await terminal.wait(textAperture, `Expected the text aperture for ${scenario}`, 30_000);
+    if (pieces.length > 0)
+      await terminal.wait(
+        () =>
+          terminal.screen.display.some((line) => line.trim().replace(/\s+/gu, " ") === `Enabled ${pieces.join(" · ")}`),
+        "Expected only the configured companions in the text fallback",
+      );
     assert(!terminal.raw.includes("\x1b]1337;File=") && !terminal.raw.includes("\x1b_Ga=T,"));
   }
 }
@@ -242,11 +311,38 @@ console.log(s.getSessionFile());`,
       rows,
       output,
     };
-    const fresh = new PiTerminal(terminalOptions);
+    const enabled = { enabled: true };
+    const single = scenario === "iterm2";
+    const enabledConfig = join(home, "startup-enabled.json");
+    await writeJson(
+      enabledConfig,
+      single
+        ? { integrations: { worktrees: enabled } }
+        : {
+            runtime: enabled,
+            integrations: { neovim: enabled, zellij: enabled },
+          },
+    );
+    const fresh = new PiTerminal({ ...terminalOptions, env: { ...terminalOptions.env, STUDIO_CONFIG: enabledConfig } });
     try {
-      await checkLeadStartup(fresh, scenario);
+      await checkLeadStartup(fresh, scenario, single ? ["Stagehand"] : ["Producer", "Copydesk"]);
     } finally {
       await fresh.close();
+    }
+    if (scenario === "kitty") {
+      for (const config of [{}, { display: { startup: "studio-only" }, integrations: { octo: enabled } }]) {
+        const configPath = join(home, "startup-studio-only.json");
+        await writeJson(configPath, config);
+        const compact = new PiTerminal({
+          ...terminalOptions,
+          env: { ...terminalOptions.env, STUDIO_CONFIG: configPath },
+        });
+        try {
+          await checkLeadStartup(compact, scenario);
+        } finally {
+          await compact.close();
+        }
+      }
     }
     // Replay the same original read and keep each settings probe out of later transcripts.
     const replay = scenario === "kitty" ? session : join(home, `${scenario}.jsonl`);
@@ -267,7 +363,7 @@ console.log(s.getSessionFile());`,
       await terminal.contains(missing);
       if (scenario === "kitty") {
         await terminal.wait(
-          () => hasKittyPng(terminal, dashboardPng),
+          () => imagePayloads(terminal, "kitty").includes(dashboardPng),
           "Expected the dashboard in native Kitty graphics",
         );
         await captureGraphic(terminal);
@@ -341,10 +437,8 @@ await Bun.write(legacy, [manager.getHeader(),...entries].map(e=>JSON.stringify(e
     await old.send("\x0f");
     await old.contains(alt);
     await old.pump(250);
-    for (const image of old.raw.toString("latin1").split("\x1b]1337;File=").slice(1)) {
-      const data = image.slice(image.indexOf(":") + 1, image.indexOf("\x07"));
-      assert.equal(data, startupPng, "Legacy read displayed an image despite an unknown original cwd");
-    }
+    for (const image of imagePayloads(old, "iterm2"))
+      assert.equal(image, startupPng, "Legacy read displayed an image despite an unknown original cwd");
   } finally {
     await old.close();
   }
