@@ -579,11 +579,9 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
               );
           // Pi appends this paragraph to failed shell results, including saved sessions.
           // Remove it only from the display copy, before Pi processes truncation warnings.
+          const failed = !options.isPartial && (context.isError || result.isError === true);
           const exit =
-            !options.isPartial &&
-            (context.isError || result.isError === true) &&
-            result.content.length === 1 &&
-            block?.type === "text"
+            failed && result.content.length === 1 && block?.type === "text"
               ? /(?:^|\n\n)Command exited with code ([1-9]\d*)$/u.exec(block.text)
               : null;
           const displayResult =
@@ -612,6 +610,7 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                 expanded: options.expanded,
                 tokens: !usage ? undefined : usage.call + usage.result,
                 elapsed: shellElapsed(timerText, context.durationMs, context.state),
+                failed,
                 exitCode: exit?.[1],
                 header: context.state.shellHeader,
               });

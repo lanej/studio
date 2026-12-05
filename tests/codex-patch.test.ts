@@ -514,6 +514,41 @@ await test("shell failures move only Pi's final exit notice into the command met
   }
 });
 
+await test("slow failed shells prioritize elapsed time and any reported exit code in a narrow pane", async (t) => {
+  const { component } = await conversationFixture(t);
+  const shell = component("bash", { command: "rg pattern" });
+  const result = {
+    content: [{ type: "text", text: "one\ntwo\nthree\nfour\nfive\nsix\n\nCommand exited with code 2" }],
+    isError: true,
+  };
+  shell.setArgsComplete();
+  for (const durationMs of [999, 1000]) {
+    shell.updateResult({ ...result, durationMs });
+    const [header, firstOutput] = plain(shell, 100).trim().split("\n");
+    const [command, status] = (header ?? "").trim().split(/ {2,}/u);
+    assert.equal(command, "$ rg pattern");
+    const fields = status?.split(" · ") ?? [];
+    assert.match(fields.pop() ?? "", /^≈\d+ tokens$/u);
+    assert.deepEqual(fields, durationMs === 1000 ? ["exit 2", "1.0s", "1 more line"] : ["exit 2", "1 more line"]);
+    assert.equal(firstOutput?.trim(), "two");
+  }
+
+  // Twenty-one content cells could fit the exit and hidden count, or the exit and duration.
+  const [command, status, firstOutput] = plain(shell, 23).trim().split("\n");
+  assert.equal(command?.trim(), "$ rg pattern");
+  assert.equal(status?.trim(), "exit 2 · 1.0s");
+  assert.equal(firstOutput?.trim(), "two");
+
+  shell.updateResult({
+    content: [{ type: "text", text: "one\ntwo\nthree\nfour\nfive\nsix\n\nCommand timed out after 1 second" }],
+    isError: true,
+    durationMs: 1000,
+  });
+  const timeout = plain(shell, 14).trim().split("\n");
+  assert.equal(timeout[0]?.trim(), "$ rg pattern");
+  assert.equal(timeout[1]?.trim(), "1.0s", "Elapsed time outranks the hidden count when no exit code was reported");
+});
+
 await test("resizing keeps natural command wrapping and continues metadata only when necessary", async (t) => {
   const { component } = await conversationFixture(t);
   const argument = "Q".repeat(44) + "界";

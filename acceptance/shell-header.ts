@@ -8,17 +8,17 @@ import { outputArgument, PiTerminal, seedSession, temporary } from "./pi-termina
 const commands = [
   'expected=729c3fa; gh pr checks 15 --repo lanej/studio --watch --fail-fast --interval 10 > /tmp/checks.log 2>&1 && test "$expected" = "$(gh pr view 15 --json headRefOid --jq .headRefOid)"; tail -15 /tmp/checks.log',
   "gh run list --limit 15 --json databaseId --jq '.[].databaseId' | tail -15 || gh run view --log",
-  "rg -n run src old",
+  "rg -n run . x",
 ];
 const retainedOutput = "Retained fixture output; command was not executed.";
 const failedOutput = [
-  "src/tasks.ts:5:export function run() {",
-  "src/tasks.ts:9:  return runner.start();",
-  "src/check.ts:1:import { run } from './tasks';",
-  "src/check.ts:8:  await run();",
-  "src/watch.ts:2:import { run } from './tasks';",
-  "src/watch.ts:4:watch(run);",
-  "rg: old: No such file or directory (os error 2)",
+  "./src/tasks.ts:5:export function run() {",
+  "./src/tasks.ts:9:  return runner.start();",
+  "./src/check.ts:1:import { run } from './tasks';",
+  "./src/check.ts:8:  await run();",
+  "./src/watch.ts:2:import { run } from './tasks';",
+  "./src/watch.ts:4:watch(run);",
+  "rg: x: No such file or directory (os error 2)",
 ];
 
 function checkMetadata(terminal: PiTerminal, folded: boolean): void {
@@ -34,7 +34,9 @@ function checkMetadata(terminal: PiTerminal, folded: boolean): void {
     assert(first > start, terminal.text());
     assert.deepEqual(lines.slice(first, first + result.length), result);
     const row = physical[first - 1]?.trimEnd() ?? "";
-    const metadata = row.match(/(?:exit 2 · )?(?:2 more lines · )?≈\d+ tokens(?: · 1\.3s)?$/u);
+    const metadata = row.match(
+      failed ? /exit 2 · 1\.3s · (?:2 more lines · )?≈\d+ tokens$/u : /≈\d+ tokens(?: · 1\.3s)?$/u,
+    );
     assert(metadata !== null, row);
     assert.equal(row.length, terminal.screen.columns - 1, row);
     const header = lines.slice(start, first - 1);
@@ -46,7 +48,7 @@ function checkMetadata(terminal: PiTerminal, folded: boolean): void {
     assert.equal(header.join("").replaceAll(" ", ""), expected.replaceAll(" ", ""), terminal.text());
     assert.equal(metadata[0].includes("exit 2"), failed, row);
     assert.equal(metadata[0].includes("2 more lines"), failed && folded, row);
-    assert.equal(metadata[0].includes("1.3s"), index === 1, row);
+    assert.equal(metadata[0].includes("1.3s"), index > 0, row);
     const lastCommandLine = header.at(-1);
     assert(lastCommandLine !== undefined);
     const fits = lastCommandLine.length + 2 + metadata[0].length <= terminal.screen.columns - 2;
@@ -73,7 +75,7 @@ for (const [index, command] of ${JSON.stringify(commands)}.entries()) {
   const text = failed ? stdout + "\\n\\nCommand exited with code 2" : stdout;
   session.appendMessage({ role: "toolResult", toolCallId: call.id, toolName: call.name, content: [{ type: "text", text }],
     structuredContent: { output: stdout, truncated: false, exit_code: failed ? 2 : 0 }, isError: failed,
-    durationMs: index === 1 ? 1250 : 249, timestamp: Date.now() });
+    durationMs: index === 0 ? 249 : 1250, timestamp: Date.now() });
 }
 console.log(session.getSessionFile());`,
       env,
@@ -114,11 +116,11 @@ console.log(session.getSessionFile());`,
       ])
         terminal.assertStyledText(word, { fg: sage.colors.syntaxKeyword });
       const firstRow = terminal.screen.display.findIndex((line) => line.trimStart().startsWith("$ "));
-      const lastRow = terminal.screen.display.findIndex((line) => line.trimStart().startsWith("rg: old:"));
+      const lastRow = terminal.screen.display.findIndex((line) => line.trimStart().startsWith("rg: x:"));
       assert(firstRow >= 0 && lastRow > firstRow, terminal.text());
       await terminal.capture("shell-header", { firstRow: firstRow - 1, lastRow: lastRow + 2 });
       await terminal.send("\x0f");
-      await terminal.contains("src/tasks.ts:5:");
+      await terminal.contains("./src/tasks.ts:5:");
       checkMetadata(terminal, false);
     } finally {
       await terminal.close();

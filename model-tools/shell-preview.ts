@@ -40,12 +40,14 @@ export function shellOutputPreview(
     expanded,
     tokens,
     elapsed,
+    failed,
     exitCode,
     header,
   }: {
     expanded: boolean;
     tokens: number | undefined;
     elapsed: string | undefined;
+    failed: boolean;
     exitCode: string | undefined;
     header: ShellCommandHeader | undefined;
   },
@@ -55,8 +57,10 @@ export function shellOutputPreview(
     const hidden = expanded ? 0 : Math.max(0, text.render(width).length - previewLines);
     const count = hidden > 0 ? `${hidden.toString()} more ${hidden === 1 ? "line" : "lines"}` : "";
     const size = tokens === undefined ? "" : `≈${tokens.toString()} tokens`;
+    const status = exitCode === undefined ? undefined : `exit ${exitCode}`;
+    const ordered = failed ? [status, elapsed, count, size] : [count, size, elapsed];
     const fields: string[] = [];
-    for (const field of [exitCode === undefined ? undefined : `exit ${exitCode}`, count, size, elapsed]) {
+    for (const field of ordered) {
       if (field !== undefined && field !== "" && visibleWidth([...fields, field].join(" · ")) <= width)
         fields.push(field);
     }
