@@ -131,7 +131,7 @@ async function conversationFixture(t: TestContext) {
   initTheme("dark", false);
   const cwd = await mkdtemp(join(tmpdir(), "studio-patch-rendering-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  const { ctx, session } = await patchSession(cwd, t, ["read", "edit", "write", "bash"], (pi) => {
+  const { ctx, session } = await patchSession(cwd, t, ["read", "edit", "write", "bash", "grep"], (pi) => {
     registerCodeIntelligence(pi);
     registerSearchRendering(pi);
     registerModelTools(pi);
@@ -347,6 +347,76 @@ await test("Codex discovery displays TypeScript tokens in both compact and expan
   assert.deepEqual(result.content, [{ type: "text", text }]);
   shell.updateResult({ ...result, isError: true });
   assert.ok(!shell.render(100).some((line) => line.includes(highlighted)));
+});
+
+await test("Codex shows JavaScript matches from a home-relative search directory", async (t) => {
+  const { component, theme } = await conversationFixture(t);
+  const command = `rg -n -m 10 'get_commands|source: "skill"' ~/.local/lib/studio/rpc --glob '*.js'`;
+  const args = { command, workdir: "checkout" };
+  const shell = component("shell_command", args);
+  const path = "/home/dev/.local/lib/studio/rpc/rpc-mode.js";
+  const source = '    case "get_commands": {';
+  const text = `${path}:551:${source}`;
+  shell.setArgsComplete();
+  const result = { content: [{ type: "text", text }], isError: false };
+  shell.updateResult(result);
+
+  const [highlighted] = highlightCode(source, "javascript");
+  assert.ok(highlighted !== undefined && highlighted !== source);
+  const tokens = Math.ceil(("shell_command".length + JSON.stringify(args).length) / 4) + Math.ceil(text.length / 4);
+  for (const expanded of [false, true, false]) {
+    shell.setExpanded(expanded);
+    const label = expanded ? path : "rpc-mode.js";
+    const rows = shell.render(160);
+    const row = rows.find((line) => stripTerminalSequences(line).trimStart().startsWith(`${label}:551:${source}`));
+    assert.ok(row !== undefined, "Expected a complete search result row");
+    assert.ok(row.includes(theme.fg("accent", label)), "Expected the search path color");
+    assert.ok(row.includes(theme.fg("muted", ":551:")), "Expected a muted line number");
+    assert.ok(row.includes(highlighted), "Expected the JavaScript string and keyword colors");
+    assert.ok(plain(shell, 160).includes(`≈${String(tokens)} tokens`));
+  }
+  assert.deepEqual(result.content, [{ type: "text", text }]);
+});
+
+await test("compact shell and grep paths distinguish matches across the entire result", async (t) => {
+  const { component } = await conversationFixture(t);
+  const left = "packages/client/lib/index.ts";
+  const right = "packages/server/lib/index.ts";
+  const readme = "packages/docs/README";
+  const source = ` const location = "${left}";`;
+  const text = [
+    `${left}:3: match`,
+    ...[4, 5, 6, 7].map((line) => `${readme}:${String(line)}: match`),
+    `${right}-8-${source}`,
+  ].join("\n");
+  for (const [name, args] of [
+    ["shell_command", { command: "rg -n -A1 match packages" }],
+    ["grep", { pattern: "match", context: 1, path: "packages" }],
+  ] as const) {
+    const search = component(name, args);
+    search.setArgsComplete();
+    const result = { content: [{ type: "text", text }], isError: false };
+    search.updateResult(result);
+    const compact = plain(search, 100)
+      .split("\n")
+      .map((row) => row.trim());
+    assert.ok(compact.includes(`server/lib/index.ts-8-${source}`));
+    assert.ok(compact.some((row) => row.startsWith("README:4: match")));
+    assert.equal(
+      compact.some((row) => row.startsWith("client/lib/index.ts:3:")),
+      name === "grep",
+    );
+    search.setExpanded(true);
+    const expanded = plain(search, 100)
+      .split("\n")
+      .map((row) => row.trim());
+    for (const record of text.split("\n"))
+      assert.ok(
+        expanded.some((row) => row.startsWith(record)),
+        record,
+      );
+    assert.deepEqual(result.content, [{ type: "text", text }]);
+  }
 });
 
 await test("Codex shell excerpts preserve the first source line's indentation", async (t) => {
