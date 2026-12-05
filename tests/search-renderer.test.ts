@@ -12,8 +12,16 @@ import {
   keyHint,
   SessionManager,
   SettingsManager,
+  ToolExecutionComponent,
 } from "@earendil-works/pi-coding-agent";
-import { type Component, parseColor, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  type Component,
+  parseColor,
+  ProcessTerminal,
+  stripTerminalSequences,
+  TuiMainScreen,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
 import {
   highlightSearchOutput,
@@ -27,7 +35,7 @@ import {
   setThemeInstance,
 } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 
-await test("registered Bash renderer styles compound command positions without changing native layout or output detection", async () => {
+await test("registered Bash renderer styles compound command positions without changing native layout or output detection", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "studio-shell-render-"));
   const services = await createAgentSessionServices({
     cwd: directory,
@@ -55,6 +63,35 @@ await test("registered Bash renderer styles compound command positions without c
     const renderer = runner.resolveToolRenderers("bash", () => native);
     assert.ok(renderer?.renderCall !== undefined);
     const theme = runner.getUIContext().theme;
+    await t.test("a renderer that ignores Studio's output hook still shows the exit code", () => {
+      const fallback = runner.resolveToolRenderers("bash", () => ({
+        ...native,
+        renderResult(result, options, activeTheme, context) {
+          const nativeContext = { ...context };
+          delete nativeContext.renderShellOutput;
+          const render = native.renderResult;
+          assert.ok(render);
+          return render(result, options, activeTheme, nativeContext);
+        },
+      }));
+      const terminal = new TuiMainScreen(new ProcessTerminal());
+      const call = new ToolExecutionComponent(
+        "bash",
+        "fallback",
+        { command: "exit 2" },
+        {},
+        fallback,
+        terminal,
+        directory,
+      );
+      call.updateResult({
+        content: [{ type: "text", text: "failure detail\n\nCommand exited with code 2" }],
+        isError: true,
+      });
+      const output = stripTerminalSequences(call.render(80).join("\n"));
+      assert.match(output, /failure detail/u);
+      assert.match(output, /Command exited with code 2/u);
+    });
     const cases: {
       command: string;
       commands: string[];
