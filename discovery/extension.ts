@@ -716,8 +716,6 @@ export function registerDiscovery(
       for (;;) {
         const config = await loadConfig();
         const target = handoffTarget(config, record);
-        if (producerOnPath() === null)
-          throw new Error("Install Producer and put producer on PATH to run approved work");
         const workers = handoffWorkers(config, draft);
         const { lead, worker, reviewer } = requireProfile(config);
         const placement = handoffPlacement(config, record);
