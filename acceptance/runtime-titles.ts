@@ -3,9 +3,11 @@ import { writeFile } from "node:fs/promises";
 import { join, parse } from "node:path";
 import { z } from "zod";
 import { run } from "../process.ts";
+import sage from "../resources/sage-midnight.json" with { type: "json" };
+import { TerminalScreen } from "./terminal-screen.ts";
 import { ZellijPty } from "./zellij-pty.ts";
 
-const [session, attempt, paneId, row, title, capture, stage, config] = z
+const [session, attempt, paneId, row, title, capture, stage, config, detail] = z
   .tuple([
     z.string().min(1),
     z.string().min(1),
@@ -13,13 +15,30 @@ const [session, attempt, paneId, row, title, capture, stage, config] = z
     z.coerce.number().int().nonnegative(),
     z.string().min(1),
     z.string(),
-    z.enum(["worker", "review"]),
+    z.enum(["goal", "worker", "review", "retained"]),
     z.enum(["standard", "dotfiles"]),
+    z.string().optional(),
   ])
   .parse(process.argv.slice(2));
+const goal =
+  stage === "goal"
+    ? z
+        .object({ leadSession: z.string().min(1), goalTitle: z.string().min(1), leadReady: z.string().min(1) })
+        .parse(JSON.parse(z.string().parse(detail)))
+    : undefined;
 const binary = Bun.which("zellij");
 assert.ok(binary !== null, "Install the Studio-compatible Zellij binary");
-const terminal = new ZellijPty(binary, process.env, session, 160, { attachOnly: true });
+const columns = 160;
+const terminal = new ZellijPty(binary, process.env, goal?.leadSession ?? session, columns, { attachOnly: true });
+const screen = new TerminalScreen(columns, 32);
+let screenOffset = 0;
+const display = async () => {
+  const output = terminal.output;
+  await screen.feed(output.subarray(screenOffset));
+  screenOffset = output.length;
+  return screen.display;
+};
+const shows = async (text: string) => (await display()).some((line) => line.includes(text));
 const panesSchema = z.array(
   z.object({
     id: z.number(),
@@ -31,10 +50,12 @@ const panesSchema = z.array(
     exited: z.boolean(),
   }),
 );
-const panes = async () =>
+const panes = async (name = session) =>
   panesSchema.parse(
-    JSON.parse(await run(binary, ["--session", session, "action", "list-panes", "--json"], { timeout: 5000 })),
+    JSON.parse(await run(binary, ["--session", name, "action", "list-panes", "--json"], { timeout: 5000 })),
   );
+const paneFocused = async (id: number, name = session) =>
+  (await panes(name)).some((pane) => pane.id === id && pane.is_focused && !pane.is_plugin && !pane.exited);
 
 const escapeCode = "\x1b";
 const bell = "\x07";
@@ -50,8 +71,83 @@ async function save(suffix?: string): Promise<void> {
   await writeFile(path, terminal.output);
 }
 
-let failure: unknown;
-try {
+async function checkGoal(input: NonNullable<typeof goal>): Promise<void> {
+  await terminal.until("real lead restored its fixture conversation", () => shows(input.leadReady));
+  const lead = (await panes(input.leadSession)).find((pane) => pane.is_focused && !pane.is_plugin && !pane.exited);
+  assert.ok(lead, "The isolated lead must have client focus before the jump");
+  const command = async (name: string) => {
+    await send(`${escapeCode}[200~${name}${escapeCode}[201~`);
+    await terminal.until(`lead entered ${name}`, () => shows(name));
+    await send("\r");
+  };
+  await command("/discoveries");
+  await terminal.until("fixture discovery available in the lead", async () => {
+    const lines = (await display()).join("\n");
+    return lines.includes("Select a saved discovery") && lines.includes(input.goalTitle);
+  });
+  await send("\r");
+  await terminal.until("discovery selection closed", async () => !(await shows("Select a saved discovery")));
+  const openGoal = async () => {
+    await command("/goal");
+    await terminal.until("selected goal and its live action rendered", async () => {
+      const lines = (await display()).join("\n");
+      return ["Supervision goal", input.goalTitle, "o worker pane"].every((label) => lines.includes(label));
+    });
+  };
+  await openGoal();
+  await send(escapeCode);
+  await terminal.until("goal dismissed back to the lead", async () => !(await shows("Supervision goal")));
+  assert(await paneFocused(lead.id, input.leadSession), "Dismissing /goal must not switch panes");
+  await openGoal();
+  await save();
+  if (capture.length > 0) {
+    const { dir, name } = parse(capture);
+    const png = await screen.png({ foreground: sage.colors.text, background: sage.export.pageBg });
+    await writeFile(join(dir, `${name}.png`), png);
+  }
+  await send("o");
+  await terminal.until(
+    `/goal switched to ${title}`,
+    async () => windowTitle() === `${session} | ${title}` && (await paneFocused(paneId)),
+  );
+  await terminal.until("worker view focused", () => currentOutput("Esc close view"));
+  await save("focus");
+  console.log(`/goal focused ${session} pane ${String(paneId)} (${title}) for attempt ${attempt}.`);
+}
+
+async function checkRetained(dashboard: number, bead: string): Promise<void> {
+  await terminal.until(
+    "settled worker pane is gone",
+    async () => !(await panes()).some((pane) => pane.id === paneId && !pane.is_plugin && !pane.exited),
+  );
+  await send("r");
+  await terminal.until("dashboard has completed attempts", () => shows("▸ Completed"));
+  await send(`${escapeCode}[H`);
+  for (let step = 0; step < 16 && !(await shows("› ▸ Completed")); step++) await send("j");
+  assert(await shows("› ▸ Completed"), "Could not select the completed attempts group");
+  await send("\r");
+  await terminal.until("completed group expanded", () => shows("› ▾ Completed"));
+  await send("j".repeat(row + 1));
+  await send("\r");
+  await terminal.until("completed bead selected by exact ID", () => shows(bead));
+  await send(escapeCode);
+  await terminal.until("retained transcript action available without a jump", async () => {
+    const lines = (await display()).join("\n");
+    return lines.includes("v worker view") && !lines.includes("o worker pane");
+  });
+  await send("v");
+  await terminal.until("retained transcript opens with verification and review", async () => {
+    const lines = (await display()).join("\n");
+    return ["Retained transcript", "Verification · Passed", "Independent review", "Esc back"].every((label) =>
+      lines.includes(label),
+    );
+  });
+  assert(await paneFocused(dashboard), "The retained transcript must stay in the dashboard pane");
+  await save();
+  console.log(`Dashboard opened retained output for ${bead} after pane ${String(paneId)} closed.`);
+}
+
+async function focusDashboard(): Promise<number> {
   await terminal.until("native client attached", () => currentOutput("Studio Runtime"));
   const dashboard = (await panes()).find(({ title, is_plugin }) => title === "Runtime Status" && !is_plugin);
   assert.ok(dashboard);
@@ -74,7 +170,11 @@ try {
     const coordinate = `${String(dashboard.pane_x + 2)};${String(dashboard.pane_y + 1)}`;
     await send(`${escapeCode}[<0;${coordinate}M${escapeCode}[<0;${coordinate}m`);
   }
-  await terminal.until("runtime dashboard focused before jump", () => windowTitle() === dashboardTitle);
+  await terminal.until("runtime dashboard focused", () => windowTitle() === dashboardTitle);
+  return dashboard.id;
+}
+
+async function checkDashboardJump(): Promise<void> {
   await send("r");
   const phase = title.startsWith("Review ") ? "Reviewing" : "Running";
   await terminal.until(
@@ -94,10 +194,12 @@ try {
   await save("view");
   let offset = terminal.output.length;
   await send(escapeCode);
-  await terminal.until("dashboard restored", () => currentOutput("o pane", offset));
+  await terminal.until("dashboard restored", () => shows("o worker pane"));
   await send("o");
-  await terminal.until(`dashboard jumped to ${title}`, () => windowTitle() === `${session} | ${title}`);
-  assert.ok((await panes()).some(({ id, is_focused, is_plugin }) => id === paneId && is_focused && !is_plugin));
+  await terminal.until(
+    `dashboard jumped to ${title}`,
+    async () => windowTitle() === `${session} | ${title}` && (await paneFocused(paneId)),
+  );
   await terminal.until("pane shows the same Pi transcript controls", () => currentOutput("Esc close view"));
   if (stage === "worker") {
     await terminal.until("worker initialized as unattended", () => currentOutput("Unattended"));
@@ -138,6 +240,16 @@ try {
       "review pane closed without aborting the in-flight review",
       async () => !(await panes()).some(({ id, is_plugin, exited }) => id === paneId && !is_plugin && !exited),
     );
+  }
+}
+
+let failure: unknown;
+try {
+  if (goal !== undefined) await checkGoal(goal);
+  else {
+    const dashboard = await focusDashboard();
+    if (stage === "retained") await checkRetained(dashboard, z.string().min(1).parse(detail));
+    else await checkDashboardJump();
   }
 } catch (error) {
   failure = error;
