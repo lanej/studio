@@ -121,6 +121,80 @@ await test("output redirects before and after a marker remain visible with the t
   }
 });
 
+await test("cat heredocs use a literal output filename when the delimiter has no language", async () => {
+  await prepareShellHeredoc();
+  const body = "import json\nprint(json.dumps({'ready': True}))\n";
+  for (const header of [
+    "cat >> /private/tmp/atlantis-live-wif-policy.py <<'EOF'",
+    "cat <<'EOF' > /tmp/policy.py",
+    "cat <<'EOF' >| '/tmp/a policy.py'",
+    'cat <<EOF 1>> "/tmp/a policy.py"',
+    "cat <<'EOF' &> /tmp/policy.py",
+    "cat <<'EOF' &>> /tmp/policy.py",
+    "cat -- <<'EOF' > policy.py",
+    "cat - > policy.py <<'EOF'",
+    "cd /tmp && cat >> policy.py <<'EOF'",
+    "cat > policy.py <<'EOF' 2> errors.json",
+    "cat > previous.json <<'EOF' >> policy.py",
+  ]) {
+    assert.deepEqual(
+      shellHeredocs(`${header}\n${body}EOF\nprintf done`),
+      {
+        documents: [{ header, body, language: "python", startRow: 1, endRow: 3 }],
+        following: "printf done",
+      },
+      header,
+    );
+  }
+  const header = "cat <<-'EOF' > config.json";
+  assert.deepEqual(shellHeredocs(`${header}\n\t{"ready": true}\n\tEOF`), {
+    documents: [{ header, body: '{"ready": true}\n', language: "json", startRow: 1, endRow: 2 }],
+    following: "",
+  });
+});
+
+await test("language markers take precedence over a cat output filename", async () => {
+  await prepareShellHeredoc();
+  for (const [header, marker, language] of [
+    ["cat >> /private/tmp/atlantis-live-wif-policy.py <<'PY'", "PY", "python"],
+    ["cat >> query.py <<'SQL'", "SQL", "sql"],
+    ["cat > query.sql <<'PY'", "PY", "python"],
+  ] as const) {
+    assert.deepEqual(shellHeredocs(`${header}\nsource\n${marker}`), {
+      documents: [{ header, body: "source\n", language, startRow: 1, endRow: 2 }],
+      following: "",
+    });
+  }
+});
+
+await test("filename hints require cat stdin and its effective literal stdout destination", async () => {
+  await prepareShellHeredoc();
+  for (const header of [
+    "python3 > result.json <<'EOF'",
+    "cat other.py > policy.py <<'EOF'",
+    "cat -n > policy.py <<'EOF'",
+    "cat > policy.py other.txt <<'EOF'",
+    "cat > policy.py -n <<'EOF'",
+    "cat > policy.py --help <<'EOF'",
+    "cat 2> errors.log other.txt > policy.py <<'EOF'",
+    "cat -- -- > policy.py <<'EOF'",
+    "cat 2> errors.py <<'EOF'",
+    "cat 3> other.py <<'EOF'",
+    "cat > previous.py <<'EOF' > current.txt",
+    "cat > previous.py <<'EOF' > \"$target\"",
+    "cat > previous.py <<'EOF' > *.py",
+    "cat > previous.py <<'EOF' 1>&2",
+    "cat > previous.py <<'EOF' >&-",
+    "cat <<'EOF' > $(printf policy.py)",
+    "cat > policy.py <<'EOF' </dev/null",
+    "cat > policy.py 3<<'EOF'",
+  ]) {
+    const source = `${header}\nprint('ready')\nEOF`;
+    assert.equal(shellHeredocs(source), undefined, source);
+  }
+  assert.equal(shellHeredocs("cat > policy.py <<'EOF'\nprint('still streaming')"), undefined);
+});
+
 await test("raw documents, shell commands and final output boundaries survive mixed previews", async () => {
   await prepareShellHeredoc();
   const raw = "cat <<'EOF'\n# Still raw\nEOF";

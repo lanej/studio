@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
-import { fixtureHome, outputArgument, PiTerminal, seedSession, temporary } from "./pi-terminal-fixture.ts";
+import { join } from "node:path";
+import {
+  fixtureHome,
+  outputArgument,
+  PiTerminal,
+  readJson,
+  seedSession,
+  temporary,
+  writeJson,
+} from "./pi-terminal-fixture.ts";
 
 // This command and its timeout occupy 57 of the 58 content cells in the narrow pane.
 const fullRowCommand = "printf " + "x".repeat(34);
@@ -11,6 +20,14 @@ const commands = [
 ];
 const retainedOutput = "Retained fixture output; command was not executed.";
 const heading = `$ ${fullRowCommand} (timeout 30s)`;
+const heredocExamples = [
+  ["PY", "allow_tag", "repo:EasyPost/tagged"],
+  ["EOF", "allow_file", "repo:EasyPost/filename"],
+] as const;
+const heredocCommands = heredocExamples.map(
+  ([marker, name, subject]) =>
+    `cat >> /private/tmp/atlantis-live-wif-policy.py <<'${marker}'\ndef ${name}(subject):\n    return subject == "${subject}"\n${marker}`,
+);
 
 function checkMetadata(terminal: PiTerminal, folded: boolean): void {
   const physical = terminal.screen.display;
@@ -41,7 +58,7 @@ function checkMetadata(terminal: PiTerminal, folded: boolean): void {
 const output = outputArgument();
 const home = await temporary("st-sh-");
 try {
-  const { project, env } = await fixtureHome(home);
+  const { agent, project, env } = await fixtureHome(home);
   const session = (
     await seedSession(
       `
@@ -92,8 +109,59 @@ console.log(session.getSessionFile());`,
       await terminal.close();
     }
   }
+  const settings = await readJson(join(agent, "settings.json"));
+  assert(settings !== null && typeof settings === "object" && !Array.isArray(settings));
+  await writeJson(join(agent, "settings.json"), { ...settings, theme: "sage-midnight" });
+  const heredocSession = (
+    await seedSession(
+      `
+import { SessionManager } from "@earendil-works/pi-coding-agent";
+const session = SessionManager.create(${JSON.stringify(project)});
+session.appendMessage({ role: "user", content: "Highlight both heredoc bodies as Python.", timestamp: Date.now() });
+const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+for (const [index, command] of ${JSON.stringify(heredocCommands)}.entries()) {
+  const call = { type: "toolCall", id: "heredoc-" + index, name: "bash", arguments: { command } };
+  session.appendMessage({ role: "assistant", content: [call], api: "openai-completions", provider: "fixture", model: "tiny", usage, stopReason: "toolUse", timestamp: Date.now() });
+  session.appendMessage({ role: "toolResult", toolCallId: call.id, toolName: call.name, content: [{ type: "text", text: "Retained example; command was not executed." }], isError: false, timestamp: Date.now() });
+}
+console.log(session.getSessionFile());`,
+      env,
+    )
+  ).trim();
+  for (const columns of [128, 60]) {
+    const terminal = new PiTerminal({ project, env, output, session: heredocSession, mode: "regular", columns, rows: 44 });
+    try {
+      await terminal.contains("Retained example; command was not executed.");
+      await terminal.pump(500);
+      for (const [index, [marker, name, subject]] of heredocExamples.entries()) {
+        await terminal.contains(`def ${name}(subject):`);
+        await terminal.contains(`return subject == "${subject}"`);
+        terminal.assertStyledText(name, { fg: "#8CC5CC" });
+        terminal.assertStyledText(`"${subject}"`, { fg: "#B7CB91" });
+        assert(!terminal.screen.display.some((line) => line.trim() === marker), terminal.text());
+        await terminal.contains(heredocCommands[index]!.split("\n")[0]);
+      }
+      terminal.assertStyledText("return", { fg: "#ACC8B7" });
+      await terminal.capture("shell-heredoc");
+      await terminal.send("\x0f");
+      await terminal.wait(
+        () => heredocExamples.every(([marker]) => terminal.screen.display.some((line) => line.trim() === marker)),
+        "Expanded calls lost their closing delimiters",
+      );
+      for (const command of heredocCommands) for (const line of command.split("\n")) await terminal.contains(line);
+      await terminal.capture("shell-heredoc-expanded");
+      await terminal.send("\x0f");
+      await terminal.wait(
+        () => heredocExamples.every(([marker]) => !terminal.screen.display.some((line) => line.trim() === marker)),
+        "Heredoc previews did not return after collapsing",
+      );
+      for (const [, name] of heredocExamples) terminal.assertStyledText(name, { fg: "#8CC5CC" });
+    } finally {
+      await terminal.close();
+    }
+  }
   console.log(
-    "Native Pi retained Bash headers wrap across full-width rows and align metadata at 128 and 60 columns. All commands remained retained transcript data.",
+    "Native Pi retained Bash headers wrap across full-width rows and align metadata at 128 and 60 columns. Heredoc language tags and file destinations select Python colors in Sage Midnight and preserve the expanded source; no rendered commands executed.",
   );
 } finally {
   await rm(home, { recursive: true, force: true });
