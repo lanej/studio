@@ -1,8 +1,8 @@
 diff --git a/lib/languages/bash.js b/lib/languages/bash.js
-index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..8519502c77362ec1755cf3ef2124b801acc188b7 100644
+index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..665b5146b2fac8a182ca0f689092ba1c12242e67 100644
 --- a/lib/languages/bash.js
 +++ b/lib/languages/bash.js
-@@ -34,44 +34,57 @@ Category: common
+@@ -34,44 +34,60 @@ Category: common
  /** @type LanguageFn */
  function bash(hljs) {
 -  const VAR = {};
@@ -69,14 +69,17 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..8519502c77362ec1755cf3ef2124b801
 +      starts: {className: 'punctuation.interpolation', end: /\)/}
      }
    };
-+  // The delimiter word closes a heredoc only when it occupies a whole
-+  // line. Commands in a quoted heredoc body are input text.
-+  const HERE_DOC = hljs.END_SAME_AS_BEGIN({
-+    className: 'string',
-+    begin: /(?<!<)<<-?[ \t]*['"\\]?(\w+)['"]?[ \t]*(?:#.*)?$/,
-+    end: /^\t*(\w+)$/,
-+    relevance: 0
-+  });
++  // Keep input data out of command positions, even with a pipeline or
++  // other redirects after the marker. Only <<- permits an indented ending.
++  function heredoc(operator, closingLine) {
++    return hljs.END_SAME_AS_BEGIN({
++      className: 'string',
++      begin: concat(operator, /[ \t]*['"\\]?(\w+)['"]?(?=[\s;&|<>]|$)[^\n]*/),
++      excludeBegin: true,
++      end: closingLine,
++      relevance: 0
++    });
++  }
 +  const ARITHMETIC = {
 +    begin: /\$?\(\(/,
 +    end: /\)\)/,
@@ -88,7 +91,7 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..8519502c77362ec1755cf3ef2124b801
 +  };
    const QUOTE_STRING = {
      className: 'string',
-@@ -80,26 +93,16 @@ function bash(hljs) {
+@@ -80,26 +96,16 @@ function bash(hljs) {
        hljs.BACKSLASH_ESCAPE,
        VAR,
 +      BRACED_VAR,
@@ -120,14 +123,14 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..8519502c77362ec1755cf3ef2124b801
 +    ARITHMETIC, SUBST, QUOTE_STRING, APOS_STRING);
    const SH_LIKE_SHELLS = [
      "fish",
-@@ -119,5 +122,5 @@ function bash(hljs) {
+@@ -119,5 +125,5 @@ function bash(hljs) {
    const FUNCTION = {
      className: 'function',
 -    begin: /\w[\w\d_]*\s*\(\s*\)\s*\{/,
 +    begin: /\b\w[\w\d_]*\s*\(\s*\)\s*\{/,
      returnBegin: true,
      contains: [hljs.inherit(hljs.TITLE_MODE, {begin: /\w[\w\d_]*/})],
-@@ -125,42 +128,68 @@ function bash(hljs) {
+@@ -125,42 +131,69 @@ function bash(hljs) {
    };
 -
 +
@@ -170,7 +173,8 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..8519502c77362ec1755cf3ef2124b801
 +    CONDITIONAL,
 +    ARITHMETIC,
 +    hljs.HASH_COMMENT_MODE,
-+    HERE_DOC,
++    heredoc(/(?<!<)<<-/, /^\t*(\w+)$/),
++    heredoc(/(?<!<)<</, /^(\w+)$/),
 +    QUOTE_STRING,
 +    APOS_STRING,
 +    hljs.BACKSLASH_ESCAPE,
