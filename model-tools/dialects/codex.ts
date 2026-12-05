@@ -4,7 +4,7 @@ import { z } from "zod";
 import { APPLY_PATCH_GRAMMAR } from "../codex-patch-runner.mjs";
 import { patchEditRenderers } from "../codex-rendering.ts";
 import { applyPatch, runShell } from "../operations.ts";
-import { piShellArguments, type ShellRequest } from "../shell.ts";
+import { piShellArguments, shellCallOutputMode, shellOutputMode, type ShellRequest } from "../shell.ts";
 
 export function codexShellRequest(command: string, workdir?: string, timeoutMs?: number): ShellRequest {
   return { command, workdir, timeoutMs };
@@ -19,13 +19,15 @@ const shell = defineTool({
   parameters: Type.Object(
     {
       command: Type.String(),
+      output_mode: shellOutputMode,
       workdir: Type.Optional(Type.String({ minLength: 1 })),
       timeout_ms: Type.Optional(Type.Integer({ minimum: 1, maximum: 2147483647 })),
     },
     { additionalProperties: false },
   ),
   execute(_id, args, _signal, onUpdate, ctx) {
-    return runShell(ctx, codexShellRequest(args.command, args.workdir, args.timeout_ms), onUpdate);
+    const request = codexShellRequest(args.command, args.workdir, args.timeout_ms);
+    return runShell(ctx, { ...request, outputMode: shellCallOutputMode(args.output_mode, ctx, _id) }, onUpdate);
   },
 });
 

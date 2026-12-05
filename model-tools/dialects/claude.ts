@@ -4,7 +4,7 @@ import { Assert } from "typebox/value";
 import { z } from "zod";
 import { editReason, requireEditReason } from "../../code-intelligence/edit-tool.ts";
 import { readFile, replaceText, runShell, writeFile } from "../operations.ts";
-import { piShellArguments, type ShellRequest } from "../shell.ts";
+import { piShellArguments, shellCallOutputMode, shellOutputMode, type ShellRequest } from "../shell.ts";
 
 export function claudeShellRequest(command: string, timeout?: number): ShellRequest {
   return { command, timeoutMs: Math.min(timeout ?? 120_000, 600_000) };
@@ -130,11 +130,13 @@ const bash = defineTool({
         }),
       ),
       run_in_background: Type.Optional(Type.Literal(false)),
+      output_mode: shellOutputMode,
     },
     { additionalProperties: false },
   ),
-  execute(_id, { command, timeout }, _signal, onUpdate, ctx) {
-    return runShell(ctx, claudeShellRequest(command, timeout), onUpdate);
+  execute(_id, { command, timeout, output_mode }, _signal, onUpdate, ctx) {
+    const request = claudeShellRequest(command, timeout);
+    return runShell(ctx, { ...request, outputMode: shellCallOutputMode(output_mode, ctx, _id) }, onUpdate);
   },
 });
 
