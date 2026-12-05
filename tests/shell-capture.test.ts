@@ -83,8 +83,26 @@ await test(
         chunks.push(data);
       },
     };
-    await operations.exec('(for i in a b c d; do printf "%s" "$i"; sleep 0.04; done) &', process.cwd(), options);
-    assert.equal(Buffer.concat(chunks).toString(), "abcd");
+    const cwd = await mkdtemp(join(tmpdir(), "studio-writer-"));
+    try {
+      // The leader exits only after the writer has opened its inherited terminal.
+      // The final marker is emitted only after the leader's PID has disappeared.
+      const command = [
+        "mkfifo ready || exit 1",
+        "leader=$$",
+        "(",
+        "  printf 'ready\\n' > ready",
+        '  while kill -0 "$leader" 2>/dev/null; do printf .; done',
+        "  printf 'tail-after-exit\\n'",
+        ") &",
+        "read -r marker < ready",
+      ].join("\n");
+      const result = await operations.exec(command, cwd, { ...options, timeout: 10 });
+      assert.equal(result.exitCode, 0);
+      assert.match(Buffer.concat(chunks).toString(), /^\.*tail-after-exit\n$/u);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
     await assert.rejects(operations.exec("sleep 10", process.cwd(), { ...options, timeout: 0.15 }), /timeout:0\.15/u);
     const controller = new AbortController();
     await assert.rejects(

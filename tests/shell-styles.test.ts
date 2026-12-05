@@ -62,11 +62,11 @@ await test("shell presentation streams safe text to model, structured result and
     "\x1b[1;91mA\x1b[22;38;5;67m界\nB\x1b[38:2::1:2:3;48;2;4;5;6mC\x1b[m!\n" +
     "\x1b]0;hidden title\x07\x9d52;hidden selection\x9c\x1bPignore\x07still ignored\x1b\\" +
     "\x1b_Ghidden image\x1b\\\x1b[2J\x1b[?25l\x07" +
-    "\x1b[8;5mtext\x1b[0m\0end\x1b[31";
+    "\x1b[8;5mtext\x1b[0;7mR\x1b[27mN\0end\x1b[31";
   // Byte-at-a-time chunks also divide a multibyte scalar and every control terminator.
   packets.push(...Array.from(Buffer.from(raw), (byte) => Buffer.from([byte])));
   const result = await execute();
-  const text = "A界\nBC!\ntext\0end";
+  const text = "A界\nBC!\ntextRN\0end";
   assert.deepEqual(result.content, [{ type: "text", text }]);
   assert.partialDeepStrictEqual(result.structuredContent, { output: text });
   assert.ok(updates.every((value) => text.startsWith(value)));
@@ -74,16 +74,17 @@ await test("shell presentation streams safe text to model, structured result and
     [0, 1, 1, 9, -1],
     [1, 4, 0, 67, -1],
     [4, 5, 0, 256 + 0x010203, 256 + 0x040506],
+    [11, 12, 32, -1, -1],
   ]);
   initTheme("dark", false);
   const theme = session.extensionRunner.getUIContext().theme;
-  const shown = shellStyleRows(text, text, result.details?.shellStyles, theme, "toolSuccessBg");
+  const shown = shellStyleRows(text, text, result.details.shellStyles, theme, "toolSuccessBg");
   assert.equal(stripTerminalSequences(shown.get(0) ?? ""), "A界");
   assert.equal(stripTerminalSequences(shown.get(1) ?? ""), "BC!");
-  assert.ok(shown.get(0)?.includes(shellColorAnsi(theme, 9, false)));
-  assert.ok(shown.get(1)?.includes(shellColorAnsi(theme, 67, false)));
-  assert.ok(shown.get(1)?.includes(shellColorAnsi(theme, [1, 2, 3], false)));
-  assert.ok(shown.get(1)?.includes(shellColorAnsi(theme, [4, 5, 6], true)));
+  assert.ok((shown.get(0) ?? "").includes(shellColorAnsi(theme, 9, false)));
+  assert.ok((shown.get(1) ?? "").includes(shellColorAnsi(theme, 67, false)));
+  assert.ok((shown.get(1) ?? "").includes(shellColorAnsi(theme, [1, 2, 3], false)));
+  assert.ok((shown.get(1) ?? "").includes(shellColorAnsi(theme, [4, 5, 6], true)));
   assert.deepEqual([...shellStyleRows(text, text, [[0, 1, 1, "invalid", 1]], theme, "toolSuccessBg")], []);
   assert.deepEqual(
     [
@@ -101,13 +102,15 @@ await test("shell presentation streams safe text to model, structured result and
     [],
   );
 
+  assert.ok((shown.get(2) ?? "").includes("\x1b[7mR\x1b[22;23;24;27;29m"));
+
   const crlf = shellStyleRows("first\nsecond", "first\r\nsecond\r\n", [[7, 13, 0, 2, -1]], theme, "toolSuccessBg");
   assert.equal(stripTerminalSequences(crlf.get(1) ?? ""), "second");
-  assert.ok(crlf.get(1)?.includes(shellColorAnsi(theme, 2, false)));
+  assert.ok((crlf.get(1) ?? "").includes(shellColorAnsi(theme, 2, false)));
 
   const pipe = await execute("pipe");
   assert.partialDeepStrictEqual(pipe.structuredContent, { output: text });
-  assert.deepEqual(pipe.details?.shellStyles, result.details?.shellStyles);
+  assert.deepEqual(pipe.details?.shellStyles, result.details.shellStyles);
   const programmatic = await execute(undefined, "fixture/1");
   assert.partialDeepStrictEqual(programmatic.structuredContent, { output: raw });
   assert.equal(programmatic.details?.shellStyles, undefined);
@@ -115,11 +118,11 @@ await test("shell presentation streams safe text to model, structured result and
   const large = "before\n".repeat(2100) + "after\n";
   packets.splice(0, packets.length, Buffer.from("\x1b[31m" + large + "\x1b[m"));
   const spill = await execute();
-  assert.ok(spill.details?.truncation?.truncated);
+  assert.ok(spill.details?.truncation?.truncated === true);
   assert.equal(spill.details.shellStyles, undefined);
   assert.partialDeepStrictEqual(spill.structuredContent, { output: large });
   const path = spill.details.fullOutputPath;
-  assert.ok(path);
+  assert.ok(typeof path === "string");
   t.after(() => rm(path, { force: true }));
   assert.equal(await readFile(path, "utf8"), large);
 

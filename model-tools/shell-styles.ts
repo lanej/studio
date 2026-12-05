@@ -9,7 +9,7 @@ const color = z
   .max(256 + 0xffffff);
 // The executor emits only bounded numeric ranges; persisted transcripts and
 // extension-supplied details cross the same validation boundary on replay.
-const ranges = z.array(z.tuple([offset, offset, z.int().min(0).max(31), color, color]));
+const ranges = z.array(z.tuple([offset, offset, z.int().min(0).max(63), color, color]));
 type Range = z.infer<typeof ranges>[number];
 
 function colorAnsi(theme: Theme, packed: number, background: boolean) {
@@ -19,12 +19,12 @@ function colorAnsi(theme: Theme, packed: number, background: boolean) {
 }
 
 function paint(text: string, [, , attrs, fg, bg]: Range, theme: Theme, background: ThemeBg) {
-  const attributes = [1, 2, 3, 4, 9].filter((_, bit) => (attrs & (1 << bit)) !== 0);
+  const attributes = [1, 2, 3, 4, 9, 7].filter((_, bit) => (attrs & (1 << bit)) !== 0);
   const prefix =
     (attributes.length > 0 ? `\x1b[${attributes.join(";")}m` : "") +
     colorAnsi(theme, fg, false) +
     colorAnsi(theme, bg, true);
-  const styled = prefix + text + (attrs !== 0 ? "\x1b[22;23;24;29m" : "");
+  const styled = prefix + text + (attrs !== 0 ? "\x1b[22;23;24;27;29m" : "");
   // Restore the tool's surface after an explicit background inside the card.
   return (fg < 0 ? theme.fg("toolOutput", styled) : styled + "\x1b[39m") + (bg < 0 ? "" : theme.getBgAnsi(background));
 }

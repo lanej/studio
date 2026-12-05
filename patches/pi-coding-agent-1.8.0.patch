@@ -1776,10 +1776,10 @@ index 0000000..36d115b
 +}
 diff --git a/dist/core/tools/shell-presentation.js b/dist/core/tools/shell-presentation.js
 new file mode 100644
-index 0000000..d2aa287
+index 0000000..a444e64
 --- /dev/null
 +++ b/dist/core/tools/shell-presentation.js
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,151 @@
 +// Decode once, before Pi's model, structured-output and spill-file limits. Only
 +// printable styles leave this parser. A control-string payload is never buffered.
 +const MAX_RANGES = 1024;
@@ -1860,10 +1860,12 @@ index 0000000..d2aa287
 +                    this.bg = -1;
 +                } else if (code >= 1 && code <= 4) this.attrs |= 1 << (code - 1);
 +                else if (code === 9) this.attrs |= 16;
++                else if (code === 7) this.attrs |= 32;
 +                else if (code === 22) this.attrs &= ~3;
 +                else if (code === 23) this.attrs &= ~4;
 +                else if (code === 24) this.attrs &= ~8;
 +                else if (code === 29) this.attrs &= ~16;
++                else if (code === 27) this.attrs &= ~32;
 +                else if (code === 39) this.fg = -1;
 +                else if (code === 49) this.bg = -1;
 +                else if (code >= 30 && code <= 37) this.fg = code - 30;
