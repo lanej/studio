@@ -561,7 +561,7 @@ await test("resizing keeps natural command wrapping and continues metadata only 
       if (match) {
         assert.equal(visibleWidth(statusRow), width - 1, "Right-align to the last content cell");
         const before = statusRow.slice(0, match.index).trim();
-        if (before) command[command.length - 1] = before;
+        if (before !== "") command[command.length - 1] = before;
         else command.pop();
       }
       assert.deepEqual(command, natural.get(width), `Preserve the full command at ${String(width)} columns`);
