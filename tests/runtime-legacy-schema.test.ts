@@ -82,10 +82,9 @@ describe("runtime legacy schema compatibility", () => {
     });
     store.enroll(projectSchema.parse({ ...legacy, verificationTimeoutMs: defaultVerificationTimeoutMs }));
     assert.equal(store.project(projectId).verificationTimeoutMs, defaultVerificationTimeoutMs);
-    assert.throws(
-      () => store.enroll(projectSchema.parse({ ...legacy, verificationTimeoutMs: 240_000 })),
-      /Retained attempts pin/u,
-    );
+    assert.throws(() => {
+      store.enroll(projectSchema.parse({ ...legacy, verificationTimeoutMs: 240_000 }));
+    }, /Retained attempts pin/u);
   });
 
   it("reads multiple legacy projects with retained attempts", () => {
