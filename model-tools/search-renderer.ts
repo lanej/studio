@@ -1,5 +1,5 @@
 import { configuredThemeVariables, usesThemeBase } from "../components/theme-identity.ts";
-import { shellElapsed, shellOutputPreview } from "./shell-preview.ts";
+import { ShellCommandHeader, shellElapsed, shellOutputPreview } from "./shell-preview.ts";
 import { parseArgs } from "node:util";
 import { posix, resolve } from "node:path";
 import { estimateShellUsage } from "./shell-usage.ts";
@@ -10,6 +10,7 @@ import { type ShellHeredocs, shellHeredocs, prepareShellHeredoc } from "../code-
 import {
   type ExtensionAPI,
   type Theme,
+  type ToolRenderers,
   getLanguageFromPath,
   getMarkdownTheme,
   highlightCode,
@@ -35,6 +36,15 @@ const searchArgs = commandArgs.extend({ sourceCommand: z.string().optional() });
 const searchCaptureArgs = commandArgs.extend({ workdir: z.string().optional() });
 const shellCallArgs = commandArgs.extend({ timeout: z.number().optional() });
 const originalArgs = z.object({ invocationArgs: z.unknown() });
+const grepSourceArgs = z.object({
+  outputMode: z.literal("content").optional(),
+  lineNumbers: z.literal(true).optional(),
+  onlyMatching: z.literal(false).optional(),
+});
+
+type ShellRenderContext = Omit<Parameters<NonNullable<ToolRenderers["renderCall"]>>[2], "state"> & {
+  state: { shellHeader?: ShellCommandHeader | undefined };
+};
 
 function highlightHeredocLines(lines: string[], heredocs: ShellHeredocs): string[] {
   // Keep the shell grammar from interpreting quotes or comments in another language.
@@ -329,6 +339,8 @@ function parseSearchRow(line: string, format: SearchFormat): SearchRow | undefin
 
 function searchOutput(tool: string, args: unknown, output: string) {
   if (Buffer.byteLength(output) > MAX_HIGHLIGHT_BYTES || output.includes("\x1b")) return undefined;
+  // Filename lists, counts, and unnumbered or partial matches can resemble source records.
+  if (tool === "grep" && !grepSourceArgs.safeParse(args ?? {}).success) return undefined;
   const format: SearchFormat | undefined =
     tool === "grep" ? { kind: "filename" } : tool === "bash" ? shellSearchFormat(args, output) : undefined;
   if (!format) return undefined;
@@ -544,15 +556,17 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
       ...base,
       ...(name === "bash" && renderCall
         ? {
-            renderCall(args, theme, context) {
+            renderCall(args, theme, context: ShellRenderContext) {
               // Pi owns the timer and reuses the header Text when a preview expands or collapses.
               const previous = context.lastComponent;
               const header = previous instanceof HeredocShellCall ? previous.header : previous;
               const component = renderCall(args, theme, {
                 ...context,
                 displayToolName: "$",
-                lastComponent: header instanceof Text ? header : undefined,
+                lastComponent: header instanceof ShellCommandHeader ? header : new ShellCommandHeader("", 0, 0),
               });
+              context.state.shellHeader = component instanceof ShellCommandHeader ? component : undefined;
+              if (context.state.shellHeader) context.state.shellHeader.metadata = undefined;
               const parsed = shellCallArgs.safeParse(args);
               if (!parsed.success || !(component instanceof Text)) return component;
               const { command, timeout } = parsed.data;
@@ -568,9 +582,12 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                 context.argsComplete || context.executionStarted || !context.isPartial
                   ? (currentPreview?.heredocs ?? shellHeredocs(command))
                   : undefined;
-              const syntax = context.expanded
-                ? highlightShellCommand(command, theme, heredocs)
-                : highlightShellCommand(heredocs?.documents[0].header ?? command, theme);
+              const shown = context.expanded ? command : (heredocs?.documents[0].header ?? command);
+              // Scripts often end in a newline. Keep the timeout and metadata on the last
+              // command line, preserving its spaces and any blank lines inside the script.
+              const terminalNewline = shown.indexOf("\n", shown.trimEnd().length);
+              const source = terminalNewline < 0 ? shown : shown.slice(0, terminalNewline).replace(/\r$/u, "");
+              const syntax = highlightShellCommand(source, theme, context.expanded ? heredocs : undefined);
               const suffix =
                 timeout !== undefined && timeout !== 0 ? theme.fg("muted", ` (timeout ${timeout.toString()}s)`) : "";
               component.setText(`${prompt} ${syntax}${suffix}`);
@@ -583,7 +600,7 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
             },
           }
         : {}),
-      renderResult(result, options, theme, context) {
+      renderResult(result, options, theme, context: ShellRenderContext) {
         const details = outputDetails.safeParse(result.details);
         const syntax = new Map(details.success ? details.data.studioSearchSyntax?.map((row) => [row.row, row]) : []);
         const highlight = (source: string, language: string) =>
@@ -605,7 +622,6 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
           );
         const args: unknown = context.args;
         if (name === "bash") {
-          const state: unknown = context.state;
           const invocation = originalArgs.safeParse(args);
           const usage = options.isPartial
             ? undefined
@@ -614,9 +630,11 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                 invocation.success ? (invocation.data.invocationArgs ?? args) : args,
                 result,
               );
+          const failed = !options.isPartial && (context.isError || result.isError === true);
           return render(result, options, theme, {
             ...context,
-            renderShellOutput(output, timerText) {
+            separateShellExit: true,
+            renderShellOutput(output, timerText, exitCode) {
               const styled = eligible
                 ? highlightSearchOutput(
                     name,
@@ -636,7 +654,10 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
               return shellOutputPreview(source, theme, {
                 expanded: options.expanded,
                 tokens: !usage ? undefined : usage.call + usage.result,
-                elapsed: shellElapsed(timerText, context.durationMs, state),
+                elapsed: shellElapsed(timerText, context.durationMs, context.state),
+                failed,
+                exitCode,
+                header: context.state.shellHeader,
               });
             },
           });

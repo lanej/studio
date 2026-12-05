@@ -2,6 +2,7 @@ import {
   createBashToolDefinition,
   defineTool,
   createEditToolDefinition,
+  createGrepToolDefinition,
   createReadToolDefinition,
   createWriteToolDefinition,
   type ExtensionAPI,
@@ -23,6 +24,7 @@ export function registerCodingRenderer(pi: RendererHost, renderer: ToolRendererR
 const editRenderer = () => defineTool(createEditToolDefinition("."));
 const nativeRenderers = {
   read: () => defineTool(createReadToolDefinition(".")),
+  search: () => defineTool(createGrepToolDefinition(".")),
   write: () => defineTool(createWriteToolDefinition(".")),
   replace: editRenderer,
   patch: editRenderer,

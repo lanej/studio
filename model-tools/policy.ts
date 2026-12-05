@@ -5,6 +5,7 @@ import { isStudioEdit } from "../code-intelligence/edit-tool.ts";
 // The underlying tools stay active so nested calls still run through Pi's hooks.
 export const replacedTools = {
   read: ["read"],
+  search: ["grep"],
   write: ["write"],
   replace: ["edit"],
   shell: ["bash"],
