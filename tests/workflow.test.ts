@@ -18,12 +18,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { TOML } from "bun";
 import { z } from "zod";
 import { taskDetails, taskLabel } from "../tasks/formatting.ts";
 import { taskSchema } from "../tasks/contracts.ts";
 import { taskTree } from "../tasks/tree.ts";
 
 import { githubLink, renderReferences } from "../components/github-links.ts";
+import { configSchema } from "../config.ts";
 import { footerModelLabel } from "../lead/footer.ts";
 import { highlightSearchOutput } from "../model-tools/search-renderer.ts";
 import { prepareShellSyntax } from "../code-intelligence/shell-syntax.ts";
@@ -174,6 +176,14 @@ await test("CLI reads the explicitly configured source and dispatch never alloca
         timeout: 10_000,
       });
     assert.match((await driver("--help")).stdout, /^Usage: studio /);
+    const { stdout: effectiveToml } = await driver("config");
+    assert.ok(effectiveToml.startsWith(`# path = ${JSON.stringify(config)}\n`));
+    const effective = TOML.parse(effectiveToml);
+    assert.equal(configSchema.parse(effective).beads?.workspace, workspace);
+    assert.deepEqual(JSON.parse((await driver("config", "--json")).stdout), {
+      path: config,
+      configuration: effective,
+    });
     const listing = z
       .object({ workspace: z.string(), tasks: z.array(taskSchema) })
       .parse(JSON.parse((await driver("tasks", "--json")).stdout));
@@ -185,6 +195,9 @@ await test("CLI reads the explicitly configured source and dispatch never alloca
     assert.equal(await readFile(capture, "utf8"), before, "gated start must not call Beads");
     await writeFile(config, "invalid config");
     assert.match((await driver("skill")).stdout, /Studio/);
+    const example = TOML.parse((await driver("config", "--example")).stdout);
+    assert.equal(configSchema.parse(example).profile?.lead.reasoning, "high");
+    assert.deepEqual(JSON.parse((await driver("config", "--example", "--json")).stdout), example);
     await assert.rejects(driver("config", "--example", "--pi-models"), /cannot be used with option/);
     await assert.rejects(driver("tasks"), /Cannot load/);
   } finally {
