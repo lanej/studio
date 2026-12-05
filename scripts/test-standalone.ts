@@ -425,7 +425,7 @@ await Bun.stdin.text();
     await Bun.sleep(75);
     assert.equal(build.exitCode, null, "The installer must settle registration before exiting on SIGTERM");
   } finally {
-    holdConfigureLock.stdin.end();
+    await holdConfigureLock.stdin.end();
     lockOutput.releaseLock();
     await holdConfigureLock.exited;
   }

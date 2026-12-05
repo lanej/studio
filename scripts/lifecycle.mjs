@@ -130,6 +130,8 @@ try {
   let launcherStage;
   let launcherSwitched = false;
   let committed = false;
+  let interrupted = false;
+  const deferInterrupt = () => { interrupted = true; };
   try {
     let current = null;
     try { current = installedLauncher(); } catch { /* Preserve an unrecognized launcher below. */ }
@@ -175,8 +177,6 @@ try {
       else if (current !== null) symlinkSync(readlinkSync(launcher), join(launcherStage, 'previous'));
     }
     let packageSwitched = false;
-    let interrupted = false;
-    const deferInterrupt = () => { interrupted = true; };
     for (const signal of installSignals) process.on(signal, deferInterrupt);
     try {
       if (replace) {
@@ -197,7 +197,6 @@ try {
       await registerPackage(bun);
       committed = true;
     } finally {
-      for (const signal of installSignals) process.off(signal, deferInterrupt);
       if (!committed) {
         if (packageSwitched) {
           rmSync(installation, { recursive: true });
@@ -210,7 +209,6 @@ try {
         }
       }
     }
-    if (interrupted) console.error('Studio finished committing the installation after receiving an interrupt.');
     for (const directory of legacy) {
       try {
         requireIdleInstallation([directory], activationDirectory);
@@ -226,7 +224,9 @@ try {
     if (launcherStage !== undefined && (committed || !launcherSwitched))
       rmSync(launcherStage, { recursive: true });
     if (committed || !existsSync(backup)) rmSync(lock, { recursive: true });
+    for (const signal of installSignals) process.off(signal, deferInterrupt);
   }
+  if (interrupted) console.error('Studio finished committing the installation after receiving an interrupt.');
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
