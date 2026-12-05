@@ -26,6 +26,8 @@ bun install --frozen-lockfile --ignore-scripts
 bun run install:local
 ```
 
+The installer creates `${XDG_CONFIG_HOME:-~/.config}/studio/config.toml` from the [example configuration](config.example.toml) when neither Studio config file exists. It preserves existing TOML and JSON files and skips creation when `STUDIO_CONFIG` selects a file.
+
 Then open a project:
 
 ```sh

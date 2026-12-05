@@ -23,6 +23,7 @@ on:
       - 'model-tools/codex-patch-runner.d.mts'
       - 'model-tools/policy.ts'
       - 'config.ts'
+      - 'config/paths.ts'
       - 'pane-keybindings-config.ts'
       - 'acceptance/lsp.ts'
   pull_request:
@@ -45,6 +46,7 @@ on:
       - 'model-tools/codex-patch-runner.d.mts'
       - 'model-tools/policy.ts'
       - 'config.ts'
+      - 'config/paths.ts'
       - 'pane-keybindings-config.ts'
       - 'acceptance/lsp.ts'
   workflow_dispatch:

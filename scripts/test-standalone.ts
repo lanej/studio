@@ -17,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { parseArgs } from "node:util";
+import { TOML } from "bun";
 import { z } from "zod";
 import { exportSource } from "./export.ts";
 import { sourceRoot } from "./source-files.ts";
@@ -178,7 +179,10 @@ try {
 
   run([bun, "run", "check:build"]);
   assert(resourcesResult.parse(JSON.parse(run([sourceLauncher, "doctor"]))).resources.available);
-  const sourceConfig: unknown = JSON.parse(run([sourceLauncher, "config", "--example"]));
+  const defaultConfig = join(home, ".config/studio/config.toml");
+  assert(!existsSync(defaultConfig));
+  const builtInConfig = TOML.parse(run([sourceLauncher, "config"]));
+  const sourceConfig = TOML.parse(run([sourceLauncher, "config", "--example"]));
   lifecycle("build");
   const launcher = join(home, ".local/bin/studio");
   const installed = join(home, ".local/lib/studio");
@@ -186,8 +190,10 @@ try {
   const legacyStore = join(home, ".local/share/studio/releases");
   assert(lstatSync(launcher).isFile(), "Studio installs one regular executable on PATH");
   assert(!existsSync(legacyStore), "A clean install must not create a release store");
+  assert.equal(readFileSync(defaultConfig, "utf8"), readFileSync(join(source, "config.example.toml"), "utf8"));
   env["PATH"] = [join(home, ".local/bin"), normalPath].join(delimiter);
-  assert.deepEqual(JSON.parse(run(["studio", "config", "--example"])), sourceConfig);
+  assert.deepEqual(TOML.parse(run(["studio", "config", "--example"])), sourceConfig);
+  assert.deepEqual(TOML.parse(run(["studio", "config"])), builtInConfig);
   env["PATH"] = normalPath;
   const pi = join(installed, "scripts/pi");
   assert(run(readGuidance, { cwd: installed }).includes(guidance));
@@ -239,7 +245,7 @@ assert.equal(typeof adapter.registerSocrates, "function");
   writeFileSync(join(hostile, "bunfig.toml"), `preload = [${JSON.stringify(preload)}]\n`);
   writeFileSync(join(hostile, ".env"), "STUDIO_BOOTSTRAP_UNTRUSTED=dotenv\n");
   assertPiVersion(run([pi, "--version"], { cwd: hostile }));
-  assert.deepEqual(JSON.parse(run([launcher, "config", "--example"], { cwd: hostile })), sourceConfig);
+  assert.deepEqual(TOML.parse(run([launcher, "config", "--example"], { cwd: hostile })), sourceConfig);
   assertPiVersion(run([launcher, "lead", "--", "--version"], { cwd: hostile }));
   assert(!existsSync(bootstrapMarker));
 
@@ -358,11 +364,7 @@ assert.equal(typeof adapter.registerSocrates, "function");
   assert.deepEqual(z.object({ packages: z.array(z.string()) }).parse(json(settingsPath)).packages, [other, installed]);
   assert.equal(realpathSync(theme), join(installed, "resources/theme.json"));
   assert(
-    !(
-      "installation" in
-      z.object({ configuration: z.record(z.string(), z.unknown()) }).parse(JSON.parse(run([launcher, "config"])))
-        .configuration
-    ),
+    !("installation" in z.record(z.string(), z.unknown()).parse(TOML.parse(run([launcher, "config"])))),
     "An old retention setting should be accepted but ignored",
   );
 

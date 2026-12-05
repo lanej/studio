@@ -137,6 +137,7 @@
   "components/theme-identity.ts",
   "config.example.toml",
   "config.ts",
+  "config/paths.ts",
   "config/state.ts",
   "decision/model.ts",
   "decision/panel.ts",
