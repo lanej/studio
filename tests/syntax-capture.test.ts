@@ -30,8 +30,8 @@ const receipt = z.object({
   ansi_rows: z.array(z.string()).min(1),
 });
 const sources = {
-  bash: 'name="return"\nprintf "%s" "${name^^}"\n',
-  zsh: 'name="return"\nprintf "%s" "${(q)name}"\n',
+  bash: `name="return"\nprintf "%s" "\${name^^}"\n`,
+  zsh: `name="return"\nprintf "%s" "\${(q)name}"\n`,
   python: 'name = "return"\nenabled = True\n',
   typescript: 'const name = "return";\nconst enabled = true;\n',
   json: '{\n  "name": "return",\n  "enabled": true\n}\n',

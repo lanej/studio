@@ -659,8 +659,8 @@ await test("shell command and expansion scopes stay inside their syntactic conte
     ")",
     "n=$((2 + 3))",
     'x=$( (lookup "$(inner)" "literal )") ; finish )',
-    'y=${item:-$(choose "$fallback")}',
-    "z=${item:-'$literal'}",
+    `y=\${item:-$(choose "$fallback")}`,
+    `z=\${item:-'$literal'}`,
   ].join("\n");
   setThemeInstance(native);
   try {
