@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
   DefaultResourceLoader,
@@ -34,6 +34,7 @@ async function discoveryFixture(t: TestContext) {
   const other = join(directory, "other");
   const previousState = process.env["STUDIO_STATE_DIR"];
   const previousConfig = process.env["STUDIO_CONFIG"];
+  const previousPath = process.env["PATH"];
   const store = new Discoveries(state);
   const authorities: ReturnType<typeof registerPlanningDocuments>[] = [];
   t.after(async () => {
@@ -42,12 +43,16 @@ async function discoveryFixture(t: TestContext) {
     else process.env["STUDIO_STATE_DIR"] = previousState;
     if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
     else process.env["STUDIO_CONFIG"] = previousConfig;
+    if (previousPath === undefined) delete process.env["PATH"];
+    else process.env["PATH"] = previousPath;
     store.close();
     await rm(directory, { recursive: true, force: true });
   });
 
   await mkdir(project);
   await mkdir(other);
+  await writeFile(join(directory, "producer"), "#!/bin/sh\nexit 99\n", { mode: 0o755 });
+  process.env["PATH"] = [directory, previousPath ?? ""].join(delimiter);
   process.env["STUDIO_STATE_DIR"] = state;
   const agentDir = join(directory, "agent");
   const authority = randomUUID();
@@ -579,6 +584,17 @@ await test("only the current assessed specification and linked plan can reach ha
   await assert.rejects(approve.handler("", ctx), /Cover every specification requirement/u);
   await save(linked);
   await assess(frozen.draft);
+
+  const fixturePath = process.env["PATH"];
+  assert.ok(fixturePath !== undefined);
+  process.env["PATH"] = project;
+  try {
+    await assert.rejects(approve.handler("", { ...ctx, ui: reviewUI }), /Install Producer/u);
+    assert.equal(review.openings, 0);
+    assert.equal(store.get(first.id).handoff, undefined);
+  } finally {
+    process.env["PATH"] = fixturePath;
+  }
 
   // Pi's headless review dismisses the dialog. A missing worktree executable
   // and unreachable Beads service must not prevent that local review.

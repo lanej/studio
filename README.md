@@ -42,7 +42,7 @@ Try a first prompt:
 
 > Help me understand this project. Where does a request enter, and how does it reach the database?
 
-Ordinary coding works without Beads, Zellij, or the worktree manager. Add those integrations when you want managed task execution or companion panes.
+Ordinary coding works without Producer, Beads, Zellij, or the worktree manager. For managed task execution, install [Producer](https://github.com/lanej/producer) and configure the [runtime integrations](RUNTIME.md#independent-ownership).
 
 **Match the screenshots:** choose `sage-midnight` in `/settings`. [Sage Midnight](https://lanej.io/sage-midnight/) is bundled; a fresh standalone install starts with the `dotfiles` theme, and upgrades preserve your existing selection.
 
@@ -78,7 +78,7 @@ See what depends on what, how each task will be checked, and which changes will 
 
 ### Attended or unattended
 
-Choose how closely you want to follow a task. [Producer](RUNTIME.md), Studio’s execution runtime, runs approved work in isolated worktrees and keeps its transcript, verification, and review evidence available.
+Choose how closely you want to follow a task. [Producer](RUNTIME.md) runs approved work in isolated worktrees and keeps its transcript, verification, and review evidence available.
 
 **Attended: work alongside the agent.** Mark yourself available for questions and guidance. Follow the live transcript, expand tool output, and steer the implementation as it runs.
 
@@ -92,7 +92,7 @@ Choose how closely you want to follow a task. [Producer](RUNTIME.md), Studio’s
 
 *Follow the result into independent review, with the transcript and prior guidance still available. Both screenshots are native Sage Midnight captures from a controlled fixture.*
 
-Open `studio runtime status`, select an attempt, and press **v** for its live or saved view. Use **a** to change attendance on a live attempt and **s** to send guidance to a running implementation worker. **Unattended is the default.** Both modes follow the same approval, verification, and review process; closing a view leaves the work running.
+Open `producer status`, select an attempt, and press **v** for its live or saved view. Use **a** to change attendance on a live attempt and **s** to send guidance to a running implementation worker. **Unattended is the default.** Both modes follow the same approval, verification, and review process; closing a view leaves the work running.
 
 [Set up managed execution](RUNTIME.md) · [Inspect tasks and workers](docs/guide.md#discovery-and-approved-work)
 

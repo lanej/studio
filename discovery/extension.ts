@@ -21,6 +21,7 @@ import { loadConfig, ModelCapability, ReasoningLevel, requireProfile, workerForT
 import { frozenDiscoveryTurn, socratesGuidance } from "../socrates/guidance.ts";
 import { LeadMode, TaskDelivery, describePlan, draftSchema, planDigest, reviseDelivery } from "../planning/plan.ts";
 import { isEntry, PiEntryType } from "../integrations/pi-contract.ts";
+import { producerOnPath } from "../integrations/producer.ts";
 import { reviewHandoff } from "./handoff-review.ts";
 import { markdownPanel } from "../components/panels.ts";
 import { reviewPlan } from "../planning/approval.ts";
@@ -713,6 +714,8 @@ export function registerDiscovery(
       for (;;) {
         const config = await loadConfig();
         const target = handoffTarget(config, record);
+        if (producerOnPath() === null)
+          throw new Error("Install Producer and put producer on PATH to run approved work");
         const workers = handoffWorkers(config, draft);
         const { lead, worker, reviewer } = requireProfile(config);
         const placement = handoffPlacement(config, record);
@@ -923,15 +926,16 @@ export function registerDiscovery(
       draft !== null &&
       draft.tasks.length > 0 &&
       prepareSpecificationFreeze(record, "discovery").kind === "ready";
-    const configuration = freezeReady ? await loadConfig() : undefined;
+    const configuration = freezeReady || frozen ? await loadConfig() : undefined;
     const combined =
       configuration?.runtime.enabled === true &&
       configuration.integrations.worktrees.enabled &&
+      producerOnPath() !== null &&
       configuration.runtime.projects.some(
         (project) => realpathSync(project.root) === record.project && project.source.reviewOnly !== true,
       );
-    const blocker = frozen || combined ? handoffBlocker(record, combined) : undefined;
-    if ((freezeReady && !combined) || ((combined || frozen) && blocker === undefined)) {
+    const blocker = combined ? handoffBlocker(record, freezeReady) : undefined;
+    if ((freezeReady && !combined) || (combined && blocker === undefined)) {
       const key = `${record.id}:${spec.status}`;
       const signature = `${specificationToken(spec)}:${draft === null ? "" : planDigest(draft)}`;
       if (offered.get(key) === signature) return;
