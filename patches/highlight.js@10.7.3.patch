@@ -1,8 +1,8 @@
 diff --git a/lib/languages/bash.js b/lib/languages/bash.js
-index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..bd25998776e8e8b6deb1a3d757777f2316b732ae 100644
+index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..a01fe3794b47768c53ad197af854d00b004816c6 100644
 --- a/lib/languages/bash.js
 +++ b/lib/languages/bash.js
-@@ -34,44 +34,82 @@ Category: common
+@@ -34,43 +34,103 @@ Category: common
  /** @type LanguageFn */
  function bash(hljs) {
 -  const VAR = {};
@@ -41,8 +41,7 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..bd25998776e8e8b6deb1a3d757777f23
 -  });
 +  };
 +  const SPECIAL_VAR = {className: 'variable', begin: /\$(?:\d+|[?#@!$*-])/};
--
-+
+
 +  // Delimiters are separate tokens. The body uses the shell grammar, so
 +  // arguments, quotes and nested substitutions retain their own scope.
    const SUBST = {
@@ -67,16 +66,33 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..bd25998776e8e8b6deb1a3d757777f23
 +      returnEnd: true,
 +      contains: [],
 +      starts: {className: 'punctuation.interpolation', end: /\)/}
++    }
++  };
++  // Walk across continuation-only lines. Any retained prefix before the
++  // candidate makes it ordinary document text, including a literal backslash.
++  function hasJoinedPrefix(match, stripTabs) {
++    let newline = match.index - 1;
++    while (match.input[newline] === '\n' && match.input[newline - 1] === '\\') {
++      let start = newline - 1;
++      while (match.input[start - 1] === '\\') start--;
++      const backslashes = newline - start;
++      if (backslashes % 2 === 0) break;
++      if (backslashes > 1) return true;
++      if (stripTabs) while (match.input[start - 1] === '\t') start--;
++      if (start > 0 && match.input[start - 1] !== '\n') return true;
++      newline = start - 1;
      }
-   };
-+  // Keep input data out of command positions, even with a pipeline or
-+  // other redirects after the marker. Only <<- permits an indented ending.
-+  function heredocs(operator, closingLine) {
-+    const mode = (marker, contains) => ({
++    return false;
++  }
++  // Only <<- permits a tab-indented closing delimiter.
++  function heredocs(operator, stripTabs = false) {
++    const header = marker => concat(operator, /[ \t]*/, marker, /(?=[\s;&|<>]|$)[^\n]*/);
++    const closingLine = word => concat(/^/, stripTabs ? /\t*/ : '', word, /$/);
++    const mode = (marker, contains, expand = false) => ({
 +      className: 'string',
-+      begin: concat(operator, /[ \t]*/, marker, /(?=[\s;&|<>]|$)[^\n]*/),
++      begin: header(marker),
 +      excludeBegin: true,
-+      end: closingLine,
++      end: closingLine(expand ? /([\w-]+(?:\\\n[\w-]*)*)/ : /([\w-]+)/),
 +      // Highlight.js 10 shares callback data between nested uses of a mode.
 +      // Track open markers per capture, including renders of incomplete input.
 +      'on:begin': (match, { data }) => {
@@ -87,7 +103,11 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..bd25998776e8e8b6deb1a3d757777f23
 +      },
 +      'on:end': (match, response) => {
 +        const data = response.data;
-+        if (match[1] !== data.markers[data.markers.length - 1]) return response.ignoreMatch();
++        // Unquoted delimiters are checked after backslash-newline folding.
++        // A later physical line cannot close a document by itself.
++        if (expand && hasJoinedPrefix(match, stripTabs)) return response.ignoreMatch();
++        const marker = expand ? match[1].replace(/\\\n/g, '') : match[1];
++        if (marker !== data.markers[data.markers.length - 1]) return response.ignoreMatch();
 +        data.markers.pop();
 +        if (!data.markers.length) delete data.source;
 +      },
@@ -97,8 +117,9 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..bd25998776e8e8b6deb1a3d757777f23
 +    // In an unquoted body, backslashes can protect a dollar, backtick,
 +    // backslash or newline. Other text, including quote marks, stays literal.
 +    return [
-+      mode(/([\w-]+)/, [{begin: /\\[$`\\\n]/}, VAR, BRACED_VAR, SPECIAL_VAR,
-+        hljs.inherit(ARITHMETIC, {begin: /\$\(\(/}), SUBST]),
++      mode(/([\w-]+)/, [{begin: /\\[$`\\]/}, VAR, HEREDOC_PARAMETER, SPECIAL_VAR,
++        hljs.inherit(ARITHMETIC, {begin: /\$\(\(/}), SUBST], true),
++      {className: 'string', begin: header(/(?:''|"")+/), excludeBegin: true, end: closingLine(''), relevance: 0},
 +      mode(/((?:[\w-]|\\[\w-]|'[\w-]*'|"[\w-]*")+)/, [])
 +    ];
 +  }
@@ -110,10 +131,9 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..bd25998776e8e8b6deb1a3d757777f23
 +      hljs.NUMBER_MODE,
 +      VAR, BRACED_VAR, SPECIAL_VAR
 +    ]
-+  };
+   };
    const QUOTE_STRING = {
-     className: 'string',
-@@ -80,26 +118,16 @@ function bash(hljs) {
+@@ -80,26 +140,20 @@ function bash(hljs) {
        hljs.BACKSLASH_ESCAPE,
        VAR,
 +      BRACED_VAR,
@@ -141,21 +161,24 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..bd25998776e8e8b6deb1a3d757777f23
 -      VAR
 -    ]
 -  };
++  // Quote characters in a heredoc default value do not suppress expansion.
++  const HEREDOC_PARAMETER = hljs.inherit(BRACED_VAR, {
++    contains: [...BRACED_VAR.contains, hljs.BACKSLASH_ESCAPE, VAR, SPECIAL_VAR, "self", ARITHMETIC, SUBST]
++  });
 +  BRACED_VAR.contains.push(hljs.BACKSLASH_ESCAPE, VAR, SPECIAL_VAR, "self",
 +    ARITHMETIC, SUBST, QUOTE_STRING, APOS_STRING);
    const SH_LIKE_SHELLS = [
      "fish",
-@@ -119,5 +147,5 @@ function bash(hljs) {
+@@ -119,5 +173,5 @@ function bash(hljs) {
    const FUNCTION = {
      className: 'function',
 -    begin: /\w[\w\d_]*\s*\(\s*\)\s*\{/,
 +    begin: /\b\w[\w\d_]*\s*\(\s*\)\s*\{/,
      returnBegin: true,
      contains: [hljs.inherit(hljs.TITLE_MODE, {begin: /\w[\w\d_]*/})],
-@@ -125,42 +153,69 @@ function bash(hljs) {
+@@ -125,42 +179,69 @@ function bash(hljs) {
    };
--
-+
+
 +  const ARRAY = {
 +    begin: /\b[A-Za-z_][A-Za-z_0-9]*\+?=\(/, end: /\)/,
 +    contains: [hljs.HASH_COMMENT_MODE, QUOTE_STRING, APOS_STRING, hljs.BACKSLASH_ESCAPE,
@@ -195,8 +218,8 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..bd25998776e8e8b6deb1a3d757777f23
 +    CONDITIONAL,
 +    ARITHMETIC,
 +    hljs.HASH_COMMENT_MODE,
-+    ...heredocs(/(?<!<)<<-/, /^\t*([\w-]*)$/),
-+    ...heredocs(/(?<!<)<</, /^([\w-]*)$/),
++    ...heredocs(/(?<!<)<<-/, true),
++    ...heredocs(/(?<!<)<</),
 +    QUOTE_STRING,
 +    APOS_STRING,
 +    hljs.BACKSLASH_ESCAPE,
