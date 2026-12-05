@@ -270,7 +270,7 @@ program
 
 Run \`studio bug template > report.md\` to get the repository's template. Draft a short title and fill in the report from observed behavior and supplied evidence. Agent callers use the drafting-only bug-reporter. Review the title, body, and evidence before filing.
 
-File the reviewed report with \`octo-manager issue file --repo lanej/studio --title TITLE --body-file report.md\`. Octo returns the issue URL and request ID. If the outcome is unconfirmed, retry with that request ID and the same report to check for the saved issue.`,
+File the reviewed report with \`octo-manager issue file --repo lanej/studio --title TITLE --body-file report.md\`. Octo returns the issue URL and request ID. If the outcome is unconfirmed, retry with \`--request-id ID\` and the same report to check for the saved issue.`,
       [HelpTopic.Tasks]:
         "Use studio tasks [FULL_ID] [--json]. Use beadsService.url and projectId for the HTTP workflow. Existing workspace/database/branch settings still support read-only inspection. Containment and blockers remain separate. Observed descriptions are not accepted execution scope.",
       [HelpTopic.Compaction]:

@@ -1,6 +1,4 @@
-# Studio bug report
-
-File against `lanej/studio`. Use a short title that describes the symptom.
+<!-- File against lanej/studio. Use a short issue title that describes the symptom. -->
 
 ## Observed behavior
 
