@@ -512,6 +512,18 @@ await test("shell failures move only Pi's final exit notice into the command met
     shell.updateResult({ content: [{ type: "text", text: trailer }], isError: true });
     assert.match(plain(shell, 10), /exit 2/u, "Prioritize a nonzero exit over the token estimate in a narrow pane");
   }
+
+  const missing = component("bash", { command: "x" });
+  missing.setArgsComplete();
+  missing.updateResult({ content: [{ type: "text", text: "err\n\nCommand exited with code 127" }], isError: true });
+  for (const width of [8, 5]) {
+    const rendered = missing.render(width);
+    assert.ok(rendered.every((row) => visibleWidth(row) <= width));
+    const rows = rendered.map((row) => stripTerminalSequences(row).trim()).filter(Boolean);
+    assert.equal(rows[0], "$ x");
+    assert.equal(rows.at(-1), "err");
+    assert.equal(rows.slice(1, -1).join("").replaceAll(" ", ""), "exit127", "Wrap the complete exit status");
+  }
 });
 
 await test("slow failed shells prioritize elapsed time and any reported exit code in a narrow pane", async (t) => {
@@ -547,6 +559,28 @@ await test("slow failed shells prioritize elapsed time and any reported exit cod
   const timeout = plain(shell, 14).trim().split("\n");
   assert.equal(timeout[0]?.trim(), "$ rg pattern");
   assert.equal(timeout[1]?.trim(), "1.0s", "Elapsed time outranks the hidden count when no exit code was reported");
+});
+
+await test("retained shell commands attach metadata after the last command line and preserve interior blank lines", async (t) => {
+  const { component } = await conversationFixture(t);
+  const command = "echo first\n\necho last\n\n";
+  for (const args of [{ command }, { command, timeout: 5 }]) {
+    const shell = component("bash", args);
+    shell.updateResult({
+      content: [{ type: "text", text: "stdout\n\nCommand exited with code 2" }],
+      isError: true,
+      durationMs: 1250,
+    });
+    const rows = plain(shell, 80)
+      .trim()
+      .split("\n")
+      .map((row) => row.trim());
+    assert.deepEqual(rows.slice(0, 2), ["$ echo first", ""]);
+    const [lastCommand, metadata] = (rows[2] ?? "").split(/ {2,}/u);
+    assert.equal(lastCommand, args.timeout === 5 ? "echo last (timeout 5s)" : "echo last");
+    assert.match(metadata ?? "", /^exit 2 · 1\.3s · ≈\d+ tokens$/u);
+    assert.deepEqual(rows.slice(3), ["stdout"]);
+  }
 });
 
 await test("resizing keeps natural command wrapping and continues metadata only when necessary", async (t) => {

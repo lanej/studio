@@ -532,9 +532,12 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                 context.argsComplete || context.executionStarted || !context.isPartial
                   ? (currentPreview?.heredocs ?? shellHeredocs(command))
                   : undefined;
-              const syntax = context.expanded
-                ? highlightShellCommand(command, theme, heredocs)
-                : highlightShellCommand(heredocs?.documents[0].header ?? command, theme);
+              const shown = context.expanded ? command : (heredocs?.documents[0].header ?? command);
+              // Scripts often end in a newline. Keep the timeout and metadata on the last
+              // command line, preserving its spaces and any blank lines inside the script.
+              const terminalNewline = shown.indexOf("\n", shown.trimEnd().length);
+              const source = terminalNewline < 0 ? shown : shown.slice(0, terminalNewline).replace(/\r$/u, "");
+              const syntax = highlightShellCommand(source, theme, context.expanded ? heredocs : undefined);
               const suffix =
                 timeout !== undefined && timeout !== 0 ? theme.fg("muted", ` (timeout ${timeout.toString()}s)`) : "";
               component.setText(`${prompt} ${syntax}${suffix}`);
@@ -577,20 +580,11 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                 invocation.success ? (invocation.data.invocationArgs ?? args) : args,
                 result,
               );
-          // Pi appends this paragraph to failed shell results, including saved sessions.
-          // Remove it only from the display copy, before Pi processes truncation warnings.
           const failed = !options.isPartial && (context.isError || result.isError === true);
-          const exit =
-            failed && result.content.length === 1 && block?.type === "text"
-              ? /(?:^|\n\n)Command exited with code ([1-9]\d*)$/u.exec(block.text)
-              : null;
-          const displayResult =
-            exit && block?.type === "text"
-              ? { ...result, content: [{ ...block, text: block.text.slice(0, exit.index) }] }
-              : result;
-          return render(displayResult, options, theme, {
+          return render(result, options, theme, {
             ...context,
-            renderShellOutput(output, timerText) {
+            separateShellExit: true,
+            renderShellOutput(output, timerText, exitCode) {
               const styled = eligible
                 ? highlightSearchOutput(
                     name,
@@ -611,7 +605,7 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                 tokens: !usage ? undefined : usage.call + usage.result,
                 elapsed: shellElapsed(timerText, context.durationMs, context.state),
                 failed,
-                exitCode: exit?.[1],
+                exitCode,
                 header: context.state.shellHeader,
               });
             },
