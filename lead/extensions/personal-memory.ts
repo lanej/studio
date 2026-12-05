@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { loadConfig, type ModelSelection } from "../../config.ts";
 import { runtimeModelAllowed } from "../../execution/profile.ts";
 import { loadHermesMemory, type MemoryHistory } from "./personal-memory-hermes.ts";
+import { memoryRenderers } from "./personal-memory-rendering.ts";
 import { PersonalMemoryUsage } from "./personal-memory-usage.ts";
 
 const LEARNING_GUIDANCE =
@@ -87,19 +88,17 @@ function createModelSelector(extractionId: string | undefined, assignment: Model
   };
 }
 
-function withSharedMemoryGuidance(pi: ExtensionAPI): ExtensionAPI {
+function withStudioMemoryTools(pi: ExtensionAPI): ExtensionAPI {
   return {
     ...pi,
     registerTool(tool) {
-      if (tool.name === "memory_search") {
-        pi.registerTool({ ...tool, description: RECALL_GUIDANCE, promptGuidelines: [RECALL_GUIDANCE] });
-      } else {
-        pi.registerTool({
-          ...tool,
-          description: `${LEARNING_GUIDANCE} ${TARGET_GUIDANCE}`,
-          promptGuidelines: [LEARNING_GUIDANCE],
-        });
-      }
+      const search = tool.name === "memory_search";
+      pi.registerTool({
+        ...tool,
+        ...memoryRenderers(tool.name, tool.label),
+        description: search ? RECALL_GUIDANCE : `${LEARNING_GUIDANCE} ${TARGET_GUIDANCE}`,
+        promptGuidelines: [search ? RECALL_GUIDANCE : LEARNING_GUIDANCE],
+      });
     },
   };
 }
@@ -184,7 +183,7 @@ async function registerSharedMemory(
     },
     () => store.loadFromDisk(),
   );
-  const memoryPi = hermes.withMemoryInitialization(withSharedMemoryGuidance(pi), {
+  const memoryPi = hermes.withMemoryInitialization(withStudioMemoryTools(pi), {
     async run(ctx, work, signal) {
       requirePersistent(ctx);
       return initialization.run(ctx, work, signal);

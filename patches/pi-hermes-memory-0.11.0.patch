@@ -119,3 +119,42 @@ diff --git a/src/types.ts b/src/types.ts
    /** Override model used for child pi -p subprocess LLM calls. Default: unset */
    llmModelOverride?: string;
    /** Fallback model chain tried in order when the primary review model fails (rate limit, 401/403, 404, 500/503, invalid response). Default: unset */
+diff --git a/src/tools/memory-search-tool.ts b/src/tools/memory-search-tool.ts
+--- a/src/tools/memory-search-tool.ts
++++ b/src/tools/memory-search-tool.ts
+@@ -79,7 +79,7 @@
+
+       if (results.length === 0) {
+         const result: SearchResult = { success: true, count: 0, message: `No memories found matching "${query}". Try a different search term or broader query.` };
+-        return { content: [{ type: 'text' as const, text: result.message! }], details: result };
++        return { content: [{ type: 'text' as const, text: result.message! }], details: { ...result, hits: [] } };
+       }
+
+       // Usage-hit tracking (the promotion-gate data for consolidation): one
+@@ -94,8 +94,17 @@
+
+       let output = `Found ${results.length} memories matching "${query}":\n\n`;
+
++      const hits = [];
+       for (const entry of results) {
+         const target = mutationTarget(entry);
++        hits.push({
++          content: entry.content,
++          target,
++          project: entry.project,
++          category: entry.category,
++          created: entry.created,
++          lastReferenced: entry.lastReferenced,
++        });
+         const projectLabel = `scope=${scopeLabel(entry.project)}`;
+         const mutationTargetLabel = `[target=${target}]`;
+         const targetLabel = entry.target === 'user' ? '👤' : entry.target === 'failure' ? '⚠️' : '🧠';
+@@ -105,7 +114,7 @@
+       }
+
+       const finalResult: SearchResult = { success: true, count: results.length, output: output.trim() };
+-      return { content: [{ type: 'text' as const, text: output.trim() }], details: finalResult };
++      return { content: [{ type: 'text' as const, text: output.trim() }], details: { ...finalResult, hits } };
+     },
+   });
+ }

@@ -23,6 +23,7 @@ import {
   terra,
   updated,
 } from "./personal-memory-model.ts";
+import { checkMemoryRendering } from "./personal-memory-rendering.ts";
 
 const rpcEvent = z.object({
   id: z.string().optional(),
@@ -628,6 +629,7 @@ async function check(directory: string): Promise<void> {
 const directory = await temporary("studio-personal-memory-");
 try {
   await check(directory);
+  await checkMemoryRendering(directory);
 } finally {
   await rm(directory, { recursive: true, force: true });
 }
