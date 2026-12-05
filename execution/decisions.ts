@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { realpathSync, existsSync } from "node:fs";
 import { z } from "zod";
 import { loadConfig } from "../config.ts";
+import { startProducer } from "../integrations/producer.ts";
 import { ExecutionBeads, requireUnattendedTask } from "./beads.ts";
 import { retryWriterFence } from "./recovery.ts";
 import {
@@ -161,6 +162,7 @@ export async function answerDecision(id: string, requestId: string, input: strin
       )
         throw new Error("The attempt or project changed during answer validation; refresh and retry");
       row.operatorDecisions = [...(row.operatorDecisions ?? []).slice(0, -1), answered];
+      if (evidence === undefined) row.attendance = "attended";
       row.phase = ExecutionPhase.Queued;
       row.launchToken = undefined;
       row.launchSettled = true;
@@ -177,7 +179,7 @@ export async function answerDecision(id: string, requestId: string, input: strin
   }
   if (evidence !== undefined) return result;
   try {
-    await (await import("./supervisor.ts")).ensureRuntime();
+    await startProducer();
   } catch (error) {
     throw new Error(
       `Answer recorded and queued, but the runtime did not start: ${error instanceof Error ? error.message : String(error)}. Start the runtime after resolving this.`,

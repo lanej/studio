@@ -188,7 +188,9 @@ try {
   const installed = join(home, ".local/lib/studio");
   const lock = join(home, ".local/lib/.studio-install.lock");
   const legacyStore = join(home, ".local/share/studio/releases");
-  assert(lstatSync(launcher).isFile(), "Studio installs one regular executable on PATH");
+  assert(lstatSync(launcher).isFile(), "Studio installs its regular executable on PATH");
+  const producer = join(home, ".local/bin/producer");
+  assert(!existsSync(producer), "Studio installation leaves Producer optional");
   assert(!existsSync(legacyStore), "A clean install must not create a release store");
   assert.equal(readFileSync(defaultConfig, "utf8"), readFileSync(join(source, "config.example.toml"), "utf8"));
   env["PATH"] = [join(home, ".local/bin"), normalPath].join(delimiter);

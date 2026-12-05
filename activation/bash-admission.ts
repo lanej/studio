@@ -1,4 +1,5 @@
 import { AgentSession, ExtensionRunner } from "@earendil-works/pi-coding-agent";
+import { requireAttendedBash } from "../sessions/attendance.ts";
 
 interface Dispatch {
   command: string;
@@ -43,6 +44,7 @@ export function registerNativeBashAdmission(isFenced: () => boolean): void {
   const originalExecute = Reflect.get(AgentSession.prototype, "executeBash");
   const originalRecord = Reflect.get(AgentSession.prototype, "recordBashResult");
   const dispatch = async function (this: ExtensionRunner, ...args: Parameters<ExtensionRunner["emitUserBash"]>) {
+    requireAttendedBash(this.createContext());
     const operation = begin(this, args[0].command);
     try {
       const result = await originalDispatch.apply(this, args);
