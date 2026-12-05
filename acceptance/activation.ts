@@ -494,10 +494,16 @@ export default function (pi) {
     nextReadme,
     `${await readFile(nextReadme, "utf8")}\nNative activation fixture selects a distinct immutable bundle.\n`,
   );
-  await run(process.execPath, [join(nextSource, "scripts/lifecycle.mjs"), "build"], { env, timeout: 180_000 });
+  const lifecycle = join(nextSource, "scripts/lifecycle.mjs");
+  await assert.rejects(
+    run(process.execPath, [lifecycle, "build"], { env, timeout: 180_000 }),
+    /Close Studio process \d+ before replacing its installation/u,
+  );
+  const replacementEnvironment = { ...env, STUDIO_PREFIX: join(temporary, "replacement") };
+  await run(process.execPath, [lifecycle, "build"], { env: replacementEnvironment, timeout: 180_000 });
   const replacement = z
     .object({ installed_identity: z.string(), installed_release: z.string() })
-    .parse(JSON.parse(await run(process.execPath, [join(nextSource, "scripts/lifecycle.mjs"), "status"], { env })));
+    .parse(JSON.parse(await run(process.execPath, [lifecycle, "status"], { env: replacementEnvironment })));
   assert.notEqual(replacement.installed_identity, status.installed_identity);
   assert.equal(
     (await control(published.socket, { action: "verify" })).running_identity,

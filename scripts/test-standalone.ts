@@ -5,7 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
+  lstatSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, relative } from "node:path";
+import { delimiter, join } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { exportSource } from "./export.ts";
@@ -83,7 +83,6 @@ try {
   };
   delete env["STUDIO_CONFIG"];
   delete env["STUDIO_STATE_DIR"];
-  delete env["STUDIO_RELEASES_KEEP"];
 
   const run = (
     argv: [string, ...string[]],
@@ -181,19 +180,15 @@ try {
   const sourceConfig: unknown = JSON.parse(run([sourceLauncher, "config", "--example"]));
   lifecycle("build");
   const launcher = join(home, ".local/bin/studio");
-  const releases = join(home, ".local/share/studio/releases");
-  const retainedReleases = () =>
-    new Set(
-      readdirSync(releases, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
-        .map((entry) => realpathSync(join(releases, entry.name))),
-    );
-  const selectedRelease = () => dirname(dirname(realpathSync(launcher)));
-  assert.deepEqual(JSON.parse(run([launcher, "config", "--example"])), sourceConfig);
-  const first = realpathSync(launcher);
-  const installed = dirname(dirname(first));
-  assert.deepEqual(retainedReleases(), new Set([installed]));
-  const pi = join(dirname(first), "pi");
+  const installed = join(home, ".local/lib/studio");
+  const lock = join(home, ".local/lib/.studio-install.lock");
+  const legacyStore = join(home, ".local/share/studio/releases");
+  assert(lstatSync(launcher).isFile(), "Studio installs one regular executable on PATH");
+  assert(!existsSync(legacyStore), "A clean install must not create a release store");
+  env["PATH"] = [join(home, ".local/bin"), normalPath].join(delimiter);
+  assert.deepEqual(JSON.parse(run(["studio", "config", "--example"])), sourceConfig);
+  env["PATH"] = normalPath;
+  const pi = join(installed, "scripts/pi");
   assert(run(readGuidance, { cwd: installed }).includes(guidance));
   run(
     [
@@ -298,18 +293,7 @@ assert.equal(typeof adapter.registerSocrates, "function");
   writeFileSync(settingsPath, JSON.stringify(settings));
 
   lifecycle("build");
-  assert.equal(realpathSync(launcher), first);
-  assert.deepEqual(retainedReleases(), new Set([installed]), "Unchanged source must reuse its release");
-  const initialSettings = readFileSync(settingsPath);
-  for (const invalidLimit of ["", "0", "-1", "1.5", "three"]) {
-    env["STUDIO_RELEASES_KEEP"] = invalidLimit;
-    lifecycle("build", { expected: 1, stderrContains: "STUDIO_RELEASES_KEEP" });
-    assert.equal(realpathSync(launcher), first);
-    assert.deepEqual(retainedReleases(), new Set([installed]));
-    assert.deepEqual(readFileSync(settingsPath), initialSettings);
-    assert(!existsSync(join(home, ".local/share/studio/install.lock")));
-  }
-  delete env["STUDIO_RELEASES_KEEP"];
+  assert(!existsSync(lock));
   const status = statusResult.parse(JSON.parse(lifecycle("status")));
   assert(status.installed_fingerprint !== null && status.running_revision === null);
   lifecycle("restart", { expected: 3 });
@@ -326,57 +310,73 @@ assert.equal(typeof adapter.registerSocrates, "function");
   sourcePackage.engines.bun = futureMinimum;
   writeFileSync(sourceManifest, JSON.stringify(sourcePackage));
   lifecycle("build", expectedVersionFailure);
-  assert.equal(realpathSync(launcher), first);
-  assert.deepEqual(retainedReleases(), new Set([installed]));
-  run([launcher, "config", "--example"]);
-  assert(!existsSync(join(home, ".local/share/studio/install.lock")));
-
-  sourcePackage.engines.bun = ">=1.0.0";
-  writeFileSync(sourceManifest, JSON.stringify(sourcePackage));
-  lifecycle("build");
-  run([launcher, "config", "--example"]);
-  assertPiVersion(run([join(dirname(realpathSync(launcher)), "pi"), "--version"]));
-  const second = selectedRelease();
-  assert.notEqual(second, installed);
-  assert.deepEqual(retainedReleases(), new Set([installed, second]));
   writeFileSync(sourceManifest, originalSourceManifest);
+  assert.equal(statusResult.parse(JSON.parse(lifecycle("status"))).installed_fingerprint, status.installed_fingerprint);
+  run([launcher, "config", "--example"]);
+  assert(!existsSync(lock));
+
+  const identity = z
+    .object({ fingerprint: z.string(), platform: z.string(), arch: z.string() })
+    .parse(json(join(installed, "installation.json")));
+  const legacy = join(legacyStore, `${identity.fingerprint}-${identity.platform}-${identity.arch}`);
+  const foreign = join(legacyStore, "unrelated");
+  mkdirSync(foreign, { recursive: true });
+  writeFileSync(join(foreign, "keep"), "unowned");
+  renameSync(installed, legacy);
+  rmSync(launcher);
+  symlinkSync(join(legacy, "scripts/studio"), launcher);
+  writeFileSync(settingsPath, JSON.stringify({ ...settings, packages: [other, legacy] }));
+  writeFileSync(join(agent, "studio-package.json"), JSON.stringify({ package: legacy }));
+  const theme = join(agent, "themes/dotfiles.json");
+  rmSync(theme);
+  symlinkSync(join(legacy, "resources/theme.json"), theme);
+  const legacyConfig = join(home, "studio.toml");
+  writeFileSync(legacyConfig, "[installation.releases]\nkeep = 2\n");
+  env["STUDIO_CONFIG"] = legacyConfig;
+  lifecycle("build");
+  assert(lstatSync(launcher).isFile());
+  assert(!existsSync(legacy), "An idle legacy package should be removed");
+  assert.equal(readFileSync(join(foreign, "keep"), "utf8"), "unowned");
+  assert.deepEqual(z.object({ packages: z.array(z.string()) }).parse(json(settingsPath)).packages, [other, installed]);
+  assert.equal(realpathSync(theme), join(installed, "resources/theme.json"));
+  assert(
+    !(
+      "installation" in
+      z.object({ configuration: z.record(z.string(), z.unknown()) }).parse(JSON.parse(run([launcher, "config"])))
+        .configuration
+    ),
+    "An old retention setting should be accepted but ignored",
+  );
 
   const readme = join(source, "README.md");
-  const originalReadme = readFileSync(readme, "utf8");
-  writeFileSync(readme, `${originalReadme}\n<!-- retention acceptance: third build -->\n`);
+  appendFileSync(readme, "\n<!-- fixed package path update fixture -->\n");
+  const extra = join(installed, "user-added.txt");
+  writeFileSync(extra, "keep");
+  lifecycle("build", { expected: 1, stderrContains: "Preserving unrecognized or modified Studio package" });
+  assert.equal(readFileSync(extra, "utf8"), "keep");
+  rmSync(extra);
+  const savedSettings = join(agent, "saved-settings.json");
+  renameSync(settingsPath, savedSettings);
+  symlinkSync(savedSettings, settingsPath);
+  lifecycle("build", { expected: 1, stderrContains: "Preserving linked Pi settings" });
+  assert.equal(statusResult.parse(JSON.parse(lifecycle("status"))).installed_fingerprint, status.installed_fingerprint);
+  assert.equal(realpathSync(settingsPath), savedSettings);
+  rmSync(settingsPath);
+  renameSync(savedSettings, settingsPath);
   lifecycle("build");
-  const third = selectedRelease();
-  assert.deepEqual(retainedReleases(), new Set([installed, second, third]));
-  writeFileSync(readme, `${originalReadme}\n<!-- retention acceptance: fourth build -->\n`);
-  lifecycle("build");
-  const fourth = selectedRelease();
-  assert.equal(new Set([installed, second, third, fourth]).size, 4);
-  assert.deepEqual(retainedReleases(), new Set([second, third, fourth]));
-  assert(!existsSync(installed), "The oldest unused release should be pruned");
-  run([launcher, "config", "--example"]);
+  const updated = statusResult.parse(JSON.parse(lifecycle("status")));
+  assert(updated.installed_fingerprint !== null && updated.installed_fingerprint !== status.installed_fingerprint);
+  assert(lstatSync(launcher).isFile());
+  assert.equal(realpathSync(theme), join(installed, "resources/theme.json"));
+  assertPiVersion(run([pi, "--version"]));
 
   const cli = join(source, "cli.ts");
-  const originalCli = readFileSync(cli, "utf8");
-  const beforeFailure = retainedReleases();
   const settingsBeforeFailure = readFileSync(settingsPath);
   writeFileSync(cli, "invalid syntax {{{");
-  env["STUDIO_RELEASES_KEEP"] = "1";
   lifecycle("build", { expected: 1 });
-  assert.equal(selectedRelease(), fourth);
-  assert.deepEqual(retainedReleases(), beforeFailure);
+  assert.deepEqual(statusResult.parse(JSON.parse(lifecycle("status"))), updated);
   assert.deepEqual(readFileSync(settingsPath), settingsBeforeFailure);
-  assert(!existsSync(join(home, ".local/share/studio/install.lock")));
-  assert(!readdirSync(releases).some((name) => name.startsWith(".stage-")));
-  run([launcher, "config", "--example"]);
-  writeFileSync(cli, originalCli);
-
-  const retentionConfig = join(home, "studio-retention.toml");
-  writeFileSync(retentionConfig, "[installation.releases]\nkeep = 2\n");
-  env["STUDIO_CONFIG"] = relative(source, retentionConfig);
-  delete env["STUDIO_RELEASES_KEEP"];
-  lifecycle("build");
-  assert.equal(selectedRelease(), fourth);
-  assert.deepEqual(retainedReleases(), new Set([third, fourth]));
+  assert(!existsSync(lock));
   run([launcher, "config", "--example"]);
   assert(!existsSync(calls), existsSync(calls) ? readFileSync(calls, "utf8") : undefined);
 } finally {
