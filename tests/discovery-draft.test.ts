@@ -672,19 +672,17 @@ await test("only the current assessed specification and linked plan can reach ha
   assert.ok(fixturePath !== undefined);
   process.env["PATH"] = project;
   try {
-    await assert.rejects(approve.handler("", { ...ctx, ui: reviewUI }), /Install Producer/u);
-    assert.equal(review.openings, 0);
+    await approve.handler("", { ...ctx, ui: reviewUI });
+    assert.equal(review.openings, 1);
+
+    const confirmedUI = { ...ctx.ui };
+    t.mock.method(confirmedUI, "custom", () => Promise.resolve(true));
+    await assert.rejects(approve.handler("", { ...ctx, ui: confirmedUI }), /Install Producer/u);
     assert.equal(store.get(first.id).handoff, undefined);
+    assert.equal(discovery.runtimeHandoff(ctx), undefined);
   } finally {
     process.env["PATH"] = fixturePath;
   }
-
-  // Pi's headless review dismisses the dialog. A missing worktree executable
-  // and unreachable Beads service must not prevent that local review.
-  await approve.handler("", { ...ctx, ui: reviewUI });
-  assert.equal(review.openings, 1);
-  assert.equal(store.get(first.id).handoff, undefined);
-  assert.equal(discovery.runtimeHandoff(ctx), undefined);
 
   const handoff = store.beginHandoff(store.get(first.id), {
     ...target,
