@@ -654,6 +654,32 @@ await test("shell command and expansion scopes stay inside their syntactic conte
     "cat <<-'EOF' 2>/dev/null",
     "return $name",
     "\tEOF",
+    "if [[ -n x ]]; then",
+    "cat <<-NOTE",
+    "\treturn '$expanded' \\$escaped",
+    `\${unset:-'$inside_default'}`,
+    "",
+    "\tNOTE",
+    'cat <<"NOTE"',
+    "return $double_quoted",
+    "NOTE",
+    "fi",
+    "cat <<\\NOTE",
+    "return $backslash_quoted",
+    "NOTE",
+    "cat <<NO'T'E",
+    "return $partially_quoted",
+    "",
+    "NOTE",
+    "cat <<''",
+    "$empty_delimiter",
+    "",
+    "cat <<OUTER",
+    "$(cat <<INNER",
+    "$nested",
+    "INNER",
+    ")",
+    "OUTER",
     "args=(",
     "  return",
     ")",
@@ -665,6 +691,23 @@ await test("shell command and expansion scopes stay inside their syntactic conte
   setThemeInstance(native);
   try {
     for (const language of ["bash", "zsh"]) {
+      const unfinished = "cat <<EOF\nbody $unfinished\n\n";
+      const partial = highlightCode(unfinished, language).join("\n");
+      assert.ok(partial.includes(native.getFgAnsi("syntaxReference") + "$unfinished"));
+      for (const lines of [
+        ["cat <<EOF", "prefix \\", "EOF", "return 9", "EOF"],
+        ["cat <<EOF", "E\\", "OF"],
+        ["cat <<EOF", "\\", "EOF"],
+        ["cat <<EOF", "prefix \\\\", "EOF"],
+        ["cat <<'EOF'", "E\\", "OF", "return 9", "EOF"],
+        ["cat <<'EOF'", "prefix \\", "EOF"],
+      ]) {
+        const example = [...lines, "return 0"].join("\n");
+        const highlighted = highlightCode(example, language);
+        assert.equal(stripTerminalSequences(highlighted.join("\n")), example);
+        const exits = highlighted.filter((line) => line.includes(native.getFgAnsi("syntaxExit") + "return"));
+        assert.deepEqual(exits.map(stripTerminalSequences), ["return 0"], example);
+      }
       const rendered = highlightCode(source, language).join("\n");
       assert.equal(stripTerminalSequences(rendered), source);
       const spans = (role: Parameters<typeof native.getFgAnsi>[0]) =>
@@ -680,13 +723,28 @@ await test("shell command and expansion scopes stay inside their syntactic conte
         "printf",
         "cat",
         "cat",
+        "cat",
+        "cat",
+        "cat",
+        "cat",
+        "cat",
+        "cat",
+        "cat",
         "lookup",
         "inner",
         "finish",
         "choose",
       ]);
-      assert.deepEqual(spans("syntaxInterpolation"), ["$(", "$(", ")", ")", "$(", ")"]);
-      assert.deepEqual(spans("syntaxReference"), ["item", "$fallback", "item"]);
+      assert.deepEqual(spans("syntaxInterpolation"), ["$(", ")", "$(", "$(", ")", ")", "$(", ")"]);
+      assert.deepEqual(spans("syntaxReference"), [
+        "$expanded",
+        "unset",
+        "$inside_default",
+        "$nested",
+        "item",
+        "$fallback",
+        "item",
+      ]);
     }
   } finally {
     setThemeInstance(fallback);
