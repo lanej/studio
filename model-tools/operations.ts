@@ -1,4 +1,4 @@
-import type { AgentToolUpdateCallback, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
+import type { AgentToolUpdateCallback, ExtensionToolContext, GrepToolInput } from "@earendil-works/pi-coding-agent";
 import { mkdtemp, readFile as readPrivateReceipt, rm, writeFile as writePrivateInput } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ type Update = AgentToolUpdateCallback<unknown>;
 // Nested Pi calls inherit the parent signal and run the session's tool hooks.
 async function callPi(
   ctx: ExtensionToolContext,
-  tool: "read" | "write" | "edit" | "bash",
+  tool: "read" | "grep" | "write" | "edit" | "bash",
   input: unknown,
   onUpdate?: Update,
 ) {
@@ -31,6 +31,10 @@ export function readFile(
   onUpdate?: Update,
 ) {
   return callPi(ctx, "read", range, onUpdate);
+}
+
+export function searchFiles(ctx: ExtensionToolContext, input: GrepToolInput, onUpdate?: Update) {
+  return callPi(ctx, "grep", input, onUpdate);
 }
 
 export function writeFile(ctx: ExtensionToolContext, path: string, content: string, onUpdate?: Update) {
