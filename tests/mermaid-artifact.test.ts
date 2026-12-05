@@ -18,7 +18,7 @@ async function workspace(t: TestContext) {
   return directory;
 }
 
-async function cli(directory: string, behavior: string) {
+async function cli(directory: string, behavior: string, appearance = { theme: "base", background: "#0D1513" }) {
   const executable = join(directory, "fixture-mmdc.mjs");
   const script = `#!${process.execPath}
 import { readFile, writeFile } from "node:fs/promises";
@@ -26,18 +26,21 @@ import assert from "node:assert/strict";
 const args = process.argv.slice(2);
 const opt = flag => args[args.indexOf(flag) + 1];
 const dest = opt("-o");
-assert.equal(opt("-t"),"base");
-assert.equal(opt("-b"),"#0D1513");
+assert.equal(opt("-t"),${JSON.stringify(appearance.theme)});
+assert.equal(opt("-b"),${JSON.stringify(appearance.background)});
 const config = JSON.parse(await readFile(opt("-c"),"utf8"));
+assert.equal(config.theme,${JSON.stringify(appearance.theme)});
 assert.equal(config.securityLevel,"strict");
 assert.ok(config.secure.includes("securityLevel"));
 assert.ok(config.secure.includes("theme"));
 assert.ok(config.secure.includes("themeVariables"));
 assert.ok(config.secure.includes("look"));
+if (config.theme === "base") {
 assert.equal(config.look,"classic");
 assert.equal(config.themeVariables.primaryTextColor,"#EEF1EE");
 assert.equal(config.themeVariables.primaryColor,"#17231E");
 assert.equal(config.themeVariables.noteBkgColor,"#17231E");
+}
 assert.equal(await readFile(opt("-i"),"utf8"), ${JSON.stringify(source)});
 ${behavior}
 `;
@@ -74,6 +77,22 @@ await test("source survives a missing renderer; competing retries publish one co
     executable: missing,
   });
   assert.deepEqual(cached, a);
+});
+
+await test("custom appearance gets a separate reusable render without replacing saved artifacts", async (t) => {
+  const directory = await workspace(t);
+  const root = join(directory, "diagrams");
+  const original = await renderMermaidArtifact(root, source, { executable: await cli(directory, output) });
+  assert.equal(original.status, "rendered");
+  const appearance = { theme: "forest", background: "#FFFFFF" } as const;
+  const executable = await cli(directory, output, appearance);
+  const variant = await renderMermaidArtifact(root, source, { executable, appearance });
+  assert.equal(variant.status, "rendered");
+  assert.equal(variant.sourcePath, original.sourcePath);
+  assert.notEqual(variant.svgPath, original.svgPath);
+  const missing = join(directory, "unavailable-mmdc");
+  assert.deepEqual(await renderMermaidArtifact(root, source, { executable: missing, appearance }), variant);
+  assert.deepEqual(await renderMermaidArtifact(root, source, { executable: missing }), original);
 });
 
 await test("a corrupt second output never publishes a partial pair", async (t) => {

@@ -139,7 +139,7 @@ index f1396e2..0053360 100644
              },
          });
 diff --git a/dist/core/extensions/types.d.ts b/dist/core/extensions/types.d.ts
-index 524f6f3..8a3d082 100644
+index 524f6f3..f367b7e 100644
 --- a/dist/core/extensions/types.d.ts
 +++ b/dist/core/extensions/types.d.ts
 @@ -370,6 +370,12 @@ export interface ToolRenderResultOptions {
@@ -155,7 +155,16 @@ index 524f6f3..8a3d082 100644
      /** Current tool call arguments. Shared across call/result renders for the same tool call. */
      args: TArgs;
      /** Unique id for this tool execution. Stable across call/result renders for the same tool call. */
-@@ -503,6 +509,8 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
+@@ -392,6 +398,8 @@ export interface ToolRenderContext<TState = any, TArgs = any> extends Keybinding
+     expanded: boolean;
+     /** Whether inline images are currently shown in the TUI. */
+     showImages: boolean;
++    /** Image width setting from the tool card, in terminal cells or natural-size auto mode. */
++    imageWidthCells?: number | "auto";
+     /** Whether the current result is an error. */
+     isError: boolean;
+     /**
+@@ -503,6 +511,8 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
       * How the model reaches the tool. Default: `"direct"`. See {@link ToolExposure}.
       */
      exposure?: ToolExposure;
@@ -164,7 +173,7 @@ index 524f6f3..8a3d082 100644
      /** Group the tool belongs to, for example its MCP server. */
      namespace?: ToolNamespace;
      /**
-@@ -1635,7 +1643,7 @@ export type SetSessionNameHandler = (name: string) => void;
+@@ -1635,7 +1645,7 @@ export type SetSessionNameHandler = (name: string) => void;
  export type GetSessionNameHandler = () => string | undefined;
  export type GetActiveToolsHandler = () => string[];
  /** Tool info with name, description, parameter schema, prompt guidelines, and source metadata. */
@@ -173,7 +182,7 @@ index 524f6f3..8a3d082 100644
      exposure: ToolExposure;
      namespace?: ToolNamespace;
      annotations?: ToolAnnotations;
-@@ -1739,7 +1747,7 @@ export interface ExtensionContextActions {
+@@ -1739,7 +1749,7 @@ export interface ExtensionContextActions {
      getSystemPrompt: () => string;
      getSystemPromptOptions?: () => BuildSystemPromptOptions;
      /** Backs `ExtensionToolContext.executeTool()`. Without it, nested calls fail. */
@@ -708,7 +717,7 @@ index 0c69a2e..9228579 100644
      render(width: number): readonly string[];
      handleMouse(event: TuiMouseEvent): ReturnType<Container["handleMouse"]>;
 diff --git a/dist/modes/interactive/components/tool-execution.js b/dist/modes/interactive/components/tool-execution.js
-index ec6a2f6..a45fa31 100644
+index ec6a2f6..31e6af8 100644
 --- a/dist/modes/interactive/components/tool-execution.js
 +++ b/dist/modes/interactive/components/tool-execution.js
 @@ -41,7 +41,7 @@ export class ToolExecutionComponent extends Container {
@@ -720,7 +729,15 @@ index ec6a2f6..a45fa31 100644
          this.outputPad = options.outputPad ?? 1;
          this.ui = ui;
          this.cwd = cwd;
-@@ -158,7 +158,7 @@ export class ToolExecutionComponent extends Container {
+@@ -89,6 +89,7 @@ export class ToolExecutionComponent extends Container {
+             isPartial: this.isPartial,
+             expanded: this.expanded,
+             showImages: this.showImages,
++            imageWidthCells: this.imageWidthCells,
+             isError: this.result?.isError ?? false,
+             durationMs: this.isPartial ? undefined : this.result?.durationMs,
+             outputPad: this.outputPad,
+@@ -158,7 +159,7 @@ export class ToolExecutionComponent extends Container {
          this.updateDisplay();
      }
      setImageWidthCells(width) {
@@ -729,7 +746,7 @@ index ec6a2f6..a45fa31 100644
          this.updateDisplay();
      }
      invalidate() {
-@@ -295,7 +295,9 @@ export class ToolExecutionComponent extends Container {
+@@ -295,7 +296,9 @@ export class ToolExecutionComponent extends Container {
                      const spacer = new Spacer(1);
                      this.addChild(spacer);
                      this.imageSpacers.push(spacer);
@@ -765,10 +782,9 @@ index 0064737..c058899 100644
       * Run the interactive mode. This is the main entry point.
       * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
 diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive/interactive-mode.js
-index ef880e8..fc73423 100644
 --- a/dist/modes/interactive/interactive-mode.js
 +++ b/dist/modes/interactive/interactive-mode.js
-@@ -52,7 +52,7 @@ import { checkForNewPiVersion } from "../../utils/version-check.js";
+@@ -52,7 +52,7 @@
  import { reportBug } from "./bug-report.js";
  import { createChatViewport } from "./chat-viewport.js";
  import { ArminComponent } from "./components/armin.js";
@@ -777,7 +793,7 @@ index ef880e8..fc73423 100644
  import { BashExecutionComponent } from "./components/bash-execution.js";
  import { BranchSummaryMessageComponent } from "./components/branch-summary-message.js";
  import { CompactionSummaryMessageComponent } from "./components/compaction-summary-message.js";
-@@ -188,7 +188,7 @@ function getResumeArgs(sessionManager) {
+@@ -188,7 +188,7 @@
      const sessionFile = sessionManager.getSessionFile();
      if (!sessionFile || !fs.existsSync(sessionFile))
          return undefined;
@@ -786,7 +802,15 @@ index ef880e8..fc73423 100644
      if (!usesDefaultAgentDir()) {
          args.push("--agent-dir", resolvePath(getAgentDir()));
      }
-@@ -347,7 +347,7 @@ export class InteractiveMode {
+@@ -311,6 +311,7 @@
+     return undefined;
+ }
+ export class InteractiveMode {
++    #extensionThemeRevision = 0;
+     runtimeHost;
+     renderer;
+     ui;
+@@ -347,7 +348,7 @@
      workingVisible = true;
      workingIndicatorOptions = undefined;
      defaultWorkingMessage = "Working";
@@ -795,7 +819,7 @@ index ef880e8..fc73423 100644
      hiddenThinkingLabel = this.defaultHiddenThinkingLabel;
      lastSigintTime = 0;
      lastEscapeTime = 0;
-@@ -453,7 +453,7 @@ export class InteractiveMode {
+@@ -453,15 +454,17 @@
          const tuiMode = options.tuiMode ?? this.settingsManager.getTuiMode();
          this.options = { ...options, tuiMode };
          this.autoTrustOnReloadCwd = options.autoTrustOnReloadCwd;
@@ -804,7 +828,18 @@ index ef880e8..fc73423 100644
              this.programResume = new ProgramResumeReporter(options.programResumeToken, () => this.ui.terminal, () => getProgramResumeCommand(this.sessionManager, options.programResumeFlags ?? []));
          }
          this.runtimeHost.setBeforeSessionInvalidate(() => {
-@@ -470,8 +470,8 @@ export class InteractiveMode {
+             this.resetExtensionUI();
+         });
+         this.runtimeHost.setRebindSession(async () => {
++            const themeRevision = this.#extensionThemeRevision;
+             await this.rebindCurrentSession({ renderBeforeBind: true });
+-            this.themeController.applyFromSettings();
++            if (themeRevision === this.#extensionThemeRevision)
++                this.themeController.applyFromSettings();
+             this.showRuntimeDiagnostics(this.runtimeHost.takeUnreportedDiagnostics());
+         });
+         this.version = VERSION;
+@@ -470,8 +473,8 @@
              showHardwareCursor: this.settingsManager.getShowHardwareCursor(),
              logDirectory: getAgentDir(),
              terminal: options.terminal,
@@ -815,7 +850,7 @@ index ef880e8..fc73423 100644
              fullscreenWheelScrollLines: this.settingsManager.getFullscreenWheelScrollLines(),
          });
          this.ui = createInteractiveTuiReference(() => this.renderer);
-@@ -657,6 +657,20 @@ export class InteractiveMode {
+@@ -657,6 +660,20 @@
              return;
          }
          this.startupNoticesShown = true;
@@ -836,7 +871,7 @@ index ef880e8..fc73423 100644
          if (!this.changelogMarkdown && this.extensionChangelogUpdates.length === 0) {
              return;
          }
-@@ -773,8 +787,10 @@ export class InteractiveMode {
+@@ -773,8 +790,10 @@
              return;
          this.registerSignalHandlers();
          // Load changelogs (only show new entries, skip for resumed sessions)
@@ -849,7 +884,7 @@ index ef880e8..fc73423 100644
          // Fullscreen renders on the alternate screen, so text printed to stdout here would stay in the shell
          // after exit. Fullscreen shows the notice in the header instead (#11508).
          if (this.renderer.mode !== "fullscreen") {
-@@ -889,11 +905,13 @@ export class InteractiveMode {
+@@ -889,11 +908,13 @@
          // Ensure fd and rg are available after mounting the TUI (downloads if missing, adds to PATH via getBinDir)
          // so slow downloads do not make startup appear frozen.
          // Both are needed: fd for autocomplete, rg for grep tool and bash commands.
@@ -868,7 +903,7 @@ index ef880e8..fc73423 100644
          // Enable the remaining input handlers only after managed-tool setup completes.
          this.setupKeyHandlers();
          this.setupEditorSubmitHandler();
-@@ -936,6 +954,20 @@ export class InteractiveMode {
+@@ -936,6 +957,20 @@
              this.ui.terminal.setTitle(`${APP_TITLE} - ${cwdBasename}`);
          }
      }
@@ -889,7 +924,7 @@ index ef880e8..fc73423 100644
      /**
       * Run the interactive mode. This is the main entry point.
       * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
-@@ -1027,7 +1059,7 @@ export class InteractiveMode {
+@@ -1027,7 +1062,7 @@
          }
      }
      async checkForPackageUpdates() {
@@ -898,7 +933,7 @@ index ef880e8..fc73423 100644
              return [];
          }
          try {
-@@ -1855,7 +1887,7 @@ export class InteractiveMode {
+@@ -1855,7 +1890,7 @@
          const cause = change.kind === "updated"
              ? `${APP_NAME} was updated to ${change.version} while this session was running (${VERSION})`
              : `The ${APP_NAME} installation this session runs from was removed or replaced`;
@@ -907,17 +942,29 @@ index ef880e8..fc73423 100644
          const restart = resumeCommand
              ? `Restart with \`${resumeCommand}\` to continue this session.`
              : `Restart ${APP_NAME}.`;
-@@ -2419,6 +2451,9 @@ export class InteractiveMode {
+@@ -2280,7 +2315,10 @@
+             getTheme: (name) => getThemeByName(name),
+             setTheme: (themeOrName) => {
+                 if (themeOrName instanceof Theme) {
+-                    return this.themeController.setThemeInstance(themeOrName);
++                    const result = this.themeController.setThemeInstance(themeOrName);
++                    if (result.success)
++                        this.#extensionThemeRevision++;
++                    return result;
+                 }
+                 const result = this.themeController.setThemeName(themeOrName);
+                 if (result.success) {
+@@ -2418,6 +2456,9 @@
+             // Copy appearance settings if supported
              if (newEditor.borderColor !== undefined) {
                  newEditor.borderColor = this.defaultEditor.borderColor;
-             }
++            }
 +            if ("borderLineColor" in newEditor) {
 +                newEditor.borderLineColor = this.defaultEditor.borderLineColor;
-+            }
+             }
              if (newEditor.setPaddingX !== undefined) {
                  newEditor.setPaddingX(this.defaultEditor.getPaddingX());
-             }
-@@ -2605,7 +2640,7 @@ export class InteractiveMode {
+@@ -2605,7 +2646,7 @@
                  this.isBashMode = false;
                  this.updateEditorBorderColor();
              }
@@ -926,7 +973,7 @@ index ef880e8..fc73423 100644
                  // Double-escape with empty editor triggers /tree, /fork, or nothing based on setting
                  const action = this.settingsManager.getDoubleEscapeAction();
                  if (action !== "none") {
-@@ -2628,6 +2663,12 @@ export class InteractiveMode {
+@@ -2628,6 +2669,12 @@
          // Register app action handlers
          this.defaultEditor.onAction("app.clear", () => this.handleCtrlC());
          this.defaultEditor.onCtrlD = () => this.handleCtrlD();
@@ -939,7 +986,7 @@ index ef880e8..fc73423 100644
          this.defaultEditor.onAction("app.suspend", () => this.handleCtrlZ());
          this.defaultEditor.onAction("app.thinking.cycle", () => this.cycleThinkingLevel());
          this.defaultEditor.onAction("app.model.cycleForward", () => this.cycleModel("forward"));
-@@ -2717,11 +2758,25 @@ export class InteractiveMode {
+@@ -2717,10 +2764,24 @@
          this.editor.setText(text);
          this.showStatus("Startup is still in progress");
      }
@@ -954,18 +1001,17 @@ index ef880e8..fc73423 100644
          this.defaultEditor.onSubmit = async (text) => {
              text = text.trim();
              if (!text)
-                 return;
++                return;
 +            if (this.assignmentInputEnabled && text === "/quit") {
 +                this.editor.setText("");
 +                await this.shutdown();
 +                return;
 +            }
 +            if (this.rejectAssignmentCommand(text))
-+                return;
+                 return;
              // Handle commands
              if (text === "/settings") {
-                 this.showSettingsSelector();
-@@ -2897,11 +2952,15 @@ export class InteractiveMode {
+@@ -2897,9 +2958,13 @@
              if (this.session.isStreaming) {
                  this.editor.addToHistory?.(text);
                  this.editor.setText("");
@@ -973,16 +1019,14 @@ index ef880e8..fc73423 100644
 +                await this.session.prompt(text, { streamingBehavior: "steer", requireStreaming: this.assignmentInputEnabled });
                  this.updatePendingMessagesDisplay();
                  this.ui.requestRender();
-                 return;
-             }
-+            if (this.assignmentInputEnabled) {
-+                this.showStatus("Guidance is available while the worker is running.");
 +                return;
 +            }
++            if (this.assignmentInputEnabled) {
++                this.showStatus("Guidance is available while the worker is running.");
+                 return;
+             }
              // Normal message submission
-             // First, move any pending bash components to chat
-             this.flushPendingBashComponents();
-@@ -3715,7 +3774,7 @@ export class InteractiveMode {
+@@ -3715,7 +3780,7 @@
          this.programResume?.clear();
          this.stop();
          await this.runtimeHost.dispose();
@@ -991,7 +1035,7 @@ index ef880e8..fc73423 100644
          if (resumeCommand) {
              // Own line so the command can be selected with a triple-click (#12237).
              process.stdout.write(`${chalk.dim("To resume this session:")}\n${resumeCommand}\n`);
-@@ -3889,6 +3948,8 @@ export class InteractiveMode {
+@@ -3889,6 +3954,8 @@
          const text = (this.editor.getExpandedText?.() ?? this.editor.getText()).trim();
          if (!text)
              return;
@@ -1000,7 +1044,7 @@ index ef880e8..fc73423 100644
          // Queue input during compaction (extension commands execute immediately)
          if (this.session.isCompacting) {
              if (this.isExtensionCommand(text)) {
-@@ -3906,7 +3967,7 @@ export class InteractiveMode {
+@@ -3906,7 +3973,7 @@
          if (this.session.isStreaming) {
              this.editor.addToHistory?.(text);
              this.editor.setText("");
@@ -1009,18 +1053,36 @@ index ef880e8..fc73423 100644
              this.updatePendingMessagesDisplay();
              this.ui.requestRender();
          }
-@@ -3933,6 +3994,11 @@ export class InteractiveMode {
+@@ -3932,6 +3999,11 @@
+         else {
              const level = this.session.thinkingLevel || "off";
              this.editor.borderColor = theme.getThinkingBorderColor(level);
-         }
++        }
 +        if ("borderLineColor" in this.editor) {
 +            this.editor.borderLineColor = !this.isBashMode && (this.session.thinkingLevel || "off") === "off"
 +                ? (text) => theme.fg("frameIdleBorder", text)
 +                : undefined;
-+        }
+         }
          this.activeStatusIndicator?.invalidate();
          this.ui.requestRender();
-     }
+@@ -5651,6 +5723,7 @@
+             this.rebuildChatFromMessages();
+             chatRestoredBeforeSessionStart = true;
+         };
++        const themeRevision = this.#extensionThemeRevision;
+         try {
+             await this.session.reload({ beforeSessionStart: restoreChatBeforeSessionStart });
+             restoreChatBeforeSessionStart();
+@@ -5661,7 +5734,8 @@
+             }
+             setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
+             this.applyRuntimeSettings();
+-            this.themeController.applyFromSettings();
++            if (themeRevision === this.#extensionThemeRevision)
++                this.themeController.applyFromSettings();
+             this.setupAutocompleteProvider();
+             const runner = this.session.extensionRunner;
+             this.setupExtensionShortcuts(runner);
 diff --git a/dist/modes/interactive/theme/theme-tokens.d.ts b/dist/modes/interactive/theme/theme-tokens.d.ts
 index a9110e8..28d8e2b 100644
 --- a/dist/modes/interactive/theme/theme-tokens.d.ts
@@ -1049,7 +1111,7 @@ index a9110e8..28d8e2b 100644
      readonly syntaxFunction: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: function names";
-@@ -182,6 +192,26 @@ export declare const THEME_TOKENS: {
+@@ -182,6 +192,31 @@ export declare const THEME_TOKENS: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: variable names";
      };
@@ -1068,6 +1130,11 @@ index a9110e8..28d8e2b 100644
 +        readonly description: "Syntax highlighting: configuration sections";
 +        readonly fallback: "syntaxKeyword";
 +    };
++    readonly syntaxInterpolation: {
++        readonly slot: "foreground";
++        readonly description: "Syntax highlighting: embedded-expression delimiters";
++        readonly fallback: "syntaxPunctuation";
++    };
 +    readonly syntaxEscape: {
 +        readonly slot: "foreground";
 +        readonly description: "Syntax highlighting: escape sequences";
@@ -1076,7 +1143,7 @@ index a9110e8..28d8e2b 100644
      readonly syntaxString: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: string literals";
-@@ -190,6 +220,36 @@ export declare const THEME_TOKENS: {
+@@ -190,6 +225,36 @@ export declare const THEME_TOKENS: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: number literals";
      };
@@ -1113,7 +1180,7 @@ index a9110e8..28d8e2b 100644
      readonly syntaxType: {
          readonly slot: "foreground";
          readonly description: "Syntax highlighting: type names";
-@@ -206,6 +266,16 @@ export declare const THEME_TOKENS: {
+@@ -206,6 +271,16 @@ export declare const THEME_TOKENS: {
          readonly slot: "foreground";
          readonly description: "Thinking level border: off";
      };
@@ -1142,7 +1209,7 @@ index ad9c033..3961df6 100644
      mdLink: { slot: "foreground", description: "Markdown link text" },
      mdLinkUrl: { slot: "foreground", description: "Markdown link URL" },
      mdCode: { slot: "foreground", description: "Markdown inline code" },
-@@ -71,14 +72,27 @@ export const THEME_TOKENS = defineThemeTokens({
+@@ -71,14 +72,28 @@ export const THEME_TOKENS = defineThemeTokens({
      toolDiffContext: { slot: "foreground", description: "Context lines in tool diffs" },
      syntaxComment: { slot: "foreground", description: "Syntax highlighting: comments" },
      syntaxKeyword: { slot: "foreground", description: "Syntax highlighting: keywords" },
@@ -1152,6 +1219,7 @@ index ad9c033..3961df6 100644
 +    syntaxMember: { slot: "foreground", description: "Syntax highlighting: member and mapping keys", fallback: "syntaxVariable" },
 +    syntaxReference: { slot: "foreground", description: "Syntax highlighting: named references", fallback: "syntaxVariable" },
 +    syntaxSection: { slot: "foreground", description: "Syntax highlighting: configuration sections", fallback: "syntaxKeyword" },
++    syntaxInterpolation: { slot: "foreground", description: "Syntax highlighting: embedded-expression delimiters", fallback: "syntaxPunctuation" },
 +    syntaxEscape: { slot: "foreground", description: "Syntax highlighting: escape sequences", fallback: "syntaxString" },
      syntaxString: { slot: "foreground", description: "Syntax highlighting: string literals" },
      syntaxNumber: { slot: "foreground", description: "Syntax highlighting: number literals" },
@@ -1171,10 +1239,9 @@ index ad9c033..3961df6 100644
      thinkingLow: { slot: "foreground", description: "Thinking level border: low" },
      thinkingMedium: { slot: "foreground", description: "Thinking level border: medium" },
 diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/theme/theme.js
-index a5d8838..693959f 100644
 --- a/dist/modes/interactive/theme/theme.js
 +++ b/dist/modes/interactive/theme/theme.js
-@@ -4,7 +4,7 @@ import { backgroundAnsi, colorToHex, colorToOklch, foregroundAnsi, getTerminalCo
+@@ -4,7 +4,7 @@
  import chalk from "chalk";
  import { getCustomThemesDir, getThemesDir } from "../../../config.js";
  import { closeWatcher, watchWithErrorHandler } from "../../../utils/fs-watch.js";
@@ -1183,7 +1250,7 @@ index a5d8838..693959f 100644
  import { stripBom } from "../../../utils/text.js";
  import { generateSystemThemeColors, SYSTEM_THEME_NAME, terminalAppearance } from "./system-theme.js";
  import { THEME_TOKENS, } from "./theme-tokens.js";
-@@ -394,7 +394,28 @@ function splitThemeColors(colors) {
+@@ -394,7 +394,30 @@
  }
  function createTheme(themeJson, mode, sourcePath) {
      const colorMode = mode ?? getTerminalColorMode();
@@ -1200,20 +1267,22 @@ index a5d8838..693959f 100644
 +        ...(themeJson.vars?.syntaxMember === undefined ? {} : { syntaxMember: "syntaxMember" }),
 +        ...(themeJson.vars?.syntaxReference === undefined ? {} : { syntaxReference: "syntaxReference" }),
 +        ...(themeJson.vars?.syntaxSection === undefined ? {} : { syntaxSection: "syntaxSection" }),
++        ...(themeJson.vars?.syntaxInterpolation === undefined ? {} : { syntaxInterpolation: "syntaxInterpolation" }),
 +        ...(themeJson.vars?.syntaxEscape === undefined ? {} : { syntaxEscape: "syntaxEscape" }),
 +        ...(themeJson.vars?.mdTableHeader === undefined ? {} : { mdTableHeader: "mdTableHeader" }),
 +        ...(themeJson.vars?.frameIdleBorder === undefined ? {} : { frameIdleBorder: "frameIdleBorder" }),
 +        ...(themeJson.vars?.frameBorderText === undefined ? {} : { frameBorderText: "frameBorderText" }),
 +        ...themeJson.colors,
 +        ...(themeJson.vars?.framePassiveBorder === undefined ? {} : {
-+            border: "framePassiveBorder", borderMuted: "framePassiveBorder",
++            border: themeJson.vars.studioBorder ?? "framePassiveBorder",
++            borderMuted: themeJson.vars.studioBorderMuted ?? "framePassiveBorder",
 +        }),
 +    };
 +    const resolvedColors = withThemeTokenFallbacks(resolveThemeColors(colors, themeJson.vars));
      const { fgColors, bgColors } = splitThemeColors(resolvedColors);
      return new Theme(fgColors, bgColors, colorMode, {
          name: themeJson.name,
-@@ -711,28 +732,53 @@ export function getThemeExportColors(themeName) {
+@@ -711,28 +734,55 @@
      }
  }
  let cachedHighlightThemeFor;
@@ -1241,6 +1310,8 @@ index a5d8838..693959f 100644
          number: (s) => t.fg("syntaxNumber", s),
          regexp: (s) => t.fg("syntaxString", s),
          string: (s) => t.fg("syntaxString", s),
++        "punctuation.interpolation": (s) => t.fg("syntaxInterpolation", s),
++        "keyword.exit": (s) => t.fg("syntaxExit", s),
 +        "char.escape": (s) => t.fg("syntaxEscape", s),
          subst: (s) => t.fg("text", s),
          comment: (s) => t.fg("syntaxComment", s),
@@ -1274,7 +1345,7 @@ index a5d8838..693959f 100644
          params: (s) => t.fg("syntaxVariable", s),
          operator: (s) => t.fg("syntaxOperator", s),
          punctuation: (s) => t.fg("syntaxPunctuation", s),
-@@ -743,10 +789,12 @@ function buildCliHighlightTheme(t) {
+@@ -743,10 +793,12 @@
          deletion: (s) => t.fg("toolDiffRemoved", s),
      };
  }
@@ -1290,7 +1361,7 @@ index a5d8838..693959f 100644
      }
      return cachedCliHighlightTheme;
  }
-@@ -766,7 +814,7 @@ export function highlightCode(code, lang) {
+@@ -766,7 +818,7 @@
      const opts = {
          language: validLang,
          ignoreIllegals: true,
@@ -1299,7 +1370,7 @@ index a5d8838..693959f 100644
      };
      try {
          return highlight(code, opts).split("\n");
-@@ -875,6 +923,7 @@ export function getLanguageFromPath(filePath) {
+@@ -875,6 +927,7 @@
  export function getMarkdownTheme() {
      return {
          heading: (text) => theme.fg("mdHeading", text),
@@ -1307,7 +1378,7 @@ index a5d8838..693959f 100644
          link: (text) => theme.fg("mdLink", text),
          linkUrl: (text) => theme.fg("mdLinkUrl", text),
          code: (text) => theme.fg("mdCode", text),
-@@ -902,7 +951,8 @@ export function getSelectListTheme() {
+@@ -902,7 +955,8 @@
  }
  export function getEditorTheme() {
      return {
@@ -1394,3 +1465,46 @@ index f1dce70..fb22063 100644
          },
          "clearOnShrink": {
            "type": "boolean",
+diff --git a/dist/index.js b/dist/index.js
+index 592c645..54bd784 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -28,6 +28,7 @@ export { createSyntheticSourceInfo } from "./core/source-info.js";
+ export { generateDiffString, generateUnifiedPatch } from "./core/tools/edit-diff.js";
+ // Tools
+ export { createBashToolDefinition, createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition, createLocalBashOperations, createLocalPowerShellOperations, createLsToolDefinition, createPowerShellToolDefinition, createReadToolDefinition, createWriteToolDefinition, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, truncateHead, truncateLine, truncateTail, withFileMutationQueue, } from "./core/tools/index.js";
++export { resolveReadPathAsync } from "./core/tools/path-utils.js";
+ export { formatReadLineRange } from "./core/tools/render-utils.js";
+ export { hasTrustRequiringProjectResources, ProjectTrustStore, } from "./core/trust-manager.js";
+ export { VIRTUAL_MODEL_STATE_ENTRY, } from "./core/virtual-models.js";
+@@ -48,7 +49,7 @@ export { copyToClipboard } from "./utils/clipboard.js";
+ export { parseFrontmatter, stripFrontmatter } from "./utils/frontmatter.js";
+ export { convertToPng } from "./utils/image-convert.js";
+ export { formatDimensionNote, resizeImage } from "./utils/image-resize.js";
+-export { detectSupportedImageMimeTypeFromFile } from "./utils/mime.js";
++export { detectSupportedImageMimeType, detectSupportedImageMimeTypeFromFile } from "./utils/mime.js";
+ // Shell utilities
+ export { getPowerShellConfig, getShellConfig, SHELL_COMMAND_ENV_VAR } from "./utils/shell.js";
+ //# sourceMappingURL=index.js.map
+\ No newline at end of file
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 69cd52b..08a40ed 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -24,6 +24,7 @@ export { formatSkillsForPrompt, type LoadSkillsFromDirOptions, type LoadSkillsRe
+ export { createSyntheticSourceInfo } from "./core/source-info.ts";
+ export { type EditDiffResult, generateDiffString, generateUnifiedPatch } from "./core/tools/edit-diff.ts";
+ export { type BashOperations, type BashSpawnContext, type BashSpawnHook, type BashToolDetails, type BashToolInput, type BashToolOptions, createBashToolDefinition, createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition, createLocalBashOperations, createLocalPowerShellOperations, createLsToolDefinition, createPowerShellToolDefinition, createReadToolDefinition, createWriteToolDefinition, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, type EditOperations, type EditToolDetails, type EditToolInput, type EditToolOptions, type FindOperations, type FindToolDetails, type FindToolInput, type FindToolOptions, formatSize, type GrepOperations, type GrepToolDetails, type GrepToolInput, type GrepToolOptions, type LsOperations, type LsToolDetails, type LsToolInput, type LsToolOptions, type PowerShellOperations, type PowerShellSpawnContext, type PowerShellSpawnHook, type PowerShellToolDetails, type PowerShellToolInput, type PowerShellToolOptions, type ReadOperations, type ReadToolDetails, type ReadToolInput, type ReadToolOptions, type ToolsOptions, type TruncationOptions, type TruncationResult, truncateHead, truncateLine, truncateTail, type WriteOperations, type WriteToolInput, type WriteToolOptions, withFileMutationQueue, } from "./core/tools/index.ts";
++export { resolveReadPathAsync } from "./core/tools/path-utils.ts";
+ export { formatReadLineRange } from "./core/tools/render-utils.ts";
+ export { hasTrustRequiringProjectResources, type ProjectTrustDecision, ProjectTrustStore, type ProjectTrustStoreEntry, type ProjectTrustUpdate, } from "./core/trust-manager.ts";
+ export { type ModelRoute, type ModelRouteReason, type ModelRouteRequest, VIRTUAL_MODEL_STATE_ENTRY, type VirtualModelDefinition, type VirtualModelStateData, } from "./core/virtual-models.ts";
+@@ -40,6 +41,6 @@ export { copyToClipboard } from "./utils/clipboard.ts";
+ export { parseFrontmatter, stripFrontmatter } from "./utils/frontmatter.ts";
+ export { convertToPng } from "./utils/image-convert.ts";
+ export { formatDimensionNote, type ResizedImage, resizeImage } from "./utils/image-resize.ts";
+-export { detectSupportedImageMimeTypeFromFile } from "./utils/mime.ts";
++export { detectSupportedImageMimeType, detectSupportedImageMimeTypeFromFile } from "./utils/mime.ts";
+ export { getPowerShellConfig, getShellConfig, SHELL_COMMAND_ENV_VAR, type ShellConfig } from "./utils/shell.ts";
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file

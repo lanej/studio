@@ -22,7 +22,7 @@ await test("a quoted gh issue body keeps its Markdown source and subsequent shel
   const following = "printf 'issue created\\n'";
   const command = `${header} <<'EOF'\n${body}EOF\n${following}`;
   assert.deepEqual(shellHeredocs(command), {
-    documents: [{ header, body, language: "markdown" }],
+    documents: [{ header, body, language: "markdown", startRow: 1, endRow: 12 }],
     following,
   });
 });
@@ -32,12 +32,12 @@ await test("Markdown detection follows the stdin flag and the chosen delimiter",
   const header = "gh pr comment 42 -F -";
   const body = "## Review\n  - Nested item\nEOF\n";
   assert.deepEqual(shellHeredocs(`${header} <<-"NOTE"\n\t## Review\n\t  - Nested item\n\tEOF\n\tNOTE`), {
-    documents: [{ header, body, language: "markdown" }],
+    documents: [{ header, body, language: "markdown", startRow: 1, endRow: 4 }],
     following: "",
   });
   const edit = "gh issue edit 42 --body-file=-";
   assert.deepEqual(shellHeredocs(`${edit} <<BODY_END\nPlain body\nBODY_END`), {
-    documents: [{ header: edit, body: "Plain body\n", language: "markdown" }],
+    documents: [{ header: edit, body: "Plain body\n", language: "markdown", startRow: 1, endRow: 2 }],
     following: "",
   });
 });
@@ -82,7 +82,7 @@ await test("explicit language markers use the syntax registry independent of the
     assert.deepEqual(
       shellHeredocs(`${header}\n${body}${tag}`),
       {
-        documents: [{ header, body, language }],
+        documents: [{ header, body, language, startRow: 1, endRow: 2 }],
         following: "",
       },
       tag,
@@ -98,8 +98,8 @@ await test("an unquoted language tag displays authored templates and takes prece
   const mdBody = "Here is `$HOME`.\n";
   assert.deepEqual(shellHeredocs(`${sql}\n${body}SQL\n${markdown}\n\t${mdBody}\tMd`), {
     documents: [
-      { header: sql, body, language: "sql" },
-      { header: markdown, body: mdBody, language: "markdown" },
+      { header: sql, body, language: "sql", startRow: 1, endRow: 2 },
+      { header: markdown, body: mdBody, language: "markdown", startRow: 4, endRow: 5 },
     ],
     following: "",
   });
@@ -115,7 +115,7 @@ await test("output redirects before and after a marker remain visible with the t
     "cat <<'SQL' | psql",
   ]) {
     assert.deepEqual(shellHeredocs(`${header}\n${body}SQL\nprintf done`), {
-      documents: [{ header, body, language: "sql" }],
+      documents: [{ header, body, language: "sql", startRow: 1, endRow: 2 }],
       following: "printf done",
     });
   }
@@ -140,7 +140,7 @@ await test("cat heredocs use a literal output filename when the delimiter has no
     assert.deepEqual(
       shellHeredocs(`${header}\n${body}EOF\nprintf done`),
       {
-        documents: [{ header, body, language: "python" }],
+        documents: [{ header, body, language: "python", startRow: 1, endRow: 3 }],
         following: "printf done",
       },
       header,
@@ -148,7 +148,7 @@ await test("cat heredocs use a literal output filename when the delimiter has no
   }
   const header = "cat <<-'EOF' > config.json";
   assert.deepEqual(shellHeredocs(`${header}\n\t{"ready": true}\n\tEOF`), {
-    documents: [{ header, body: '{"ready": true}\n', language: "json" }],
+    documents: [{ header, body: '{"ready": true}\n', language: "json", startRow: 1, endRow: 2 }],
     following: "",
   });
 });
@@ -161,7 +161,7 @@ await test("language markers take precedence over a cat output filename", async 
     ["cat > query.sql <<'PY'", "PY", "python"],
   ] as const) {
     assert.deepEqual(shellHeredocs(`${header}\nsource\n${marker}`), {
-      documents: [{ header, body: "source\n", language }],
+      documents: [{ header, body: "source\n", language, startRow: 1, endRow: 2 }],
       following: "",
     });
   }
@@ -203,11 +203,13 @@ await test("raw documents, shell commands and final output boundaries survive mi
   const source = [raw, first, "## Hello", "MD", raw, "echo between", second, "print(1)", "PY", "echo after"].join("\n");
   assert.deepEqual(shellHeredocs(source), {
     documents: [
-      { header: raw + "\n" + first, body: "## Hello\n", language: "markdown" },
+      { header: raw + "\n" + first, body: "## Hello\n", language: "markdown", startRow: 4, endRow: 5 },
       {
         header: raw + "\necho between\n" + second,
         body: "print(1)\n",
         language: "python",
+        startRow: 11,
+        endRow: 12,
       },
     ],
     following: "echo after",

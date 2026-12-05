@@ -68,6 +68,94 @@ await test("TOML and JSON resolve the same aliases, replacements, and disabled a
   }
 });
 
+await test("new focused bindings allow contextual defaults and reject same-view conflicts", () => {
+  const customized = paneKeybindingsSchema.parse({
+    diagram: { zoom: "z", inspect: [] },
+    handoff: { activate: "f8" },
+    runtimeTask: { nextTab: "n" },
+  });
+  assert.deepEqual(customized.diagram.zoom, ["z"]);
+  assert.deepEqual(customized.diagram.inspect, []);
+  assert.deepEqual(customized.diagram.choose, ["enter"]);
+  assert.deepEqual(customized.handoff.activate, ["f8"]);
+  assert.deepEqual(customized.runtimeTask.nextTab, ["n"]);
+  assert.match(
+    String(paneKeybindingsSchema.safeParse({ diagram: { zoom: "enter" } }).error),
+    /diagram.choose conflicts with diagram.zoom/u,
+  );
+  assert.equal(paneKeybindingsSchema.safeParse({ runtimeStatus: { refresh: "o" } }).success, false);
+});
+
+await test("focused views always have a way to dismiss them", () => {
+  for (const settings of [
+    { handoff: { close: [] } },
+    { runtimeTask: { back: [] } },
+    { runtimeStatus: { close: [] } },
+    { diagram: { close: [] } },
+    { plan: { close: [] } },
+  ]) {
+    assert.match(String(paneKeybindingsSchema.safeParse(settings).error), /Keep at least one key/u);
+  }
+  assert.deepEqual(paneKeybindingsSchema.parse({ handoff: { close: "f2" } }).handoff.close, ["f2"]);
+});
+
+await test("history and supervision bindings validate focus and query input", () => {
+  const settings = paneKeybindingsSchema.parse({
+    supervision: { refresh: "f6" },
+    history: { togglePreview: "f4", scrollUp: [] },
+  });
+  assert.deepEqual(settings.supervision.refresh, ["f6"]);
+  assert.deepEqual(settings.history.togglePreview, ["f4"]);
+  assert.deepEqual(settings.history.scrollUp, []);
+  assert.equal(paneKeybindingsSchema.safeParse({ history: { togglePreview: "t" } }).success, false);
+  assert.equal(paneKeybindingsSchema.safeParse({ supervision: { close: [] } }).success, false);
+});
+
+await test("TOML display options accept operator overrides and reject invalid bounds", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "studio-display-options-"));
+  try {
+    const file = join(directory, "config.toml");
+    await writeFile(
+      file,
+      [
+        "[display.theme.vars]",
+        'footerBg = "#123456"',
+        "[display.mermaid]",
+        'executable = "/opt/mermaid/bin/mmdc"',
+        "timeout_ms = 60000",
+        "[display.refresh]",
+        "worker_view_ms = 650",
+        "supervision_ms = 2500",
+        "[[runtime.projects]]",
+        'root = "/example"',
+        'base = "main"',
+        'beadsWorkspace = "/example"',
+        'beadsDatabase = "example"',
+        "verificationTimeoutMs = 240000",
+        "[runtime.projects.source]",
+        'url = "http://127.0.0.1:8080"',
+        'projectId = "d7f82ac2-d848-4bfa-8df1-3bb068f903a5"',
+      ].join("\n"),
+    );
+    const config = await loadConfig(file);
+    assert.equal(config.display.theme?.vars?.["footerBg"], "#123456");
+    assert.equal(config.display.mermaid.executable, "/opt/mermaid/bin/mmdc");
+    assert.equal(config.display.mermaid.timeout_ms, 60_000);
+    assert.equal(config.display.refresh.worker_view_ms, 650);
+    assert.equal(config.display.refresh.supervision_ms, 2500);
+    assert.equal(config.runtime.projects[0]?.verificationTimeoutMs, 240_000);
+    assert.equal(configSchema.safeParse({ display: { mermaid: { timeout_ms: 120_001 } } }).success, false);
+    assert.equal(
+      configSchema.safeParse({
+        runtime: { projects: [{ ...config.runtime.projects[0], verificationTimeoutMs: 3_600_001 }] },
+      }).success,
+      false,
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 await test("Pi key identifiers cover modifiers, punctuation, aliases and function keys", () => {
   for (const key of Object.values(Key)) {
     if (typeof key !== "string") continue;

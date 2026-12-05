@@ -1,3 +1,4 @@
+import { mermaidBackground, mermaidTheme } from "./diagram/mermaid-theme.ts";
 import { parse } from "smol-toml";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -84,6 +85,44 @@ const optionalIntegration = (executable: string) =>
     .strict()
     .prefault({});
 export const defaultMinSplitColumns = 40;
+export const defaultDisplayRefresh = {
+  tasks_ms: 5_000,
+  runtime_status_ms: 5_000,
+  git_footer_ms: 8_000,
+  worker_view_ms: 650,
+  supervision_ms: 1_500,
+};
+export const defaultVerificationTimeoutMs = 120_000;
+export const defaultMermaidTimeoutMs = 45_000;
+export const maximumMermaidTimeoutMs = 120_000;
+const mermaidPreset = z.enum(["default", "forest", "dark", "neutral", "base"]);
+export const defaultMermaidAppearance = {
+  theme: mermaidPreset.parse(mermaidTheme.theme),
+  background: mermaidBackground,
+};
+const rgb = z.string().regex(/^#[0-9a-f]{6}$/iu);
+const refreshInterval = z.number().int().min(1_000).max(60_000);
+const releasePolicy = z.strictObject({
+  keep: z.number().int().positive().default(3),
+});
+const terminalTheme = z.strictObject({
+  base: z.string().min(1).default("sage-midnight"),
+  appearance: z.enum(["dark", "light"]).optional(),
+  colors: z.record(z.string(), rgb).default({}),
+  vars: z.record(z.string().min(1), rgb).optional(),
+  export: z.strictObject({ pageBg: rgb.optional(), cardBg: rgb.optional(), infoBg: rgb.optional() }).optional(),
+});
+const mermaidAppearance = z.strictObject({
+  theme: mermaidPreset.default(defaultMermaidAppearance.theme),
+  background: rgb.default(defaultMermaidAppearance.background),
+  timeout_ms: z.number().int().positive().max(maximumMermaidTimeoutMs).optional(),
+  executable: z
+    .string()
+    .trim()
+    .min(1)
+    .refine((value) => !value.includes("/") || isAbsolute(value), "Use an executable name or absolute path")
+    .optional(),
+});
 
 export const serviceSchema = z
   .object({
@@ -103,12 +142,14 @@ export const runtimeProjectSchema = z
     beadsExecutable: z.string().min(1).default("bd"),
     beadsDatabase: z.string().min(1),
     verificationReadPaths: z.array(z.string().refine(isAbsolute)).default([]),
+    verificationTimeoutMs: z.number().int().min(1_000).max(3_600_000).optional(),
   })
   .strict();
 
 export const configSchema = z
   .object({
     keybindings: paneKeybindingsSchema,
+    installation: z.strictObject({ releases: releasePolicy.optional() }).optional(),
     runtime: z
       .object({
         enabled: z.boolean().default(false),
@@ -131,6 +172,17 @@ export const configSchema = z
       .strictObject({
         min_split_columns: z.number().int().positive().default(defaultMinSplitColumns),
         inline_diagnostics: z.boolean().default(true),
+        theme: terminalTheme.optional(),
+        mermaid: mermaidAppearance.prefault({}),
+        refresh: z
+          .strictObject({
+            tasks_ms: refreshInterval.default(defaultDisplayRefresh.tasks_ms),
+            runtime_status_ms: refreshInterval.default(defaultDisplayRefresh.runtime_status_ms),
+            git_footer_ms: refreshInterval.default(defaultDisplayRefresh.git_footer_ms),
+            worker_view_ms: z.number().int().min(500).max(60_000).default(defaultDisplayRefresh.worker_view_ms),
+            supervision_ms: refreshInterval.default(defaultDisplayRefresh.supervision_ms),
+          })
+          .prefault({}),
         added_background: z
           .string()
           .regex(/^#[0-9a-f]{6}$/iu)
@@ -140,10 +192,7 @@ export const configSchema = z
           .regex(/^#[0-9a-f]{6}$/iu)
           .optional(),
       })
-      .default({
-        min_split_columns: defaultMinSplitColumns,
-        inline_diagnostics: true,
-      }),
+      .prefault({}),
     lsp: z
       .object({ enabled: z.boolean().default(true) })
       .strict()
@@ -285,7 +334,11 @@ export const exampleConfig = {
   display: {
     min_split_columns: defaultMinSplitColumns,
     inline_diagnostics: true,
+    theme: { base: "sage-midnight", appearance: "dark", colors: { accent: "#ACC8B7" } },
+    mermaid: { ...defaultMermaidAppearance, timeout_ms: defaultMermaidTimeoutMs, executable: "mmdc" },
+    refresh: defaultDisplayRefresh,
   },
+  installation: { releases: releasePolicy.parse({}) },
   lsp: { enabled: true },
   integrations: {
     zellij: { enabled: true, executable: "zellij" },

@@ -1,3 +1,4 @@
+import { loadConfig } from "../config.ts";
 import {
   createBashToolDefinition,
   createEditToolDefinition,
@@ -6,6 +7,7 @@ import {
   createLsToolDefinition,
   createReadToolDefinition,
   createWriteToolDefinition,
+  defineTool,
   DynamicBorder,
   SettingsManager,
   ToolExecutionComponent,
@@ -28,6 +30,7 @@ import {
   type TUI,
 } from "@earendil-works/pi-tui";
 import { configuredMarkdownTheme, piTheme } from "./pi-theme.ts";
+import { readRenderers } from "../model-tools/read-renderer.ts";
 import { processFailure, processMatchesStart } from "../process.ts";
 import {
   changeObservation,
@@ -75,6 +78,10 @@ export class RuntimeWorkerView {
   private readonly settings = SettingsManager.create(process.cwd());
   private readonly markdownTheme: MarkdownTheme;
   private readonly border: DynamicBorder;
+  private readonly fileRead = readRenderers(
+    defineTool(createReadToolDefinition(process.cwd())),
+    () => this.markdownTheme,
+  );
   private readonly renderers = new Map(
     [
       createBashToolDefinition,
@@ -263,6 +270,11 @@ export class RuntimeWorkerView {
     const items: (TranscriptItem | { message: string })[] = [];
     const tools = new Map<string, ToolExecutionComponent>();
     const messages = new Map<string, { message: string }>();
+    const verbatimReads = new Set(
+      this.events.flatMap(({ role, presentation }) =>
+        presentation?.kind === "result" && presentation.verbatimRead === true ? [`${role}:${presentation.id}`] : [],
+      ),
+    );
     const pad = this.settings.getOutputPad();
     let legacy: { role: ObservationRole; block: { message: string } } | undefined;
     for (const event of this.events) {
@@ -288,19 +300,20 @@ export class RuntimeWorkerView {
       }
       legacy = undefined;
       if (detail?.kind === "call") {
+        const key = `${event.role}:${detail.id}`;
         const card = new ToolExecutionComponent(
           detail.name,
           detail.id,
           detail.args,
           { showImages: false, outputPad: pad },
-          this.renderers.get(detail.name.replace(/^base_/u, "")),
+          verbatimReads.has(key) ? this.fileRead : this.renderers.get(detail.name.replace(/^base_/u, "")),
           this.tui,
           this.attempt.checkout?.path ?? process.cwd(),
         );
         card.markExecutionStarted();
         card.setArgsComplete();
         card.setExpanded(this.toolsExpanded);
-        tools.set(`${event.role}:${detail.id}`, card);
+        tools.set(key, card);
         items.push(card);
       } else if (detail?.kind === "result") {
         const card = tools.get(`${event.role}:${detail.id}`);
@@ -400,6 +413,7 @@ export async function showRuntimeWorker(id: string, token: string): Promise<void
     store.close();
   }
   if (attempt.launchToken !== token || attempt.launchSettled) return;
+  const { worker_view_ms: refreshMs } = (await loadConfig()).display.refresh;
   const terminal = new ProcessTerminal();
   const tui = new TuiAltScreen(terminal, true);
   const lifecycle = new AbortController();
@@ -452,7 +466,7 @@ export async function showRuntimeWorker(id: string, token: string): Promise<void
       close();
       console.error(processFailure(error).message);
     });
-  }, 650);
+  }, refreshMs);
   try {
     tui.start();
     await refresh();

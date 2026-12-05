@@ -196,37 +196,65 @@ await test("shell calls preview a GitHub Markdown body and expand to the origina
   }
 });
 
-await test("shell tool aliases render tagged heredocs with the selected syntax and preserve the expanded source", async (t) => {
-  const { component, ctx } = await conversationFixture(t);
-  for (const name of ["shell_command", "Bash"]) {
-    const commands = [
-      "psql <<'SQL'",
-      "  SELECT 'ready';",
-      "SQL",
-      "echo checking",
-      "sh <<'SH'",
-      "  if true; then echo 'done'; fi",
-      "SH",
-      "echo finished",
-    ];
-    const tagged = component(name, { command: commands.join("\n") });
-    const expanded = plain(tagged, 100);
+await test("shell tools keep heredoc syntax when expanding to the original source", async (t) => {
+  const { component, theme } = await conversationFixture(t);
+  const command = [
+    "uv run --with lkml python - <<'PY'",
+    "from pathlib import Path",
+    "# Don't treat this apostrophe as the start of a shell string.",
+    "for months in (12,24,36):",
+    '    print(f"INTERVAL {months} MONTH")',
+    "PY",
+    'psql <<-"SQL"',
+    "\tSELECT 'ready';",
+    "\tSQL",
+    "echo 'checking ✓'",
+    "sh <<'SH'",
+    "  if true; then echo 'done'; fi",
+    "SH",
+    "echo finished",
+  ].join("\n");
+  for (const [name, args] of [
+    ["bash", { command, timeout: 35 }],
+    ["Bash", { command, timeout: 35_000 }],
+    ["shell_command", { command, timeout_ms: 35_000 }],
+  ] as const) {
+    const tagged = component(name, args);
+    const original = plain(tagged, 100);
+    for (const line of command.split("\n")) assert.ok(original.includes(line.replaceAll("\t", "   ")));
     tagged.setArgsComplete();
-    const colored = tagged.render(100).join("\n");
-    const transcript = stripTerminalSequences(colored);
-    assert.match(transcript, /psql <<'SQL'[\s\S]+echo checking[\s\S]+sh <<'SH'[\s\S]+echo finished/u);
-    for (const [role, token] of [
-      ["syntaxKeyword", "SELECT"],
-      ["syntaxString", "'ready'"],
-      ["syntaxKeyword", "if"],
-      ["syntaxString", "'done'"],
-    ] as const)
-      assert.ok(colored.includes(ctx.ui.theme.fg(role, token)), `${name} ${token}`);
-    assert.ok(tagged.render(24).every((line) => visibleWidth(line) <= 24));
-    tagged.setExpanded(true);
-    assert.equal(plain(tagged, 100), expanded);
-    for (const line of commands) assert.ok(expanded.includes(line));
-
+    const preview = tagged.render(100).join("\n");
+    assert.match(stripTerminalSequences(preview), /<<'PY' \(timeout 35s\)/u);
+    for (const expanded of [false, true, false]) {
+      tagged.setExpanded(expanded);
+      const colored = tagged.render(100).join("\n");
+      const transcript = stripTerminalSequences(colored);
+      if (expanded) {
+        // Pi's Text expands tabs into terminal cells. Compare to the original displayed command,
+        // including quotes, indentation, closing delimiters, following commands, and timeout.
+        assert.equal(transcript, original);
+        assert.match(transcript, /echo finished \(timeout 35s\)/u);
+        assert.ok(colored.includes(theme.fg("syntaxFunction", theme.bold("uv"))));
+        assert.ok(colored.includes(theme.fg("syntaxKeyword", "--with")));
+        assert.ok(colored.includes(theme.fg("syntaxFunction", theme.bold("echo"))));
+      } else {
+        assert.equal(colored, preview);
+        assert.doesNotMatch(transcript, /^\s*(?:PY|SQL|SH)\s*$/mu);
+      }
+      for (const [role, token] of [
+        ["syntaxKeyword", "from"],
+        ["syntaxNumber", "12"],
+        ["syntaxString", 'f"INTERVAL '],
+        ["text", "{months}"],
+        ["syntaxKeyword", "SELECT"],
+        ["syntaxString", "'ready'"],
+        ["syntaxKeyword", "if"],
+        ["syntaxString", "'done'"],
+      ] as const) {
+        assert.ok(colored.includes(theme.fg(role, token)), `${name} expanded=${String(expanded)}: ${token}`);
+      }
+      assert.ok(tagged.render(24).every((line) => visibleWidth(line) <= 24));
+    }
     for (const delimiter of ["MD", "EOF"]) {
       const command = `cat <<'${delimiter}'\n## Review\n\nKeep **this**.\n${delimiter}`;
       const call = component(name, { command });

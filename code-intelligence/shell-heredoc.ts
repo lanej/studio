@@ -21,6 +21,9 @@ export interface ShellHeredoc {
   header: string;
   body: string;
   language: string;
+  /** Zero-based rows of the literal body in the shell source, excluding the closing delimiter. */
+  startRow: number;
+  endRow: number;
 }
 
 export interface ShellHeredocs {
@@ -199,17 +202,17 @@ function splitHeredoc(
     )
   )
     return undefined;
-  const headerEnd = extras.at(-1)?.endIndex ?? start.endIndex;
+  const headerEnd = extras.at(-1) ?? start;
 
   // The grammar can omit leading whitespace from the body and accept a closing
   // token in the middle of a physical line. Validate the lines before slicing.
-  const openingNewline = source.indexOf("\n", headerEnd);
+  const openingNewline = source.indexOf("\n", headerEnd.endIndex);
   const closingLine = source.lastIndexOf("\n", end.startIndex - 1) + 1;
   const indent = source.slice(closingLine, end.startIndex);
   if (
     openingNewline === -1 ||
     closingLine <= openingNewline ||
-    !/^[ \t]*$/u.test(source.slice(headerEnd, openingNewline)) ||
+    !/^[ \t]*$/u.test(source.slice(headerEnd.endIndex, openingNewline)) ||
     (indent !== "" && (operator.text !== "<<-" || !/^\t+$/u.test(indent))) ||
     (end.endIndex < source.length && source[end.endIndex] !== "\n")
   )
@@ -242,6 +245,8 @@ function splitHeredoc(
       header: header.trimEnd(),
       body: operator.text === "<<-" ? body.replace(/(^|\n)\t+/gu, "$1") : body,
       language: language ?? "markdown",
+      startRow: headerEnd.endPosition.row + 1,
+      endRow: end.startPosition.row,
     },
     after: end.endIndex + 1,
   };

@@ -6,6 +6,33 @@
        Source blob: c1c2102889e734537b906505015ceb0c70aafa7d
        Changes: explicit Midnight canvas, self-contained colors, accessible workflow description. -->
   <defs>
+    <!-- Identity outlines from docs/brand/studio-mark.svg and producer-mark.svg. -->
+    <symbol id="studio-identity" viewBox="0 0 256 256">
+      <g>
+        <path d="M175 136L212.693543 201.287132A112 112 0 0 1 115.368156 239.285383Z" transform="rotate(0 128 128)" fill="#DDA783"/>
+        <path d="M175 136L212.693543 201.287132A112 112 0 0 1 115.368156 239.285383Z" transform="rotate(60 128 128)" fill="#E8C88B"/>
+        <path d="M175 136L212.693543 201.287132A112 112 0 0 1 115.368156 239.285383Z" transform="rotate(120 128 128)" fill="#ACC8B7"/>
+        <path d="M175 136L212.693543 201.287132A112 112 0 0 1 115.368156 239.285383Z" transform="rotate(180 128 128)" fill="#8CC5CC"/>
+        <path d="M175 136L212.693543 201.287132A112 112 0 0 1 115.368156 239.285383Z" transform="rotate(240 128 128)" fill="#C4B2D9"/>
+        <path d="M175 136L212.693543 201.287132A112 112 0 0 1 115.368156 239.285383Z" transform="rotate(300 128 128)" fill="#D89DAE"/>
+      </g>
+    </symbol>
+    <symbol id="producer-identity" viewBox="-59.739316 -1386.350427 1354.700855 1354.700855">
+      <g transform="scale(1,-1)">
+        <path fill="#95B5D3" d="M29 836V230Q29 182 64.0 147.0Q99 112 147 112H1115Q1163 112 1198.5 147.0Q1234 182 1234 230V836Z"/>
+        <path fill="#EEF1EE" d="M1166 1306 928 1261 1092 1045 1211 1071Z"/>
+        <path fill="#95B5D3" d="M750 1224 631 1201 798 989 914 1012Z"/>
+        <path fill="#EEF1EE" d="M453 1167 334 1142 501 929 620 952Z"/>
+        <path fill="#95B5D3" d="M159 1108 99 1096Q51 1085 23.0 1044.0Q-5 1003 3 952L29 836L323 893Z"/>
+      </g>
+    </symbol>
+    <!-- Publisher hand stamp: Material Design Icons via Hack Nerd Font Mono v3.4.0, U+F0D39. License notices are in docs/brand/producer-mark.svg. -->
+    <symbol id="publisher-identity" viewBox="0 0 256 256">
+      <g transform="translate(24.22843931 247.34150289) scale(0.16832370 -0.16832370)">
+        <path fill="#D89DAE" d="M616 1401Q519 1401 452.5 1334.5Q386 1268 386 1171Q386 1128 407 1066Q418 1030 447 962Q497 847 505 799Q512 720 444 680Q361 633 155 633Q90 633 45.0 588.0Q0 543 0 478V323H1233V478Q1233 543 1188.0 588.0Q1143 633 1078 633Q873 633 789 680Q721 720 728 799Q735 846 786 962Q816 1030 826 1066Q848 1127 847 1171Q847 1283 782.0 1342.0Q717 1401 616 1401Z"/>
+        <path fill="#EEF1EE" d="M155 172V17H1078V172Z"/>
+      </g>
+    </symbol>
     <pattern id="studio-plate-grid" width="14" height="14" patternUnits="userSpaceOnUse">
       <circle cx="1" cy="1" r=".8" fill="#b7afa2" opacity=".21"/>
     </pattern>
@@ -114,13 +141,16 @@
   </g>
 
   <g fill="none" stroke="#a5a29d" stroke-width="1.1">
-    <path d="M431 81h9l11-14h11"/>
-    <path d="M431 157h11l10-11h10"/>
-    <path d="M431 233h12l9-10h10"/>
+    <path d="M431 81h5l10-14h4"/>
+    <path d="M431 157h5l10-11h4"/>
+    <path d="M431 233h5l10-11h4"/>
   </g>
   <g class="labels" fill="#d6d3cd">
-    <text x="468" y="72">Studio</text>
-    <text x="468" y="151">Producer</text>
-    <text x="468" y="228">Publisher</text>
+    <use href="#studio-identity" x="454" y="57" width="18" height="18"/>
+    <text x="477" y="72">Studio</text>
+    <use href="#producer-identity" x="454" y="136" width="18" height="18"/>
+    <text x="477" y="151">Producer</text>
+    <use href="#publisher-identity" x="454" y="213" width="18" height="18"/>
+    <text x="477" y="228">Publisher</text>
   </g>
 </svg>

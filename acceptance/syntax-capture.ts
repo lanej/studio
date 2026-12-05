@@ -10,7 +10,7 @@ import { ProcessTerminal, TuiMainScreen, visibleWidth } from "@earendil-works/pi
 import hljs from "highlight.js/lib/core.js";
 import { z } from "zod";
 import { modelToolRenderers } from "../model-tools/rendering.ts";
-import { registerSkillRendering } from "../model-tools/skill-renderer.ts";
+import { registerReadRendering } from "../model-tools/read-renderer.ts";
 import pi from "../node_modules/@earendil-works/pi-coding-agent/package.json" with { type: "json" };
 import piTui from "../node_modules/@earendil-works/pi-tui/package.json" with { type: "json" };
 import {
@@ -26,13 +26,13 @@ import {
 const root = fileURLToPath(new URL("../", import.meta.url));
 const request = z.strictObject({
   source: z.string().min(1),
-  language: z.enum(["python", "typescript", "json", "toml", "yaml"]),
+  language: z.enum(["python", "typescript", "json", "toml", "yaml", "bash", "zsh"]),
   theme: z.string().min(1),
   surface: z.enum(["codeblock", "tool-output"]),
   width: z.coerce.number().int().min(8).max(1000),
 });
 type Request = z.output<typeof request>;
-const extensions = { python: "py", typescript: "ts", json: "json", toml: "toml", yaml: "yaml" };
+const extensions = { python: "py", typescript: "ts", json: "json", toml: "toml", yaml: "yaml", bash: "sh", zsh: "zsh" };
 type AssistantMessage = Parameters<AssistantMessageComponent["updateContent"]>[0];
 
 interface HighlightObservation {
@@ -95,7 +95,7 @@ class CaptureScreen extends TuiMainScreen {
 function readOutput(source: string, language: Request["language"]): ToolExecutionComponent {
   // The ordinary Studio read route uses Pi's renderer; its skill middleware passes these files through.
   const host = { registerToolRenderer() {} };
-  registerSkillRendering(host);
+  registerReadRendering(host);
   const renderers = modelToolRenderers(host, { operation: "read", tool: { name: "read" } });
   const component = new ToolExecutionComponent(
     "read",
@@ -142,12 +142,15 @@ export async function captureSyntax(input: unknown) {
     observation = undefined;
     setThemeInstance(previousTheme);
   }
+  const [highlightLanguage] = observed.languages;
+  const grammar = hljs.getLanguage(highlightLanguage ?? "");
   if (
     observed.started === 0 ||
     observed.started !== observed.completed ||
     observed.failures.length > 0 ||
     observed.languages.size !== 1 ||
-    !observed.languages.has(options.language)
+    !grammar ||
+    grammar !== hljs.getLanguage(options.language)
   )
     throw new Error(
       `Native highlighting did not complete: ${JSON.stringify({ ...observed, languages: [...observed.languages] })}`,
@@ -162,6 +165,7 @@ export async function captureSyntax(input: unknown) {
     width: options.width,
     source: { sha256: digest(sourceBytes), bytes: sourceBytes.length },
     theme: { sha256: digest(themeBytes), name: selectedTheme.name },
+    highlight: { language: highlightLanguage, grammar: grammar.name },
     native: { engine: "highlight.js" as const, version: hljs.versionString, pi: pi.version, pi_tui: piTui.version },
     studio,
     ansi_rows: rows,

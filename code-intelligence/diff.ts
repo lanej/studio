@@ -194,6 +194,11 @@ function undercurl(row: string, line: DiffLine, issues: Issue[], offset: number)
   return `${result}${sliceByColumn(row, position, rowWidth - position)}\x1b[39m`;
 }
 
+export type DiffDisplay = Pick<
+  StudioConfig["display"],
+  "min_split_columns" | "inline_diagnostics" | "added_background" | "removed_background"
+>;
+
 export function syntaxDiffRows(
   diff: string,
   path: string,
@@ -201,7 +206,7 @@ export function syntaxDiffRows(
   width: number,
   cwd: string,
   highlight: Highlighter = highlightCode,
-  display: StudioConfig["display"] = {
+  display: DiffDisplay = {
     min_split_columns: defaultMinSplitColumns,
     inline_diagnostics: true,
   },

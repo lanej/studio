@@ -1,10 +1,16 @@
+import {
+  defaultMermaidAppearance,
+  defaultMermaidTimeoutMs,
+  maximumMermaidTimeoutMs,
+  type StudioConfig,
+} from "../config.ts";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { link, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { selectorText } from "@lanej/pi-components";
 import { processFailure, signalProcessGroup } from "../process.ts";
-import { mermaidBackground, mermaidTheme } from "./mermaid-theme.ts";
+import { mermaidTheme } from "./mermaid-theme.ts";
 import { findMermaidBrowser, missingMermaidBrowser } from "./mermaid-browser.ts";
 
 export const mermaidSourceLimit = 50_000;
@@ -17,10 +23,10 @@ interface RenderOptions {
   signal?: AbortSignal;
   executable?: string;
   timeoutMs?: number;
+  appearance?: StudioConfig["display"]["mermaid"];
 }
 
-const siteConfig = {
-  ...mermaidTheme,
+const rendererPolicy = {
   securityLevel: "strict",
   maxTextSize: mermaidSourceLimit,
   // Preserve Mermaid's default site-controlled keys and the Studio palette
@@ -39,12 +45,6 @@ const siteConfig = {
     "dompurifyConfig",
   ],
 };
-
-// Source identity stays stable for editable files. Theme or renderer policy
-// changes get a new image directory without replacing a prior export.
-const renderDirectory = `rendered-${createHash("sha256")
-  .update(JSON.stringify({ config: siteConfig, background: mermaidBackground }))
-  .digest("hex")}`;
 
 async function runRenderer(executable: string, args: string[], cwd: string, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted();
@@ -160,11 +160,16 @@ export async function renderMermaidArtifact(
   options.signal?.throwIfAborted();
   if (source.trim() === "" || source.length > mermaidSourceLimit)
     throw new Error(`Mermaid diagrams must contain between 1 and ${String(mermaidSourceLimit)} characters`);
-  const timeoutMs = options.timeoutMs ?? 45_000;
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 120_000)
-    throw new Error("Mermaid rendering requires a timeout of 1 to 120000 ms");
+  const timeoutMs = options.timeoutMs ?? defaultMermaidTimeoutMs;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > maximumMermaidTimeoutMs)
+    throw new Error(`Mermaid rendering requires a timeout of 1 to ${String(maximumMermaidTimeoutMs)} ms`);
+  const { theme, background } = options.appearance ?? defaultMermaidAppearance;
+  const siteConfig = { ...(theme === mermaidTheme.theme ? mermaidTheme : { theme }), ...rendererPolicy };
   const digest = createHash("sha256").update(source, "utf8").digest("hex");
   const directory = resolve(root, digest);
+  const renderDirectory = `rendered-${createHash("sha256")
+    .update(JSON.stringify({ config: siteConfig, background: background.toUpperCase() }))
+    .digest("hex")}`;
   await mkdir(directory, { recursive: true, mode: 0o700 });
   if (!(await lstat(directory)).isDirectory()) throw new Error("Mermaid artifact path is not a directory");
   const stage = await mkdtemp(join(directory, ".render-"));
@@ -212,7 +217,7 @@ export async function renderMermaidArtifact(
       let browserConfig: string | undefined;
       for (const format of missing) {
         const destination = join(drafts, `diagram.${format}`);
-        const args = ["-i", input, "-o", destination, "-c", config, "-t", mermaidTheme.theme, "-b", mermaidBackground];
+        const args = ["-i", input, "-o", destination, "-c", config, "-t", theme, "-b", background];
         try {
           await runRenderer(
             options.executable ?? "mmdc",

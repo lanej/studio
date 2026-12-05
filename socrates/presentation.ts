@@ -493,7 +493,7 @@ export function registerSocratesPresentation(
         };
         const panel =
           column === "implementation"
-            ? createPlanInspector(initial.implementation, theme, options)
+            ? createPlanInspector(initial.implementation, theme, { ...options, keybindings: keybindings.plan })
             : createStatusBoard({
                 ...options,
                 columns: initial.columns,

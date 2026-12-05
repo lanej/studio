@@ -1,3 +1,4 @@
+import { configuredThemeVariables, usesThemeBase } from "../components/theme-identity.ts";
 import { homedir } from "node:os";
 import { isAbsolute, relative, sep } from "node:path";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
@@ -98,7 +99,8 @@ function entryUsage(entry: SessionEntry) {
 export function installFooter(
   ctx: ExtensionContext,
   reasoning: () => string,
-  trackedPullRequest?: () => string | undefined,
+  trackedPullRequest: (() => string | undefined) | undefined,
+  refreshMs: number,
 ): void {
   ctx.ui.setFooter((tui, theme, data) => {
     const cwd = ctx.cwd;
@@ -123,10 +125,15 @@ export function installFooter(
           // Keep the full directory label if the optional executable is unavailable.
         });
     let git: FooterGit = {};
-    const stopGit = watchFooterGit(cwd, trackedPullRequest, (status) => {
-      git = status;
-      tui.requestRender();
-    });
+    const stopGit = watchFooterGit(
+      cwd,
+      trackedPullRequest,
+      (status) => {
+        git = status;
+        tui.requestRender();
+      },
+      refreshMs,
+    );
     const stop = data.onBranchChange(() => {
       tui.requestRender();
     });
@@ -170,7 +177,7 @@ export function installFooter(
             ? (text: string) => theme.fg("muted", text)
             : theme.getThinkingBorderColor(activeEffort);
         const inner = width - 2;
-        const isSage = theme.name === sage.name;
+        const isSage = usesThemeBase(theme.name, sage.name);
         const symbols = isSage ? sageSymbols : defaultSymbols;
         const marker = git.linked === true ? `${studioGlyph} ${symbols.linkedWorktree}` : studioGlyph;
         const truncatedPathOverhead = visibleWidth(marker) + 2;
@@ -250,6 +257,15 @@ export function installFooter(
         const metadata = left === "" ? "" : separator + left;
         const gap = " ".repeat(Math.max(0, inner - visibleWidth(path + metadata + right)));
         if (!isSage) return [theme.bg("userMessageBg", ` ${path}${metadata}${gap}${right} `)];
+        const variables = configuredThemeVariables(theme);
+        const footer =
+          variables === undefined
+            ? sageFooter
+            : {
+                background: parseColor(variables["footerBg"] ?? sage.vars.footerBg),
+                directoryBackground: parseColor(variables["footerDirectoryBg"] ?? sage.vars.footerDirectoryBg),
+                modelBackground: parseColor(variables["footerModelBg"] ?? sage.vars.footerModelBg),
+              };
         const middle = metadata + gap;
         // Dividers take the place of whitespace already reserved by the layout.
         const showDirectoryDivider = pathLabel !== "" && middle.startsWith(" ");
@@ -257,17 +273,17 @@ export function installFooter(
         const hasModel = visibleWidth(right) > 0;
         const showModelDivider = hasModel && body.endsWith(" ");
         const directoryStatus = theme.style(` ${path}`, {
-          bg: showDirectoryDivider ? sageFooter.directoryBackground : sageFooter.background,
+          bg: showDirectoryDivider ? footer.directoryBackground : footer.background,
         });
         const directoryDivider = showDirectoryDivider
-          ? theme.style(symbols.directoryDivider, { fg: sageFooter.directoryBackground, bg: sageFooter.background })
+          ? theme.style(symbols.directoryDivider, { fg: footer.directoryBackground, bg: footer.background })
           : "";
-        const metadataStatus = theme.style(showModelDivider ? body.slice(0, -1) : body, { bg: sageFooter.background });
+        const metadataStatus = theme.style(showModelDivider ? body.slice(0, -1) : body, { bg: footer.background });
         const modelDivider = showModelDivider
-          ? theme.style(symbols.modelDivider, { fg: sageFooter.modelBackground, bg: sageFooter.background })
+          ? theme.style(symbols.modelDivider, { fg: footer.modelBackground, bg: footer.background })
           : "";
         const modelStatus = theme.style(`${right} `, {
-          bg: hasModel ? sageFooter.modelBackground : sageFooter.background,
+          bg: hasModel ? footer.modelBackground : footer.background,
         });
         return [directoryStatus + directoryDivider + metadataStatus + modelDivider + modelStatus];
       },

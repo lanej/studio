@@ -1,3 +1,4 @@
+import { configuredThemeVariables, usesThemeBase } from "../components/theme-identity.ts";
 import { shellElapsed, shellOutputPreview } from "./shell-preview.ts";
 import { parseArgs } from "node:util";
 import { posix, resolve } from "node:path";
@@ -35,15 +36,28 @@ const searchCaptureArgs = commandArgs.extend({ workdir: z.string().optional() })
 const shellCallArgs = commandArgs.extend({ timeout: z.number().optional() });
 const originalArgs = z.object({ invocationArgs: z.unknown() });
 
-function highlightShellCommand(command: string, theme: Theme): string {
-  const highlighted = highlightCode(command, "bash");
+function highlightHeredocLines(lines: string[], heredocs: ShellHeredocs): string[] {
+  // Keep the shell grammar from interpreting quotes or comments in another language.
+  const shell = [...lines];
+  for (const { startRow, endRow } of heredocs.documents) shell.fill("", startRow, endRow);
+  const highlighted = highlightCode(shell.join("\n"), "bash");
+  for (const { startRow, endRow, language } of heredocs.documents) {
+    if (startRow === endRow) continue;
+    const body = lines.slice(startRow, endRow).join("\n");
+    highlighted.splice(startRow, endRow - startRow, ...highlightCode(body, language));
+  }
+  return highlighted;
+}
+
+function highlightShellCommand(command: string, theme: Theme, heredocs?: ShellHeredocs): string {
+  const lines = command.split("\n");
+  const highlighted = heredocs ? highlightHeredocLines(lines, heredocs) : highlightCode(command, "bash");
   const styles = analyzeShell(command)?.styles;
   if (!styles || styles.length > 256) return highlighted.join("\n");
   let offset = 0;
   let index = 0;
   // Slice the full Bash rendering so substitutions retain their surrounding quote colors.
-  return command
-    .split("\n")
+  return lines
     .map((line, row) => {
       const syntax = highlighted[row] ?? line;
       let rendered = "";
@@ -340,8 +354,10 @@ function searchPrefix(source: SearchRow, theme: Theme): string {
   const path =
     filename === undefined
       ? ""
-      : theme.name === sage.name
-        ? theme.style(filename, { fg: parseColor(sage.vars.searchPath) })
+      : usesThemeBase(theme.name, sage.name)
+        ? theme.style(filename, {
+            fg: parseColor(configuredThemeVariables(theme)?.["searchPath"] ?? sage.vars.searchPath),
+          })
         : theme.fg("accent", filename);
   return path + theme.fg("muted", prefix.slice(filename?.length ?? 0));
 }
@@ -418,10 +434,12 @@ class HeredocShellCall extends Container {
     readonly header: Text,
     readonly command: string,
     readonly heredocs: ShellHeredocs,
+    readonly expanded: boolean,
     theme: Theme,
   ) {
     super();
     this.addChild(header);
+    if (expanded) return;
     for (const [index, document] of heredocs.documents.entries()) {
       if (index > 0) {
         this.addChild(new Spacer(1));
@@ -504,15 +522,19 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                   ? previous
                   : undefined;
               const heredocs =
-                !context.expanded && (context.argsComplete || context.executionStarted || !context.isPartial)
+                context.argsComplete || context.executionStarted || !context.isPartial
                   ? (currentPreview?.heredocs ?? shellHeredocs(command))
                   : undefined;
-              const syntax = highlightShellCommand(heredocs?.documents[0].header ?? command, theme);
+              const syntax = context.expanded
+                ? highlightShellCommand(command, theme, heredocs)
+                : highlightShellCommand(heredocs?.documents[0].header ?? command, theme);
               const suffix =
                 timeout !== undefined && timeout !== 0 ? theme.fg("muted", ` (timeout ${timeout.toString()}s)`) : "";
               component.setText(`${prompt} ${syntax}${suffix}`);
               if (heredocs) {
-                return currentPreview ?? new HeredocShellCall(component, command, heredocs, theme);
+                return currentPreview?.expanded === context.expanded
+                  ? currentPreview
+                  : new HeredocShellCall(component, command, heredocs, context.expanded, theme);
               }
               return component;
             },

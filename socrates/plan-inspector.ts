@@ -1,5 +1,12 @@
+import {
+  defaultPaneKeybindings,
+  matchesPaneKey,
+  paneKeyHint,
+  paneKeyPair,
+  type PaneKeybindings,
+} from "../components/pane-keybindings.ts";
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
-import { matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
   renderStatusCounts,
   renderStatusMark,
@@ -49,8 +56,11 @@ export function createPlanInspector(
     height: () => number;
     requestRender: () => void;
     onClose: () => void;
+    keybindings?: PaneKeybindings["plan"];
   },
 ) {
+  const keys = options.keybindings ?? defaultPaneKeybindings.plan;
+  const moveHint = paneKeyPair(keys.up, keys.down);
   let plan = initial;
   let column = implementationColumn(plan);
   let rows = graphRows(plan);
@@ -126,7 +136,9 @@ export function createPlanInspector(
             }),
           ).render(width),
         ];
-        footer = "j/k scroll   Esc back";
+        footer = [moveHint === "" ? "" : `${moveHint} scroll`, paneKeyHint(keys.back, "back")]
+          .filter(Boolean)
+          .join("  ·  ");
       } else {
         const status = !column.status ? "" : renderStatusMark(column.status, options.theme);
         const counts = renderStatusCounts(column.counts ?? [], options.theme);
@@ -167,7 +179,14 @@ export function createPlanInspector(
           body.push(...graph.connectors.map((line) => `  ${renderGraphPrefix(line, color)}`));
         }
         if (body.length === 0) body.push(theme.fg("muted", oneLine(plan.detail)));
-        footer = rows.length === 0 ? "Esc close" : "↑↓ select  ·  Enter details  ·  Esc close";
+        footer = [
+          ...(rows.length === 0
+            ? []
+            : [moveHint === "" ? "" : `${moveHint} select`, paneKeyHint(keys.inspect, "details")]),
+          paneKeyHint(keys.close, "close"),
+        ]
+          .filter(Boolean)
+          .join("  ·  ");
       }
       // Keep one content line available even in a short split pane.
       header = header.slice(0, Math.max(0, height - 2));
@@ -180,30 +199,26 @@ export function createPlanInspector(
         .map((line) => truncateToWidth(line, width));
     },
     handleInput(input: string) {
-      if (matchesKey(input, "ctrl+c")) {
+      if (matchesPaneKey(input, keys.close) && !(detail && matchesPaneKey(input, keys.back))) {
         options.onClose();
         return;
       }
-      if (matchesKey(input, "escape") || (detail && (input === "h" || matchesKey(input, "left")))) {
-        if (!detail) {
-          options.onClose();
-          return;
-        }
+      if (detail && matchesPaneKey(input, keys.back)) {
         detail = false;
         offset = 0;
-      } else if (matchesKey(input, "enter") && !detail && rows[selected]) {
+      } else if (matchesPaneKey(input, keys.inspect) && !detail && rows[selected]) {
         detail = true;
         offset = 0;
       } else {
         const last = detail ? maximum : Math.max(0, rows.length - 1);
         const at = detail ? offset : selected;
         let next: number;
-        if (matchesKey(input, "home")) next = 0;
-        else if (matchesKey(input, "end")) next = last;
-        else if (matchesKey(input, "ctrl+d")) next = at + page;
-        else if (matchesKey(input, "ctrl+u")) next = at - page;
-        else if (input === "j" || matchesKey(input, "down")) next = at + 1;
-        else if (input === "k" || matchesKey(input, "up")) next = at - 1;
+        if (matchesPaneKey(input, keys.first)) next = 0;
+        else if (matchesPaneKey(input, keys.last)) next = last;
+        else if (matchesPaneKey(input, keys.pageDown)) next = at + page;
+        else if (matchesPaneKey(input, keys.pageUp)) next = at - page;
+        else if (matchesPaneKey(input, keys.down)) next = at + 1;
+        else if (matchesPaneKey(input, keys.up)) next = at - 1;
         else return;
         next = Math.max(0, Math.min(last, next));
         if (detail) offset = next;

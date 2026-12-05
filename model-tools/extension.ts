@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionContext, ToolDefinition, ToolInfo } from "@earendil-works/pi-coding-agent";
+import { getCapabilities } from "@earendil-works/pi-tui";
 import { claudeDiagramTool, diagramDefinition, diagramTool } from "../diagram/extension.ts";
 import { claudeMermaidTool, mermaidDefinition, mermaidTool } from "../diagram/mermaid-tool.ts";
 import { claudeDialect } from "./dialects/claude.ts";
@@ -176,7 +177,17 @@ export function registerModelTools(pi: ExtensionAPI, { coding = true } = {}): vo
   pi.on("session_tree", (_event, ctx) => {
     select(ctx.model);
   });
-  pi.on("before_agent_start", (_event, ctx) => {
+  pi.on("before_agent_start", (event, ctx) => {
     select(ctx.model);
+    if (
+      ctx.mode === "tui" &&
+      pi.getActiveTools().includes("read") &&
+      pi.getSettings().terminal?.showImages !== false &&
+      getCapabilities().images !== null
+    )
+      return {
+        systemPrompt: `${event.systemPrompt}\nWhen attaching a generated image to a pull request, display the local image with the file-read tool first unless the image is already visible in this interaction.`,
+      };
+    return;
   });
 }

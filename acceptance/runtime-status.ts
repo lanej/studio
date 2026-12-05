@@ -8,11 +8,13 @@ import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { BeadsError } from "@lanej/task-runtime/beads";
 import { z } from "zod";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
+import { defaultPaneKeybindings, paneKeyHint, paneKeyPair } from "../components/pane-keybindings.ts";
 import { ExecutionBeads } from "../execution/beads.ts";
 import { ExecutionStore, executionSchema, ExecutionPhase } from "../execution/store.ts";
 import { processStart } from "../process.ts";
 import { Discoveries } from "../discovery/store.ts";
 import { HandoffPhase } from "../discovery/model.ts";
+import { TerminalScreen } from "./terminal-screen.ts";
 import type { NativeBeads } from "./beads-fixture.ts";
 import type { BeadsHttpSource } from "./beads-http-fixture.ts";
 
@@ -60,8 +62,21 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
   const enrolled = { ...project, id: source.projectId, merge: false, beadsExecutable: "bd", verificationReadPaths: [] };
   try {
     store.enroll(enrolled);
+    store.setSupervisor({ id: randomUUID(), pid: process.pid, started: await processStart(process.pid), stop: false });
     const now = Date.now();
-    store.recordUsage(now - 20 * 60_000, 100, 25);
+    const earlierHours = [4, 0, 0, 11, 0, 0, 0, 0, 4, 0, 9, 23, 15, 0, 0, 7, 14, 0, 0, 15, 18, 12, 3];
+    for (const [index, thousands] of earlierHours.entries()) {
+      const minutesAgo = (earlierHours.length - index) * 60 + 30;
+      store.recordUsage(now - minutesAgo * 60_000, thousands * 1000, 0);
+    }
+    for (const [startMinutesAgo, scale] of [
+      [51, 100],
+      [34, 150],
+      [21, 250],
+    ] as const) {
+      for (const [offset, weight] of [1, 2, 4, 7, 5, 3, 2].entries())
+        store.recordUsage(now - (startMinutesAgo - offset) * 60_000, weight * scale, 0);
+    }
     store.recordUsage(now - 2 * 60_000, 500, 125);
     const discovery = discoveries.create(project.root, leadSession, "Operator handbook");
     discoveries.change(discovery.id, (row) => {
@@ -109,6 +124,24 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
       kind: "result",
       text: "Independent review accepted the handbook",
     });
+    for (const [id, text, verbatimRead] of [
+      ["reference", "# Release notes\n\nSee the `rollout guide`.", true],
+      ["legacy", "# Historical read", false],
+    ] as const) {
+      const path = `reference/${id}.md`;
+      store.observation.append(recording, {
+        role: "worker",
+        kind: "call",
+        text: `read ${path}`,
+        presentation: { kind: "call", id, name: "read", args: { path } },
+      });
+      store.observation.append(recording, {
+        role: "worker",
+        kind: "result",
+        text,
+        presentation: { kind: "result", id, content: text, isError: false, ...(verbatimRead ? { verbatimRead } : {}) },
+      });
+    }
     store.observation.finish(recording);
   } finally {
     discoveries.close();
@@ -158,16 +191,23 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     database.close();
   }
 
+  const producer = "\u{F0FCE} Producer";
+  const closeHint = paneKeyHint(defaultPaneKeybindings.runtimeStatus.close, "close");
   let output = "";
   let transcript = "";
+  let screenError: Error | undefined;
   const artifacts = process.env["STUDIO_ACCEPTANCE_OUTPUT"];
   const decoder = new TextDecoder();
+  const screen = new TerminalScreen(160, 26);
   const child = Bun.spawn([process.execPath, cli, "runtime", "status"], {
     env,
     terminal: {
-      cols: 100,
-      rows: 26,
+      cols: screen.columns,
+      rows: screen.rows,
       data(_terminal, data) {
+        screen.feed(data).catch((cause: unknown) => {
+          screenError ??= new Error("Could not reconstruct native terminal output", { cause });
+        });
         const text = decoder.decode(data, { stream: true });
         output += text;
         if (artifacts !== undefined) transcript += text;
@@ -180,10 +220,16 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     const deadline = Date.now() + 10_000;
     while (!stripTerminalSequences(output).includes(expected) && Date.now() < deadline && child.exitCode === null)
       await Bun.sleep(20);
+    if (screenError !== undefined) throw screenError;
     assert(
       stripTerminalSequences(output).includes(expected),
       `Missing ${expected} in PTY output:\n${output.slice(-4000)}`,
     );
+  };
+  const resize = (columns: number, rows: number) => {
+    output = "";
+    screen.resize(columns, rows);
+    terminal.resize(columns, rows);
   };
   const send = (value: string) => {
     output = "";
@@ -194,26 +240,85 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await mkdir(artifacts, { recursive: true });
     await writeFile(join(artifacts, `${name}.ansi`), transcript);
   };
+  const captureDashboard = async (name: string, extent: "content" | "viewport" = "content") => {
+    if (artifacts === undefined) return;
+    await mkdir(artifacts, { recursive: true });
+    const lastRow =
+      extent === "viewport" ? screen.rows : screen.display.slice(0, -1).findLastIndex((line) => line.trim() !== "") + 2;
+    await writeFile(
+      join(artifacts, `${name}.png`),
+      await screen.png({ lastRow, foreground: sage.colors.text, background: sage.export.pageBg }),
+    );
+  };
   try {
-    await see("Active workers 0");
-    await see("100 tok/min");
-    await see("600 tokens (1h)");
-    await see("5m buckets");
-    output = "";
-    terminal.resize(32, 26);
-    await see("Workers 0 · Rev 0");
-    await see("100 tok/min · 600/1h");
-    output = "";
-    terminal.resize(100, 26);
+    await see(producer);
+    assert(output.includes("\x1b[38;2;149;181;211m\u{F0FCE}"), "Producer uses its blue terminal glyph");
+    await see("12.5K tokens (1h)");
+    await see("Tokens/hour");
+    await see("Completed");
+    await screen.settled();
+    const header = screen.display[0] ?? "";
+    for (const label of [
+      producer,
+      "Supervisor live",
+      `PID ${String(process.pid)}`,
+      "Active workers 0",
+      "Reviewers 0",
+      "100 tok/min (5m)",
+      "12.5K tokens (1h)",
+    ])
+      assert(header.includes(label), `Missing ${label} in the header: ${header}`);
+    assert(screen.display.some((line) => /Tokens\/min.*peak 1\.8K.*Tokens\/hour.*peak 23K/u.test(line)));
+    assert(screen.display.some((line) => /−60m.*now.*−24h.*now/u.test(line)));
+    assert(screen.display.some((line) => /[▁-█]/u.test(line)));
+    await captureDashboard("runtime-usage-wide");
+    resize(48, 26);
+    await see("12.5K/1h");
+    await see("Tokens/hour");
+    await screen.settled();
+    const compact = screen.display.join("\n");
+    for (const label of ["Workers 0", "Rev 0", "Tokens/min", "Tokens/hour", "60m", "24h", closeHint])
+      assert(compact.includes(label), `Missing ${label} in the narrow dashboard:\n${compact}`);
+    assert(!screen.display.some((line) => line.includes("Tokens/min") && line.includes("Tokens/hour")));
+    await captureDashboard("runtime-usage-narrow");
+    resize(32, 26);
+    await see(producer);
+    assert(output.includes("\x1b[38;2;149;181;211m\u{F0FCE}"), "Compact Producer title keeps its blue glyph");
+    await see("12.5K/1h");
+    await screen.settled();
+    for (const fact of ["Workers 0", "Rev 0", "100 tok/min", "12.5K/1h"])
+      assert(
+        screen.display.some((line) => line.includes(fact)),
+        `Missing ${fact} at 32 columns`,
+      );
+    resize(100, 8);
+    await see(closeHint);
+    await screen.settled();
+    assert.doesNotMatch(screen.display.join("\n"), /Tokens\/min|Tokens\/hour/u);
+    assert(screen.display.some((line) => line.includes("Attempts")));
+    resize(22, 8);
+    await see("Completed");
+    await screen.settled();
+    assert(
+      screen.display.at(-1)?.includes(closeHint) === true,
+      "The minimum viewport keeps the footer and attempt list",
+    );
+    resize(100, 26);
     await see("Completed");
     send("\r");
     await see(id);
     await capture("runtime-dashboard");
+    await captureDashboard("runtime-dashboard-100", "viewport");
     send("jv");
     await see("Retained transcript");
     await see("Checked the handbook links");
     assert(output.includes("\x1b[38;2;241;140;150mhandbook links"), "Worker transcript honors the configured theme");
     await see("Independent review accepted the handbook");
+    send("\x0f");
+    await see("See the rollout guide.");
+    await see("# Historical read");
+    assert.doesNotMatch(stripTerminalSequences(output), /# Release notes|`rollout guide`/u);
+    assert(output.includes("\x1b[38;2;241;140;150mrollout guide"), "Worker file reads honor the configured theme");
     await capture("runtime-retained-transcript");
     send("h");
     await see("Previous launch");
@@ -251,16 +356,14 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     output = "";
     send("r");
     await see(`${id} · ${title}`);
-    output = "";
-    terminal.resize(58, 26);
+    resize(58, 26);
     await see("State / evidence");
     await see("Retained attempt");
     await see("Esc back");
     await see("The index links to the new handbook.");
     assert.doesNotMatch(stripTerminalSequences(output), /Unassigned\s*·/u);
     await capture("runtime-task-narrow");
-    output = "";
-    terminal.resize(100, 26);
+    resize(100, 26);
     await see("Acceptance criteria");
     send("e");
     await see("Edit bead");
@@ -352,7 +455,8 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Enter the exact bead ID");
     assert.equal((await service.get(id)).status, "closed");
     send("\x1b");
-    await see("Tab sections");
+    const { nextTab, previousTab } = defaultPaneKeybindings.runtimeTask;
+    await see(`${paneKeyPair(nextTab, previousTab)} sections`);
     send("d");
     await see("Delete bead");
     send(`${id}\r`);
@@ -375,7 +479,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see(leadSession);
     await see(`/tasks ${id}`);
     send("\x1b");
-    await see("Studio runtime");
+    await see(producer);
     send("q");
     assert.equal(await Promise.race([child.exited, Bun.sleep(5000).then(() => undefined)]), 0);
     const close = operator("close", dependentId, "--reason", "Index published");
@@ -452,5 +556,6 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     if (child.exitCode === null) child.kill();
     terminal.close();
     await child.exited;
+    screen.dispose();
   }
 }

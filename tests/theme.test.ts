@@ -1,3 +1,4 @@
+import { configuredThemeName, usesThemeBase } from "../components/theme-identity.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -571,6 +572,127 @@ await test("data keys, references and escapes keep their roles without coloring 
   }
 });
 
+await test("YAML accents typed values only when they occupy the full plain scalar", async () => {
+  await loadAllHighlightLanguages();
+  const source = [
+    "description: NULL when the first sample is pending.",
+    "quoted: 'false alarm'",
+    'quoted_null: "NULL"',
+    "duration: 12 hours",
+    "date_text: 2024-01-01 reports",
+    "hash: NULL#fragment",
+    "comma: NULL, then continue",
+    "folded: true",
+    "",
+    "   ",
+    "  when ready",
+    "another: a folded line",
+    "  NULL",
+    "sequence:",
+    "  - key: NULL",
+    "    next: false # explanation",
+    "block: |",
+    "  true",
+    "  42",
+    "flow: [null, no alarm, ~, 42, 12 hours, 2024-01-01, NULL",
+    "  when pending, true]",
+    "items: [null",
+    "  # before a comma",
+    "  , 7",
+    "  # before a closing bracket",
+    "  ]",
+    "mapping: {label: false",
+    "  alarm    # end of folded text",
+    "  , count: 8",
+    "  # before a closing brace",
+    "  }",
+    "separators: [NULL#fragment, true\u00a0, plain",
+    "# unindented comment",
+    "  , false]",
+  ].join("\n");
+  const literals: string[] = [];
+  const numbers: string[] = [];
+  const comments: string[] = [];
+  const collect = (values: string[]) => (text: string) => {
+    values.push(text);
+    return text;
+  };
+  const output = highlightWithTheme(source, {
+    language: "yaml",
+    theme: { literal: collect(literals), number: collect(numbers), comment: collect(comments) },
+  });
+  assert.equal(stripTerminalSequences(output), source);
+  assert.deepEqual(literals, ["NULL", "false", "null", "~", "true", "null", "false"]);
+  assert.deepEqual(numbers, ["42", "2024-01-01", "7", "8"]);
+  assert.deepEqual(comments, [
+    "# explanation",
+    "# before a comma",
+    "# before a closing bracket",
+    "# end of folded text",
+    "# before a closing brace",
+    "# unindented comment",
+  ]);
+});
+
+await test("shell command and expansion scopes stay inside their syntactic context", async () => {
+  await loadAllHighlightLanguages();
+  const native = loadThemeFromPath(
+    fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)),
+    "truecolor",
+  );
+  const fallback = loadThemeFromPath(fileURLToPath(new URL("../resources/theme.json", import.meta.url)), "truecolor");
+  assert.equal(fallback.getFgAnsi("syntaxInterpolation"), fallback.getFgAnsi("syntaxPunctuation"));
+  const source = [
+    "if probe; then return 1; fi",
+    "printf '%s' if printf probe return",
+    "printf '%s' \\",
+    "  return",
+    "cat <<'EOF' | cat",
+    "\tEOF",
+    "return $name",
+    "EOF",
+    "cat <<-'EOF' 2>/dev/null",
+    "return $name",
+    "\tEOF",
+    "args=(",
+    "  return",
+    ")",
+    "n=$((2 + 3))",
+    'x=$( (lookup "$(inner)" "literal )") ; finish )',
+    `y=\${item:-$(choose "$fallback")}`,
+    `z=\${item:-'$literal'}`,
+  ].join("\n");
+  setThemeInstance(native);
+  try {
+    for (const language of ["bash", "zsh"]) {
+      const rendered = highlightCode(source, language).join("\n");
+      assert.equal(stripTerminalSequences(rendered), source);
+      const spans = (role: Parameters<typeof native.getFgAnsi>[0]) =>
+        rendered
+          .split(native.getFgAnsi(role))
+          .slice(1)
+          .map((span) => span.split("\x1b", 1)[0]);
+      assert.deepEqual(spans("syntaxExit"), ["return"]);
+      assert.deepEqual(spans("syntaxNumber"), ["2", "3"]);
+      assert.deepEqual(spans("syntaxFunction"), [
+        "probe",
+        "printf",
+        "printf",
+        "cat",
+        "cat",
+        "lookup",
+        "inner",
+        "finish",
+        "choose",
+      ]);
+      assert.deepEqual(spans("syntaxInterpolation"), ["$(", "$(", ")", ")", "$(", ")"]);
+      assert.deepEqual(spans("syntaxReference"), ["item", "$fallback", "item"]);
+    }
+  } finally {
+    setThemeInstance(fallback);
+  }
+});
+
 await test("the optional table-header callback receives only header cells and leaves legacy callers valid", () => {
   const markdown = "**Decision**\n\n| Service | Evidence |\n| --- | --- |\n| API | Current |";
   const identity = (text: string): string => text;
@@ -601,4 +723,11 @@ await test("the optional table-header callback receives only header cells and le
   const actual = component.render(60);
   assert.deepEqual(seen, ["Service", "Evidence"]);
   assert.deepEqual(actual, new Markdown(markdown, 0, 0, native).render(60));
+});
+
+await test("a TOML override retains the base palette identity", () => {
+  const name = configuredThemeName("sage-midnight", "a".repeat(64));
+  assert.equal(usesThemeBase(name, "sage-midnight"), true);
+  assert.equal(usesThemeBase(name, "dotfiles"), false);
+  assert.equal(usesThemeBase("studio-toml-sage-midnight-custom", "sage-midnight"), false);
 });

@@ -1,4 +1,9 @@
-import { SessionManager, type ExtensionAPI, type ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import {
+  SessionManager,
+  type ExtensionAPI,
+  type ExtensionCommandContext,
+  type SessionEntry,
+} from "@earendil-works/pi-coding-agent";
 import { constants } from "node:fs";
 import { access, mkdir, realpath, stat, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -18,7 +23,41 @@ async function destination(argument: string, cwd: string): Promise<string> {
   return target;
 }
 
-export function registerDirectory(pi: ExtensionAPI, hasChildWork: (sessionId: string) => boolean): void {
+function imageReadId(entry: SessionEntry): string | undefined {
+  if (
+    entry.type === "message" &&
+    entry.message.role === "toolResult" &&
+    entry.message.toolName.toLowerCase() === "read" &&
+    entry.message.content.some((block) => block.type === "text" && block.text.includes("!["))
+  )
+    return entry.message.toolCallId;
+  return undefined;
+}
+
+export function registerDirectory(pi: ExtensionAPI, hasChildWork: (sessionId: string) => boolean) {
+  const inherited = new Map<string, string | null>();
+  const readDirectory = (toolCallId: string, cwd: string): string | undefined => {
+    const origin = inherited.get(toolCallId);
+    return origin === null ? undefined : (origin ?? cwd);
+  };
+  pi.on("session_start", (_event, { sessionManager }) => {
+    inherited.clear();
+    if (sessionManager.getHeader()?.parentSession === undefined) return;
+    let crossedDirectory = false;
+    for (const entry of sessionManager.getEntries().reverse()) {
+      if (entry.type === "custom_message" && entry.customType === "studio:directory") crossedDirectory = true;
+      if (!crossedDirectory && !("studioReadCwd" in entry)) continue;
+      const id = imageReadId(entry);
+      if (id === undefined) continue;
+      if ("studioReadCwd" in entry) {
+        const origin = entry.studioReadCwd;
+        inherited.set(id, typeof origin === "string" && isAbsolute(origin) ? origin : null);
+      } else if (crossedDirectory) {
+        // Legacy continuations copied reads without recording their execution directory.
+        inherited.set(id, null);
+      }
+    }
+  });
   const blocked = (ctx: ExtensionCommandContext): string | undefined => {
     if (process.env["STUDIO_ATTEMPT"] !== undefined) return "Managed tasks stay in their assigned checkout.";
     if (piModeSchema.parse(ctx.mode) !== PiMode.Tui) return "Use /cd in an interactive Pi terminal.";
@@ -56,7 +95,13 @@ export function registerDirectory(pi: ExtensionAPI, hasChildWork: (sessionId: st
         const header = allocation.getHeader();
         const file = allocation.getSessionFile();
         if (header === null || file === undefined) throw new Error("Pi did not allocate a session");
-        const manager = SessionManager.inMemory(target, undefined, [header, ...ctx.sessionManager.getEntries()]);
+        // Attach the origin to the copied entry, outside Pi's message and tool result.
+        // This also survives native forks that retain a branch without its later /cd marker.
+        const entries = ctx.sessionManager.getEntries().map((entry) => {
+          const id = imageReadId(entry);
+          return id === undefined ? entry : { ...entry, studioReadCwd: readDirectory(id, ctx.cwd) ?? null };
+        });
+        const manager = SessionManager.inMemory(target, undefined, [header, ...entries]);
         // Reopening a tree selects its last stored entry. Anchor the continuation
         // to the user's selected branch, which may precede newer abandoned work.
         const leaf = ctx.sessionManager.getLeafId();
@@ -89,4 +134,5 @@ export function registerDirectory(pi: ExtensionAPI, hasChildWork: (sessionId: st
       if (result.cancelled) await unlink(sessionFile);
     },
   });
+  return readDirectory;
 }

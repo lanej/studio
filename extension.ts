@@ -16,7 +16,7 @@ import { registerDiagrams } from "./diagram/extension.ts";
 import { registerMermaidPreview } from "./diagram/mermaid-preview.ts";
 import { registerMermaidTool } from "./diagram/mermaid-tool.ts";
 import { registerSearchRendering } from "./model-tools/search-renderer.ts";
-import { registerSkillRendering } from "./model-tools/skill-renderer.ts";
+import { registerReadRendering } from "./model-tools/read-renderer.ts";
 import { installFooter } from "./lead/footer.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
@@ -25,10 +25,11 @@ import { registerDirectory } from "./lead/extensions/directory.ts";
 import { delegateTool } from "./delegation/contracts.ts";
 import { registerDelegation } from "./lead/extensions/delegation.ts";
 import { dispatchGate } from "./execution/capabilities.ts";
-import { type StudioConfig, loadConfig, requireProfile } from "./config.ts";
+import { type StudioConfig, defaultDisplayRefresh, loadConfig, requireProfile } from "./config.ts";
 import { IdleSession, type IdleSessionHost } from "./sessions/idle.ts";
 import { isEntry, PiEntryType, PiEvent, PiMode, piModeSchema } from "./integrations/pi-contract.ts";
 import { registerDocumentWorkspace } from "./documents/workspace.ts";
+import { loadTerminalTheme } from "./lead/terminal-theme.ts";
 import { registerPlanningDocuments, getPlanningDocuments } from "./planning/documents.ts";
 import { registerPersonalMemory } from "./lead/extensions/personal-memory.ts";
 
@@ -63,7 +64,7 @@ export function registerStudio(
 ): OpenTasks {
   registerPlanningDocuments(pi);
   registerHistoryBindings(pi);
-  if (managed === undefined) registerPromptHistory(pi);
+  if (managed === undefined) registerPromptHistory(pi, keybindings.history);
   registerActivationAdmission(pi);
   registerSessionForks(pi);
   const intelligence = registerCodeIntelligence(pi);
@@ -72,6 +73,7 @@ export function registerStudio(
   const tasks = new TaskPanel();
   let removeInputListener: (() => void) | undefined;
   let lifecycle = 0;
+  let displayRefresh = defaultDisplayRefresh;
 
   const discovery = !managed
     ? registerDiscovery(
@@ -111,15 +113,15 @@ export function registerStudio(
       delegation.blocks(ctx.sessionManager.getSessionId()),
   );
   registerArchives(pi);
-  registerDirectory(
+  const readDirectory = registerDirectory(
     pi,
     (sessionId) => documentPending() || delegation.blocks(sessionId) || discovery?.pending() === true,
   );
-  registerDiagrams(pi);
+  registerDiagrams(pi, keybindings.diagram);
   registerMermaidPreview(pi);
   registerMermaidTool(pi);
   registerSearchRendering(pi);
-  registerSkillRendering(pi);
+  registerReadRendering(pi, readDirectory);
   const release = () => {
     lifecycle++;
     idle.stop();
@@ -135,7 +137,21 @@ export function registerStudio(
       const config = await loadConfig();
       if (generation !== lifecycle) return;
       const mode = piModeSchema.parse(ctx.mode);
-      if (mode === PiMode.Tui) installFooter(ctx, () => pi.getThinkingLevel(), managed?.trackedPullRequest);
+      displayRefresh = config.display.refresh;
+      if (mode === PiMode.Tui) {
+        if (config.display.theme !== undefined) {
+          try {
+            const theme = await loadTerminalTheme(config.display.theme, ctx.ui);
+            if (generation !== lifecycle) return;
+            const result = ctx.ui.setTheme(theme);
+            if (!result.success) ctx.ui.notify(result.error ?? "Pi refused the Studio theme.", "error");
+          } catch (error) {
+            if (generation !== lifecycle) return;
+            ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
+          }
+        }
+        installFooter(ctx, () => pi.getThinkingLevel(), managed?.trackedPullRequest, displayRefresh.git_footer_ms);
+      }
       if (!config.idleCompaction.enabled || mode !== PiMode.Tui) return;
       const entries = () => ctx.sessionManager.getBranch();
       const history = () => [...entries()].reverse().find((entry) => isEntry(entry, PiEntryType.Message))?.id ?? null;
@@ -290,6 +306,7 @@ export function registerStudio(
       },
       beadId,
       keybindings,
+      displayRefresh.tasks_ms,
     );
   }
 

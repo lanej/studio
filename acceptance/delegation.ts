@@ -17,6 +17,9 @@ import { piExecutable } from "../execution/interactive-launch.ts";
 enum Scenario {
   Complete = "complete",
   LostAllocation = "--lost-allocation",
+  AbsentAllocation = "--absent-allocation",
+  StatusError = "--status-error",
+  UnconfirmedExit = "--unconfirmed-exit",
   Cancel = "--cancel",
 }
 enum RpcCommand {
@@ -33,6 +36,7 @@ const eventSchema = z.looseObject({
   id: z.string().optional(),
   type: z.string(),
   success: z.boolean().optional(),
+  message: z.object({ isError: z.boolean().optional() }).optional(),
 });
 const attemptSchema = z.object({
   id: z.string(),
@@ -40,7 +44,7 @@ const attemptSchema = z.object({
   role: z.enum(AgentRole),
   reasoning: z.enum(ReasoningLevel),
   source: z.string(),
-  worktree: z.object({ path: z.string(), owner_id: z.string() }),
+  worktree: z.object({ path: z.string(), owner_id: z.string() }).optional(),
   session: z.string().optional(),
   sessionFile: z.string().optional(),
 });
@@ -81,7 +85,8 @@ function fixtureProvider(scenario: Scenario, role: DelegatedRole) {
       return;
     }
 
-    const hasResult = request.messages.some((message) => message.role === "tool");
+    const turn = request.messages.findLastIndex((message) => message.role === "user");
+    const hasResult = request.messages.slice(turn + 1).some((message) => message.role === "tool");
     const call = hasResult
       ? undefined
       : request.model === AgentRole.Lead
@@ -135,6 +140,11 @@ function fixtureProvider(scenario: Scenario, role: DelegatedRole) {
 
 async function exercise(scenario: Scenario, fixture: string, role: DelegatedRole) {
   const provider = fixtureProvider(scenario, role);
+  const allocationFailed =
+    scenario === Scenario.LostAllocation ||
+    scenario === Scenario.AbsentAllocation ||
+    scenario === Scenario.StatusError ||
+    scenario === Scenario.UnconfirmedExit;
   try {
     await new Promise<void>((resolve, reject) => {
       provider.server.once("error", reject);
@@ -161,19 +171,60 @@ async function exercise(scenario: Scenario, fixture: string, role: DelegatedRole
     );
     await mkdir(repo);
     const command = (exe: string, args: string[]) => run(exe, args, { cwd: repo, env, timeout: 30_000 });
-    if (scenario === Scenario.LostAllocation) {
+    let fixtureManager: string | undefined;
+    if (allocationFailed) {
       const manager = (await command("sh", ["-c", "command -v worktree"])).trim();
       assert.ok(manager.startsWith("/"));
+      fixtureManager = manager;
       const bin = join(fixture, "bin");
       await mkdir(bin);
       await writeFile(
         join(bin, "worktree"),
         `#!/usr/bin/env bun
 const { spawnSync } = require("node:child_process");
+const { existsSync, writeFileSync } = require("node:fs");
 const args = process.argv.slice(2);
-const lose = args[0] === "create";
-const result = spawnSync(${JSON.stringify(manager)}, args, { stdio: ["inherit", lose ? "ignore" : "inherit", "inherit"] });
-process.exit(lose ? 1 : (result.status ?? 1));
+const manager = ${JSON.stringify(manager)};
+const scenario = ${JSON.stringify(scenario)};
+const marker = ${JSON.stringify(join(bin, "created"))};
+if (args[0] === "create" && !existsSync(marker)) {
+  writeFileSync(marker, "attempted");
+  if (scenario === "--lost-allocation") {
+    const created = spawnSync(manager, args, { stdio: ["inherit", "ignore", "inherit"] });
+    if (created.status !== 0) process.exit(2);
+  }
+  if (scenario === "--unconfirmed-exit") process.kill(process.pid, "SIGKILL");
+  console.error("fixture create receipt unavailable");
+  process.exit(1);
+}
+if (args[0] === "status") {
+  if (args.length !== 3 || args[1] !== "--owner-id") process.exit(2);
+  if (scenario === "--status-error") {
+    process.stdout.write(JSON.stringify({ schema_version: 1, command: "status", result: {
+      complete: false, owner_id: args[2], tasks: [{
+        owner_id: args[2], state: "uncertain", agent: "pi", observation: "unknown",
+        observation_error: "fixture owner lookup unavailable", observed_path: null, observed_branch: null
+      }]
+    }}));
+    process.exit(1);
+  }
+  const scoped = spawnSync(manager, args, { encoding: "utf8" });
+  if (scoped.status !== 2) {
+    process.stdout.write(scoped.stdout);
+    process.stderr.write(scoped.stderr);
+    process.exit(scoped.status ?? 1);
+  }
+  // Hosted acceptance still runs with the released manager. Adapt only this isolated fixture.
+  const legacy = spawnSync(manager, ["status", "--json"], { encoding: "utf8" });
+  if (legacy.status !== 0) process.exit(74);
+  const output = JSON.parse(legacy.stdout);
+  output.result.owner_id = args[2];
+  output.result.tasks = output.result.tasks.filter(task => task.owner_id === args[2]);
+  process.stdout.write(JSON.stringify(output));
+  process.exit(0);
+}
+const result = spawnSync(manager, args, { stdio: "inherit" });
+process.exit(result.status ?? 1);
 `,
         { mode: 0o755 },
       );
@@ -308,8 +359,7 @@ process.exit(lose ? 1 : (result.status ?? 1));
       const [filename, extra] = (await readdir(attemptsDir)).filter((file) => file.endsWith(".json"));
       assert.ok(filename !== undefined && extra === undefined);
       const attempt = attemptSchema.parse(JSON.parse(await readFile(join(attemptsDir, filename), "utf8")));
-      const expected =
-        scenario === Scenario.LostAllocation ? "uncertain" : scenario === Scenario.Cancel ? "cancelled" : "complete";
+      const expected = allocationFailed ? "uncertain" : scenario === Scenario.Cancel ? "cancelled" : "complete";
       assert.equal(attempt.state, expected);
       assert.equal(attempt.source, source);
       assert.equal(attempt.role, role);
@@ -327,15 +377,71 @@ process.exit(lose ? 1 : (result.status ?? 1));
       assert.match(instructions, /Use studio_delegate/u);
       assert.match(instructions, /Do not launch.*Codex.*Claude/iu);
       assert.ok(!toolNames(lead).some((name) => ["Agent", "SubagentWorkflow", "subagent"].includes(name)));
-      const checkout = attempt.worktree.path;
-      assert.equal(dirname(checkout), join(repo, ".worktrees"));
-      assert.equal(attempt.worktree.owner_id, attempt.id);
-      assert.equal(await readFile(join(checkout, "fixture.txt"), "utf8"), "committed fixture evidence\n");
-      if (scenario === Scenario.LostAllocation) {
-        assert.equal((await readdir(join(repo, ".worktrees"))).length, 1);
-        assert.ok(provider.requests.every((request) => request.model === AgentRole.Lead));
-        console.log("Lost worktree response recovered by owner. One checkout, zero child launches.");
+      if (allocationFailed) {
+        assert.ok(recent.some((event) => eventSchema.parse(event).message?.isError === true));
+        recent.length = 0;
+        await rpc("retry", RpcCommand.Prompt, "Retry the delegation.");
+        await bounded(
+          wait((event) => event.type === settledEvent),
+          "The lead did not settle after retry",
+        );
+        const retained = attemptSchema.parse(JSON.parse(await readFile(join(attemptsDir, filename), "utf8")));
+        const files = (await readdir(attemptsDir)).filter((file) => file.endsWith(".json"));
+        const outcomes = JSON.stringify(provider.requests);
+        if (scenario === Scenario.AbsentAllocation) {
+          assert.equal(retained.state, "failed");
+          const replacement = files.find((file) => file !== filename);
+          assert.ok(replacement !== undefined);
+          const dispatched = attemptSchema.parse(JSON.parse(await readFile(join(attemptsDir, replacement), "utf8")));
+          assert.equal(dispatched.state, "complete");
+        } else {
+          assert.deepEqual(files, [filename]);
+          assert.ok(recent.some((event) => eventSchema.parse(event).message?.isError === true));
+          assert.ok(provider.requests.every((request) => request.model === AgentRole.Lead));
+          if (scenario === Scenario.LostAllocation) {
+            assert.equal(retained.worktree?.owner_id, attempt.id);
+            assert.equal((await readdir(join(repo, ".worktrees"))).length, 1);
+            assert.match(outcomes, /retained worktree/u);
+          } else {
+            assert.equal(retained.worktree, undefined);
+            assert.match(
+              outcomes,
+              scenario === Scenario.UnconfirmedExit
+                ? /original allocation process has not been confirmed stopped/u
+                : /fixture owner lookup unavailable/u,
+            );
+          }
+        }
+        if (scenario === Scenario.StatusError) {
+          assert.ok(fixtureManager !== undefined);
+          const savedConfig = z.looseObject({}).parse(JSON.parse(await readFile(config, "utf8")));
+          await writeFile(
+            config,
+            JSON.stringify({
+              ...savedConfig,
+              integrations: { worktrees: { enabled: true, executable: fixtureManager } },
+            }),
+          );
+          recent.length = 0;
+          await rpc("changed-manager", RpcCommand.Prompt, "Retry after changing the worktree manager.");
+          await bounded(
+            wait((event) => event.type === settledEvent),
+            "The lead did not settle after changing the manager",
+          );
+          assert.ok(recent.some((event) => eventSchema.parse(event).message?.isError === true));
+          assert.match(JSON.stringify(provider.requests), /Worktree Manager or its state directory changed/u);
+          assert.deepEqual(
+            (await readdir(attemptsDir)).filter((file) => file.endsWith(".json")),
+            [filename],
+          );
+        }
+        console.log(`Native Pi delegation recovery verified for ${scenario}.`);
       } else {
+        assert.ok(attempt.worktree);
+        const checkout = attempt.worktree.path;
+        assert.equal(dirname(checkout), join(repo, ".worktrees"));
+        assert.equal(attempt.worktree.owner_id, attempt.id);
+        assert.equal(await readFile(join(checkout, "fixture.txt"), "utf8"), "committed fixture evidence\n");
         assert.ok(attempt.session !== undefined && attempt.sessionFile !== undefined);
         if (scenario === Scenario.Cancel) {
           console.log("Native Pi abort settled the child and retained its session locator.");
