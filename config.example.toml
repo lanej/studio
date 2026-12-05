@@ -1,4 +1,6 @@
 [display]
+# Wide startup screens show configured companions. Use "studio-only" for the aperture alone.
+startup = "auto"
 inline_diagnostics = true
 # Minimum code columns per side; split view also requires source lines to fit.
 min_split_columns = 40

@@ -170,6 +170,7 @@ export const configSchema = z
       .prefault({}),
     display: z
       .strictObject({
+        startup: z.enum(["auto", "studio-only"]).default("auto"),
         min_split_columns: z.number().int().positive().default(defaultMinSplitColumns),
         inline_diagnostics: z.boolean().default(true),
         theme: terminalTheme.optional(),
