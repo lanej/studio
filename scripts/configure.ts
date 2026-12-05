@@ -108,9 +108,10 @@ function configure(packagePath: string, agent: string): void {
       throw new Error("The installed Studio theme is missing.");
     const link = join(agent, "themes/dotfiles.json");
     const prior = lstatSync(link, { throwIfNoEntry: false });
+    const priorTarget = prior?.isSymbolicLink() === true ? readlinkSync(link) : undefined;
     const owned = new Set([...managed, root]);
-    if (prior?.isSymbolicLink() === true) {
-      const destination = resolve(dirname(link), readlinkSync(link));
+    if (priorTarget !== undefined) {
+      const destination = resolve(dirname(link), priorTarget);
       const target =
         statSync(destination, { throwIfNoEntry: false }) === undefined ? destination : realpathSync(destination);
       const ownerThemes = [...owned].map((item) => join(item, "resources/theme.json"));
@@ -124,18 +125,27 @@ function configure(packagePath: string, agent: string): void {
     // Retain both sides until settings commit so a retry can remove only Studio registrations.
     atomicJson(registration, { packages: [...owned] });
     mkdirSync(dirname(link), { recursive: true });
-    const temporary = join(dirname(link), `.studio-theme-${randomUUID()}`);
-    symlinkSync(theme, temporary);
-    try {
-      renameSync(temporary, link);
-    } finally {
-      rmSync(temporary, { force: true });
-    }
+    const linkTheme = (target: string) => {
+      const temporary = join(dirname(link), `.studio-theme-${randomUUID()}`);
+      symlinkSync(target, temporary);
+      try {
+        renameSync(temporary, link);
+      } finally {
+        rmSync(temporary, { force: true });
+      }
+    };
     const retainedPackages: unknown[] = packages;
     value["packages"] = [...retainedPackages.filter((item) => typeof item !== "string" || !owned.has(item)), root];
     if (!("theme" in value)) value["theme"] = "dotfiles";
     if (!("quietStartup" in value)) value["quietStartup"] = true;
-    atomicJson(settings, value);
+    linkTheme(theme);
+    try {
+      atomicJson(settings, value);
+    } catch (error) {
+      if (priorTarget === undefined) rmSync(link);
+      else linkTheme(priorTarget);
+      throw error;
+    }
   });
   console.log("Registered Studio.");
 }
