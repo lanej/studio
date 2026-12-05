@@ -349,6 +349,28 @@ await test("Codex discovery displays TypeScript tokens in both compact and expan
   assert.ok(!shell.render(100).some((line) => line.includes(highlighted)));
 });
 
+await test("Codex shows JavaScript matches from a home-relative search directory", async (t) => {
+  const { component, theme } = await conversationFixture(t);
+  const command = `rg -n -m 10 'get_commands|source: "skill"' ~/.local/lib/studio/rpc --glob '*.js'`;
+  const shell = component("shell_command", { command, workdir: "checkout" });
+  const path = "/home/dev/.local/lib/studio/rpc/rpc-mode.js";
+  const source = '    case "get_commands": {';
+  const text = `${path}:551:${source}`;
+  shell.setArgsComplete();
+  shell.updateResult({ content: [{ type: "text", text }], isError: false });
+
+  const [highlighted] = highlightCode(source, "javascript");
+  assert.ok(highlighted !== undefined && highlighted !== source);
+  for (const expanded of [false, true]) {
+    shell.setExpanded(expanded);
+    const row = shell.render(160).find((line) => stripTerminalSequences(line).includes(text));
+    assert.ok(row !== undefined, "Expected a complete search result row");
+    assert.ok(row.includes(theme.fg("accent", path)), "Expected the search path color");
+    assert.ok(row.includes(theme.fg("muted", ":551:")), "Expected a muted line number");
+    assert.ok(row.includes(highlighted), "Expected the JavaScript string and keyword colors");
+  }
+});
+
 await test("Codex shell excerpts preserve the first source line's indentation", async (t) => {
   const { component } = await conversationFixture(t);
   const source = ["    return result;", "      next();"];

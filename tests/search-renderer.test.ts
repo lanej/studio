@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -409,4 +409,27 @@ await test("ripgrep filenames identify numbered and bare source across search fi
   assert.equal(render("rg -A1 needle a.ts a.ts-tools.py", ambiguous), ambiguous);
   assert.equal(render("rg needle a.ts a.ts-tools.py", ambiguous), "a.ts-tools.py:[python]needle");
   assert.equal(render("rg -u --replace value needle app.ts", "app.ts:4:value"), "app.ts:4:value");
+});
+
+await test("home-relative rg targets retain JavaScript source roles and mixed-output scope", async () => {
+  await prepareShellSyntax();
+  const target = ".local/lib/studio/node_modules/@earendil-works/pi-coding-agent/dist/modes/rpc";
+  const directory = `${homedir()}/${target}`;
+  const search = `rg -n -m 10 'get_commands|source: "skill"' ~/${target} --glob '*.js'`;
+  const source = '    return success(id, "get_commands", { commands });';
+  const output = `${directory}/rpc-mode.js:577:${source}`;
+  const styled = `${directory}/rpc-mode.js:577:[javascript]${source}`;
+  const color = (code: string, language: string) => [`[${language}]${code}`];
+  assert.equal(highlightSearchOutput("bash", { command: search }, output, color), styled);
+
+  const other = `${directory}-other/file.js:1:${source}`;
+  const mixed = (path: string) => `printf 'status'; rg -n needle ${path}`;
+  assert.equal(
+    highlightSearchOutput("bash", { command: mixed(`~/${target}`) }, `${other}\n${output}`, color),
+    `${other}\n${styled}`,
+  );
+  for (const path of [`'~/${target}'`, `\\~/${target}`, `~other/${target}`, `~/${target}/*.js`]) {
+    assert.equal(highlightSearchOutput("bash", { command: mixed(path) }, output, color), output);
+  }
+  assert.equal(highlightSearchOutput("bash", { command: `${search} --json` }, output, color), output);
 });
