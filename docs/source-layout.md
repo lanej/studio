@@ -6,7 +6,7 @@ Studio groups application source by the capability that owns its behavior. A dir
 
 | Directory | Purpose and placement |
 | --- | --- |
-| [`activation/`](../activation/) | Loaded release identity, activation admission and background-authority checks. The Pi adapter is [`extension.ts`](../activation/extension.ts); activation keeps running sessions and unsettled work fenced during release changes. |
+| [`activation/`](../activation/) | Loaded package identity, activation admission and background-authority checks. The Pi adapter is [`extension.ts`](../activation/extension.ts); activation keeps running sessions and unsettled work fenced during activation. |
 | [`code-intelligence/`](../code-intelligence/) | Language services, diagnostics, source scopes, edits and syntax observations. Shell, heredoc and embedded workflow-language parsing live beside the Tree-sitter loader. Tool-specific display consumes those observations. |
 | [`components/`](../components/) | Studio-owned terminal presentation shared across capabilities: pane framing and focus, Markdown/detail panels, navigation, key hints, status keys and terminal links. Use the shared Pi component API and semantic theme roles. |
 | [`config/`](../config/) | Supporting application configuration concerns. [`state.ts`](../config/state.ts) supplies shared `stateDirectory()` resolution from `STUDIO_STATE_DIR` or the XDG default; individual capabilities own their records and stores. |

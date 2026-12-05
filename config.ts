@@ -102,9 +102,6 @@ export const defaultMermaidAppearance = {
 };
 const rgb = z.string().regex(/^#[0-9a-f]{6}$/iu);
 const refreshInterval = z.number().int().min(1_000).max(60_000);
-const releasePolicy = z.strictObject({
-  keep: z.number().int().positive().default(3),
-});
 const terminalTheme = z.strictObject({
   base: z.string().min(1).default("sage-midnight"),
   appearance: z.enum(["dark", "light"]).optional(),
@@ -149,7 +146,10 @@ export const runtimeProjectSchema = z
 export const configSchema = z
   .object({
     keybindings: paneKeybindingsSchema,
-    installation: z.strictObject({ releases: releasePolicy.optional() }).optional(),
+    installation: z
+      .strictObject({ releases: z.strictObject({ keep: z.unknown() }).optional() })
+      .transform(() => undefined)
+      .optional(),
     runtime: z
       .object({
         enabled: z.boolean().default(false),
@@ -338,7 +338,6 @@ export const exampleConfig = {
     mermaid: { ...defaultMermaidAppearance, timeout_ms: defaultMermaidTimeoutMs, executable: "mmdc" },
     refresh: defaultDisplayRefresh,
   },
-  installation: { releases: releasePolicy.parse({}) },
   lsp: { enabled: true },
   integrations: {
     zellij: { enabled: true, executable: "zellij" },
