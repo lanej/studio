@@ -2,6 +2,7 @@ import { configuredThemeVariables, usesThemeBase } from "../components/theme-ide
 import { shellElapsed, shellOutputPreview } from "./shell-preview.ts";
 import { parseArgs } from "node:util";
 import { posix, resolve } from "node:path";
+import { shellStyleRows } from "./shell-styles.ts";
 import { estimateShellUsage } from "./shell-usage.ts";
 import { captureSearchSyntax, searchSyntax } from "./search-syntax.ts";
 import { analyzeShell, prepareShellSyntax } from "../code-intelligence/shell-syntax.ts";
@@ -414,6 +415,7 @@ const outputDetails = z
     matchLimitReached: z.number().optional(),
     linesTruncated: z.boolean().optional(),
     studioSearchSyntax: searchSyntax.optional().catch(undefined),
+    shellStyles: z.unknown().optional(),
   })
   .loose();
 
@@ -585,9 +587,24 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                   )
                 : output;
               const originalRows = output.split("\n");
+              const nativeRows = shellStyleRows(
+                output,
+                block?.type === "text" ? block.text : "",
+                details.success ? details.data.shellStyles : undefined,
+                theme,
+                options.isPartial
+                  ? "toolPendingBg"
+                  : context.isError || result.isError === true
+                    ? "toolErrorBg"
+                    : "toolSuccessBg",
+              );
               const source = styled
                 .split("\n")
-                .map((line, row) => (line !== "" && line === originalRows[row] ? theme.fg("toolOutput", line) : line))
+                .map(
+                  (line, row) =>
+                    nativeRows.get(row) ??
+                    (line !== "" && line === originalRows[row] ? theme.fg("toolOutput", line) : line),
+                )
                 .join("\n");
               return shellOutputPreview(source, theme, {
                 expanded: options.expanded,
