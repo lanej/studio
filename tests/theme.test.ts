@@ -654,6 +654,26 @@ await test("shell command and expansion scopes stay inside their syntactic conte
     "cat <<-'EOF' 2>/dev/null",
     "return $name",
     "\tEOF",
+    "if [[ -n x ]]; then",
+    "cat <<-NOTE",
+    "\treturn '$expanded' \\$escaped",
+    "\tNOTE",
+    'cat <<"NOTE"',
+    "return $double_quoted",
+    "NOTE",
+    "fi",
+    "cat <<\\NOTE",
+    "return $backslash_quoted",
+    "NOTE",
+    "cat <<NO'T'E",
+    "return $partially_quoted",
+    "NOTE",
+    "cat <<OUTER",
+    "$(cat <<INNER",
+    "$nested",
+    "INNER",
+    ")",
+    "OUTER",
     "args=(",
     "  return",
     ")",
@@ -680,13 +700,19 @@ await test("shell command and expansion scopes stay inside their syntactic conte
         "printf",
         "cat",
         "cat",
+        "cat",
+        "cat",
+        "cat",
+        "cat",
+        "cat",
+        "cat",
         "lookup",
         "inner",
         "finish",
         "choose",
       ]);
-      assert.deepEqual(spans("syntaxInterpolation"), ["$(", "$(", ")", ")", "$(", ")"]);
-      assert.deepEqual(spans("syntaxReference"), ["item", "$fallback", "item"]);
+      assert.deepEqual(spans("syntaxInterpolation"), ["$(", ")", "$(", "$(", ")", ")", "$(", ")"]);
+      assert.deepEqual(spans("syntaxReference"), ["$expanded", "$nested", "item", "$fallback", "item"]);
     }
   } finally {
     setThemeInstance(fallback);

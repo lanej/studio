@@ -1,8 +1,8 @@
 diff --git a/lib/languages/bash.js b/lib/languages/bash.js
-index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..665b5146b2fac8a182ca0f689092ba1c12242e67 100644
+index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..bd25998776e8e8b6deb1a3d757777f2316b732ae 100644
 --- a/lib/languages/bash.js
 +++ b/lib/languages/bash.js
-@@ -34,44 +34,60 @@ Category: common
+@@ -34,44 +34,82 @@ Category: common
  /** @type LanguageFn */
  function bash(hljs) {
 -  const VAR = {};
@@ -71,14 +71,36 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..665b5146b2fac8a182ca0f689092ba1c
    };
 +  // Keep input data out of command positions, even with a pipeline or
 +  // other redirects after the marker. Only <<- permits an indented ending.
-+  function heredoc(operator, closingLine) {
-+    return hljs.END_SAME_AS_BEGIN({
++  function heredocs(operator, closingLine) {
++    const mode = (marker, contains) => ({
 +      className: 'string',
-+      begin: concat(operator, /[ \t]*['"\\]?(\w+)['"]?(?=[\s;&|<>]|$)[^\n]*/),
++      begin: concat(operator, /[ \t]*/, marker, /(?=[\s;&|<>]|$)[^\n]*/),
 +      excludeBegin: true,
 +      end: closingLine,
++      // Highlight.js 10 shares callback data between nested uses of a mode.
++      // Track open markers per capture, including renders of incomplete input.
++      'on:begin': (match, { data }) => {
++        if (data.source !== match.input || match.index <= data.lastStart) data.markers = [];
++        data.source = match.input;
++        data.lastStart = match.index;
++        data.markers.push(match[1].replace(/['"\\]/g, ''));
++      },
++      'on:end': (match, response) => {
++        const data = response.data;
++        if (match[1] !== data.markers[data.markers.length - 1]) return response.ignoreMatch();
++        data.markers.pop();
++        if (!data.markers.length) delete data.source;
++      },
++      contains,
 +      relevance: 0
 +    });
++    // In an unquoted body, backslashes can protect a dollar, backtick,
++    // backslash or newline. Other text, including quote marks, stays literal.
++    return [
++      mode(/([\w-]+)/, [{begin: /\\[$`\\\n]/}, VAR, BRACED_VAR, SPECIAL_VAR,
++        hljs.inherit(ARITHMETIC, {begin: /\$\(\(/}), SUBST]),
++      mode(/((?:[\w-]|\\[\w-]|'[\w-]*'|"[\w-]*")+)/, [])
++    ];
 +  }
 +  const ARITHMETIC = {
 +    begin: /\$?\(\(/,
@@ -91,7 +113,7 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..665b5146b2fac8a182ca0f689092ba1c
 +  };
    const QUOTE_STRING = {
      className: 'string',
-@@ -80,26 +96,16 @@ function bash(hljs) {
+@@ -80,26 +118,16 @@ function bash(hljs) {
        hljs.BACKSLASH_ESCAPE,
        VAR,
 +      BRACED_VAR,
@@ -123,14 +145,14 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..665b5146b2fac8a182ca0f689092ba1c
 +    ARITHMETIC, SUBST, QUOTE_STRING, APOS_STRING);
    const SH_LIKE_SHELLS = [
      "fish",
-@@ -119,5 +125,5 @@ function bash(hljs) {
+@@ -119,5 +147,5 @@ function bash(hljs) {
    const FUNCTION = {
      className: 'function',
 -    begin: /\w[\w\d_]*\s*\(\s*\)\s*\{/,
 +    begin: /\b\w[\w\d_]*\s*\(\s*\)\s*\{/,
      returnBegin: true,
      contains: [hljs.inherit(hljs.TITLE_MODE, {begin: /\w[\w\d_]*/})],
-@@ -125,42 +131,69 @@ function bash(hljs) {
+@@ -125,42 +153,69 @@ function bash(hljs) {
    };
 -
 +
@@ -159,7 +181,7 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..665b5146b2fac8a182ca0f689092ba1c
 +    relevance: 0
 +  };
 +  const CONDITIONAL = {
-+    begin: /\[\[(?=\s)/, end: /(?<=\s)\]\]/,
++    begin: /\[\[(?=\s)/, end: /\s\]\](?=$|[\s;&|)<>])/,
 +    contains: [QUOTE_STRING, APOS_STRING, hljs.BACKSLASH_ESCAPE, ARITHMETIC,
 +      SUBST, VAR, BRACED_VAR, SPECIAL_VAR],
 +    relevance: 0
@@ -173,8 +195,8 @@ index bfbf4d15e6fb80bb75b6fbcffe7bf22c73891628..665b5146b2fac8a182ca0f689092ba1c
 +    CONDITIONAL,
 +    ARITHMETIC,
 +    hljs.HASH_COMMENT_MODE,
-+    heredoc(/(?<!<)<<-/, /^\t*(\w+)$/),
-+    heredoc(/(?<!<)<</, /^(\w+)$/),
++    ...heredocs(/(?<!<)<<-/, /^\t*([\w-]*)$/),
++    ...heredocs(/(?<!<)<</, /^([\w-]*)$/),
 +    QUOTE_STRING,
 +    APOS_STRING,
 +    hljs.BACKSLASH_ESCAPE,
