@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   appendFileSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -330,12 +331,29 @@ assert.equal(typeof adapter.registerSocrates, "function");
   const theme = join(agent, "themes/dotfiles.json");
   rmSync(theme);
   symlinkSync(join(legacy, "resources/theme.json"), theme);
+  const alternateAgent = join(home, "alternate-agent");
+  mkdirSync(join(alternateAgent, "themes"), { recursive: true });
+  const alternateSettings = join(alternateAgent, "settings.json");
+  const alternateTheme = join(alternateAgent, "themes/dotfiles.json");
+  writeFileSync(alternateSettings, JSON.stringify({ packages: [legacy], theme: "dotfiles" }));
+  symlinkSync(join(legacy, "resources/theme.json"), alternateTheme);
   const legacyConfig = join(home, "studio.toml");
   writeFileSync(legacyConfig, "[installation.releases]\nkeep = 2\n");
   env["STUDIO_CONFIG"] = legacyConfig;
+  const legacyRuntime = join(legacy, "runtime");
+  mkdirSync(legacyRuntime);
+  copyFileSync(realpathSync(bun), join(legacyRuntime, "bun"));
+  env["PATH"] = [legacyRuntime, normalPath].join(delimiter);
+  lifecycle("build", { expected: 1, stderrContains: "shared Bun on PATH outside the Studio package" });
+  assert.equal(realpathSync(launcher), join(legacy, "scripts/studio"));
+  env["PATH"] = normalPath;
+  rmSync(legacyRuntime, { recursive: true });
   lifecycle("build");
   assert(lstatSync(launcher).isFile());
-  assert(!existsSync(legacy), "An idle legacy package should be removed");
+  assert(lstatSync(legacy).isSymbolicLink(), "An idle legacy package should become a compatibility link");
+  assert.equal(realpathSync(legacy), installed);
+  assert.deepEqual(json(alternateSettings), { packages: [legacy], theme: "dotfiles" });
+  assert.equal(realpathSync(alternateTheme), join(installed, "resources/theme.json"));
   assert.equal(readFileSync(join(foreign, "keep"), "utf8"), "unowned");
   assert.deepEqual(z.object({ packages: z.array(z.string()) }).parse(json(settingsPath)).packages, [other, installed]);
   assert.equal(realpathSync(theme), join(installed, "resources/theme.json"));
@@ -363,7 +381,60 @@ assert.equal(typeof adapter.registerSocrates, "function");
   assert.equal(realpathSync(settingsPath), savedSettings);
   rmSync(settingsPath);
   renameSync(savedSettings, settingsPath);
+
+  const holdConfigureLock = Bun.spawn(
+    [
+      bun,
+      "-e",
+      `
+import { dlopen, FFIType } from "bun:ffi";
+import { openSync } from "node:fs";
+const libc = dlopen(process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6", {
+  flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+});
+const fd = openSync(process.argv[1], "r+");
+if (libc.symbols.flock(fd, 2) !== 0) process.exit(1);
+console.log("locked");
+await Bun.stdin.text();
+`,
+      join(agent, ".studio-configure.lock"),
+    ],
+    { env, cwd: source, stdin: "pipe", stdout: "pipe", stderr: "inherit" },
+  );
+  const lockOutput = holdConfigureLock.stdout.getReader();
+  const lockMessage = await lockOutput.read();
+  assert.equal(new TextDecoder().decode(lockMessage.value).trim(), "locked");
+  const build = Bun.spawn([bun, "scripts/lifecycle.mjs", "build"], {
+    env,
+    cwd: source,
+    stdout: "ignore",
+    stderr: "pipe",
+  });
+  const buildMessage = new Response(build.stderr).text();
+  try {
+    const deadline = Date.now() + commandTimeout;
+    let replaced = false;
+    while (!replaced && build.exitCode === null && Date.now() < deadline) {
+      const manifest = join(installed, "installation.json");
+      if (existsSync(manifest))
+        replaced = z.object({ fingerprint: z.string() }).parse(json(manifest)).fingerprint !== identity.fingerprint;
+      if (!replaced) await Bun.sleep(20);
+    }
+    assert(replaced && build.exitCode === null, "Expected a switched package awaiting Pi registration");
+    build.kill("SIGTERM");
+    await Bun.sleep(75);
+    assert.equal(build.exitCode, null, "The installer must settle registration before exiting on SIGTERM");
+  } finally {
+    holdConfigureLock.stdin.end();
+    lockOutput.releaseLock();
+    await holdConfigureLock.exited;
+  }
+  assert.equal(await build.exited, 0, await buildMessage);
+  assert.match(await buildMessage, /finished committing the installation after receiving an interrupt/u);
+  assert(!existsSync(lock));
+  rmSync(launcher);
   lifecycle("build");
+
   const updated = statusResult.parse(JSON.parse(lifecycle("status")));
   assert(updated.installed_fingerprint !== null && updated.installed_fingerprint !== status.installed_fingerprint);
   assert(lstatSync(launcher).isFile());

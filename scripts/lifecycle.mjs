@@ -10,7 +10,7 @@ import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFi
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const prefix = resolve(process.env.STUDIO_PREFIX ?? join(homedir(), '.local'));
@@ -24,6 +24,37 @@ function run(argv, cwd = root, capture = false) {
   const result = spawnSync(argv[0], argv.slice(1), { cwd, encoding: 'utf8', stdio: capture ? 'pipe' : ['inherit', 'inherit', 'inherit'] });
   if (result.error || result.status !== 0) throw new Error(`${argv[0]} failed: ${result.error?.message ?? result.stderr ?? result.status}`);
   return result.stdout?.trim() ?? '';
+}
+const installSignals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+function registerPackage(bun) {
+  // The installer settles registration even if its foreground process group is interrupted.
+  return new Promise((resolve, reject) => {
+    const child = spawn(bun, ['--no-env-file', `--config=${join(installation, 'resources/bunfig.toml')}`,
+      join(installation, 'scripts/configure.ts'), installation], { cwd: root, detached: true, stdio: 'inherit' });
+    child.once('error', reject);
+    child.once('close', (code, signal) => {
+      if (code === 0) resolve();
+      else reject(new Error(`Studio Pi configuration failed: ${signal ?? code}`));
+    });
+  });
+}
+function aliasLegacyPackage(directory) {
+  const stage = mkdtempSync(join(dirname(directory), '.studio-migration-'));
+  const original = join(stage, 'previous');
+  const alias = join(stage, 'package');
+  try {
+    symlinkSync(realpathSync(installation), alias);
+    renameSync(directory, original);
+    try {
+      renameSync(alias, directory);
+    } catch (error) {
+      renameSync(original, directory);
+      throw error;
+    }
+    rmSync(original, { recursive: true });
+  } finally {
+    if (!existsSync(original)) rmSync(stage, { recursive: true });
+  }
 }
 function installedFiles(directory, relative = '') {
   return readdirSync(directory, { withFileTypes: true }).sort((a,b) => a.name.localeCompare(b.name)).flatMap(entry => {
@@ -88,7 +119,12 @@ try {
   const fingerprint = digest(root, names);
   mkdirSync(lib, { recursive: true });
   const lock = join(lib, '.studio-install.lock');
-  mkdirSync(lock);
+  try {
+    mkdirSync(lock);
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    throw new Error(`Studio installation lock is held at ${lock}. If the installer was forcibly stopped, inspect its staging and previous package before retrying.`, { cause: error });
+  }
   const stage = join(lock, 'package');
   const backup = join(lock, 'previous');
   let launcherStage;
@@ -101,12 +137,15 @@ try {
       throw new Error(`Preserving local executable: ${launcher}`);
     const previous = lstatSync(installation, { throwIfNoEntry: false });
     const previousRecord = previous?.isDirectory() === true ? installedRecord(installation, { complete: true }) : null;
-    if (previous && (previousRecord === null || current !== installation))
+    if (previous && (previousRecord === null || (current !== null && current !== installation)))
       throw new Error(`Preserving unrecognized or modified Studio package: ${installation}`);
     const legacy = current === null || current === installation ? [] : legacyInstallations(legacyStore);
     const activationDirectory = join(stateDirectory(), 'activation');
     const replace = previousRecord?.fingerprint !== fingerprint || previousRecord.platform !== process.platform || previousRecord.arch !== process.arch;
     const affected = [...legacy, ...(replace && previous ? [realpathSync(installation)] : [])];
+    const runningBun = realpathSync(process.execPath);
+    if (affected.some((path) => selected.path.startsWith(`${path}/`) || runningBun.startsWith(`${path}/`)))
+      throw new Error('Run the installer with a shared Bun on PATH outside the Studio package being replaced.');
     requireIdleInstallation(affected, activationDirectory);
     const bun = selected.path;
     if (replace) {
@@ -127,31 +166,43 @@ try {
       const files = installedFiles(stage);
       const installed = { minimum, revision, fingerprint, platform: process.platform, arch: process.arch, files, sha256: digest(stage, files) };
       writeFileSync(join(stage, 'installation.json'), JSON.stringify(installed) + '\n');
+    }
+    if (replace || current === null) {
       mkdirSync(dirname(launcher), { recursive: true });
       launcherStage = mkdtempSync(join(dirname(launcher), '.studio-install-'));
-      cpSync(join(stage, 'scripts/studio'), join(launcherStage, 'next'));
+      cpSync(join(replace ? stage : installation, 'scripts/studio'), join(launcherStage, 'next'));
       if (current === installation) linkSync(launcher, join(launcherStage, 'previous'));
       else if (current !== null) symlinkSync(readlinkSync(launcher), join(launcherStage, 'previous'));
-      requireIdleInstallation(affected, activationDirectory);
-      if (previous) renameSync(installation, backup);
-      try {
-        renameSync(stage, installation);
-      } catch (error) {
-        if (previous) renameSync(backup, installation);
-        throw error;
-      }
     }
+    let packageSwitched = false;
+    let interrupted = false;
+    const deferInterrupt = () => { interrupted = true; };
+    for (const signal of installSignals) process.on(signal, deferInterrupt);
     try {
+      if (replace) {
+        requireIdleInstallation(affected, activationDirectory);
+        if (previous) renameSync(installation, backup);
+        try {
+          renameSync(stage, installation);
+        } catch (error) {
+          if (previous) renameSync(backup, installation);
+          throw error;
+        }
+        packageSwitched = true;
+      }
       if (launcherStage !== undefined) {
         renameSync(join(launcherStage, 'next'), launcher);
         launcherSwitched = true;
       }
-      run([bun, '--no-env-file', `--config=${join(installation, 'resources/bunfig.toml')}`, join(installation, 'scripts/configure.ts'), installation]);
+      await registerPackage(bun);
       committed = true;
     } finally {
-      if (replace && !committed) {
-        rmSync(installation, { recursive: true });
-        if (previous) renameSync(backup, installation);
+      for (const signal of installSignals) process.off(signal, deferInterrupt);
+      if (!committed) {
+        if (packageSwitched) {
+          rmSync(installation, { recursive: true });
+          if (previous) renameSync(backup, installation);
+        }
         if (launcherSwitched) {
           if (current === null) rmSync(launcher);
           else renameSync(join(launcherStage, 'previous'), launcher);
@@ -159,12 +210,13 @@ try {
         }
       }
     }
+    if (interrupted) console.error('Studio finished committing the installation after receiving an interrupt.');
     for (const directory of legacy) {
       try {
         requireIdleInstallation([directory], activationDirectory);
         if (!installedRecord(directory, { complete: true }))
           throw new Error('its installed files differ from the recorded package');
-        rmSync(directory, { recursive: true });
+        aliasLegacyPackage(directory);
       } catch (error) {
         console.error(`Preserved legacy Studio package ${directory}: ${error instanceof Error ? error.message : String(error)}`);
       }
