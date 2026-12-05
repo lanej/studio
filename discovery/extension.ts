@@ -357,6 +357,7 @@ export function registerDiscovery(
         selected = undefined;
         onSelectionChange?.();
         socrates.refresh(ctx);
+        supervision.watch(ctx);
       }
       ctx.ui.notify("Direct coding. Resume a saved discovery with /discoveries.", "info");
       return Promise.resolve();

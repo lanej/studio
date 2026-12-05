@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -81,6 +81,7 @@ async function discoveryFixture(t: TestContext) {
   const openLead = () => discoveryLead(project, agentDir, (authority) => authorities.push(authority));
   return {
     state,
+    config,
     project,
     other,
     authority,
@@ -233,6 +234,50 @@ async function discoveryLead(
     reviewUI,
   };
 }
+
+await test("the approving lead supervises its selected Producer goal while runtime is enabled", async (t) => {
+  const { project, config, target, ctx, session, store, save, draft, firstTask, prompt, runner } =
+    await discoveryFixture(t);
+  await save(draft);
+  assert.match(await prompt(), /requested code changes directly/u);
+  const record = store.list(project)[0];
+  assert.ok(record);
+  store.change(record.id, (row) => {
+    const digest = planDigest(draft);
+    row.handoff = {
+      operation: randomUUID(),
+      revision: row.revision,
+      digest,
+      phase: HandoffPhase.Complete,
+      target: { ...target, id: target.source.projectId },
+      supervision: { session: session.getSessionId(), dispatched: [], received: [] },
+    };
+    row.approved = digest;
+    row.graph = { root: "work", [firstTask.key]: "work-change" };
+  });
+  const write = () =>
+    runner.emitToolCall({
+      type: "tool_call",
+      toolCallId: "direct-write",
+      toolName: "write",
+      input: { path: "example.txt", content: "out of scope" },
+    });
+  assert.match(await prompt(), /Studio is supervising the selected approved handoff/u);
+  assert.equal((await write())?.block, true);
+
+  const settings = await readFile(config, "utf8");
+  await writeFile(config, JSON.stringify({ runtime: { enabled: false } }));
+  assert.match(await prompt(), /requested code changes directly/u);
+  assert.equal((await write())?.block, undefined);
+  await writeFile(config, settings);
+  assert.match(await prompt(), /Studio is supervising/u);
+
+  const detach = runner.getCommand("socrates-end");
+  assert.ok(detach);
+  await detach.handler("", ctx);
+  assert.match(await prompt(), /requested code changes directly/u);
+  assert.equal((await write())?.block, undefined);
+});
 
 await test("a daily lead codes directly and can save and revise a private plan without a runtime handoff", async (t) => {
   const { project, discovery, store, ctx, session, prompt, save, firstTask, draft, approve } =

@@ -160,14 +160,16 @@ export function registerSupervision(
   let activeDiscovery: string | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   let lastStatus: string | undefined;
+  let generation = 0;
   const stop = () => {
+    generation++;
     clearInterval(timer);
     timer = undefined;
     lastStatus = undefined;
     active = false;
     activeDiscovery = undefined;
   };
-  const refresh = (ctx: ExtensionContext) => {
+  const refresh = async (ctx: ExtensionContext, watching: number) => {
     if (!ctx.hasUI) return;
     const record = selected(ctx);
     const ownership = record?.handoff?.supervision;
@@ -190,10 +192,15 @@ export function registerSupervision(
           }
         });
     }
+    const enabled = result !== undefined && (await loadConfig()).runtime.enabled;
+    if (watching !== generation) return;
+    const currentSelection = selected(ctx);
+    if (currentSelection?.id !== record?.id || currentSelection?.handoff?.operation !== record?.handoff?.operation)
+      return;
     const status =
       result === undefined
         ? undefined
-        : `${result.state} · ${String(result.complete)}/${String(result.total)} verified`;
+        : `${!enabled && result.state !== "Complete" ? "Supervision paused" : result.state} · ${String(result.complete)}/${String(result.total)} verified`;
     if (lastStatus !== status) {
       ctx.ui.setStatus(statusKey, status);
       lastStatus = status;
@@ -202,6 +209,7 @@ export function registerSupervision(
       !record ||
       !ownership ||
       !result ||
+      !enabled ||
       result.state === "Queuing" ||
       ownership.session !== ctx.sessionManager.getSessionId() ||
       busy() ||
@@ -245,19 +253,31 @@ export function registerSupervision(
       );
   };
   const watch = (ctx: ExtensionContext, approving = false) => {
+    const watching = ++generation;
     clearInterval(timer);
     timer = undefined;
     if (!ctx.hasUI) return;
-    const update = () => {
+    let refreshing = false;
+    const refreshOnce = async () => {
+      if (refreshing) return;
+      refreshing = true;
       try {
-        refresh(ctx);
+        await refresh(ctx, watching);
       } catch {
+        if (watching !== generation) return;
         const status = "Supervision · status unavailable";
         if (lastStatus !== status) {
           ctx.ui.setStatus(statusKey, status);
           lastStatus = status;
         }
+      } finally {
+        refreshing = false;
       }
+    };
+    const update = () => {
+      void refreshOnce().catch((error: unknown) => {
+        console.error(error);
+      });
     };
     update();
     if (!approving && selected(ctx)?.handoff?.supervision === undefined) return;
@@ -267,14 +287,17 @@ export function registerSupervision(
   pi.on("session_start", (_event, ctx) => {
     watch(ctx);
   });
+  pi.on("session_tree", (_event, ctx) => {
+    watch(ctx);
+  });
   pi.on("session_shutdown", stop);
-  pi.on("before_agent_start", (event, ctx) => {
+  pi.on("before_agent_start", async (event, ctx) => {
     active = event.messageType === "custom" && event.message.customType === turnType;
     activeDiscovery = undefined;
+    const record = selected(ctx);
+    const ownership = record?.handoff?.supervision;
     if (event.messageType === "custom" && active) {
       const notice = noticeSchema.safeParse(event.message.details);
-      const record = selected(ctx);
-      const ownership = record?.handoff?.supervision;
       if (
         notice.success &&
         record?.id === notice.data.discovery &&
@@ -291,13 +314,23 @@ export function registerSupervision(
           activeDiscovery = record.id;
         }
       }
+    } else if (
+      record !== undefined &&
+      record.handoff?.phase === HandoffPhase.Complete &&
+      ownership?.session === ctx.sessionManager.getSessionId() &&
+      (await loadConfig()).runtime.enabled &&
+      selected(ctx)?.handoff?.operation === record.handoff.operation &&
+      goal(record)?.state !== "Complete"
+    ) {
+      active = true;
+      activeDiscovery = record.id;
     }
     if (active)
       return {
         systemPrompt:
           activeDiscovery === undefined
             ? `${event.systemPrompt}\n\nThis supervision notice belongs to a different or obsolete handoff. End the turn without acting.`
-            : `${event.systemPrompt}\n\nA Studio supervision event started this turn. Inspect the approved handoff with recover_socrates_work. Use existing bounded corrections or resume when evidence authorizes them. Ask the operator about consequential changes. Never execute worker changes yourself, revise scope, or claim completion beyond the recorded receipts. If work is already progressing, give a short status and yield.`,
+            : `${event.systemPrompt}\n\nStudio is supervising the selected approved handoff. Inspect it with recover_socrates_work. Use bounded corrections or resume when evidence authorizes them. Respect the session’s attendance mode when a consequential decision is needed. Leave implementation to Producer and report completion from retained receipts. If work is progressing, give a short status and yield. Use a separate discovery or end this selection for work outside this goal.`,
       };
     return undefined;
   });
