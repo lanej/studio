@@ -220,6 +220,7 @@ async function discoveryLead(
     discovery,
     ctx,
     runner,
+    runtime,
     session,
     prompt,
     toolContext,
@@ -236,7 +237,7 @@ async function discoveryLead(
 }
 
 await test("the approving lead supervises its selected Producer goal while runtime is enabled", async (t) => {
-  const { project, config, target, ctx, session, store, save, draft, firstTask, prompt, runner } =
+  const { project, config, target, ctx, session, store, save, draft, firstTask, prompt, runner, runtime } =
     await discoveryFixture(t);
   await save(draft);
   assert.match(await prompt(), /requested code changes directly/u);
@@ -271,6 +272,43 @@ await test("the approving lead supervises its selected Producer goal while runti
   assert.equal((await write())?.block, undefined);
   await writeFile(config, settings);
   assert.match(await prompt(), /Studio is supervising/u);
+
+  const previousDispatch = randomUUID();
+  store.change(record.id, (row) => {
+    const ownership = row.handoff?.supervision;
+    assert.ok(ownership);
+    ownership.dispatched.push("approved");
+    ownership.dispatch = { id: previousDispatch, retryAt: 0 };
+  });
+  const { promise: retried, resolve } = Promise.withResolvers<Parameters<typeof runtime.sendMessage>[0]>();
+  runtime.sendMessage = (message) => {
+    resolve(message);
+  };
+  runner.setUIContext({ ...ctx.ui });
+  t.after(async () => {
+    await runner.emit({ type: "session_shutdown", reason: "quit" });
+  });
+  const refresh = () =>
+    runner.emit({ type: "session_tree", oldLeafId: session.getLeafId(), newLeafId: session.getLeafId() });
+  await refresh();
+  const notice = await Promise.race([retried, Bun.sleep(1000).then(() => assert.fail("Supervision did not retry"))]);
+  const ownership = store.get(record.id).handoff?.supervision;
+  assert.ok(ownership?.dispatch);
+  assert.notEqual(ownership.dispatch.id, previousDispatch);
+  assert.deepEqual(ownership.dispatched, ["approved"]);
+  assert.deepEqual(ownership.received, []);
+  assert.deepEqual(notice.details, {
+    discovery: record.id,
+    operation: store.get(record.id).handoff?.operation,
+    dispatch: ownership.dispatch.id,
+    receipts: ["approved"],
+  });
+  session.appendCustomMessageEntry(notice.customType, notice.content, notice.display, notice.details);
+  await refresh();
+  const receiptDeadline = performance.now() + 1_000;
+  while (performance.now() < receiptDeadline && store.get(record.id).handoff?.supervision?.received.length === 0)
+    await Bun.sleep(5);
+  assert.deepEqual(store.get(record.id).handoff?.supervision?.received, ["approved"]);
 
   const detach = runner.getCommand("socrates-end");
   assert.ok(detach);

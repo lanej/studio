@@ -156,7 +156,7 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Bind the pinned Producer checkout
         env:
-          PRODUCER_REVISION: 00d8eb49e84106909435a4d3b221244948d0894d
+          PRODUCER_REVISION: 72e65fb72f994ada98b8cd96e2709cc13f513a62
         run: |
           producer="$RUNNER_TEMP/producer"
           git init --quiet "$producer"

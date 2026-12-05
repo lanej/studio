@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { rm } from "node:fs/promises";
+import { access, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { stripTerminalSequences } from "@earendil-works/pi-tui";
+import { z } from "zod";
+import { run } from "../process.ts";
 import {
   complete,
   completionSchema,
@@ -45,8 +49,48 @@ try {
   await view.send("Do not deliver this guidance\r");
   await view.wait(() => view.text().includes("Switch to Attended to interact"), "unattended input is refused");
   assert.equal(requests.length, 1, "Attempted interaction must not start or steer a provider turn");
+  for (const prefix of ["!", "!!"]) {
+    const marker = prefix === "!" ? "shell-visible" : "shell-excluded";
+    const offset = view.raw.length;
+    await view.send(`${prefix}touch ${marker}\r`);
+    await view.wait(
+      () =>
+        stripTerminalSequences(view.raw.subarray(offset).toString()).includes(
+          "Switch to Attended before running a shell command.",
+        ),
+      "unattended shell input is refused",
+    );
+    await assert.rejects(access(join(project, marker)), { code: "ENOENT" });
+  }
+  const inventory = await run(process.execPath, [join(import.meta.dir, "../scripts/lifecycle.mjs"), "inventory"], {
+    env,
+  });
+  const target = z
+    .object({
+      targets: z.array(
+        z.object({
+          admitted_bash_dispatches: z.number().optional(),
+          uncertain_bash_authority: z.boolean().optional(),
+          sessions: z.array(z.object({ cwd: z.string() })).optional(),
+        }),
+      ),
+    })
+    .parse(JSON.parse(inventory))
+    .targets.find((item) => item.sessions?.some((session) => session.cwd === project) === true);
+  assert.ok(target, "The attendance fixture has a native activation target");
+  assert.equal(target.admitted_bash_dispatches, 0);
+  assert.equal(target.uncertain_bash_authority, false);
 
   await view.send("/attendance attended\r");
+  await view.send("!!touch shell-attended\r");
+  await view.wait(
+    async () =>
+      await access(join(project, "shell-attended")).then(
+        () => true,
+        () => false,
+      ),
+    "attended shell input runs",
+  );
   await view.send("The operator is back\r");
   await view.wait(() => view.text().includes("Attended reply accepted."), "attended mode restores the Studio composer");
   assert.match(requests[1]?.messages.map(messageText).join("\n") ?? "", /Attendance is Attended/u);

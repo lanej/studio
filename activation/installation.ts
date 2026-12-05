@@ -1,7 +1,33 @@
 import { execFileSync } from "node:child_process";
-import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { closeSync, constants, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import { dlopen, FFIType } from "bun:ffi";
 import { z } from "zod";
+
+export function lockStudioPackageReplacement(lib: string): () => void {
+  const libc = dlopen(process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6", {
+    flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+  });
+  try {
+    const fd = openSync(
+      join(lib, ".studio-package-use.lock"),
+      constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW,
+      0o600,
+    );
+    const exclusiveNonblocking = 2 | 4;
+    if (libc.symbols.flock(fd, exclusiveNonblocking) !== 0) {
+      closeSync(fd);
+      throw new Error(
+        "The Studio package is in use. Stop Producer and wait for its runtime to settle before upgrading.",
+      );
+    }
+    return () => {
+      closeSync(fd);
+    };
+  } finally {
+    libc.close();
+  }
+}
 
 const installation = z.object({
   fingerprint: z.string().regex(/^[a-f0-9]{64}$/u),
@@ -87,6 +113,19 @@ export function requireIdleInstallation(paths: string[], directory: string): voi
   const identified = new Set<number>();
   for (const instance of processes) {
     if (paths.some((path) => instance.command.includes(`${path}/`))) active(instance.pid);
+    const producer =
+      /(?:^|\s)--config=(\/.*?)\/bunfig\.toml\s+(?:--preload=\1\/scripts\/studio-package-use\.ts\s+)?\1\/cli\.ts\s+serve(?:\s|$)/u.exec(
+        instance.command,
+      )?.[1];
+    if (producer === undefined) continue;
+    let bound: string;
+    try {
+      bound = realpathSync(join(producer, "node_modules/@lanej/studio"));
+    } catch (error) {
+      if (absent(error)) continue;
+      throw error;
+    }
+    if (paths.includes(bound)) active(instance.pid);
   }
   const info = lstatSync(directory, { throwIfNoEntry: false });
   if (info !== undefined && (!info.isDirectory() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0))

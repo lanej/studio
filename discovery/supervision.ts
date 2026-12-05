@@ -10,14 +10,33 @@ import { ExecutionPhase } from "../execution/phase.ts";
 import { ExecutionStore, acceptedVerification, pendingDecision, type Execution } from "../execution/store.ts";
 import { TaskDelivery } from "../planning/plan.ts";
 import { runtimeWorkerState } from "../tasks/workers.ts";
-import { HandoffPhase, type Discovery } from "./model.ts";
+import { HandoffPhase, type Discovery, type DiscoveryHandoff } from "./model.ts";
 import { showSupervision, type SupervisionBead } from "./supervision-panel.ts";
 
 const statusKey = "studio-supervision";
 const supervisionPollMs = 1_500;
+const noticeRetryMs = 10_000;
 const turnType = "studio:supervision";
 const superviseTools = new Set(["recover_socrates_work", "ask_user_question", "read", "grep", "find", "ls"]);
-const noticeSchema = z.object({ discovery: z.uuid(), operation: z.uuid(), receipts: z.array(z.string()).min(1) });
+const noticeSchema = z.object({
+  discovery: z.uuid(),
+  operation: z.uuid(),
+  dispatch: z.uuid().optional(),
+  receipts: z.array(z.string()).min(1),
+});
+
+export function reserveSupervisionNotice(
+  ownership: NonNullable<DiscoveryHandoff["supervision"]>,
+  receipts: readonly string[],
+  now: number,
+) {
+  if (ownership.dispatch !== undefined && ownership.dispatch.retryAt > now) return undefined;
+  const pending = receipts.filter((receipt) => !ownership.received.includes(receipt));
+  if (pending.length === 0) return undefined;
+  ownership.dispatch = { id: crypto.randomUUID(), retryAt: now + noticeRetryMs };
+  ownership.dispatched = [...new Set([...ownership.dispatched, ...pending])];
+  return { dispatch: ownership.dispatch.id, receipts: pending };
+}
 
 interface GoalStatus {
   state: "Queuing" | "Supervising" | "Attention needed" | "Complete";
@@ -142,7 +161,12 @@ function retainedReceipts(ctx: ExtensionContext, record: Discovery): Set<string>
   for (const entry of ctx.sessionManager.getEntries()) {
     if (entry.type !== "custom_message" || entry.customType !== turnType) continue;
     const notice = noticeSchema.safeParse(entry.details);
-    if (notice.success && notice.data.discovery === record.id && notice.data.operation === record.handoff?.operation) {
+    if (
+      notice.success &&
+      notice.data.discovery === record.id &&
+      notice.data.operation === record.handoff?.operation &&
+      notice.data.dispatch === record.handoff.supervision?.dispatch?.id
+    ) {
       for (const receipt of notice.data.receipts) retained.add(receipt);
     }
   }
@@ -171,7 +195,11 @@ export function registerSupervision(
   };
   const refresh = async (ctx: ExtensionContext, watching: number) => {
     if (!ctx.hasUI) return;
+    const selection = selected(ctx);
+    const enabled = selection?.handoff?.supervision !== undefined && (await loadConfig()).runtime.enabled;
+    if (watching !== generation) return;
     const record = selected(ctx);
+    if (record?.id !== selection?.id || record?.handoff?.operation !== selection?.handoff?.operation) return;
     const ownership = record?.handoff?.supervision;
     const result = ownership === undefined || record === undefined ? undefined : goal(record);
     if (
@@ -186,17 +214,18 @@ export function registerSupervision(
       if (received.length > 0)
         change(record.id, (row) => {
           const current = row.handoff?.supervision;
-          if (row.handoff?.operation !== record.handoff?.operation || current?.session !== ownership.session) return;
+          if (
+            row.handoff?.operation !== record.handoff?.operation ||
+            current?.session !== ownership.session ||
+            current.dispatch?.id !== ownership.dispatch?.id
+          )
+            return;
           for (const receipt of received) {
             if (!current.received.includes(receipt)) current.received.push(receipt);
           }
+          if (current.dispatch !== undefined) current.dispatch.retryAt = 0;
         });
     }
-    const enabled = result !== undefined && (await loadConfig()).runtime.enabled;
-    if (watching !== generation) return;
-    const currentSelection = selected(ctx);
-    if (currentSelection?.id !== record?.id || currentSelection?.handoff?.operation !== record?.handoff?.operation)
-      return;
     const status =
       result === undefined
         ? undefined
@@ -217,27 +246,27 @@ export function registerSupervision(
       ctx.hasPendingMessages()
     )
       return;
-    const receipts = result.receipts.filter((receipt) => !ownership.dispatched.includes(receipt));
     const operation = record.handoff?.operation;
-    if (receipts.length === 0 || operation === undefined) return;
-    const reservation = { accepted: false };
+    const latest = selected(ctx)?.handoff?.supervision;
+    if (operation === undefined || latest?.session !== ownership.session) return;
+    const now = Date.now();
+    if (
+      (latest.dispatch !== undefined && latest.dispatch.retryAt > now) ||
+      result.receipts.every((receipt) => latest.received.includes(receipt))
+    )
+      return;
+    let notice: ReturnType<typeof reserveSupervisionNotice>;
     change(record.id, (row) => {
       const current = row.handoff?.supervision;
-      if (
-        row.handoff?.operation !== operation ||
-        current?.session !== ownership.session ||
-        receipts.some((receipt) => current.dispatched.includes(receipt))
-      )
-        return;
-      current.dispatched.push(...receipts);
-      reservation.accepted = true;
+      if (row.handoff?.operation !== operation || current?.session !== ownership.session) return;
+      notice = reserveSupervisionNotice(current, result.receipts, now);
     });
-    if (reservation.accepted)
+    if (notice !== undefined)
       pi.sendMessage(
         {
           customType: turnType,
           display: true,
-          details: { discovery: record.id, operation, receipts },
+          details: { discovery: record.id, operation, ...notice },
           content: [
             `Studio supervision · ${result.state}`,
             `Approved graph ${record.title} · ${String(result.complete)}/${String(result.total)} verified.`,
@@ -302,7 +331,8 @@ export function registerSupervision(
         notice.success &&
         record?.id === notice.data.discovery &&
         record.handoff?.operation === notice.data.operation &&
-        ownership?.session === ctx.sessionManager.getSessionId()
+        ownership?.session === ctx.sessionManager.getSessionId() &&
+        notice.data.dispatch === ownership.dispatch?.id
       ) {
         const retained = retainedReceipts(ctx, record);
         if (
@@ -375,7 +405,7 @@ export function registerSupervision(
             ...status,
             title: current.title,
             root: current.graph?.["root"],
-            noticePending: queue?.dispatched.some((receipt) => !queue.received.includes(receipt)) === true,
+            noticePending: queue !== undefined && status.receipts.some((receipt) => !queue.received.includes(receipt)),
           };
         },
         keys,

@@ -24,6 +24,15 @@ function mode(ctx: ExtensionContext): Mode {
 
 export const isUnattended = (ctx: ExtensionContext): boolean => mode(ctx) === "unattended";
 
+export function requireAttendedBash(ctx: ExtensionContext): void {
+  if (!isUnattended(ctx)) return;
+  const message = "Switch to Attended before running a shell command.";
+  ctx.ui.notify(message, "warning");
+  const refusal = new Error(message);
+  delete refusal.stack;
+  throw refusal;
+}
+
 function guardPrompt<Args extends unknown[], Result>(
   ctx: ExtensionContext,
   prompt: (...args: Args) => Promise<Result>,
@@ -85,6 +94,9 @@ export function registerAttendance(pi: ExtensionAPI): void {
       return { action: "handled" };
     }
     return undefined;
+  });
+  pi.on("user_bash", (_event, ctx) => {
+    requireAttendedBash(ctx);
   });
 
   pi.registerCommand("attendance", {
