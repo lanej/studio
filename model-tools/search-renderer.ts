@@ -1,5 +1,5 @@
 import { configuredThemeVariables, usesThemeBase } from "../components/theme-identity.ts";
-import { shellElapsed, shellOutputPreview } from "./shell-preview.ts";
+import { ShellCommandHeader, shellElapsed, shellOutputPreview } from "./shell-preview.ts";
 import { parseArgs } from "node:util";
 import { posix, resolve } from "node:path";
 import { estimateShellUsage } from "./shell-usage.ts";
@@ -10,6 +10,7 @@ import { type ShellHeredocs, shellHeredocs, prepareShellHeredoc } from "../code-
 import {
   type ExtensionAPI,
   type Theme,
+  type ToolRenderers,
   getLanguageFromPath,
   getMarkdownTheme,
   highlightCode,
@@ -35,6 +36,10 @@ const searchArgs = commandArgs.extend({ sourceCommand: z.string().optional() });
 const searchCaptureArgs = commandArgs.extend({ workdir: z.string().optional() });
 const shellCallArgs = commandArgs.extend({ timeout: z.number().optional() });
 const originalArgs = z.object({ invocationArgs: z.unknown() });
+
+type ShellRenderContext = Omit<Parameters<NonNullable<ToolRenderers["renderCall"]>>[2], "state"> & {
+  state: { shellHeader?: ShellCommandHeader | undefined };
+};
 
 function highlightHeredocLines(lines: string[], heredocs: ShellHeredocs): string[] {
   // Keep the shell grammar from interpreting quotes or comments in another language.
@@ -501,15 +506,17 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
       ...base,
       ...(name === "bash" && renderCall
         ? {
-            renderCall(args, theme, context) {
+            renderCall(args, theme, context: ShellRenderContext) {
               // Pi owns the timer and reuses the header Text when a preview expands or collapses.
               const previous = context.lastComponent;
               const header = previous instanceof HeredocShellCall ? previous.header : previous;
               const component = renderCall(args, theme, {
                 ...context,
                 displayToolName: "$",
-                lastComponent: header instanceof Text ? header : undefined,
+                lastComponent: header instanceof ShellCommandHeader ? header : new ShellCommandHeader("", 0, 0),
               });
+              context.state.shellHeader = component instanceof ShellCommandHeader ? component : undefined;
+              if (context.state.shellHeader) context.state.shellHeader.metadata = undefined;
               const parsed = shellCallArgs.safeParse(args);
               if (!parsed.success || !(component instanceof Text)) return component;
               const { command, timeout } = parsed.data;
@@ -540,7 +547,7 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
             },
           }
         : {}),
-      renderResult(result, options, theme, context) {
+      renderResult(result, options, theme, context: ShellRenderContext) {
         const details = outputDetails.safeParse(result.details);
         const syntax = new Map(details.success ? details.data.studioSearchSyntax?.map((row) => [row.row, row]) : []);
         const highlight = (source: string, language: string) =>
@@ -562,7 +569,6 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
           );
         const args: unknown = context.args;
         if (name === "bash") {
-          const state: unknown = context.state;
           const invocation = originalArgs.safeParse(args);
           const usage = options.isPartial
             ? undefined
@@ -571,7 +577,20 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                 invocation.success ? (invocation.data.invocationArgs ?? args) : args,
                 result,
               );
-          return render(result, options, theme, {
+          // Pi appends this paragraph to failed shell results, including saved sessions.
+          // Remove it only from the display copy, before Pi processes truncation warnings.
+          const exit =
+            !options.isPartial &&
+            (context.isError || result.isError === true) &&
+            result.content.length === 1 &&
+            block?.type === "text"
+              ? /(?:^|\n\n)Command exited with code ([1-9]\d*)$/u.exec(block.text)
+              : null;
+          const displayResult =
+            exit && block?.type === "text"
+              ? { ...result, content: [{ ...block, text: block.text.slice(0, exit.index) }] }
+              : result;
+          return render(displayResult, options, theme, {
             ...context,
             renderShellOutput(output, timerText) {
               const styled = eligible
@@ -592,7 +611,9 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
               return shellOutputPreview(source, theme, {
                 expanded: options.expanded,
                 tokens: !usage ? undefined : usage.call + usage.result,
-                elapsed: shellElapsed(timerText, context.durationMs, state),
+                elapsed: shellElapsed(timerText, context.durationMs, context.state),
+                exitCode: exit?.[1],
+                header: context.state.shellHeader,
               });
             },
           });
