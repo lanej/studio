@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { knownTaskStatus, TaskStatus, type Task, type TaskReview } from "../tasks/contracts.ts";
 import { stateDirectory } from "../config/state.ts";
-import { selection } from "../config.ts";
+import { defaultVerificationTimeoutMs, selection } from "../config.ts";
 import { verificationSchema } from "./verification-contract.ts";
 import { beadSchema, owner } from "../tasks/service-contracts.ts";
 import { sha } from "./delivery-record.ts";
@@ -285,7 +285,18 @@ export class ExecutionStore {
       throw new Error("Legacy project has a retained claim label; reconcile its claim scope before reenrollment");
     if (
       current &&
-      !isDeepStrictEqual({ ...current, merge: undefined }, { ...project, merge: undefined }) &&
+      !isDeepStrictEqual(
+        {
+          ...current,
+          merge: undefined,
+          verificationTimeoutMs: current.verificationTimeoutMs ?? defaultVerificationTimeoutMs,
+        },
+        {
+          ...project,
+          merge: undefined,
+          verificationTimeoutMs: project.verificationTimeoutMs ?? defaultVerificationTimeoutMs,
+        },
+      ) &&
       this.attempts().some(
         (row) => row.project === current.id && ![ExecutionPhase.Complete, ExecutionPhase.Retired].includes(row.phase),
       )

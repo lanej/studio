@@ -1,3 +1,4 @@
+import { defaultVerificationTimeoutMs } from "../config.ts";
 import { safeGit } from "./git.ts";
 import { verificationSandbox } from "./sandbox.ts";
 import { z } from "zod";
@@ -71,7 +72,7 @@ export async function runVerification(id: string, token: string): Promise<void> 
       branch: checkout.branch,
     });
     let result: Awaited<ReturnType<typeof runCheck>>;
-    const timeoutMs = project.verificationTimeoutMs;
+    const timeoutMs = project.verificationTimeoutMs ?? defaultVerificationTimeoutMs;
     const deadline = AbortSignal.timeout(timeoutMs);
     const signal = AbortSignal.any([abort.signal, deadline]);
     try {

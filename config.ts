@@ -142,7 +142,7 @@ export const runtimeProjectSchema = z
     beadsExecutable: z.string().min(1).default("bd"),
     beadsDatabase: z.string().min(1),
     verificationReadPaths: z.array(z.string().refine(isAbsolute)).default([]),
-    verificationTimeoutMs: z.number().int().min(1_000).max(3_600_000).default(defaultVerificationTimeoutMs),
+    verificationTimeoutMs: z.number().int().min(1_000).max(3_600_000).optional(),
   })
   .strict();
 

@@ -80,8 +80,8 @@ describe("runtime legacy schema compatibility", () => {
         message: "Retained attempt",
       });
     });
-    assert.equal(store.project(projectId).verificationTimeoutMs, defaultVerificationTimeoutMs);
     store.enroll(projectSchema.parse({ ...legacy, verificationTimeoutMs: defaultVerificationTimeoutMs }));
+    assert.equal(store.project(projectId).verificationTimeoutMs, defaultVerificationTimeoutMs);
     assert.throws(
       () => store.enroll(projectSchema.parse({ ...legacy, verificationTimeoutMs: 240_000 })),
       /Retained attempts pin/u,
@@ -167,7 +167,7 @@ describe("runtime legacy schema compatibility", () => {
     const projectId = randomUUID();
     const revisionId = randomUUID();
 
-    const legacyTarget = {
+    const legacyTarget: RuntimeProject = {
       id: projectId,
       root: "/test/workspace",
       source: { url: "http://beads.example/v0", projectId },
@@ -178,7 +178,7 @@ describe("runtime legacy schema compatibility", () => {
       beadsExecutable: "bd",
       beadsDatabase: "fixture",
       verificationReadPaths: [],
-    } satisfies Omit<RuntimeProject, "verificationTimeoutMs">;
+    };
 
     const legacyIntent = {
       digest: "test-digest",
@@ -280,7 +280,7 @@ describe("runtime legacy schema compatibility", () => {
     assert.equal(Reflect.get(retrieved, "claimLabel"), "legacy-preserved");
 
     // Create a clean project for re-enrollment (without claimLabel)
-    const cleanProject = projectSchema.parse({
+    const cleanProject: RuntimeProject = {
       id: projectId,
       root: workspaceRoot,
       source: { url: "http://beads.example/v0", projectId },
@@ -291,7 +291,7 @@ describe("runtime legacy schema compatibility", () => {
       beadsExecutable: "bd",
       beadsDatabase: "fixture",
       verificationReadPaths: [],
-    });
+    };
 
     assert.throws(() => {
       store.enroll(cleanProject);

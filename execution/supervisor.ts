@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, mkdirSync, openSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { configPath, loadConfig, type StudioConfig } from "../config.ts";
+import { configPath, defaultVerificationTimeoutMs, loadConfig, type StudioConfig } from "../config.ts";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { requireIntegration } from "../integrations/availability.ts";
 import { packageRoot } from "../package-resources.ts";
@@ -161,11 +161,11 @@ export async function serveRuntime(signal?: AbortSignal, launchWorkerPane?: Laun
                 id: project.id,
                 root: project.root,
                 merge: project.merge,
-                verificationTimeoutMs: project.verificationTimeoutMs,
+                verificationTimeoutMs: undefined,
                 ...(project.profile === undefined ? {} : { profile: project.profile }),
                 ...(project.profileDigest === undefined ? {} : { profileDigest: project.profileDigest }),
               },
-              project,
+              { ...project, verificationTimeoutMs: undefined },
             ),
         );
         if (configured === undefined) continue;
@@ -199,7 +199,8 @@ export async function serveRuntime(signal?: AbortSignal, launchWorkerPane?: Laun
             live.push(store.attempt(attempt.id));
           }
           if (
-            configured.verificationTimeoutMs === project.verificationTimeoutMs &&
+            (configured.verificationTimeoutMs ?? defaultVerificationTimeoutMs) ===
+              (project.verificationTimeoutMs ?? defaultVerificationTimeoutMs) &&
             live.filter((record) => ![ExecutionPhase.Delivery, ExecutionPhase.Waiting].includes(record.phase)).length <
               config.runtime.concurrency &&
             attempts.filter((attempt) => attempt.project === project.id && unsettled(attempt)).length < 32

@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { WorktreeManager } from "../vendor/task-runtime/worktrees.ts";
-import { AgentRole, ReasoningLevel, loadConfig } from "../config.ts";
+import { AgentRole, defaultVerificationTimeoutMs, ReasoningLevel, loadConfig } from "../config.ts";
 import { requireIntegration } from "../integrations/availability.ts";
 import { snapshotTools } from "../delegation/snapshot-tools.ts";
 import { processStart, run } from "../process.ts";
@@ -743,7 +743,7 @@ async function verifyChanges(attempt: Execution, check: () => Promise<void>): Pr
       await run(
         join(packageRoot, "scripts/studio"),
         ["runtime", "verify", attempt.id, "--token", attempt.launchToken],
-        { cwd, timeout: project.verificationTimeoutMs + 30_000 },
+        { cwd, timeout: (project.verificationTimeoutMs ?? defaultVerificationTimeoutMs) + 30_000 },
       );
       const result = store.attempt(attempt.id);
       if (result.verifier?.phase !== VerificationPhase.Complete || result.verification?.exitCode !== 0)
