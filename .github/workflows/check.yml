@@ -106,6 +106,8 @@ jobs:
         run: bun acceptance/markdown-images.ts --output "$RUNNER_TEMP/markdown-image-evidence"
       - name: Verify native shell colors and plain tool output
         run: bun acceptance/shell-colors.ts --output "$RUNNER_TEMP/shell-colors"
+      - name: Verify shell command headers in native Studio
+        run: bun acceptance/shell-header.ts
       - name: Verify mixed search output in native Studio
         run: bun run test:search-native -- --output "$RUNNER_TEMP/search-evidence"
       - uses: actions/upload-artifact@v4

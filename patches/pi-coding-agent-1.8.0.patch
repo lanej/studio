@@ -139,10 +139,10 @@ index f1396e2..0053360 100644
              },
          });
 diff --git a/dist/core/extensions/types.d.ts b/dist/core/extensions/types.d.ts
-index 524f6f3..f367b7e 100644
+index 524f6f3..0a37b4d 100644
 --- a/dist/core/extensions/types.d.ts
 +++ b/dist/core/extensions/types.d.ts
-@@ -370,6 +370,12 @@ export interface ToolRenderResultOptions {
+@@ -370,6 +370,14 @@ export interface ToolRenderResultOptions {
  }
  /** Context passed to tool renderers. */
  export interface ToolRenderContext<TState = any, TArgs = any> extends KeybindingHints {
@@ -150,12 +150,14 @@ index 524f6f3..f367b7e 100644
 +    displayToolName?: string;
 +    /** Format a Studio edit heading using the native styled path, including in previews and errors. */
 +    renderEditHeading?: (pathLabel: string) => string;
++    /** Pass a reported nonzero exit code to renderShellOutput separately from process output. */
++    separateShellExit?: boolean;
 +    /** Render sanitized shell output and its native timer. Truncation warnings stay with the shell renderer. */
-+    renderShellOutput?: (output: string, timerText: string | undefined) => Component;
++    renderShellOutput?: (output: string, timerText: string | undefined, exitCode?: string) => Component;
      /** Current tool call arguments. Shared across call/result renders for the same tool call. */
      args: TArgs;
      /** Unique id for this tool execution. Stable across call/result renders for the same tool call. */
-@@ -392,6 +398,8 @@ export interface ToolRenderContext<TState = any, TArgs = any> extends Keybinding
+@@ -392,6 +400,8 @@ export interface ToolRenderContext<TState = any, TArgs = any> extends Keybinding
      expanded: boolean;
      /** Whether inline images are currently shown in the TUI. */
      showImages: boolean;
@@ -164,7 +166,7 @@ index 524f6f3..f367b7e 100644
      /** Whether the current result is an error. */
      isError: boolean;
      /**
-@@ -503,6 +511,8 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
+@@ -503,6 +513,8 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
       * How the model reaches the tool. Default: `"direct"`. See {@link ToolExposure}.
       */
      exposure?: ToolExposure;
@@ -173,7 +175,7 @@ index 524f6f3..f367b7e 100644
      /** Group the tool belongs to, for example its MCP server. */
      namespace?: ToolNamespace;
      /**
-@@ -1635,7 +1645,7 @@ export type SetSessionNameHandler = (name: string) => void;
+@@ -1635,7 +1647,7 @@ export type SetSessionNameHandler = (name: string) => void;
  export type GetSessionNameHandler = () => string | undefined;
  export type GetActiveToolsHandler = () => string[];
  /** Tool info with name, description, parameter schema, prompt guidelines, and source metadata. */
@@ -182,7 +184,7 @@ index 524f6f3..f367b7e 100644
      exposure: ToolExposure;
      namespace?: ToolNamespace;
      annotations?: ToolAnnotations;
-@@ -1739,7 +1749,7 @@ export interface ExtensionContextActions {
+@@ -1739,7 +1751,7 @@ export interface ExtensionContextActions {
      getSystemPrompt: () => string;
      getSystemPromptOptions?: () => BuildSystemPromptOptions;
      /** Backs `ExtensionToolContext.executeTool()`. Without it, nested calls fail. */
@@ -349,35 +351,44 @@ index bd7990f..9c41176 100644
      })),
      clearOnShrink: Type.Optional(Type.Boolean({
 diff --git a/dist/core/tools/renderers/bash.js b/dist/core/tools/renderers/bash.js
-index 541dd5c..8ecc33b 100644
+index 541dd5c..5d6594f 100644
 --- a/dist/core/tools/renderers/bash.js
 +++ b/dist/core/tools/renderers/bash.js
-@@ -20,9 +20,10 @@ function formatShellCall(args, prompt) {
+@@ -20,9 +20,19 @@ function formatShellCall(args, prompt) {
      const commandDisplay = command === null ? invalidArgText(theme) : command ? command : theme.fg("toolOutput", "...");
      return theme.fg("toolTitle", theme.bold(`${prompt} ${commandDisplay}`)) + timeoutSuffix;
  }
 -function rebuildBashResultRenderComponent(component, result, options, showImages, timerText) {
-+function rebuildBashResultRenderComponent(component, result, options, showImages, timerText, renderShellOutput) {
++function rebuildBashResultRenderComponent(component, result, options, context, timerText) {
      component.clear();
 -    let output = getTextOutput(result, showImages).trim();
-+    const text = getTextOutput(result, showImages);
++    const { renderShellOutput, showImages } = context;
++    // Parse Pi's own exit paragraph before sanitizing output or removing its truncation notice.
++    // Leave the canonical result intact for renderers that display it directly.
++    const block = result.content[0];
++    const exit = renderShellOutput && context.separateShellExit && !options.isPartial &&
++        (context.isError || result.isError) && result.content.length === 1 && block?.type === "text"
++        ? /(?:^|\n\n)Command exited with code ([1-9]\d*)$/u.exec(block.text)
++        : undefined;
++    const displayResult = exit ? { ...result, content: [{ ...block, text: block.text.slice(0, exit.index) }] } : result;
++    const text = getTextOutput(displayResult, showImages);
 +    let output = renderShellOutput ? text.trimEnd() : text.trim();
      const truncation = result.details?.truncation;
      const fullOutputPath = result.details?.fullOutputPath;
      const fullOutputError = result.details?.fullOutputError;
-@@ -34,7 +35,10 @@ function rebuildBashResultRenderComponent(component, result, options, showImages
+@@ -34,7 +44,10 @@ function rebuildBashResultRenderComponent(component, result, options, showImages
              output = output.slice(0, footerStart).trimEnd();
          }
      }
 -    if (output) {
 +    if (renderShellOutput) {
-+        component.addChild(renderShellOutput(output, timerText));
++        component.addChild(renderShellOutput(output, timerText, exit?.[1]));
 +    }
 +    else if (output) {
          const styledOutput = output
              .split("\n")
              .map((line) => theme.fg("toolOutput", line))
-@@ -71,7 +75,7 @@ function rebuildBashResultRenderComponent(component, result, options, showImages
+@@ -71,7 +84,7 @@ function rebuildBashResultRenderComponent(component, result, options, showImages
          }
          component.addChild(new Text(`\n${theme.fg("warning", `[${warnings.join(". ")}]`)}`, 0, 0));
      }
@@ -386,7 +397,7 @@ index 541dd5c..8ecc33b 100644
          component.addChild(new Text(`\n${theme.fg("muted", timerText)}`, 0, 0));
  }
  /** Shell renderers are shared by bash and powershell, which differ only in the prompt they display. */
-@@ -80,13 +84,13 @@ export function createShellRenderers(prompt) {
+@@ -80,13 +93,13 @@ export function createShellRenderers(prompt) {
          renderCall(args, _theme, context) {
              startToolTimer(context);
              const text = context.lastComponent ?? new Text("", 0, 0);
@@ -398,7 +409,7 @@ index 541dd5c..8ecc33b 100644
              const timerText = toolTimerText(context, options.isPartial);
              const component = context.lastComponent ?? new Container();
 -            rebuildBashResultRenderComponent(component, result, options, context.showImages, timerText);
-+            rebuildBashResultRenderComponent(component, result, options, context.showImages, timerText, context.renderShellOutput);
++            rebuildBashResultRenderComponent(component, result, options, context, timerText);
              component.invalidate();
              return component;
          },

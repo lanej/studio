@@ -17,24 +17,35 @@ import {
 } from "./pi-terminal-fixture.ts";
 
 const status = " M docs/guide.md\nA  execution/worker-terminal.ts\n?? notes.md";
-const report = "Passed   4 checks";
+const passed = "Passed   4 checks";
+const failed = "Failed   1 check";
 const piped = "piped: docs/guide.md";
 const structured = '{"terminal":false}';
 
 const calls = [
-  { input: { command: "git status --short" }, output: status },
-  { input: { command: "./check-build" }, output: report },
-  { input: { command: "git status --short | sed -n 's/^ M /piped: /p'" }, output: piped },
-  { input: { command: "./check-build --json", output_mode: "pipe" }, output: structured },
+  { input: { command: "git status --short" }, output: `${status}\n` },
+  { input: { command: "./check-build" }, output: `${passed}\n${failed}\n\n\nCommand exited with code 7` },
+  { input: { command: "git status --short | sed -n 's/^ M /piped: /p'" }, output: `${piped}\n` },
+  { input: { command: "./check-build --json", output_mode: "pipe" }, output: `${structured}\n` },
 ];
 
 function checkStyles(terminal: PiTerminal): void {
   const { screen } = terminal;
+  const reportRow = screen.display.findIndex((line) => line.trim() === passed);
+  const statusRow = screen.display.findIndex((line) => line.trim() === "M docs/guide.md");
+  assert.match(screen.display[statusRow - 1]?.trim() ?? "", /^\$ git status --short {2,}≈\d+ tokens(?: · [\d.]+s)?$/u);
+  assert.match(
+    screen.display[reportRow - 1]?.trim() ?? "",
+    /^\$ \.\/check-build {2,}exit 7 · (?:[\d.]+s · )?≈\d+ tokens$/u,
+  );
+  assert.equal(screen.display[reportRow + 1]?.trim(), failed);
+  assert(!terminal.text().includes("Command exited with code"), terminal.text());
   for (const [anchor, marker, slot] of [
     ["M docs/guide.md", "M", 1],
     ["A  execution/worker-terminal.ts", "A", 2],
     ["?? notes.md", "??", 1],
-    [report, "Passed", 2],
+    [passed, "Passed", 2],
+    [failed, "Failed", 1],
   ] as const) {
     const y = screen.display.findIndex((line) => line.includes(anchor));
     assert(y >= 0, terminal.text());
@@ -64,7 +75,7 @@ const provider = startProvider((request) => {
   for (const [index, result] of results.entries()) {
     const expected = calls[index];
     assert(expected !== undefined, "Unexpected extra shell result");
-    assert.equal(messageText(result), `${expected.output}\n`, "Provider must receive exact stdout");
+    assert.equal(messageText(result), expected.output, "Provider must receive the canonical shell result");
   }
   const next = calls[results.length];
   return next === undefined
@@ -99,7 +110,11 @@ try {
     `#!/bin/sh
 if [ "\${1:-}" = --json ]; then
   if test -t 1; then printf '{"terminal":true}\\n'; else printf '{"terminal":false}\\n'; fi
-elif test -t 1; then printf '\\033[32mPassed\\033[m   4 checks\\n'; else printf 'Passed   4 checks\\n'; fi
+else
+  if test -t 1; then printf '\\033[32mPassed\\033[m   4 checks\\n'; else printf 'Passed   4 checks\\n'; fi
+  if test -t 2; then printf '\\033[31mFailed\\033[m   1 check\\n' >&2; else printf 'Failed   1 check\\n' >&2; fi
+  exit 7
+fi
 `,
     { mode: 0o755 },
   );
