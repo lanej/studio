@@ -1,6 +1,6 @@
 # Studio identity
 
-**Full Spectrum** is the default color treatment for Studio’s **Cut** aperture. Six colored blades surround an open hexagon in the README, website, and Studio favicon. The silhouette also identifies Studio in its terminal status line, where the one-cell glyph uses the theme accent.
+**Full Spectrum** is the default color treatment for Studio’s **Cut** aperture. Six colored blades surround an open hexagon in the README, website, and Studio favicon. Interactive `studio` and `studio lead` sessions open with a terminal rendering of the six blades and the Studio wordmark. A smaller rendition fits narrow or short panes. The one-cell status-line glyph uses the theme accent.
 
 ![Studio’s Full Spectrum aperture, wordmark, palette, and small-size examples](studio-brand-sheet.png)
 

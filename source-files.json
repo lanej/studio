@@ -425,6 +425,7 @@
   "lead/extensions/socrates.ts",
   "lead/footer-git.ts",
   "lead/footer.ts",
+  "lead/startup.ts",
   "lead/terminal-theme.ts",
   "model-tools/codex-patch-runner.d.mts",
   "model-tools/codex-patch-runner.mjs",
