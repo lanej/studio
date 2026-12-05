@@ -32,6 +32,12 @@ func TestArchiveCleanup(t *testing.T) {
 
 	now := time.Now().Unix()
 	f.run("sqlite3", database, fmt.Sprintf("INSERT INTO threads VALUES ('archive-owner',%s,1,%d,%d);", sqlLiteral(f.repo), now, now))
+	row := lifecycleRow(t, f.call("status"), "tasks", "id", id)
+	lifecycleCheck(t, row["state"] == "active" && row["owner_status"] == "archived", "status confused task protection with owner archival: %v", row)
+
+	filtered := f.run(f.binary, "status", "--owner-id", "archive-owner").stdout
+	lifecycleCheck(t, strings.Contains(filtered, "Owner status: archived"), "filtered owner status omitted Codex archival: %s", filtered)
+
 	// Default disabled, and a configured delay retains protection.
 	f.run(f.binary, "cleanup-archived", "--apply", "--json")
 	f.fail(f.binary, "internal-task-check", path)
@@ -61,6 +67,8 @@ func TestArchiveCleanup(t *testing.T) {
 	f.run(f.binary, "internal-task-check", unrelatedPath)
 	f.run(f.binary, "internal-task-check", siblingPath)
 	f.run("sqlite3", database, "ALTER TABLE threads RENAME TO unavailable;")
+	row = lifecycleRow(t, f.call("status"), "tasks", "id", id)
+	lifecycleCheck(t, row["owner_status"] == "unavailable", "database failure looked like missing owner: %v", row)
 	f.fail(f.binary, "cleanup-archived", "--apply", "--json")
 	f.fail(f.binary, "internal-task-check", path)
 	f.fail(f.binary, "internal-task-check", f.repo)
@@ -76,6 +84,13 @@ func TestArchiveCleanup(t *testing.T) {
 
 	f.run("sqlite3", database, "ALTER TABLE unavailable RENAME TO threads;")
 	f.run("sqlite3", database, "UPDATE threads SET archived=0;")
+	row = lifecycleRow(t, f.call("status"), "tasks", "id", id)
+	lifecycleCheck(t, row["owner_status"] == "unarchived", "expected unarchived owner: %v", row)
+	f.run("sqlite3", database, "UPDATE threads SET id='different-thread';")
+	row = lifecycleRow(t, f.call("status"), "tasks", "id", id)
+	lifecycleCheck(t, row["owner_status"] == "not_found", "different owner at same cwd matched task: %v", row)
+	f.run("sqlite3", database, "UPDATE threads SET id='archive-owner';")
+
 	f.fail(f.binary, "internal-task-check", path)
 	f.run(f.binary, "prune", "--worktree", path, "--apply", "--json")
 	f.run("sqlite3", database, "UPDATE threads SET archived=1;")

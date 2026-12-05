@@ -87,8 +87,9 @@ Usage: worktree COMMAND [OPTIONS]
 
 Pruning includes --worktree PATH, -a HOURS, -b BASE, --refresh, --min-size SIZE,
 --integrated, --conflict-files N, --wip-push, --accept-dirty, --accept-ignored,
---accept-unmerged, --accept-recent and --force. Task protection, native locks,
-active processes and unfinished Git operations cannot be overridden by --force.
+--accept-unmerged, --accept-recent and --force. With --worktree PATH, --force
+also accepts the selected task's protection and its manager-owned Git lock.
+Other locks, active processes and unfinished Git operations still prevent removal.
 Run worktree prune --help for the complete cleanup contract.
 
 Create defaults to <primary>/.worktrees/<agent>-<8-hex> and a matching
@@ -143,7 +144,7 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 			}
 		}
 
-		active, err := p.activeAt(rest[0])
+		active, err := p.activeAt(rest[0], os.Getenv("WORKTREE_MANAGER_FORCE_TASK"))
 		if err != nil {
 			return 2, err
 		}
@@ -271,6 +272,10 @@ func (p *policy) addTaskObservations(report map[string]any, ownerID string) erro
 	}
 
 	report["tasks"] = taskRows
+	if ownerErr := p.observeTaskOwners(taskRows); ownerErr != nil {
+		report["owner_observation_error"] = ownerErr.Error()
+	}
+
 	for _, row := range taskRows {
 		if row["observation"] == "unknown" || row["observation"] == "identity_unverified" {
 			report["complete"] = false

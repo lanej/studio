@@ -55,9 +55,10 @@ Each --accept-* flag relaxes only its named check:
 --accept-ignored discards ignored artifacts beyond disposable build caches.
 --accept-unmerged accepts HEAD retained by the checkout's named local branch.
 --accept-recent bypasses the age threshold, including with --wip-push.
---force is shorthand for all four. Detached non-ancestor commits are retained.
-Primary checkouts,
-Treehouse pool slots, locks, active processes, unresolved index conflicts,
+--force accepts all four. With worktree prune --worktree PATH, it also accepts
+the exact managed task's protection and its own Git lock. Detached non-ancestor commits
+are retained. Primary checkouts, Treehouse pool slots, other locks, active processes,
+unresolved index conflicts,
 unfinished Git operations, and failed safety checks still prevent removal.
 Base-ref discovery remains required. Preview is the default; add -y to remove.
 --force, --accept-dirty, --accept-ignored, and --accept-unmerged exclude
@@ -98,7 +99,7 @@ Codex's local state database without modifying it; unavailable metadata is label
   --accept-ignored   discard ignored artifacts beyond disposable build caches
   --accept-unmerged  accept unmerged HEAD retained by the checkout's local branch
   --accept-recent    bypass the age threshold
-  --force    shorthand for all four --accept-* flags
+  --force    accept all four --accept-* conditions
   --json     emit a structured dry-run report (excludes -y; legacy mode also excludes --wip-push)
   --worktree PATH  inspect only this registered checkout; excludes DIRECTORY
   --integrated    also accept changes already integrated into the base
@@ -823,12 +824,24 @@ $remotes"
     return 1
 }
 
-inspect_git_state() {
-    local path="$1" marker marker_path status
+inspect_lock() {
+    local path="$1" marker_path
+    CHECK_MANAGED_LOCK=0
     if ! marker_path="$(git -C "$path" rev-parse --path-format=absolute --git-path locked 2>/dev/null)"; then
         CHECK_REASON="lock check failed"; return 1
     fi
-    [[ ! -e "$marker_path" && ! -L "$marker_path" ]] || { CHECK_REASON="locked"; return 1; }
+    if [[ -e "$marker_path" || -L "$marker_path" ]]; then
+        if [[ -z ${WORKTREE_MANAGER_FORCE_TASK:-} || -L "$marker_path" || ! -f "$marker_path" \
+            || "$(cat -- "$marker_path")" != "worktree-manager:$WORKTREE_MANAGER_FORCE_TASK" ]]; then
+            CHECK_REASON="locked"; return 1
+        fi
+        CHECK_MANAGED_LOCK=1
+    fi
+}
+
+inspect_git_state() {
+    local path="$1" marker marker_path status
+    inspect_lock "$path" || return 1
     if ! CHECK_HEAD="$(git -C "$path" rev-parse --verify HEAD 2>/dev/null)" \
         || ! status="$(git -C "$path" ls-files --unmerged 2>/dev/null)"; then
         CHECK_REASON="index check failed"; return 1
@@ -893,10 +906,11 @@ inspect_worktree() {
     CHECK_MERGE="merged"
     CHECK_SIZE_MEASURED=0 CHECK_SIZE_KIB="" CHECK_SIZE_AGE="-"
     CHECK_ACCEPTED_DIRTY=0 CHECK_ACCEPTED_IGNORED=0 CHECK_ACCEPTED_UNMERGED=0 CHECK_ACCEPTED_RECENT=0
+    CHECK_ACCEPTED_TASK=0
     local task_status=0
     "$WORKTREE_MANAGER_EXECUTABLE" internal-task-check "$path" || task_status=$?
     case "$task_status" in
-        0) ;;
+        0) [[ -z ${WORKTREE_MANAGER_FORCE_TASK:-} ]] || CHECK_ACCEPTED_TASK=1 ;;
         1) CHECK_REASON="active task"; return 1 ;;
         *) CHECK_REASON="task protection check failed"; return 1 ;;
     esac
@@ -906,7 +920,7 @@ inspect_worktree() {
     if [[ "$path" == "$PRIMARY_WORKTREE"/.worktrees/.treehouse/* ]]; then
         CHECK_REASON="reserved Treehouse pool"; return 1
     fi
-    [[ "$locked" -eq 0 ]] || { CHECK_REASON="locked"; return 1; }
+    [[ "$locked" -eq 0 || -n ${WORKTREE_MANAGER_FORCE_TASK:-} ]] || { CHECK_REASON="locked"; return 1; }
     if [[ "$path" == *\\* || "$path" =~ [[:cntrl:]] ]]; then
         CHECK_REASON="unsupported activity path"; return 1
     fi
@@ -1081,6 +1095,9 @@ describe_accepted_conditions() {
     [[ "$CHECK_ACCEPTED_IGNORED" -eq 0 ]] || CHECK_ACCEPTED_CONDITIONS+="ignored,"
     [[ "$CHECK_ACCEPTED_UNMERGED" -eq 0 ]] || CHECK_ACCEPTED_CONDITIONS+="unmerged,"
     [[ "$CHECK_ACCEPTED_RECENT" -eq 0 ]] || CHECK_ACCEPTED_CONDITIONS+="recent,"
+    if [[ "$CHECK_ACCEPTED_TASK" -eq 1 ]]; then
+        CHECK_ACCEPTED_CONDITIONS+="managed-task,"
+    fi
     CHECK_ACCEPTED_CONDITIONS="${CHECK_ACCEPTED_CONDITIONS%,}"
 }
 
@@ -1310,12 +1327,40 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
     else
         echo "Removing $path"
     fi
+    released_task_lock=0
+    if [[ -n ${WORKTREE_MANAGER_FORCE_TASK:-} ]]; then
+        if ! "$WORKTREE_MANAGER_EXECUTABLE" internal-task-check "$path" || ! inspect_lock "$path"; then
+            echo "Retaining $path: task identity, protection, or lock changed" >&2
+            errors=$(( errors + 1 ))
+            continue
+        fi
+        if [[ "$CHECK_MANAGED_LOCK" -eq 1 ]]; then
+            # A single native --force still respects a lock acquired before removal.
+            if ! git -C "$REPOSITORY" worktree unlock "$path"; then
+                echo "Retaining $path: could not release its task lock" >&2
+                errors=$(( errors + 1 ))
+                continue
+            fi
+            released_task_lock=1
+            if ! "$WORKTREE_MANAGER_EXECUTABLE" internal-task-check "$path"; then
+                echo "Retaining $path: task identity or protection changed after its manager lock was released" >&2
+                errors=$(( errors + 1 ))
+                continue
+            fi
+        fi
+    fi
     if git -C "$REPOSITORY" worktree remove ${remove_options[@]+"${remove_options[@]}"} "$path"; then
         removed=$(( removed + 1 ))
         if [[ -n ${WORKTREE_MANAGER_RECEIPTS:-} ]]; then
             printf '%s\0' "$path" >> "$WORKTREE_MANAGER_RECEIPTS"
         fi
     else
+        if [[ "$released_task_lock" -eq 1 ]] \
+            && "$WORKTREE_MANAGER_EXECUTABLE" internal-task-check "$path" \
+            && inspect_lock "$path" && [[ "$CHECK_MANAGED_LOCK" -eq 0 ]] \
+            && ! git -C "$REPOSITORY" worktree lock --reason "worktree-manager:$WORKTREE_MANAGER_FORCE_TASK" "$path"; then
+            echo "error: could not restore the task lock for $path" >&2
+        fi
         echo "error: removal failed for $path; continuing" >&2
         errors=$(( errors + 1 ))
     fi

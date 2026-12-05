@@ -224,7 +224,43 @@ func pinRegistration(directory, id string) error {
 	return atomicJSON(filepath.Join(directory, registrationMarker), map[string]string{"id": id})
 }
 
-func (p *policy) activeAt(path string) (bool, error) {
+func (p *policy) selectForceTask(path string) (task, error) {
+	path, err := canonical(path)
+	if err != nil {
+		return task{}, err
+	}
+
+	dir, err := p.gitDirAt(path)
+	if err != nil {
+		return task{}, err
+	}
+
+	owner, err := registrationOwner(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return task{}, nil
+	}
+
+	if err != nil {
+		return task{}, err
+	}
+
+	tasks, err := loadTasks()
+	if err != nil {
+		return task{}, err
+	}
+
+	for _, candidate := range tasks {
+		if candidate.ID == owner && (candidate.State == taskActive || candidate.ArchiveRetired) {
+			candidate.Path = gitText(path)
+
+			return candidate, nil
+		}
+	}
+
+	return task{}, nil
+}
+
+func (p *policy) activeAt(path, forceTaskID string) (bool, error) {
 	tasks, err := loadTasks()
 	if err != nil {
 		return false, err
@@ -238,6 +274,7 @@ func (p *policy) activeAt(path string) (bool, error) {
 	var gitdir, common, owner, lockToken string
 
 	inspected := false
+	forceTargetVerified := false
 
 	for _, t := range tasks {
 		protected, stateErr := t.protected()
@@ -278,6 +315,17 @@ func (p *policy) activeAt(path string) (bool, error) {
 			inspected = true
 		}
 
+		if forceTaskID == t.ID && owner == t.ID && gitdir == string(t.GitDir) && common == string(t.Common) &&
+			(t.State == taskActive || (t.State == taskFinished && t.ArchiveRetired)) {
+			if backlinkErr := verifyRegistrationBacklink(gitdir, path); backlinkErr != nil {
+				return true, backlinkErr
+			}
+
+			forceTargetVerified = true
+
+			continue
+		}
+
 		related := owner == t.ID || lockToken == "worktree-manager:"+t.ID ||
 			(t.GitDir == "" && common == string(t.Common)) ||
 			(owner == "" && t.GitDir != "" && gitdir == string(t.GitDir))
@@ -303,6 +351,10 @@ func (p *policy) activeAt(path string) (bool, error) {
 		if protected {
 			return true, nil
 		}
+	}
+
+	if forceTaskID != "" && !forceTargetVerified {
+		return true, errors.New("selected task registration or state changed")
 	}
 
 	return false, nil
@@ -648,11 +700,7 @@ func (p *policy) finish(args []string) (status int, resultErr error) {
 		}
 	}
 
-	now := time.Now().UTC()
-	t.State = taskFinished
-
-	t.FinishedAt = &now
-	if err = saveTask(t); err != nil {
+	if err = finishTaskRecord(&t); err != nil {
 		return 1, err
 	}
 
@@ -717,6 +765,34 @@ func verifyRegistrationBacklink(dir, checkout string) error {
 	}
 
 	return nil
+}
+
+func finishTaskRecord(t *task) error {
+	if t.State != taskFinished {
+		now := time.Now().UTC()
+		t.State = taskFinished
+		t.FinishedAt = &now
+	}
+
+	return saveTask(*t)
+}
+
+func finishRemovedTask(removed task) error {
+	tasks, err := loadTasks()
+	if err != nil {
+		return err
+	}
+
+	for _, latest := range tasks {
+		if latest.ID == removed.ID {
+			latest.ArchiveRetired = false
+			latest.Path = removed.Path
+
+			return finishTaskRecord(&latest)
+		}
+	}
+
+	return errors.New("removed task record missing")
 }
 
 func (p *policy) taskReports(tasks []task) ([]map[string]any, error) {

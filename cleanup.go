@@ -95,6 +95,7 @@ type cleanupRequest struct {
 	Modern       bool
 	Capture      bool
 	Repositories []string
+	ForceTaskID  string
 	Candidates   []string
 }
 type cleanupResult struct {
@@ -133,6 +134,10 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 		if !strings.HasPrefix(key, "WORKTREE_MANAGER_") && key != "TMPDIR" {
 			filtered = append(filtered, value)
 		}
+	}
+
+	if request.ForceTaskID != "" {
+		filtered = append(filtered, "WORKTREE_MANAGER_FORCE_TASK="+request.ForceTaskID)
 	}
 
 	if p.archiveTaskID != "" {
@@ -211,10 +216,12 @@ func (p *policy) cleanup(args []string, modern, capture bool) (int, error) {
 }
 
 func (p *policy) prune(args []string) (status int, resultErr error) {
-	cleanArgs, machine, all, apply, parseErr := pruneArguments(args)
+	cleanArgs, options, parseErr := pruneArguments(args)
 	if parseErr != nil {
 		return 2, parseErr
 	}
+
+	machine, all, apply := options.machine, options.all, options.apply
 
 	if contains(cleanArgs, "-h") || contains(cleanArgs, "--help") {
 		result, err := p.runCleanup(cleanupRequest{Args: []string{"-h"}, Modern: true})
@@ -243,14 +250,25 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 		}
 	}
 
+	var forcedTask task
+
+	if options.force && options.target != "" {
+		selected, err := p.selectForceTask(options.target)
+		if err != nil {
+			return 1, err
+		}
+
+		forcedTask = selected
+	}
+
 	if !apply && !machine {
-		result, err := p.runCleanup(cleanupRequest{Args: cleanArgs, Modern: true, Repositories: repositories})
+		result, err := p.runCleanup(cleanupRequest{Args: cleanArgs, Modern: true, Repositories: repositories, ForceTaskID: forcedTask.ID})
 		return result.Status, err
 	}
 
 	previewArgs := append([]string{"--json"}, cleanArgs...)
 
-	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Modern: true, Capture: true, Repositories: repositories})
+	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Modern: true, Capture: true, Repositories: repositories, ForceTaskID: forcedTask.ID})
 	data, code := preview.Output, preview.Status
 
 	if err != nil {
@@ -354,9 +372,15 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 
 	applyArgs := append([]string{"-y"}, cleanArgs...)
 
-	applied, err := p.runCleanup(cleanupRequest{Args: applyArgs, Modern: true, Capture: machine, Repositories: available, Candidates: candidates})
+	applied, err := p.runCleanup(cleanupRequest{Args: applyArgs, Modern: true, Capture: machine, Repositories: available, Candidates: candidates, ForceTaskID: forcedTask.ID})
 	if err != nil {
 		return 1, err
+	}
+
+	if forcedTask.ID != "" && contains(applied.Removed, string(forcedTask.Path)) {
+		if finishErr := finishRemovedTask(forcedTask); finishErr != nil {
+			lockProblems = append(lockProblems, "removed checkout; could not finish task "+forcedTask.ID+": "+finishErr.Error())
+		}
 	}
 
 	for _, common := range commons {
@@ -456,13 +480,20 @@ func removalAction(action string) bool {
 	return action == "remove" || action == "force-remove" || action == "wip-push"
 }
 
-func pruneArguments(args []string) ([]string, bool, bool, bool, error) {
+type pruneOptions struct {
+	target                     string
+	force, machine, all, apply bool
+}
+
+func pruneArguments(args []string) ([]string, pruneOptions, error) {
 	options := []string{}
 	operands := []string{}
-	machine, all, apply := false, false, false
+
+	var settings pruneOptions
+
 	selectedPath := false
 	values := map[string]bool{"-a": true, "-b": true, "--worktree": true, "--min-size": true, "--conflict-files": true}
-	switches := map[string]bool{"--refresh": true, "--wip-push": true, "--force": true, "--accept-dirty": true, "--accept-ignored": true, "--accept-unmerged": true, "--accept-recent": true, "--integrated": true, "--help": true, "-h": true}
+	switches := map[string]bool{"--refresh": true, "--wip-push": true, "--accept-dirty": true, "--accept-ignored": true, "--accept-unmerged": true, "--accept-recent": true, "--integrated": true, "--help": true, "-h": true}
 
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -473,21 +504,25 @@ func pruneArguments(args []string) ([]string, bool, bool, bool, error) {
 
 		switch arg {
 		case "--json":
-			machine = true
+			settings.machine = true
 		case "--all":
-			all = true
+			settings.all = true
+		case "--force":
+			options = append(options, arg)
+			settings.force = true
 		case "--apply", "-y":
-			apply = true
+			settings.apply = true
 		default:
 			if values[arg] {
 				if i+1 >= len(args) {
-					return nil, false, false, false, fmt.Errorf("%s needs a value", arg)
+					return nil, settings, fmt.Errorf("%s needs a value", arg)
 				}
 
 				i++
 
 				options = append(options, arg, args[i])
 				if arg == "--worktree" {
+					settings.target = args[i]
 					selectedPath = true
 				}
 			} else if switches[arg] {
@@ -495,18 +530,19 @@ func pruneArguments(args []string) ([]string, bool, bool, bool, error) {
 			} else if strings.HasPrefix(arg, "--") {
 				key, value, hasValue := strings.Cut(arg, "=")
 				if !hasValue || !values[key] {
-					return nil, false, false, false, fmt.Errorf("unknown prune option: %s", arg)
+					return nil, settings, fmt.Errorf("unknown prune option: %s", arg)
 				}
 
 				options = append(options, key, value)
 				if key == "--worktree" {
+					settings.target = value
 					selectedPath = true
 				}
 			} else if strings.HasPrefix(arg, "-") && len(arg) > 1 {
 				for j := 1; j < len(arg); j++ {
 					switch arg[j] {
 					case 'y':
-						apply = true
+						settings.apply = true
 					case 'h':
 						options = append(options, "-h")
 					case 'a', 'b':
@@ -515,7 +551,7 @@ func pruneArguments(args []string) ([]string, bool, bool, bool, error) {
 						value := arg[j+1:]
 						if value == "" {
 							if i+1 >= len(args) {
-								return nil, false, false, false, fmt.Errorf("%s needs a value", key)
+								return nil, settings, fmt.Errorf("%s needs a value", key)
 							}
 
 							i++
@@ -525,7 +561,7 @@ func pruneArguments(args []string) ([]string, bool, bool, bool, error) {
 						options = append(options, key, value)
 						j = len(arg)
 					default:
-						return nil, false, false, false, fmt.Errorf("unknown prune option: %s", arg)
+						return nil, settings, fmt.Errorf("unknown prune option: %s", arg)
 					}
 				}
 			} else {
@@ -534,8 +570,8 @@ func pruneArguments(args []string) ([]string, bool, bool, bool, error) {
 		}
 	}
 
-	if len(operands) > 1 || (all && (len(operands) > 0 || selectedPath)) || (selectedPath && len(operands) > 0) {
-		return nil, false, false, false, errors.New("choose one of ROOT, --all or --worktree PATH")
+	if len(operands) > 1 || (settings.all && (len(operands) > 0 || selectedPath)) || (selectedPath && len(operands) > 0) {
+		return nil, settings, errors.New("choose one of ROOT, --all or --worktree PATH")
 	}
 
 	if len(operands) > 0 {
@@ -543,5 +579,5 @@ func pruneArguments(args []string) ([]string, bool, bool, bool, error) {
 		options = append(options, operands...)
 	}
 
-	return options, machine, all, apply, nil
+	return options, settings, nil
 }

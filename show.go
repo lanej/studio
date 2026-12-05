@@ -165,7 +165,7 @@ func show(command string, value any) error {
 		}
 
 		if tasks, validTasks := object["tasks"].([]any); validTasks && len(tasks) > 0 {
-			if _, err := fmt.Fprintln(os.Stdout, "\nTASK                              STATE       AGENT  OWNER  BRANCH  PATH"); err != nil {
+			if _, err := fmt.Fprintln(os.Stdout, "\nTASK                              STATE       AGENT  OWNER  OWNER STATUS  BRANCH  PATH"); err != nil {
 				return err
 			}
 
@@ -185,9 +185,15 @@ func show(command string, value any) error {
 					branch = task["observed_branch"]
 				}
 
-				if _, err := fmt.Fprintf(os.Stdout, "%s  %-10s  %s  %s  %s  %s\n", printable(task["id"]), printable(task["state"]), printable(task["agent"]), printable(task["owner_id"]), printable(branch), printable(path)); err != nil {
+				if _, err := fmt.Fprintf(os.Stdout, "%s  %-10s  %s  %s  %s  %s  %s\n", printable(task["id"]), printable(task["state"]), printable(task["agent"]), printable(task["owner_id"]), printable(task["owner_status"]), printable(branch), printable(path)); err != nil {
 					return err
 				}
+			}
+		}
+
+		if ownerErr := object["owner_observation_error"]; ownerErr != nil {
+			if _, err := fmt.Fprintln(os.Stdout, "Owner observation:", printable(ownerErr)); err != nil {
+				return err
 			}
 		}
 
@@ -235,11 +241,21 @@ func showOwnerStatus(report map[string]any, owner any) error {
 			return err
 		}
 
+		if _, err := fmt.Fprintln(os.Stdout, "  Owner status:", printable(row["owner_status"])); err != nil {
+			return err
+		}
+
 		if problem := row["observation_error"]; problem != nil {
 			if _, err := fmt.Fprintln(os.Stdout, " ", printable(problem)); err != nil {
 				return err
 			}
 		}
+	}
+
+	if ownerErr := report["owner_observation_error"]; ownerErr != nil {
+		_, err := fmt.Fprintln(os.Stdout, "Owner observation:", printable(ownerErr))
+
+		return err
 	}
 
 	return nil
