@@ -39,6 +39,9 @@ const markdown = [
   "",
 ].join("\n");
 const imageFile = join(root, "acceptance/fixtures/markdown-image-dashboard.png");
+const dashboard = await readFile(imageFile);
+const dashboardPng = dashboard.toString("base64");
+const startupPng = (await readFile(join(root, "resources/studio-startup.png"))).toString("base64");
 const columns = 90;
 const rows = 34;
 const cellWidth = 9;
@@ -51,14 +54,49 @@ const captureStyle = {
   cellHeight,
 };
 
+function hasKittyPng(terminal: PiTerminal, png: string) {
+  // Kitty sends large images in consecutive 4 KiB chunks.
+  const stream = terminal.raw.toString("latin1").replaceAll("\x1b\\\x1b_Gm=1;", "").replaceAll("\x1b\\\x1b_Gm=0;", "");
+  return stream.includes("\x1b_Ga=T,") && stream.includes(`;${png}\x1b\\`);
+}
+
+async function checkLeadStartup(terminal: PiTerminal, scenario: string): Promise<void> {
+  const textAperture = () => terminal.screen.display.some((line) => line.includes("Studio") && /[▀-▟]/u.test(line));
+  if (scenario === "kitty" || scenario === "iterm2") {
+    await terminal.wait(
+      () => (scenario === "kitty" ? hasKittyPng(terminal, startupPng) : terminal.raw.includes(`:${startupPng}\x07`)),
+      `Expected the SVG-derived Studio lockup on the ${scenario} opening screen`,
+      30_000,
+    );
+    assert(!textAperture(), "Startup rendered both the text aperture and the image");
+    await terminal.send("kept draft");
+    await terminal.contains("kept draft");
+    if (scenario === "kitty") {
+      const offset = terminal.raw.length;
+      await terminal.resize(15, 10);
+      await terminal.wait(
+        () =>
+          terminal.screen.display.some((line) => line.trim() === "Studio") && terminal.text().includes("kept draft"),
+        "A tiny viewport should retain the draft and show the Studio label",
+      );
+      assert(terminal.raw.subarray(offset).includes("\x1b_Ga=d,"), "The tiny layout retained the old Kitty placement");
+    }
+  } else {
+    await terminal.wait(textAperture, `Expected the text aperture for ${scenario}`, 30_000);
+    assert(!terminal.raw.includes("\x1b]1337;File=") && !terminal.raw.includes("\x1b_Ga=T,"));
+  }
+}
+
 // The fullscreen TUI transmits the image at its cursor (Kitty C=1) and can later
 // redraw it by ID. Xterm reconstructs the text grid; replaying to the latest
 // placement recovers the exact origin without inferring it from the captions.
 async function captureGraphic(terminal: PiTerminal) {
   const raw = terminal.raw;
   const stream = raw.toString("latin1");
-  const start = stream.lastIndexOf("\x1b_Ga=T,");
-  assert(start >= 0, "The host never transmitted a Kitty image");
+  const payloadStart = stream.lastIndexOf(`;${dashboardPng.slice(0, 128)}`);
+  assert(payloadStart >= 0, "The host never transmitted the dashboard");
+  const start = stream.lastIndexOf("\x1b_Ga=T,", payloadStart);
+  assert(start >= 0, "The dashboard was not a Kitty image");
   let offset = start;
   let chunks = "";
   let placement = start;
@@ -72,7 +110,7 @@ async function captureGraphic(terminal: PiTerminal) {
       id = /(?:^|,)i=(\d+)(?:,|$)/u.exec(controls)?.[1];
       geometry = controls;
       chunks = payload;
-    } else if (controls.startsWith("m=")) {
+    } else if (controls.startsWith("m=") && chunks.length < dashboardPng.length) {
       chunks += payload;
     } else if (controls.startsWith("a=p,") && controls.split(",").includes(`i=${id ?? ""}`)) {
       placement = offset;
@@ -92,7 +130,7 @@ async function captureGraphic(terminal: PiTerminal) {
   const heightCells = Number(/(?:^|,)r=(\d+)(?:,|$)/u.exec(geometry)?.[1]);
   assert(widthCells > 0 && heightCells > 0);
   const png = Buffer.from(chunks, "base64");
-  assert.deepEqual(png, await readFile(imageFile), "The transmitted image must match the linked file");
+  assert.deepEqual(png, dashboard, "The transmitted image must match the linked file");
   const replay = new TerminalScreen(columns, rows);
   try {
     await replay.feed(raw.subarray(0, placement));
@@ -196,18 +234,24 @@ console.log(s.getSessionFile());`,
         ...settings,
         terminal: { ...settings.terminal, showImages: scenario !== "disabled", imageWidthCells: 36 },
       });
+    const terminalOptions = {
+      project,
+      env: { ...env, PI_IMAGE_PROTOCOL: protocol },
+      mode: protocol === "kitty" ? "fullscreen" : "regular",
+      columns,
+      rows,
+      output,
+    };
+    const fresh = new PiTerminal(terminalOptions);
+    try {
+      await checkLeadStartup(fresh, scenario);
+    } finally {
+      await fresh.close();
+    }
     // Replay the same original read and keep each settings probe out of later transcripts.
     const replay = scenario === "kitty" ? session : join(home, `${scenario}.jsonl`);
     if (replay !== session) await copyFile(session, replay);
-    const terminal = new PiTerminal({
-      project,
-      env: { ...env, PI_IMAGE_PROTOCOL: protocol },
-      session: replay,
-      mode: protocol === "kitty" ? "fullscreen" : "regular",
-      output,
-      columns,
-      rows,
-    });
+    const terminal = new PiTerminal({ ...terminalOptions, session: replay });
     try {
       if (scenario === "kitty") {
         await terminal.contains("Ready for review.");
@@ -222,12 +266,14 @@ console.log(s.getSessionFile());`,
       await terminal.send("\x0f");
       await terminal.contains(missing);
       if (scenario === "kitty") {
-        await terminal.wait(() => terminal.raw.includes("\x1b_Ga=T,"), "Expected native Kitty graphics");
+        await terminal.wait(
+          () => hasKittyPng(terminal, dashboardPng),
+          "Expected the dashboard in native Kitty graphics",
+        );
         await captureGraphic(terminal);
       } else if (scenario === "iterm2") {
-        const payload = (await readFile(imageFile)).toString("base64");
         await terminal.wait(
-          () => terminal.raw.includes(`;width=36;height=auto:${payload}\x07`),
+          () => terminal.raw.includes(`;width=36;height=auto:${dashboardPng}\x07`),
           "Expected native iTerm2 graphics",
         );
       } else {
@@ -251,7 +297,6 @@ console.log(s.getSessionFile());`,
   const changedImage = Buffer.from(pixel.get_bytes());
   pixel.free();
   await writeFile(join(destination, "reports/assets/dashboard.png"), changedImage);
-  const originalPayload = (await readFile(imageFile)).toString("base64");
   const changedPayload = changedImage.toString("base64");
   const legacy = join(home, "legacy-continuation.jsonl");
   const replayOptions = { env: { ...env, PI_IMAGE_PROTOCOL: "iterm2" }, mode: "regular", output, columns, rows };
@@ -262,11 +307,11 @@ console.log(s.getSessionFile());`,
     await switched.contains("~/second-project");
     await switched.send("\x0f");
     await switched.wait(
-      () => switched.raw.includes(originalPayload) || switched.raw.includes(changedPayload),
+      () => switched.raw.includes(dashboardPng) || switched.raw.includes(changedPayload),
       "The retained read did not display its image",
     );
     assert(
-      switched.raw.includes(originalPayload) && !switched.raw.includes(changedPayload),
+      switched.raw.includes(dashboardPng) && !switched.raw.includes(changedPayload),
       "Retained read displayed an image from the new cwd",
     );
     await seedSession(
@@ -296,7 +341,10 @@ await Bun.write(legacy, [manager.getHeader(),...entries].map(e=>JSON.stringify(e
     await old.send("\x0f");
     await old.contains(alt);
     await old.pump(250);
-    assert(!old.raw.includes("\x1b]1337;File="), "Legacy read displayed an image despite an unknown original cwd");
+    for (const image of old.raw.toString("latin1").split("\x1b]1337;File=").slice(1)) {
+      const data = image.slice(image.indexOf(":") + 1, image.indexOf("\x07"));
+      assert.equal(data, startupPng, "Legacy read displayed an image despite an unknown original cwd");
+    }
   } finally {
     await old.close();
   }
@@ -308,7 +356,7 @@ await Bun.write(legacy, [manager.getHeader(),...entries].map(e=>JSON.stringify(e
     .find((message) => message?.role === "toolResult" && message.toolCallId === "read-report-1");
   assert.deepEqual(saved?.content, [{ type: "text", text: markdown }]);
   console.log(
-    "Native Studio rendered a document-relative image in order, preserved fallback text and retained the original provider and transcript Markdown.",
+    "Native Studio rendered the SVG-derived startup image in Kitty and iTerm2, preserved the text fallback, and displayed document-relative images with the original provider and transcript Markdown.",
   );
 } finally {
   await server.stop(true);

@@ -1,6 +1,6 @@
 # Studio identity
 
-**Full Spectrum** is the default color treatment for Studio’s **Cut** aperture. Six colored blades surround an open hexagon in the README, website, and Studio favicon. Interactive `studio` and `studio lead` sessions open with a terminal rendering of the six blades and the Studio wordmark. A smaller rendition fits narrow or short panes. The one-cell status-line glyph uses the theme accent.
+**Full Spectrum** is the default color treatment for Studio’s **Cut** aperture. Six colored blades surround an open hexagon in the README, website, and Studio favicon. Interactive `studio` and `studio lead` sessions display the transparent aperture and outlined wordmark when Pi can show inline images. With terminal graphics unavailable or images disabled, Studio draws the six blades in colored text cells. Both versions fit shorter panes. The smallest panes show the Studio name. The one-cell status-line glyph uses the theme accent.
 
 ![Studio’s Full Spectrum aperture, wordmark, palette, and small-size examples](studio-brand-sheet.png)
 
@@ -15,6 +15,8 @@
 | [Favicon](studio-favicon.svg) | Mark on a rounded Midnight tile for Studio-specific browser surfaces. |
 
 Use the mark alone where space is limited. The website retains its existing title typography beside the mark. The README uses the full lockup above “A workshop for coding agents.” The workflow illustration remains a separate explanation of Studio, Producer, and Publisher.
+
+Run `bun scripts/render-studio-startup.mjs` after editing the transparent lockup to regenerate the 1200 × 384 PNG used by terminal graphics protocols.
 
 ## Color and size
 

@@ -2,6 +2,8 @@ import { configuredThemeName, usesThemeBase } from "../components/theme-identity
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { initWasm, Resvg } from "@resvg/resvg-wasm";
+import { PhotonImage } from "@silvia-odwyer/photon-node";
 import {
   backgroundAnsi,
   colorToOklch,
@@ -51,6 +53,30 @@ function luminance({ r, g, b }: ReturnType<typeof colorToRgb>): number {
   }
   return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 }
+
+await test("Studio's high-resolution terminal image matches the canonical Full Spectrum lockup", async () => {
+  const wasm = Bun.file(new URL(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm")));
+  await initWasm(wasm.arrayBuffer());
+  const svg = await Bun.file(new URL("../docs/brand/studio-lockup.svg", import.meta.url)).text();
+  const data = await Bun.file(new URL("../resources/studio-startup.png", import.meta.url)).bytes();
+  const actual = PhotonImage.new_from_byteslice(data);
+  const renderer = new Resvg(svg, { fitTo: { mode: "width", value: actual.get_width() } });
+  const rendered = renderer.render();
+  const expected = PhotonImage.new_from_byteslice(rendered.asPng());
+  try {
+    assert(actual.get_width() >= 800, "The startup artwork should support a 400-pixel viewport at 2× density");
+    assert.equal(actual.get_height(), expected.get_height());
+    assert(
+      Buffer.from(actual.get_raw_pixels()).equals(expected.get_raw_pixels()),
+      "Regenerate the startup PNG from the canonical SVG",
+    );
+  } finally {
+    expected.free();
+    rendered.free();
+    renderer.free();
+    actual.free();
+  }
+});
 
 await test("Nord text stays readable on every surface in truecolor and 256-color mode", () => {
   const colors = Object.entries(theme.colors);

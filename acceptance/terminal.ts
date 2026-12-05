@@ -941,7 +941,7 @@ else if (args.includes("show")) console.log(JSON.stringify(items.filter(({id}) =
     ];
     if (!reviewMode) scenarios.unshift({ ...wide, project: design });
     for (const scenario of scenarios) {
-      const terminal = new PiTerminal({ ...scenario, env, output });
+      const terminal = new PiTerminal({ ...scenario, env: { ...env, PI_IMAGE_PROTOCOL: "none" }, output });
       try {
         await checkLeadStartup(terminal);
         if (reviewMode) await exerciseReview(terminal);

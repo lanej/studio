@@ -18,6 +18,7 @@ export async function startSession(args: string[] = []): Promise<void> {
         ...process.env,
         PI_SKIP_VERSION_CHECK: "1",
         STUDIO_LEAD_STARTUP_ART: art.regular,
+        STUDIO_LEAD_STARTUP_IMAGE: join(packageRoot, "resources/studio-startup.png"),
         STUDIO_LEAD_STARTUP_ART_COMPACT: art.compact,
       },
     },
