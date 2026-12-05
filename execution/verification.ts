@@ -71,11 +71,14 @@ export async function runVerification(id: string, token: string): Promise<void> 
       branch: checkout.branch,
     });
     let result: Awaited<ReturnType<typeof runCheck>>;
+    const timeoutMs = project.verificationTimeoutMs;
+    const deadline = AbortSignal.timeout(timeoutMs);
+    const signal = AbortSignal.any([abort.signal, deadline]);
     try {
       result = await runCheck(
         sandbox.argv,
         sandbox.cwd,
-        AbortSignal.any([abort.signal, AbortSignal.timeout(120000)]),
+        signal,
         async (pid) => {
           const childStart = await processStart(pid).catch((error: unknown) => {
             if (processFailure(error).code === 1) return undefined;
@@ -89,7 +92,13 @@ export async function runVerification(id: string, token: string): Promise<void> 
           });
         },
         sandbox.environment,
-      );
+      ).catch((cause: unknown) => {
+        if (deadline.aborted && signal.reason === deadline.reason)
+          throw new Error(`Verification exceeded its ${String(timeoutMs)} ms timeout. The bead remains open`, {
+            cause,
+          });
+        throw cause;
+      });
       await sandbox.assertSourceUnchanged();
     } finally {
       await sandbox.close();

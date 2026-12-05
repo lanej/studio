@@ -202,7 +202,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
     error: paint(sage.colors.error),
     review: paint(sage.colors.thinkingHigh),
     info: paint(sage.colors.syntaxFunction),
-    attention: paint(sage.vars.statusAttention),
+    attention: paint(config.display.theme?.vars?.["statusAttention"] ?? sage.vars.statusAttention),
     off: paint(sage.colors.thinkingOff),
     priority: paint(sage.colors.syntaxNumber),
     selected: (text) => styleTextWithAnsi(text, undefined, selected, {}),
@@ -432,7 +432,7 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
   process.once("SIGINT", close);
   process.once("SIGTERM", close);
   const timer = setInterval(requestRefresh, config.display.refresh.runtime_status_ms);
-  const workerTimer = setInterval(refreshWorker, 650);
+  const workerTimer = setInterval(refreshWorker, config.display.refresh.worker_view_ms);
   try {
     tui.start();
     await promise;

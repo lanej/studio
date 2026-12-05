@@ -3,7 +3,7 @@ import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getAgentDir, getPackageDir, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
-import { configuredThemeName } from "../components/theme-identity.ts";
+import { configuredThemeName, rememberThemeVariables } from "../components/theme-identity.ts";
 import type { StudioConfig } from "../config.ts";
 import bundled from "../resources/sage-midnight.json" with { type: "json" };
 
@@ -38,6 +38,7 @@ export async function loadTerminalTheme(
     colors: { ...palette.colors, ...colors },
     vars: {
       ...palette.vars,
+      ...settings.vars,
       ...(colors["border"] === undefined ? {} : { studioBorder: colors["border"] }),
       ...(colors["borderMuted"] === undefined ? {} : { studioBorderMuted: colors["borderMuted"] }),
     },
@@ -61,5 +62,6 @@ export async function loadTerminalTheme(
   }
   const theme = ui.getTheme(name);
   if (theme === undefined) throw new Error("Pi could not load the generated display.theme definition");
+  rememberThemeVariables(name, definition.vars);
   return theme;
 }

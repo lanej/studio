@@ -1,4 +1,4 @@
-import { usesThemeBase } from "../components/theme-identity.ts";
+import { configuredThemeVariables, usesThemeBase } from "../components/theme-identity.ts";
 import { shellElapsed, shellOutputPreview } from "./shell-preview.ts";
 import { parseArgs } from "node:util";
 import { posix, resolve } from "node:path";
@@ -355,7 +355,9 @@ function searchPrefix(source: SearchRow, theme: Theme): string {
     filename === undefined
       ? ""
       : usesThemeBase(theme.name, sage.name)
-        ? theme.style(filename, { fg: parseColor(sage.vars.searchPath) })
+        ? theme.style(filename, {
+            fg: parseColor(configuredThemeVariables(theme)?.["searchPath"] ?? sage.vars.searchPath),
+          })
         : theme.fg("accent", filename);
   return path + theme.fg("muted", prefix.slice(filename?.length ?? 0));
 }

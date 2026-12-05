@@ -150,8 +150,8 @@ export async function serveRuntime(signal?: AbortSignal, launchWorkerPane?: Laun
           terminalIssue = message;
         }
       }
-      const projects = store.projects().filter((project) =>
-        config.runtime.projects.some(
+      for (const project of store.projects()) {
+        const configured = config.runtime.projects.find(
           (current) =>
             current.source.projectId === project.id &&
             realpathSync(current.root) === project.root &&
@@ -161,14 +161,14 @@ export async function serveRuntime(signal?: AbortSignal, launchWorkerPane?: Laun
                 id: project.id,
                 root: project.root,
                 merge: project.merge,
+                verificationTimeoutMs: project.verificationTimeoutMs,
                 ...(project.profile === undefined ? {} : { profile: project.profile }),
                 ...(project.profileDigest === undefined ? {} : { profileDigest: project.profileDigest }),
               },
               project,
             ),
-        ),
-      );
-      for (const project of projects) {
+        );
+        if (configured === undefined) continue;
         try {
           for (const attempt of store
             .attempts()
@@ -199,6 +199,7 @@ export async function serveRuntime(signal?: AbortSignal, launchWorkerPane?: Laun
             live.push(store.attempt(attempt.id));
           }
           if (
+            configured.verificationTimeoutMs === project.verificationTimeoutMs &&
             live.filter((record) => ![ExecutionPhase.Delivery, ExecutionPhase.Waiting].includes(record.phase)).length <
               config.runtime.concurrency &&
             attempts.filter((attempt) => attempt.project === project.id && unsettled(attempt)).length < 32

@@ -14,17 +14,26 @@ min_split_columns = 40
 # [display.theme.colors]
 # accent = "#ACC8B7"
 # borderAccent = "#C4B2D9"
+# [display.theme.vars]
+# footerBg = "#1C2B23"
+# footerDirectoryBg = "#35493E"
+# footerModelBg = "#2A4034"
+# framePassiveBorder = "#3C4D44"
 # [display.theme.export]
-# pageBg = "#2E3440"
+# pageBg = "#0D1513"
 
 [display.mermaid]
 theme = "base"
 background = "#0D1513"
+# executable = "mmdc"
+# timeout_ms = 45000
 
 [display.refresh]
 tasks_ms = 5000
 runtime_status_ms = 5000
 git_footer_ms = 8000
+worker_view_ms = 650
+supervision_ms = 1500
 
 # Optional cap for the selected release and newest rollback releases.
 # [installation.releases]
@@ -112,6 +121,21 @@ deleteTask = "d"
 first = "home"
 last = "end"
 
+[keybindings.supervision]
+up = ["up", "k"]
+down = ["down", "j"]
+refresh = "r"
+close = ["escape", "ctrl+c"]
+
+[keybindings.history]
+previous = "ctrl+p"
+next = "ctrl+n"
+togglePreview = ["ctrl+/", "ctrl+_"]
+scrollUp = "ctrl+k"
+scrollDown = "ctrl+j"
+panLeft = "alt+left"
+panRight = "alt+right"
+
 # Managed explorers and reviewers are enabled for an eligible lead.
 # To opt out, uncomment both lines.
 # [delegation]
@@ -144,6 +168,7 @@ pollMs = 5000
 # beadsExecutable = "/absolute/path/to/bd"
 # beadsDatabase = "project_database"
 # verificationReadPaths = []
+# verificationTimeoutMs = 120000
 # [runtime.projects.source]
 # url = "http://127.0.0.1:8080"
 # projectId = "00000000-0000-4000-8000-000000000001"

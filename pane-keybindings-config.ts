@@ -187,6 +187,25 @@ const paneGroups = z
         deleteTask: binding("d"),
       })
       .prefault({}),
+    supervision: z
+      .strictObject({
+        up: binding("up", "k"),
+        down: binding("down", "j"),
+        refresh: binding("r"),
+        close: exitBinding("escape", "ctrl+c"),
+      })
+      .prefault({}),
+    history: z
+      .strictObject({
+        previous: binding("ctrl+p"),
+        next: binding("ctrl+n"),
+        togglePreview: binding("ctrl+/", "ctrl+_"),
+        scrollUp: binding("ctrl+k"),
+        scrollDown: binding("ctrl+j"),
+        panLeft: binding("alt+left"),
+        panRight: binding("alt+right"),
+      })
+      .prefault({}),
     decision: z
       .strictObject({
         pageUp: keyList.optional(),
@@ -287,6 +306,19 @@ export const paneKeybindingsSchema = paneGroups.superRefine((bindings, ctx) => {
   });
   claims.clear();
   check("runtimeTask", bindings.runtimeTask);
+  claims.clear();
+  check("supervision", bindings.supervision);
+  claims.clear();
+  check("history", bindings.history);
+  for (const [action, keys] of Object.entries(bindings.history)) {
+    if (keys.some((key) => /^(?:shift\+)?(?:[!-~]|space)$/u.test(key))) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["history", action],
+        message: "Use a non-printing shortcut to keep the search query editable",
+      });
+    }
+  }
   for (const [action, keys] of Object.entries(decision)) {
     if (keys.some((key) => /^(?:shift\+)?(?:[!-~]|space)$/u.test(key))) {
       ctx.addIssue({

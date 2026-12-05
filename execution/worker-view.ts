@@ -1,3 +1,4 @@
+import { loadConfig } from "../config.ts";
 import {
   createBashToolDefinition,
   createEditToolDefinition,
@@ -412,6 +413,7 @@ export async function showRuntimeWorker(id: string, token: string): Promise<void
     store.close();
   }
   if (attempt.launchToken !== token || attempt.launchSettled) return;
+  const { worker_view_ms: refreshMs } = (await loadConfig()).display.refresh;
   const terminal = new ProcessTerminal();
   const tui = new TuiAltScreen(terminal, true);
   const lifecycle = new AbortController();
@@ -464,7 +466,7 @@ export async function showRuntimeWorker(id: string, token: string): Promise<void
       close();
       console.error(processFailure(error).message);
     });
-  }, 650);
+  }, refreshMs);
   try {
     tui.start();
     await refresh();

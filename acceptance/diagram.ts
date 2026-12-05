@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { copyFile, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { extname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
+import sage from "../resources/sage-midnight.json" with { type: "json" };
+import sageTerminal from "../resources/sage-terminal-ui.json" with { type: "json" };
 import {
   complete,
   completionSchema,
@@ -278,15 +280,37 @@ try {
   const settings = join(agent, "settings.json");
   await writeJson(settings, {
     ...z.record(z.string(), z.unknown()).parse(await readJson(settings)),
-    theme: "sage-midnight",
+    theme: sage.name,
     extensions: [delayed],
   });
+  const terminalOptions = {
+    project,
+    env,
+    output,
+    captureColors: {
+      foreground: sageTerminal.roles.text,
+      background: sageTerminal.roles.surface,
+      ansiPalette: sageTerminal.ansi,
+    },
+  };
   const session = join(home, "conversation.jsonl");
   if (mermaid === true) {
-    assert(
-      Bun.which("mmdc") !== null,
-      "--mermaid requires Mermaid CLI (mmdc) on PATH and a working Chromium installation",
+    const mmdc = Bun.which("mmdc");
+    assert(mmdc !== null, "--mermaid requires Mermaid CLI (mmdc) on PATH and a working Chromium installation");
+    const executable = join(home, "fixture-mermaid-renderer");
+    const receipt = join(home, "renderer-receipt");
+    await writeFile(
+      executable,
+      [
+        `#!${process.execPath}`,
+        'import { appendFileSync } from "node:fs";',
+        `appendFileSync(${JSON.stringify(receipt)}, "rendered\\n");`,
+        `const child = Bun.spawn([${JSON.stringify(mmdc)}, ...Bun.argv.slice(2)], { stdio: ["inherit", "inherit", "inherit"] });`,
+        "process.exitCode = await child.exited;",
+      ].join("\n"),
+      { mode: 0o700 },
     );
+    await writeFile(config, `[display.mermaid]\nexecutable = ${JSON.stringify(executable)}\ntimeout_ms = 90000\n`);
     delete env["TMUX"];
     delete env["ZELLIJ"];
     delete env["ZELLIJ_PANE_ID"];
@@ -298,11 +322,12 @@ try {
       `http://127.0.0.1:${String(server.port)}`,
       crypto.randomUUID(),
     );
-    const sidebar = new PiTerminal({ project, env, output, session: sidebarSession, columns: 128, rows: 38 });
+    const sidebar = new PiTerminal({ ...terminalOptions, session: sidebarSession, columns: 128, rows: 38 });
     try {
       await sidebar.contains(initialPrompt);
       await sidebar.waitForRail();
       await verifyMermaid(sidebar, sidebarSession, state, undefined);
+      assert.match(await readFile(receipt, "utf8"), /^rendered$/mu, "Studio did not invoke the configured renderer");
       await sidebar.wait(
         () =>
           sidebar.screen.display.some((line) =>
@@ -315,7 +340,7 @@ try {
     }
   }
 
-  const terminal = new PiTerminal({ project, env, output, session, columns: 100, rows: mermaid === true ? 36 : 20 });
+  const terminal = new PiTerminal({ ...terminalOptions, session, columns: 100, rows: mermaid === true ? 36 : 20 });
   try {
     await terminal.wait(
       () => terminal.screen.display.some((line) => line.includes("~/project") && line.includes("tiny")),
@@ -409,7 +434,7 @@ try {
     assert.equal(receipts.get("overview")?.status, "displayed");
     assert.deepEqual(receipts.get("choose"), { status: "selected", nodeId: "processor" });
     assert.deepEqual(receipts.get("dismiss"), { status: "dismissed" });
-    const restored = new PiTerminal({ project, env, output, session, columns: 60, rows: 30 });
+    const restored = new PiTerminal({ ...terminalOptions, session, columns: 60, rows: 30 });
     try {
       await waitForTurn(restored, responseText.dismiss);
       await restored.send("/diagram\r");
@@ -422,9 +447,16 @@ try {
       await restored.wait(() => !restored.text().includes("Tab zoom"), "Inspector did not close");
       await waitForTurn(restored, responseText.dismiss);
       assert.equal(requests, 6);
-      await writeFile(config, '[display.theme.colors]\nborderAccent = "#91C4F7"\n[keybindings.diagram]\nzoom = "z"\n');
+      await writeFile(
+        config,
+        '[display.theme.colors]\nborderAccent = "#91C4F7"\n[display.theme.vars]\nfooterBg = "#29415D"\n[keybindings.diagram]\nzoom = "z"\n',
+      );
       await restored.send("/reload\r");
       await restored.contains("Reloaded");
+      await restored.wait(
+        () => restored.raw.includes("48;2;41;65;93m"),
+        "The Sage footer did not use the configured TOML background",
+      );
       const offset = restored.raw.length;
       await restored.send("/diagram\r");
       await restored.contains("z zoom");
@@ -449,6 +481,24 @@ try {
       );
     } finally {
       await restored.close();
+    }
+    const generated = (await readdir(join(agent, "themes"))).find((name) =>
+      name.startsWith("studio-toml-sage-midnight-"),
+    );
+    assert(generated !== undefined, "The fixture did not produce a Pi theme to select");
+    await writeJson(settings, {
+      ...z.record(z.string(), z.unknown()).parse(await readJson(settings)),
+      theme: generated.replace(/\.json$/u, ""),
+    });
+    const saved = new PiTerminal({ ...terminalOptions, session, columns: 100, rows: 25 });
+    try {
+      await saved.wait(
+        () => saved.raw.includes("48;2;41;65;93m"),
+        "A new Pi process lost the saved generated theme's footer variable",
+      );
+      await saved.capture("diagram-saved-toml-theme");
+    } finally {
+      await saved.close();
     }
     console.log("Native C4 context and container views, local zoom, selection, dismissal, and replay passed.");
   }

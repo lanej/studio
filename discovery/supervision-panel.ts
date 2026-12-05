@@ -1,9 +1,9 @@
 import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
-import { matchesKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { attachedPaneHeight, framePaneRows, paintPaneLine, paneMouse } from "../components/floating-pane.ts";
 import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
-import { NavigationKey } from "../components/navigation.ts";
+import { matchesPaneKey, paneKeyHint, paneKeyPair, type PaneKeybindings } from "../components/pane-keybindings.ts";
 
 const groups = [
   { name: "Needs attention", tone: "warning", glyph: sageUI.states["execution.input"] },
@@ -73,7 +73,12 @@ export function supervisionRows(snapshot: SupervisionSnapshot, width: number, th
   return { header, body };
 }
 
-export async function showSupervision(ctx: ExtensionContext, read: () => SupervisionSnapshot | undefined) {
+export async function showSupervision(
+  ctx: ExtensionContext,
+  read: () => SupervisionSnapshot | undefined,
+  keys: PaneKeybindings["supervision"],
+  refreshMs: number,
+) {
   await ctx.ui.custom<undefined>((tui, theme, _keys, done) => {
     let snapshot: SupervisionSnapshot | undefined;
     let statusUnavailable = false;
@@ -89,7 +94,7 @@ export async function showSupervision(ctx: ExtensionContext, read: () => Supervi
       tui.requestRender();
     };
     refresh();
-    const timer = setInterval(refresh, 1500);
+    const timer = setInterval(refresh, refreshMs);
     timer.unref();
     const scroll = (delta: number) => {
       offset = Math.max(0, Math.min(maximum, offset + delta));
@@ -116,10 +121,18 @@ export async function showSupervision(ctx: ExtensionContext, read: () => Supervi
         // Pi may clip the editor dock when other widgets are visible. Each row must be able to reach its top.
         maximum = Math.max(0, list.length - 1);
         offset = Math.min(offset, maximum);
+        const scrollKeys = paneKeyPair(keys.up, keys.down);
+        const footer = [
+          paneKeyHint(keys.close, "close"),
+          maximum > 0 && scrollKeys !== "" ? `${scrollKeys} scroll` : "",
+          paneKeyHint(keys.refresh, "refresh"),
+        ]
+          .filter(Boolean)
+          .join(" · ");
         return framePaneRows({
           title,
           body: list.slice(offset, offset + height),
-          footer: theme.fg("muted", maximum > 0 ? "j/k scroll · Esc close" : "Esc close"),
+          footer: theme.fg("muted", truncateToWidth(footer, inner)),
           width,
           border: (line) => theme.fg("borderAccent", line),
         }).map((line) => paintPaneLine(theme, "userMessageBg", line));
@@ -128,10 +141,10 @@ export async function showSupervision(ctx: ExtensionContext, read: () => Supervi
         return paneMouse(event, scroll);
       },
       handleInput(input) {
-        if (matchesKey(input, NavigationKey.Escape) || matchesKey(input, NavigationKey.Cancel)) done(undefined);
-        else if (matchesKey(input, NavigationKey.Down) || matchesKey(input, NavigationKey.VimDown)) scroll(1);
-        else if (matchesKey(input, NavigationKey.Up) || matchesKey(input, NavigationKey.VimUp)) scroll(-1);
-        else if (matchesKey(input, NavigationKey.Refresh)) refresh();
+        if (matchesPaneKey(input, keys.close)) done(undefined);
+        else if (matchesPaneKey(input, keys.down)) scroll(1);
+        else if (matchesPaneKey(input, keys.up)) scroll(-1);
+        else if (matchesPaneKey(input, keys.refresh)) refresh();
         tui.requestRender();
       },
       dispose() {
