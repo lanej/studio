@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 import manifest from "./package.json" with { type: "json" };
 import { inspectIntegrations } from "./integrations/availability.ts";
-import { inspectPackageResources } from "./package-resources.ts";
+import { inspectPackageResources, packageRoot } from "./package-resources.ts";
 import { Argument, Command, Option } from "commander";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "smol-toml";
 import { z } from "zod";
@@ -17,6 +17,7 @@ import { dispatchGate } from "./execution/capabilities.ts";
 import { configPath, exampleConfig, loadConfig } from "./config.ts";
 
 enum HelpTopic {
+  BugReport = "bug-report",
   Tasks = "tasks",
   Compaction = "compaction",
   Profile = "profile",
@@ -261,11 +262,25 @@ program
     output(await archiveLead(id));
   });
 program
+  .command("bug")
+  .description("Prepare a Studio bug report")
+  .command("template")
+  .description("Print the bundled Studio bug report template")
+  .action(() => {
+    process.stdout.write(readFileSync(join(packageRoot, "resources/bug-report.md"), "utf8"));
+  });
+program
   .command("skill")
   .description("Read compact agent guidance without configuration or services")
   .addOption(new Option("--topic <topic>", "Choose a Studio workflow").choices(Object.values(HelpTopic)))
   .action((options: { topic?: string }) => {
+    const topic = options.topic === undefined ? undefined : z.enum(HelpTopic).parse(options.topic);
     const topics = {
+      [HelpTopic.BugReport]: `# Reporting a Studio bug
+
+Run \`studio bug template > report.md\` to get the repository's template. Draft a short title and fill in the report from observed behavior and supplied evidence. Agent callers use the drafting-only bug-reporter. Review the title, body, and evidence before filing.
+
+File the reviewed report with \`octo-manager issue file --repo lanej/studio --title TITLE --body-file report.md\`. Octo returns the issue URL and request ID. If the outcome is unconfirmed, retry with \`--request-id ID\` and the same report to check for the saved issue.`,
       [HelpTopic.Tasks]:
         "Use studio tasks [FULL_ID] [--json]. Use beadsService.url and projectId for the HTTP workflow. Existing workspace/database/branch settings still support read-only inspection. Containment and blockers remain separate. Observed descriptions are not accepted execution scope.",
       [HelpTopic.Compaction]:
@@ -277,11 +292,10 @@ program
       [HelpTopic.Runtime]:
         "Use studio runtime status --summary for a bounded snapshot with attempt and pending request IDs, or --json for full receipts. In a terminal, Enter opens the task preview. Use studio runtime bead close PROJECT_ID BEAD_ID --reason TEXT or studio runtime bead delete PROJECT_ID BEAD_ID --confirm BEAD_ID to act on one eligible bead in an enrolled project.",
     } satisfies Record<HelpTopic, string>;
-    const topic = options.topic === undefined ? undefined : z.enum(HelpTopic).parse(options.topic);
     console.log(
       topic !== undefined
         ? topics[topic]
-        : `# Studio\n\nRun studio or studio lead for a daily-driver Pi session in the current directory. No bead or integrations are required. Use studio lead -- PI_OPTIONS for native Pi options, including --continue and --resume. Apply the configured lead model inside Pi with /studio-profile.\n\nCommands: lead, config, doctor, tasks, start, resume.\nTopics: ${Object.keys(topics).join(", ")}. Read one with studio skill --topic NAME.\n\n${topics[HelpTopic.Dispatch]}`,
+        : `# Studio\n\nRun studio or studio lead for a daily-driver Pi session in the current directory. No bead or integrations are required. Use studio lead -- PI_OPTIONS for native Pi options, including --continue and --resume. Apply the configured lead model inside Pi with /studio-profile.\n\nCommands: lead, config, doctor, tasks, start, resume.\nTopics: ${Object.values(HelpTopic).join(", ")}. Read one with studio skill --topic NAME.\n\n${topics[HelpTopic.Dispatch]}`,
     );
   });
 
