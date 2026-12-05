@@ -26,13 +26,13 @@ import {
 const root = fileURLToPath(new URL("../", import.meta.url));
 const request = z.strictObject({
   source: z.string().min(1),
-  language: z.enum(["python", "typescript", "json", "toml", "yaml"]),
+  language: z.enum(["python", "typescript", "json", "toml", "yaml", "bash", "zsh"]),
   theme: z.string().min(1),
   surface: z.enum(["codeblock", "tool-output"]),
   width: z.coerce.number().int().min(8).max(1000),
 });
 type Request = z.output<typeof request>;
-const extensions = { python: "py", typescript: "ts", json: "json", toml: "toml", yaml: "yaml" };
+const extensions = { python: "py", typescript: "ts", json: "json", toml: "toml", yaml: "yaml", bash: "sh", zsh: "zsh" };
 type AssistantMessage = Parameters<AssistantMessageComponent["updateContent"]>[0];
 
 interface HighlightObservation {
@@ -142,12 +142,15 @@ export async function captureSyntax(input: unknown) {
     observation = undefined;
     setThemeInstance(previousTheme);
   }
+  const [highlightLanguage] = observed.languages;
+  const grammar = hljs.getLanguage(highlightLanguage ?? "");
   if (
     observed.started === 0 ||
     observed.started !== observed.completed ||
     observed.failures.length > 0 ||
     observed.languages.size !== 1 ||
-    !observed.languages.has(options.language)
+    !grammar ||
+    grammar !== hljs.getLanguage(options.language)
   )
     throw new Error(
       `Native highlighting did not complete: ${JSON.stringify({ ...observed, languages: [...observed.languages] })}`,
@@ -162,6 +165,7 @@ export async function captureSyntax(input: unknown) {
     width: options.width,
     source: { sha256: digest(sourceBytes), bytes: sourceBytes.length },
     theme: { sha256: digest(themeBytes), name: selectedTheme.name },
+    highlight: { language: highlightLanguage, grammar: grammar.name },
     native: { engine: "highlight.js" as const, version: hljs.versionString, pi: pi.version, pi_tui: piTui.version },
     studio,
     ansi_rows: rows,

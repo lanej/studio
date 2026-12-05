@@ -634,6 +634,60 @@ await test("YAML accents typed values only when they occupy the full plain scala
   ]);
 });
 
+await test("shell command and expansion scopes stay inside their syntactic context", async () => {
+  await loadAllHighlightLanguages();
+  const native = loadThemeFromPath(
+    fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)),
+    "truecolor",
+  );
+  const fallback = loadThemeFromPath(fileURLToPath(new URL("../resources/theme.json", import.meta.url)), "truecolor");
+  assert.equal(fallback.getFgAnsi("syntaxInterpolation"), fallback.getFgAnsi("syntaxPunctuation"));
+  const source = [
+    "if probe; then return 1; fi",
+    "printf '%s' if printf probe return",
+    "printf '%s' \\",
+    "  return",
+    "cat <<'EOF'",
+    "return $name",
+    "EOF",
+    "args=(",
+    "  return",
+    ")",
+    "n=$((2 + 3))",
+    'x=$( (lookup "$(inner)" "literal )") ; finish )',
+    'y=${item:-$(choose "$fallback")}',
+    "z=${item:-'$literal'}",
+  ].join("\n");
+  setThemeInstance(native);
+  try {
+    for (const language of ["bash", "zsh"]) {
+      const rendered = highlightCode(source, language).join("\n");
+      assert.equal(stripTerminalSequences(rendered), source);
+      const spans = (role: Parameters<typeof native.getFgAnsi>[0]) =>
+        rendered
+          .split(native.getFgAnsi(role))
+          .slice(1)
+          .map((span) => span.split("\x1b", 1)[0]);
+      assert.deepEqual(spans("syntaxExit"), ["return"]);
+      assert.deepEqual(spans("syntaxNumber"), ["2", "3"]);
+      assert.deepEqual(spans("syntaxFunction"), [
+        "probe",
+        "printf",
+        "printf",
+        "cat",
+        "lookup",
+        "inner",
+        "finish",
+        "choose",
+      ]);
+      assert.deepEqual(spans("syntaxInterpolation"), ["$(", "$(", ")", ")", "$(", ")"]);
+      assert.deepEqual(spans("syntaxReference"), ["item", "$fallback", "item"]);
+    }
+  } finally {
+    setThemeInstance(fallback);
+  }
+});
+
 await test("the optional table-header callback receives only header cells and leaves legacy callers valid", () => {
   const markdown = "**Decision**\n\n| Service | Evidence |\n| --- | --- |\n| API | Current |";
   const identity = (text: string): string => text;

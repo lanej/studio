@@ -24,11 +24,14 @@ const receipt = z.object({
   width: z.number(),
   source: z.object({ sha256: z.string(), bytes: z.number() }),
   theme: z.object({ sha256: z.string(), name: z.string() }),
+  highlight: z.object({ language: z.string(), grammar: z.string() }),
   native: z.object({ engine: z.literal("highlight.js"), version: z.string(), pi: z.string(), pi_tui: z.string() }),
   studio: z.object({ revision: z.string().regex(/^[0-9a-f]{40}$/u), dirty: z.boolean() }),
   ansi_rows: z.array(z.string()).min(1),
 });
 const sources = {
+  bash: 'name="return"\nprintf "%s" "${name^^}"\n',
+  zsh: 'name="return"\nprintf "%s" "${(q)name}"\n',
   python: 'name = "return"\nenabled = True\n',
   typescript: 'const name = "return";\nconst enabled = true;\n',
   json: '{\n  "name": "return",\n  "enabled": true\n}\n',
@@ -69,7 +72,7 @@ function run(args: string[]) {
 }
 
 await test(
-  "native syntax CLI captures both production surfaces for all five explicit languages",
+  "native syntax CLI captures both production surfaces for all declared languages",
   { timeout: 30000 },
   async (t) => {
     const directory = await temporary(t);
@@ -82,6 +85,8 @@ await test(
         assert.equal(captured.surface, surface);
         assert.equal(captured.language, language);
         assert.equal(captured.width, 112);
+        assert.equal(captured.highlight.language, language === "zsh" && surface === "tool-output" ? "bash" : language);
+        if (language === "bash" || language === "zsh") assert.equal(captured.highlight.grammar, "Bash");
         assert.deepEqual(captured.source, { sha256: sha256(Buffer.from(source)), bytes: Buffer.byteLength(source) });
         assert.deepEqual(captured.theme, { sha256: sha256(themeBytes), name: "sage-midnight" });
         assert.deepEqual(captured.native, {
