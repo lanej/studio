@@ -273,6 +273,21 @@ await test(
       await assert.rejects(launch(["start", "fixture", "--profile", "work"]), /unknown option '--profile'/u);
       await writeFile(configFile, JSON.stringify({ profiles: { work: { lead, worker } } }));
       await assert.rejects(launch([]), /Move your model settings into the global profile/u);
+      for (const forwarded of [["--help"], ["--version"], ["--list-models", "gpt"], ["--export", "session.jsonl"]]) {
+        const { stdout } = await launch(["lead", "--", ...forwarded]);
+        const observed: unknown = JSON.parse(stdout);
+        assert.deepEqual(observed, {
+          cwd: checkout,
+          args: ["--studio-lead", "--extension", join(bundle, "extension.ts"), ...forwarded],
+        });
+      }
+      for (const forwarded of [
+        ["--print", "hello"],
+        ["--", "--help"],
+        ["--name", "--version"],
+      ]) {
+        await assert.rejects(launch(["lead", "--", ...forwarded]), /Move your model settings into the global profile/u);
+      }
     } finally {
       await rm(temporary, { recursive: true, force: true });
     }

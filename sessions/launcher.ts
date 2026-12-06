@@ -1,3 +1,4 @@
+import { parseArgs } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
 import { constants } from "node:os";
 import { join } from "node:path";
@@ -6,10 +7,13 @@ import { loadConfig } from "../config.ts";
 import { leadStartupArt } from "../lead/startup.ts";
 
 export async function startSession(args: string[] = []): Promise<void> {
-  const config = await loadConfig();
-  const lead = args.length === 0 ? config.profile?.lead : undefined;
+  const pi = parseArgs(args);
+  const opensSession =
+    pi.version !== true && pi.help !== true && pi.listModels === undefined && (pi.export ?? "") === "";
+  const config = opensSession ? await loadConfig() : undefined;
+  const lead = args.length === 0 ? config?.profile?.lead : undefined;
   const defaults = !lead ? [] : ["--provider", lead.provider, "--model", lead.model, "--thinking", lead.reasoning];
-  const toolDefaults = config.lead.tools.codemode ? [] : ["--studio-no-default-codemode"];
+  const toolDefaults = config?.lead.tools.codemode === false ? ["--studio-no-default-codemode"] : [];
   const art = leadStartupArt();
   const child = spawn(
     join(packageRoot, "scripts/pi"),
