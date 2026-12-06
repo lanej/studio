@@ -1,3 +1,15 @@
+diff --git a/dist/cli/args.d.ts b/dist/cli/args.d.ts
+--- a/dist/cli/args.d.ts
++++ b/dist/cli/args.d.ts
+@@ -56,6 +56,8 @@
+      * command a terminal resumes it with (OSC 7577).
+      */
+     resumeFlags: string[];
++    /** Normalized tool restrictions safe to replay without storing prompts, resource paths or credentials. */
++    toolSelectionFlags: string[];
+     diagnostics: Array<{
+         type: "warning" | "error";
+         message: string;
 diff --git a/dist/cli.js b/dist/cli.js
 --- a/dist/cli.js
 +++ b/dist/cli.js
@@ -834,7 +846,15 @@ index 0064737..c058899 100644
 diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive/interactive-mode.js
 --- a/dist/modes/interactive/interactive-mode.js
 +++ b/dist/modes/interactive/interactive-mode.js
-@@ -52,7 +52,7 @@
+@@ -11,6 +11,7 @@
+ import { CombinedAutocompleteProvider, Container, fuzzyFilter, getCapabilities, hyperlink, Markdown, matchesKey, Spacer, setCapabilityOverrides, setKeybindings, Text, TruncatedText, TuiAltScreen, TuiMainScreen, visibleWidth, } from "@earendil-works/pi-tui";
+ import chalk from "chalk";
+ import { spawn } from "child_process";
++import { parseArgs } from "../../cli/args.js";
+ import { APP_NAME, APP_TITLE, CONFIG_DIR_NAME, detectInstallChange, getAgentDir, getAuthPath, getDebugLogPath, getDocsPath, usesDefaultAgentDir, VERSION, } from "../../config.js";
+ import { parseSkillBlock, resolveTreeNavigationTarget, } from "../../core/agent-session.js";
+ import { SessionImportFileNotFoundError } from "../../core/agent-session-runtime.js";
+@@ -52,7 +53,7 @@
  import { reportBug } from "./bug-report.js";
  import { createChatViewport } from "./chat-viewport.js";
  import { ArminComponent } from "./components/armin.js";
@@ -843,7 +863,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
  import { BashExecutionComponent } from "./components/bash-execution.js";
  import { BranchSummaryMessageComponent } from "./components/branch-summary-message.js";
  import { CompactionSummaryMessageComponent } from "./components/compaction-summary-message.js";
-@@ -188,7 +188,9 @@
+@@ -188,7 +189,9 @@
      const sessionFile = sessionManager.getSessionFile();
      if (!sessionFile || !fs.existsSync(sessionFile))
          return undefined;
@@ -854,7 +874,22 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
      if (!usesDefaultAgentDir()) {
          args.push("--agent-dir", resolvePath(getAgentDir()));
      }
-@@ -311,6 +311,7 @@
+@@ -205,7 +208,13 @@
+ export function formatResumeCommand(sessionManager) {
+     if (!process.stdout.isTTY)
+         return undefined;
+-    return getResumeArgs(sessionManager)?.map(quoteIfNeeded).join(" ");
++    const args = getResumeArgs(sessionManager);
++    if (args && process.argv[2] === "--studio-lead") {
++        args.push(...parseArgs(process.argv.slice(3)).toolSelectionFlags);
++        if (process.env.STUDIO_PI_RESUME_EXECUTABLE)
++            args.push("--extension", path.resolve(path.dirname(process.env.STUDIO_PI_RESUME_EXECUTABLE), "../extension.ts"));
++    }
++    return args?.map(quoteIfNeeded).join(" ");
+ }
+ /**
+  * The command a terminal runs to bring this session back (OSC 7577): the command printed on exit plus the
+@@ -311,6 +320,7 @@
      return undefined;
  }
  export class InteractiveMode {
@@ -862,7 +897,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
      runtimeHost;
      renderer;
      ui;
-@@ -347,7 +348,7 @@
+@@ -347,7 +357,7 @@
      workingVisible = true;
      workingIndicatorOptions = undefined;
      defaultWorkingMessage = "Working";
@@ -871,7 +906,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
      hiddenThinkingLabel = this.defaultHiddenThinkingLabel;
      lastSigintTime = 0;
      lastEscapeTime = 0;
-@@ -453,15 +454,17 @@
+@@ -453,15 +463,17 @@
          const tuiMode = options.tuiMode ?? this.settingsManager.getTuiMode();
          this.options = { ...options, tuiMode };
          this.autoTrustOnReloadCwd = options.autoTrustOnReloadCwd;
@@ -891,7 +926,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              this.showRuntimeDiagnostics(this.runtimeHost.takeUnreportedDiagnostics());
          });
          this.version = VERSION;
-@@ -470,8 +473,8 @@
+@@ -470,8 +482,8 @@
              showHardwareCursor: this.settingsManager.getShowHardwareCursor(),
              logDirectory: getAgentDir(),
              terminal: options.terminal,
@@ -902,7 +937,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              fullscreenWheelScrollLines: this.settingsManager.getFullscreenWheelScrollLines(),
          });
          this.ui = createInteractiveTuiReference(() => this.renderer);
-@@ -657,6 +660,58 @@
+@@ -657,6 +669,58 @@
              return;
          }
          this.startupNoticesShown = true;
@@ -961,7 +996,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          if (!this.changelogMarkdown && this.extensionChangelogUpdates.length === 0) {
              return;
          }
-@@ -773,8 +828,10 @@
+@@ -773,8 +837,10 @@
              return;
          this.registerSignalHandlers();
          // Load changelogs (only show new entries, skip for resumed sessions)
@@ -974,7 +1009,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          // Fullscreen renders on the alternate screen, so text printed to stdout here would stay in the shell
          // after exit. Fullscreen shows the notice in the header instead (#11508).
          if (this.renderer.mode !== "fullscreen") {
-@@ -889,11 +946,13 @@
+@@ -889,11 +955,13 @@
          // Ensure fd and rg are available after mounting the TUI (downloads if missing, adds to PATH via getBinDir)
          // so slow downloads do not make startup appear frozen.
          // Both are needed: fd for autocomplete, rg for grep tool and bash commands.
@@ -993,7 +1028,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          // Enable the remaining input handlers only after managed-tool setup completes.
          this.setupKeyHandlers();
          this.setupEditorSubmitHandler();
-@@ -936,6 +995,20 @@
+@@ -936,6 +1004,20 @@
              this.ui.terminal.setTitle(`${APP_TITLE} - ${cwdBasename}`);
          }
      }
@@ -1014,7 +1049,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
      /**
       * Run the interactive mode. This is the main entry point.
       * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
-@@ -1027,7 +1100,7 @@
+@@ -1027,7 +1109,7 @@
          }
      }
      async checkForPackageUpdates() {
@@ -1023,7 +1058,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              return [];
          }
          try {
-@@ -1855,7 +1928,7 @@
+@@ -1855,7 +1937,7 @@
          const cause = change.kind === "updated"
              ? `${APP_NAME} was updated to ${change.version} while this session was running (${VERSION})`
              : `The ${APP_NAME} installation this session runs from was removed or replaced`;
@@ -1032,7 +1067,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          const restart = resumeCommand
              ? `Restart with \`${resumeCommand}\` to continue this session.`
              : `Restart ${APP_NAME}.`;
-@@ -2080,6 +2153,7 @@
+@@ -2080,6 +2162,7 @@
          this.renderWidgets();
      }
      resetExtensionUI() {
@@ -1040,7 +1075,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          if (this.extensionDialogs.length > 0) {
              for (const dialog of this.extensionDialogs) {
                  dialog.component.dispose?.();
-@@ -2255,6 +2329,10 @@
+@@ -2255,6 +2338,10 @@
              setWidget: (key, content, options) => this.setExtensionWidget(key, content, options),
              setFooter: (factory) => this.setExtensionFooter(factory),
              setHeader: (factory) => this.setExtensionHeader(factory),
@@ -1051,7 +1086,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              setTitle: (title) => this.ui.terminal.setTitle(title),
              custom: (factory, options) => this.showExtensionCustom(factory, options),
              pasteToEditor: (text) => {
-@@ -2280,7 +2358,10 @@
+@@ -2280,7 +2367,10 @@
              getTheme: (name) => getThemeByName(name),
              setTheme: (themeOrName) => {
                  if (themeOrName instanceof Theme) {
@@ -1063,7 +1098,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
                  }
                  const result = this.themeController.setThemeName(themeOrName);
                  if (result.success) {
-@@ -2418,6 +2499,9 @@
+@@ -2418,6 +2508,9 @@
              // Copy appearance settings if supported
              if (newEditor.borderColor !== undefined) {
                  newEditor.borderColor = this.defaultEditor.borderColor;
@@ -1073,7 +1108,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              }
              if (newEditor.setPaddingX !== undefined) {
                  newEditor.setPaddingX(this.defaultEditor.getPaddingX());
-@@ -2605,7 +2689,7 @@
+@@ -2605,7 +2698,7 @@
                  this.isBashMode = false;
                  this.updateEditorBorderColor();
              }
@@ -1082,7 +1117,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
                  // Double-escape with empty editor triggers /tree, /fork, or nothing based on setting
                  const action = this.settingsManager.getDoubleEscapeAction();
                  if (action !== "none") {
-@@ -2628,6 +2712,12 @@
+@@ -2628,6 +2721,12 @@
          // Register app action handlers
          this.defaultEditor.onAction("app.clear", () => this.handleCtrlC());
          this.defaultEditor.onCtrlD = () => this.handleCtrlD();
@@ -1095,7 +1130,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          this.defaultEditor.onAction("app.suspend", () => this.handleCtrlZ());
          this.defaultEditor.onAction("app.thinking.cycle", () => this.cycleThinkingLevel());
          this.defaultEditor.onAction("app.model.cycleForward", () => this.cycleModel("forward"));
-@@ -2717,10 +2807,24 @@
+@@ -2717,10 +2816,24 @@
          this.editor.setText(text);
          this.showStatus("Startup is still in progress");
      }
@@ -1120,7 +1155,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
                  return;
              // Handle commands
              if (text === "/settings") {
-@@ -2897,9 +3001,13 @@
+@@ -2897,9 +3010,13 @@
              if (this.session.isStreaming) {
                  this.editor.addToHistory?.(text);
                  this.editor.setText("");
@@ -1135,7 +1170,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
                  return;
              }
              // Normal message submission
-@@ -3715,7 +3823,7 @@
+@@ -3715,7 +3832,7 @@
          this.programResume?.clear();
          this.stop();
          await this.runtimeHost.dispose();
@@ -1144,7 +1179,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          if (resumeCommand) {
              // Own line so the command can be selected with a triple-click (#12237).
              process.stdout.write(`${chalk.dim("To resume this session:")}\n${resumeCommand}\n`);
-@@ -3889,6 +3997,8 @@
+@@ -3889,6 +4006,8 @@
          const text = (this.editor.getExpandedText?.() ?? this.editor.getText()).trim();
          if (!text)
              return;
@@ -1153,7 +1188,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          // Queue input during compaction (extension commands execute immediately)
          if (this.session.isCompacting) {
              if (this.isExtensionCommand(text)) {
-@@ -3906,7 +4016,7 @@
+@@ -3906,7 +4025,7 @@
          if (this.session.isStreaming) {
              this.editor.addToHistory?.(text);
              this.editor.setText("");
@@ -1162,7 +1197,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              this.updatePendingMessagesDisplay();
              this.ui.requestRender();
          }
-@@ -3932,6 +4042,11 @@
+@@ -3932,6 +4051,11 @@
          else {
              const level = this.session.thinkingLevel || "off";
              this.editor.borderColor = theme.getThinkingBorderColor(level);
@@ -1174,7 +1209,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          }
          this.activeStatusIndicator?.invalidate();
          this.ui.requestRender();
-@@ -5651,6 +5766,7 @@
+@@ -5651,6 +5775,7 @@
              this.rebuildChatFromMessages();
              chatRestoredBeforeSessionStart = true;
          };
@@ -1182,7 +1217,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          try {
              await this.session.reload({ beforeSessionStart: restoreChatBeforeSessionStart });
              restoreChatBeforeSessionStart();
-@@ -5661,7 +5777,8 @@
+@@ -5661,7 +5786,8 @@
              }
              setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
              this.applyRuntimeSettings();
@@ -1630,7 +1665,22 @@ diff --git a/dist/cli/args.js b/dist/cli/args.js
 index bfd9e89..d12ac2a 100644
 --- a/dist/cli/args.js
 +++ b/dist/cli/args.js
-@@ -316,7 +316,7 @@ export function printHelp(extensionFlags) {
+@@ -304,6 +304,14 @@
+             result.resumeFlags.push(...args.slice(flagStart, i + 1));
+         }
+     }
++    result.toolSelectionFlags = [
++        ...(result.noTools ? ["--no-tools"] : []),
++        ...(result.noBuiltinTools ? ["--no-builtin-tools"] : []),
++        ...(result.tools ? ["--tools", result.tools.join(",")] : []),
++        ...(result.excludeTools ? ["--exclude-tools", result.excludeTools.join(",")] : []),
++        ...(result.noMcp ? ["--no-mcp"] : []),
++        ...(result.noExtensions ? ["--no-extensions"] : []),
++    ];
+     return result;
+ }
+ export function printHelp(extensionFlags) {
+@@ -316,7 +324,7 @@ export function printHelp(extensionFlags) {
          })
              .join("\n")}\n`
          : "";

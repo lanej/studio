@@ -513,7 +513,14 @@ export async function activation(action, installation) {
                   installation.installed_release,
                   "node_modules/@earendil-works/pi-coding-agent/dist/cli.js",
                 ),
-                ...(checkpoint.session.daily_lead ? ["--studio-lead"] : []),
+                ...(checkpoint.session.daily_lead
+                  ? [
+                      "--studio-lead",
+                      "--extension",
+                      join(installation.installed_release, "extension.ts"),
+                      ...(checkpoint.session.tool_selection_flags ?? []),
+                    ]
+                  : []),
                 "--session",
                 checkpoint.session.transcript_path,
                 ...(checkpoint.session.model
@@ -537,6 +544,9 @@ export async function activation(action, installation) {
               ],
               restore_env: {
                 ...checkpoint.session.launch_environment,
+                ...(checkpoint.session.daily_lead
+                  ? { STUDIO_PI_RESUME_EXECUTABLE: join(installation.installed_release, "scripts/pi") }
+                  : {}),
                 STUDIO_ACTIVATION_CHECKPOINT: path,
                 ...(checkpoint.session.attempt_id
                   ? { STUDIO_ATTEMPT: checkpoint.session.attempt_id }

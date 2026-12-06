@@ -154,6 +154,7 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
         env: { ...env, OSC7577_TOKEN: "studio-resume-fixture" },
         output,
         session: seed.session,
+        args: ["-t", "-codemode"],
         columns: 120,
         rows: 42,
       });
@@ -234,6 +235,8 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
       return argv[index + 1];
     }
     assert.equal(argv[0], join(root, "scripts/pi"));
+    assert.equal(argv[1], "--studio-lead");
+    assert.equal(flag("-t"), "-codemode");
     assert.equal(decode(encoded.cwd), project);
     assert.equal(flag("--session"), entries(seed.session)[0]?.id);
     assert.equal(flag("--agent-dir"), agent);
@@ -429,6 +432,13 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
     assert(
       uncertain.length === 1 && uncertain[0]?.state === "uncertain" && uncertain[0].acknowledgedAt !== undefined,
       JSON.stringify(uncertain),
+    );
+    await ui.send("\x15");
+    await ui.send("/quit");
+    await ui.send("\r");
+    await ui.wait(
+      () => ui.raw.toString("utf8").split("To resume this session:").at(1)?.includes("--tools -codemode") === true,
+      "Printed lead resume command omitted the tool opt-out",
     );
     console.log(
       JSON.stringify({
