@@ -1,4 +1,3 @@
-import { parseArgs } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
 import { constants } from "node:os";
 import { join } from "node:path";
@@ -7,10 +6,15 @@ import { loadConfig } from "../config.ts";
 import { leadStartupArt } from "../lead/startup.ts";
 
 export async function startSession(args: string[] = []): Promise<void> {
-  const pi = parseArgs(args);
-  const opensSession =
-    pi.version !== true && pi.help !== true && pi.listModels === undefined && (pi.export ?? "") === "";
-  const config = opensSession ? await loadConfig() : undefined;
+  const config = await loadConfig().catch(async (error: unknown) => {
+    // Pi can print metadata or export a transcript while the Studio config needs repair.
+    const { parseArgs } = await import("@earendil-works/pi-coding-agent");
+    const pi = parseArgs(args);
+    if (pi.help === true || pi.version === true || pi.listModels !== undefined || (pi.export ?? "") !== "") {
+      return undefined;
+    }
+    throw error;
+  });
   const lead = args.length === 0 ? config?.profile?.lead : undefined;
   const defaults = !lead ? [] : ["--provider", lead.provider, "--model", lead.model, "--thinking", lead.reasoning];
   const toolDefaults = config?.lead.tools.codemode === false ? ["--studio-no-default-codemode"] : [];
