@@ -40,6 +40,7 @@ const toolResultRoles = new Set(["tool", "function"]);
 const promptToRecall = /^.*Probe recall\s+(\S+)/u;
 const chunk = { id: "chatcmpl-fixture", created: 0, model: "tiny" };
 const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
+export const sessionUsageCase = "native-session-usage";
 
 function contentText(content: unknown): string {
   return typeof content === "string" ? content : JSON.stringify(content ?? "");
@@ -213,6 +214,10 @@ function complete(caseName: string, phase: LeadPhase, input: Request, body: unkn
         };
   const finish_reason = call === undefined ? "stop" : "tool_calls";
   const reportUsage = !(direct && caseName === "unreported");
+  const reportedUsage =
+    direct && caseName === sessionUsageCase
+      ? { prompt_tokens: 1_234_567, completion_tokens: 86_385, total_tokens: 1_320_952 }
+      : usage;
   if (req.stream === true) {
     const envelope = { ...chunk, object: "chat.completion.chunk" };
     const delta =
@@ -220,7 +225,7 @@ function complete(caseName: string, phase: LeadPhase, input: Request, body: unkn
     const packets = [
       { ...envelope, choices: [{ index: 0, delta, finish_reason: null }] },
       { ...envelope, choices: [{ index: 0, delta: {}, finish_reason }] },
-      ...(reportUsage ? [{ ...envelope, choices: [], usage }] : []),
+      ...(reportUsage ? [{ ...envelope, choices: [], usage: reportedUsage }] : []),
     ];
     const stream = `${packets.map((packet) => `data: ${JSON.stringify(packet)}\n\n`).join("")}data: [DONE]\n\n`;
     return { request, response: new Response(stream, { headers: { "Content-Type": "text/event-stream" } }) };
@@ -233,7 +238,7 @@ function complete(caseName: string, phase: LeadPhase, input: Request, body: unkn
       ...chunk,
       object: "chat.completion",
       choices: [{ index: 0, message, finish_reason }],
-      ...(reportUsage ? { usage } : {}),
+      ...(reportUsage ? { usage: reportedUsage } : {}),
     }),
   };
 }

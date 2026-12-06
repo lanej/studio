@@ -22,6 +22,7 @@ import {
   project,
   projectCorrection,
   relatedSituation,
+  sessionUsageCase,
   terra,
   updated,
 } from "./personal-memory-model.ts";
@@ -372,8 +373,7 @@ async function check(directory: string): Promise<void> {
     const sessionDir = join(directory, "usage-sessions");
     await mkdir(sessionDir);
     await writeFile(config, '[personalMemory]\nenabled = true\n\n[display.theme]\nbase = "sage-midnight"\n');
-    const label = "native-session-usage";
-    model.select(label);
+    model.select(sessionUsageCase);
     const seeded = "Saved lead session fixture.";
     const manager = SessionManager.create(first, sessionDir);
     manager.appendMessage({ role: "user", content: seeded, timestamp: Date.now() });
@@ -402,11 +402,11 @@ async function check(directory: string): Promise<void> {
       await terminal.capture(phase, { firstRow: Math.max(0, firstRow - 1), lastRow: terminal.screen.rows });
     };
     const inspect = async (terminal: PiTerminal, phase: string) => {
-      await terminal.contains("↑40 ↓20");
+      await terminal.contains("↑1.2M ↓86.4K");
       await terminal.send("/session\r");
       await terminal.wait(
-        () => /Session usage.+Total tokens Input Output 60 40 20 Activity/u.test(flat(terminal.text())),
-        "Native /session did not count the extraction exactly once",
+        () => /Session usage.+Total tokens Input Output 1\.3M 1\.2M 86\.4K Activity/u.test(flat(terminal.text())),
+        "Native /session did not show abbreviated extraction totals",
       );
       await terminal.wait(
         () =>
@@ -434,14 +434,20 @@ async function check(directory: string): Promise<void> {
       await inspect(resumed, "resumed-session");
       await resumed.resize(38, 48);
       await resumed.wait(
-        () => /Total tokens 60 Input 40 Output 20 Activity/u.test(flat(resumed.text())),
+        () => /Total tokens 1\.3M Input 1\.2M Output 86\.4K Activity/u.test(flat(resumed.text())),
         "Session usage did not reflow into labeled rows at narrow width",
       );
       await capture(resumed, "resumed-session");
     } finally {
       await resumed.close();
     }
-    assert.equal(requests.filter((row) => row.case === label && row.direct).length, 1);
+    assert.equal(requests.filter((row) => row.case === sessionUsageCase && row.direct).length, 1);
+    const recorded = SessionManager.open(session)
+      .getEntries()
+      .flatMap((entry) =>
+        entry.type === "usage" && entry.kind === "memory_extraction" ? [entry.usage.totalTokens] : [],
+      );
+    assert.deepEqual(recorded, [1_320_952], "The session retained one exact, unrounded extraction count");
   }
 
   try {
