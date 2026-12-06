@@ -513,6 +513,7 @@ export async function activation(action, installation) {
                   installation.installed_release,
                   "node_modules/@earendil-works/pi-coding-agent/dist/cli.js",
                 ),
+                ...(checkpoint.session.daily_lead ? ["--studio-lead"] : []),
                 "--session",
                 checkpoint.session.transcript_path,
                 ...(checkpoint.session.model

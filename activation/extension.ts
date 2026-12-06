@@ -47,6 +47,7 @@ const checkpointSchema = z.object({
     editor_text: z.string(),
     recoverable_inputs: z.array(z.string()).optional(),
     attempt_id: z.uuid().optional(),
+    daily_lead: z.literal(true).optional(),
     model: z
       .object({
         provider: z.string().min(1),
@@ -316,6 +317,7 @@ export function registerActivation(
             thinking: pi.getThinkingLevel(),
           },
         }),
+    ...(process.argv[2] === "--studio-lead" ? { daily_lead: true as const } : {}),
     launch_environment: Object.fromEntries(
       ["PI_CODING_AGENT_DIR", "STUDIO_CONFIG", "STUDIO_STATE_DIR"].flatMap((key) => {
         const value = process.env[key];

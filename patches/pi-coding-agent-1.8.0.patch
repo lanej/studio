@@ -1,3 +1,22 @@
+diff --git a/dist/cli.js b/dist/cli.js
+--- a/dist/cli.js
++++ b/dist/cli.js
+@@ -1,6 +1,13 @@
+ #!/usr/bin/env node
+ import { setupCli } from "./cli/setup.js";
++import { DEFAULT_TOOL_NAMES } from "./core/settings-manager.js";
+ import { main } from "./main.js";
+ setupCli();
+-main(process.argv.slice(2));
++const args = process.argv.slice(2);
++// Apply the lead default before Pi resolves user settings, CLI selections, and exclusions.
++if (args[0] === "--studio-lead") {
++    args.shift();
++    DEFAULT_TOOL_NAMES.push("codemode");
++}
++main(args);
+ //# sourceMappingURL=cli.js.map
+\ No newline at end of file
 diff --git a/dist/config.js b/dist/config.js
 index fc54807..4e9a868 100644
 --- a/dist/config.js
@@ -824,12 +843,14 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
  import { BashExecutionComponent } from "./components/bash-execution.js";
  import { BranchSummaryMessageComponent } from "./components/branch-summary-message.js";
  import { CompactionSummaryMessageComponent } from "./components/compaction-summary-message.js";
-@@ -188,7 +188,7 @@
+@@ -188,7 +188,9 @@
      const sessionFile = sessionManager.getSessionFile();
      if (!sessionFile || !fs.existsSync(sessionFile))
          return undefined;
 -    const args = [APP_NAME];
 +    const args = [process.env.STUDIO_PI_RESUME_EXECUTABLE ?? APP_NAME];
++    if (process.argv[2] === "--studio-lead")
++        args.push("--studio-lead");
      if (!usesDefaultAgentDir()) {
          args.push("--agent-dir", resolvePath(getAgentDir()));
      }
