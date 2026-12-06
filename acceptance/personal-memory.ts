@@ -9,6 +9,7 @@ import { Database } from "bun:sqlite";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { processFailure, run } from "../process.ts";
+import sageTerminal from "../resources/sage-terminal-ui.json" with { type: "json" };
 import { flat, outputArgument, PiTerminal, root as packageRoot, temporary, writeJson } from "./pi-terminal-fixture.ts";
 import {
   assigned,
@@ -370,7 +371,7 @@ async function check(directory: string): Promise<void> {
   async function checkSessionTotals() {
     const sessionDir = join(directory, "usage-sessions");
     await mkdir(sessionDir);
-    await writeFile(config, "[personalMemory]\nenabled = true\n");
+    await writeFile(config, '[personalMemory]\nenabled = true\n\n[display.theme]\nbase = "sage-midnight"\n');
     const label = "native-session-usage";
     model.select(label);
     const seeded = "Saved lead session fixture.";
@@ -383,18 +384,38 @@ async function check(directory: string): Promise<void> {
       project: first,
       env: { ...env, TERM: "xterm-256color", COLORTERM: "truecolor" },
       args: ["--session-dir", sessionDir],
+      columns: 100,
       rows: 48,
+      captureColors: {
+        foreground: sageTerminal.roles.text,
+        background: sageTerminal.roles.surface,
+        ansiPalette: sageTerminal.ansi,
+      },
       session,
       ...(output === undefined ? {} : { output }),
+    };
+    const capture = async (terminal: PiTerminal, phase: string) => {
+      const firstRow = Array.from({ length: terminal.screen.rows }, (_, row) => row).find((row) =>
+        terminal.screen.rowText(row).includes("Session usage"),
+      );
+      assert.ok(firstRow !== undefined, "Session usage heading is inside the viewport");
+      await terminal.capture(phase, { firstRow: Math.max(0, firstRow - 1), lastRow: terminal.screen.rows });
     };
     const inspect = async (terminal: PiTerminal, phase: string) => {
       await terminal.contains("↑40 ↓20");
       await terminal.send("/session\r");
       await terminal.wait(
-        () => /Tokens Input: 40 Output: 20 Total: 60/u.test(flat(terminal.text())),
+        () => /Session usage.+Total tokens Input Output 60 40 20 Activity/u.test(flat(terminal.text())),
         "Native /session did not count the extraction exactly once",
       );
-      await terminal.capture(phase);
+      await terminal.wait(
+        () =>
+          /Activity 8 messages · 4 user · 3 assistant 0 tool calls · 0 results Cache warming idle · Inactive.+Transcript ID/u.test(
+            flat(terminal.text()),
+          ),
+        "The native session summary did not show activity, warming, and transcript details",
+      );
+      await capture(terminal, phase);
     };
     const initial = new PiTerminal(terminalOptions);
     try {
@@ -411,6 +432,12 @@ async function check(directory: string): Promise<void> {
     try {
       await resumed.contains(seeded);
       await inspect(resumed, "resumed-session");
+      await resumed.resize(38, 48);
+      await resumed.wait(
+        () => /Total tokens 60 Input 40 Output 20 Activity/u.test(flat(resumed.text())),
+        "Session usage did not reflow into labeled rows at narrow width",
+      );
+      await capture(resumed, "resumed-session");
     } finally {
       await resumed.close();
     }
