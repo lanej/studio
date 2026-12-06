@@ -11,7 +11,11 @@ concurrency:
 jobs:
   local-model:
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [baseline, offered]
+    timeout-minutes: 33
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,8 +32,9 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
       - name: Start and verify local inference
         run: bash acceptance/codemode-local/run-server.sh
-      - name: Compare the same historical audit in AB and BA order
+      - name: Measure the cold-start audit on a fresh runner
         env:
+          STUDIO_EVAL_ARM: ${{ matrix.arm }}
           STUDIO_EVAL_CHECKOUT: ${{ github.workspace }}
           STUDIO_EVAL_MODELS: ${{ runner.temp }}/studio-eval-inference/models.json
         run: |
@@ -37,7 +42,7 @@ jobs:
             --dataset acceptance/fixtures/codemode-audit \
             --output "$RUNNER_TEMP/codemode-results" \
             --studio acceptance/codemode-local/studio-isolated.sh \
-            --model local-eval/qwen3-4b-instruct-2507 --thinking off --pairs 2 --timeout 750
+            --model local-eval/qwen3-4b-instruct-2507 --thinking off --pairs 1 --arm "$STUDIO_EVAL_ARM" --timeout 1220
       - name: Check direct search and edits with codemode offered on GPT and Claude transports
         if: always()
         run: |
@@ -51,7 +56,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: codemode-paired-evaluation
+          name: codemode-cold-${{ matrix.arm }}
           retention-days: 14
           path: |
             ${{ runner.temp }}/codemode-results/

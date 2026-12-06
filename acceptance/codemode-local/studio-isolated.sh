@@ -3,6 +3,7 @@
 set -euo pipefail
 install -d -m 700 "$STUDIO_STATE_DIR/.pi/agent"
 install -m 600 "$STUDIO_EVAL_MODELS" "$STUDIO_STATE_DIR/.pi/agent/models.json"
+printf '%s\n' '{"compaction":{"reserveTokens":4096,"keepRecentTokens":4096}}' > "$STUDIO_STATE_DIR/.pi/agent/settings.json"
 cp "$STUDIO_CONFIG" "$STUDIO_STATE_DIR/studio-config.json"
 bun_path=$(realpath "$(command -v bun)")
 exec docker run --rm --init --network host --read-only --cap-drop ALL \
@@ -15,4 +16,4 @@ exec docker run --rm --init --network host --read-only --cap-drop ALL \
   -e HOME=/home/pi -e LANG=C.UTF-8 -e NO_PROXY=127.0.0.1,localhost \
   -e PI_CODING_AGENT_DIR=/home/pi/.pi/agent -e PI_OFFLINE=1 \
   -e STUDIO_STATE_DIR=/home/pi/studio-state -e STUDIO_CONFIG=/home/pi/studio-config.json \
-  --workdir /evidence studio-eval-tools timeout --kill-after=5 735 /opt/studio/scripts/studio "$@"
+  --workdir /evidence studio-eval-tools timeout --kill-after=5 1200 /opt/studio/scripts/studio "$@"

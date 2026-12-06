@@ -245,6 +245,8 @@ def main():
     host.add_argument("--studio", default="studio", help="Studio launcher executable (default)")
     host.add_argument("--pi", help="Run a separately labeled, unmodified upstream Pi control")
     parser.add_argument("--pairs", type=int, default=3)
+    parser.add_argument("--arm", choices=("both", "baseline", "offered"), default="both",
+                        help="Run one arm per isolated host, or alternate both on one host")
     parser.add_argument("--timeout", type=float, default=300, help="Maximum seconds per run")
     parser.add_argument("--fixture-provider", action="store_true", help="Label controlled provider output as calibration only")
     options = parser.parse_args()
@@ -270,7 +272,7 @@ def main():
     options.case_hash = tree_hash(options.dataset / "case")
     prompt = (options.dataset / "prompt.txt").read_text(encoding="utf-8").strip()
     manifest = {
-        "model": options.model, "thinking": options.thinking, "pairs": options.pairs,
+        "model": options.model, "thinking": options.thinking, "pairs": options.pairs, "arm": options.arm,
         "provider_kind": "controlled fixture" if options.fixture_provider else "configured model",
         "case_sha256": options.case_hash, "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
         "oracle_sha256": hashlib.sha256((options.dataset / "oracle.json").read_bytes()).hexdigest(),
@@ -285,6 +287,8 @@ def main():
         config.write_text('{"personalMemory":{"enabled":false}}\n')
         for pair in range(1, options.pairs + 1):
             arms = ("baseline", "offered") if pair % 2 else ("offered", "baseline")
+            if options.arm != "both":
+                arms = (options.arm,)
             for arm in arms:
                 dest = options.output / f"{pair:02}-{arm}"
                 run = run_arm(options, pair, arm, work, dest, config, prompt)

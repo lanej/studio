@@ -25,8 +25,8 @@ fetch_verified "$server_url" llama.tar.gz 23802273 f5bdd1bd1d7eec4619564063e03db
 fetch_verified "$model_url" model.gguf 2497281120 3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597
 tar -xzf llama.tar.gz
 "$eval_dir/llama-$tag/llama-server" --model "$eval_dir/model.gguf" --alias qwen3-4b-instruct-2507 \
-  --host 127.0.0.1 --port 18472 --ctx-size 32768 --parallel 1 --threads "$(nproc)" \
-  --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --batch-size 256 --ubatch-size 128 \
+  --host 127.0.0.1 --port 18472 --ctx-size 24576 --parallel 1 --threads "$(nproc)" \
+  --flash-attn off --cache-type-k f16 --cache-type-v f16 --batch-size 512 --ubatch-size 256 \
   --temp 0 --seed 1729 --jinja --no-webui --cache-ram 0 > "$eval_dir/server.log" 2>&1 < /dev/null &
 server_pid=$!
 echo "$server_pid" > server.pid
@@ -38,7 +38,7 @@ for ((i=0; i<120; i++)); do
 done
 curl --noproxy '*' --fail --silent --show-error http://127.0.0.1:18472/health > health.json
 cat > models.json <<'JSON'
-{"providers":{"local-eval":{"baseUrl":"http://127.0.0.1:18472/v1","api":"openai-completions","apiKey":"local-only-placeholder","models":[{"id":"qwen3-4b-instruct-2507","name":"Qwen3 4B Instruct 2507 Q4_K_M","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false,"supportsStore":false,"supportsUsageInStreaming":true,"maxTokensField":"max_tokens"},"samplingParams":{"temperature":0,"seed":1729}}]}}}
+{"providers":{"local-eval":{"baseUrl":"http://127.0.0.1:18472/v1","api":"openai-completions","apiKey":"local-only-placeholder","models":[{"id":"qwen3-4b-instruct-2507","name":"Qwen3 4B Instruct 2507 Q4_K_M","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"contextWindow":24576,"maxTokens":4096,"compat":{"supportsDeveloperRole":false,"supportsStore":false,"supportsUsageInStreaming":true,"maxTokensField":"max_tokens"},"samplingParams":{"temperature":0,"seed":1729}}]}}}
 JSON
 cat > smoke-input.json <<'JSON'
 {"model":"qwen3-4b-instruct-2507","messages":[{"role":"user","content":"Use the ping tool with tag orchard, and no other arguments."}],"tools":[{"type":"function","function":{"name":"ping","description":"Ping a named local test target","parameters":{"type":"object","properties":{"tag":{"type":"string"}},"required":["tag"],"additionalProperties":false}}}],"tool_choice":"auto","max_tokens":128,"temperature":0,"seed":1729}
