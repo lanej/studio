@@ -1,0 +1,113 @@
+{
+  "consumer": "neovim-treesitter",
+  "language": "json",
+  "version": "0.12.6",
+  "styles": [
+    {
+      "fg": "909f95",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "d7dfd9",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "8fb9a8",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "b7cb91",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "95b5d3",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "c4b2d9",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "d89dae",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "e8c88b",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "3c4d44",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "acc8b7",
+      "bg": "17231e",
+      "bold": true,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    }
+  ],
+  "rows": [
+  [[0, "    1 "], [1, "{                                                                                                         "]],
+  [[0, "    2 "], [1, "  "], [2, "\"audit_begin\""], [1, ": "], [3, "\"sage-data-start\""], [1, ",                                                                       "]],
+  [[0, "    3 "], [1, "  "], [2, "\"service\""], [1, ": {                                                                                            "]],
+  [[0, "    4 "], [1, "    "], [2, "\"name\""], [1, ": "], [3, "\"studio\""], [1, ",                                                                                     "]],
+  [[0, "    5 "], [1, "    "], [2, "\"enabled\""], [1, ": "], [4, "true"], [1, ",                                                                                      "]],
+  [[0, "    6 "], [1, "    "], [2, "\"fallback\""], [1, ": "], [5, "false"], [1, ",                                                                                    "]],
+  [[0, "    7 "], [1, "    "], [2, "\"attempts\""], [1, ": "], [5, "3"], [1, ",                                                                                        "]],
+  [[0, "    8 "], [1, "    "], [2, "\"reason\""], [1, ": "], [6, "null"], [1, ",                                                                                       "]],
+  [[0, "    9 "], [1, "    "], [2, "\"return\""], [1, ": "], [3, "\"raise\""], [1, ",                                                                                    "]],
+  [[0, "   10 "], [1, "    "], [2, "\"truth_text\""], [1, ": "], [3, "\"true\""], [1, ",                                                                                 "]],
+  [[0, "   11 "], [1, "    "], [2, "\"absence_text\""], [1, ": "], [3, "\"null\""], [1, ",                                                                               "]],
+  [[0, "   12 "], [1, "    "], [2, "\"message\""], [1, ": "], [3, "\"left"], [7, "\\n"], [3, "right\""], [1, ",                                                                             "]],
+  [[0, "   13 "], [1, "    "], [2, "\"limits\""], [1, ": {"], [2, "\"maximum\""], [1, ": "], [5, "10"], [1, "}                                                                             "]],
+  [[0, "   14 "], [1, "  },                                                                                                      "]],
+  [[0, "   15 "], [1, "  "], [2, "\"quoted\""], [1, ": {                                                                                             "]],
+  [[0, "   16 "], [1, "    "], [2, "\"name\""], [1, ": "], [3, "\"quoted\""], [1, "                                                                                      "]],
+  [[0, "   17 "], [1, "  },                                                                                                      "]],
+  [[0, "   18 "], [1, "  "], [2, "\"audit_end\""], [1, ": "], [3, "\"sage-data-end\""], [1, "                                                                            "]],
+  [[0, "   19 "], [1, "}                                                                                                         "]],
+  [[8, "~                                                                                                               "]],
+  [[8, "~                                                                                                               "]],
+  [[8, "~                                                                                                               "]],
+  [[9, "service.json                                                                                              [json]"]],
+  [[1, "                                                                                                                "]]
+  ]
+}

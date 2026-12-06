@@ -1,0 +1,90 @@
+{
+  "consumers": [
+    "neovim-treesitter",
+    "bat",
+    "lumis"
+  ],
+  "languages": [
+    "json",
+    "toml",
+    "yaml"
+  ],
+  "roles": {
+    "syntax.member": "#8FB9A8",
+    "syntax.string": "#B7CB91"
+  },
+  "default_foreground": "#D7DFD9",
+  "default_background": "#0D1513",
+  "cases": [
+    {
+      "id": "field-key",
+      "description": "Find the name of a field independently of its string value.",
+      "role": "syntax.member",
+      "examples": {
+        "json": {
+          "anchor": "    \"name\": \"studio\",",
+          "token": "name"
+        },
+        "toml": {
+          "anchor": "name = \"studio\"",
+          "token": "name"
+        },
+        "yaml": {
+          "anchor": "  name: studio",
+          "token": "name"
+        }
+      }
+    },
+    {
+      "id": "quoted-key",
+      "description": "Quoting a field name preserves its key role.",
+      "role": "syntax.member",
+      "examples": {
+        "json": {
+          "anchor": "    \"name\": \"quoted\"",
+          "token": "name"
+        },
+        "toml": {
+          "anchor": "\"name\" = \"quoted\"",
+          "token": "name"
+        },
+        "yaml": {
+          "anchor": "  \"name\": quoted",
+          "token": "name"
+        }
+      }
+    },
+    {
+      "id": "string",
+      "description": "Read literal text, including a plain YAML string.",
+      "role": "syntax.string",
+      "examples": {
+        "json": {
+          "anchor": "    \"name\": \"studio\",",
+          "token": "studio"
+        },
+        "toml": {
+          "anchor": "name = \"studio\"",
+          "token": "studio"
+        },
+        "yaml": {
+          "anchor": "  name: studio",
+          "token": "studio"
+        }
+      }
+    }
+  ],
+  "limitations": [
+    {
+      "consumer": "bat",
+      "case": "quoted-key",
+      "languages": [
+        "yaml"
+      ],
+      "version": "0.26.1",
+      "reason": "Quoted YAML keys lack the key context carried by unquoted keys.",
+      "native_scope": "string.quoted.double.yaml",
+      "fallback_role": "syntax.string"
+    }
+  ]
+}

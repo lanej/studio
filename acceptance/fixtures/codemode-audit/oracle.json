@@ -1,0 +1,261 @@
+{
+  "provenance": {
+    "revision": "148806fb50fb9c3ca0bc9fa2c2ed7705a51a3ef3",
+    "working_tree_dirty": false,
+    "contract_sha256": "4fd5d19fec76b17498a12e73a3248d07b43445f93d6da5d06661278eee2fa87d",
+    "colors_sha256": "e84ebef8de29ec97274f07a4abbdbef47427efe4fc82cd87be5484f09bcc7ca0",
+    "versions": {
+      "neovim": "0.12.6",
+      "bat": "0.26.1",
+      "lumis": "0.8.10"
+    },
+    "artifact_url": "https://github.com/lanej/dotfiles/actions/runs/47258865648/artifacts/15805287938",
+    "archive_sha256": "d94f68f3905d7cb66439cda3c05b3e53961ade6ef70cc886ed9fe698d96114f2",
+    "oracle_member": "syntax-audit.json"
+  },
+  "judgments": [
+    {
+      "consumer": "neovim-treesitter",
+      "language": "json",
+      "case": "field-key",
+      "status": "pass",
+      "observed_fg": "#8FB9A8",
+      "row": 4,
+      "column": 12
+    },
+    {
+      "consumer": "neovim-treesitter",
+      "language": "toml",
+      "case": "field-key",
+      "status": "fail",
+      "observed_fg": "#D7DFD9",
+      "row": 4,
+      "column": 7
+    },
+    {
+      "consumer": "neovim-treesitter",
+      "language": "yaml",
+      "case": "field-key",
+      "status": "fail",
+      "observed_fg": "#D7DFD9",
+      "row": 3,
+      "column": 9
+    },
+    {
+      "consumer": "neovim-treesitter",
+      "language": "json",
+      "case": "quoted-key",
+      "status": "pass",
+      "observed_fg": "#8FB9A8",
+      "row": 16,
+      "column": 12
+    },
+    {
+      "consumer": "neovim-treesitter",
+      "language": "toml",
+      "case": "quoted-key",
+      "status": "fail",
+      "observed_fg": "#B7CB91",
+      "row": 15,
+      "column": 8
+    },
+    {
+      "consumer": "neovim-treesitter",
+      "language": "yaml",
+      "case": "quoted-key",
+      "status": "fail",
+      "observed_fg": "#D7DFD9",
+      "row": 15,
+      "column": 10
+    },
+    {
+      "consumer": "neovim-treesitter",
+      "language": "json",
+      "case": "string",
+      "status": "pass",
+      "observed_fg": "#B7CB91",
+      "row": 4,
+      "column": 20
+    },
+    {
+      "consumer": "neovim-treesitter",
+      "language": "toml",
+      "case": "string",
+      "status": "pass",
+      "observed_fg": "#B7CB91",
+      "row": 4,
+      "column": 15
+    },
+    {
+      "consumer": "neovim-treesitter",
+      "language": "yaml",
+      "case": "string",
+      "status": "pass",
+      "observed_fg": "#B7CB91",
+      "row": 3,
+      "column": 15
+    },
+    {
+      "consumer": "bat",
+      "language": "json",
+      "case": "field-key",
+      "status": "pass",
+      "observed_fg": "#8FB9A8",
+      "row": 7,
+      "column": 13
+    },
+    {
+      "consumer": "bat",
+      "language": "toml",
+      "case": "field-key",
+      "status": "fail",
+      "observed_fg": "#D7DFD9",
+      "row": 7,
+      "column": 8
+    },
+    {
+      "consumer": "bat",
+      "language": "yaml",
+      "case": "field-key",
+      "status": "fail",
+      "observed_fg": "#B7CB91",
+      "row": 6,
+      "column": 10
+    },
+    {
+      "consumer": "bat",
+      "language": "json",
+      "case": "quoted-key",
+      "status": "pass",
+      "observed_fg": "#8FB9A8",
+      "row": 19,
+      "column": 13
+    },
+    {
+      "consumer": "bat",
+      "language": "toml",
+      "case": "quoted-key",
+      "status": "fail",
+      "observed_fg": "#B7CB91",
+      "row": 18,
+      "column": 9
+    },
+    {
+      "consumer": "bat",
+      "language": "yaml",
+      "case": "quoted-key",
+      "status": "unsupported",
+      "observed_fg": "#B7CB91",
+      "row": 18,
+      "column": 11
+    },
+    {
+      "consumer": "bat",
+      "language": "json",
+      "case": "string",
+      "status": "pass",
+      "observed_fg": "#B7CB91",
+      "row": 7,
+      "column": 21
+    },
+    {
+      "consumer": "bat",
+      "language": "toml",
+      "case": "string",
+      "status": "pass",
+      "observed_fg": "#B7CB91",
+      "row": 7,
+      "column": 16
+    },
+    {
+      "consumer": "bat",
+      "language": "yaml",
+      "case": "string",
+      "status": "pass",
+      "observed_fg": "#B7CB91",
+      "row": 6,
+      "column": 16
+    },
+    {
+      "consumer": "lumis",
+      "language": "json",
+      "case": "field-key",
+      "status": "pass",
+      "observed_fg": "#8FB9A8",
+      "row": 4,
+      "column": 9
+    },
+    {
+      "consumer": "lumis",
+      "language": "toml",
+      "case": "field-key",
+      "status": "pass",
+      "observed_fg": "#8FB9A8",
+      "row": 4,
+      "column": 4
+    },
+    {
+      "consumer": "lumis",
+      "language": "yaml",
+      "case": "field-key",
+      "status": "pass",
+      "observed_fg": "#8FB9A8",
+      "row": 3,
+      "column": 6
+    },
+    {
+      "consumer": "lumis",
+      "language": "json",
+      "case": "quoted-key",
+      "status": "pass",
+      "observed_fg": "#8FB9A8",
+      "row": 16,
+      "column": 9
+    },
+    {
+      "consumer": "lumis",
+      "language": "toml",
+      "case": "quoted-key",
+      "status": "fail",
+      "observed_fg": "#B7CB91",
+      "row": 15,
+      "column": 5
+    },
+    {
+      "consumer": "lumis",
+      "language": "yaml",
+      "case": "quoted-key",
+      "status": "pass",
+      "observed_fg": "#8FB9A8",
+      "row": 15,
+      "column": 7
+    },
+    {
+      "consumer": "lumis",
+      "language": "json",
+      "case": "string",
+      "status": "pass",
+      "observed_fg": "#B7CB91",
+      "row": 4,
+      "column": 17
+    },
+    {
+      "consumer": "lumis",
+      "language": "toml",
+      "case": "string",
+      "status": "pass",
+      "observed_fg": "#B7CB91",
+      "row": 4,
+      "column": 12
+    },
+    {
+      "consumer": "lumis",
+      "language": "yaml",
+      "case": "string",
+      "status": "pass",
+      "observed_fg": "#B7CB91",
+      "row": 3,
+      "column": 12
+    }
+  ]
+}

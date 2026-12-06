@@ -1,0 +1,95 @@
+{
+  "consumer": "lumis",
+  "language": "toml",
+  "version": "0.8.10",
+  "styles": [
+    {
+      "fg": "909f95",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "8fb9a8",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "default",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "d7dfd9",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "b7cb91",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "c4b2d9",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "e8c88b",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    }
+  ],
+  "rows": [
+  [[0, " 1 "], [1, "audit_begin"], [2, " "], [3, "="], [2, " "], [4, "\"sage-data-start\""], [2, "                                                      "]],
+  [[0, " 2 "], [2, "                                                                                     "]],
+  [[0, " 3 "], [2, "["], [1, "service"], [2, "]                                                                            "]],
+  [[0, " 4 "], [1, "name"], [2, " "], [3, "="], [2, " "], [4, "\"studio\""], [2, "                                                                      "]],
+  [[0, " 5 "], [1, "enabled"], [2, " "], [3, "="], [2, " "], [5, "true"], [2, "                                                                       "]],
+  [[0, " 6 "], [1, "fallback"], [2, " "], [3, "="], [2, " "], [5, "false"], [2, "                                                                     "]],
+  [[0, " 7 "], [1, "attempts"], [2, " "], [3, "="], [2, " "], [5, "3"], [2, "                                                                         "]],
+  [[0, " 8 "], [1, "return"], [2, " "], [3, "="], [2, " "], [4, "\"raise\""], [2, "                                                                     "]],
+  [[0, " 9 "], [1, "truth_text"], [2, " "], [3, "="], [2, " "], [4, "\"true\""], [2, "                                                                  "]],
+  [[0, "10 "], [1, "absence_text"], [2, " "], [3, "="], [2, " "], [4, "\"null\""], [2, "                                                                "]],
+  [[0, "11 "], [1, "message"], [2, " "], [3, "="], [2, " "], [4, "\"left"], [6, "\\n"], [4, "right\""], [2, "                                                              "]],
+  [[0, "12 "], [1, "limits"], [2, "."], [1, "maximum"], [2, " "], [3, "="], [2, " "], [5, "10"], [2, "                                                                  "]],
+  [[0, "13 "], [2, "                                                                                     "]],
+  [[0, "14 "], [2, "["], [1, "quoted"], [2, "]                                                                             "]],
+  [[0, "15 "], [4, "\"name\""], [2, " "], [3, "="], [2, " "], [4, "\"quoted\""], [2, "                                                                    "]],
+  [[0, "16 "], [2, "                                                                                     "]],
+  [[0, "17 "], [2, "[["], [1, "service"], [2, "."], [1, "rules"], [2, "]]                                                                    "]],
+  [[0, "18 "], [1, "action"], [2, " "], [3, "="], [2, " "], [4, "\"retry\""], [2, "                                                                     "]],
+  [[0, "19 "], [2, "                                                                                     "]],
+  [[0, "20 "], [2, "["], [4, "\"quoted-section\""], [2, "]                                                                   "]],
+  [[0, "21 "], [1, "value"], [2, " "], [3, "="], [2, " "], [4, "\"section\""], [2, "                                                                    "]],
+  [[0, "22 "], [1, "audit_end"], [2, " "], [3, "="], [2, " "], [4, "\"sage-data-end\""], [2, "                                                          "]],
+  [[2, "                                                                                        "]],
+  [[2, "                                                                                        "]],
+  [[2, "                                                                                        "]],
+  [[2, "                                                                                        "]],
+  [[2, "                                                                                        "]],
+  [[2, "                                                                                        "]],
+  [[2, "                                                                                        "]],
+  [[2, "                                                                                        "]]
+  ]
+}

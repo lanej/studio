@@ -1,0 +1,105 @@
+{
+  "consumer": "neovim-treesitter",
+  "language": "yaml",
+  "version": "0.12.6",
+  "styles": [
+    {
+      "fg": "909f95",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "d7dfd9",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "b7cb91",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "acc8b7",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "c4b2d9",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "e8c88b",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "b7bde3",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "3c4d44",
+      "bg": "default",
+      "bold": false,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    },
+    {
+      "fg": "acc8b7",
+      "bg": "17231e",
+      "bold": true,
+      "italics": false,
+      "underscore": false,
+      "reverse": false
+    }
+  ],
+  "rows": [
+  [[0, "    1 "], [1, "audit_begin: "], [2, "sage-data-start"], [1, "                                                                              "]],
+  [[0, "    2 "], [1, "service: &"], [3, "defaults"], [1, "                                                                                        "]],
+  [[0, "    3 "], [1, "  name: "], [2, "studio"], [1, "                                                                                            "]],
+  [[0, "    4 "], [1, "  enabled: "], [4, "true"], [1, "                                                                                           "]],
+  [[0, "    5 "], [1, "  fallback: "], [4, "false"], [1, "                                                                                         "]],
+  [[0, "    6 "], [1, "  attempts: "], [4, "3"], [1, "                                                                                             "]],
+  [[0, "    7 "], [1, "  reason: null                                                                                            "]],
+  [[0, "    8 "], [1, "  empty: ~                                                                                                "]],
+  [[0, "    9 "], [1, "  return: "], [2, "\"raise\""], [1, "                                                                                         "]],
+  [[0, "   10 "], [1, "  truth_text: "], [2, "\"true\""], [1, "                                                                                      "]],
+  [[0, "   11 "], [1, "  absence_text: "], [2, "\"null\""], [1, "                                                                                    "]],
+  [[0, "   12 "], [1, "  message: "], [2, "\"left"], [5, "\\n"], [2, "right\""], [1, "                                                                                  "]],
+  [[0, "   13 "], [1, "  limits: {maximum: "], [4, "10"], [1, "}                                                                                   "]],
+  [[0, "   14 "], [1, "quoted:                                                                                                   "]],
+  [[0, "   15 "], [1, "  \"name\": "], [2, "quoted"], [1, "                                                                                          "]],
+  [[0, "   16 "], [1, "copy: *"], [3, "defaults"], [1, "                                                                                           "]],
+  [[0, "   17 "], [1, "typed: "], [6, "!!str"], [1, " "], [2, "\"hello\""], [1, "                                                                                      "]],
+  [[0, "   18 "], [1, "note: |                                                                                                   "]],
+  [[0, "   19 "], [2, "  ordinary text"], [1, "                                                                                           "]],
+  [[0, "   20 "], [1, "audit_end: "], [2, "sage-data-end"], [1, "                                                                                  "]],
+  [[7, "~                                                                                                               "]],
+  [[7, "~                                                                                                               "]],
+  [[8, "service.yaml                                                                                              [yaml]"]],
+  [[1, "                                                                                                                "]]
+  ]
+}
