@@ -3,6 +3,13 @@ import { setImmediate } from "node:timers/promises";
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
+import {
+  createAgentSessionFromServices,
+  createAgentSessionRuntime,
+  createAgentSessionServices,
+  SessionManager,
+  SettingsManager,
+} from "@earendil-works/pi-coding-agent";
 import { PersonalMemoryUsage } from "../lead/extensions/personal-memory-usage.ts";
 import { registerPersonalMemory } from "../lead/extensions/personal-memory.ts";
 
@@ -158,3 +165,139 @@ await emit("session_shutdown");
 assert.equal(notices.length, 1, "Shutdown failures remain silent.");
 assert.equal(childCalls, 0);
 console.log("Shutdown preserves attempts. Legacy totals migrate once, and disabled fallbacks report only the direct failure.");
+
+const productionUsage = {
+  input: 18,
+  output: 7,
+  cacheRead: 2,
+  cacheWrite: 0,
+  totalTokens: 27,
+  cost: { input: 0.01, output: 0.025, cacheRead: 0.005, cacheWrite: 0, total: 0.04 },
+};
+const extractionResponse = {
+  stopReason: "stop",
+  provider: "fixture",
+  model: "late",
+  responseModel: "served-late",
+  content: [{ type: "text", text: '{"operations":[]}' }],
+  usage: productionUsage,
+};
+const agentDir = process.env.PI_CODING_AGENT_DIR;
+writeFileSync(
+  join(agentDir, "models.json"),
+  JSON.stringify({
+    providers: {
+      fixture: {
+        baseUrl: "http://127.0.0.1:9/v1",
+        api: "openai-completions",
+        apiKey: "fixture-key",
+        models: [{ id: "late" }],
+      },
+    },
+  }),
+);
+
+function extractionEntries(session) {
+  return session.getEntries().filter(({ kind }) => kind === "memory_extraction");
+}
+
+async function assertUsageAttribution(transition) {
+  const awaitShutdown = transition === "quit";
+  writeFileSync(
+    join(agentDir, "hermes-memory-config.json"),
+    JSON.stringify({
+      reviewEnabled: !awaitShutdown,
+      nudgeInterval: 1,
+      flushOnCompact: false,
+      flushOnShutdown: awaitShutdown,
+      flushMinTurns: 1,
+    }),
+  );
+  const cwd = process.cwd();
+  const sessionDir = join(agentDir, "native-sessions");
+  const origin = SessionManager.create(cwd, sessionDir);
+  for (const message of messages) origin.appendMessage(message);
+  const originalFile = origin.getSessionFile();
+  assert.ok(originalFile);
+  const recipient = SessionManager.create(cwd, sessionDir);
+  recipient.appendMessage({ ...messages[0], content: "Another saved session" });
+  const recipientFile = recipient.getSessionFile();
+  assert.ok(recipientFile);
+  const started = Promise.withResolvers();
+  const response = Promise.withResolvers();
+  const create = async ({ sessionManager, sessionStartEvent }) => {
+    const services = await createAgentSessionServices({
+      cwd,
+      agentDir,
+      settingsManager: SettingsManager.inMemory(),
+      resourceLoaderOptions: {
+        noExtensions: true,
+        noSkills: true,
+        noPromptTemplates: true,
+        noContextFiles: true,
+        disabledBuiltinExtensions: ["mcp"],
+        extensionFactories: [registerPersonalMemory],
+      },
+    });
+    const model = services.modelRuntime.getModel("fixture", "late");
+    assert.ok(model);
+    services.modelRuntime.streamSimple = () => {
+      started.resolve();
+      return { result: () => response.promise };
+    };
+    const created = await createAgentSessionFromServices({ services, sessionManager, sessionStartEvent, model });
+    return { ...created, services, diagnostics: services.diagnostics };
+  };
+  const runtime = await createAgentSessionRuntime(create, { cwd, agentDir, sessionManager: origin });
+  const bind = async (session) => await session.bindExtensions({ mode: "rpc" });
+  runtime.setRebindSession(bind);
+  await bind(runtime.session);
+  const runner = runtime.session.extensionRunner;
+  for (const message of messages) await runner.emit({ type: "message_end", message });
+  if (awaitShutdown) {
+    const shutdown = runtime.dispose();
+    await started.promise;
+    response.resolve(extractionResponse);
+    await shutdown;
+  } else {
+    await runner.emit({ type: "turn_end", message: { role: "assistant", content: [] } });
+    await started.promise;
+    assert.deepEqual(extractionEntries(SessionManager.open(originalFile)), []);
+    if (transition === "fork") {
+      assert.equal((await runtime.fork(origin.getLeafId(), { position: "at" })).cancelled, false);
+      assert.notEqual(runtime.session.sessionFile, originalFile);
+    } else {
+      assert.equal((await runtime.switchSession(recipientFile)).cancelled, false);
+      assert.equal(runtime.session.sessionFile, recipientFile);
+    }
+    const replacementFile = runtime.session.sessionFile;
+    if (transition === "resume") assert.equal((await runtime.switchSession(originalFile)).cancelled, false);
+    response.resolve(extractionResponse);
+    await setImmediate();
+    assert.deepEqual(extractionEntries(SessionManager.open(replacementFile)), []);
+    if (transition !== "resume") {
+      assert.equal(runtime.session.getSessionStats().tokens.total, 0);
+      assert.equal((await runtime.switchSession(originalFile)).cancelled, false);
+    }
+    assert.equal(runtime.session.getSessionStats().tokens.total, 27);
+    assert.equal(runtime.session.getSessionStats().cost, 0.04);
+    await runtime.dispose();
+  }
+  assert.deepEqual(
+    extractionEntries(SessionManager.open(originalFile)).map(({ model, provider, usage: record }) => ({
+      model,
+      provider,
+      usage: record,
+    })),
+    [{ model: "served-late", provider: "fixture", usage: productionUsage }],
+    `The originating session should contain one native usage entry after ${transition}`,
+  );
+}
+
+await assertUsageAttribution("switch");
+await assertUsageAttribution("fork");
+await assertUsageAttribution("resume");
+const usageDatabase = join(directory, "usage.db");
+writeFileSync(usageDatabase, "invalid SQLite");
+await assertUsageAttribution("quit");
+console.log("Native session usage follows the originating session across switch, resume and shutdown, even when aggregate storage is unavailable.");

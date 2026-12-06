@@ -16,6 +16,11 @@ type UsageRow = {
   cache_write: number;
 };
 
+export function hasReportedUsage(usage: Usage): boolean {
+  const values = [usage.totalTokens, usage.input, usage.output, usage.cacheRead, usage.cacheWrite];
+  return usage.totalTokens > 0 && values.every((value) => Number.isSafeInteger(value) && value >= 0);
+}
+
 function readLegacyUsage(directory: string): UsageRow[] {
   const path = join(directory, "sessions.db");
   try {
@@ -109,8 +114,8 @@ export class PersonalMemoryUsage {
   }
 
   recordUsage(provider: string, model: string, usage: Usage): void {
+    if (!hasReportedUsage(usage)) return;
     const values = [usage.totalTokens, usage.input, usage.output, usage.cacheRead, usage.cacheWrite];
-    if (usage.totalTokens <= 0 || !values.every((value) => Number.isSafeInteger(value) && value >= 0)) return;
     this.database
       ?.query(
         `

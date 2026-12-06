@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { isDeepStrictEqual } from "node:util";
 import { Database } from "bun:sqlite";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { processFailure, run } from "../process.ts";
-import { root as packageRoot, temporary, writeJson } from "./pi-terminal-fixture.ts";
+import { flat, outputArgument, PiTerminal, root as packageRoot, temporary, writeJson } from "./pi-terminal-fixture.ts";
 import {
   assigned,
   inherited,
@@ -155,6 +156,7 @@ interface MemoryCase {
   extractionAssignment?: { provider: string; model: string; reasoning: "off" | "medium" };
   expectedSelection?: string;
   expectedFailure?: string;
+  expectedSessionTokens?: number;
   switchLead?: { provider: string; modelId: string };
 }
 
@@ -240,6 +242,7 @@ async function check(directory: string): Promise<void> {
       extractionAssignment,
       expectedSelection,
       expectedFailure,
+      expectedSessionTokens,
       switchLead,
     } = options;
     const provider = extractionAssignment?.provider ?? "fixture";
@@ -334,6 +337,12 @@ async function check(directory: string): Promise<void> {
           assert.ok(message.includes(expectedFailure), message);
         }
       }
+      if (expectedSessionTokens !== undefined) {
+        session.send({ id: "stats", type: "get_session_stats" });
+        const { data } = await session.until("Session statistics did not respond", ({ id }) => id === "stats");
+        const { tokens } = z.object({ tokens: z.object({ total: z.number() }) }).parse(data);
+        assert.equal(tokens.total, expectedSessionTokens, label);
+      }
     } catch (error) {
       primary = error;
     }
@@ -356,6 +365,56 @@ async function check(directory: string): Promise<void> {
 
   function toolResult(label: string, fragment: string): boolean {
     return requests.some((row) => row.case === label && row.result?.includes(fragment) === true);
+  }
+
+  async function checkSessionTotals() {
+    const sessionDir = join(directory, "usage-sessions");
+    await mkdir(sessionDir);
+    await writeFile(config, "[personalMemory]\nenabled = true\n");
+    const label = "native-session-usage";
+    model.select(label);
+    const seeded = "Saved lead session fixture.";
+    const manager = SessionManager.create(first, sessionDir);
+    manager.appendMessage({ role: "user", content: seeded, timestamp: Date.now() });
+    const session = manager.getSessionFile();
+    assert.ok(session !== undefined);
+    const output = outputArgument();
+    const terminalOptions = {
+      project: first,
+      env: { ...env, TERM: "xterm-256color", COLORTERM: "truecolor" },
+      args: ["--session-dir", sessionDir],
+      rows: 48,
+      session,
+      ...(output === undefined ? {} : { output }),
+    };
+    const inspect = async (terminal: PiTerminal, phase: string) => {
+      await terminal.contains("↑40 ↓20");
+      await terminal.send("/session\r");
+      await terminal.wait(
+        () => /Tokens Input: 40 Output: 20 Total: 60/u.test(flat(terminal.text())),
+        "Native /session did not count the extraction exactly once",
+      );
+      await terminal.capture(phase);
+    };
+    const initial = new PiTerminal(terminalOptions);
+    try {
+      await initial.contains(seeded);
+      for (const [index, prompt] of ["One quick check.", "A second check.", "A third check."].entries()) {
+        await initial.send(`${prompt}\r`);
+        if (index < 2) await initial.contains(`↑${String((index + 1) * 10)} ↓${String((index + 1) * 5)}`);
+      }
+      await inspect(initial, "origin-session");
+    } finally {
+      await initial.close();
+    }
+    const resumed = new PiTerminal(terminalOptions);
+    try {
+      await resumed.contains(seeded);
+      await inspect(resumed, "resumed-session");
+    } finally {
+      await resumed.close();
+    }
+    assert.equal(requests.filter((row) => row.case === label && row.direct).length, 1);
   }
 
   try {
@@ -435,6 +494,7 @@ async function check(directory: string): Promise<void> {
       ["One-time instruction.", "Another temporary task.", "A final temporary task."],
       {
         expectedUnreported: before.missing + 1,
+        expectedSessionTokens: 45,
       },
     );
     await exercise("usage", second, [], { inspectMemory: true });
@@ -464,6 +524,7 @@ async function check(directory: string): Promise<void> {
       expectedWarning: "Memory auto-review failed. Direct:",
       expectedSelection: "fixture/tiny · reasoning off (lead model)",
       expectedFailure: "Fixture memory request rejected",
+      expectedSessionTokens: 45,
     });
     assert.ok(
       failureNotices.some(
@@ -597,6 +658,7 @@ async function check(directory: string): Promise<void> {
     }
     for (const entry of (await readdir(memory)).filter((name) => name.endsWith(".md")))
       assert.ok(!(await Bun.file(join(memory, entry)).text()).includes(projectCorrection), entry);
+    await checkSessionTotals();
     const lateAgent = join(directory, "late-agent");
     const lateConfig = join(directory, "late-studio.toml");
     await mkdir(lateAgent);
