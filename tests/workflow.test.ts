@@ -257,7 +257,7 @@ await test(
         const observed: unknown = JSON.parse(result.stdout);
         assert.deepEqual(observed, {
           cwd: checkout,
-          args: ["--extension", join(bundle, "extension.ts"), ...forwarded],
+          args: ["--studio-lead", "--extension", join(bundle, "extension.ts"), ...forwarded],
         });
       }
       await assert.rejects(launch(["lead"], "23"), { code: 23 });

@@ -2,7 +2,7 @@ import { nativeBashAdmission, registerNativeBashAdmission } from "./bash-admissi
 import { mappedHost, runtimeIdentity } from "../scripts/host-identity.mjs";
 import { backgroundAuthorities } from "./background.ts";
 import { Zellij } from "../integrations/zellij.ts";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { parseArgs, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { isAbsolute, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { type Attempts, Phase } from "../execution/interactive-attempts.ts";
@@ -47,6 +48,8 @@ const checkpointSchema = z.object({
     editor_text: z.string(),
     recoverable_inputs: z.array(z.string()).optional(),
     attempt_id: z.uuid().optional(),
+    daily_lead: z.literal(true).optional(),
+    tool_selection_flags: z.array(z.string()).optional(),
     model: z
       .object({
         provider: z.string().min(1),
@@ -301,6 +304,10 @@ export function registerActivation(
   const socketPath = join(directory, `${String(process.pid)}-${incarnation.slice(0, 8)}.sock`);
   const metadataPath = join(directory, `${incarnation}.json`);
 
+  const dailyLead =
+    process.argv[2] === "--studio-lead"
+      ? { daily_lead: true as const, tool_selection_flags: parseArgs(process.argv.slice(3)).toolSelectionFlags }
+      : {};
   const session = (ctx: ExtensionContext) => ({
     session_id: ctx.sessionManager.getSessionId(),
     transcript_path: ctx.sessionManager.getSessionFile(),
@@ -316,6 +323,7 @@ export function registerActivation(
             thinking: pi.getThinkingLevel(),
           },
         }),
+    ...dailyLead,
     launch_environment: Object.fromEntries(
       ["PI_CODING_AGENT_DIR", "STUDIO_CONFIG", "STUDIO_STATE_DIR"].flatMap((key) => {
         const value = process.env[key];
@@ -663,6 +671,12 @@ export function registerActivation(
         retained.session.cwd !== ctx.cwd
       )
         throw new Error("Restored Pi runtime differs from the confirmed checkpoint");
+      if (
+        retained.session.daily_lead &&
+        (!dailyLead.daily_lead ||
+          !isDeepStrictEqual(retained.session.tool_selection_flags ?? [], dailyLead.tool_selection_flags))
+      )
+        throw new Error("Restored Studio lead tool selection differs from its confirmed checkpoint");
       if (retained.session.branch_id !== null && retained.session.branch_id !== ctx.sessionManager.getLeafId()) {
         restoring = true;
         try {

@@ -21,6 +21,8 @@ const received: {
   bearer: string | undefined;
   payload: unknown;
 }[] = [];
+const codemodeCallId = "call_codemode_read";
+let nextCodemodeScript: string | undefined;
 const server = createServer((request, response) => {
   const chunks: Buffer[] = [];
   request.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -38,20 +40,28 @@ const server = createServer((request, response) => {
     const send = (type: string, data: object) =>
       response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
     if (path.endsWith("/responses")) {
-      send("response.output_item.done", {
-        output_index: 0,
-        item: {
-          type: "message",
-          id: "msg_fixture",
-          role: "assistant",
-          content: [{ type: "output_text", text: "OK", annotations: [] }],
-        },
-      });
+      const item =
+        nextCodemodeScript === undefined
+          ? {
+              type: "message",
+              id: "msg_fixture",
+              role: "assistant",
+              content: [{ type: "output_text", text: "OK", annotations: [] }],
+            }
+          : {
+              type: "function_call",
+              name: "codemode",
+              id: "fc_codemode_read",
+              call_id: codemodeCallId,
+              arguments: JSON.stringify({ code: nextCodemodeScript }),
+            };
+      nextCodemodeScript = undefined;
+      send("response.output_item.done", { output_index: 0, item });
       send("response.completed", {
         response: {
           id: "resp_fixture",
           status: "completed",
-          output: [],
+          output: [item],
           usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
         },
       });
@@ -268,6 +278,55 @@ try {
     thinking: z.object({ type: z.literal("adaptive") }),
     output_config: z.object({ effort: z.literal("low") }),
   }).parse(messages.payload);
+  // Observe the declarations that cross the real CLI-to-provider boundary.
+  const settingsPath = join(agent, "settings.json");
+  const configPath = join(temporary, "studio.json");
+  await writeFile(configPath, "{}");
+  const launchEnv = { ...env, HOME: temporary, STUDIO_CONFIG: configPath, PI_TELEMETRY: "0" };
+  const offeredTools = async (launcher: "pi" | "studio", model: string, ...options: string[]): Promise<string[]> => {
+    const first = received.length;
+    const args = [
+      ...(launcher === "studio" ? ["lead", "--"] : []),
+      "--offline",
+      "--no-session",
+      "--no-mcp",
+      "--model",
+      `bedrock-mantle/${model}`,
+      "--thinking",
+      "low",
+      ...options,
+      "--print",
+      "Reply OK",
+    ];
+    const run = execute(join(root, "scripts", launcher), args, { cwd: temporary, env: launchEnv, timeout: 30_000 });
+    run.child.stdin?.end();
+    await run;
+    const request = received.slice(first).find((item) => item.model === model);
+    assert.ok(request, `${launcher} sent no request for ${model} with ${options.join(" ")}`);
+    return z
+      .object({ tools: z.array(z.object({ name: z.string() })).default([]) })
+      .parse(request.payload)
+      .tools.map((tool) => tool.name);
+  };
+  const gpt = cached.id;
+  await writeFile(join(temporary, "receipt.txt"), "the parcel was scanned\n");
+  nextCodemodeScript = 'text((await tools.read({ path: "receipt.txt" })).trim().toUpperCase());';
+  const gptTools = await offeredTools("studio", gpt);
+  const result = z
+    .object({ input: z.array(z.looseObject({ type: z.string().optional() })) })
+    .parse(received.at(-1)?.payload)
+    .input.find((item) => item.type === "function_call_output" && item["call_id"] === codemodeCallId);
+  assert.match(z.string().parse(result?.["output"]), /THE PARCEL WAS SCANNED/u);
+  for (const name of ["codemode", "rg", "apply_patch"]) assert.ok(gptTools.includes(name), `GPT lacks ${name}`);
+  const claudeTools = await offeredTools("studio", "anthropic.claude-opus-4-7");
+  for (const name of ["codemode", "Grep", "Edit"]) assert.ok(claudeTools.includes(name), `Claude lacks ${name}`);
+  const disabled = await offeredTools("studio", gpt, "--tools", "-codemode");
+  assert.ok(!disabled.includes("codemode") && disabled.includes("rg"), "One-shot codemode opt-out");
+  assert.deepEqual(await offeredTools("studio", gpt, "--tools", "read"), ["read"]);
+  assert.ok(!(await offeredTools("pi", gpt)).includes("codemode"), "The bare Pi host received Studio's default");
+  await writeFile(settingsPath, JSON.stringify({ defaultTools: ["-codemode"] }));
+  const configured = await offeredTools("studio", gpt);
+  assert.ok(!configured.includes("codemode") && configured.includes("rg"), "Persistent codemode opt-out");
   console.log(
     "Pi consumed generated Mantle models and dispatched Responses, Chat Completions and Messages with preserved IDs, metadata and region selection.",
   );

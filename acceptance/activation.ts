@@ -319,7 +319,16 @@ export default function (pi) {
 }
 `,
   );
-  first = new Host(launcher, [...args, "--extension", delayedReply]);
+  first = new Host(launcher, [
+    "--studio-lead",
+    ...args,
+    "-t",
+    "-codemode",
+    "--no-mcp",
+    "--no-approve",
+    "--extension",
+    delayedReply,
+  ]);
   if (first.child.pid === undefined) throw new Error("Native Pi host did not start");
   const published = await record(first.child.pid);
   const suspendedBash = first.rpc("bash", {
@@ -536,9 +545,12 @@ export default function (pi) {
         session_id: z.string(),
         branch_id: z.string().nullable(),
         pre_checkpoint_branch_id: z.string().nullable(),
+        daily_lead: z.literal(true),
+        tool_selection_flags: z.array(z.string()),
       }),
     })
     .parse(JSON.parse(await readFile(retainedPath, "utf8")));
+  assert.deepEqual(retained.session.tool_selection_flags, ["--tools", "-codemode", "--no-mcp", "--no-approve"]);
   assert.equal(retained.session.pre_checkpoint_branch_id, admitted.sessions[0]?.branch_id);
   assert.equal(retained.session.branch_id, confirmed.sessions[0]?.branch_id);
   const checkpointTranscript = await readFile(retained.session.transcript_path, "utf8");
@@ -608,7 +620,14 @@ export default function (pi) {
   });
   resumed = new Host(
     join(replacement.installed_release, "scripts/pi"),
-    [...args, "--session", retained.session.transcript_path, "/studio-activation-restore"],
+    [
+      "--studio-lead",
+      ...args,
+      ...retained.session.tool_selection_flags,
+      "--session",
+      retained.session.transcript_path,
+      "/studio-activation-restore",
+    ],
     { ...env, STUDIO_ACTIVATION_CHECKPOINT: retainedPath },
   );
   if (resumed.child.pid === undefined) throw new Error("Restored native Pi host did not start");

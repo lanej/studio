@@ -11,7 +11,7 @@ export async function startSession(args: string[] = []): Promise<void> {
   const art = leadStartupArt();
   const child = spawn(
     join(packageRoot, "scripts/pi"),
-    ["--extension", join(packageRoot, "extension.ts"), ...defaults, ...args],
+    ["--studio-lead", "--extension", join(packageRoot, "extension.ts"), ...defaults, ...args],
     {
       stdio: "inherit",
       env: {

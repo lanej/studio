@@ -154,6 +154,7 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
         env: { ...env, OSC7577_TOKEN: "studio-resume-fixture" },
         output,
         session: seed.session,
+        args: ["-t", "-codemode", "-na"],
         columns: 120,
         rows: 42,
       });
@@ -234,11 +235,14 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
       return argv[index + 1];
     }
     assert.equal(argv[0], join(root, "scripts/pi"));
+    assert.equal(argv[1], "--studio-lead");
+    assert.equal(flag("-t"), "-codemode");
     assert.equal(decode(encoded.cwd), project);
     assert.equal(flag("--session"), entries(seed.session)[0]?.id);
     assert.equal(flag("--agent-dir"), agent);
     assert.equal(flag("--extension"), join(root, "extension.ts"));
     assert(argv.includes("--no-mcp"), JSON.stringify(argv));
+    assert(argv.includes("-na"), "The native terminal resume must preserve the project-file opt-out");
     const original = readFileSync(seed.session, "utf8");
     await command("/fork");
     await ui.contains("Original later continuation");
@@ -430,6 +434,13 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
       uncertain.length === 1 && uncertain[0]?.state === "uncertain" && uncertain[0].acknowledgedAt !== undefined,
       JSON.stringify(uncertain),
     );
+    await ui.send("\x15");
+    await ui.send("/quit");
+    await ui.send("\r");
+    await ui.wait(() => {
+      const command = ui.raw.toString("utf8").split("To resume this session:").at(1);
+      return command?.includes("--tools -codemode") === true && command.includes("--no-approve");
+    }, "Printed lead resume command omitted the tool or project-file opt-out");
     console.log(
       JSON.stringify({
         providerRequests: requests.length,
