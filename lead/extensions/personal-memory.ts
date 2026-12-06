@@ -1,13 +1,19 @@
 import { clampThinkingLevel, getSupportedThinkingLevels, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { completeSimple } from "@earendil-works/pi-ai/compat";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import {
+  SessionManager,
+  type ExtensionAPI,
+  type ExtensionContext,
+  type UsageRecord,
+} from "@earendil-works/pi-coding-agent";
+import { existsSync } from "node:fs";
 import { lstat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { loadConfig, type ModelSelection } from "../../config.ts";
 import { runtimeModelAllowed } from "../../execution/profile.ts";
 import { loadHermesMemory, type MemoryHistory } from "./personal-memory-hermes.ts";
 import { memoryRenderers } from "./personal-memory-rendering.ts";
-import { PersonalMemoryUsage } from "./personal-memory-usage.ts";
+import { hasReportedUsage, PersonalMemoryUsage } from "./personal-memory-usage.ts";
 
 const LEARNING_GUIDANCE =
   "Remember durable details that could help in a future session when a similar situation comes up. This includes preferences, ways of working, and things learned. Keep the conditions that make the detail apply. Leave repository-specific facts and conventions, one-time requests, temporary task state, and secrets out of shared memory. Update or remove obsolete notes.";
@@ -16,6 +22,37 @@ const RECALL_GUIDANCE =
 const TARGET_GUIDANCE = `Use target "user" for preferences and personal details, "memory" for reusable knowledge, and "failure" for lessons from failures and corrections. Omit details specific to the current repository.`;
 
 type ModelContext = Pick<ExtensionContext, "model" | "modelRegistry"> & Partial<Pick<ExtensionContext, "ui">>;
+
+type AppendUsage = (record: UsageRecord) => void;
+type ActiveUsageWriter = { session: ExtensionContext["sessionManager"]; append: AppendUsage };
+const activeUsageWritersKey = Symbol.for("studio.personalMemory.activeUsageWriters");
+const host = globalThis as typeof globalThis & { [activeUsageWritersKey]?: Map<string, ActiveUsageWriter> };
+// Pi loads a fresh extension instance on resume, including when the originating session is reopened.
+const activeUsageWriters = host[activeUsageWritersKey] ?? new Map<string, ActiveUsageWriter>();
+host[activeUsageWritersKey] = activeUsageWriters;
+
+function sessionUsageKey(file: string, id: string): string {
+  return JSON.stringify([file, id]);
+}
+
+function captureSessionUsage(session: ExtensionContext["sessionManager"]): AppendUsage | undefined {
+  const file = session.getSessionFile();
+  if (file === undefined) return undefined;
+  const id = session.getSessionId();
+  const key = sessionUsageKey(file, id);
+  return (record) => {
+    const live = activeUsageWriters.get(key);
+    if (SessionManager.appendUsageToPendingSession?.(file, id, record, live?.session) === true) return;
+    if (live !== undefined) {
+      live.append(record);
+      return;
+    }
+    // The provider may finish after Pi has disposed the extension that made the request.
+    if (!existsSync(file)) return;
+    const origin = SessionManager.open(file);
+    if (origin.getSessionId() === id) origin.appendUsage(record.kind, record.provider, record.model, record.usage);
+  };
+}
 
 type ExtractionSelection = {
   model: ExtensionContext["model"];
@@ -114,6 +151,7 @@ function requirePersistent(ctx: Partial<Pick<ExtensionContext, "sessionManager">
 function trackCompletion(
   modelRegistry: ExtensionContext["modelRegistry"],
   usage: PersonalMemoryUsage,
+  appendSessionUsage: AppendUsage | undefined,
 ): typeof completeSimple {
   return async (model, context, options) => {
     let tracked = false;
@@ -123,6 +161,18 @@ function trackCompletion(
       console.warn("Personal memory attempt could not be recorded.", error);
     }
     const response = await modelRegistry.streamSimple(model, context, options).result();
+    if (appendSessionUsage !== undefined && hasReportedUsage(response.usage)) {
+      try {
+        appendSessionUsage({
+          kind: "memory_extraction",
+          provider: response.provider,
+          model: response.responseModel ?? response.model,
+          usage: response.usage,
+        });
+      } catch (error) {
+        console.warn("Personal memory usage could not be added to the originating session.", error);
+      }
+    }
     if (tracked) {
       try {
         usage.recordUsage(model.provider, model.id, response.usage);
@@ -159,6 +209,16 @@ async function registerSharedMemory(
   delete config.llmFallbackModels;
 
   const usage = new PersonalMemoryUsage();
+  const appendUsage: AppendUsage = (record) => {
+    pi.appendUsage(record);
+  };
+  let activeUsageKey: string | undefined;
+  pi.on("session_start", (_event, { sessionManager }) => {
+    const file = sessionManager.getSessionFile();
+    if (file === undefined) return;
+    activeUsageKey = sessionUsageKey(file, sessionManager.getSessionId());
+    activeUsageWriters.set(activeUsageKey, { session: sessionManager, append: appendUsage });
+  });
   const selectModel = createModelSelector(extractionId, assignment);
   let lastFailure: string | undefined;
   const store = new hermes.MemoryStore(config);
@@ -233,6 +293,7 @@ async function registerSharedMemory(
     projectName,
   ) => {
     const selection = selectModel(ctx);
+    const appendSessionUsage = captureSessionUsage(ctx.sessionManager);
     const systemPrompt = options.systemPrompt.replace(hermes.buildMemoryTargetRoutingGuidance(false), TARGET_GUIDANCE);
     const result = await hermes.runDirectMemoryCompletion(
       { ...ctx, model: selection.model },
@@ -248,7 +309,7 @@ async function registerSharedMemory(
       },
       db,
       projectName,
-      { completeSimple: trackCompletion(ctx.modelRegistry, usage) },
+      { completeSimple: trackCompletion(ctx.modelRegistry, usage, appendSessionUsage) },
     );
     if (selection.model && options.signal?.aborted !== true)
       lastFailure = result.ok
@@ -270,11 +331,13 @@ async function registerSharedMemory(
   });
 
   pi.on("session_shutdown", async () => {
-    await initialization.close();
-    closed = true;
     try {
+      await initialization.close();
+      closed = true;
       database.close();
     } finally {
+      if (activeUsageKey !== undefined && activeUsageWriters.get(activeUsageKey)?.append === appendUsage)
+        activeUsageWriters.delete(activeUsageKey);
       usage.close();
     }
   });

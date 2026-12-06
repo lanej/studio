@@ -11,6 +11,58 @@ index fc54807..4e9a868 100644
  export const CONFIG_DIR_NAME = pkg.piConfig?.configDir || ".pi";
  export const VERSION = pkg.version || "0.0.0";
  // e.g., PI_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
+diff --git a/dist/core/agent-session-runtime.js b/dist/core/agent-session-runtime.js
+--- a/dist/core/agent-session-runtime.js
++++ b/dist/core/agent-session-runtime.js
+@@ -152,15 +152,22 @@
+         const previousSessionFile = this.session.sessionFile;
+         const sessionManager = SessionManager.open(sessionPath, this.session.sessionManager.getCustomSessionDir(), options?.cwdOverride);
+         assertSessionCwdExists(sessionManager, this.cwd);
+-        await this.teardownCurrent("resume", sessionManager.getSessionFile());
+-        this.apply(await this.createRuntime({
+-            cwd: sessionManager.getCwd(),
+-            agentDir: this.services.agentDir,
+-            sessionManager,
+-            sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
+-            projectTrustContext: options?.projectTrustContextFactory?.(sessionManager.getCwd()),
+-        }));
+-        await this.finishSessionReplacement(options?.withSession);
++        return this._resumeSession(sessionManager, previousSessionFile, options ?? {});
++    }
++    async _resumeSession(sessionManager, previousSessionFile, options) {
++        await SessionManager.withPendingUsageDestination(sessionManager, async () => {
++            await this.teardownCurrent("resume", sessionManager.getSessionFile());
++            this.apply(await this.createRuntime({
++                cwd: sessionManager.getCwd(),
++                agentDir: this.services.agentDir,
++                sessionManager,
++                sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
++                ...(options ? { projectTrustContext: options.projectTrustContextFactory?.(sessionManager.getCwd()) } : {}),
++            }));
++            await this.finishSessionReplacement();
++        });
++        if (options?.withSession)
++            await options.withSession(this.session.createReplacedSessionContext());
+         return { cancelled: false };
+     }
+     async newSession(options) {
+@@ -311,15 +318,7 @@
+                 rmSync(destinationPath, { force: true });
+             throw error;
+         }
+-        await this.teardownCurrent("resume", sessionManager.getSessionFile());
+-        this.apply(await this.createRuntime({
+-            cwd: sessionManager.getCwd(),
+-            agentDir: this.services.agentDir,
+-            sessionManager,
+-            sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
+-        }));
+-        await this.finishSessionReplacement();
+-        return { cancelled: false };
++        return this._resumeSession(sessionManager, previousSessionFile);
+     }
+     /**
+      * Dispose the session for process exit. Also waits for credential writes in progress: an OAuth
 diff --git a/dist/core/agent-session.d.ts b/dist/core/agent-session.d.ts
 index ea7625e..70abac4 100644
 --- a/dist/core/agent-session.d.ts
@@ -103,6 +155,16 @@ index 0d618ad..f0ca0bd 100644
              getCallableTools: () => this._getCallableTools(),
          }, {
              registerProvider: (name, config) => {
+@@ -3142,6 +3162,9 @@
+         if (this.isCompacting) {
+             throw new Error("Wait for compaction to finish before reloading.");
+         }
++        await SessionManager.withPendingUsageDestination(this.sessionManager, () => this._reloadExtensions(options));
++    }
++    async _reloadExtensions(options) {
+         const oldRunner = this._extensionRunner;
+         const previousFlagValues = oldRunner.getFlagValues();
+         await emitSessionShutdownEvent(oldRunner, { type: "session_shutdown", reason: "reload" });
 diff --git a/dist/core/extensions/runner.d.ts b/dist/core/extensions/runner.d.ts
 index 237dcfb..bae0b74 100644
 --- a/dist/core/extensions/runner.d.ts
@@ -270,6 +332,62 @@ index be4a571..bcea3cb 100644
          }
          finally {
              this.scopes.delete(toolCall.id);
+diff --git a/dist/core/session-manager.d.ts b/dist/core/session-manager.d.ts
+--- a/dist/core/session-manager.d.ts
++++ b/dist/core/session-manager.d.ts
+@@ -244,6 +244,7 @@
+      *   The directory is created when the first session file is written.
+      */
+     private constructor();
++    static appendUsageToPendingSession?: (file: string, id: string, record: Pick<UsageEntry, "kind" | "provider" | "model" | "usage" | "note">, liveSession?: ReadonlySessionManager) => boolean;
+     /** Switch to a different session file (used for resume and branching) */
+     setSessionFile(sessionFile: string): void;
+     private _setSessionFile;
+diff --git a/dist/core/session-manager.js b/dist/core/session-manager.js
+--- a/dist/core/session-manager.js
++++ b/dist/core/session-manager.js
+@@ -632,6 +632,8 @@
+         return [];
+     }
+ }
++const pendingUsageDestinations = new Map();
++
+ /**
+  * Manages conversation sessions as append-only trees stored in JSONL files.
+  *
+@@ -680,6 +682,32 @@
+             this.newSession(newSessionOptions);
+         }
+     }
++    static async withPendingUsageDestination(manager, operation) {
++        const file = manager.getSessionFile();
++        if (!file)
++            return operation();
++        const destinations = pendingUsageDestinations.get(file) ?? new Set();
++        const registration = { manager };
++        destinations.add(registration);
++        pendingUsageDestinations.set(file, destinations);
++        try {
++            return await operation();
++        }
++        finally {
++            destinations.delete(registration);
++            if (destinations.size === 0)
++                pendingUsageDestinations.delete(file);
++        }
++    }
++    /** Use the manager Pi is preparing so an external append updates its in-memory snapshot. */
++    static appendUsageToPendingSession(file, id, { kind, provider, model, usage, note }, liveSession) {
++        const destinations = pendingUsageDestinations.get(file);
++        const destination = destinations && [...destinations].findLast(({ manager }) => manager.getSessionId() === id);
++        if (!destination || destination.manager === liveSession)
++            return false;
++        destination.manager.appendUsage(kind, provider, model, usage, note);
++        return true;
++    }
+     /** Switch to a different session file (used for resume and branching) */
+     setSessionFile(sessionFile) {
+         this._setSessionFile(sessionFile);
 diff --git a/dist/core/settings-defaults.d.ts b/dist/core/settings-defaults.d.ts
 index 1acc34b..cc28e78 100644
 --- a/dist/core/settings-defaults.d.ts
@@ -1171,6 +1289,156 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              this.setupAutocompleteProvider();
              const runner = this.session.extensionRunner;
              this.setupExtensionShortcuts(runner);
+@@ -5862,64 +5978,103 @@
+         const cacheWarmingMode = this.settingsManager.getCacheWarmingMode();
+         const model = this.session.model;
+         const selectedModelKey = `${model?.provider}/${model?.id}`;
+-        const renderInfo = () => {
+-            let info = `${theme.bold("Session Info")}\n\n`;
+-            if (sessionName) {
+-                info += `${theme.fg("dim", "Name:")} ${sessionName}\n`;
++        const { input, output, cacheRead, cacheWrite, total } = stats.tokens;
++        const promptTokens = input + cacheRead + cacheWrite;
++        const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
++        const metrics = [
++            ["Total tokens", count.format(total), "accent"],
++            ["Input", count.format(promptTokens), "syntaxType"],
++            ["Output", count.format(output), "success"],
++        ];
++        const showCost = stats.cost > 0 || cacheWaste.missedTokens > 0;
++        if (showCost) {
++            metrics.push(["Est. cost", `$${stats.cost.toFixed(3)}`, "syntaxNumber"]);
++        }
++        const metricWidth = Math.max(16, ...metrics.map(([label, value]) => Math.max(visibleWidth(label), visibleWidth(value)) + 3));
++        const metricsFit = metricWidth * (metrics.length - 1) + Math.max(visibleWidth(metrics.at(-1)[0]), visibleWidth(metrics.at(-1)[1]));
++        const metricValue = (value, color) => theme.fg(color, theme.bold(value));
++        const wideMetrics = new ThemedText(() => [
++            metrics.map(([label], i) => theme.fg("muted", i === metrics.length - 1 ? label : label.padEnd(metricWidth))).join(""),
++            metrics.map(([, value, color], i) => metricValue(i === metrics.length - 1 ? value : value.padEnd(metricWidth), color)).join(""),
++        ].join("\n"), 1, 0);
++        const narrowMetrics = new ThemedText(() => metrics.map(([label, value, color]) =>
++            `${theme.fg("muted", label.padEnd(14))}${metricValue(value, color)}`).join("\n"), 1, 0);
++        const divider = new DynamicBorder((line) => theme.fg("borderMuted", ` ${line}`));
++        const renderDetails = (compact) => {
++            const heading = (label) => theme.fg("accent", theme.bold(label));
++            const field = (label, value) => `${theme.fg("muted", label)}  ${value}`;
++            const dot = theme.fg("muted", "  ·  ");
++            const lines = [];
++            if (promptTokens > 0 && (cacheRead > 0 || cacheWrite > 0)) {
++                const rate = ((cacheRead / promptTokens) * 100).toFixed(1);
++                const written = cacheWrite > 0 ? ` (${count.format(cacheWrite)} written)` : "";
++                lines.push(heading("Prompt cache"), [
++                    `${count.format(cacheRead)} cached (${rate}%)`,
++                    `${count.format(input + cacheWrite)} uncached${written}`,
++                ].join(dot), "");
+             }
+-            info += `${theme.fg("dim", "File:")} ${stats.sessionFile ?? "In-memory"}\n`;
+-            info += `${theme.fg("dim", "ID:")} ${stats.sessionId}\n\n`;
+-            info += `${theme.bold("Messages")}\n`;
+-            info += `${theme.fg("dim", "Total:")} ${stats.totalMessages}\n`;
+-            info += `${theme.fg("dim", "User:")} ${stats.userMessages}\n`;
+-            info += `${theme.fg("dim", "Assistant:")} ${stats.assistantMessages}\n`;
+-            info += `${theme.fg("dim", "Tools:")} ${stats.toolCalls} calls, ${stats.toolResults} results\n\n`;
+-            info += `${theme.bold("Tokens")}\n`;
+-            // "Input" is the full prompt volume. With cache activity, split it into
+-            // cached (served from cache) vs uncached (everything else) - the only
+-            // provider-independent split. Cache writes, where reported, are a detail
+-            // of the uncached portion.
+-            const { input, cacheRead, cacheWrite } = stats.tokens;
+-            const promptTokens = input + cacheRead + cacheWrite;
+-            info += `${theme.fg("dim", "Input:")} ${promptTokens.toLocaleString()}\n`;
+-            if (promptTokens > 0 && (cacheRead > 0 || cacheWrite > 0)) {
+-                const hitRate = theme.fg("dim", `(${((cacheRead / promptTokens) * 100).toFixed(1)}%)`);
+-                info += `  ${theme.fg("dim", "Cached:")} ${cacheRead.toLocaleString()} ${hitRate}\n`;
+-                const written = cacheWrite > 0 ? ` ${theme.fg("dim", `(${cacheWrite.toLocaleString()} written to cache)`)}` : "";
+-                info += `  ${theme.fg("dim", "Uncached:")} ${(input + cacheWrite).toLocaleString()}${written}\n`;
+-            }
+-            info += `${theme.fg("dim", "Output:")} ${stats.tokens.output.toLocaleString()}\n`;
+-            info += `${theme.fg("dim", "Total:")} ${stats.tokens.total.toLocaleString()}\n`;
+-            info += `\n${theme.bold("Cache Warming")}\n`;
+-            info += `${theme.fg("dim", "Mode:")} ${cacheWarmingMode}\n`;
+-            info += `${theme.fg("dim", "Status:")} ${cacheWarmingStatus ? formatCacheWarmingStatus(cacheWarmingStatus) : "Inactive (cache warming unavailable)"}\n`;
++            const messageCount = `${count.format(stats.totalMessages)} messages`;
++            const roles = [`${count.format(stats.userMessages)} user`, `${count.format(stats.assistantMessages)} assistant`].join(dot);
++            lines.push(heading("Activity"),
++                ...(compact ? [messageCount, roles] : [messageCount + dot + roles]),
++                [`${count.format(stats.toolCalls)} tool calls`, `${count.format(stats.toolResults)} results`].join(dot),
++                "", heading("Cache warming"));
++            const warming = cacheWarmingStatus ? formatCacheWarmingStatus(cacheWarmingStatus) : "Inactive (cache warming unavailable)";
++            lines.push(...(compact ? [field("Mode", cacheWarmingMode), warming] : [cacheWarmingMode + dot + warming]));
+             const decision = cacheWarmingStatus?.decision;
+             if (decision?.economicsAvailable) {
+-                info += `${theme.fg("dim", "Cache miss penalty:")} $${decision.missCost.toFixed(3)}\n`;
+-                info += `${theme.fg("dim", "Refresh cost:")} $${decision.warmCost.toFixed(3)}\n`;
++                lines.push(field("Cache miss penalty", `$${decision.missCost.toFixed(3)}`), field("Refresh cost", `$${decision.warmCost.toFixed(3)}`));
+             }
+-            if (stats.cost > 0 || cacheWaste.missedTokens > 0) {
+-                info += `\n${theme.bold("Cost")}\n`;
+-                info += `${theme.fg("dim", "Total:")} $${stats.cost.toFixed(3)}`;
+-                // A single entry repeats the total, unless it names a model other than the selected one.
+-                if (usageBreakdown.length > 1 || usageBreakdown[0]?.key !== selectedModelKey) {
++            const showBreakdown = showCost &&
++                (usageBreakdown.length > 1 || usageBreakdown[0]?.key !== selectedModelKey) &&
++                usageBreakdown.length > 0;
++            if (showBreakdown || cacheWaste.missedTokens > 0) {
++                lines.push("", heading("Cost details"));
++                if (showBreakdown) {
+                     for (const entry of usageBreakdown) {
+-                        info += `\n  ${theme.fg("dim", `${entry.key}:`)} $${entry.cost.toFixed(3)} ${theme.fg("dim", `(${formatTokens(entry.tokens)} tokens)`)}`;
++                        const tokens = theme.fg("muted", `(${count.format(entry.tokens)} tokens)`);
++                        lines.push(field(entry.key, `$${entry.cost.toFixed(3)} ${tokens}`));
+                     }
+                 }
+                 if (cacheWaste.missedTokens > 0) {
+-                    const missLabel = cacheWaste.missCount === 1 ? "1 miss" : `${cacheWaste.missCount} misses`;
+-                    const detail = `${cacheWaste.missedTokens.toLocaleString()} tokens, ${missLabel}`;
++                    const missLabel = cacheWaste.missCount === 1 ? "1 miss" : `${count.format(cacheWaste.missCount)} misses`;
++                    const detail = `${count.format(cacheWaste.missedTokens)} tokens, ${missLabel}`;
+-                    info +=
+-                        cacheWaste.missedCost >= 0.0001
+-                            ? `\n${theme.fg("dim", "Cache Re-billed:")} $${cacheWaste.missedCost.toFixed(3)} ${theme.fg("dim", `(${detail})`)}`
+-                            : `\n${theme.fg("dim", "Cache Re-billed:")} ${detail}`;
++                    const rebilled = cacheWaste.missedCost >= 0.0001 ? `$${cacheWaste.missedCost.toFixed(3)} (${detail})` : detail;
++                    lines.push(field("Cache re-billed", rebilled));
+                 }
+             }
+-            return info;
++            lines.push("", heading("Transcript"));
++            if (sessionName) {
++                lines.push(field("Name", sessionName));
++            }
++            lines.push(field("ID", stats.sessionId), field("File", stats.sessionFile ?? "In-memory"));
++            return lines.join("\n");
+         };
++        const heading = new ThemedText(() => theme.fg("accent", theme.bold("Session usage")), 1, 0);
++        const wideDetails = new ThemedText(() => renderDetails(false), 1, 0);
++        const narrowDetails = new ThemedText(() => renderDetails(true), 1, 0);
+         this.chatContainer.addChild(new Spacer(1));
+-        this.chatContainer.addChild(new ThemedText(renderInfo, 1, 0));
++        this.chatContainer.addChild({
++            invalidate() {
++                heading.invalidate();
++                wideMetrics.invalidate();
++                narrowMetrics.invalidate();
++                wideDetails.invalidate();
++                narrowDetails.invalidate();
++            },
++            render(width) {
++                const panelWidth = Math.min(width, 88);
++                const metrics = panelWidth >= metricsFit + 2 ? wideMetrics : narrowMetrics;
++                const details = panelWidth >= 56 ? wideDetails : narrowDetails;
++                return [
++                    ...heading.render(panelWidth),
++                    ...(panelWidth > 3 ? divider.render(panelWidth - 2) : []),
++                    ...metrics.render(panelWidth),
++                    "",
++                    ...details.render(panelWidth),
++                ];
++            },
++        });
+         this.ui.requestRender();
+     }
+     handleChangelogCommand() {
 diff --git a/dist/modes/interactive/theme/theme-tokens.d.ts b/dist/modes/interactive/theme/theme-tokens.d.ts
 index a9110e8..28d8e2b 100644
 --- a/dist/modes/interactive/theme/theme-tokens.d.ts
