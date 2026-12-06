@@ -1,0 +1,19 @@
+name: Verify Studio Lead activation
+on:
+  push:
+    branches: [verify/lead-codemode-166]
+permissions:
+  contents: read
+jobs:
+  activation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 44b2636fa2964f811381fca0483f39439aedeae2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run test:activation-native
