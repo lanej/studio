@@ -5,7 +5,7 @@ diff --git a/dist/cli/args.d.ts b/dist/cli/args.d.ts
       * command a terminal resumes it with (OSC 7577).
       */
      resumeFlags: string[];
-+    /** Normalized tool restrictions safe to replay without storing prompts, resource paths or credentials. */
++    /** Normalized tool and project-file restrictions safe to replay without storing prompts, resource paths or credentials. */
 +    toolSelectionFlags: string[];
      diagnostics: Array<{
          type: "warning" | "error";
@@ -1665,7 +1665,7 @@ diff --git a/dist/cli/args.js b/dist/cli/args.js
 index bfd9e89..d12ac2a 100644
 --- a/dist/cli/args.js
 +++ b/dist/cli/args.js
-@@ -304,6 +304,14 @@
+@@ -304,6 +304,15 @@
              result.resumeFlags.push(...args.slice(flagStart, i + 1));
          }
      }
@@ -1676,11 +1676,12 @@ index bfd9e89..d12ac2a 100644
 +        ...(result.excludeTools ? ["--exclude-tools", result.excludeTools.join(",")] : []),
 +        ...(result.noMcp ? ["--no-mcp"] : []),
 +        ...(result.noExtensions ? ["--no-extensions"] : []),
++        ...(result.projectTrustOverride === false ? ["--no-approve"] : []),
 +    ];
      return result;
  }
  export function printHelp(extensionFlags) {
-@@ -316,7 +324,7 @@ export function printHelp(extensionFlags) {
+@@ -316,7 +325,7 @@ export function printHelp(extensionFlags) {
          })
              .join("\n")}\n`
          : "";

@@ -319,7 +319,16 @@ export default function (pi) {
 }
 `,
   );
-  first = new Host(launcher, ["--studio-lead", ...args, "-t", "-codemode", "--no-mcp", "--extension", delayedReply]);
+  first = new Host(launcher, [
+    "--studio-lead",
+    ...args,
+    "-t",
+    "-codemode",
+    "--no-mcp",
+    "--no-approve",
+    "--extension",
+    delayedReply,
+  ]);
   if (first.child.pid === undefined) throw new Error("Native Pi host did not start");
   const published = await record(first.child.pid);
   const suspendedBash = first.rpc("bash", {
@@ -541,7 +550,7 @@ export default function (pi) {
       }),
     })
     .parse(JSON.parse(await readFile(retainedPath, "utf8")));
-  assert.deepEqual(retained.session.tool_selection_flags, ["--tools", "-codemode", "--no-mcp"]);
+  assert.deepEqual(retained.session.tool_selection_flags, ["--tools", "-codemode", "--no-mcp", "--no-approve"]);
   assert.equal(retained.session.pre_checkpoint_branch_id, admitted.sessions[0]?.branch_id);
   assert.equal(retained.session.branch_id, confirmed.sessions[0]?.branch_id);
   const checkpointTranscript = await readFile(retained.session.transcript_path, "utf8");
