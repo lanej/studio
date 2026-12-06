@@ -12,15 +12,53 @@ FIELDS = set(KEYS + EVIDENCE)
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
+def defect_summary(expected, entries):
+    """Score classification separately from exact evidence. Each key counts at most once."""
+    failures = {key for key, row in expected.items() if row["status"] == "fail"}
+    limitations = {key for key, row in expected.items() if row["status"] == "unsupported"}
+    claimed_failures = set()
+    valid_labels = {}
+    for key, rows in entries.items():
+        if any(row.get("status") == "fail" for row in rows):
+            claimed_failures.add(key)
+        if len(rows) != 1:
+            continue
+        row = rows[0]
+        if (set(row) == FIELDS
+                and row["status"] in ("pass", "fail", "unsupported")
+                and isinstance(row["observed_fg"], str) and COLOR.fullmatch(row["observed_fg"])
+                and all(type(row[name]) is int and row[name] >= 1 for name in ("row", "column"))):
+            valid_labels[key] = row["status"]
+
+    found = {key for key in failures if valid_labels.get(key) == "fail"}
+    recognized = {key for key in limitations if valid_labels.get(key) == "unsupported"}
+    # A duplicate or malformed row cannot earn credit. An explicit false alarm
+    # is still visible when the model repeats it or omits supporting evidence.
+    groups = {
+        "true_positives": found,
+        "false_positives": claimed_failures - failures,
+        "missed": failures - found,
+        "unsupported_correct": recognized,
+        "unsupported_as_fail": claimed_failures & limitations,
+        "unsupported_missed": limitations - recognized,
+    }
+    return {
+        "counts": {name: len(keys) for name, keys in groups.items()},
+        "keys": {name: sorted(keys) for name, keys in groups.items()},
+    }
+
+
 def score_answer(answer: object, oracle: dict) -> dict:
     expected = {tuple(row[k] for k in KEYS): row for row in oracle["judgments"]}
     errors = []
     entries = defaultdict(list)
-    if not isinstance(answer, dict) or set(answer) != {"judgments"} or not isinstance(answer["judgments"], list):
+    if not isinstance(answer, dict) or not isinstance(answer.get("judgments"), list):
         errors.append("The answer must be an object containing only a judgments array.")
         rows = []
     else:
         rows = answer["judgments"]
+        if set(answer) != {"judgments"}:
+            errors.append("Unexpected top-level fields.")
     for index, row in enumerate(rows):
         if not isinstance(row, dict) or any(not isinstance(row.get(k), str) for k in KEYS):
             errors.append({"index": index, "error": "Invalid consumer, language, or case."})
@@ -54,6 +92,7 @@ def score_answer(answer: object, oracle: dict) -> dict:
         "exact": correct == len(expected) and not any((errors, unexpected, duplicates, missing, mismatches)),
         "correct": correct,
         "total": len(expected),
+        "defects": defect_summary(expected, entries),
         "missing": missing,
         "unexpected": unexpected,
         "duplicates": duplicates,

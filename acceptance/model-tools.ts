@@ -1,6 +1,7 @@
 import {
   createAgentSessionFromServices,
   createAgentSessionServices,
+  createCodemodeExtension,
   createEditToolDefinition,
   createGrepToolDefinition,
   type ExtensionFactory,
@@ -244,7 +245,7 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
     agentDir: cwd,
     modelRuntime,
     settingsManager: SettingsManager.inMemory(
-      { retry: { enabled: false }, cacheWarming: "off" },
+      { retry: { enabled: false }, cacheWarming: "off", defaultTools: ["+codemode"] },
       { projectTrusted: false },
     ),
     resourceLoaderOptions: {
@@ -253,6 +254,7 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
       noPromptTemplates: true,
       noThemes: true,
       extensionFactories: [
+        createCodemodeExtension(),
         (pi) => {
           pi.on("tool_call", (event) => {
             if (
@@ -382,6 +384,7 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   await session.prompt("Create message.txt and check the working directory");
   assert.equal(requests.length, 5);
   const codexTools = payload.parse(requests[0]).tools;
+  assert.ok(codexTools.some(({ name }) => name === "codemode"), "Codemode is missing from the GPT tool request");
   assert.deepEqual(diagramToolNames(requests[0]), canonicalDiagrams);
   const patchTool = z
     .object({
@@ -518,6 +521,7 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   await session.prompt("Change the greeting");
   assert.equal(requests.length, 13);
   const claudeTools = payload.parse(requests[0]).tools;
+  assert.ok(claudeTools.some(({ name }) => name === "codemode"), "Codemode is missing from the Claude tool request");
   assert.deepEqual(diagramToolNames(requests[0]), claudeDiagrams);
   for (const name of ["Read", "Edit", "Write", "Bash"])
     assert.ok(

@@ -131,7 +131,10 @@ def grade(dataset, output, answer):
     if result.returncode not in (0, 1, 2) or "exact" not in score or "correct" not in score:
         raise RuntimeError(f"Invalid scorer response (exit {result.returncode})")
     write_json(output / "score.json", score)
-    return {k: score[k] for k in ("exact", "correct", "total")}
+    summary = {k: score[k] for k in ("exact", "correct", "total")}
+    if "defects" in score:
+        summary["defects"] = score["defects"]["counts"]
+    return summary
 
 
 def run_arm(options, pair, arm, work, output, config, prompt):
@@ -144,7 +147,7 @@ def run_arm(options, pair, arm, work, output, config, prompt):
     shutil.copytree(options.dataset / "case", case)
     state.mkdir()
     output.mkdir(mode=0o700)
-    args = [options.studio, "lead", "--", "--mode", "json", "--no-session", "--no-mcp",
+    args = [*options.prefix, "--mode", "json", "--no-session", "--no-mcp",
             "--model", options.model, "--thinking", options.thinking,
             "--tools", "+codemode" if arm == "offered" else "-codemode", prompt]
     env = {**os.environ, "STUDIO_STATE_DIR": str(state), "STUDIO_CONFIG": str(config)}
@@ -179,16 +182,19 @@ def run_arm(options, pair, arm, work, output, config, prompt):
     messages = record["responses"]
     if not messages or messages[-1]["stopReason"] != "stop":
         problems.append("Missing final assistant stop response")
-    if any(f'{m["provider"]}/{m["model"]}' != options.model or m["thinkingLevel"] != options.thinking
-           for m in messages):
+    # A legacy non-reasoning response may omit this field; mark that separately.
+    record["unreported_thinking_responses"] = sum(m["thinkingLevel"] is None for m in messages)
+    if any(f'{m["provider"]}/{m["model"]}' != options.model or
+           (m["thinkingLevel"] or "off") != options.thinking for m in messages):
         problems.append("Observed provider, model or reasoning did not match the requested configuration")
     if arm == "baseline" and record["codemode_requested"]:
         problems.append("Baseline unexpectedly attempted codemode")
     if tree_hash(case) != options.case_hash:
         problems.append("Model-visible case changed")
-    score = grade(options.dataset, output, answer) if not problems else None
+    score = grade(options.dataset, output, answer) if not problems or answer else None
     record.update(pair=pair, arm=arm, wall_ms=wall_ms, exit_code=proc.returncode,
-                  valid=not problems, problems=problems, score=score)
+                  valid=not problems, problems=problems, score=None if problems else score,
+                  incomplete_run_score=score if problems else None)
     write_json(output / "run.json", record)
     return record
 
@@ -200,8 +206,11 @@ def summarize(runs):
         valid = [r for r in observed if r["valid"]]
         report[arm] = {
             "runs": len(observed), "valid": len(valid),
+            "incomplete": [{"pair": r["pair"], "problems": r["problems"],
+                            "partial_score": r["incomplete_run_score"]} for r in observed if not r["valid"]],
             "exact": sum(r["score"]["exact"] for r in valid),
             "correct": [r["score"]["correct"] for r in valid],
+            "defect_classifications_by_run": [r["score"].get("defects") for r in valid],
             "requested_codemode_runs": sum(r["codemode_requested"] > 0 for r in valid),
             "successful_codemode_runs": sum(r["codemode_succeeded"] > 0 for r in valid),
         }
@@ -232,7 +241,9 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="New or empty local directory for traces and scores")
     parser.add_argument("--model", required=True, help="Exact provider/model ID")
     parser.add_argument("--thinking", default="medium")
-    parser.add_argument("--studio", default="studio", help="Studio launcher executable")
+    host = parser.add_mutually_exclusive_group()
+    host.add_argument("--studio", default="studio", help="Studio launcher executable (default)")
+    host.add_argument("--pi", help="Run a separately labeled, unmodified upstream Pi control")
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--timeout", type=float, default=300, help="Maximum seconds per run")
     parser.add_argument("--fixture-provider", action="store_true", help="Label controlled provider output as calibration only")
@@ -241,10 +252,11 @@ def main():
         parser.error("--model must specify provider/model")
     if options.pairs < 1 or options.timeout <= 0:
         parser.error("Pairs and timeout must be positive")
-    studio = shutil.which(options.studio)
-    if not studio:
-        parser.error(f"Studio launcher not found: {options.studio}")
-    options.studio = str(Path(studio).resolve())
+    launcher = shutil.which(options.pi or options.studio)
+    if not launcher:
+        parser.error(f"Launcher not found: {options.pi or options.studio}")
+    binary = str(Path(launcher).resolve())
+    options.prefix = [binary] if options.pi else [binary, "lead", "--"]
     options.dataset = options.dataset.resolve()
     if not (options.dataset / "case").is_dir() or not all(
             (options.dataset / f).is_file() for f in ("prompt.txt", "oracle.json", "score.py")):
@@ -262,7 +274,8 @@ def main():
         "provider_kind": "controlled fixture" if options.fixture_provider else "configured model",
         "case_sha256": options.case_hash, "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
         "oracle_sha256": hashlib.sha256((options.dataset / "oracle.json").read_bytes()).hexdigest(),
-        "studio": options.studio, "timeout_seconds": options.timeout,
+        "host": "upstream Pi" if options.pi else "Studio ordinary lead",
+        "launcher": binary, "timeout_seconds": options.timeout,
     }
     write_json(options.output / "manifest.json", manifest)
     runs = []
@@ -278,7 +291,12 @@ def main():
                 runs.append(run)
                 summary = summarize(runs)
                 write_json(options.output / "summary.json", summary)
-                print(f"{dest.name}: {run['score'] if run['valid'] else run['problems']}", flush=True)
+                if run["valid"]:
+                    score = run["score"]
+                    print(f"{dest.name}: {score['correct']}/{score['total']} exact rows; "
+                          f"{run['codemode_requested']} codemode requests", flush=True)
+                else:
+                    print(f"{dest.name}: {run['problems']}", flush=True)
     print(json.dumps(summary, indent=2))
     return 0 if all(r["valid"] for r in runs) else 1
 
