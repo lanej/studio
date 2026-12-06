@@ -28,7 +28,7 @@ The trial used the same disposable checkout, the GPT dialect, and the prompt “
 | Direct | `show_diagram` | 15 declarations, 21,274 bytes | 2 |
 | Deferred | `tool_search` | 15 declarations, 19,573 bytes | 3 |
 
-The remaining initial declarations matched across arms, including direct `read`, `apply_patch`, `shell_command`, and `rg`. Deferring the inspector saved 1,701 serialized bytes (8.0%) and added one round trip when the inspector was used. Bytes here measure only the provider’s serialized tool array, independent of billed tokens.
+The remaining initial tool names matched across arms, including direct `read`, `apply_patch`, `shell_command`, and `rg`. Deferring the inspector saved 1,701 serialized bytes (8.0%) and added one round trip when the inspector was used. Bytes here measure only the provider’s serialized tool array, independent of billed tokens.
 
 Keep the inspector directly declared by default. The fixture establishes native discovery, invocation, and rendering for a known case. The decision to search, the supplied architecture, and the resulting accuracy came from the script. A real model’s ability to notice that it should search, infer the architecture, and use the tool correctly would determine whether the smaller initial schema is worth the extra round trip.
 
