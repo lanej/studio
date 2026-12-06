@@ -145,6 +145,11 @@ export const runtimeProjectSchema = z
 
 export const configSchema = z
   .object({
+    lead: z
+      .strictObject({
+        tools: z.strictObject({ codemode: z.boolean().default(true) }).prefault({}),
+      })
+      .prefault({}),
     keybindings: paneKeybindingsSchema,
     installation: z
       .strictObject({ releases: z.strictObject({ keep: z.unknown() }).optional() })
@@ -328,6 +333,7 @@ const roles = (provider: string, model: string) => ({
 });
 
 export const exampleConfig = {
+  lead: { tools: { codemode: true } },
   keybindings: defaultPaneKeybindings,
   runtime: { enabled: false, concurrency: 2, pollMs: 5000, projects: [] },
   display: {

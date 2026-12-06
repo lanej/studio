@@ -1,3 +1,7 @@
+[lead.tools]
+# Offer Pi's codemode alongside direct tools in ordinary Studio lead sessions.
+codemode = true
+
 [display]
 # Wide startup screens show configured companions. Use "studio-only" for the aperture alone.
 startup = "auto"

@@ -321,6 +321,7 @@ export default function (pi) {
   );
   first = new Host(launcher, [
     "--studio-lead",
+    "--studio-no-default-codemode",
     ...args,
     "-t",
     "-codemode",
@@ -550,7 +551,13 @@ export default function (pi) {
       }),
     })
     .parse(JSON.parse(await readFile(retainedPath, "utf8")));
-  assert.deepEqual(retained.session.tool_selection_flags, ["--tools", "-codemode", "--no-mcp", "--no-approve"]);
+  assert.deepEqual(retained.session.tool_selection_flags, [
+    "--studio-no-default-codemode",
+    "--tools",
+    "-codemode",
+    "--no-mcp",
+    "--no-approve",
+  ]);
   assert.equal(retained.session.pre_checkpoint_branch_id, admitted.sessions[0]?.branch_id);
   assert.equal(retained.session.branch_id, confirmed.sessions[0]?.branch_id);
   const checkpointTranscript = await readFile(retained.session.transcript_path, "utf8");

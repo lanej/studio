@@ -277,7 +277,14 @@ In an ordinary coding session, Studio selects the core tool names and arguments 
 | GPT and Codex | Studio’s dedicated `rg(pattern, path?, glob?, context?, limit?)` for matching lines, `shell_command(command, workdir?, timeout_ms?, output_mode?)`, and `apply_patch` for file additions, changes, moves, and deletions. Pi sends the raw patch on transports that advertise grammar support. A JSON function carries the same text in `patch` on other transports, including the generated Bedrock Mantle profile. Pi’s bounded `read` also supports images. |
 | Other models | The session’s configured Pi tools, including `grep` in the default coding session. |
 
-Daily lead sessions (`studio` or `studio lead`) offer Pi’s `codemode` tool by default. A lead can use a script to call several tools and return just the results it needs. With Pi’s default `codemode.mode` of `"on"`, the direct search and edit tools above stay available. To opt out for one session, run `studio lead -- --tools -codemode`. For a persistent opt-out, set `"defaultTools": ["-codemode"]` in `~/.pi/agent/settings.json`, or append `"-codemode"` to an existing list of modifiers. If you use an explicit allowlist, Pi offers only the tools you name.
+Daily leads (`studio` or `studio lead`) offer Pi’s `codemode` by default. A lead can use a script to call several tools and return just the results it needs. With Pi’s default `codemode.mode` of `"on"`, direct search and edit tools stay available alongside it. To turn off Studio’s default for new leads, set this in `~/.config/studio/config.toml` (or the file selected by `STUDIO_CONFIG`).
+
+```toml
+[lead.tools]
+codemode = false
+```
+
+Omitting the key is equivalent to `true`. Pi applies its user and project tool settings and then any CLI selection on top of Studio’s default. For one session, use `studio lead -- --tools +codemode` or `studio lead -- --tools -codemode`. A terminal resume or Studio activation preserves the original launch choice. Existing conversations can also restore their saved tool set.
 
 Ordinary Studio sessions enable Pi’s native `grep` alongside the shell. Each model sees one name for that search operation. Use the dedicated tool for text searches and the shell for pipelines or unsupported ripgrep options. Searches use paths relative to the requested directory. To disable the native search and its model-specific names for one session, run `studio lead -- --tools -grep`. To make that preference persistent, add `"-grep"` to Pi’s `defaultTools` setting.
 

@@ -101,7 +101,11 @@ async function exercise(output: string | undefined): Promise<void> {
   let primary: { error: unknown } | undefined;
   try {
     assert(server.port !== undefined, "The fixture requires a TCP listener");
-    const { project, agent, env, state } = await fixtureHome(home, { port: server.port, agentName: "agent" });
+    const { project, agent, env, state } = await fixtureHome(home, {
+      port: server.port,
+      agentName: "agent",
+      config: { lead: { tools: { codemode: false } } },
+    });
     const fixture = join(home, "fixture.ts");
     const probe = join(home, "editor-probe.json");
     const shutdown = join(home, "shutdown-probe.jsonl");
@@ -236,6 +240,7 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
     }
     assert.equal(argv[0], join(root, "scripts/pi"));
     assert.equal(argv[1], "--studio-lead");
+    assert(argv.includes("--studio-no-default-codemode"), "Terminal resume lost the lead codemode default");
     assert.equal(flag("-t"), "-codemode");
     assert.equal(decode(encoded.cwd), project);
     assert.equal(flag("--session"), entries(seed.session)[0]?.id);
@@ -439,7 +444,11 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
     await ui.send("\r");
     await ui.wait(() => {
       const command = ui.raw.toString("utf8").split("To resume this session:").at(1);
-      return command?.includes("--tools -codemode") === true && command.includes("--no-approve");
+      return (
+        command?.includes("--studio-no-default-codemode") === true &&
+        command.includes("--tools -codemode") &&
+        command.includes("--no-approve")
+      );
     }, "Printed lead resume command omitted the tool or project-file opt-out");
     console.log(
       JSON.stringify({
