@@ -196,6 +196,15 @@ await test("CLI reads the explicitly configured source and dispatch never alloca
     await writeFile(config, "invalid config");
     assert.match((await driver("skill")).stdout, /Studio/);
     const example = TOML.parse((await driver("config", "--example")).stdout);
+    const installedExample = TOML.parse(await readFile(join(root, "config.example.toml"), "utf8"));
+    const publishedTools = z.object({ lead: z.object({ tools: z.object({ codemode: z.boolean() }) }) });
+    for (const [source, value] of [
+      ["effective defaults", effective],
+      ["studio config --example", example],
+      ["config.example.toml", installedExample],
+    ] as const) {
+      assert.equal(publishedTools.parse(value).lead.tools.codemode, true, `${source} should enable lead codemode`);
+    }
     assert.equal(configSchema.parse(example).profile?.lead.reasoning, "high");
     assert.deepEqual(JSON.parse((await driver("config", "--example", "--json")).stdout), example);
     await assert.rejects(driver("config", "--example", "--pi-models"), /cannot be used with option/);

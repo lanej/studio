@@ -280,8 +280,8 @@ try {
   }).parse(messages.payload);
   // Observe the declarations that cross the real CLI-to-provider boundary.
   const settingsPath = join(agent, "settings.json");
-  const configPath = join(temporary, "studio.json");
-  await writeFile(configPath, "{}");
+  const configPath = join(temporary, "studio.toml");
+  await writeFile(configPath, "");
   const launchEnv = { ...env, HOME: temporary, STUDIO_CONFIG: configPath, PI_TELEMETRY: "0" };
   const offeredTools = async (launcher: "pi" | "studio", model: string, ...options: string[]): Promise<string[]> => {
     const first = received.length;
@@ -320,13 +320,29 @@ try {
   for (const name of ["codemode", "rg", "apply_patch"]) assert.ok(gptTools.includes(name), `GPT lacks ${name}`);
   const claudeTools = await offeredTools("studio", "anthropic.claude-opus-4-7");
   for (const name of ["codemode", "Grep", "Edit"]) assert.ok(claudeTools.includes(name), `Claude lacks ${name}`);
-  const disabled = await offeredTools("studio", gpt, "--tools", "-codemode");
-  assert.ok(!disabled.includes("codemode") && disabled.includes("rg"), "One-shot codemode opt-out");
+  const enabled = new Set(gptTools);
+  const disabled = new Set(gptTools.filter((name) => name !== "codemode"));
+  assert.deepEqual(new Set(await offeredTools("studio", gpt, "--tools", "-codemode")), disabled, "Pi one-shot opt-out");
   assert.deepEqual(await offeredTools("studio", gpt, "--tools", "read"), ["read"]);
   assert.ok(!(await offeredTools("pi", gpt)).includes("codemode"), "The bare Pi host received Studio's default");
+
+  await writeFile(configPath, "[lead.tools]\ncodemode = false\n");
+  assert.deepEqual(new Set(await offeredTools("studio", gpt)), disabled, "Studio TOML opt-out");
+  assert.deepEqual(
+    new Set(await offeredTools("studio", gpt, "--tools", "+find")),
+    new Set([...disabled, "find"]),
+    "An independent Pi modifier preserves the Studio TOML opt-out",
+  );
+  assert.deepEqual(new Set(await offeredTools("studio", gpt, "--tools", "+codemode")), enabled, "Pi one-shot opt-in");
+
+  await writeFile(configPath, "[lead.tools]\ncodemode = true\n");
+  assert.deepEqual(new Set(await offeredTools("studio", gpt)), enabled, "Studio TOML opt-in");
   await writeFile(settingsPath, JSON.stringify({ defaultTools: ["-codemode"] }));
-  const configured = await offeredTools("studio", gpt);
-  assert.ok(!configured.includes("codemode") && configured.includes("rg"), "Persistent codemode opt-out");
+  assert.deepEqual(
+    new Set(await offeredTools("studio", gpt)),
+    disabled,
+    "Persistent Pi opt-out with Studio TOML enabled",
+  );
   console.log(
     "Pi consumed generated Mantle models and dispatched Responses, Chat Completions and Messages with preserved IDs, metadata and region selection.",
   );

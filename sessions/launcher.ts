@@ -6,12 +6,14 @@ import { loadConfig } from "../config.ts";
 import { leadStartupArt } from "../lead/startup.ts";
 
 export async function startSession(args: string[] = []): Promise<void> {
-  const lead = args.length === 0 ? (await loadConfig()).profile?.lead : undefined;
+  const config = await loadConfig();
+  const lead = args.length === 0 ? config.profile?.lead : undefined;
   const defaults = !lead ? [] : ["--provider", lead.provider, "--model", lead.model, "--thinking", lead.reasoning];
+  const toolDefaults = config.lead.tools.codemode ? [] : ["--studio-no-default-codemode"];
   const art = leadStartupArt();
   const child = spawn(
     join(packageRoot, "scripts/pi"),
-    ["--studio-lead", "--extension", join(packageRoot, "extension.ts"), ...defaults, ...args],
+    ["--studio-lead", ...toolDefaults, "--extension", join(packageRoot, "extension.ts"), ...defaults, ...args],
     {
       stdio: "inherit",
       env: {
