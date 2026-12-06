@@ -24,10 +24,11 @@ const TARGET_GUIDANCE = `Use target "user" for preferences and personal details,
 type ModelContext = Pick<ExtensionContext, "model" | "modelRegistry"> & Partial<Pick<ExtensionContext, "ui">>;
 
 type AppendUsage = (record: UsageRecord) => void;
+type ActiveUsageWriter = { session: ExtensionContext["sessionManager"]; append: AppendUsage };
 const activeUsageWritersKey = Symbol.for("studio.personalMemory.activeUsageWriters");
-const host = globalThis as typeof globalThis & { [activeUsageWritersKey]?: Map<string, AppendUsage> };
+const host = globalThis as typeof globalThis & { [activeUsageWritersKey]?: Map<string, ActiveUsageWriter> };
 // Pi loads a fresh extension instance on resume, including when the originating session is reopened.
-const activeUsageWriters = host[activeUsageWritersKey] ?? new Map<string, AppendUsage>();
+const activeUsageWriters = host[activeUsageWritersKey] ?? new Map<string, ActiveUsageWriter>();
 host[activeUsageWritersKey] = activeUsageWriters;
 
 function sessionUsageKey(file: string, id: string): string {
@@ -40,9 +41,10 @@ function captureSessionUsage(session: ExtensionContext["sessionManager"]): Appen
   const id = session.getSessionId();
   const key = sessionUsageKey(file, id);
   return (record) => {
-    const append = activeUsageWriters.get(key);
-    if (append !== undefined) {
-      append(record);
+    const live = activeUsageWriters.get(key);
+    if (SessionManager.appendUsageToPendingSession?.(file, id, record, live?.session) === true) return;
+    if (live !== undefined) {
+      live.append(record);
       return;
     }
     // The provider may finish after Pi has disposed the extension that made the request.
@@ -215,7 +217,7 @@ async function registerSharedMemory(
     const file = sessionManager.getSessionFile();
     if (file === undefined) return;
     activeUsageKey = sessionUsageKey(file, sessionManager.getSessionId());
-    activeUsageWriters.set(activeUsageKey, appendUsage);
+    activeUsageWriters.set(activeUsageKey, { session: sessionManager, append: appendUsage });
   });
   const selectModel = createModelSelector(extractionId, assignment);
   let lastFailure: string | undefined;
@@ -334,7 +336,7 @@ async function registerSharedMemory(
       closed = true;
       database.close();
     } finally {
-      if (activeUsageKey !== undefined && activeUsageWriters.get(activeUsageKey) === appendUsage)
+      if (activeUsageKey !== undefined && activeUsageWriters.get(activeUsageKey)?.append === appendUsage)
         activeUsageWriters.delete(activeUsageKey);
       usage.close();
     }

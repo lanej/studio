@@ -11,6 +11,58 @@ index fc54807..4e9a868 100644
  export const CONFIG_DIR_NAME = pkg.piConfig?.configDir || ".pi";
  export const VERSION = pkg.version || "0.0.0";
  // e.g., PI_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
+diff --git a/dist/core/agent-session-runtime.js b/dist/core/agent-session-runtime.js
+--- a/dist/core/agent-session-runtime.js
++++ b/dist/core/agent-session-runtime.js
+@@ -152,15 +152,22 @@
+         const previousSessionFile = this.session.sessionFile;
+         const sessionManager = SessionManager.open(sessionPath, this.session.sessionManager.getCustomSessionDir(), options?.cwdOverride);
+         assertSessionCwdExists(sessionManager, this.cwd);
+-        await this.teardownCurrent("resume", sessionManager.getSessionFile());
+-        this.apply(await this.createRuntime({
+-            cwd: sessionManager.getCwd(),
+-            agentDir: this.services.agentDir,
+-            sessionManager,
+-            sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
+-            projectTrustContext: options?.projectTrustContextFactory?.(sessionManager.getCwd()),
+-        }));
+-        await this.finishSessionReplacement(options?.withSession);
++        return this._resumeSession(sessionManager, previousSessionFile, options ?? {});
++    }
++    async _resumeSession(sessionManager, previousSessionFile, options) {
++        await SessionManager.withPendingUsageDestination(sessionManager, async () => {
++            await this.teardownCurrent("resume", sessionManager.getSessionFile());
++            this.apply(await this.createRuntime({
++                cwd: sessionManager.getCwd(),
++                agentDir: this.services.agentDir,
++                sessionManager,
++                sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
++                ...(options ? { projectTrustContext: options.projectTrustContextFactory?.(sessionManager.getCwd()) } : {}),
++            }));
++            await this.finishSessionReplacement();
++        });
++        if (options?.withSession)
++            await options.withSession(this.session.createReplacedSessionContext());
+         return { cancelled: false };
+     }
+     async newSession(options) {
+@@ -311,15 +318,7 @@
+                 rmSync(destinationPath, { force: true });
+             throw error;
+         }
+-        await this.teardownCurrent("resume", sessionManager.getSessionFile());
+-        this.apply(await this.createRuntime({
+-            cwd: sessionManager.getCwd(),
+-            agentDir: this.services.agentDir,
+-            sessionManager,
+-            sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
+-        }));
+-        await this.finishSessionReplacement();
+-        return { cancelled: false };
++        return this._resumeSession(sessionManager, previousSessionFile);
+     }
+     /**
+      * Dispose the session for process exit. Also waits for credential writes in progress: an OAuth
 diff --git a/dist/core/agent-session.d.ts b/dist/core/agent-session.d.ts
 index ea7625e..70abac4 100644
 --- a/dist/core/agent-session.d.ts
@@ -103,6 +155,16 @@ index 0d618ad..f0ca0bd 100644
              getCallableTools: () => this._getCallableTools(),
          }, {
              registerProvider: (name, config) => {
+@@ -3142,6 +3162,9 @@
+         if (this.isCompacting) {
+             throw new Error("Wait for compaction to finish before reloading.");
+         }
++        await SessionManager.withPendingUsageDestination(this.sessionManager, () => this._reloadExtensions(options));
++    }
++    async _reloadExtensions(options) {
+         const oldRunner = this._extensionRunner;
+         const previousFlagValues = oldRunner.getFlagValues();
+         await emitSessionShutdownEvent(oldRunner, { type: "session_shutdown", reason: "reload" });
 diff --git a/dist/core/extensions/runner.d.ts b/dist/core/extensions/runner.d.ts
 index 237dcfb..bae0b74 100644
 --- a/dist/core/extensions/runner.d.ts
@@ -270,6 +332,62 @@ index be4a571..bcea3cb 100644
          }
          finally {
              this.scopes.delete(toolCall.id);
+diff --git a/dist/core/session-manager.d.ts b/dist/core/session-manager.d.ts
+--- a/dist/core/session-manager.d.ts
++++ b/dist/core/session-manager.d.ts
+@@ -244,6 +244,7 @@
+      *   The directory is created when the first session file is written.
+      */
+     private constructor();
++    static appendUsageToPendingSession?: (file: string, id: string, record: Pick<UsageEntry, "kind" | "provider" | "model" | "usage" | "note">, liveSession?: ReadonlySessionManager) => boolean;
+     /** Switch to a different session file (used for resume and branching) */
+     setSessionFile(sessionFile: string): void;
+     private _setSessionFile;
+diff --git a/dist/core/session-manager.js b/dist/core/session-manager.js
+--- a/dist/core/session-manager.js
++++ b/dist/core/session-manager.js
+@@ -632,6 +632,8 @@
+         return [];
+     }
+ }
++const pendingUsageDestinations = new Map();
++
+ /**
+  * Manages conversation sessions as append-only trees stored in JSONL files.
+  *
+@@ -680,6 +682,32 @@
+             this.newSession(newSessionOptions);
+         }
+     }
++    static async withPendingUsageDestination(manager, operation) {
++        const file = manager.getSessionFile();
++        if (!file)
++            return operation();
++        const destinations = pendingUsageDestinations.get(file) ?? new Set();
++        const registration = { manager };
++        destinations.add(registration);
++        pendingUsageDestinations.set(file, destinations);
++        try {
++            return await operation();
++        }
++        finally {
++            destinations.delete(registration);
++            if (destinations.size === 0)
++                pendingUsageDestinations.delete(file);
++        }
++    }
++    /** Use the manager Pi is preparing so an external append updates its in-memory snapshot. */
++    static appendUsageToPendingSession(file, id, { kind, provider, model, usage, note }, liveSession) {
++        const destinations = pendingUsageDestinations.get(file);
++        const destination = destinations && [...destinations].findLast(({ manager }) => manager.getSessionId() === id);
++        if (!destination || destination.manager === liveSession)
++            return false;
++        destination.manager.appendUsage(kind, provider, model, usage, note);
++        return true;
++    }
+     /** Switch to a different session file (used for resume and branching) */
+     setSessionFile(sessionFile) {
+         this._setSessionFile(sessionFile);
 diff --git a/dist/core/settings-defaults.d.ts b/dist/core/settings-defaults.d.ts
 index 1acc34b..cc28e78 100644
 --- a/dist/core/settings-defaults.d.ts
