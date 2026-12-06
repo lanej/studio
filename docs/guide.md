@@ -11,7 +11,7 @@ Use this guide for detailed setup, everyday commands, planning, task execution, 
 | Planning and approval | [Discovery and approved work](#discovery-and-approved-work) |
 | Tasks and models | [Inspection and model settings](#task-inspection-and-global-model-settings), [model-facing coding tools](#model-facing-coding-tools) |
 | Execution and delivery | [Run a bead locally](#run-a-bead-locally), [deliver through Octo](#deliver-through-octo), [delegation and archives](#delegation-and-archives) |
-| Editing and presentation | [Code intelligence](#code-intelligence), [themes](#nord-in-studio), [idle compaction](#idle-compaction) |
+| Editing and presentation | [Code intelligence](#code-intelligence), [themes](#nord-in-studio), [idle compaction](#idle-compaction), [rendering diagnostics](#diagnose-terminal-rendering) |
 | Development | [Package layout](#package-layout), [checks](#checks), [standalone acceptance](#standalone-acceptance) |
 
 Start Studio in any checkout and ask it to read code, make a change, run commands, or verify a fix. Ordinary coding runs directly in the Pi session. For task-bound work, Studio can also run an existing Beads task in an interactive Pi lead session, guide it in Zellij, and inspect the result from another terminal. Beads owns the task and the native worktree manager allocates its checkout. Studio uses one global model profile across all checkouts.
@@ -93,6 +93,8 @@ Run `studio` or `studio lead` from the directory where you want to work. Studio 
 
 ![Studio editing and verifying a file in the current checkout](assets/direct-coding-100.png)
 
+While the daily lead is working, type “preserve the upstream rename” and press **Enter** to steer the current task. Your correction reaches the next model response after the current response and its tool calls finish. Type “review the final diff” and press **Alt+Enter** to queue a separate follow-up. Pi sends that message when the current task finishes. **Alt+Up** brings queued input back to the editor so you can revise it before sending. On macOS, Pi displays Alt as Option. Run `/hotkeys` to see the effective bindings for your terminal and any customizations.
+
 In the daily lead editor, **Ctrl+P** and **Ctrl+N** move through submitted prompts across Studio projects and sessions. Moving forward past the newest result restores the draft. Open fuzzy search with **Ctrl+R** or `/history [query]`. Type part of a prompt to filter the list. Search supports fzf patterns such as `^test !flake` to find prompts starting with `test` and exclude matches containing `flake`. The query appears above the matches, and the highlighted prompt and caret stay in the editor. Press **Enter** to recall it for editing, or **Esc** to return to the draft and its cursor position. **Ctrl+L** opens Pi's model picker.
 
 In the history picker, **Ctrl+P** and **Ctrl+N** cycle through matches. Search ignores case until the query uses an uppercase letter. Match and selection colors follow the shared Dotfiles picker theme. Multiline and long prompts open a bottom preview automatically, and **Ctrl+/** toggles it. **Alt+Left** and **Alt+Right** pan long lines, and **Ctrl+J** and **Ctrl+K** scroll through the original lines.
@@ -134,9 +136,21 @@ Select the bundled `sage-midnight` theme in Pi’s `/settings` for Sage colors. 
 
 ## Session forks and prompt loops
 
+### Bring a side investigation back to a design branch
+
+In an ordinary persistent lead, make a design decision about where retries belong and continue the design for one more turn. Open `/tree`, select the earlier assistant response that records the decision, and choose **No summary**. Ask the lead to run the failing retry test and record which assertion failed and what it observed.
+
+Open `/tree` again, select the later response on the design branch, and choose **Summarize with custom prompt**. Enter “Summarize only who owns the failed behavior and which assertion supports that finding.” Pi attaches the summary to the design branch and includes it in the next model turn. Press **Ctrl+O** to expand the summary in the transcript. Open `/tree` to revisit the full investigation. Navigating the conversation leaves your working tree on disk as it is. Opening the picker pauses a running Studio prompt loop, and returning to the design branch leaves it paused.
+
+Use `/tree` to keep related conversation branches in the same session. Use `/fork` when an alternative needs its own saved session.
+
+### Fork a separate session
+
 In an ordinary persistent Studio conversation, use Pi’s `/fork` picker to select the user message where a different continuation should begin. Pi opens a child session with the earlier history and puts the selected message in the editor for revision. The child shows its parent transcript and branch point above the editor. `/resume` returns to the original conversation; parent and child may have the same inherited display name, so inspect the session preview. The original’s later messages remain available. Forking creates no task claim, process, pane, or checkout writer.
 
 The child starts without selected discovery, approved-plan authority, or loop authority. `/plan-draft DESCRIPTION` or a conversational draft request starts a separate child discovery. Explicitly choosing a saved discovery through `/discoveries` follows its existing approval rules. Navigating the child’s history before its isolation marker cannot restore an inherited parent selection. Managed task leads and interactive workers keep their existing session-navigation restrictions and cannot run prompt loops.
+
+### Repeat a prompt in the current session
 
 Configure one foreground loop for the currently open ordinary persistent conversation with `/loop configure SECONDS PROMPT`, then `/loop start`. For example, `/loop configure 30 Check the current progress and report any blockers` repeats that prompt every 30 seconds after the preceding turn settles. The first iteration also waits one cadence. The visible controls show the prompt, target session ID, cadence, state, settled count, and pending or uncertain iteration. `/loop status` inspects the complete definition and recovery state. Configuration requires a nonempty prompt and a positive cadence in whole milliseconds, expressed in seconds, up to 2147483 seconds.
 
@@ -284,6 +298,16 @@ The dialects in `model-tools/dialects/` translate model-facing arguments and res
 Shell commands appear with a `$` prompt. Metadata sits at the right of the last command line when it fits and continues on the next row when it needs more room. Failed commands show their exit code there. A folded preview counts the output lines it hides. Commands and output wrap at the full pane width. Completed calls show `≈N tokens`, Pi’s estimate for the tool name, original arguments, and full result returned to the model. The provider reports billed usage per model response. Elapsed time appears when a command takes at least one second. On failures, it follows the exit code so both stay visible ahead of the counts in narrow panes.
 
 File edits show the name the model called, including Claude `Edit` and Codex `apply_patch`. Both use the same renderer for numbered diffs, surrounding lines, and syntax highlighting. When available, the view adds the enclosing declaration, highlights individual token replacements, and displays diagnostics on the affected lines. A multi-file patch shows one `apply_patch` heading. Each file has a path, a brief reason for the change, and its own diff. A newly created file gets one `+` before its name and ordinary line numbers throughout. The transcript retains the diff and syntax context from execution, so later edits to the checkout do not change an earlier result.
+
+### Diagnose terminal rendering
+
+When a result has a broken wrap, missing color, or incorrect path, reproduce it in the lead at the affected terminal width and run `/debug`. Pi prints the path to `pi-debug.log` in its active agent directory. By default this is `~/.pi/agent`, or the directory selected by `PI_CODING_AGENT_DIR`. Copy or rename the log before running `/debug` again, since each capture overwrites that path.
+
+In fullscreen mode, the rendered section can omit the transcript even while the message records include the result. Keep a screenshot from the affected mode. To capture the transcript rows, open `/settings`, set **TUI mode** to **regular**, and run `/debug` again.
+
+For example, ask the lead to find `retry_owner` in `carrier.ts`. Find the `carrier.ts:1` match in **All rendered lines with visible widths**, then search for the same path and matching text in the `toolResult` record under **Agent messages (JSONL)**. Match the result's `toolCallId` to the originating search call if several searches returned the same path. The record shows what the search returned, and the numbered lines show what Pi rendered. A screenshot at the same width shows how the terminal displayed color and wrapping.
+
+For a rendering issue, excerpt the affected rendered line, the corresponding tool-result text, and the terminal width. Include a cropped screenshot when the symptom is visual. Review those excerpts and the screenshot before sharing, since logs and captures can contain prompts, source, and command output.
 
 ## Run a bead locally
 
