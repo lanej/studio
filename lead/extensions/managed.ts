@@ -21,6 +21,7 @@ import { appendOctoEvents } from "../../execution/transcript.ts";
 import { delegateTool } from "../../delegation/contracts.ts";
 import { draftSchema, LeadMode, planDigest, reviseDelivery, TaskDelivery } from "../../planning/plan.ts";
 import { SpecStatus } from "../../socrates/spec.ts";
+import { userApprovalTool } from "./user-approval.ts";
 import { askTool } from "../../decision/tool.ts";
 import { registerSocrates, specTool } from "./socrates.ts";
 import { reviewPlan } from "../../planning/approval.ts";
@@ -36,6 +37,7 @@ const inspectTools = new Set([
   "grep",
   documentReadTool,
   documentOutcomeTool,
+  userApprovalTool,
   lspTool,
   planTool,
   diagramTool,
