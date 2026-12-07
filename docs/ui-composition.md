@@ -29,7 +29,7 @@ Color is not a substitute for a label. A role must convey the same meaning acros
 | Error | Actual failure, validation error, dangerous state | Neutral refusal or cancellation |
 | Border / surfaces | Containment, depth, separation | Decorative framing on every nested element |
 
-Prefer named roles from the active Pi theme. On Sage Midnight the selection/focus treatment is lavender, warning amber, success lichen green, and errors rose. Never hard-code palette hex values inside a feature panel. Preserve labels and glyphs when colors are unavailable.
+Prefer named roles from the active Pi theme. On Sage Midnight the selection/focus treatment is lavender, warning amber, success lichen green, and errors rose. Until Pi exposes a dedicated focus role, focused review choices use its `borderAccent` foreground with `selectedBg`, not the success or error colors; [Dotfiles #536](https://github.com/lanej/dotfiles/issues/536) tracks a first-class semantic adapter. Never hard-code palette hex values inside a feature panel. Preserve labels and glyphs when colors are unavailable.
 
 ## Choose a surface from the task
 
