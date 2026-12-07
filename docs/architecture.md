@@ -2,6 +2,24 @@
 
 Studio organizes source by capability. Pi and CLI entrypoints compose the capabilities needed by each host. Following Pragmatic Hexagonal Architecture, the owning capability supplies the rules and state vocabulary, and its shell gathers facts, calls integrations, and records their outcomes. The [source layout](source-layout.md) documents each directory's purpose, dependency rules and the modules deliberately kept at the package root.
 
+## Ecosystem component boundaries
+
+Every Studio-family program must build, install, upgrade, and exercise its own features independently. This applies to Studio Lead, Producer, Publisher, Stagehand, Copydesk, and other clients such as Talkback. A feature that integrates two programs may require both. When the peer is absent or incompatible, report which operation is unavailable and keep the program’s other features usable.
+
+**One owner per operation.** The program responsible for an operation owns its configuration, credentials, durable state, and side effects. For requests and events between first-party programs on the same host, use the owner’s versioned Protobuf service over ConnectRPC on a private Unix-domain socket. A remote UI can use its host platform’s transport to reach a local client of that API. Distribute the schema or generated client independently of the server application. Public SDKs, UI libraries, and themes can be shared, and an executable can launch a peer or attach an operator. Imports from a sibling checkout, links into its installed dependencies, using its CLI as an application protocol, and reads or writes to its private database bypass the contract. Third-party tools keep their published interfaces.
+
+**A shared backend has separate clients.** For example, marking a planning task ready in Studio’s Beads project is a backlog edit. Under the proposed Producer API, Studio delegates the task by submitting it explicitly and receives a run ID. Each program can use its own Beads credentials and project. Producer reports progress, questions, and completion through its API. Studio decides how to present those events or record them in its own tracker. Tools may share a checkout or a task service. Any request for one tool to act on another’s behalf still crosses the public API.
+
+**Work that outlives the client belongs to the owner.** Give a retried mutation a stable identity and a recoverable result. If the client loses the reply, retrying the same request recovers that result without repeating the effect. For long-running work, expose current state and a way to resume observation after disconnect. Keep outstanding questions discoverable until answered and distinguish delivery of a notice from resolution of the underlying work.
+
+### Verifying a component boundary
+
+- Build and install each program in a clean environment without its peer or the peer’s checkout. Exercise a feature it owns. For a client dedicated to an integration, exercise its entrypoint and unavailable-peer behavior.
+- Run the separately installed programs with private state and independently scoped credentials. Exercise a supported client/server pair through the real socket. Upgrade one side within the supported version range and repeat the operation with the other side still installed. An incompatible call must fail before the requested effect. A client with access only to the API must be able to observe the result.
+- For durable mutations, drop a reply after commit and replay the request. Confirm a single effect. For asynchronous workflows, disconnect the client while work runs and recover progress or an outstanding decision on reconnect.
+
+Existing integrations are at different stages. Studio and Producer currently share execution state and an executable handoff. The API migration and Studio’s separate planning tracker are tracked in [Producer #2](https://github.com/lanej/producer/issues/2) and [Studio #173](https://github.com/lanej/studio/issues/173). The host and workflow descriptions below document current behavior.
+
 ## Where to put code
 
 | Change | Location and contract |
