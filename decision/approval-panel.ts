@@ -14,8 +14,12 @@ export type ApprovalDecision = { decision: "approved" } | { decision: "denied"; 
 
 export const approvalTextLimit = 2000;
 
-const actions = ["Approve", "Deny", "Deny with notes"] as const;
-type Action = (typeof actions)[number];
+const actions = [
+  { label: "Approve", tone: "positive", glyph: "✓" },
+  { label: "Deny", tone: "negative", glyph: "✕" },
+  { label: "Deny with notes", tone: "negative", glyph: "✎", withNotes: true },
+] as const;
+type Action = (typeof actions)[number]["label"];
 
 export async function reviewUserApproval(
   ctx: Pick<ExtensionContext, "ui">,
@@ -67,8 +71,9 @@ export async function reviewUserApproval(
         offset = Math.max(0, Math.min(maximum, offset + delta));
       };
       const move = (direction: number) => {
-        const start = selected === undefined ? (direction > 0 ? -1 : 0) : actions.indexOf(selected);
-        selected = actions[(start + direction + actions.length) % actions.length];
+        const start =
+          selected === undefined ? (direction > 0 ? -1 : 0) : actions.findIndex(({ label }) => label === selected);
+        selected = actions[(start + direction + actions.length) % actions.length]?.label;
       };
 
       return {
