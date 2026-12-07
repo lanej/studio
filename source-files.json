@@ -616,6 +616,7 @@
   "tests/prompt-loop-sdk.test.ts",
   "tests/prompt-loop.test.ts",
   "tests/question-links.test.ts",
+  "tests/review-content.test.ts",
   "tests/runtime-admission.test.ts",
   "tests/runtime-legacy-schema.test.ts",
   "tests/runtime-status.test.ts",
