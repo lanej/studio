@@ -24,7 +24,7 @@ The optional [Neovim document workspace](neovim-documents.md) opens full specifi
 
 `cli.ts` is the CLI entrypoint. Pi loads `extension.ts` for the daily lead and `worker-extension.ts` for a task-bound session. The task-bound host composes managed lead controls from `lead/extensions/managed.ts` and worker submission from `worker/extensions/submission.ts` according to the session's role.
 
-The shared Socrates registration lives in [`lead/extensions/socrates.ts`](../lead/extensions/socrates.ts). The task browser is composed in [`tasks/panel.ts`](../tasks/panel.ts). For capability ownership, role extensions and the design system, see the [Studio architecture guide](architecture.md).
+The shared Socrates registration lives in [`lead/extensions/socrates.ts`](../lead/extensions/socrates.ts). The task browser is composed in [`tasks/panel.ts`](../tasks/panel.ts). For capability ownership and role extensions, see the [Studio architecture guide](architecture.md). For terminal layout, semantic colors and the review pattern, see [UI composition](ui-composition.md).
 
 ## Install
 
