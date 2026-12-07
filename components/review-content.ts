@@ -9,10 +9,18 @@ export interface ReviewField {
 }
 
 /** Shared atoms for review surfaces: quiet labels, meaningful signals, and legible values. */
-export function reviewFieldRows(theme: Pick<Theme, "fg" | "bold">, fields: readonly ReviewField[], width: number): string[] {
+export function reviewFieldRows(
+  theme: Pick<Theme, "fg" | "bold">,
+  fields: readonly ReviewField[],
+  width: number,
+): string[] {
   return fields.flatMap(({ label, value, kind }, index) => {
     const marker =
-      kind === "warning" ? theme.fg("warning", "!") : kind === "primary" ? theme.fg("accent", "›") : theme.fg("muted", "·");
+      kind === "warning"
+        ? theme.fg("warning", "!")
+        : kind === "primary"
+          ? theme.fg("accent", "›")
+          : theme.fg("muted", "·");
     const heading = `${marker} ${theme.fg("muted", theme.bold(label))}`;
     const content = kind === "primary" ? theme.bold(value) : value;
     return [...(index === 0 ? [] : [""]), heading, ...new Text(theme.fg("text", content), 1, 0).render(width)];
