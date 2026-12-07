@@ -22,9 +22,18 @@ await test("review fields prioritize the action, signal only the blocker, and wr
     const blockerAt = at("Why it was blocked");
     const rationaleAt = at("Why this action is needed");
     assert(actionAt >= 0 && actionAt < blockerAt && blockerAt < rationaleAt, "review field hierarchy");
-    assert(plain.every((line) => visibleWidth(line) <= width), `overflow at width ${String(width)}`);
-    assert(colored.some((line) => line.includes(theme.fg("warning", "!"))), "blocker has warning signal");
-    assert(colored.some((line) => line.includes(theme.fg("accent", "›"))), "action has structural emphasis");
+    assert(
+      plain.every((line) => visibleWidth(line) <= width),
+      `overflow at width ${String(width)}`,
+    );
+    assert(
+      colored.some((line) => line.includes(theme.fg("warning", "!"))),
+      "blocker has warning signal",
+    );
+    assert(
+      colored.some((line) => line.includes(theme.fg("accent", "›"))),
+      "action has structural emphasis",
+    );
   }
 });
 
@@ -35,6 +44,9 @@ await test("review choices express keyboard focus, not predicted approval", () =
     assert(content.includes(theme.fg("borderAccent", theme.bold(" › Approve "))));
     assert(!content.includes(theme.fg("success", "Approve")), "unsubmitted approval is not a success state");
     assert(!content.includes(theme.fg("error", "Deny")), "denial is not an error state");
-    assert(rows.every((row) => visibleWidth(row) <= width), `choice overflow at width ${String(width)}`);
+    assert(
+      rows.every((row) => visibleWidth(row) <= width),
+      `choice overflow at width ${String(width)}`,
+    );
   }
 });
