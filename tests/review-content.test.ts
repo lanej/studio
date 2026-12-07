@@ -37,16 +37,24 @@ await test("review fields prioritize the action, signal only the blocker, and wr
   }
 });
 
-await test("review choices express keyboard focus, not predicted approval", () => {
+await test("review choices combine intent colors and an independent focus treatment", () => {
+  const actions = [
+    { label: "Approve", tone: "positive", glyph: "✓" },
+    { label: "Deny", tone: "negative", glyph: "✕" },
+    { label: "Deny with notes", tone: "negative", glyph: "✎", withNotes: true },
+  ] as const;
   for (const width of [80, 24]) {
-    const rows = reviewChoiceRows(theme, ["Approve", "Deny", "Deny with notes"], "Approve", width);
-    const content = rows.join("\n");
-    assert(content.includes(theme.fg("borderAccent", theme.bold(" › Approve "))));
-    assert(!content.includes(theme.fg("success", "Approve")), "unsubmitted approval is not a success state");
-    assert(!content.includes(theme.fg("error", "Deny")), "denial is not an error state");
-    assert(
-      rows.every((row) => visibleWidth(row) <= width),
-      `choice overflow at width ${String(width)}`,
-    );
+    for (const focus of actions.map(({ label }) => label)) {
+      const rows = reviewChoiceRows(theme, actions, focus, width);
+      const content = rows.join("\n");
+      assert(content.includes(theme.fg("success", "✓")), "approve is green");
+      assert(content.includes(theme.fg("error", "✕")), "deny is rose");
+      assert(content.includes(theme.fg("warning", "✎")), "denial notes have distinct edit affordance");
+      assert(content.includes(theme.fg("borderAccent", "›")), "focus has its own lavender marker");
+      assert(
+        rows.every((row) => visibleWidth(row) <= width),
+        `choice overflow at width ${String(width)}`,
+      );
+    }
   }
 });
