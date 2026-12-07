@@ -122,11 +122,6 @@ jobs:
         with:
           name: diff-readability-${{ matrix.bun }}
           path: ${{ runner.temp }}/diff-evidence
-      - name: Show review test formatter patch
-        run: |
-          bun scripts/check-typescript.mjs fmt tests/review-content.test.ts
-          git diff -- tests/review-content.test.ts
-          git restore -- tests/review-content.test.ts
       - run: bun run check
       - run: bun acceptance/attendance.ts
       - name: Verify native conversation interfaces
