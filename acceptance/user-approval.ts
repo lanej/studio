@@ -134,7 +134,7 @@ try {
     await terminal.send("\r");
     assert.equal(requests, 1, "Enter with no choice submitted a result");
     await terminal.send("\t");
-    await terminal.contains("› Approve");
+    await terminal.contains("› ✓ Approve");
     await terminal.capture("user-approval");
     await terminal.send("\r");
     await terminal.contains("Received result for approve.");
@@ -143,13 +143,13 @@ try {
     await open("notes");
     await terminal.contains("Scroll to review");
     await terminal.send("\t\r");
-    await terminal.contains("› Approve");
+    await terminal.contains("› ✓ Approve");
     assert.equal(requests, 3, "Approval submitted before the full request was visible");
     for (let row = 0; row < 20 && terminal.text().includes("Scroll to review"); row++) await terminal.send("j");
     assert(!terminal.text().includes("Scroll to review"), terminal.text());
     await terminal.contains("release.");
     await terminal.send("\t\t");
-    await terminal.contains("› Deny with notes");
+    await terminal.contains("› ✎ Deny with notes");
     await terminal.capture("user-approval");
     await terminal.send("\r");
     await terminal.contains("Denial notes");
@@ -157,7 +157,7 @@ try {
     await terminal.contains("Enter a note");
     await terminal.send(notes);
     await terminal.send("\x1b");
-    await terminal.contains("› Deny with notes");
+    await terminal.contains("› ✎ Deny with notes");
     await terminal.send("\r");
     await terminal.contains("release date.");
     await terminal.resize(80, 18);
@@ -168,7 +168,7 @@ try {
 
     await open("deny");
     await terminal.send("\t\t");
-    await terminal.contains("› Deny");
+    await terminal.contains("› ✕ Deny");
     await terminal.send("\r");
     await terminal.contains("Received result for deny.");
 
