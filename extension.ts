@@ -1,5 +1,6 @@
 import { defaultPaneKeybindings, type PaneKeybindings } from "./components/pane-keybindings.ts";
 import { registerSessionForks, registerPromptLoops } from "./sessions/extension.ts";
+import { registerUserApproval } from "./lead/extensions/user-approval.ts";
 import { registerModelTools } from "./model-tools/extension.ts";
 import { registerHistoryBindings } from "./lead/extensions/history-keybindings.ts";
 import { registerPromptHistory } from "./lead/extensions/history.ts";
@@ -67,6 +68,7 @@ export function registerStudio(
   registerPlanningDocuments(pi);
   registerAttendance(pi);
   registerHistoryBindings(pi);
+  registerUserApproval(pi);
   if (managed === undefined) registerPromptHistory(pi, keybindings.history);
   registerActivationAdmission(pi);
   registerSessionForks(pi);
