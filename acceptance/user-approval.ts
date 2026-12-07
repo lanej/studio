@@ -68,7 +68,8 @@ const server = Bun.serve({
 try {
   assert(server.port !== undefined);
   const { project, agent, env } = await fixtureHome(home, { port: server.port });
-  assert.equal(z.object({ theme: z.string() }).parse(await readJson(join(agent, "settings.json"))).theme, "sage-midnight");
+  const installed = z.object({ theme: z.string() }).parse(await readJson(join(agent, "settings.json")));
+  assert.equal(installed.theme, "sage-midnight");
   const session = join(home, "conversation.jsonl");
   const terminal = new PiTerminal({
     project,
@@ -110,12 +111,17 @@ try {
     const fieldRow = terminal.screen.display.findIndex((row) => row.includes("Proposed action"));
     const fieldColumn = terminal.screen.display[fieldRow]?.indexOf("Proposed action") ?? -1;
     assert(fieldRow >= 0 && fieldColumn >= 0, "Missing proposed action");
-    assert.equal(terminal.screen.cell(fieldRow, fieldColumn).bg, sage.colors.userMessageBg.slice(1).toLowerCase(),
-      "Approval is not using the installed Sage Midnight surface");
+    assert.equal(
+      terminal.screen.cell(fieldRow, fieldColumn).bg,
+      sage.colors.userMessageBg.slice(1).toLowerCase(),
+      "Approval is not using the installed Sage Midnight surface",
+    );
     const buttonsRow = terminal.screen.display.findIndex((row) => row.includes("Deny with notes"));
     const buttonText = terminal.screen.display[buttonsRow] ?? "";
-    assert(buttonsRow >= 0 && buttonText.includes("✓") && buttonText.includes("✕") && buttonText.includes("✎"),
-      "Approval actions need distinct symbols");
+    assert(
+      buttonsRow >= 0 && buttonText.includes("✓") && buttonText.includes("✕") && buttonText.includes("✎"),
+      "Approval actions need distinct symbols",
+    );
     const actionColor = (name: string) => {
       const column = buttonText.indexOf(name);
       assert(column >= 0, `Missing action ${name}`);
