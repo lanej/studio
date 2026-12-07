@@ -1,4 +1,10 @@
+[lead.tools]
+# Offer Pi's codemode alongside direct tools in ordinary Studio lead sessions.
+codemode = true
+
 [display]
+# Wide startup screens show configured companions. Use "studio-only" for the aperture alone.
+startup = "auto"
 inline_diagnostics = true
 # Minimum code columns per side; split view also requires source lines to fit.
 min_split_columns = 40
@@ -34,10 +40,6 @@ runtime_status_ms = 5000
 git_footer_ms = 8000
 worker_view_ms = 650
 supervision_ms = 1500
-
-# Optional cap for the selected release and newest rollback releases.
-# [installation.releases]
-# keep = 3
 
 # Global lead shortcuts are opt-in. For example, set openPicker to a free chord
 # to open the picker while drafting. Run /reload in Pi to apply changes.

@@ -2,9 +2,9 @@ import { mermaidBackground, mermaidTheme } from "./diagram/mermaid-theme.ts";
 import { parse } from "smol-toml";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { extname, isAbsolute, join } from "node:path";
+import { extname, isAbsolute } from "node:path";
 import { z } from "zod";
+import { defaultConfigPaths } from "./config/paths.ts";
 import { defaultPaneKeybindings, paneKeybindingsSchema } from "./pane-keybindings-config.ts";
 
 /** Provider restrictions on attempts written before the global profile. */
@@ -102,9 +102,6 @@ export const defaultMermaidAppearance = {
 };
 const rgb = z.string().regex(/^#[0-9a-f]{6}$/iu);
 const refreshInterval = z.number().int().min(1_000).max(60_000);
-const releasePolicy = z.strictObject({
-  keep: z.number().int().positive().default(3),
-});
 const terminalTheme = z.strictObject({
   base: z.string().min(1).default("sage-midnight"),
   appearance: z.enum(["dark", "light"]).optional(),
@@ -148,8 +145,16 @@ export const runtimeProjectSchema = z
 
 export const configSchema = z
   .object({
+    lead: z
+      .strictObject({
+        tools: z.strictObject({ codemode: z.boolean().default(true) }).prefault({}),
+      })
+      .prefault({}),
     keybindings: paneKeybindingsSchema,
-    installation: z.strictObject({ releases: releasePolicy.optional() }).optional(),
+    installation: z
+      .strictObject({ releases: z.strictObject({ keep: z.unknown() }).optional() })
+      .transform(() => undefined)
+      .optional(),
     runtime: z
       .object({
         enabled: z.boolean().default(false),
@@ -170,6 +175,7 @@ export const configSchema = z
       .prefault({}),
     display: z
       .strictObject({
+        startup: z.enum(["auto", "studio-only"]).default("auto"),
         min_split_columns: z.number().int().positive().default(defaultMinSplitColumns),
         inline_diagnostics: z.boolean().default(true),
         theme: terminalTheme.optional(),
@@ -260,9 +266,7 @@ export function workerForTask(roles: z.infer<typeof profile>, assignment?: TaskA
 export function configPath(): string {
   const explicit = process.env["STUDIO_CONFIG"];
   if (explicit !== undefined) return explicit;
-  const directory = join(process.env["XDG_CONFIG_HOME"] ?? join(homedir(), ".config"), "studio");
-  const toml = join(directory, "config.toml");
-  const json = join(directory, "config.json");
+  const { toml, json } = defaultConfigPaths();
   return existsSync(toml) || !existsSync(json) ? toml : json;
 }
 
@@ -329,6 +333,7 @@ const roles = (provider: string, model: string) => ({
 });
 
 export const exampleConfig = {
+  lead: { tools: { codemode: true } },
   keybindings: defaultPaneKeybindings,
   runtime: { enabled: false, concurrency: 2, pollMs: 5000, projects: [] },
   display: {
@@ -338,7 +343,6 @@ export const exampleConfig = {
     mermaid: { ...defaultMermaidAppearance, timeout_ms: defaultMermaidTimeoutMs, executable: "mmdc" },
     refresh: defaultDisplayRefresh,
   },
-  installation: { releases: releasePolicy.parse({}) },
   lsp: { enabled: true },
   integrations: {
     zellij: { enabled: true, executable: "zellij" },

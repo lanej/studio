@@ -84,9 +84,8 @@ try {
 
 function audit(terminal: PiTerminal) {
   const observed: { character: string; y: number; x: number; cell: TerminalCell }[] = [];
-  for (const [y, line] of terminal.screen.display.entries()) {
-    const inlineMetadata = line.includes("bd version 1.3.4") ? line.indexOf("≈") : -1;
-    for (let x = 0; x < (inlineMetadata === -1 ? terminal.screen.columns : inlineMetadata); x++) {
+  for (const y of terminal.screen.display.keys()) {
+    for (let x = 0; x < terminal.screen.columns; x++) {
       const cell = terminal.screen.cell(y, x);
       for (const character of cell.data) if (character.trim() !== "") observed.push({ character, y, x, cell });
     }

@@ -5,6 +5,7 @@ import { inspectPackageResources } from "./package-resources.ts";
 import { Argument, Command, Option } from "commander";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { stringify } from "smol-toml";
 import { z } from "zod";
 import { registerRuntimeCommands } from "./execution/cli.ts";
 import { startSession } from "./sessions/launcher.ts";
@@ -38,7 +39,10 @@ program
   .action(async (_args: string[], _options: unknown, command: Command) => {
     await startSession(command.args);
   });
-registerRuntimeCommands(program);
+registerRuntimeCommands(
+  program.command("runtime").description("Control the independent approved-work runtime"),
+  "studio runtime",
+);
 const output = (value: unknown): void => {
   console.log(JSON.stringify(value, null, 2));
 };
@@ -46,6 +50,7 @@ program
   .command("config")
   .description("Inspect configuration without changing settings or credentials")
   .option("--example", "Print a configuration example")
+  .option("--json", "Print Studio configuration as JSON (defaults to TOML)")
   .addOption(
     new Option(
       "--pi-models [catalog]",
@@ -57,7 +62,7 @@ program
       .implies({ piModels: true })
       .conflicts("example"),
   )
-  .action(async (options: { example?: boolean; piModels?: boolean | string; region?: string }) => {
+  .action(async (options: { example?: boolean; json?: boolean; piModels?: boolean | string; region?: string }) => {
     if (options.piModels !== undefined && options.piModels !== false) {
       const { generatePiModels } = await import("./integrations/pi-models.ts");
       output(
@@ -65,7 +70,15 @@ program
       );
       return;
     }
-    output(options.example === true ? exampleConfig : { path: configPath(), configuration: await loadConfig() });
+    if (options.example === true) {
+      if (options.json === true) output(exampleConfig);
+      else process.stdout.write(stringify(exampleConfig));
+      return;
+    }
+    const path = configPath();
+    const configuration = await loadConfig(path);
+    if (options.json === true) output({ path, configuration });
+    else process.stdout.write(`# ${stringify({ path })}\n${stringify(configuration)}`);
   });
 program
   .command("doctor")

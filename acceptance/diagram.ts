@@ -435,6 +435,18 @@ try {
     assert.deepEqual(receipts.get("choose"), { status: "selected", nodeId: "processor" });
     assert.deepEqual(receipts.get("dismiss"), { status: "dismissed" });
     const restored = new PiTerminal({ ...terminalOptions, session, columns: 60, rows: 30 });
+    const reload = async () => {
+      const offset = restored.raw.length;
+      await restored.send("/reload\r");
+      await restored.wait(() => {
+        const screen = flat(restored.text());
+        return (
+          restored.raw.subarray(offset).includes("Reloading keybindings") &&
+          !screen.includes("Reloading keybindings") &&
+          screen.includes("Reloaded keybindings")
+        );
+      }, "Pi did not finish reloading keybindings");
+    };
     try {
       await waitForTurn(restored, responseText.dismiss);
       await restored.send("/diagram\r");
@@ -451,8 +463,7 @@ try {
         config,
         '[display.theme.colors]\nborderAccent = "#91C4F7"\n[display.theme.vars]\nfooterBg = "#29415D"\n[keybindings.diagram]\nzoom = "z"\n',
       );
-      await restored.send("/reload\r");
-      await restored.contains("Reloaded");
+      await reload();
       await restored.wait(
         () => restored.raw.includes("48;2;41;65;93m"),
         "The Sage footer did not use the configured TOML background",
@@ -470,8 +481,7 @@ try {
       await restored.send("\x1b");
       await restored.wait(() => !restored.text().includes("z zoom"), "Remapped inspector did not close");
       await writeFile(config, "");
-      await restored.send("/reload\r");
-      await restored.contains("Reloaded");
+      await reload();
       const restoredOffset = restored.raw.length;
       await restored.send("/diagram\r");
       await restored.contains("Tab zoom");

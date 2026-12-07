@@ -20,7 +20,7 @@ import { StudioProfile, configSchema, exampleConfig } from "../config.ts";
 import { profileDigest } from "../execution/profile.ts";
 import { ExecutionStore, executionSchema, ExecutionPhase, VerificationPhase } from "../execution/store.ts";
 import { reconcileAttempt, retainClaim } from "../execution/recovery.ts";
-import { maintainAttempt } from "../execution/supervisor.ts";
+import { loadProducerSupervisor } from "./producer-source.ts";
 import { writeFile } from "node:fs/promises";
 import { draftSchema, planDigest } from "../planning/plan.ts";
 import { beadSchema, owner } from "../tasks/service-contracts.ts";
@@ -290,7 +290,8 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
 
     // Close the task after the supervisor selects it but before the real CLI renews it.
     let lateRenewal: Promise<void> | undefined;
-    await maintainAttempt(store, project, firstAttempt, {
+    const producer = await loadProducerSupervisor();
+    await producer.maintainAttempt(store, project, firstAttempt, {
       reconcile: reconcileAttempt,
       heartbeat: async (...args) => {
         await service.finishAccepted(bound, firstAttempt, "Verified fixture result");

@@ -17,6 +17,7 @@ on:
       - 'package.json'
       - 'bun.lock'
       - 'tsconfig.json'
+      - 'config.example.toml'
       - '.npmrc'
       - 'patches/**'
       - 'scripts/pi'
@@ -46,6 +47,7 @@ on:
       - 'package.json'
       - 'bun.lock'
       - 'tsconfig.json'
+      - 'config.example.toml'
       - '.npmrc'
       - 'patches/**'
       - 'scripts/pi'
@@ -102,6 +104,10 @@ jobs:
         run: bun acceptance/skill-rendering.ts --output "$RUNNER_TEMP/read-evidence"
       - name: Verify inline Markdown images in Studio
         run: bun acceptance/markdown-images.ts --output "$RUNNER_TEMP/markdown-image-evidence"
+      - name: Verify native shell colors and plain tool output
+        run: bun acceptance/shell-colors.ts --output "$RUNNER_TEMP/shell-colors"
+      - name: Verify shell command headers in native Studio
+        run: bun acceptance/shell-header.ts
       - name: Verify mixed search output in native Studio
         run: bun run test:search-native -- --output "$RUNNER_TEMP/search-evidence"
       - uses: actions/upload-artifact@v4
@@ -117,6 +123,7 @@ jobs:
           name: diff-readability-${{ matrix.bun }}
           path: ${{ runner.temp }}/diff-evidence
       - run: bun run check
+      - run: bun acceptance/attendance.ts
       - name: Verify native conversation interfaces
         run: |
           bun run test:socrates-ui
@@ -151,6 +158,10 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Verify macOS sandbox isolation and process cleanup
         run: bun run test:verification-native
+      - name: Verify macOS shell output capture and replay
+        run: |
+          bun test tests/shell-capture.test.ts
+          bun acceptance/shell-colors.ts --output "$RUNNER_TEMP/shell-colors"
       - name: Verify installation and shared Bun runtime selection
         run: bun run test:standalone --installation-only
   documents-native:

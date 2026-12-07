@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -12,8 +12,16 @@ import {
   keyHint,
   SessionManager,
   SettingsManager,
+  ToolExecutionComponent,
 } from "@earendil-works/pi-coding-agent";
-import { type Component, parseColor, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  type Component,
+  parseColor,
+  ProcessTerminal,
+  stripTerminalSequences,
+  TuiMainScreen,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
 import {
   highlightSearchOutput,
@@ -27,7 +35,7 @@ import {
   setThemeInstance,
 } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 
-await test("registered Bash renderer styles compound command positions without changing native layout or output detection", async () => {
+await test("registered Bash renderer styles compound command positions without changing native layout or output detection", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "studio-shell-render-"));
   const services = await createAgentSessionServices({
     cwd: directory,
@@ -55,6 +63,35 @@ await test("registered Bash renderer styles compound command positions without c
     const renderer = runner.resolveToolRenderers("bash", () => native);
     assert.ok(renderer?.renderCall !== undefined);
     const theme = runner.getUIContext().theme;
+    await t.test("a renderer that ignores Studio's output hook still shows the exit code", () => {
+      const fallback = runner.resolveToolRenderers("bash", () => ({
+        ...native,
+        renderResult(result, options, activeTheme, context) {
+          const nativeContext = { ...context };
+          delete nativeContext.renderShellOutput;
+          const render = native.renderResult;
+          assert.ok(render);
+          return render(result, options, activeTheme, nativeContext);
+        },
+      }));
+      const terminal = new TuiMainScreen(new ProcessTerminal());
+      const call = new ToolExecutionComponent(
+        "bash",
+        "fallback",
+        { command: "exit 2" },
+        {},
+        fallback,
+        terminal,
+        directory,
+      );
+      call.updateResult({
+        content: [{ type: "text", text: "failure detail\n\nCommand exited with code 2" }],
+        isError: true,
+      });
+      const output = stripTerminalSequences(call.render(80).join("\n"));
+      assert.match(output, /failure detail/u);
+      assert.match(output, /Command exited with code 2/u);
+    });
     const cases: {
       command: string;
       commands: string[];
@@ -409,4 +446,50 @@ await test("ripgrep filenames identify numbered and bare source across search fi
   assert.equal(render("rg -A1 needle a.ts a.ts-tools.py", ambiguous), ambiguous);
   assert.equal(render("rg needle a.ts a.ts-tools.py", ambiguous), "a.ts-tools.py:[python]needle");
   assert.equal(render("rg -u --replace value needle app.ts", "app.ts:4:value"), "app.ts:4:value");
+});
+
+await test("home-relative rg targets retain JavaScript source roles and mixed-output scope", async () => {
+  await prepareShellSyntax();
+  const target = ".local/lib/studio/node_modules/@earendil-works/pi-coding-agent/dist/modes/rpc";
+  const directory = `${homedir()}/${target}`;
+  const search = `rg -n -m 10 'get_commands|source: "skill"' ~/${target} --glob '*.js'`;
+  const source = '    return success(id, "get_commands", { commands });';
+  const output = `${directory}/rpc-mode.js:577:${source}`;
+  const styled = `${directory}/rpc-mode.js:577:[javascript]${source}`;
+  const color = (code: string, language: string) => [`[${language}]${code}`];
+  assert.equal(highlightSearchOutput("bash", { command: search }, output, color), styled);
+
+  const other = `${directory}-other/file.js:1:${source}`;
+  const mixed = (path: string) => `printf 'status'; rg -n needle ${path}`;
+  assert.equal(
+    highlightSearchOutput("bash", { command: mixed(`~/${target}`) }, `${other}\n${output}`, color),
+    `${other}\n${styled}`,
+  );
+  for (const path of [`'~/${target}'`, `\\~/${target}`, `~other/${target}`, `~/${target}/*.js`]) {
+    assert.equal(highlightSearchOutput("bash", { command: mixed(path) }, output, color), output);
+  }
+  assert.equal(highlightSearchOutput("bash", { command: `${search} --json` }, output, color), output);
+});
+
+await test("grep decorates only complete numbered content records", () => {
+  const row = "src/notes.ts:42:return";
+  const color = (code: string, language: string) => [`[${language}]${code}`];
+  assert.equal(
+    highlightSearchOutput("grep", { outputMode: "content" }, row, color),
+    "src/notes.ts:42:[typescript]return",
+  );
+  assert.equal(
+    highlightSearchOutput("grep", { outputMode: "content" }, row, color, undefined, undefined, true),
+    "notes.ts:42:[typescript]return",
+  );
+  for (const args of [
+    { outputMode: "files_with_matches" },
+    { outputMode: "count" },
+    { lineNumbers: false },
+    { onlyMatching: true },
+  ]) {
+    for (const compact of [false, true])
+      assert.equal(highlightSearchOutput("grep", args, row, color, undefined, undefined, compact), row);
+    assert.deepEqual(searchSourceRows("grep", args, row), []);
+  }
 });

@@ -11,6 +11,7 @@ import sage from "../resources/sage-midnight.json" with { type: "json" };
 import { defaultPaneKeybindings, paneKeyHint, paneKeyPair } from "../components/pane-keybindings.ts";
 import { ExecutionBeads } from "../execution/beads.ts";
 import { ExecutionStore, executionSchema, ExecutionPhase } from "../execution/store.ts";
+import { requireProducer } from "../integrations/producer.ts";
 import { processStart } from "../process.ts";
 import { Discoveries } from "../discovery/store.ts";
 import { HandoffPhase } from "../discovery/model.ts";
@@ -148,6 +149,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     store.close();
   }
   const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
+  const producerLauncher = await requireProducer();
   const agent = join(fixture.directory, "status-agent");
   await mkdir(join(agent, "themes"), { recursive: true });
   await writeFile(join(agent, "settings.json"), JSON.stringify({ theme: "sage-midnight" }));
@@ -165,7 +167,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     ZELLIJ_SESSION_NAME: undefined,
   };
   const operator = (action: string, target: string, ...flags: string[]) =>
-    Bun.spawnSync([process.execPath, cli, "runtime", "bead", action, source.projectId, target, ...flags], {
+    Bun.spawnSync([producerLauncher, "bead", action, source.projectId, target, ...flags], {
       env,
       stderr: "pipe",
     });

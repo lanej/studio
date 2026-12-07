@@ -18,12 +18,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { TOML } from "bun";
 import { z } from "zod";
 import { taskDetails, taskLabel } from "../tasks/formatting.ts";
 import { taskSchema } from "../tasks/contracts.ts";
 import { taskTree } from "../tasks/tree.ts";
 
 import { githubLink, renderReferences } from "../components/github-links.ts";
+import { configSchema } from "../config.ts";
 import { footerModelLabel } from "../lead/footer.ts";
 import { highlightSearchOutput } from "../model-tools/search-renderer.ts";
 import { prepareShellSyntax } from "../code-intelligence/shell-syntax.ts";
@@ -174,6 +176,14 @@ await test("CLI reads the explicitly configured source and dispatch never alloca
         timeout: 10_000,
       });
     assert.match((await driver("--help")).stdout, /^Usage: studio /);
+    const { stdout: effectiveToml } = await driver("config");
+    assert.ok(effectiveToml.startsWith(`# path = ${JSON.stringify(config)}\n`));
+    const effective = TOML.parse(effectiveToml);
+    assert.equal(configSchema.parse(effective).beads?.workspace, workspace);
+    assert.deepEqual(JSON.parse((await driver("config", "--json")).stdout), {
+      path: config,
+      configuration: effective,
+    });
     const listing = z
       .object({ workspace: z.string(), tasks: z.array(taskSchema) })
       .parse(JSON.parse((await driver("tasks", "--json")).stdout));
@@ -185,6 +195,18 @@ await test("CLI reads the explicitly configured source and dispatch never alloca
     assert.equal(await readFile(capture, "utf8"), before, "gated start must not call Beads");
     await writeFile(config, "invalid config");
     assert.match((await driver("skill")).stdout, /Studio/);
+    const example = TOML.parse((await driver("config", "--example")).stdout);
+    const installedExample = TOML.parse(await readFile(join(root, "config.example.toml"), "utf8"));
+    const publishedTools = z.object({ lead: z.object({ tools: z.object({ codemode: z.boolean() }) }) });
+    for (const [source, value] of [
+      ["effective defaults", effective],
+      ["studio config --example", example],
+      ["config.example.toml", installedExample],
+    ] as const) {
+      assert.equal(publishedTools.parse(value).lead.tools.codemode, true, `${source} should enable lead codemode`);
+    }
+    assert.equal(configSchema.parse(example).profile?.lead.reasoning, "high");
+    assert.deepEqual(JSON.parse((await driver("config", "--example", "--json")).stdout), example);
     await assert.rejects(driver("config", "--example", "--pi-models"), /cannot be used with option/);
     await assert.rejects(driver("tasks"), /Cannot load/);
   } finally {
@@ -244,13 +266,28 @@ await test(
         const observed: unknown = JSON.parse(result.stdout);
         assert.deepEqual(observed, {
           cwd: checkout,
-          args: ["--extension", join(bundle, "extension.ts"), ...forwarded],
+          args: ["--studio-lead", "--extension", join(bundle, "extension.ts"), ...forwarded],
         });
       }
       await assert.rejects(launch(["lead"], "23"), { code: 23 });
       await assert.rejects(launch(["start", "fixture", "--profile", "work"]), /unknown option '--profile'/u);
       await writeFile(configFile, JSON.stringify({ profiles: { work: { lead, worker } } }));
       await assert.rejects(launch([]), /Move your model settings into the global profile/u);
+      for (const forwarded of [["--help"], ["--version"], ["--list-models", "gpt"], ["--export", "session.jsonl"]]) {
+        const { stdout } = await launch(["lead", "--", ...forwarded]);
+        const observed: unknown = JSON.parse(stdout);
+        assert.deepEqual(observed, {
+          cwd: checkout,
+          args: ["--studio-lead", "--extension", join(bundle, "extension.ts"), ...forwarded],
+        });
+      }
+      for (const forwarded of [
+        ["--print", "hello"],
+        ["--", "--help"],
+        ["--name", "--version"],
+      ]) {
+        await assert.rejects(launch(["lead", "--", ...forwarded]), /Move your model settings into the global profile/u);
+      }
     } finally {
       await rm(temporary, { recursive: true, force: true });
     }
@@ -287,7 +324,11 @@ await test("opt-in registration preserves local settings and is idempotent", asy
       }),
     );
     await chmod(join(agent, "settings.json"), 0o600);
-    const install = () =>
+    const configHome = join(temporary, "config");
+    const configDirectory = join(configHome, "studio");
+    const toml = join(configDirectory, "config.toml");
+    const json = join(configDirectory, "config.json");
+    const install = (explicitConfig?: string) =>
       execute(
         process.execPath,
         [
@@ -298,11 +339,31 @@ await test("opt-in registration preserves local settings and is idempotent", asy
           agent,
         ],
         {
-          env: { ...process.env, PI_CODING_AGENT_DIR: agent },
+          env: {
+            ...process.env,
+            PI_CODING_AGENT_DIR: agent,
+            XDG_CONFIG_HOME: configHome,
+            STUDIO_CONFIG: explicitConfig,
+          },
         },
       );
     await install();
+    assert.equal((await stat(toml)).mode & 0o777, 0o600);
+    const customized = "[display]\nmin_split_columns = 72\n";
+    await writeFile(toml, customized);
     await install();
+    assert.equal(await readFile(toml, "utf8"), customized);
+    await rm(toml);
+    const legacy = '{"lsp":{"enabled":false}}';
+    await writeFile(json, legacy);
+    await install();
+    assert.equal(await readFile(json, "utf8"), legacy);
+    await assert.rejects(stat(toml), { code: "ENOENT" });
+    await rm(json);
+    const explicit = join(temporary, "explicit.toml");
+    await install(explicit);
+    await assert.rejects(stat(explicit), { code: "ENOENT" });
+    await assert.rejects(stat(toml), { code: "ENOENT" });
     assert.equal((await stat(join(agent, "settings.json"))).mode & 0o777, 0o600);
     const settings = z
       .object({
@@ -359,7 +420,12 @@ await test("opt-in registration preserves local settings and is idempotent", asy
           upgradeAgent,
         ],
         {
-          env: { ...process.env, PI_CODING_AGENT_DIR: upgradeAgent },
+          env: {
+            ...process.env,
+            PI_CODING_AGENT_DIR: upgradeAgent,
+            XDG_CONFIG_HOME: configHome,
+            STUDIO_CONFIG: undefined,
+          },
         },
       );
     await upgrade();

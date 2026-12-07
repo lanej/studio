@@ -1,7 +1,12 @@
 import { configuredThemeName, usesThemeBase } from "../components/theme-identity.ts";
+import { configSchema } from "../config.ts";
+import { enabledStudioPieces } from "../lead/startup-pieces.ts";
+import { shellColorAnsi } from "../model-tools/shell-palette.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { initWasm, Resvg } from "@resvg/resvg-wasm";
+import { PhotonImage } from "@silvia-odwyer/photon-node";
 import {
   backgroundAnsi,
   colorToOklch,
@@ -51,6 +56,53 @@ function luminance({ r, g, b }: ReturnType<typeof colorToRgb>): number {
   }
   return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 }
+
+await test("the startup lists the configured Studio companions in brand order", () => {
+  const enabled = { enabled: true };
+  const cases = [
+    { config: {}, pieces: [] },
+    { config: { runtime: enabled }, pieces: ["producer"] },
+    { config: { integrations: { octo: enabled } }, pieces: ["publisher"] },
+    { config: { integrations: { worktrees: enabled } }, pieces: ["stagehand"] },
+    { config: { integrations: { neovim: enabled } }, pieces: [] },
+    { config: { integrations: { zellij: enabled } }, pieces: [] },
+    { config: { integrations: { neovim: enabled, zellij: enabled } }, pieces: ["copydesk"] },
+    {
+      config: {
+        runtime: enabled,
+        integrations: { worktrees: enabled, neovim: enabled, zellij: enabled, octo: enabled },
+      },
+      pieces: ["producer", "publisher", "copydesk", "stagehand"],
+    },
+  ];
+  for (const { config, pieces } of cases) {
+    assert.deepEqual(enabledStudioPieces(configSchema.parse(config)), pieces);
+  }
+});
+
+await test("Studio's high-resolution terminal image matches the canonical Full Spectrum lockup", async () => {
+  const wasm = Bun.file(new URL(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm")));
+  await initWasm(wasm.arrayBuffer());
+  const svg = await Bun.file(new URL("../docs/brand/studio-lockup.svg", import.meta.url)).text();
+  const data = await Bun.file(new URL("../resources/studio-startup.png", import.meta.url)).bytes();
+  const actual = PhotonImage.new_from_byteslice(data);
+  const renderer = new Resvg(svg, { fitTo: { mode: "width", value: actual.get_width() } });
+  const rendered = renderer.render();
+  const expected = PhotonImage.new_from_byteslice(rendered.asPng());
+  try {
+    assert(actual.get_width() >= 800, "The startup artwork should support a 400-pixel viewport at 2× density");
+    assert.equal(actual.get_height(), expected.get_height());
+    assert(
+      Buffer.from(actual.get_raw_pixels()).equals(expected.get_raw_pixels()),
+      "Regenerate the startup PNG from the canonical SVG",
+    );
+  } finally {
+    expected.free();
+    rendered.free();
+    renderer.free();
+    actual.free();
+  }
+});
 
 await test("Nord text stays readable on every surface in truecolor and 256-color mode", () => {
   const colors = Object.entries(theme.colors);
@@ -654,6 +706,32 @@ await test("shell command and expansion scopes stay inside their syntactic conte
     "cat <<-'EOF' 2>/dev/null",
     "return $name",
     "\tEOF",
+    "if [[ -n x ]]; then",
+    "cat <<-NOTE",
+    "\treturn '$expanded' \\$escaped",
+    `\${unset:-'$inside_default'}`,
+    "",
+    "\tNOTE",
+    'cat <<"NOTE"',
+    "return $double_quoted",
+    "NOTE",
+    "fi",
+    "cat <<\\NOTE",
+    "return $backslash_quoted",
+    "NOTE",
+    "cat <<NO'T'E",
+    "return $partially_quoted",
+    "",
+    "NOTE",
+    "cat <<''",
+    "$empty_delimiter",
+    "",
+    "cat <<OUTER",
+    "$(cat <<INNER",
+    "$nested",
+    "INNER",
+    ")",
+    "OUTER",
     "args=(",
     "  return",
     ")",
@@ -665,6 +743,23 @@ await test("shell command and expansion scopes stay inside their syntactic conte
   setThemeInstance(native);
   try {
     for (const language of ["bash", "zsh"]) {
+      const unfinished = "cat <<EOF\nbody $unfinished\n\n";
+      const partial = highlightCode(unfinished, language).join("\n");
+      assert.ok(partial.includes(native.getFgAnsi("syntaxReference") + "$unfinished"));
+      for (const lines of [
+        ["cat <<EOF", "prefix \\", "EOF", "return 9", "EOF"],
+        ["cat <<EOF", "E\\", "OF"],
+        ["cat <<EOF", "\\", "EOF"],
+        ["cat <<EOF", "prefix \\\\", "EOF"],
+        ["cat <<'EOF'", "E\\", "OF", "return 9", "EOF"],
+        ["cat <<'EOF'", "prefix \\", "EOF"],
+      ]) {
+        const example = [...lines, "return 0"].join("\n");
+        const highlighted = highlightCode(example, language);
+        assert.equal(stripTerminalSequences(highlighted.join("\n")), example);
+        const exits = highlighted.filter((line) => line.includes(native.getFgAnsi("syntaxExit") + "return"));
+        assert.deepEqual(exits.map(stripTerminalSequences), ["return 0"], example);
+      }
       const rendered = highlightCode(source, language).join("\n");
       assert.equal(stripTerminalSequences(rendered), source);
       const spans = (role: Parameters<typeof native.getFgAnsi>[0]) =>
@@ -680,13 +775,28 @@ await test("shell command and expansion scopes stay inside their syntactic conte
         "printf",
         "cat",
         "cat",
+        "cat",
+        "cat",
+        "cat",
+        "cat",
+        "cat",
+        "cat",
+        "cat",
         "lookup",
         "inner",
         "finish",
         "choose",
       ]);
-      assert.deepEqual(spans("syntaxInterpolation"), ["$(", "$(", ")", ")", "$(", ")"]);
-      assert.deepEqual(spans("syntaxReference"), ["item", "$fallback", "item"]);
+      assert.deepEqual(spans("syntaxInterpolation"), ["$(", ")", "$(", "$(", ")", ")", "$(", ")"]);
+      assert.deepEqual(spans("syntaxReference"), [
+        "$expanded",
+        "unset",
+        "$inside_default",
+        "$nested",
+        "item",
+        "$fallback",
+        "item",
+      ]);
     }
   } finally {
     setThemeInstance(fallback);
@@ -730,4 +840,20 @@ await test("a TOML override retains the base palette identity", () => {
   assert.equal(usesThemeBase(name, "sage-midnight"), true);
   assert.equal(usesThemeBase(name, "dotfiles"), false);
   assert.equal(usesThemeBase("studio-toml-sage-midnight-custom", "sage-midnight"), false);
+});
+
+await test("shell output resolves basic colors against the selected palette and preserves explicit colors", () => {
+  const active = {
+    name: configuredThemeName("sage-midnight", "a".repeat(64)),
+    getColorMode: () => "truecolor" as const,
+  };
+  assert.equal(shellColorAnsi(active, 1, false), "\x1b[38;2;241;140;150m");
+  assert.equal(shellColorAnsi(active, 14, true), "\x1b[48;2;143;185;168m");
+  assert.equal(shellColorAnsi(active, 113, false), "\x1b[38;5;113m");
+  assert.equal(shellColorAnsi(active, [17, 34, 51], false), "\x1b[38;2;17;34;51m");
+  assert.equal(shellColorAnsi({ ...active, name: "custom" }, 1, false), "\x1b[38;5;1m");
+  assert.equal(
+    shellColorAnsi({ ...active, getColorMode: () => "256color" }, 1, true),
+    backgroundAnsi(parseColor("#F18C96"), "256color"),
+  );
 });

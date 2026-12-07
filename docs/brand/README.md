@@ -1,6 +1,6 @@
 # Studio identity
 
-**Full Spectrum** is the default color treatment for Studio’s **Cut** aperture. Six colored blades surround an open hexagon in the README, website, and Studio favicon. The silhouette also identifies Studio in its terminal status line, where the one-cell glyph uses the theme accent.
+**Full Spectrum** is the default color treatment for Studio’s **Cut** aperture. Six colored blades surround an open hexagon in the README, website, and Studio favicon. Interactive `studio` and `studio lead` sessions display the transparent aperture and outlined wordmark when Pi can show inline images. With terminal graphics unavailable or images disabled, Studio draws the six blades in colored text cells. Both versions fit shorter panes. The smallest panes show the Studio name. At 72 columns by 24 rows or larger, Studio places the configured companion marks in a grid to the right of the aperture and wordmark. One or two companions occupy a single column. Three or four fill two columns. Text terminals use the same arrangement with companion names. Producer follows `runtime.enabled`, Publisher follows `integrations.octo.enabled`, Stagehand follows `integrations.worktrees.enabled`, and Copydesk requires both the Neovim and Zellij integrations. Set `startup = "studio-only"` under `[display]` to keep the aperture alone at any size. The one-cell status-line glyph uses the theme accent.
 
 ![Studio’s Full Spectrum aperture, wordmark, palette, and small-size examples](studio-brand-sheet.png)
 
@@ -15,6 +15,8 @@
 | [Favicon](studio-favicon.svg) | Mark on a rounded Midnight tile for Studio-specific browser surfaces. |
 
 Use the mark alone where space is limited. The website retains its existing title typography beside the mark. The README uses the full lockup above “A workshop for coding agents.” The workflow illustration remains a separate explanation of Studio, Producer, and Publisher.
+
+Run `bun scripts/render-studio-startup.mjs` after editing the transparent lockup to regenerate the 1200 × 384 PNG used by terminal graphics protocols.
 
 ## Color and size
 

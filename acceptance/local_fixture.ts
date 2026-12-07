@@ -295,7 +295,8 @@ export class Fixture {
       if (
         this.options.scenario === "interactive-dispatch" &&
         command === "zellij" &&
-        /^attach --create-background studio-runtime-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\n$/u.test(invocation)
+        (/^(?:list-sessions --short\n)+$/u.test(invocation) ||
+          /^attach --create-background studio-runtime-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\n$/u.test(invocation))
       )
         continue;
       throw new Error(`Unexpected integration invocation: ${invocation}`);

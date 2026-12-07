@@ -5,6 +5,7 @@ import {
   closeSync,
   constants,
   fchmodSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -19,6 +20,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { defaultConfigPaths } from "../config/paths.ts";
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -66,6 +68,27 @@ function withConfigureLock(agent: string, operation: () => void): void {
   }
 }
 
+function installDefaultConfig(root: string): void {
+  if (process.env["STUDIO_CONFIG"] !== undefined) return;
+  const { directory, toml, json } = defaultConfigPaths();
+  if ([toml, json].some((path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined)) return;
+
+  const contents = readFileSync(join(root, "config.example.toml"));
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const temporary = join(directory, `.studio-config-${randomUUID()}`);
+  const fd = openSync(temporary, "wx", 0o600);
+  try {
+    writeFileSync(fd, contents);
+    if (lstatSync(json, { throwIfNoEntry: false }) !== undefined) return;
+    linkSync(temporary, toml);
+  } catch (error) {
+    if (!object(error) || error["code"] !== "EEXIST") throw error;
+  } finally {
+    closeSync(fd);
+    rmSync(temporary, { force: true });
+  }
+}
+
 function configure(packagePath: string, agent: string): void {
   const root = realpathSync(packagePath);
   if (
@@ -108,9 +131,10 @@ function configure(packagePath: string, agent: string): void {
       throw new Error("The installed Studio theme is missing.");
     const link = join(agent, "themes/dotfiles.json");
     const prior = lstatSync(link, { throwIfNoEntry: false });
+    const priorTarget = prior?.isSymbolicLink() === true ? readlinkSync(link) : undefined;
     const owned = new Set([...managed, root]);
-    if (prior?.isSymbolicLink() === true) {
-      const destination = resolve(dirname(link), readlinkSync(link));
+    if (priorTarget !== undefined) {
+      const destination = resolve(dirname(link), priorTarget);
       const target =
         statSync(destination, { throwIfNoEntry: false }) === undefined ? destination : realpathSync(destination);
       const ownerThemes = [...owned].map((item) => join(item, "resources/theme.json"));
@@ -121,21 +145,31 @@ function configure(packagePath: string, agent: string): void {
     }
 
     run("prepare-delegation.mjs");
+    installDefaultConfig(root);
     // Retain both sides until settings commit so a retry can remove only Studio registrations.
     atomicJson(registration, { packages: [...owned] });
     mkdirSync(dirname(link), { recursive: true });
-    const temporary = join(dirname(link), `.studio-theme-${randomUUID()}`);
-    symlinkSync(theme, temporary);
-    try {
-      renameSync(temporary, link);
-    } finally {
-      rmSync(temporary, { force: true });
-    }
+    const linkTheme = (target: string) => {
+      const temporary = join(dirname(link), `.studio-theme-${randomUUID()}`);
+      symlinkSync(target, temporary);
+      try {
+        renameSync(temporary, link);
+      } finally {
+        rmSync(temporary, { force: true });
+      }
+    };
     const retainedPackages: unknown[] = packages;
     value["packages"] = [...retainedPackages.filter((item) => typeof item !== "string" || !owned.has(item)), root];
     if (!("theme" in value)) value["theme"] = "dotfiles";
     if (!("quietStartup" in value)) value["quietStartup"] = true;
-    atomicJson(settings, value);
+    linkTheme(theme);
+    try {
+      atomicJson(settings, value);
+    } catch (error) {
+      if (priorTarget === undefined) rmSync(link);
+      else linkTheme(priorTarget);
+      throw error;
+    }
   });
   console.log("Registered Studio.");
 }

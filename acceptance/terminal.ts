@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { Database } from "bun:sqlite";
+import { visibleWidth } from "@earendil-works/pi-tui";
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -33,6 +34,9 @@ assert(!(reviewMode && discoveryOnly), "Choose either --task-review or --discove
 const output = resolve(options.output ?? join(root, ".aot/terminal"));
 const wide = discoveryOnly ? { columns: 100, rows: 26 } : { columns: 80, rows: 24 };
 const narrow = { columns: 60, rows: 20 };
+const studioMark = await readFile(join(root, "docs/brand/studio-mark.svg"), "utf8");
+const bladeColors = studioMark.toLowerCase().match(/(?<=fill="#)[a-f\d]{6}(?=")/gu) ?? [];
+assert.equal(new Set(bladeColors).size, 6);
 const rolesSchema = z.record(z.string(), z.string());
 const sage = z
   .object({ states: rolesSchema, roles: rolesSchema, symbols: rolesSchema })
@@ -429,6 +433,21 @@ async function scrollTo(terminal: PiTerminal, text: string, limit = 24): Promise
   await terminal.wait(() => terminal.text().includes(text), `Missing ${JSON.stringify(text)} after scrolling`);
 }
 
+async function checkLeadStartup(terminal: PiTerminal): Promise<void> {
+  const screen = terminal.screen;
+  await terminal.wait(
+    () => {
+      const seen = new Set<string>();
+      for (const [row, line] of screen.display.entries()) {
+        for (const block of line.matchAll(/[▀-▟]/gu)) seen.add(screen.cell(row, block.index).fg);
+      }
+      return bladeColors.every((color) => seen.has(color));
+    },
+    "Expected the six Studio aperture blade colors on the opening screen",
+    30_000,
+  );
+}
+
 async function exerciseReview(terminal: PiTerminal): Promise<void> {
   const selected = (title: string) =>
     terminal.screen.display.some((line) => line.includes(`${selection} `) && line.includes(title));
@@ -635,7 +654,7 @@ async function exerciseDiscovery(
   const columns = terminal.screen.columns;
   await terminal.contains("Δ1 +2 −1 ?1");
   const footer = terminal.screen.display.find((line) => line.includes("tiny") && line.includes("dotfiles"));
-  assert(footer?.length === columns && footer.includes("↱ main"), terminal.text());
+  assert(footer !== undefined && visibleWidth(footer) === columns && footer.includes("↱ main"), terminal.text());
   await capture(terminal, "daily-driver");
   await terminal.send("/panes\r");
   await terminal.contains("Studio panes");
@@ -922,8 +941,9 @@ else if (args.includes("show")) console.log(JSON.stringify(items.filter(({id}) =
     ];
     if (!reviewMode) scenarios.unshift({ ...wide, project: design });
     for (const scenario of scenarios) {
-      const terminal = new PiTerminal({ ...scenario, env, output });
+      const terminal = new PiTerminal({ ...scenario, env: { ...env, PI_IMAGE_PROTOCOL: "none" }, output });
       try {
+        await checkLeadStartup(terminal);
         if (reviewMode) await exerciseReview(terminal);
         else if (scenario.project === design) await exerciseTitles(terminal, store, design, seeded.discovery);
         else {

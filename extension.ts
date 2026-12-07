@@ -13,6 +13,7 @@ import { registerActivation, registerActivationAdmission } from "./activation/ex
 import { registerCodeIntelligence } from "./code-intelligence/extension.ts";
 import { inspectIntegrations } from "./integrations/availability.ts";
 import { registerDiagrams } from "./diagram/extension.ts";
+import { installStartupPieces } from "./lead/startup-pieces.ts";
 import { registerMermaidPreview } from "./diagram/mermaid-preview.ts";
 import { registerMermaidTool } from "./diagram/mermaid-tool.ts";
 import { registerSearchRendering } from "./model-tools/search-renderer.ts";
@@ -32,6 +33,7 @@ import { registerDocumentWorkspace } from "./documents/workspace.ts";
 import { loadTerminalTheme } from "./lead/terminal-theme.ts";
 import { registerPlanningDocuments, getPlanningDocuments } from "./planning/documents.ts";
 import { registerPersonalMemory } from "./lead/extensions/personal-memory.ts";
+import { registerAttendance } from "./sessions/attendance.ts";
 
 const attemptType = "studio:idle-attempt";
 const attemptSchema = z.object({ historyId: z.string() });
@@ -63,6 +65,7 @@ export function registerStudio(
   keybindings: PaneKeybindings,
 ): OpenTasks {
   registerPlanningDocuments(pi);
+  registerAttendance(pi);
   registerHistoryBindings(pi);
   if (managed === undefined) registerPromptHistory(pi, keybindings.history);
   registerActivationAdmission(pi);
@@ -139,6 +142,7 @@ export function registerStudio(
       const mode = piModeSchema.parse(ctx.mode);
       displayRefresh = config.display.refresh;
       if (mode === PiMode.Tui) {
+        if (!managed) installStartupPieces(ctx.ui, config);
         if (config.display.theme !== undefined) {
           try {
             const theme = await loadTerminalTheme(config.display.theme, ctx.ui);

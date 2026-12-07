@@ -319,7 +319,17 @@ export default function (pi) {
 }
 `,
   );
-  first = new Host(launcher, [...args, "--extension", delayedReply]);
+  first = new Host(launcher, [
+    "--studio-lead",
+    "--studio-no-default-codemode",
+    ...args,
+    "-t",
+    "-codemode",
+    "--no-mcp",
+    "--no-approve",
+    "--extension",
+    delayedReply,
+  ]);
   if (first.child.pid === undefined) throw new Error("Native Pi host did not start");
   const published = await record(first.child.pid);
   const suspendedBash = first.rpc("bash", {
@@ -494,10 +504,16 @@ export default function (pi) {
     nextReadme,
     `${await readFile(nextReadme, "utf8")}\nNative activation fixture selects a distinct immutable bundle.\n`,
   );
-  await run(process.execPath, [join(nextSource, "scripts/lifecycle.mjs"), "build"], { env, timeout: 180_000 });
+  const lifecycle = join(nextSource, "scripts/lifecycle.mjs");
+  await assert.rejects(
+    run(process.execPath, [lifecycle, "build"], { env, timeout: 180_000 }),
+    /Close Studio process \d+ before replacing its installation/u,
+  );
+  const replacementEnvironment = { ...env, STUDIO_PREFIX: join(temporary, "replacement") };
+  await run(process.execPath, [lifecycle, "build"], { env: replacementEnvironment, timeout: 180_000 });
   const replacement = z
     .object({ installed_identity: z.string(), installed_release: z.string() })
-    .parse(JSON.parse(await run(process.execPath, [join(nextSource, "scripts/lifecycle.mjs"), "status"], { env })));
+    .parse(JSON.parse(await run(process.execPath, [lifecycle, "status"], { env: replacementEnvironment })));
   assert.notEqual(replacement.installed_identity, status.installed_identity);
   assert.equal(
     (await control(published.socket, { action: "verify" })).running_identity,
@@ -530,9 +546,18 @@ export default function (pi) {
         session_id: z.string(),
         branch_id: z.string().nullable(),
         pre_checkpoint_branch_id: z.string().nullable(),
+        daily_lead: z.literal(true),
+        tool_selection_flags: z.array(z.string()),
       }),
     })
     .parse(JSON.parse(await readFile(retainedPath, "utf8")));
+  assert.deepEqual(retained.session.tool_selection_flags, [
+    "--studio-no-default-codemode",
+    "--tools",
+    "-codemode",
+    "--no-mcp",
+    "--no-approve",
+  ]);
   assert.equal(retained.session.pre_checkpoint_branch_id, admitted.sessions[0]?.branch_id);
   assert.equal(retained.session.branch_id, confirmed.sessions[0]?.branch_id);
   const checkpointTranscript = await readFile(retained.session.transcript_path, "utf8");
@@ -602,7 +627,14 @@ export default function (pi) {
   });
   resumed = new Host(
     join(replacement.installed_release, "scripts/pi"),
-    [...args, "--session", retained.session.transcript_path, "/studio-activation-restore"],
+    [
+      "--studio-lead",
+      ...args,
+      ...retained.session.tool_selection_flags,
+      "--session",
+      retained.session.transcript_path,
+      "/studio-activation-restore",
+    ],
     { ...env, STUDIO_ACTIVATION_CHECKPOINT: retainedPath },
   );
   if (resumed.child.pid === undefined) throw new Error("Restored native Pi host did not start");

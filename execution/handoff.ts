@@ -6,13 +6,13 @@ import { loadConfig, requireProfile, workerForTask, type StudioConfig } from "..
 import { planDigest, TaskDelivery, type LeadDraft, type PlanWorkers } from "../planning/plan.ts";
 import { requireIntegration } from "../integrations/availability.ts";
 import { octo } from "../integrations/octo.ts";
+import { requireProducer, startProducer } from "../integrations/producer.ts";
 import { HandoffPhase, type Discovery } from "../discovery/model.ts";
 import { Discoveries } from "../discovery/store.ts";
 import { ExecutionStore } from "./store.ts";
 import { projectSchema, type InteractiveTarget, type RuntimeProject } from "./target.ts";
 import { checkHandoffRetry, handoffTaskIds } from "./handoff-model.ts";
 import { ExecutionBeads, verifyHeartbeatAuthority } from "./beads.ts";
-import { ensureRuntime } from "./supervisor.ts";
 import { processMatchesStart, processStart } from "../process.ts";
 import { assertRuntimeProfile, profileDigest } from "./profile.ts";
 import { verifyInteractiveTarget } from "./interactive-target.ts";
@@ -99,6 +99,7 @@ export async function approveHandoff(
   specificationApprovalAt?: string,
   supervisionSession?: string,
 ): Promise<void> {
+  const producer = await requireProducer();
   const interactive = placement.kind === "retained" ? placement.target : undefined;
   const discoveries = new Discoveries();
   let locked: Discovery;
@@ -139,7 +140,7 @@ export async function approveHandoff(
       throw new Error("Runtime project authority or the global profile changed after the displayed approval");
     await verifyHandoff(locked, config, project, workers);
     if (interactive) {
-      await ensureInteractiveSupervisor();
+      await ensureInteractiveSupervisor(producer);
       await verifyInteractiveTarget(interactive);
     }
   } catch (error) {
@@ -225,11 +226,16 @@ export async function approveHandoff(
     store.close();
     discoveries.close();
   }
-  await ensureRuntime();
+  try {
+    await startProducer(producer);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`Approved work is queued in Beads. Producer start was not confirmed. ${detail}`, { cause: error });
+  }
 }
 
-async function ensureInteractiveSupervisor(): Promise<void> {
-  await ensureRuntime();
+async function ensureInteractiveSupervisor(producer: string): Promise<void> {
+  await startProducer(producer);
   const store = new ExecutionStore();
   try {
     const deadline = Date.now() + 5000;

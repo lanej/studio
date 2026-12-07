@@ -26,6 +26,8 @@ bun install --frozen-lockfile --ignore-scripts
 bun run install:local
 ```
 
+The installer creates `${XDG_CONFIG_HOME:-~/.config}/studio/config.toml` from the [example configuration](config.example.toml) when neither Studio config file exists. It preserves existing TOML and JSON files and skips creation when `STUDIO_CONFIG` selects a file.
+
 Then open a project:
 
 ```sh
@@ -40,7 +42,7 @@ Try a first prompt:
 
 > Help me understand this project. Where does a request enter, and how does it reach the database?
 
-Ordinary coding works without Beads, Zellij, or the worktree manager. Add those integrations when you want managed task execution or companion panes.
+Ordinary coding works without Producer, Beads, Zellij, or the worktree manager. For managed task execution, install [Producer](https://github.com/lanej/producer) and configure the [runtime integrations](RUNTIME.md#independent-ownership).
 
 **Match the screenshots:** choose `sage-midnight` in `/settings`. [Sage Midnight](https://lanej.io/sage-midnight/) is bundled; a fresh standalone install starts with the `dotfiles` theme, and upgrades preserve your existing selection.
 
@@ -76,7 +78,7 @@ See what depends on what, how each task will be checked, and which changes will 
 
 ### Attended or unattended
 
-Choose how closely you want to follow a task. [Producer](RUNTIME.md), Studio’s execution runtime, runs approved work in isolated worktrees and keeps its transcript, verification, and review evidence available.
+Choose how closely you want to follow a task. [Producer](RUNTIME.md) runs approved work in isolated worktrees and keeps its transcript, verification, and review evidence available.
 
 **Attended: work alongside the agent.** Mark yourself available for questions and guidance. Follow the live transcript, expand tool output, and steer the implementation as it runs.
 
@@ -84,13 +86,13 @@ Choose how closely you want to follow a task. [Producer](RUNTIME.md), Studio’s
 
 *Send guidance to a running worker while keeping the rest of the work in view.*
 
-**Unattended: let approved work continue.** Tasks proceed without routine replies while you focus elsewhere. Close the view and return later to inspect the result and its independent review. Decisions that need your input still wait for an answer.
+**Unattended: let work continue without interaction.** A consequential decision pauses the affected work and leaves a blocker for you to review when you return.
 
 [![Unattended Studio task in independent review, with expanded tool output and previously accepted guidance still visible](docs/assets/runtime-worker-review.png)](docs/assets/runtime-worker-review.png)
 
 *Follow the result into independent review, with the transcript and prior guidance still available. Both screenshots are native Sage Midnight captures from a controlled fixture.*
 
-Open `studio runtime status`, select an attempt, and press **v** for its live or saved view. Use **a** to change attendance on a live attempt and **s** to send guidance to a running implementation worker. **Unattended is the default.** Both modes follow the same approval, verification, and review process; closing a view leaves the work running.
+In the Studio conversation, use `/attendance unattended TASK` to run a task in the current session, and `/attendance attended` to take part again. For delegated work, open `producer status`, select an attempt, and press **v**. Press **a** to change attendance, then **s** to send guidance in Attended mode. Delegated work starts Unattended.
 
 [Set up managed execution](RUNTIME.md) · [Inspect tasks and workers](docs/guide.md#discovery-and-approved-work)
 
@@ -117,7 +119,7 @@ Studio can also show architecture through its C4 inspector and export editable M
 | [Architecture](docs/architecture.md) | Workflow ownership, effect boundaries, and host composition |
 | [Source layout](docs/source-layout.md) | Directory purposes, dependency rules, and where code belongs |
 | [Development checks](docs/guide.md#checks) | Quality checks and native acceptance workflows |
-| [Updates and activation](ACTIVATION.md) | Versioned releases and restoring running sessions |
+| [Updates and activation](ACTIVATION.md) | Single installation and restoring running sessions |
 
 <a id="run-a-bead-locally"></a>
 

@@ -27,6 +27,7 @@ import { inlayText } from "../code-intelligence/diff.ts";
 import { registerCodeIntelligence } from "../code-intelligence/extension.ts";
 import { registerModelTools } from "../model-tools/extension.ts";
 import { applyPatch, replaceText } from "../model-tools/operations.ts";
+import { shellColorAnsi } from "../model-tools/shell-palette.ts";
 import { registerSearchRendering } from "../model-tools/search-renderer.ts";
 
 async function patchSession(cwd: string, t: TestContext, tools: string[], register: (pi: ExtensionAPI) => void) {
@@ -131,7 +132,7 @@ async function conversationFixture(t: TestContext) {
   initTheme("dark", false);
   const cwd = await mkdtemp(join(tmpdir(), "studio-patch-rendering-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  const { ctx, session } = await patchSession(cwd, t, ["read", "edit", "write", "bash"], (pi) => {
+  const { ctx, session } = await patchSession(cwd, t, ["read", "edit", "write", "bash", "grep"], (pi) => {
     registerCodeIntelligence(pi);
     registerSearchRendering(pi);
     registerModelTools(pi);
@@ -377,6 +378,105 @@ await test("Codex discovery displays TypeScript tokens in both compact and expan
   assert.ok(!shell.render(100).some((line) => line.includes(highlighted)));
 });
 
+await test("Codex shows JavaScript matches from a home-relative search directory", async (t) => {
+  const { component, theme } = await conversationFixture(t);
+  const command = `rg -n -m 10 'get_commands|source: "skill"' ~/.local/lib/studio/rpc --glob '*.js'`;
+  const args = { command, workdir: "checkout" };
+  const shell = component("shell_command", args);
+  const path = "/home/dev/.local/lib/studio/rpc/rpc-mode.js";
+  const source = '    case "get_commands": {';
+  const text = `${path}:551:${source}`;
+  shell.setArgsComplete();
+  const result = { content: [{ type: "text", text }], isError: false };
+  shell.updateResult(result);
+
+  const [highlighted] = highlightCode(source, "javascript");
+  assert.ok(highlighted !== undefined && highlighted !== source);
+  const tokens = Math.ceil(("shell_command".length + JSON.stringify(args).length) / 4) + Math.ceil(text.length / 4);
+  for (const expanded of [false, true, false]) {
+    shell.setExpanded(expanded);
+    const label = expanded ? path : "rpc-mode.js";
+    const rows = shell.render(160);
+    const row = rows.find((line) => stripTerminalSequences(line).trimStart().startsWith(`${label}:551:${source}`));
+    assert.ok(row !== undefined, "Expected a complete search result row");
+    assert.ok(row.includes(theme.fg("accent", label)), "Expected the search path color");
+    assert.ok(row.includes(theme.fg("muted", ":551:")), "Expected a muted line number");
+    assert.ok(row.includes(highlighted), "Expected the JavaScript string and keyword colors");
+    assert.ok(plain(shell, 160).includes(`≈${String(tokens)} tokens`));
+  }
+  assert.deepEqual(result.content, [{ type: "text", text }]);
+});
+
+await test("native shell styles follow compact search paths and restore full paths on expansion", async (t) => {
+  const { component, theme } = await conversationFixture(t);
+  const search = component("shell_command", { command: "rg -n error packages" });
+  search.setArgsComplete();
+  const filename = "packages/🌲/error.ts";
+  const text = `${filename}:3: error`;
+  const source = text.lastIndexOf("error");
+  const result = {
+    content: [{ type: "text", text }],
+    isError: false,
+    details: {
+      shellStyles: [
+        [0, filename.length, 0, 2, -1],
+        [source, text.length, 0, 1, -1],
+      ],
+    },
+  };
+  search.updateResult(result);
+  for (const expanded of [false, true, false]) {
+    search.setExpanded(expanded);
+    const label = expanded ? filename : "error.ts";
+    const row = search.render(100).find((line) => stripTerminalSequences(line).trim() === `${label}:3: error`);
+    assert.ok(row !== undefined);
+    assert.ok(row.includes(shellColorAnsi(theme, 2, false) + label));
+    assert.ok(row.includes(shellColorAnsi(theme, 1, false) + "error"));
+  }
+  assert.deepEqual(result.content, [{ type: "text", text }]);
+});
+
+await test("compact shell and grep paths distinguish matches across the entire result", async (t) => {
+  const { component } = await conversationFixture(t);
+  const left = "packages/client/lib/index.ts";
+  const right = "packages/server/lib/index.ts";
+  const readme = "packages/docs/README";
+  const source = ` const location = "${left}";`;
+  const text = [
+    `${left}:3: match`,
+    ...[4, 5, 6, 7].map((line) => `${readme}:${String(line)}: match`),
+    `${right}-8-${source}`,
+  ].join("\n");
+  for (const [name, args] of [
+    ["shell_command", { command: "rg -n -A1 match packages" }],
+    ["grep", { pattern: "match", context: 1, path: "packages" }],
+  ] as const) {
+    const search = component(name, args);
+    search.setArgsComplete();
+    const result = { content: [{ type: "text", text }], isError: false };
+    search.updateResult(result);
+    const compact = plain(search, 100)
+      .split("\n")
+      .map((row) => row.trim());
+    assert.ok(compact.includes(`server/lib/index.ts-8-${source}`));
+    assert.ok(compact.some((row) => row.startsWith("README:4: match")));
+    assert.equal(
+      compact.some((row) => row.startsWith("client/lib/index.ts:3:")),
+      name === "grep",
+    );
+    search.setExpanded(true);
+    const expanded = plain(search, 100)
+      .split("\n")
+      .map((row) => row.trim());
+    for (const record of text.split("\n"))
+      assert.ok(
+        expanded.some((row) => row.startsWith(record)),
+        record,
+      );
+    assert.deepEqual(result.content, [{ type: "text", text }]);
+  }
+});
+
 await test("Codex shell excerpts preserve the first source line's indentation", async (t) => {
   const { component } = await conversationFixture(t);
   const source = ["    return result;", "      next();"];
@@ -389,11 +489,7 @@ await test("Codex shell excerpts preserve the first source line's indentation", 
     });
     for (const expanded of [false, true]) {
       shell.setExpanded(expanded);
-      const rows = shell.render(80).map((row) =>
-        stripTerminalSequences(row)
-          .replace(/ {2,}≈\d+ tokens *$/u, "")
-          .trimEnd(),
-      );
+      const rows = shell.render(80).map((row) => stripTerminalSequences(row).trimEnd());
       for (const line of source)
         assert.ok(
           rows.some((row) => row.endsWith(line)),
@@ -403,7 +499,7 @@ await test("Codex shell excerpts preserve the first source line's indentation", 
   }
 });
 
-await test("finished shells use the result separator for size, hidden rows and slow duration", async (t) => {
+await test("finished shells align size, hidden rows and slow duration on the command row", async (t) => {
   const { component, theme } = await conversationFixture(t);
   const bindings = getKeybindings();
   setKeybindings(new KeybindingsManager({ "app.tools.expand": "ctrl+y" }));
@@ -426,18 +522,13 @@ await test("finished shells use the result separator for size, hidden rows and s
       shell.setExpanded(expanded);
       const rows = shell.render(100);
       const display = stripTerminalSequences(rows.join("\n"));
-      const heading = rows.findIndex((row) => stripTerminalSequences(row).trim() === "$ printf lines");
+      const heading = rows.findIndex((row) => stripTerminalSequences(row).trimStart().startsWith("$ printf lines"));
       assert.ok(heading >= 0);
-      const status = rows[heading + 1];
-      assert.ok(status !== undefined);
-      const firstOutput = stripTerminalSequences(rows[heading + 2] ?? "").trim();
+      const header = rows[heading] ?? "";
       const label = [...(expanded ? [] : ["1 more line"]), size, ...(durationMs === 1000 ? ["1.0s"] : [])].join(" · ");
-      const inline = expanded && durationMs === 999;
-      assert.equal(firstOutput, inline ? "two" : expanded ? "first" : "two");
-      const statusText = stripTerminalSequences(status).trim();
-      if (inline) assert.match(statusText, /^first {2,}≈\d+ tokens$/u);
-      else assert.equal(statusText, label);
-      assert.ok(status.includes(inlayText(theme, label)), "Shell metadata uses Studio's inlay foreground");
+      assert.deepEqual(stripTerminalSequences(header).trim().split(/ {2,}/u), ["$ printf lines", label]);
+      assert.ok(header.includes(inlayText(theme, label)), "Shell metadata uses Studio's inlay foreground");
+      assert.equal(stripTerminalSequences(rows[heading + 1] ?? "").trim(), expanded ? "first" : "two");
       assert.doesNotMatch(display, /ctrl\+[oy]|earlier lines|to expand|Took/u);
       assert.equal(display.includes("first"), expanded);
       assert.match(display, /last/u);
@@ -450,34 +541,36 @@ await test("finished shells use the result separator for size, hidden rows and s
   second.setArgsComplete();
   second.updateResult({ ...result, durationMs: 300 });
   const secondHeader = stripTerminalSequences(second.render(100).join("\n"));
-  assert.match(secondHeader, /\$ cat output\.txt *\n *1 more line/u);
+  assert.match(secondHeader, /\$ cat output\.txt {2,}1 more line/u);
   assert.doesNotMatch(secondHeader, /ctrl\+y|Took/u);
   const path = "/tmp/studio-shell-result.txt";
   const truncated = `${text}\n\n[Showing lines 15-20. Full output: ${path}]`;
-  second.updateResult({
-    content: [{ type: "text", text: truncated }],
-    details: {
-      fullOutputPath: path,
-      truncation: {
-        truncated: true,
-        truncatedBy: "lines",
-        outputLines: 6,
-        totalLines: 20,
+  for (const isError of [false, true]) {
+    second.updateResult({
+      content: [{ type: "text", text: isError ? `${truncated}\n\nCommand exited with code 2` : truncated }],
+      details: {
+        fullOutputPath: path,
+        truncation: {
+          truncated: true,
+          truncatedBy: "lines",
+          outputLines: 6,
+          totalLines: 20,
+        },
       },
-    },
-    isError: false,
-  });
-  const warning = plain(second, 100);
-  assert.match(warning, /Truncated: showing 6 of 20 lines/u);
-  assert.equal(warning.split(path).length, 2, "Pi shows the full-output path exactly once");
+      isError,
+    });
+    const warning = plain(second, 100);
+    assert.match(warning, /Truncated: showing 6 of 20 lines/u);
+    assert.equal(warning.includes("exit 2"), isError);
+    assert.equal(warning.split(path).length, 2, "Pi shows the full-output path exactly once");
+  }
   second.updateResult({ content: [], isError: false, durationMs: 10 });
   const empty = second
     .render(100)
     .map((row) => stripTerminalSequences(row).trim())
     .filter(Boolean);
-  assert.equal(empty.length, 2, "An empty result still shows one usage row");
-  assert.equal(empty[0], "$ cat output.txt");
-  assert.match(empty[1] ?? "", /^≈\d+ tokens$/u);
+  assert.equal(empty.length, 1);
+  assert.match(empty[0] ?? "", /^\$ cat output\.txt {2,}≈\d+ tokens$/u);
 });
 
 await test("shell previews report only rows they actually hide", async (t) => {
@@ -497,37 +590,151 @@ await test("shell previews report only rows they actually hide", async (t) => {
         .render(80)
         .map((row) => stripTerminalSequences(row).trim())
         .filter(Boolean);
-      const [heading, metadata, ...shown] = rows;
-      assert.equal(heading, "$ cat report");
-      assert.ok(metadata !== undefined);
+      const [header, ...shown] = rows;
       if (!expanded && length === 9) {
-        assert.match(metadata, /^4 more lines · ≈\d+ tokens$/u);
+        assert.match(header ?? "", /^\$ cat report {2,}4 more lines · ≈\d+ tokens$/u);
         assert.deepEqual(shown, output.slice(-5));
       } else {
-        assert.match(metadata, /^result 1 {2,}≈\d+ tokens$/u);
-        assert.deepEqual(shown, output.slice(1));
+        assert.match(header ?? "", /^\$ cat report {2,}≈\d+ tokens$/u);
+        assert.deepEqual(shown, output);
       }
     }
   }
 });
 
-await test("resizing shell results keeps the natural command rows and exactly one separator", async (t) => {
+await test("shell failures move only Pi's final exit notice into the command metadata", async (t) => {
+  const { component } = await conversationFixture(t);
+  const trailer = "Command exited with code 2";
+  const output = ["one", "two", "three", "four", "five", trailer];
+  const text = `${output.join("\n")}\n\n${trailer}`;
+  for (const name of ["bash", "Bash", "shell_command"]) {
+    const shell = component(name, { command: "rg pattern" });
+    shell.setArgsComplete();
+    const result = { content: [{ type: "text", text }], isError: true };
+    shell.updateResult(result);
+    for (const expanded of [false, true]) {
+      shell.setExpanded(expanded);
+      const [header, ...shown] = plain(shell, 100)
+        .trim()
+        .split("\n")
+        .map((row) => row.trim());
+      assert.match(header ?? "", /^\$ rg pattern {2,}exit 2 · /u);
+      assert.equal(header?.includes("1 more line"), !expanded);
+      assert.deepEqual(shown, expanded ? output : output.slice(-5));
+    }
+    assert.equal(result.content[0]?.text, text);
+    for (const [isError, partial] of [
+      [false, false],
+      [true, true],
+    ] as const) {
+      shell.updateResult({ ...result, isError }, partial);
+      const display = plain(shell, 100);
+      assert.doesNotMatch(display, /\bexit 2\b/u);
+      assert.equal(display.split(trailer).length - 1, 2);
+    }
+    for (const message of ["Command timed out after 5 seconds", `${trailer}\nerror detail`]) {
+      shell.updateResult({ content: [{ type: "text", text: message }], isError: true });
+      assert.doesNotMatch(plain(shell, 100), /\bexit 2\b/u);
+      for (const line of message.split("\n")) assert.ok(plain(shell, 100).includes(line));
+    }
+    shell.updateResult({ content: [{ type: "text", text: trailer }], isError: true });
+    assert.match(plain(shell, 10), /exit 2/u, "Prioritize a nonzero exit over the token estimate in a narrow pane");
+  }
+
+  const missing = component("bash", { command: "x" });
+  missing.setArgsComplete();
+  missing.updateResult({ content: [{ type: "text", text: "err\n\nCommand exited with code 127" }], isError: true });
+  for (const width of [8, 5]) {
+    const rendered = missing.render(width);
+    assert.ok(rendered.every((row) => visibleWidth(row) <= width));
+    const rows = rendered.map((row) => stripTerminalSequences(row).trim()).filter(Boolean);
+    assert.equal(rows[0], "$ x");
+    assert.equal(rows.at(-1), "err");
+    assert.equal(rows.slice(1, -1).join("").replaceAll(" ", ""), "exit127", "Wrap the complete exit status");
+  }
+});
+
+await test("slow failed shells prioritize elapsed time and any reported exit code in a narrow pane", async (t) => {
+  const { component } = await conversationFixture(t);
+  const shell = component("bash", { command: "rg pattern" });
+  const result = {
+    content: [{ type: "text", text: "one\ntwo\nthree\nfour\nfive\nsix\n\nCommand exited with code 2" }],
+    isError: true,
+  };
+  shell.setArgsComplete();
+  for (const durationMs of [999, 1000]) {
+    shell.updateResult({ ...result, durationMs });
+    const [header, firstOutput] = plain(shell, 100).trim().split("\n");
+    const [command, status] = (header ?? "").trim().split(/ {2,}/u);
+    assert.equal(command, "$ rg pattern");
+    const fields = status?.split(" · ") ?? [];
+    assert.match(fields.pop() ?? "", /^≈\d+ tokens$/u);
+    assert.deepEqual(fields, durationMs === 1000 ? ["exit 2", "1.0s", "1 more line"] : ["exit 2", "1 more line"]);
+    assert.equal(firstOutput?.trim(), "two");
+  }
+
+  // Twenty-one content cells could fit the exit and hidden count, or the exit and duration.
+  const [command, status, firstOutput] = plain(shell, 23).trim().split("\n");
+  assert.equal(command?.trim(), "$ rg pattern");
+  assert.equal(status?.trim(), "exit 2 · 1.0s");
+  assert.equal(firstOutput?.trim(), "two");
+
+  shell.updateResult({
+    content: [{ type: "text", text: "one\ntwo\nthree\nfour\nfive\nsix\n\nCommand timed out after 1 second" }],
+    isError: true,
+    durationMs: 1000,
+  });
+  const timeout = plain(shell, 14).trim().split("\n");
+  assert.equal(timeout[0]?.trim(), "$ rg pattern");
+  assert.equal(timeout[1]?.trim(), "1.0s", "Elapsed time outranks the hidden count when no exit code was reported");
+});
+
+await test("retained shell commands attach metadata after the last command line and preserve interior blank lines", async (t) => {
+  const { component } = await conversationFixture(t);
+  const command = "echo first\n\necho last\n\n";
+  for (const args of [{ command }, { command, timeout: 5 }]) {
+    const shell = component("bash", args);
+    shell.updateResult({
+      content: [{ type: "text", text: "stdout\n\nCommand exited with code 2" }],
+      isError: true,
+      durationMs: 1250,
+    });
+    const rows = plain(shell, 80)
+      .trim()
+      .split("\n")
+      .map((row) => row.trim());
+    assert.deepEqual(rows.slice(0, 2), ["$ echo first", ""]);
+    const [lastCommand, metadata] = (rows[2] ?? "").split(/ {2,}/u);
+    assert.equal(lastCommand, args.timeout === 5 ? "echo last (timeout 5s)" : "echo last");
+    assert.match(metadata ?? "", /^exit 2 · 1\.3s · ≈\d+ tokens$/u);
+    assert.deepEqual(rows.slice(3), ["stdout"]);
+  }
+});
+
+await test("resizing keeps natural command wrapping and continues metadata only when necessary", async (t) => {
   const { component } = await conversationFixture(t);
   const argument = "Q".repeat(44) + "界";
-  const shell = component("shell_command", { command: `ls ${argument}\n` });
+  const shell = component("shell_command", { command: `ls ${argument}` });
   shell.setArgsComplete();
   const exactFit = visibleWidth(`$ ls ${argument}`) + 2;
   const widths = [160, 80, exactFit, exactFit - 1, 32, 16, 12, 9, 8, 6, 5, 160];
-  shell.updateResult({ content: [{ type: "text", text: "O1" }], isError: false }, true);
   const natural = new Map(
-    widths.map((width) => {
-      const rows = shell.render(width).map((row) => stripTerminalSequences(row).trimEnd());
-      const firstOutput = rows.findIndex((row) => row.trim() === "O1");
-      assert.ok(firstOutput > 0);
-      assert.equal(rows[firstOutput - 1], "", "A partial one-line result has a blank separator");
-      return [width, rows.slice(0, firstOutput - 1)];
-    }),
+    widths.map((width) => [
+      width,
+      plain(shell, width)
+        .trim()
+        .split("\n")
+        .map((row) => row.trim()),
+    ]),
   );
+  shell.updateResult({ content: [{ type: "text", text: "O1" }], isError: false }, true);
+  for (const width of widths) {
+    const rows = plain(shell, width)
+      .trim()
+      .split("\n")
+      .map((row) => row.trim());
+    assert.deepEqual(rows, [...(natural.get(width) ?? []), "O1"], "Streaming output follows the command immediately");
+  }
   shell.updateResult({
     content: [{ type: "text", text: "O1\nO2\nO3\nO4\nO5\nO6" }],
     isError: false,
@@ -541,23 +748,29 @@ await test("resizing shell results keeps the natural command rows and exactly on
       const rows = rendered.map((row) => stripTerminalSequences(row).trimEnd());
       const firstOutput = rows.findIndex((row) => /^O\d$/u.test(row.trim()));
       assert.ok(firstOutput > 0);
-      assert.deepEqual(
-        rows.slice(0, firstOutput - 1),
-        natural.get(width),
-        `Preserve the full command at ${String(width)} columns`,
+      const header = rows.slice(
+        rows.findIndex((row) => row.trim() !== ""),
+        firstOutput,
       );
-      const statusRow = rows[firstOutput - 1] ?? "";
-      const status = statusRow.trim();
-      if (status !== "")
-        assert.equal(visibleWidth(statusRow), width - 1, "Right-align metadata to the last content cell");
-      assert.doesNotMatch(status, /ctrl\+|to expand/u);
-      if (width >= exactFit - 1) {
-        assert.match(status, /≈\d+ tokens/u);
-        assert.match(status, /1\.3s/u);
-        assert.equal(status.includes("1 more line"), !expanded);
+      const statusRow = header.at(-1) ?? "";
+      const match = /(?:^ *| {2,})((?:1 more line|≈\d+ tokens|1\.3s)(?: · (?:≈\d+ tokens|1\.3s))*)$/u.exec(statusRow);
+      const command = header.map((row) => row.trim());
+      if (match) {
+        assert.equal(visibleWidth(statusRow), width - 1, "Right-align to the last content cell");
+        const before = statusRow.slice(0, match.index).trim();
+        if (before !== "") command[command.length - 1] = before;
+        else command.pop();
       }
-      if (width === 6) assert.equal(status, "1.3s", "Four content cells fit the full duration");
-      if (width === 5) assert.equal(status, "", "Three content cells cannot fit a whole field");
+      assert.deepEqual(command, natural.get(width), `Preserve the full command at ${String(width)} columns`);
+      if (width >= exactFit - 1) {
+        assert.match(statusRow, /≈\d+ tokens/u);
+        assert.match(statusRow, /1\.3s/u);
+        assert.equal(statusRow.includes("1 more line"), !expanded);
+      }
+      if (width === 160) assert.match(statusRow, /界 {2,}(?:1 more line|≈)/u);
+      if (width === exactFit) assert.match(statusRow.trim(), /^(?:1 more line|≈)/u);
+      if (width === 6) assert.equal(match?.[1], "1.3s", "Four content cells fit the elapsed field");
+      if (width === 5) assert.equal(match, null, "Three content cells cannot fit a whole field");
       assert.deepEqual(
         rows
           .slice(firstOutput)

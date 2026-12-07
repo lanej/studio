@@ -3,29 +3,35 @@ import { constants } from "node:os";
 import { join } from "node:path";
 import { packageRoot } from "../package-resources.ts";
 import { loadConfig } from "../config.ts";
-
-const leadStartupArt = [
-  "       ________________________",
-  "      /   .--o--.              /|",
-  "     / o--+     +--o          / |  \u{F0104} Studio",
-  "    /_____'--o--'____________/ /",
-  "       ________________________",
-  "      / [===]                  /|",
-  "     /     [====]   [===]     / |  Producer",
-  "    /________________________/ /",
-  "       ________________________",
-  "      / [x] =====    [x] ===   /|",
-  "     / [x] =======            / |  Publisher",
-  "    /________________________/ /",
-].join("\n");
+import { leadStartupArt } from "../lead/startup.ts";
 
 export async function startSession(args: string[] = []): Promise<void> {
-  const lead = args.length === 0 ? (await loadConfig()).profile?.lead : undefined;
+  const config = await loadConfig().catch(async (error: unknown) => {
+    // Pi can print metadata or export a transcript while the Studio config needs repair.
+    const { parseArgs } = await import("@earendil-works/pi-coding-agent");
+    const pi = parseArgs(args);
+    if (pi.help === true || pi.version === true || pi.listModels !== undefined || (pi.export ?? "") !== "") {
+      return undefined;
+    }
+    throw error;
+  });
+  const lead = args.length === 0 ? config?.profile?.lead : undefined;
   const defaults = !lead ? [] : ["--provider", lead.provider, "--model", lead.model, "--thinking", lead.reasoning];
+  const toolDefaults = config?.lead.tools.codemode === false ? ["--studio-no-default-codemode"] : [];
+  const art = leadStartupArt();
   const child = spawn(
     join(packageRoot, "scripts/pi"),
-    ["--extension", join(packageRoot, "extension.ts"), ...defaults, ...args],
-    { stdio: "inherit", env: { ...process.env, PI_SKIP_VERSION_CHECK: "1", STUDIO_LEAD_STARTUP_ART: leadStartupArt } },
+    ["--studio-lead", ...toolDefaults, "--extension", join(packageRoot, "extension.ts"), ...defaults, ...args],
+    {
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        PI_SKIP_VERSION_CHECK: "1",
+        STUDIO_LEAD_STARTUP_ART: art.regular,
+        STUDIO_LEAD_STARTUP_IMAGE: join(packageRoot, "resources/studio-startup.png"),
+        STUDIO_LEAD_STARTUP_ART_COMPACT: art.compact,
+      },
+    },
   );
   const interrupt = (): void => {
     child.kill("SIGINT");

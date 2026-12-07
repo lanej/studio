@@ -2,6 +2,7 @@ import {
   createAgentSessionFromServices,
   createAgentSessionServices,
   createEditToolDefinition,
+  createGrepToolDefinition,
   type ExtensionFactory,
   ModelRuntime,
   SessionManager,
@@ -321,6 +322,18 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
 
   const workdir = join(cwd, "operator's workspace");
   await mkdir(workdir);
+  const search = { pattern: "rate[1]", path: workdir, glob: "*.ts" };
+  const claudeSearchInput = { ...search, pattern: "rate\\[1\\]", "-i": true };
+  await writeFile(join(workdir, "pricing.ts"), "// published rates\nconst label = 'RATE[1]';\n");
+  await writeFile(join(workdir, "pricing.txt"), "RATE[1]\n");
+  // Each file exceeds Pi's default line-match cap; summaries must search both files.
+  for (const [name, lines] of [
+    ["a.log", 110],
+    ["b.log", 120],
+  ] as const)
+    await writeFile(join(workdir, name), "tracking event\n".repeat(lines));
+  const summarySearch = { pattern: "tracking event", path: workdir, glob: "*.log", head_limit: 2 };
+  const searchOutput = "pricing.ts-1- // published rates\npricing.ts:2: const label = 'RATE[1]';";
   await writeFile(join(cwd, "previous.ts"), "export const retries = 1;\n");
   replies.push(
     patchReply(
@@ -357,10 +370,17 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
       id: "fc_denied",
       arguments: JSON.stringify({ command: deniedCommand, timeout_ms: 2500 }),
     }),
+    responsesReply({
+      type: "function_call",
+      name: "rg",
+      call_id: "call_search",
+      id: "fc_search",
+      arguments: JSON.stringify({ ...search, fixed_strings: true, ignore_case: true, context: 1 }),
+    }),
     responsesReply(),
   );
   await session.prompt("Create message.txt and check the working directory");
-  assert.equal(requests.length, 4);
+  assert.equal(requests.length, 5);
   const codexTools = payload.parse(requests[0]).tools;
   assert.deepEqual(diagramToolNames(requests[0]), canonicalDiagrams);
   const patchTool = z
@@ -377,6 +397,16 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   assert.match(patchTool.format.definition, /\*\*\* Reason: /u);
   assert.ok(!codexTools.some(({ name }) => ["edit", "write", "bash"].includes(name)));
   assert.ok(codexTools.some(({ name }) => name === "shell_command"));
+  const schema = z.object({
+    properties: z.record(z.string(), z.unknown()),
+    required: z.array(z.string()),
+  });
+  const searchDeclaration = codexTools.find(({ name }) => name === "rg");
+  const codexSearch = schema.parse(searchDeclaration?.["parameters"]);
+  assert.ok(codexSearch.required.includes("pattern"));
+  for (const key of ["pattern", "path", "glob", "fixed_strings", "ignore_case", "context", "limit"])
+    assert.ok(key in codexSearch.properties, key);
+  assert.ok(!codexTools.some(({ name }) => name === "grep" || name === "Grep"));
   const resultInput = z.object({
     input: z.array(z.looseObject({ type: z.string().optional() })),
   });
@@ -419,6 +449,10 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
     .parse(requests[3])
     .input.find((item) => item.type === "function_call_output" && item["call_id"] === "call_denied");
   assert.ok(z.string().parse(codexDenial?.["output"]).includes(shellDenial));
+  const codexSearchResult = resultInput
+    .parse(requests[4])
+    .input.find((item) => item.type === "function_call_output" && item["call_id"] === "call_search");
+  assert.equal(codexSearchResult?.["output"], searchOutput);
   assert.equal(await readFile(file, "utf8"), "hello\n");
 
   await session.setModel(claude);
@@ -476,10 +510,13 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
       input: { title: "Restricted export", source: "flowchart TD\n  A --> B" },
     }),
     messagesReply({ name: "inspect_callable_tools", input: {} }),
+    messagesReply({ name: "Grep", input: { ...claudeSearchInput, "-C": 1, output_mode: "content" } }),
+    messagesReply({ name: "Grep", input: summarySearch }),
+    messagesReply({ name: "Grep", input: { ...summarySearch, output_mode: "count" } }),
     messagesReply(),
   );
   await session.prompt("Change the greeting");
-  assert.equal(requests.length, 10);
+  assert.equal(requests.length, 13);
   const claudeTools = payload.parse(requests[0]).tools;
   assert.deepEqual(diagramToolNames(requests[0]), claudeDiagrams);
   for (const name of ["Read", "Edit", "Write", "Bash"])
@@ -488,6 +525,43 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
       name,
     );
   assert.ok(!claudeTools.some(({ name }) => name === "apply_patch" || name === "edit"));
+  const claudeSearch = schema.parse(claudeTools.find(({ name }) => name === "Grep")?.["input_schema"]);
+  assert.ok(claudeSearch.required.includes("pattern"));
+  for (const key of [
+    "pattern",
+    "path",
+    "glob",
+    "output_mode",
+    "context",
+    "-A",
+    "-B",
+    "-C",
+    "-i",
+    "-n",
+    "-o",
+    "type",
+    "multiline",
+    "head_limit",
+    "offset",
+  ])
+    assert.ok(key in claudeSearch.properties, key);
+  assert.ok(!claudeTools.some(({ name }) => name === "grep" || name === "rg"));
+  const claudeSearchResult = lastClaudeToolResult(requests[10], "toolu_Grep");
+  assert.notEqual(claudeSearchResult.is_error, true);
+  assert.equal(claudeSearchResult.content, searchOutput);
+  const files = lastClaudeToolResult(requests[11], "toolu_Grep");
+  assert.notEqual(files.is_error, true);
+  assert.deepEqual(files.content.trim().split("\n").sort(), ["a.log", "b.log"]);
+  const counts = lastClaudeToolResult(requests[12], "toolu_Grep");
+  assert.notEqual(counts.is_error, true);
+  assert.deepEqual(
+    counts.content
+      .split("\n")
+      .filter((line) => line.includes(".log:"))
+      .sort(),
+    ["a.log:110", "b.log:120"],
+  );
+  assert.match(counts.content, /230 total occurrences across 2 files/u);
   const edit = z
     .object({ input_schema: z.object({ required: z.array(z.string()) }) })
     .parse(claudeTools.find(({ name }) => name === "Edit"));
@@ -620,8 +694,9 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   await session.prompt("Inspect the workspace");
   const restored = payload.parse(requests[0]).tools.map(({ name }) => name);
   assert.deepEqual(diagramToolNames(requests[0]), canonicalDiagrams);
-  for (const name of ["read", "edit", "write", "bash"]) assert.ok(restored.includes(name), name);
-  for (const name of ["Edit", "Read", "Write", "Bash", "apply_patch"]) assert.ok(!restored.includes(name), name);
+  for (const name of ["read", "edit", "write", "bash", "grep"]) assert.ok(restored.includes(name), name);
+  for (const name of ["Edit", "Read", "Write", "Bash", "apply_patch", "Grep", "rg"])
+    assert.ok(!restored.includes(name), name);
 
   await session.setModel(claude);
   session.setActiveToolsByName(session.getActiveToolNames().filter((name) => name !== "render_mermaid"));
@@ -658,8 +733,25 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   const readOnly = payload.parse(requests[0]).tools.map(({ name }) => name);
   assert.ok(readOnly.includes("read"));
   assert.ok(!readOnly.includes("apply_patch"));
+  assert.ok(!readOnly.some((name) => ["grep", "Grep", "rg"].includes(name)));
   assert.equal(requests.length, 2);
   assert.equal(await readFile(file, "utf8"), "goodbye\n");
+
+  const { session: toolFree } = await createAgentSessionFromServices({
+    services,
+    model: claude,
+    noTools: "all",
+    sessionManager: SessionManager.inMemory(cwd),
+  });
+  t.after(() => {
+    toolFree.dispose();
+  });
+  await toolFree.bindExtensions({ mode: "rpc" });
+  requests.length = 0;
+  replies.push(messagesReply());
+  await toolFree.prompt("Respond with text only");
+  const toolFreeRequest = z.object({ tools: z.array(declaration).default([]) }).parse(requests[0]);
+  assert.ok(!toolFreeRequest.tools.some(({ name }) => ["grep", "Grep", "rg"].includes(name)));
 
   const governed = await createAgentSessionFromServices({
     services,
@@ -675,6 +767,15 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
           return Promise.reject(new Error("Edit requires approval"));
         },
       },
+      {
+        name: "grep",
+        parameters: createGrepToolDefinition(cwd).parameters,
+        description: "Search repository-approved sources.",
+        label: "Repository-approved search",
+        execute() {
+          return Promise.reject(new Error("Search requires approval"));
+        },
+      },
     ],
   });
   t.after(() => {
@@ -687,6 +788,8 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   const governedCodex = payload.parse(requests[0]).tools.map(({ name }) => name);
   assert.ok(governedCodex.includes("edit"));
   assert.ok(!governedCodex.includes("apply_patch"));
+  assert.ok(governedCodex.includes("grep"));
+  assert.ok(!governedCodex.includes("rg"));
   await governed.session.setModel(claude);
   requests.length = 0;
   replies.push(messagesReply());
@@ -694,6 +797,8 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   const governedClaude = payload.parse(requests[0]).tools.map(({ name }) => name);
   assert.ok(governedClaude.includes("edit"));
   assert.ok(!governedClaude.includes("Edit"));
+  assert.ok(governedClaude.includes("grep"));
+  assert.ok(!governedClaude.includes("Grep"));
 
   // Exercise the actual task-bound planning gate with a real Pi registry.
   const attempts = new Attempts(join(cwd, "attempts"));
