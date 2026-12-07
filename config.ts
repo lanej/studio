@@ -169,7 +169,7 @@ export const configSchema = z
         zellij: optionalIntegration("zellij"),
         neovim: optionalIntegration("nvim"),
         worktrees: optionalIntegration("worktree"),
-        octo: optionalIntegration("octo-manager"),
+        octo: optionalIntegration("publisher"),
       })
       .strict()
       .prefault({}),
@@ -348,7 +348,7 @@ export const exampleConfig = {
     zellij: { enabled: true, executable: "zellij" },
     neovim: { enabled: false, executable: "nvim" },
     worktrees: { enabled: true, executable: "worktree" },
-    octo: { enabled: true, executable: "octo-manager" },
+    octo: { enabled: true, executable: "publisher" },
   },
   delegation: { enabled: true },
   personalMemory: { enabled: false },
