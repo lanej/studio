@@ -66,7 +66,7 @@ try {
   mkdirSync(guard);
   const calls = join(work, "unexpected-executable");
   const deniedRuntimes = ["node", "npm", "npx", "python", "python3", "pip", "pip3", "uv", "uvx"];
-  const optionalTools = ["zellij", "nvim", "worktree", "octo-manager", "bd"];
+  const optionalTools = ["zellij", "nvim", "worktree", "publisher", "octo-manager", "bd"];
   const deny = (name: string) => {
     writeFileSync(join(guard, name), `#!/bin/sh\nprintf '%s\\n' "$0" >> ${quote(calls)}\nexit 97\n`, { mode: 0o755 });
   };

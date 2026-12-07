@@ -10,7 +10,7 @@ Use this guide for detailed setup, everyday commands, planning, task execution, 
 | Everyday coding | [Start a session](#start-a-daily-driver-session), [working directory](#working-directory), [session forks and prompt loops](#session-forks-and-prompt-loops) |
 | Planning and approval | [Discovery and approved work](#discovery-and-approved-work) |
 | Tasks and models | [Inspection and model settings](#task-inspection-and-global-model-settings), [model-facing coding tools](#model-facing-coding-tools) |
-| Execution and delivery | [Run a bead locally](#run-a-bead-locally), [deliver through Octo](#deliver-through-octo), [delegation and archives](#delegation-and-archives) |
+| Execution and delivery | [Run a bead locally](#run-a-bead-locally), [deliver through Publisher](#deliver-through-publisher), [delegation and archives](#delegation-and-archives) |
 | Editing and presentation | [Code intelligence](#code-intelligence), [themes](#nord-in-studio), [idle compaction](#idle-compaction), [rendering diagnostics](#diagnose-terminal-rendering) |
 | Development | [Package layout](#package-layout), [checks](#checks), [standalone acceptance](#standalone-acceptance) |
 
@@ -250,9 +250,9 @@ Use `/cd /path/to/project` to change directories while continuing the current co
 
 ## Optional integrations
 
-Zellij, worktree manager, Octo, and Beads are optional. With no Studio configuration, `studio` starts a daily-driver session and the extension supplies directory switching, idle compaction, search rendering, and archive browsing; the CLI can also inspect configuration and report integration status. Installation does not start or require these services.
+Zellij, worktree manager, Publisher, and Beads are optional. With no Studio configuration, `studio` starts a daily-driver session and the extension supplies directory switching, idle compaction, search rendering, and archive browsing; the CLI can also inspect configuration and report integration status. Installation does not start or require these services.
 
-Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integrations.octo.enabled` to opt in. Each accepts an `executable` name or absolute path. These integrations default to disabled and become available only when the configured executable is present. Configure Beads separately with `beadsService` or a read-only `beads` source. A configured service must be reachable to perform its operations. Missing or disabled integrations fail only the commands that need them, before task claims or checkout allocation.
+Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integrations.octo.enabled` to opt in. Each accepts an `executable` name or absolute path. The Publisher integration uses `publisher` by default and honors existing explicit executable settings, including the legacy `octo-manager` launcher. These integrations default to disabled and become available only when the configured executable is present. Configure Beads separately with `beadsService` or a read-only `beads` source. A configured service must be reachable to perform its operations. Missing or disabled integrations fail only the commands that need them, before task claims or checkout allocation.
 
 | Capability | Integrations needed |
 | --- | --- |
@@ -260,8 +260,8 @@ Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integra
 | Managed launch, focus, resume | Beads service, Zellij, worktree manager; launch/focus also need a live Zellij session |
 | Explorer/Reviewer delegation | Global role configuration and enabled, installed worktree manager |
 | Unattended workers | Enabled runtime, enrolled project, matching Beads HTTP/native CLI, worktree manager, role models, verification isolation |
-| Publish, PR feedback, merge | Bound task/Beads workflow and enabled Octo; runtime PR tasks use an independent controller |
-| Finalize managed checkout | Bound task/Beads workflow, Octo, worktree manager |
+| Publish, PR feedback, merge | Bound task/Beads workflow and enabled Publisher; runtime PR tasks use an independent controller |
+| Finalize managed checkout | Bound task/Beads workflow, Publisher, worktree manager |
 
 `studio doctor` and `/studio-status` report enabled, present, and available states. Doctor also checks the package resources needed by the CLI and native host. Doctor succeeds with no optional integrations configured; enabled integrations that are missing or configured Beads sources that fail verification make it fail. The full configuration example enables the managed workflow integrations; remove or disable the ones you do not use.
 
@@ -349,22 +349,24 @@ Supply a verifier only when it covers the full accepted criteria. Omit it when a
 
 `studio doctor` checks the configured task source. New local runs also require Pi, the native `worktree` manager, Zellij and the global model profile. Fleet dispatch and replacement after an uncertain launch are separate workflows.
 
-## Deliver through Octo
+<a id="deliver-through-octo"></a>
 
-The local Octo service and CLI must support Pi tracking. Push the reviewed branch head to GitHub, verify its clean commit in the lead, then publish its reviewed PR draft.
+## Deliver through Publisher
+
+The local Publisher service and CLI must support Pi tracking. Push the reviewed branch head to GitHub, verify its clean commit in the lead, then publish its reviewed PR draft.
 
 ```sh
 studio publish "$BEAD_ID" --title "$TITLE" --body-file "$BODY" --base main
 ```
 
-Reissue the same request to reconcile its stored publication receipt. Open `/octo-inbox` in the lead to see the PR’s messages. Studio saves each applicable message before acknowledging receipt. Verification and Octo receipts appear inline in the transcript without adding model context. Use Pi’s expand key (Ctrl+O by default) to fold or unfold their details. GitHub PRs, issues, commits and code links carry distinct glyphs. After addressing current feedback, commit, push, and reverify any fixes on the same branch. Record the owner’s assessment and request an exact-head merge from a current Ready notice.
+Reissue the same request to reconcile its stored publication receipt. Open `/octo-inbox` in the lead to see the PR’s messages. Studio saves each applicable message before acknowledging receipt. Verification and Publisher receipts appear inline in the transcript without adding model context. Use Pi’s expand key (Ctrl+O by default) to fold or unfold their details. GitHub PRs, issues, commits and code links carry distinct glyphs. After addressing current feedback, commit, push, and reverify any fixes on the same branch. Record the owner’s assessment and request an exact-head merge from a current Ready notice.
 
 ```sh
 studio ready "$BEAD_ID" --head "$SHA"
 studio merge "$BEAD_ID" --head "$SHA" --notice "$NOTICE_ID"
 ```
 
-After Octo confirms the merge, exit the lead and settle its child beads. Run `studio archive "$BEAD_ID"` from a surviving checkout. The command retains the transcripts and a recovery manifest, confirms Beads closure, and asks the native manager to remove the eligible checkout. A retention decision leaves finalization pending. Repeating the command resumes it. The original branch and native transcripts are preserved.
+After Publisher confirms the merge, exit the lead and settle its child beads. Run `studio archive "$BEAD_ID"` from a surviving checkout. The command retains the transcripts and a recovery manifest, confirms Beads closure, and asks the native manager to remove the eligible checkout. A retention decision leaves finalization pending. Repeating the command resumes it. The original branch and native transcripts are preserved.
 
 ## Shell completion
 

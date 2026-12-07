@@ -156,6 +156,11 @@ executable = "nvim"
 enabled = false
 executable = "zellij"
 
+# Enable Publisher for PR publication, review feedback, and guarded merges.
+[integrations.octo]
+enabled = false
+executable = "publisher"
+
 # Unattended execution is disabled until explicitly configured and enrolled.
 [runtime]
 enabled = false
