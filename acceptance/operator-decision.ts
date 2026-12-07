@@ -19,6 +19,7 @@ import { ExecutionStore, ExecutionPhase, pendingDecision } from "../execution/st
 import { retryWriterFence } from "../execution/recovery.ts";
 import { draftSchema, planDigest } from "../planning/plan.ts";
 import { processMatchesStart, run } from "../process.ts";
+import { requireProducer } from "../integrations/producer.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const options = new Command()
@@ -27,6 +28,7 @@ const options = new Command()
   .requiredOption("--output <path>")
   .parse()
   .opts<{ bd: string; dolt: string; output: string }>();
+const producer = await requireProducer();
 await mkdir(options.output, { recursive: true });
 await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   const state = await mkdtemp(join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), "st-decision-"));
@@ -46,6 +48,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       ),
     ),
     ...fixtureMetricsEnv,
+    PATH: `${join(root, "scripts")}:${process.env["PATH"] ?? ""}`,
     HOME: fixture.directory,
     PI_CODING_AGENT_DIR: agent,
     STUDIO_CONFIG: configFile,
@@ -215,7 +218,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   let supervisor: ReturnType<typeof spawn> | undefined,
     diagnostics = "";
   const start = () => {
-    supervisor = spawn(join(root, "scripts/studio"), ["runtime", "serve"], {
+    supervisor = spawn(producer, ["serve"], {
       cwd: fixture.workspace,
       env,
       detached: true,

@@ -123,6 +123,7 @@ jobs:
           name: diff-readability-${{ matrix.bun }}
           path: ${{ runner.temp }}/diff-evidence
       - run: bun run check
+      - run: bun acceptance/attendance.ts
       - name: Verify native conversation interfaces
         run: |
           bun run test:socrates-ui

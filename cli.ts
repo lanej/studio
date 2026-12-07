@@ -39,7 +39,10 @@ program
   .action(async (_args: string[], _options: unknown, command: Command) => {
     await startSession(command.args);
   });
-registerRuntimeCommands(program);
+registerRuntimeCommands(
+  program.command("runtime").description("Control the independent approved-work runtime"),
+  "studio runtime",
+);
 const output = (value: unknown): void => {
   console.log(JSON.stringify(value, null, 2));
 };

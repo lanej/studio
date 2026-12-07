@@ -33,6 +33,7 @@ import { registerDocumentWorkspace } from "./documents/workspace.ts";
 import { loadTerminalTheme } from "./lead/terminal-theme.ts";
 import { registerPlanningDocuments, getPlanningDocuments } from "./planning/documents.ts";
 import { registerPersonalMemory } from "./lead/extensions/personal-memory.ts";
+import { registerAttendance } from "./sessions/attendance.ts";
 
 const attemptType = "studio:idle-attempt";
 const attemptSchema = z.object({ historyId: z.string() });
@@ -64,6 +65,7 @@ export function registerStudio(
   keybindings: PaneKeybindings,
 ): OpenTasks {
   registerPlanningDocuments(pi);
+  registerAttendance(pi);
   registerHistoryBindings(pi);
   if (managed === undefined) registerPromptHistory(pi, keybindings.history);
   registerActivationAdmission(pi);
