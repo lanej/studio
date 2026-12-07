@@ -24,12 +24,12 @@ Color is not a substitute for a label. A role must convey the same meaning acros
 | Muted | Field labels, supplementary descriptions, hints | Required content at unreadable contrast |
 | Accent | Navigation, emphasis, links, structural cues | Generic approval/success |
 | Focus / selected | Which choice will receive keyboard input | Whether a request has been approved |
-| Warning | Caution, blockers, pending operator attention | Every section heading of a confirmation view |
-| Success | Verified completed or successful state | A button that merely *offers* success |
-| Error | Actual failure, validation error, dangerous state | Neutral refusal or cancellation |
+| Warning | Caution, blockers, pending operator attention, or an annotation marker | Every section heading of a confirmation view |
+| Success / positive intent | Successful state **or an affirmative action affordance** | Claiming an outcome occurred before submission |
+| Error / negative intent | Failure or a clearly negative decision affordance (reject, deny) | Treating the user's rejection as a system failure |
 | Border / surfaces | Containment, depth, separation | Decorative framing on every nested element |
 
-Prefer named roles from the active Pi theme. On Sage Midnight the selection/focus treatment is lavender, warning amber, success lichen green, and errors rose. Until Pi exposes a dedicated focus role, focused review choices use its `borderAccent` foreground with `selectedBg`, not the success or error colors; [Dotfiles #536](https://github.com/lanej/dotfiles/issues/536) tracks a first-class semantic adapter. Never hard-code palette hex values inside a feature panel. Preserve labels and glyphs when colors are unavailable.
+Prefer named roles from the active Pi theme. On Sage Midnight the selection/focus treatment is lavender, warning amber, success lichen green, and errors rose. Until Pi exposes a dedicated focus role, focused review choices use its `borderAccent` marker with `selectedBg`; their positive/negative intent colors remain visible at the same time. [Dotfiles #536](https://github.com/lanej/dotfiles/issues/536) tracks a first-class semantic adapter. Never hard-code palette hex values inside a feature panel. Preserve labels and glyphs when colors are unavailable.
 
 ## Choose a surface from the task
 
@@ -56,7 +56,7 @@ A review should answer, in order: **What will happen? Why is consent needed? Wha
 2. Mark a real blocker with warning semantics, not every label with an accent.
 3. Separate the evidence from a stable decision/action area. Keep the options and the current gate state visible while evidence scrolls.
 4. Use one focus treatment for all choices, independent of whether a choice means approve, deny, or cancel.
-5. Do not equate highlighting Approve with approval having happened. An acknowledgement or success color requires a completed outcome.
+5. Style the **intent** of each available action independently from selection and completion: an offered approval may be green, an offered denial rose, and the annotation pathway gets an additional edit marker. Do not claim that a decision completed merely because its action is highlighted.
 6. Preserve the full-read gate when consent requires reviewing the complete proposal. Clearly explain when a choice is unavailable.
 7. At narrow widths, stack information and actions; do not truncate consent-relevant content. Allow users to navigate by keyboard and mouse without losing their place.
 8. At small terminal heights, refuse submission safely and explain the minimum viable viewport.
