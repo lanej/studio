@@ -84,8 +84,17 @@ try {
     };
 
     await open("approve");
-    for (const label of ["Why it was blocked", "Proposed action", "Why this action is needed"])
+    for (const label of ["Proposed action", "Why it was blocked", "Why this action is needed"])
       await terminal.contains(label);
+    const review = terminal.screen.display.join("\n");
+    const actionAt = review.indexOf("Proposed action");
+    const blockerAt = review.indexOf("Why it was blocked");
+    const rationaleAt = review.indexOf("Why this action is needed");
+    const choiceAt = review.indexOf("Choose a response");
+    assert(
+      actionAt >= 0 && actionAt < blockerAt && blockerAt < rationaleAt && rationaleAt < choiceAt,
+      "Approval review lost the action-first hierarchy or anchored decision bar",
+    );
     for (const value of Object.values(requestFields)) await terminal.contains(value);
     await terminal.send("\r");
     assert.equal(requests, 1, "Enter with no choice submitted a result");
