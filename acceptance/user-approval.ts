@@ -9,10 +9,13 @@ import {
   flat,
   messageText,
   outputArgument,
+  readJson,
   PiTerminal,
   temporary,
   tool,
 } from "./pi-terminal-fixture.ts";
+import sage from "../resources/sage-midnight.json" with { type: "json" };
+import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 
 const requestFields = {
   blockedReason: "Publishing outside the workspace requires your consent.",
@@ -64,9 +67,18 @@ const server = Bun.serve({
 });
 try {
   assert(server.port !== undefined);
-  const { project, env } = await fixtureHome(home, { port: server.port });
+  const { project, agent, env } = await fixtureHome(home, { port: server.port });
+  assert.equal(z.object({ theme: z.string() }).parse(await readJson(join(agent, "settings.json"))).theme, "sage-midnight");
   const session = join(home, "conversation.jsonl");
-  const terminal = new PiTerminal({ project, env, session, output: outputArgument(), columns: 100, rows: 18 });
+  const terminal = new PiTerminal({
+    project,
+    env,
+    session,
+    output: outputArgument(),
+    columns: 100,
+    rows: 18,
+    captureColors: { foreground: sage.colors.text, background: sage.export.pageBg, ansiPalette: sageUI.ansi },
+  });
   try {
     await terminal.wait(
       () => terminal.screen.display.some((line) => line.includes("~/project") && line.includes("tiny")),
@@ -95,6 +107,23 @@ try {
       actionAt >= 0 && actionAt < blockerAt && blockerAt < rationaleAt && rationaleAt < choiceAt,
       "Approval review lost the action-first hierarchy or anchored decision bar",
     );
+    const fieldRow = terminal.screen.display.findIndex((row) => row.includes("Proposed action"));
+    const fieldColumn = terminal.screen.display[fieldRow]?.indexOf("Proposed action") ?? -1;
+    assert(fieldRow >= 0 && fieldColumn >= 0, "Missing proposed action");
+    assert.equal(terminal.screen.cell(fieldRow, fieldColumn).bg, sage.colors.userMessageBg.slice(1).toLowerCase(),
+      "Approval is not using the installed Sage Midnight surface");
+    const buttonsRow = terminal.screen.display.findIndex((row) => row.includes("Deny with notes"));
+    const buttonText = terminal.screen.display[buttonsRow] ?? "";
+    assert(buttonsRow >= 0 && buttonText.includes("✓") && buttonText.includes("✕") && buttonText.includes("✎"),
+      "Approval actions need distinct symbols");
+    const actionColor = (name: string) => {
+      const column = buttonText.indexOf(name);
+      assert(column >= 0, `Missing action ${name}`);
+      return terminal.screen.cell(buttonsRow, column).fg;
+    };
+    assert.equal(actionColor("Approve"), sage.colors.success.slice(1).toLowerCase());
+    assert.equal(actionColor("Deny"), sage.colors.error.slice(1).toLowerCase());
+    assert.equal(actionColor("Deny with notes"), sage.colors.error.slice(1).toLowerCase());
     for (const value of Object.values(requestFields)) await terminal.contains(value);
     await terminal.send("\r");
     assert.equal(requests, 1, "Enter with no choice submitted a result");
