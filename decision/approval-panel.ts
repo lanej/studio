@@ -132,7 +132,7 @@ export async function reviewUserApproval(
               ...actionRows,
             ],
             footer: theme.fg("muted", hints),
-            border: (text) => theme.fg("borderAccent", text),
+            border: (text) => theme.fg("border", text),
           }).map(
             (line) => " ".repeat(Math.floor((width - frameWidth) / 2)) + paintPaneLine(theme, "userMessageBg", line),
           );
