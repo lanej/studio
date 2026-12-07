@@ -1,6 +1,6 @@
 # Studio
 
-When writing or updating a pull request description, follow the [PR template](.github/pull_request_template.md), including its screenshot guidance for UI changes.
+When writing or updating a pull request description, follow the [PR template](.github/pull_request_template.md), including its screenshot guidance for UI changes. Describe the final net diff from the pull request's base branch to its head, not the sequence of revisions or fixes made within the pull request; keep verification and screenshots aligned with that head.
 
 Expose new operator-facing feature toggles and tool defaults in Studio's `config.toml`. Define the typed setting and its default in `config.ts`, and show it in both `config.example.toml` and `studio config --example`. Document its scope, when it takes effect, and how explicit overrides interact with it. Test the omitted key and a non-default value through the command that consumes the setting.
 
