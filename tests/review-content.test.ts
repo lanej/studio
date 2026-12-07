@@ -18,8 +18,10 @@ await test("review fields prioritize the action, signal only the blocker, and wr
     const plain = colored.map(stripTerminalSequences);
     const output = plain.join("\n");
     const at = (label: string) => output.indexOf(label);
-    assert(at("Proposed action") < at("Why it was blocked"));
-    assert(at("Why it was blocked") < at("Why this action is needed"));
+    const actionAt = at("Proposed action");
+    const blockerAt = at("Why it was blocked");
+    const rationaleAt = at("Why this action is needed");
+    assert(actionAt >= 0 && actionAt < blockerAt && blockerAt < rationaleAt, "review field hierarchy");
     assert(plain.every((line) => visibleWidth(line) <= width), `overflow at width ${width}`);
     assert(colored.some((line) => line.includes(theme.fg("warning", "!"))), "blocker has warning signal");
     assert(colored.some((line) => line.includes(theme.fg("accent", "›"))), "action has structural emphasis");
