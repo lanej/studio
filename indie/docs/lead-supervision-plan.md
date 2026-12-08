@@ -21,6 +21,10 @@ The runtime continues scheduling, fencing attempts, verifying changes, and recon
 
 Bind a proposed acceptance-criterion replacement to the handoff, the held bead’s revision, and the source decision’s identity and revision. Confirm all three before applying the change and releasing the hold. A mismatch requires a fresh review. Dismissal retains the hold. Resume through **/plan-amend BEAD**, which also offers the existing **Release unchanged** action. [Recovery and amendment contracts](../RUNTIME.md#recover-a-handed-off-plan)
 
+## Supervision working context
+
+After an approved handoff, Studio **excludes discovery and planning dialogue from each supervision model request**. The retained conversation remains available to the operator for history and audit, but the supervisor sees only the current supervision notice (or current operator request), its tool results, and the system instructions. It must rehydrate approved scope, decisions, requirements, and live execution status from the durable discovery store and Beads using `recover_socrates_work`. The SQLite and Beads records are persisted but are **not yet the repository-native `spec/` publication** tracked separately in [Socrates #2](https://github.com/lanej/socrates/issues/2). Never assume a transient chat recap authorizes a change.
+
 ## Supervision lifecycle
 
 ```mermaid

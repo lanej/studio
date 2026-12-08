@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { discoverySchema, HandoffPhase } from "../discovery/model.ts";
 import { supervisionRows } from "../discovery/supervision-panel.ts";
-import { reserveSupervisionNotice, supervisionStatus } from "../discovery/supervision.ts";
+import { reserveSupervisionNotice, supervisionContext, supervisionStatus } from "../discovery/supervision.ts";
 import { ExecutionPhase } from "../execution/phase.ts";
 import { executionSchema, VerificationPhase } from "../execution/store.ts";
 
@@ -68,6 +68,39 @@ function completed(bead: string) {
     message: "Beads closure confirmed",
   });
 }
+
+await test("supervision excludes discovery dialogue but keeps the live notice and tool receipts", () => {
+  const context = [
+    { role: "user", content: "Design an event API with every assumption from this interview." },
+    { role: "assistant", content: "Long discovery transcript and planning notes." },
+    { role: "custom", customType: "unrelated", content: "Other agent state" },
+    { role: "custom", customType: "studio:supervision", content: "Approved handoff notification" },
+    { role: "assistant", content: "Inspect the approved graph", toolCallId: "inspect" },
+    { role: "toolResult", content: "Current Beads receipts", toolCallId: "inspect" },
+  ];
+  assert.deepEqual(supervisionContext(context), context.slice(3));
+});
+
+await test("a fresh operator message supersedes older supervision context", () => {
+  const context = [
+    { role: "user", content: "Old discovery brief" },
+    { role: "custom", customType: "studio:supervision", content: "Prior supervisor notice" },
+    { role: "assistant", content: "Previous supervisor reply" },
+    { role: "user", content: "Please inspect the currently blocked bead" },
+    { role: "assistant", content: "Inspecting", toolCallId: "inspect" },
+    { role: "toolResult", content: "Current Beads status", toolCallId: "inspect" },
+  ];
+  assert.deepEqual(supervisionContext(context), context.slice(3));
+});
+
+await test("supervision fails closed when no current operator input or trusted notice is present", () => {
+  const context = [
+    { role: "assistant", content: "Discovery-only answer" },
+    { role: "toolResult", content: "Old result" },
+    { role: "custom", customType: "unrelated", content: "Not a supervision notice" },
+  ];
+  assert.deepEqual(supervisionContext(context), []);
+});
 
 await test("unretained supervision notices can be retried while retained receipts stay acknowledged", () => {
   const ownership = discoverySchema.parse(record).handoff?.supervision;
