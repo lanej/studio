@@ -1,8 +1,7 @@
 import { createRequire } from "node:module";
-import hljs from "highlight.js/lib/core.js";
 import { loadParserAsset } from "../tree-sitter.ts";
 import { type CapabilityStatus, type DeclaredCapability, failureReason } from "./capability.ts";
-import { isRegistrationFallback } from "./highlight.ts";
+import { highlightCore, isRegistrationFallback } from "./highlight.ts";
 import { languageDefinition } from "./resolve.ts";
 
 const require = createRequire(import.meta.url);
@@ -10,7 +9,7 @@ type HighlightStatus = DeclaredCapability<"highlight.js">;
 
 export async function inspectHighlightAsset(asset: string): Promise<HighlightStatus> {
   const backend = "highlight.js";
-  let grammar = hljs.getLanguage(asset);
+  let grammar = highlightCore.getLanguage(asset);
   if (grammar === undefined) {
     try {
       require.resolve(`highlight.js/lib/languages/${asset}.js`);
@@ -23,7 +22,7 @@ export async function inspectHighlightAsset(asset: string): Promise<HighlightSta
     } catch (error) {
       loadError = error;
     }
-    grammar = hljs.getLanguage(asset);
+    grammar = highlightCore.getLanguage(asset);
     if (grammar === undefined) {
       const reason = loadError === undefined ? "Grammar module exists but did not register" : failureReason(loadError);
       return { state: "failed-to-load", backend, asset, reason };
@@ -33,7 +32,7 @@ export async function inspectHighlightAsset(asset: string): Promise<HighlightSta
     return { state: "failed-to-load", backend, asset, reason: "Grammar registration fell back to plaintext" };
   }
   try {
-    const highlighted = hljs.highlight("sample", { language: asset, ignoreIllegals: true });
+    const highlighted = highlightCore.highlight("sample", { language: asset, ignoreIllegals: true });
     if (highlighted.errorRaised !== undefined) throw highlighted.errorRaised;
     return { state: "ready", backend, asset };
   } catch (error) {
