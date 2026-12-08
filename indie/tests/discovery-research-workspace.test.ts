@@ -40,6 +40,7 @@ await test("symlinked or publicly readable scratch areas are refused", async () 
     const id = randomUUID();
     await symlink(external, join(root, "research"));
     assert.throws(() => researchWorkspace(id, root), /research directory is not private/u);
+    await assert.rejects(lstat(join(external, id)), { code: "ENOENT" });
     await rm(join(root, "research"));
     const scratch = researchWorkspace(id, root);
     await chmod(scratch, 0o755);
