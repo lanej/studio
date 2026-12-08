@@ -4,9 +4,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { runtimeProjectSchema, StudioProfile } from "@lanej/studio/config.ts";
-import { beadSchema } from "@lanej/studio/tasks/service-contracts.ts";
-import { ExecutionPhase, ExecutionStore, executionSchema } from "@lanej/studio/execution/store.ts";
+import { runtimeProjectSchema, StudioProfile } from "@lanej/indie/config.ts";
+import { beadSchema } from "@lanej/indie/tasks/service-contracts.ts";
+import { ExecutionPhase, ExecutionStore, executionSchema } from "@lanej/indie/execution/store.ts";
 import { maintainAttempt } from "../runtime/supervisor.ts";
 import { startAssignmentHeartbeat } from "../runtime/worker.ts";
 

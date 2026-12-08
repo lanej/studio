@@ -1,6 +1,6 @@
 import { CURSOR_MARKER, Editor, matchesKey, truncateToWidth, wrapTextWithAnsi, type TUI } from "@earendil-works/pi-tui";
 import { selectorText, type StatusTheme } from "@lanej/pi-components";
-import { beadEditSchema, type BeadEdit, type RuntimeBead } from "@lanej/studio/execution/status-beads.ts";
+import { beadEditSchema, type BeadEdit, type RuntimeBead } from "@lanej/indie/execution/status-beads.ts";
 import { statusLine } from "./status.ts";
 
 const labels = ["Title", "Description", "Acceptance criteria", "Priority"] as const;

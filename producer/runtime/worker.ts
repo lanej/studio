@@ -4,13 +4,13 @@ import { mkdirSync, realpathSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { WorktreeManager } from "@lanej/studio/vendor/task-runtime/worktrees.ts";
-import { AgentRole, defaultVerificationTimeoutMs, ReasoningLevel, loadConfig } from "@lanej/studio/config.ts";
-import { requireIntegration } from "@lanej/studio/integrations/availability.ts";
-import { snapshotTools } from "@lanej/studio/delegation/snapshot-tools.ts";
-import { processStart, run } from "@lanej/studio/process.ts";
-import { gitState } from "@lanej/studio/execution/verification-checks.ts";
-import { TaskDelivery } from "@lanej/studio/planning/plan.ts";
+import { WorktreeManager } from "@lanej/indie/vendor/task-runtime/worktrees.ts";
+import { AgentRole, defaultVerificationTimeoutMs, ReasoningLevel, loadConfig } from "@lanej/indie/config.ts";
+import { requireIntegration } from "@lanej/indie/integrations/availability.ts";
+import { snapshotTools } from "@lanej/indie/delegation/snapshot-tools.ts";
+import { processStart, run } from "@lanej/indie/process.ts";
+import { gitState } from "@lanej/indie/execution/verification-checks.ts";
+import { TaskDelivery } from "@lanej/indie/planning/plan.ts";
 import {
   ExecutionStore,
   ExecutionPhase,
@@ -19,25 +19,25 @@ import {
   hasUnappliedAnswer,
   pendingDecision,
   type Execution,
-} from "@lanej/studio/execution/store.ts";
-import type { RuntimeProject } from "@lanej/studio/execution/target.ts";
+} from "@lanej/indie/execution/store.ts";
+import type { RuntimeProject } from "@lanej/indie/execution/target.ts";
 import { reviewRevision } from "./review.ts";
 import { setWorkerPaneRole } from "./worker-terminal.ts";
 import { observeAssignment, workerAttendance } from "./observe-worker.ts";
-import { beadSchema } from "@lanej/studio/tasks/service-contracts.ts";
-import { requireUnattendedTask, ExecutionBeads, heartbeat } from "@lanej/studio/execution/beads.ts";
+import { beadSchema } from "@lanej/indie/tasks/service-contracts.ts";
+import { requireUnattendedTask, ExecutionBeads, heartbeat } from "@lanej/indie/execution/beads.ts";
 import { packageRoot } from "../roots.ts";
-import { writableTools } from "@lanej/studio/execution/tools.ts";
-import { safeGit, networkGit } from "@lanej/studio/execution/git.ts";
+import { writableTools } from "@lanej/indie/execution/tools.ts";
+import { safeGit, networkGit } from "@lanej/indie/execution/git.ts";
 import { deliverAssignment } from "./delivery.ts";
-import { preparePublicationBase } from "@lanej/studio/execution/publication-base.ts";
-import { approvedHandoffTask } from "@lanej/studio/execution/publication-graph.ts";
-import { octo } from "@lanej/studio/integrations/octo.ts";
+import { preparePublicationBase } from "@lanej/indie/execution/publication-base.ts";
+import { approvedHandoffTask } from "@lanej/indie/execution/publication-graph.ts";
+import { octo } from "@lanej/indie/integrations/octo.ts";
 import { recordDecision, decisionContract, requireDecisionPublicationReconciled } from "./decisions.ts";
-import { withAllocation } from "@lanej/studio/execution/allocation.ts";
-import { runtimeModelAllowed } from "@lanej/studio/execution/profile.ts";
-import { watchUsage } from "@lanej/studio/execution/usage.ts";
-import { leadClarifications } from "@lanej/studio/execution/amendment.ts";
+import { withAllocation } from "@lanej/indie/execution/allocation.ts";
+import { runtimeModelAllowed } from "@lanej/indie/execution/profile.ts";
+import { watchUsage } from "@lanej/indie/execution/usage.ts";
+import { leadClarifications } from "@lanej/indie/execution/amendment.ts";
 
 const workerResult = z.object({
   summary: z.string().min(1).max(8000),
@@ -233,7 +233,7 @@ export async function executeAssignment(
       throw new Error("The admitted role/model snapshot is unavailable");
     if (ctx.model?.provider !== attempt.controller.provider || ctx.model.id !== attempt.controller.model)
       throw new Error("The control host did not retain its admitted model");
-    const runner = await import("@lanej/studio/delegation/runner.mjs");
+    const runner = await import("@lanej/indie/delegation/runner.mjs");
     let round = 0;
     const child = async (
       role: AgentRole.Worker | AgentRole.Reviewer,

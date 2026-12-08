@@ -99,7 +99,7 @@ export class Fixture {
     const { work } = options;
     const fixtureId = work.split(sep).at(-1) ?? "fixture";
     this.name = `pi-local-${fixtureId}`;
-    this.driver = join(options.root, "scripts/studio");
+    this.driver = join(options.root, "scripts/indie");
     this.home = join(work, "pi-home");
     this.agent = join(work, "agent");
     this.state = join(work, "journal");

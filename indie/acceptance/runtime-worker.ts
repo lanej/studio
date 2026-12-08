@@ -908,7 +908,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   };
   startSupervisor();
   const lead = spawn(
-    options.terminalLauncher ?? join(root, "scripts/studio"),
+    options.terminalLauncher ?? join(root, "scripts/indie"),
     ["lead", "--", "--mode", "rpc", "--offline", "--no-mcp", "--model", "openai-codex/lead"],
     {
       cwd: fixture.workspace,

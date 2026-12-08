@@ -3,18 +3,14 @@ import { closeSync, constants, existsSync, mkdirSync, openSync, readlinkSync } f
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const studio = readlinkSync(fileURLToPath(new URL("../node_modules/@lanej/studio", import.meta.url)));
-const parent = dirname(studio);
-const legacyStudio = dirname(parent);
-const shared = dirname(legacyStudio);
+const indie = readlinkSync(fileURLToPath(new URL("../node_modules/@lanej/indie", import.meta.url)));
+const parent = dirname(indie);
 const lockName = ".studio-package-use.lock";
-const legacyPackage =
-  basename(parent) === "releases" && basename(legacyStudio) === "studio" && basename(shared) === "share";
 // The installer creates the lock before moving the manifest out of place.
 const installedPackage =
-  basename(studio) === "studio" &&
-  (basename(parent) === "lib" || existsSync(join(studio, "installation.json")) || existsSync(join(parent, lockName)));
-const lib = legacyPackage ? join(dirname(shared), "lib") : installedPackage ? parent : undefined;
+  basename(indie) === "indie" &&
+  (basename(parent) === "lib" || existsSync(join(indie, "installation.json")) || existsSync(join(parent, lockName)));
+const lib = installedPackage ? parent : undefined;
 
 if (lib !== undefined) {
   mkdirSync(lib, { recursive: true });
@@ -26,7 +22,7 @@ if (lib !== undefined) {
     const sharedNonblocking = 1 | 4;
     if (libc.symbols.flock(fd, sharedNonblocking) !== 0) {
       closeSync(fd);
-      throw new Error("Studio is replacing its installed package. Retry Producer after the upgrade finishes.");
+      throw new Error("Indie is replacing its installed package. Retry Producer after the upgrade finishes.");
     }
     // The descriptor holds the package in place for this process's lifetime.
   } finally {

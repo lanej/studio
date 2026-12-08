@@ -26,7 +26,7 @@ enum HelpTopic {
 }
 
 const program = new Command()
-  .name("studio")
+  .name("indie")
   .description("Start a daily-driver Pi session or run and inspect an existing bead")
   .version(manifest.version)
   .action(async () => {
@@ -42,7 +42,7 @@ program
   });
 registerRuntimeCommands(
   program.command("runtime").description("Control the independent approved-work runtime"),
-  "studio runtime",
+  "indie runtime",
 );
 const output = (value: unknown): void => {
   console.log(JSON.stringify(value, null, 2));
@@ -51,7 +51,7 @@ program
   .command("config")
   .description("Inspect configuration without changing settings or credentials")
   .option("--example", "Print a configuration example")
-  .option("--json", "Print Studio configuration as JSON (defaults to TOML)")
+  .option("--json", "Print Indie configuration as JSON (defaults to TOML)")
   .addOption(
     new Option(
       "--pi-models [catalog]",
@@ -266,46 +266,46 @@ program
   });
 program
   .command("bug")
-  .description("Prepare a Studio bug report")
+  .description("Prepare an Indie bug report")
   .command("template")
-  .description("Print the bundled Studio bug report template")
+  .description("Print the bundled Indie bug report template")
   .action(() => {
     process.stdout.write(readFileSync(join(packageRoot, "resources/bug-report.md"), "utf8"));
   });
 program
   .command("skill")
   .description("Read compact agent guidance without configuration or services")
-  .addOption(new Option("--topic <topic>", "Choose a Studio workflow").choices(Object.values(HelpTopic)))
+  .addOption(new Option("--topic <topic>", "Choose a Indie workflow").choices(Object.values(HelpTopic)))
   .action((options: { topic?: string }) => {
     const topic = options.topic === undefined ? undefined : z.enum(HelpTopic).parse(options.topic);
     const topics = {
-      [HelpTopic.BugReport]: `# Reporting a Studio bug
+      [HelpTopic.BugReport]: `# Reporting an Indie bug
 
-Run \`studio bug template > report.md\` to get the repository's template. Draft a short title and fill in the report from observed behavior and supplied evidence. Agent callers use the drafting-only bug-reporter. Review the title, body, and evidence before filing.
+Run \`indie bug template > report.md\` to get the repository's template. Draft a short title and fill in the report from observed behavior and supplied evidence. Agent callers use the drafting-only bug-reporter. Review the title, body, and evidence before filing.
 
 File the reviewed report with \`octo-manager issue file --repo lanej/studio --title TITLE --body-file report.md\`. Octo returns the issue URL and request ID. If the outcome is unconfirmed, retry with \`--request-id ID\` and the same report to check for the saved issue.`,
       [HelpTopic.Tasks]:
-        "Use studio tasks [FULL_ID] [--json]. Use beadsService.url and projectId for the HTTP workflow. Existing workspace/database/branch settings still support read-only inspection. Containment and blockers remain separate. Observed descriptions are not accepted execution scope.",
+        "Use indie tasks [FULL_ID] [--json]. Use beadsService.url and projectId for the HTTP workflow. Existing workspace/database/branch settings still support read-only inspection. Containment and blockers remain separate. Observed descriptions are not accepted execution scope.",
       [HelpTopic.Compaction]:
         "Load the Pi package to enable idle compaction. Defaults: five settled minutes AND 60% context use. Active work, drafts, dialogs, queued input, unknown usage, and active child work prevent compaction. Failed attempts do not loop. Pi near-limit compaction remains independent.",
       [HelpTopic.Profile]:
-        "Configure one global profile using studio config --example. Choose each role’s provider and model independently. studio config --pi-models --region REGION generates Mantle entries for Pi models.json. /studio-profile applies the configured lead model in Pi.",
+        "Configure one global profile using indie config --example. Choose each role’s provider and model independently. indie config --pi-models --region REGION generates Mantle entries for Pi models.json. /studio-profile applies the configured lead model in Pi.",
       [HelpTopic.Dispatch]:
-        "From the repository in Zellij: studio start BEAD_ID -- bun run test. Supply a check that covers the accepted criteria; omit it for human review. Repeat the command to focus the registered worker. Use /task-submit SUMMARY in its Pi pane. Inspect studio tasks BEAD_ID --json for the result.",
+        "From the repository in Zellij: indie start BEAD_ID -- bun run test. Supply a check that covers the accepted criteria; omit it for human review. Repeat the command to focus the registered worker. Use /task-submit SUMMARY in its Pi pane. Inspect indie tasks BEAD_ID --json for the result.",
       [HelpTopic.Runtime]:
-        "Use studio runtime status --summary for a bounded snapshot with attempt and pending request IDs, or --json for full receipts. In a terminal, Enter opens the task preview. Use studio runtime bead close PROJECT_ID BEAD_ID --reason TEXT or studio runtime bead delete PROJECT_ID BEAD_ID --confirm BEAD_ID to act on one eligible bead in an enrolled project.",
+        "Use indie runtime status --summary for a bounded snapshot with attempt and pending request IDs, or --json for full receipts. In a terminal, Enter opens the task preview. Use indie runtime bead close PROJECT_ID BEAD_ID --reason TEXT or indie runtime bead delete PROJECT_ID BEAD_ID --confirm BEAD_ID to act on one eligible bead in an enrolled project.",
     } satisfies Record<HelpTopic, string>;
     console.log(
       topic !== undefined
         ? topics[topic]
-        : `# Studio\n\nRun studio or studio lead for a daily-driver Pi session in the current directory. No bead or integrations are required. Use studio lead -- PI_OPTIONS for native Pi options, including --continue and --resume. Apply the configured lead model inside Pi with /studio-profile.\n\nCommands: lead, config, doctor, tasks, start, resume.\nTopics: ${Object.values(HelpTopic).join(", ")}. Read one with studio skill --topic NAME.\n\n${topics[HelpTopic.Dispatch]}`,
+        : `# Indie\n\nRun indie or indie lead for a daily-driver Pi session in the current directory. No bead or integrations are required. Use indie lead -- PI_OPTIONS for native Pi options, including --continue and --resume. Apply the configured lead model inside Pi with /studio-profile.\n\nCommands: lead, config, doctor, tasks, start, resume.\nTopics: ${Object.values(HelpTopic).join(", ")}. Read one with indie skill --topic NAME.\n\n${topics[HelpTopic.Dispatch]}`,
     );
   });
 
 const completionSetup = `Opt-in, for this shell only (no dotfile changes):
-  Bash: source <(studio completion bash)
-  Zsh:  autoload -Uz compinit; compinit; source <(studio completion zsh)
-  Fish: studio completion fish | source
+  Bash: source <(indie completion bash)
+  Zsh:  autoload -Uz compinit; compinit; source <(indie completion zsh)
+  Fish: indie completion fish | source
 Or save the output to a file and source it explicitly.
 Candidates are static and offline; no task, branch, credential or service lookup.`;
 
@@ -372,7 +372,7 @@ function completionScript(shell: string): string {
     .join("\n");
   if (shell === "bash")
     return `${header}
-_studio_complete() {
+_indie_complete() {
   local candidate word index last=-1 value_prefix=''
   local -a words=()
   # Readline splits '=' by default. Rejoin locally for the CLI query; leave
@@ -395,33 +395,33 @@ _studio_complete() {
   while IFS= read -r candidate; do
     candidate="\${candidate#"$value_prefix"}"
     [[ -n "$candidate" ]] && COMPREPLY+=("$candidate")
-  done < <(studio completion --query -- "\${words[@]}")
+  done < <(indie completion --query -- "\${words[@]}")
 }
-complete -F _studio_complete studio
+complete -F _indie_complete indie
 `;
   if (shell === "zsh")
-    return `#compdef studio
+    return `#compdef indie
 ${header}
-_studio() {
+_indie() {
   local -a candidates
-  candidates=("\${(@f)$(studio completion --query -- "\${words[@]:1:$((CURRENT - 1))}")}")
+  candidates=("\${(@f)$(indie completion --query -- "\${words[@]:1:$((CURRENT - 1))}")}")
   [[ -n "\${candidates[1]}" ]] && compadd -- "\${candidates[@]}"
 }
 # Run on the first autoloaded call; sourcing only registers the function.
-if [[ "\${funcstack[1]}" == "_studio" ]]; then
-  _studio "$@"
+if [[ "\${funcstack[1]}" == "_indie" ]]; then
+  _indie "$@"
 else
-  compdef _studio studio
+  compdef _indie indie
 fi
 `;
   return `${header}
-function __studio_candidates
+function __indie_candidates
   set -l words (commandline -opc)
   set -e words[1]
   set -l current (commandline -ct)
-  studio completion --query -- $words "$current"
+  indie completion --query -- $words "$current"
 end
-complete -c studio -f -a '(__studio_candidates)'
+complete -c indie -f -a '(__indie_candidates)'
 `;
 }
 
@@ -433,7 +433,7 @@ program
   .addOption(new Option("--query", "Query offline candidates").hideHelp())
   .addHelpText("after", `\n${completionSetup}`)
   .action((shell: string | undefined) => {
-    if (shell === undefined) throw new Error("Usage: studio completion <bash|zsh|fish>");
+    if (shell === undefined) throw new Error("Usage: indie completion <bash|zsh|fish>");
     console.log(completionScript(shell));
   });
 

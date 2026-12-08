@@ -838,7 +838,7 @@ async function checkPublication(
 const {
   values: { output, studio },
 } = parseArgs({ options: { output: { type: "string" }, studio: { type: "string" } } });
-const launcher = resolve(studio ?? join(root, "scripts/studio"));
+const launcher = resolve(studio ?? join(root, "scripts/indie"));
 const packageRoot = dirname(dirname(await realpath(launcher)));
 const beadsProject = crypto.randomUUID();
 const provider = socratesProvider(

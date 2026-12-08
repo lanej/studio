@@ -3,7 +3,7 @@
   "configVersion": 0,
   "workspaces": {
     "": {
-      "name": "@lanej/studio",
+      "name": "@lanej/indie",
       "dependencies": {
         "@bufbuild/protobuf": "2.17.0",
         "@lanej/copydesk": "file:vendor/copydesk",

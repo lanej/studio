@@ -89,17 +89,17 @@ try {
   ];
   const cases: [string, string][] = [
     ["studio runt", "runtime"],
-    ["studio start offline-id --wor", "--worker"],
-    ["studio skill --topic=comp", "--topic=compaction"],
+    ["indie start offline-id --wor", "--worker"],
+    ["indie skill --topic=comp", "--topic=compaction"],
     ["studio runt", "runtime"],
-    ["studio runtime stat", "status"],
-    ["studio runtime status --he", "--help"],
-    ["studio tasks --js", "--json"],
-    ["studio start offline-id --profile=p", "--profile=p"],
-    ["studio skill --topic comp", "compaction"],
-    ["studio runtime help stat", "status"],
-    ["studio doctor --js", "--js"],
-    ["studio tasks unavailable-id", "unavailable-id"],
+    ["indie runtime stat", "status"],
+    ["indie runtime status --he", "--help"],
+    ["indie tasks --js", "--json"],
+    ["indie start offline-id --profile=p", "--profile=p"],
+    ["indie skill --topic comp", "compaction"],
+    ["indie runtime help stat", "status"],
+    ["indie doctor --js", "--js"],
+    ["indie tasks unavailable-id", "unavailable-id"],
   ];
   for (const { shell, session = shell, args, setup } of launch) {
     let tail = "";
@@ -154,7 +154,7 @@ try {
       "fish",
       "--no-config",
       "-c",
-      "source ./fish.completion; complete -C 'studio start id --wor'; complete -C 'studio tasks unavailable-id'",
+      "source ./fish.completion; complete -C 'indie start id --wor'; complete -C 'indie tasks unavailable-id'",
     ],
     { cwd: directory, env, timeout: 15_000 },
   );

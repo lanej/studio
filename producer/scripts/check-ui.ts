@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { TerminalScreen } from "@lanej/studio/acceptance/terminal-screen.ts";
+import { TerminalScreen } from "@lanej/indie/acceptance/terminal-screen.ts";
 
 const fixture = await mkdtemp(join(tmpdir(), "producer-ui-"));
 const launcher = fileURLToPath(new URL("./producer", import.meta.url));

@@ -16,7 +16,7 @@ export function interactiveTask(bead: NativeBead): boolean {
 export function requireUnattendedTask(bead: NativeBead): void {
   if (interactiveTask(bead))
     throw new Error(
-      "Task-bound interactive children require studio start with their approved delivery mode; unattended execution is disabled",
+      "Task-bound interactive children require indie start with their approved delivery mode; unattended execution is disabled",
     );
 }
 

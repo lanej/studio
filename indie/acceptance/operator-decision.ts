@@ -416,7 +416,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert.equal(restored.launchToken, first.launchToken);
     assert.equal(workerQuestions, 1);
     await assert.rejects(
-      run(join(root, "scripts/studio"), ["runtime", "retry", first.id], {
+      run(join(root, "scripts/indie"), ["runtime", "retry", first.id], {
         cwd: fixture.workspace,
         env,
       }),
@@ -481,14 +481,14 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert.equal(second.verification?.exitCode, 0);
     assert.equal(second.review, undefined);
     await assert.rejects(
-      run(join(root, "scripts/studio"), ["runtime", "answer", first.id, initialQuestion.id, "--text", answer], {
+      run(join(root, "scripts/indie"), ["runtime", "answer", first.id, initialQuestion.id, "--text", answer], {
         cwd: fixture.workspace,
         env,
       }),
       /stale or superseded/u,
     );
     const lost = spawn(
-      join(root, "scripts/studio"),
+      join(root, "scripts/indie"),
       ["runtime", "answer", first.id, secondRequest.id, "--text", secondAnswer],
       { cwd: fixture.workspace, env, stdio: ["ignore", "ignore", "pipe"] },
     );
@@ -502,7 +502,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     const answered = store.attempt(first.id);
     const replay: unknown = JSON.parse(
       await run(
-        join(root, "scripts/studio"),
+        join(root, "scripts/indie"),
         ["runtime", "answer", first.id, secondRequest.id, "--text", secondAnswer],
         { cwd: fixture.workspace, env },
       ),
@@ -510,7 +510,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert.equal(z.object({ request: z.string() }).parse(replay).request, secondRequest.id);
     assert.deepEqual(store.attempt(first.id), answered);
     await assert.rejects(
-      run(join(root, "scripts/studio"), ["runtime", "answer", first.id, secondRequest.id, "--text", "conflict"], {
+      run(join(root, "scripts/indie"), ["runtime", "answer", first.id, secondRequest.id, "--text", "conflict"], {
         cwd: fixture.workspace,
         env,
       }),

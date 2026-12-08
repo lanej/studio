@@ -172,7 +172,7 @@ function configure(packagePath: string, agent: string): void {
       throw error;
     }
   });
-  console.log("Registered Studio.");
+  console.log("Registered Indie.");
 }
 
 try {

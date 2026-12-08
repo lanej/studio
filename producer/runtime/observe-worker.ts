@@ -2,15 +2,15 @@ import type { AgentSession, AgentSessionEvent } from "@earendil-works/pi-coding-
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { ExecutionStore } from "@lanej/studio/execution/store.ts";
-import { processFailure } from "@lanej/studio/process.ts";
-import { ExecutionPhase } from "@lanej/studio/execution/phase.ts";
+import type { ExecutionStore } from "@lanej/indie/execution/store.ts";
+import { processFailure } from "@lanej/indie/process.ts";
+import { ExecutionPhase } from "@lanej/indie/execution/phase.ts";
 import type {
   Attendance,
   AttemptBinding,
   ObservationEvent,
   ObservationRole,
-} from "@lanej/studio/execution/observation.ts";
+} from "@lanej/indie/execution/observation.ts";
 
 function plain(text: string): string {
   return stripTerminalSequences(text).replace(/[^\P{Cc}\n\t]/gu, " ");

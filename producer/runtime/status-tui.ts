@@ -1,6 +1,6 @@
-import { matchesPaneKey, paneKeyHint, paneKeyPair } from "@lanej/studio/components/pane-keybindings.ts";
-import { loadConfig } from "@lanej/studio/config.ts";
-import sageUI from "@lanej/studio/resources/sage-terminal-ui.json" with { type: "json" };
+import { matchesPaneKey, paneKeyHint, paneKeyPair } from "@lanej/indie/components/pane-keybindings.ts";
+import { loadConfig } from "@lanej/indie/config.ts";
+import sageUI from "@lanej/indie/resources/sage-terminal-ui.json" with { type: "json" };
 import {
   backgroundAnsi,
   foregroundAnsi,
@@ -16,11 +16,11 @@ import {
 } from "@earendil-works/pi-tui";
 import { createStatusBoard, type StatusColumn, type StatusItem, type StatusMark } from "@lanej/pi-components";
 import { basename } from "node:path";
-import sage from "@lanej/studio/resources/sage-midnight.json" with { type: "json" };
-import { ExecutionPhase } from "@lanej/studio/execution/phase.ts";
+import sage from "@lanej/indie/resources/sage-midnight.json" with { type: "json" };
+import { ExecutionPhase } from "@lanej/indie/execution/phase.ts";
 import { readRuntimeStatus, runtimeAttemptGroups, statusLine, type RuntimeStatus } from "./status.ts";
 import { dashboardOverview } from "./status-overview.ts";
-import type { Execution } from "@lanej/studio/execution/store.ts";
+import type { Execution } from "@lanej/indie/execution/store.ts";
 import { RuntimeTaskPreview, type RuntimeStatusStyle } from "./status-preview.ts";
 import { activeWorkerPanes, dashboardZellij, type ActiveWorkerPane } from "./worker-terminal.ts";
 import { RuntimeWorkerView } from "./worker-view.ts";

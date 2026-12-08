@@ -1,11 +1,11 @@
-import { defaultVerificationTimeoutMs } from "@lanej/studio/config.ts";
-import { safeGit } from "@lanej/studio/execution/git.ts";
-import { verificationSandbox } from "@lanej/studio/execution/sandbox.ts";
+import { defaultVerificationTimeoutMs } from "@lanej/indie/config.ts";
+import { safeGit } from "@lanej/indie/execution/git.ts";
+import { verificationSandbox } from "@lanej/indie/execution/sandbox.ts";
 import { z } from "zod";
-import { gitState, runCheck } from "@lanej/studio/execution/verification-checks.ts";
-import { processFailure, processMatchesStart, processStart } from "@lanej/studio/process.ts";
-import { ExecutionStore, VerificationPhase } from "@lanej/studio/execution/store.ts";
-import { ExecutionBeads } from "@lanej/studio/execution/beads.ts";
+import { gitState, runCheck } from "@lanej/indie/execution/verification-checks.ts";
+import { processFailure, processMatchesStart, processStart } from "@lanej/indie/process.ts";
+import { ExecutionStore, VerificationPhase } from "@lanej/indie/execution/store.ts";
+import { ExecutionBeads } from "@lanej/indie/execution/beads.ts";
 
 /** A verifier keeps its timeout and parent-liveness guard even if its control host dies. */
 export async function runVerification(id: string, token: string): Promise<void> {

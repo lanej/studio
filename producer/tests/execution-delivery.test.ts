@@ -14,9 +14,9 @@ import {
   ExecutionPhase,
   VerificationPhase,
   executionSchema,
-} from "@lanej/studio/execution/store.ts";
-import { projectSchema } from "@lanej/studio/execution/target.ts";
-import { StudioProfile } from "@lanej/studio/config.ts";
+} from "@lanej/indie/execution/store.ts";
+import { projectSchema } from "@lanej/indie/execution/target.ts";
+import { StudioProfile } from "@lanej/indie/config.ts";
 
 const firstHead = "1".repeat(40);
 const nextHead = "2".repeat(40);

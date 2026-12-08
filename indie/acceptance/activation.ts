@@ -408,7 +408,7 @@ export default function (pi) {
   await pausedCommand;
   const runtimeConfig = join(temporary, "runtime.json");
   await writeFile(runtimeConfig, JSON.stringify({ runtime: { enabled: true, pollMs: 1000, projects: [] } }));
-  background = new Host(join(status.installed_release, "scripts/studio"), ["runtime", "serve"], {
+  background = new Host(join(status.installed_release, "scripts/indie"), ["runtime", "serve"], {
     ...env,
     STUDIO_CONFIG: runtimeConfig,
   });

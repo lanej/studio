@@ -204,7 +204,7 @@ export class PiTerminal {
     this.screen = new TerminalScreen(columns, rows);
     this.pty = new NativePty(
       [
-        options.launcher ?? join(root, "scripts/studio"),
+        options.launcher ?? join(root, "scripts/indie"),
         "lead",
         "--",
         "--offline",

@@ -14,16 +14,16 @@ import { takeProgramResumeToken } from "@earendil-works/pi-tui";
 import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { ReasoningLevel } from "@lanej/studio/config.ts";
+import { ReasoningLevel } from "@lanej/indie/config.ts";
 import { studioRoot } from "../roots.ts";
-import { registerReadRendering } from "@lanej/studio/model-tools/read-renderer.ts";
-import { processFailure, processStart } from "@lanej/studio/process.ts";
+import { registerReadRendering } from "@lanej/indie/model-tools/read-renderer.ts";
+import { processFailure, processStart } from "@lanej/indie/process.ts";
 import { retainedAssignmentInput } from "./interactive-attendance.ts";
-import { currentPaneId, requireInteractivePane } from "@lanej/studio/execution/interactive-target.ts";
-import { ExecutionPhase, ExecutionStore, VerificationPhase, type Execution } from "@lanej/studio/execution/store.ts";
+import { currentPaneId, requireInteractivePane } from "@lanej/indie/execution/interactive-target.ts";
+import { ExecutionPhase, ExecutionStore, VerificationPhase, type Execution } from "@lanej/indie/execution/store.ts";
 import { executeAssignment, type InteractiveWorker } from "./worker.ts";
-import { runtimeModelAllowed } from "@lanej/studio/execution/profile.ts";
-import { watchUsage } from "@lanej/studio/execution/usage.ts";
+import { runtimeModelAllowed } from "@lanej/indie/execution/profile.ts";
+import { watchUsage } from "@lanej/indie/execution/usage.ts";
 
 // This SDK entrypoint bypasses Pi's CLI, which consumes the terminal resume token at startup.
 takeProgramResumeToken();

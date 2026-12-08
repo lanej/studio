@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TaskDelivery } from "@lanej/studio/planning/plan.ts";
+import { TaskDelivery } from "@lanej/indie/planning/plan.ts";
 import { parseWorkerResult } from "../runtime/worker.ts";
 
 await test("local results consume only summary while retaining the original response", () => {

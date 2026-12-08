@@ -5,19 +5,19 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const indie = join(root, "../indie");
-const studio = realpathSync(
-  process.argv[2] ?? (existsSync(join(indie, "package.json")) ? indie : join(homedir(), ".local/lib/studio")),
+const packagePath = realpathSync(
+  process.argv[2] ?? (existsSync(join(indie, "package.json")) ? indie : join(homedir(), ".local/lib/indie")),
 );
-const manifest: unknown = JSON.parse(readFileSync(join(studio, "package.json"), "utf8"));
+const manifest: unknown = JSON.parse(readFileSync(join(packagePath, "package.json"), "utf8"));
 if (
   typeof manifest !== "object" ||
   manifest === null ||
   !("name" in manifest) ||
-  manifest.name !== "@lanej/studio" ||
+  manifest.name !== "@lanej/indie" ||
   !("version" in manifest) ||
   manifest.version !== "0.1.1"
 )
-  throw new Error("Producer requires a prepared Studio 0.1.1 package or checkout.");
+  throw new Error("Producer requires a prepared Indie 0.1.1 package or checkout.");
 
 const dependencies = [
   "@earendil-works/pi-ai",
@@ -30,10 +30,10 @@ const dependencies = [
   "zod",
 ];
 const links = [
-  { name: "@lanej/studio", target: studio },
+  { name: "@lanej/indie", target: packagePath },
   ...dependencies.map((name) => ({
     name,
-    target: realpathSync(join(studio, "node_modules", name)),
+    target: realpathSync(join(packagePath, "node_modules", name)),
   })),
 ];
 
@@ -42,7 +42,7 @@ for (const { name, target } of links) {
   const existing = lstatSync(path, { throwIfNoEntry: false });
   if (existing && (!existing.isSymbolicLink() || realpathSync(path) !== target))
     throw new Error(
-      `Preserving existing dependency ${path}. Use a fresh Producer checkout to bind a different Studio package.`,
+      `Preserving existing dependency ${path}. Use a fresh Producer checkout to bind a different Indie package.`,
     );
 }
 for (const { name, target } of links) {
@@ -51,4 +51,4 @@ for (const { name, target } of links) {
   mkdirSync(dirname(path), { recursive: true });
   symlinkSync(target, path, "dir");
 }
-console.log(`Producer uses Studio at ${studio}`);
+console.log(`Producer uses Indie at ${packagePath}`);

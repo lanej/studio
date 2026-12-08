@@ -289,7 +289,7 @@ async function journey(
   assert.ok(lead, "Missing Studio pane");
   const studio = lead.id;
   const command = [
-    join(root, "scripts/studio"),
+    join(root, "scripts/indie"),
     "lead",
     "--",
     "--offline",

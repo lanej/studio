@@ -1,6 +1,6 @@
 import { Command, Option } from "commander";
 import manifest from "./package.json" with { type: "json" };
-import { startSession } from "@lanej/studio/sessions/launcher.ts";
+import { startSession } from "@lanej/indie/sessions/launcher.ts";
 import { registerRuntimeCommands } from "./runtime/cli.ts";
 
 const program = new Command()

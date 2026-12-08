@@ -1,5 +1,5 @@
 {
-  "extends": "@lanej/studio/.typescript-quality/tsconfig.strict.json",
+  "extends": "@lanej/indie/.typescript-quality/tsconfig.strict.json",
   "compilerOptions": {
     "target": "ES2023",
     "module": "ESNext",

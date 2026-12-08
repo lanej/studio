@@ -122,7 +122,7 @@ async function focusRegisteredPane(
 ): Promise<Attempt> {
   if (record.pid === null || record.pane === null || record.revision === null) {
     throw new Error(
-      `Attempt ${record.id} is ${record.phase}. ${record.message}. Inspect studio tasks ${record.bead.id} --json`,
+      `Attempt ${record.id} is ${record.phase}. ${record.message}. Inspect indie tasks ${record.bead.id} --json`,
     );
   }
   await service.requireCurrent(record.bead, record.revision, record.id);

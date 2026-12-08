@@ -1,10 +1,10 @@
 # Local worker acceptance
 
-Provide Bun satisfying `package.json`'s `engines.bun` minimum on `PATH`. The harness exercises the same `scripts/studio` source entrypoint used by installed releases.
+Provide Bun satisfying `package.json`'s `engines.bun` minimum on `PATH`. The harness exercises the same `scripts/indie` source entrypoint used by installed releases.
 
 From the package root, run `bun run test:local` after installing package dependencies and the native `zellij` and `worktree` commands. The harness reads pinned Beads and Dolt binaries from `~/.local/share/beads-service/runtime.json`; set both `STUDIO_NATIVE_BD` and `STUDIO_NATIVE_DOLT` to use explicit binaries instead.
 
-For approval and supervised execution cases, bind a [Producer checkout](https://github.com/lanej/producer) to the Studio package under test with `bun run link:studio -- /path/to/studio`. Put the Producer checkout's `scripts` directory on PATH for these fixtures.
+For approval and supervised execution cases, bind a [Producer checkout](https://github.com/lanej/producer) to the Studio package under test with `bun run link:indie -- /path/to/studio`. Put the Producer checkout's `scripts` directory on PATH for these fixtures.
 
 The fixture creates its own Dolt server, Beads HTTP service, Git repository, managed worktrees, Pi agent directory, journal and Zellij session. It makes Paseo unavailable and guards against driver subprocess calls to either Paseo or Zellij. Zellij itself runs as the native terminal under test. Studio uses the Unix socket for pane launch, discovery, and focus. It preserves existing services and terminal sessions. A deterministic loopback OpenAI-compatible provider lets the real interactive Pi acknowledge the accepted bead context and subsequent guidance in the same worker pane. The successful case invokes the real `task_submit_result` tool; failure cases use the native `/task-submit` command. This exercises native Pi input, extension dispatch, tool execution and SDK streaming; it does not assess an external model's reasoning or credentials.
 

@@ -21,7 +21,7 @@ on:
       - 'indie/.npmrc'
       - 'indie/patches/**'
       - 'indie/scripts/pi'
-      - 'indie/scripts/studio'
+      - 'indie/scripts/indie'
       - 'indie/acceptance/install-worktree-manager'
       - 'indie/acceptance/install-document-tools'
       - 'indie/acceptance/fixtures/**'
@@ -51,7 +51,7 @@ on:
       - 'indie/.npmrc'
       - 'indie/patches/**'
       - 'indie/scripts/pi'
-      - 'indie/scripts/studio'
+      - 'indie/scripts/indie'
       - 'indie/acceptance/install-worktree-manager'
       - 'indie/acceptance/install-document-tools'
       - 'indie/acceptance/fixtures/**'
@@ -95,7 +95,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y shellcheck bubblewrap fonts-dejavu-mono fd-find ripgrep
-          shellcheck scripts/pi scripts/studio acceptance/install-worktree-manager acceptance/install-document-tools
+          shellcheck scripts/pi scripts/indie acceptance/install-worktree-manager acceptance/install-document-tools
       - name: Verify Sage Markdown in native Studio
         run: bun run test:markdown-native -- --output "$RUNNER_TEMP/markdown-evidence"
       - uses: actions/upload-artifact@v4

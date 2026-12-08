@@ -1,20 +1,20 @@
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { stateDirectory } from "@lanej/studio/config/state.ts";
-import { loadConfig } from "@lanej/studio/config.ts";
-import { processMatchesStart } from "@lanej/studio/process.ts";
-import { ExecutionPhase } from "@lanej/studio/execution/phase.ts";
-import { effectiveMergePolicy } from "@lanej/studio/execution/policy.ts";
+import { stateDirectory } from "@lanej/indie/config/state.ts";
+import { loadConfig } from "@lanej/indie/config.ts";
+import { processMatchesStart } from "@lanej/indie/process.ts";
+import { ExecutionPhase } from "@lanej/indie/execution/phase.ts";
+import { effectiveMergePolicy } from "@lanej/indie/execution/policy.ts";
 import {
   ExecutionStore,
   pendingDecision,
   type AllocationOwner,
   type Execution,
   type Supervisor,
-} from "@lanej/studio/execution/store.ts";
-import type { RuntimeProject } from "@lanej/studio/execution/target.ts";
-import type { UsageSnapshot } from "@lanej/studio/execution/usage.ts";
+} from "@lanej/indie/execution/store.ts";
+import type { RuntimeProject } from "@lanej/indie/execution/target.ts";
+import type { UsageSnapshot } from "@lanej/indie/execution/usage.ts";
 
 export interface RuntimeStatus extends UsageSnapshot {
   supervisor: Supervisor | null;

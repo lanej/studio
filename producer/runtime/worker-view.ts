@@ -1,4 +1,4 @@
-import { loadConfig } from "@lanej/studio/config.ts";
+import { loadConfig } from "@lanej/indie/config.ts";
 import {
   createBashToolDefinition,
   createEditToolDefinition,
@@ -29,9 +29,9 @@ import {
   type MarkdownTheme,
   type TUI,
 } from "@earendil-works/pi-tui";
-import { configuredMarkdownTheme, piTheme } from "@lanej/studio/execution/pi-theme.ts";
-import { readRenderers } from "@lanej/studio/model-tools/read-renderer.ts";
-import { processFailure, processMatchesStart } from "@lanej/studio/process.ts";
+import { configuredMarkdownTheme, piTheme } from "@lanej/indie/execution/pi-theme.ts";
+import { readRenderers } from "@lanej/indie/model-tools/read-renderer.ts";
+import { processFailure, processMatchesStart } from "@lanej/indie/process.ts";
 import {
   changeObservation,
   type AttemptBinding,
@@ -39,9 +39,9 @@ import {
   type ObservationRole,
   type Recording,
   type RuntimeObservation,
-} from "@lanej/studio/execution/observation.ts";
-import { ExecutionStore, type Execution } from "@lanej/studio/execution/store.ts";
-import { ExecutionPhase } from "@lanej/studio/execution/phase.ts";
+} from "@lanej/indie/execution/observation.ts";
+import { ExecutionStore, type Execution } from "@lanej/indie/execution/store.ts";
+import { ExecutionPhase } from "@lanej/indie/execution/phase.ts";
 import { statusLine } from "./status.ts";
 
 const guidanceState: Record<Guidance["state"], string> = {

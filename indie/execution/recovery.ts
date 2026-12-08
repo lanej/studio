@@ -64,7 +64,7 @@ export async function retainClaim(
       row.revision = claimed.revision;
       row.phase = ExecutionPhase.Parked;
       row.message =
-        "Interactive child retained without unattended execution; inspect and reconcile its retained claim/ownership before using studio start with the approved delivery mode";
+        "Interactive child retained without unattended execution; inspect and reconcile its retained claim/ownership before using indie start with the approved delivery mode";
     });
     return;
   }

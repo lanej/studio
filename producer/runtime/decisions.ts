@@ -3,9 +3,9 @@ import { isDeepStrictEqual } from "node:util";
 import { join } from "node:path";
 import { realpathSync, existsSync } from "node:fs";
 import { z } from "zod";
-import { loadConfig } from "@lanej/studio/config.ts";
-import { ExecutionBeads, requireUnattendedTask } from "@lanej/studio/execution/beads.ts";
-import { retryWriterFence } from "@lanej/studio/execution/recovery.ts";
+import { loadConfig } from "@lanej/indie/config.ts";
+import { ExecutionBeads, requireUnattendedTask } from "@lanej/indie/execution/beads.ts";
+import { retryWriterFence } from "@lanej/indie/execution/recovery.ts";
 import {
   ExecutionStore,
   ExecutionPhase,
@@ -15,7 +15,7 @@ import {
   operatorDecisionSchema,
   type Execution,
   type OperatorDecision,
-} from "@lanej/studio/execution/store.ts";
+} from "@lanej/indie/execution/store.ts";
 
 /** Excludes process/lease/result fields, which legitimately change while the accepted contract is retained. */
 export function decisionContract(record: Execution): string {

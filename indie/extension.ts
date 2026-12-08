@@ -321,7 +321,7 @@ export function registerStudio(
         });
         if (!source)
           ctx.ui.notify(
-            "Configure a Beads service or read-only workspace in your Studio configuration. Run studio config --example for a service example.",
+            "Configure a Beads service or read-only workspace in your Studio configuration. Run indie config --example for a service example.",
             "warning",
           );
         return source;

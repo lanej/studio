@@ -4,11 +4,11 @@
 
 Investigate a codebase, shape a plan, and make changes with an agent in your terminal. Indie keeps the conversation, the decisions, and the work in view—from a quick fix in your current checkout to a set of tasks running in separate worktrees.
 
-**[Install](#install)** · [See Studio at work](#see-studio-at-work) · [Read the guide](docs/guide.md) · [The story behind Studio](https://lanej.io/writing/studio/)
+**[Install](#install)** · [See Indie at work](#see-indie-at-work) · [Read the guide](docs/guide.md) · [The story behind Studio](https://lanej.io/writing/studio/)
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/assets/studio-overview-mobile.svg">
-  <img src="docs/assets/studio-overview.svg" alt="The Studio workflow: decide and approve in Studio, run and verify with its Producer runtime, and publish and follow up through the optional Publisher integration." width="100%">
+  <img src="docs/assets/studio-overview.svg" alt="Decide and approve in Indie, run and verify with Producer, and publish and follow up through Publisher." width="100%">
 </picture>
 
 - **Start with a conversation.** Read code, make an edit, run a command, and verify the result in any checkout.
@@ -17,15 +17,15 @@ Investigate a codebase, shape a plan, and make changes with an agent in your ter
 
 ## Install
 
-Indie runs on **macOS and Linux**. You need **Git and Bun 1.4.5 or newer** on your `PATH`. The [package manifest](package.json) records the current Bun minimum. Studio includes its pinned [Pi coding-agent host](https://github.com/earendil-works/pi/tree/v1.8.0/packages/coding-agent).
+Indie runs on **macOS and Linux**. You need **Git and Bun 1.4.5 or newer** on your `PATH`. The [package manifest](package.json) records the current Bun minimum. Indie includes its pinned [Pi coding-agent host](https://github.com/earendil-works/pi/tree/v1.8.0/packages/coding-agent).
 
 ```sh
 git clone https://github.com/lanej/studio.git ~/src/studio
-cd ~/src/studio
-bun scripts/lifecycle.mjs build
+cd ~/src/studio/indie
+bun run install:local
 ```
 
-The installer also exposes the existing `studio` command for scripts and earlier setups. It creates `${XDG_CONFIG_HOME:-~/.config}/studio/config.toml` from the [example configuration](config.example.toml) when neither Studio config file exists. It preserves existing TOML and JSON files and skips creation when `STUDIO_CONFIG` selects a file.
+The installer retires a recognized Studio launcher and registers Indie with Pi. Existing settings and session state stay in their current locations. The installer creates `${XDG_CONFIG_HOME:-~/.config}/studio/config.toml` from the [example configuration](config.example.toml) when neither Studio config file exists. It preserves existing TOML and JSON files and skips creation when `STUDIO_CONFIG` selects a file.
 
 Then open a project:
 
@@ -35,19 +35,19 @@ cd /path/to/your/project
 indie
 ```
 
-Add the `PATH` line to your shell configuration if `~/.local/bin` is not already there. In Studio, use `/login` to connect a supported provider and `/model` to choose a model. Existing Pi credentials and settings are preserved.
+Add the `PATH` line to your shell configuration if `~/.local/bin` is not already there. In Indie, use `/login` to connect a supported provider and `/model` to choose a model. Existing Pi credentials and settings are preserved.
 
 Try a first prompt:
 
 > Help me understand this project. Where does a request enter, and how does it reach the database?
 
-Ordinary coding works without Producer, Beads, Zellij, or the worktree manager. For managed task execution, install [Producer](https://github.com/lanej/producer) and configure the [runtime integrations](RUNTIME.md#independent-ownership).
+Ordinary coding works without Producer, Beads, Zellij, or the worktree manager. For managed task execution, install [Producer](../producer/) and configure the [runtime integrations](RUNTIME.md#independent-ownership).
 
 **Match the screenshots:** choose `sage-midnight` in `/settings`. [Sage Midnight](https://lanej.io/sage-midnight/) is bundled; a fresh standalone install starts with the `dotfiles` theme, and upgrades preserve your existing selection.
 
 Already using [dotfiles](https://github.com/lanej/dotfiles)? Run `make studio-install` there. See the [installation guide](docs/guide.md#install) for configuration, alternate paths, and updates.
 
-## See Studio at work
+## See Indie at work
 
 ### Make decisions in context
 

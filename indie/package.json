@@ -1,5 +1,5 @@
 {
-  "name": "@lanej/studio",
+  "name": "@lanej/indie",
   "version": "0.1.1",
   "private": true,
   "type": "module",
@@ -15,7 +15,7 @@
     ]
   },
   "scripts": {
-    "studio": "scripts/studio",
+    "indie": "scripts/indie",
     "test": "bun test ./tests/*.test.ts",
     "test:beads-native": "bun acceptance/beads-control.ts",
     "test:pi-native": "bun acceptance/pi-models.ts && bun acceptance/pi-resources.ts && bun test ./acceptance/model-tools.ts ./acceptance/idle-trim.ts && bun run test:personal-memory-native",

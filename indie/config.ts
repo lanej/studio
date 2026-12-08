@@ -258,7 +258,7 @@ export const configSchema = z
 export type StudioConfig = z.infer<typeof configSchema>;
 
 export function requireProfile(config: StudioConfig): NonNullable<StudioConfig["profile"]> {
-  if (!config.profile) throw new Error("Configure the global Studio profile; see studio config --example");
+  if (!config.profile) throw new Error("Configure the global Studio profile; see indie config --example");
   return config.profile;
 }
 
@@ -301,7 +301,7 @@ export async function loadConfig(path = configPath()): Promise<StudioConfig> {
       })
     ) {
       throw new Error(
-        `Cannot load Studio configuration ${path}: Move your model settings into the global profile and remove profiles and runtime.projects[].profile. See studio config --example.`,
+        `Cannot load Studio configuration ${path}: Move your model settings into the global profile and remove profiles and runtime.projects[].profile. See indie config --example.`,
         { cause: error },
       );
     }

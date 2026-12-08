@@ -5,7 +5,7 @@
 Open a one-session diagnostic with [pi-context-view 0.9.0](https://pi.dev/packages/pi-context-view).
 
 ```sh
-studio lead -- -e npm:pi-context-view@0.9.0
+indie lead -- -e npm:pi-context-view@0.9.0
 ```
 
 Ask an ordinary search question such as “Find where the intake service writes queue files.” After the turn, run `/context injections`. Find the search tool in **Latest Request** and open its row to see the declaration and argument schema. Use the tool card or transcript to see the call that actually ran. A follow-up request can carry a different tool set after a model switch or tool discovery, so compare the same turn when investigating a surprising choice. If the model called the shell despite an available search declaration, the transcript supplies the evidence of that choice.

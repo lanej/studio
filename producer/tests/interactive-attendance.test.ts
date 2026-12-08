@@ -11,7 +11,7 @@ import {
   SessionManager,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import type { Attendance } from "@lanej/studio/execution/observation.ts";
+import type { Attendance } from "@lanej/indie/execution/observation.ts";
 import { retainedAssignmentInput } from "../runtime/interactive-attendance.ts";
 
 test("the retained Pi worker admits guidance only while its attempt is Attended", async () => {

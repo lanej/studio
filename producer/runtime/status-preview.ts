@@ -4,7 +4,7 @@ import {
   paneKeyHint,
   paneKeyLabel,
   paneKeyPair,
-} from "@lanej/studio/components/pane-keybindings.ts";
+} from "@lanej/indie/components/pane-keybindings.ts";
 import {
   Input,
   Markdown,
@@ -17,18 +17,18 @@ import {
 } from "@earendil-works/pi-tui";
 import { selectorText, type StatusMark, type StatusTheme, type StatusTone } from "@lanej/pi-components";
 import { basename } from "node:path";
-import { knownTaskStatus, TaskStatus } from "@lanej/studio/tasks/contracts.ts";
+import { knownTaskStatus, TaskStatus } from "@lanej/indie/tasks/contracts.ts";
 import {
   changeRuntimeBead,
   inspectRuntimeBead,
   type BeadAction,
   type RuntimeBead,
-} from "@lanej/studio/execution/status-beads.ts";
-import { bundledSageMarkdownTheme } from "@lanej/studio/execution/pi-theme.ts";
+} from "@lanej/indie/execution/status-beads.ts";
+import { bundledSageMarkdownTheme } from "@lanej/indie/execution/pi-theme.ts";
 import { statusLine } from "./status.ts";
 import { RuntimeBeadEditor } from "./status-edit.ts";
-import { locateRuntimeLead } from "@lanej/studio/execution/status-lead.ts";
-import { pendingDecision, VerificationPhase, type Execution } from "@lanej/studio/execution/store.ts";
+import { locateRuntimeLead } from "@lanej/indie/execution/status-lead.ts";
+import { pendingDecision, VerificationPhase, type Execution } from "@lanej/indie/execution/store.ts";
 
 const tabs = ["Task", "Execution", "Evidence"] as const;
 const controls = [

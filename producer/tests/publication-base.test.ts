@@ -4,13 +4,13 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "bun:test";
-import { StudioProfile } from "@lanej/studio/config.ts";
+import { StudioProfile } from "@lanej/indie/config.ts";
 import { deliverAssignment } from "../runtime/delivery.ts";
-import { networkGit, safeGit } from "@lanej/studio/execution/git.ts";
-import { assertPublicationHead, preparePublicationBase } from "@lanej/studio/execution/publication-base.ts";
-import { ExecutionPhase, ExecutionStore, executionSchema } from "@lanej/studio/execution/store.ts";
-import { projectSchema } from "@lanej/studio/execution/target.ts";
-import { TaskDelivery, draftSchema, planDigest } from "@lanej/studio/planning/plan.ts";
+import { networkGit, safeGit } from "@lanej/indie/execution/git.ts";
+import { assertPublicationHead, preparePublicationBase } from "@lanej/indie/execution/publication-base.ts";
+import { ExecutionPhase, ExecutionStore, executionSchema } from "@lanej/indie/execution/store.ts";
+import { projectSchema } from "@lanej/indie/execution/target.ts";
+import { TaskDelivery, draftSchema, planDigest } from "@lanej/indie/planning/plan.ts";
 
 const git = async (cwd: string, ...args: string[]) => (await networkGit(cwd, args)).trim();
 

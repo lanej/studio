@@ -185,7 +185,7 @@ try {
     AWS_DEFAULT_REGION: "us-east-2",
     AWS_BEARER_TOKEN_BEDROCK: "fixture-token",
   };
-  const driver = (...args: string[]) => execute(join(root, "scripts/studio"), args, { env, timeout: 15_000 });
+  const driver = (...args: string[]) => execute(join(root, "scripts/indie"), args, { env, timeout: 15_000 });
   const emitted = await driver("config", "--pi-models", catalogPath, "--region", "eu-west-3");
   assert.doesNotMatch(emitted.stdout, /fixture-token/);
   await writeFile(join(agent, "models.json"), emitted.stdout);
@@ -217,7 +217,7 @@ try {
   const envOutput = await driver("config", "--pi-models", catalogPath);
   assert.match(envOutput.stdout, /bedrock-mantle\.us-west-2\.api\.aws/u);
   await assert.rejects(
-    execute(join(root, "scripts/studio"), ["config", "--pi-models", catalogPath], {
+    execute(join(root, "scripts/indie"), ["config", "--pi-models", catalogPath], {
       env: { ...env, AWS_REGION: "", AWS_DEFAULT_REGION: "" },
       timeout: 10_000,
     }),

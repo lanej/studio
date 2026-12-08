@@ -2,18 +2,18 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
-import { octo } from "@lanej/studio/integrations/octo.ts";
-import { draftSchema } from "@lanej/studio/planning/plan.ts";
-import { safeGit, networkGit } from "@lanej/studio/execution/git.ts";
+import { octo } from "@lanej/indie/integrations/octo.ts";
+import { draftSchema } from "@lanej/indie/planning/plan.ts";
+import { safeGit, networkGit } from "@lanej/indie/execution/git.ts";
 import {
   assertPublicationHead,
   fetchPublicationTarget,
   publicationTarget,
-} from "@lanej/studio/execution/publication-base.ts";
-import { mergePolicy } from "@lanej/studio/execution/policy.ts";
-import { hasManualMergeApproval, requireManualMergeAuthority } from "@lanej/studio/execution/manual-merge.ts";
-import { type ExecutionStore, ExecutionPhase, type Execution } from "@lanej/studio/execution/store.ts";
-import type { RuntimeProject } from "@lanej/studio/execution/target.ts";
+} from "@lanej/indie/execution/publication-base.ts";
+import { mergePolicy } from "@lanej/indie/execution/policy.ts";
+import { hasManualMergeApproval, requireManualMergeAuthority } from "@lanej/indie/execution/manual-merge.ts";
+import { type ExecutionStore, ExecutionPhase, type Execution } from "@lanej/indie/execution/store.ts";
+import type { RuntimeProject } from "@lanej/indie/execution/target.ts";
 
 const publication = z.looseObject({
   id: z.string(),

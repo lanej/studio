@@ -170,12 +170,12 @@ await test("CLI reads the explicitly configured source and dispatch never alloca
       BEADS_DOLT_SERVER_PORT: "1",
     };
     const driver = (...args: string[]) =>
-      execute(join(root, "scripts/studio"), args, {
+      execute(join(root, "scripts/indie"), args, {
         cwd: workspace,
         env,
         timeout: 10_000,
       });
-    assert.match((await driver("--help")).stdout, /^Usage: studio /);
+    assert.match((await driver("--help")).stdout, /^Usage: indie /);
     const { stdout: effectiveToml } = await driver("config");
     assert.ok(effectiveToml.startsWith(`# path = ${JSON.stringify(config)}\n`));
     const effective = TOML.parse(effectiveToml);
@@ -200,7 +200,7 @@ await test("CLI reads the explicitly configured source and dispatch never alloca
     const publishedTools = z.object({ lead: z.object({ tools: z.object({ codemode: z.boolean() }) }) });
     for (const [source, value] of [
       ["effective defaults", effective],
-      ["studio config --example", example],
+      ["indie config --example", example],
       ["config.example.toml", installedExample],
     ] as const) {
       assert.equal(publishedTools.parse(value).lead.tools.codemode, true, `${source} should enable lead codemode`);
@@ -233,7 +233,7 @@ await test(
         cwd: root,
         timeout: 30_000,
       });
-      for (const name of ["pi", "studio", "runtime.mjs"]) {
+      for (const name of ["pi", "indie", "runtime.mjs"]) {
         await copyFile(join(root, "scripts", name), join(bundle, "scripts", name));
         await chmod(join(bundle, "scripts", name), 0o755);
       }
@@ -249,7 +249,7 @@ await test(
       await writeFile(configFile, JSON.stringify({ profile: { lead, worker, reviewer: lead, explorer: worker } }));
       const defaults = ["--provider", lead.provider, "--model", lead.model, "--thinking", lead.reasoning];
       const launch = (args: string[], exit = "0") =>
-        execute(join(bundle, "scripts/studio"), args, {
+        execute(join(bundle, "scripts/indie"), args, {
           cwd: checkout,
           env: { ...process.env, STUDIO_CONFIG: configFile, STUDIO_FIXTURE_EXIT: exit },
           timeout: 10_000,
@@ -461,7 +461,7 @@ await test("optional integrations stay inactive until enabled and fail before ef
     const executable = join(temporary, "integration");
     await writeFile(executable, `#!/bin/sh\nprintf called >> "${marker}"\nexit 99\n`, { mode: 0o755 });
     const invoke = (...args: string[]) =>
-      execute(join(root, "scripts/studio"), args, {
+      execute(join(root, "scripts/indie"), args, {
         cwd: temporary,
         env: {
           ...process.env,
@@ -544,7 +544,7 @@ await test("launchers ignore checkout Bun preloads and dotenv before the host en
     const args = ["argument with spaces", "--no-extensions", "--resume"];
     await copyFile(join(root, "package.json"), join(bundle, "package.json"));
     await copyFile(join(root, "scripts/runtime.mjs"), join(bundle, "scripts/runtime.mjs"));
-    for (const name of ["pi", "studio"]) {
+    for (const name of ["pi", "indie"]) {
       const launcher = join(bundle, "scripts", name);
       await copyFile(join(root, "scripts", name), launcher);
       await chmod(launcher, 0o755);

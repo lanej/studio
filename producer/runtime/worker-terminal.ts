@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { stripTerminalSequences, truncateToWidth } from "@earendil-works/pi-tui";
-import { processFailure, run } from "@lanej/studio/process.ts";
-import { Zellij } from "@lanej/studio/integrations/zellij.ts";
-import { loadConfig } from "@lanej/studio/config.ts";
-import { requireIntegration } from "@lanej/studio/integrations/availability.ts";
+import { processFailure, run } from "@lanej/indie/process.ts";
+import { Zellij } from "@lanej/indie/integrations/zellij.ts";
+import { loadConfig } from "@lanej/indie/config.ts";
+import { requireIntegration } from "@lanej/indie/integrations/availability.ts";
 import { statusLine, type RuntimeStatus } from "./status.ts";
-import type { Execution } from "@lanej/studio/execution/store.ts";
+import type { Execution } from "@lanej/indie/execution/store.ts";
 
 export interface ActiveWorkerPane {
   session: string;

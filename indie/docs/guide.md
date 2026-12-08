@@ -39,11 +39,11 @@ bun install --frozen-lockfile --ignore-scripts
 bun run install:local
 ```
 
-Installation places one `studio` executable in `~/.local/bin` and registers the support package at `~/.local/lib/studio` with Pi. The package contains the pinned Pi host, extensions and resources. Both launchers use Bun from `PATH` and check its minimum before loading application code. Providers, models, credentials, unrelated packages and your theme selection are preserved. `PI_CODING_AGENT_DIR` selects an alternate Pi directory. `STUDIO_PREFIX` changes the installation prefix.
+Installation places `indie` in `~/.local/bin` and registers its package at `~/.local/lib/indie` with Pi. The package contains the pinned Pi host, extensions and resources. Indie’s launchers use Bun from `PATH` and check its minimum before loading application code. Providers, models, credentials, unrelated packages and your theme selection are preserved. `PI_CODING_AGENT_DIR` selects an alternate Pi directory. `STUDIO_PREFIX` changes the installation prefix.
 
 Close sessions using this installation before upgrading. A successful installation replaces the package at the same path. When migrating from the old release store, Studio replaces verified, inactive packages it owns with links to the fixed package. The links keep other Pi profiles working and take up no extra package storage. Unfamiliar or modified files are preserved. Existing `[installation.releases]` settings are ignored and can be removed from TOML. Relaunch Pi when ready.
 
-For development, `bun run configure` registers this source package without installing it. `bun run check:build` validates the CLI source graph without creating an executable with an embedded runtime. `scripts/studio` runs the CLI source, and `scripts/pi` starts the pinned native Pi host; both use Bun from `PATH`. Managed hosts and delegated children use Bun; Node/npm are not required by this package. Both launchers select the bundled Bun configuration and disable dotenv autoload before the runtime check and application entry, so checkout preloads cannot run ahead of Pi trust checks. Explicitly inherited environment variables remain available. The integration tools below are optional; installation does not provision them.
+For development, `bun run configure` registers this source package without installing it. `bun run check:build` validates the CLI source graph without creating an executable with an embedded runtime. `scripts/indie` runs the CLI source, and `scripts/pi` starts the pinned native Pi host; both use Bun from `PATH`. Managed hosts and delegated children use Bun; Node/npm are not required by this package. Indie’s launchers select the bundled Bun configuration and disable dotenv autoload before the runtime check and application entry, so checkout preloads cannot run ahead of Pi trust checks. Explicitly inherited environment variables remain available. The integration tools below are optional; installation does not provision them.
 
 The project-owned updater adapter is `scripts/lifecycle.mjs`. Once the separate checkout is registered with the workstation updater, use `project-update pull studio` to fetch source and `project-update build studio` to validate and install it. Close sessions that may be using the installed package before building. If Studio cannot establish which package a running Pi loaded, it defers replacement.
 
@@ -85,11 +85,11 @@ Rendering requires [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) (`mm
 
 In Studio’s terminal, inline tool images use their native pixel size when they fit. Press `Ctrl+O` to expand tool output and magnify smaller images to fit the pane. To use a fixed width, open `/settings` and change **Image width** from **auto** to a column count. A monochrome Nerd Font brain icon marks each thinking block. When Pi retains the effort or thinking token count for a response, the first visible block shows those details in both its folded and expanded states. Expanded thinking reflows to the available conversation width. Click a block to fold it individually, or press `Ctrl+T` to toggle thinking across the conversation.
 
-Run `studio config --example` for a TOML example or `studio config` to print your effective settings as TOML with the selected path in a comment. Add `--json` to either command for JSON output. Studio reads `${XDG_CONFIG_HOME:-~/.config}/studio/config.toml` first and falls back to `config.json` when TOML is absent. Set `STUDIO_CONFIG` to select an explicit TOML or JSON file. If you already use JSON and switch to TOML, carry your existing settings over to the TOML file. Studio reads one file. Without a default configuration file, Studio uses its built-in defaults. A missing explicitly selected file is an error. Configuration inspection and `studio skill` need no services or credentials.
+Run `indie config --example` for a TOML example or `indie config` to print your effective settings as TOML with the selected path in a comment. Add `--json` to either command for JSON output. Studio reads `${XDG_CONFIG_HOME:-~/.config}/studio/config.toml` first and falls back to `config.json` when TOML is absent. Set `STUDIO_CONFIG` to select an explicit TOML or JSON file. If you already use JSON and switch to TOML, carry your existing settings over to the TOML file. Studio reads one file. Without a default configuration file, Studio uses its built-in defaults. A missing explicitly selected file is an error. Configuration inspection and `indie skill` need no services or credentials.
 
 ## Start a daily-driver session
 
-Run `studio` or `studio lead` from the directory where you want to work. Studio opens its bundled Pi host in the current terminal and loads the Studio extension. A bead, Zellij, and the worktree manager are not required. Pi retains its normal session persistence, project trust checks, provider authentication, and model selection. With a global profile configured, a plain `studio` or `studio lead` launch starts with its lead model. Explicit Pi arguments keep their native behavior. Use `/studio-profile` without arguments to apply the global lead model in an existing session.
+Run `studio` or `indie lead` from the directory where you want to work. Studio opens its bundled Pi host in the current terminal and loads the Studio extension. A bead, Zellij, and the worktree manager are not required. Pi retains its normal session persistence, project trust checks, provider authentication, and model selection. With a global profile configured, a plain `studio` or `indie lead` launch starts with its lead model. Explicit Pi arguments keep their native behavior. Use `/studio-profile` without arguments to apply the global lead model in an existing session.
 
 ![Studio editing and verifying a file in the current checkout](assets/direct-coding-100.png)
 
@@ -103,17 +103,17 @@ Studio records the latest 2,000 distinct prompts up to 64 KiB each in `studio-pr
 
 ![A previous prompt recalled with the same selected model, rendered from native terminal output](assets/prompt-history.png)
 
-Use `studio lead` to pass native Pi options or an initial prompt. Place Pi options after `--` so they reach Pi, including its own help:
+Use `indie lead` to pass native Pi options or an initial prompt. Place Pi options after `--` so they reach Pi, including its own help:
 
 ```sh
 studio
-studio lead -- --continue
-studio lead -- --resume
-studio lead -- "Help me understand this project"
-studio lead -- --help
+indie lead -- --continue
+indie lead -- --resume
+indie lead -- "Help me understand this project"
+indie lead -- --help
 ```
 
-`studio resume BEAD_ID` resumes a managed Beads lead; `studio lead -- --resume` opens Pi's session picker for ordinary conversations. Daily-driver sessions use the current checkout. Starting a bead with `studio start BEAD_ID` retains the managed checkout workflow below.
+`indie resume BEAD_ID` resumes a managed Beads lead; `indie lead -- --resume` opens Pi's session picker for ordinary conversations. Daily-driver sessions use the current checkout. Starting a bead with `indie start BEAD_ID` retains the managed checkout workflow below.
 
 Run `bun acceptance/shell-header.ts --output /path/to/captures` to verify retained Bash tool headers in native Pi without executing the displayed commands. See the shell header at [128 columns](assets/shell-header-128.png) and [60 columns](assets/shell-header-60.png). See also the [compact discovery preview](assets/search-discovery.png) and the [expanded narrow view](assets/search-chains.png).
 
@@ -263,7 +263,7 @@ Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integra
 | Publish, PR feedback, merge | Bound task/Beads workflow and enabled Publisher; runtime PR tasks use an independent controller |
 | Finalize managed checkout | Bound task/Beads workflow, Publisher, worktree manager |
 
-`studio doctor` and `/studio-status` report enabled, present, and available states. Doctor also checks the package resources needed by the CLI and native host. Doctor succeeds with no optional integrations configured; enabled integrations that are missing or configured Beads sources that fail verification make it fail. The full configuration example enables the managed workflow integrations; remove or disable the ones you do not use.
+`indie doctor` and `/studio-status` report enabled, present, and available states. Doctor also checks the package resources needed by the CLI and native host. Doctor succeeds with no optional integrations configured; enabled integrations that are missing or configured Beads sources that fail verification make it fail. The full configuration example enables the managed workflow integrations; remove or disable the ones you do not use.
 
 ## Idle compaction
 
@@ -283,13 +283,13 @@ Studio uses the lifetime Pi reports for the model and accounts for successful Pi
 
 Set `beadsService.url` to the configured [Beads service](https://github.com/lanej/dotfiles/blob/master/docs/beads.md) and `beadsService.projectId` to the actual `project_id` from its `GET /v0/beads/context`. Replace the example UUID. If the service requires a bearer token, set `beadsService.tokenFile` to its absolute path. Each read and write carries the project identity. Existing configurations with only `beads.workspace`, `database` and `branch` retain native read-only browsing.
 
-`/tasks` browses the native containment tree. `studio tasks ID --json` reads the current bead directly from the service and includes the most recent execution attempt recorded on this host. It works after the Pi session exits. A local attempt records the admitted brief, checkout, native session and verification evidence. Reading another host's task requires only its service connection.
+`/tasks` browses the native containment tree. `indie tasks ID --json` reads the current bead directly from the service and includes the most recent execution attempt recorded on this host. It works after the Pi session exits. A local attempt records the admitted brief, checkout, native session and verification evidence. Reading another host's task requires only its service connection.
 
-Configure `profile.lead`, `profile.worker`, `profile.reviewer`, and `profile.explorer` in your global Studio config. Each role has its own `provider`, `model`, and `reasoning`. Optional `profile.memory` uses the same fields to select [background memory extraction](personal-memory.md) independently of the lead. You can use Bedrock Mantle (`bedrock-mantle`), the ChatGPT subscription (`openai-codex`), or mix providers across roles and optional worker models. Authenticate each provider in Pi; Studio stores no provider credentials. See [config.example.toml](../config.example.toml) or `studio config --example`.
+Configure `profile.lead`, `profile.worker`, `profile.reviewer`, and `profile.explorer` in your global Studio config. Each role has its own `provider`, `model`, and `reasoning`. Optional `profile.memory` uses the same fields to select [background memory extraction](personal-memory.md) independently of the lead. You can use Bedrock Mantle (`bedrock-mantle`), the ChatGPT subscription (`openai-codex`), or mix providers across roles and optional worker models. Authenticate each provider in Pi; Studio stores no provider credentials. See [config.example.toml](../config.example.toml) or `indie config --example`.
 
 **Upgrading:** Move the roles you want to keep from `[profiles.work.*]` and/or `[profiles.personal.*]` into `[profile.*]` (JSON: from `profiles` to `profile`), then remove the old `profiles` table and `profile` keys under `runtime.projects`. Stop the old scheduler before upgrading. Retained attempts keep their admitted models. Review a new handoff to reenroll each runtime project before it can claim new work. Reconcile pending or uncertain handoffs under their original settings before moving to the new configuration.
 
-Run `studio config --pi-models --region YOUR_AWS_REGION` to generate the Bedrock Mantle provider. The region defaults to `AWS_REGION`, then `AWS_DEFAULT_REGION`; there is no fixed region. Studio matches Pi's bundled and cached Bedrock models with the [models.dev API declarations](https://models.dev/experimental/v2.0/api.json), the source used by [Pi's catalog generator](https://github.com/earendil-works/pi/blob/main/packages/ai/catalog/sources/models-dev.ts). Each Mantle model gets its declared Responses, Chat Completions or Messages transport and endpoint path through [Pi's per-model configuration](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/models.md). IDs, limits, pricing tiers and input/reasoning metadata come from Pi; transport compatibility uses the selected API's declarations. This covers catalog models across vendors without a model allowlist. The command downloads the API declarations; pass a saved catalog as `--pi-models /path/to/api.json` for offline generation. It does not refresh Pi's catalog.
+Run `indie config --pi-models --region YOUR_AWS_REGION` to generate the Bedrock Mantle provider. The region defaults to `AWS_REGION`, then `AWS_DEFAULT_REGION`; there is no fixed region. Studio matches Pi's bundled and cached Bedrock models with the [models.dev API declarations](https://models.dev/experimental/v2.0/api.json), the source used by [Pi's catalog generator](https://github.com/earendil-works/pi/blob/main/packages/ai/catalog/sources/models-dev.ts). Each Mantle model gets its declared Responses, Chat Completions or Messages transport and endpoint path through [Pi's per-model configuration](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/models.md). IDs, limits, pricing tiers and input/reasoning metadata come from Pi; transport compatibility uses the selected API's declarations. This covers catalog models across vendors without a model allowlist. The command downloads the API declarations; pass a saved catalog as `--pi-models /path/to/api.json` for offline generation. It does not refresh Pi's catalog.
 
 Merge the emitted `providers.bedrock-mantle` entry into `${PI_CODING_AGENT_DIR:-~/.pi/agent}/models.json`, preserving other providers and any intentional overrides in that entry. It references the existing `AWS_BEARER_TOKEN_BEDROCK` environment variable and prints no credential values. It changes no settings. Select `/model bedrock-mantle/MODEL_ID`, or configure `bedrock-mantle` on the roles you want and run `/studio-profile` to apply the lead model. Native `amazon-bedrock` models and their inference-profile IDs remain available. Generated metadata does not establish model availability in the chosen region or compatibility with its effective [data-retention policy](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html); provider setup changes no account policy.
 
@@ -303,16 +303,16 @@ In an ordinary coding session, Studio selects the core tool names and arguments 
 | GPT and Codex | Studio’s dedicated `rg(pattern, path?, glob?, context?, limit?)` for matching lines, `shell_command(command, workdir?, timeout_ms?, output_mode?)`, and `apply_patch` for file additions, changes, moves, and deletions. Pi sends the raw patch on transports that advertise grammar support. A JSON function carries the same text in `patch` on other transports, including the generated Bedrock Mantle profile. Pi’s bounded `read` also supports images. |
 | Other models | The session’s configured Pi tools, including `grep` in the default coding session. |
 
-Daily leads (`studio` or `studio lead`) offer Pi’s `codemode` by default. A lead can use a script to call several tools and return just the results it needs. With Pi’s default `codemode.mode` of `"on"`, direct search and edit tools stay available alongside it. To turn off Studio’s default for new leads, set this in `~/.config/studio/config.toml` (or the file selected by `STUDIO_CONFIG`).
+Daily leads (`studio` or `indie lead`) offer Pi’s `codemode` by default. A lead can use a script to call several tools and return just the results it needs. With Pi’s default `codemode.mode` of `"on"`, direct search and edit tools stay available alongside it. To turn off Studio’s default for new leads, set this in `~/.config/studio/config.toml` (or the file selected by `STUDIO_CONFIG`).
 
 ```toml
 [lead.tools]
 codemode = false
 ```
 
-Omitting the key is equivalent to `true`. Pi applies its user and project tool settings and then any CLI selection on top of Studio’s default. For one session, use `studio lead -- --tools +codemode` or `studio lead -- --tools -codemode`. A terminal resume or Studio activation preserves the original launch choice. Existing conversations can also restore their saved tool set.
+Omitting the key is equivalent to `true`. Pi applies its user and project tool settings and then any CLI selection on top of Studio’s default. For one session, use `indie lead -- --tools +codemode` or `indie lead -- --tools -codemode`. A terminal resume or Studio activation preserves the original launch choice. Existing conversations can also restore their saved tool set.
 
-Ordinary Studio sessions enable Pi’s native `grep` alongside the shell. Each model sees one name for that search operation. Use the dedicated tool for text searches and the shell for pipelines or unsupported ripgrep options. Searches use paths relative to the requested directory. To disable the native search and its model-specific names for one session, run `studio lead -- --tools -grep`. To make that preference persistent, add `"-grep"` to Pi’s `defaultTools` setting.
+Ordinary Studio sessions enable Pi’s native `grep` alongside the shell. Each model sees one name for that search operation. Use the dedicated tool for text searches and the shell for pipelines or unsupported ripgrep options. Searches use paths relative to the requested directory. To disable the native search and its model-specific names for one session, run `indie lead -- --tools -grep`. To make that preference persistent, add `"-grep"` to Pi’s `defaultTools` setting.
 
 The dialects in `model-tools/dialects/` translate model-facing arguments and results. Both `Bash` and `shell_command` call `runShell` in `model-tools/operations.ts`, so their timeouts, output, and permissions go through the same Pi shell executor after translation. Claude `Edit` uses exact text replacement. Codex `apply_patch` uses a batch operation that preflights its hunks and runs through the same shell permission hook. The patch tool is available when local read, edit, write, and shell access are all active. Custom executors, restricted workers, and snapshot reviewers retain their configured tools. Studio-specific operations such as Socrates planning and LSP navigation keep their own names across models.
 
@@ -335,8 +335,8 @@ For a rendering issue, excerpt the affected rendered line, the corresponding too
 From the repository in a running Zellij session, use the full ID of a ready, unassigned bead. Supply the agreed verification command as separate arguments after `--`. For example, in a Bun project where `bun run test` covers the bead's acceptance criteria:
 
 ```sh
-studio start "$BEAD_ID" -- bun run test
-studio tasks "$BEAD_ID" --json
+indie start "$BEAD_ID" -- bun run test
+indie tasks "$BEAD_ID" --json
 ```
 
 The first command validates the global lead and delegation models, claims the current brief in Beads, allocates a dedicated worktree and opens the interactive Pi lead through Zellij’s native socket. It leaves focus in the caller pane. Choose a different tab with `--tab-id`. Repeating the same command focuses the registered worker so you can type guidance into its existing session. If launch or ownership is uncertain, inspect its recorded attempt before recovering the checkout.
@@ -347,13 +347,13 @@ Use `j` and `k` to move through choices, `;` and a letter hint to jump, `l` to i
 
 ![Pi Socrates selector with single-letter hints and an explanation preview in a 60-column Zellij pane, reconstructed from a terminal capture](assets/socrates-question.png)
 
-Run `studio resume "$BEAD_ID"` in Zellij after Pi exits. Studio revalidates the Beads claim and opens the original transcript in the same managed checkout.
+Run `indie resume "$BEAD_ID"` in Zellij after Pi exits. Studio revalidates the Beads claim and opens the original transcript in the same managed checkout.
 
 Pi can call `task_submit_result`. An operator can also type `/task-submit SUMMARY` in the same pane. Studio runs the agreed command in that checkout and checks that its Git state held throughout verification. A lead saves passing evidence and retains the open Beads task while waiting for delivery. The legacy direct `start --worker` flow can record local verification and close the bead. Beads checks the accepted revision, owner and status together. Evidence includes the command, exit code, Git state and the last 8 KiB of verification output.
 
 Supply a verifier only when it covers the full accepted criteria. Omit it when a human must decide. A failing check keeps the bead open and can be retried in the same session. Changed task scope or checkout contents require review. For a service that permits direct database or text writes outside the revisioned Beads interfaces, set `beadsService.reviewOnly` to `true`. Studio still runs the agreed command and retains the result for review.
 
-`studio doctor` checks the configured task source. New local runs also require Pi, the native `worktree` manager, Zellij and the global model profile. Fleet dispatch and replacement after an uncertain launch are separate workflows.
+`indie doctor` checks the configured task source. New local runs also require Pi, the native `worktree` manager, Zellij and the global model profile. Fleet dispatch and replacement after an uncertain launch are separate workflows.
 
 <a id="deliver-through-octo"></a>
 
@@ -380,18 +380,18 @@ Completion is opt-in and works with a standalone Studio install. Enable it in th
 
 ```sh
 # Bash
-source <(studio completion bash)
+source <(indie completion bash)
 # Zsh
 # Initialize Zsh's completion system first if your configuration has not done so.
 autoload -Uz compinit; compinit
-source <(studio completion zsh)
+source <(indie completion zsh)
 # Fish
-studio completion fish | source
+indie completion fish | source
 ```
 
-You can also save `studio completion <bash|zsh|fish>` to a file and source it explicitly. Generation changes no shell configuration. Tab completes commands, nested runtime commands, command-specific options, help topics, and completion shell names. Suggestions come from the same Commander declarations used to parse the CLI. They are static and offline: completion reads no Studio configuration, credentials, task or attempt IDs, and contacts no Beads or Octo service. Native Pi arguments after `--` remain under Pi's control.
+You can also save `indie completion <bash|zsh|fish>` to a file and source it explicitly. Generation changes no shell configuration. Tab completes commands, nested runtime commands, command-specific options, help topics, and completion shell names. Suggestions come from the same Commander declarations used to parse the CLI. They are static and offline: completion reads no Studio configuration, credentials, task or attempt IDs, and contacts no Beads or Octo service. Native Pi arguments after `--` remain under Pi's control.
 
-Zsh output also supports autoloading: save `studio completion zsh` as `_studio` in a directory on `fpath` before running `compinit`. Dotfiles users can register it with `recomp add studio`. Both `completion` and `completions` generate the same scripts.
+Zsh output also supports autoloading: save `indie completion zsh` as `_studio` in a directory on `fpath` before running `compinit`. Dotfiles users can register it with `recomp add studio`. Both `completion` and `completions` generate the same scripts.
 
 Run `bun test tests/cli-completion.test.ts` for offline candidate and metadata checks, and `bun acceptance/cli-completion.ts` for real Bash, Zsh, and Fish Tab acceptance, including Zsh's sourced and autoloaded modes. The native check requires those shells on `PATH` and uses disposable isolated shell state.
 

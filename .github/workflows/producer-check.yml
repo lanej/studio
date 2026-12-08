@@ -19,7 +19,7 @@ jobs:
           bun-version: '1.4.5'
       - run: bun install --frozen-lockfile --ignore-scripts
         working-directory: indie
-      - run: bun run link:studio
+      - run: bun run link:indie
       - run: bun ../indie/node_modules/typescript/lib/tsc.js -p tsconfig.json
       - run: bun run check:build
       - run: bun run check:ui

@@ -50,8 +50,8 @@ await test("manifest-only source exports preserve extension modules and the inst
       await readFile(join(root, "lead/extensions/history-keybindings.ts")),
     );
     assert.equal(
-      (await stat(join(artifact, "scripts/studio"))).mode & 0o777,
-      (await stat(join(root, "scripts/studio"))).mode & 0o777,
+      (await stat(join(artifact, "scripts/indie"))).mode & 0o777,
+      (await stat(join(root, "scripts/indie"))).mode & 0o777,
     );
     const outside = join(temporary, "outside");
     await mkdir(outside);

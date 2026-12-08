@@ -4,14 +4,14 @@ import { isDeepStrictEqual } from "node:util";
 // The declarations also power offline completion. Load execution dependencies
 // only inside actions so inspection cannot initialize the runtime graph.
 export async function approveManualMerge(id: string, head: string): Promise<void> {
-  const { recordManualMergeApproval } = await import("@lanej/studio/execution/manual-merge.ts");
+  const { recordManualMergeApproval } = await import("@lanej/indie/execution/manual-merge.ts");
   await recordManualMergeApproval(id, head);
 }
 
 export async function retryAttempt(id: string, leadReason?: string, start?: () => Promise<void>): Promise<void> {
-  const { retryWriterFence } = await import("@lanej/studio/execution/recovery.ts");
-  const { ExecutionStore, ExecutionPhase, pendingDecision } = await import("@lanej/studio/execution/store.ts");
-  const { ExecutionBeads } = await import("@lanej/studio/execution/beads.ts");
+  const { retryWriterFence } = await import("@lanej/indie/execution/recovery.ts");
+  const { ExecutionStore, ExecutionPhase, pendingDecision } = await import("@lanej/indie/execution/store.ts");
+  const { ExecutionBeads } = await import("@lanej/indie/execution/beads.ts");
   const store = new ExecutionStore();
   try {
     const record = store.attempt(id);
@@ -131,7 +131,7 @@ export function registerRuntimeCommands(runtime: Command, invocation: string, st
     .description("Close one bead with a recorded reason")
     .requiredOption("--reason <text>", "Reason to record in Beads")
     .action(async (project: string, id: string, options: { reason: string }) => {
-      const { changeRuntimeBead, inspectRuntimeBead } = await import("@lanej/studio/execution/status-beads.ts");
+      const { changeRuntimeBead, inspectRuntimeBead } = await import("@lanej/indie/execution/status-beads.ts");
       await changeRuntimeBead(await inspectRuntimeBead({ project, id }), {
         kind: "close",
         reason: options.reason.trim(),
@@ -144,7 +144,7 @@ export function registerRuntimeCommands(runtime: Command, invocation: string, st
     .requiredOption("--confirm <id>", "Repeat the exact bead ID to confirm deletion")
     .action(async (project: string, id: string, options: { confirm: string }) => {
       if (options.confirm !== id) throw new Error("Confirm deletion with the exact bead ID");
-      const { deleteRuntimeBead } = await import("@lanej/studio/execution/status-beads.ts");
+      const { deleteRuntimeBead } = await import("@lanej/indie/execution/status-beads.ts");
       await deleteRuntimeBead({ project, id });
       console.log(`Deleted ${id} in Beads`);
     });
@@ -152,7 +152,7 @@ export function registerRuntimeCommands(runtime: Command, invocation: string, st
     .command("stop")
     .description("Stop new admission; existing task hosts retain ownership and continue")
     .action(async () => {
-      const { ExecutionStore } = await import("@lanej/studio/execution/store.ts");
+      const { ExecutionStore } = await import("@lanej/indie/execution/store.ts");
       const store = new ExecutionStore();
       try {
         store.transaction(() => {

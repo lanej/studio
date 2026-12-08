@@ -8,7 +8,7 @@
   },
   "scripts": {
     "check:build": "bun scripts/check-build.ts",
-    "link:studio": "bun scripts/link-studio.ts",
+    "link:indie": "bun scripts/link-indie.ts",
     "check:ui": "bun scripts/check-ui.ts",
     "test": "bun test tests/"
   }

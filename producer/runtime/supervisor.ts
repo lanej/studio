@@ -1,30 +1,30 @@
-import { assertVerificationIsolation } from "@lanej/studio/execution/sandbox.ts";
-import { reconcileAttempt, retainClaim, writerFence } from "@lanej/studio/execution/recovery.ts";
+import { assertVerificationIsolation } from "@lanej/indie/execution/sandbox.ts";
+import { reconcileAttempt, retainClaim, writerFence } from "@lanej/indie/execution/recovery.ts";
 import { isDeepStrictEqual } from "node:util";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, mkdirSync, openSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { configPath, defaultVerificationTimeoutMs, loadConfig, type StudioConfig } from "@lanej/studio/config.ts";
+import { configPath, defaultVerificationTimeoutMs, loadConfig, type StudioConfig } from "@lanej/indie/config.ts";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { requireIntegration } from "@lanej/studio/integrations/availability.ts";
+import { requireIntegration } from "@lanej/indie/integrations/availability.ts";
 import { packageRoot, studioRoot } from "../roots.ts";
-import { processFailure, processMatchesStart, processStart } from "@lanej/studio/process.ts";
-import { owner } from "@lanej/studio/tasks/service-contracts.ts";
-import { ownershipConflict, retainedConflicts } from "@lanej/studio/execution/admission.ts";
-import { ExecutionBeads, interactiveTask, heartbeat, verifyHeartbeatAuthority } from "@lanej/studio/execution/beads.ts";
+import { processFailure, processMatchesStart, processStart } from "@lanej/indie/process.ts";
+import { owner } from "@lanej/indie/tasks/service-contracts.ts";
+import { ownershipConflict, retainedConflicts } from "@lanej/indie/execution/admission.ts";
+import { ExecutionBeads, interactiveTask, heartbeat, verifyHeartbeatAuthority } from "@lanej/indie/execution/beads.ts";
 import {
   ExecutionStore,
   ExecutionPhase,
   executionSchema,
   unsettled,
   type Execution,
-} from "@lanej/studio/execution/store.ts";
-import type { RuntimeProject } from "@lanej/studio/execution/target.ts";
-import { assertRuntimeProfile, profileDigest } from "@lanej/studio/execution/profile.ts";
-import { verifyInteractiveTarget } from "@lanej/studio/execution/interactive-target.ts";
-import type { Zellij } from "@lanej/studio/integrations/zellij.ts";
+} from "@lanej/indie/execution/store.ts";
+import type { RuntimeProject } from "@lanej/indie/execution/target.ts";
+import { assertRuntimeProfile, profileDigest } from "@lanej/indie/execution/profile.ts";
+import { verifyInteractiveTarget } from "@lanej/indie/execution/interactive-target.ts";
+import type { Zellij } from "@lanej/indie/integrations/zellij.ts";
 import {
   workerPaneIdVariable,
   workerPaneTag,

@@ -82,7 +82,7 @@ describe("offline Commander completion", () => {
       expect(template).toContain("## Observed behavior");
       expect(template).toContain("## Expected behavior");
       const guide = invoke("skill", "--topic", "bug-report");
-      expect(guide).toContain("studio bug template");
+      expect(guide).toContain("indie bug template");
       expect(guide).toContain("octo-manager issue file --repo lanej/studio");
     });
   });
@@ -133,10 +133,10 @@ describe("offline Commander completion", () => {
         expect(help.toLowerCase()).toContain(shell);
         const script = invoke("completion", shell);
         expect(script).toContain("# Opt-in");
-        expect(script).toContain("studio completion --query --");
+        expect(script).toContain("indie completion --query --");
         expect(script).toContain("offline");
         expect(invoke("completions", shell)).toBe(script);
-        if (shell === "zsh") expect(script.startsWith("#compdef studio\n")).toBe(true);
+        if (shell === "zsh") expect(script.startsWith("#compdef indie\n")).toBe(true);
       }
       expect(invoke("completions", "--query", "--", "runtime", "stat")).toBe("status");
     });

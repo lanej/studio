@@ -103,7 +103,7 @@ async function checkVerificationDeadline(fixture: NativeBeads, project: RuntimeP
         message: "Admitted deadline fixture",
       }),
     );
-    const cli = fileURLToPath(new URL("../scripts/studio", import.meta.url));
+    const cli = fileURLToPath(new URL("../scripts/indie", import.meta.url));
     await assert.rejects(
       run(cli, ["runtime", "verify", id, "--token", token], {
         cwd: checkout,

@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { executeAssignment } from "./worker.ts";
-import { ExecutionStore, ExecutionPhase, VerificationPhase } from "@lanej/studio/execution/store.ts";
-import { processFailure } from "@lanej/studio/process.ts";
+import { ExecutionStore, ExecutionPhase, VerificationPhase } from "@lanej/indie/execution/store.ts";
+import { processFailure } from "@lanej/indie/process.ts";
 import { z } from "zod";
 
 export default function runtimeHost(pi: ExtensionAPI): void {

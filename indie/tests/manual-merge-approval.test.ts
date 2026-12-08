@@ -126,7 +126,7 @@ await test("manual consent records the ready PR and head once despite an unrelat
     });
   };
   const cli = new Command();
-  registerRuntimeCommands(cli.command("runtime"), "studio runtime");
+  registerRuntimeCommands(cli.command("runtime"), "indie runtime");
   await cli.parseAsync(["runtime", "approve-merge", f.id, "--head", head], {
     from: "user",
   });

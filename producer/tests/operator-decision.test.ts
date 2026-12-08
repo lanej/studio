@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { StudioProfile } from "@lanej/studio/config.ts";
-import { processStart } from "@lanej/studio/process.ts";
+import { StudioProfile } from "@lanej/indie/config.ts";
+import { processStart } from "@lanej/indie/process.ts";
 import {
   ExecutionStore,
   ExecutionPhase,
@@ -15,15 +15,15 @@ import {
   executionSchema,
   pendingDecision,
   latestDecision,
-} from "@lanej/studio/execution/store.ts";
-import { projectSchema } from "@lanej/studio/execution/target.ts";
+} from "@lanej/indie/execution/store.ts";
+import { projectSchema } from "@lanej/indie/execution/target.ts";
 import { recordDecision, answerDecision, requireDecisionPublicationReconciled } from "../runtime/decisions.ts";
 import { retryAttempt } from "../runtime/cli.ts";
-import { reconcileAttempt } from "@lanej/studio/execution/recovery.ts";
-import { retainedConflicts } from "@lanej/studio/execution/admission.ts";
+import { reconcileAttempt } from "@lanej/indie/execution/recovery.ts";
+import { retainedConflicts } from "@lanej/indie/execution/admission.ts";
 import { maintainAttempt } from "../runtime/supervisor.ts";
 import { parseBackgroundResult, resumeReviewedAssignment } from "../runtime/worker.ts";
-import { TaskDelivery } from "@lanej/studio/planning/plan.ts";
+import { TaskDelivery } from "@lanej/indie/planning/plan.ts";
 
 await test("background question results are disjoint and new answers cannot reuse old approval", async () => {
   assert.deepEqual(

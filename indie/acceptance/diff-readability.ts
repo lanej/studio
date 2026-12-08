@@ -188,7 +188,7 @@ const output = resolve(values.output ?? join(root, ".aot/diff-readability"));
 const rendererOnly = values["renderer-only"] === true;
 const launcherName = rendererOnly
   ? "scripts/pi --no-extensions --extension <code-intelligence adapter>"
-  : "scripts/studio lead";
+  : "scripts/indie lead";
 const home = await temporary("studio-diff-readability-");
 try {
   await mkdir(output, { recursive: true });

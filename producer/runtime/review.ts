@@ -1,7 +1,7 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { z } from "zod";
-import type { Verification } from "@lanej/studio/execution/verification-contract.ts";
+import type { Verification } from "@lanej/indie/execution/verification-contract.ts";
 
 const answer = z.string().trim().min(1).max(3000);
 const coldRead = z.object({ behavior: answer, changeSite: answer });

@@ -10,7 +10,7 @@ Studio is a collection of independently installable tools for planning, running,
 | [Copydesk](copydesk/) | Document editing in Neovim |
 | [Stagehand](stagehand/) | Worktree allocation, protection, and cleanup |
 
-Build and install individual tools from their project directories. For the existing Studio application installer, run `bun scripts/lifecycle.mjs build` from the repository root. This installs Indie and preserves the `studio` entry point.
+Build and install individual tools from their project directories. Install Indie with `cd indie && bun run install:local`, then run `indie` to open a session.
 
 Use a checkout of a `studio-vMAJOR.MINOR.PATCH` tag to install a coordinated release. The release contains a source archive and a manifest that records the tagged commit, component versions, and archive digest.
 

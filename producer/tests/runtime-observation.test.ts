@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { processStart } from "@lanej/studio/process.ts";
-import { changeObservation } from "@lanej/studio/execution/observation.ts";
+import { processStart } from "@lanej/indie/process.ts";
+import { changeObservation } from "@lanej/indie/execution/observation.ts";
 import { recordedToolResult } from "../runtime/observe-worker.ts";
-import { ExecutionPhase, ExecutionStore, executionSchema } from "@lanej/studio/execution/store.ts";
+import { ExecutionPhase, ExecutionStore, executionSchema } from "@lanej/indie/execution/store.ts";
 
 test("only a single read text block preserved verbatim can become a document in replay", () => {
   const text = { type: "text", text: "# Evidence" };

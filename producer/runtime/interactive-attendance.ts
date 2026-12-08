@@ -1,6 +1,6 @@
 import type { ExtensionContext, ExtensionFactory } from "@earendil-works/pi-coding-agent";
-import type { Attendance } from "@lanej/studio/execution/observation.ts";
-import { assignmentInputExtension } from "@lanej/studio/worker/extensions/assignment-input.ts";
+import type { Attendance } from "@lanej/indie/execution/observation.ts";
+import { assignmentInputExtension } from "@lanej/indie/worker/extensions/assignment-input.ts";
 
 export function retainedAssignmentInput(
   check: () => Promise<void>,

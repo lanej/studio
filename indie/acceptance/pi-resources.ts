@@ -54,7 +54,7 @@ await writeFile(
   }),
 );
 const pi = spawn(
-  join(root, "scripts/studio"),
+  join(root, "scripts/indie"),
   ["lead", "--", "--mode", "rpc", "--offline", "--no-session", "--no-mcp", "--model", "fixture/tiny"],
   {
     cwd: temporary,

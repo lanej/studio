@@ -156,7 +156,7 @@ const output = resolve(values.output ?? join(root, ".aot/search-output"));
 const rendererOnly = values["renderer-only"] === true;
 const launcherName = rendererOnly
   ? "scripts/pi --no-extensions --extension <search-renderer adapter>"
-  : "scripts/studio lead";
+  : "scripts/indie lead";
 const home = await temporary("studio-search-output-");
 try {
   await mkdir(output, { recursive: true });

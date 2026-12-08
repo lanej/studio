@@ -114,13 +114,13 @@ export function requireIdleInstallation(paths: string[], directory: string): voi
   for (const instance of processes) {
     if (paths.some((path) => instance.command.includes(`${path}/`))) active(instance.pid);
     const producer =
-      /(?:^|\s)--config=(\/.*?)\/bunfig\.toml\s+(?:--preload=\1\/scripts\/studio-package-use\.ts\s+)?\1\/cli\.ts\s+serve(?:\s|$)/u.exec(
+      /(?:^|\s)--config=(\/.*?)\/bunfig\.toml\s+(?:--preload=\1\/scripts\/indie-package-use\.ts\s+)?\1\/cli\.ts\s+serve(?:\s|$)/u.exec(
         instance.command,
       )?.[1];
     if (producer === undefined) continue;
     let bound: string;
     try {
-      bound = realpathSync(join(producer, "node_modules/@lanej/studio"));
+      bound = realpathSync(join(producer, "node_modules/@lanej/indie"));
     } catch (error) {
       if (absent(error)) continue;
       throw error;

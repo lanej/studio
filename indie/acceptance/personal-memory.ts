@@ -166,7 +166,7 @@ async function check(directory: string): Promise<void> {
   const agent = join(directory, "agent");
   const config = join(directory, "studio.toml");
   const memory = join(agent, "studio-personal-memory");
-  const studio = join(packageRoot, "scripts/studio");
+  const studio = join(packageRoot, "scripts/indie");
   const first = join(directory, "first");
   const second = join(directory, "second");
   for (const path of [agent, first, second]) await mkdir(path);

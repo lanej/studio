@@ -522,7 +522,7 @@
   "scripts/render-studio-startup.mjs",
   "scripts/runtime.mjs",
   "scripts/source-files.ts",
-  "scripts/studio",
+  "scripts/indie",
   "scripts/test-standalone.ts",
   "scripts/update-pi.ts",
   "sessions/attendance.ts",

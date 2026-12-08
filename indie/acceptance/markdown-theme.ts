@@ -328,7 +328,7 @@ console.log(s.getSessionFile());
     manifest.dependencies?.["@earendil-works/pi-coding-agent"];
   await writeJson(join(output, "manifest.json"), {
     nativePi: true,
-    launcher: "scripts/studio lead",
+    launcher: "scripts/indie lead",
     externalInference: false,
     commit: (await run("git", ["rev-parse", "HEAD"], { cwd: root })).trim(),
     fixtureSha256: await digest(fixturePath),

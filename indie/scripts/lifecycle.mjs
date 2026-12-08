@@ -6,7 +6,7 @@ import { legacyInstallations, lockStudioPackageReplacement, requireIdleInstallat
 import { stateDirectory } from '../config/state.ts';
 import { selectSourceFiles } from './source-files.ts';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,10 +15,10 @@ import { spawn, spawnSync } from 'node:child_process';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const prefix = resolve(process.env.STUDIO_PREFIX ?? join(homedir(), '.local'));
 const lib = join(prefix, 'lib');
-const installation = join(lib, 'studio');
+const installation = join(lib, 'indie');
 const legacyStore = join(prefix, 'share/studio/releases');
-const launcher = join(prefix, 'bin/studio');
-const indieLauncher = join(prefix, 'bin/indie');
+const launcher = join(prefix, 'bin/indie');
+const legacyLauncher = join(prefix, 'bin/studio');
 const minimum = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).engines.bun;
 const action = process.argv[2];
 function run(argv, cwd = root, capture = false) {
@@ -38,24 +38,6 @@ function registerPackage(bun) {
       else reject(new Error(`Studio Pi configuration failed: ${signal ?? code}`));
     });
   });
-}
-function aliasLegacyPackage(directory) {
-  const stage = mkdtempSync(join(dirname(directory), '.studio-migration-'));
-  const original = join(stage, 'previous');
-  const alias = join(stage, 'package');
-  try {
-    symlinkSync(realpathSync(installation), alias);
-    renameSync(directory, original);
-    try {
-      renameSync(alias, directory);
-    } catch (error) {
-      renameSync(original, directory);
-      throw error;
-    }
-    rmSync(original, { recursive: true });
-  } finally {
-    if (!existsSync(original)) rmSync(stage, { recursive: true });
-  }
 }
 function installedFiles(directory, relative = '') {
   return readdirSync(directory, { withFileTypes: true }).sort((a,b) => a.name.localeCompare(b.name)).flatMap(entry => {
@@ -85,18 +67,24 @@ function installedRecord(directory, { complete = false } = {}) {
   return null;
 }
 function legacyPackage() {
-  const target = realpathSync(launcher);
-  const directory = dirname(dirname(target));
-  return target === join(directory, 'scripts/studio') &&
-      dirname(directory) === realpathSync(legacyStore) &&
-      legacyInstallations(legacyStore).includes(directory) ? directory : null;
+  const info = lstatSync(legacyLauncher, { throwIfNoEntry: false });
+  if (info?.isSymbolicLink()) {
+    if (!existsSync(legacyLauncher)) return null;
+    const target = realpathSync(legacyLauncher);
+    const directory = dirname(dirname(target));
+    return target === join(directory, 'scripts/studio') &&
+        legacyInstallations(legacyStore).includes(directory) ? directory : null;
+  }
+  const directory = join(lib, 'studio');
+  const source = join(directory, 'scripts/studio');
+  return info?.isFile() && installedRecord(directory) && existsSync(source) &&
+    readFileSync(legacyLauncher).equals(readFileSync(source)) ? directory : null;
 }
 function installedLauncher() {
   const info = lstatSync(launcher, { throwIfNoEntry: false });
-  if (!info) return null;
-  if (info.isSymbolicLink()) return legacyPackage();
-  if (!info.isFile() || !existsSync(join(installation, 'scripts/studio'))) return null;
-  return readFileSync(launcher).equals(readFileSync(join(installation, 'scripts/studio'))) ? installation : null;
+  const source = join(installation, 'scripts/indie');
+  if (!info?.isFile() || !existsSync(source)) return null;
+  return readFileSync(launcher).equals(readFileSync(source)) ? installation : null;
 }
 function status() {
   let directory = null;
@@ -119,42 +107,39 @@ try {
   const names = selectSourceFiles(root);
   const fingerprint = digest(root, names);
   mkdirSync(lib, { recursive: true });
-  const lock = join(lib, '.studio-install.lock');
+  const lock = join(lib, '.indie-install.lock');
   try {
     mkdirSync(lock);
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
-    throw new Error(`Studio installation lock is held at ${lock}. If the installer was forcibly stopped, inspect its staging and previous package before retrying.`, { cause: error });
+    throw new Error(`Indie installation lock is held at ${lock}. If the installer was forcibly stopped, inspect its staging and previous package before retrying.`, { cause: error });
   }
   const stage = join(lock, 'package');
   const backup = join(lock, 'previous');
   let launcherStage;
   let launcherSwitched = false;
-  let indieLinked = false;
+  let legacyRetired = false;
   let committed = false;
   let interrupted = false;
   let releasePackage;
   const deferInterrupt = () => { interrupted = true; };
   try {
-    const indie = lstatSync(indieLauncher, { throwIfNoEntry: false });
-    if (indie && (!indie.isSymbolicLink() || readlinkSync(indieLauncher) !== 'studio'))
-      throw new Error(`Preserving local executable: ${indieLauncher}`);
+    const legacy = legacyPackage();
     let current = null;
     try { current = installedLauncher(); } catch { /* Preserve an unrecognized launcher below. */ }
     if (lstatSync(launcher, { throwIfNoEntry: false }) && current === null)
       throw new Error(`Preserving local executable: ${launcher}`);
     const previous = lstatSync(installation, { throwIfNoEntry: false });
     const previousRecord = previous?.isDirectory() === true ? installedRecord(installation, { complete: true }) : null;
-    if (previous && (previousRecord === null || (current !== null && current !== installation)))
-      throw new Error(`Preserving unrecognized or modified Studio package: ${installation}`);
-    const legacy = current === null || current === installation ? [] : legacyInstallations(legacyStore);
+    if (previous && previousRecord === null)
+      throw new Error(`Preserving unrecognized or modified Indie package: ${installation}`);
     const activationDirectory = join(stateDirectory(), 'activation');
     const replace = previousRecord?.fingerprint !== fingerprint || previousRecord.platform !== process.platform || previousRecord.arch !== process.arch;
-    if (replace || legacy.length > 0) releasePackage = lockStudioPackageReplacement(lib);
-    const affected = [...legacy, ...(replace && previous ? [realpathSync(installation)] : [])];
+    if (replace || legacy !== null) releasePackage = lockStudioPackageReplacement(lib);
+    const affected = [...(legacy === null ? [] : [realpathSync(legacy)]), ...(replace && previous ? [realpathSync(installation)] : [])];
     const runningBun = realpathSync(process.execPath);
     if (affected.some((path) => selected.path.startsWith(`${path}/`) || runningBun.startsWith(`${path}/`)))
-      throw new Error('Run the installer with a shared Bun on PATH outside the Studio package being replaced.');
+      throw new Error('Run the installer with a shared Bun on PATH outside the application package being replaced.');
     requireIdleInstallation(affected, activationDirectory);
     const bun = selected.path;
     if (replace) {
@@ -178,10 +163,9 @@ try {
     }
     if (replace || current === null) {
       mkdirSync(dirname(launcher), { recursive: true });
-      launcherStage = mkdtempSync(join(dirname(launcher), '.studio-install-'));
-      cpSync(join(replace ? stage : installation, 'scripts/studio'), join(launcherStage, 'next'));
+      launcherStage = mkdtempSync(join(dirname(launcher), '.indie-install-'));
+      cpSync(join(replace ? stage : installation, 'scripts/indie'), join(launcherStage, 'next'));
       if (current === installation) linkSync(launcher, join(launcherStage, 'previous'));
-      else if (current !== null) symlinkSync(readlinkSync(launcher), join(launcherStage, 'previous'));
     }
     let packageSwitched = false;
     for (const signal of installSignals) process.on(signal, deferInterrupt);
@@ -201,15 +185,16 @@ try {
         renameSync(join(launcherStage, 'next'), launcher);
         launcherSwitched = true;
       }
-      if (!indie) {
-        symlinkSync('studio', indieLauncher);
-        indieLinked = true;
+      if (legacy !== null) {
+        if (legacyPackage() !== legacy) throw new Error('The Studio launcher changed during installation.');
+        renameSync(legacyLauncher, join(lock, 'retired-studio'));
+        legacyRetired = true;
       }
       await registerPackage(bun);
       committed = true;
     } finally {
       if (!committed) {
-        if (indieLinked) rmSync(indieLauncher);
+        if (legacyRetired) renameSync(join(lock, 'retired-studio'), legacyLauncher);
         if (packageSwitched) {
           rmSync(installation, { recursive: true });
           if (previous) renameSync(backup, installation);
@@ -221,22 +206,13 @@ try {
         }
       }
     }
-    for (const directory of legacy) {
-      try {
-        requireIdleInstallation([directory], activationDirectory);
-        if (!installedRecord(directory, { complete: true }))
-          throw new Error('its installed files differ from the recorded package');
-        aliasLegacyPackage(directory);
-      } catch (error) {
-        console.error(`Preserved legacy Studio package ${directory}: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
-    console.error(`Installed Indie at ${indieLauncher}. Relaunch Pi when ready.`);
+    console.error(`Installed Indie at ${launcher}. Relaunch Pi when ready.`);
   } finally {
     try {
       if (launcherStage !== undefined && (committed || !launcherSwitched))
         rmSync(launcherStage, { recursive: true });
-      if (committed || !existsSync(backup)) rmSync(lock, { recursive: true });
+      if (committed || (!existsSync(backup) && !lstatSync(join(lock, 'retired-studio'), { throwIfNoEntry: false })))
+        rmSync(lock, { recursive: true });
       for (const signal of installSignals) process.off(signal, deferInterrupt);
     } finally {
       releasePackage?.();
