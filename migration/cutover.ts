@@ -202,9 +202,27 @@ function openIssues(repository: string): Issue[] {
 
 function verifyNoOpenIssues(incoming: Entry[]): void {
   for (const source of incoming) {
+    const [owner, name] = source.repository.split("/");
+    if (!owner || !name) throw new Error(`Invalid repository: ${source.repository}`);
+    const result = graphql(
+      `
+        query ($owner: String!, $name: String!) {
+          repository(owner: $owner, name: $name) {
+            issues(states: OPEN) {
+              totalCount
+            }
+          }
+        }
+      `,
+      { owner, name },
+    );
+    const { totalCount } = z
+      .object({ repository: z.object({ issues: z.object({ totalCount: z.number().int().nonnegative() }) }) })
+      .parse(result).repository.issues;
     const issues = openIssues(source.repository);
-    if (issues.length > 0) {
-      throw new Error(`Open issues remain in ${source.repository}: ${issues.map(({ html_url }) => html_url).join(", ")}`);
+    if (totalCount !== 0 || issues.length !== 0) {
+      const urls = issues.map(({ html_url }) => html_url).join(", ");
+      throw new Error(`Open issues remain in ${source.repository} (GraphQL: ${totalCount}, REST: ${issues.length}): ${urls}`);
     }
   }
 }
