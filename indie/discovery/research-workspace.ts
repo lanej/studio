@@ -14,7 +14,11 @@ export function researchWorkspace(discoveryId: string, stateRoot = stateDirector
   let directory = root;
   for (const name of ["research", id]) {
     directory = join(directory, name);
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    try {
+      mkdirSync(directory, { mode: 0o700 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
     const info = lstatSync(directory);
     if (!info.isDirectory() || info.isSymbolicLink() || (info.mode & 0o077) !== 0)
       throw new Error("Socrates research directory is not private");
