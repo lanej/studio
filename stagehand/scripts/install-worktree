@@ -2,6 +2,15 @@
 set -eu
 version=${1:?Usage: install-worktree VERSION}
 case "$version" in ''|*[!0-9.]*) printf '%s\n' 'Invalid worktree version' >&2; exit 1 ;; esac
+release="https://github.com/lanej/worktree-manager/releases/download/v$version"
+if [ -n "${STUDIO_RELEASE_TAG:-}" ]; then
+    case "$STUDIO_RELEASE_TAG" in *[!a-z0-9.-]*) printf '%s\n' 'Invalid Studio collection release tag' >&2; exit 1 ;; esac
+    if ! printf '%s\n' "$STUDIO_RELEASE_TAG" | grep -Eq '^studio-v[0-9]+\.[0-9]+\.[0-9]+$'; then
+        printf '%s\n' 'Invalid Studio collection release tag' >&2
+        exit 1
+    fi
+    release="https://github.com/lanej/studio/releases/download/$STUDIO_RELEASE_TAG"
+fi
 case $(uname -s) in Darwin) system=darwin ;; Linux) system=linux ;; *) printf '%s\n' 'Unsupported operating system' >&2; exit 1 ;; esac
 case $(uname -m) in arm64|aarch64) architecture=arm64 ;; x86_64|amd64) architecture=amd64 ;; *) printf '%s\n' 'Unsupported architecture' >&2; exit 1 ;; esac
 checksum() {
@@ -33,7 +42,7 @@ if [ -L "$receipt" ] || { [ -e "$receipt" ] && [ ! -f "$receipt" ]; }; then
     printf 'Refusing to replace unmanaged worktree binary: %s\n' "$destination" >&2
     exit 1
 fi
-if [ -z "${WORKTREE_INSTALL_BINARY:-}" ] && [ -n "$prior_digest" ] && [ -x "$destination" ]; then
+if [ -z "${WORKTREE_INSTALL_BINARY:-}${STUDIO_RELEASE_TAG:-}" ] && [ -n "$prior_digest" ] && [ -x "$destination" ]; then
     if [ "$installed_version" = "$version" ] && validate "$destination"; then
         printf 'Using installed worktree %s\n' "$version"
         exit 0
@@ -48,7 +57,6 @@ if [ -n "${WORKTREE_INSTALL_BINARY:-}" ]; then
     cp "$WORKTREE_INSTALL_BINARY.sha256" "$stage/checksum"
     expected_name=$(basename "$WORKTREE_INSTALL_BINARY")
 else
-    release="https://github.com/lanej/worktree-manager/releases/download/v$version"
     curl -fLsS "$release/$name" -o "$stage/$name"
     curl -fLsS "$release/$name.sha256" -o "$stage/checksum"
     expected_name=$name

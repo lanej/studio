@@ -53,8 +53,32 @@ jobs:
           name: studio-collection
           path: ${{ runner.temp }}/collection
           if-no-files-found: error
+  stagehand:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: stagehand
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: stagehand/go.mod
+          cache: false
+      - run: scripts/build-release.sh "$RUNNER_TEMP/stagehand"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stagehand-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/stagehand/worktree-*
+          if-no-files-found: error
   publish:
-    needs: check
+    needs: [check, stagehand]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -63,6 +87,22 @@ jobs:
         with:
           name: studio-collection
           path: artifacts
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: stagehand-*
+          merge-multiple: true
+          path: artifacts
+      - name: Record Stagehand release artifacts
+        working-directory: artifacts
+        run: |
+          sha256sum --check worktree-*.sha256
+          sha256sum worktree-* | jq -Rn '[inputs | split("  ") | {name: .[1], sha256: .[0]}]' > checksums.json
+          jq --slurpfile staged checksums.json '
+            .artifacts += $staged[0] |
+            .components.stagehand.nativeArtifacts = ($staged[0] | map(.name))
+          ' studio-release.json > manifest.new
+          mv manifest.new studio-release.json
+          rm checksums.json
       - name: Create collection release draft
         env:
           GH_TOKEN: ${{ github.token }}

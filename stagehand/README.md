@@ -8,6 +8,13 @@ Stagehand manages fresh Git worktrees with global inventory, optional count/disk
 
 ## Install
 
+To install from a checked-out Studio collection tag, pass the tag and Stagehand's component version.
+
+```sh
+STUDIO_RELEASE_TAG=$(git describe --tags --exact-match --match 'studio-v*') \
+  sh stagehand/scripts/install-worktree "$(cat stagehand/VERSION)"
+```
+
 Download the appropriate executable and adjacent SHA256 file from the versioned release, or use the installer:
 
 ```sh

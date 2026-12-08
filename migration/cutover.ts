@@ -134,20 +134,50 @@ function pages(path: string): unknown[] {
   }
 }
 
-function checkIssueCount(repository: string, issues: Issue[]): void {
+function checkInventoryCount(repository: string, issues: Issue[], pulls: z.infer<typeof pull>[]): void {
   const [owner, name] = repository.split("/");
   if (!owner || !name) throw new Error(`Invalid repository: ${repository}`);
   const result = graphql(
-    "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { issues { totalCount } open: issues(states: OPEN) { totalCount } } }",
+    `
+      query ($owner: String!, $name: String!) {
+        repository(owner: $owner, name: $name) {
+          issues {
+            totalCount
+          }
+          open: issues(states: OPEN) {
+            totalCount
+          }
+          pulls: pullRequests {
+            totalCount
+          }
+          openPulls: pullRequests(states: OPEN) {
+            totalCount
+          }
+        }
+      }
+    `,
     { owner, name },
   );
   const count = z.object({ totalCount: z.number().int() });
-  const expected = z.object({ repository: z.object({ issues: count, open: count }) }).parse(result).repository;
+  const expected = z
+    .object({ repository: z.object({ issues: count, open: count, pulls: count, openPulls: count }) })
+    .parse(result).repository;
   const open = issues.filter(({ state }) => state === "open").length;
-  if (issues.length !== expected.issues.totalCount || open !== expected.open.totalCount) {
+  if (
+    issues.length !== expected.issues.totalCount ||
+    open !== expected.open.totalCount ||
+    new Set(issues.map(({ node_id }) => node_id)).size !== issues.length
+  ) {
     throw new Error(
       `Incomplete issue inventory for ${repository}: received ${issues.length} total and ${open} open; expected ${expected.issues.totalCount} total and ${expected.open.totalCount}`,
     );
+  }
+  if (
+    pulls.length !== expected.pulls.totalCount ||
+    pulls.filter(({ state }) => state === "open").length !== expected.openPulls.totalCount ||
+    new Set(pulls.map(({ node_id }) => node_id)).size !== pulls.length
+  ) {
+    throw new Error(`Incomplete pull request inventory for ${repository}`);
   }
 }
 
@@ -178,8 +208,8 @@ function snapshot(component: Entry["component"], repository: string): Entry {
     .array(issue)
     .parse(pages(`repos/${repository}/issues?state=all&per_page=100`))
     .filter((record) => record.pull_request === undefined);
-  checkIssueCount(repository, issues);
   const pulls = z.array(pull).parse(pages(`repos/${repository}/pulls?state=all&per_page=100`));
+  checkInventoryCount(repository, issues, pulls);
   if (branchHead(repository, metadata.default_branch) !== head)
     throw new Error(`${repository} advanced during inventory`);
   return {
