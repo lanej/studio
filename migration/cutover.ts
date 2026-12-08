@@ -852,7 +852,6 @@ function apply(workspace: string, approvalPath: string): void {
     writeJson(owner, { pid: process.pid, started: new Date().toISOString() });
     const journal = existsSync(journalPath) ? journalSchema.parse(JSON.parse(readFileSync(journalPath, "utf8"))) : {};
     const evidence = existsSync(evidencePath) ? readTransferEvidence(evidencePath, digest) : {};
-    const references = movedReferences(incoming, journal);
     for (const source of incoming) {
       const expected = new Map(
         source.issues.filter(({ state }) => state === "open").map((record) => [record.node_id, record]),
@@ -869,9 +868,14 @@ function apply(workspace: string, approvalPath: string): void {
           throw new Error(`Open issue was removed or closed after rehearsal: ${record.html_url}`);
         }
         issueDestination(current.html_url);
+        if (journal[record.node_id]?.status === "attempted") {
+          journal[record.node_id] = { status: "observed", url: current.html_url };
+          writeJson(journalPath, journal);
+        }
       }
     }
     verifyPrerequisites(manifest, approval);
+    const references = movedReferences(incoming, journal);
     for (const source of incoming) {
       for (const record of source.issues.filter(({ state }) => state === "open")) {
         const current = currentIssue(record);
