@@ -181,6 +181,7 @@
 | PR | [lanej/studio#186](https://github.com/lanej/studio/pull/186) | closed |
 | PR | [lanej/studio#187](https://github.com/lanej/studio/pull/187) | closed |
 | PR | [lanej/studio#188](https://github.com/lanej/studio/pull/188) | closed |
+| PR | [lanej/studio#190](https://github.com/lanej/studio/pull/190) | closed |
 
 [Historical releases](https://github.com/lanej/studio/releases)
 
