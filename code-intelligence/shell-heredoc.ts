@@ -122,6 +122,40 @@ function outputRedirect(node: SyntaxNode | null): boolean {
   );
 }
 
+function outputLanguage(command: SyntaxNode, redirects: (SyntaxNode | null)[]): string | undefined {
+  // A list's redirects belong to its final command, as in `cd dir && cat >file.py`.
+  let writer = command;
+  while (writer.type === "list" && writer.lastNamedChild !== null) writer = writer.lastNamedChild;
+  const args = writer.childrenForFieldName("argument").map(literalArgument);
+  if (
+    writer.type !== "command" ||
+    writer.childForFieldName("name")?.text !== "cat" ||
+    args.some((arg) => arg !== "-" && arg !== "--") ||
+    args.filter((arg) => arg === "--").length > 1
+  )
+    return undefined;
+
+  // The output filename describes cat's input. It does not describe the input
+  // of arbitrary commands, which may produce a different language or format.
+  let path: string | undefined;
+  for (const redirect of redirects.filter((node) => node !== null).sort((a, b) => a.startIndex - b.startIndex)) {
+    if (!outputRedirect(redirect)) continue;
+    // This grammar puts operands after a redirect in additional destinations.
+    // Those operands can make cat read a file or change its output instead.
+    if (redirect.childrenForFieldName("destination").length !== 1) return undefined;
+    const descriptor = redirect.childForFieldName("descriptor")?.text;
+    if (descriptor !== undefined && descriptor !== "1") continue;
+    // Each stdout redirect supersedes the preceding one, including expansions
+    // and descriptor duplication for which a filename cannot be established.
+    path = redirect.children.some((child) => child?.type === ">&")
+      ? undefined
+      : literalArgument(redirect.childForFieldName("destination"));
+  }
+  if (path === undefined) return undefined;
+  const language = resolveLanguage({ path });
+  return language.state === "resolved" && language.language.highlight !== undefined ? language.language.id : undefined;
+}
+
 function splitHeredoc(
   source: string,
   statement: SyntaxNode,
@@ -149,13 +183,15 @@ function splitHeredoc(
     end.text === ""
   )
     return undefined;
-  const tag = taggedLanguage(end.text);
+  const language = taggedLanguage(end.text) ?? outputLanguage(command, [...redirects, ...extras]);
   if (
     !extras.every(
       (child) =>
         child?.type === "comment" ||
         outputRedirect(child) ||
-        (tag !== undefined && child?.type === "pipeline" && child.descendantsOfType("heredoc_redirect").length === 0),
+        (language !== undefined &&
+          child?.type === "pipeline" &&
+          child.descendantsOfType("heredoc_redirect").length === 0),
     )
   )
     return undefined;
@@ -186,22 +222,22 @@ function splitHeredoc(
     return undefined;
 
   if (
-    tag === undefined &&
+    language === undefined &&
     ((!quoted && /[$`\\]/u.test(body)) ||
       !readsGithubBody(command, source.slice(command.endIndex, redirects[0]?.startIndex ?? redirect.startIndex)))
   )
     return undefined;
-  // A language marker describes the authored source, including literal shell
-  // expressions. Keep it with the invocation so that its quoting stays visible.
+  // Language hints describe the authored source, including literal shell
+  // expressions. Keep the invocation so that its quoting stays visible.
   const header =
-    tag === undefined
+    language === undefined
       ? source.slice(from, redirect.startIndex).trimEnd() + source.slice(start.endIndex, openingNewline)
       : source.slice(from, openingNewline);
   return {
     document: {
       header: header.trimEnd(),
       body: operator.text === "<<-" ? body.replace(/(^|\n)\t+/gu, "$1") : body,
-      language: tag ?? "markdown",
+      language: language ?? "markdown",
       startRow: headerEnd.endPosition.row + 1,
       endRow: end.startPosition.row,
     },

@@ -11,6 +11,14 @@ const commands = [
   "rg -n run . x",
 ];
 const retainedOutput = "Retained fixture output; command was not executed.";
+const heredocExamples = [
+  ["PY", "allow_tag", "repo:EasyPost/tagged"],
+  ["EOF", "allow_file", "repo:EasyPost/filename"],
+] as const;
+const heredocCommands = heredocExamples.map(
+  ([marker, name, subject]) =>
+    `cat >> /private/tmp/atlantis-live-wif-policy.py <<'${marker}'\ndef ${name}(subject):\n    return subject == "${subject}"\n${marker}`,
+);
 const failedOutput = [
   "./src/tasks.ts:5:export function run() {",
   "./src/tasks.ts:9:  return runner.start();",
@@ -90,7 +98,11 @@ console.log(session.getSessionFile());`,
       mode: "regular",
       columns,
       rows: 44,
-      captureColors: { foreground: sage.colors.text, background: sage.export.pageBg, ansiPalette: terminalTheme.ansi },
+      captureColors: {
+        foreground: sage.colors.text,
+        background: sage.export.pageBg,
+        ansiPalette: terminalTheme.ansi,
+      },
     });
     try {
       await terminal.contains(retainedOutput);
@@ -126,8 +138,74 @@ console.log(session.getSessionFile());`,
       await terminal.close();
     }
   }
+  const heredocSession = (
+    await seedSession(
+      `
+import { SessionManager } from "@earendil-works/pi-coding-agent";
+const session = SessionManager.create(${JSON.stringify(project)});
+session.appendMessage({ role: "user", content: "Highlight both heredoc bodies as Python.", timestamp: Date.now() });
+const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+for (const [index, command] of ${JSON.stringify(heredocCommands)}.entries()) {
+  const call = { type: "toolCall", id: "heredoc-" + index, name: "bash", arguments: { command } };
+  session.appendMessage({ role: "assistant", content: [call], api: "openai-completions", provider: "fixture", model: "tiny", usage, stopReason: "toolUse", timestamp: Date.now() });
+  session.appendMessage({ role: "toolResult", toolCallId: call.id, toolName: call.name, content: [{ type: "text", text: "Retained example; command was not executed." }], isError: false, timestamp: Date.now() });
+}
+console.log(session.getSessionFile());`,
+      env,
+    )
+  ).trim();
+  for (const columns of [128, 60]) {
+    const terminal = new PiTerminal({
+      project,
+      env,
+      output,
+      session: heredocSession,
+      mode: "regular",
+      columns,
+      rows: 44,
+      captureColors: {
+        foreground: sage.colors.text,
+        background: sage.export.pageBg,
+        ansiPalette: terminalTheme.ansi,
+      },
+    });
+    try {
+      const showsClosingMarker = (marker: string) =>
+        terminal.screen.display.some((line) => line.trimStart().split(/\s/u, 1)[0] === marker);
+      await terminal.contains("Retained example; command was not executed.");
+      await terminal.pump(500);
+      for (const [index, [marker, name, subject]] of heredocExamples.entries()) {
+        await terminal.contains(`def ${name}(subject):`);
+        await terminal.contains(`return subject == "${subject}"`);
+        terminal.assertStyledText(name, { fg: sage.colors.syntaxFunction });
+        terminal.assertStyledText(`"${subject}"`, { fg: sage.colors.syntaxString });
+        assert(!showsClosingMarker(marker), terminal.text());
+        const header = heredocCommands[index]?.split("\n")[0];
+        assert(header !== undefined);
+        await terminal.contains(header);
+      }
+      terminal.assertStyledText("return", { fg: sage.vars.syntaxExit });
+      await terminal.capture("shell-heredoc");
+      await terminal.send("\x0f");
+      await terminal.wait(
+        () => heredocExamples.every(([marker]) => showsClosingMarker(marker)),
+        "Expanded calls lost their closing delimiters",
+      );
+      for (const command of heredocCommands)
+        for (const line of command.split("\n")) await terminal.contains(line.trimStart());
+      await terminal.capture("shell-heredoc-expanded");
+      await terminal.send("\x0f");
+      await terminal.wait(
+        () => heredocExamples.every(([marker]) => !showsClosingMarker(marker)),
+        "Heredoc previews did not return after collapsing",
+      );
+      for (const [, name] of heredocExamples) terminal.assertStyledText(name, { fg: sage.colors.syntaxFunction });
+    } finally {
+      await terminal.close();
+    }
+  }
   console.log(
-    "Native Pi retained Bash headers keep commands and metadata together when they fit at 128 and 60 columns. All commands remained retained transcript data.",
+    "Native Pi retained Bash headers keep commands and metadata together when they fit at 128 and 60 columns. Heredoc language tags and file destinations select Python colors in Sage Midnight and preserve the expanded source; no rendered commands executed.",
   );
 } finally {
   await rm(home, { recursive: true, force: true });
