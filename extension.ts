@@ -1,5 +1,6 @@
 import { defaultPaneKeybindings, type PaneKeybindings } from "./components/pane-keybindings.ts";
-import { registerSessionForks, registerPromptLoops } from "./sessions/extension.ts";
+import { hasUncertainChildWork, registerSessionForks, registerPromptLoops } from "./sessions/extension.ts";
+import { registerUserApproval } from "./lead/extensions/user-approval.ts";
 import { registerModelTools } from "./model-tools/extension.ts";
 import { registerHistoryBindings } from "./lead/extensions/history-keybindings.ts";
 import { registerPromptHistory } from "./lead/extensions/history.ts";
@@ -9,7 +10,7 @@ import { isDeepStrictEqual } from "node:util";
 import { registerProjectPolicy } from "./execution/policy.ts";
 import { registerDiscovery } from "./discovery/extension.ts";
 import { runtimeModelAllowed } from "./execution/profile.ts";
-import { registerActivation, registerActivationAdmission } from "./activation/extension.ts";
+import { activationAdmissionBlocked, registerActivation, registerActivationAdmission } from "./activation/extension.ts";
 import { registerCodeIntelligence } from "./code-intelligence/extension.ts";
 import { inspectIntegrations } from "./integrations/availability.ts";
 import { registerDiagrams } from "./diagram/extension.ts";
@@ -34,6 +35,7 @@ import { loadTerminalTheme } from "./lead/terminal-theme.ts";
 import { registerPlanningDocuments, getPlanningDocuments } from "./planning/documents.ts";
 import { registerPersonalMemory } from "./lead/extensions/personal-memory.ts";
 import { registerAttendance } from "./sessions/attendance.ts";
+import { registerIdleTrim } from "./lead/extensions/idle-trim.ts";
 
 const attemptType = "studio:idle-attempt";
 const attemptSchema = z.object({ historyId: z.string() });
@@ -67,6 +69,7 @@ export function registerStudio(
   registerPlanningDocuments(pi);
   registerAttendance(pi);
   registerHistoryBindings(pi);
+  registerUserApproval(pi);
   if (managed === undefined) registerPromptHistory(pi, keybindings.history);
   registerActivationAdmission(pi);
   registerSessionForks(pi);
@@ -77,6 +80,7 @@ export function registerStudio(
   let removeInputListener: (() => void) | undefined;
   let lifecycle = 0;
   let displayRefresh = defaultDisplayRefresh;
+  let trimConfig: StudioConfig["idleTrim"] | undefined;
 
   const discovery = !managed
     ? registerDiscovery(
@@ -97,6 +101,18 @@ export function registerStudio(
   const delegation = registerDelegation(pi, () => {
     idle.terminalInput();
   });
+  if (!managed) {
+    registerIdleTrim(
+      pi,
+      () => trimConfig,
+      (ctx) =>
+        activationAdmissionBlocked() ||
+        documentPending() ||
+        discovery?.pending() === true ||
+        delegation.blocks(ctx.sessionManager.getSessionId()) ||
+        hasUncertainChildWork(ctx),
+    );
+  }
   registerActivation(
     pi,
     (ctx) =>
@@ -127,6 +143,7 @@ export function registerStudio(
   registerReadRendering(pi, readDirectory);
   const release = () => {
     lifecycle++;
+    trimConfig = undefined;
     idle.stop();
     removeInputListener?.();
     removeInputListener = undefined;
@@ -139,6 +156,7 @@ export function registerStudio(
       ctx.ui.setStatus("studio", undefined);
       const config = await loadConfig();
       if (generation !== lifecycle) return;
+      trimConfig = config.idleTrim;
       const mode = piModeSchema.parse(ctx.mode);
       displayRefresh = config.display.refresh;
       if (mode === PiMode.Tui) {

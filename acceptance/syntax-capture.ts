@@ -9,6 +9,8 @@ import { AssistantMessageComponent, ToolExecutionComponent, getMarkdownTheme } f
 import { ProcessTerminal, TuiMainScreen, visibleWidth } from "@earendil-works/pi-tui";
 import hljs from "highlight.js/lib/core.js";
 import { z } from "zod";
+import { languageDefinition } from "../code-intelligence/languages/resolve.ts";
+import { registeredGrammar } from "../code-intelligence/languages/highlight.ts";
 import { modelToolRenderers } from "../model-tools/rendering.ts";
 import { registerReadRendering } from "../model-tools/read-renderer.ts";
 import pi from "../node_modules/@earendil-works/pi-coding-agent/package.json" with { type: "json" };
@@ -18,10 +20,7 @@ import {
   setThemeInstance,
   theme,
 } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
-import {
-  loadAllHighlightLanguages,
-  supportsLanguage,
-} from "../node_modules/@earendil-works/pi-coding-agent/dist/utils/syntax-highlight.js";
+import { loadAllHighlightLanguages } from "../node_modules/@earendil-works/pi-coding-agent/dist/utils/syntax-highlight.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const request = z.strictObject({
@@ -30,9 +29,9 @@ const request = z.strictObject({
   theme: z.string().min(1),
   surface: z.enum(["codeblock", "tool-output"]),
   width: z.coerce.number().int().min(8).max(1000),
+  colorMode: z.enum(["truecolor", "256color"]).default("truecolor"),
 });
 type Request = z.output<typeof request>;
-const extensions = { python: "py", typescript: "ts", json: "json", toml: "toml", yaml: "yaml", bash: "sh", zsh: "zsh" };
 type AssistantMessage = Parameters<AssistantMessageComponent["updateContent"]>[0];
 
 interface HighlightObservation {
@@ -100,7 +99,7 @@ function readOutput(source: string, language: Request["language"]): ToolExecutio
   const component = new ToolExecutionComponent(
     "read",
     "syntax-fixture",
-    { path: `syntax-fixture.${extensions[language]}` },
+    { path: `syntax-fixture${languageDefinition(language)?.extensions?.[0] ?? ""}` },
     { showImages: false },
     renderers,
     new CaptureScreen(new ProcessTerminal()),
@@ -117,12 +116,13 @@ function readOutput(source: string, language: Request["language"]): ToolExecutio
 export async function captureSyntax(input: unknown) {
   const options = request.parse(input);
   await loadAllHighlightLanguages();
-  if (!supportsLanguage(options.language)) throw new Error(`Native grammar unavailable: ${options.language}`);
+  const expected = registeredGrammar(options.language);
+  if (expected === undefined) throw new Error(`Native grammar unavailable: ${options.language}`);
   const sourceBytes = readFileSync(resolve(options.source));
   const source = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(sourceBytes);
   const themePath = resolve(options.theme);
   const themeBytes = readFileSync(themePath);
-  const selectedTheme = loadThemeFromPath(themePath, "truecolor");
+  const selectedTheme = loadThemeFromPath(themePath, options.colorMode);
   if (!themeBytes.equals(readFileSync(themePath))) throw new Error("Theme changed while loading");
   const git = (args: string[]) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8" }).trim();
   const studio = {
@@ -150,7 +150,7 @@ export async function captureSyntax(input: unknown) {
     observed.failures.length > 0 ||
     observed.languages.size !== 1 ||
     !grammar ||
-    grammar !== hljs.getLanguage(options.language)
+    grammar !== hljs.getLanguage(expected)
   )
     throw new Error(
       `Native highlighting did not complete: ${JSON.stringify({ ...observed, languages: [...observed.languages] })}`,

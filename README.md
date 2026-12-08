@@ -104,7 +104,7 @@ Start with the terminal conversation and add the capabilities you need. These in
 | --- | --- |
 | Run a dependency graph in separate checkouts | [Beads](https://github.com/steveyegge/beads) for tasks and the [worktree manager](https://github.com/lanej/worktree-manager) for isolated workspaces. [Runtime setup](RUNTIME.md) |
 | Edit a specification or plan in Neovim | [Copydesk](https://github.com/lanej/copydesk), with Neovim and a compatible Zellij build. Save edits or send feedback from selected lines. [Editor setup](docs/neovim-documents.md) |
-| Publish changes and follow GitHub review | [Publisher / Octo Manager](https://github.com/lanej/octo-manager). Bring PR feedback back to the owning work. [Delivery guide](docs/guide.md#deliver-through-octo) |
+| Publish changes and follow GitHub review | [Publisher](https://github.com/lanej/publisher). Bring PR feedback back to the owning work. [Delivery guide](docs/guide.md#deliver-through-publisher) |
 | Navigate symbols and see diagnostics beside edits | Installed language servers for Go, Rust, or TypeScript/JavaScript, with project execution approval. [Code intelligence](docs/guide.md#code-intelligence) |
 
 Studio can also show architecture through its C4 inspector and export editable Mermaid diagrams when Mermaid CLI is installed. The [guide](docs/guide.md#install) covers diagrams, inline images, and terminal controls.
