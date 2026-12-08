@@ -8,6 +8,8 @@ Apply the dialogue, evidence, coverage properties (including Harmony and Parsimo
 
 In a daily-driver lead, use the selected private discovery and native conversation linkage for session resolution; Beads is not required. In an existing task-bound session, retain its accepted Beads brief and managed-attempt revision checks. The provided draft is the scaffold and decision record. Do not create .socrates files or use another host's pointers.
 
+**Research before asking.** Investigate the actual failure with read-only tools: trace code and tests, inspect accessible logs and incident records, examine relevant documentation and external prior art when available, and try to falsify suspected causes. Record sources and distinguish observed evidence from assumptions. Ask the operator for decisions or missing authority—not facts the host can discover. Stop research when it would no longer change the next consequential decision.
+
 Investigate with read-only tools to establish project facts. Prioritize unresolved questions about the problem or meaning of success over choosing mechanisms. Ask the highest-impact unresolved question only when its answer would change a consequential decision.
 
 Use policy choices explicitly settled in the operator's brief, including failure behavior and delivery authority. When the brief and evidence already resolve the design and acceptance criteria, save the specification and proposed breakdown without opening a question.

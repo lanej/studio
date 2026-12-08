@@ -17,6 +17,21 @@ const statusKey = "studio-supervision";
 const supervisionPollMs = 1_500;
 const noticeRetryMs = 10_000;
 const turnType = "studio:supervision";
+
+/**
+ * Reset the model's working context at the supervision boundary without deleting
+ * the operator's transcript. Preserve only the current supervision/response turn
+ * and its tool receipts; the approved contract lives in durable stores.
+ */
+export function supervisionContext<T extends { readonly role: string; readonly customType?: string }>(
+  messages: readonly T[],
+): T[] {
+  const start = messages.findLastIndex(
+    (message) => message.role === "user" || (message.role === "custom" && message.customType === turnType),
+  );
+  return start < 0 ? [] : messages.slice(start);
+}
+
 const superviseTools = new Set(["recover_socrates_work", "ask_user_question", "read", "grep", "find", "ls"]);
 const noticeSchema = z.object({
   discovery: z.uuid(),
@@ -360,9 +375,15 @@ export function registerSupervision(
         systemPrompt:
           activeDiscovery === undefined
             ? `${event.systemPrompt}\n\nThis supervision notice belongs to a different or obsolete handoff. End the turn without acting.`
-            : `${event.systemPrompt}\n\nStudio is supervising the selected approved handoff. Inspect it with recover_socrates_work. Use bounded corrections or resume when evidence authorizes them. Respect the session’s attendance mode when a consequential decision is needed. Leave implementation to Producer and report completion from retained receipts. If work is progressing, give a short status and yield. Use a separate discovery or end this selection for work outside this goal.`,
+            : `${event.systemPrompt}\n\nStudio is supervising the selected approved handoff · ${record?.title ?? "Unknown goal"} · discovery ${record?.id ?? "unknown"} · root bead ${record?.graph?.["root"] ?? "unknown"}. The previous discovery conversation is excluded from the model's working context. Rehydrate the approved specification, plan and current receipts with recover_socrates_work before taking action. The retained discovery store and Beads graph are authoritative; a chat summary is not. Use only bounded, evidence-backed corrections or resume. Respect attendance and operator authority, leave implementation to Producer, and report completion from current receipts. If work is progressing, give a short status and yield. Use a separate discovery for unrelated work.`,
       };
     return undefined;
+  });
+  pi.on("context", (event, ctx) => {
+    if (!active) return undefined;
+    // Even an obsolete supervision notice must not inherit discovery dialogue.
+    if (activeDiscovery === undefined || selected(ctx)?.id !== activeDiscovery) return { messages: [] };
+    return { messages: supervisionContext(event.messages) };
   });
   pi.on("tool_call", (event, ctx) => {
     if (
