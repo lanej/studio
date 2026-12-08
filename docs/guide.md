@@ -65,7 +65,7 @@ Local model shell calls in the interactive transcript use terminal output by def
 
 Use `output_mode: "pipe"` on a shell call when its output will be parsed, or start the session with `STUDIO_SHELL_OUTPUT=pipe` to use pipes throughout. Headless calls use pipes by default. Terminal capture keeps command input noninteractive and sets the Git and general pagers to `cat`. The shell card renders native text styles. The model receives the command text with terminal styling removed for displayed calls.
 
-In a shell tool call, a heredoc delimiter can name its language. For example, `cat <<'MD'` renders Markdown, `psql <<'SQL'` highlights SQL, and `cat <<'SHELL'` highlights shell source. Tags are case-insensitive. Studio also recognizes a GitHub issue or PR body supplied with `--body-file - <<'EOF'`. Press `Ctrl+O` to show the original command and both delimiters. The body keeps its language’s syntax highlighting, including in tab-indented heredocs.
+In a shell tool call, a heredoc delimiter can name its language. For example, `cat <<'PY'` highlights Python, `cat <<'MD'` renders Markdown, `psql <<'SQL'` highlights SQL, and `cat <<'SHELL'` highlights shell source. Tags are case-insensitive. When the delimiter has no recognized language, a `cat` command writing stdin to a literal filename uses that file's language: `cat >> policy.py <<'EOF'` also highlights Python. An explicit language tag takes precedence over the filename. Studio also recognizes a GitHub issue or PR body supplied with `--body-file - <<'EOF'`. Press `Ctrl+O` to show the original command and both delimiters. The body keeps its language’s syntax highlighting, including in tab-indented heredocs.
 
 ![Expanded shell call showing a Python heredoc in Sage Midnight](assets/expanded-python-heredoc.png)
 
@@ -273,6 +273,12 @@ The timer resets on terminal activity, input, tool execution, and blocking dialo
 
 Managed Explorer and Reviewer children suspend idle compaction while their work remains active or uncertain. If a third-party tool with a subagent/delegation name executes, idle compaction is conservatively suspended for that runtime because that tool supplies no verified active-child count. Tree navigation and manual/native compaction preserve this guard; session startup clears it. Reload after independently confirming its work is settled. This does not establish compatibility with arbitrary background-agent extensions.
 
+## Trim after prompt-cache expiry
+
+Studio can trim older successful file-read results from the first interactive model request after the estimated prompt-cache expiry in a saved daily lead conversation. It requires at least 64,000 estimated tokens and 8,000 estimated tokens of savings. The full transcript stays in Pi, and the model can retrieve omitted text even if the source files change. The projected prefix stays stable through tool calls and warm follow-ups.
+
+Studio uses the lifetime Pi reports for the model and accounts for successful Pi cache warming. When Pi has no lifetime metadata, set a lifetime in milliseconds under `idleTrim.cacheTtlMsByRoute` with a quoted `provider/model` key. Unknown lifetimes and prompts rewritten before Pi accepts them bypass trim admission. Set `idleTrim.enabled = false` in Studio's [configuration](../config.example.toml) to opt out independently of idle compaction.
+
 ## Task inspection and global model settings
 
 Set `beadsService.url` to the configured [Beads service](https://github.com/lanej/dotfiles/blob/master/docs/beads.md) and `beadsService.projectId` to the actual `project_id` from its `GET /v0/beads/context`. Replace the example UUID. If the service requires a bearer token, set `beadsService.tokenFile` to its absolute path. Each read and write carries the project identity. Existing configurations with only `beads.workspace`, `database` and `branch` retain native read-only browsing.
@@ -408,6 +414,8 @@ The package retains the canonical compiler and typed lint rules under `.typescri
 Run `bun acceptance/history.ts` for native prompt-history acceptance. It uses a disposable Pi directory and two loopback models to check cross-project recall after restart, fuzzy search, draft restoration, private sessions, model selection, and authored keybindings across reloads. Screenshots, actual terminal bytes, and state observations are retained under `.aot/history` by default; pass `--output PATH` to select another destination.
 
 The native Beads probe uses a disposable service to race claims, edit the accepted fields using native Beads tools and verify that a stale closing PATCH is refused. The [interactive acceptance fixture](../acceptance/local-run.md) runs real Pi, Zellij, the worktree manager and Beads with a loopback model. It checks same-pane steering and refocus, tool-driven completion, failed verification, edited scope and independent inspection after Pi exits.
+
+For a live run in your installed project rather than the isolated fixture, see [Run a live acceptance test](../RUNTIME.md#run-a-live-acceptance-test).
 
 The capture shows the native worker and verified Beads result in an isolated Zellij session with the installed `dotfiles` theme, `tmux` layout, and `lane-status` bar. The trial used a deterministic loopback provider.
 

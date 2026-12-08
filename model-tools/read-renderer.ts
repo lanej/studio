@@ -1,12 +1,7 @@
-import { extname } from "node:path";
-import {
-  type ExtensionAPI,
-  getLanguageFromPath,
-  getMarkdownTheme,
-  type ToolRenderers,
-} from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, getMarkdownTheme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { Container, getCapabilities, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
 import { z } from "zod";
+import { languageFromPath } from "../code-intelligence/languages/resolve.ts";
 import { MarkdownImages } from "./markdown-images.ts";
 import { registerCodingRenderer } from "./rendering.ts";
 
@@ -102,7 +97,7 @@ export function readRenderers(
       if (!ordinary && (retainedSource === undefined || !continuation)) return nativeResult();
       const source = continuation?.source ?? block.text;
       const markdown =
-        getLanguageFromPath(extname(path)) === "markdown" && source.trim() !== "" && !/[^\P{Cc}\n\r\t]/u.test(source);
+        languageFromPath(path) === "markdown" && source.trim() !== "" && !/[^\P{Cc}\n\r\t]/u.test(source);
       if (!markdown && !continuation) return nativeResult();
 
       const body = new ReadBody();

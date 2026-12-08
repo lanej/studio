@@ -75,6 +75,18 @@ describe("offline Commander completion", () => {
     expect(query("runtime", "help", "sta")).toEqual(["start", "status"]);
   });
 
+  test("bug template and filing guidance work offline", () => {
+    expect(query("bug", "tem")).toEqual(["template"]);
+    offline((invoke) => {
+      const template = invoke("bug", "template");
+      expect(template).toContain("## Observed behavior");
+      expect(template).toContain("## Expected behavior");
+      const guide = invoke("skill", "--topic", "bug-report");
+      expect(guide).toContain("studio bug template");
+      expect(guide).toContain("octo-manager issue file --repo lanej/studio");
+    });
+  });
+
   test("flags are command-specific and prefix filtered", () => {
     expect(query("tasks", "--j")).toEqual(["--json"]);
     expect(query("config", "--r")).toEqual(["--region"]);
@@ -91,7 +103,14 @@ describe("offline Commander completion", () => {
     expect(query("start", "--profile=p")).toEqual([]);
     expect(query("start", "--profile", "missing")).toEqual([]);
     expect(query("skill", "--topic", "pro")).toEqual(["profile"]);
-    expect(query("skill", "--topic", "")).toEqual(["compaction", "dispatch", "profile", "runtime", "tasks"]);
+    expect(query("skill", "--topic", "")).toEqual([
+      "bug-report",
+      "compaction",
+      "dispatch",
+      "profile",
+      "runtime",
+      "tasks",
+    ]);
     expect(query("skill", "--topic=ta")).toEqual(["--topic=tasks"]);
     expect(query("completion", "")).toEqual(["bash", "fish", "zsh"]);
     expect(query("completion", "z")).toEqual(["zsh"]);

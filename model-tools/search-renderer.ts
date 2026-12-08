@@ -5,17 +5,12 @@ import { posix, resolve } from "node:path";
 import { shellStyleRows } from "./shell-styles.ts";
 import { estimateShellUsage } from "./shell-usage.ts";
 import { captureSearchSyntax, searchSyntax } from "./search-syntax.ts";
+import { highlightLanguage } from "../code-intelligence/languages/highlight.ts";
+import { languageFromPath, resolveLanguage } from "../code-intelligence/languages/resolve.ts";
 import { analyzeShell, prepareShellSyntax } from "../code-intelligence/shell-syntax.ts";
 import { registerCodingRenderer } from "./rendering.ts";
 import { type ShellHeredocs, shellHeredocs, prepareShellHeredoc } from "../code-intelligence/shell-heredoc.ts";
-import {
-  type ExtensionAPI,
-  type Theme,
-  type ToolRenderers,
-  getLanguageFromPath,
-  getMarkdownTheme,
-  highlightCode,
-} from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type Theme, type ToolRenderers, getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import {
   type Component,
   Container,
@@ -51,18 +46,18 @@ function highlightHeredocLines(lines: string[], heredocs: ShellHeredocs): string
   // Keep the shell grammar from interpreting quotes or comments in another language.
   const shell = [...lines];
   for (const { startRow, endRow } of heredocs.documents) shell.fill("", startRow, endRow);
-  const highlighted = highlightCode(shell.join("\n"), "bash");
+  const highlighted = highlightLanguage(shell.join("\n"), "bash");
   for (const { startRow, endRow, language } of heredocs.documents) {
     if (startRow === endRow) continue;
     const body = lines.slice(startRow, endRow).join("\n");
-    highlighted.splice(startRow, endRow - startRow, ...highlightCode(body, language));
+    highlighted.splice(startRow, endRow - startRow, ...highlightLanguage(body, language));
   }
   return highlighted;
 }
 
 function highlightShellCommand(command: string, theme: Theme, heredocs?: ShellHeredocs): string {
   const lines = command.split("\n");
-  const highlighted = heredocs ? highlightHeredocLines(lines, heredocs) : highlightCode(command, "bash");
+  const highlighted = heredocs ? highlightHeredocLines(lines, heredocs) : highlightLanguage(command, "bash");
   const styles = analyzeShell(command)?.styles;
   if (!styles || styles.length > 256) return highlighted.join("\n");
   let offset = 0;
@@ -169,7 +164,7 @@ function ripgrepFormat(args: string[]): SearchFormat | undefined {
     });
     const files = values.regexp === undefined ? positionals.slice(1) : positionals;
     const path = files[0];
-    const language = files.length === 1 && path !== undefined ? getLanguageFromPath(path) : undefined;
+    const language = files.length === 1 && path !== undefined ? languageFromPath(path) : undefined;
     const numbered = values["line-number"];
     if (values["with-filename"] || files.length > 1 || language === undefined) {
       const context = [values["before-context"], values["after-context"], values.context].some(
@@ -179,7 +174,7 @@ function ripgrepFormat(args: string[]): SearchFormat | undefined {
         kind: "filename",
         files: (files.length > 0 ? files : ["."]).map((path) => ({
           path,
-          language: getLanguageFromPath(path),
+          language: languageFromPath(path),
           numbered,
           context,
         })),
@@ -207,7 +202,7 @@ function searchFormat(words: string[]): SearchFormat | undefined {
     /^\d+(?:,(?:\d+|\$))?p$/u.test(script) &&
     file !== undefined
   ) {
-    const language = getLanguageFromPath(file);
+    const language = languageFromPath(file);
     if (language !== undefined) return { kind: "excerpt", language };
   }
   return undefined;
@@ -332,7 +327,7 @@ function parseSearchRow(line: string, format: SearchFormat): SearchRow | undefin
     prefix: line.slice(0, line.length - source.length),
     filename: path,
     source,
-    language: getLanguageFromPath(path),
+    language: languageFromPath(path),
     path,
     line: number,
   };
@@ -420,7 +415,7 @@ export function highlightSearchOutput(
   tool: string,
   args: unknown,
   output: string,
-  highlight: Highlighter = highlightCode,
+  highlight: Highlighter = highlightLanguage,
   syntax?: ReadonlyMap<number, SearchSyntax>,
   theme?: Theme,
   compactPaths = false,
@@ -436,7 +431,9 @@ export function highlightSearchOutput(
     const source = rows[row];
     if (!source) return line;
     const override = syntax?.get(row);
-    const language = override?.source === source.source ? override.language : source.language;
+    const embedded =
+      override?.source === source.source ? resolveLanguage({ verifiedEmbedded: override.language }) : undefined;
+    const language = embedded?.state === "resolved" ? embedded.language.id : source.language;
     const prefix = searchPrefix(source, theme, labels);
     const code =
       language === undefined
@@ -508,7 +505,7 @@ class HeredocShellCall extends Container {
       } else {
         // The last newline separates the body from its closing delimiter.
         const source = document.body.replace(/\n$/u, "");
-        this.addChild(new HighlightedText(() => highlightCode(source, document.language).join("\n")));
+        this.addChild(new HighlightedText(() => highlightLanguage(source, document.language).join("\n")));
       }
     }
     if (heredocs.following !== "") {
@@ -606,7 +603,9 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
         const details = outputDetails.safeParse(result.details);
         const syntax = new Map(details.success ? details.data.studioSearchSyntax?.map((row) => [row.row, row]) : []);
         const highlight = (source: string, language: string) =>
-          language === "bash" ? [highlightShellCommand(source, theme)] : highlightCode(source, language);
+          language === "bash" || language === "zsh"
+            ? [highlightShellCommand(source, theme)]
+            : highlightLanguage(source, language);
         const block = result.content[0];
         const eligible =
           !options.isPartial &&
