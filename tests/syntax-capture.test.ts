@@ -210,6 +210,37 @@ empty: ~`,
   }
 });
 
+await test("native capture keeps syntax ink, wrapping and read backgrounds in 256 colors", async (t) => {
+  const directory = await temporary(t);
+  const sourcePath = join(directory, "input.txt");
+  const source = 'const café = "return with λ";\r\n';
+  await writeFile(sourcePath, source);
+  for (const surface of ["codeblock", "tool-output"] as const) {
+    const captured = await captureSyntax({
+      source: sourcePath,
+      language: "typescript",
+      theme: bundledTheme,
+      surface,
+      colorMode: "256color",
+      width: 42,
+    });
+    const stringRow = captured.ansi_rows.find((row) => row.includes('"return with λ"'));
+    assert.ok(stringRow !== undefined, surface);
+    const segments = stringRow.split("\x1b[").slice(1);
+    assert.ok(
+      segments.some((segment) => /^38;5;\d+m"return with λ"/u.test(segment)),
+      surface,
+    );
+    assert.equal(
+      segments.some((segment) => /^48;5;\d+m/u.test(segment)),
+      surface === "tool-output",
+      surface,
+    );
+    assert.equal(captured.source.sha256, sha256(Buffer.from(source)));
+    assert.ok(captured.ansi_rows.every((row) => visibleWidth(row) <= 42));
+  }
+});
+
 await test(
   "the explicit theme and source bytes affect native CLI output, including native wrapping",
   { timeout: 30000 },
