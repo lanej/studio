@@ -6,9 +6,12 @@ export interface InterrogationContinuation {
   readonly postFreeze: boolean;
 }
 
-export function interrogationContinuation(
-  { hasGaps, hasProgress, awaitingAnswer, postFreeze }: InterrogationContinuation,
-): "continue" | "waiting" | "complete" | "stalled" {
+export function interrogationContinuation({
+  hasGaps,
+  hasProgress,
+  awaitingAnswer,
+  postFreeze,
+}: InterrogationContinuation): "continue" | "waiting" | "complete" | "stalled" {
   if (awaitingAnswer) return "waiting";
   if (!hasGaps) return "complete";
   if (hasProgress || postFreeze) return "continue";
