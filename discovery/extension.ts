@@ -967,7 +967,6 @@ export function registerDiscovery(
     const decision = interrogationContinuation({
       hasGaps: gaps.length > 0,
       hasProgress: changed,
-      awaitingAnswer: false, // Already excluded before freeze/handoff review.
       postFreeze: completed.trigger === frozenDiscoveryTurn,
     });
     if (decision !== "continue") {

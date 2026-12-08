@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { interrogationContinuation } from "../discovery/interrogation-continuation.ts";
 
-const open = { hasGaps: true, awaitingAnswer: false, postFreeze: false };
+const open = { hasGaps: true, postFreeze: false };
 
 describe("Socrates turn continuation", () => {
   test("continued turns keep advancing while consequential state changes", () => {
@@ -12,10 +12,6 @@ describe("Socrates turn continuation", () => {
 
   test("stops rather than spinning without meaningful progress", () => {
     expect(interrogationContinuation({ ...open, hasProgress: false })).toBe("stalled");
-  });
-
-  test("waits for an unanswered operator question", () => {
-    expect(interrogationContinuation({ ...open, hasProgress: true, awaitingAnswer: true })).toBe("waiting");
   });
 
   test("does not continue when all gaps are resolved", () => {
