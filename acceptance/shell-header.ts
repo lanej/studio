@@ -184,7 +184,7 @@ console.log(session.getSessionFile());`,
         assert(header !== undefined);
         await terminal.contains(header);
       }
-      terminal.assertStyledText("return", { fg: sage.colors.syntaxExit });
+      terminal.assertStyledText("return", { fg: sage.vars.syntaxExit });
       await terminal.capture("shell-heredoc");
       await terminal.send("\x0f");
       await terminal.wait(
