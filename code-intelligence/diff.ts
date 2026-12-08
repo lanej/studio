@@ -1,4 +1,6 @@
-import { getLanguageFromPath, highlightCode, type Theme } from "@earendil-works/pi-coding-agent";
+import type { Theme } from "@earendil-works/pi-coding-agent";
+import { highlightLanguage } from "./languages/highlight.ts";
+import { languageFromPath } from "./languages/resolve.ts";
 import { defaultMinSplitColumns, type StudioConfig } from "../config.ts";
 import { diagnosticGlyph, type DiagnosticSnapshot } from "./diagnostics.ts";
 import type { DiffScope } from "./scopes.ts";
@@ -205,7 +207,7 @@ export function syntaxDiffRows(
   theme: DiffTheme,
   width: number,
   cwd: string,
-  highlight: Highlighter = highlightCode,
+  highlight: Highlighter = highlightLanguage,
   display: DiffDisplay = {
     min_split_columns: defaultMinSplitColumns,
     inline_diagnostics: true,
@@ -221,12 +223,15 @@ export function syntaxDiffRows(
 ): string[] {
   if (width < 3) return [];
   const lines = parseDiffLines(diff);
-  const language = getLanguageFromPath(path);
+  const exceedsBudget = Buffer.byteLength(diff) > 64 * 1024;
   const paint = (added: boolean) => {
-    const source = lines.filter((line) => line.prefix !== (added ? "-" : "+")).map((line) => line.code);
-    return language === undefined || Buffer.byteLength(diff) > 64 * 1024
-      ? source
-      : highlight(source.join("\n"), language);
+    const side = lines.filter((line) => line.prefix !== (added ? "-" : "+"));
+    const source = side.map((line) => line.code);
+    if (exceedsBudget) return source;
+    const first = side[0];
+    const firstLine = (added ? first?.afterNumber : first?.beforeNumber) === "1" ? first?.rawCode : undefined;
+    const language = languageFromPath(path, firstLine);
+    return language === undefined ? source : highlight(source.join("\n"), language);
   };
   const old = paint(false),
     updated = paint(true);

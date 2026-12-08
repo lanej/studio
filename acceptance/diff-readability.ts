@@ -53,8 +53,8 @@ const cases = [
   },
   {
     name: "split",
-    path: "approval.ts",
-    source: "function approve() {\n  return canPublish(previous);\n}\n",
+    path: "approval.tsx",
+    source: "const banner = <aside>Ready</aside>;\nfunction approve() {\n  return canPublish(previous);\n}\n",
     old: "  return canPublish(previous);",
     replacement: "  if (!isReady(current)) return false;\n  return canPublish(current);",
     reason: "Check readiness before publishing.",

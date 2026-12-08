@@ -1,13 +1,9 @@
-import { createRequire } from "node:module";
 import { parseArgs } from "node:util";
-import { getLanguageFromPath } from "@earendil-works/pi-coding-agent";
 import { Parser, type Language, type Tree } from "@vscode/tree-sitter-wasm";
+import { resolveLanguage } from "./languages/resolve.ts";
 import { loadLanguage, type SyntaxNode } from "./tree-sitter.ts";
 
 let bash: Language | undefined;
-// Use Pi's registry. Loading all grammars on the first language marker keeps
-// sessions that never display a heredoc off that startup path.
-const requireHighlighter: (id: "highlight.js") => typeof import("highlight.js") = createRequire(import.meta.url);
 
 export async function prepareShellHeredoc(): Promise<void> {
   try {
@@ -33,10 +29,8 @@ export interface ShellHeredocs {
 
 function taggedLanguage(marker: string): string | undefined {
   if (!/^[A-Za-z0-9][A-Za-z0-9_+#-]*$/u.test(marker)) return undefined;
-  const tag = marker.toLowerCase();
-  const mapped = tag === "shell" ? "bash" : getLanguageFromPath(tag);
-  const language = typeof mapped === "string" ? mapped : tag;
-  return requireHighlighter("highlight.js").getLanguage(language) === undefined ? undefined : language;
+  const language = resolveLanguage({ explicit: marker });
+  return language.state === "resolved" && language.language.highlight !== undefined ? language.language.id : undefined;
 }
 
 function literalArgument(node: SyntaxNode | null): string | undefined {
