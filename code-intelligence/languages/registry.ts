@@ -280,7 +280,7 @@ export const languageDefinitions: readonly LanguageDefinition[] = [
   { id: "tap", highlight: "tap" },
   { id: "tcl", aliases: ["tk"], highlight: "tcl" },
   { id: "thrift", highlight: "thrift" },
-  { id: "toml", extensions: [".toml"], highlight: "toml" },
+  { id: "toml", extensions: [".toml"], highlight: "ini" },
   { id: "tp", highlight: "tp" },
   {
     id: "tsx",

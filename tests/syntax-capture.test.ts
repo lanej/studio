@@ -309,6 +309,14 @@ await test(
     } finally {
       hljs.registerLanguage("json", originalGrammar);
     }
+    try {
+      hljs.registerLanguage("json", () => {
+        throw new Error("controlled grammar registration failure");
+      });
+      await assert.rejects(captureSyntax(options), /Native grammar unavailable: json/u);
+    } finally {
+      hljs.registerLanguage("json", originalGrammar);
+    }
     for (const args of [
       command(sourcePath, "not-a-language", "codeblock"),
       command(sourcePath, "json", "not-a-surface"),

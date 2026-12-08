@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { getLanguageFromPath } from "@earendil-works/pi-coding-agent";
 import { highlightLanguage } from "../code-intelligence/languages/highlight.ts";
-import { inspectLanguageCapabilities } from "../code-intelligence/languages/inspect.ts";
+import { inspectHighlightAsset, inspectLanguageCapabilities } from "../code-intelligence/languages/inspect.ts";
 import { languageDefinitions } from "../code-intelligence/languages/registry.ts";
 import { createLanguageResolver, resolveLanguage } from "../code-intelligence/languages/resolve.ts";
 import { loadParserAsset, withSyntaxTrees } from "../code-intelligence/tree-sitter.ts";
@@ -64,7 +64,8 @@ await test("all declared aliases and file selectors resolve without collisions",
     assert.equal(result.state, "resolved", path);
     const piLanguage = getLanguageFromPath(path);
     assert.notEqual(piLanguage, undefined, path);
-    assert.equal(result.language.highlight, path.endsWith(".html") ? "xml" : piLanguage, path);
+    const grammar = path.endsWith(".html") ? "xml" : path.endsWith(".toml") ? "ini" : piLanguage;
+    assert.equal(result.language.highlight, grammar, path);
   }
 });
 
@@ -92,6 +93,10 @@ await test("lexical and structural capabilities distinguish absent, missing and 
     highlighting: { state: "not-declared" },
     parsing: { state: "not-declared" },
   });
+  const missingHighlight = await inspectHighlightAsset("missing-fixture-grammar");
+  assert.equal(missingHighlight.state, "asset-unavailable");
+  assert.equal((await inspectLanguageCapabilities("plaintext")).highlighting.state, "ready");
+  assert.equal((await inspectLanguageCapabilities("toml")).highlighting.state, "ready");
   const missing = await loadParserAsset("@vscode/tree-sitter-wasm/wasm/missing-test-grammar.wasm");
   const invalid = await loadParserAsset("../package.json");
   assert.equal(missing.state, "asset-unavailable");
@@ -104,16 +109,28 @@ await test("a failed lexical registration keeps TSX parsing ready and paints pla
   const source = `
 import assert from "node:assert/strict";
 import hljs from "highlight.js";
+import { highlightCode } from "@earendil-works/pi-coding-agent";
+import { loadThemeFromPath, setThemeInstance } from "./node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { highlightLanguage } from "./code-intelligence/languages/highlight.ts";
 import { inspectLanguageCapabilities } from "./code-intelligence/languages/inspect.ts";
-hljs.unregisterLanguage("typescript");
+if (process.argv[1] === "throw") {
+  hljs.registerLanguage("typescript", () => { throw new Error("fixture grammar factory failed"); });
+} else {
+  hljs.unregisterLanguage("typescript");
+}
 const { highlighting, parsing } = await inspectLanguageCapabilities("tsx");
 assert.equal(highlighting.state, "failed-to-load", JSON.stringify(highlighting));
 assert.equal(parsing.state, "ready", JSON.stringify(parsing));
-assert.deepEqual(highlightLanguage("const answer = 42;", "tsx"), ["const answer = 42;"]);
+setThemeInstance(loadThemeFromPath("resources/sage-midnight.json", "truecolor"));
+const fallback = highlightCode("const answer = 42;");
+assert.deepEqual(highlightLanguage("const answer = 42;", "tsx"), fallback);
+assert.deepEqual(highlightLanguage("const answer = 42;", "fish"), fallback);
+assert.match(fallback[0], /^\\x1b\\[38;2;/u);
 `;
-  execFileSync(process.execPath, ["-e", source], {
-    cwd: fileURLToPath(new URL("..", import.meta.url)),
-    stdio: "pipe",
-  });
+  for (const scenario of ["throw", "unregistered"]) {
+    execFileSync(process.execPath, ["-e", source, scenario], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      stdio: "pipe",
+    });
+  }
 });
