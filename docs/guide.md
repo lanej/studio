@@ -415,6 +415,8 @@ Run `bun acceptance/history.ts` for native prompt-history acceptance. It uses a 
 
 The native Beads probe uses a disposable service to race claims, edit the accepted fields using native Beads tools and verify that a stale closing PATCH is refused. The [interactive acceptance fixture](../acceptance/local-run.md) runs real Pi, Zellij, the worktree manager and Beads with a loopback model. It checks same-pane steering and refocus, tool-driven completion, failed verification, edited scope and independent inspection after Pi exits.
 
+For a live run in your installed project rather than the isolated fixture, see [Run a live acceptance test](../RUNTIME.md#run-a-live-acceptance-test).
+
 The capture shows the native worker and verified Beads result in an isolated Zellij session with the installed `dotfiles` theme, `tmux` layout, and `lane-status` bar. The trial used a deterministic loopback provider.
 
 
