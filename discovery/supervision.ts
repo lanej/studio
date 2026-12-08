@@ -379,10 +379,9 @@ export function registerSupervision(
       };
     return undefined;
   });
-  pi.on("context", (event, ctx) => {
+  pi.on("context", (event) => {
     if (!active) return undefined;
-    // Even an obsolete supervision notice must not inherit discovery dialogue.
-    if (activeDiscovery === undefined || selected(ctx)?.id !== activeDiscovery) return { messages: [] };
+    // An obsolete notice keeps only its own turn; the tool guard still blocks action.
     return { messages: supervisionContext(event.messages) };
   });
   pi.on("tool_call", (event, ctx) => {
