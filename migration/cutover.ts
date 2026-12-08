@@ -71,9 +71,15 @@ const connection = z.object({
   totalCount: z.number().int(),
   nodes: z.array(z.object({ id: z.string() })),
 });
+const comment = z.object({
+  id: z.string(),
+  body: z.string(),
+  createdAt: z.string(),
+  author: z.object({ login: z.string() }).nullable(),
+});
 const issueEvidence = z.object({
   body: z.string(),
-  comments: connection,
+  comments: connection.extend({ nodes: z.array(comment) }),
   blockedBy: connection,
   blocking: connection,
   subIssues: connection,
@@ -98,6 +104,8 @@ const journalSchema = z.record(
 type Entry = z.infer<typeof entry>;
 type Manifest = z.infer<typeof manifestSchema>;
 type Issue = z.infer<typeof issue>;
+type IssueJournal = z.infer<typeof journalSchema>;
+type MovedReferences = ReadonlyMap<string, { shorthand: string; url: string }>;
 
 function run(command: string, args: string[], options: { cwd?: string; input?: string; raw?: boolean } = {}): string {
   const result = spawnSync(command, args, {
@@ -439,7 +447,11 @@ function historicalIndex(workspace: string, sources: Entry[]): void {
   });
 }
 
-function issueFingerprint(id: string): string {
+function issueFingerprints(
+  id: string,
+  repository: string,
+  references?: MovedReferences,
+): { original: string; transferred: string; hasRelationships: boolean } {
   const data = graphql(
     `
       query ($id: ID!) {
@@ -453,6 +465,11 @@ function issueFingerprint(id: string): string {
               totalCount
               nodes {
                 id
+                body
+                createdAt
+                author {
+                  login
+                }
               }
             }
             blockedBy(first: 100) {
@@ -484,15 +501,33 @@ function issueFingerprint(id: string): string {
     if (totalCount !== nodes.length) throw new Error(`Issue evidence exceeds one page for ${id}`);
     return nodes.map((node) => node.id).sort();
   };
-  const canonical = [
-    evidence.body,
-    evidence.parent?.id ?? null,
-    normalize(evidence.comments),
+  const comments = normalize(evidence.comments);
+  const relationships = [
     normalize(evidence.blockedBy),
     normalize(evidence.blocking),
     normalize(evidence.subIssues),
   ];
-  return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+  // GitHub qualifies bare references and updates links to issues moved later in the batch.
+  const qualify = (body: string) =>
+    body
+      .replace(/(?<![\w./-])#(?=[1-9]\d*\b)/gu, `${repository}#`)
+      .replace(/\blanej\/studio#(\d+)\b/gu, (text, number: string) => references?.get(number)?.shorthand ?? text)
+      .replace(
+        /https:\/\/github\.com\/lanej\/studio\/issues\/(\d+)\b/gu,
+        (text, number: string) => references?.get(number)?.url ?? text,
+      );
+  const content = evidence.comments.nodes
+    .map(({ author, body, createdAt }) => JSON.stringify([author?.login ?? null, qualify(body), createdAt]))
+    .sort();
+  const fingerprint = (body: string, values: string[]) =>
+    createHash("sha256")
+      .update(JSON.stringify([body, evidence.parent?.id ?? null, values, ...relationships]))
+      .digest("hex");
+  return {
+    original: fingerprint(evidence.body, comments),
+    transferred: fingerprint(qualify(evidence.body), content),
+    hasRelationships: evidence.parent !== null || relationships.some((ids) => ids.length > 0),
+  };
 }
 
 function plan(workspace: string, candidate?: string): void {
@@ -516,10 +551,10 @@ function plan(workspace: string, candidate?: string): void {
   const issueEvidence = Object.fromEntries(
     sources
       .slice(1)
-      .flatMap(({ issues }) =>
+      .flatMap(({ repository, issues }) =>
         issues
           .filter(({ state }) => state === "open")
-          .map((record) => [record.node_id, issueFingerprint(record.node_id)]),
+          .map((record) => [record.node_id, issueFingerprints(record.node_id, repository).original]),
       ),
   );
   const manifest = manifestSchema.parse({ version: 1, treeCommit, sources, replays, issueEvidence, candidateCommit });
@@ -548,29 +583,25 @@ function plan(workspace: string, candidate?: string): void {
   );
 }
 
-const issueLocation = identity.extend({
-  repository: z.object({ nameWithOwner: z.string() }),
-});
-function locateIssue(id: string): z.infer<typeof issueLocation> {
-  const data = graphql("query($id: ID!) { node(id: $id) { ... on Issue { id url repository { nameWithOwner } } } }", {
-    id,
-  });
-  return z.object({ node: issueLocation }).parse(data).node;
+function currentIssue(record: Issue): Issue {
+  const apiPath = new URL(record.html_url).pathname.slice(1).replace(/^lanej\//u, "repos/lanej/");
+  return issue.parse(gh(apiPath));
 }
 
-function migrateIssue(record: Issue, source: Entry, destinationId: string): string {
-  const before = locateIssue(record.node_id);
-  if (before.repository.nameWithOwner === destination) return before.url;
-  if (before.repository.nameWithOwner !== source.repository || before.url !== record.html_url) {
-    throw new Error(`Issue changed repository: ${record.html_url} → ${before.url}`);
+function migrateIssue(record: Issue, destinationId: string): string {
+  const before = currentIssue(record);
+  if (before.html_url !== record.html_url) {
+    issueDestination(before.html_url);
+    return before.html_url;
   }
-  graphql(
+  if (before.node_id !== record.node_id) throw new Error(`Original issue changed identity: ${record.html_url}`);
+  const result = graphql(
     "mutation($issue: ID!, $repo: ID!) { transferIssue(input: {issueId: $issue, repositoryId: $repo}) { issue { id url } } }",
-    { issue: before.id, repo: destinationId },
+    { issue: before.node_id, repo: destinationId },
   );
-  const after = locateIssue(record.node_id);
-  if (after.repository.nameWithOwner !== destination) throw new Error(`Unconfirmed transfer for ${record.html_url}`);
-  return after.url;
+  const { url } = z.object({ transferIssue: z.object({ issue: identity }) }).parse(result).transferIssue.issue;
+  issueDestination(url);
+  return url;
 }
 
 function componentLabel(source: Entry): string {
@@ -643,17 +674,39 @@ function issueDestination(url: string): string {
   return `${destination}/issues/${match[1]}`;
 }
 
-function verifyIssue(record: Issue, source: Entry, url: string, expectedEvidence: string): void {
+function movedReferences(incoming: Entry[], journal: IssueJournal): MovedReferences {
+  const references = new Map<string, { shorthand: string; url: string }>();
+  for (const source of incoming) {
+    for (const record of source.issues) {
+      const move = journal[record.node_id];
+      if (move === undefined || move.status === "attempted") continue;
+      const number = issueDestination(move.url).split("/").at(-1);
+      if (number === undefined) throw new Error(`Invalid issue transfer evidence: ${move.url}`);
+      if (references.has(number)) throw new Error(`Duplicate issue transfer destination: ${move.url}`);
+      references.set(number, { shorthand: `${source.repository}#${record.number}`, url: record.html_url });
+    }
+  }
+  return references;
+}
+
+function verifyIssueOnce(
+  record: Issue,
+  source: Entry,
+  url: string,
+  expectedEvidence: string,
+  references: MovedReferences,
+): void {
   const actual = issue.parse(gh(`repos/${issueDestination(url)}`));
-  const redirected = issue.parse(gh(new URL(record.html_url).pathname.slice(1).replace(/^lanej\//u, "repos/lanej/")));
+  const redirected = currentIssue(record);
   const labels = new Set(actual.labels.map(({ name }) => name));
   const assignees = new Set(actual.assignees.map(({ login }) => login));
   if (
-    actual.node_id !== record.node_id ||
-    issueFingerprint(record.node_id) !== expectedEvidence ||
+    actual.node_id !== redirected.node_id ||
+    issueFingerprints(actual.node_id, source.repository, references).transferred !== expectedEvidence ||
     redirected.html_url !== url ||
+    actual.title !== record.title ||
     actual.state !== record.state ||
-    actual.comments < record.comments ||
+    actual.comments !== record.comments ||
     !labels.has(componentLabel(source)) ||
     record.labels.some(({ name }) => !labels.has(name)) ||
     record.assignees.some(({ login }) => !assignees.has(login)) ||
@@ -664,12 +717,40 @@ function verifyIssue(record: Issue, source: Entry, url: string, expectedEvidence
   }
 }
 
+function verifyIssue(
+  record: Issue,
+  source: Entry,
+  url: string,
+  expectedEvidence: string,
+  references: MovedReferences,
+): void {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      verifyIssueOnce(record, source, url, expectedEvidence, references);
+      return;
+    } catch (error) {
+      if (attempt === 4) throw error;
+      Bun.sleepSync(1_000);
+    }
+  }
+}
+
 const approvalSchema = z.object({
   manifestDigest: z.string().regex(/^[0-9a-f]{64}$/u),
   collectionCommit: sha,
   dotfilesCommit: sha,
   pullRequests: z.array(z.object({ original: z.url(), number: z.number().int().positive(), head: sha })),
 });
+const transferEvidenceSchema = z.object({
+  manifestDigest: z.string(),
+  issues: z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/u)),
+});
+
+function readTransferEvidence(path: string, digest: string): Record<string, string> {
+  const evidence = transferEvidenceSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+  if (evidence.manifestDigest !== digest) throw new Error("Issue transfer evidence belongs to a different rehearsal");
+  return evidence.issues;
+}
 
 function verifyPrerequisites(manifest: Manifest, approval: z.infer<typeof approvalSchema>): void {
   const candidate = approval.collectionCommit;
@@ -763,12 +844,15 @@ function apply(workspace: string, approvalPath: string): void {
     }
   }
   const journalPath = join(workspace, "issues.json");
+  const evidencePath = join(workspace, "transfer-evidence.json");
   const lock = join(workspace, "apply.lock");
   mkdirSync(lock);
   const owner = join(lock, "owner.json");
   try {
     writeJson(owner, { pid: process.pid, started: new Date().toISOString() });
     const journal = existsSync(journalPath) ? journalSchema.parse(JSON.parse(readFileSync(journalPath, "utf8"))) : {};
+    const evidence = existsSync(evidencePath) ? readTransferEvidence(evidencePath, digest) : {};
+    const references = movedReferences(incoming, journal);
     for (const source of incoming) {
       const expected = new Map(
         source.issues.filter(({ state }) => state === "open").map((record) => [record.node_id, record]),
@@ -780,36 +864,51 @@ function apply(workspace: string, approvalPath: string): void {
         expected.delete(record.node_id);
       }
       for (const record of expected.values()) {
-        if (locateIssue(record.node_id).repository.nameWithOwner !== destination) {
+        const current = currentIssue(record);
+        if (current.html_url === record.html_url || current.state !== "open") {
           throw new Error(`Open issue was removed or closed after rehearsal: ${record.html_url}`);
         }
+        issueDestination(current.html_url);
       }
     }
     verifyPrerequisites(manifest, approval);
     for (const source of incoming) {
       for (const record of source.issues.filter(({ state }) => state === "open")) {
-        const expectedEvidence = manifest.issueEvidence[record.node_id];
-        if (expectedEvidence === undefined || issueFingerprint(record.node_id) !== expectedEvidence)
+        const current = currentIssue(record);
+        const fingerprints = issueFingerprints(current.node_id, source.repository, references);
+        if (fingerprints.hasRelationships)
+          throw new Error(`Review linked issues before transferring ${record.html_url}`);
+        const prior = evidence[record.node_id];
+        if (prior === undefined && fingerprints.original !== manifest.issueEvidence[record.node_id])
           throw new Error(`Issue body, comments, or relationships changed: ${record.html_url}`);
+        if (prior !== undefined && fingerprints.transferred !== prior)
+          throw new Error(`Issue evidence changed before resuming: ${record.html_url}`);
+        evidence[record.node_id] = fingerprints.transferred;
       }
     }
+    writeJson(evidencePath, { manifestDigest: digest, issues: evidence });
     prepareIssueMetadata(incoming);
     for (const source of incoming) {
       for (const record of source.issues.filter(({ state }) => state === "open")) {
-        const expectedEvidence = manifest.issueEvidence[record.node_id];
+        const expectedEvidence = evidence[record.node_id];
         if (expectedEvidence === undefined) throw new Error(`Missing issue evidence: ${record.html_url}`);
         const prior = journal[record.node_id];
         if (prior?.status === "verified") {
-          verifyIssue(record, source, prior.url, expectedEvidence);
+          verifyIssue(record, source, prior.url, expectedEvidence, movedReferences(incoming, journal));
           continue;
         }
-        journal[record.node_id] = { status: "attempted", source: record.html_url };
-        writeJson(journalPath, journal);
-        const url = migrateIssue(record, source, indie.nodeId);
-        journal[record.node_id] = { status: "observed", url };
-        writeJson(journalPath, journal);
+        let url: string;
+        if (prior?.status === "observed") {
+          url = prior.url;
+        } else {
+          journal[record.node_id] = { status: "attempted", source: record.html_url };
+          writeJson(journalPath, journal);
+          url = migrateIssue(record, indie.nodeId);
+          journal[record.node_id] = { status: "observed", url };
+          writeJson(journalPath, journal);
+        }
         post(`repos/${issueDestination(url)}/labels`, { labels: [componentLabel(source)] });
-        verifyIssue(record, source, url, expectedEvidence);
+        verifyIssue(record, source, url, expectedEvidence, movedReferences(incoming, journal));
         journal[record.node_id] = { status: "verified", url };
         writeJson(journalPath, journal);
       }
@@ -842,15 +941,17 @@ function verify(workspace: string, approvalPath?: string): void {
   if (approval.manifestDigest !== digest) throw new Error("The approved manifest digest does not match");
   verifyPrerequisites(manifest, approval);
   const journal = journalSchema.parse(JSON.parse(readFileSync(join(workspace, "issues.json"), "utf8")));
+  const evidence = readTransferEvidence(join(workspace, "transfer-evidence.json"), digest);
   const incoming = manifest.sources.slice(1);
+  const references = movedReferences(incoming, journal);
   let transferred = 0;
   for (const source of incoming) {
     for (const record of source.issues.filter(({ state }) => state === "open")) {
       const receipt = journal[record.node_id];
-      const expectedEvidence = manifest.issueEvidence[record.node_id];
+      const expectedEvidence = evidence[record.node_id];
       if (receipt?.status !== "verified" || expectedEvidence === undefined)
         throw new Error(`No verified receipt for ${record.html_url}`);
-      verifyIssue(record, source, receipt.url, expectedEvidence);
+      verifyIssue(record, source, receipt.url, expectedEvidence, references);
       transferred++;
     }
   }
