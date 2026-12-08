@@ -32,6 +32,7 @@ import { Discoveries } from "./store.ts";
 import { HandoffPhase, type Discovery } from "./model.ts";
 import { stateDirectory } from "../config/state.ts";
 import { registerSupervision } from "./supervision.ts";
+import { researchWorkspace } from "./research-workspace.ts";
 
 const selectionType = "studio:discovery";
 const continuationType = "studio:socrates-continue";
@@ -158,6 +159,29 @@ export function registerDiscovery(
     documentActionBusy,
     keybindings?.supervision,
   );
+  pi.registerTool({
+    name: "socrates_research_workspace",
+    label: "Prepare research scratch",
+    description:
+      "Create a private, disposable scratch directory for this selected Socrates discovery. Use it for exploratory Bun scripts, minimal reproductions, synthetic fixtures, benchmarks, and raw results; not for product changes or commits.",
+    parameters: Type.Object({}),
+    async execute(_call, _params, _signal, _update, ctx) {
+      const record = await requireBinding(ctx);
+      if (record.handoff || record.approved !== undefined)
+        throw new Error("This discovery has already been handed off; open a new research discovery");
+      const workspace = researchWorkspace(record.id);
+      return {
+        content: [
+          {
+            type: "text",
+            text:
+              `Private research workspace: ${workspace}\nCreate and run temporary experiments there with the host's permitted tools. Do not commit or stage the probes. Keep inputs read-only, avoid production side effects, and retain only consequential findings and limits in the accepted specification.`,
+          },
+        ],
+        details: { workspace },
+      };
+    },
+  });
   pi.on("session_start", (event, ctx) => {
     selected = undefined;
     run = undefined;

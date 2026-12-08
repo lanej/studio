@@ -1,0 +1,23 @@
+import { lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { z } from "zod";
+import { stateDirectory } from "../config/state.ts";
+
+/** Host-private, disposable experiments; this is not a project source directory. */
+export function researchWorkspace(discoveryId: string, stateRoot = stateDirectory()): string {
+  const id = z.uuid().parse(discoveryId);
+  const root = resolve(stateRoot);
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  if (!lstatSync(root).isDirectory() || lstatSync(root).isSymbolicLink())
+    throw new Error("Studio state root is not a directory");
+
+  let directory = root;
+  for (const name of ["research", id]) {
+    directory = join(directory, name);
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const info = lstatSync(directory);
+    if (!info.isDirectory() || info.isSymbolicLink() || (info.mode & 0o077) !== 0)
+      throw new Error("Socrates research directory is not private");
+  }
+  return realpathSync(directory);
+}

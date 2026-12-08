@@ -15,6 +15,10 @@ Read [the shared dialogue procedure](references/dialogue.txt) before initializin
 
 Apply the shared procedure's host-specific session and question routing. A fully specified request can pass readiness immediately. Respect active write restrictions and identify any artifact that has not been persisted.
 
+## Disposable research writes
+
+Research is not restricted to reading. For consequential hypotheses, use `socrates_research_workspace` to obtain a private per-discovery directory outside the checkout, then write and run throwaway Bun scripts, reproductions, or synthetic fixtures using permitted host tools. Do not commit raw probes or present them as implementation. Test alternatives and retain only material observations and their limits. Production changes still require authorization.
+
 ## Active interview
 
 The operator invokes `/socrates` once. After each answer, reconcile it and actively resolve the next gap or call the native question tool again in the same turn. If the host finishes a turn, Studio can resume after recorded progress; do not ask the operator to type "continue". An unanswered question, dismissal, actual blocker, or approved endpoint may pause the session. Do not repeat unchanged inquiries.
