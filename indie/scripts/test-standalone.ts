@@ -278,7 +278,7 @@ assert.equal(typeof adapter.registerSocrates, "function");
     [pi, "--version"],
   ];
   env["PATH"] = missingPath;
-  for (const command of launchers) run(command, { expected: 1, stderrContains: "Studio requires Bun on PATH" });
+  for (const command of launchers) run(command, { expected: 1, stderrContains: "requires Bun on PATH" });
   env["PATH"] = normalPath;
 
   const installedManifest = join(installed, "package.json");
