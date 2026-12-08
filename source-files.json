@@ -483,6 +483,7 @@
   "planning/review.ts",
   "planning/revisions.ts",
   "process.ts",
+  "resources/bug-report.md",
   "resources/bunfig.toml",
   "resources/colors.json",
   "resources/sage-midnight.json",
