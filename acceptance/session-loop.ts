@@ -50,6 +50,7 @@ function jsonLines<T>(path: string, schema: z.ZodType<T>): T[] {
 
 function records<T>(path: string, sql: string, schema: z.ZodType<T>): T[] {
   using database = new Database(path, { readonly: true });
+  database.run("PRAGMA busy_timeout = 5000");
   return database
     .query<{ record: string }, []>(sql)
     .all()
