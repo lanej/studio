@@ -35,7 +35,8 @@ import { registerSupervision } from "./supervision.ts";
 
 const selectionType = "studio:discovery";
 const continuationType = "studio:socrates-continue";
-const continueDiscovery = "Continue the same Socrates interrogation. Do not yield between answered questions or suggest a new command; ask the next consequential question now.";
+const continueDiscovery =
+  "Continue the same Socrates interrogation. Do not yield between answered questions or suggest a new command; ask the next consequential question now.";
 const markerSchema = z.object({
   id: z.uuid().nullable(),
   project: z.string(),
