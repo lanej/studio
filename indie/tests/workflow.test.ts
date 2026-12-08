@@ -194,7 +194,7 @@ await test("CLI reads the explicitly configured source and dispatch never alloca
     await assert.rejects(driver("start"), /missing required argument/);
     assert.equal(await readFile(capture, "utf8"), before, "gated start must not call Beads");
     await writeFile(config, "invalid config");
-    assert.match((await driver("skill")).stdout, /Studio/);
+    assert.match((await driver("skill")).stdout, /Indie/);
     const example = TOML.parse((await driver("config", "--example")).stdout);
     const installedExample = TOML.parse(await readFile(join(root, "config.example.toml"), "utf8"));
     const publishedTools = z.object({ lead: z.object({ tools: z.object({ codemode: z.boolean() }) }) });
