@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { KeybindingsManager } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/keybindings.js";
+import { loadAllHighlightLanguages } from "../node_modules/@earendil-works/pi-coding-agent/dist/utils/syntax-highlight.js";
 import { inlayText } from "../code-intelligence/diff.ts";
 import { registerCodeIntelligence } from "../code-intelligence/extension.ts";
 import { registerModelTools } from "../model-tools/extension.ts";
@@ -198,6 +199,7 @@ await test("shell calls preview a GitHub Markdown body and expand to the origina
 });
 
 await test("shell tools keep heredoc syntax when expanding to the original source", async (t) => {
+  await loadAllHighlightLanguages();
   const { component, theme } = await conversationFixture(t);
   const command = [
     "uv run --with lkml python - <<'PY'",
