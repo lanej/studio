@@ -1,0 +1,29 @@
+name: TypeScript quality
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: copydesk
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun install --cwd .typescript-quality --frozen-lockfile --ignore-scripts
+      - run: python3 scripts/check-source-code.py typescript
+      - run: bun run test:package

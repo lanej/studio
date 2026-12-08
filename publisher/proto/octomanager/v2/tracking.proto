@@ -1,0 +1,486 @@
+syntax = "proto3";
+package octomanager.v2;
+
+import "octomanager/v2/domain.proto";
+import "octomanager/v2/github.proto";
+
+option go_package = "github.com/lanej/octo-manager/gen/octomanager/v2;octomanagerv2";
+
+enum ActionState {
+  ACTION_STATE_UNSPECIFIED = 0;
+  ACTION_STATE_OPEN = 1;
+  ACTION_STATE_ACKNOWLEDGED = 2;
+  ACTION_STATE_WORKING = 3;
+  ACTION_STATE_RESOLVED = 4;
+  ACTION_STATE_SUPERSEDED = 5;
+}
+enum DeliveryState {
+  DELIVERY_STATE_UNSPECIFIED = 0;
+  DELIVERY_STATE_PENDING = 1;
+  DELIVERY_STATE_SENDING = 2;
+  DELIVERY_STATE_DELIVERED = 3;
+  DELIVERY_STATE_UNCERTAIN = 4;
+  DELIVERY_STATE_UNAVAILABLE = 5;
+  DELIVERY_STATE_CANCELLED = 6;
+}
+// AgentTarget identifies a harness session and delivery endpoint; it does not grant authority.
+message AgentTarget {
+  string harness = 1;
+  string endpoint = 2;
+  string session_id = 3;
+  optional string label = 4;
+}
+// AgentReference records a registered target and any separately observed harness version.
+message AgentReference {
+  string id = 1;
+  AgentTarget target = 2;
+  optional string harness_version = 3;
+  optional int64 version_observed_at_ms = 4;
+}
+// TargetBase identifies the target branch and the observed commit at that branch.
+message TargetBase {
+  string ref = 1;
+  string sha = 2;
+}
+// TrackingObservation freezes PR identity, lifecycle, and evidence with their completeness states.
+message TrackingObservation {
+  uint64 id = 1;
+  int64 observed_at_ms = 2;
+  string head_sha = 3;
+  string base_sha = 4;
+  string lifecycle = 5;
+  string mergeability = 6;
+  DomainCheckEvidence checks = 7;
+  DomainReviewEvidence reviews = 8;
+  TargetBase target_base = 9;
+  DomainFeedbackEvidence feedback = 10;
+  DomainCheckEvidence workflows = 11;
+}
+enum TrackingState {
+  TRACKING_STATE_UNSPECIFIED = 0;
+  TRACKING_STATE_WATCHING = 1;
+  TRACKING_STATE_DRAINING = 2;
+  TRACKING_STATE_ARCHIVED = 3;
+  TRACKING_STATE_DISABLED = 4;
+}
+// TrackedPullRequest retains enrollment, ownership, cached observations, and retirement state.
+message TrackedPullRequest {
+  string id = 1;
+  string url = 2;
+  string origin_agent_id = 3;
+  string owner_agent_id = 4;
+  bool enabled = 5;
+  int64 created_at_ms = 6;
+  int64 updated_at_ms = 7;
+  optional string refresh_error = 8;
+  optional int64 refresh_error_at_ms = 9;
+  TrackingObservation observation = 10;
+  TrackingState tracking_state = 11;
+  optional int64 drain_deadline_at_ms = 12;
+  optional int64 archived_at_ms = 13;
+  optional string archive_reason = 14;
+}
+// ExecutionProfile selects bounded instructions and optional worker harness/model settings.
+message ExecutionProfile {
+  string name = 1;
+  string instructions = 2;
+  optional string harness = 3;
+  optional string model = 4;
+}
+// ConflictBlocker pins the head and target-base revisions that could not merge cleanly.
+message ConflictBlocker {
+  string head_sha = 1;
+  string base_sha = 2;
+  optional string base_ref = 3;
+}
+// CheckBlocker identifies a failing check execution at an exact PR head.
+message CheckBlocker {
+  string source_id = 1;
+  string check_name = 2;
+  string head_sha = 3;
+  string check_key = 4;
+  // Opening execution evidence. Provider-reported output is untrusted.
+  DomainCheckRecord check = 5;
+}
+// ReviewBlocker identifies a change-requesting review and its reviewed revision.
+message ReviewBlocker {
+  string review_id = 1;
+  string reviewer = 2;
+  string reviewed_head_sha = 3;
+}
+// ReviewFeedback retains the source identity, location, revision, and text of review feedback.
+message ReviewFeedback {
+  string source = 1;
+  string id = 2;
+  string revision = 3;
+  string author = 4;
+  string body = 5;
+  string url = 6;
+  optional string head_sha = 7;
+  optional string path = 8;
+  optional uint32 line = 9;
+  optional string review_id = 10;
+}
+enum CheckWatchState {
+  CHECK_WATCH_STATE_UNSPECIFIED = 0;
+  CHECK_WATCH_STATE_WAITING = 1;
+  CHECK_WATCH_STATE_COMPLETED = 2;
+  CHECK_WATCH_STATE_SUPERSEDED = 3;
+  CHECK_WATCH_STATE_CANCELLED = 4;
+  CHECK_WATCH_STATE_EXPIRED = 5;
+}
+// CheckWatch tracks one generation of check observation for a fixed PR head.
+message CheckWatch {
+  string id = 1;
+  string pr_id = 2;
+  string head_sha = 3;
+  uint32 generation = 4;
+  CheckWatchState state = 5;
+  DomainCheckEvidence evidence = 6;
+  int64 created_at_ms = 7;
+  int64 updated_at_ms = 8;
+  optional string replacement_head_sha = 9;
+}
+// CheckResults reports settled check executions or the head that superseded them.
+message CheckResults {
+  string watch_id = 1;
+  string head_sha = 2;
+  CheckWatchState state = 3;
+  repeated DomainCheckRecord checks = 4;
+  optional string replacement_head_sha = 5;
+}
+// PendingAction records an owner’s actionable blocker separately from message delivery.
+message PendingAction {
+  string id = 1;
+  string pr_id = 2;
+  uint64 opened_observation_id = 3;
+  string source_key = 4;
+  string owner_agent_id = 5;
+  oneof blocker {
+    ConflictBlocker conflict = 6;
+    CheckBlocker check_failed = 7;
+    ReviewBlocker changes_requested = 8;
+    ReviewFeedback review_feedback = 20;
+    CheckResults check_results = 21;
+  }
+  string summary = 9;
+  string evidence_url = 10;
+  ExecutionProfile profile = 11;
+  ActionState state = 12;
+  optional int64 progress_at_ms = 13;
+  optional string progress_agent_id = 14;
+  optional uint64 resolved_observation_id = 15;
+  optional string close_reason = 16;
+  int64 created_at_ms = 17;
+  int64 updated_at_ms = 18;
+  string notification_kind = 22;
+  string evidence_head_sha = 23;
+}
+// ActionDelivery tracks one recipient’s delivery lifecycle and retained transport progress.
+message ActionDelivery {
+  string id = 1;
+  string action_id = 2;
+  string recipient_agent_id = 3;
+  DeliveryState state = 4;
+  DomainDeliveryProgress progress = 5;
+  int64 created_at_ms = 6;
+  int64 updated_at_ms = 7;
+  optional uint64 message_sequence = 8;
+  optional int64 acknowledged_at_ms = 9;
+}
+// DeliveryAttempt records a single transport attempt and its observed outcome.
+message DeliveryAttempt {
+  string delivery_id = 1;
+  uint32 number = 2;
+  int64 started_at_ms = 3;
+  optional string harness_version = 4;
+  DomainDeliveryOutcome outcome = 5;
+}
+// TrackingSnapshot combines registered agents, tracked PRs, actions, and deliveries.
+message TrackingSnapshot {
+  repeated TrackedPullRequest prs = 1;
+  repeated AgentReference agents = 2;
+  repeated PendingAction actions = 3;
+  repeated ActionDelivery deliveries = 4;
+  repeated DeliveryAttempt attempts = 5;
+  repeated CheckWatch check_watches = 6;
+}
+// TrackPullRequestRequest supplies arguments for the following operation: Enrolls a PR for observation with an explicit responsible owner.
+message TrackPullRequestRequest {
+  string url = 1;
+  AgentTarget owner = 2;
+  optional string cwd = 3;
+}
+// ListTrackedPullRequestsRequest supplies arguments for the following operation: Lists retained PR enrollments and their cached observations.
+message ListTrackedPullRequestsRequest {}
+// ListTrackedPullRequestsResponse returns the result for the following operation: Lists retained PR enrollments and their cached observations.
+message ListTrackedPullRequestsResponse {
+  repeated TrackedPullRequest prs = 1;
+}
+// AssignPullRequestRequest supplies arguments for the following operation: Transfers responsibility while preserving explicit observer subscriptions.
+message AssignPullRequestRequest {
+  string id = 1;
+  AgentTarget owner = 2;
+}
+// ListActionsRequest supplies arguments for the following operation: Lists PR actions whose ownership is separate from notification receipt.
+message ListActionsRequest {
+  optional string pr_id = 1;
+  bool full = 2;
+}
+// ListActionsResponse returns the result for the following operation: Lists PR actions whose ownership is separate from notification receipt.
+message ListActionsResponse {
+  repeated PendingAction actions = 1;
+}
+// RetryDeliveryRequest supplies arguments for the following operation: Explicitly retries notification delivery while retaining previous attempts.
+message RetryDeliveryRequest {
+  string id = 1;
+}
+// RetryDeliveryResponse returns the result for the following operation: Explicitly retries notification delivery while retaining previous attempts.
+message RetryDeliveryResponse {
+  ActionDelivery delivery = 1;
+}
+
+// TrackPullRequestResponse returns the result for the following operation: Enrolls a PR for observation with an explicit responsible owner.
+message TrackPullRequestResponse {
+  TrackedPullRequest pr = 1;
+}
+// GetTrackedPullRequestRequest supplies arguments for the following operation: Reads one tracked PR and its current cached evidence.
+message GetTrackedPullRequestRequest {
+  string id = 1;
+}
+// GetTrackedPullRequestResponse returns the result for the following operation: Reads one tracked PR and its current cached evidence.
+message GetTrackedPullRequestResponse {
+  TrackedPullRequest pr = 1;
+  DomainRepositoryAutomationPolicy repository_policy = 2;
+}
+// RefreshTrackedPullRequestRequest supplies arguments for the following operation: Requests a scheduled refresh rather than bypassing GitHub rate coordination.
+message RefreshTrackedPullRequestRequest {
+  string id = 1;
+}
+// RefreshTrackedPullRequestResponse returns the result for the following operation: Requests a scheduled refresh rather than bypassing GitHub rate coordination.
+message RefreshTrackedPullRequestResponse {
+  TrackedPullRequest pr = 1;
+  RefreshStatus refresh = 2;
+}
+// AssignPullRequestResponse returns the result for the following operation: Transfers responsibility while preserving explicit observer subscriptions.
+message AssignPullRequestResponse {
+  TrackedPullRequest pr = 1;
+}
+// UntrackPullRequestRequest supplies arguments for the following operation: Disables observation and delivery without deleting retained evidence.
+message UntrackPullRequestRequest {
+  string id = 1;
+}
+// UntrackPullRequestResponse returns the result for the following operation: Disables observation and delivery without deleting retained evidence.
+message UntrackPullRequestResponse {
+  TrackedPullRequest pr = 1;
+}
+// GetActionRequest supplies arguments for the following operation: Reads a durable action, its progress, and related delivery evidence.
+message GetActionRequest {
+  string id = 1;
+  bool full = 2;
+}
+// GetActionResponse returns the result for the following operation: Reads a durable action, its progress, and related delivery evidence.
+message GetActionResponse {
+  PendingAction action = 1;
+  EvidenceAssessment assessment = 2;
+}
+// AcknowledgeActionRequest supplies arguments for the following operation: Records the current owner’s acceptance of an applicable action.
+message AcknowledgeActionRequest {
+  string id = 1;
+  string agent_id = 2;
+}
+// AcknowledgeActionResponse returns the result for the following operation: Records the current owner’s acceptance of an applicable action.
+message AcknowledgeActionResponse {
+  PendingAction action = 1;
+}
+// StartActionRequest supplies arguments for the following operation: Records that the current owner has started work on an applicable action.
+message StartActionRequest {
+  string id = 1;
+  string agent_id = 2;
+}
+// StartActionResponse returns the result for the following operation: Records that the current owner has started work on an applicable action.
+message StartActionResponse {
+  PendingAction action = 1;
+}
+// ReprofileActionRequest supplies arguments for the following operation: Changes the selected execution profile for an owner-authorized action.
+message ReprofileActionRequest {
+  string id = 1;
+}
+// ReprofileActionResponse returns the result for the following operation: Changes the selected execution profile for an owner-authorized action.
+message ReprofileActionResponse {
+  PendingAction action = 1;
+}
+
+// AgentMessage retains one recipient’s immutable action notification and receipt state.
+message AgentMessage {
+  uint64 sequence = 1;
+  string id = 2;
+  string action_id = 3;
+  string recipient_agent_id = 4;
+  string body = 5;
+  int64 created_at_ms = 6;
+  optional int64 acknowledged_at_ms = 7;
+  bool applicable = 8;
+  optional string submission_id = 9;
+  // Provider-neutral issue whose lifecycle prompted this notice.
+  optional string issue_id = 10;
+  // Tracked pull request for a workflow notice that has no action ID.
+  optional string workflow_pr_id = 11;
+  // Currently eligible head for this recipient's explicit Pi inbox merge decision.
+  optional string ready_head = 12;
+}
+// ListAgentMessagesRequest supplies arguments for the following operation: Pages recipient-specific messages and independent receipt state.
+message ListAgentMessagesRequest {
+  string agent_id = 1;
+  uint64 after_sequence = 2;
+  bool include_acknowledged = 3;
+  bool applicable_only = 4;
+  bool full = 5;
+}
+// ListAgentMessagesResponse returns the result for the following operation: Pages recipient-specific messages and independent receipt state.
+message ListAgentMessagesResponse {
+  repeated AgentMessage messages = 1;
+  uint64 next_sequence = 2;
+  bool has_more = 3;
+}
+// AcknowledgeMessageRequest supplies arguments for the following operation: Receipts one recipient’s message without clearing another recipient’s copy.
+message AcknowledgeMessageRequest {
+  string id = 1;
+  string agent_id = 2;
+  optional string expected_body = 3;
+}
+// AcknowledgeMessageResponse returns the result for the following operation: Receipts one recipient’s message without clearing another recipient’s copy.
+message AcknowledgeMessageResponse {
+  AgentMessage message = 1;
+}
+
+// RegisterAgentRequest supplies arguments for the following operation: Registers a session target without granting PR ownership or repair authority.
+message RegisterAgentRequest {
+  AgentTarget target = 1;
+}
+// RegisterAgentResponse returns the result for the following operation: Registers a session target without granting PR ownership or repair authority.
+message RegisterAgentResponse {
+  AgentReference agent = 1;
+}
+
+// ResolveAgentSessionRequest looks up one already registered harness session. An empty endpoint matches any endpoint.
+message ResolveAgentSessionRequest {
+  AgentTarget target = 1;
+}
+// ResolveAgentSessionResponse returns the registered ID if the session identifies exactly one agent.
+message ResolveAgentSessionResponse {
+  string agent_id = 1;
+}
+
+// PRParticipant identifies an owner or observer without implying session availability.
+message PRParticipant {
+  string agent_id = 1;
+  string role = 2;
+  string label = 3;
+  string harness = 4;
+}
+// SubscribePullRequestRequest supplies arguments for the following operation: Adds an observer to an already enrolled PR without transferring ownership.
+message SubscribePullRequestRequest {
+  string id = 1;
+  AgentTarget agent = 2;
+}
+// UnsubscribePullRequestRequest supplies arguments for the following operation: Removes one observer’s subscription and cancels only its applicable deliveries.
+message UnsubscribePullRequestRequest {
+  string id = 1;
+  string agent_id = 2;
+}
+// ListPRParticipantsRequest supplies arguments for the following operation: Pages the owner and observers without claiming that their sessions are online.
+message ListPRParticipantsRequest {
+  string id = 1;
+  uint32 offset = 2;
+}
+// ListPRParticipantsResponse returns the result for the following operation: Pages the owner and observers without claiming that their sessions are online.
+message ListPRParticipantsResponse {
+  repeated PRParticipant participants = 1;
+  uint32 total = 2;
+  bool has_more = 3;
+}
+
+// SubscribePullRequestResponse returns the result for the following operation: Adds an observer to an already enrolled PR without transferring ownership.
+message SubscribePullRequestResponse {
+  repeated PRParticipant participants = 1;
+  uint32 total = 2;
+  bool has_more = 3;
+}
+// UnsubscribePullRequestResponse returns the result for the following operation: Removes one observer’s subscription and cancels only its applicable deliveries.
+message UnsubscribePullRequestResponse {
+  repeated PRParticipant participants = 1;
+  uint32 total = 2;
+  bool has_more = 3;
+}
+
+// Assessments are advisory. Their results never authorize effects.
+enum AssessmentState {
+  ASSESSMENT_STATE_UNSPECIFIED = 0;
+  ASSESSMENT_STATE_PENDING = 1;
+  ASSESSMENT_STATE_RUNNING = 2;
+  ASSESSMENT_STATE_COMPLETED = 3;
+  ASSESSMENT_STATE_FAILED = 4;
+  ASSESSMENT_STATE_INTERRUPTED = 5;
+  ASSESSMENT_STATE_SUPERSEDED = 6;
+}
+enum AssessmentDisposition {
+  ASSESSMENT_DISPOSITION_UNSPECIFIED = 0;
+  ASSESSMENT_DISPOSITION_POTENTIAL_CHANGE = 1;
+  ASSESSMENT_DISPOSITION_NO_CHANGE_SUGGESTED = 2;
+  ASSESSMENT_DISPOSITION_INSUFFICIENT_CONTEXT = 3;
+}
+// FailureEvidenceSource identifies the provider record used as the diagnostic.
+enum FailureEvidenceSource {
+  FAILURE_EVIDENCE_SOURCE_UNSPECIFIED = 0;
+  FAILURE_EVIDENCE_SOURCE_JOB_LOG = 1;
+  FAILURE_EVIDENCE_SOURCE_CHECK_ANNOTATION = 2;
+}
+// EvidenceAssessment retains an advisory result and its exact untrusted model-input text.
+message EvidenceAssessment {
+  string id = 1;
+  string action_id = 2;
+  AssessmentState state = 3;
+  string head_sha = 4;
+  uint32 policy_version = 5;
+  bool truncated = 6;
+  int64 created_at_ms = 7;
+  int64 updated_at_ms = 8;
+  // Included only for explicit full inspection; never trusted instructions.
+  optional AssessmentDisposition disposition = 9;
+  optional string untrusted_analysis = 10;
+  optional string untrusted_evidence = 11;
+  repeated AssessmentTransition history = 12;
+  // Explicit inspection can expose a bounded job log or annotation from the identified check.
+  optional string failed_check_id = 13;
+  optional string untrusted_failure_excerpt = 14;
+  optional string untrusted_failed_step = 15;
+  optional FailureEvidenceSource failure_source = 16;
+  optional string untrusted_failure_path = 17;
+  optional uint32 failure_line = 18;
+  // Inclusive last line of a multi-line failure annotation.
+  optional uint32 failure_end_line = 19;
+}
+// GetAssessmentRequest selects an assessment and optional explicit evidence inspection.
+message GetAssessmentRequest {
+  string id = 1;
+  bool full = 2;
+}
+// GetAssessmentResponse returns assessment metadata and explicitly requested evidence.
+message GetAssessmentResponse {
+  EvidenceAssessment assessment = 1;
+}
+// RetryAssessmentRequest selects an applicable failed or interrupted assessment.
+message RetryAssessmentRequest {
+  string id = 1;
+}
+// RetryAssessmentResponse returns the assessment queued for an explicit retry.
+message RetryAssessmentResponse {
+  EvidenceAssessment assessment = 1;
+}
+
+// AssessmentTransition preserves an observed assessment state change.
+message AssessmentTransition {
+  AssessmentState state = 1;
+  int64 at_ms = 2;
+}

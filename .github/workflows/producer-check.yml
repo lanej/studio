@@ -1,0 +1,26 @@
+name: Producer checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: producer
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - run: bun install --frozen-lockfile --ignore-scripts
+        working-directory: indie
+      - run: bun run link:indie
+      - run: bun ../indie/node_modules/typescript/lib/tsc.js -p tsconfig.json
+      - run: bun run check:build
+      - run: bun run check:ui
+      - run: bun test tests/

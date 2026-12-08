@@ -1,0 +1,381 @@
+import { defaultPaneKeybindings, type PaneKeybindings } from "./components/pane-keybindings.ts";
+import { hasUncertainChildWork, registerSessionForks, registerPromptLoops } from "./sessions/extension.ts";
+import { registerUserApproval } from "./lead/extensions/user-approval.ts";
+import { registerModelTools } from "./model-tools/extension.ts";
+import { registerHistoryBindings } from "./lead/extensions/history-keybindings.ts";
+import { registerPromptHistory } from "./lead/extensions/history.ts";
+import { TaskPanel, type OpenTasks } from "./tasks/panel.ts";
+import { createTaskPanelSource } from "./tasks/source.ts";
+import { isDeepStrictEqual } from "node:util";
+import { registerProjectPolicy } from "./execution/policy.ts";
+import { registerDiscovery } from "./discovery/extension.ts";
+import { runtimeModelAllowed } from "./execution/profile.ts";
+import { activationAdmissionBlocked, registerActivation, registerActivationAdmission } from "./activation/extension.ts";
+import { registerCodeIntelligence } from "./code-intelligence/extension.ts";
+import { inspectIntegrations } from "./integrations/availability.ts";
+import { registerDiagrams } from "./diagram/extension.ts";
+import { installStartupPieces } from "./lead/startup-pieces.ts";
+import { registerMermaidPreview } from "./diagram/mermaid-preview.ts";
+import { registerMermaidTool } from "./diagram/mermaid-tool.ts";
+import { registerSearchRendering } from "./model-tools/search-renderer.ts";
+import { registerReadRendering } from "./model-tools/read-renderer.ts";
+import { installFooter } from "./lead/footer.ts";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { z } from "zod";
+import { registerArchives } from "./lead/extensions/archives.ts";
+import { registerDirectory } from "./lead/extensions/directory.ts";
+import { delegateTool } from "./delegation/contracts.ts";
+import { registerDelegation } from "./lead/extensions/delegation.ts";
+import { dispatchGate } from "./execution/capabilities.ts";
+import { type StudioConfig, defaultDisplayRefresh, loadConfig, requireProfile } from "./config.ts";
+import { IdleSession, type IdleSessionHost } from "./sessions/idle.ts";
+import { isEntry, PiEntryType, PiEvent, PiMode, piModeSchema } from "./integrations/pi-contract.ts";
+import { registerDocumentWorkspace } from "./documents/workspace.ts";
+import { loadTerminalTheme } from "./lead/terminal-theme.ts";
+import { registerPlanningDocuments, getPlanningDocuments } from "./planning/documents.ts";
+import { registerPersonalMemory } from "./lead/extensions/personal-memory.ts";
+import { registerAttendance } from "./sessions/attendance.ts";
+import { registerIdleTrim } from "./lead/extensions/idle-trim.ts";
+
+const attemptType = "studio:idle-attempt";
+const attemptSchema = z.object({ historyId: z.string() });
+
+interface ManagedLead {
+  approvalPending: () => boolean;
+  activationBlocked?: () => boolean;
+  trackedPullRequest: () => string | undefined;
+}
+
+// Pi collects extension shortcuts during loading. Invalid configuration is reported
+// by session initialization; a managed lead must still install its other controls.
+export async function loadLeadKeybindings(): Promise<PaneKeybindings> {
+  try {
+    return (await loadConfig()).keybindings;
+  } catch {
+    return defaultPaneKeybindings;
+  }
+}
+
+export default async function studioExtension(pi: ExtensionAPI, managed?: ManagedLead): Promise<void> {
+  registerStudio(pi, managed, await loadLeadKeybindings());
+  if (managed === undefined) await registerPersonalMemory(pi);
+}
+
+export function registerStudio(
+  pi: ExtensionAPI,
+  managed: ManagedLead | undefined,
+  keybindings: PaneKeybindings,
+): OpenTasks {
+  registerPlanningDocuments(pi);
+  registerAttendance(pi);
+  registerHistoryBindings(pi);
+  registerUserApproval(pi);
+  if (managed === undefined) registerPromptHistory(pi, keybindings.history);
+  registerActivationAdmission(pi);
+  registerSessionForks(pi);
+  const intelligence = registerCodeIntelligence(pi);
+  registerModelTools(pi, { coding: managed === undefined });
+  const idle = new IdleSession();
+  const tasks = new TaskPanel();
+  let removeInputListener: (() => void) | undefined;
+  let lifecycle = 0;
+  let displayRefresh = defaultDisplayRefresh;
+  let trimConfig: StudioConfig["idleTrim"] | undefined;
+
+  const discovery = !managed
+    ? registerDiscovery(
+        pi,
+        () => {
+          tasks.close();
+        },
+        openTasks,
+        keybindings,
+      )
+    : undefined;
+  if (discovery) registerProjectPolicy(pi, (ctx) => discovery.runtimeHandoff(ctx)?.target);
+  registerDocumentWorkspace(pi);
+  const documentPending = () => getPlanningDocuments(pi)?.pending() === true;
+  pi.on("session_before_switch", () => (documentPending() ? { cancel: true } : undefined));
+  pi.on("session_before_fork", () => (documentPending() ? { cancel: true } : undefined));
+  pi.on("session_before_tree", () => (documentPending() ? { cancel: true } : undefined));
+  const delegation = registerDelegation(pi, () => {
+    idle.terminalInput();
+  });
+  if (!managed) {
+    registerIdleTrim(
+      pi,
+      () => trimConfig,
+      (ctx) =>
+        activationAdmissionBlocked() ||
+        documentPending() ||
+        discovery?.pending() === true ||
+        delegation.blocks(ctx.sessionManager.getSessionId()) ||
+        hasUncertainChildWork(ctx),
+    );
+  }
+  registerActivation(
+    pi,
+    (ctx) =>
+      documentPending() ||
+      discovery?.pending() === true ||
+      managed?.approvalPending() === true ||
+      managed?.activationBlocked?.() === true ||
+      delegation.blocks(ctx.sessionManager.getSessionId()),
+    discovery?.selectedId,
+  );
+  registerPromptLoops(
+    pi,
+    (ctx) =>
+      managed !== undefined ||
+      documentPending() ||
+      discovery?.pending() === true ||
+      delegation.blocks(ctx.sessionManager.getSessionId()),
+  );
+  registerArchives(pi);
+  const readDirectory = registerDirectory(
+    pi,
+    (sessionId) => documentPending() || delegation.blocks(sessionId) || discovery?.pending() === true,
+  );
+  registerDiagrams(pi, keybindings.diagram);
+  registerMermaidPreview(pi);
+  registerMermaidTool(pi);
+  registerSearchRendering(pi);
+  registerReadRendering(pi, readDirectory);
+  const release = () => {
+    lifecycle++;
+    trimConfig = undefined;
+    idle.stop();
+    removeInputListener?.();
+    removeInputListener = undefined;
+  };
+
+  const initialize = async (ctx: ExtensionContext) => {
+    release();
+    const generation = lifecycle;
+    try {
+      ctx.ui.setStatus("studio", undefined);
+      const config = await loadConfig();
+      if (generation !== lifecycle) return;
+      trimConfig = config.idleTrim;
+      const mode = piModeSchema.parse(ctx.mode);
+      displayRefresh = config.display.refresh;
+      if (mode === PiMode.Tui) {
+        if (!managed) installStartupPieces(ctx.ui, config);
+        if (config.display.theme !== undefined) {
+          try {
+            const theme = await loadTerminalTheme(config.display.theme, ctx.ui);
+            if (generation !== lifecycle) return;
+            const result = ctx.ui.setTheme(theme);
+            if (!result.success) ctx.ui.notify(result.error ?? "Pi refused the Studio theme.", "error");
+          } catch (error) {
+            if (generation !== lifecycle) return;
+            ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
+          }
+        }
+        installFooter(ctx, () => pi.getThinkingLevel(), managed?.trackedPullRequest, displayRefresh.git_footer_ms);
+      }
+      if (!config.idleCompaction.enabled || mode !== PiMode.Tui) return;
+      const entries = () => ctx.sessionManager.getBranch();
+      const history = () => [...entries()].reverse().find((entry) => isEntry(entry, PiEntryType.Message))?.id ?? null;
+      const host: IdleSessionHost = {
+        snapshot: () => ({
+          sessionId: ctx.sessionManager.getSessionId(),
+          // The controller compares this leaf within its idle window; persisted markers use message identity.
+          branchId: ctx.sessionManager.getLeafId(),
+          historyId: history(),
+          settled: ctx.isIdle(),
+          pendingInput:
+            ctx.hasPendingMessages() ||
+            documentPending() ||
+            managed?.approvalPending() === true ||
+            discovery?.pending() === true ||
+            delegation.blocks(ctx.sessionManager.getSessionId()),
+          editorText: ctx.ui.getEditorText(),
+          percent: ctx.getContextUsage()?.percent ?? null,
+        }),
+        compact: (callbacks) => {
+          ctx.compact({
+            customInstructions:
+              "Preserve task and workspace identity, accepted scope and criteria, worktree and source references, delegated findings, outstanding decisions, and pending or uncertain external effects. Keep observed task text distinct from accepted authorization.",
+            onComplete: () => {
+              callbacks.complete();
+            },
+            onError: (error) => {
+              callbacks.error(error);
+            },
+          });
+        },
+        recordAttempt: (historyId) => {
+          pi.appendEntry(attemptType, { historyId });
+        },
+        notify: (error) => {
+          ctx.ui.notify(`Idle compaction failed: ${error.message}. Use /compact to retry.`, "error");
+        },
+        schedule: (callback, delay) => {
+          const timer = setTimeout(callback, delay);
+          timer.unref();
+          return () => {
+            clearTimeout(timer);
+          };
+        },
+      };
+      const marker = [...entries()]
+        .reverse()
+        .find((entry) => isEntry(entry, PiEntryType.Custom) && entry.customType === attemptType);
+      const markedHistory = attemptSchema.safeParse(
+        marker && isEntry(marker, PiEntryType.Custom) ? marker.data : undefined,
+      );
+      // Native/manual compaction also satisfies the current history; metadata entries must not retrigger it.
+      const lastCompact = [...entries()].reverse().findIndex((entry) => isEntry(entry, PiEntryType.Compaction));
+      const lastMessage = [...entries()].reverse().findIndex((entry) => isEntry(entry, PiEntryType.Message));
+      idle.initialize(
+        host,
+        config.idleCompaction.idleMs,
+        config.idleCompaction.minimumContextPercent,
+        lastCompact >= 0 && lastCompact < lastMessage
+          ? history()
+          : markedHistory.success
+            ? markedHistory.data.historyId
+            : null,
+      );
+      removeInputListener = ctx.ui.onTerminalInput(() => {
+        idle.terminalInput();
+        return undefined;
+      });
+    } catch (error) {
+      if (generation === lifecycle && ctx.hasUI)
+        ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
+    }
+  };
+
+  pi.on(PiEvent.SessionStart, async (_event, ctx) => {
+    tasks.close();
+    idle.newSession();
+    await initialize(ctx);
+  });
+  pi.on(PiEvent.SessionShutdown, () => {
+    tasks.close();
+    release();
+  });
+  pi.on(PiEvent.SessionTree, async (_event, ctx) => {
+    tasks.close();
+    await initialize(ctx);
+  });
+  pi.on(PiEvent.SessionCompact, async (_event, ctx) => initialize(ctx));
+  pi.on(PiEvent.ModelSelect, (_event, ctx) => {
+    delegation.syncTool(ctx);
+  });
+  pi.on(PiEvent.Input, () => {
+    idle.activity();
+  });
+  pi.on(PiEvent.AgentStart, () => {
+    idle.agentStart();
+  });
+  pi.on(PiEvent.AgentSettled, () => {
+    idle.agentSettled();
+  });
+  pi.on(PiEvent.PromptStart, () => {
+    idle.promptStart();
+  });
+  pi.on(PiEvent.PromptEnd, () => {
+    idle.promptEnd();
+  });
+  pi.on(PiEvent.ToolStart, (event) => {
+    if (event.toolName === delegateTool) idle.activity();
+    else idle.toolStart(event.toolName);
+  });
+
+  pi.registerCommand("tasks", {
+    description: "Open the task browser or inspect a Beads task by ID",
+    handler: async (argument, ctx) => {
+      const beadId = argument.trim();
+      if (beadId === "close") {
+        tasks.close();
+        return;
+      }
+      await openTasks(ctx, beadId.length === 0 ? undefined : beadId);
+    },
+  });
+  async function openTasks(
+    ctx: ExtensionContext,
+    beadId?: string,
+    authority?: StudioConfig["beadsService"],
+  ): Promise<void> {
+    const handoff = discovery?.runtimeHandoff(ctx);
+    if (authority && discovery && !isDeepStrictEqual(authority, handoff?.target.source)) return;
+    if (discovery && !handoff) {
+      ctx.ui.notify("Approve a Socrates plan to open its task runtime.", "info");
+      return;
+    }
+    const generation = lifecycle;
+    await tasks.open(
+      ctx,
+      async (current) => {
+        const config = await loadConfig();
+        if (!current() || generation !== lifecycle || discovery?.runtimeHandoff(ctx)?.operation !== handoff?.operation)
+          return;
+        const source = createTaskPanelSource(config, {
+          authority: authority ?? handoff?.target.source,
+          cwd: ctx.cwd,
+          editAnswer: (question, taskTitle) => tasks.editAnswer(ctx, question, taskTitle),
+        });
+        if (!source)
+          ctx.ui.notify(
+            "Configure a Beads service or read-only workspace in your Studio configuration. Run indie config --example for a service example.",
+            "warning",
+          );
+        return source;
+      },
+      beadId,
+      keybindings,
+      displayRefresh.tasks_ms,
+    );
+  }
+
+  pi.registerCommand("studio-profile", {
+    description: "Apply the globally configured Studio lead model",
+    async handler(argument, ctx) {
+      if (argument.trim() !== "") {
+        ctx.ui.notify("Use /studio-profile without arguments; configure the profile globally", "warning");
+        return;
+      }
+      if (managed || process.env["STUDIO_ATTEMPT"] !== undefined) {
+        ctx.ui.notify("Managed tasks retain their admitted model", "warning");
+        return;
+      }
+      if (
+        !ctx.isIdle() ||
+        ctx.hasPendingMessages() ||
+        documentPending() ||
+        delegation.blocks(ctx.sessionManager.getSessionId())
+      ) {
+        ctx.ui.notify("Wait for the conversation and delegated work to settle before applying the profile", "warning");
+        return;
+      }
+      try {
+        const { lead } = requireProfile(await loadConfig());
+        const model = ctx.modelRegistry.find(lead.provider, lead.model);
+        if (!model || !runtimeModelAllowed(undefined, model) || !(await pi.setModel(model)))
+          throw new Error(
+            `Cannot apply ${lead.provider}/${lead.model}. Check its Pi registry entry and authentication; the current model is still active.`,
+          );
+        pi.setThinkingLevel(lead.reasoning);
+        await delegation.refresh(ctx);
+      } catch (error) {
+        ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
+      }
+    },
+  });
+
+  pi.registerCommand("studio-status", {
+    description: "Inspect the Studio capability boundary",
+    handler: async (_argument, ctx) => {
+      const integrations = await inspectIntegrations(await loadConfig());
+      const summary = Object.entries(integrations)
+        .map(([name, state]) => `${name}: ${state.available ? "available" : state.reason}`)
+        .join("\n");
+      ctx.ui.notify(`${summary}\n${dispatchGate.reason}\n${intelligence.status()}`, "info");
+    },
+  });
+  return openTasks;
+}

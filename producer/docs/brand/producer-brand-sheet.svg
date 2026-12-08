@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="852" viewBox="0 0 1200 852" role="img" aria-labelledby="title desc">
+  <title id="title">Producer visual identity</title>
+  <desc id="desc">The Producer wordmark and open clapperboard on Midnight. The slate is blue with two off-white stripes. Specimens show the three identity colors, the single-color dashboard glyph, five icon sizes, and the repository lockup.</desc>
+  <metadata>Open clapperboard from Pictogrammers Material Design Icons via Hack Nerd Font Mono v3.4.0. Full attribution and license notices accompany producer-mark.svg. Noto Sans Display Bold wordmark by Google, SIL OFL 1.1, see OFL-Noto.txt.</metadata>
+  <defs>
+    <!-- These outlines are shared with producer-mark.svg and producer-lockup-midnight.svg.
+         Inherit the stripe color so the terminal can show the monochrome silhouette. -->
+    <symbol id="clapper" viewBox="-59.739316 -1386.350427 1354.700855 1354.700855">
+      <g fill="#95B5D3" transform="scale(1,-1)">
+        <path d="M29 836V230Q29 182 64.0 147.0Q99 112 147 112H1115Q1163 112 1198.5 147.0Q1234 182 1234 230V836Z"/>
+        <path fill="currentColor" d="M1166 1306 928 1261 1092 1045 1211 1071Z"/>
+        <path d="M750 1224 631 1201 798 989 914 1012Z"/>
+        <path fill="currentColor" d="M453 1167 334 1142 501 929 620 952Z"/>
+        <path d="M159 1108 99 1096Q51 1085 23.0 1044.0Q-5 1003 3 952L29 836L323 893Z"/>
+      </g>
+    </symbol>
+    <g id="wordmark" fill="#EEF1EE">
+      <path transform="translate(0)" d="M302 714Q431 714 492.5 654.5Q554 595 554 491Q554 429 530.0 374.5Q506 320 450.0 287.0Q394 254 297 254H241V0H79V714ZM297 590H241V378H282Q330 378 361.0 403.5Q392 429 392 486Q392 590 297 590Z"/>
+      <path transform="translate(593)" d="M368 556Q381 556 396.0 555.0Q411 554 419 552L406 412Q388 417 355 417Q326 417 296.5 403.5Q267 390 247.5 360.0Q228 330 228 278V0H68V546H188L212 454H220Q242 496 281.0 526.0Q320 556 368 556Z"/>
+      <path transform="translate(1008)" d="M549 274Q549 138 481.0 64.0Q413 -10 294 -10Q221 -10 163.5 23.0Q106 56 73.5 119.5Q41 183 41 274Q41 410 109.5 483.0Q178 556 297 556Q370 556 427.0 523.0Q484 490 516.5 427.5Q549 365 549 274ZM204 274Q204 193 225.5 151.5Q247 110 296 110Q345 110 365.5 151.5Q386 193 386 274Q386 355 365.5 395.5Q345 436 295 436Q246 436 225.0 395.5Q204 355 204 274Z"/>
+      <path transform="translate(1598)" d="M230 -10Q147 -10 94.0 61.5Q41 133 41 272Q41 412 95.0 484.0Q149 556 235 556Q289 556 322.5 533.0Q356 510 377 476H381Q378 492 375.0 522.5Q372 553 372 585V760H532V0H411L378 71H372Q353 37 319.0 13.5Q285 -10 230 -10ZM291 109Q341 109 362.5 145.5Q384 182 384 255V271Q384 351 364.0 393.0Q344 435 289 435Q249 435 226.0 392.5Q203 350 203 270Q203 190 226.5 149.5Q250 109 291 109Z"/>
+      <path transform="translate(2198)" d="M556 546V0H435L414 70H405Q380 28 338.0 9.0Q296 -10 248 -10Q169 -10 117.5 37.5Q66 85 66 190V546H226V227Q226 169 243.0 139.0Q260 109 298 109Q356 109 376.0 155.5Q396 202 396 289V546Z"/>
+      <path transform="translate(2822)" d="M291 -10Q174 -10 107.5 57.5Q41 125 41 270Q41 370 74.5 433.0Q108 496 167.5 526.0Q227 556 304 556Q354 556 397.0 545.0Q440 534 469 519L422 407Q392 420 367.5 428.0Q343 436 314 436Q262 436 233.0 395.0Q204 354 204 271Q204 189 233.5 150.0Q263 111 314 111Q352 111 386.5 123.5Q421 136 452 158V31Q419 9 381.5 -0.5Q344 -10 291 -10Z"/>
+      <path transform="translate(3317)" d="M291 556Q401 556 464.5 491.5Q528 427 528 308V236H203Q205 173 235.5 137.0Q266 101 323 101Q373 101 413.5 111.5Q454 122 497 144V29Q460 9 416.5 -0.5Q373 -10 309 -10Q231 -10 170.5 20.5Q110 51 75.5 113.0Q41 175 41 269Q41 412 110.0 484.0Q179 556 291 556ZM294 450Q258 450 234.0 422.0Q210 394 206 335H381Q380 385 359.0 417.5Q338 450 294 450Z"/>
+      <path transform="translate(3885)" d="M368 556Q381 556 396.0 555.0Q411 554 419 552L406 412Q388 417 355 417Q326 417 296.5 403.5Q267 390 247.5 360.0Q228 330 228 278V0H68V546H188L212 454H220Q242 496 281.0 526.0Q320 556 368 556Z"/>
+    </g>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse" x="798" y="78">
+      <path d="M36 0H0V36" fill="none" stroke="#3C4D44" stroke-width="1"/>
+    </pattern>
+    <style>
+      text { font-family: 'Noto Sans Display', 'DejaVu Sans', sans-serif; fill: #EEF1EE; }
+      .label { font-size: 16px; font-weight: 600; letter-spacing: 2px; }
+      .mono, .mono text { font-family: 'Noto Sans Mono', 'DejaVu Sans Mono', monospace; }
+      .muted { fill: #A3B1A7; }
+      .blue { fill: #95B5D3; }
+      .section { font-size: 26px; font-weight: 700; }
+      .fine { font-size: 18px; }
+      .divider { stroke: #3C4D44; stroke-width: 1; }
+    </style>
+  </defs>
+  <rect width="1200" height="852" fill="#0D1513"/>
+  <g id="masthead">
+    <text x="56" y="49" class="label">VISUAL IDENTITY</text>
+    <text x="1144" y="49" text-anchor="end" class="label muted">SAGE MIDNIGHT</text>
+    <path d="M56 68.5H1144" class="divider"/>
+  </g>
+
+  <g id="signature">
+    <text x="56" y="127" class="label blue">AGENT EXECUTION RUNTIME</text>
+    <use xlink:href="#wordmark" transform="translate(43 275) scale(.161 -.161)"/>
+    <text x="56" y="334" font-size="29">Schedules approved work and supervises</text>
+    <text x="56" y="372" font-size="29">workers and reviewers.</text>
+    <rect x="798" y="90" width="346" height="302" fill="#121D18"/>
+    <rect x="798" y="90" width="346" height="302" fill="url(#grid)"/>
+    <path d="M798.5 106V90.5H814 M1128 90.5H1143.5V106 M798.5 376V391.5H814 M1128 391.5H1143.5V376"
+          fill="none" stroke="#6B8575" stroke-width="1.5"/>
+    <use xlink:href="#clapper" x="836" y="106" width="270" height="270" color="#EEF1EE"/>
+  </g>
+
+  <path d="M56 417.5H1144 M645.5 443V810 M56 643.5H1144" class="divider"/>
+
+  <g id="palette">
+    <text x="56" y="467" class="section">Palette</text>
+    <rect x="56" y="496" width="192" height="44" fill="#95B5D3"/>
+    <rect x="248" y="496" width="184" height="44" fill="#EEF1EE"/>
+    <rect x="432.5" y="496.5" width="177" height="43" fill="#0D1513" stroke="#6B8575"/>
+    <text x="56" y="575" font-size="22" font-weight="600">Blue</text>
+    <text x="248" y="575" font-size="22" font-weight="600">Off-white</text>
+    <text x="432" y="575" font-size="22" font-weight="600">Midnight</text>
+    <g class="mono">
+      <text x="56" y="603" class="fine muted">#95B5D3</text>
+      <text x="248" y="603" class="fine muted">#EEF1EE</text>
+      <text x="432" y="603" class="fine muted">#0D1513</text>
+    </g>
+  </g>
+
+  <g id="terminal">
+    <text x="680" y="467" class="section">Dashboard glyph</text>
+    <rect x="680" y="488" width="464" height="86" fill="#17231E"/>
+    <text x="700" y="519" class="mono fine muted">$ producer status</text>
+    <use xlink:href="#clapper" x="700" y="538" width="16" height="16" color="#95B5D3"/>
+    <text x="726" y="553" class="mono" font-size="19" font-weight="700">Producer</text>
+    <text x="680" y="605" class="mono fine muted">nf-md-movie_open</text>
+    <text x="1144" y="605" text-anchor="end" class="mono fine blue">U+F0FCE</text>
+  </g>
+
+  <g id="size-specimens" color="#EEF1EE">
+    <text x="56" y="693" class="section">Small sizes</text>
+    <use xlink:href="#clapper" x="83" y="739" width="16" height="16"/>
+    <use xlink:href="#clapper" x="183" y="737" width="20" height="20"/>
+    <use xlink:href="#clapper" x="291" y="735" width="24" height="24"/>
+    <use xlink:href="#clapper" x="400" y="731" width="32" height="32"/>
+    <use xlink:href="#clapper" x="519" y="723" width="48" height="48"/>
+    <g class="mono" text-anchor="middle">
+      <text x="91" y="803" class="fine muted">16 px</text>
+      <text x="193" y="803" class="fine muted">20 px</text>
+      <text x="303" y="803" class="fine muted">24 px</text>
+      <text x="416" y="803" class="fine muted">32 px</text>
+      <text x="543" y="803" class="fine muted">48 px</text>
+    </g>
+  </g>
+
+  <g id="repository-lockup">
+    <text x="680" y="693" class="section">README lockup</text>
+    <g transform="translate(668 706) scale(.68)">
+      <rect width="540" height="160" fill="#0D1513"/>
+      <use xlink:href="#clapper" x="16" y="16" width="128" height="128" color="#EEF1EE"/>
+      <use xlink:href="#wordmark" transform="translate(162 109) scale(.08 -.08)"/>
+    </g>
+  </g>
+</svg>

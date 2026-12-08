@@ -1,0 +1,423 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="594" height="160" viewBox="0 0 594 160" role="img" aria-labelledby="title desc">
+<title id="title">Stagehand</title>
+<desc id="desc">Lichen and periwinkle hand truck beside the off-white Stagehand wordmark on Midnight.</desc>
+<metadata>Stagehand hand truck. nf-md-dolly, U+F0E9E. Material Design Icons by Pictogrammers as distributed in Hack Nerd Font Mono v3.4.0. Original glyph outline extracted, centered and colored for Stagehand. Source: https://pictogrammers.com/library/mdi/icon/dolly/ and https://github.com/ryanoasis/nerd-fonts/blob/v3.4.0/patched-fonts/Hack/Regular/HackNerdFontMono-Regular.ttf
+
+Hack font license (preserved from the source font's name ID 13):
+https://github.com/ryanoasis/nerd-fonts/blob/v3.4.0/patched-fonts/Hack/Regular/LICENSE.md
+
+The work in the Hack project is Copyright 2018 Source Foundry Authors and licensed under the MIT License
+
+The work in the DejaVu project was committed to the public domain.
+
+Bitstream Vera Sans Mono Copyright 2003 Bitstream Inc. and licensed under the Bitstream Vera License with Reserved Font Names "Bitstream" and "Vera"
+
+MIT License
+
+Copyright (c) 2018 Source Foundry Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+BITSTREAM VERA LICENSE
+
+Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved. Bitstream Vera is a trademark of Bitstream, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of the fonts accompanying this license ("Fonts") and associated documentation files (the "Font Software"), to reproduce and distribute the Font Software, including without limitation the rights to use, copy, merge, publish, distribute, and/or sell copies of the Font Software, and to permit persons to whom the Font Software is furnished to do so, subject to the following conditions:
+
+The above copyright and trademark notices and this permission notice shall be included in all copies of one or more of the Font Software typefaces.
+
+The Font Software may be modified, altered, or added to, and in particular the designs of glyphs or characters in the Fonts may be modified and additional glyphs or characters may be added to the Fonts, only if the fonts are renamed to names not containing either the words "Bitstream" or the word "Vera".
+
+This License becomes null and void to the extent applicable to Fonts or Font Software that has been modified and is distributed under the "Bitstream Vera" names.
+
+The Font Software may be sold as part of a larger software package but no copy of one or more of the Font Software typefaces may be sold by itself.
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL BITSTREAM OR THE GNOME FOUNDATION BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Except as contained in this notice, the names of Gnome, the Gnome Foundation, and Bitstream Inc., shall not be used in advertising or otherwise to promote the sale, use or other dealings in this Font Software without prior written authorization from the Gnome Foundation or Bitstream Inc., respectively. For further information, contact: fonts at gnome dot org.
+
+Material Design Icons notice (unchanged):
+https://github.com/ryanoasis/nerd-fonts/blob/v3.4.0/src/glyphs/materialdesign/LICENSE
+
+Pictogrammers Free License
+--------------------------
+
+This icon collection is released as free, open source, and GPL friendly by
+the [Pictogrammers](http://pictogrammers.com/) icon group. You may use it
+for commercial projects, open source projects, or anything really.
+
+# Icons: Apache 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+Some of the icons are redistributed under the Apache 2.0 license. All other
+icons are either redistributed under their respective licenses or are
+distributed under the Apache 2.0 license.
+
+# Fonts: Apache 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+All web and desktop fonts are distributed under the Apache 2.0 license. Web
+and desktop fonts contain some icons that are redistributed under the Apache
+2.0 license. All other icons are either redistributed under their respective
+licenses or are distributed under the Apache 2.0 license.
+
+# Code: MIT (https://opensource.org/licenses/MIT)
+The MIT license applies to all non-font and non-icon files.
+
+Apache License 2.0 (applies to Material Design Icons):
+https://www.apache.org/licenses/LICENSE-2.0
+
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+
+
+Noto Sans Display Bold wordmark. Copyright 2015 Google Inc. All Rights Reserved.
+Noto Sans Display Bold
+Copyright 2015 Google Inc. All Rights Reserved.
+Noto is a trademark of Google Inc.
+
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+PREAMBLE
+
+The goals of the Open Font License (OFL) are to stimulate
+worldwide development of collaborative font projects,
+to support the font creation efforts
+of academic and linguistic communities,
+and to provide a free and open framework
+in which fonts may be shared and improved
+in partnership with others.
+
+The OFL allows the licensed fonts to be used, studied,
+modified and redistributed freely
+as long as they are not sold by themselves.
+The fonts, including any derivative works,
+can be bundled, embedded,
+redistributed and/or sold with any software
+provided that any reserved names are not used
+by derivative works.
+The fonts and derivatives, however,
+cannot be released under any other type of license.
+The requirement for fonts to remain under this license
+does not apply to any document
+created using the fonts or their derivatives.
+
+DEFINITIONS
+
+"Font Software" refers to the set of files
+released by the Copyright Holder(s) under this license
+and clearly marked as such.
+This may include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such
+after the copyright statement(s).
+
+"Original Version" refers to the collection
+of Font Software components
+as distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative
+made by adding to, deleting, or substituting --
+in part or in whole --
+any of the components of the Original Version,
+by changing formats
+or by porting the Font Software to a new environment.
+
+"Author" refers to any designer, engineer, programmer,
+technical writer or other person
+who contributed to the Font Software.
+
+PERMISSION &amp; CONDITIONS
+
+Permission is hereby granted, free of charge,
+to any person obtaining a copy of the Font Software,
+to use, study, copy, merge, embed, modify, redistribute,
+and sell modified and unmodified copies of the Font Software,
+subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions,
+may be sold by itself.
+
+2) Original or Modified Versions of the Font Software
+may be bundled, redistributed and/or sold with any software,
+provided that each copy contains the above copyright notice
+and this license.
+These can be included either as stand-alone text files,
+human-readable headers or in the appropriate
+machine-readable metadata fields within text or binary files
+as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use
+the Reserved Font Name(s)
+unless explicit written permission is granted
+by the corresponding Copyright Holder.
+This restriction only applies to the primary font name
+as presented to the users.
+
+4) The name(s) of the Copyright Holder(s)
+or the Author(s) of the Font Software
+shall not be used to promote,
+endorse or advertise any Modified Version,
+except to acknowledge the contribution(s)
+of the Copyright Holder(s) and the Author(s)
+or with their explicit written permission.
+
+5) The Font Software,
+modified or unmodified, in part or in whole,
+must be distributed entirely under this license,
+and must not be distributed under any other license.
+The requirement for fonts to remain under this license
+does not apply to any document
+created using the Font Software.
+
+TERMINATION
+
+This license becomes null and void
+if any of the above conditions are not met.
+
+DISCLAIMER
+
+THE FONT SOFTWARE IS PROVIDED "AS IS",
+WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO
+ANY WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE
+FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT,
+INCIDENTAL, OR CONSEQUENTIAL DAMAGES,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF THE USE OR INABILITY TO USE
+THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.
+</metadata>
+<rect width="594" height="160" fill="#0D1513"/>
+<g transform="translate(16 16) scale(.5)">
+<path fill="#B7CB91" d="M133.38408 219.70433Q124.41062 222.93477 115.79609 218.89671Q107.18157 214.85866 103.59218 205.79546Q100.0028 196.73226 104.13059 188.028Q108.25838 179.32375 117.41131 176.00356Q126.56425 172.68338 135.35824 176.81118Q144.15223 180.93897 147.38268 189.91243Q150.61313 198.88589 146.6648 207.67989Q142.71648 216.47388 133.38408 219.70433ZM109.3352 154.19805Q91.38827 160.83841 83.13269 178.24693Q74.8771 195.65545 81.338 213.96131Q87.79889 232.26717 105.56634 240.16382Q123.3338 248.06047 141.46019 241.50984Q159.58659 234.95921 167.6627 217.46096Q175.73882 199.96271 169.27793 181.92605Q162.81703 163.88939 145.04958 155.72354Q127.28212 147.55769 109.3352 154.19805ZM230.65641 147.01928 175.37988 167.29931Q177.89245 172.14498 179.86661 177.61879Q181.84077 183.0926 182.91759 189.01509L238.55306 168.91453ZM17.44694 11.52V34.49206H53.69973L94.97766 148.0961Q99.28492 145.40406 105.02794 143.25043Q110.77095 141.0968 116.87291 140.37892L69.85196 11.52Z"/>
+<path fill="#B7BDE3" d="M179.68714 41.49136 103.23324 69.48857 119.02654 113.09959 195.48044 85.28186ZM221.68295 87.9739 123.3338 124.04722 129.07682 139.3021Q151.331 140.91733 167.84217 157.4285L237.47624 131.7644Z"/>
+</g>
+<g fill="#EEF1EE" transform="translate(162 109) scale(0.08 -0.08)">
+<path transform="translate(0 0)" d="M495 198Q495 103 431.5 46.5Q368 -10 240 -10Q180 -10 133 1Q86 12 42 33V174Q93 152 146.5 133.5Q200 115 248 115Q294 115 314.5 136.5Q335 158 335 191Q335 231 303 256Q271 281 209 306Q169 323 132 348Q95 373 71.5 414.5Q48 456 48 521Q48 617 113.5 670.5Q179 724 288 724Q347 724 397.5 711Q448 698 494 674L443 556Q399 576 359.5 587Q320 598 283 598Q246 598 226.5 578Q207 558 207 526Q207 501 220.5 483.5Q234 466 263 449.5Q292 433 337 410Q387 385 422.5 357.5Q458 330 476.5 292Q495 254 495 198Z"/>
+<path transform="translate(529 0)" d="M303 109Q327 109 347.5 114Q368 119 390 126V15Q365 5 331.5 -2.5Q298 -10 253 -10Q205 -10 167.5 6Q130 22 109 61.5Q88 101 88 171V434H23V497L101 547L145 662H248V546H384V434H248V171Q248 140 263 124.5Q278 109 303 109Z"/>
+<path transform="translate(949 0)" d="M300 557Q401 557 456.5 509.5Q512 462 512 364V0H401L370 74H366Q333 30 296.5 10Q260 -10 195 -10Q128 -10 82.5 32.5Q37 75 37 163Q37 250 94.5 291.5Q152 333 264 337L352 340V364Q352 407 333 427Q314 447 281 447Q247 447 210 435.5Q173 424 136 407L87 508Q131 531 184.5 544Q238 557 300 557ZM305 251Q247 249 223.5 225Q200 201 200 162Q200 128 216.5 113.5Q233 99 260 99Q298 99 325.5 127.5Q353 156 353 208V253Z"/>
+<path transform="translate(1526 0)" d="M234 556Q285 556 320.5 536Q356 516 379 476H383L395 546H532V-1Q532 -118 465.5 -179Q399 -240 265 -240Q207 -240 159.5 -233Q112 -226 68 -208V-89Q115 -110 161 -120.5Q207 -131 264 -131Q372 -131 372 -7V4Q372 39 377 71H372Q350 28 315.5 9Q281 -10 231 -10Q144 -10 92.5 64.5Q41 139 41 272Q41 406 93.5 481Q146 556 234 556ZM290 435Q204 435 204 270Q204 107 292 107Q341 107 362.5 139.5Q384 172 384 253V271Q384 359 363.5 397Q343 435 290 435Z"/>
+<path transform="translate(2126 0)" d="M291 556Q401 556 464.5 491.5Q528 427 528 308V236H203Q205 173 235.5 137Q266 101 323 101Q373 101 413.5 111.5Q454 122 497 144V29Q460 9 416.5 -0.5Q373 -10 309 -10Q231 -10 170.5 20.5Q110 51 75.5 113Q41 175 41 269Q41 412 110 484Q179 556 291 556ZM294 450Q258 450 234 422Q210 394 206 335H381Q380 385 359 417.5Q338 450 294 450Z"/>
+<path transform="translate(2694 0)" d="M228 605Q228 565 225.5 528Q223 491 221 476H229Q254 518 291 537Q328 556 374 556Q454 556 506.5 508.5Q559 461 559 356V0H398V319Q398 437 326 437Q270 437 249 390.5Q228 344 228 257V0H68V760H228Z"/>
+<path transform="translate(3318 0)" d="M300 557Q401 557 456.5 509.5Q512 462 512 364V0H401L370 74H366Q333 30 296.5 10Q260 -10 195 -10Q128 -10 82.5 32.5Q37 75 37 163Q37 250 94.5 291.5Q152 333 264 337L352 340V364Q352 407 333 427Q314 447 281 447Q247 447 210 435.5Q173 424 136 407L87 508Q131 531 184.5 544Q238 557 300 557ZM305 251Q247 249 223.5 225Q200 201 200 162Q200 128 216.5 113.5Q233 99 260 99Q298 99 325.5 127.5Q353 156 353 208V253Z"/>
+<path transform="translate(3895 0)" d="M376 556Q458 556 508.5 508.5Q559 461 559 356V0H399V319Q399 378 381.5 407.5Q364 437 326 437Q268 437 248 390.5Q228 344 228 257V0H68V546H189L211 476H218Q243 518 284 537Q325 556 376 556Z"/>
+<path transform="translate(4519 0)" d="M230 -10Q147 -10 94 61.5Q41 133 41 272Q41 412 95 484Q149 556 235 556Q289 556 322.5 533Q356 510 377 476H381Q378 492 375 522.5Q372 553 372 585V760H532V0H411L378 71H372Q353 37 319 13.5Q285 -10 230 -10ZM291 109Q341 109 362.5 145.5Q384 182 384 255V271Q384 351 364 393Q344 435 289 435Q249 435 226 392.5Q203 350 203 270Q203 190 226.5 149.5Q250 109 291 109Z"/>
+</g>
+</svg>

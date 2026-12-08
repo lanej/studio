@@ -1,126 +1,17 @@
-<h1><img src="docs/brand/studio-lockup-midnight.svg" alt="Studio" width="324" height="120"></h1>
+# Studio
 
-**A workshop for coding agents.**
+Studio is a collection of independently installable tools for planning, running, and publishing software changes.
 
-Investigate a codebase, shape a plan, and make changes with an agent in your terminal. Studio keeps the conversation, the decisions, and the work in view—from a quick fix in your current checkout to a set of tasks running in separate worktrees.
-
-**[Install](#install)** · [See Studio at work](#see-studio-at-work) · [Read the guide](docs/guide.md) · [The story behind Studio](https://lanej.io/writing/studio/)
-
-<picture>
-  <source media="(max-width: 600px)" srcset="docs/assets/studio-overview-mobile.svg">
-  <img src="docs/assets/studio-overview.svg" alt="The Studio workflow: decide and approve in Studio, run and verify with its Producer runtime, and publish and follow up through the optional Publisher integration." width="100%">
-</picture>
-
-- **Start with a conversation.** Read code, make an edit, run a command, and verify the result in any checkout.
-- **Give larger work a shape.** Develop a specification, see its open questions, and inspect the task dependencies before dispatch.
-- **Stay involved as agents work.** Follow progress, answer a worker’s question, and review the evidence behind a completed change.
-
-## Install
-
-Studio runs on **macOS and Linux**. You need **Git and Bun 1.4.5 or newer** on your `PATH`. The [package manifest](package.json) records the current Bun minimum. Studio includes its pinned [Pi coding-agent host](https://github.com/earendil-works/pi/tree/v1.8.0/packages/coding-agent).
-
-```sh
-git clone https://github.com/lanej/studio.git ~/src/studio
-cd ~/src/studio
-bun install --frozen-lockfile --ignore-scripts
-bun run install:local
-```
-
-The installer creates `${XDG_CONFIG_HOME:-~/.config}/studio/config.toml` from the [example configuration](config.example.toml) when neither Studio config file exists. It preserves existing TOML and JSON files and skips creation when `STUDIO_CONFIG` selects a file.
-
-Then open a project:
-
-```sh
-export PATH="$HOME/.local/bin:$PATH"
-cd /path/to/your/project
-studio
-```
-
-Add the `PATH` line to your shell configuration if `~/.local/bin` is not already there. In Studio, use `/login` to connect a supported provider and `/model` to choose a model. Existing Pi credentials and settings are preserved.
-
-Try a first prompt:
-
-> Help me understand this project. Where does a request enter, and how does it reach the database?
-
-Ordinary coding works without Producer, Beads, Zellij, or the worktree manager. For managed task execution, install [Producer](https://github.com/lanej/producer) and configure the [runtime integrations](RUNTIME.md#independent-ownership).
-
-**Match the screenshots:** choose `sage-midnight` in `/settings`. [Sage Midnight](https://lanej.io/sage-midnight/) is bundled; a fresh standalone install starts with the `dotfiles` theme, and upgrades preserve your existing selection.
-
-Already using [dotfiles](https://github.com/lanej/dotfiles)? Run `make studio-install` there. See the [installation guide](docs/guide.md#install) for configuration, alternate paths, and updates.
-
-## See Studio at work
-
-### Make decisions in context
-
-Use `/socrates` to work through a larger change. It develops a specification with you, asks about decisions that need your judgment, and keeps open questions and the proposed task graph beside the conversation. `/plan` opens the breakdown for closer inspection.
-
-<a href="docs/assets/studio-specification.png">
-  <picture>
-    <source media="(max-width: 600px)" srcset="docs/assets/studio-specification-mobile.webp">
-    <img src="docs/assets/studio-specification.png" alt="Studio conversation beside specification gaps and a four-task dependency graph; scope, verification, risk, and consistency remain visible while the plan develops." width="100%">
-  </picture>
-</a>
-
-*The specification and implementation stay visible together. A native terminal capture in Sage Midnight; on phones, the image focuses on the sidebar. Select it for the full view.*
-
-### Review the work before it runs
-
-See what depends on what, how each task will be checked, and which changes will become pull requests. With managed execution configured, `/plan-approve` lets you review the specification, task scopes, and delivery choices before authorizing the work.
-
-<a href="docs/assets/studio-plan.png">
-  <picture>
-    <source media="(max-width: 600px)" srcset="docs/assets/studio-plan-mobile.webp">
-    <img src="docs/assets/studio-plan.png" alt="Studio plan approval showing an event-export dependency graph, notes held for local work, and two proposed pull requests sharing an event schema." width="100%">
-  </picture>
-</a>
-
-*One review connects the task graph to the proposed deliveries. This representative fixture shows local work alongside two pull requests.*
-
-### Attended or unattended
-
-Choose how closely you want to follow a task. [Producer](RUNTIME.md) runs approved work in isolated worktrees and keeps its transcript, verification, and review evidence available.
-
-**Attended: work alongside the agent.** Mark yourself available for questions and guidance. Follow the live transcript, expand tool output, and steer the implementation as it runs.
-
-[![Attended Studio worker with Runtime Status on the left and a live guidance editor on the right](docs/assets/runtime-worker-guidance.png)](docs/assets/runtime-worker-guidance.png)
-
-*Send guidance to a running worker while keeping the rest of the work in view.*
-
-**Unattended: let work continue without interaction.** A consequential decision pauses the affected work and leaves a blocker for you to review when you return.
-
-[![Unattended Studio task in independent review, with expanded tool output and previously accepted guidance still visible](docs/assets/runtime-worker-review.png)](docs/assets/runtime-worker-review.png)
-
-*Follow the result into independent review, with the transcript and prior guidance still available. Both screenshots are native Sage Midnight captures from a controlled fixture.*
-
-In the Studio conversation, use `/attendance unattended TASK` to run a task in the current session, and `/attendance attended` to take part again. For delegated work, open `producer status`, select an attempt, and press **v**. Press **a** to change attendance, then **s** to send guidance in Attended mode. Delegated work starts Unattended.
-
-[Set up managed execution](RUNTIME.md) · [Inspect tasks and workers](docs/guide.md#discovery-and-approved-work)
-
-## Bring your tools with you
-
-Start with the terminal conversation and add the capabilities you need. These integrations have their own setup; the [example configuration](config.example.toml) and linked guides describe the requirements.
-
-| When you want to… | Add… |
+| Project | Role |
 | --- | --- |
-| Run a dependency graph in separate checkouts | [Beads](https://github.com/steveyegge/beads) for tasks and the [worktree manager](https://github.com/lanej/worktree-manager) for isolated workspaces. [Runtime setup](RUNTIME.md) |
-| Edit a specification or plan in Neovim | [Copydesk](https://github.com/lanej/copydesk), with Neovim and a compatible Zellij build. Save edits or send feedback from selected lines. [Editor setup](docs/neovim-documents.md) |
-| Publish changes and follow GitHub review | [Publisher](https://github.com/lanej/publisher). Bring PR feedback back to the owning work. [Delivery guide](docs/guide.md#deliver-through-publisher) |
-| Navigate symbols and see diagnostics beside edits | Installed language servers for Go, Rust, or TypeScript/JavaScript, with project execution approval. [Code intelligence](docs/guide.md#code-intelligence) |
+| [Indie](indie/) | Pi-based planning, approvals, and the lead conversation |
+| [Producer](producer/) | Managed task execution and verification |
+| [Publisher](publisher/) | Pull request publication, review, and status tracking |
+| [Copydesk](copydesk/) | Document editing in Neovim |
+| [Stagehand](stagehand/) | Worktree allocation, protection, and cleanup |
 
-Studio can also show architecture through its C4 inspector and export editable Mermaid diagrams when Mermaid CLI is installed. The [guide](docs/guide.md#install) covers diagrams, inline images, and terminal controls.
+Build and install individual tools from their project directories. Install Indie with `cd indie && bun run install:local`, then run `indie` to open a session.
 
-## Explore further
+Use a checkout of a `studio-vMAJOR.MINOR.PATCH` tag to install a coordinated release. The release contains a source archive and a manifest that records the tagged commit, component versions, and archive digest.
 
-| Guide | What you’ll find |
-| --- | --- |
-| [Studio guide](docs/guide.md) | Everyday commands, configuration, models, planning, themes, and task inspection |
-| [Runtime](RUNTIME.md) | Approval, execution, verification, review, delivery, and recovery |
-| [Neovim documents](docs/neovim-documents.md) | Editing specifications and plans, selection feedback, and handling concurrent edits |
-| [Architecture](docs/architecture.md) | Workflow ownership, effect boundaries, and host composition |
-| [Source layout](docs/source-layout.md) | Directory purposes, dependency rules, and where code belongs |
-| [Development checks](docs/guide.md#checks) | Quality checks and native acceptance workflows |
-| [Updates and activation](ACTIVATION.md) | Single installation and restoring running sessions |
-
-<a id="run-a-bead-locally"></a>
-
-Working with an existing Beads task? [Run a bead locally](docs/guide.md#run-a-bead-locally). The full command and operator reference now lives in the [Studio guide](docs/guide.md).
+See [collection cutover](migration/) for rehearsal and issue migration.

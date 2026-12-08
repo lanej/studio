@@ -1,0 +1,7 @@
+# Generated artifacts stay tracked; use git diff --text for an explicit inspection.
+/gen/** linguist-generated=true -diff
+/src/gen/** linguist-generated=true -diff
+/src/agents/protocol/** linguist-generated=true -diff
+/schemas/*.schema.json linguist-generated=true -diff
+/proto/octomanager/v2/domain.proto linguist-generated=true -diff
+/docs/generated/** linguist-generated=true -diff

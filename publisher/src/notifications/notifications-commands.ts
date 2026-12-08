@@ -1,0 +1,83 @@
+import type { CommandSpec } from "../cli/contracts.js";
+
+export const commands: CommandSpec[] = [
+  {
+    path: "read <id>",
+    route: "read",
+    capability: "notifications",
+    description: "Read untrusted evidence for a GitHub PR or issue URL, or an existing receipt ID",
+    options: ["--after <sequence>", "--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>"],
+  },
+  {
+    path: "messages inspect <id>",
+    route: "digest",
+    capability: "notifications",
+    description: "Inspect an internal immutable revision",
+    options: ["--revision <revision>"],
+  },
+  {
+    path: "messages list",
+    route: "digests",
+    capability: "notifications",
+    description: "List queued message envelopes",
+    options: ["--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>", "--label <topic>"],
+  },
+  {
+    path: "messages ack <id>",
+    route: "ack",
+    capability: "notifications",
+    description: "ack a frozen agent message",
+    options: ["--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>", "--label <topic>"],
+  },
+  {
+    path: "messages merge <id>",
+    route: "merge",
+    capability: "notifications",
+    description: "merge a frozen agent message",
+    options: [
+      "--expected-pr <url>",
+      "--expected-head <sha>",
+      "--agent-id <id>",
+      "--thread-id <id>",
+      "--harness <name>",
+      "--endpoint <name>",
+      "--label <topic>",
+    ],
+  },
+  {
+    path: "messages show <id>",
+    route: "message",
+    capability: "notifications",
+    description: "show a frozen agent message",
+    options: ["--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>", "--label <topic>"],
+  },
+  {
+    path: "ack <id>",
+    route: "ack",
+    capability: "notifications",
+    description: "Acknowledge a frozen message",
+    options: ["--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>", "--label <topic>"],
+  },
+  {
+    path: "merge <id>",
+    route: "merge",
+    capability: "notifications",
+    description: "Acknowledge and queue the pinned merge",
+    options: [
+      "--expected-pr <url>",
+      "--expected-head <sha>",
+      "--agent-id <id>",
+      "--thread-id <id>",
+      "--harness <name>",
+      "--endpoint <name>",
+      "--label <topic>",
+    ],
+  },
+  {
+    path: "message <id>",
+    route: "message",
+    capability: "notifications",
+    description: "Inspect a frozen message",
+    options: ["--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>", "--label <topic>"],
+  },
+];

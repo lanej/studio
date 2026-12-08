@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+launcher=$0
+while [ -L "$launcher" ]; do
+    target=$(readlink "$launcher")
+    case $target in
+        /*) launcher=$target ;;
+        *) launcher=${launcher%/*}/$target ;;
+    esac
+done
+package=$(CDPATH='' cd -P -- "${launcher%/*}/.." && pwd)
+if ! command -v bun >/dev/null 2>&1; then
+    printf '%s\n' 'Producer requires Bun 1.4.5 or newer on PATH.' >&2
+    exit 1
+fi
+exec bun --no-env-file "--config=$package/bunfig.toml" "--preload=$package/scripts/indie-package-use.ts" "$package/cli.ts" "$@"
