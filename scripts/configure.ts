@@ -160,7 +160,8 @@ function configure(packagePath: string, agent: string): void {
     };
     const retainedPackages: unknown[] = packages;
     value["packages"] = [...retainedPackages.filter((item) => typeof item !== "string" || !owned.has(item)), root];
-    if (!("theme" in value)) value["theme"] = "dotfiles";
+    // Sage Midnight is the default for new installs; preserve any existing Pi theme selection.
+    if (!("theme" in value)) value["theme"] = "sage-midnight";
     if (!("quietStartup" in value)) value["quietStartup"] = true;
     linkTheme(theme);
     try {

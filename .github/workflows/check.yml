@@ -128,9 +128,14 @@ jobs:
         run: |
           bun run test:socrates-ui
           bun acceptance/plan-review.ts
-          bun acceptance/user-approval.ts
+          bun acceptance/user-approval.ts --output "$RUNNER_TEMP/approval-evidence"
           bun acceptance/session-loop.ts
           bun acceptance/diagram.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: user-approval-${{ matrix.bun }}
+          path: ${{ runner.temp }}/approval-evidence
       - run: bun run test:git-boundary-native
       - run: bun run test:verification-native
       - run: bun run check:beads-api

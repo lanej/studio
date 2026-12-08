@@ -1,7 +1,8 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Input, Text, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { Input, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { framePaneRows, paintPaneLine, paneMouse, reviewViewport } from "../components/floating-pane.ts";
 import { NavigationKey } from "../components/navigation.ts";
+import { reviewChoiceRows, reviewFieldRows } from "../components/review-content.ts";
 
 export interface ApprovalRequest {
   blockedReason: string;
@@ -13,8 +14,12 @@ export type ApprovalDecision = { decision: "approved" } | { decision: "denied"; 
 
 export const approvalTextLimit = 2000;
 
-const actions = ["Approve", "Deny", "Deny with notes"] as const;
-type Action = (typeof actions)[number];
+const actions = [
+  { label: "Approve", tone: "positive", glyph: "✓" },
+  { label: "Deny", tone: "negative", glyph: "✕" },
+  { label: "Deny with notes", tone: "negative", glyph: "✎", withNotes: true },
+] as const;
+type Action = (typeof actions)[number]["label"];
 
 export async function reviewUserApproval(
   ctx: Pick<ExtensionContext, "ui">,
@@ -30,15 +35,12 @@ export async function reviewUserApproval(
         placeholder: "Tell the agent what to change",
         placeholderStyle: (text) => theme.fg("muted", text),
       });
+      // Lead with what the operator is authorizing; distinguish permission risk from rationale.
       const fields = [
-        { label: "Why it was blocked", value: request.blockedReason, color: "warning" },
-        { label: "Proposed action", value: request.action, color: "accent" },
-        { label: "Why this action is needed", value: request.rationale, color: "text" },
+        { label: "Proposed action", value: request.action, kind: "primary" },
+        { label: "Why it was blocked", value: request.blockedReason, kind: "warning" },
+        { label: "Why this action is needed", value: request.rationale, kind: "context" },
       ] as const;
-      const sections = fields.map(({ label, value, color }) => ({
-        label: theme.fg(color, theme.bold(label)),
-        value: new Text(theme.fg("text", value), 1, 0),
-      }));
 
       const cancel = () => {
         done(undefined);
@@ -69,8 +71,9 @@ export async function reviewUserApproval(
         offset = Math.max(0, Math.min(maximum, offset + delta));
       };
       const move = (direction: number) => {
-        const start = selected === undefined ? (direction > 0 ? -1 : 0) : actions.indexOf(selected);
-        selected = actions[(start + direction + actions.length) % actions.length];
+        const start =
+          selected === undefined ? (direction > 0 ? -1 : 0) : actions.findIndex(({ label }) => label === selected);
+        selected = actions[(start + direction + actions.length) % actions.length]?.label;
       };
 
       return {
@@ -97,28 +100,16 @@ export async function reviewUserApproval(
             lastWidth = inner;
           }
 
-          const details = sections.flatMap(({ label, value }, index) => [
-            ...(index === 0 ? [] : [""]),
-            label,
-            ...value.render(inner),
-          ]);
-          const buttons = actions.map((action) => {
-            const label = action === selected ? ` › ${action} ` : `   ${action} `;
-            const color = action === "Approve" ? "success" : "text";
-            const text = theme.fg(color, action === selected ? theme.bold(label) : label);
-            return action === selected ? theme.bg("selectedBg", text) : text;
-          });
-          const buttonRow = buttons.join(" ");
+          const details = reviewFieldRows(theme, fields, inner);
           const actionRows = editing
             ? [
-                theme.fg("warning", theme.bold("Denial notes")),
+                theme.fg("muted", theme.bold("Denial notes")),
                 ...notes.render(inner),
                 noteError === undefined ? "" : theme.fg("error", noteError),
               ]
-            : visibleWidth(buttonRow) <= inner
-              ? [buttonRow]
-              : buttons;
-          page = Math.min(details.length, tui.terminal.rows - actionRows.length - 3);
+            : reviewChoiceRows(theme, actions, selected, inner);
+          // Reserve a stable action bar and feedback row even while details scroll.
+          page = Math.max(1, Math.min(details.length, tui.terminal.rows - actionRows.length - 4));
           maximum = details.length - page;
           offset = Math.min(offset, maximum);
           if (offset <= reviewedThrough) reviewedThrough = Math.max(reviewedThrough, offset + page);
@@ -131,16 +122,22 @@ export async function reviewUserApproval(
             : visibleWidth(fullHints) <= frameWidth - 6
               ? fullHints
               : `Tab · ↵ · Esc${scrollHint}`;
-          const divider =
-            !editing && !fullyReviewed
-              ? theme.fg("muted", "Scroll to review before Approve")
-              : theme.fg("border", "─".repeat(inner));
+          const reviewState = editing
+            ? theme.fg("muted", "Explain the denial")
+            : fullyReviewed
+              ? theme.fg("muted", "Choose a response")
+              : theme.fg("warning", "Scroll to review before Approve");
           return framePaneRows({
             width: frameWidth,
-            title: theme.fg("warning", theme.bold("◇ User Approval")) + theme.fg("muted", more),
-            body: [...details.slice(offset, offset + page), divider, ...actionRows],
+            title: theme.fg("warning", "◇") + theme.fg("text", theme.bold(" User Approval")) + theme.fg("muted", more),
+            body: [
+              ...details.slice(offset, offset + page),
+              theme.fg("border", "─".repeat(inner)),
+              reviewState,
+              ...actionRows,
+            ],
             footer: theme.fg("muted", hints),
-            border: (text) => theme.fg("borderAccent", text),
+            border: (text) => theme.fg("border", text),
           }).map(
             (line) => " ".repeat(Math.floor((width - frameWidth) / 2)) + paintPaneLine(theme, "userMessageBg", line),
           );

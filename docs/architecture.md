@@ -40,7 +40,7 @@ The [daily lead history adapter](../lead/extensions/history.ts) records interact
 
 ### Socrates through Pi
 
-Studio browsers, inspectors, and decisions open in the command area. Larger decision views can temporarily use the status rail’s space and restore its prior layout on dismissal. Approvals use the full viewport so the confirmation and its evidence share a reliable height budget. Keep persistent status passive and reserve floating shells for ad hoc commands.
+Studio selects inline, attached, split, full-workspace, or transient overlay surfaces based on the operator task, the context that must remain visible, and whether input must be blocked. See [terminal UI composition](ui-composition.md) for the semantic token-to-surface hierarchy and review pattern. Current Socrates decisions use the command area, and approval reviews use a full-viewport overlay to hold the lead until consent is resolved. These are task-specific choices, not a modal-only rule. Persistent status remains passive.
 
 Both leads call [`lead/extensions/socrates.ts`](../lead/extensions/socrates.ts). The daily adapter supplies discovery records, the selection command and document hooks. The managed adapter supplies the admitted attempt and Beads revision check. Both share the specification model and property assessments, with readiness checks selected for the current binding. [Discovery binding](../discovery/extension.ts), [managed binding](../lead/extensions/managed.ts)
 

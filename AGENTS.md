@@ -1,6 +1,6 @@
 # Studio
 
-When writing or updating a pull request description, follow the [PR template](.github/pull_request_template.md), including its screenshot guidance for UI changes.
+When writing or updating a pull request description, follow the [PR template](.github/pull_request_template.md), including its screenshot guidance for UI changes. Describe the final net diff from the pull request's base branch to its head, not the sequence of revisions or fixes made within the pull request; keep verification and screenshots aligned with that head.
 
 Expose new operator-facing feature toggles and tool defaults in Studio's `config.toml`. Define the typed setting and its default in `config.ts`, and show it in both `config.example.toml` and `studio config --example`. Document its scope, when it takes effect, and how explicit overrides interact with it. Test the omitted key and a non-default value through the command that consumes the setting.
 
@@ -8,7 +8,7 @@ Use an environment-provided Bun satisfying `package.json`'s `engines.bun` minimu
 
 Keep the package usable outside dotfiles. Read `EXTRACTION.md` before updating vendored clients, guidance, theme resources, or generated bindings. Preserve upstream license notices. External Beads, Zellij, worktree manager, and Octo integrations are optional and remain separate authorities. Gate their effects on explicit configuration and availability; keep core commands usable without them.
 
-Keep persistent status surfaces passive. Default to the command area for Studio browsers, inspectors, and decisions. Reserve floating shells for ad hoc commands. Open the worker’s question and reply field in a drawer immediately above the lead editor. While answering, preserve the lead draft and return focus to the same task on dismissal. Expose pane actions as slash commands. Global pane shortcuts are opt-in through Studio configuration. Drive focused pane controls and their hints from the same keybindings. Preserve the lead draft and sidebar or dock layout when a pane opens and closes.
+Follow the [terminal UI composition rules](docs/ui-composition.md): build from semantic tokens, atoms, components, and task patterns before choosing placement. There is no modal-only, floating-window-first, or command-area-first rule. Choose inline, attached, split, full-workspace, or transient overlay according to context preservation and whether input truly must be blocked. Keep persistent status surfaces passive. Open the worker’s question and reply field in a drawer immediately above the lead editor. While answering, preserve the lead draft and return focus to the same task on dismissal. Expose pane actions as slash commands. Global pane shortcuts are opt-in through Studio configuration. Drive focused pane controls and their hints from the same keybindings. Preserve the lead draft and sidebar or dock layout when a pane opens and closes.
 
 The pre-extraction application has no database contents to migrate. Persist new attempts and recovery state during normal operation. Preserve user settings, credentials, active sessions, retained transcripts, and uncertain execution attempts. Installation and successful checks do not establish that a running session loaded the new version. Keep Markdown paragraphs on one source line.
 
