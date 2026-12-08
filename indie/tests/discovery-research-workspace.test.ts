@@ -24,6 +24,15 @@ await test("each Socrates discovery gets a stable private scratch directory outs
   }
 });
 
+await test("a project-local Studio state directory cannot become a research write surface", async () => {
+  const project = await mkdtemp(join(tmpdir(), "indie-project-"));
+  try {
+    assert.throws(() => researchWorkspace(randomUUID(), project, project), /outside the project/u);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
 await test("invalid IDs cannot escape or create a scratch directory", async () => {
   const root = await mkdtemp(join(tmpdir(), "indie-socrates-"));
   try {

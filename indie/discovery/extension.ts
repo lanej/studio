@@ -169,7 +169,7 @@ export function registerDiscovery(
       const record = await requireBinding(ctx);
       if (record.handoff || record.approved !== undefined)
         throw new Error("This discovery has already been handed off; open a new research discovery");
-      const workspace = researchWorkspace(record.id);
+      const workspace = researchWorkspace(record.id, stateDirectory(), record.project);
       return {
         content: [
           {
