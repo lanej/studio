@@ -38,7 +38,7 @@ jobs:
           if git cat-file -e "$BASE_REF:publisher/buf.yaml" 2>/dev/null; then
             echo "PROTOBUF_AGAINST=../.git#ref=$BASE_REF,subdir=publisher" >> "$GITHUB_ENV"
           else
-            echo "PROTOBUF_AGAINST=../.git#ref=9d746dfd8fd0238b2325c68aa78d769e8d876b4c" >> "$GITHUB_ENV"
+            echo "PROTOBUF_AGAINST=../.git#ref=cb658677fd0ae0d3d1470ae6ccec9155a2189aee" >> "$GITHUB_ENV"
           fi
       - name: Read the Bun minimum
         id: runtime

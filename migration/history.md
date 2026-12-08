@@ -102,7 +102,7 @@
 | PR | [lanej/studio#97](https://github.com/lanej/studio/pull/97) | closed |
 | PR | [lanej/studio#98](https://github.com/lanej/studio/pull/98) | closed |
 | PR | [lanej/studio#99](https://github.com/lanej/studio/pull/99) | closed |
-| PR | [lanej/studio#100](https://github.com/lanej/studio/pull/100) | open |
+| PR | [lanej/studio#100](https://github.com/lanej/studio/pull/100) | closed |
 | PR | [lanej/studio#101](https://github.com/lanej/studio/pull/101) | closed |
 | PR | [lanej/studio#102](https://github.com/lanej/studio/pull/102) | closed |
 | PR | [lanej/studio#103](https://github.com/lanej/studio/pull/103) | closed |
@@ -142,16 +142,16 @@
 | PR | [lanej/studio#137](https://github.com/lanej/studio/pull/137) | closed |
 | PR | [lanej/studio#138](https://github.com/lanej/studio/pull/138) | closed |
 | PR | [lanej/studio#139](https://github.com/lanej/studio/pull/139) | closed |
-| PR | [lanej/studio#140](https://github.com/lanej/studio/pull/140) | open |
+| PR | [lanej/studio#140](https://github.com/lanej/studio/pull/140) | closed |
 | PR | [lanej/studio#141](https://github.com/lanej/studio/pull/141) | closed |
 | PR | [lanej/studio#142](https://github.com/lanej/studio/pull/142) | closed |
 | PR | [lanej/studio#143](https://github.com/lanej/studio/pull/143) | closed |
 | PR | [lanej/studio#144](https://github.com/lanej/studio/pull/144) | closed |
 | PR | [lanej/studio#145](https://github.com/lanej/studio/pull/145) | closed |
-| PR | [lanej/studio#146](https://github.com/lanej/studio/pull/146) | open |
+| PR | [lanej/studio#146](https://github.com/lanej/studio/pull/146) | closed |
 | PR | [lanej/studio#147](https://github.com/lanej/studio/pull/147) | closed |
 | PR | [lanej/studio#148](https://github.com/lanej/studio/pull/148) | closed |
-| PR | [lanej/studio#149](https://github.com/lanej/studio/pull/149) | open |
+| PR | [lanej/studio#149](https://github.com/lanej/studio/pull/149) | closed |
 | PR | [lanej/studio#150](https://github.com/lanej/studio/pull/150) | closed |
 | PR | [lanej/studio#151](https://github.com/lanej/studio/pull/151) | closed |
 | PR | [lanej/studio#152](https://github.com/lanej/studio/pull/152) | closed |
@@ -160,7 +160,7 @@
 | PR | [lanej/studio#155](https://github.com/lanej/studio/pull/155) | closed |
 | PR | [lanej/studio#156](https://github.com/lanej/studio/pull/156) | closed |
 | PR | [lanej/studio#157](https://github.com/lanej/studio/pull/157) | closed |
-| PR | [lanej/studio#158](https://github.com/lanej/studio/pull/158) | open |
+| PR | [lanej/studio#158](https://github.com/lanej/studio/pull/158) | closed |
 | Issue | [lanej/studio#159](https://github.com/lanej/studio/issues/159) | closed |
 | Issue | [lanej/studio#160](https://github.com/lanej/studio/issues/160) | closed |
 | Issue | [lanej/studio#161](https://github.com/lanej/studio/issues/161) | closed |
@@ -175,11 +175,12 @@
 | PR | [lanej/studio#170](https://github.com/lanej/studio/pull/170) | closed |
 | PR | [lanej/studio#171](https://github.com/lanej/studio/pull/171) | closed |
 | PR | [lanej/studio#172](https://github.com/lanej/studio/pull/172) | closed |
-| PR | [lanej/studio#174](https://github.com/lanej/studio/pull/174) | open |
-| PR | [lanej/studio#179](https://github.com/lanej/studio/pull/179) | open |
+| PR | [lanej/studio#174](https://github.com/lanej/studio/pull/174) | closed |
+| PR | [lanej/studio#179](https://github.com/lanej/studio/pull/179) | closed |
 | Issue | [lanej/studio#183](https://github.com/lanej/studio/issues/183) | closed |
-| PR | [lanej/studio#186](https://github.com/lanej/studio/pull/186) | open |
+| PR | [lanej/studio#186](https://github.com/lanej/studio/pull/186) | closed |
 | PR | [lanej/studio#187](https://github.com/lanej/studio/pull/187) | closed |
+| PR | [lanej/studio#188](https://github.com/lanej/studio/pull/188) | closed |
 
 [Historical releases](https://github.com/lanej/studio/releases)
 
@@ -308,15 +309,15 @@
 | Issue | [lanej/publisher#117](https://github.com/lanej/publisher/issues/117) | closed |
 | PR | [lanej/publisher#118](https://github.com/lanej/publisher/pull/118) | closed |
 | PR | [lanej/publisher#119](https://github.com/lanej/publisher/pull/119) | closed |
-| PR | [lanej/publisher#120](https://github.com/lanej/publisher/pull/120) | open |
-| PR | [lanej/publisher#121](https://github.com/lanej/publisher/pull/121) | open |
+| PR | [lanej/publisher#120](https://github.com/lanej/publisher/pull/120) | closed |
+| PR | [lanej/publisher#121](https://github.com/lanej/publisher/pull/121) | closed |
 | PR | [lanej/publisher#122](https://github.com/lanej/publisher/pull/122) | closed |
 | PR | [lanej/publisher#124](https://github.com/lanej/publisher/pull/124) | closed |
-| PR | [lanej/publisher#125](https://github.com/lanej/publisher/pull/125) | open |
+| PR | [lanej/publisher#125](https://github.com/lanej/publisher/pull/125) | closed |
 | PR | [lanej/publisher#126](https://github.com/lanej/publisher/pull/126) | closed |
 | PR | [lanej/publisher#127](https://github.com/lanej/publisher/pull/127) | closed |
 | PR | [lanej/publisher#128](https://github.com/lanej/publisher/pull/128) | closed |
-| PR | [lanej/publisher#130](https://github.com/lanej/publisher/pull/130) | open |
+| PR | [lanej/publisher#130](https://github.com/lanej/publisher/pull/130) | closed |
 
 [Historical releases](https://github.com/lanej/publisher/releases)
 
@@ -330,9 +331,10 @@
 | PR | [lanej/copydesk#5](https://github.com/lanej/copydesk/pull/5) | closed |
 | PR | [lanej/copydesk#6](https://github.com/lanej/copydesk/pull/6) | closed |
 | PR | [lanej/copydesk#7](https://github.com/lanej/copydesk/pull/7) | closed |
-| PR | [lanej/copydesk#8](https://github.com/lanej/copydesk/pull/8) | open |
-| PR | [lanej/copydesk#9](https://github.com/lanej/copydesk/pull/9) | open |
-| PR | [lanej/copydesk#10](https://github.com/lanej/copydesk/pull/10) | open |
+| PR | [lanej/copydesk#8](https://github.com/lanej/copydesk/pull/8) | closed |
+| PR | [lanej/copydesk#9](https://github.com/lanej/copydesk/pull/9) | closed |
+| PR | [lanej/copydesk#10](https://github.com/lanej/copydesk/pull/10) | closed |
+| PR | [lanej/copydesk#11](https://github.com/lanej/copydesk/pull/11) | open |
 
 [Historical releases](https://github.com/lanej/copydesk/releases)
 
@@ -349,6 +351,6 @@
 | PR | [lanej/worktree-manager#9](https://github.com/lanej/worktree-manager/pull/9) | closed |
 | PR | [lanej/worktree-manager#10](https://github.com/lanej/worktree-manager/pull/10) | closed |
 | PR | [lanej/worktree-manager#11](https://github.com/lanej/worktree-manager/pull/11) | closed |
-| PR | [lanej/worktree-manager#12](https://github.com/lanej/worktree-manager/pull/12) | open |
+| PR | [lanej/worktree-manager#12](https://github.com/lanej/worktree-manager/pull/12) | closed |
 
 [Historical releases](https://github.com/lanej/worktree-manager/releases)
