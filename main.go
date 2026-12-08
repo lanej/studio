@@ -69,7 +69,7 @@ var errBudgetFull = errors.New("configured worktree budget is full")
 
 func (p *policy) app(args []string) (int, error) {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
-		_, err := fmt.Fprintln(os.Stdout, `worktree — ordinary Git worktrees, tracked and protected
+		_, err := fmt.Fprintln(os.Stdout, helpTitle()+` — ordinary Git worktrees, tracked and protected
 
 Usage: worktree COMMAND [OPTIONS]
 

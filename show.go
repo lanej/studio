@@ -10,7 +10,23 @@ import (
 	"text/tabwriter"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/term"
 )
+
+func helpTitle() string {
+	terminal := os.Getenv("TERM")
+	if terminal == "" || terminal == "dumb" || !term.IsTerminal(int(os.Stdout.Fd())) {
+		return "worktree"
+	}
+
+	const dolly = "\U000F0E9E"
+	if _, plain := os.LookupEnv("NO_COLOR"); plain {
+		return dolly + " Stagehand"
+	}
+
+	return "\x1b[38;2;183;203;145m" + dolly + "\x1b[39m Stagehand"
+}
 
 func printable(value any) string {
 	if value == nil {

@@ -1,8 +1,10 @@
-# worktree
+<h1><img src="docs/brand/stagehand-lockup-midnight.svg" alt="Stagehand" width="446"></h1>
 
-Fresh Git worktrees with global inventory, optional count/disk budgets, task protection, and explicit safe pruning. There is no reusable checkout pool.
+Stagehand manages fresh Git worktrees with global inventory, optional count/disk budgets, task protection, and explicit safe pruning. There is no reusable checkout pool.
 
 `worktree` is a standalone Go executable for macOS and Linux, on ARM64 and x86_64. Installed machines do not need Python or Go. Git is required; cleanup also uses the OS's Bash, `lsof`, and standard Unix utilities. Optional `sqlite3` adds read-only Codex session reporting.
+
+[Stagehand brand sheet and assets](docs/brand/README.md)
 
 ## Install
 
