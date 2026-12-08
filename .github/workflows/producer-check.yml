@@ -5,24 +5,22 @@ on:
   pull_request:
 permissions:
   contents: read
+defaults:
+  run:
+    working-directory: producer
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: lanej/studio
-          ref: a948cf614dcb98da598d6a8d2a5f527ab0a3ea27
-          path: studio-dependency
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.5'
       - run: bun install --frozen-lockfile --ignore-scripts
-        working-directory: studio-dependency
-      - run: bun run link:studio -- "$GITHUB_WORKSPACE/studio-dependency"
-      - run: bun studio-dependency/node_modules/typescript/lib/tsc.js -p tsconfig.json
+        working-directory: indie
+      - run: bun run link:studio
+      - run: bun ../indie/node_modules/typescript/lib/tsc.js -p tsconfig.json
       - run: bun run check:build
       - run: bun run check:ui
       - run: bun test tests/

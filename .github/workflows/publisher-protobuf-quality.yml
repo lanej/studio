@@ -1,0 +1,65 @@
+name: Protobuf quality
+on:
+  pull_request:
+    paths:
+      - 'publisher/**/*.proto'
+      - 'publisher/**/buf.yaml'
+      - 'publisher/**/buf.work.yaml'
+      - 'publisher/**/buf.lock'
+      - 'publisher/.protobuf-quality.json'
+      - 'publisher/.source-code.json'
+      - 'publisher/scripts/check-protobuf.py'
+      - 'publisher/scripts/check-proto-json.ts'
+      - 'publisher/package.json'
+      - 'publisher/bun.lock'
+      - 'publisher/scripts/check-source-code.py'
+      - 'publisher/.agents/skills/source-code-lifecycle/references/stages.json'
+      - '.github/workflows/publisher-protobuf-quality.yml'
+  push:
+    branches: [main, master]
+    paths:
+      - 'publisher/**/*.proto'
+      - 'publisher/**/buf.yaml'
+      - 'publisher/**/buf.work.yaml'
+      - 'publisher/**/buf.lock'
+      - 'publisher/.protobuf-quality.json'
+      - 'publisher/.source-code.json'
+      - 'publisher/scripts/check-protobuf.py'
+      - 'publisher/scripts/check-proto-json.ts'
+      - 'publisher/package.json'
+      - 'publisher/bun.lock'
+      - 'publisher/scripts/check-source-code.py'
+      - 'publisher/.agents/skills/source-code-lifecycle/references/stages.json'
+      - '.github/workflows/publisher-protobuf-quality.yml'
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: publisher
+jobs:
+  protobuf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: bufbuild/buf-action@v1
+        with:
+          version: '1.75.0'
+          setup_only: true
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: python3 scripts/check-protobuf.py tools
+      - name: Select the Publisher schema baseline
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "$BASE_REF:publisher/buf.yaml" 2>/dev/null; then
+            echo "PROTOBUF_AGAINST=../.git#ref=$BASE_REF,subdir=publisher" >> "$GITHUB_ENV"
+          else
+            echo "PROTOBUF_AGAINST=../.git#ref=9d746dfd8fd0238b2325c68aa78d769e8d876b4c" >> "$GITHUB_ENV"
+          fi
+      - run: python3 scripts/check-protobuf.py all

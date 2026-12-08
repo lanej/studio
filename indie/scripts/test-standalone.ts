@@ -194,6 +194,8 @@ try {
   assert(!existsSync(legacyStore), "A clean install must not create a release store");
   assert.equal(readFileSync(defaultConfig, "utf8"), readFileSync(join(source, "config.example.toml"), "utf8"));
   env["PATH"] = [join(home, ".local/bin"), normalPath].join(delimiter);
+  assert.equal(realpathSync(join(home, ".local/bin/indie")), launcher);
+  assert.deepEqual(TOML.parse(run(["indie", "config"])), builtInConfig);
   assert.deepEqual(TOML.parse(run(["studio", "config", "--example"])), sourceConfig);
   assert.deepEqual(TOML.parse(run(["studio", "config"])), builtInConfig);
   env["PATH"] = normalPath;

@@ -5,6 +5,9 @@ on:
     branches: [main]
 permissions:
   contents: read
+defaults:
+  run:
+    working-directory: copydesk
 jobs:
   editor:
     runs-on: ${{ matrix.os }}
@@ -35,4 +38,4 @@ jobs:
         if: always()
         with:
           name: editor-evidence-${{ matrix.os }}
-          path: artifacts/editor
+          path: copydesk/artifacts/editor

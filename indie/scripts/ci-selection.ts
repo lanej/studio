@@ -2,6 +2,7 @@ import { minimatch } from "minimatch";
 import { parse } from "yaml";
 import { readFile, readdir } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { z } from "zod";
@@ -26,9 +27,34 @@ export const workflowFiles = ["check.yml", "lsp.yml", "beads.yml"] as const;
 const maintenanceWorkflows = ["update-pi.yml"];
 export type WorkflowFile = (typeof workflowFiles)[number];
 const root = fileURLToPath(new URL("../", import.meta.url));
+const collection = fileURLToPath(new URL("../../", import.meta.url));
+const workflowDirectory = ".github/workflows";
+const inCollection = existsSync(resolve(collection, workflowDirectory, "collection-release.yml"));
+const workflowRoot = inCollection ? collection : root;
+const collectionWorkflows = [
+  "collection-release.yml",
+  "copydesk-neovim.yml",
+  "copydesk-protobuf-quality.yml",
+  "copydesk-typescript-quality.yml",
+  "producer-check.yml",
+  "publisher-checks.yml",
+  "publisher-protobuf-quality.yml",
+  "publisher-typescript-quality.yml",
+  "stagehand-go-quality.yml",
+  "stagehand-native.yml",
+];
+
+function indiePaths(paths: string[]): string[] {
+  return paths.map((path) => (path.startsWith("indie/") ? path.slice("indie/".length) : path));
+}
 
 export async function readWorkflow(file: WorkflowFile) {
-  return workflow.parse(parse(await readFile(resolve(root, ".github/workflows", file), "utf8")));
+  const definition = workflow.parse(parse(await readFile(resolve(workflowRoot, workflowDirectory, file), "utf8")));
+  if (inCollection) {
+    definition.on.push.paths = indiePaths(definition.on.push.paths);
+    definition.on.pull_request.paths = indiePaths(definition.on.pull_request.paths);
+  }
+  return definition;
 }
 
 // The authored filters use only GitHub's literal, *, and ** path syntax.
@@ -76,18 +102,22 @@ function selection(paths: string[], head: Map<WorkflowFile, Definition>, base = 
 }
 
 export async function selectedChecks(paths: string[]) {
-  const files = await readdir(resolve(root, ".github/workflows"));
-  requireManaged(files);
+  const files = await readdir(resolve(workflowRoot, workflowDirectory));
+  requireManaged(files, inCollection);
   const head = new Map<WorkflowFile, Definition>();
   for (const file of workflowFiles) {
     const value = await readWorkflow(file);
     head.set(file, { paths: value.on.pull_request.paths, jobs: value.jobs });
   }
-  return selection(paths, head);
+  return selection(inCollection ? indiePaths(paths) : paths, head);
 }
 
-function requireManaged(files: string[]) {
-  const managed = new Set<string>([...workflowFiles, ...maintenanceWorkflows]);
+function requireManaged(files: string[], collectionLayout = false) {
+  const managed = new Set<string>([
+    ...workflowFiles,
+    ...maintenanceWorkflows,
+    ...(collectionLayout ? collectionWorkflows : []),
+  ]);
   const unknown = files.find((file) => /\.ya?ml$/u.test(file) && !managed.has(file));
   if (unknown !== undefined) throw new Error(`Unmapped CI workflow: ${unknown}`);
 }
@@ -102,7 +132,8 @@ function revisionWorkflows(ref: string, cwd: string): Map<WorkflowFile, Definiti
     cwd,
     encoding: "utf8",
   }).split("\0");
-  requireManaged(present.filter(Boolean).map((file) => file.replace(".github/workflows/", "")));
+  const collectionLayout = present.includes(".github/workflows/collection-release.yml");
+  requireManaged(present.filter(Boolean).map((file) => file.replace(".github/workflows/", "")), collectionLayout);
   const result = new Map<WorkflowFile, Definition>();
   for (const file of workflowFiles) {
     if (!present.includes(`.github/workflows/${file}`)) continue;
@@ -125,7 +156,7 @@ function revisionWorkflows(ref: string, cwd: string): Map<WorkflowFile, Definiti
         value.on["pull_request"] === null
           ? null
           : (z.object({ paths: z.array(z.string()).optional() }).parse(value.on["pull_request"]).paths ?? null);
-    result.set(file, { paths, jobs: value.jobs });
+    result.set(file, { paths: collectionLayout && paths !== null ? indiePaths(paths) : paths, jobs: value.jobs });
   }
   return result;
 }
@@ -133,7 +164,7 @@ function revisionWorkflows(ref: string, cwd: string): Map<WorkflowFile, Definiti
 export function revisionChecks(
   base: string,
   head: string,
-  cwd = root,
+  cwd = workflowRoot,
   event: "pull_request" | "push" = "pull_request",
 ) {
   const commit = (ref: string) =>
@@ -151,7 +182,10 @@ export function revisionChecks(
       encoding: "utf8",
     }).trim();
     const changedOnBase = changedPaths(comparison, base, cwd).filter(
-      (file) => (file.startsWith(".github/workflows/") && /\.ya?ml$/u.test(file)) || file === "scripts/ci-selection.ts",
+      (file) =>
+        (file.startsWith(".github/workflows/") && /\.ya?ml$/u.test(file)) ||
+        file === "scripts/ci-selection.ts" ||
+        file === "indie/scripts/ci-selection.ts",
     );
     for (const file of changedOnBase) {
       const objectAt = (ref: string) =>
@@ -162,7 +196,8 @@ export function revisionChecks(
   }
   const after = revisionWorkflows(head, cwd);
   if (after.size === 0) throw new Error("No managed CI workflows exist at the requested head");
-  return selection(changedPaths(comparison, head, cwd), after, revisionWorkflows(base, cwd));
+  const paths = changedPaths(comparison, head, cwd);
+  return selection(cwd === collection && inCollection ? indiePaths(paths) : paths, after, revisionWorkflows(base, cwd));
 }
 
 export function changedPaths(base: string, head: string, cwd = root): string[] {
@@ -187,7 +222,7 @@ if (import.meta.main) {
     const base = args[1];
     const head = args[3];
     if (base === undefined || head === undefined) throw new Error("Both revisions are required");
-    console.log(JSON.stringify(revisionChecks(base, head, root, event), null, 2));
+    console.log(JSON.stringify(revisionChecks(base, head, workflowRoot, event), null, 2));
     process.exit(0);
   } else if (args.length > 0 && args.every((path) => !path.startsWith("--"))) paths = args;
   else

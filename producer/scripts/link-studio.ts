@@ -1,10 +1,13 @@
-import { lstatSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const studio = realpathSync(process.argv[2] ?? join(homedir(), ".local/lib/studio"));
+const indie = join(root, "../indie");
+const studio = realpathSync(
+  process.argv[2] ?? (existsSync(join(indie, "package.json")) ? indie : join(homedir(), ".local/lib/studio")),
+);
 const manifest: unknown = JSON.parse(readFileSync(join(studio, "package.json"), "utf8"));
 if (
   typeof manifest !== "object" ||

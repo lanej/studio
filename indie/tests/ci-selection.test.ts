@@ -1,6 +1,7 @@
 import { stringify } from "yaml";
 import assert from "node:assert/strict";
 import { test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp, writeFile, mkdir, rm, readFile, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname, relative, resolve } from "node:path";
@@ -39,9 +40,14 @@ function fixtureGit(cwd: string) {
     }).trim();
 }
 
+const workflowTest = test.skipIf(
+  !existsSync(new URL("../../.github/workflows/check.yml", import.meta.url)) &&
+    !existsSync(new URL("../.github/workflows/check.yml", import.meta.url)),
+);
+
 const selected = async (...paths: string[]) => (await selectedChecks(paths)).map((item) => item.workflow);
 
-test("workflow file filters select consumers without duplicate branch-push suites", async () => {
+workflowTest("workflow file filters select consumers without duplicate branch-push suites", async () => {
   for (const file of workflowFiles) {
     const value = await readWorkflow(file);
     assert.deepEqual(value.on.push.branches, ["main"]);
@@ -63,7 +69,7 @@ test("workflow file filters select consumers without duplicate branch-push suite
   assert.deepEqual(await selected("acceptance/markdown-theme.ts", "acceptance/search-output.ts"), ["check.yml"]);
 });
 
-test("shared runtime inputs and the full CLI integration retain their consumers", async () => {
+workflowTest("shared runtime inputs and the full CLI integration retain their consumers", async () => {
   for (const path of [
     "package.json",
     "bun.lock",
@@ -125,7 +131,7 @@ test("shared runtime inputs and the full CLI integration retain their consumers"
   ]);
 });
 
-test("selection detects a removed consumer edge and rejects unsupported filter syntax", async () => {
+workflowTest("selection detects a removed consumer edge and rejects unsupported filter syntax", async () => {
   const guidanceConsumer = await readWorkflow("check.yml");
   assert(matchesPaths(guidanceConsumer.on.pull_request.paths, ["socrates/host.md"]));
   assert.equal(
@@ -148,7 +154,7 @@ test("selection detects a removed consumer edge and rejects unsupported filter s
   assert.throws(() => matchesPaths(["resources/**", "!resources/**"], ["resources/test.md"]), /Unsupported/u);
 });
 
-test(
+workflowTest(
   "deleted and renamed paths retain both workflow owners in a real revision diff",
   async () => {
     const directory = await mkdtemp(join(tmpdir(), "studio-ci-diff-"));
@@ -173,7 +179,7 @@ test(
   gitFixtureDeadline,
 );
 
-test(
+workflowTest(
   "revision selection retains base edges but requires only workflows and check names present at head",
   async () => {
     const directory = await mkdtemp(join(tmpdir(), "studio-ci-policy-"));
@@ -217,7 +223,7 @@ test(
   gitFixtureDeadline,
 );
 
-test("native workflow filters cover static imports and literal process inputs", async () => {
+workflowTest("native workflow filters cover static imports and literal process inputs", async () => {
   const ts = await import("typescript");
   const root = fileURLToPath(new URL("../", import.meta.url));
   const cases: { workflow: "lsp.yml" | "beads.yml"; roots: string[] }[] = [
@@ -321,7 +327,7 @@ test("native workflow filters cover static imports and literal process inputs", 
   }
 });
 
-test(
+workflowTest(
   "PR policy rejects unincorporated base CI changes without requiring unrelated base rebases",
   async () => {
     const directory = await mkdtemp(join(tmpdir(), "studio-ci-base-"));

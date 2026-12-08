@@ -15,6 +15,9 @@ permissions:
 concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
+defaults:
+  run:
+    working-directory: publisher
 jobs:
   check:
     name: ${{ matrix.bun == 'latest' && 'check (ubuntu-latest)' || 'check (ubuntu-latest, minimum Bun)' }}
@@ -24,12 +27,19 @@ jobs:
         bun: [minimum, latest]
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      PROTOBUF_AGAINST: '.git#ref=${{ inputs.against || github.event.pull_request.base.sha || github.event.before }}'
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - name: Select the Publisher schema baseline
+        env:
+          BASE_REF: ${{ inputs.against || github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "$BASE_REF:publisher/buf.yaml" 2>/dev/null; then
+            echo "PROTOBUF_AGAINST=../.git#ref=$BASE_REF,subdir=publisher" >> "$GITHUB_ENV"
+          else
+            echo "PROTOBUF_AGAINST=../.git#ref=9d746dfd8fd0238b2325c68aa78d769e8d876b4c" >> "$GITHUB_ENV"
+          fi
       - name: Read the Bun minimum
         id: runtime
         run: |

@@ -1,0 +1,201 @@
+name: Studio Beads acceptance
+# File-level filters keep unrelated workflows out of the runner queue.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/beads.yml'
+      - 'copydesk/**'
+      - 'producer/**'
+      - 'stagehand/**'
+      - 'indie/scripts/ci-selection.ts'
+      - 'indie/tests/ci-selection.test.ts'
+      - 'indie/package.json'
+      - 'indie/bun.lock'
+      - 'indie/.npmrc'
+      - 'indie/patches/**'
+      - 'indie/*.ts'
+      - 'indie/*.mjs'
+      - 'indie/activation/**'
+      - 'indie/components/**'
+      - 'indie/config/**'
+      - 'indie/delegation/**'
+      - 'indie/integrations/**'
+      - 'indie/reviewer/**'
+      - 'indie/execution/**'
+      - 'indie/lead/**'
+      - 'indie/worker/extensions/**'
+      - 'indie/tasks/**'
+      - 'indie/code-intelligence/**'
+      - 'indie/model-tools/**'
+      - 'indie/decision/**'
+      - 'indie/discovery/**'
+      - 'indie/documents/**'
+      - 'indie/planning/**'
+      - 'indie/diagram/**'
+      - 'indie/sessions/**'
+      - 'indie/socrates/**'
+      - 'indie/vendor/**'
+      - 'indie/resources/**'
+      - 'indie/generated/**'
+      - 'indie/zellij-revision'
+      - 'indie/scripts/studio'
+      - 'indie/scripts/pi'
+      - 'indie/scripts/runtime.mjs'
+      - 'indie/scripts/host-identity.mjs'
+      - 'indie/scripts/lifecycle.mjs'
+      - 'indie/scripts/activation.mjs'
+      - 'indie/scripts/prepare-delegation.mjs'
+      - 'indie/scripts/configure.ts'
+      - 'indie/scripts/source-files.ts'
+      - 'indie/acceptance/beads-control.ts'
+      - 'indie/acceptance/beads-fixture.ts'
+      - 'indie/acceptance/beads-http-fixture.ts'
+      - 'indie/acceptance/runtime-beads.ts'
+      - 'indie/acceptance/producer-source.ts'
+      - 'indie/acceptance/runtime-status.ts'
+      - 'indie/acceptance/runtime-worker.ts'
+      - 'indie/acceptance/install-beads-fixture.ts'
+      - 'indie/acceptance/native-pty.ts'
+      - 'indie/acceptance/terminal-screen.ts'
+      - 'indie/acceptance/fixtures/symbols.ttf'
+      - 'indie/acceptance/task-recovery.ts'
+      - 'indie/acceptance/socrates_fixture.ts'
+      - 'indie/acceptance/pi-terminal-fixture.ts'
+      - 'indie/acceptance/task_panel_session.ts'
+      - 'indie/acceptance/operator-decision.ts'
+      - 'indie/acceptance/operator-decision-ui.ts'
+      - 'indie/acceptance/verification-control.ts'
+      - 'indie/acceptance/install-worktree-manager'
+      - 'indie/source-files.json'
+      - 'indie/.gitattributes'
+      - 'indie/.gitignore'
+  pull_request:
+    paths:
+      - '.github/workflows/beads.yml'
+      - 'copydesk/**'
+      - 'producer/**'
+      - 'stagehand/**'
+      - 'indie/scripts/ci-selection.ts'
+      - 'indie/tests/ci-selection.test.ts'
+      - 'indie/package.json'
+      - 'indie/bun.lock'
+      - 'indie/.npmrc'
+      - 'indie/patches/**'
+      - 'indie/*.ts'
+      - 'indie/*.mjs'
+      - 'indie/activation/**'
+      - 'indie/components/**'
+      - 'indie/config/**'
+      - 'indie/delegation/**'
+      - 'indie/integrations/**'
+      - 'indie/reviewer/**'
+      - 'indie/execution/**'
+      - 'indie/lead/**'
+      - 'indie/worker/extensions/**'
+      - 'indie/tasks/**'
+      - 'indie/code-intelligence/**'
+      - 'indie/model-tools/**'
+      - 'indie/decision/**'
+      - 'indie/discovery/**'
+      - 'indie/documents/**'
+      - 'indie/planning/**'
+      - 'indie/diagram/**'
+      - 'indie/sessions/**'
+      - 'indie/socrates/**'
+      - 'indie/vendor/**'
+      - 'indie/resources/**'
+      - 'indie/generated/**'
+      - 'indie/zellij-revision'
+      - 'indie/scripts/studio'
+      - 'indie/scripts/pi'
+      - 'indie/scripts/runtime.mjs'
+      - 'indie/scripts/host-identity.mjs'
+      - 'indie/scripts/lifecycle.mjs'
+      - 'indie/scripts/activation.mjs'
+      - 'indie/scripts/prepare-delegation.mjs'
+      - 'indie/scripts/configure.ts'
+      - 'indie/scripts/source-files.ts'
+      - 'indie/acceptance/beads-control.ts'
+      - 'indie/acceptance/beads-fixture.ts'
+      - 'indie/acceptance/beads-http-fixture.ts'
+      - 'indie/acceptance/runtime-beads.ts'
+      - 'indie/acceptance/producer-source.ts'
+      - 'indie/acceptance/runtime-status.ts'
+      - 'indie/acceptance/runtime-worker.ts'
+      - 'indie/acceptance/install-beads-fixture.ts'
+      - 'indie/acceptance/native-pty.ts'
+      - 'indie/acceptance/terminal-screen.ts'
+      - 'indie/acceptance/fixtures/symbols.ttf'
+      - 'indie/acceptance/task-recovery.ts'
+      - 'indie/acceptance/socrates_fixture.ts'
+      - 'indie/acceptance/pi-terminal-fixture.ts'
+      - 'indie/acceptance/task_panel_session.ts'
+      - 'indie/acceptance/operator-decision.ts'
+      - 'indie/acceptance/operator-decision-ui.ts'
+      - 'indie/acceptance/verification-control.ts'
+      - 'indie/acceptance/install-worktree-manager'
+      - 'indie/source-files.json'
+      - 'indie/.gitattributes'
+      - 'indie/.gitignore'
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: indie
+jobs:
+  beads-native:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the Bun minimum
+        id: runtime
+        run: jq -er '.engines.bun | capture("^>=(?<version>[0-9]+[.][0-9]+[.][0-9]+)$").version | "bun=\(.)"' package.json >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ steps.runtime.outputs.bun }}
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Bind the collection's Producer
+        run: |
+          bun ../producer/scripts/link-studio.ts
+          printf '%s\n' "$GITHUB_WORKSPACE/producer/scripts" >> "$GITHUB_PATH"
+      - name: Check Producer against this Studio revision
+        run: |
+          cd ../producer
+          bun "$GITHUB_WORKSPACE/indie/node_modules/typescript/lib/tsc.js" -p tsconfig.json
+          bun run check:build
+          bun test tests/
+      - name: Install verification isolation
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y bubblewrap fonts-dejavu-mono
+      - name: Install acceptance worktree manager
+        run: |
+          mkdir -p "$RUNNER_TEMP/manager"
+          cd ../stagehand
+          go build -o "$RUNNER_TEMP/manager/worktree" .
+          echo "$RUNNER_TEMP/manager" >> "$GITHUB_PATH"
+      - name: Install the pinned external Beads fixture
+        id: fixture
+        run: |
+          manifest="$(bun acceptance/install-beads-fixture.ts "$RUNNER_TEMP")"
+          echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
+      - name: Verify native admission and completion
+        env:
+          BEADS_FIXTURE_MANIFEST: ${{ steps.fixture.outputs.manifest }}
+        run: |
+          bd="$(jq -er .bd "$BEADS_FIXTURE_MANIFEST")"
+          dolt="$(jq -er .dolt "$BEADS_FIXTURE_MANIFEST")"
+          bun run test:beads-native -- --bd "$bd" --dolt "$dolt"
+          bun run test:runtime-beads-native -- --bd "$bd" --dolt "$dolt"
+          bun run test:runtime-worker-native -- --bd "$bd" --dolt "$dolt"
+          bun acceptance/operator-decision.ts --bd "$bd" --dolt "$dolt" \
+            --output "$RUNNER_TEMP/operator-decision"

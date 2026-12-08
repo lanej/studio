@@ -1,0 +1,69 @@
+name: Protobuf quality
+on:
+  pull_request:
+    paths:
+      - 'copydesk/**/*.proto'
+      - 'copydesk/**/buf.yaml'
+      - 'copydesk/**/buf.work.yaml'
+      - 'copydesk/**/buf.lock'
+      - 'copydesk/api-baseline/**'
+      - 'copydesk/.protobuf-quality.json'
+      - 'copydesk/.protobuf-quality/main.go'
+      - 'copydesk/.protobuf-quality/go.mod'
+      - 'copydesk/.protobuf-quality/go.sum'
+      - 'copydesk/.source-code.json'
+      - 'copydesk/scripts/check-protobuf.py'
+      - 'copydesk/scripts/check-source-code.py'
+      - 'copydesk/.agents/skills/source-code-lifecycle/references/stages.json'
+      - '.github/workflows/copydesk-protobuf-quality.yml'
+  push:
+    branches: [main, master]
+    paths:
+      - 'copydesk/**/*.proto'
+      - 'copydesk/**/buf.yaml'
+      - 'copydesk/**/buf.work.yaml'
+      - 'copydesk/**/buf.lock'
+      - 'copydesk/api-baseline/**'
+      - 'copydesk/.protobuf-quality.json'
+      - 'copydesk/.protobuf-quality/main.go'
+      - 'copydesk/.protobuf-quality/go.mod'
+      - 'copydesk/.protobuf-quality/go.sum'
+      - 'copydesk/.source-code.json'
+      - 'copydesk/scripts/check-protobuf.py'
+      - 'copydesk/scripts/check-source-code.py'
+      - 'copydesk/.agents/skills/source-code-lifecycle/references/stages.json'
+      - '.github/workflows/copydesk-protobuf-quality.yml'
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: copydesk
+jobs:
+  protobuf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: 'copydesk/.protobuf-quality/go.mod'
+          cache-dependency-path: 'copydesk/.protobuf-quality/go.sum'
+      - uses: bufbuild/buf-action@v1
+        with:
+          version: '1.75.0'
+          setup_only: true
+      - run: python3 scripts/check-protobuf.py tools
+      - name: Select the published or initial schema baseline
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "$BASE_REF:copydesk/buf.yaml" 2>/dev/null; then
+            echo "PROTOBUF_AGAINST=../.git#ref=$BASE_REF,subdir=copydesk" >> "$GITHUB_ENV"
+          else
+            echo "PROTOBUF_AGAINST=api-baseline/editorinterop-v1.binpb" >> "$GITHUB_ENV"
+          fi
+      - run: python3 scripts/check-source-code.py protobuf

@@ -1,0 +1,5 @@
+{
+  "name": "@lanej/studio-collection",
+  "private": true,
+  "engines": { "bun": ">=1.4.5" }
+}

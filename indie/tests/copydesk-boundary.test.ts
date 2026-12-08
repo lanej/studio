@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -68,12 +68,15 @@ await test("planning and task runtime retain authority without importing editor 
   }
 });
 
-await test("Studio consumes an immutable independent package revision", () => {
+await test("Indie consumes Copydesk from the collection revision", () => {
   const manifest = z
     .object({ dependencies: z.record(z.string(), z.string()) })
     .parse(JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")));
-  assert.match(
-    manifest.dependencies["@lanej/copydesk"] ?? "",
-    /^git\+https:\/\/github\.com:443\/lanej\/copydesk\.git#[0-9a-f]{40}$/,
-  );
+  assert.equal(manifest.dependencies["@lanej/copydesk"], "file:vendor/copydesk");
+  if (lstatSync(resolve(root, "vendor/copydesk")).isSymbolicLink()) {
+    assert.equal(
+      readFileSync(resolve(root, "vendor/copydesk/package.json"), "utf8"),
+      readFileSync(resolve(root, "../copydesk/package.json"), "utf8"),
+    );
+  }
 });

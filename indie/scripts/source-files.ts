@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const sourceManifest = "source-files.json";
 export const sourceRoot = fileURLToPath(new URL("../", import.meta.url));
 const ignored = new Set([".git", ".socrates", "node_modules", ".aot", "__pycache__"]);
+const copydeskSource = "vendor/copydesk";
 
 export function selectSourceFiles(directory: string): string[] {
   const root = realpathSync(directory);
@@ -29,7 +30,7 @@ export function selectSourceFiles(directory: string): string[] {
   if (!Array.isArray(names) || !names.every((name): name is string => typeof name === "string"))
     throw new Error("Invalid source manifest");
 
-  return [...new Set(names)].sort().filter((name) => {
+  const selected = [...new Set(names)].sort().filter((name) => {
     const parts = name.split("/");
     if (
       isAbsolute(name) ||
@@ -47,10 +48,24 @@ export function selectSourceFiles(directory: string): string[] {
         if (belongsToGit) return false;
         throw new Error(`Missing declared source: ${name}`);
       }
-      if (info.isSymbolicLink()) throw new Error(`Refusing source symlink: ${name}`);
+      if (info.isSymbolicLink()) {
+        if (name === copydeskSource && current === join(root, copydeskSource)) return true;
+        throw new Error(`Refusing source symlink: ${name}`);
+      }
       const last = index === parts.length - 1;
       if (last ? !info.isFile() : !info.isDirectory()) throw new Error(`Source is not a regular file: ${name}`);
     }
     return true;
   });
+  return selected
+    .flatMap((name) => {
+      if (name !== copydeskSource) return [name];
+      const physical = realpathSync(join(root, name));
+      const sibling = join(dirname(root), "copydesk");
+      if (!lstatSync(sibling).isDirectory() || physical !== sibling) {
+        throw new Error("Copydesk link must target the collection's Copydesk source");
+      }
+      return selectSourceFiles(physical).map((file) => `${copydeskSource}/${file}`);
+    })
+    .sort();
 }

@@ -10,6 +10,9 @@ permissions:
 concurrency:
   group: native-${{ github.ref }}
   cancel-in-progress: true
+defaults:
+  run:
+    working-directory: stagehand
 jobs:
   native:
     strategy:
@@ -24,7 +27,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          go-version-file: stagehand/go.mod
           cache: false
       - name: Install native Linux test dependencies
         if: runner.os == 'Linux'

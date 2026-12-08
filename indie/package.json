@@ -16,7 +16,7 @@
   },
   "scripts": {
     "studio": "scripts/studio",
-    "test": "bun test tests/",
+    "test": "bun test ./tests/*.test.ts",
     "test:beads-native": "bun acceptance/beads-control.ts",
     "test:pi-native": "bun acceptance/pi-models.ts && bun acceptance/pi-resources.ts && bun test ./acceptance/model-tools.ts ./acceptance/idle-trim.ts && bun run test:personal-memory-native",
     "test:personal-memory-native": "bun acceptance/personal-memory.ts",
@@ -68,7 +68,7 @@
     "smol-toml": "1.9.1",
     "vscode-languageserver-protocol": "3.18.6",
     "yaml": "2.9.1",
-    "@lanej/copydesk": "git+https://github.com:443/lanej/copydesk.git#cf99021c6591ec92fc2dda388d4a9df8e07491c3"
+    "@lanej/copydesk": "file:vendor/copydesk"
   },
   "devDependencies": {
     "@bufbuild/buf": "1.75.0",

@@ -1,8 +1,8 @@
-<h1><img src="docs/brand/studio-lockup-midnight.svg" alt="Studio" width="324" height="120"></h1>
+# Indie
 
 **A workshop for coding agents.**
 
-Investigate a codebase, shape a plan, and make changes with an agent in your terminal. Studio keeps the conversation, the decisions, and the work in view—from a quick fix in your current checkout to a set of tasks running in separate worktrees.
+Investigate a codebase, shape a plan, and make changes with an agent in your terminal. Indie keeps the conversation, the decisions, and the work in view—from a quick fix in your current checkout to a set of tasks running in separate worktrees.
 
 **[Install](#install)** · [See Studio at work](#see-studio-at-work) · [Read the guide](docs/guide.md) · [The story behind Studio](https://lanej.io/writing/studio/)
 
@@ -17,23 +17,22 @@ Investigate a codebase, shape a plan, and make changes with an agent in your ter
 
 ## Install
 
-Studio runs on **macOS and Linux**. You need **Git and Bun 1.4.5 or newer** on your `PATH`. The [package manifest](package.json) records the current Bun minimum. Studio includes its pinned [Pi coding-agent host](https://github.com/earendil-works/pi/tree/v1.8.0/packages/coding-agent).
+Indie runs on **macOS and Linux**. You need **Git and Bun 1.4.5 or newer** on your `PATH`. The [package manifest](package.json) records the current Bun minimum. Studio includes its pinned [Pi coding-agent host](https://github.com/earendil-works/pi/tree/v1.8.0/packages/coding-agent).
 
 ```sh
 git clone https://github.com/lanej/studio.git ~/src/studio
 cd ~/src/studio
-bun install --frozen-lockfile --ignore-scripts
-bun run install:local
+bun scripts/lifecycle.mjs build
 ```
 
-The installer creates `${XDG_CONFIG_HOME:-~/.config}/studio/config.toml` from the [example configuration](config.example.toml) when neither Studio config file exists. It preserves existing TOML and JSON files and skips creation when `STUDIO_CONFIG` selects a file.
+The installer also exposes the existing `studio` command for scripts and earlier setups. It creates `${XDG_CONFIG_HOME:-~/.config}/studio/config.toml` from the [example configuration](config.example.toml) when neither Studio config file exists. It preserves existing TOML and JSON files and skips creation when `STUDIO_CONFIG` selects a file.
 
 Then open a project:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
 cd /path/to/your/project
-studio
+indie
 ```
 
 Add the `PATH` line to your shell configuration if `~/.local/bin` is not already there. In Studio, use `/login` to connect a supported provider and `/model` to choose a model. Existing Pi credentials and settings are preserved.

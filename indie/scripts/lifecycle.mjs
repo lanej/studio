@@ -18,6 +18,7 @@ const lib = join(prefix, 'lib');
 const installation = join(lib, 'studio');
 const legacyStore = join(prefix, 'share/studio/releases');
 const launcher = join(prefix, 'bin/studio');
+const indieLauncher = join(prefix, 'bin/indie');
 const minimum = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).engines.bun;
 const action = process.argv[2];
 function run(argv, cwd = root, capture = false) {
@@ -129,11 +130,15 @@ try {
   const backup = join(lock, 'previous');
   let launcherStage;
   let launcherSwitched = false;
+  let indieLinked = false;
   let committed = false;
   let interrupted = false;
   let releasePackage;
   const deferInterrupt = () => { interrupted = true; };
   try {
+    const indie = lstatSync(indieLauncher, { throwIfNoEntry: false });
+    if (indie && (!indie.isSymbolicLink() || readlinkSync(indieLauncher) !== 'studio'))
+      throw new Error(`Preserving local executable: ${indieLauncher}`);
     let current = null;
     try { current = installedLauncher(); } catch { /* Preserve an unrecognized launcher below. */ }
     if (lstatSync(launcher, { throwIfNoEntry: false }) && current === null)
@@ -196,10 +201,15 @@ try {
         renameSync(join(launcherStage, 'next'), launcher);
         launcherSwitched = true;
       }
+      if (!indie) {
+        symlinkSync('studio', indieLauncher);
+        indieLinked = true;
+      }
       await registerPackage(bun);
       committed = true;
     } finally {
       if (!committed) {
+        if (indieLinked) rmSync(indieLauncher);
         if (packageSwitched) {
           rmSync(installation, { recursive: true });
           if (previous) renameSync(backup, installation);
@@ -221,7 +231,7 @@ try {
         console.error(`Preserved legacy Studio package ${directory}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    console.error(`Installed studio at ${launcher}. Relaunch Pi when ready.`);
+    console.error(`Installed Indie at ${indieLauncher}. Relaunch Pi when ready.`);
   } finally {
     try {
       if (launcherStage !== undefined && (committed || !launcherSwitched))

@@ -1,0 +1,71 @@
+name: Studio collection release
+on:
+  push:
+    tags: ['studio-v*']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: stagehand/go.mod
+      - name: Check Indie
+        working-directory: indie
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun install --cwd .typescript-quality --frozen-lockfile --ignore-scripts
+          bun run check
+          bun run test:standalone --installation-only
+      - name: Check Producer
+        working-directory: producer
+        run: |
+          bun run link:studio
+          bun run check:build
+          bun test tests/
+      - name: Check Copydesk
+        working-directory: copydesk
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun run test
+      - name: Check Publisher
+        working-directory: publisher
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun run build:server
+          bun run test
+      - name: Check Stagehand
+        working-directory: stagehand
+        run: go test ./...
+      - name: Assemble release
+        run: bun scripts/release-collection.mjs "$GITHUB_REF_NAME" "$RUNNER_TEMP/collection"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-collection
+          path: ${{ runner.temp }}/collection
+          if-no-files-found: error
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-collection
+          path: artifacts
+      - name: Create collection release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --generate-notes
