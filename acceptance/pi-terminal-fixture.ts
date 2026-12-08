@@ -65,6 +65,7 @@ export async function fixtureHome(
     projectName?: string;
     agentName?: string;
     packageRoot?: string;
+    useInstalledTheme?: boolean;
     port?: number;
     config?: unknown;
     models?: { id: string; name?: string }[];
@@ -75,6 +76,7 @@ export async function fixtureHome(
   const state = join(home, "state");
   await mkdir(agent, { recursive: true });
   await mkdir(project);
+  if (options.useInstalledTheme !== true) await writeJson(join(agent, "settings.json"), { theme: "dotfiles" });
   await run("git", ["init", "--initial-branch=main", project], { timeout: 30_000 });
   await writeJson(join(home, "config.json"), options.config ?? {});
   await writeJson(join(agent, "models.json"), {
