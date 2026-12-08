@@ -14,6 +14,7 @@ import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { registerSocratesControls } from "../lead/extensions/socrates.ts";
+import { continueDiscovery, interrogationContinuation } from "./interrogation-continuation.ts";
 import { specificationGaps, SpecStatus } from "../socrates/spec.ts";
 import { specificationToken } from "../socrates/assessment.ts";
 import { prepareSpecificationFreeze } from "../socrates/freeze.ts";
@@ -34,7 +35,6 @@ import { registerSupervision } from "./supervision.ts";
 
 const selectionType = "studio:discovery";
 const continuationType = "studio:socrates-continue";
-const continueDiscovery = "Continue the saved Socrates discovery automatically.";
 const markerSchema = z.object({
   id: z.uuid().nullable(),
   project: z.string(),
@@ -955,11 +955,6 @@ export function registerDiscovery(
       }
       return;
     }
-    if (completed.trigger === continuationType) {
-      if (blocker !== undefined) ctx.ui.notify(`${blocker} Resume with /socrates.`, "info");
-      return;
-    }
-    if (!changed && !spec.exchange?.answer && completed.trigger !== frozenDiscoveryTurn) return;
     const gaps =
       blocker !== undefined
         ? [blocker]
@@ -967,7 +962,17 @@ export function registerDiscovery(
             ...specificationGaps(spec, record.revision),
             ...(draft === null || draft.tasks.length === 0 ? ["Draft the proposed work breakdown."] : []),
           ];
-    if (gaps.length === 0) return;
+    const decision = interrogationContinuation({
+      hasGaps: gaps.length > 0,
+      hasProgress: changed,
+      postFreeze: completed.trigger === frozenDiscoveryTurn,
+    });
+    if (decision !== "continue") {
+      // Prevent a spin if an automatic turn changes no Socrates state.
+      if (decision === "stalled" && completed.trigger === continuationType && blocker !== undefined)
+        ctx.ui.notify(blocker, "info");
+      return;
+    }
     const nextAction = frozen
       ? "Reconcile the work breakdown and its assessments. Offer /spec-reopen if the frozen specification itself needs changes."
       : "Resolve what you can from evidence now. If a consequential choice requires the operator, save it and open the question in this turn.";
