@@ -1,5 +1,6 @@
 import { Option, type Command } from "commander";
 import { isDeepStrictEqual } from "node:util";
+import { showProducerTerminal, startProducer } from "../integrations/producer.ts";
 
 // The declarations also power offline completion. Load execution dependencies
 // only inside actions so inspection cannot initialize the runtime graph.
@@ -12,7 +13,6 @@ export async function retryAttempt(id: string, leadReason?: string): Promise<voi
   const { retryWriterFence } = await import("./recovery.ts");
   const { ExecutionStore, ExecutionPhase, pendingDecision } = await import("./store.ts");
   const { ExecutionBeads } = await import("./beads.ts");
-  const { ensureRuntime } = await import("./supervisor.ts");
   const store = new ExecutionStore();
   try {
     const record = store.attempt(id);
@@ -58,7 +58,7 @@ export async function retryAttempt(id: string, leadReason?: string): Promise<voi
   }
   if (leadReason !== undefined) return;
   try {
-    await ensureRuntime();
+    await startProducer();
   } catch (error) {
     throw new Error(
       `Retry was queued, but the runtime did not start: ${error instanceof Error ? error.message : String(error)}. Start the runtime after resolving this.`,
@@ -67,45 +67,29 @@ export async function retryAttempt(id: string, leadReason?: string): Promise<voi
   }
 }
 
-export function registerRuntimeCommands(program: Command): void {
-  const runtime = program.command("runtime").description("Control the independent approved-work runtime");
+export function registerRuntimeCommands(runtime: Command, invocation: string): void {
   runtime
     .command("verify <attempt>", { hidden: true })
     .requiredOption("--token <token>")
     .action(async (id: string, options: { token: string }) => {
-      const { runVerification } = await import("./verification.ts");
-      await runVerification(id, options.token);
+      await showProducerTerminal(["verify", id, "--token", options.token]);
     });
   runtime.command("observe <attempt> <launch>", { hidden: true }).action(async (id: string, token: string) => {
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("Worker observation needs a terminal");
-    const { showRuntimeWorker } = await import("./worker-view.ts");
-    await showRuntimeWorker(id, token);
+    await showProducerTerminal(["observe", id, token]);
   });
   runtime
     .command("start")
     .description("Start the configured runtime independently of this terminal")
     .action(async () => {
-      const { ensureRuntime } = await import("./supervisor.ts");
-      await ensureRuntime();
-      console.log("Runtime start requested. Inspect studio runtime status for confirmed ownership and work.");
+      await startProducer();
+      console.log(`Runtime start requested. Inspect ${invocation} status for confirmed ownership and work.`);
     });
   runtime
     .command("serve")
-    .description("Run the private runtime supervisor (normally started by runtime start)")
+    .description(`Run the private runtime supervisor (normally started by ${invocation} start)`)
     .action(async () => {
-      const { serveRuntime } = await import("./supervisor.ts");
-      const controller = new AbortController();
-      const stop = () => {
-        controller.abort();
-      };
-      process.once("SIGTERM", stop);
-      process.once("SIGINT", stop);
-      try {
-        await serveRuntime(controller.signal);
-      } finally {
-        process.off("SIGTERM", stop);
-        process.off("SIGINT", stop);
-      }
+      await showProducerTerminal(["serve"]);
     });
   runtime
     .command("status")
@@ -124,8 +108,7 @@ export function registerRuntimeCommands(program: Command): void {
       )
         console.log(formatRuntimeSummary(snapshot));
       else {
-        const { showRuntimeStatus } = await import("./status-tui.ts");
-        await showRuntimeStatus(snapshot);
+        await showProducerTerminal(["status"]);
       }
     });
   const bead = runtime.command("bead").description("Close or delete a bead in an enrolled project");

@@ -196,6 +196,15 @@ await test("CLI reads the explicitly configured source and dispatch never alloca
     await writeFile(config, "invalid config");
     assert.match((await driver("skill")).stdout, /Studio/);
     const example = TOML.parse((await driver("config", "--example")).stdout);
+    const installedExample = TOML.parse(await readFile(join(root, "config.example.toml"), "utf8"));
+    const publishedTools = z.object({ lead: z.object({ tools: z.object({ codemode: z.boolean() }) }) });
+    for (const [source, value] of [
+      ["effective defaults", effective],
+      ["studio config --example", example],
+      ["config.example.toml", installedExample],
+    ] as const) {
+      assert.equal(publishedTools.parse(value).lead.tools.codemode, true, `${source} should enable lead codemode`);
+    }
     assert.equal(configSchema.parse(example).profile?.lead.reasoning, "high");
     assert.deepEqual(JSON.parse((await driver("config", "--example", "--json")).stdout), example);
     await assert.rejects(driver("config", "--example", "--pi-models"), /cannot be used with option/);
@@ -257,13 +266,28 @@ await test(
         const observed: unknown = JSON.parse(result.stdout);
         assert.deepEqual(observed, {
           cwd: checkout,
-          args: ["--extension", join(bundle, "extension.ts"), ...forwarded],
+          args: ["--studio-lead", "--extension", join(bundle, "extension.ts"), ...forwarded],
         });
       }
       await assert.rejects(launch(["lead"], "23"), { code: 23 });
       await assert.rejects(launch(["start", "fixture", "--profile", "work"]), /unknown option '--profile'/u);
       await writeFile(configFile, JSON.stringify({ profiles: { work: { lead, worker } } }));
       await assert.rejects(launch([]), /Move your model settings into the global profile/u);
+      for (const forwarded of [["--help"], ["--version"], ["--list-models", "gpt"], ["--export", "session.jsonl"]]) {
+        const { stdout } = await launch(["lead", "--", ...forwarded]);
+        const observed: unknown = JSON.parse(stdout);
+        assert.deepEqual(observed, {
+          cwd: checkout,
+          args: ["--studio-lead", "--extension", join(bundle, "extension.ts"), ...forwarded],
+        });
+      }
+      for (const forwarded of [
+        ["--print", "hello"],
+        ["--", "--help"],
+        ["--name", "--version"],
+      ]) {
+        await assert.rejects(launch(["lead", "--", ...forwarded]), /Move your model settings into the global profile/u);
+      }
     } finally {
       await rm(temporary, { recursive: true, force: true });
     }

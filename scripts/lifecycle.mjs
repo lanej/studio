@@ -2,7 +2,7 @@
 import './runtime.mjs';
 import { selectedHost, runtimeIdentity } from './host-identity.mjs';
 import { activation } from './activation.mjs';
-import { legacyInstallations, requireIdleInstallation } from '../activation/installation.ts';
+import { legacyInstallations, lockStudioPackageReplacement, requireIdleInstallation } from '../activation/installation.ts';
 import { stateDirectory } from '../config/state.ts';
 import { selectSourceFiles } from './source-files.ts';
 import { createHash } from 'node:crypto';
@@ -131,6 +131,7 @@ try {
   let launcherSwitched = false;
   let committed = false;
   let interrupted = false;
+  let releasePackage;
   const deferInterrupt = () => { interrupted = true; };
   try {
     let current = null;
@@ -144,6 +145,7 @@ try {
     const legacy = current === null || current === installation ? [] : legacyInstallations(legacyStore);
     const activationDirectory = join(stateDirectory(), 'activation');
     const replace = previousRecord?.fingerprint !== fingerprint || previousRecord.platform !== process.platform || previousRecord.arch !== process.arch;
+    if (replace || legacy.length > 0) releasePackage = lockStudioPackageReplacement(lib);
     const affected = [...legacy, ...(replace && previous ? [realpathSync(installation)] : [])];
     const runningBun = realpathSync(process.execPath);
     if (affected.some((path) => selected.path.startsWith(`${path}/`) || runningBun.startsWith(`${path}/`)))
@@ -221,10 +223,14 @@ try {
     }
     console.error(`Installed studio at ${launcher}. Relaunch Pi when ready.`);
   } finally {
-    if (launcherStage !== undefined && (committed || !launcherSwitched))
-      rmSync(launcherStage, { recursive: true });
-    if (committed || !existsSync(backup)) rmSync(lock, { recursive: true });
-    for (const signal of installSignals) process.off(signal, deferInterrupt);
+    try {
+      if (launcherStage !== undefined && (committed || !launcherSwitched))
+        rmSync(launcherStage, { recursive: true });
+      if (committed || !existsSync(backup)) rmSync(lock, { recursive: true });
+      for (const signal of installSignals) process.off(signal, deferInterrupt);
+    } finally {
+      releasePackage?.();
+    }
   }
   if (interrupted) console.error('Studio finished committing the installation after receiving an interrupt.');
 } catch (error) {

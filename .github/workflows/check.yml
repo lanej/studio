@@ -123,10 +123,12 @@ jobs:
           name: diff-readability-${{ matrix.bun }}
           path: ${{ runner.temp }}/diff-evidence
       - run: bun run check
+      - run: bun acceptance/attendance.ts
       - name: Verify native conversation interfaces
         run: |
           bun run test:socrates-ui
           bun acceptance/plan-review.ts
+          bun acceptance/user-approval.ts
           bun acceptance/session-loop.ts
           bun acceptance/diagram.ts
       - run: bun run test:git-boundary-native

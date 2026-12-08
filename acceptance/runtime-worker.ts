@@ -22,12 +22,14 @@ import { parkedDetails, retainedEvidence } from "../tasks/model.ts";
 import { retryWriterFence } from "../execution/recovery.ts";
 import { safeGit } from "../execution/git.ts";
 import { runtimeAttemptGroups } from "../execution/status.ts";
+import { requireProducer } from "../integrations/producer.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const fastModel = "fast-worker";
 const program = new Command()
   .requiredOption("--bd <path>")
   .requiredOption("--dolt <path>")
+  .option("--producer <path>", "Run the supervisor from a separate Producer checkout")
   .option("--terminal-launcher <path>", "Verify runtime titles with the supplied installed Studio launcher")
   .option("--terminal-output <directory>", "Keep native terminal title and focus captures")
   .option("--dotfiles-zellij-home <path>", "Use a disposable copy of the installed dotfiles Zellij configuration")
@@ -36,11 +38,13 @@ program.parse();
 const options = program.opts<{
   bd: string;
   dolt: string;
+  producer?: string;
   terminalLauncher?: string;
   terminalOutput?: string;
   dotfilesZellijHome?: string;
   recoveryOutput?: string;
 }>();
+const producer = options.producer ?? (await requireProducer());
 const unrelatedContent =
   options.terminalLauncher === undefined
     ? "unrelated verified progress\n"
@@ -90,6 +94,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       Object.entries(process.env).filter(([key]) => !/^(GIT_|PI_|WORKTREE_|BEADS_|BD_|DOLT_|STUDIO_)/u.test(key)),
     ),
     ...fixtureMetricsEnv,
+    PATH: `${join(root, "scripts")}:${process.env["PATH"] ?? ""}`,
     HOME: fixture.directory,
     PI_CODING_AGENT_DIR: agent,
     STUDIO_CONFIG: configFile,
@@ -887,7 +892,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   store.enroll({ ...project, profileDigest: profileDigest(await loadConfig(configFile)) });
   let diagnostics = "";
   const startSupervisor = () => {
-    const child = spawn(options.terminalLauncher ?? join(root, "scripts/studio"), ["runtime", "serve"], {
+    const child = spawn(producer, ["serve"], {
       cwd: fixture.workspace,
       env,
       detached: true,
@@ -903,7 +908,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   };
   startSupervisor();
   const lead = spawn(
-    join(root, "scripts/studio"),
+    options.terminalLauncher ?? join(root, "scripts/studio"),
     ["lead", "--", "--mode", "rpc", "--offline", "--no-mcp", "--model", "openai-codex/lead"],
     {
       cwd: fixture.workspace,
@@ -1034,7 +1039,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert.equal(store.attempts().find((row) => row.bead?.id === `${parent}.first`)?.phase, ExecutionPhase.Running);
     const schedulingOwner = store.supervisor();
     assert(schedulingOwner !== undefined);
-    const competing = spawn(join(root, "scripts/studio"), ["runtime", "serve"], {
+    const competing = spawn(producer, ["serve"], {
       cwd: fixture.workspace,
       env,
       detached: true,
@@ -1351,7 +1356,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       );
     }
     repairRejected = true;
-    const retry = await run(join(root, "scripts/studio"), ["runtime", "retry", rejected.id], {
+    const retry = await run(producer, ["retry", rejected.id], {
       cwd: fixture.workspace,
       env,
     });

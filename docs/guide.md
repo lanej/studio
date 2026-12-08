@@ -10,8 +10,8 @@ Use this guide for detailed setup, everyday commands, planning, task execution, 
 | Everyday coding | [Start a session](#start-a-daily-driver-session), [working directory](#working-directory), [session forks and prompt loops](#session-forks-and-prompt-loops) |
 | Planning and approval | [Discovery and approved work](#discovery-and-approved-work) |
 | Tasks and models | [Inspection and model settings](#task-inspection-and-global-model-settings), [model-facing coding tools](#model-facing-coding-tools) |
-| Execution and delivery | [Run a bead locally](#run-a-bead-locally), [deliver through Octo](#deliver-through-octo), [delegation and archives](#delegation-and-archives) |
-| Editing and presentation | [Code intelligence](#code-intelligence), [themes](#nord-in-studio), [idle compaction](#idle-compaction) |
+| Execution and delivery | [Run a bead locally](#run-a-bead-locally), [deliver through Publisher](#deliver-through-publisher), [delegation and archives](#delegation-and-archives) |
+| Editing and presentation | [Code intelligence](#code-intelligence), [themes](#nord-in-studio), [idle compaction](#idle-compaction), [rendering diagnostics](#diagnose-terminal-rendering) |
 | Development | [Package layout](#package-layout), [checks](#checks), [standalone acceptance](#standalone-acceptance) |
 
 Start Studio in any checkout and ask it to read code, make a change, run commands, or verify a fix. Ordinary coding runs directly in the Pi session. For task-bound work, Studio can also run an existing Beads task in an interactive Pi lead session, guide it in Zellij, and inspect the result from another terminal. Beads owns the task and the native worktree manager allocates its checkout. Studio uses one global model profile across all checkouts.
@@ -93,6 +93,8 @@ Run `studio` or `studio lead` from the directory where you want to work. Studio 
 
 ![Studio editing and verifying a file in the current checkout](assets/direct-coding-100.png)
 
+While the daily lead is working, type “preserve the upstream rename” and press **Enter** to steer the current task. Your correction reaches the next model response after the current response and its tool calls finish. Type “review the final diff” and press **Alt+Enter** to queue a separate follow-up. Pi sends that message when the current task finishes. **Alt+Up** brings queued input back to the editor so you can revise it before sending. On macOS, Pi displays Alt as Option. Run `/hotkeys` to see the effective bindings for your terminal and any customizations.
+
 In the daily lead editor, **Ctrl+P** and **Ctrl+N** move through submitted prompts across Studio projects and sessions. Moving forward past the newest result restores the draft. Open fuzzy search with **Ctrl+R** or `/history [query]`. Type part of a prompt to filter the list. Search supports fzf patterns such as `^test !flake` to find prompts starting with `test` and exclude matches containing `flake`. The query appears above the matches, and the highlighted prompt and caret stay in the editor. Press **Enter** to recall it for editing, or **Esc** to return to the draft and its cursor position. **Ctrl+L** opens Pi's model picker.
 
 In the history picker, **Ctrl+P** and **Ctrl+N** cycle through matches. Search ignores case until the query uses an uppercase letter. Match and selection colors follow the shared Dotfiles picker theme. Multiline and long prompts open a bottom preview automatically, and **Ctrl+/** toggles it. **Alt+Left** and **Alt+Right** pan long lines, and **Ctrl+J** and **Ctrl+K** scroll through the original lines.
@@ -132,11 +134,29 @@ Studio raises the lightness of Aurora hues used for text where the original swat
 
 Select the bundled `sage-midnight` theme in Pi’s `/settings` for Sage colors. Tool responses use a darker green surface than user messages. Angled dividers separate the directory, Git status, and model usage on the Sage footer. The token counters use blue for input and green for output. The footer uses the active reasoning level’s color for its effort glyph and thinking count. Each thinking block uses the color of its recorded level. Hack Nerd Font Mono renders its Octicon marks for Git counts, worktrees, tracked pull requests, task modes, and context usage. Syntax-highlighted Lua uses dusty rose for `nil`. Fenced Markdown blocks show their language above the code when the author specifies one.
 
+## Attendance
+
+Studio conversations start Attended. Use `/attendance unattended TASK` to start a task in the same conversation without user interaction. Use `/attendance unattended` during a turn to switch its mode without restarting it. A consequential decision retains its question in the transcript and pauses the affected work. Switch back with `/attendance attended` before answering or sending guidance. Existing permissions still apply.
+
+Delegated work starts Unattended. In the worker view, press **a** to switch to Attended before pressing **s** to steer. Answering a retained worker decision resumes that work as Attended.
+
 ## Session forks and prompt loops
+
+### Bring a side investigation back to a design branch
+
+In an ordinary persistent lead, make a design decision about where retries belong and continue the design for one more turn. Open `/tree`, select the earlier assistant response that records the decision, and choose **No summary**. Ask the lead to run the failing retry test and record which assertion failed and what it observed.
+
+Open `/tree` again, select the later response on the design branch, and choose **Summarize with custom prompt**. Enter “Summarize only who owns the failed behavior and which assertion supports that finding.” Pi attaches the summary to the design branch and includes it in the next model turn. Press **Ctrl+O** to expand the summary in the transcript. Open `/tree` to revisit the full investigation. Navigating the conversation leaves your working tree on disk as it is. Opening the picker pauses a running Studio prompt loop, and returning to the design branch leaves it paused.
+
+Use `/tree` to keep related conversation branches in the same session. Use `/fork` when an alternative needs its own saved session.
+
+### Fork a separate session
 
 In an ordinary persistent Studio conversation, use Pi’s `/fork` picker to select the user message where a different continuation should begin. Pi opens a child session with the earlier history and puts the selected message in the editor for revision. The child shows its parent transcript and branch point above the editor. `/resume` returns to the original conversation; parent and child may have the same inherited display name, so inspect the session preview. The original’s later messages remain available. Forking creates no task claim, process, pane, or checkout writer.
 
 The child starts without selected discovery, approved-plan authority, or loop authority. `/plan-draft DESCRIPTION` or a conversational draft request starts a separate child discovery. Explicitly choosing a saved discovery through `/discoveries` follows its existing approval rules. Navigating the child’s history before its isolation marker cannot restore an inherited parent selection. Managed task leads and interactive workers keep their existing session-navigation restrictions and cannot run prompt loops.
+
+### Repeat a prompt in the current session
 
 Configure one foreground loop for the currently open ordinary persistent conversation with `/loop configure SECONDS PROMPT`, then `/loop start`. For example, `/loop configure 30 Check the current progress and report any blockers` repeats that prompt every 30 seconds after the preceding turn settles. The first iteration also waits one cadence. The visible controls show the prompt, target session ID, cadence, state, settled count, and pending or uncertain iteration. `/loop status` inspects the complete definition and recovery state. Configuration requires a nonempty prompt and a positive cadence in whole milliseconds, expressed in seconds, up to 2147483 seconds.
 
@@ -190,7 +210,7 @@ Run `bun acceptance/plan-review.ts --output /path/to/captures` for the native ap
 
 Run `bun run test:socrates-ui` for the native Pi terminal check with isolated state and loopback fixtures. Run `bun acceptance/conversation-plan.ts` to verify fresh conversational drafting and `/plan` inspection without execution. Both checks accept `--output /path/to/captures` to retain terminal-cell renderings, text, and raw ANSI. The conversational check captures a [local plan](assets/conversation-plan-128.png) from a native Pi PTY.
 
-At the end of Socrates, review the proposed graph with `/plan`. The first graph covers all current requirements, and each bead links to the requirement it serves. A follow-up graph must cover new or changed requirements. Socrates settles PR delivery explicitly. It can record local integration for the whole plan, one PR per bead, or PRs from named beads. The approval review covers the whole pane and temporarily hides the lead editor. Its overview shows the dependency graph, the beads included in each PR, and the work that stays local. At narrow widths the graph and delivery sections stack. A PR-producing plan also records whether a person merges or the existing project merge policy applies. The decision cites the operator’s choice, the brief or an applicable repository rule. While the answer is open, task details show delivery as undecided. `/plan-delivery TASK_KEY local|pull-request` can adjust a draft proposal. Revising an agreed publication rule requires updating the Socrates decision and reconciling the plan. `/plan-approve` shows the exact project, execution profile, task scopes, dependencies, hold intent, delivery obligations and checks. The colored action pills at the bottom show what **Enter** does on the current page. **Esc** cancels and returns to the lead. Only the final green action starts runtime preflight, creates the graph with its approved specification on the root bead, and authorizes eligible workers. The lead can continue coding while they run. Outside Socrates, you can still request a local plan in conversation or with `/plan-draft DESCRIPTION`.
+At the end of Socrates, review the proposed graph with `/plan`. The first graph covers all current requirements, and each bead links to the requirement it serves. A follow-up graph must cover new or changed requirements. Socrates settles PR delivery explicitly. It can record local integration for the whole plan, one PR per bead, or PRs from named beads. The approval review covers the whole pane and temporarily hides the lead editor. Its overview shows the dependency graph, the beads included in each PR, and the work that stays local. At narrow widths the graph and delivery sections stack. A PR-producing plan also records whether a person merges or the existing project merge policy applies. The decision cites the operator’s choice, the brief or an applicable repository rule. While the answer is open, task details show delivery as undecided. `/plan-delivery TASK_KEY local|pull-request` can adjust a draft proposal. Revising an agreed publication rule requires updating the Socrates decision and reconciling the plan. `/plan-approve` shows the exact project, execution profile, task scopes, dependencies, hold intent, delivery obligations and checks. The colored action pills at the bottom show what **Enter** does on the current page. **Esc** cancels and returns to the lead. Only the final green action starts runtime preflight, creates the graph with its approved specification on the root bead, and authorizes eligible workers. After Beads confirms the approved handoff to Producer, the approving Studio conversation supervises the selected goal until it completes. Use `/goal` to inspect it. Start a separate discovery or use `/socrates-end` to return to direct coding while Producer continues. Attendance still controls operator interaction. Outside Socrates, request a local plan in conversation or with `/plan-draft DESCRIPTION`.
 
 ![Socrates handoff with the dependency graph and the contents of both PRs](assets/socrates-handoff.png)
 
@@ -200,27 +220,27 @@ When approving a plan from an existing bead, the full-terminal review shows the 
 
 Each new proposed bead has a worker capability and a reasoning level. `standard` uses the profile's worker model. Configure optional `fast` and `advanced` models in the profile's `workerModels` table. The `/plan` and `/tasks` lists show capability and reasoning alongside the task title where space allows. Open a task to see the full assignment. The resolved model appears in the approval's Bead details and in both inspectors after handoff. Ask the lead to revise the proposal to change an assignment. Existing tasks without an assignment use the configured worker defaults.
 
-Use `/plan-approve` to review and authorize the plan. With Zellij integration enabled, Studio opens worker views in a separate detached `studio-runtime-*` session. Find `supervisor.workerSession` in `studio runtime status` and attach with `zellij attach SESSION` from a shell outside Zellij. The worker panes and the dashboard's `v` view show the same Pi transcript, tool cards, and guidance editor. Press `s` to steer the active worker or `a` to change attendance. Closing a view leaves that worker running. Work stays queued if the terminal target is unavailable before launch. After handoff, follow the [queued bead amendment walkthrough](../RUNTIME.md#amend-a-queued-bead) when a worker reports changed evidence.
+Use `/plan-approve` to review and authorize the plan. With Zellij integration enabled, Studio opens worker views in a separate detached `studio-runtime-*` session. Find `supervisor.workerSession` in `producer status` and attach with `zellij attach SESSION` from a shell outside Zellij. The worker panes and the dashboard's `v` view show the same Pi transcript, tool cards, and guidance editor. Press `a` to change attendance and `s` to steer the active worker in Attended mode. Closing a view leaves that worker running. Work stays queued if the terminal target is unavailable before launch. After handoff, follow the [queued bead amendment walkthrough](../RUNTIME.md#amend-a-queued-bead) when a worker reports changed evidence.
 
-Interactive workers retain their original pane binding. If the tab disappears, a launch cannot be confirmed, the pane exits, or verification or review needs a correction, inspect the attempt in `/tasks` or `studio runtime status`. Studio retains the claim and checkout evidence for reconciliation. Interactive attempts currently allow one implementation pass and local delivery.
+Interactive workers retain their original pane binding. If the tab disappears, a launch cannot be confirmed, the pane exits, or verification or review needs a correction, inspect the attempt in `/tasks` or `producer status`. Studio retains the claim and checkout evidence for reconciliation. Interactive attempts currently allow one implementation pass and local delivery.
 
 Unattended execution is opt-in per configured project. Beads owns readiness: held tasks use its deferred status, and blocked tasks wait for prerequisites. Studio atomically claims eligible work, including existing ready tasks in enrolled projects, with no conversation-provenance filter. Each task needs bounded scope and acceptance criteria. An agreed verification command runs in isolation when provided; otherwise the independent reviewer must establish the criteria from the result. Missing authority or unresolved criteria park the assignment with retained evidence.
 
-A background worker can ask an operator question. Select **Answer operator decision** in the task inspector. The inspector steps aside and a drawer opens directly above the lead chat entry, with the worker’s question and a multiline reply field. The drawer’s top border identifies the task and its bottom border shows the configured keys. The lead draft stays visible underneath. Submitting or canceling returns to the same task. The editor follows Pi’s submit, newline, and cancel bindings. By default **Shift+Enter** adds a line, **Enter** submits, and **Esc** cancels and returns to the task. From the CLI, `studio runtime answer ATTEMPT_UUID REQUEST_UUID --text "ANSWER"` answers the exact request. The claim, checkout and overlapping-work fences remain retained while waiting, including across restart. Answering queues the same attempt and starts or resumes the configured scheduler, which may admit other ready work. Answers supply context within the accepted scope; the original verification and independent review still apply. Stale requests, changed ownership or scope, and live or uncertain writers require reconciliation first. Repeating the same recorded answer returns its receipt without another queue operation. Interactive workers continue to receive guidance in their original Pi pane. See the [task inspector](assets/operator-decision-100.png), [drawer beside the worker sidebar](assets/worker-answer-drawer-128.png), and [drawer at 60 columns](assets/operator-decision-dialog-60.png).
+A background worker can ask an operator question. Select **Answer operator decision** in the task inspector. The inspector steps aside and a drawer opens directly above the lead chat entry, with the worker’s question and a multiline reply field. The drawer’s top border identifies the task and its bottom border shows the configured keys. The lead draft stays visible underneath. Submitting or canceling returns to the same task. The editor follows Pi’s submit, newline, and cancel bindings. By default **Shift+Enter** adds a line, **Enter** submits, and **Esc** cancels and returns to the task. From the CLI, `producer answer ATTEMPT_UUID REQUEST_UUID --text "ANSWER"` answers the exact request. The claim, checkout and overlapping-work fences remain retained while waiting, including across restart. Answering queues the same attempt and starts or resumes the configured scheduler, which may admit other ready work. Answers supply context within the accepted scope; the original verification and independent review still apply. Stale requests, changed ownership or scope, and live or uncertain writers require reconciliation first. Repeating the same recorded answer returns its receipt without another queue operation. For a retained interactive worker, switch the live attempt to Attended in the Producer dashboard before typing guidance into its original Pi pane. See the [task inspector](assets/operator-decision-100.png), [drawer beside the worker sidebar](assets/worker-answer-drawer-128.png), and [drawer at 60 columns](assets/operator-decision-dialog-60.png).
 
 
 Configure `[runtime]` and `[[runtime.projects]]` as shown in [config.example.toml](../config.example.toml), enable the native worktree integration, and configure the global profile’s lead, worker, and reviewer models through Pi. The pinned Beads HTTP service provides guarded task mutations and atomic claims; an explicitly configured native `bd` workspace supplies heartbeats and must match the HTTP project's identity and database. Approval preflights these authorities and verification isolation before creating tasks. An enabled runtime still requires project enrollment through an approved handoff.
 
 ```sh
-studio runtime start
-studio runtime status
-studio runtime stop
-studio runtime retry ATTEMPT_UUID
+producer start
+producer status
+producer stop
+producer retry ATTEMPT_UUID
 ```
 
 `start` requests a detached supervisor. `status` opens the [runtime dashboard](../RUNTIME.md#independent-ownership) in a terminal. Use `status --summary` for a compact snapshot or `status --json` for full receipts. `stop` stops admission while existing task hosts continue. A process restart reconciles the same claims, allocations, and launch receipts. Unknown launch outcomes keep their writer fences, and `retry` refuses a possibly live writer. Inspect `runtime.log` and the attempt's native host/session files under `${STUDIO_STATE_DIR:-~/.local/state/studio}` before resolving uncertain work. No automatic worktree removal discards these receipts.
 
-PR tasks use Octo when explicitly enabled. Automatic merging defaults off for each project. The lead's `studio_project_merge_policy` tool can inspect, enable, disable, or restore that project's default, with an audit reason. Both directions are supported. Workers cannot change policy. Independent exact-head review, assessed feedback, passing current-head checks, and Octo's current-base merge gate remain required. For a Socrates plan that reserves merge for a person, the ready attempt displays `studio runtime approve-merge ATTEMPT --head SHA`. That approval applies to the displayed PR revision and Ready notice, even when automatic merging is disabled. Local-only tasks integrate into a retained project integration ref before guarded Beads completion; dependent tasks receive that accepted result. PR-required tasks keep dependents blocked until confirmed merge and acceptance.
+PR tasks use Octo when explicitly enabled. Automatic merging defaults off for each project. The lead's `studio_project_merge_policy` tool can inspect, enable, disable, or restore that project's default, with an audit reason. Both directions are supported. Workers cannot change policy. Independent exact-head review, assessed feedback, passing current-head checks, and Octo's current-base merge gate remain required. For a Socrates plan that reserves merge for a person, the ready attempt displays `producer approve-merge ATTEMPT --head SHA`. That approval applies to the displayed PR revision and Ready notice, even when automatic merging is disabled. Local-only tasks integrate into a retained project integration ref before guarded Beads completion; dependent tasks receive that accepted result. PR-required tasks keep dependents blocked until confirmed merge and acceptance.
 
 ![Reviewed discovery breakdown in a 60-column native Pi lead, reconstructed from a terminal capture](assets/discovery-breakdown-60.png)
 
@@ -230,9 +250,9 @@ Use `/cd /path/to/project` to change directories while continuing the current co
 
 ## Optional integrations
 
-Zellij, worktree manager, Octo, and Beads are optional. With no Studio configuration, `studio` starts a daily-driver session and the extension supplies directory switching, idle compaction, search rendering, and archive browsing; the CLI can also inspect configuration and report integration status. Installation does not start or require these services.
+Zellij, worktree manager, Publisher, and Beads are optional. With no Studio configuration, `studio` starts a daily-driver session and the extension supplies directory switching, idle compaction, search rendering, and archive browsing; the CLI can also inspect configuration and report integration status. Installation does not start or require these services.
 
-Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integrations.octo.enabled` to opt in. Each accepts an `executable` name or absolute path. These integrations default to disabled and become available only when the configured executable is present. Configure Beads separately with `beadsService` or a read-only `beads` source. A configured service must be reachable to perform its operations. Missing or disabled integrations fail only the commands that need them, before task claims or checkout allocation.
+Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integrations.octo.enabled` to opt in. Each accepts an `executable` name or absolute path. The Publisher integration uses `publisher` by default and honors existing explicit executable settings, including the legacy `octo-manager` launcher. These integrations default to disabled and become available only when the configured executable is present. Configure Beads separately with `beadsService` or a read-only `beads` source. A configured service must be reachable to perform its operations. Missing or disabled integrations fail only the commands that need them, before task claims or checkout allocation.
 
 | Capability | Integrations needed |
 | --- | --- |
@@ -240,8 +260,8 @@ Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integra
 | Managed launch, focus, resume | Beads service, Zellij, worktree manager; launch/focus also need a live Zellij session |
 | Explorer/Reviewer delegation | Global role configuration and enabled, installed worktree manager |
 | Unattended workers | Enabled runtime, enrolled project, matching Beads HTTP/native CLI, worktree manager, role models, verification isolation |
-| Publish, PR feedback, merge | Bound task/Beads workflow and enabled Octo; runtime PR tasks use an independent controller |
-| Finalize managed checkout | Bound task/Beads workflow, Octo, worktree manager |
+| Publish, PR feedback, merge | Bound task/Beads workflow and enabled Publisher; runtime PR tasks use an independent controller |
+| Finalize managed checkout | Bound task/Beads workflow, Publisher, worktree manager |
 
 `studio doctor` and `/studio-status` report enabled, present, and available states. Doctor also checks the package resources needed by the CLI and native host. Doctor succeeds with no optional integrations configured; enabled integrations that are missing or configured Beads sources that fail verification make it fail. The full configuration example enables the managed workflow integrations; remove or disable the ones you do not use.
 
@@ -252,6 +272,12 @@ Compaction requires five settled idle minutes **and** at least 60% context-windo
 The timer resets on terminal activity, input, tool execution, and blocking dialogs. Unknown context usage, active execution, pending input, editor drafts, and dialogs prevent compaction. Attempt markers are native session entries outside model context, scoped to the active branch. One new stretch of conversation history gets one idle attempt; failures remain visible and can be retried manually with `/compact`. Native/manual compaction also satisfies the current history. Reload, tree navigation, and session replacement discard old timers.
 
 Managed Explorer and Reviewer children suspend idle compaction while their work remains active or uncertain. If a third-party tool with a subagent/delegation name executes, idle compaction is conservatively suspended for that runtime because that tool supplies no verified active-child count. Tree navigation and manual/native compaction preserve this guard; session startup clears it. Reload after independently confirming its work is settled. This does not establish compatibility with arbitrary background-agent extensions.
+
+## Trim after prompt-cache expiry
+
+Studio can trim older successful file-read results from the first interactive model request after the estimated prompt-cache expiry in a saved daily lead conversation. It requires at least 64,000 estimated tokens and 8,000 estimated tokens of savings. The full transcript stays in Pi, and the model can retrieve omitted text even if the source files change. The projected prefix stays stable through tool calls and warm follow-ups.
+
+Studio uses the lifetime Pi reports for the model and accounts for successful Pi cache warming. When Pi has no lifetime metadata, set a lifetime in milliseconds under `idleTrim.cacheTtlMsByRoute` with a quoted `provider/model` key. Unknown lifetimes and prompts rewritten before Pi accepts them bypass trim admission. Set `idleTrim.enabled = false` in Studio's [configuration](../config.example.toml) to opt out independently of idle compaction.
 
 ## Task inspection and global model settings
 
@@ -277,6 +303,15 @@ In an ordinary coding session, Studio selects the core tool names and arguments 
 | GPT and Codex | Studio’s dedicated `rg(pattern, path?, glob?, context?, limit?)` for matching lines, `shell_command(command, workdir?, timeout_ms?, output_mode?)`, and `apply_patch` for file additions, changes, moves, and deletions. Pi sends the raw patch on transports that advertise grammar support. A JSON function carries the same text in `patch` on other transports, including the generated Bedrock Mantle profile. Pi’s bounded `read` also supports images. |
 | Other models | The session’s configured Pi tools, including `grep` in the default coding session. |
 
+Daily leads (`studio` or `studio lead`) offer Pi’s `codemode` by default. A lead can use a script to call several tools and return just the results it needs. With Pi’s default `codemode.mode` of `"on"`, direct search and edit tools stay available alongside it. To turn off Studio’s default for new leads, set this in `~/.config/studio/config.toml` (or the file selected by `STUDIO_CONFIG`).
+
+```toml
+[lead.tools]
+codemode = false
+```
+
+Omitting the key is equivalent to `true`. Pi applies its user and project tool settings and then any CLI selection on top of Studio’s default. For one session, use `studio lead -- --tools +codemode` or `studio lead -- --tools -codemode`. A terminal resume or Studio activation preserves the original launch choice. Existing conversations can also restore their saved tool set.
+
 Ordinary Studio sessions enable Pi’s native `grep` alongside the shell. Each model sees one name for that search operation. Use the dedicated tool for text searches and the shell for pipelines or unsupported ripgrep options. Searches use paths relative to the requested directory. To disable the native search and its model-specific names for one session, run `studio lead -- --tools -grep`. To make that preference persistent, add `"-grep"` to Pi’s `defaultTools` setting.
 
 The dialects in `model-tools/dialects/` translate model-facing arguments and results. Both `Bash` and `shell_command` call `runShell` in `model-tools/operations.ts`, so their timeouts, output, and permissions go through the same Pi shell executor after translation. Claude `Edit` uses exact text replacement. Codex `apply_patch` uses a batch operation that preflights its hunks and runs through the same shell permission hook. The patch tool is available when local read, edit, write, and shell access are all active. Custom executors, restricted workers, and snapshot reviewers retain their configured tools. Studio-specific operations such as Socrates planning and LSP navigation keep their own names across models.
@@ -284,6 +319,16 @@ The dialects in `model-tools/dialects/` translate model-facing arguments and res
 Shell commands appear with a `$` prompt. Metadata sits at the right of the last command line when it fits and continues on the next row when it needs more room. Failed commands show their exit code there. A folded preview counts the output lines it hides. Commands and output wrap at the full pane width. Completed calls show `≈N tokens`, Pi’s estimate for the tool name, original arguments, and full result returned to the model. The provider reports billed usage per model response. Elapsed time appears when a command takes at least one second. On failures, it follows the exit code so both stay visible ahead of the counts in narrow panes.
 
 File edits show the name the model called, including Claude `Edit` and Codex `apply_patch`. Both use the same renderer for numbered diffs, surrounding lines, and syntax highlighting. When available, the view adds the enclosing declaration, highlights individual token replacements, and displays diagnostics on the affected lines. A multi-file patch shows one `apply_patch` heading. Each file has a path, a brief reason for the change, and its own diff. A newly created file gets one `+` before its name and ordinary line numbers throughout. The transcript retains the diff and syntax context from execution, so later edits to the checkout do not change an earlier result.
+
+### Diagnose terminal rendering
+
+When a result has a broken wrap, missing color, or incorrect path, reproduce it in the lead at the affected terminal width and run `/debug`. Pi prints the path to `pi-debug.log` in its active agent directory. By default this is `~/.pi/agent`, or the directory selected by `PI_CODING_AGENT_DIR`. Copy or rename the log before running `/debug` again, since each capture overwrites that path.
+
+In fullscreen mode, the rendered section can omit the transcript even while the message records include the result. Keep a screenshot from the affected mode. To capture the transcript rows, open `/settings`, set **TUI mode** to **regular**, and run `/debug` again.
+
+For example, ask the lead to find `retry_owner` in `carrier.ts`. Find the `carrier.ts:1` match in **All rendered lines with visible widths**, then search for the same path and matching text in the `toolResult` record under **Agent messages (JSONL)**. Match the result's `toolCallId` to the originating search call if several searches returned the same path. The record shows what the search returned, and the numbered lines show what Pi rendered. A screenshot at the same width shows how the terminal displayed color and wrapping.
+
+For a rendering issue, excerpt the affected rendered line, the corresponding tool-result text, and the terminal width. Include a cropped screenshot when the symptom is visual. Review those excerpts and the screenshot before sharing, since logs and captures can contain prompts, source, and command output.
 
 ## Run a bead locally
 
@@ -310,22 +355,24 @@ Supply a verifier only when it covers the full accepted criteria. Omit it when a
 
 `studio doctor` checks the configured task source. New local runs also require Pi, the native `worktree` manager, Zellij and the global model profile. Fleet dispatch and replacement after an uncertain launch are separate workflows.
 
-## Deliver through Octo
+<a id="deliver-through-octo"></a>
 
-The local Octo service and CLI must support Pi tracking. Push the reviewed branch head to GitHub, verify its clean commit in the lead, then publish its reviewed PR draft.
+## Deliver through Publisher
+
+The local Publisher service and CLI must support Pi tracking. Push the reviewed branch head to GitHub, verify its clean commit in the lead, then publish its reviewed PR draft.
 
 ```sh
 studio publish "$BEAD_ID" --title "$TITLE" --body-file "$BODY" --base main
 ```
 
-Reissue the same request to reconcile its stored publication receipt. Open `/octo-inbox` in the lead to see the PR’s messages. Studio saves each applicable message before acknowledging receipt. Verification and Octo receipts appear inline in the transcript without adding model context. Use Pi’s expand key (Ctrl+O by default) to fold or unfold their details. GitHub PRs, issues, commits and code links carry distinct glyphs. After addressing current feedback, commit, push, and reverify any fixes on the same branch. Record the owner’s assessment and request an exact-head merge from a current Ready notice.
+Reissue the same request to reconcile its stored publication receipt. Open `/octo-inbox` in the lead to see the PR’s messages. Studio saves each applicable message before acknowledging receipt. Verification and Publisher receipts appear inline in the transcript without adding model context. Use Pi’s expand key (Ctrl+O by default) to fold or unfold their details. GitHub PRs, issues, commits and code links carry distinct glyphs. After addressing current feedback, commit, push, and reverify any fixes on the same branch. Record the owner’s assessment and request an exact-head merge from a current Ready notice.
 
 ```sh
 studio ready "$BEAD_ID" --head "$SHA"
 studio merge "$BEAD_ID" --head "$SHA" --notice "$NOTICE_ID"
 ```
 
-After Octo confirms the merge, exit the lead and settle its child beads. Run `studio archive "$BEAD_ID"` from a surviving checkout. The command retains the transcripts and a recovery manifest, confirms Beads closure, and asks the native manager to remove the eligible checkout. A retention decision leaves finalization pending. Repeating the command resumes it. The original branch and native transcripts are preserved.
+After Publisher confirms the merge, exit the lead and settle its child beads. Run `studio archive "$BEAD_ID"` from a surviving checkout. The command retains the transcripts and a recovery manifest, confirms Beads closure, and asks the native manager to remove the eligible checkout. A retention decision leaves finalization pending. Repeating the command resumes it. The original branch and native transcripts are preserved.
 
 ## Shell completion
 
@@ -367,6 +414,8 @@ The package retains the canonical compiler and typed lint rules under `.typescri
 Run `bun acceptance/history.ts` for native prompt-history acceptance. It uses a disposable Pi directory and two loopback models to check cross-project recall after restart, fuzzy search, draft restoration, private sessions, model selection, and authored keybindings across reloads. Screenshots, actual terminal bytes, and state observations are retained under `.aot/history` by default; pass `--output PATH` to select another destination.
 
 The native Beads probe uses a disposable service to race claims, edit the accepted fields using native Beads tools and verify that a stale closing PATCH is refused. The [interactive acceptance fixture](../acceptance/local-run.md) runs real Pi, Zellij, the worktree manager and Beads with a loopback model. It checks same-pane steering and refocus, tool-driven completion, failed verification, edited scope and independent inspection after Pi exits.
+
+For a live run in your installed project rather than the isolated fixture, see [Run a live acceptance test](../RUNTIME.md#run-a-live-acceptance-test).
 
 The capture shows the native worker and verified Beads result in an isolated Zellij session with the installed `dotfiles` theme, `tmux` layout, and `lane-status` bar. The trial used a deterministic loopback provider.
 

@@ -248,6 +248,7 @@ export async function changeObservation(
         text: `Attendance set to ${request.attendance}`,
       });
     } else {
+      if (current.attendance !== "attended") throw new Error("Switch the worker to Attended before sending guidance");
       if (current.phase !== ExecutionPhase.Running || recording.worker !== request.worker)
         throw new Error("The displayed worker session has ended or changed");
       const text = z.string().trim().min(1).max(4000).parse(request.text);

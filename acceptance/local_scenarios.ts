@@ -707,6 +707,7 @@ async function checkRefreshedPlan(item: Case, plan: ApprovedPlan, verified: Task
   await terminal.until("unapproved verification refused", async () =>
     (await capture(item)).includes("plan before submitting a result"),
   );
+  await writeFile(join(fixture.guard, "publisher"), "#!/bin/sh\nexit 91\n", { mode: 0o755 });
   const draft = join(fixture.options.work, "refresh-draft.md");
   await writeFile(draft, "Delivery should require new verification.\n");
   const publication = await fixture.execute(
@@ -849,7 +850,7 @@ async function installOctoStub(
   `,
   );
   await writeFile(
-    join(fixture.guard, "octo-manager"),
+    join(fixture.guard, "publisher"),
     `#!/bin/sh\nexec ${shell([process.execPath, "--no-env-file", stub])} "$@"\n`,
     { mode: 0o755 },
   );

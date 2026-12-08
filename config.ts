@@ -145,6 +145,11 @@ export const runtimeProjectSchema = z
 
 export const configSchema = z
   .object({
+    lead: z
+      .strictObject({
+        tools: z.strictObject({ codemode: z.boolean().default(true) }).prefault({}),
+      })
+      .prefault({}),
     keybindings: paneKeybindingsSchema,
     installation: z
       .strictObject({ releases: z.strictObject({ keep: z.unknown() }).optional() })
@@ -164,7 +169,7 @@ export const configSchema = z
         zellij: optionalIntegration("zellij"),
         neovim: optionalIntegration("nvim"),
         worktrees: optionalIntegration("worktree"),
-        octo: optionalIntegration("octo-manager"),
+        octo: optionalIntegration("publisher"),
       })
       .strict()
       .prefault({}),
@@ -222,6 +227,13 @@ export const configSchema = z
       })
       .strict()
       .default({ enabled: true, idleMs: 300_000, minimumContextPercent: 60 }),
+    idleTrim: z
+      .object({
+        enabled: z.boolean().default(true),
+        cacheTtlMsByRoute: z.record(z.string().regex(/^[^/]+\/.+$/u), z.number().int().positive()).default({}),
+      })
+      .strict()
+      .prefault({}),
     beads: z
       .object({
         workspace: z.string().refine(isAbsolute, "Use an absolute Beads workspace path"),
@@ -328,6 +340,7 @@ const roles = (provider: string, model: string) => ({
 });
 
 export const exampleConfig = {
+  lead: { tools: { codemode: true } },
   keybindings: defaultPaneKeybindings,
   runtime: { enabled: false, concurrency: 2, pollMs: 5000, projects: [] },
   display: {
@@ -342,11 +355,12 @@ export const exampleConfig = {
     zellij: { enabled: true, executable: "zellij" },
     neovim: { enabled: false, executable: "nvim" },
     worktrees: { enabled: true, executable: "worktree" },
-    octo: { enabled: true, executable: "octo-manager" },
+    octo: { enabled: true, executable: "publisher" },
   },
   delegation: { enabled: true },
   personalMemory: { enabled: false },
   idleCompaction: { enabled: true, idleMs: 300_000, minimumContextPercent: 60 },
+  idleTrim: { enabled: true },
   beadsService: {
     url: "http://127.0.0.1:8790",
     projectId: "11111111-1111-4111-8111-111111111111",

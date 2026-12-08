@@ -1,3 +1,37 @@
+diff --git a/dist/cli/args.d.ts b/dist/cli/args.d.ts
+--- a/dist/cli/args.d.ts
++++ b/dist/cli/args.d.ts
+@@ -56,6 +56,9 @@
+      * command a terminal resumes it with (OSC 7577).
+      */
+     resumeFlags: string[];
++    /** Normalized tool and project-file restrictions safe to replay without storing prompts, resource paths or credentials. */
++    toolSelectionFlags: string[];
++    studioNoDefaultCodemode?: boolean;
+     diagnostics: Array<{
+         type: "warning" | "error";
+         message: string;
+diff --git a/dist/cli.js b/dist/cli.js
+--- a/dist/cli.js
++++ b/dist/cli.js
+@@ -1,6 +1,15 @@
+ #!/usr/bin/env node
+ import { setupCli } from "./cli/setup.js";
++import { parseArgs } from "./cli/args.js";
++import { DEFAULT_TOOL_NAMES } from "./core/settings-manager.js";
+ import { main } from "./main.js";
+ setupCli();
+-main(process.argv.slice(2));
++const args = process.argv.slice(2);
++// Apply the lead default before Pi resolves user settings, CLI selections, and exclusions.
++if (args[0] === "--studio-lead") {
++    args.shift();
++    if (!parseArgs(args).studioNoDefaultCodemode)
++        DEFAULT_TOOL_NAMES.push("codemode");
++}
++main(args);
+ //# sourceMappingURL=cli.js.map
+\ No newline at end of file
 diff --git a/dist/config.js b/dist/config.js
 index fc54807..4e9a868 100644
 --- a/dist/config.js
@@ -11,6 +45,58 @@ index fc54807..4e9a868 100644
  export const CONFIG_DIR_NAME = pkg.piConfig?.configDir || ".pi";
  export const VERSION = pkg.version || "0.0.0";
  // e.g., PI_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
+diff --git a/dist/core/agent-session-runtime.js b/dist/core/agent-session-runtime.js
+--- a/dist/core/agent-session-runtime.js
++++ b/dist/core/agent-session-runtime.js
+@@ -152,15 +152,22 @@
+         const previousSessionFile = this.session.sessionFile;
+         const sessionManager = SessionManager.open(sessionPath, this.session.sessionManager.getCustomSessionDir(), options?.cwdOverride);
+         assertSessionCwdExists(sessionManager, this.cwd);
+-        await this.teardownCurrent("resume", sessionManager.getSessionFile());
+-        this.apply(await this.createRuntime({
+-            cwd: sessionManager.getCwd(),
+-            agentDir: this.services.agentDir,
+-            sessionManager,
+-            sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
+-            projectTrustContext: options?.projectTrustContextFactory?.(sessionManager.getCwd()),
+-        }));
+-        await this.finishSessionReplacement(options?.withSession);
++        return this._resumeSession(sessionManager, previousSessionFile, options ?? {});
++    }
++    async _resumeSession(sessionManager, previousSessionFile, options) {
++        await SessionManager.withPendingUsageDestination(sessionManager, async () => {
++            await this.teardownCurrent("resume", sessionManager.getSessionFile());
++            this.apply(await this.createRuntime({
++                cwd: sessionManager.getCwd(),
++                agentDir: this.services.agentDir,
++                sessionManager,
++                sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
++                ...(options ? { projectTrustContext: options.projectTrustContextFactory?.(sessionManager.getCwd()) } : {}),
++            }));
++            await this.finishSessionReplacement();
++        });
++        if (options?.withSession)
++            await options.withSession(this.session.createReplacedSessionContext());
+         return { cancelled: false };
+     }
+     async newSession(options) {
+@@ -311,15 +318,7 @@
+                 rmSync(destinationPath, { force: true });
+             throw error;
+         }
+-        await this.teardownCurrent("resume", sessionManager.getSessionFile());
+-        this.apply(await this.createRuntime({
+-            cwd: sessionManager.getCwd(),
+-            agentDir: this.services.agentDir,
+-            sessionManager,
+-            sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
+-        }));
+-        await this.finishSessionReplacement();
+-        return { cancelled: false };
++        return this._resumeSession(sessionManager, previousSessionFile);
+     }
+     /**
+      * Dispose the session for process exit. Also waits for credential writes in progress: an OAuth
 diff --git a/dist/core/agent-session.d.ts b/dist/core/agent-session.d.ts
 index ea7625e..70abac4 100644
 --- a/dist/core/agent-session.d.ts
@@ -103,6 +189,16 @@ index 0d618ad..f0ca0bd 100644
              getCallableTools: () => this._getCallableTools(),
          }, {
              registerProvider: (name, config) => {
+@@ -3142,6 +3162,9 @@
+         if (this.isCompacting) {
+             throw new Error("Wait for compaction to finish before reloading.");
+         }
++        await SessionManager.withPendingUsageDestination(this.sessionManager, () => this._reloadExtensions(options));
++    }
++    async _reloadExtensions(options) {
+         const oldRunner = this._extensionRunner;
+         const previousFlagValues = oldRunner.getFlagValues();
+         await emitSessionShutdownEvent(oldRunner, { type: "session_shutdown", reason: "reload" });
 diff --git a/dist/core/extensions/runner.d.ts b/dist/core/extensions/runner.d.ts
 index 237dcfb..bae0b74 100644
 --- a/dist/core/extensions/runner.d.ts
@@ -270,6 +366,62 @@ index be4a571..bcea3cb 100644
          }
          finally {
              this.scopes.delete(toolCall.id);
+diff --git a/dist/core/session-manager.d.ts b/dist/core/session-manager.d.ts
+--- a/dist/core/session-manager.d.ts
++++ b/dist/core/session-manager.d.ts
+@@ -244,6 +244,7 @@
+      *   The directory is created when the first session file is written.
+      */
+     private constructor();
++    static appendUsageToPendingSession?: (file: string, id: string, record: Pick<UsageEntry, "kind" | "provider" | "model" | "usage" | "note">, liveSession?: ReadonlySessionManager) => boolean;
+     /** Switch to a different session file (used for resume and branching) */
+     setSessionFile(sessionFile: string): void;
+     private _setSessionFile;
+diff --git a/dist/core/session-manager.js b/dist/core/session-manager.js
+--- a/dist/core/session-manager.js
++++ b/dist/core/session-manager.js
+@@ -632,6 +632,8 @@
+         return [];
+     }
+ }
++const pendingUsageDestinations = new Map();
++
+ /**
+  * Manages conversation sessions as append-only trees stored in JSONL files.
+  *
+@@ -680,6 +682,32 @@
+             this.newSession(newSessionOptions);
+         }
+     }
++    static async withPendingUsageDestination(manager, operation) {
++        const file = manager.getSessionFile();
++        if (!file)
++            return operation();
++        const destinations = pendingUsageDestinations.get(file) ?? new Set();
++        const registration = { manager };
++        destinations.add(registration);
++        pendingUsageDestinations.set(file, destinations);
++        try {
++            return await operation();
++        }
++        finally {
++            destinations.delete(registration);
++            if (destinations.size === 0)
++                pendingUsageDestinations.delete(file);
++        }
++    }
++    /** Use the manager Pi is preparing so an external append updates its in-memory snapshot. */
++    static appendUsageToPendingSession(file, id, { kind, provider, model, usage, note }, liveSession) {
++        const destinations = pendingUsageDestinations.get(file);
++        const destination = destinations && [...destinations].findLast(({ manager }) => manager.getSessionId() === id);
++        if (!destination || destination.manager === liveSession)
++            return false;
++        destination.manager.appendUsage(kind, provider, model, usage, note);
++        return true;
++    }
+     /** Switch to a different session file (used for resume and branching) */
+     setSessionFile(sessionFile) {
+         this._setSessionFile(sessionFile);
 diff --git a/dist/core/settings-defaults.d.ts b/dist/core/settings-defaults.d.ts
 index 1acc34b..cc28e78 100644
 --- a/dist/core/settings-defaults.d.ts
@@ -815,7 +967,15 @@ index 0064737..c058899 100644
 diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive/interactive-mode.js
 --- a/dist/modes/interactive/interactive-mode.js
 +++ b/dist/modes/interactive/interactive-mode.js
-@@ -52,7 +52,7 @@
+@@ -11,6 +11,7 @@
+ import { CombinedAutocompleteProvider, Container, fuzzyFilter, getCapabilities, hyperlink, Markdown, matchesKey, Spacer, setCapabilityOverrides, setKeybindings, Text, TruncatedText, TuiAltScreen, TuiMainScreen, visibleWidth, } from "@earendil-works/pi-tui";
+ import chalk from "chalk";
+ import { spawn } from "child_process";
++import { parseArgs } from "../../cli/args.js";
+ import { APP_NAME, APP_TITLE, CONFIG_DIR_NAME, detectInstallChange, getAgentDir, getAuthPath, getDebugLogPath, getDocsPath, usesDefaultAgentDir, VERSION, } from "../../config.js";
+ import { parseSkillBlock, resolveTreeNavigationTarget, } from "../../core/agent-session.js";
+ import { SessionImportFileNotFoundError } from "../../core/agent-session-runtime.js";
+@@ -52,7 +53,7 @@
  import { reportBug } from "./bug-report.js";
  import { createChatViewport } from "./chat-viewport.js";
  import { ArminComponent } from "./components/armin.js";
@@ -824,16 +984,33 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
  import { BashExecutionComponent } from "./components/bash-execution.js";
  import { BranchSummaryMessageComponent } from "./components/branch-summary-message.js";
  import { CompactionSummaryMessageComponent } from "./components/compaction-summary-message.js";
-@@ -188,7 +188,7 @@
+@@ -188,7 +189,9 @@
      const sessionFile = sessionManager.getSessionFile();
      if (!sessionFile || !fs.existsSync(sessionFile))
          return undefined;
 -    const args = [APP_NAME];
 +    const args = [process.env.STUDIO_PI_RESUME_EXECUTABLE ?? APP_NAME];
++    if (process.argv[2] === "--studio-lead")
++        args.push("--studio-lead");
      if (!usesDefaultAgentDir()) {
          args.push("--agent-dir", resolvePath(getAgentDir()));
      }
-@@ -311,6 +311,7 @@
+@@ -205,7 +208,13 @@
+ export function formatResumeCommand(sessionManager) {
+     if (!process.stdout.isTTY)
+         return undefined;
+-    return getResumeArgs(sessionManager)?.map(quoteIfNeeded).join(" ");
++    const args = getResumeArgs(sessionManager);
++    if (args && process.argv[2] === "--studio-lead") {
++        args.push(...parseArgs(process.argv.slice(3)).toolSelectionFlags);
++        if (process.env.STUDIO_PI_RESUME_EXECUTABLE)
++            args.push("--extension", path.resolve(path.dirname(process.env.STUDIO_PI_RESUME_EXECUTABLE), "../extension.ts"));
++    }
++    return args?.map(quoteIfNeeded).join(" ");
+ }
+ /**
+  * The command a terminal runs to bring this session back (OSC 7577): the command printed on exit plus the
+@@ -311,6 +320,7 @@
      return undefined;
  }
  export class InteractiveMode {
@@ -841,7 +1018,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
      runtimeHost;
      renderer;
      ui;
-@@ -347,7 +348,7 @@
+@@ -347,7 +357,7 @@
      workingVisible = true;
      workingIndicatorOptions = undefined;
      defaultWorkingMessage = "Working";
@@ -850,7 +1027,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
      hiddenThinkingLabel = this.defaultHiddenThinkingLabel;
      lastSigintTime = 0;
      lastEscapeTime = 0;
-@@ -453,15 +454,17 @@
+@@ -453,15 +463,17 @@
          const tuiMode = options.tuiMode ?? this.settingsManager.getTuiMode();
          this.options = { ...options, tuiMode };
          this.autoTrustOnReloadCwd = options.autoTrustOnReloadCwd;
@@ -870,7 +1047,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              this.showRuntimeDiagnostics(this.runtimeHost.takeUnreportedDiagnostics());
          });
          this.version = VERSION;
-@@ -470,8 +473,8 @@
+@@ -470,8 +482,8 @@
              showHardwareCursor: this.settingsManager.getShowHardwareCursor(),
              logDirectory: getAgentDir(),
              terminal: options.terminal,
@@ -881,7 +1058,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              fullscreenWheelScrollLines: this.settingsManager.getFullscreenWheelScrollLines(),
          });
          this.ui = createInteractiveTuiReference(() => this.renderer);
-@@ -657,6 +660,58 @@
+@@ -657,6 +669,58 @@
              return;
          }
          this.startupNoticesShown = true;
@@ -940,7 +1117,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          if (!this.changelogMarkdown && this.extensionChangelogUpdates.length === 0) {
              return;
          }
-@@ -773,8 +828,10 @@
+@@ -773,8 +837,10 @@
              return;
          this.registerSignalHandlers();
          // Load changelogs (only show new entries, skip for resumed sessions)
@@ -953,7 +1130,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          // Fullscreen renders on the alternate screen, so text printed to stdout here would stay in the shell
          // after exit. Fullscreen shows the notice in the header instead (#11508).
          if (this.renderer.mode !== "fullscreen") {
-@@ -889,11 +946,13 @@
+@@ -889,11 +955,13 @@
          // Ensure fd and rg are available after mounting the TUI (downloads if missing, adds to PATH via getBinDir)
          // so slow downloads do not make startup appear frozen.
          // Both are needed: fd for autocomplete, rg for grep tool and bash commands.
@@ -972,7 +1149,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          // Enable the remaining input handlers only after managed-tool setup completes.
          this.setupKeyHandlers();
          this.setupEditorSubmitHandler();
-@@ -936,6 +995,20 @@
+@@ -936,6 +1004,20 @@
              this.ui.terminal.setTitle(`${APP_TITLE} - ${cwdBasename}`);
          }
      }
@@ -993,7 +1170,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
      /**
       * Run the interactive mode. This is the main entry point.
       * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
-@@ -1027,7 +1100,7 @@
+@@ -1027,7 +1109,7 @@
          }
      }
      async checkForPackageUpdates() {
@@ -1002,7 +1179,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              return [];
          }
          try {
-@@ -1855,7 +1928,7 @@
+@@ -1855,7 +1937,7 @@
          const cause = change.kind === "updated"
              ? `${APP_NAME} was updated to ${change.version} while this session was running (${VERSION})`
              : `The ${APP_NAME} installation this session runs from was removed or replaced`;
@@ -1011,7 +1188,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          const restart = resumeCommand
              ? `Restart with \`${resumeCommand}\` to continue this session.`
              : `Restart ${APP_NAME}.`;
-@@ -2080,6 +2153,7 @@
+@@ -2080,6 +2162,7 @@
          this.renderWidgets();
      }
      resetExtensionUI() {
@@ -1019,7 +1196,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          if (this.extensionDialogs.length > 0) {
              for (const dialog of this.extensionDialogs) {
                  dialog.component.dispose?.();
-@@ -2255,6 +2329,10 @@
+@@ -2255,6 +2338,10 @@
              setWidget: (key, content, options) => this.setExtensionWidget(key, content, options),
              setFooter: (factory) => this.setExtensionFooter(factory),
              setHeader: (factory) => this.setExtensionHeader(factory),
@@ -1030,7 +1207,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              setTitle: (title) => this.ui.terminal.setTitle(title),
              custom: (factory, options) => this.showExtensionCustom(factory, options),
              pasteToEditor: (text) => {
-@@ -2280,7 +2358,10 @@
+@@ -2280,7 +2367,10 @@
              getTheme: (name) => getThemeByName(name),
              setTheme: (themeOrName) => {
                  if (themeOrName instanceof Theme) {
@@ -1042,7 +1219,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
                  }
                  const result = this.themeController.setThemeName(themeOrName);
                  if (result.success) {
-@@ -2418,6 +2499,9 @@
+@@ -2418,6 +2508,9 @@
              // Copy appearance settings if supported
              if (newEditor.borderColor !== undefined) {
                  newEditor.borderColor = this.defaultEditor.borderColor;
@@ -1052,7 +1229,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              }
              if (newEditor.setPaddingX !== undefined) {
                  newEditor.setPaddingX(this.defaultEditor.getPaddingX());
-@@ -2605,7 +2689,7 @@
+@@ -2605,7 +2698,7 @@
                  this.isBashMode = false;
                  this.updateEditorBorderColor();
              }
@@ -1061,7 +1238,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
                  // Double-escape with empty editor triggers /tree, /fork, or nothing based on setting
                  const action = this.settingsManager.getDoubleEscapeAction();
                  if (action !== "none") {
-@@ -2628,6 +2712,12 @@
+@@ -2628,6 +2721,12 @@
          // Register app action handlers
          this.defaultEditor.onAction("app.clear", () => this.handleCtrlC());
          this.defaultEditor.onCtrlD = () => this.handleCtrlD();
@@ -1074,7 +1251,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          this.defaultEditor.onAction("app.suspend", () => this.handleCtrlZ());
          this.defaultEditor.onAction("app.thinking.cycle", () => this.cycleThinkingLevel());
          this.defaultEditor.onAction("app.model.cycleForward", () => this.cycleModel("forward"));
-@@ -2717,10 +2807,24 @@
+@@ -2717,10 +2816,24 @@
          this.editor.setText(text);
          this.showStatus("Startup is still in progress");
      }
@@ -1099,7 +1276,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
                  return;
              // Handle commands
              if (text === "/settings") {
-@@ -2897,9 +3001,13 @@
+@@ -2897,9 +3010,13 @@
              if (this.session.isStreaming) {
                  this.editor.addToHistory?.(text);
                  this.editor.setText("");
@@ -1114,7 +1291,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
                  return;
              }
              // Normal message submission
-@@ -3715,7 +3823,7 @@
+@@ -3715,7 +3832,7 @@
          this.programResume?.clear();
          this.stop();
          await this.runtimeHost.dispose();
@@ -1123,7 +1300,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          if (resumeCommand) {
              // Own line so the command can be selected with a triple-click (#12237).
              process.stdout.write(`${chalk.dim("To resume this session:")}\n${resumeCommand}\n`);
-@@ -3889,6 +3997,8 @@
+@@ -3889,6 +4006,8 @@
          const text = (this.editor.getExpandedText?.() ?? this.editor.getText()).trim();
          if (!text)
              return;
@@ -1132,7 +1309,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          // Queue input during compaction (extension commands execute immediately)
          if (this.session.isCompacting) {
              if (this.isExtensionCommand(text)) {
-@@ -3906,7 +4016,7 @@
+@@ -3906,7 +4025,7 @@
          if (this.session.isStreaming) {
              this.editor.addToHistory?.(text);
              this.editor.setText("");
@@ -1141,7 +1318,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              this.updatePendingMessagesDisplay();
              this.ui.requestRender();
          }
-@@ -3932,6 +4042,11 @@
+@@ -3932,6 +4051,11 @@
          else {
              const level = this.session.thinkingLevel || "off";
              this.editor.borderColor = theme.getThinkingBorderColor(level);
@@ -1153,7 +1330,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          }
          this.activeStatusIndicator?.invalidate();
          this.ui.requestRender();
-@@ -5651,6 +5766,7 @@
+@@ -5651,6 +5775,7 @@
              this.rebuildChatFromMessages();
              chatRestoredBeforeSessionStart = true;
          };
@@ -1161,7 +1338,7 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
          try {
              await this.session.reload({ beforeSessionStart: restoreChatBeforeSessionStart });
              restoreChatBeforeSessionStart();
-@@ -5661,7 +5777,8 @@
+@@ -5661,7 +5786,8 @@
              }
              setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
              this.applyRuntimeSettings();
@@ -1171,6 +1348,156 @@ diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive
              this.setupAutocompleteProvider();
              const runner = this.session.extensionRunner;
              this.setupExtensionShortcuts(runner);
+@@ -5862,64 +5978,103 @@
+         const cacheWarmingMode = this.settingsManager.getCacheWarmingMode();
+         const model = this.session.model;
+         const selectedModelKey = `${model?.provider}/${model?.id}`;
+-        const renderInfo = () => {
+-            let info = `${theme.bold("Session Info")}\n\n`;
+-            if (sessionName) {
+-                info += `${theme.fg("dim", "Name:")} ${sessionName}\n`;
++        const { input, output, cacheRead, cacheWrite, total } = stats.tokens;
++        const promptTokens = input + cacheRead + cacheWrite;
++        const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
++        const metrics = [
++            ["Total tokens", count.format(total), "accent"],
++            ["Input", count.format(promptTokens), "syntaxType"],
++            ["Output", count.format(output), "success"],
++        ];
++        const showCost = stats.cost > 0 || cacheWaste.missedTokens > 0;
++        if (showCost) {
++            metrics.push(["Est. cost", `$${stats.cost.toFixed(3)}`, "syntaxNumber"]);
++        }
++        const metricWidth = Math.max(16, ...metrics.map(([label, value]) => Math.max(visibleWidth(label), visibleWidth(value)) + 3));
++        const metricsFit = metricWidth * (metrics.length - 1) + Math.max(visibleWidth(metrics.at(-1)[0]), visibleWidth(metrics.at(-1)[1]));
++        const metricValue = (value, color) => theme.fg(color, theme.bold(value));
++        const wideMetrics = new ThemedText(() => [
++            metrics.map(([label], i) => theme.fg("muted", i === metrics.length - 1 ? label : label.padEnd(metricWidth))).join(""),
++            metrics.map(([, value, color], i) => metricValue(i === metrics.length - 1 ? value : value.padEnd(metricWidth), color)).join(""),
++        ].join("\n"), 1, 0);
++        const narrowMetrics = new ThemedText(() => metrics.map(([label, value, color]) =>
++            `${theme.fg("muted", label.padEnd(14))}${metricValue(value, color)}`).join("\n"), 1, 0);
++        const divider = new DynamicBorder((line) => theme.fg("borderMuted", ` ${line}`));
++        const renderDetails = (compact) => {
++            const heading = (label) => theme.fg("accent", theme.bold(label));
++            const field = (label, value) => `${theme.fg("muted", label)}  ${value}`;
++            const dot = theme.fg("muted", "  ·  ");
++            const lines = [];
++            if (promptTokens > 0 && (cacheRead > 0 || cacheWrite > 0)) {
++                const rate = ((cacheRead / promptTokens) * 100).toFixed(1);
++                const written = cacheWrite > 0 ? ` (${count.format(cacheWrite)} written)` : "";
++                lines.push(heading("Prompt cache"), [
++                    `${count.format(cacheRead)} cached (${rate}%)`,
++                    `${count.format(input + cacheWrite)} uncached${written}`,
++                ].join(dot), "");
+             }
+-            info += `${theme.fg("dim", "File:")} ${stats.sessionFile ?? "In-memory"}\n`;
+-            info += `${theme.fg("dim", "ID:")} ${stats.sessionId}\n\n`;
+-            info += `${theme.bold("Messages")}\n`;
+-            info += `${theme.fg("dim", "Total:")} ${stats.totalMessages}\n`;
+-            info += `${theme.fg("dim", "User:")} ${stats.userMessages}\n`;
+-            info += `${theme.fg("dim", "Assistant:")} ${stats.assistantMessages}\n`;
+-            info += `${theme.fg("dim", "Tools:")} ${stats.toolCalls} calls, ${stats.toolResults} results\n\n`;
+-            info += `${theme.bold("Tokens")}\n`;
+-            // "Input" is the full prompt volume. With cache activity, split it into
+-            // cached (served from cache) vs uncached (everything else) - the only
+-            // provider-independent split. Cache writes, where reported, are a detail
+-            // of the uncached portion.
+-            const { input, cacheRead, cacheWrite } = stats.tokens;
+-            const promptTokens = input + cacheRead + cacheWrite;
+-            info += `${theme.fg("dim", "Input:")} ${promptTokens.toLocaleString()}\n`;
+-            if (promptTokens > 0 && (cacheRead > 0 || cacheWrite > 0)) {
+-                const hitRate = theme.fg("dim", `(${((cacheRead / promptTokens) * 100).toFixed(1)}%)`);
+-                info += `  ${theme.fg("dim", "Cached:")} ${cacheRead.toLocaleString()} ${hitRate}\n`;
+-                const written = cacheWrite > 0 ? ` ${theme.fg("dim", `(${cacheWrite.toLocaleString()} written to cache)`)}` : "";
+-                info += `  ${theme.fg("dim", "Uncached:")} ${(input + cacheWrite).toLocaleString()}${written}\n`;
+-            }
+-            info += `${theme.fg("dim", "Output:")} ${stats.tokens.output.toLocaleString()}\n`;
+-            info += `${theme.fg("dim", "Total:")} ${stats.tokens.total.toLocaleString()}\n`;
+-            info += `\n${theme.bold("Cache Warming")}\n`;
+-            info += `${theme.fg("dim", "Mode:")} ${cacheWarmingMode}\n`;
+-            info += `${theme.fg("dim", "Status:")} ${cacheWarmingStatus ? formatCacheWarmingStatus(cacheWarmingStatus) : "Inactive (cache warming unavailable)"}\n`;
++            const messageCount = `${count.format(stats.totalMessages)} messages`;
++            const roles = [`${count.format(stats.userMessages)} user`, `${count.format(stats.assistantMessages)} assistant`].join(dot);
++            lines.push(heading("Activity"),
++                ...(compact ? [messageCount, roles] : [messageCount + dot + roles]),
++                [`${count.format(stats.toolCalls)} tool calls`, `${count.format(stats.toolResults)} results`].join(dot),
++                "", heading("Cache warming"));
++            const warming = cacheWarmingStatus ? formatCacheWarmingStatus(cacheWarmingStatus) : "Inactive (cache warming unavailable)";
++            lines.push(...(compact ? [field("Mode", cacheWarmingMode), warming] : [cacheWarmingMode + dot + warming]));
+             const decision = cacheWarmingStatus?.decision;
+             if (decision?.economicsAvailable) {
+-                info += `${theme.fg("dim", "Cache miss penalty:")} $${decision.missCost.toFixed(3)}\n`;
+-                info += `${theme.fg("dim", "Refresh cost:")} $${decision.warmCost.toFixed(3)}\n`;
++                lines.push(field("Cache miss penalty", `$${decision.missCost.toFixed(3)}`), field("Refresh cost", `$${decision.warmCost.toFixed(3)}`));
+             }
+-            if (stats.cost > 0 || cacheWaste.missedTokens > 0) {
+-                info += `\n${theme.bold("Cost")}\n`;
+-                info += `${theme.fg("dim", "Total:")} $${stats.cost.toFixed(3)}`;
+-                // A single entry repeats the total, unless it names a model other than the selected one.
+-                if (usageBreakdown.length > 1 || usageBreakdown[0]?.key !== selectedModelKey) {
++            const showBreakdown = showCost &&
++                (usageBreakdown.length > 1 || usageBreakdown[0]?.key !== selectedModelKey) &&
++                usageBreakdown.length > 0;
++            if (showBreakdown || cacheWaste.missedTokens > 0) {
++                lines.push("", heading("Cost details"));
++                if (showBreakdown) {
+                     for (const entry of usageBreakdown) {
+-                        info += `\n  ${theme.fg("dim", `${entry.key}:`)} $${entry.cost.toFixed(3)} ${theme.fg("dim", `(${formatTokens(entry.tokens)} tokens)`)}`;
++                        const tokens = theme.fg("muted", `(${count.format(entry.tokens)} tokens)`);
++                        lines.push(field(entry.key, `$${entry.cost.toFixed(3)} ${tokens}`));
+                     }
+                 }
+                 if (cacheWaste.missedTokens > 0) {
+-                    const missLabel = cacheWaste.missCount === 1 ? "1 miss" : `${cacheWaste.missCount} misses`;
+-                    const detail = `${cacheWaste.missedTokens.toLocaleString()} tokens, ${missLabel}`;
++                    const missLabel = cacheWaste.missCount === 1 ? "1 miss" : `${count.format(cacheWaste.missCount)} misses`;
++                    const detail = `${count.format(cacheWaste.missedTokens)} tokens, ${missLabel}`;
+-                    info +=
+-                        cacheWaste.missedCost >= 0.0001
+-                            ? `\n${theme.fg("dim", "Cache Re-billed:")} $${cacheWaste.missedCost.toFixed(3)} ${theme.fg("dim", `(${detail})`)}`
+-                            : `\n${theme.fg("dim", "Cache Re-billed:")} ${detail}`;
++                    const rebilled = cacheWaste.missedCost >= 0.0001 ? `$${cacheWaste.missedCost.toFixed(3)} (${detail})` : detail;
++                    lines.push(field("Cache re-billed", rebilled));
+                 }
+             }
+-            return info;
++            lines.push("", heading("Transcript"));
++            if (sessionName) {
++                lines.push(field("Name", sessionName));
++            }
++            lines.push(field("ID", stats.sessionId), field("File", stats.sessionFile ?? "In-memory"));
++            return lines.join("\n");
+         };
++        const heading = new ThemedText(() => theme.fg("accent", theme.bold("Session usage")), 1, 0);
++        const wideDetails = new ThemedText(() => renderDetails(false), 1, 0);
++        const narrowDetails = new ThemedText(() => renderDetails(true), 1, 0);
+         this.chatContainer.addChild(new Spacer(1));
+-        this.chatContainer.addChild(new ThemedText(renderInfo, 1, 0));
++        this.chatContainer.addChild({
++            invalidate() {
++                heading.invalidate();
++                wideMetrics.invalidate();
++                narrowMetrics.invalidate();
++                wideDetails.invalidate();
++                narrowDetails.invalidate();
++            },
++            render(width) {
++                const panelWidth = Math.min(width, 88);
++                const metrics = panelWidth >= metricsFit + 2 ? wideMetrics : narrowMetrics;
++                const details = panelWidth >= 56 ? wideDetails : narrowDetails;
++                return [
++                    ...heading.render(panelWidth),
++                    ...(panelWidth > 3 ? divider.render(panelWidth - 2) : []),
++                    ...metrics.render(panelWidth),
++                    "",
++                    ...details.render(panelWidth),
++                ];
++            },
++        });
+         this.ui.requestRender();
+     }
+     handleChangelogCommand() {
 diff --git a/dist/modes/interactive/theme/theme-tokens.d.ts b/dist/modes/interactive/theme/theme-tokens.d.ts
 index a9110e8..28d8e2b 100644
 --- a/dist/modes/interactive/theme/theme-tokens.d.ts
@@ -1609,7 +1936,42 @@ diff --git a/dist/cli/args.js b/dist/cli/args.js
 index bfd9e89..d12ac2a 100644
 --- a/dist/cli/args.js
 +++ b/dist/cli/args.js
-@@ -316,7 +316,7 @@ export function printHelp(extensionFlags) {
+@@ -18,6 +18,7 @@
+ // cosmetic, or are secrets (--api-key) a terminal must not store.
+ const RESUME_FLAGS = new Set([
++    "--studio-no-default-codemode",
+     "--tools",
+     "-t",
+     "--exclude-tools",
+     "-xt",
+@@ -145,6 +146,9 @@
+         else if (arg === "--no-tools" || arg === "-nt") {
+             result.noTools = true;
+         }
++        else if (arg === "--studio-no-default-codemode") {
++            result.studioNoDefaultCodemode = true;
++        }
+         else if (arg === "--no-builtin-tools" || arg === "-nbt") {
+             result.noBuiltinTools = true;
+         }
+@@ -304,6 +308,16 @@
+             result.resumeFlags.push(...args.slice(flagStart, i + 1));
+         }
+     }
++    result.toolSelectionFlags = [
++        ...(result.studioNoDefaultCodemode ? ["--studio-no-default-codemode"] : []),
++        ...(result.noTools ? ["--no-tools"] : []),
++        ...(result.noBuiltinTools ? ["--no-builtin-tools"] : []),
++        ...(result.tools ? ["--tools", result.tools.join(",")] : []),
++        ...(result.excludeTools ? ["--exclude-tools", result.excludeTools.join(",")] : []),
++        ...(result.noMcp ? ["--no-mcp"] : []),
++        ...(result.noExtensions ? ["--no-extensions"] : []),
++        ...(result.projectTrustOverride === false ? ["--no-approve"] : []),
++    ];
+     return result;
+ }
+ export function printHelp(extensionFlags) {
+@@ -316,7 +330,7 @@ export function printHelp(extensionFlags) {
          })
              .join("\n")}\n`
          : "";

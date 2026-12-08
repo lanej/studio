@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
   DefaultResourceLoader,
@@ -34,6 +34,7 @@ async function discoveryFixture(t: TestContext) {
   const other = join(directory, "other");
   const previousState = process.env["STUDIO_STATE_DIR"];
   const previousConfig = process.env["STUDIO_CONFIG"];
+  const previousPath = process.env["PATH"];
   const store = new Discoveries(state);
   const authorities: ReturnType<typeof registerPlanningDocuments>[] = [];
   t.after(async () => {
@@ -42,12 +43,16 @@ async function discoveryFixture(t: TestContext) {
     else process.env["STUDIO_STATE_DIR"] = previousState;
     if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
     else process.env["STUDIO_CONFIG"] = previousConfig;
+    if (previousPath === undefined) delete process.env["PATH"];
+    else process.env["PATH"] = previousPath;
     store.close();
     await rm(directory, { recursive: true, force: true });
   });
 
   await mkdir(project);
   await mkdir(other);
+  await writeFile(join(directory, "producer"), "#!/bin/sh\nexit 99\n", { mode: 0o755 });
+  process.env["PATH"] = [directory, previousPath ?? ""].join(delimiter);
   process.env["STUDIO_STATE_DIR"] = state;
   const agentDir = join(directory, "agent");
   const authority = randomUUID();
@@ -76,6 +81,7 @@ async function discoveryFixture(t: TestContext) {
   const openLead = () => discoveryLead(project, agentDir, (authority) => authorities.push(authority));
   return {
     state,
+    config,
     project,
     other,
     authority,
@@ -214,6 +220,7 @@ async function discoveryLead(
     discovery,
     ctx,
     runner,
+    runtime,
     session,
     prompt,
     toolContext,
@@ -228,6 +235,87 @@ async function discoveryLead(
     reviewUI,
   };
 }
+
+await test("the approving lead supervises its selected Producer goal while runtime is enabled", async (t) => {
+  const { project, config, target, ctx, session, store, save, draft, firstTask, prompt, runner, runtime } =
+    await discoveryFixture(t);
+  await save(draft);
+  assert.match(await prompt(), /requested code changes directly/u);
+  const record = store.list(project)[0];
+  assert.ok(record);
+  store.change(record.id, (row) => {
+    const digest = planDigest(draft);
+    row.handoff = {
+      operation: randomUUID(),
+      revision: row.revision,
+      digest,
+      phase: HandoffPhase.Complete,
+      target: { ...target, id: target.source.projectId },
+      supervision: { session: session.getSessionId(), dispatched: [], received: [] },
+    };
+    row.approved = digest;
+    row.graph = { root: "work", [firstTask.key]: "work-change" };
+  });
+  const write = () =>
+    runner.emitToolCall({
+      type: "tool_call",
+      toolCallId: "direct-write",
+      toolName: "write",
+      input: { path: "example.txt", content: "out of scope" },
+    });
+  assert.match(await prompt(), /Studio is supervising the selected approved handoff/u);
+  assert.equal((await write())?.block, true);
+
+  const settings = await readFile(config, "utf8");
+  await writeFile(config, JSON.stringify({ runtime: { enabled: false } }));
+  assert.match(await prompt(), /requested code changes directly/u);
+  assert.equal((await write())?.block, undefined);
+  await writeFile(config, settings);
+  assert.match(await prompt(), /Studio is supervising/u);
+
+  const previousDispatch = randomUUID();
+  store.change(record.id, (row) => {
+    const ownership = row.handoff?.supervision;
+    assert.ok(ownership);
+    ownership.dispatched.push("approved");
+    ownership.dispatch = { id: previousDispatch, retryAt: 0 };
+  });
+  const { promise: retried, resolve } = Promise.withResolvers<Parameters<typeof runtime.sendMessage>[0]>();
+  runtime.sendMessage = (message) => {
+    resolve(message);
+  };
+  runner.setUIContext({ ...ctx.ui });
+  t.after(async () => {
+    await runner.emit({ type: "session_shutdown", reason: "quit" });
+  });
+  const refresh = () =>
+    runner.emit({ type: "session_tree", oldLeafId: session.getLeafId(), newLeafId: session.getLeafId() });
+  await refresh();
+  const notice = await Promise.race([retried, Bun.sleep(1000).then(() => assert.fail("Supervision did not retry"))]);
+  const ownership = store.get(record.id).handoff?.supervision;
+  assert.ok(ownership?.dispatch);
+  assert.notEqual(ownership.dispatch.id, previousDispatch);
+  assert.deepEqual(ownership.dispatched, ["approved"]);
+  assert.deepEqual(ownership.received, []);
+  assert.deepEqual(notice.details, {
+    discovery: record.id,
+    operation: store.get(record.id).handoff?.operation,
+    dispatch: ownership.dispatch.id,
+    receipts: ["approved"],
+  });
+  session.appendCustomMessageEntry(notice.customType, notice.content, notice.display, notice.details);
+  await refresh();
+  const receiptDeadline = performance.now() + 1_000;
+  while (performance.now() < receiptDeadline && store.get(record.id).handoff?.supervision?.received.length === 0)
+    await Bun.sleep(5);
+  assert.deepEqual(store.get(record.id).handoff?.supervision?.received, ["approved"]);
+
+  const detach = runner.getCommand("socrates-end");
+  assert.ok(detach);
+  await detach.handler("", ctx);
+  assert.match(await prompt(), /requested code changes directly/u);
+  assert.equal((await write())?.block, undefined);
+});
 
 await test("a daily lead codes directly and can save and revise a private plan without a runtime handoff", async (t) => {
   const { project, discovery, store, ctx, session, prompt, save, firstTask, draft, approve } =
@@ -580,12 +668,21 @@ await test("only the current assessed specification and linked plan can reach ha
   await save(linked);
   await assess(frozen.draft);
 
-  // Pi's headless review dismisses the dialog. A missing worktree executable
-  // and unreachable Beads service must not prevent that local review.
-  await approve.handler("", { ...ctx, ui: reviewUI });
-  assert.equal(review.openings, 1);
-  assert.equal(store.get(first.id).handoff, undefined);
-  assert.equal(discovery.runtimeHandoff(ctx), undefined);
+  const fixturePath = process.env["PATH"];
+  assert.ok(fixturePath !== undefined);
+  process.env["PATH"] = project;
+  try {
+    await approve.handler("", { ...ctx, ui: reviewUI });
+    assert.equal(review.openings, 1);
+
+    const confirmedUI = { ...ctx.ui };
+    t.mock.method(confirmedUI, "custom", () => Promise.resolve(true));
+    await assert.rejects(approve.handler("", { ...ctx, ui: confirmedUI }), /Install Producer/u);
+    assert.equal(store.get(first.id).handoff, undefined);
+    assert.equal(discovery.runtimeHandoff(ctx), undefined);
+  } finally {
+    process.env["PATH"] = fixturePath;
+  }
 
   const handoff = store.beginHandoff(store.get(first.id), {
     ...target,

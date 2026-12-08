@@ -50,6 +50,7 @@ on:
       - 'acceptance/beads-fixture.ts'
       - 'acceptance/beads-http-fixture.ts'
       - 'acceptance/runtime-beads.ts'
+      - 'acceptance/producer-source.ts'
       - 'acceptance/runtime-status.ts'
       - 'acceptance/runtime-worker.ts'
       - 'acceptance/install-beads-fixture.ts'
@@ -114,6 +115,7 @@ on:
       - 'acceptance/beads-fixture.ts'
       - 'acceptance/beads-http-fixture.ts'
       - 'acceptance/runtime-beads.ts'
+      - 'acceptance/producer-source.ts'
       - 'acceptance/runtime-status.ts'
       - 'acceptance/runtime-worker.ts'
       - 'acceptance/install-beads-fixture.ts'
@@ -152,6 +154,22 @@ jobs:
         with:
           bun-version: ${{ steps.runtime.outputs.bun }}
       - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Bind the pinned Producer checkout
+        env:
+          PRODUCER_REVISION: 6ea8a4dedce71882e8a814d30d7b3ace4287ae0a
+        run: |
+          producer="$RUNNER_TEMP/producer"
+          git init --quiet "$producer"
+          git -C "$producer" fetch --depth=1 https://github.com/lanej/producer.git "$PRODUCER_REVISION"
+          git -C "$producer" checkout --detach FETCH_HEAD
+          bun "$producer/scripts/link-studio.ts" "$GITHUB_WORKSPACE"
+          printf '%s\n' "$producer/scripts" >> "$GITHUB_PATH"
+      - name: Check Producer against this Studio revision
+        run: |
+          cd "$RUNNER_TEMP/producer"
+          bun "$GITHUB_WORKSPACE/node_modules/typescript/lib/tsc.js" -p tsconfig.json
+          bun run check:build
+          bun test tests/
       - name: Install verification isolation
         run: |
           sudo apt-get update -qq

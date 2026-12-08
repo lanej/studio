@@ -31,6 +31,7 @@ export const discoverySchema = z.object({
           session: z.string().min(1),
           dispatched: z.array(z.string()).default([]),
           received: z.array(z.string()).default([]),
+          dispatch: z.object({ id: z.uuid(), retryAt: z.number() }).optional(),
         })
         .optional(),
       owner: z.object({ pid: z.number().int().positive(), started: z.string() }).optional(),

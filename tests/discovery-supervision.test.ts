@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { discoverySchema, HandoffPhase } from "../discovery/model.ts";
 import { supervisionRows } from "../discovery/supervision-panel.ts";
-import { supervisionStatus } from "../discovery/supervision.ts";
+import { reserveSupervisionNotice, supervisionStatus } from "../discovery/supervision.ts";
 import { ExecutionPhase } from "../execution/phase.ts";
 import { executionSchema, VerificationPhase } from "../execution/store.ts";
 
@@ -68,6 +68,25 @@ function completed(bead: string) {
     message: "Beads closure confirmed",
   });
 }
+
+await test("unretained supervision notices can be retried while retained receipts stay acknowledged", () => {
+  const ownership = discoverySchema.parse(record).handoff?.supervision;
+  assert.ok(ownership);
+  ownership.dispatched.push("approved", "earlier");
+  ownership.received.push("earlier");
+  const receipts = ["approved", "earlier", "new"];
+  const first = reserveSupervisionNotice(ownership, receipts, 0);
+  assert.ok(first);
+  assert.deepEqual(first.receipts, ["approved", "new"]);
+  assert.equal(reserveSupervisionNotice(ownership, receipts, 1), undefined);
+  const retry = reserveSupervisionNotice(ownership, receipts, ownership.dispatch?.retryAt ?? 0);
+  assert.ok(retry);
+  assert.deepEqual(retry.receipts, first.receipts);
+  assert.notEqual(retry.dispatch, first.dispatch);
+  assert.deepEqual(ownership.dispatched, ["approved", "earlier", "new"]);
+  ownership.received.push("approved", "new");
+  assert.equal(reserveSupervisionNotice(ownership, receipts, ownership.dispatch?.retryAt ?? 0), undefined);
+});
 
 await test("a goal reports completion only from matching verification, review and delivery receipts", () => {
   const one = completed("work-one");

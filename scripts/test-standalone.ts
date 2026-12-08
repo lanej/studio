@@ -66,7 +66,7 @@ try {
   mkdirSync(guard);
   const calls = join(work, "unexpected-executable");
   const deniedRuntimes = ["node", "npm", "npx", "python", "python3", "pip", "pip3", "uv", "uvx"];
-  const optionalTools = ["zellij", "nvim", "worktree", "octo-manager", "bd"];
+  const optionalTools = ["zellij", "nvim", "worktree", "publisher", "octo-manager", "bd"];
   const deny = (name: string) => {
     writeFileSync(join(guard, name), `#!/bin/sh\nprintf '%s\\n' "$0" >> ${quote(calls)}\nexit 97\n`, { mode: 0o755 });
   };
@@ -188,7 +188,9 @@ try {
   const installed = join(home, ".local/lib/studio");
   const lock = join(home, ".local/lib/.studio-install.lock");
   const legacyStore = join(home, ".local/share/studio/releases");
-  assert(lstatSync(launcher).isFile(), "Studio installs one regular executable on PATH");
+  assert(lstatSync(launcher).isFile(), "Studio installs its regular executable on PATH");
+  const producer = join(home, ".local/bin/producer");
+  assert(!existsSync(producer), "Studio installation leaves Producer optional");
   assert(!existsSync(legacyStore), "A clean install must not create a release store");
   assert.equal(readFileSync(defaultConfig, "utf8"), readFileSync(join(source, "config.example.toml"), "utf8"));
   env["PATH"] = [join(home, ".local/bin"), normalPath].join(delimiter);
@@ -247,6 +249,10 @@ assert.equal(typeof adapter.registerSocrates, "function");
   assertPiVersion(run([pi, "--version"], { cwd: hostile }));
   assert.deepEqual(TOML.parse(run([launcher, "config", "--example"], { cwd: hostile })), sourceConfig);
   assertPiVersion(run([launcher, "lead", "--", "--version"], { cwd: hostile }));
+  assert.equal(
+    run([launcher, "bug", "template"], { cwd: hostile }),
+    readFileSync(join(source, "resources/bug-report.md"), "utf8"),
+  );
   assert(!existsSync(bootstrapMarker));
 
   const bunCalls = join(work, "bun-calls");

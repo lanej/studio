@@ -5,7 +5,7 @@ These source SVGs preserve each program’s approved mark, outlined wordmark and
 | Program | Source | Mark |
 | --- | --- | --- |
 | Producer | [Studio](../producer-lockup-midnight.svg) | Blue open clapperboard with off-white stripes. |
-| Publisher | [Publisher lockup](https://github.com/lanej/octo-manager/blob/fd111639412246d071674299ac6fae8cbcf69d68/docs/brand/publisher-lockup-midnight.svg) | Rose hand stamp with an off-white impression. |
+| Publisher | [Publisher lockup](https://github.com/lanej/publisher/blob/fd111639412246d071674299ac6fae8cbcf69d68/docs/brand/publisher-lockup-midnight.svg) | Rose hand stamp with an off-white impression. |
 | Copydesk | [Copydesk lockup](https://github.com/lanej/copydesk/blob/cf99021c6591ec92fc2dda388d4a9df8e07491c3/docs/brand/copydesk-lockup-midnight.svg) | Copper pen nib with an ink-black collar and a sage-gray edge. |
 | Stagehand | [Stagehand lockup](https://github.com/lanej/worktree-manager/blob/b76c4bdd6b0f392a1d6614ab68b1cd0ad9b6eb7f/docs/brand/stagehand-lockup-midnight.svg) | Lichen hand truck and periwinkle crates. |
 
