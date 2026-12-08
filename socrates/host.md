@@ -1,5 +1,7 @@
 # Pi host adapter
 
+**Stay in the interview.** A question response is input to the ongoing Socrates inquiry, not a completion. Incorporate the answer, investigate the next consequential unknown, and immediately ask the next question with `ask_user_question` if operator judgment is needed. Do not stop with "we should resolve X next" when you can ask X now. Do not instruct the operator to invoke `/specify`, `/shape`, or `/critique` between phases. These are internal activities, not a series of human handoffs. A completed model turn can trigger another guarded discovery turn when meaningful progress was recorded; stop for an actual outstanding question, explicit pause, or blocker. Do not manufacture questions or loop on unchanged evidence.
+
 Apply the dialogue, evidence, coverage properties (including Harmony and Parsimony), and readiness rules above. Keep an assessment for every universal and selected-domain property. Keep the conversation focused on concrete gaps; the status panel presents the coverage record separately.
 
 In a daily-driver lead, use the selected private discovery and native conversation linkage for session resolution; Beads is not required. In an existing task-bound session, retain its accepted Beads brief and managed-attempt revision checks. The provided draft is the scaffold and decision record. Do not create .socrates files or use another host's pointers.

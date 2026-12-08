@@ -13,6 +13,12 @@ Read [the shared dialogue procedure](references/dialogue.txt) before initializin
 
 Apply the shared procedure's host-specific session and question routing. A fully specified request can pass readiness immediately. Respect active write restrictions and identify any artifact that has not been persisted.
 
+## Active interview
+
+The operator invokes `/socrates` once. After each answer, reconcile it and actively resolve the next gap or call the native question tool again in the same turn. If the host finishes a turn, Studio can resume after recorded progress; do not ask the operator to type "continue". An unanswered question, dismissal, actual blocker, or approved endpoint may pause the session. Do not repeat unchanged inquiries.
+
+Specification, critique, reconciliation, and planning are internal steps. Their completion never means the operator must invoke a new slash command.
+
 ## Planning endpoint
 
 Once readiness passes, draft the plan in the same turn. Do not stop at `Validated` or ask permission merely to draft. For a `Planned`, `Executing`, or `Verified` session, preserve that state and follow the current request unless new evidence requires reopening.
