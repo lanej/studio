@@ -170,6 +170,8 @@ console.log(session.getSessionFile());`,
       },
     });
     try {
+      const showsClosingMarker = (marker: string) =>
+        terminal.screen.display.some((line) => line.trimStart().split(/\s/u, 1)[0] === marker);
       await terminal.contains("Retained example; command was not executed.");
       await terminal.pump(500);
       for (const [index, [marker, name, subject]] of heredocExamples.entries()) {
@@ -177,21 +179,24 @@ console.log(session.getSessionFile());`,
         await terminal.contains(`return subject == "${subject}"`);
         terminal.assertStyledText(name, { fg: sage.colors.syntaxFunction });
         terminal.assertStyledText(`"${subject}"`, { fg: sage.colors.syntaxString });
-        assert(!terminal.screen.display.some((line) => line.trim() === marker), terminal.text());
-        await terminal.contains(heredocCommands[index]!.split("\n")[0]);
+        assert(!showsClosingMarker(marker), terminal.text());
+        const header = heredocCommands[index]?.split("\n")[0];
+        assert(header !== undefined);
+        await terminal.contains(header);
       }
-      terminal.assertStyledText("return", { fg: sage.colors.syntaxKeyword });
+      terminal.assertStyledText("return", { fg: sage.colors.syntaxExit });
       await terminal.capture("shell-heredoc");
       await terminal.send("\x0f");
       await terminal.wait(
-        () => heredocExamples.every(([marker]) => terminal.screen.display.some((line) => line.trim() === marker)),
+        () => heredocExamples.every(([marker]) => showsClosingMarker(marker)),
         "Expanded calls lost their closing delimiters",
       );
-      for (const command of heredocCommands) for (const line of command.split("\n")) await terminal.contains(line);
+      for (const command of heredocCommands)
+        for (const line of command.split("\n")) await terminal.contains(line.trimStart());
       await terminal.capture("shell-heredoc-expanded");
       await terminal.send("\x0f");
       await terminal.wait(
-        () => heredocExamples.every(([marker]) => !terminal.screen.display.some((line) => line.trim() === marker)),
+        () => heredocExamples.every(([marker]) => !showsClosingMarker(marker)),
         "Heredoc previews did not return after collapsing",
       );
       for (const [, name] of heredocExamples) terminal.assertStyledText(name, { fg: sage.colors.syntaxFunction });

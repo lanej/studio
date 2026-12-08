@@ -151,10 +151,9 @@ function outputLanguage(command: SyntaxNode, redirects: (SyntaxNode | null)[]): 
       ? undefined
       : literalArgument(redirect.childForFieldName("destination"));
   }
-  const language = path === undefined ? undefined : getLanguageFromPath(path);
-  return typeof language === "string" && requireHighlighter("highlight.js").getLanguage(language) !== undefined
-    ? language
-    : undefined;
+  if (path === undefined) return undefined;
+  const language = resolveLanguage({ path });
+  return language.state === "resolved" && language.language.highlight !== undefined ? language.language.id : undefined;
 }
 
 function splitHeredoc(
