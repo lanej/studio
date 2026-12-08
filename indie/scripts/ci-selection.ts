@@ -133,7 +133,10 @@ function revisionWorkflows(ref: string, cwd: string): Map<WorkflowFile, Definiti
     encoding: "utf8",
   }).split("\0");
   const collectionLayout = present.includes(".github/workflows/collection-release.yml");
-  requireManaged(present.filter(Boolean).map((file) => file.replace(".github/workflows/", "")), collectionLayout);
+  requireManaged(
+    present.filter(Boolean).map((file) => file.replace(".github/workflows/", "")),
+    collectionLayout,
+  );
   const result = new Map<WorkflowFile, Definition>();
   for (const file of workflowFiles) {
     if (!present.includes(`.github/workflows/${file}`)) continue;
