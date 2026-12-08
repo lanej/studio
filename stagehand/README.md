@@ -1,0 +1,167 @@
+<h1><img src="docs/brand/stagehand-lockup-midnight.svg" alt="Stagehand" width="446"></h1>
+
+Stagehand manages fresh Git worktrees with global inventory, optional count/disk budgets, task protection, and explicit safe pruning. There is no reusable checkout pool.
+
+`worktree` is a standalone Go executable for macOS and Linux, on ARM64 and x86_64. Installed machines do not need Python or Go. Git is required; cleanup also uses the OS's Bash, `lsof`, and standard Unix utilities. Optional `sqlite3` adds read-only Codex session reporting.
+
+[Stagehand brand sheet and assets](docs/brand/README.md)
+
+## Install
+
+Download the appropriate executable and adjacent SHA256 file from the versioned release, or use the installer:
+
+```sh
+curl -fLsS https://github.com/lanej/worktree-manager/releases/download/v0.2.0/install-worktree -o /tmp/install-worktree
+sh /tmp/install-worktree 0.2.0
+worktree --version
+```
+
+The installer places the executable at `~/.local/bin/worktree`, verifies its checksum and version, and records an ownership receipt. Repeated installations reuse a verified binary. Existing unmanaged executables, symlinks, modified binaries, and destinations changed during downloading are retained with an error. For an offline package, set `WORKTREE_INSTALL_BINARY=/absolute/path/to/worktree-PLATFORM-ARCH`; keep its adjacent `.sha256` file.
+
+## A task from creation to cleanup
+
+```sh
+# From an existing repository; the default .worktrees/ destination must be ignored.
+worktree create --json
+# Use the returned path and task ID. Each request creates a fresh named branch/checkout.
+worktree status
+worktree finish TASK_ID
+worktree prune --all                 # Preview only.
+worktree prune --all --apply         # Recheck and explicitly remove eligible candidates.
+```
+
+Creation defaults to local `HEAD` and never fetches or resets an existing branch. The default path is `<primary>/.worktrees/<agent>-<8-hex>`, for example `.worktrees/codex-a3f92c1e/`, even when called from a linked checkout. `--agent` accepts a lowercase letter/digit followed by up to 47 lowercase letters, digits or hyphens. The full random 128-bit allocation ID remains the durable identity. Generated path or branch collisions retry up to 16 identities without reusing existing work.
+
+Agent and owner defaults come from the calling environment:
+
+| Agent | Identity signals | Owner ID when available |
+| --- | --- | --- |
+| `codex` | Nonempty `CODEX_THREAD_ID` or `CODEX_SESSION_ID` | `CODEX_THREAD_ID`, falling back to `CODEX_SESSION_ID` |
+| `claude` | Nonempty `CLAUDE_CODE_SESSION_ID` or `CLAUDECODE=1` | `CLAUDE_CODE_SESSION_ID` |
+| `pi` | Nonempty `PI_SESSION_ID` or `PI_CODING_AGENT=true` | `PI_SESSION_ID` |
+| `gemini` | `GEMINI_CLI=1` | None inferred |
+| `opencode` | Nonempty `OPENCODE_SESSION_ID` or `OPENCODE=1` | `OPENCODE_SESSION_ID` |
+| Custom client | Nonempty `AI_AGENT` or `WORKTREE_AGENT` | Optional `WORKTREE_OWNER_ID` paired with `WORKTREE_AGENT` |
+
+The native signals follow the [Claude environment reference](https://code.claude.com/docs/en/env-vars), [Pi environment reference](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/environment-variables.md), [Gemini shell implementation](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/services/shellExecutionService.ts), and [OpenCode shell implementation](https://github.com/anomalyco/opencode/blob/dev/packages/core/src/tool/plugin/shell.ts). Older clients may expose only a marker; no owner ID is invented in that case. Configuration paths, model names, and provider credentials are not identity signals.
+
+Explicit flags override environment defaults, including `--owner-id ''` to omit the owner. `WORKTREE_AGENT` selects a client before automatic detection, and its optional paired `WORKTREE_OWNER_ID` overrides that client's native owner ID. `--agent` selects only the chosen client's owner; it never borrows another client's session ID. Without identity signals the default is `manual` with no owner ID. If inherited native variables identify multiple clients, `create` rejects the ambiguity before mutation; select `--agent` or `WORKTREE_AGENT` explicitly. `AI_AGENT` is a fallback only when no native signals are present, since clients may inherit it or include version information in its value. All inferred and explicit agent slugs undergo the same validation.
+
+No task name is required: omit `--branch` to generate `worktree/<agent>-<8-hex>`, or supply a descriptive fresh branch explicitly. Renaming the branch later preserves the checkout directory and registration identity. `--owner-id` records the full launcher/agent identity when known; native session IDs may be linked by the launcher after startup. Task JSON and status show agent and owner identities. Status distinguishes `observed_branch` and `observed_path` from the original record. For a tracked Codex owner, `owner_status` reports `unarchived`, `archived`, `not_found` in the local database, or `unavailable` when the database cannot be inspected. `untracked` means there is no supported owner lookup. An unarchived chat may be idle. A missing row can reflect deletion or an owner ID that was never in the local database. Older records without agent metadata remain readable.
+
+Use `--base REF`, `--path PATH`, and `--repo PATH` to choose the source or destination. An explicit path is required for bare repositories. Default destinations must be ignored and cannot redirect through symlinks; there is no temporary-directory fallback. Explicit `--path` remains available for deliberate alternate locations, excluding Git's administrative directories. Agent launchers use the default placement. An existing directory is never reused.
+
+New tasks have a native Git lock and a durable task record. Finishing removes only the task's own lock and changes its lifecycle state; it does not delete the checkout. A manual Git unlock does not mark the task finished. Locks changed by another owner are preserved. Native Git remains authoritative: moving a checkout preserves its task identity, while a later checkout reusing its old path is a separate registration.
+
+If a hook fails after Git has created a checkout, creation can return nonzero with an active task and an existing path. If the result cannot be confirmed, the task remains uncertain and protects its associated repository until explicitly finished. Inspect the returned result and Git state before retrying. Do not assume that an error rolled back Git.
+
+## Discover and track existing worktrees
+
+```sh
+worktree backfill ~/src ~/.files
+worktree status --json
+```
+
+Backfill scans only the roots you specify. It stops at each discovered repository, skips dependency/build directories, deduplicates common Git directories, and discovers every linked worktree through Git even when it lives outside those roots. It registers inventory without claiming task ownership, editing checkout files, or deleting unavailable records. There is no automatic home-directory scan, daemon, or scheduled pruning.
+
+To observe future Git events, generate a separate configuration fragment:
+
+```sh
+worktree hooks --file ~/.config/worktree-manager/hooks.gitconfig
+```
+
+Include that fragment from your own Git configuration. `worktree hooks` without `--file` prints the configuration. The command does not edit your main Git configuration, change `core.hooksPath`, or replace existing repository hook files.
+
+Configured hooks require Git 2.54 or later. Dedicated `pre-worktree` and `post-worktree` events require the [patched Git runtime](https://github.com/lanej/dotfiles/releases/tag/git-worktree-hooks-2.56.0.1); those hooks observe add/move/remove/prune, including `--no-checkout`, and deliver admission vetoes. Stock Git offers checkout observation. For older Git using default repository hooks, `worktree policy install` preserves existing originals through compatibility dispatchers; configured hooks managers can invoke `worktree policy observe EVENT ...` themselves. Existing `worktree policy hook` dispatchers chain saved originals; `observe` does not.
+
+## Optional limits
+
+```sh
+worktree limits --max-worktrees 4 --max-bytes 8GiB
+worktree limits --global --max-bytes 40GiB
+worktree limits --max-worktrees off
+```
+
+Budgets are disabled by default and cover linked checkouts, excluding primary checkouts and shared Git objects. Local budgets retain the `worktree.limit` and `worktree.maxBytes` Git settings. Global budgets cover every registered repository. Allocated disk accounting includes ignored build outputs, skips symlinks, and deduplicates hardlinks; shared copy-on-write extents can conservatively overstate physical usage.
+
+`create` checks capacity with either stock or patched Git. Patched Git also checks external worktree additions; stock-Git callers can run `worktree policy preflight` first. Checks do not reserve space: concurrent creation, a new checkout's size, or subsequent build growth can exceed a budget. Subsequent admission sees actual usage and refuses more allocation. Limits never delete existing files. Unevaluable configured budgets block admission; event notifications warn without rejecting ordinary checkout.
+
+## Full cleanup behavior
+
+`worktree prune` retains the existing dotfiles cleanup capabilities. It previews by default. `--apply` or `-y` explicitly applies, and only candidates from that invocation's preview can be removed. Every candidate is checked again immediately before removal. Branches are preserved.
+
+The default retains primary checkouts, active/uncertain tasks, native locks, active processes, dirty/unmerged work, unfinished Git operations, unresolved index conflicts, hidden index flags, valuable ignored artifacts, and recent HEAD commits. The age threshold defaults to 24 hours of **HEAD commit age**, not checkout creation time. Default base selection uses each repository's local `origin/HEAD`, then local `main` or `master`; no implicit fetch occurs. Treehouse pool paths remain reserved while the tools coexist.
+
+Use `--worktree PATH` for one checkout, a positional root to discover repositories beneath it, or `--all` for the known registry. `--integrated` accepts identical file trees only when a named branch retains the original HEAD. `--min-size`, `--refresh`, and `--conflict-files` control filtering and reporting. Sizes are cached for 15 minutes for display, while minimum-size admission uses fresh measurements. Reports include retained reasons, conflict details, allocated sizes, cache freshness, and optional Codex session matches. Missing activity inspection retains candidates; unavailable Codex metadata is labeled rather than treated as evidence of inactivity.
+
+`--accept-dirty`, `--accept-ignored`, `--accept-unmerged`, and `--accept-recent` relax only their respective checks. `--force` selects those four exceptions. With `--worktree PATH`, `--force` also accepts the exact managed task’s protection and its manager-owned Git lock. Preview reports this as `managed-task`. Add `--apply` to remove the checkout and finish the task after Git confirms removal. Bulk force retains task protection. Other locks, protected nested tasks, process activity, unresolved conflicts, unfinished operations, missing safety evidence, and branch retention for detached unmerged history still apply. Run targeted force while other applications and direct Git commands are idle for that checkout. The manager serializes its own operations, and direct Git commands can change the lock or checkout between checks.
+
+`--wip-push` instead preserves dirty or unmerged work on a new recovery branch, pushes the exact snapshot, verifies the remote ref, and rechecks the checkout before removal. It excludes force/dirty/ignored/unmerged acceptance flags and allows `--accept-recent`. Recovery destinations are disabled unless explicitly approved in `~/.config/worktree-manager/config.json`:
+
+```json
+{"recovery_allowed_github_owners": ["easypost-sandbox"]}
+```
+
+`WORKTREE_CONFIG` can select another configuration file. Effective push URLs and rewrites are checked; publication must remain on the approved GitHub owner. Failed or uncertain publication/verification retains the checkout and any already-created recovery branch.
+
+Run `worktree prune --help` for the complete inherited cleanup contract. The first release embeds the existing Bash cleanup mechanism; Go provides task protection, orchestration, JSON reporting and confirmed removal receipts. No Python runs in the installed cleanup path.
+
+## JSON, storage and integration
+
+All public data commands support `--json` with a `schema_version: 1`, `command`, and `result` envelope. Exact numeric values are decimal strings. Filesystem-byte surrogate escapes remain intact. Failures before a result use an `error` envelope with `code`, `outcome`, and `message`; stderr carries diagnostics. A nonzero exit with a result can describe a confirmed checkout plus a hook failure or an incomplete report.
+
+When the environment identifies a calling agent, `create` and `finish` return compact JSON automatically, including when `--json` is supplied. Their result contains only `id`, `path`, `branch`, `state`, `agent`, optional `owner_id`, and any `error`, retaining the full task ID, ownership verification fields, and failure evidence needed to act safely. Pass `--verbose` to either command for the full task record. Full records remain persisted and available through `status`. Detected agents also receive JSON automatically from `status`. Without a detected agent, these commands print human-readable output unless `--json` is supplied.
+
+Use `worktree status --owner-id ID` to look up a prior allocation by its recorded owner. This checks matching task records against Git without reconciling the global repository registry or measuring disk use. A complete empty result means the manager has no task record for that owner. An incomplete result exits nonzero and retains any task observations and errors. A creation that has yet to settle or a checkout with conflicting registration evidence remains incomplete.
+
+Prune rows retain their preview `action` and reason; `outcome` distinguishes `not_attempted`, `retained`, `removed`, and `unknown`. `removed` requires a successful native removal receipt and reconciliation confirming that registration and directory are gone. Apply output includes mutation logs and diagnostics. Task reports distinguish recorded and observed paths and do not infer completion from absent processes or missing directories.
+
+The original canonical common-Git-directory identities and JSON files under `$XDG_STATE_HOME/git-worktree-policy` remain compatible, including arbitrary-size limits. New tasks live under `$XDG_STATE_HOME/worktree-manager/tasks`; a token in each owned Git registration prevents association with a replacement registration. The default state root is `~/.local/state`. `worktree policy` retains the old policy command interface and JSON output.
+
+Octo Manager can consume task IDs and JSON through the CLI in a future adapter. This release does not change its job model or private repair repositories, migrate Treehouse leases, or change agent defaults.
+
+## Development
+
+The authored `source-code.toml` selects beta assurance for this tool, with strict Go checks and Codex project guidance. `.source-code.json` records the policy and `.agents/skills/source-code-lifecycle/references/stages.json` selects the native Go/shell command plan. Check runners and copied guidance are project-owned adaptations; review source-code setup or upgrade proposals before applying them, since upstream templates can introduce different dependencies. CI checks the explicit PR head.
+
+The tracked configuration, guidance, and native checks travel with manager-created checkouts through Git. A repository using a local/shadow profile must explicitly run `source-code setup --repo CHECKOUT` there; allocation does not copy ignored profiles or execute project setup commands.
+
+Development and CI use the Go version in `go.mod`, Bash, Git, and the native Unix test tools; Python is not required. Runtime binaries are built with `CGO_ENABLED=0`; the committed Go race checks additionally need a C compiler.
+
+```sh
+scripts/check-source-code.sh go
+scripts/test.sh
+scripts/build-release.sh /tmp/worktree-packages
+WORKTREE_PACKAGE_BINARY=/tmp/worktree-packages/worktree-PLATFORM-ARCH scripts/test.sh -run TestNativeInstallation
+```
+
+The strict gate checks formatting, module tidiness, all configured linters (including integration-tagged code), uncached race tests, and reachable vulnerabilities. `scripts/test.sh` runs the Go acceptance suites against a release-version executable, covering installation, lifecycle, policy, hooks, cleanup, size caching, and WIP recovery. Set `WORKTREE_HOOKS_GIT=/path/to/patched/bin/git` to include actual lifecycle-hook acceptance; its absence produces an explicit skip. Optional `sqlite3` adds session-metadata checks. The native workflow tests macOS/Linux on ARM64/x86_64, uses the existing pinned patched-Git release, and does not recompile Git. Release only artifacts from the identified source commit after applicable checks; retain published versions unchanged.
+
+Tracking and cleanup were initially extracted from [lanej/dotfiles](https://github.com/lanej/dotfiles/tree/17cd6d522a139449f59c0f7a0e4c012054022124), preserving the existing policy and cleanup detectors.
+
+## Archived Codex tasks
+
+Archive cleanup is opt-in and applies only to manager-created Codex tasks with an exact `owner_id` match in the local Codex thread database. Add this object to `${XDG_CONFIG_HOME:-~/.config}/worktree-manager/config.json`, retaining any existing settings:
+
+```json
+{
+  "archive_cleanup": {
+    "enabled": true,
+    "grace_period": "0"
+  }
+}
+```
+
+`0` makes a task eligible on the first sweep after archival. Set a longer grace period such as `24h` or `7d` to delay eligibility. The clock starts at the later of archival and last thread activity; changing the setting affects the next sweep. Missing timestamps, unavailable SQLite metadata, an unarchived owner, or an unarchived thread working inside the checkout retain protection. An absent setting disables archive cleanup. `WORKTREE_CONFIG` can select another settings file, and `CODEX_HOME` selects the Codex state directory. The newest numeric `state_*.sqlite` database is read without modification; unsupported schemas retain worktrees.
+
+```sh
+worktree cleanup-archived --json                 # Preview archive eligibility
+worktree cleanup-archived --apply --json         # Retire and safely prune eligible tasks
+worktree cleanup-archived --apply --watch 1m     # Repeat until interrupted
+```
+
+Run the repeating command under your user service manager for automatic cleanup. The interval controls detection latency separately from the grace period: with `--watch 1m` and grace `0`, an archived task is considered within approximately one minute. Configuration and thread metadata are read again on every sweep. A metadata or configuration error stops the watcher with a nonzero exit; configure the service manager to restart on failure.
+
+The preview reports archive eligibility; `--apply` invokes the existing prune engine for its complete safety inspection and reports that result per task. An eligible task is finished and its manager-owned native lock released, even when pruning retains its files. Dirty files, valuable ignored artifacts, other active tasks, running processes, native locks owned by others, and unfinished Git operations retain the checkout. Recent commits and unmerged commits are allowed only under prune's existing rules; named branches and their commits remain available after removal. No branches are deleted and no files are force-discarded. Reopening an automatically retired chat restores its task-protection fence, including during ordinary prune. Do not downgrade the manager while archived tasks still require this fence; older versions do not understand the new `archive_retired` task field.
+
+Codex App also manages its own worktrees. This feature does not adopt or remove app-created worktrees or legacy checkouts without native manager task identity.
