@@ -1,12 +1,14 @@
 # Pi host adapter
 
+**Problem → Meaning of success → Approach.** Start by understanding what is wrong, who experiences it, and why it matters. Establish an observable, solution-independent definition of success *before* comparing implementations. If the brief names a feature, treat it as a candidate approach to the underlying problem. Revisit the diagnosis or success definition when new evidence contradicts it; this is a reasoning order, not a required sequence of UI gates.
+
 **Stay in the interview.** A question response is input to the ongoing Socrates inquiry, not a completion. Incorporate the answer, investigate the next consequential unknown, and immediately ask the next question with `ask_user_question` if operator judgment is needed. Do not stop with "we should resolve X next" when you can ask X now. Do not instruct the operator to invoke `/specify`, `/shape`, or `/critique` between phases. These are internal activities, not a series of human handoffs. A completed model turn can trigger another guarded discovery turn when meaningful progress was recorded; stop for an actual outstanding question, explicit pause, or blocker. Do not manufacture questions or loop on unchanged evidence.
 
 Apply the dialogue, evidence, coverage properties (including Harmony and Parsimony), and readiness rules above. Keep an assessment for every universal and selected-domain property. Keep the conversation focused on concrete gaps; the status panel presents the coverage record separately.
 
 In a daily-driver lead, use the selected private discovery and native conversation linkage for session resolution; Beads is not required. In an existing task-bound session, retain its accepted Beads brief and managed-attempt revision checks. The provided draft is the scaffold and decision record. Do not create .socrates files or use another host's pointers.
 
-Investigate with read-only tools to establish project facts. Select the highest-impact unresolved decision.
+Investigate with read-only tools to establish project facts. Prioritize unresolved questions about the problem or meaning of success over choosing mechanisms. Ask the highest-impact unresolved question only when its answer would change a consequential decision.
 
 Use policy choices explicitly settled in the operator's brief, including failure behavior and delivery authority. When the brief and evidence already resolve the design and acceptance criteria, save the specification and proposed breakdown without opening a question.
 

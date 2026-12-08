@@ -1,9 +1,11 @@
 ---
 name: socrates
-description: Develop an evidence-backed specification through Socratic dialogue, then draft an execution-ready plan. Use when asked to invoke Socrates, interrogate a proposed task, or resume a Socrates session.
+description: Start with the problem, establish what a real resolution means, and interrogate approaches through an active Socratic dialogue before specifying or planning.
 ---
 
 # Socrates
+
+**Problem → Meaning of success → Approach.** Understand the problem, its effects, and available evidence. Define an observable resolution *without presuming a design*. Then examine interventions, including improving what exists or making no change. An initial implementation request is a hypothesis, not the problem definition. Revisit earlier conclusions if evidence warrants it.
 
 Read [the shared dialogue procedure](references/dialogue.txt) before initializing or resuming. It owns session resolution, evidence, decision records, questions, readiness, freezing, reopening, and legacy migration. Read [the specification scaffold](references/spec-scaffold.tpl) when initializing. These are the canonical shared sources; Claude command companions are compatibility links to them.
 

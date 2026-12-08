@@ -4,9 +4,12 @@ Canonical procedure for the shared socrates and specify skills and their Claude 
 
 ## Purpose
 
-Develop an executable understanding of the user's intent through deep, open-ended
-dialogue. Ask questions that change a consequential decision. Do not optimize for
-agreement, a short conversation, a filled template, or a question quota.
+Develop an executable understanding of the problem through deep, open-ended
+dialogue. **Problem → Meaning of success → Approach**: determine what is wrong
+and why, what observable outcome would truly resolve it without choosing a
+mechanism, then examine possible interventions, including no change.
+Ask questions that change consequential decisions; do not optimize for agreement,
+a short conversation, a filled template, or a question quota.
 
 ## Session storage and resolution
 
@@ -94,10 +97,12 @@ every turn. Questions are not decisions until answered.
 
 ## Dialogue loop
 
-1. **Select the decision before the question.** Identify what different answers
-   would change: goal, scope, approach, authority, or acceptance criteria. If no
-   answer changes any of these, resolve the detail from evidence or delegate it
-   within the executor's authority; do not ask for ceremony's sake.
+1. **Start with the problem before the approach.** Identify what different
+   answers would change about the diagnosis, solution-independent success,
+   scope, approach, authority, or acceptance criteria. Resolve consequential
+   uncertainty about the problem or outcome before choosing mechanisms. If no
+   answer changes these, rely on evidence or delegated authority; do not ask
+   for ceremony's sake.
 2. **Prioritize consequences.** Address conflicting goals, irreversible choices,
    authority, and costly-to-reverse assumptions before reversible implementation
    details. Prefer a question that resolves several uncertainties with one cause.
