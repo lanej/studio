@@ -193,6 +193,22 @@ function branchHead(repository: string, branch: string): string {
   return z.object({ object: z.object({ sha }) }).parse(gh(`repos/${repository}/git/ref/heads/${branch}`)).object.sha;
 }
 
+function openIssues(repository: string): Issue[] {
+  return z
+    .array(issue)
+    .parse(pages(`repos/${repository}/issues?state=open&per_page=100`))
+    .filter((record) => record.pull_request === undefined);
+}
+
+function verifyNoOpenIssues(incoming: Entry[]): void {
+  for (const source of incoming) {
+    const issues = openIssues(source.repository);
+    if (issues.length > 0) {
+      throw new Error(`Open issues remain in ${source.repository}: ${issues.map(({ html_url }) => html_url).join(", ")}`);
+    }
+  }
+}
+
 function snapshot(component: Entry["component"], repository: string): Entry {
   const metadata = z
     .object({
@@ -704,6 +720,8 @@ function apply(workspace: string, approvalPath: string): void {
   if (!indie || branchHead(destination, indie.branch) !== sha.parse(publishedCommit)) {
     throw new Error("The supplied collection revision is not the destination branch head");
   }
+  const liveDestination = z.object({ node_id: z.string() }).parse(gh(`repos/${destination}`));
+  if (liveDestination.node_id !== indie.nodeId) throw new Error("The destination repository changed after rehearsal");
   if (manifest.candidateCommit === undefined)
     throw new Error("Rehearse the integrated collection candidate before moving issues");
   const reviewedTree = run("git", ["rev-parse", `${manifest.candidateCommit}^{tree}`], {
@@ -734,14 +752,10 @@ function apply(workspace: string, approvalPath: string): void {
     writeJson(owner, { pid: process.pid, started: new Date().toISOString() });
     const journal = existsSync(journalPath) ? journalSchema.parse(JSON.parse(readFileSync(journalPath, "utf8"))) : {};
     for (const source of incoming) {
-      const open = z
-        .array(issue)
-        .parse(pages(`repos/${source.repository}/issues?state=open&per_page=100`))
-        .filter((record) => record.pull_request === undefined);
       const expected = new Map(
         source.issues.filter(({ state }) => state === "open").map((record) => [record.node_id, record]),
       );
-      for (const record of open) {
+      for (const record of openIssues(source.repository)) {
         if (JSON.stringify(expected.get(record.node_id)) !== JSON.stringify(record)) {
           throw new Error(`Open issue changed after rehearsal: ${record.html_url}`);
         }
@@ -782,6 +796,7 @@ function apply(workspace: string, approvalPath: string): void {
         writeJson(journalPath, journal);
       }
     }
+    verifyNoOpenIssues(incoming);
     console.log(JSON.stringify(journal, null, 2));
   } finally {
     if (existsSync(owner)) unlinkSync(owner);
@@ -809,8 +824,9 @@ function verify(workspace: string, approvalPath?: string): void {
   if (approval.manifestDigest !== digest) throw new Error("The approved manifest digest does not match");
   verifyPrerequisites(manifest, approval);
   const journal = journalSchema.parse(JSON.parse(readFileSync(join(workspace, "issues.json"), "utf8")));
+  const incoming = manifest.sources.slice(1);
   let transferred = 0;
-  for (const source of manifest.sources.slice(1)) {
+  for (const source of incoming) {
     for (const record of source.issues.filter(({ state }) => state === "open")) {
       const receipt = journal[record.node_id];
       const expectedEvidence = manifest.issueEvidence[record.node_id];
@@ -820,6 +836,7 @@ function verify(workspace: string, approvalPath?: string): void {
       transferred++;
     }
   }
+  verifyNoOpenIssues(incoming);
   console.log(
     JSON.stringify({
       digest,
