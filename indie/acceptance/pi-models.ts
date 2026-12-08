@@ -283,10 +283,10 @@ try {
   const configPath = join(temporary, "studio.toml");
   await writeFile(configPath, "");
   const launchEnv = { ...env, HOME: temporary, STUDIO_CONFIG: configPath, PI_TELEMETRY: "0" };
-  const offeredTools = async (launcher: "pi" | "studio", model: string, ...options: string[]): Promise<string[]> => {
+  const offeredTools = async (launcher: "pi" | "indie", model: string, ...options: string[]): Promise<string[]> => {
     const first = received.length;
     const args = [
-      ...(launcher === "studio" ? ["lead", "--"] : []),
+      ...(launcher === "indie" ? ["lead", "--"] : []),
       "--offline",
       "--no-session",
       "--no-mcp",
@@ -311,37 +311,37 @@ try {
   const gpt = cached.id;
   await writeFile(join(temporary, "receipt.txt"), "the parcel was scanned\n");
   nextCodemodeScript = 'text((await tools.read({ path: "receipt.txt" })).trim().toUpperCase());';
-  const gptTools = await offeredTools("studio", gpt);
+  const gptTools = await offeredTools("indie", gpt);
   const result = z
     .object({ input: z.array(z.looseObject({ type: z.string().optional() })) })
     .parse(received.at(-1)?.payload)
     .input.find((item) => item.type === "function_call_output" && item["call_id"] === codemodeCallId);
   assert.match(z.string().parse(result?.["output"]), /THE PARCEL WAS SCANNED/u);
   for (const name of ["codemode", "rg", "apply_patch"]) assert.ok(gptTools.includes(name), `GPT lacks ${name}`);
-  const claudeTools = await offeredTools("studio", "anthropic.claude-opus-4-7");
+  const claudeTools = await offeredTools("indie", "anthropic.claude-opus-4-7");
   for (const name of ["codemode", "Grep", "Edit"]) assert.ok(claudeTools.includes(name), `Claude lacks ${name}`);
   const enabled = new Set(gptTools);
   const disabled = new Set(gptTools.filter((name) => name !== "codemode"));
-  assert.deepEqual(new Set(await offeredTools("studio", gpt, "--tools", "-codemode")), disabled, "Pi one-shot opt-out");
-  assert.deepEqual(await offeredTools("studio", gpt, "--tools", "read"), ["read"]);
+  assert.deepEqual(new Set(await offeredTools("indie", gpt, "--tools", "-codemode")), disabled, "Pi one-shot opt-out");
+  assert.deepEqual(await offeredTools("indie", gpt, "--tools", "read"), ["read"]);
   assert.ok(!(await offeredTools("pi", gpt)).includes("codemode"), "The bare Pi host received Studio's default");
 
   await writeFile(configPath, "[lead.tools]\ncodemode = false\n");
-  assert.deepEqual(new Set(await offeredTools("studio", gpt)), disabled, "Studio TOML opt-out");
+  assert.deepEqual(new Set(await offeredTools("indie", gpt)), disabled, "Indie TOML opt-out");
   assert.deepEqual(
-    new Set(await offeredTools("studio", gpt, "--tools", "+find")),
+    new Set(await offeredTools("indie", gpt, "--tools", "+find")),
     new Set([...disabled, "find"]),
-    "An independent Pi modifier preserves the Studio TOML opt-out",
+    "An independent Pi modifier preserves the Indie TOML opt-out",
   );
-  assert.deepEqual(new Set(await offeredTools("studio", gpt, "--tools", "+codemode")), enabled, "Pi one-shot opt-in");
+  assert.deepEqual(new Set(await offeredTools("indie", gpt, "--tools", "+codemode")), enabled, "Pi one-shot opt-in");
 
   await writeFile(configPath, "[lead.tools]\ncodemode = true\n");
-  assert.deepEqual(new Set(await offeredTools("studio", gpt)), enabled, "Studio TOML opt-in");
+  assert.deepEqual(new Set(await offeredTools("indie", gpt)), enabled, "Indie TOML opt-in");
   await writeFile(settingsPath, JSON.stringify({ defaultTools: ["-codemode"] }));
   assert.deepEqual(
-    new Set(await offeredTools("studio", gpt)),
+    new Set(await offeredTools("indie", gpt)),
     disabled,
-    "Persistent Pi opt-out with Studio TOML enabled",
+    "Persistent Pi opt-out with Indie TOML enabled",
   );
   console.log(
     "Pi consumed generated Mantle models and dispatched Responses, Chat Completions and Messages with preserved IDs, metadata and region selection.",

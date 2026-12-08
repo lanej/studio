@@ -34,7 +34,7 @@ try {
   const config = join(directory, "invalid-config.json");
   writeFileSync(config, "must not be loaded");
   writeFileSync(
-    join(directory, "studio"),
+    join(directory, "indie"),
     `#!/bin/sh\nexec ${quote(process.execPath)} --no-install ${quote(cli)} "$@"\n`,
     { mode: 0o755 },
   );
@@ -61,7 +61,7 @@ try {
     if (shell === "zsh") {
       const completions = join(directory, "zsh-completions");
       mkdirSync(completions);
-      writeFileSync(join(completions, "_studio"), generated.stdout);
+      writeFileSync(join(completions, "_indie"), generated.stdout);
     }
   }
   const launch = [
@@ -88,10 +88,10 @@ try {
     },
   ];
   const cases: [string, string][] = [
-    ["studio runt", "runtime"],
+    ["indie runt", "runtime"],
     ["indie start offline-id --wor", "--worker"],
     ["indie skill --topic=comp", "--topic=compaction"],
-    ["studio runt", "runtime"],
+    ["indie runt", "runtime"],
     ["indie runtime stat", "status"],
     ["indie runtime status --he", "--help"],
     ["indie tasks --js", "--json"],
@@ -138,7 +138,7 @@ try {
         if (!terminal.raw.subarray(start).includes(needle))
           throw new Error(`${session} native Tab failed for ${JSON.stringify(line)}\n${terminal.raw.toString()}`);
       }
-      terminal.send("\x15studio runtime sta\t\t");
+      terminal.send("\x15indie runtime sta\t\t");
       await terminal.pump(2_000);
       terminal.send("\x15");
       console.log(`${session}: real native TAB first/repeated/nested/flag/topic/help cases passed`);
