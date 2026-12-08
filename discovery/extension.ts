@@ -14,7 +14,7 @@ import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { registerSocratesControls } from "../lead/extensions/socrates.ts";
-import { interrogationContinuation } from "./interrogation-continuation.ts";
+import { continueDiscovery, interrogationContinuation } from "./interrogation-continuation.ts";
 import { specificationGaps, SpecStatus } from "../socrates/spec.ts";
 import { specificationToken } from "../socrates/assessment.ts";
 import { prepareSpecificationFreeze } from "../socrates/freeze.ts";
@@ -35,8 +35,6 @@ import { registerSupervision } from "./supervision.ts";
 
 const selectionType = "studio:discovery";
 const continuationType = "studio:socrates-continue";
-const continueDiscovery =
-  "Continue the same Socrates interrogation. Do not yield between answered questions or suggest a new command; ask the next consequential question now.";
 const markerSchema = z.object({
   id: z.uuid().nullable(),
   project: z.string(),

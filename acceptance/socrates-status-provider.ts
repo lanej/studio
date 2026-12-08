@@ -8,6 +8,7 @@ import {
   type CompletionMessage,
 } from "./pi-terminal-fixture.ts";
 import { documentReadResult, documentRevision, READ_TOOL } from "./socrates_fixture.ts";
+import { continueDiscovery as automaticContinue } from "../discovery/interrogation-continuation.ts";
 import type { seedSocrates } from "./socrates-status-fixture.ts";
 import { workerPrompt, workerReply } from "./worker_sidebar.ts";
 
@@ -39,7 +40,6 @@ export const csvAcceptance =
   "Preview and Apply report the same row errors. An invalid or changed CSV writes zero rows.";
 export const csvFinished = "The CSV import specification is frozen.";
 export const csvAction = "Choose the validation owner.";
-const automaticContinue = "Continue the saved Socrates discovery automatically.";
 const draftTool = "draft_socrates_specification";
 const planTool = "draft_implementation_plan";
 
