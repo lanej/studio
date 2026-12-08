@@ -58,24 +58,27 @@ export function registerSessionForks(pi: ExtensionAPI): void {
   });
 }
 
+export function hasUncertainChildWork(ctx: ExtensionContext): boolean {
+  const session = ctx.sessionManager.getSessionId();
+  return ctx.sessionManager.getEntries().some((entry) => {
+    if (!isEntry(entry, PiEntryType.Custom) || entry.customType !== childWorkType) return false;
+    const marker = childWorkSchema.safeParse(entry.data);
+    return marker.success && marker.data.session === session;
+  });
+}
+
 export function registerPromptLoops(pi: ExtensionAPI, blocked: (ctx: ExtensionContext) => boolean): void {
   let removeTerminalInput: (() => void) | undefined;
   let controller: PromptLoop | undefined;
   let store: LoopStore | undefined;
   let context: ExtensionContext | undefined;
   let dialogs = 0;
-  const uncertainChildren = (ctx: ExtensionContext): boolean =>
-    ctx.sessionManager.getEntries().some((entry) => {
-      if (!isEntry(entry, PiEntryType.Custom) || entry.customType !== childWorkType) return false;
-      const marker = childWorkSchema.safeParse(entry.data);
-      return marker.success && marker.data.session === ctx.sessionManager.getSessionId();
-    });
   let inspected: number | undefined;
   const eligible = (ctx: ExtensionContext, command = false): boolean =>
     ctx.mode === "tui" &&
     ctx.sessionManager.getSessionFile() !== undefined &&
     !blocked(ctx) &&
-    !uncertainChildren(ctx) &&
+    !hasUncertainChildWork(ctx) &&
     (command || !activationAdmissionBlocked());
   const display = (record: LoopRecord): void => {
     context?.ui.setStatus(
@@ -229,7 +232,7 @@ export function registerPromptLoops(pi: ExtensionAPI, blocked: (ctx: ExtensionCo
       ctx.hasPendingMessages() ||
       dialogs > 0 ||
       blocked(ctx) ||
-      uncertainChildren(ctx) ||
+      hasUncertainChildWork(ctx) ||
       (saved?.intent !== null && saved?.intent) ||
       (saved?.owner !== null && saved?.owner && !controller) ||
       (controller?.current.intent !== null && controller?.current.intent)
@@ -246,7 +249,7 @@ export function registerPromptLoops(pi: ExtensionAPI, blocked: (ctx: ExtensionCo
     if (/subagent|delegate|spawn_agent/u.test(event.toolName)) {
       // Bind uncertainty before the tool effect to its origin, even when the
       // operator later switches sessions or navigates before this marker.
-      if (!uncertainChildren(ctx))
+      if (!hasUncertainChildWork(ctx))
         pi.appendEntry(childWorkType, {
           session: ctx.sessionManager.getSessionId(),
         });

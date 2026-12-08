@@ -18,7 +18,7 @@
     "studio": "scripts/studio",
     "test": "bun test tests/",
     "test:beads-native": "bun acceptance/beads-control.ts",
-    "test:pi-native": "bun acceptance/pi-models.ts && bun acceptance/pi-resources.ts && bun test ./acceptance/model-tools.ts && bun run test:personal-memory-native",
+    "test:pi-native": "bun acceptance/pi-models.ts && bun acceptance/pi-resources.ts && bun test ./acceptance/model-tools.ts ./acceptance/idle-trim.ts && bun run test:personal-memory-native",
     "test:personal-memory-native": "bun acceptance/personal-memory.ts",
     "format": "bun scripts/check-typescript.mjs fmt",
     "check": "bun scripts/check-typescript.mjs all",

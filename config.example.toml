@@ -147,6 +147,12 @@ panRight = "alt+right"
 [personalMemory]
 enabled = false
 
+# Trim older recoverable file reads after the estimated prompt-cache expiry.
+[idleTrim]
+enabled = true
+# Set a quoted provider/model key only when Pi does not provide a lifetime.
+# cacheTtlMsByRoute = { "your-provider/your-model" = 300000 }
+
 # Open specification and plan documents beside Studio when both integrations are enabled.
 [integrations.neovim]
 enabled = false
