@@ -227,6 +227,13 @@ export const configSchema = z
       })
       .strict()
       .default({ enabled: true, idleMs: 300_000, minimumContextPercent: 60 }),
+    idleTrim: z
+      .object({
+        enabled: z.boolean().default(true),
+        cacheTtlMsByRoute: z.record(z.string().regex(/^[^/]+\/.+$/u), z.number().int().positive()).default({}),
+      })
+      .strict()
+      .prefault({}),
     beads: z
       .object({
         workspace: z.string().refine(isAbsolute, "Use an absolute Beads workspace path"),
@@ -353,6 +360,7 @@ export const exampleConfig = {
   delegation: { enabled: true },
   personalMemory: { enabled: false },
   idleCompaction: { enabled: true, idleMs: 300_000, minimumContextPercent: 60 },
+  idleTrim: { enabled: true },
   beadsService: {
     url: "http://127.0.0.1:8790",
     projectId: "11111111-1111-4111-8111-111111111111",

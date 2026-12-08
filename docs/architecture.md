@@ -97,6 +97,8 @@ The task browser keeps each containment depth in a fixed three-column position. 
 
 ## Directory structure
 
+The [daily lead cache-expiry adapter](../lead/extensions/idle-trim.ts) uses Pi's retained requests and cache-warming entries to admit a [request-only trim](../sessions/idle-trim.ts). It serves exact omitted text from the active transcript. The retained transcript remains the authority for Pi's native compaction and session navigation.
+
 The [syntax capture adapter](../acceptance/syntax-capture.md) exports native assistant code blocks and expanded successful read output for independent theme audits. It belongs to acceptance, uses the same Pi components and Studio read renderer composition as the host, and records the explicit source, theme, engine versions, and Studio revision. Its `native-component` receipt covers component rendering; installed terminal behavior remains the responsibility of the native host fixtures.
 
 Use the [source layout](source-layout.md) as the directory reference. It distinguishes capability contracts and views, role adapters, shared terminal components, integration mechanics, package support, and the seven root module exceptions. Task-bound session execution uses `execution/interactive-*`; the supervised runtime retains its own store and phases. Shared verification, task and publication contracts are imported directly from their owning modules.

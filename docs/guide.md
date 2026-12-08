@@ -273,6 +273,12 @@ The timer resets on terminal activity, input, tool execution, and blocking dialo
 
 Managed Explorer and Reviewer children suspend idle compaction while their work remains active or uncertain. If a third-party tool with a subagent/delegation name executes, idle compaction is conservatively suspended for that runtime because that tool supplies no verified active-child count. Tree navigation and manual/native compaction preserve this guard; session startup clears it. Reload after independently confirming its work is settled. This does not establish compatibility with arbitrary background-agent extensions.
 
+## Trim after prompt-cache expiry
+
+Studio can trim older successful file-read results from the first interactive model request after the estimated prompt-cache expiry in a saved daily lead conversation. It requires at least 64,000 estimated tokens and 8,000 estimated tokens of savings. The full transcript stays in Pi, and the model can retrieve omitted text even if the source files change. The projected prefix stays stable through tool calls and warm follow-ups.
+
+Studio uses the lifetime Pi reports for the model and accounts for successful Pi cache warming. When Pi has no lifetime metadata, set a lifetime in milliseconds under `idleTrim.cacheTtlMsByRoute` with a quoted `provider/model` key. Unknown lifetimes and prompts rewritten before Pi accepts them bypass trim admission. Set `idleTrim.enabled = false` in Studio's [configuration](../config.example.toml) to opt out independently of idle compaction.
+
 ## Task inspection and global model settings
 
 Set `beadsService.url` to the configured [Beads service](https://github.com/lanej/dotfiles/blob/master/docs/beads.md) and `beadsService.projectId` to the actual `project_id` from its `GET /v0/beads/context`. Replace the example UUID. If the service requires a bearer token, set `beadsService.tokenFile` to its absolute path. Each read and write carries the project identity. Existing configurations with only `beads.workspace`, `database` and `branch` retain native read-only browsing.
