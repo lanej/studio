@@ -51,6 +51,15 @@ const attemptSchema = z.object({
   session: z.string().optional(),
   sessionFile: z.string().optional(),
 });
+const childReadReceiptSchema = z.object({
+  type: z.literal("message"),
+  message: z.object({
+    role: z.literal("toolResult"),
+    toolName: z.literal("read"),
+    content: z.array(z.object({ type: z.literal("text"), text: z.string() })),
+  }),
+});
+
 type ModelRequest = z.infer<typeof requestSchema>;
 type DelegatedRole = AgentRole.Explorer | AgentRole.Reviewer;
 const toolNames = (request: ModelRequest) => request.tools.map((tool) => tool.function.name);
@@ -480,8 +489,14 @@ process.exit(result.status ?? 1);
           }
           assert.doesNotMatch(JSON.stringify(child.messages), /yellow lighthouse/);
           assert.deepEqual(new Set(toolNames(child)), new Set(["read", "ls", "find", "grep"]));
-          assert.match(transcript, /committed fixture evidence/);
-          assert.doesNotMatch(transcript, /uncommitted change/);
+          const readContents = transcript
+            .trim()
+            .split("\n")
+            .flatMap((line) => {
+              const parsed = childReadReceiptSchema.safeParse(JSON.parse(line));
+              return parsed.success ? parsed.data.message.content.map((part) => part.text) : [];
+            });
+          assert.deepEqual(readContents, ["committed fixture evidence\n"]);
           console.log("Native Pi delegation, exact worktree and snapshot tools verified.");
         }
       }
