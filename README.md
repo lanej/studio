@@ -2,7 +2,7 @@
 
 Studio is a suite of tools for building software with coding agents. Start with a conversation in Indie, turn larger changes into an approved plan, and follow the work through execution and pull request review. The tools share one repository and release, and each has its own setup guide.
 
-[Install the collection](#install-the-collection) · [Start with Indie](#start-with-indie) · [Brand sheets](docs/branding.md)
+[Install](#install-the-collection) · [Indie](#indie) · [Producer](#producer) · [Publisher](#publisher) · [Copydesk](#copydesk) · [Stagehand](#stagehand) · [Brand sheets](docs/branding.md)
 
 ## Install the collection
 
@@ -18,9 +18,13 @@ The installer sets up Indie with its bundled Copydesk runtime, links the `produc
 
 Use `just install` for a fresh install. If you already run Publisher, follow its [service upgrade guidance](publisher/docs/local-install.md). If you use the [dotfiles workstation configuration](https://github.com/lanej/dotfiles), `project-update update studio` manages the whole collection.
 
-## Start with Indie
+## Indie
 
 Indie is Studio’s terminal app for working with Pi. It can explore a codebase, make a local change, or guide you through a specification and plan. For everyday coding, Indie can run on its own.
+
+[![Plan approval in Indie, with a task dependency graph and proposed pull requests](indie/docs/assets/studio-plan.png)](indie/docs/assets/studio-plan.png)
+
+### Start with Indie
 
 Installation requires Git and Bun 1.4.5 or newer on macOS or Linux.
 
@@ -32,17 +36,37 @@ bun run install:local
 
 Add `~/.local/bin` to your `PATH` if needed, then run `indie` from the project you want to work on. If you’re upgrading from the former Studio app, the installer retires the recognized `studio` launcher and keeps existing settings and session data in place. See the [Indie guide](indie/docs/guide.md) for configuration and [Indie at work](indie/README.md#see-indie-at-work) for examples.
 
-## Add the tools you need
+## Producer
 
-| Tool | What it does |
-| --- | --- |
-| [Indie](indie/README.md) | Opens the Pi conversation and keeps specifications, plans, and approvals in context. |
-| [Producer](producer/README.md) | Schedules approved tasks, supervises workers, and records verification evidence. |
-| [Publisher](publisher/README.md) | Coordinates GitHub pull request delivery and brings review feedback and status updates back to agents. |
-| [Copydesk](copydesk/README.md) | Lets you edit specifications and plans in Neovim and send feedback to the owning conversation. |
-| [Stagehand](stagehand/README.md) | Creates and tracks Git worktrees through the `worktree` command. It protects active work and supports explicit cleanup. |
+Producer schedules approved tasks, supervises workers and reviewers, and records verification evidence. Open `producer status` to follow a run or guide an attended worker.
 
-For managed work, [configure Indie’s runtime integrations](indie/RUNTIME.md#independent-ownership). To review plans alongside the conversation, [enable Indie’s Neovim companion](indie/docs/neovim-documents.md#enable-the-companion).
+[![Runtime Status showing two active workers beside a live worker guidance editor](indie/docs/assets/runtime-worker-guidance.png)](indie/docs/assets/runtime-worker-guidance.png)
+
+[Producer guide](producer/README.md) · [Configure Indie for managed work](indie/RUNTIME.md#independent-ownership)
+
+## Publisher
+
+Publisher coordinates GitHub pull request delivery and brings review feedback and check results back to agents. The Attention workspace shows deliveries that need a decision and the evidence for each pull request.
+
+[![Publisher’s Attention workspace showing two deliveries and merge evidence for the selected pull request](publisher/docs/images/operator-attention.png)](publisher/docs/images/operator-attention.png)
+
+[Publisher guide](publisher/README.md)
+
+## Copydesk
+
+Copydesk opens specifications and plans in Neovim beside the Indie conversation. Edit the draft there or send a selected passage with a comment back to the conversation.
+
+[![A specification open in a floating Neovim pane over the conversation](indie/docs/assets/documents-floating.png)](indie/docs/assets/documents-floating.png)
+
+[Copydesk guide](copydesk/README.md) · [Enable the Neovim companion](indie/docs/neovim-documents.md#enable-the-companion)
+
+## Stagehand
+
+Stagehand’s `worktree` command creates and tracks Git worktrees, protects active work, and supports explicit cleanup.
+
+[![Stagehand terminal output showing worktree counts, disk usage, and an active task](stagehand/docs/screenshots/tracking.png)](stagehand/docs/screenshots/tracking.png)
+
+[Stagehand guide](stagehand/README.md)
 
 ## Releases
 
