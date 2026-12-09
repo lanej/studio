@@ -1,4 +1,4 @@
-<h1><img src="indie/docs/brand/studio-lockup-midnight.svg" alt="Studio" width="420"></h1>
+<h1><a href="indie/docs/brand/studio-brand-sheet.png"><img src="indie/docs/brand/studio-lockup-midnight.svg" alt="Studio brand sheet" width="420"></a></h1>
 
 Studio is a suite of tools for building software with coding agents. Start with a conversation in Indie, turn larger changes into an approved plan, and follow the work through execution and pull request review. The tools share one repository and release, and each has its own setup guide.
 
@@ -20,6 +20,8 @@ Use `just install` for a fresh install. If you already run Publisher, follow its
 
 ## Indie
 
+<a href="indie/docs/brand/studio-brand-sheet.png"><img src="indie/docs/brand/studio-mark-midnight.svg" alt="Studio brand sheet" align="right" width="48" height="48"></a>
+
 Indie is Studio’s terminal app for working with Pi. It can explore a codebase, make a local change, or guide you through a specification and plan. For everyday coding, Indie can run on its own.
 
 [![Plan approval in Indie, with a task dependency graph and proposed pull requests](indie/docs/assets/studio-plan.png)](indie/docs/assets/studio-plan.png)
@@ -38,6 +40,8 @@ Add `~/.local/bin` to your `PATH` if needed, then run `indie` from the project y
 
 ## Producer
 
+<a href="producer/docs/brand/producer-brand-sheet.png"><img src="producer/docs/brand/producer-mark.svg" alt="Producer brand sheet" align="right" width="48" height="48"></a>
+
 Producer schedules approved tasks, supervises workers and reviewers, and records verification evidence. Open `producer status` to follow a run or guide an attended worker.
 
 [![Runtime Status showing two active workers beside a live worker guidance editor](indie/docs/assets/runtime-worker-guidance.png)](indie/docs/assets/runtime-worker-guidance.png)
@@ -45,6 +49,8 @@ Producer schedules approved tasks, supervises workers and reviewers, and records
 [Producer guide](producer/README.md) · [Configure Indie for managed work](indie/RUNTIME.md#independent-ownership)
 
 ## Publisher
+
+<a href="publisher/docs/brand/publisher-brand-sheet.png"><img src="publisher/docs/brand/publisher-mark.svg" alt="Publisher brand sheet" align="right" width="48" height="48"></a>
 
 Publisher coordinates GitHub pull request delivery and brings review feedback and check results back to agents. The Attention workspace shows deliveries that need a decision and the evidence for each pull request.
 
@@ -54,6 +60,8 @@ Publisher coordinates GitHub pull request delivery and brings review feedback an
 
 ## Copydesk
 
+<a href="copydesk/docs/brand/copydesk-brand-sheet.png"><img src="copydesk/docs/brand/copydesk-mark.svg" alt="Copydesk brand sheet" align="right" width="48" height="48"></a>
+
 Copydesk opens specifications and plans in Neovim beside the Indie conversation. Edit the draft there or send a selected passage with a comment back to the conversation.
 
 [![A specification open in a floating Neovim pane over the conversation](indie/docs/assets/documents-floating.png)](indie/docs/assets/documents-floating.png)
@@ -61,6 +69,8 @@ Copydesk opens specifications and plans in Neovim beside the Indie conversation.
 [Copydesk guide](copydesk/README.md) · [Enable the Neovim companion](indie/docs/neovim-documents.md#enable-the-companion)
 
 ## Stagehand
+
+<a href="stagehand/docs/brand/stagehand-brand-sheet.png"><img src="stagehand/docs/brand/stagehand-mark.svg" alt="Stagehand brand sheet" align="right" width="48" height="48"></a>
 
 Stagehand’s `worktree` command creates and tracks Git worktrees, protects active work, and supports explicit cleanup.
 
