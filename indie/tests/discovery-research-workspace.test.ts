@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmod, lstat, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { promisify } from "node:util";
 import { researchWorkspace } from "../discovery/research-workspace.ts";
 
 await test("each Socrates discovery gets a stable private scratch directory outside tracked source", async () => {
@@ -19,6 +21,8 @@ await test("each Socrates discovery gets a stable private scratch directory outs
     assert.equal((await lstat(join(root, "research"))).mode & 0o077, 0);
     await writeFile(join(first, "probe.ts"), "console.log(7);\n");
     assert.equal(await readFile(join(first, "probe.ts"), "utf8"), "console.log(7);\n");
+    const result = await promisify(execFile)(process.execPath, ["probe.ts"], { cwd: first, timeout: 3_000 });
+    assert.equal(result.stdout.trim(), "7", "a real Bun probe runs from private scratch");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
