@@ -1,17 +1,87 @@
-# Studio
+<h1><a href="indie/docs/brand/studio-brand-sheet.png"><img src="indie/docs/brand/studio-lockup-midnight.svg" alt="Studio brand sheet" width="420"></a></h1>
 
-Studio is a collection of independently installable tools for planning, running, and publishing software changes.
+Studio is a suite of tools for building software with coding agents. Start with a conversation in Indie, turn larger changes into an approved plan, and follow the work through execution and pull request review. The tools share one repository and release, and each has its own setup guide.
 
-| Project | Role |
-| --- | --- |
-| [Indie](indie/) | Pi-based planning, approvals, and the lead conversation |
-| [Producer](producer/) | Managed task execution and verification |
-| [Publisher](publisher/) | Pull request publication, review, and status tracking |
-| [Copydesk](copydesk/) | Document editing in Neovim |
-| [Stagehand](stagehand/) | Worktree allocation, protection, and cleanup |
+[Install](#install-the-collection) · [Indie](#indie) · [Producer](#producer) · [Publisher](#publisher) · [Copydesk](#copydesk) · [Stagehand](#stagehand) · [Brand sheets](docs/branding.md)
 
-Build and install individual tools from their project directories. Install Indie with `cd indie && bun run install:local`, then run `indie` to open a session.
+## Install the collection
 
-Use a checkout of a `studio-vMAJOR.MINOR.PATCH` tag to install a coordinated release. The release contains a source archive and a manifest that records the tagged commit, component versions, and archive digest.
+On macOS or Linux, install Git, Just, Bun 1.4.5 or newer, Go, and the GitHub CLI. The [Stagehand Go module](stagehand/go.mod) records the toolchain version.
 
-See [collection cutover](migration/) for rehearsal and issue migration.
+```sh
+git clone https://github.com/lanej/studio.git ~/src/studio
+cd ~/src/studio
+just install
+```
+
+The installer sets up Indie with its bundled Copydesk runtime, links the `producer` command to this checkout, installs Publisher and its service definition, and builds Stagehand's `worktree` command. Add `~/.local/bin` to your `PATH` and keep the checkout at that path to run Producer. Use the [Publisher service guide](publisher/docs/local-install.md) to start Publisher. Enable the [Neovim companion](indie/docs/neovim-documents.md#enable-the-companion) to use Copydesk from Indie.
+
+Use `just install` for a fresh install. If you already run Publisher, follow its [service upgrade guidance](publisher/docs/local-install.md). If you use the [dotfiles workstation configuration](https://github.com/lanej/dotfiles), `project-update update studio` manages the whole collection.
+
+## Indie
+
+<a href="indie/docs/brand/studio-brand-sheet.png"><img src="indie/docs/brand/studio-mark-midnight.svg" alt="Studio brand sheet" align="right" width="48" height="48"></a>
+
+Indie is Studio’s terminal app for working with Pi. It can explore a codebase, make a local change, or guide you through a specification and plan. For everyday coding, Indie can run on its own.
+
+[![Plan approval in Indie, with a task dependency graph and proposed pull requests](indie/docs/assets/studio-plan.png)](indie/docs/assets/studio-plan.png)
+
+### Start with Indie
+
+Installation requires Git and Bun 1.4.5 or newer on macOS or Linux.
+
+```sh
+git clone https://github.com/lanej/studio.git ~/src/studio
+cd ~/src/studio/indie
+bun run install:local
+```
+
+Add `~/.local/bin` to your `PATH` if needed, then run `indie` from the project you want to work on. If you’re upgrading from the former Studio app, the installer retires the recognized `studio` launcher and keeps existing settings and session data in place. See the [Indie guide](indie/docs/guide.md) for configuration and [Indie at work](indie/README.md#see-indie-at-work) for examples.
+
+## Producer
+
+<a href="producer/docs/brand/producer-brand-sheet.png"><img src="producer/docs/brand/producer-mark.svg" alt="Producer brand sheet" align="right" width="48" height="48"></a>
+
+Producer schedules approved tasks, supervises workers and reviewers, and records verification evidence. Open `producer status` to follow a run or guide an attended worker.
+
+[![Runtime Status showing two active workers beside a live worker guidance editor](indie/docs/assets/runtime-worker-guidance.png)](indie/docs/assets/runtime-worker-guidance.png)
+
+[Producer guide](producer/README.md) · [Configure Indie for managed work](indie/RUNTIME.md#independent-ownership)
+
+## Publisher
+
+<a href="publisher/docs/brand/publisher-brand-sheet.png"><img src="publisher/docs/brand/publisher-mark.svg" alt="Publisher brand sheet" align="right" width="48" height="48"></a>
+
+Publisher coordinates GitHub pull request delivery and brings review feedback and check results back to agents. The Attention workspace shows deliveries that need a decision and the evidence for each pull request.
+
+[![Publisher’s Attention workspace showing two deliveries and merge evidence for the selected pull request](publisher/docs/images/operator-attention.png)](publisher/docs/images/operator-attention.png)
+
+[Publisher guide](publisher/README.md)
+
+## Copydesk
+
+<a href="copydesk/docs/brand/copydesk-brand-sheet.png"><img src="copydesk/docs/brand/copydesk-mark.svg" alt="Copydesk brand sheet" align="right" width="48" height="48"></a>
+
+Copydesk opens specifications and plans in Neovim beside the Indie conversation. Edit the draft there or send a selected passage with a comment back to the conversation.
+
+[![A specification open in a floating Neovim pane over the conversation](indie/docs/assets/documents-floating.png)](indie/docs/assets/documents-floating.png)
+
+[Copydesk guide](copydesk/README.md) · [Enable the Neovim companion](indie/docs/neovim-documents.md#enable-the-companion)
+
+## Stagehand
+
+<a href="stagehand/docs/brand/stagehand-brand-sheet.png"><img src="stagehand/docs/brand/stagehand-mark.svg" alt="Stagehand brand sheet" align="right" width="48" height="48"></a>
+
+Stagehand’s `worktree` command creates and tracks Git worktrees, protects active work, and supports explicit cleanup.
+
+[![Stagehand terminal output showing worktree counts, disk usage, and an active task](stagehand/docs/screenshots/tracking.png)](stagehand/docs/screenshots/tracking.png)
+
+[Stagehand guide](stagehand/README.md)
+
+## Releases
+
+The [releases](https://github.com/lanej/studio/releases) use `studio-vMAJOR.MINOR.PATCH` tags. Each release has a source archive, a manifest identifying the commit and component versions, and checksum-verified Stagehand binaries for macOS and Linux on ARM64 and x86-64. To install a specific release, check out its tag before running `just install`.
+
+## Issues and project history
+
+File new [issues](https://github.com/lanej/studio/issues) and open [pull requests](https://github.com/lanej/studio/pulls) in Studio. The former [Producer](https://github.com/lanej/producer), [Publisher](https://github.com/lanej/publisher), [Copydesk](https://github.com/lanej/copydesk), and [Worktree Manager](https://github.com/lanej/worktree-manager) repositories are archived and remain readable. Open issues moved here with redirects. The [history index](migration/history.md) links to original issues, pull requests, and releases.
