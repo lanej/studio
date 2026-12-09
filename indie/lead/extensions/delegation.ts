@@ -224,30 +224,30 @@ export function registerDelegation(
           role,
           purpose === "research" ? researchAssignment(brief, source) : brief,
           {
-          pi,
-          cwd: worktree.path,
-          configCwd: ctx.cwd,
-          model,
-          thinkingLevel: settings.reasoning,
-          maxTurns: 8,
-          signal: abort,
-          agentId: id,
-          sessionDir,
-          driverTools,
-          onSessionCreated(session) {
-            child = session;
-            if (
-              session.model?.provider !== model.provider ||
-              session.model.id !== model.id ||
-              z.enum(ReasoningLevel).safeParse(session.thinkingLevel).data !== settings.reasoning
-            )
-              throw new Error("The child runtime changed the requested model or reasoning level");
-            record.session = session.sessionManager.getSessionId();
-            const file = session.sessionManager.getSessionFile();
-            if (file !== undefined) record.sessionFile = file;
-            save(record);
+            pi,
+            cwd: worktree.path,
+            configCwd: ctx.cwd,
+            model,
+            thinkingLevel: settings.reasoning,
+            maxTurns: 8,
+            signal: abort,
+            agentId: id,
+            sessionDir,
+            driverTools,
+            onSessionCreated(session) {
+              child = session;
+              if (
+                session.model?.provider !== model.provider ||
+                session.model.id !== model.id ||
+                z.enum(ReasoningLevel).safeParse(session.thinkingLevel).data !== settings.reasoning
+              )
+                throw new Error("The child runtime changed the requested model or reasoning level");
+              record.session = session.sessionManager.getSessionId();
+              const file = session.sessionManager.getSessionFile();
+              if (file !== undefined) record.sessionFile = file;
+              save(record);
+            },
           },
-        },
         );
         const cancelled = abort.aborted || result.aborted;
         const failure = result.failure;
