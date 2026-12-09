@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc"><title id="title">Indie director's chair</title><desc id="desc">A lavender director’s chair with the Indie four-pointed star on its backrest; a secondary brand illustration.</desc><g id="chair">
+  <path d="M51 31V134M205 31V134" stroke="#EEF1EE" stroke-width="13" stroke-linecap="round"/>
+  <path d="M42 66H84M172 66H214" stroke="#EEF1EE" stroke-width="13" stroke-linecap="round"/>
+  <path d="M59 132 188 226M197 132 68 226" stroke="#EEF1EE" stroke-width="16" stroke-linecap="round"/>
+  <path d="M57 54 Q128 62 199 54 V117 Q128 128 57 117Z" fill="#C4B2D9"/>
+  <path d="M69 143 Q128 163 187 143V162Q128 179 69 162Z" fill="#C4B2D9"/>
+  <circle cx="128" cy="176" r="7" fill="#0D1513"/>
+  <g transform="translate(106 62) scale(0.171875)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#0D1513"/></g>
+</g><use href="#chair"/></svg>
