@@ -480,7 +480,7 @@ export function registerDiscovery(
       if (input.action === "revise") {
         const followup = storage((db) => db.reviseHandoff(record, ctx.sessionManager.getSessionId()));
         bind(followup, ctx);
-        run = { record: followup, session: ctx.sessionManager.getSessionId(), trigger: undefined, completed: false };
+        run = { record: followup, session: ctx.sessionManager.getSessionId(), trigger: undefined, completed: false, researchEvidence: false };
         socrates.refresh(ctx);
         return report(
           "A linked specification revision is selected. Save the corrections and plan only the work still needed.",
