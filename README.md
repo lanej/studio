@@ -1,17 +1,39 @@
 # Studio
 
-Studio is a collection of independently installable tools for planning, running, and publishing software changes.
+Studio is a suite of tools for building software with coding agents. Start with a conversation in Indie, turn larger changes into an approved plan, and follow the work through execution and pull request review. The tools share one repository and release, and each has its own setup guide.
 
-| Project | Role |
+## Start with Indie
+
+Indie is Studio’s terminal app for working with Pi. It can explore a codebase, make a local change, or guide you through a specification and plan. For everyday coding, Indie can run on its own.
+
+Installation requires Git and Bun 1.4.5 or newer on macOS or Linux.
+
+```sh
+git clone https://github.com/lanej/studio.git ~/src/studio
+cd ~/src/studio/indie
+bun run install:local
+```
+
+Add `~/.local/bin` to your `PATH` if needed, then run `indie` from the project you want to work on. If you’re upgrading from the former Studio app, the installer retires the recognized `studio` launcher and keeps existing settings and session data in place. See the [Indie guide](indie/docs/guide.md) for configuration and [Indie at work](indie/README.md#see-indie-at-work) for examples.
+
+## Add the tools you need
+
+| Tool | What it does |
 | --- | --- |
-| [Indie](indie/) | Pi-based planning, approvals, and the lead conversation |
-| [Producer](producer/) | Managed task execution and verification |
-| [Publisher](publisher/) | Pull request publication, review, and status tracking |
-| [Copydesk](copydesk/) | Document editing in Neovim |
-| [Stagehand](stagehand/) | Worktree allocation, protection, and cleanup |
+| [Indie](indie/README.md) | Opens the Pi conversation and keeps specifications, plans, and approvals in context. |
+| [Producer](producer/README.md) | Schedules approved tasks, supervises workers, and records verification evidence. |
+| [Publisher](publisher/README.md) | Coordinates GitHub pull request delivery and brings review feedback and status updates back to agents. |
+| [Copydesk](copydesk/README.md) | Lets you edit specifications and plans in Neovim and send feedback to the owning conversation. |
+| [Stagehand](stagehand/README.md) | Creates and tracks Git worktrees through the `worktree` command. It protects active work and supports explicit cleanup. |
 
-Build and install individual tools from their project directories. Install Indie with `cd indie && bun run install:local`, then run `indie` to open a session.
+For managed work, [configure Indie’s runtime integrations](indie/RUNTIME.md#independent-ownership). To review plans alongside the conversation, [enable Indie’s Neovim companion](indie/docs/neovim-documents.md#enable-the-companion).
 
-Use a checkout of a `studio-vMAJOR.MINOR.PATCH` tag to install a coordinated release. The release contains a source archive and a manifest that records the tagged commit, component versions, and archive digest.
+## Install and update together
 
-See [collection cutover](migration/) for rehearsal and issue migration.
+The [releases](https://github.com/lanej/studio/releases) use `studio-vMAJOR.MINOR.PATCH` tags. Each release has a source archive, a manifest identifying the commit and component versions, and checksum-verified Stagehand binaries for macOS and Linux on ARM64 and x86-64. To build from a specific release, check out its tag and use the setup instructions for the tools you want.
+
+If you use the [dotfiles workstation configuration](https://github.com/lanej/dotfiles), `project-update update studio` updates the collection from a single checkout.
+
+## Issues and project history
+
+File new [issues](https://github.com/lanej/studio/issues) and open [pull requests](https://github.com/lanej/studio/pulls) in Studio. The former [Producer](https://github.com/lanej/producer), [Publisher](https://github.com/lanej/publisher), [Copydesk](https://github.com/lanej/copydesk), and [Worktree Manager](https://github.com/lanej/worktree-manager) repositories are archived and remain readable. Open issues moved here with redirects. The [history index](migration/history.md) links to original issues, pull requests, and releases.
