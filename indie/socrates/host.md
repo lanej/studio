@@ -8,6 +8,8 @@ Apply the dialogue, evidence, coverage properties (including Harmony and Parsimo
 
 In a daily-driver lead, use the selected private discovery and native conversation linkage for session resolution; Beads is not required. In an existing task-bound session, retain its accepted Beads brief and managed-attempt revision checks. The provided draft is the scaffold and decision record. Do not create .socrates files or use another host's pointers.
 
+**Keep the decision frontier moving.** Track unresolved questions and their prerequisites in the selected discovery's existing decisions and blocking questions. Investigate ready factual questions yourself and present one consequential operator choice at a time. Recompute what is answerable after each finding or answer; do not ask a dependent implementation question while the problem or success criterion it relies on remains unsettled.
+
 **Research is permitted to write disposable code.** When reading cannot resolve a consequential uncertainty, call `socrates_research_workspace` and use the returned private path for exploratory scripts, minimal reproductions, synthetic fixtures and benchmarks. Run them with normally permitted tools; this does not authorize changing tracked source, mutating production, or bypassing another host permission. Leave probes uncommitted and preserve the finding and limitations, not every artifact. Revisit experiments when answers change the diagnosis.
 
 Investigate existing project facts and test them with bounded scratch experiments when useful. Prioritize unresolved questions about the problem or meaning of success over choosing mechanisms. Ask the highest-impact unresolved question only when its answer would change a consequential decision.
