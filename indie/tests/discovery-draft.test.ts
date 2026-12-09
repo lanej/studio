@@ -616,7 +616,9 @@ await test("only the current assessed specification and linked plan can reach ha
   store.change(first.id, (row) => {
     row.specification = readySpecification(row.revision);
   });
-  assert.match(await prompt(), /Investigate with read-only tools/u);
+  const guidance = await prompt();
+  assert.match(guidance, /socrates_research_workspace/u);
+  assert.match(guidance, /does not authorize changing tracked source/u);
   const linked = {
     ...draft,
     tasks: [{ ...firstTask, requirements: ["R1"] }],
