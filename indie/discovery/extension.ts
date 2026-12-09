@@ -174,8 +174,7 @@ export function registerDiscovery(
         content: [
           {
             type: "text",
-            text:
-              `Private research workspace: ${workspace}\nCreate and run temporary experiments there with the host's permitted tools. Do not commit or stage the probes. Keep inputs read-only, avoid production side effects, and retain only consequential findings and limits in the accepted specification.`,
+            text: `Private research workspace: ${workspace}\nCreate and run temporary experiments there with the host's permitted tools. Do not commit or stage the probes. Keep inputs read-only, avoid production side effects, and retain only consequential findings and limits in the accepted specification.`,
           },
         ],
         details: { workspace },
