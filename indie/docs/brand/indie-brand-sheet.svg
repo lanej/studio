@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 1536 1024" role="img" aria-labelledby="title desc"><title id="title">Indie — glyph-first brand sheet</title><desc id="desc">Approved Indie identity. A lavender U+2726 four-pointed star anchors the wordmark; the director’s chair remains a secondary illustration. Sage Midnight palette, terminal sample and component usage are shown.</desc>
+<rect x="0" y="0" width="1536" height="1024" rx="0" fill="#0D1513"/>
+<text x="45" y="48" fill="#C4B2D9" font-size="16" font-weight="600" letter-spacing="2" font-family="Noto Sans Display, Arial, sans-serif">S T U D I O   E C O S Y S T E M</text>
+<path d="M313 42H1133" stroke="#47594D" />
+<text x="1165" y="48" fill="#EEF1EE" font-size="15" font-weight="600" letter-spacing="1" font-family="Noto Sans Display, Arial, sans-serif">B R A N D   S H E E T   /   I N D I E</text>
+<text x="1451" y="48" fill="#C4B2D9" font-size="16" font-weight="600" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">V1</text>
+<g transform="translate(39 111) scale(0.51953125)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#C4B2D9"/></g>
+<text x="190" y="228" fill="#EEF1EE" font-size="125" font-weight="600" letter-spacing="0" font-family="Noto Serif Display, Georgia, serif">Indie</text>
+<text x="49" y="300" fill="#C4B2D9" font-size="22" font-weight="600" letter-spacing="1.5" font-family="Noto Sans Display, Arial, sans-serif">T H E   C R E A T I V E   L E A D</text>
+<text x="49" y="359" fill="#EEF1EE" font-size="24" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Investigate the problem. Shape the plan.</text>
+<text x="49" y="397" fill="#EEF1EE" font-size="24" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Make changes in context. Lead the work</text>
+<text x="49" y="435" fill="#EEF1EE" font-size="24" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">with or without the rest of Studio.</text>
+<path d="M553 90V463M965 90V463" stroke="#47594D" stroke-width="1.5"/>
+<g transform="translate(626 110) scale(1.12)"><g id="chair">
+  <path d="M51 31V134M205 31V134" stroke="#EEF1EE" stroke-width="13" stroke-linecap="round"/>
+  <path d="M42 66H84M172 66H214" stroke="#EEF1EE" stroke-width="13" stroke-linecap="round"/>
+  <path d="M59 132 188 226M197 132 68 226" stroke="#EEF1EE" stroke-width="16" stroke-linecap="round"/>
+  <path d="M57 54 Q128 62 199 54 V117 Q128 128 57 117Z" fill="#C4B2D9"/>
+  <path d="M69 143 Q128 163 187 143V162Q128 179 69 162Z" fill="#C4B2D9"/>
+  <circle cx="128" cy="176" r="7" fill="#0D1513"/>
+  <g transform="translate(106 62) scale(0.171875)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#0D1513"/></g>
+</g><use href="#chair"/></g>
+<text x="648" y="435" fill="#C4B2D9" font-size="17" font-weight="600" letter-spacing="2.5" font-family="Noto Sans Display, Arial, sans-serif">SECONDARY ILLUSTRATION</text>
+<text x="1001" y="103" fill="#C4B2D9" font-size="18" font-weight="600" letter-spacing="3" font-family="Noto Sans Display, Arial, sans-serif">G L Y P H</text>
+<rect x="1000" y="131" width="178" height="170" rx="18" fill="#0D1513" stroke="#47594D" stroke-width="1.5"/>
+<g transform="translate(1018 136) scale(0.5546875)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#C4B2D9"/></g>
+<text x="1196" y="189" fill="#EEF1EE" font-size="29" font-weight="700" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">✦  U+2726</text>
+<text x="1196" y="226" fill="#C4B2D9" font-size="15" font-weight="600" letter-spacing="1.5" font-family="Noto Sans Display, Arial, sans-serif">BLACK FOUR-POINTED STAR</text>
+<text x="1197" y="270" fill="#EEF1EE" font-size="20" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Canonical terminal glyph.</text>
+<text x="1197" y="301" fill="#EEF1EE" font-size="20" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Vector form inherits its shape.</text>
+<path d="M1000 326H1492" stroke="#47594D" />
+<text x="1001" y="357" fill="#C4B2D9" font-size="16" font-weight="600" letter-spacing="2" font-family="Noto Sans Display, Arial, sans-serif">W O R D M A R K   L O C K U P S</text>
+<rect x="1002" y="379" width="236" height="74" rx="17" fill="#0D1513" stroke="#47594D" stroke-width="1.5"/>
+<g transform="translate(1014 388) scale(0.2265625)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#C4B2D9"/></g>
+<text x="1076" y="430" fill="#EEF1EE" font-size="43" font-weight="600" letter-spacing="0" font-family="Noto Serif Display, Georgia, serif">Indie</text>
+<rect x="1263" y="379" width="228" height="74" rx="17" fill="#C4B2D9"/>
+<g transform="translate(1271 388) scale(0.2265625)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#0D1513"/></g>
+<text x="1336" y="430" fill="#0D1513" font-size="43" font-weight="600" letter-spacing="0" font-family="Noto Serif Display, Georgia, serif">Indie</text>
+<path d="M32 485H1505" stroke="#47594D" />
+<text x="37" y="524" fill="#C4B2D9" font-size="17" font-weight="600" letter-spacing="2" font-family="Noto Sans Display, Arial, sans-serif">C O L O R   P A L E T T E   /   S A G E   M I D N I G H T</text>
+<text x="593" y="524" fill="#C4B2D9" font-size="17" font-weight="600" letter-spacing="2" font-family="Noto Sans Display, Arial, sans-serif">T E R M I N A L</text>
+<text x="1012" y="524" fill="#C4B2D9" font-size="17" font-weight="600" letter-spacing="2" font-family="Noto Sans Display, Arial, sans-serif">U I   E X A M P L E S</text>
+<path d="M568 511V754M993 511V754" stroke="#47594D"/>
+<rect x="35" y="549" width="115" height="110" rx="18" fill="#C4B2D9"/>
+<text x="35" y="689" fill="#EEF1EE" font-size="18" font-weight="600" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Lavender</text>
+<text x="35" y="715" fill="#D7DFD9" font-size="16" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">#C4B2D9</text>
+<text x="35" y="740" fill="#C4B2D9" font-size="12" font-weight="600" letter-spacing="1.5" font-family="Noto Sans Display, Arial, sans-serif">IDENTITY</text>
+<rect x="169" y="549" width="115" height="110" rx="18" fill="#EEF1EE"/>
+<text x="169" y="689" fill="#EEF1EE" font-size="18" font-weight="600" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Off-white</text>
+<text x="169" y="715" fill="#D7DFD9" font-size="16" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">#EEF1EE</text>
+<text x="169" y="740" fill="#C4B2D9" font-size="12" font-weight="600" letter-spacing="1.5" font-family="Noto Sans Display, Arial, sans-serif">WORDMARK</text>
+<rect x="303" y="549" width="115" height="110" rx="18" fill="#0D1513" stroke="#C4B2D9" stroke-width="1.5"/>
+<text x="303" y="689" fill="#EEF1EE" font-size="18" font-weight="600" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Midnight</text>
+<text x="303" y="715" fill="#D7DFD9" font-size="16" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">#0D1513</text>
+<text x="303" y="740" fill="#C4B2D9" font-size="12" font-weight="600" letter-spacing="1.5" font-family="Noto Sans Display, Arial, sans-serif">BACKGROUND</text>
+<rect x="437" y="549" width="115" height="110" rx="18" fill="#17231E"/>
+<text x="437" y="689" fill="#EEF1EE" font-size="18" font-weight="600" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Surface</text>
+<text x="437" y="715" fill="#D7DFD9" font-size="16" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">#17231E</text>
+<text x="437" y="740" fill="#C4B2D9" font-size="12" font-weight="600" letter-spacing="1.5" font-family="Noto Sans Display, Arial, sans-serif">CHROME</text>
+<rect x="591" y="550" width="378" height="198" rx="18" fill="#0D1513" stroke="#47594D" stroke-width="1.5"/>
+<rect x="592" y="550" width="376" height="34" rx="17" fill="#17231E"/>
+<circle cx="615" cy="567" r="7" fill="#F18C96"/><circle cx="637" cy="567" r="7" fill="#E8C88B"/><circle cx="659" cy="567" r="7" fill="#A6CD82"/>
+<text x="612" y="624" fill="#C4B2D9" font-size="24" font-weight="600" letter-spacing="0" font-family="Noto Sans Mono, monospace">✦  indie  plan → implement</text>
+<text x="631" y="666" fill="#EEF1EE" font-size="20" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">☑ analyze   ☑ design</text>
+<text x="631" y="703" fill="#EEF1EE" font-size="20" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">☐ implement</text>
+<rect x="1019" y="550" width="480" height="67" rx="15" fill="#17231E" stroke="#47594D" stroke-width="1.5"/>
+<g transform="translate(1031 558) scale(0.1875)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#C4B2D9"/></g>
+<text x="1090" y="594" fill="#EEF1EE" font-size="25" font-weight="700" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Indie</text>
+<text x="1200" y="594" fill="#A3B1A7" font-size="22" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Producer  /  Publisher</text>
+<rect x="1019" y="638" width="480" height="88" rx="15" fill="#17231E" stroke="#47594D" stroke-width="1.5"/>
+<g transform="translate(1031 657) scale(0.203125)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#C4B2D9"/></g>
+<text x="1094" y="689" fill="#EEF1EE" font-size="23" font-weight="700" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Indie</text>
+<text x="1203" y="689" fill="#A3B1A7" font-size="21" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Investigating requirements...</text>
+<path d="M32 780H1505" stroke="#47594D" />
+<text x="37" y="820" fill="#C4B2D9" font-size="17" font-weight="600" letter-spacing="2" font-family="Noto Sans Display, Arial, sans-serif">I N   T H E   S T U D I O   E C O S Y S T E M</text>
+<text x="805" y="820" fill="#C4B2D9" font-size="17" font-weight="600" letter-spacing="2" font-family="Noto Sans Display, Arial, sans-serif">U S A G E   G U I D E L I N E S</text>
+<text x="1202" y="820" fill="#C4B2D9" font-size="17" font-weight="600" letter-spacing="2" font-family="Noto Sans Display, Arial, sans-serif">S I Z E   S P E C I M E N S</text>
+<path d="M784 802V993M1182 802V993" stroke="#47594D"/>
+
+<circle cx="92" cy="883" r="34" fill="#ACC8B7"/>
+<text x="35" y="945" fill="#EEF1EE" font-size="21" font-weight="600" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Studio</text>
+<text x="35" y="968" fill="#A3B1A7" font-size="12" font-weight="500" letter-spacing="1" font-family="Noto Sans Display, Arial, sans-serif">ECOSYSTEM</text>
+<rect x="178" y="845" width="147" height="126" rx="13" fill="#17231E" stroke="#C4B2D9" stroke-width="1.5"/>
+<g transform="translate(211 849) scale(0.28515625)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#C4B2D9"/></g>
+<text x="190" y="945" fill="#EEF1EE" font-size="21" font-weight="600" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Indie</text>
+<text x="190" y="968" fill="#A3B1A7" font-size="12" font-weight="500" letter-spacing="1" font-family="Noto Sans Display, Arial, sans-serif">CREATIVE LEAD</text>
+
+<g transform="translate(376 855) scale(0.21484375)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#95B5D3"/></g>
+<text x="349" y="945" fill="#EEF1EE" font-size="21" font-weight="600" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Producer</text>
+<text x="349" y="968" fill="#A3B1A7" font-size="12" font-weight="500" letter-spacing="1" font-family="Noto Sans Display, Arial, sans-serif">EXECUTION</text>
+
+<g transform="translate(537 855) scale(0.21484375)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#D89DAE"/></g>
+<text x="510" y="945" fill="#EEF1EE" font-size="21" font-weight="600" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Publisher</text>
+<text x="510" y="968" fill="#A3B1A7" font-size="12" font-weight="500" letter-spacing="1" font-family="Noto Sans Display, Arial, sans-serif">DELIVERY</text>
+
+<g transform="translate(678 855) scale(0.21484375)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#E8C88B"/></g>
+<text x="651" y="945" fill="#EEF1EE" font-size="21" font-weight="600" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">Copydesk</text>
+<text x="651" y="968" fill="#A3B1A7" font-size="12" font-weight="500" letter-spacing="1" font-family="Noto Sans Display, Arial, sans-serif">EDITING</text>
+<text x="804" y="862" fill="#EEF1EE" font-size="19" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">01   ✦ is the canonical, single-code-point glyph.</text>
+<text x="804" y="896" fill="#EEF1EE" font-size="19" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">02   Chair is secondary; never replace the glyph.</text>
+<text x="804" y="930" fill="#EEF1EE" font-size="19" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">03   Lavender / off-white on Midnight.</text>
+<text x="804" y="964" fill="#EEF1EE" font-size="19" font-weight="normal" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">04   Verify terminal font fallback at 1 cell.</text>
+<rect x="1209" y="849" width="86" height="90" rx="16" fill="#0D1513" stroke="#C4B2D9" stroke-width="1.5"/>
+<g transform="translate(1227 866) scale(0.1953125)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#C4B2D9"/></g>
+<rect x="1316" y="849" width="86" height="90" rx="16" fill="#0D1513" stroke="#C4B2D9" stroke-width="1.5"/>
+<g transform="translate(1330 863) scale(.22)"><use href="#chair"/></g>
+<rect x="1423" y="849" width="86" height="90" rx="16" fill="#C4B2D9"/>
+<g transform="translate(1436 863) scale(0.234375)"><path d="M128 20 C139 87 169 117 236 128 C169 139 139 169 128 236 C117 169 87 139 20 128 C87 117 117 87 128 20Z" fill="#0D1513"/></g>
+<text x="1221" y="968" fill="#EEF1EE" font-size="14" font-weight="600" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">GLYPH</text>
+<text x="1325" y="968" fill="#EEF1EE" font-size="14" font-weight="600" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">CHAIR</text>
+<text x="1439" y="968" fill="#EEF1EE" font-size="14" font-weight="600" letter-spacing="0" font-family="Noto Sans Display, Arial, sans-serif">TILE</text>
+</svg>
