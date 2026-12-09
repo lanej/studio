@@ -1,5 +1,7 @@
 # Indie
 
+![Indie: the lavender four-pointed star and wordmark on Sage Midnight](docs/brand/indie-lockup-midnight.svg)
+
 **A workshop for coding agents.**
 
 Investigate a codebase, shape a plan, and make changes with an agent in your terminal. Indie keeps the conversation, the decisions, and the work in view—from a quick fix in your current checkout to a set of tasks running in separate worktrees.

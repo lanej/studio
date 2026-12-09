@@ -1,4 +1,8 @@
-# Studio identity
+# Studio identities
+
+**[Indie](indie.md)** has its own glyph-first identity: `✦` (U+2726). The director's chair is its secondary illustration. Studio's Full Spectrum aperture remains the collection identity.
+
+## Studio identity
 
 **Full Spectrum** is the default color treatment for Studio’s **Cut** aperture. Six colored blades surround an open hexagon in the README, website, and Studio favicon. Interactive `studio` and `indie lead` sessions display the transparent aperture and outlined wordmark when Pi can show inline images. With terminal graphics unavailable or images disabled, Studio draws the six blades in colored text cells. Both versions fit shorter panes. The smallest panes show the Studio name. At 72 columns by 24 rows or larger, Studio places the configured companion marks in a grid to the right of the aperture and wordmark. One or two companions occupy a single column. Three or four fill two columns. Text terminals use the same arrangement with companion names. Producer follows `runtime.enabled`, Publisher follows `integrations.octo.enabled`, Stagehand follows `integrations.worktrees.enabled`, and Copydesk requires both the Neovim and Zellij integrations. Set `startup = "studio-only"` under `[display]` to keep the aperture alone at any size. The one-cell status-line glyph uses the theme accent.
 
