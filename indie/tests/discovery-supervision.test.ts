@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { discoverySchema, HandoffPhase } from "../discovery/model.ts";
 import { supervisionRows } from "../discovery/supervision-panel.ts";
-import { reserveSupervisionNotice, supervisionStatus } from "../discovery/supervision.ts";
+import { reserveSupervisionNotice, supervisionContext, supervisionStatus } from "../discovery/supervision.ts";
 import { ExecutionPhase } from "../execution/phase.ts";
 import { executionSchema, VerificationPhase } from "../execution/store.ts";
 
@@ -68,6 +68,39 @@ function completed(bead: string) {
     message: "Beads closure confirmed",
   });
 }
+
+await test("supervision excludes old discovery context while retaining current tool receipts", () => {
+  const messages = [
+    { role: "user", content: "Proposed solution before discovery" },
+    { role: "assistant", content: "Hypotheses and discarded alternatives" },
+    { role: "custom", customType: "studio:supervision", content: "Approved handoff notice" },
+    { role: "assistant", content: "Inspecting current saved state", toolCallId: "inspect" },
+    { role: "toolResult", content: "Current approved graph and receipts", toolCallId: "inspect" },
+  ];
+  assert.deepEqual(supervisionContext(messages), messages.slice(2));
+  assert.equal(messages.length, 5, "The full operator transcript remains intact");
+});
+
+await test("latest operator input is the next supervisor context boundary", () => {
+  const messages = [
+    { role: "custom", customType: "studio:supervision", content: "Previous handoff" },
+    { role: "assistant", content: "Prior result" },
+    { role: "user", content: "Investigate the newly blocked task" },
+    { role: "assistant", content: "Reading saved work" },
+  ];
+  assert.deepEqual(supervisionContext(messages), messages.slice(2));
+});
+
+await test("without a current user turn or supervision notice, no history is admitted", () => {
+  assert.deepEqual(
+    supervisionContext([
+      { role: "assistant", content: "Old analysis" },
+      { role: "toolResult", content: "Stale result" },
+      { role: "custom", customType: "other-extension", content: "Unrelated" },
+    ]),
+    [],
+  );
+});
 
 await test("unretained supervision notices can be retried while retained receipts stay acknowledged", () => {
   const ownership = discoverySchema.parse(record).handoff?.supervision;
