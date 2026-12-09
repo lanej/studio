@@ -14,7 +14,7 @@ import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { registerSocratesControls } from "../lead/extensions/socrates.ts";
-import { continueDiscovery, interrogationContinuation } from "./interrogation-continuation.ts";
+import { acceptedResearchReceipt, continueDiscovery, interrogationContinuation } from "./interrogation-continuation.ts";
 import { specificationGaps, SpecStatus } from "../socrates/spec.ts";
 import { specificationToken } from "../socrates/assessment.ts";
 import { prepareSpecificationFreeze } from "../socrates/freeze.ts";
@@ -67,7 +67,7 @@ export function registerDiscovery(
   const discoveryBusy = () => pending || runningDiscoveryCommand;
   const documentActionBusy = () => discoveryBusy() || documents.pending();
   let selected: string | undefined;
-  let run: { record: Discovery; session: string; trigger: string | undefined; completed: boolean } | undefined;
+  let run: { record: Discovery; session: string; trigger: string | undefined; completed: boolean; researchEvidence: boolean } | undefined;
   const offered = new Map<string, string>();
   const storage = <T>(operation: (store: Discoveries) => T): T => {
     const db = new Discoveries();
@@ -207,6 +207,7 @@ export function registerDiscovery(
             session: ctx.sessionManager.getSessionId(),
             trigger: event.messageType === "custom" ? event.message.customType : undefined,
             completed: false,
+            researchEvidence: false,
           };
     const directCoding =
       "You are the coding agent in the current checkout. Carry out requested code changes directly, using your editing, shell, and verification tools. For a requested plan, plan locally. Socrates is an optional workflow started by the operator.";
@@ -907,6 +908,16 @@ export function registerDiscovery(
       }
     },
   });
+  pi.on("tool_result", (event, ctx) => {
+    if (
+      run !== undefined &&
+      event.toolName === "studio_delegate" &&
+      !event.isError &&
+      run.session === ctx.sessionManager.getSessionId() &&
+      acceptedResearchReceipt(event.details, run.record.id)
+    )
+      run.researchEvidence = true;
+  });
   pi.on("agent_end", (event) => {
     if (!run) return;
     const last = event.messages.findLast((message) => message.role === "assistant");
@@ -987,7 +998,7 @@ export function registerDiscovery(
           ];
     const decision = interrogationContinuation({
       hasGaps: gaps.length > 0,
-      hasProgress: changed,
+      hasProgress: changed || completed.researchEvidence,
       postFreeze: completed.trigger === frozenDiscoveryTurn,
     });
     if (decision !== "continue") {
