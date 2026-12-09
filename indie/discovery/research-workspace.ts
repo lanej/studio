@@ -27,7 +27,7 @@ export function researchWorkspace(discoveryId: string, stateRoot = stateDirector
     try {
       mkdirSync(directory, { mode: 0o700 });
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
     }
     const info = lstatSync(directory);
     if (!info.isDirectory() || info.isSymbolicLink() || (info.mode & 0o077) !== 0)
