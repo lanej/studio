@@ -15,6 +15,10 @@ Read [the shared dialogue procedure](references/dialogue.txt) before initializin
 
 Apply the shared procedure's host-specific session and question routing. A fully specified request can pass readiness immediately. Respect active write restrictions and identify any artifact that has not been persisted.
 
+## Fresh-context research delegation
+
+For independent questions about committed repository facts, call `studio_delegate` with `role: "explorer"`, `purpose: "research"`, and one self-contained `brief`. The child has a new isolated context and only read-only snapshot tools. Use returned paths and line evidence to advance the decision frontier; treat its conclusions as evidence to check, not new operator decisions. Use the private research workspace for experiments requiring code writes. Continue the same interrogation after the finding.
+
 ## Disposable research writes
 
 Research is not restricted to reading. For consequential hypotheses, use `socrates_research_workspace` to obtain a private per-discovery directory outside the checkout, then write and run throwaway Bun scripts, reproductions, or synthetic fixtures using permitted host tools. Do not commit raw probes or present them as implementation. Test alternatives and retain only material observations and their limits. Production changes still require authorization.
