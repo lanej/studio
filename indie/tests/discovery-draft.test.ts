@@ -263,7 +263,10 @@ await test("the approving lead supervises its selected Producer goal while runti
       toolName: "write",
       input: { path: "example.txt", content: "out of scope" },
     });
-  assert.match(await prompt(), /Studio is supervising the selected approved handoff/u);
+  const supervisionPrompt = await prompt();
+  assert.match(supervisionPrompt, /Studio is supervising the approved handoff/u);
+  assert.match(supervisionPrompt, /Prior discovery dialogue is excluded/u);
+  assert.match(supervisionPrompt, /recover_socrates_work/u);
   assert.equal((await write())?.block, true);
 
   const settings = await readFile(config, "utf8");
