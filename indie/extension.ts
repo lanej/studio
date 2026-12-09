@@ -98,9 +98,13 @@ export function registerStudio(
   pi.on("session_before_switch", () => (documentPending() ? { cancel: true } : undefined));
   pi.on("session_before_fork", () => (documentPending() ? { cancel: true } : undefined));
   pi.on("session_before_tree", () => (documentPending() ? { cancel: true } : undefined));
-  const delegation = registerDelegation(pi, () => {
-    idle.terminalInput();
-  });
+  const delegation = registerDelegation(
+    pi,
+    () => {
+      idle.terminalInput();
+    },
+    discovery?.selectedId,
+  );
   if (!managed) {
     registerIdleTrim(
       pi,

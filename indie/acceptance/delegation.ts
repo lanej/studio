@@ -21,6 +21,7 @@ enum Scenario {
   StatusError = "--status-error",
   UnconfirmedExit = "--unconfirmed-exit",
   Cancel = "--cancel",
+  Research = "--research",
 }
 enum RpcCommand {
   Prompt = "prompt",
@@ -43,11 +44,22 @@ const attemptSchema = z.object({
   state: z.string(),
   role: z.enum(AgentRole),
   reasoning: z.enum(ReasoningLevel),
+  purpose: z.literal("research").optional(),
+  discovery: z.uuid().optional(),
   source: z.string(),
   worktree: z.object({ path: z.string(), owner_id: z.string() }).optional(),
   session: z.string().optional(),
   sessionFile: z.string().optional(),
 });
+const childReadReceiptSchema = z.object({
+  type: z.literal("message"),
+  message: z.object({
+    role: z.literal("toolResult"),
+    toolName: z.literal("read"),
+    content: z.array(z.object({ type: z.literal("text"), text: z.string() })),
+  }),
+});
+
 type ModelRequest = z.infer<typeof requestSchema>;
 type DelegatedRole = AgentRole.Explorer | AgentRole.Reviewer;
 const toolNames = (request: ModelRequest) => request.tools.map((tool) => tool.function.name);
@@ -94,7 +106,11 @@ function fixtureProvider(scenario: Scenario, role: DelegatedRole) {
             name: "studio_delegate",
             arguments: JSON.stringify({
               role,
-              brief: "Read fixture.txt",
+              ...(scenario === Scenario.Research ? { purpose: "research" } : {}),
+              brief:
+                scenario === Scenario.Research
+                  ? "What evidence in fixture.txt supports the claim that the committed snapshot differs from uncommitted edits?"
+                  : "Read fixture.txt",
             }),
           }
         : { name: "read", arguments: JSON.stringify({ path: "fixture.txt" }) };
@@ -343,7 +359,9 @@ process.exit(result.status ?? 1);
       await rpc(
         "lead",
         RpcCommand.Prompt,
-        "Delegate repository inspection. Author-only explanation: yellow lighthouse.",
+        scenario === Scenario.Research
+          ? "/socrates Research committed fixture evidence"
+          : "Delegate repository inspection. Author-only explanation: yellow lighthouse.",
       );
       if (scenario === Scenario.Cancel) {
         await bounded(provider.childStarted, "The Explorer did not reach the fixture provider");
@@ -364,6 +382,12 @@ process.exit(result.status ?? 1);
       assert.equal(attempt.source, source);
       assert.equal(attempt.role, role);
       assert.equal(attempt.reasoning, efforts[role]);
+      if (scenario === Scenario.Research) {
+        assert.equal(attempt.purpose, "research");
+        assert.ok(attempt.discovery !== undefined);
+      } else {
+        assert.equal(attempt.purpose, undefined);
+      }
       const [lead] = provider.requests;
       assert.ok(lead !== undefined);
       assert.ok(toolNames(lead).includes("studio_delegate"));
@@ -458,10 +482,21 @@ process.exit(result.status ?? 1);
               message.content.includes(coldReadInstructions),
           );
           assert.equal(hasReviewInstructions, role === AgentRole.Reviewer);
+          if (scenario === Scenario.Research) {
+            assert.match(JSON.stringify(child.messages), /Socrates independent research/u);
+            assert.match(JSON.stringify(child.messages), /Committed source revision/u);
+            assert.match(JSON.stringify(child.messages), /Counterevidence or unresolved uncertainty/u);
+          }
           assert.doesNotMatch(JSON.stringify(child.messages), /yellow lighthouse/);
           assert.deepEqual(new Set(toolNames(child)), new Set(["read", "ls", "find", "grep"]));
-          assert.match(transcript, /committed fixture evidence/);
-          assert.doesNotMatch(transcript, /uncommitted change/);
+          const readContents = transcript
+            .trim()
+            .split("\n")
+            .flatMap((line) => {
+              const parsed = childReadReceiptSchema.safeParse(JSON.parse(line));
+              return parsed.success ? parsed.data.message.content.map((part) => part.text) : [];
+            });
+          assert.deepEqual(readContents, ["committed fixture evidence\n"]);
           console.log("Native Pi delegation, exact worktree and snapshot tools verified.");
         }
       }
@@ -499,6 +534,14 @@ for (const role of roles) {
   const fixture = await mkdtemp(join(tmpdir(), "studio-delegation-"));
   try {
     await exercise(scenario, await realpath(fixture), role);
+  } finally {
+    await rm(fixture, { recursive: true, force: true });
+  }
+}
+if (scenario === Scenario.Complete) {
+  const fixture = await mkdtemp(join(tmpdir(), "studio-socrates-research-"));
+  try {
+    await exercise(Scenario.Research, await realpath(fixture), AgentRole.Explorer);
   } finally {
     await rm(fixture, { recursive: true, force: true });
   }

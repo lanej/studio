@@ -12,10 +12,21 @@ import { commit, delegateTool, roleSchema, State, textResult, type Attempt } fro
 import { existing, save, stateHome, unresolved } from "../../delegation/store.ts";
 import { allocate, allocationAuthority, observeAllocation } from "../../delegation/worktree.ts";
 import { snapshotTools } from "../../delegation/snapshot-tools.ts";
+import { researchAssignment, researchResponse, requireResearchDiscovery } from "../../delegation/research.ts";
 
-const delegateInput = z.object({ role: roleSchema, brief: z.string().trim().min(1).max(8000) }).strict();
+const delegateInput = z
+  .object({
+    role: roleSchema,
+    brief: z.string().trim().min(1).max(8000),
+    purpose: z.literal("research").optional(),
+  })
+  .strict();
 
-export function registerDelegation(pi: ExtensionAPI, onChange: () => void) {
+export function registerDelegation(
+  pi: ExtensionAPI,
+  onChange: () => void,
+  selectedDiscovery?: (ctx: ExtensionContext) => string | undefined,
+) {
   const active = new Map<string, AbortController>();
   const reconciling = new Set<string>();
   let leadModel: ModelSelection | undefined;
@@ -54,7 +65,7 @@ export function registerDelegation(pi: ExtensionAPI, onChange: () => void) {
   pi.on("before_agent_start", (event, ctx) => {
     const available = pi.getActiveTools().includes(delegateTool) && syncTool(ctx);
     const guidance = available
-      ? `Use ${delegateTool} to delegate repository inspection or review.`
+      ? `Use ${delegateTool} for independent repository inspection, review, or Socrates research. For a researchable Socrates question, use role explorer, purpose research, and a self-contained question: the child has a fresh context and sees only the committed snapshot.`
       : "Managed delegation is unavailable in this session. If asked to delegate, tell the operator.";
     return {
       systemPrompt: `${event.systemPrompt}\n\n${guidance} Do not launch Codex or Claude Code from the shell as a substitute for a Studio subagent.`,
@@ -99,11 +110,13 @@ export function registerDelegation(pi: ExtensionAPI, onChange: () => void) {
     name: delegateTool,
     label: "Delegate repository inspection",
     defaultActive: false,
-    description: "Ask an Explorer or Reviewer to inspect the committed repository in a managed worktree.",
+    description:
+      "Ask an isolated Explorer or Reviewer to inspect a committed snapshot. During Socrates, use purpose research with Explorer for an independent, evidence-backed answer to one factual question.",
     exposure: "model-only",
     parameters: Type.Object(
       {
         role: Type.Union([Type.Literal(AgentRole.Explorer), Type.Literal(AgentRole.Reviewer)]),
+        purpose: Type.Optional(Type.Literal("research")),
         brief: Type.String({
           description:
             "For a Reviewer, give the capability, acceptance criteria, relevant project guidance, intended base, and available verification evidence. Leave the author's implementation explanation out so the reviewer can trace the code independently.",
@@ -114,7 +127,8 @@ export function registerDelegation(pi: ExtensionAPI, onChange: () => void) {
       { additionalProperties: false },
     ),
     async execute(_call, params, signal, _update, ctx) {
-      const { role, brief } = delegateInput.parse(params);
+      const { role, brief, purpose } = delegateInput.parse(params);
+      const discoveryId = requireResearchDiscovery(role, purpose, selectedDiscovery?.(ctx));
       const config = await loadConfig();
       const parent = ctx.sessionManager.getSessionId();
       const managerExecutable = await requireIntegration(config, "worktrees").catch((error: unknown) => {
@@ -186,6 +200,7 @@ export function registerDelegation(pi: ExtensionAPI, onChange: () => void) {
           id,
           parent,
           role,
+          ...(purpose === "research" ? { purpose, discovery: discoveryId } : {}),
           source,
           repository: ctx.cwd,
           model: `${model.provider}/${model.id}`,
@@ -204,44 +219,55 @@ export function registerDelegation(pi: ExtensionAPI, onChange: () => void) {
         save(record);
         const sessionDir = join(stateHome(), "sessions", id);
         mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-        const result = await runner.runChild(ctx, role, brief, {
-          pi,
-          cwd: worktree.path,
-          configCwd: ctx.cwd,
-          model,
-          thinkingLevel: settings.reasoning,
-          maxTurns: 8,
-          signal: abort,
-          agentId: id,
-          sessionDir,
-          driverTools,
-          onSessionCreated(session) {
-            child = session;
-            if (
-              session.model?.provider !== model.provider ||
-              session.model.id !== model.id ||
-              z.enum(ReasoningLevel).safeParse(session.thinkingLevel).data !== settings.reasoning
-            )
-              throw new Error("The child runtime changed the requested model or reasoning level");
-            record.session = session.sessionManager.getSessionId();
-            const file = session.sessionManager.getSessionFile();
-            if (file !== undefined) record.sessionFile = file;
-            save(record);
+        const result = await runner.runChild(
+          ctx,
+          role,
+          purpose === "research" ? researchAssignment(brief, source) : brief,
+          {
+            pi,
+            cwd: worktree.path,
+            configCwd: ctx.cwd,
+            model,
+            thinkingLevel: settings.reasoning,
+            maxTurns: 8,
+            signal: abort,
+            agentId: id,
+            sessionDir,
+            driverTools,
+            onSessionCreated(session) {
+              child = session;
+              if (
+                session.model?.provider !== model.provider ||
+                session.model.id !== model.id ||
+                z.enum(ReasoningLevel).safeParse(session.thinkingLevel).data !== settings.reasoning
+              )
+                throw new Error("The child runtime changed the requested model or reasoning level");
+              record.session = session.sessionManager.getSessionId();
+              const file = session.sessionManager.getSessionFile();
+              if (file !== undefined) record.sessionFile = file;
+              save(record);
+            },
           },
-        });
+        );
         const cancelled = abort.aborted || result.aborted;
         const failure = result.failure;
         record.state = cancelled ? State.Cancelled : failure === undefined ? State.Complete : State.Failed;
         save(record);
         const summary = cancelled ? "Child cancelled" : (failure ?? result.responseText);
+        const bindingChanged = purpose === "research" && selectedDiscovery?.(ctx) !== discoveryId;
+        const response =
+          purpose === "research" && record.state === State.Complete
+            ? researchResponse(brief, source, summary, bindingChanged)
+            : summary.slice(0, 16_000);
         return {
-          ...textResult(summary.slice(0, 16_000)),
+          ...textResult(response),
           details: {
             id,
             source,
             worktree: worktree.id,
             session: record.session,
             state: record.state,
+            ...(purpose === "research" ? { purpose, discovery: discoveryId, bindingChanged } : {}),
           },
         };
       } catch (error) {
