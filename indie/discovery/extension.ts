@@ -42,6 +42,14 @@ const markerSchema = z.object({
   session: z.string().optional(),
 });
 
+interface DiscoveryTurn {
+  record: Discovery;
+  session: string;
+  trigger: string | undefined;
+  completed: boolean;
+  researchEvidence: boolean;
+}
+
 function quotedBeadText(text: string): string {
   return selectorText(text)
     .split("\n")
@@ -67,7 +75,7 @@ export function registerDiscovery(
   const discoveryBusy = () => pending || runningDiscoveryCommand;
   const documentActionBusy = () => discoveryBusy() || documents.pending();
   let selected: string | undefined;
-  let run: { record: Discovery; session: string; trigger: string | undefined; completed: boolean; researchEvidence: boolean } | undefined;
+  let run: DiscoveryTurn | undefined;
   const offered = new Map<string, string>();
   const storage = <T>(operation: (store: Discoveries) => T): T => {
     const db = new Discoveries();
