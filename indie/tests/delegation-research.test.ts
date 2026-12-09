@@ -5,10 +5,7 @@ import { requireResearchDiscovery, researchAssignment, researchResponse } from "
 
 await test("research requires a selected Socrates discovery and the existing isolated Explorer role", () => {
   assert.equal(requireResearchDiscovery(AgentRole.Explorer, "research", "discovery-id"), "discovery-id");
-  assert.throws(
-    () => requireResearchDiscovery(AgentRole.Reviewer, "research", "discovery-id"),
-    /Explorer role/u,
-  );
+  assert.throws(() => requireResearchDiscovery(AgentRole.Reviewer, "research", "discovery-id"), /Explorer role/u);
   assert.throws(() => requireResearchDiscovery(AgentRole.Explorer, "research", undefined), /Select a Socrates/u);
   assert.equal(requireResearchDiscovery(AgentRole.Reviewer, undefined, undefined), undefined);
 });

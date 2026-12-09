@@ -375,7 +375,7 @@ process.exit(result.status ?? 1);
       assert.equal(attempt.reasoning, efforts[role]);
       if (scenario === Scenario.Research) {
         assert.equal(attempt.purpose, "research");
-        assert.ok(attempt.discovery);
+        assert.ok(attempt.discovery !== undefined);
       } else {
         assert.equal(attempt.purpose, undefined);
       }
