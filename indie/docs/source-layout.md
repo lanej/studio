@@ -74,7 +74,7 @@ Share operations and contracts when both paths need the same behavior, as with [
 | [`docs/`](./) | Architecture and usage guides, design explanations and retained visual evidence. |
 | [`.github/`](../.github/) | Workflow definitions, path-based suite selection and the pull-request template. |
 | [`.typescript-quality/`](../.typescript-quality/) | Pinned quality tools and the strict TypeScript/lint profiles. |
-| [`.agents/`](../.agents/) and [`.octo/`](../.octo/) | Repository authoring guidance and the pull-request publication contract. |
+| [`.agents/`](../.agents/) and [`.publisher/`](../.publisher/) | Repository authoring guidance and the pull-request publication contract. |
 
 ## Relocating a module
 

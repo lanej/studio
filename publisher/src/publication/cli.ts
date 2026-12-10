@@ -1,3 +1,4 @@
+import { reviewPlan } from "./review-planning.js";
 import { workerModule } from "../package-root.js";
 import { printAgentError, printResult } from "../cli/output.js";
 import { parse, SubmissionSchema } from "../submissions/contracts.js";
@@ -258,7 +259,8 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
     }
     emit(receipt(value));
   };
-  if (command === "pr" && !["init", "refresh", "instructions", "validate"].includes(argument ?? "")) return false;
+  if (command === "pr" && !["init", "refresh", "instructions", "validate", "plan"].includes(argument ?? ""))
+    return false;
   if (!["pr", "submit-pr", "submission", "submissions", "retry-submission"].includes(command ?? "")) return false;
   const state = resolve(
     parsed.values.state ?? process.env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local/state/octo-manager"),
@@ -266,7 +268,21 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
   try {
     if (command === "pr") {
       const root = await rootPath(parsed);
-      if (argument === "init" || argument === "refresh") {
+      if (argument === "plan") {
+        const base = parsed.values.base;
+        if (base === undefined)
+          throw new PublicationError("review_base", "Pass --base REF for the intended review target.");
+        const file = parsed.values.assessment;
+        emit(
+          await reviewPlan(
+            root,
+            base,
+            parsed.values.head ?? "HEAD",
+            file === undefined ? undefined : resolve(parsed.values.cwd ?? process.cwd(), file),
+          ),
+          512 * 1024,
+        );
+      } else if (argument === "init" || argument === "refresh") {
         const paths = initialize(root, parsed.values.template);
         if (parsed.values.derive === true || argument === "refresh") {
           const count = Number(parsed.values["sample-count"] ?? 20);
