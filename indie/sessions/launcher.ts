@@ -49,6 +49,7 @@ export async function startSession(args: string[] = []): Promise<void> {
       stdio: "inherit",
       env: {
         ...process.env,
+        STUDIO_LEAD_WEB_ACCESS: webAccess ? "1" : "0",
         ...(webAccess ? { PI_WEB_ACCESS_RETRIEVAL_ONLY: "1" } : {}),
         PI_SKIP_VERSION_CHECK: "1",
         STUDIO_LEAD_STARTUP_ART: art.regular,

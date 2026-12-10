@@ -149,6 +149,8 @@ web_access = false
 
 Indie also skips automatic loading for native `--offline` (including `PI_OFFLINE=1`), `--no-extensions`, `--no-tools`, metadata-only commands, and task-bound sessions. These settings control the default extension only; they are not a general network sandbox.
 
+For a supported GPT-5.4 or newer frontier model on the commercial US Bedrock Mantle Responses endpoint (or a documented supported GovCloud model), Indie replaces local web retrieval declarations with AWS-hosted search. The current model's existing Mantle authentication is reused; no AgentCore service is needed. The AWS request explicitly sets `external_web_access: false`, so search and cached fetching stay within the AWS boundary. The caller needs the Bedrock web-search Search and Fetch permissions. See the [AWS web search guide](https://docs.aws.amazon.com/bedrock/latest/userguide/web-search.html). Hosted search is not a Code Mode function. The host retains provider citation titles, URLs, spans, search activity and reported usage as a structured transcript entry and appends a source list to completed answers. Unsupported models retain local tools; switching models restores the generic tools. No automatic retry through a third-party search provider is performed after an AWS error.
+
 Choose a search provider explicitly in the upstream configuration (`web-search.json` in Pi's agent directory, normally `~/.pi/agent`). For an initial public-web-only Exa setup with direct page retrieval:
 
 ```json

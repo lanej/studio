@@ -36,6 +36,7 @@ import { registerPlanningDocuments, getPlanningDocuments } from "./planning/docu
 import { registerPersonalMemory } from "./lead/extensions/personal-memory.ts";
 import { registerAttendance } from "./sessions/attendance.ts";
 import { registerIdleTrim } from "./lead/extensions/idle-trim.ts";
+import { registerMantleWebSearch } from "./lead/extensions/mantle-web-search.ts";
 
 const attemptType = "studio:idle-attempt";
 const attemptSchema = z.object({ historyId: z.string() });
@@ -58,7 +59,13 @@ export async function loadLeadKeybindings(): Promise<PaneKeybindings> {
 
 export default async function studioExtension(pi: ExtensionAPI, managed?: ManagedLead): Promise<void> {
   registerStudio(pi, managed, await loadLeadKeybindings());
-  if (managed === undefined) await registerPersonalMemory(pi);
+  if (managed === undefined) {
+    registerMantleWebSearch(
+      pi,
+      process.env["STUDIO_LEAD_WEB_ACCESS"] === "1" && process.env["STUDIO_ATTEMPT"] === undefined,
+    );
+    await registerPersonalMemory(pi);
+  }
 }
 
 export function registerStudio(
