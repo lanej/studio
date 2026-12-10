@@ -1,0 +1,79 @@
+import { createClient, Code } from "@connectrpc/connect";
+import { createConnectTransport } from "@connectrpc/connect-node";
+import { Database } from "bun:sqlite";
+import { expect, test } from "bun:test";
+import { lstatSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { ReviewFailureReason, ReviewService } from "../review-api/review_pb.ts";
+import { startReviewService } from "../reviews/service.ts";
+import { configuredGuidelines } from "../reviews/reviewer.ts";
+
+test("guidance configuration is repository-scoped", () => {
+  expect(configuredGuidelines(["Example/Code=.github/review.md"]).get("example/code")).toBe(".github/review.md");
+  expect(() => configuredGuidelines(["Example/Code=../review.md"])).toThrow("repository-relative");
+  expect(() => configuredGuidelines(["Example/Code=a.md", "example/code=b.md"])).toThrow("at most one");
+});
+
+test("socket review accepts once, retains completed results, and reconciles a running review after restart", async () => {
+  const directory = await mkdtemp("/tmp/producer-review-");
+  const socketPath = join(directory, "run.sock");
+  const url = "https://github.com/acme/example/pull/1";
+  let stop: (() => Promise<void>) | undefined;
+  const completed = {
+    summary: "Inspected exact commits",
+    reviewedHeadSha: "a".repeat(40),
+    reviewedBaseSha: "b".repeat(40),
+    findings: [],
+  };
+  try {
+    const failures: unknown[] = [];
+    let started = 0;
+    const review = () => {
+      started++;
+      return Promise.resolve(completed);
+    };
+    stop = await startReviewService(socketPath, review, (error) => {
+      failures.push(error);
+    });
+    expect(lstatSync(socketPath).mode & 0o777).toBe(0o600);
+    const client = createClient(
+      ReviewService,
+      createConnectTransport({
+        httpVersion: "1.1",
+        baseUrl: "http://localhost",
+        nodeOptions: { socketPath, agent: false },
+      }),
+    );
+    const first = await client.submitReview({ requestId: "run-1", pullRequestUrl: url });
+    const retry = await client.submitReview({ requestId: "run-1", pullRequestUrl: url });
+    expect(retry.reviewId).toBe(first.reviewId);
+    await expect(
+      client.submitReview({ requestId: "run-1", pullRequestUrl: url.replace(/1$/u, "2") }),
+    ).rejects.toMatchObject({ code: Code.AlreadyExists });
+    expect((await client.getReview({ reviewId: first.reviewId })).review?.state).toMatchObject({
+      case: "completed",
+      value: completed,
+    });
+    expect(started).toBe(1);
+    const interrupted = await client.submitReview({ requestId: "run-2", pullRequestUrl: url });
+    await stop();
+    stop = undefined;
+
+    using db = new Database(`${socketPath}.sqlite`);
+    db.query("UPDATE reviews SET state = 'running' WHERE id = ?").run(interrupted.reviewId);
+    stop = await startReviewService(socketPath, review, (error) => {
+      failures.push(error);
+    });
+    expect((await client.getReview({ reviewId: first.reviewId })).review?.state.case).toBe("completed");
+    expect((await client.getReview({ reviewId: interrupted.reviewId })).review?.state).toMatchObject({
+      case: "failed",
+      value: { reason: ReviewFailureReason.REVIEW_INTERRUPTED },
+    });
+    expect(started).toBe(2);
+    expect(failures).toEqual([]);
+  } finally {
+    await stop?.();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

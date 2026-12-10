@@ -28,7 +28,9 @@ test("GitHub issue adapter preserves edits, reconciles marked writes, and closes
         updated_at: "now",
       };
     else if (request.method === "POST") {
-      commentBody = String(request.data?.["body"]);
+      const requestBody = request.data?.["body"];
+      if (typeof requestBody !== "string") throw new Error("Expected a GitHub issue comment body");
+      commentBody = requestBody;
       body = {
         html_url: "https://github.com/owner/repo/issues/1#issuecomment-7",
       };

@@ -1,0 +1,117 @@
+syntax = "proto3";
+
+package producer.v1;
+
+// Publisher uses this service to request and recover an independent GitHub pull request review.
+service ReviewService {
+  // Producer saves the request before starting a reviewer. An identical retry returns the
+  // same review ID. Reusing a request ID with different inputs returns AlreadyExists.
+  rpc SubmitReview(SubmitReviewRequest) returns (SubmitReviewResponse);
+
+  // Work continues across client disconnects. The result remains readable after restart.
+  rpc GetReview(GetReviewRequest) returns (GetReviewResponse);
+}
+
+message SubmitReviewRequest {
+  string request_id = 1;
+  // Canonical github.com pull request URL. Draft pull requests are eligible.
+  // Producer resolves and pins the review snapshots from GitHub before reading code.
+  string pull_request_url = 2;
+}
+
+message SubmitReviewResponse {
+  string review_id = 1;
+}
+
+message GetReviewRequest {
+  string review_id = 1;
+}
+
+message GetReviewResponse {
+  Review review = 1;
+}
+
+message Review {
+  string review_id = 1;
+  string pull_request_url = 2;
+
+  oneof state {
+    ReviewQueued queued = 3;
+    ReviewRunning running = 4;
+    ReviewCompleted completed = 5;
+    ReviewFailed failed = 6;
+  }
+}
+
+message ReviewQueued {}
+
+message ReviewRunning {}
+
+message ReviewCompleted {
+  // An empty findings list records a completed review with no actionable findings.
+  string summary = 1;
+  repeated ReviewFinding findings = 2;
+  AppliedGuidance guidance = 3;
+  // Exact GitHub PR head that Producer reviewed. Compare it with the current head.
+  string reviewed_head_sha = 4;
+  // Comparison base used to validate inline finding locations before publication.
+  string reviewed_base_sha = 5;
+}
+
+message ReviewFailed {
+  ReviewFailureReason reason = 1;
+  string summary = 2;
+}
+
+enum ReviewFailureReason {
+  REVIEW_FAILURE_REASON_UNSPECIFIED = 0;
+  REVIEW_FAILURE_REASON_REVISION_UNAVAILABLE = 1;
+  REVIEW_FAILURE_REASON_GUIDANCE_UNAVAILABLE = 2;
+  REVIEW_FAILURE_REASON_WORKER_FAILED = 3;
+  REVIEW_FAILURE_REASON_REVIEW_INTERRUPTED = 4;
+}
+
+message AppliedGuidance {
+  string defaults_version = 1;
+  // Present when the review also applied configured repository guidance.
+  RepositoryGuidance repository = 2;
+}
+
+message RepositoryGuidance {
+  string path = 1;
+  string commit_sha = 2;
+  string blob_oid = 3;
+}
+
+message ReviewFinding {
+  // Stable within the Producer review when Publisher retrieves it again.
+  string finding_id = 1;
+  FindingSeverity severity = 2;
+  string title = 3;
+  // Explain the affected behavior, the condition that triggers it, and the evidence.
+  string detail = 4;
+  // Absent for findings that apply to the change as a whole.
+  FindingLocation location = 5;
+}
+
+enum FindingSeverity {
+  FINDING_SEVERITY_UNSPECIFIED = 0;
+  FINDING_SEVERITY_CRITICAL = 1;
+  FINDING_SEVERITY_HIGH = 2;
+  FINDING_SEVERITY_MEDIUM = 3;
+  FINDING_SEVERITY_LOW = 4;
+}
+
+message FindingLocation {
+  // Path on the selected side of the diff.
+  string path = 1;
+  DiffSide side = 2;
+  uint32 start_line = 3;
+  optional uint32 end_line = 4;
+}
+
+enum DiffSide {
+  DIFF_SIDE_UNSPECIFIED = 0;
+  DIFF_SIDE_BASE = 1;
+  DIFF_SIDE_HEAD = 2;
+}

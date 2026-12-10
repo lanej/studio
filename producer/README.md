@@ -32,3 +32,14 @@ If you develop against an Indie checkout, pass its absolute path to `bun run lin
 Producer shares Indie's configuration, retained SQLite schema, task and handoff contracts, and Pi host. This preserves existing attempts and the supervisor fence across the repository split. Use compatible Indie and Producer versions when resuming managed work. A running Producer process holds a shared lock on its installed Indie package. Stop the supervisor and let active task hosts settle before upgrading Indie. The runtime and dashboard sources were extracted from the [Studio source at the split](https://github.com/lanej/studio/tree/a948cf614dcb98da598d6a8d2a5f527ab0a3ea27/execution).
 
 Run `bun run check:build` and `bun run check:ui` after binding Indie. The UI check exercises the Indie composer and the standalone Producer dashboard.
+
+## Review a GitHub draft PR
+
+Create a private control directory and run Producer's review service. Publisher uses the matching socket path to submit the PR URL and recover the findings. Reviews use Indie's configured reviewer model and Pi authentication. The service accepts open public GitHub draft PRs and reads the exact GitHub snapshots it resolves. It retains review requests and results in a SQLite file beside the socket.
+
+```sh
+install -d -m 700 ~/.local/state/producer/review
+producer review serve --socket ~/.local/state/producer/review/control.sock
+```
+
+Add `--guidelines OWNER/REPO=PATH` to read a repository's committed review guidance on the PR target side. Omit the option to use the built-in guidance. The reviewer receives read-only snapshot tools and sends the structured result to Publisher. If the service exits during an active review, after restart its review ID reports an interruption and a new request can retry it.

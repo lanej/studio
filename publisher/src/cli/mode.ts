@@ -31,6 +31,7 @@ const reads = new Set([
   "submission",
   "submissions",
   "events",
+  "review-status",
   "legacy-submissions",
   "legacy-submission",
   "legacy-policy",

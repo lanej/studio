@@ -52,3 +52,15 @@ publisher history policy owner/repo --policy-version 2 --tier routine
 `pr publish --title TITLE --body-file FILE` uses the caller-written description and local publication contract. It remains a standalone publisher with a separate receipt journal; it does not acquire the daemon lock. The daemon automatically reconciles uncertain legacy publications through scheduled GitHub reads without drafting or creating PRs.
 
 Issue commands and maturity-dependent configuration are in [issue setup](issues.md); [issue flows](issue-flows.md) distinguish approval, dispatch acceptance, verification, and closure.
+
+## Independent review
+
+Start the Producer review service with `producer review serve --socket SOCKET`. Open a public GitHub draft PR and track it with Publisher. Request an independent review with a stable ID you can reuse if the reply is lost.
+
+```sh
+publisher review request https://github.com/owner/repo/pull/42 --producer-socket SOCKET --request-id REVIEW_REQUEST_ID
+publisher review status REVIEW_ID --producer-socket SOCKET
+publisher review publish REVIEW_ID --producer-socket SOCKET
+```
+
+Use the Producer review ID returned by `review request` for both later commands. `review status` reports the reviewed head after completion. `review publish` explicitly posts a GitHub comment review using the signed-in GitHub account. It verifies the current head and includes findings inline when it can verify their diff locations. Other findings appear in the summary. The command returns the GitHub review link. If the response is lost after sending, repeat the same publish command to reconcile the receipt. Publisher preserves an unconfirmed outcome when it cannot find the original review.

@@ -96,6 +96,12 @@ jobs:
       - run: npm ci --prefix .typescript-quality --ignore-scripts
       - run: bun run generate
       - run: git diff --exit-code -- src/gen schemas proto
+      - run: bash ../scripts/generate-review-api.sh --check
+      - name: Exercise the Producer review socket with Publisher
+        if: matrix.bun == 'latest'
+        run: |
+          bun install --cwd ../producer --frozen-lockfile --ignore-scripts
+          bun test ../scripts/review-integration.test.ts
       - run: bun run check
       - name: Exercise native installation and manual startup
         run: bun scripts/test-install-acceptance.ts

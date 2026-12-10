@@ -9,7 +9,8 @@ export type Capability =
   | "diagnostics"
   | "activity"
   | "history"
-  | "issues";
+  | "issues"
+  | "review";
 export interface Options extends Record<string, string | boolean | undefined> {
   "intent-file"?: string;
   purpose?: string;

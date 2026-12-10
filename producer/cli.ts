@@ -30,6 +30,57 @@ program.command("protocol", { hidden: true }).action(() => {
   console.log("studio-runtime/1");
 });
 
+const review = program.command("review").description("Operate the independent GitHub PR reviewer");
+review
+  .command("serve")
+  .description("Serve the review API on a private Unix socket")
+  .requiredOption("--socket <path>", "Path in a private directory for the socket and retained review database")
+  .option("--guidelines <owner/repo=path...>", "Read a committed guideline file for a configured GitHub repository")
+  .action(async (options: { socket: string; guidelines?: string[] }) => {
+    const { dirname, resolve } = await import("node:path");
+    const { startReviewService } = await import("./reviews/service.ts");
+    const { configuredGuidelines, reviewPullRequest } = await import("./reviews/reviewer.ts");
+    const socket = resolve(options.socket);
+    const guidelines = configuredGuidelines(options.guidelines ?? []);
+    const signal = new AbortController();
+    let failure: unknown;
+    const stop = () => {
+      signal.abort();
+    };
+    process.once("SIGTERM", stop);
+    process.once("SIGINT", stop);
+    try {
+      const close = await startReviewService(
+        socket,
+        (url, abort) => reviewPullRequest(url, dirname(socket), guidelines, abort),
+        (error) => {
+          failure = error;
+          stop();
+        },
+      );
+      try {
+        console.log(`Producer review API listening at ${socket}`);
+        if (!signal.signal.aborted) {
+          await new Promise<void>((resolve) => {
+            signal.signal.addEventListener(
+              "abort",
+              () => {
+                resolve();
+              },
+              { once: true },
+            );
+          });
+        }
+      } finally {
+        await close();
+      }
+    } finally {
+      process.off("SIGTERM", stop);
+      process.off("SIGINT", stop);
+    }
+    if (failure !== undefined) throw failure;
+  });
+
 const topics = {
   "one-sheet":
     oneSheet?.oneSheetGuide ??

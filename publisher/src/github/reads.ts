@@ -7,6 +7,7 @@ import {
   type GitHubStreamTransport,
   type GitHubResponse,
   type GitHubRequest,
+  type GitHubRequestField,
 } from "./sdk.js";
 import { GitHubUsage, type GitHubReadUsage, type GitHubResource } from "./usage.js";
 
@@ -137,7 +138,7 @@ export class GitHubReads {
 
   post(
     path: string,
-    fields: Record<string, string | boolean | string[]>,
+    fields: Record<string, GitHubRequestField>,
     signal: AbortSignal,
     beforeSend?: () => void,
   ): Promise<unknown> {
