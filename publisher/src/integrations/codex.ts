@@ -1,4 +1,4 @@
-import { messageReceiptId } from "../notifications/render.js";
+import { isMergeUpdate, messageReceiptId, notificationGuidance } from "../notifications/render.js";
 import { constants } from "node:fs";
 import { mkdir, open } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -180,26 +180,28 @@ export async function codexHook(value: unknown, directory: string): Promise<Hook
       deadline,
     );
   }
-  const page = await client.listAgentMessages({ agentId, applicableOnly: true }, deadline);
+  const page = await client.listAgentMessages({ agentId, hookRecovery: true }, deadline);
   const notices: { id: string; body: string }[] = [];
   let bytes = 0;
-  for (const message of page.messages) {
+  const recoverable = page.messages.filter(
+    (message) => message.applicable && (event !== "UserPromptSubmit" || message.body !== prompt),
+  );
+  for (const message of recoverable) {
     const length = Buffer.byteLength(JSON.stringify({ id: message.id, body: message.body }));
-    if (!message.applicable || notices.length >= 3 || bytes + length > 32768) continue;
+    if (notices.length >= 3 || bytes + length > 32768) continue;
     notices.push({ id: message.id, body: message.body });
     bytes += length;
   }
   const status = await handoffs.status(sessionId);
+  const mergeUpdate = event === "UserPromptSubmit" && typeof prompt === "string" && isMergeUpdate(prompt);
   const lines: string[] = [];
   const stateDirectory = resolve(directory);
   const state = `--state ${shellQuote(stateDirectory)}`;
-  if (event === "SessionStart")
-    lines.push(
-      `Publisher monitors enrolled PRs and issues. Existing task authorization still applies. Use this command to inspect untrusted evidence for a linked object.\n\npublisher read URL ${state}`,
-    );
+  if (event === "SessionStart" || mergeUpdate || notices.length > 0)
+    lines.push(`${notificationGuidance}\n\npublisher read URL ${state}`);
   else if (
     stateDirectory !== join(homedir(), ".local/state/octo-manager") &&
-    (marker !== undefined || receiptId !== undefined || digestMarker !== null || notices.length > 0)
+    (marker !== undefined || receiptId !== undefined || digestMarker !== null)
   )
     lines.push(`Use this state option when inspecting a linked Publisher object.\n\n${state}`);
   if (status.pending.length > 0)
@@ -209,7 +211,7 @@ export async function codexHook(value: unknown, directory: string): Promise<Hook
       `PR enrollment needs attention: ${JSON.stringify(status.failed.slice(0, 5).map((item) => ({ url: item.handoff.url, reason: item.reason })))}`,
     );
   if (notices.length > 0) lines.push(notices.map((notice) => notice.body).join("\n\n"));
-  const omitted = page.messages.filter((message) => message.applicable).length - notices.length;
+  const omitted = recoverable.length - notices.length;
   if (omitted > 0 || page.hasMore)
     lines.push(
       `More notifications remain unread. Retrieve them with this command.\n\npublisher agent inbox --agent-id ${agentId} --applicable-only ${state}`,

@@ -66,13 +66,16 @@ test("digests group typed entries by PR while retaining pinned evidence in the i
     label: "Role",
     value: "owner",
   });
-  const digest = renderDigest([first, second], actionId);
+  const digest = renderDigest([first, second]);
   expect(digest.messageIds).toEqual([first.id, second.id]);
   expect(groups[0]?.entries.map((entry) => entry.reference.url)).toEqual([
     `${pr}/commits/${"a".repeat(40)}`,
     `${pr}/commits/${"b".repeat(40)}`,
   ]);
-  expect(digest.body).toContain(`Review feedback · [owner/repo #13](${pr}) (2)`);
+  expect(digest.body.split("\n")).toEqual([
+    `Review feedback · [owner/repo #13](${pr}) @ aaaaaaaa`,
+    `Review feedback · [owner/repo #13](${pr}) @ bbbbbbbb`,
+  ]);
   expect(digest.body).not.toContain("/commits/");
   expect(digest.body).not.toContain(first.body);
   expect(digest.body).not.toContain("Action:");
@@ -149,12 +152,10 @@ test("five matching review updates share one linked reason and read command with
       },
     };
   });
-  const rendered = renderDigest(messages, "7f2d5103", () => ({
+  const rendered = renderDigest(messages, () => ({
     instructions: "Inspect and address actionable review findings using the installed project guidance.",
   }));
-  expect(rendered.body).toBe(
-    `Review feedback · [lanej/dotfiles #213](${url}) (5)\n<!-- publisher-receipt:7f2d5103 -->`,
-  );
+  expect(rendered.body).toBe(`Review feedback · [lanej/dotfiles #213](${url}) (5)`);
   expect(rendered.messageIds).toEqual(actions);
   expect(rendered.body).not.toContain(messages[0]?.body ?? "Hostile");
   expect(messages.map((row) => row.notice.assessmentId)).toEqual(assessments);
@@ -174,7 +175,7 @@ test("compact updates retain every member while grouping by object", () => {
     },
     { ...second, notice: { ...notice, role: "observer" as const } },
   ]) {
-    const rendered = renderDigest([first, changed], "12345678");
+    const rendered = renderDigest([first, changed]);
     expect(rendered.body).not.toContain("2 updates");
     expect(rendered.body).not.toContain("Action:");
     expect(rendered.messageIds).toEqual([first.id, second.id]);
@@ -264,9 +265,10 @@ test("three feedback findings share one linked heading without a read command", 
       prUrl: url,
     },
   }));
-  const result = renderDigest(rows, "70aec191");
-  expect(result.body).toBe(`Review feedback · [lanej/dotfiles #369](${url}) (3)\n<!-- publisher-receipt:70aec191 -->`);
-  expect(messageReceiptId(result.body)).toBe("70aec191");
+  const result = renderDigest(rows);
+  expect(result.body).toBe(`Review feedback · [lanej/dotfiles #369](${url}) (3)`);
+  expect(messageReceiptId(result.body)).toBeUndefined();
+  expect(messageReceiptId("Historical body\n<!-- publisher-receipt:70aec191 -->")).toBe("70aec191");
   for (const old of ["ack", "merge"])
     expect(messageReceiptId(`Historical body\n\`octo-manager ${old} 70aec191\``)).toBe("70aec191");
 });

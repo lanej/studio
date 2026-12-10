@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { renderDigest } from "../src/notifications/render.js";
+import { renderDigest, renderTerminalNotice } from "../src/notifications/render.js";
 import type { AgentMessage } from "../src/tracking/inbox.js";
 import type { SafeNotice } from "../src/security/notifications.js";
 
@@ -23,10 +23,7 @@ test("identical safe updates collapse while every source is receipted", () => {
     kind: "submission",
     assessment: "not_required",
   };
-  const result = renderDigest(
-    [message("a", notice), message("b", notice), message("c", notice)],
-    "12345678-1111-1111-1111-111111111111",
-  );
+  const result = renderDigest([message("a", notice), message("b", notice), message("c", notice)]);
   expect(result.body.match(/Submission update/gu)).toHaveLength(1);
   expect(result.body).not.toContain("publish secrets");
   expect(result.messageIds).toEqual(["a", "b", "c"]);
@@ -40,14 +37,35 @@ test("distinct PRs remain linked while matching reasons share a count", () => {
     prUrl: "https://github.com/owner/repo/pull/1",
   };
   const b: SafeNotice = { ...a, prUrl: "https://github.com/owner/repo/pull/2" };
-  const result = renderDigest(
-    [message("a", a), message("b", a), message("c", b), message("d", { ...a, assessment: "completed" })],
-    "12345678-1111-1111-1111-111111111111",
-  );
+  const result = renderDigest([
+    message("a", a),
+    message("b", a),
+    message("c", b),
+    message("d", { ...a, assessment: "completed" }),
+  ]);
   expect(result.body.match(/Review feedback/gu)).toHaveLength(2);
   expect(result.body).toContain("[owner/repo #2](https://github.com/owner/repo/pull/2)");
   expect(result.body).not.toContain("Assessment:");
   expect(result.body).toContain("pull/1) (3)");
   expect(result.body).not.toContain("publish secrets");
   expect(result.messageIds).toEqual(["a", "b", "c", "d"]);
+});
+
+test("one linked PR revision shows its pending work in next-action order", () => {
+  const prUrl = "https://github.com/owner/repo/pull/42";
+  const head = "a".repeat(40);
+  const feedback: SafeNotice = { version: 1, kind: "review_feedback", assessment: "pending", prUrl, head };
+  const rows = [
+    message("review-1", feedback),
+    message("review-2", feedback),
+    message("ready", { version: 1, kind: "merge", assessment: "not_required", prUrl }),
+    message("checks", { ...feedback, kind: "check_failed" }),
+  ];
+  const result = renderDigest(rows, (row) => (row.id === "ready" ? { status: "ready", head } : {}));
+  const status = "Checks failed · Review feedback (2) · Readiness reported · Inspect failed checks";
+  expect(result.body).toBe(`[owner/repo #42](${prUrl}) · ${status}`);
+  expect(result.messageIds).toEqual(rows.map(({ id }) => id));
+  expect(renderTerminalNotice(result.body)).toBe(
+    `\u001b]8;;${prUrl}\u001b\\owner/repo #42\u001b]8;;\u001b\\ · ${status}`,
+  );
 });

@@ -10,7 +10,6 @@ import { NoticeSchema, type SafeNotice } from "../src/security/notifications.js"
 
 const pr = "https://github.com/owner/repo/pull/42";
 const head = "a".repeat(40);
-const receipt = "1234abcd-1111-4111-8111-111111111111";
 const target = new URL("../docs/generated/agent-message-examples.md", import.meta.url);
 const id = (index: number) => `${index.toString(16).padStart(8, "0")}-1111-4111-8111-111111111111`;
 const contexts: Record<SafeNotice["kind"], Partial<SafeNotice>> = {
@@ -75,13 +74,12 @@ function message(kind: SafeNotice["kind"], index = 1, override: Partial<SafeNoti
 function quoted(body: string): string {
   return body
     .split("\n")
-    .filter((line) => !line.startsWith("<!-- publisher-receipt:"))
     .map((line) => (line === "" ? ">" : `> ${line}`))
     .join("\n>\n");
 }
 
 function queued(rows: AgentMessage[], presentation?: MessagePresentation): string {
-  return renderDigest(rows, receipt, presentation === undefined ? undefined : () => presentation).body;
+  return renderDigest(rows, presentation === undefined ? undefined : () => presentation).body;
 }
 
 function headings(bodies: string[]): string {
@@ -108,6 +106,14 @@ export function messageDocumentation(): string {
     headings([
       ...kinds.map((kind) => queued([message(kind)])),
       queued([message("merge", 1, { mergeState: EntryState.Merged })]),
+      queued([
+        message("merge", 1, {
+          mergeState: EntryState.Merged,
+          mergedChainSize: 3,
+          mergedChainPRs: ["https://github.com/owner/repo/pull/40", "https://github.com/owner/repo/pull/41", pr],
+        }),
+      ]),
+      queued([message("merge", 1, { mergeState: EntryState.Merged, mergedChainSize: 9 })]),
     ]),
     "## Readiness states",
     "Readiness can replace the usual check completion heading. Reading the message records delivery.",
@@ -132,7 +138,6 @@ export function messageDocumentation(): string {
           kind: "review_feedback",
           assessment: "not_required",
         },
-        receipt,
       ),
     ),
     "## Reference",

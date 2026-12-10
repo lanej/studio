@@ -15,10 +15,13 @@ function wire(message: AgentMessage) {
   };
 }
 
-export function inboxRoutes(store: TrackingStore, readyHead?: (message: AgentMessage) => string | undefined) {
+export function inboxRoutes(
+  store: TrackingStore,
+  readyHead?: (message: AgentMessage) => string | undefined,
+  hookRecoveryAllowed?: (agentId: string) => boolean,
+) {
   return {
     listAgentMessages(request: ListAgentMessagesRequest) {
-      if (!request.full) store.prepareSafeRecovery();
       const agentId = resolveId(
         request.agentId,
         store.agents().map((agent) => agent.id),
@@ -28,7 +31,16 @@ export function inboxRoutes(store: TrackingStore, readyHead?: (message: AgentMes
       const after = Number(request.afterSequence);
       if (!Number.isSafeInteger(after) || after < 0)
         throw new ConnectError("Invalid inbox cursor", Code.InvalidArgument);
-      const page = store.inbox.list(agentId, after, request.includeAcknowledged, request.applicableOnly);
+      if (request.hookRecovery && hookRecoveryAllowed?.(agentId) === false)
+        return { messages: [], nextSequence: request.afterSequence, hasMore: false };
+      if (!request.full) store.prepareSafeRecovery();
+      const page = store.inbox.list(
+        agentId,
+        after,
+        request.includeAcknowledged,
+        request.applicableOnly,
+        request.hookRecovery,
+      );
       return {
         messages: page.messages.map((message) => ({
           ...wire(request.full ? message : store.inbox.automatic(message)),

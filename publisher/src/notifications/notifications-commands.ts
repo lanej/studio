@@ -49,7 +49,14 @@ export const commands: CommandSpec[] = [
     route: "message",
     capability: "notifications",
     description: "show a frozen agent message",
-    options: ["--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>", "--label <topic>"],
+    options: [
+      "--agent-id <id>",
+      "--thread-id <id>",
+      "--harness <name>",
+      "--endpoint <name>",
+      "--label <topic>",
+      "--terminal",
+    ],
   },
   {
     path: "ack <id>",
@@ -78,6 +85,13 @@ export const commands: CommandSpec[] = [
     route: "message",
     capability: "notifications",
     description: "Inspect a frozen message",
-    options: ["--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>", "--label <topic>"],
+    options: [
+      "--agent-id <id>",
+      "--thread-id <id>",
+      "--harness <name>",
+      "--endpoint <name>",
+      "--label <topic>",
+      "--terminal",
+    ],
   },
 ];

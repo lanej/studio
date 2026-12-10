@@ -6,7 +6,7 @@ An unsolicited message must give the receiving agent a concrete decision, reques
 
 Automatic messages link to the PR or issue. To inspect evidence, run `publisher read URL` with that link. Publisher returns current applicable items for the calling recipient, including previously received items, and records receipt only for the items returned. Each response covers up to 20 items and includes the object URL and its highest returned inbox sequence. When `hasMore` is true, continue with `publisher read URL --after SEQUENCE`. Reads never advance receipt for another object or recipient.
 
-Updates created before an object has a URL, such as a submission awaiting input, show a Publisher notice reference for explicit inspection.
+Updates created before an object has a URL, such as a submission awaiting input, show a fixed status. Use the recipient inbox to inspect an unlinked update.
 
 For an alternate coordinator, pass its state directory as `--state DIRECTORY`. Codex session-start guidance supplies the configured directory.
 
@@ -76,9 +76,11 @@ Queued readiness presentation can replace an ordinary completion title with the 
 | Instructions | Fixed coordinator guidance and operator-controlled task/repository instructions. GitHub feedback and assessor prose cannot populate this field. |
 | Inspection | Use the linked URL with `publisher read`. Historical delivery IDs remain available through administrative inspection. |
 
-Notifications show the fixed reason, linked object and optional item count. Merge confirmations lead with **Merged** and the linked repository name and PR number, followed by a routing explanation identifying the recipient's role. Matching headings and reasons share a count. Assessment, subject identifiers and operator instructions are available through retrieval. Every selected original member remains in the receipt.
+Notifications show the fixed reason, linked object and optional item count. Merge confirmations use one line, **Merged** followed by the linked repository name and PR number. If the chain requester receives the final PR’s merge notice, it lists up to eight merged PRs with individual links. Larger chains show the total. A queued digest that includes the list uses it in place of the individual merge lines it covers. Matching headings and reasons share a count. Receipt IDs, recipient roles, assessments and operator instructions are available through retrieval. Every selected original member remains in the receipt.
 
-Direct delivery starts a turn with one item in the same format. A hidden Markdown comment identifies the transport attempt for exact history reconciliation. Historical message bodies remain available with their original identifiers.
+When several kinds of PR work share a known head, a queued notice shows the PR link once, then the applicable signals and a suggested first inspection. Conflicts and failed checks take priority over review and readiness signals. Each count denotes notice items. Older heads remain distinguishable when several revisions appear for one PR. Use one `publisher read URL` to retrieve the available check and review evidence for that object together.
+
+Chat uses Markdown object links. Run `publisher message ID --terminal` to inspect the same notice with selectable OSC 8 object links. Direct delivery starts a turn with one item in the same format. The transport carries the receipt ID in native Codex metadata. Historical message bodies remain available with their original identifiers.
 
 Operator instructions remain a separate source of authority. Task instructions are bounded and recipient/epoch-bound; retrieval groups identical instruction text with the original item IDs to which it applies. The enrolled checkout's `octo-manager.toml` is trusted operator policy; checking out an untrusted revision of that file crosses this assumption. See [repository policy](repository-policy.md) and [security](security.md).
 
@@ -109,7 +111,7 @@ Run `bun scripts/generate-message-docs.ts` to refresh it or `bun scripts/generat
 
 ## Delivery, receipts and identifiers
 
-Freeze the rendered body and membership before transport. Retries retain the exact immutable identity and text; an automatic history receipt requires an exact user-message match. Queue admission, an echoed marker, assistant quotation, altered text, or an incomplete history search does not establish receipt. A lost response remains uncertain until reconciled. [Digest reconciliation](agent-digests.md) describes withdrawal, replacement and bounded history coverage.
+Freeze the rendered body and membership before transport. Retries retain the exact immutable identity and text; an automatic history receipt for a new notice requires the native Codex client message ID and exact user-message text in the recipient's thread. Historical messages with embedded receipt markers can still be confirmed by exact text when older history lacks the native ID. Queue admission, an echoed marker, assistant quotation, altered text, or an incomplete history search does not establish receipt. A lost response remains uncertain until reconciled. [Digest reconciliation](agent-digests.md) describes withdrawal, replacement and bounded history coverage.
 
 Public IDs use a shared prefix namespace for direct and grouped messages. New IDs avoid existing public prefixes; full UUIDs and longer unique prefixes remain accepted. Ambiguous historical IDs fail closed. A replacement gets its own ID and receipt, while the original body and any uncertain outcome remain stored. An old receipt never makes an obsolete item applicable.
 
@@ -119,7 +121,7 @@ Public IDs use a shared prefix namespace for direct and grouped messages. New ID
 
 ## Acceptance, resolution and merge authority
 
-Receipt means the recipient accepted delivery context. Action acceptance, working state, feedback disposition, issue approval, merge readiness and confirmed remote outcomes remain separate decisions. Only the owner can accept or start an action. Receipt handling in native hooks and automatic history reconciliation never invokes an offered merge command. Any repair or follow-up needs existing task authorization and its own execution checks.
+Receipt means the recipient accepted delivery context. Action acceptance, working state, feedback disposition, issue approval, merge readiness and confirmed remote outcomes remain separate decisions. Only the owner can accept or start an action. Automatic receipt handling is silent. Codex receives guidance to skip conversational acknowledgments and only report task-relevant outcomes, blockers or authorized follow-up. Receipt handling never invokes an offered merge command. Any repair or follow-up needs existing task authorization and its own execution checks.
 
 Readiness checks the current GitHub gates, required checks, target, method and dependency policy. Owner readiness is pinned to the reviewed head and feedback state. Changing the target creates a new immutable offer even when the visible summary stays the same. [Receipt merges](receipt-merges.md) retain separate receipt, accepted request, confirmed merge and unknown-outcome states.
 

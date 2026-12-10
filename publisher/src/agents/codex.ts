@@ -9,6 +9,8 @@ import { codexVersion, rpcRejection } from "./diagnostics.js";
 import { connect } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { messageReceiptId, notificationGuidance } from "../notifications/render.js";
+import { compactId } from "../tracking/identifiers.js";
 import type { AgentRef } from "../tracking/types.js";
 import type { InitializeParams } from "./protocol/InitializeParams.js";
 import type { ThreadQueueAddParams } from "./protocol/v2/ThreadQueueAddParams.js";
@@ -96,13 +98,41 @@ export interface QueuedMessage {
   clientId: string;
   body?: string;
 }
+export interface DeliveryInput {
+  id: string;
+  body: string;
+}
+
 export interface QueueConnection {
   prepare(agent: AgentRef): Promise<{ busy: boolean; version?: string }>;
   queued(agent: AgentRef): Promise<QueuedMessage[]>;
   enqueueQueued(agent: AgentRef, clientId: string, body: string): Promise<QueuedMessage>;
   cancelQueued(agent: AgentRef, queueId: string): Promise<boolean>;
-  received(agent: AgentRef, bodies: string[]): Promise<{ bodies: string[]; complete: boolean }>;
+  received(agent: AgentRef, deliveries: DeliveryInput[]): Promise<{ ids: string[]; complete: boolean }>;
   close(): void;
+}
+
+function userInput(item: unknown): { body: string; clientId: unknown } | undefined {
+  if (!object(item) || item["type"] !== "userMessage" || !Array.isArray(item["content"])) return undefined;
+  const content: unknown[] = item["content"];
+  if (
+    content.length === 0 ||
+    !content.every((part) => object(part) && part["type"] === "text" && typeof part["text"] === "string")
+  )
+    return undefined;
+  return {
+    body: content.map((part) => (object(part) ? String(part["text"]) : "")).join(""),
+    clientId: item["clientId"],
+  };
+}
+
+function hasLegacyMarker({ id, body }: DeliveryInput): boolean {
+  const marker = messageReceiptId(body) ?? /^\[octo-delivery:([^\]]+)\]/u.exec(body)?.[1];
+  if (marker !== undefined) {
+    const prefix = compactId(marker);
+    return id === marker || (/^[a-f0-9]{8,32}$/u.test(prefix) && compactId(id).startsWith(prefix));
+  }
+  return /^\[octo-digest:[a-f0-9-]{8,36}:\d+\]\n/u.test(body);
 }
 
 function queuedMessage(value: unknown): QueuedMessage {
@@ -327,6 +357,7 @@ export class CodexConnection implements AgentConnection {
       threadId: agent.sessionId,
       input: [{ type: "text", text, text_elements: [] }],
       clientUserMessageId: deliveryId,
+      additionalContext: { publisher: { kind: "application", value: notificationGuidance } },
     };
     try {
       const result = replies["turn/start"](await this.call("turn/start", params));
@@ -416,12 +447,11 @@ export class CodexConnection implements AgentConnection {
           const received =
             expectedBody !== undefined &&
             items.some((item) => {
-              if (!object(item) || item["type"] !== "userMessage" || !Array.isArray(item["content"])) return false;
-              const content: unknown[] = item["content"];
+              const input = userInput(item);
               return (
-                content.length > 0 &&
-                content.every((part) => object(part) && part["type"] === "text" && typeof part["text"] === "string") &&
-                content.map((part) => (object(part) ? part["text"] : "")).join("") === expectedBody
+                input?.body === expectedBody &&
+                (input.clientId === deliveryId ||
+                  (input.clientId == null && hasLegacyMarker({ id: deliveryId, body: expectedBody })))
               );
             });
           if (received) return { found: true, turnId: turn["id"], received: true };
@@ -491,9 +521,10 @@ export class CodexConnection implements AgentConnection {
     return result["deleted"];
   }
 
-  async received(agent: AgentRef, bodies: string[]): Promise<{ bodies: string[]; complete: boolean }> {
+  async received(agent: AgentRef, deliveries: DeliveryInput[]): Promise<{ ids: string[]; complete: boolean }> {
     await this.ready;
-    const expected = new Set(bodies),
+    const expected = new Map(deliveries.map(({ id, body }) => [id, body])),
+      legacy = new Map(deliveries.filter(hasLegacyMarker).map(({ id, body }) => [body, id])),
       found = new Set<string>(),
       cursors = new Set<string>();
     let cursor: string | undefined;
@@ -513,25 +544,24 @@ export class CodexConnection implements AgentConnection {
         if (!object(turn) || !Array.isArray(turn["items"])) continue;
         const items: unknown[] = turn["items"];
         for (const item of items) {
-          if (!object(item) || item["type"] !== "userMessage" || !Array.isArray(item["content"])) continue;
-          const content: unknown[] = item["content"];
-          if (
-            content.length === 0 ||
-            !content.every((part) => object(part) && part["type"] === "text" && typeof part["text"] === "string")
-          )
-            continue;
-          const body = content.map((part) => (object(part) ? String(part["text"]) : "")).join("");
-          if (expected.has(body)) found.add(body);
+          const input = userInput(item);
+          if (!input) continue;
+          const { body, clientId } = input;
+          if (typeof clientId === "string" && expected.get(clientId) === body) found.add(clientId);
+          if (clientId == null) {
+            const historicalId = legacy.get(body);
+            if (historicalId !== undefined) found.add(historicalId);
+          }
         }
       }
       const next = result["nextCursor"];
-      if (next === undefined || next === null || next === "") return { bodies: [...found], complete: true };
+      if (next === undefined || next === null || next === "") return { ids: [...found], complete: true };
       if (typeof next !== "string" || cursors.has(next)) throw new DeliveryError("Invalid receipt coverage cursor");
-      if (found.size === expected.size) return { bodies: [...found], complete: false };
+      if (found.size === expected.size) return { ids: [...found], complete: false };
       cursors.add(next);
       cursor = next;
     }
-    return { bodies: [...found], complete: false };
+    return { ids: [...found], complete: false };
   }
 
   close(): void {

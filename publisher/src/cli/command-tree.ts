@@ -176,7 +176,10 @@ export function commandTree(
         ...spec.route.split(" "),
         ...args.slice(0, command.registeredArguments.length).filter((v): v is string => typeof v === "string"),
       ];
-      const agent = agentMode(values.agent === true, env),
+      const terminal = values["terminal"] === true;
+      if (terminal && (values.json === true || values.agent === true || values.full === true))
+        throw new Error("--terminal cannot be combined with --json, --agent, or --full");
+      const agent = !terminal && agentMode(values.agent === true, env),
         full = values.full === true;
       if (full && !readOnlyCommand(positionals))
         throw new Error("--full is available only for read-only inspection commands");

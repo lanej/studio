@@ -82,7 +82,7 @@ export class ReceiptMerges {
       blocker.checks.some((c) => !["success", "neutral", "skipped"].includes(c.conclusion))
     )
       return undefined;
-    return { action, pr };
+    return { action, pr, head: blocker.headSha };
   }
 
   private policyKey(pr: TrackedPR): string {
@@ -127,11 +127,12 @@ export class ReceiptMerges {
   private readinessPresentation(message: AgentMessage): MessagePresentation {
     const selected = this.selection(message);
     if (!selected) return {};
-    const { action, pr } = selected;
+    const { action, pr, head } = selected;
     if (!pr.observation || feedbackKey(pr.observation) === undefined)
       return {
         summary: "Checks passed · review status unavailable",
         status: "review_unavailable",
+        head,
       };
     const cached = this.store.noticeReadiness(pr.id);
     if (
@@ -147,10 +148,12 @@ export class ReceiptMerges {
       ? {
           summary: "Ready",
           status: "ready",
+          head,
           checkedAt: cached.checkedAt,
           ...(message.recipientAgentId === pr.ownerAgentId ? { mergeTarget: cached.target } : {}),
         }
       : {
+          head,
           status: cached.reason === "Review feedback requires owner assessment" ? "feedback_assessment" : "blocked",
           summary: `${action.blocker.kind === "check_results" && action.blocker.checks.every((check) => check.conclusion === "success") ? "Checks passed" : "Checks complete"} · ${publicReason(cached.reason)}`,
           ...(cached.reason === "Review feedback requires owner assessment"

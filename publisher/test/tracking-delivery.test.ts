@@ -65,7 +65,8 @@ test("busy threads wait, delivery acceptance is not acknowledgment, and origin s
           sends++;
           assert.equal(agent.sessionId, "owner");
           assert(message.includes("Merge conflict"));
-          assert(message.includes(`<!-- publisher-receipt:${id} -->`));
+          assert(!message.includes(id));
+          assert.equal(message.split("\n").length, 1);
           return { turnId: "turn" };
         }),
       }),

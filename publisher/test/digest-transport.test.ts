@@ -13,6 +13,7 @@ test("native queue transport confirms withdrawal, preserves opaque content and b
   const methods: string[] = [];
   let repeat = false,
     historyType = "agentMessage",
+    historyClientId: string | null = null,
     longHistory = false;
   server.on("connection", (socket) =>
     socket.on("message", (data) => {
@@ -72,6 +73,7 @@ test("native queue transport confirms withdrawal, preserves opaque content and b
               items: [
                 {
                   type: historyType,
+                  clientId: historyClientId,
                   content: [{ type: "text", text: "exact" }],
                 },
               ],
@@ -103,18 +105,24 @@ test("native queue transport confirms withdrawal, preserves opaque content and b
     });
     expect(await connection.cancelQueued(agent, "owned")).toBe(true);
     expect(await connection.cancelQueued(agent, "consumed")).toBe(false);
-    expect(await connection.received(agent, ["exact"])).toEqual({
-      bodies: [],
+    const deliveries = [
+      { id: "previous", body: "exact" },
+      { id: "dispatch", body: "exact" },
+    ];
+    expect(await connection.received(agent, deliveries)).toEqual({
+      ids: [],
       complete: true,
     });
     historyType = "userMessage";
-    expect(await connection.received(agent, ["exact"])).toEqual({
-      bodies: ["exact"],
+    expect(await connection.received(agent, deliveries)).toEqual({ ids: [], complete: true });
+    historyClientId = "dispatch";
+    expect(await connection.received(agent, deliveries)).toEqual({
+      ids: ["dispatch"],
       complete: true,
     });
     longHistory = true;
-    expect(await connection.received(agent, ["unseen"])).toEqual({
-      bodies: [],
+    expect(await connection.received(agent, [{ id: "missing", body: "unseen" }])).toEqual({
+      ids: [],
       complete: false,
     });
     repeat = true;

@@ -17,6 +17,8 @@ export const NoticeSubjectKind = {
   Action: "action",
 } as const;
 
+export const mergedChainLinkLimit = 8;
+
 export const NoticeSchema = Type.Object(
   {
     version: Type.Literal(1),
@@ -48,6 +50,10 @@ export const NoticeSchema = Type.Object(
     issueUrl: Type.Optional(Type.String()),
     head: Type.Optional(Type.String()),
     mergeState: Type.Optional(Type.Enum(EntryState)),
+    mergedChainSize: Type.Optional(Type.Integer({ minimum: 2 })),
+    mergedChainPRs: Type.Optional(
+      Type.Array(Type.String(), { minItems: 2, maxItems: mergedChainLinkLimit, uniqueItems: true }),
+    ),
     mergeOrigin: Type.Optional(Type.Union([Type.Literal("external"), Type.Literal("octo")])),
     issueStage: Type.Optional(Type.Enum(IssueStage)),
     issueWaiting: Type.Optional(Type.Enum(Waiting)),
@@ -165,6 +171,8 @@ export interface NoticeView {
   reference: NoticeReference;
   title: string;
   merged: boolean;
+  mergedChainSize?: number;
+  mergedChainPRs?: string[];
   fields: NoticeField[];
 }
 
@@ -221,11 +229,22 @@ export function noticeView(
           ? "none"
           : (notice.references?.action ?? id(actionId, identities?.actions ?? [])),
   });
+  const chain = notice.mergedChainPRs;
+  const mergedChainPRs =
+    notice.mergeState === EntryState.Merged &&
+    chain?.length === notice.mergedChainSize &&
+    url !== undefined &&
+    chain?.includes(url) === true &&
+    chain.every((member) => validPR(member) !== undefined)
+      ? chain
+      : undefined;
   return {
     group,
     reference,
     title: noticeLabel(notice),
     merged: notice.mergeState === EntryState.Merged,
+    ...(notice.mergedChainSize === undefined ? {} : { mergedChainSize: notice.mergedChainSize }),
+    ...(mergedChainPRs === undefined ? {} : { mergedChainPRs }),
     fields,
   };
 }

@@ -19,7 +19,8 @@ import { EntryState, ReviewAssessmentSource } from "../src/merging/contracts.js"
 import { references } from "../src/merging/policy.js";
 import { defaultTrackingConfig } from "../src/tracking/config.js";
 import { agentMessage } from "../src/tracking/messages.js";
-import { renderDigest, messageReceiptId } from "../src/notifications/render.js";
+import { DigestState } from "../src/notifications/types.js";
+import { renderDigest } from "../src/notifications/render.js";
 import { Messages } from "../src/notifications/messages.js";
 import { readOutput } from "../src/notifications/read-output.js";
 
@@ -82,6 +83,7 @@ async function fixture(options: { initialReview?: string; startServer?: boolean 
     readError: string | undefined;
   current.review = options.initialReview ?? null;
   let slots: QueuedMessage[] = [];
+  const history = new Map<string, string>();
   const queue: QueueConnection = {
     prepare: () => Promise.resolve({ busy: true }),
     queued: () => Promise.resolve(slots),
@@ -94,7 +96,11 @@ async function fixture(options: { initialReview?: string; startServer?: boolean 
       slots = slots.filter((s) => s.queueId !== id);
       return Promise.resolve(true);
     },
-    received: () => Promise.resolve({ bodies: [], complete: true }),
+    received: (_agent, deliveries) =>
+      Promise.resolve({
+        ids: deliveries.filter(({ id, body }) => history.get(id) === body).map(({ id }) => id),
+        complete: true,
+      }),
     close() {},
   };
   const provider: MergeProvider = {
@@ -138,8 +144,7 @@ async function fixture(options: { initialReview?: string; startServer?: boolean 
   const envelope = coordinator.store.digests.active(pr.ownerAgentId);
   if (envelope === undefined) throw new Error("No notice");
   const notice = coordinator.store.digests.version(envelope.id, envelope.revision);
-  const id = messageReceiptId(notice.body);
-  if (id === undefined) throw new Error("No receipt command");
+  const id = notice.dispatchId;
   const start = async () => {
     // These policy cases advance merge reconciliation explicitly; the Pi case below exercises automatic dispatch.
     const automatic = spyOn(coordinator.merging, "start").mockImplementation(() => {});
@@ -175,6 +180,16 @@ async function fixture(options: { initialReview?: string; startServer?: boolean 
     },
     uncertain() {
       uncertain = true;
+    },
+    async consumeNotice() {
+      const item = slots.find(({ clientId }) => clientId === notice.dispatchId);
+      assert(item?.body !== undefined);
+      slots = slots.filter(({ clientId }) => clientId !== notice.dispatchId);
+      history.set(item.clientId, item.body);
+      const active = coordinator.store.digests.active(pr.ownerAgentId);
+      assert(active !== undefined);
+      now = active.nextCheckAt;
+      await coordinator.digests.flush();
     },
     async merge() {
       const response = await schedulerClient(directory).mergeAgentMessage({
@@ -215,8 +230,7 @@ test("merge receipt explicitly reveals an untrusted title and records delivery o
     const active = f.coordinator.store.digests.active(f.pr.ownerAgentId);
     assert(active !== undefined);
     const delivered = f.coordinator.store.digests.version(active.id, active.revision);
-    const receipt = messageReceiptId(delivered.body);
-    assert(receipt !== undefined);
+    const receipt = delivered.dispatchId;
     expect(delivered.body).toContain(`**Merged** · [owner/repo #38](${url})`);
     expect(delivered.body).not.toContain(title);
     const client = schedulerClient(f.directory);
@@ -226,6 +240,18 @@ test("merge receipt explicitly reveals an untrusted title and records delivery o
     expect(safe.message?.items[0]?.untrustedPrTitle).toBeUndefined();
     expect(full.message?.items[0]?.untrustedPrTitle).toBe(title);
     expect(full.message?.items[0]?.acknowledgedAtMs).toBeUndefined();
+    const terminal = Bun.spawn(
+      [process.execPath, resolve("src/cli.ts"), "message", receipt, "--state", f.directory, "--terminal"],
+      { env: { ...process.env, CODEX_THREAD_ID: owner.sessionId }, stdout: "pipe", stderr: "pipe" },
+    );
+    const [terminalOutput, terminalError, terminalCode] = await Promise.all([
+      new Response(terminal.stdout).text(),
+      new Response(terminal.stderr).text(),
+      terminal.exited,
+    ]);
+    expect(terminalCode, terminalError).toBe(0);
+    expect(terminalOutput).toBe(`Merged · \u001b]8;;${url}\u001b\\owner/repo #38\u001b]8;;\u001b\\\n`);
+    expect(f.coordinator.store.tracking.inbox.get(delivered.messageIds[0] ?? "")?.acknowledgedAt).toBeUndefined();
     const cli = Bun.spawn([process.execPath, resolve("src/cli.ts"), "read", url, "--state", f.directory, "--json"], {
       env: {
         ...process.env,
@@ -288,6 +314,8 @@ test("a delivered Ready notice can be inspected by PR URL and explicitly merged 
       },
       f.directory,
     );
+    expect(f.coordinator.store.digests.active(f.pr.ownerAgentId)?.state).toBe(DigestState.Queued);
+    await f.consumeNotice();
     expect(f.coordinator.store.merging.entries()).toHaveLength(0);
     expect(f.coordinator.store.digests.active(f.pr.ownerAgentId)).toBeUndefined();
     const byObject = await schedulerClient(f.directory).readNotificationMessage({ id: url, agentTarget: owner });
@@ -496,8 +524,7 @@ test("manual merge preserves the automatic switch while a paused chain blocks re
     const envelope = f.coordinator.store.digests.active(f.pr.ownerAgentId);
     if (envelope === undefined) throw new Error("No policy-bound offer");
     const current = f.coordinator.store.digests.version(envelope.id, envelope.revision);
-    const token = messageReceiptId(current.body);
-    if (token === undefined) throw new Error("No policy receipt");
+    const token = current.dispatchId;
     expect(token).not.toBe(f.id);
     expect(
       (
@@ -559,8 +586,7 @@ test("approval after check receipt produces one fresh linked Ready notice and ol
     if (envelope === undefined) throw new Error("No new Ready notice");
     const ready = f.coordinator.store.digests.version(envelope.id, envelope.revision);
     expect(ready.body).toContain(`Ready · [owner/repo #38](${url})`);
-    const token = messageReceiptId(ready.body);
-    if (token === undefined) throw new Error("No merge receipt");
+    const token = ready.dispatchId;
     expect(token).not.toBe(f.id);
     await f.coordinator.merging.tick();
     const notices = f.coordinator.store.tracking.inbox
@@ -665,13 +691,13 @@ test("a collapsed message keeps one read command and only one unambiguous merge 
       actionId: "",
       body: "[PR #40](https://github.com/owner/repo/pull/40) · Needs input",
     };
-    const single = renderDigest([message, extra], "12345678-1234-4123-8123-123456789abc", (row) =>
+    const single = renderDigest([message, extra], (row) =>
       row.id === message.id ? { summary: "Ready", mergeTarget: target } : {},
     );
     expect(single.body).not.toContain("publisher read");
     expect(single.mergeTarget).toEqual(target);
     expect(single.messageIds).toHaveLength(2);
-    const multiple = renderDigest([message, extra], "12345678-1234-4123-8123-123456789abc", (row) => ({
+    const multiple = renderDigest([message, extra], (row) => ({
       summary: "Ready",
       mergeTarget: row.id === message.id ? target : { ...target, prId: "another-pr" },
     }));
@@ -814,8 +840,7 @@ test("readiness returning to an earlier state creates a fresh decision instead o
     const blocked = f.coordinator.store.digests.active(f.pr.ownerAgentId);
     if (blocked === undefined) throw new Error("No blocked decision");
     const blockedVersion = f.coordinator.store.digests.version(blocked.id, blocked.revision);
-    const blockedId = messageReceiptId(blockedVersion.body);
-    if (blockedId === undefined) throw new Error("No blocked receipt");
+    const blockedId = blockedVersion.dispatchId;
     await schedulerClient(f.directory).acknowledgeAgentDigest({
       receiptId: blockedId,
       agentTarget: owner,
@@ -867,15 +892,12 @@ test("automatic digest excludes raw excerpts while explicit link rendering prese
     if (message === undefined) throw new Error("No source message");
     const target = `https://github.com/owner/${"repository".repeat(6)}/pull/13?diff=split#discussion_r123`;
     const link = `[parent review](${target})`;
-    const rendered = renderDigest(
-      [
-        {
-          ...message,
-          body: `[PR #38](${url}) · Review\n> ${"Context ".repeat(18)}${link}\n[Evidence](${url})`,
-        },
-      ],
-      "12345678-1234-4123-8123-123456789abc",
-    );
+    const rendered = renderDigest([
+      {
+        ...message,
+        body: `[PR #38](${url}) · Review\n> ${"Context ".repeat(18)}${link}\n[Evidence](${url})`,
+      },
+    ]);
     expect(rendered.body).not.toContain(link);
     expect(rendered.body).not.toContain("Context ");
     const plain = linkPRReferences(`See ${target}`, url);
@@ -948,8 +970,7 @@ test("known dependency blockers avoid eligibility reads and repeat notices", asy
     assert(digest !== undefined);
     const version = f.coordinator.store.digests.version(digest.id, digest.revision);
     expect(version.body).toContain("merge prerequisites not met");
-    const id = messageReceiptId(version.body);
-    assert(id !== undefined);
+    const id = version.dispatchId;
     await schedulerClient(f.directory).acknowledgeAgentDigest({
       receiptId: id,
       agentTarget: owner,
@@ -1021,7 +1042,7 @@ test("caller instructions survive restart and accompany only its PR updates and 
     expect(f.coordinator.store.merging.agentInstructions(f.pr.id, f.pr.ownerAgentId)).toBe(instructions);
     await f.coordinator.merging.tick();
     const pending = f.coordinator.store.tracking.inbox.list(f.pr.ownerAgentId, 0, false, true).messages;
-    const body = renderDigest(pending, "12345678", f.coordinator.merging.receipts.presentation).body;
+    const body = renderDigest(pending, f.coordinator.merging.receipts.presentation).body;
     expect(body).not.toContain(instructions);
     const title = "Keep repository instructions separate";
     f.current.observation.title = title;
@@ -1215,10 +1236,8 @@ async function refreshedReceipt(f: Awaited<ReturnType<typeof fixture>>) {
   await f.coordinator.digests.flush();
   const digest = f.coordinator.store.digests.active(f.pr.ownerAgentId);
   if (digest === undefined) throw new Error("Missing current readiness digest");
-  const body = f.coordinator.store.digests.version(digest.id, digest.revision).body;
-  const id = messageReceiptId(body);
-  if (id === undefined) throw new Error("Missing current readiness command");
-  return { id, body };
+  const version = f.coordinator.store.digests.version(digest.id, digest.revision);
+  return { id: version.dispatchId, body: version.body };
 }
 
 test("pending provider reviews withdraw Ready, reject old receipts and cannot be assessed", async () => {
@@ -1402,8 +1421,8 @@ test("a readiness-only receipt inspects its underlying action through the one pu
     expect(ready.actionId).toBe("");
     const envelope = f.coordinator.store.digests.active(f.pr.ownerAgentId);
     if (envelope === undefined) throw new Error("Missing envelope");
-    const digest = f.coordinator.store.digests.revise(envelope, (id) =>
-      renderDigest([ready], id, f.coordinator.merging.receipts.presentation),
+    const digest = f.coordinator.store.digests.revise(envelope, () =>
+      renderDigest([ready], f.coordinator.merging.receipts.presentation),
     );
     const version = f.coordinator.store.digests.version(digest.id, digest.revision);
     expect(version.messageIds).toEqual([ready.id]);

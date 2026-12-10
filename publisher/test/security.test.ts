@@ -105,7 +105,7 @@ test("external content and malicious assessor output never enter automatic notif
     expect(item?.input.evidence).toContain(attack);
     expect(f.store.tracking.action(f.action.id).progress.state).toBe(ActionState.Open);
     const messages = f.store.tracking.inbox.list(f.pr.ownerAgentId).messages;
-    const digest = renderDigest(messages, crypto.randomUUID());
+    const digest = renderDigest(messages);
     expect(digest.body).not.toContain(attack);
     expect(digest.body).not.toContain("Assessment:");
     const rpc = inboxRoutes(f.store.tracking).listAgentMessages(
@@ -662,13 +662,14 @@ test("live capture and digest preserve collision-aware action, delivery and asse
     const first = f.store.tracking.inbox.get(messages[0] ?? ""),
       second = f.store.tracking.inbox.get(messages[1] ?? "");
     if (first === undefined || second === undefined) throw new Error("Missing captured notices");
-    expect(first.body).toContain(`<!-- publisher-receipt:${first.id} -->`);
-    expect(second.body).toContain(`<!-- publisher-receipt:${second.id} -->`);
+    expect(first.body).not.toContain(first.id);
+    expect(second.body).not.toContain(second.id);
+    expect(second.body).toBe(first.body);
     expect(first.notice?.references?.action).toBe("facefeed1");
     expect(second.notice?.references?.action).toBe("facefeed2");
     expect(first.notice?.references?.assessment).toBe("a55e55ed1");
     expect(second.notice?.references?.assessment).toBe("a55e55ed2");
-    const digest = renderDigest([first, second], crypto.randomUUID());
+    const digest = renderDigest([first, second]);
     expect(digest.body).not.toContain("facefeed1");
     expect(digest.body).not.toContain("facefeed2");
   } finally {

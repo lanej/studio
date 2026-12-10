@@ -215,7 +215,7 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
           messageId,
           issue.id,
           subscription.agentId,
-          this.notifications?.render(messageId, linked) ?? renderDirectNotice(linked, messageId),
+          this.notifications?.render(messageId, linked) ?? renderDirectNotice(linked),
           this.now(),
           this.now(),
         );

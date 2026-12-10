@@ -20,6 +20,7 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
   let badReceipt = false;
   let queueMode = false;
   let historyType = "userMessage";
+  let historyClientId: string | null = null;
   let historyText = "[octo-delivery:delivery]";
   const methods: string[] = [];
   const ids: number[] = [];
@@ -89,6 +90,7 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
               items: [
                 {
                   type: historyType,
+                  clientId: historyClientId,
                   content: [{ type: "text", text: historyText }],
                 },
               ],
@@ -98,7 +100,12 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
         };
       }
       if (m.method === "turn/start") {
-        assert.deepEqual(Object.keys(m.params).sort(), ["clientUserMessageId", "input", "threadId"]);
+        assert.deepEqual(Object.keys(m.params).sort(), [
+          "additionalContext",
+          "clientUserMessageId",
+          "input",
+          "threadId",
+        ]);
         assert.equal("clientUserMessageId" in m.params ? m.params.clientUserMessageId : undefined, "delivery");
         if (lose) {
           socket.terminate();
@@ -132,7 +139,7 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
       turnId: "turn",
       received: true,
     });
-    historyText = "[octo-delivery:12345678]\nCompact notice";
+    historyText = "[octo-delivery:12345678a]\nCompact notice";
     assert.deepEqual(await connection.find(agent, "12345678-abcd-4abc-9abc-123456789abc", historyText), {
       found: true,
       turnId: "turn",
@@ -145,6 +152,15 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
     historyType = "userMessage";
     historyText += " altered";
     assert.deepEqual(await connection.find(agent, "delivery", "[octo-delivery:delivery]"), { found: false });
+    historyText = "Checks passed";
+    assert.deepEqual(await connection.find(agent, "delivery", historyText), { found: false });
+    historyClientId = "delivery";
+    assert.deepEqual(await connection.find(agent, "delivery", historyText), {
+      found: true,
+      turnId: "turn",
+      received: true,
+    });
+    historyClientId = null;
     historyText = "[octo-delivery:delivery]";
     connection.close();
     methods.length = 0;

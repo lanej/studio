@@ -89,6 +89,17 @@ export class DigestService {
   managed = (agentId: string): boolean => this.queuePolicy.managed(agentId);
   managedBatch = (agentIds: readonly string[]): ReadonlySet<string> => this.queuePolicy.managedBatch(agentIds);
 
+  hookRecoveryAllowed(agentId: string): boolean {
+    if (!this.managed(agentId)) return true;
+    const active = this.store.active(agentId);
+    return (
+      active?.state === State.Unavailable &&
+      !this.running.has(agentId) &&
+      !this.store.hasEvent(active.id, "queue_enqueue_started") &&
+      this.store.cleanup(agentId).length === 0
+    );
+  }
+
   start(scheduler: WorkScheduler): void {
     if (this.started || this.stopped) return;
     this.scheduled = scheduler.task("digest-scheduling", () => {
@@ -469,7 +480,7 @@ export class DigestService {
   private draft(agent: AgentRef, transport: QueueTransport): Digest | undefined {
     const messages = this.pending(agent.id);
     if (messages.length === 0) return undefined;
-    const render = (receiptId: string) => renderDigest(messages, receiptId, this.options.presentation);
+    const render = () => renderDigest(messages, this.options.presentation);
     const active = this.store.active(agent.id);
     return !active ? this.store.create(agent.id, transport, render) : this.store.revise(active, render);
   }
@@ -552,15 +563,15 @@ export class DigestService {
           return { withdrawal, version };
         });
         const unreceived = resolved.filter(({ version }) => !receipts.has(version.revision));
-        const history: { bodies: string[] } =
+        const history: { ids: string[] } =
           unreceived.length === 0
-            ? { bodies: [] }
+            ? { ids: [] }
             : await connection.received(
                 agent,
-                unreceived.map(({ version }) => version.body),
+                unreceived.map(({ version }) => ({ id: version.dispatchId, body: version.body })),
               );
         for (const { withdrawal, version } of resolved) {
-          if (!receipts.has(version.revision) && !history.bodies.includes(version.body))
+          if (!receipts.has(version.revision) && !history.ids.includes(version.dispatchId))
             throw new Error("Previous digest withdrawal is unconfirmed; not adding a replacement");
           this.acknowledge(previous.id, version.revision, agent.id, version.body);
           this.store.event(agent.id, previous.id, "queue_cancel_reconciled", {
@@ -588,12 +599,12 @@ export class DigestService {
         if (attempted) {
           const history = await connection.received(
             agent,
-            versions.map((value) => value.body),
+            versions.map((version) => ({ id: version.dispatchId, body: version.body })),
           );
-          if (history.bodies.length > 0) {
-            for (const body of history.bodies) {
-              const version = versions.find((value) => value.body === body);
-              if (version) this.acknowledge(active.id, version.revision, agent.id, body);
+          if (history.ids.length > 0) {
+            for (const version of versions) {
+              if (history.ids.includes(version.dispatchId))
+                this.acknowledge(active.id, version.revision, agent.id, version.body);
             }
             return;
           }
@@ -633,7 +644,7 @@ export class DigestService {
           });
         return;
       }
-      active = this.store.revise(active, (receiptId) => renderDigest(messages, receiptId, this.options.presentation));
+      active = this.store.revise(active, () => renderDigest(messages, this.options.presentation));
       let version = this.store.version(active.id, active.revision);
       if (keep && keep.version.revision === version.revision) {
         const hadError = active.error !== undefined;
@@ -672,7 +683,7 @@ export class DigestService {
         });
         return;
       }
-      active = this.store.revise(active, (receiptId) => renderDigest(latest, receiptId, this.options.presentation));
+      active = this.store.revise(active, () => renderDigest(latest, this.options.presentation));
       version = this.store.version(active.id, active.revision);
       const operation = "queue_enqueue";
       this.store.save({ ...active, state: State.Enqueueing, nextCheckAt: this.now() }, operation + "_started", {
@@ -725,15 +736,15 @@ export class DigestService {
     });
     if (legacy.length === 0) return;
     const unread = legacy.filter((value) => value.message.acknowledgedAt === undefined);
-    const history: { bodies: string[] } =
+    const history: { ids: string[] } =
       unread.length === 0
-        ? { bodies: [] }
+        ? { ids: [] }
         : await connection.received(
             agent,
-            unread.map((value) => value.message.body),
+            unread.map(({ message }) => ({ id: message.id, body: message.body })),
           );
     for (const { withdrawal, message } of legacy) {
-      if (message.acknowledgedAt === undefined && !history.bodies.includes(message.body)) continue;
+      if (message.acknowledgedAt === undefined && !history.ids.includes(message.id)) continue;
       this.tracking.store.transaction(() => {
         this.tracking.store.acknowledgeMessageInside(message.id, agent.id);
         this.store.event(agent.id, digestId, "queue_cancel_reconciled", {

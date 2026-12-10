@@ -211,6 +211,7 @@ export class NotificationRepository {
   private byPrefix: StatementSync | undefined;
   private page: StatementSync | undefined;
   private pendingPage: StatementSync | undefined;
+  private recoveryPage: StatementSync | undefined;
   private uncoveredPage: StatementSync | undefined;
   private workflowRecovery: StatementSync | undefined;
   private actionRecovery: StatementSync | undefined;
@@ -235,7 +236,7 @@ export class NotificationRepository {
 
   render(id: string, notice: SafeNotice): string {
     const frozen = this.notice(id) ?? notice;
-    return renderDirectNotice(notice.issueUrl === undefined ? frozen : { ...frozen, issueUrl: notice.issueUrl }, id);
+    return renderDirectNotice(notice.issueUrl === undefined ? frozen : { ...frozen, issueUrl: notice.issueUrl });
   }
 
   recoverWorkflows(): void {
@@ -458,10 +459,19 @@ export class NotificationRepository {
     after = 0,
     includeAcknowledged = false,
     applicableOnly = false,
+    hookRecovery = false,
   ): { messages: AgentMessage[]; nextSequence: number; hasMore: boolean } {
     integer(after);
-    const rows =
-      !includeAcknowledged && applicableOnly
+    const rows = hookRecovery
+      ? (this.recoveryPage ??= this.db.prepare(
+          `SELECT * FROM (${messagesQuery}) AS recovery
+          WHERE recipient_agent_id=? AND sequence>? AND acknowledged_at_ms IS NULL AND applicable=1
+          AND NOT EXISTS(SELECT 1 FROM deliveries d WHERE d.id=recovery.delivery_id AND d.state IN ('sending','delivered','uncertain'))
+          AND NOT EXISTS(SELECT 1 FROM delivery_attempts a WHERE a.delivery_id=recovery.delivery_id AND a.outcome IN ('accepted','uncertain'))
+          AND NOT EXISTS(SELECT 1 FROM operation_notifications n WHERE n.id=recovery.delivery_id AND n.state IN ('sending','accepted','uncertain'))
+          ORDER BY sequence LIMIT 201`,
+        )).all(agentId, after)
+      : !includeAcknowledged && applicableOnly
         ? (this.pendingPage ??= this.db.prepare(
             `${messagesQuery} WHERE recipient_agent_id=? AND sequence>? AND acknowledged_at_ms IS NULL AND applicable=1 ORDER BY sequence LIMIT 201`,
           )).all(agentId, after)

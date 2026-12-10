@@ -1,4 +1,3 @@
-import { shortId } from "../src/tracking/identifiers.js";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -9,6 +8,9 @@ import { mkdtemp, rm, readFile, writeFile, stat, symlink } from "node:fs/promise
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createApplicationFixture, type ApplicationFixture } from "./support/application.js";
+import { DigestState } from "../src/notifications/types.js";
+import type { QueuedMessage } from "../src/agents/codex.js";
+import { defaultTrackingConfig } from "../src/tracking/config.js";
 import { Handoffs } from "../src/integrations/handoffs.js";
 import { codexHooks, desktopConfig, launchAgent } from "../src/install/config.js";
 import { ActionState, DeliveryState, type ObservationInput } from "../src/tracking/types.js";
@@ -296,7 +298,7 @@ test("native PR attachment survives offline intake, preserves ownership and reco
           source: "resume",
         }),
       );
-      assert(failedRecovery.output.includes(shortId(notice.id)));
+      assert(failedRecovery.output.includes(notice.body));
       assert(!failedRecovery.output.includes("systemMessage"));
       assert(failedRecovery.error.includes("Receipt storage failed"));
       assert(failedRecovery.error.includes('"phase":"receipt"'));
@@ -313,7 +315,7 @@ test("native PR attachment survives offline intake, preserves ownership and reco
       hook_event_name: "SessionStart",
       source: "resume",
     });
-    assert(recovery.includes(shortId(notice.id)));
+    assert(recovery.includes(notice.body));
     assert(store.inbox.get(notice.id)?.acknowledgedAt !== undefined);
     assert.equal(store.action(notice.actionId).progress.state, ActionState.Open);
     await hook(directory, artifact("other"));
@@ -350,28 +352,132 @@ test("native PR attachment survives offline intake, preserves ownership and reco
     await until(() => store.inbox.list(pr.ownerAgentId).messages.length === 1);
     const incoming = store.inbox.list(pr.ownerAgentId).messages[0];
     assert(incoming !== undefined);
-    assert.equal(incoming.body.split("\n").length, 2);
-    assert(incoming.body.includes(`<!-- publisher-receipt:${incoming.id} -->`));
-    const altered = await hook(directory, {
-      session_id: "owner",
-      cwd: "/work/feature",
-      hook_event_name: "UserPromptSubmit",
-      prompt: "Changed notice\n" + incoming.body,
-    });
-    assert(altered.includes("systemMessage"));
-    assert.equal(store.inbox.get(incoming.id)?.acknowledgedAt, undefined);
-    const received = await hook(directory, {
+    assert.equal(incoming.body.split("\n").length, 1);
+    assert(!incoming.body.includes(incoming.id));
+    const standaloneNotice = await hook(directory, {
       session_id: "owner",
       cwd: "/work/feature",
       hook_event_name: "UserPromptSubmit",
       prompt: incoming.body,
     });
-    assert(received.includes(`--state '${directory}'`));
-    assert(!received.includes("publisher read"));
-    assert(store.inbox.get(incoming.id)?.acknowledgedAt !== undefined);
+    assert(!standaloneNotice.includes(incoming.body));
+    assert.equal(store.inbox.get(incoming.id)?.acknowledgedAt, undefined);
+    const delivery = store.deliveries().find(({ id }) => id === incoming.id);
+    assert(delivery !== undefined);
+    store.saveDelivery(
+      {
+        ...delivery,
+        progress: { state: DeliveryState.Delivered, at: 1000, turnId: "native-turn" },
+      },
+      "delivery_delivered",
+    );
+    const followup = await hook(directory, {
+      session_id: "owner",
+      cwd: "/work/feature",
+      hook_event_name: "UserPromptSubmit",
+      prompt: "Continue the task",
+    });
+    assert(!followup.includes(incoming.body));
+    assert.equal(store.inbox.get(incoming.id)?.acknowledgedAt, undefined);
+    store.saveAttempt({
+      deliveryId: incoming.id,
+      number: 1,
+      startedAt: 1000,
+      outcome: { state: "uncertain", at: 1000, reason: "Lost acceptance response" },
+    });
+    store.saveDelivery(
+      { ...delivery, progress: { state: DeliveryState.Uncertain, at: 1000, reason: "Lost acceptance response" } },
+      "delivery_uncertain",
+    );
+    store.retryDelivery(incoming.id);
+    const afterRetry = await hook(directory, {
+      session_id: "owner",
+      cwd: "/work/feature",
+      hook_event_name: "UserPromptSubmit",
+      prompt: "Continue after retry",
+    });
+    assert(!afterRetry.includes(incoming.body));
+    assert.equal(store.inbox.get(incoming.id)?.acknowledgedAt, undefined);
+    const mergeNotice = await hook(directory, {
+      session_id: "owner",
+      cwd: "/work/feature",
+      hook_event_name: "UserPromptSubmit",
+      prompt: "**Merged** · [owner/repo #2](https://github.com/owner/repo/pull/2)",
+    });
+    assert(mergeNotice.includes("Do not send a receipt confirmation or repeat the notice"));
+    assert(!mergeNotice.includes(incoming.id));
     assert.equal(store.action(incoming.actionId).progress.state, ActionState.Open);
   } finally {
     await coordinator?.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("queued digest members are left to native receipt reconciliation", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "octo-hook-queue-"));
+  const trackingConfig = defaultTrackingConfig();
+  trackingConfig.endpoints["local"] = { delivery: "queue", socket: "/controlled" };
+  let queued: QueuedMessage | undefined;
+  const coordinator = await createApplicationFixture(directory, {
+    trackingConfig,
+    trackingOptions: { read: () => Promise.resolve(input) },
+    digestOptions: {
+      connect: (agent) => ({
+        prepare: () =>
+          agent.sessionId === "offline"
+            ? Promise.reject(new Error("Native socket unavailable"))
+            : Promise.resolve({ busy: true }),
+        queued: () => Promise.resolve(queued === undefined ? [] : [queued]),
+        enqueueQueued: (_agent, clientId, body) => {
+          queued = { queueId: "native-queue", clientId, body };
+          return Promise.resolve(queued);
+        },
+        cancelQueued: () => {
+          queued = undefined;
+          return Promise.resolve(true);
+        },
+        received: () => Promise.resolve({ ids: [], complete: true }),
+        close: () => {},
+      }),
+    },
+  });
+  try {
+    const store = coordinator.store.tracking;
+    const target = { harness: "codex", endpoint: "local", sessionId: "owner" };
+    const first = store.track(url, target);
+    const second = store.track("https://github.com/owner/repo/pull/2", target);
+    for (const pr of [first, second]) store.observe(pr.id, input, trackingConfig);
+    const offlinePR = store.track("https://github.com/owner/repo/pull/3", { ...target, sessionId: "offline" });
+    store.observe(offlinePR.id, input, trackingConfig);
+    await coordinator.start();
+    await until(() => coordinator.store.digests.active(offlinePR.ownerAgentId)?.state === DigestState.Unavailable);
+    const [fallback] = store.inbox.list(offlinePR.ownerAgentId, 0, false, true).messages;
+    assert(fallback !== undefined);
+    const recovery = await hook(directory, {
+      session_id: "offline",
+      cwd: "/work/feature",
+      hook_event_name: "UserPromptSubmit",
+      prompt: "Continue",
+    });
+    assert(recovery.includes(fallback.body));
+    assert(store.inbox.get(fallback.id)?.acknowledgedAt !== undefined);
+    await until(() => queued?.body?.split("\n").length === 2);
+    const notices = store.inbox.list(first.ownerAgentId, 0, false, true).messages;
+    assert.equal(notices.length, 2);
+    const prompt = queued?.body;
+    assert(prompt !== undefined);
+    const output = await hook(directory, {
+      session_id: "owner",
+      cwd: "/work/feature",
+      hook_event_name: "UserPromptSubmit",
+      prompt,
+    });
+    for (const notice of notices) {
+      assert(!output.includes(notice.body));
+      assert.equal(store.inbox.get(notice.id)?.acknowledgedAt, undefined);
+    }
+  } finally {
+    await coordinator.close();
     await rm(directory, { recursive: true, force: true });
   }
 });

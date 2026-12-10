@@ -336,6 +336,8 @@ message ListAgentMessagesRequest {
   bool include_acknowledged = 3;
   bool applicable_only = 4;
   bool full = 5;
+  // Recover applicable unread notices without a native delivery in progress.
+  bool hook_recovery = 6;
 }
 // ListAgentMessagesResponse returns the result for the following operation: Pages recipient-specific messages and independent receipt state.
 message ListAgentMessagesResponse {

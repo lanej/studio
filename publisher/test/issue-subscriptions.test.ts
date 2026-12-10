@@ -153,7 +153,7 @@ test("complete source observations fan out only selected events and retain froze
     f.store.issues.save({ ...f.value, detail: "Another coordinator state" }, "paused", "Another coordinator state");
     expect(inbox(f.store, f.owner.id)).toHaveLength(3);
     const messages = inbox(f.store, f.owner.id);
-    const digest = renderDigest(messages, "12345678-1111-1111-1111-111111111111");
+    const digest = renderDigest(messages);
     expect(digest.body).not.toContain("UNTRUSTED");
     for (const message of inbox(f.store, f.owner.id)) expect(message.notice?.issueRevision).toMatch(/^[a-f0-9]{64}$/u);
     expect(digest.body).not.toContain("Edited title");
@@ -249,7 +249,7 @@ test("legacy defaults, explicit mute and pending mixed selection changes preserv
     f.store.issues.subscriptions.observe(f.value, changed);
     const pending = inbox(f.store, f.observer.id);
     expect(pending).toHaveLength(2);
-    const frozen = renderDigest(pending, "12345678-1111-1111-1111-111111111111");
+    const frozen = renderDigest(pending);
     f.store.issues.atomic(() => f.store.issues.subscriptions.set(f.value, f.observer.id, [Kind.Comment]));
     expect(inbox(f.store, f.observer.id).map((m) => m.notice?.issueEventKind)).toEqual([Kind.Comment]);
     expect(frozen.messageIds).toHaveLength(2);
@@ -452,7 +452,7 @@ test("service observation reconciles queued mixed digests while terminal source 
           slots.delete(agent.id);
           return Promise.resolve(true);
         },
-        received: () => Promise.resolve({ bodies: [], complete: true }),
+        received: () => Promise.resolve({ ids: [], complete: true }),
         close: () => {},
       }),
     },

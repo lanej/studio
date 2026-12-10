@@ -24,6 +24,8 @@ The linked pull request identifies the object for explicit inspection. All examp
 | Publisher · Publisher update |
 | Issue comment · [owner/repo #17](https://github.com/owner/repo/issues/17) |
 | **Merged** · [owner/repo #42](https://github.com/owner/repo/pull/42) |
+| **Merged** · [owner/repo #40](https://github.com/owner/repo/pull/40), [#41](https://github.com/owner/repo/pull/41), [#42](https://github.com/owner/repo/pull/42) · Chain complete |
+| **Merged** · [owner/repo #42](https://github.com/owner/repo/pull/42) · All 9 PRs in the chain merged |
 
 ## Readiness states
 
@@ -40,9 +42,7 @@ Readiness can replace the usual check completion heading. Reading the message re
 
 ### Several reasons and PRs
 
-> Review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42)
->
-> Checks failed · [owner/repo #42](https://github.com/owner/repo/pull/42)
+> [owner/repo #42](https://github.com/owner/repo/pull/42) · Checks failed · Review feedback · Inspect failed checks
 >
 > Merge conflict · [owner/repo #43](https://github.com/owner/repo/pull/43)
 
