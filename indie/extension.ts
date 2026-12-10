@@ -59,13 +59,7 @@ export async function loadLeadKeybindings(): Promise<PaneKeybindings> {
 
 export default async function studioExtension(pi: ExtensionAPI, managed?: ManagedLead): Promise<void> {
   registerStudio(pi, managed, await loadLeadKeybindings());
-  if (managed === undefined) {
-    registerMantleWebSearch(
-      pi,
-      process.env["STUDIO_LEAD_WEB_ACCESS"] === "1" && process.env["STUDIO_ATTEMPT"] === undefined,
-    );
-    await registerPersonalMemory(pi);
-  }
+  if (managed === undefined) await registerPersonalMemory(pi);
 }
 
 export function registerStudio(
@@ -100,6 +94,9 @@ export function registerStudio(
       )
     : undefined;
   if (discovery) registerProjectPolicy(pi, (ctx) => discovery.runtimeHandoff(ctx)?.target);
+  if (discovery && process.env["STUDIO_LEAD_WEB_PACKAGE"] && process.env["STUDIO_ATTEMPT"] === undefined) {
+    registerMantleWebSearch(pi, discovery.supervisionActive);
+  }
   registerDocumentWorkspace(pi);
   const documentPending = () => getPlanningDocuments(pi)?.pending() === true;
   pi.on("session_before_switch", () => (documentPending() ? { cancel: true } : undefined));

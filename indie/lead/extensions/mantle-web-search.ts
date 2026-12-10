@@ -1,4 +1,4 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { type ProviderModel, resolveProvider } from "../../integrations/providers/descriptor.ts";
 
@@ -22,7 +22,8 @@ const requestSchema = z.looseObject({
 export function mantleSearchRequest(payload: unknown, model: ProviderModel | undefined, enabled: boolean): unknown {
   if (!enabled || !mantleSearchSupported(model)) return undefined;
   const parsed = requestSchema.safeParse(payload);
-  if (!parsed.success || parsed.data.model !== model?.id || parsed.data.tool_choice === "none") return undefined;
+  if (!parsed.success || parsed.data.model !== model?.id) return undefined;
+  if (parsed.data.tool_choice !== undefined && parsed.data.tool_choice !== "auto") return undefined;
   const tools = parsed.data.tools;
   if (!tools) return undefined;
   const retained = tools.filter((value) => {
@@ -95,7 +96,8 @@ export class MantleEvidence {
     const event = parsed.data;
     if (event.type === "response.output_text.annotation.added" && event.item_id !== undefined)
       this.cite(event.annotation, event.item_id, event.content_index ?? 0);
-    if (event.type === "response.output_item.done" || event.type === "response.output_item.added") this.item(event.item);
+    if (event.type === "response.output_item.done" || event.type === "response.output_item.added")
+      this.item(event.item);
     if (event.type.startsWith("response.web_search_call.") && event.item_id !== undefined) {
       const prior = this.searches.get(event.item_id);
       this.searches.set(event.item_id, {
@@ -104,7 +106,11 @@ export class MantleEvidence {
         status: event.type.slice("response.web_search_call.".length),
       });
     }
-    if (event.type === "response.completed" || event.type === "response.incomplete" || event.type === "response.failed") {
+    if (
+      event.type === "response.completed" ||
+      event.type === "response.incomplete" ||
+      event.type === "response.failed"
+    ) {
       const response = responseSchema.safeParse(event.response);
       if (response.success) {
         for (const item of response.data.output ?? []) this.item(item);
@@ -121,47 +127,26 @@ export class MantleEvidence {
 function citationText(citations: readonly Citation[]): string {
   const urls = [...new Set(citations.map(({ url }) => url))];
   if (urls.length === 0) return "";
-  const links = urls.map((url) => "- <" + url + ">").join("\n");
-  return "\n\nSources (Bedrock web search):\n" + links;
+  const links = urls.map((url) => `- <${new URL(url).href.replaceAll(">", "%3E")}>`).join("\n");
+  return `\n\nSources (Bedrock web search):\n${links}`;
 }
 
-export function registerMantleWebSearch(pi: ExtensionAPI, admitted: boolean): void {
-  if (!admitted) return;
+export function registerMantleWebSearch(pi: ExtensionAPI, supervisionActive: () => boolean): void {
   let evidence: MantleEvidence | undefined;
-  let eligibleGeneric = false;
-  const suppressed = new Set<string>();
-  const sync = (model: ExtensionContext["model"]) => {
-    const active = new Set(pi.getActiveTools());
-    if (mantleSearchSupported(model)) {
-      eligibleGeneric = active.has("web_search") || suppressed.has("web_search");
-      for (const name of genericTools) {
-        if (active.delete(name)) suppressed.add(name);
-      }
-    } else {
-      for (const name of suppressed) active.add(name);
-      suppressed.clear();
-      eligibleGeneric = false;
-    }
-    const previous = pi.getActiveTools();
-    if (active.size !== previous.length || previous.some((name) => !active.has(name))) pi.setActiveTools([...active]);
-  };
-  pi.on("session_start", (_event, ctx) => {
-    sync(ctx.model);
-  });
-  pi.on("model_select", (event) => {
-    sync(event.model);
-  });
-  pi.on("before_agent_start", (_event, ctx) => {
-    sync(ctx.model);
-  });
-  pi.on("tool_call", (event, ctx) => {
-    if (mantleSearchSupported(ctx.model) && genericTools.has(event.toolName))
+  pi.on("tool_call", (event) => {
+    if (evidence && genericTools.has(event.toolName))
       return { block: true, reason: "Use Bedrock hosted web search for this model." };
     return undefined;
   });
   pi.on("before_provider_request", (event, ctx) => {
     evidence = undefined;
-    if (!eligibleGeneric || ctx.signal === undefined || ctx.signal.aborted) return undefined;
+    if (
+      supervisionActive() ||
+      ctx.signal === undefined ||
+      ctx.signal.aborted ||
+      !pi.getActiveTools().includes("web_search")
+    )
+      return undefined;
     const payload = mantleSearchRequest(event.payload, ctx.model, true);
     if (payload !== undefined) evidence = new MantleEvidence();
     return payload;
