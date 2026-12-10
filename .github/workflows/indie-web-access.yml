@@ -1,0 +1,32 @@
+name: Indie web access
+on:
+  pull_request:
+    paths:
+      - 'indie/config.ts'
+      - 'indie/config.example.toml'
+      - 'indie/sessions/**'
+      - 'indie/acceptance/pi-resources.ts'
+      - 'indie/package.json'
+      - 'indie/bun.lock'
+      - 'indie/patches/**'
+      - '.github/workflows/indie-web-access.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: indie
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun acceptance/pi-resources.ts
+      - run: bun acceptance/pi-resources.ts
+        env:
+          STUDIO_TEST_WEB_ACCESS: '1'
