@@ -5,7 +5,8 @@ import { shellColorAnsi } from "../model-tools/shell-palette.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { initWasm, Resvg } from "@resvg/resvg-wasm";
+import { Resvg } from "@resvg/resvg-wasm";
+import { initializeCaptureSvg } from "../acceptance/terminal-screen.ts";
 import { PhotonImage } from "@silvia-odwyer/photon-node";
 import {
   backgroundAnsi,
@@ -77,8 +78,7 @@ await test("the startup lists the configured Studio companions in brand order", 
 });
 
 await test("Studio's high-resolution terminal image matches the canonical Full Spectrum lockup", async () => {
-  const wasm = Bun.file(new URL(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm")));
-  await initWasm(wasm.arrayBuffer());
+  await initializeCaptureSvg();
   const svg = await Bun.file(new URL("../docs/brand/studio-lockup.svg", import.meta.url)).text();
   const data = await Bun.file(new URL("../resources/studio-startup.png", import.meta.url)).bytes();
   const actual = PhotonImage.new_from_byteslice(data);

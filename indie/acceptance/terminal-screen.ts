@@ -91,9 +91,15 @@ const escapeXml = (text: string) =>
     .replaceAll(">", "&gt;")
     .replace(/\p{Cc}/gu, "");
 
+let svgReady: ReturnType<typeof initWasm> | undefined;
+
+export function initializeCaptureSvg(): Promise<void> {
+  svgReady ??= initWasm(Bun.file(new URL(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm"))).arrayBuffer());
+  return svgReady;
+}
+
 let renderer: ReturnType<typeof loadRenderer> | undefined;
 async function loadRenderer() {
-  const wasm = Bun.file(new URL(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm")));
   const mac = process.platform === "darwin";
   const fontDirectory = join(homedir(), mac ? "Library/Fonts" : ".local/share/fonts");
   const readFonts = (paths: string[]) =>
@@ -117,7 +123,7 @@ async function loadRenderer() {
     Bun.file(new URL("./fixtures/symbols.ttf", import.meta.url)).bytes(),
     Bun.file(new URL("./fixtures/identity-glyphs.ttf", import.meta.url)).bytes(),
     readFonts([join(fontDirectory, "HackNerdFontMono-Regular.ttf"), join(fontDirectory, "HackNerdFontMono-Bold.ttf")]),
-    initWasm(wasm.arrayBuffer()),
+    initializeCaptureSvg(),
   ]);
   if (!base.some((font) => font !== undefined))
     throw new Error("Install a monospace font for native acceptance captures (Menlo or DejaVu Sans Mono)");
