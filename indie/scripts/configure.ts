@@ -15,7 +15,6 @@ import {
   renameSync,
   rmSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -126,50 +125,37 @@ function configure(packagePath: string, agent: string): void {
     if (!Array.isArray(managed) || !managed.every((path): path is string => typeof path === "string"))
       throw new Error("Invalid Studio registration. Existing settings preserved.");
 
-    const theme = join(root, "resources/theme.json");
-    if (statSync(theme, { throwIfNoEntry: false })?.isFile() !== true)
-      throw new Error("The installed Studio theme is missing.");
-    const link = join(agent, "themes/dotfiles.json");
-    const prior = lstatSync(link, { throwIfNoEntry: false });
-    const priorTarget = prior?.isSymbolicLink() === true ? readlinkSync(link) : undefined;
+    const legacyTheme = join(agent, "themes/dotfiles.json");
     const owned = new Set([...managed, root]);
-    if (priorTarget !== undefined) {
-      const destination = resolve(dirname(link), priorTarget);
-      const target =
-        statSync(destination, { throwIfNoEntry: false }) === undefined ? destination : realpathSync(destination);
-      const ownerThemes = [...owned].map((item) => join(item, "resources/theme.json"));
-      if (!ownerThemes.includes(target))
-        throw new Error("Preserving the existing dotfiles.json theme link. Configure its source explicitly.");
-    } else if (prior !== undefined) {
-      throw new Error("Preserving the local dotfiles.json theme. Configure its source explicitly.");
-    }
+    const legacyTarget = () =>
+      lstatSync(legacyTheme, { throwIfNoEntry: false })?.isSymbolicLink() === true
+        ? readlinkSync(legacyTheme)
+        : undefined;
 
     run("prepare-delegation.mjs");
     installDefaultConfig(root);
+    const priorTarget = legacyTarget();
+    const managedTheme =
+      priorTarget !== undefined &&
+      [...owned].some(
+        (path) => join(resolve(path), "resources/theme.json") === resolve(dirname(legacyTheme), priorTarget),
+      );
+
     // Retain both sides until settings commit so a retry can remove only Studio registrations.
     atomicJson(registration, { packages: [...owned] });
-    mkdirSync(dirname(link), { recursive: true });
-    const linkTheme = (target: string) => {
-      const temporary = join(dirname(link), `.studio-theme-${randomUUID()}`);
-      symlinkSync(target, temporary);
-      try {
-        renameSync(temporary, link);
-      } finally {
-        rmSync(temporary, { force: true });
-      }
-    };
     const retainedPackages: unknown[] = packages;
     value["packages"] = [...retainedPackages.filter((item) => typeof item !== "string" || !owned.has(item)), root];
-    // Sage Midnight is the default for new installs; preserve any existing Pi theme selection.
-    if (!("theme" in value)) value["theme"] = "sage-midnight";
+    if (!("theme" in value) || (managedTheme && value["theme"] === "dotfiles")) value["theme"] = "sage-midnight";
     if (!("quietStartup" in value)) value["quietStartup"] = true;
-    linkTheme(theme);
-    try {
-      atomicJson(settings, value);
-    } catch (error) {
-      if (priorTarget === undefined) rmSync(link);
-      else linkTheme(priorTarget);
-      throw error;
+    atomicJson(settings, value);
+    if (managedTheme) {
+      try {
+        if (legacyTarget() === priorTarget) rmSync(legacyTheme, { force: true });
+      } catch (error) {
+        console.warn(
+          `Indie registered Sage Midnight. Retry configuration to remove the old theme link: ${String(error)}`,
+        );
+      }
     }
   });
   console.log("Registered Indie.");

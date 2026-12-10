@@ -1,3 +1,5 @@
+import sage from "../resources/sage-midnight.json" with { type: "json" };
+import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,13 +12,15 @@ import { NativePty } from "./native-pty.ts";
 import { TerminalScreen } from "./terminal-screen.ts";
 
 export const root = fileURLToPath(new URL("../", import.meta.url));
-const colors = z.object({ roles: z.record(z.string(), z.string()) });
-const theme = z.object({ colors: z.record(z.string(), z.string()) });
-const palette = colors.parse(await Bun.file(join(root, "resources/colors.json")).json()).roles;
-const studioTheme = theme.parse(await Bun.file(join(root, "resources/theme.json")).json()).colors;
+const palette = z.record(z.string(), z.string()).parse(sageUI.roles);
+const studioTheme = z.record(z.string(), z.string()).parse(sage.colors);
 
 export function terminalColor(name: string): string {
-  return (studioTheme[name] ?? palette[name] ?? name).replace(/^#/u, "").toLowerCase();
+  const aliases: Record<string, string> = {
+    border: sage.vars.framePassiveBorder,
+    "selection.bg": sage.colors.selectedBg,
+  };
+  return (aliases[name] ?? studioTheme[name] ?? palette[name] ?? name).replace(/^#/u, "").toLowerCase();
 }
 
 export function flat(text: string): string {
@@ -65,7 +69,6 @@ export async function fixtureHome(
     projectName?: string;
     agentName?: string;
     packageRoot?: string;
-    useInstalledTheme?: boolean;
     port?: number;
     config?: unknown;
     models?: { id: string; name?: string }[];
@@ -76,7 +79,6 @@ export async function fixtureHome(
   const state = join(home, "state");
   await mkdir(agent, { recursive: true });
   await mkdir(project);
-  if (options.useInstalledTheme !== true) await writeJson(join(agent, "settings.json"), { theme: "dotfiles" });
   await run("git", ["init", "--initial-branch=main", project], { timeout: 30_000 });
   await writeJson(join(home, "config.json"), options.config ?? {});
   await writeJson(join(agent, "models.json"), {
@@ -198,8 +200,9 @@ export class PiTerminal {
     } = options;
     this.output = output;
     this.#captureColors = options.captureColors ?? {
-      foreground: palette["text"] ?? "#ffffff",
-      background: palette["surface"] ?? "#000000",
+      foreground: sage.colors.text,
+      background: sage.export.pageBg,
+      ansiPalette: sageUI.ansi,
     };
     this.screen = new TerminalScreen(columns, rows);
     this.pty = new NativePty(

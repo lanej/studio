@@ -53,8 +53,8 @@ export function editFileHeading(
 
 const white = rgbColor(255, 255, 255);
 const studioWordColors = {
-  toolDiffRemoved: { ink: parseColor("#bf616a"), tint: parseColor("#47343f") },
-  toolDiffAdded: { ink: parseColor("#a3be8c"), tint: parseColor("#304639") },
+  toolDiffRemoved: { tint: parseColor("#47343f") },
+  toolDiffAdded: { tint: parseColor("#304639") },
 };
 
 function luminance(color: Color) {
@@ -296,8 +296,8 @@ export function syntaxDiffRows(
   };
   const tokens = changedTokens(lines, details.replacements);
   const token = (text: string, tone: "toolDiffAdded" | "toolDiffRemoved") => {
-    const { ink: studioInk, tint } = studioWordColors[tone];
-    const ink = theme.name === "dotfiles" && theme.appearance === "dark" ? studioInk : theme.colors[tone];
+    const { tint } = studioWordColors[tone];
+    const ink = theme.colors[tone];
     const surface = theme.colors.toolSuccessBg;
     const override = tone === "toolDiffRemoved" ? display.removed_background : display.added_background;
     const bg =

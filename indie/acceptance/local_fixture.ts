@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, open, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
@@ -200,10 +200,7 @@ export class Fixture {
       options.scenario === "assignment-input" ||
       options.scenario === "interactive-dispatch"
     ) {
-      Object.assign(settings, { theme: "dotfiles", quietStartup: true });
-      const themes = join(this.agent, "themes");
-      await mkdir(themes);
-      await symlink(join(options.root, "resources/theme.json"), join(themes, "dotfiles.json"));
+      Object.assign(settings, { theme: "sage-midnight", quietStartup: true });
     }
     await saveJson(join(this.agent, "settings.json"), settings);
     const role = {

@@ -27,7 +27,6 @@ import {
 } from "@earendil-works/pi-tui";
 import { join } from "node:path";
 import { paintPaneLine, showAttachedWidget } from "../../components/floating-pane.ts";
-import nordUI from "../../resources/colors.json" with { type: "json" };
 import sageUI from "../../resources/sage-terminal-ui.json" with { type: "json" };
 import { processFailure } from "../../process.ts";
 import {
@@ -194,11 +193,7 @@ function pickPrompt(
     let column = 0;
     let panStep = 1;
     let pageSize = 1;
-    const matchRole = usesThemeBase(theme.name, "sage-midnight")
-      ? sageUI.roles.match
-      : usesThemeBase(theme.name, "dotfiles")
-        ? nordUI.roles.match
-        : undefined;
+    const matchRole = usesThemeBase(theme.name, "sage-midnight") ? sageUI.roles.match : undefined;
     const matchColor = matchRole === undefined ? undefined : parseColor(matchRole);
     let cachedPreview: { prompt: string; lines: { text: string; width: number }[]; width: number } | undefined;
     const windowStart = (rows: number) =>

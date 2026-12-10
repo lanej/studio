@@ -1,3 +1,4 @@
+import statusSymbols from "../resources/sage-statusline.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { Database } from "bun:sqlite";
 import { visibleWidth } from "@earendil-works/pi-tui";
@@ -43,8 +44,8 @@ const sage = z
   .parse(await readJson(join(root, "resources/sage-terminal-ui.json")));
 const captureTheme = z
   .object({ roles: rolesSchema, ansi: z.array(z.string()) })
-  .parse(await readJson(join(root, "resources", reviewMode ? "sage-terminal-ui.json" : "colors.json")));
-const colorFile = reviewMode ? "sage-midnight.json" : "theme.json";
+  .parse(await readJson(join(root, "resources", "sage-terminal-ui.json")));
+const colorFile = "sage-midnight.json";
 const theme = z.object({ colors: rolesSchema }).parse(await readJson(join(root, "resources", colorFile))).colors;
 const roles = captureTheme.roles;
 function requireGlyph(value: string | undefined): string {
@@ -56,8 +57,8 @@ const running = requireGlyph(sage.states["execution.running"]);
 const open = requireGlyph(sage.symbols["task.open"]);
 const closed = requireGlyph(sage.symbols["task.closed"]);
 const colors = {
-  foreground: roles["text"] ?? "#ECEFF4",
-  background: roles["surface"] ?? "#2E3440",
+  foreground: roles["text"] ?? "#D7DFD9",
+  background: roles["surface"] ?? "#0D1513",
   ansiPalette: captureTheme.ansi,
 };
 
@@ -652,9 +653,13 @@ async function exerciseDiscovery(
   ids: ReturnType<typeof seedDiscovery>,
 ): Promise<void> {
   const columns = terminal.screen.columns;
-  await terminal.contains("Δ1 +2 −1 ?1");
+  const { changedFiles, addedLines, removedLines, untrackedFiles, branch } = statusSymbols;
+  await terminal.contains(`${changedFiles}1 ${addedLines}2 ${removedLines}1 ${untrackedFiles}1`);
   const footer = terminal.screen.display.find((line) => line.includes("tiny") && line.includes("dotfiles"));
-  assert(footer !== undefined && visibleWidth(footer) === columns && footer.includes("↱ main"), terminal.text());
+  assert(
+    footer !== undefined && visibleWidth(footer) === columns && footer.includes(`${branch} main`),
+    terminal.text(),
+  );
   await capture(terminal, "daily-driver");
   await terminal.send("/panes\r");
   await terminal.contains("Studio panes");
@@ -878,7 +883,6 @@ else if (args.includes("show")) console.log(JSON.stringify(items.filter(({id}) =
   const settings = z.looseObject({}).parse(await readJson(settingsPath));
   await writeJson(settingsPath, {
     ...settings,
-    ...(reviewMode ? { theme: "sage-midnight" } : {}),
     retry: { enabled: false, maxRetries: 0 },
   });
   if (!reviewMode)

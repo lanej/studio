@@ -67,7 +67,7 @@ const server = Bun.serve({
 });
 try {
   assert(server.port !== undefined);
-  const { project, agent, env } = await fixtureHome(home, { port: server.port, useInstalledTheme: true });
+  const { project, agent, env } = await fixtureHome(home, { port: server.port });
   const installed = z.object({ theme: z.string() }).parse(await readJson(join(agent, "settings.json")));
   assert.equal(installed.theme, "sage-midnight");
   const session = join(home, "conversation.jsonl");

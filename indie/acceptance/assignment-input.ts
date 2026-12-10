@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import {
   createAgentSessionFromServices,
   createAgentSessionRuntime,
@@ -34,6 +35,8 @@ const runtime = await createAgentSessionRuntime(
         noSkills: true,
         noPromptTemplates: true,
         noContextFiles: true,
+        noThemes: true,
+        additionalThemePaths: [fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url))],
         disabledBuiltinExtensions: ["mcp"],
         systemPrompt: "Exercise the supplied fixture tool.",
       },
@@ -68,7 +71,7 @@ const mode = new InteractiveMode(runtime, {
   assignmentInput: true,
   programResumeToken: "studio-assignment-fixture",
   initialMessage: "Begin the assigned turn.",
-  initialThemeSetting: "dotfiles",
+  initialThemeSetting: "sage-midnight",
 });
 assert.equal(mode.assignmentInputEnabled, true, "Pi input policy is missing");
 assert.equal(Reflect.get(mode, "programResume"), undefined, "An assigned worker must not advertise terminal resume");

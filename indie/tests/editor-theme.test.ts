@@ -54,10 +54,14 @@ await test("native editors separate passive strokes from overflow labels and act
   setKeybindings(bindings);
   try {
     for (const mode of ["truecolor", "256color"] as const) {
-      for (const file of ["sage-midnight", "theme"]) {
-        const native = loadThemeFromPath(fileURLToPath(new URL(`../resources/${file}.json`, import.meta.url)), mode);
+      const paths = {
+        sage: "../resources/sage-midnight.json",
+        dark: "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/dark.json",
+      };
+      for (const [name, file] of Object.entries(paths)) {
+        const native = loadThemeFromPath(fileURLToPath(new URL(file, import.meta.url)), mode);
         setThemeInstance(native);
-        if (file === "theme") {
+        if (name === "dark") {
           assert.equal(native.getFgAnsi("frameIdleBorder"), native.getFgAnsi("thinkingOff"));
           assert.equal(native.getFgAnsi("frameBorderText"), native.getFgAnsi("borderMuted"));
         }
@@ -112,7 +116,7 @@ await test("native editors separate passive strokes from overflow labels and act
           custom.borderColor = color;
           assert.equal(custom.render(100)[0], color("─".repeat(100)));
         }
-        if (file === "sage-midnight") {
+        if (name === "sage") {
           const graph = planGraphColor(native);
           for (const glyph of ["●", "▸", "◂", "│"])
             assert.equal(graph(0, glyph), native.style(glyph, { fg: parseColor(sageUI.roles.border) }));

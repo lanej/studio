@@ -45,7 +45,7 @@ Try a first prompt:
 
 Ordinary coding works without Producer, Beads, Zellij, or the worktree manager. For managed task execution, install [Producer](../producer/) and configure the [runtime integrations](RUNTIME.md#independent-ownership).
 
-**Match the screenshots:** choose `sage-midnight` in `/settings`. [Sage Midnight](https://lanej.io/sage-midnight/) is bundled; a fresh standalone install starts with the `dotfiles` theme, and upgrades preserve your existing selection.
+[Sage Midnight](https://lanej.io/sage-midnight/) is Indie’s bundled theme. On upgrade, Indie migrates the retired bundled `dotfiles` theme and preserves independently installed Pi themes.
 
 Already using [dotfiles](https://github.com/lanej/dotfiles)? Run `make studio-install` there. See the [installation guide](docs/guide.md#install) for configuration, alternate paths, and updates.
 

@@ -375,7 +375,7 @@ await test("opt-in registration preserves local settings and is idempotent", asy
       .parse(JSON.parse(await readFile(join(agent, "settings.json"), "utf8")));
     assert.equal(settings.theme, "dark");
     assert.equal(settings.quietStartup, true);
-    assert.equal(await readlink(join(agent, "themes/dotfiles.json")), join(root, "resources/theme.json"));
+    await assert.rejects(readlink(join(agent, "themes/dotfiles.json")), { code: "ENOENT" });
     assert.equal(settings.defaultModel, "keep-model");
     assert.deepEqual(settings.packages, ["keep-package", root.replace(/\/$/, "")]);
     const saved = await readFile(join(agent, "settings.json"), "utf8");
@@ -386,13 +386,14 @@ await test("opt-in registration preserves local settings and is idempotent", asy
     await assert.rejects(install(), /Preserving linked Pi settings/);
     assert.equal(await readFile(linked, "utf8"), saved);
     await rm(join(agent, "settings.json"));
-    await writeFile(join(agent, "settings.json"), saved);
+    const custom = { ...settings, theme: "dotfiles" };
+    await writeFile(join(agent, "settings.json"), JSON.stringify(custom));
     const theme = join(agent, "themes/dotfiles.json");
-    await rm(theme);
+    await mkdir(join(agent, "themes"), { recursive: true });
     await symlink(linked, theme);
-    await assert.rejects(install(), /Preserving the existing dotfiles.json/);
+    await install();
     assert.equal(await readlink(theme), linked);
-    assert.equal(await readFile(join(agent, "settings.json"), "utf8"), saved);
+    assert.deepEqual(JSON.parse(await readFile(join(agent, "settings.json"), "utf8")), custom);
 
     const upgradeAgent = join(temporary, "upgrade-agent");
     const previous = join(temporary, "previous-release");
@@ -428,20 +429,30 @@ await test("opt-in registration preserves local settings and is idempotent", asy
           },
         },
       );
-    await upgrade();
+    const upgradeThemes = join(upgradeAgent, "themes");
+    const upgradeTheme = join(upgradeThemes, "dotfiles.json");
+    if (process.getuid?.() !== 0) await chmod(upgradeThemes, 0o500);
+    try {
+      await upgrade();
+      if (process.getuid?.() !== 0) assert.equal(await readlink(upgradeTheme), join(previous, "resources/theme.json"));
+    } finally {
+      await chmod(upgradeThemes, 0o700);
+    }
     assert.deepEqual(JSON.parse(await readFile(join(upgradeAgent, "settings.json"), "utf8")), {
       ...upgradeSettings,
+      theme: "sage-midnight",
       packages: ["keep-package", root.replace(/\/$/, "")],
       quietStartup: true,
     });
     assert.equal((await stat(join(upgradeAgent, "settings.json"))).mode & 0o777, 0o600);
-    assert.equal(await readlink(join(upgradeAgent, "themes/dotfiles.json")), join(root, "resources/theme.json"));
+    assert.equal(await readFile(join(previous, "resources/theme.json"), "utf8"), "{}");
     const ownership = z.object({ packages: z.array(z.string()) });
     assert.deepEqual(
       ownership.parse(JSON.parse(await readFile(join(upgradeAgent, "studio-package.json"), "utf8"))).packages,
       [previous, root.replace(/\/$/, "")],
     );
     await upgrade();
+    await assert.rejects(readlink(upgradeTheme), { code: "ENOENT" });
     await rm(registration);
     await symlink(linked, registration);
     const upgraded = await readFile(join(upgradeAgent, "settings.json"), "utf8");

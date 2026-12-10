@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { mkdir, mkdtemp, writeFile, rm, copyFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
@@ -39,8 +39,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   const agent = join(fixture.directory, "agent"),
     configFile = join(fixture.directory, "config.json");
   await mkdir(join(agent, "themes"), { recursive: true });
-  await copyFile(join(root, "resources/theme.json"), join(agent, "themes/dotfiles.json"));
-  await writeFile(join(agent, "settings.json"), JSON.stringify({ theme: "dotfiles", quietStartup: true }));
+  await writeFile(join(agent, "settings.json"), JSON.stringify({ theme: "sage-midnight", quietStartup: true }));
   const env: NodeJS.ProcessEnv = {
     ...Object.fromEntries(
       Object.entries(process.env).filter(

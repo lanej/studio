@@ -2,7 +2,7 @@ import { Terminal } from "@xterm/headless";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { z } from "zod";
+import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 
 export interface TerminalCell {
   data: string;
@@ -92,7 +92,7 @@ async function loadRenderer() {
         return (await file.exists()) ? await file.bytes() : undefined;
       }),
     );
-  const [base, bundledSymbols, identities, nerd, palette] = await Promise.all([
+  const [base, bundledSymbols, identities, nerd] = await Promise.all([
     readFonts(
       mac
         ? ["/System/Library/Fonts/Menlo.ttc", "/System/Library/Fonts/Apple Symbols.ttf"]
@@ -106,9 +106,6 @@ async function loadRenderer() {
     Bun.file(new URL("./fixtures/symbols.ttf", import.meta.url)).bytes(),
     Bun.file(new URL("./fixtures/identity-glyphs.ttf", import.meta.url)).bytes(),
     readFonts([join(fontDirectory, "HackNerdFontMono-Regular.ttf"), join(fontDirectory, "HackNerdFontMono-Bold.ttf")]),
-    Bun.file(new URL("../resources/colors.json", import.meta.url))
-      .json()
-      .then((value: unknown) => z.object({ ansi: z.array(z.string()) }).parse(value)),
     initWasm(wasm.arrayBuffer()),
   ]);
   if (!base.some((font) => font !== undefined))
@@ -117,7 +114,6 @@ async function loadRenderer() {
   return {
     fonts: available,
     family: mac ? "Menlo" : "DejaVu Sans Mono",
-    ansiPalette: palette.ansi,
   };
 }
 
@@ -241,16 +237,16 @@ export class TerminalScreen {
   async png(options: PngOptions = {}): Promise<Uint8Array> {
     await this.settled();
     renderer ??= loadRenderer();
-    const { fonts, family, ansiPalette } = await renderer;
-    const palette = options.ansiPalette ?? ansiPalette;
+    const { fonts, family } = await renderer;
+    const palette = options.ansiPalette ?? sageUI.ansi;
     const firstRow = Math.max(0, options.firstRow ?? 0);
     const lastRow = Math.min(this.rows, options.lastRow ?? this.rows);
     const firstColumn = Math.max(0, options.firstColumn ?? 0);
     const lastColumn = Math.min(this.columns, options.lastColumn ?? this.columns);
     const width = options.cellWidth ?? 10;
     const height = options.cellHeight ?? 21;
-    const foreground = options.foreground ?? "#ECEFF4";
-    const background = options.background ?? "#2E3440";
+    const foreground = options.foreground ?? sageUI.roles.text;
+    const background = options.background ?? sageUI.roles.surface;
     const backgrounds: string[] = [];
     const glyphs: string[] = [];
     for (let row = firstRow; row < lastRow; row++) {
