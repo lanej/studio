@@ -242,7 +242,7 @@ export class DigestStore {
   create(
     agentId: string,
     transport: QueueTransport,
-    render: (receiptId: string) => {
+    render: () => {
       body: string;
       messageIds: string[];
       mergeTarget?: ReceiptTarget;
@@ -253,7 +253,7 @@ export class DigestStore {
     const at = this.now(),
       id = randomUUID(),
       dispatchId = this.dispatchId(),
-      content = render(dispatchId),
+      content = render(),
       value: Digest = {
         id,
         agentId,
@@ -284,22 +284,21 @@ export class DigestStore {
 
   revise(
     value: Digest,
-    render: (receiptId: string) => {
+    render: () => {
       body: string;
       messageIds: string[];
       mergeTarget?: ReceiptTarget;
     },
   ): Digest {
     const previous = this.version(value.id, value.revision);
-    const current = render(previous.dispatchId);
+    const content = render();
     if (
-      JSON.stringify(current.messageIds) === JSON.stringify(previous.messageIds) &&
-      current.body === previous.body &&
-      JSON.stringify(current.mergeTarget) === JSON.stringify(previous.mergeTarget)
+      JSON.stringify(content.messageIds) === JSON.stringify(previous.messageIds) &&
+      content.body === previous.body &&
+      JSON.stringify(content.mergeTarget) === JSON.stringify(previous.mergeTarget)
     )
       return value;
     const dispatchId = this.dispatchId();
-    const content = render(dispatchId);
     const next = {
       ...value,
       revision: value.revision + 1,

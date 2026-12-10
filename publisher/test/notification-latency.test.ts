@@ -79,7 +79,7 @@ class Queue implements QueueConnection {
   }
 
   received() {
-    return Promise.resolve({ bodies: [], complete: true });
+    return Promise.resolve({ ids: [], complete: true });
   }
 
   close() {

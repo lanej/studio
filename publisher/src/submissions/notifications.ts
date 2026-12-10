@@ -89,8 +89,14 @@ export class SubmissionNotifications {
   private async deliver(notice: Notice): Promise<void> {
     const agent = this.tracking.store.agent(notice.recipient),
       endpoint = this.tracking.config.endpoints[agent.endpoint];
+    let couldHaveSent = ["sending", "accepted", "uncertain"].includes(notice.state);
     if (!endpoint) {
-      this.store.saveNotice(notice, "unavailable", "Recipient endpoint is not configured", Date.now() + 30000);
+      this.store.saveNotice(
+        notice,
+        couldHaveSent ? "uncertain" : "unavailable",
+        "Recipient endpoint is not configured",
+        Date.now() + 30000,
+      );
       return;
     }
     const connection = this.connect?.(agent) ?? new CodexConnection(endpoint.socket, endpoint.delivery);
@@ -122,13 +128,14 @@ export class SubmissionNotifications {
         );
         return;
       }
+      couldHaveSent = true;
       const sent = await connection.send(agent, notice.id, notice.body);
       this.store.saveNotice(notice, "accepted", sent.queueId ?? sent.turnId ?? "Queue accepted", Date.now() + 30000);
       if (sent.received === true) this.tracking.store.acknowledgeMessage(notice.id, agent.id);
     } catch (error) {
       this.store.saveNotice(
         notice,
-        "uncertain",
+        couldHaveSent ? "uncertain" : "unavailable",
         (error instanceof Error ? error.message : "Delivery unavailable").slice(0, 500),
         Date.now() + 30000,
       );

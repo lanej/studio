@@ -1,14 +1,13 @@
 import { record as objectRecord } from "../src/api/codec.js";
 import { cliJSON } from "../src/client.js";
+import { rejects } from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { messageReceiptId } from "../src/notifications/render.js";
 import { shortId } from "../src/tracking/identifiers.js";
 import { test, expect, spyOn } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { WorkScheduler } from "../src/scheduling/work.js";
 import { createApplicationFixture } from "./support/application.js";
-import { codexHook } from "../src/integrations/codex.js";
 import { schedulerClient } from "../src/client.js";
 import { defaultTrackingConfig } from "../src/tracking/config.js";
 import { SubmissionState } from "../src/submissions/contracts.js";
@@ -41,7 +40,7 @@ for (const callback of ["presentation", "ownerFeedbackCovered"] as const) {
         return Promise.resolve(item);
       },
       cancelQueued: () => Promise.resolve(true),
-      received: () => Promise.resolve({ bodies: [], complete: true }),
+      received: () => Promise.resolve({ ids: [], complete: true }),
       close() {},
     };
     const callbacks =
@@ -108,7 +107,7 @@ test("owner readiness wakes queue cleanup and old receipts flag stale items", as
       return Promise.resolve(item);
     },
     cancelQueued: (agent, id) => Promise.resolve(slots.get(agent.id)?.queueId === id && slots.delete(agent.id)),
-    received: () => Promise.resolve({ bodies: [], complete: true }),
+    received: () => Promise.resolve({ ids: [], complete: true }),
     close: () => {},
   };
   const coordinator = await createApplicationFixture(directory, {
@@ -273,7 +272,7 @@ test("coordinator combines both producers and atomically receipts exact members 
       slot = undefined;
       return Promise.resolve(true);
     },
-    received: () => Promise.resolve({ bodies: [], complete: true }),
+    received: () => Promise.resolve({ ids: [], complete: true }),
     close: () => {},
   };
   const input: ObservationInput = {
@@ -360,33 +359,16 @@ test("coordinator combines both producers and atomically receipts exact members 
       ...reconciliation,
       omittedFields: ["futureEvidence"],
     });
-    const altered = codexHook(
-      {
-        hook_event_name: "UserPromptSubmit",
-        session_id: owner.sessionId,
-        cwd: "/fixture/project",
-        prompt: "Changed digest\n" + version.body,
-      },
-      directory,
+    await rejects(
+      client.acknowledgeNotificationMessage({
+        id: version.dispatchId,
+        agentId: actor.id,
+        expectedBody: "Changed digest\n" + version.body,
+      }),
+      /match/u,
     );
-    await altered.then(
-      () => {
-        throw new Error("Expected exact body rejection");
-      },
-      (error: unknown) => {
-        expect(String(error)).toContain("match");
-      },
-    );
-    const hookResult = await codexHook(
-      {
-        hook_event_name: "UserPromptSubmit",
-        session_id: owner.sessionId,
-        cwd: "/fixture/project",
-        prompt: version.body,
-      },
-      directory,
-    );
-    expect(JSON.stringify(hookResult.output)).toContain(`--state '${directory}'`);
+    for (const id of version.messageIds)
+      expect(coordinator.store.tracking.inbox.get(id)?.acknowledgedAt).toBeUndefined();
     for (let index = 0; index < 200; index++)
       coordinator.store.digests.event(actor.id, digest.id, "synthetic_history", {
         detail: "historical event ".repeat(100),
@@ -433,7 +415,7 @@ test("opaque receipts infer the caller, hide revision machinery and never acknow
       slots = slots.filter((item) => item.queueId !== id);
       return Promise.resolve(true);
     },
-    received: () => Promise.resolve({ bodies: [], complete: true }),
+    received: () => Promise.resolve({ ids: [], complete: true }),
     close: () => {},
   };
   const input: ObservationInput = {
@@ -492,8 +474,8 @@ test("opaque receipts infer the caller, hide revision machinery and never acknow
     coordinator.store.tracking.observe(first.id, input, config);
     await coordinator.start();
     const previous = await current(1);
-    const token = messageReceiptId(previous.body);
-    if (token === undefined) throw new Error("No receipt ID");
+    const token = previous.dispatchId;
+    expect(previous.body).not.toContain(token);
     expect(previous.body).not.toContain("octo-digest");
     expect(previous.body).not.toContain(" updates");
     expect(previous.body).not.toContain("\n- ");
@@ -503,7 +485,8 @@ test("opaque receipts infer the caller, hide revision machinery and never acknow
     const second = coordinator.store.tracking.track("https://github.com/owner/repo/pull/2", owner);
     coordinator.store.tracking.observe(second.id, input, config);
     const replacement = await current(2);
-    expect(messageReceiptId(replacement.body)).not.toBe(token);
+    expect(replacement.dispatchId).not.toBe(token);
+    expect(replacement.body).not.toContain(replacement.dispatchId);
     expect(replacement.body).not.toContain("\n- ");
     expect((await run(token, {})).code).not.toBe(0);
     expect((await run(token, { CODEX_THREAD_ID: "unknown-session" })).code).not.toBe(0);
@@ -545,7 +528,7 @@ test("default discovery skips scheduler bookkeeping but still queues a fresh not
       return Promise.resolve(item);
     },
     cancelQueued: () => Promise.resolve(true),
-    received: () => Promise.resolve({ bodies: [], complete: true }),
+    received: () => Promise.resolve({ ids: [], complete: true }),
     close() {},
   };
   let now = 1000;

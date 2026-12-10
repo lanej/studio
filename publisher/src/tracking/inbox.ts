@@ -51,8 +51,8 @@ export class AgentInbox {
     return this.repository.record(id, body);
   }
 
-  list(agentId: string, after = 0, includeAcknowledged = false, applicableOnly = false) {
-    return this.repository.list(agentId, after, includeAcknowledged, applicableOnly);
+  list(agentId: string, after = 0, includeAcknowledged = false, applicableOnly = false, hookRecovery = false) {
+    return this.repository.list(agentId, after, includeAcknowledged, applicableOnly, hookRecovery);
   }
 
   uncovered(agentId: string, after = 0) {

@@ -47,7 +47,7 @@ test("subscription RPCs feed participant-aware per-agent digests and compact CLI
             slots.delete(agent.id);
             return Promise.resolve(true);
           },
-          received: () => Promise.resolve({ bodies: [], complete: true }),
+          received: () => Promise.resolve({ ids: [], complete: true }),
           close: () => {},
         };
         return connection;

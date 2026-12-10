@@ -1,5 +1,5 @@
 import type { ReferenceObservation } from "../tracking/observations.js";
-import { NoticeSubjectKind, type SafeNotice } from "../security/notifications.js";
+import { mergedChainLinkLimit, NoticeSubjectKind, type SafeNotice } from "../security/notifications.js";
 import { currentMergeChecks } from "./checks.js";
 import { matchesBinding, substituteDiscoveredChecks } from "../repository/policy.js";
 import { CheckSubstitutionsSchema, type AutomationPolicy, type CheckSubstitution } from "../repository/contracts.js";
@@ -1132,6 +1132,14 @@ export class MergeStore {
     recipients?: readonly string[],
   ): void {
     const changed = this.transaction(() => {
+      const entry = kind === "entry" ? this.entryById(subjectId) : undefined;
+      const chain = entry?.state === EntryState.Merged ? this.chain(entry.chainId) : undefined;
+      const entries = chain?.state === ChainState.Active ? this.entriesForChain(chain.id) : [];
+      const completedChain = entries.length > 1 && entries.every((item) => item.state === EntryState.Merged);
+      const mergedChainPRs =
+        completedChain && entries.length <= mergedChainLinkLimit
+          ? entries.map((member) => this.tracking.pr(member.prId).url)
+          : undefined;
       let changed = false;
       for (const participant of this.tracking.subscriptions.list(pr)) {
         if (recipients && !recipients.includes(participant.agentId)) continue;
@@ -1171,13 +1179,13 @@ export class MergeStore {
                 : NoticeSubjectKind.Reference,
             id: subjectId.startsWith("ready:") ? subjectId.slice(6) : subjectId,
           };
-        const entry =
-          notice.subject?.kind === NoticeSubjectKind.MergeEntry
-            ? this.entries(pr.id).find((value) => value.id === subjectId)
-            : undefined;
-        if (entry) {
+        if (entry?.prId === pr.id) {
           notice.mergeState = entry.state;
           if (entry.state === EntryState.Merged) {
+            if (completedChain && participant.agentId === chain?.actorId) {
+              notice.mergedChainSize = entries.length;
+              if (mergedChainPRs !== undefined) notice.mergedChainPRs = mergedChainPRs;
+            }
             if (entry.detail === "PR merged externally") notice.mergeOrigin = "external";
             else if (
               entry.detail === "GitHub confirmed merge" &&

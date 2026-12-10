@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { QueueConnection, QueuedMessage } from "../src/agents/codex.js";
+import type { DeliveryInput, QueueConnection, QueuedMessage } from "../src/agents/codex.js";
 import { Store } from "../src/coordinator/store.js";
 import { WorkScheduler } from "../src/scheduling/work.js";
 import { DigestService } from "../src/notifications/service.js";
@@ -46,7 +46,7 @@ async function fixture(intervalMs?: number) {
   let admissions = 0;
   let loseAdmission = false;
   let slots: QueuedMessage[] = [];
-  const history: string[] = [];
+  const history: DeliveryInput[] = [];
   const queue: QueueConnection = {
     prepare: () => Promise.resolve({ busy: false }),
     queued: () => {
@@ -68,7 +68,13 @@ async function fixture(intervalMs?: number) {
       slots = slots.filter((item) => item.queueId !== id);
       return Promise.resolve(slots.length < before);
     },
-    received: () => Promise.resolve({ bodies: [...history], complete: true }),
+    received: (_agent, deliveries) =>
+      Promise.resolve({
+        ids: deliveries
+          .filter(({ id, body }) => history.some((item) => item.id === id && item.body === body))
+          .map(({ id }) => id),
+        complete: true,
+      }),
     close() {},
   };
   const digests = (service = new DigestService(store.digests, tracking, store.submissions, directory, () => now, {
@@ -112,7 +118,7 @@ async function fixture(intervalMs?: number) {
     consume() {
       for (const item of slots) {
         if (item.body === undefined) throw new Error("Queued fixture message has no body");
-        history.push(item.body);
+        history.push({ id: item.clientId, body: item.body });
       }
       slots = [];
     },

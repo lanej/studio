@@ -4,13 +4,13 @@ import type { MessagePresentation, ReceiptTarget } from "../merging/receipt-type
 import {
   noticeView,
   renderReference,
+  validPR,
   type NoticeReference,
   type NoticeView,
   type SafeNotice,
 } from "../security/notifications.js";
+import { validIssue } from "../github/issue-identity.js";
 import type { AgentMessage } from "../tracking/inbox.js";
-import { EntryState } from "../merging/contracts.js";
-import { shortId } from "../tracking/identifiers.js";
 
 export function quoteReceiptArgument(value: string): string {
   return "'" + value.replaceAll("'", "'\"'\"'") + "'";
@@ -23,48 +23,105 @@ export function receiptCommand(verb: "merge", id: string, directory: string): st
   return `publisher ${verb} ${args}`;
 }
 
+export const notificationGuidance =
+  "Publisher records delivery automatically. For informational Publisher notices, stay silent unless there is a task-relevant result, a blocker, or an authorized follow-up to report. Do not send a receipt confirmation or repeat the notice. Inspect linked evidence when needed; existing task authorization still applies.";
+
+export function isMergeUpdate(body: string): boolean {
+  return body.split("\n").some((line) => line.startsWith("**Merged** · ["));
+}
+
+function objectLabel(url: string) {
+  const [, owner = "", repo = "", , number = ""] = new URL(url).pathname.split("/");
+  const repository = `${owner}/${repo}`;
+  const short = `#${number}`;
+  return { repository, label: `${repository} ${short}`, short };
+}
+
 function heading(view: NoticeView): string {
   const outcome = view.merged ? "**Merged**" : view.title;
   const url = view.group.url;
   if (url === undefined) return view.merged ? outcome : `${view.group.label} · ${outcome}`;
-  const [, owner, repository, , number] = new URL(url).pathname.split("/");
-  return `${outcome} · ${renderReference({ label: `${owner ?? ""}/${repository ?? ""} #${number ?? ""}`, url })}`;
+  if (view.mergedChainPRs !== undefined) {
+    let previousRepo: string | undefined;
+    const links = view.mergedChainPRs.map((member) => {
+      const { repository, label, short } = objectLabel(member);
+      const shown = repository === previousRepo ? short : label;
+      previousRepo = repository;
+      return renderReference({ label: shown, url: member });
+    });
+    return `${outcome} · ${links.join(", ")} · Chain complete`;
+  }
+  const link = renderReference({ label: objectLabel(url).label, url });
+  const chain =
+    view.merged && view.mergedChainSize !== undefined
+      ? ` · All ${String(view.mergedChainSize)} PRs in the chain merged`
+      : "";
+  return `${outcome} · ${link}${chain}`;
 }
 
-function deliveryMarker(id: string): string {
-  return `<!-- publisher-receipt:${id} -->`;
+export function renderDirectNotice(notice: SafeNotice): string {
+  return heading(noticeView(notice, ""));
 }
 
-function mergeRouting(notices: readonly (SafeNotice | undefined)[]): string[] {
-  const roles = new Set(
-    notices.flatMap((notice) =>
-      notice?.kind === "merge" && notice.mergeState === EntryState.Merged && notice.role !== undefined
-        ? [notice.role]
-        : [],
-    ),
-  );
-  if (roles.size === 0) return [];
-  const role = roles.has("owner")
-    ? roles.has("observer")
-      ? "a PR owner or subscriber"
-      : "the PR owner"
-    : "a PR subscriber";
-  return [`Merge updates were addressed to this session as ${role}.`];
+export function renderTerminalNotice(body: string): string {
+  return Bun.stripANSI(body)
+    .split("\n")
+    .filter(
+      (line) =>
+        messageReceiptId(line) === undefined &&
+        !/^\[octo-(?:delivery:[a-f0-9-]+|digest:[a-f0-9-]+:\d+)\]$/u.test(line) &&
+        !/^Merge updates were addressed to this session as (?:the PR owner|a PR subscriber|a PR owner or subscriber)\.$/u.test(
+          line,
+        ),
+    )
+    .map((line) => {
+      let previousRepo: string | undefined;
+      return line
+        .replace(/[\p{Cc}\p{Cf}]/gu, "")
+        .replaceAll("**", "")
+        .replaceAll(
+          /\[([\w./ #·-]+)\]\((https:\/\/github\.com\/[^)\s]+)\)/gu,
+          (markdown, label: string, url: string) => {
+            const destination = validPR(url) ?? validIssue(url);
+            if (destination === undefined) return markdown;
+            const object = objectLabel(destination);
+            const shown = label === object.short && previousRepo === object.repository ? object.short : object.label;
+            previousRepo = object.repository;
+            return `\u001b]8;;${destination}\u001b\\${shown}\u001b]8;;\u001b\\`;
+          },
+        );
+    })
+    .join("\n");
 }
 
-export function renderDirectNotice(notice: SafeNotice, id: string): string {
-  const view = noticeView(notice, "");
-  return [
-    heading(view),
-    ...mergeRouting([notice]),
-    ...(view.group.url === undefined ? [`Publisher notice ${notice.references?.message ?? shortId(id)}`] : []),
-    deliveryMarker(id),
-  ].join("\n");
+const nextActions = {
+  conflict: "Inspect merge conflict",
+  check_failed: "Inspect failed checks",
+  changes_requested: "Inspect requested changes",
+  feedback_assessment: "Inspect feedback for owner assessment",
+  review_feedback: "Inspect review feedback",
+  blocked: "Inspect merge prerequisites",
+  review_unavailable: "Check review status",
+  ready: "Inspect readiness evidence",
+  checks_completed: "Check merge readiness",
+  checks_passed: "Check merge readiness",
+} as const;
+
+type PRSignal = keyof typeof nextActions;
+
+function prSignal(value: string): value is PRSignal {
+  return Object.hasOwn(nextActions, value);
+}
+
+const signalOrder = Object.keys(nextActions).filter(prSignal);
+
+interface DigestEntry extends NoticeView {
+  revision?: { head: string; signal: PRSignal };
 }
 
 export interface DigestGroup {
   reference: NoticeReference;
-  entries: NoticeView[];
+  entries: DigestEntry[];
   instructions: string[];
 }
 
@@ -79,7 +136,7 @@ export function digestGroups(
       kind: "update",
       assessment: "not_required",
     };
-    const entry = noticeView(notice, message.actionId);
+    const entry: DigestEntry = noticeView(notice, message.actionId);
     const shown = presentation?.(message);
     const status = shown?.status;
     if (status !== undefined)
@@ -89,6 +146,17 @@ export function digestGroups(
         blocked: "Checks complete · merge prerequisites not met",
         feedback_assessment: "Checks complete · Review feedback requires owner assessment",
       }[status];
+    const signal = status ?? notice.kind;
+    const head = shown?.head ?? notice.head;
+    if (
+      entry.group.url !== undefined &&
+      validPR(entry.group.url) !== undefined &&
+      !entry.merged &&
+      prSignal(signal) &&
+      head !== undefined &&
+      /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u.test(head)
+    )
+      entry.revision = { head, signal };
     const key = entry.group.url ?? (notice.kind === "issue" ? notice.subject?.id : undefined) ?? "octo";
     let group = groups.get(key);
     if (!group) {
@@ -102,18 +170,64 @@ export function digestGroups(
   return [...groups.values()];
 }
 
-function renderGroup(group: DigestGroup): string {
-  const lines = new Map<string, number>();
+function withCount(label: string, count: number): string {
+  return count === 1 ? label : `${label} (${String(count)})`;
+}
+
+function renderGroup(group: DigestGroup, coveredMerges: ReadonlySet<string>): string {
+  const standalone = new Map<string, number>();
+  const revisions = new Map<string, Map<PRSignal, { title: string; count: number }>>();
   for (const entry of group.entries) {
-    const line = heading(entry);
-    lines.set(line, (lines.get(line) ?? 0) + 1);
+    if (
+      entry.merged &&
+      entry.mergedChainSize === undefined &&
+      entry.group.url !== undefined &&
+      coveredMerges.has(entry.group.url)
+    )
+      continue;
+    if (entry.revision === undefined) {
+      const line = heading(entry);
+      standalone.set(line, (standalone.get(line) ?? 0) + 1);
+      continue;
+    }
+    const { head, signal } = entry.revision;
+    let signals = revisions.get(head);
+    if (!signals) {
+      signals = new Map();
+      revisions.set(head, signals);
+    }
+    signals.set(signal, { title: entry.title, count: (signals.get(signal)?.count ?? 0) + 1 });
   }
-  return [...lines].map(([heading, count]) => (count === 1 ? heading : `${heading} (${String(count)})`)).join("\n");
+  const url = group.reference.url;
+  const lines = [...standalone].map(([line, count]) => withCount(line, count));
+  if (url === undefined) return lines.join("\n");
+  const link = renderReference({ label: objectLabel(url).label, url });
+  for (const [head, signals] of revisions) {
+    const prefix = head.slice(0, 8);
+    const displayHead = [...revisions.keys()].some((other) => other !== head && other.startsWith(prefix))
+      ? head
+      : prefix;
+    const object = revisions.size > 1 ? `${link} @ ${displayHead}` : link;
+    const ordered = signalOrder.flatMap((signal) => {
+      const item = signals.get(signal);
+      return item ? [{ signal, ...item }] : [];
+    });
+    const first = ordered[0];
+    if (first === undefined) continue;
+    if (ordered.length === 1) {
+      lines.push(withCount(`${first.title} · ${object}`, first.count));
+      continue;
+    }
+    const reasons = ordered.map(({ signal, title, count }) =>
+      withCount(signal === "ready" && first.signal !== "ready" ? "Readiness reported" : title, count),
+    );
+    lines.push([object, ...reasons, nextActions[first.signal]].join(" · "));
+  }
+  return lines.join("\n");
 }
 
 export function renderDigest(
   messages: AgentMessage[],
-  receiptId: string,
   presentation?: (message: AgentMessage) => MessagePresentation,
 ): { body: string; messageIds: string[]; mergeTarget?: ReceiptTarget } {
   const candidates = messages.slice(0, 20);
@@ -130,12 +244,13 @@ export function renderDigest(
   }
   function body(rows: AgentMessage[]): string {
     const groups = digestGroups(rows, (message) => presentations.get(message.id) ?? {});
-    return [
-      ...groups.map(renderGroup),
-      ...mergeRouting(rows.map((message) => message.notice)),
-      ...(groups.some((group) => group.reference.url === undefined) ? [`Publisher notice ${shortId(receiptId)}`] : []),
-      deliveryMarker(receiptId),
-    ].join("\n");
+    const coveredMerges = new Set(
+      groups.flatMap(({ entries }) => entries.flatMap((entry) => entry.mergedChainPRs ?? [])),
+    );
+    return groups
+      .map((group) => renderGroup(group, coveredMerges))
+      .filter((line) => line !== "")
+      .join("\n");
   }
   const selected: AgentMessage[] = [];
   for (const message of candidates) {

@@ -32,6 +32,7 @@ export const NoticeReadinessSchema = Type.Object(
 export type NoticeReadiness = Static<typeof NoticeReadinessSchema>;
 export interface MessagePresentation {
   status?: "ready" | "review_unavailable" | "blocked" | "feedback_assessment";
+  head?: string;
   defer?: boolean;
   checkedAt?: number;
   instructions?: string;

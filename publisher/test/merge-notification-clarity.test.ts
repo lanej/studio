@@ -4,9 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Store } from "../src/coordinator/store.js";
-import { EntryState, OperationState } from "../src/merging/contracts.js";
+import { ChainState, EntryState, OperationState } from "../src/merging/contracts.js";
 import { parseNotice, noticeView, type SafeNotice } from "../src/security/notifications.js";
-import { renderDigest, renderDirectNotice, messageReceiptId } from "../src/notifications/render.js";
+import {
+  renderDigest,
+  renderDirectNotice,
+  renderTerminalNotice,
+  messageReceiptId,
+} from "../src/notifications/render.js";
 import type { AgentMessage } from "../src/notifications/message.js";
 import { defaultTrackingConfig } from "../src/tracking/config.js";
 import { TrackingState } from "../src/tracking/retirement.js";
@@ -56,7 +61,7 @@ test("GitHub merge observations reach the owner and subscriber after retirement 
     const subscribed = completed(store, subscriber.agentId);
     expect(own.notice).toMatchObject({ role: "owner", head, mergeState: EntryState.Merged });
     expect(subscribed.notice).toMatchObject({ role: "observer", head, mergeState: EntryState.Merged });
-    expect(own.body.split("\n")[0]).toBe(`**Merged** · [owner/repo #1](${url})`);
+    expect(own.body).toBe(`**Merged** · [owner/repo #1](${url})`);
     store.tracking.acknowledgeMessage(own.id, pr.ownerAgentId);
     store.tracking.observe(pr.id, observedMerge, config);
     store.close();
@@ -129,7 +134,7 @@ test("startup backfills a cached merge with the canonical URL after an offline r
   }
 });
 
-test("external merge recovery explains owner and subscriber routing without changing recipients", async () => {
+test("external merge recovery retains each recipient role outside the visible notice", async () => {
   const directory = await mkdtemp(join(tmpdir(), "octo-merge-notice-"));
   let store = new Store(directory);
   try {
@@ -156,13 +161,11 @@ test("external merge recovery explains owner and subscriber routing without chan
     expect(own.notice.mergeOrigin).toBe("external");
     expect(own.notice.role).toBe("owner");
     expect(subscribed.notice?.role).toBe("observer");
-    expect(own.body.split("\n")[0]).toBe(`**Merged** · [owner/repo #1](${url})`);
+    expect(own.body).toBe(`**Merged** · [owner/repo #1](${url})`);
     expect(noticeView(own.notice, "").title).toBe("External merge observed · workflow reconciled");
-    expect(own.body).toContain("addressed to this session as the PR owner");
-    expect(subscribed.body).toContain("addressed to this session as a PR subscriber");
-    expect(own.body).not.toContain("Publisher execution");
-    expect(renderDigest([own], "12345678").body).toContain("as the PR owner");
-    expect(renderDigest([subscribed], "87654321").body).toContain("as a PR subscriber");
+    expect(subscribed.body).toBe(own.body);
+    expect(renderDigest([own]).body).toBe(own.body);
+    expect(renderDigest([subscribed]).body).toBe(own.body);
     expect(store.merging.operations(pr.id)).toEqual([]);
     store.tracking.assign(pr.id, observer);
     store.close();
@@ -173,6 +176,91 @@ test("external merge recovery explains owner and subscriber routing without chan
     expect(store.tracking.inbox.get(subscribed.id)?.body).toBe(subscribed.body);
     expect(store.tracking.inbox.acknowledge(own.id, pr.ownerAgentId).acknowledgedAt).toBeDefined();
     expect(store.tracking.inbox.get(subscribed.id)?.acknowledgedAt).toBeUndefined();
+  } finally {
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("the final merge notice includes the chain result once for its requester", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "octo-chain-notice-"));
+  const store = new Store(directory);
+  try {
+    const secondUrl = "https://github.com/owner/repo/pull/2";
+    const first = store.tracking.track(url, owner);
+    const second = store.tracking.track(secondUrl, owner);
+    const subscriber = store.tracking
+      .subscribe(second.id, observer)
+      .find(({ role }) => role === ParticipantRole.Observer);
+    if (!subscriber) throw new Error("Missing subscriber");
+    const chain = store.merging.queue(
+      {
+        requestId: "completion",
+        actorId: first.ownerAgentId,
+        entries: [{ prUrl: url }, { prUrl: secondUrl }],
+      },
+      false,
+    );
+    for (const entry of store.merging.entriesForChain(chain.id)) {
+      store.merging.state(entry, EntryState.Merged, "PR merged externally", { mergeCommit: commit });
+      store.merging.completeChains();
+    }
+    store.merging.completeChains();
+    expect(store.merging.chain(chain.id).state).toBe(ChainState.Completed);
+    const notices = store.tracking.inbox
+      .list(first.ownerAgentId)
+      .messages.filter(({ notice }) => notice?.mergeState === EntryState.Merged);
+    const summary = `**Merged** · [owner/repo #1](${url}), [#2](${secondUrl}) · Chain complete`;
+    expect(notices.map(({ body }) => body)).toEqual([`**Merged** · [owner/repo #1](${url})`, summary]);
+    const digest = renderDigest(notices);
+    expect(digest.body).toBe(summary);
+    expect(digest.messageIds).toEqual(notices.map(({ id }) => id));
+    expect(renderTerminalNotice(digest.body)).toBe(
+      `Merged · \u001b]8;;${url}\u001b\\owner/repo #1\u001b]8;;\u001b\\, \u001b]8;;${secondUrl}\u001b\\#2\u001b]8;;\u001b\\ · Chain complete`,
+    );
+    expect(completed(store, subscriber.agentId).body).toBe(`**Merged** · [owner/repo #2](${secondUrl})`);
+  } finally {
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("terminal object links derive their labels from the destination and strip historical metadata", () => {
+  const other = "https://github.com/other/repo/pull/1";
+  const body = [
+    "[octo-digest:deadbeef:1]",
+    `\u001b[31m**Merged** · [different/repo #99](${url}), [#1](${other})\u001b[0m`,
+    "Merge updates were addressed to this session as the PR owner.",
+    "<!-- publisher-receipt:deadbeef -->",
+  ].join("\n");
+  const link = (target: string, label: string) => `\u001b]8;;${target}\u001b\\${label}\u001b]8;;\u001b\\`;
+  expect(renderTerminalNotice(body)).toBe(`Merged · ${link(url, "owner/repo #1")}, ${link(other, "other/repo #1")}`);
+});
+
+test("a larger completed chain keeps a link to the last PR and shows the total", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "octo-long-chain-notice-"));
+  const store = new Store(directory);
+  try {
+    const prs = Array.from({ length: 9 }, (_, index) =>
+      store.tracking.track(`https://github.com/owner/repo/pull/${String(index + 1)}`, owner),
+    );
+    const first = prs[0];
+    if (first === undefined) throw new Error("Missing requester");
+    const chain = store.merging.queue(
+      {
+        requestId: "large-chain",
+        actorId: first.ownerAgentId,
+        entries: prs.map(({ url: prUrl }) => ({ prUrl })),
+      },
+      false,
+    );
+    for (const entry of store.merging.entriesForChain(chain.id))
+      store.merging.state(entry, EntryState.Merged, "PR merged externally", { mergeCommit: commit });
+    const last = store.tracking.inbox.list(first.ownerAgentId).messages.at(-1);
+    expect(last?.body).toBe(
+      "**Merged** · [owner/repo #9](https://github.com/owner/repo/pull/9) · All 9 PRs in the chain merged",
+    );
+    expect(last?.notice?.mergedChainPRs).toBeUndefined();
   } finally {
     store.close();
     await rm(directory, { recursive: true, force: true });
@@ -270,16 +358,15 @@ test("mixed digests link merge confirmations to PRs and retain head links for pe
     applicable: true,
     notice: { version: 1, kind: "check_failed", assessment: "pending", prUrl: url, head },
   });
-  const rendered = renderDigest(rows, "12345678");
+  const rendered = renderDigest(rows);
   expect(rendered.messageIds).toEqual(rows.map((row) => row.id));
   expect(rendered.body.match(/\*\*Merged\*\*/gu)).toHaveLength(6);
   expect(rendered.body).toContain(`**Merged** · [owner/repo #1](${url})`);
   expect(rendered.body).toContain(`**Merged** · [owner/repo #6](https://github.com/owner/repo/pull/6)`);
   expect(rendered.body).toContain(`Checks failed · [owner/repo #1](${url})`);
-  expect(rendered.body.match(/Merge updates were addressed/gu)).toHaveLength(1);
-  expect(rendered.body).toContain("as a PR owner or subscriber");
+  expect(rendered.body.split("\n")).toHaveLength(7);
   expect(rendered.body).not.toContain("Untrusted original prose");
-  expect(messageReceiptId(rendered.body)).toBe("12345678");
+  expect(messageReceiptId(rendered.body)).toBeUndefined();
   expect(Buffer.byteLength(rendered.body)).toBeLessThan(6000);
 });
 
@@ -329,7 +416,7 @@ test("legacy merge notices keep frozen body and receipt through restart", async 
     expect(store.tracking.observationTitle(pr.id)).toBeUndefined();
     store.tracking.observe(pr.id, { ...observedMerge, title: "Observed after migration" }, defaultTrackingConfig());
     expect(store.tracking.observationTitle(pr.id)).toBe("Observed after migration");
-    expect(renderDirectNotice(notice, id)).toContain("as the PR owner");
+    expect(renderDirectNotice(notice)).toBe(`**Merged** · [owner/repo #1](${url})`);
   } finally {
     db.close();
     store.close();

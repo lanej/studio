@@ -176,7 +176,8 @@ test("typed inbox and CLI expose immutable payloads, page by recipient and recor
     const page = await client.listAgentMessages({ agentId: pr.ownerAgentId });
     const message = page.messages[0];
     assert(message !== undefined);
-    assert(message.body.includes(`<!-- publisher-receipt:${message.id} -->`));
+    assert(!message.body.includes(message.id));
+    assert.equal(message.body.split("\n").length, 1);
     assert.equal((await client.getAction({ id: shortId(message.actionId) })).action?.id, message.actionId);
     assert.equal(message.applicable, true);
     assert.equal(page.hasMore, false);

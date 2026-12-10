@@ -266,7 +266,11 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
           agent: wireAgent(tracking.registerAgent(owner(r.target))),
         }));
       },
-      ...inboxRoutes(tracking.store, (message) => application.services.merging.receipts.inboxReadyHead(message)),
+      ...inboxRoutes(
+        tracking.store,
+        (message) => application.services.merging.receipts.inboxReadyHead(message),
+        (agentId) => application.services.digests.hookRecoveryAllowed(agentId),
+      ),
       ...repairRoutes(application.services.repairs),
       ...activityRoutes(
         application.store.activity,

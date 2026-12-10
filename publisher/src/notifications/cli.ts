@@ -12,7 +12,7 @@ import {
 import { printResult } from "../cli/output.js";
 import { shortId } from "../tracking/identifiers.js";
 import { receiptOutput, agentReceiptOutput } from "./receipt-output.js";
-import { receiptCommand, quoteReceiptArgument } from "./render.js";
+import { receiptCommand, quoteReceiptArgument, renderTerminalNotice } from "./render.js";
 import { readOutput } from "./read-output.js";
 import { resolve, join } from "node:path";
 import { homedir } from "node:os";
@@ -94,12 +94,18 @@ export async function notificationsCLI(parsed: ReturnType<typeof parseCommand>):
     return true;
   }
   if (command === "message") {
+    const terminal = values["terminal"] === true;
     const response = await client.getNotificationMessage({
       id: id ?? "",
-      full: parsed.output.full,
+      full: terminal || parsed.output.full,
     });
     const message = response.message;
     if (message === undefined) throw new Error("Missing message inspection");
+    if (terminal) {
+      if (message.untrustedBody === undefined) throw new Error("Missing original message text");
+      console.log(renderTerminalNotice(message.untrustedBody));
+      return true;
+    }
     let merge: { pr: string; head: string; method: string } | undefined;
     if (message.mergeTarget !== undefined) {
       const target = checked(ReceiptTargetSchema, unwire(DomainReceiptTargetSchema, message.mergeTarget));

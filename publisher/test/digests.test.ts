@@ -11,7 +11,7 @@ import { SubmissionState } from "../src/submissions/contracts.js";
 import { DigestService } from "../src/notifications/service.js";
 import { DigestState } from "../src/notifications/types.js";
 import type { AgentRef } from "../src/tracking/types.js";
-import { DeliveryError, type QueueConnection, type QueuedMessage } from "../src/agents/codex.js";
+import { DeliveryError, type DeliveryInput, type QueueConnection, type QueuedMessage } from "../src/agents/codex.js";
 
 const target = {
   harness: "codex",
@@ -22,7 +22,7 @@ const target = {
 
 class Queue implements QueueConnection {
   slots: QueuedMessage[] = [];
-  history: string[] = [];
+  history: DeliveryInput[] = [];
   operations: string[] = [];
   serial = 0;
   loseAdd = false;
@@ -75,16 +75,18 @@ class Queue implements QueueConnection {
     if (mode === "lose_before") return Promise.reject(new Error("Lost withdrawal response before effect"));
     this.slots = this.slots.filter((item) => item.queueId !== id);
     if (mode === "consume") {
-      if (item?.body !== undefined) this.history.push(item.body);
+      if (item?.body !== undefined) this.history.push({ id: item.clientId, body: item.body });
       return Promise.resolve(false);
     }
     if (mode === "lose_after") return Promise.reject(new Error("Lost withdrawal response after effect"));
     return Promise.resolve(item !== undefined);
   }
 
-  received(_agent: AgentRef, bodies: string[]): Promise<{ bodies: string[]; complete: boolean }> {
+  received(_agent: AgentRef, deliveries: DeliveryInput[]): Promise<{ ids: string[]; complete: boolean }> {
     return Promise.resolve({
-      bodies: this.history.filter((body) => bodies.includes(body)),
+      ids: deliveries
+        .filter(({ id, body }) => this.history.some((item) => item.id === id && item.body === body))
+        .map(({ id }) => id),
       complete: this.coverage,
     });
   }
@@ -1188,18 +1190,19 @@ test("terminal cleanup reads only unresolved withdrawal bodies and requires posi
         clientId: version.dispatchId,
       });
     }
+    const unresolved = f.store.digests.version(digest.id, 2);
     f.notice("Replacement work");
     await f.flush();
     expect(history).toHaveBeenCalledTimes(1);
-    expect(history.mock.calls[0]?.[1]).toEqual(["Unconfirmed withdrawal B"]);
+    expect(history.mock.calls[0]?.[1]).toEqual([{ id: unresolved.dispatchId, body: "Unconfirmed withdrawal B" }]);
     expect(f.store.digests.get(digest.id).cleanupPending).toBe(true);
     expect(f.store.tracking.inbox.get(b.id)?.acknowledgedAt).toBeUndefined();
     expect(f.store.digests.active(f.actor.id)?.error).toContain("withdrawal is unconfirmed");
     expect(f.queue.operations).toEqual([]);
-    f.queue.history.push("Unconfirmed withdrawal B");
+    f.queue.history.push({ id: unresolved.dispatchId, body: "Unconfirmed withdrawal B" });
     await f.flush();
     expect(history).toHaveBeenCalledTimes(2);
-    expect(history.mock.calls[1]?.[1]).toEqual(["Unconfirmed withdrawal B"]);
+    expect(history.mock.calls[1]?.[1]).toEqual([{ id: unresolved.dispatchId, body: "Unconfirmed withdrawal B" }]);
     expect(f.store.digests.get(digest.id).cleanupPending).toBe(false);
     expect(f.store.tracking.inbox.get(b.id)?.acknowledgedAt).toBeDefined();
     expect(f.store.digests.receipts(digest.id).map((value) => value.revision)).toEqual([1, 2]);
