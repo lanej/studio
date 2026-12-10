@@ -137,7 +137,8 @@ export function commandTree(
       const option = new Option(flags, flags.split(" ")[0]?.replace(/^--/u, "").replaceAll("-", " "));
       if (/--(?:after|revision|version|policy-version|sample-count|github-hours)\b/u.test(flags))
         option.argParser(integer);
-      if (flags === "--check <name>") option.argParser((name, previous: string[] = []) => [...previous, name]);
+      if (flags === "--check <name>")
+        option.argParser((name, previous: string[] | undefined) => [...(previous ?? []), name]);
       if (flags === "--on") option.conflicts("off");
       if (flags === "--off") option.conflicts("on");
       const required: Record<string, string[]> = {
