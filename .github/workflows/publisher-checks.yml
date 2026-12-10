@@ -27,6 +27,13 @@ on:
       - 'publisher/schemas/**'
       - 'publisher/.protobuf-quality.json'
       - 'publisher/docs/generated/**'
+      - 'producer/package.json'
+      - 'producer/bun.lock'
+      - 'producer/proto/**'
+      - 'producer/review-api/**'
+      - 'producer/reviews/**'
+      - 'scripts/generate-review-api.sh'
+      - 'scripts/review-integration.test.ts'
   pull_request:
     paths: *paths
   workflow_dispatch:

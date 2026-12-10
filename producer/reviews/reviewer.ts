@@ -87,6 +87,19 @@ export function configuredGuidelines(entries: string[]): ReadonlyMap<string, str
   return rules;
 }
 
+export async function resolveReviewRevision(
+  target: NonNullable<ReturnType<typeof githubPullRequest>>,
+  github: (route: string) => Promise<unknown>,
+) {
+  const root = `repos/${target.repository}`;
+  const pr = pull.parse(await github(`${root}/pulls/${target.number}`));
+  const targetSha = pr.base.sha;
+  const headSha = pr.head.sha;
+  const diffBase = comparison.parse(await github(`${root}/compare/${targetSha}...${headSha}?per_page=1`))
+    .merge_base_commit.sha;
+  return { targetSha, headSha, diffBase };
+}
+
 export async function reviewPullRequest(
   url: string,
   directory: string,
@@ -118,12 +131,7 @@ export async function reviewPullRequest(
     let diffBase: string;
     let diff: string;
     try {
-      const root = `repos/${target.repository}`;
-      const pr = pull.parse(await github(`${root}/pulls/${target.number}`));
-      targetSha = pr.base.sha;
-      headSha = pr.head.sha;
-      diffBase = comparison.parse(await github(`${root}/compare/${targetSha}...${headSha}?per_page=1?per_page=1`))
-        .merge_base_commit.sha;
+      ({ targetSha, headSha, diffBase } = await resolveReviewRevision(target, github));
       await git(["init", "--bare", "--template="]);
       await git(
         [

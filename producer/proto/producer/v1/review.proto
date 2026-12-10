@@ -8,6 +8,10 @@ service ReviewService {
   // same review ID. Reusing a request ID with different inputs returns AlreadyExists.
   rpc SubmitReview(SubmitReviewRequest) returns (SubmitReviewResponse);
 
+  // Recovers an accepted request without admitting work. Unknown IDs return NotFound.
+  // A retained ID for a different pull request returns AlreadyExists.
+  rpc LookupReview(LookupReviewRequest) returns (LookupReviewResponse);
+
   // Work continues across client disconnects. The result remains readable after restart.
   rpc GetReview(GetReviewRequest) returns (GetReviewResponse);
 }
@@ -20,6 +24,15 @@ message SubmitReviewRequest {
 }
 
 message SubmitReviewResponse {
+  string review_id = 1;
+}
+
+message LookupReviewRequest {
+  string request_id = 1;
+  string pull_request_url = 2;
+}
+
+message LookupReviewResponse {
   string review_id = 1;
 }
 

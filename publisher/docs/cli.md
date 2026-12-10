@@ -60,7 +60,8 @@ Start the Producer review service with `producer review serve --socket SOCKET`. 
 ```sh
 publisher review request https://github.com/owner/repo/pull/42 --producer-socket SOCKET --request-id REVIEW_REQUEST_ID
 publisher review status REVIEW_ID --producer-socket SOCKET
+publisher review status REVIEW_ID --producer-socket SOCKET --full
 publisher review publish REVIEW_ID --producer-socket SOCKET
 ```
 
-Use the Producer review ID returned by `review request` for both later commands. `review status` reports the reviewed head after completion. `review publish` explicitly posts a GitHub comment review using the signed-in GitHub account. It verifies the current head and includes findings inline when it can verify their diff locations. Other findings appear in the summary. The command returns the GitHub review link. If the response is lost after sending, repeat the same publish command to reconcile the receipt. Publisher preserves an unconfirmed outcome when it cannot find the original review.
+Use the Producer review ID returned by `review request` for the status and publish commands. If the request response is lost, repeat the command with the same URL and request ID to recover an accepted review. `review status` reports the reviewed head after completion. Add `--full` to inspect the findings, guidance, or failure details before publishing. `review publish` explicitly posts a GitHub comment review using the signed-in GitHub account. It verifies the current head and includes findings inline when it can verify their diff locations. Other findings appear in the summary. The command returns the GitHub review link. If the response is lost after sending, repeat the same publish command to reconcile the receipt. Publisher preserves an unconfirmed outcome when it cannot find the original review.

@@ -45,9 +45,16 @@ test("socket review accepts once, retains completed results, and reconciles a ru
         nodeOptions: { socketPath, agent: false },
       }),
     );
-    const first = await client.submitReview({ requestId: "run-1", pullRequestUrl: url });
-    const retry = await client.submitReview({ requestId: "run-1", pullRequestUrl: url });
+    const request = { requestId: "run-1", pullRequestUrl: url };
+    await expect(client.lookupReview(request)).rejects.toMatchObject({ code: Code.NotFound });
+    expect(started).toBe(0);
+    const first = await client.submitReview(request);
+    const retry = await client.submitReview(request);
     expect(retry.reviewId).toBe(first.reviewId);
+    expect((await client.lookupReview(request)).reviewId).toBe(first.reviewId);
+    await expect(
+      client.lookupReview({ requestId: "run-1", pullRequestUrl: url.replace(/1$/u, "2") }),
+    ).rejects.toMatchObject({ code: Code.AlreadyExists });
     await expect(
       client.submitReview({ requestId: "run-1", pullRequestUrl: url.replace(/1$/u, "2") }),
     ).rejects.toMatchObject({ code: Code.AlreadyExists });
@@ -65,6 +72,7 @@ test("socket review accepts once, retains completed results, and reconciles a ru
     stop = await startReviewService(socketPath, review, (error) => {
       failures.push(error);
     });
+    expect((await client.lookupReview(request)).reviewId).toBe(first.reviewId);
     expect((await client.getReview({ reviewId: first.reviewId })).review?.state.case).toBe("completed");
     expect((await client.getReview({ reviewId: interrupted.reviewId })).review?.state).toMatchObject({
       case: "failed",

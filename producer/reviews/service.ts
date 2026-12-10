@@ -104,6 +104,16 @@ export async function startReviewService(socket: string, runReview: Reviewer, re
     const findRequest = db.query<{ id: string; url: string }, [string]>(
       "SELECT id, url FROM reviews WHERE request_id = ?",
     );
+    const requestIdentity = (requestId: string, pullRequestUrl: string) => {
+      if (!/^[a-zA-Z0-9_-]{1,128}$/u.test(requestId))
+        throw new ConnectError("A review request ID is required", Code.InvalidArgument);
+      const target = githubPullRequest(pullRequestUrl);
+      if (!target) throw new ConnectError("Expected a github.com pull request URL", Code.InvalidArgument);
+      const previous = findRequest.get(requestId);
+      if (previous && previous.url !== target.url)
+        throw new ConnectError("Review request ID was already used", Code.AlreadyExists);
+      return { url: target.url, reviewId: previous?.id };
+    };
     const findPayload = db.query<{ payload: Uint8Array }, [string]>("SELECT payload FROM reviews WHERE id = ?");
     const next = db.query<{ id: string; url: string }, []>(
       "SELECT id, url FROM reviews WHERE state = 'queued' ORDER BY rowid LIMIT 1",
@@ -164,21 +174,18 @@ export async function startReviewService(socket: string, runReview: Reviewer, re
         routes(router) {
           router.service(ReviewService, {
             submitReview(request) {
+              const { url, reviewId } = requestIdentity(request.requestId, request.pullRequestUrl);
+              if (reviewId !== undefined) return { reviewId };
               if (controller.signal.aborted) throw new ConnectError("Review processing paused", Code.Unavailable);
-              if (!/^[a-zA-Z0-9_-]{1,128}$/u.test(request.requestId))
-                throw new ConnectError("A review request ID is required", Code.InvalidArgument);
-              const target = githubPullRequest(request.pullRequestUrl);
-              if (!target) throw new ConnectError("Expected a github.com pull request URL", Code.InvalidArgument);
-              const previous = findRequest.get(request.requestId);
-              if (previous) {
-                if (previous.url !== target.url)
-                  throw new ConnectError("Review request ID was already used", Code.AlreadyExists);
-                return { reviewId: previous.id };
-              }
               const id = randomUUID();
-              insert.run(id, request.requestId, target.url, encode(id, target.url, { case: "queued", value: {} }));
+              insert.run(id, request.requestId, url, encode(id, url, { case: "queued", value: {} }));
               wake();
               return { reviewId: id };
+            },
+            lookupReview(request) {
+              const { reviewId } = requestIdentity(request.requestId, request.pullRequestUrl);
+              if (reviewId === undefined) throw new ConnectError("Review request not found", Code.NotFound);
+              return { reviewId };
             },
             getReview(request) {
               const row = findPayload.get(request.reviewId);
