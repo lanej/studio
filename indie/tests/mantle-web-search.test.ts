@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MantleEvidence, mantleSearchRequest, mantleSearchSupported } from "../lead/extensions/mantle-web-search.ts";
+import { MantleEvidence, mantleSearchRequest } from "../lead/extensions/mantle-web-search.ts";
+import { resolveProvider } from "../integrations/providers/descriptor.ts";
 
 const mantle = {
   provider: "bedrock-mantle",
@@ -10,20 +11,23 @@ const mantle = {
 };
 const native = { type: "web_search", external_web_access: false };
 
-await test("native search requires a supported Responses model on the regional AWS endpoint", () => {
-  assert.equal(mantleSearchSupported(mantle), true);
-  assert.equal(mantleSearchSupported({ ...mantle, id: "openai.gpt-5.4" }), true);
+await test("hosted search is declared by provider, protocol and model identity", () => {
+  assert.deepEqual(resolveProvider(mantle), {
+    id: "bedrock-mantle",
+    protocol: "openai-responses",
+    capabilities: { hostedWebSearch: true },
+  });
+  assert.equal(resolveProvider({ ...mantle, id: "openai.gpt-5.4" }).capabilities.hostedWebSearch, true);
   for (const model of [
-    undefined,
     { ...mantle, id: "openai.gpt-5.3-codex" },
+    { ...mantle, id: "openai.gpt-99.0" },
     { ...mantle, id: "anthropic.claude-opus-4-6" },
     { ...mantle, provider: "openai" },
     { ...mantle, api: "openai-completions" },
-    { ...mantle, baseUrl: "https://bedrock-mantle.us-east-1.api.aws.example.com/openai/v1" },
-    { ...mantle, baseUrl: "https://bedrock-mantle.eu-west-1.api.aws/openai/v1" },
-    { ...mantle, baseUrl: "https://bedrock-mantle.us-east-1.api.aws/other/v1" },
   ])
-    assert.equal(mantleSearchSupported(model), false, JSON.stringify(model));
+    assert.equal(resolveProvider(model).capabilities.hostedWebSearch, false, JSON.stringify(model));
+  const router = { ...mantle, baseUrl: "https://router.example.com/v1" };
+  assert.deepEqual(resolveProvider(router), resolveProvider(mantle));
 });
 
 await test("hosted search replaces duplicate search declarations without changing local coding tools", () => {
