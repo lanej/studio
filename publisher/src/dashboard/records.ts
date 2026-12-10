@@ -91,9 +91,9 @@ function pill(label: string, value: string | undefined, tone: StatusTone, glyph?
 
 function reference(label: string, url: string): DetailLine {
   const link = dashboardLink(url);
-  return !link
-    ? field(label, url === "" ? undefined : "Unsupported URL")
-    : { kind: "link", label, value: link.label, link };
+  if (!link) return field(label, url === "" ? undefined : "Unsupported URL");
+  const line: Extract<DetailLine, { kind: "link" }> = { kind: "link", label, value: link.label, link };
+  return line;
 }
 
 const monitoringTones: Record<TrackingState, StatusTone> = {
