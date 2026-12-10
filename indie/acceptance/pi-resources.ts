@@ -12,9 +12,8 @@ import { AgentRole, exampleConfig, ReasoningLevel } from "../config.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), "studio-resources-"));
 const agent = join(temporary, ".pi/agent");
-const webScenario = z
-  .enum(["offline", "default", "disabled", "no-extensions"])
-  .parse(process.env["STUDIO_TEST_WEB_ACCESS"] ?? "offline");
+const webScenarios = z.enum(["offline", "default", "disabled", "no-extensions"]);
+const webScenario = webScenarios.parse(process.env["STUDIO_TEST_WEB_ACCESS"] ?? "offline");
 const webAccess = webScenario === "default";
 const webReceipt = join(temporary, "web-tools.json");
 const inspector = join(temporary, "inspect-web-tools.mjs");
@@ -190,8 +189,10 @@ try {
     webAccess ? ["fetch_content", "web_search"] : [],
     `${webScenario}: Indie must respect lead defaults and restrictions`,
   );
-  for (const tool of receipt.tools)
-    assert.ok(tool.description.endsWith("Retrieval-only: no model calls."), `${tool.name} lacks retrieval-only policy`);
+  for (const tool of receipt.tools) {
+    const retrievalOnly = tool.description.endsWith("Retrieval-only: no model calls.");
+    assert.ok(retrievalOnly, `${tool.name} lacks retrieval-only policy`);
+  }
   assert.ok(checkedModel, "Pi did not return the active model");
   assert.ok(rejectedSwitch, "Pi silently rejected the unauthenticated profile");
   assert.doesNotMatch(errors, /Failed to load|Error loading|Cannot load|Warning: Extension package/);
