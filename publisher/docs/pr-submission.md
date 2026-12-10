@@ -8,7 +8,7 @@ Run `publisher pr init` in the repository. Publisher preserves existing template
 
 Optionally run `publisher pr init --derive` or `publisher pr guidance refresh` to derive concise advisory guidance from bounded repository signal files and recent merged PRs. Choose `--sample-remote origin|upstream` and at most 20 samples with `--sample-count N`. Derivation may invoke one model; validation and submission never do. Historical medians and proposed rules remain advisory in `.octo/pr-style.json`; only rules explicitly configured in the active format contract block publication.
 
-Assess complexity from the actual diff and use only the detail a reviewer needs. PR Flow can provide evidence for an existing PR or revision; its current analysis interface requires a PR URL, so it is not a prerequisite for creating one. Do not turn a complexity assessment into a mandatory schema or word-count gate.
+Assess complexity from the actual diff and use only the detail a reviewer needs. Follow the [Studio PR evidence workflow](../../docs/pr-evidence.md) when a source-backed explanation would help. Its current analysis interface requires an existing PR URL. Draft from the local diff when creating a PR. Do not turn a complexity assessment into a mandatory schema or word-count gate.
 
 Write a finished description file, then run:
 
