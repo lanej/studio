@@ -1,7 +1,7 @@
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -12,7 +12,25 @@ import { AgentRole, exampleConfig, ReasoningLevel } from "../config.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), "studio-resources-"));
 const agent = join(temporary, ".pi/agent");
+const webAccess = process.env["STUDIO_TEST_WEB_ACCESS"] === "1";
+const webReceipt = join(temporary, "web-tools.json");
+const inspector = join(temporary, "inspect-web-tools.mjs");
 await mkdir(agent, { recursive: true });
+await writeFile(
+  inspector,
+  `import { writeFileSync } from "node:fs";
+export default function (pi) {
+  pi.on("session_start", () => {
+    const tools = pi.getAllTools().filter(({ name }) => ["web_search", "fetch_content"].includes(name));
+    writeFileSync(${JSON.stringify(webReceipt)}, JSON.stringify({ policy: process.env.PI_WEB_ACCESS_RETRIEVAL_ONLY, tools }));
+  });
+}
+`,
+);
+await writeFile(
+  join(agent, "web-search.json"),
+  JSON.stringify({ provider: "exa", toolActivation: "eager", webSearch: { allowedProviders: ["exa"] } }),
+);
 const registry = await ModelRuntime.create({
   authPath: join(agent, "auth.json"),
   modelsPath: null,
@@ -31,6 +49,7 @@ const workModel = {
 await writeFile(
   join(temporary, "config.json"),
   JSON.stringify({
+    ...(webAccess ? { lead: { tools: { web_access: true } } } : {}),
     profile: Object.fromEntries(Object.values(AgentRole).map((role) => [role, workModel])),
   }),
 );
@@ -55,7 +74,19 @@ await writeFile(
 );
 const pi = spawn(
   join(root, "scripts/indie"),
-  ["lead", "--", "--mode", "rpc", "--offline", "--no-session", "--no-mcp", "--model", "fixture/tiny"],
+  [
+    "lead",
+    "--",
+    "--mode",
+    "rpc",
+    ...(webAccess ? [] : ["--offline"]),
+    "--no-session",
+    "--no-mcp",
+    "--model",
+    "fixture/tiny",
+    "--extension",
+    inspector,
+  ],
   {
     cwd: temporary,
     detached: true,
@@ -64,6 +95,7 @@ const pi = spawn(
       HOME: temporary,
       PI_CODING_AGENT_DIR: agent,
       STUDIO_CONFIG: join(temporary, "config.json"),
+      PI_WEB_ACCESS_RETRIEVAL_ONLY: "0",
       PI_SKIP_VERSION_CHECK: "1",
       PI_TELEMETRY: "0",
       STUDIO_FIXTURE_NO_MANTLE_AUTH: "",
@@ -90,7 +122,7 @@ const stop = (signal: NodeJS.Signals): void => {
 const timeout = setTimeout(() => {
   pi.stdin.end();
   stop("SIGKILL");
-}, 20_000);
+}, webAccess ? 120_000 : 20_000);
 try {
   pi.stdin.write('{"id":"resources","type":"get_commands"}\n');
   let found = false;
@@ -144,6 +176,17 @@ try {
     }
   }
   assert.ok(found, errors);
+  const receipt = z
+    .object({ policy: z.string(), tools: z.array(z.object({ name: z.string(), description: z.string() })) })
+    .parse(JSON.parse(await readFile(webReceipt, "utf8")));
+  assert.equal(receipt.policy, webAccess ? "1" : "0", "Indie must apply retrieval-only policy only for its opt-in");
+  assert.deepEqual(
+    receipt.tools.map(({ name }) => name).sort(),
+    webAccess ? ["fetch_content", "web_search"] : [],
+    "Indie must expose native web tools only when the integration is enabled",
+  );
+  for (const tool of receipt.tools)
+    assert.ok(tool.description.endsWith("Retrieval-only: no model calls."), `${tool.name} lacks retrieval-only policy`);
   assert.ok(checkedModel, "Pi did not return the active model");
   assert.ok(rejectedSwitch, "Pi silently rejected the unauthenticated profile");
   assert.doesNotMatch(errors, /Failed to load|Error loading|Cannot load|Warning: Extension package/);
