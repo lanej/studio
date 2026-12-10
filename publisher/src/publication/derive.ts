@@ -5,7 +5,15 @@ import { Check } from "typebox/value";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
 import { runStage, type RunStage } from "../submissions/worker.js";
-import { digest, readContract, safePath, PublicationError, ContractSchema, githubRepository } from "./contract.js";
+import {
+  stylePath,
+  digest,
+  readContract,
+  safePath,
+  PublicationError,
+  ContractSchema,
+  githubRepository,
+} from "./contract.js";
 import { sdkTransport, type GitHubTransport } from "../github/sdk.js";
 
 const exec = promisify(execFile);
@@ -131,7 +139,7 @@ export async function deriveGuidance(
       generatorVersion: 1,
       model: options.model,
     });
-  const path = ".octo/pr-style.json",
+  const path = stylePath,
     file = safePath(root, path);
   if (existsSync(file)) {
     const existing: unknown = JSON.parse(readFileSync(file, "utf8"));
@@ -143,7 +151,7 @@ export async function deriveGuidance(
     )
       throw new PublicationError(
         "authored_style",
-        "Preserve the authored .octo/pr-style.json; move it before regenerating.",
+        "Preserve the authored .publisher/pr-style.json; move it before regenerating.",
       );
     if ("sourceDigest" in existing && existing.sourceDigest === sourceDigest)
       return { path, cached: true, sampleCount: samples.length };

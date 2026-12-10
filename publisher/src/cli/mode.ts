@@ -42,6 +42,8 @@ export function readOnlyCommand(positionals: string[]): boolean {
   if (command === "pr" && ["init", "refresh"].includes(positionals[1] ?? "")) return false;
   if (command === "pr" && ["init", "refresh", "validate"].includes(positionals[1] ?? "")) return false;
   return (
-    reads.has(command) || (command === "repo-policy" && (positionals[1] === "get" || positionals[1] === "template"))
+    reads.has(command) ||
+    (command === "pr" && positionals[1] === "plan") ||
+    (command === "repo-policy" && (positionals[1] === "get" || positionals[1] === "template"))
   );
 }

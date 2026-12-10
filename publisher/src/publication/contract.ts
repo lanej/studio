@@ -3,6 +3,7 @@ import { Check } from "typebox/value";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { ReviewRuleSchema } from "./review-model.js";
 
 const strings = Type.Array(Type.String({ minLength: 1, maxLength: 200 }), {
   maxItems: 20,
@@ -29,6 +30,7 @@ export const ContractSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
+    review: Type.Optional(Type.Array(ReviewRuleSchema, { maxItems: 24 })),
     guidance: Type.Optional(Type.Array(Type.String({ maxLength: 500 }), { maxItems: 12 })),
   },
   { additionalProperties: false },
@@ -52,7 +54,8 @@ export class PublicationError extends Error {
   }
 }
 
-export const contractPath = ".octo/pr-contract.json";
+export const contractPath = ".publisher/pr-contract.json";
+export const stylePath = ".publisher/pr-style.json";
 export const skillPath = ".agents/skills/pr-description/SKILL.md";
 export const stockTemplate = "<!-- octo:describe-change -->\n\n<!-- octo:explain-why -->\n";
 export const skill = `---
@@ -64,9 +67,9 @@ description: Use when preparing or revising a pull request title and description
 
 The calling agent owns the content and factual accuracy. Publisher checks declared format rules and publishes the submitted draft; it does not write or judge its meaning.
 
-Read the repository's CONTRIBUTING and development guidance, the template selected in \`.octo/pr-contract.json\`, and that contract. Read .octo/pr-style.json when present for advisory local guidance and PR-sample statistics; its proposed format rules are not active checks. Follow authored project instructions. Explain the final outcome and why; add only context the diff and checks do not supply. Omit empty sections, boilerplate, file inventories, and automated test inventories. Include required template sections and material compatibility or verification gaps. Never invent observations or links.
+Read the repository's CONTRIBUTING and development guidance, the template selected in \`.publisher/pr-contract.json\`, and that contract. Read .publisher/pr-style.json when present for advisory local guidance and PR-sample statistics; its proposed format rules are not active checks. Follow authored project instructions. Explain the final outcome and why; add only context the diff and checks do not supply. Omit empty sections, boilerplate, file inventories, and automated test inventories. Include required template sections and material compatibility or verification gaps. Never invent observations or links.
 
-Assess complexity from the actual diff: routine changes need a short explanation; interacting components or compatibility changes need the relevant decisions and limits. Use PR Flow evidence for an existing PR when available. Its current analyze command requires a PR URL; unavailable analysis is advisory, not a publication blocker. Historical PR statistics and inferred styles are also advisory.
+Open with the outcome and why it matters in prose. Run \`publisher pr plan --base REF\` for a pinned review briefing and its assessment schema. Pass \`--assessment FILE\` to get a suggested level, the evidence to include, and unresolved reviewer questions. Use PR Flow evidence for an existing PR when available. Its current analyze command requires a PR URL; unavailable analysis is advisory, not a publication blocker. Historical PR statistics and inferred styles are also advisory.
 
 Write the final title and description to a local file. Run \`publisher pr validate --title TITLE --body-file FILE\` and fix its specific findings. This command runs local checks only. When the user authorizes publication, run \`publisher pr publish --title TITLE --body-file FILE\`. An invalid draft fails before acceptance. A pending receipt means accepted for publication, not that GitHub accepted the PR. Inspect completion with \`publisher publication show ID\`. Publication defaults to tracking when the caller has a Codex thread ID. Use \`--no-track\` to opt out or \`--track\` to require a supported owner identity. Verify the publication and tracking status separately. Retry an unavailable enrollment with \`publisher publication retry ID\`.
 
@@ -125,21 +128,34 @@ export function readContract(root: string): {
     raw = readFileSync(safePath(root, contractPath), "utf8");
   } catch (error) {
     if (error instanceof PublicationError) throw error;
-    throw new PublicationError("contract_missing", "Run publisher pr init, then inspect .octo/pr-contract.json.");
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
+      throw new PublicationError("contract_unreadable", "Check access to .publisher/pr-contract.json.");
+    if (
+      ["pr-contract.json", "pr-style.json"].some(
+        (name) => lstatSync(join(root, ".octo", name), { throwIfNoEntry: false }) !== undefined,
+      )
+    )
+      throw new PublicationError("legacy_contract", "Move the repository .octo directory to .publisher, then retry.");
+    throw new PublicationError("contract_missing", "Run publisher pr init, then inspect .publisher/pr-contract.json.");
   }
+  const contract = parseContract(raw);
+  safePath(root, contract.template);
+  return { contract, hash: digest(contract) };
+}
+
+export function parseContract(raw: string): Contract {
   let value: unknown;
   try {
     value = JSON.parse(raw);
   } catch {
-    throw new PublicationError("invalid_contract", "Fix the JSON syntax in .octo/pr-contract.json.");
+    throw new PublicationError("invalid_contract", "Fix the JSON syntax in .publisher/pr-contract.json.");
   }
   if (!Check(ContractSchema, value))
     throw new PublicationError(
       "invalid_contract",
-      "Fix .octo/pr-contract.json: use schemaVersion 1, template, and optional title/body format rules.",
+      "Fix .publisher/pr-contract.json: use schemaVersion 1, template, and supported optional rules.",
     );
-  safePath(root, value.template);
-  return { contract: value, hash: digest(value) };
+  return value;
 }
 
 export function validateDraft(draft: Draft, contract: Contract): Finding[] {
