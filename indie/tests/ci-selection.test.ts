@@ -76,6 +76,7 @@ test.skipIf(!existsSync(new URL("collection-release.yml", collectionWorkflows)))
       "producer/tests/runtime-start.test.ts": ["producer-check.yml"],
       "indie/tests/one-sheet-cli.test.ts": ["check.yml"],
       "indie/docs/assets/diagram-containers.png": ["check.yml"],
+      "indie/docs/assets/webhook-redelivery.mmd": ["check.yml"],
       "stagehand/scripts/test.sh": ["stagehand-go-quality.yml", "stagehand-native.yml"],
       "stagehand/scripts/install-worktree": ["stagehand-go-quality.yml", "stagehand-native.yml"],
       "stagehand/internal/cleanup.sh": ["beads.yml", "stagehand-go-quality.yml", "stagehand-native.yml"],

@@ -27,6 +27,7 @@ on:
       - 'indie/docs/assets/diagram-containers.png'
       - 'indie/docs/assets/shell-completion-zsh.png'
       - 'indie/docs/assets/tasks-100.png'
+      - 'indie/docs/assets/webhook-redelivery.mmd'
       - 'indie/docs/brand/studio-lockup.svg'
       - 'indie/resources/**'
       - 'indie/socrates/host.md'
