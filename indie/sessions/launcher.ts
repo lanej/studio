@@ -5,6 +5,9 @@ import { packageRoot } from "../package-resources.ts";
 import { loadConfig } from "../config.ts";
 import { leadStartupArt } from "../lead/startup.ts";
 
+// This revision includes the upstream retrieval-only policy, not yet in v0.48.0.
+const webAccessPackage = "git:github.com/nicobailon/pi-web-access@4427fb2044adcd176ced091dc82ff787f3b039ff";
+
 export async function startSession(args: string[] = []): Promise<void> {
   const config = await loadConfig().catch(async (error: unknown) => {
     // Pi can print metadata or export a transcript while the Studio config needs repair.
@@ -18,14 +21,25 @@ export async function startSession(args: string[] = []): Promise<void> {
   const lead = args.length === 0 ? config?.profile?.lead : undefined;
   const defaults = !lead ? [] : ["--provider", lead.provider, "--model", lead.model, "--thinking", lead.reasoning];
   const toolDefaults = config?.lead.tools.codemode === false ? ["--studio-no-default-codemode"] : [];
+  const webAccess = config?.lead.tools.web_access === true;
+  const webExtensions = webAccess ? ["--extension", webAccessPackage] : [];
   const art = leadStartupArt();
   const child = spawn(
     join(packageRoot, "scripts/pi"),
-    ["--studio-lead", ...toolDefaults, "--extension", join(packageRoot, "extension.ts"), ...defaults, ...args],
+    [
+      "--studio-lead",
+      ...toolDefaults,
+      "--extension",
+      join(packageRoot, "extension.ts"),
+      ...webExtensions,
+      ...defaults,
+      ...args,
+    ],
     {
       stdio: "inherit",
       env: {
         ...process.env,
+        ...(webAccess ? { PI_WEB_ACCESS_RETRIEVAL_ONLY: "1" } : {}),
         PI_SKIP_VERSION_CHECK: "1",
         STUDIO_LEAD_STARTUP_ART: art.regular,
         STUDIO_LEAD_STARTUP_IMAGE: join(packageRoot, "resources/studio-startup.png"),
