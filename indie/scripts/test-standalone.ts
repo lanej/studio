@@ -341,10 +341,11 @@ assert.equal(typeof adapter.registerSocrates, "function");
   rmSync(launcher);
   renameSync(join(legacy, "scripts/indie"), join(legacy, "scripts/studio"));
   symlinkSync(join(legacy, "scripts/studio"), oldLauncher);
-  writeFileSync(settingsPath, JSON.stringify({ ...settings, packages: [other, legacy] }));
+  writeFileSync(settingsPath, JSON.stringify({ ...settings, theme: "dotfiles", packages: [other, legacy] }));
   writeFileSync(join(agent, "studio-package.json"), JSON.stringify({ package: legacy }));
   const theme = join(agent, "themes/dotfiles.json");
-  rmSync(theme);
+  mkdirSync(join(agent, "themes"), { recursive: true });
+  writeFileSync(join(legacy, "resources/theme.json"), "{}");
   symlinkSync(join(legacy, "resources/theme.json"), theme);
   const alternateAgent = join(home, "alternate-agent");
   mkdirSync(join(alternateAgent, "themes"), { recursive: true });
@@ -372,7 +373,8 @@ assert.equal(typeof adapter.registerSocrates, "function");
   assert.equal(realpathSync(alternateTheme), join(legacy, "resources/theme.json"));
   assert.equal(readFileSync(join(foreign, "keep"), "utf8"), "unowned");
   assert.deepEqual(z.object({ packages: z.array(z.string()) }).parse(json(settingsPath)).packages, [other, installed]);
-  assert.equal(realpathSync(theme), join(installed, "resources/theme.json"));
+  assert.equal(lstatSync(theme, { throwIfNoEntry: false }), undefined);
+  assert.equal(z.object({ theme: z.string() }).parse(json(settingsPath)).theme, "sage-midnight");
   assert(
     !("installation" in z.record(z.string(), z.unknown()).parse(TOML.parse(run([launcher, "config"])))),
     "An old retention setting should be accepted but ignored",
@@ -450,7 +452,8 @@ await Bun.stdin.text();
   const updated = statusResult.parse(JSON.parse(lifecycle("status")));
   assert(updated.installed_fingerprint !== null && updated.installed_fingerprint !== status.installed_fingerprint);
   assert(lstatSync(launcher).isFile());
-  assert.equal(realpathSync(theme), join(installed, "resources/theme.json"));
+  assert.equal(lstatSync(theme, { throwIfNoEntry: false }), undefined);
+  assert.equal(z.object({ theme: z.string() }).parse(json(settingsPath)).theme, "sage-midnight");
   assertPiVersion(run([pi, "--version"]));
 
   const cli = join(source, "cli.ts");

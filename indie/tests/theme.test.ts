@@ -9,7 +9,6 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import { PhotonImage } from "@silvia-odwyer/photon-node";
 import {
   backgroundAnsi,
-  colorToOklch,
   colorToRgb,
   foregroundAnsi,
   indexedColor,
@@ -20,11 +19,8 @@ import {
   type TerminalColorMode,
   type MarkdownTheme,
 } from "@earendil-works/pi-tui";
-import palette from "../resources/colors.json" with { type: "json" };
 import sage from "../resources/sage-midnight.json" with { type: "json" };
 import sageSymbols from "../resources/sage-statusline.json" with { type: "json" };
-import theme from "../resources/theme.json" with { type: "json" };
-import { planGraphColor } from "../planning/graph-renderer.ts";
 import {
   highlightCode,
   loadThemeFromPath,
@@ -104,90 +100,13 @@ await test("Studio's high-resolution terminal image matches the canonical Full S
   }
 });
 
-await test("Nord text stays readable on every surface in truecolor and 256-color mode", () => {
-  const colors = Object.entries(theme.colors);
-  const backgrounds = colors.filter(([token]) => token.endsWith("Bg"));
-  const foregrounds = colors.filter(([token]) => !token.endsWith("Bg"));
-  const decorativeTokens = new Set(["border", "borderMuted", "mdHr", "mdQuoteBorder"]);
-  assert.equal(palette.theme, "nord");
-  assert.equal(theme.colors.userMessageBg, "#3B4252");
-  assert.equal(theme.colors.selectedBg, "#434C5E");
-  for (const mode of ["truecolor", "256color"] as const) {
-    const surfaces: string[] = [theme.export.pageBg, theme.colors.userMessageBg, theme.colors.selectedBg].map((hex) =>
-      backgroundAnsi(parseColor(hex), mode),
-    );
-    assert.equal(new Set(surfaces).size, surfaces.length, `Distinct Polar Night surfaces in ${mode}`);
-    for (const [surface, hex] of [...backgrounds, ...Object.entries(theme.export)]) {
-      const background = renderedColor(hex, mode, true);
-      for (const [token, color] of foregrounds) {
-        const foreground = renderedColor(color, mode);
-        if (!decorativeTokens.has(token)) {
-          const { c, h } = colorToOklch({ kind: "rgb", ...foreground });
-          // Allow the slight cool cast of Snow Storm. Reserve blue and teal hues for strokes.
-          assert.ok(c < 0.035 || h < 165 || h > 280, `${mode} renders ${token} as blue text`);
-        }
-        const contrast = (luminance(foreground) + 0.05) / (luminance(background) + 0.05);
-        assert.ok(
-          contrast >= (decorativeTokens.has(token) ? 3 : 4.5),
-          `${mode} ${token} on ${surface} has ${contrast.toFixed(2)}:1 contrast`,
-        );
-      }
-    }
-    const tokenColors = new Map(colors);
-    const lane = planGraphColor({
-      fg: (token) => {
-        const color = tokenColors.get(token);
-        assert.ok(color !== undefined, token);
-        return color;
-      },
-    });
-    const lanes = Array.from({ length: 5 }, (_, index) => foregroundAnsi(parseColor(lane(index, "│")), mode));
-    assert.equal(new Set(lanes).size, lanes.length, `Distinct graph lanes in ${mode}`);
-  }
-});
-
-await test("native terminal captures use the installed Studio palette", () => {
-  const { roles } = palette;
-  const pairs = {
-    surface: theme.export.pageBg,
-    "surface.raised": theme.colors.userMessageBg,
-    "selection.bg": theme.colors.selectedBg,
-    text: theme.colors.text,
-    "text.muted": theme.colors.muted,
-    accent: theme.colors.accent,
-    "status.success": theme.colors.success,
-    "status.warning": theme.colors.warning,
-    "status.error": theme.colors.error,
-    focus: theme.colors.thinkingHigh,
-    heading: theme.colors.mdHeading,
-    link: theme.colors.mdLink,
-    "syntax.function": theme.colors.syntaxFunction,
-  };
-  const captureColors = new Map(Object.entries(roles));
-  for (const [role, hex] of Object.entries(pairs)) assert.equal(captureColors.get(role), hex, role);
-  assert.equal(palette.components.heading.fg, theme.colors.mdHeading);
-  assert.equal(palette.components.code.fg, theme.colors.mdCode);
-});
-
-await test("Markdown and code retain their color hierarchy at both terminal depths", () => {
-  const { text, accent, mdHeading, mdLink, mdCode, syntaxFunction, syntaxKeyword, syntaxVariable } = theme.colors;
-  for (const mode of ["truecolor", "256color"] as const) {
-    const fg = (hex: string) => foregroundAnsi(parseColor(hex), mode);
-    const markdown = [text, mdHeading, mdLink, mdCode].map(fg);
-    const code = [syntaxVariable, syntaxFunction, syntaxKeyword].map(fg);
-    assert.equal(new Set(markdown).size, markdown.length, mode);
-    assert.equal(new Set(code).size, code.length, mode);
-    assert.notEqual(fg(accent), fg(text), mode);
-  }
-});
-
 await test("the five Socrates state colors remain distinct in truecolor and 256-color terminals", () => {
   const colors = [
-    theme.colors.error,
-    theme.colors.warning,
-    theme.colors.success,
-    theme.colors.thinkingHigh,
-    theme.colors.muted,
+    sage.colors.error,
+    sage.colors.warning,
+    sage.colors.success,
+    sage.colors.thinkingHigh,
+    sage.colors.muted,
   ];
   for (const mode of ["truecolor", "256color"] as const) {
     const foregrounds = colors.map((hex) => foregroundAnsi(parseColor(hex), mode));
@@ -273,7 +192,15 @@ await test("Sage Markdown uses independent reference, code and structure roles",
 await test("table headers opt into copper while themes without the extension retain body ink", () => {
   for (const mode of ["truecolor", "256color"] as const) {
     const native = loadThemeFromPath(fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)), mode);
-    const fallback = loadThemeFromPath(fileURLToPath(new URL("../resources/theme.json", import.meta.url)), mode);
+    const fallback = loadThemeFromPath(
+      fileURLToPath(
+        new URL(
+          "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/dark.json",
+          import.meta.url,
+        ),
+      ),
+      mode,
+    );
     assert.equal(native.getFgAnsi("mdTableHeader"), foregroundAnsi(parseColor(sage.vars.mdTableHeader), mode));
     assert.equal(fallback.getFgAnsi("mdTableHeader"), fallback.getFgAnsi("text"));
     assert.notEqual(native.getFgAnsi("mdTableHeader"), native.getFgAnsi("mdHeading"));
@@ -320,7 +247,15 @@ await test("Sage separates native return, throw and raise keywords from ordinary
   ];
   for (const mode of ["truecolor", "256color"] as const) {
     const native = loadThemeFromPath(fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)), mode);
-    const fallback = loadThemeFromPath(fileURLToPath(new URL("../resources/theme.json", import.meta.url)), mode);
+    const fallback = loadThemeFromPath(
+      fileURLToPath(
+        new URL(
+          "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/dark.json",
+          import.meta.url,
+        ),
+      ),
+      mode,
+    );
     assert.equal(native.getFgAnsi("syntaxKeyword"), foregroundAnsi(parseColor("#ACC8B7"), mode));
     assert.equal(native.getFgAnsi("syntaxExit"), foregroundAnsi(parseColor("#DDA783"), mode));
     assert.equal(native.getFgAnsi("syntaxOperator"), native.getFgAnsi("text"));
@@ -426,7 +361,15 @@ await test("Sage assigns colors to native semantic roles without broad metadata 
   ] as const;
   for (const mode of ["truecolor", "256color"] as const) {
     const native = loadThemeFromPath(fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)), mode);
-    const fallback = loadThemeFromPath(fileURLToPath(new URL("../resources/theme.json", import.meta.url)), mode);
+    const fallback = loadThemeFromPath(
+      fileURLToPath(
+        new URL(
+          "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/dark.json",
+          import.meta.url,
+        ),
+      ),
+      mode,
+    );
     assert.equal(fallback.getFgAnsi("syntaxBooleanTrue"), fallback.getFgAnsi("syntaxNumber"));
     assert.equal(fallback.getFgAnsi("syntaxBooleanFalse"), fallback.getFgAnsi("syntaxNumber"));
     assert.equal(fallback.getFgAnsi("syntaxAnnotation"), fallback.getFgAnsi("muted"));
@@ -578,7 +521,15 @@ await test("data keys, references and escapes keep their roles without coloring 
   ];
   for (const mode of ["truecolor", "256color"] as const) {
     const native = loadThemeFromPath(fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)), mode);
-    const fallback = loadThemeFromPath(fileURLToPath(new URL("../resources/theme.json", import.meta.url)), mode);
+    const fallback = loadThemeFromPath(
+      fileURLToPath(
+        new URL(
+          "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/dark.json",
+          import.meta.url,
+        ),
+      ),
+      mode,
+    );
     for (const [role, hex] of [
       ["syntaxMember", "#8FB9A8"],
       ["syntaxReference", "#8FB9A8"],
@@ -692,7 +643,15 @@ await test("shell command and expansion scopes stay inside their syntactic conte
     fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)),
     "truecolor",
   );
-  const fallback = loadThemeFromPath(fileURLToPath(new URL("../resources/theme.json", import.meta.url)), "truecolor");
+  const fallback = loadThemeFromPath(
+    fileURLToPath(
+      new URL(
+        "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/dark.json",
+        import.meta.url,
+      ),
+    ),
+    "truecolor",
+  );
   assert.equal(fallback.getFgAnsi("syntaxInterpolation"), fallback.getFgAnsi("syntaxPunctuation"));
   const source = [
     "if probe; then return 1; fi",
@@ -838,7 +797,7 @@ await test("the optional table-header callback receives only header cells and le
 await test("a TOML override retains the base palette identity", () => {
   const name = configuredThemeName("sage-midnight", "a".repeat(64));
   assert.equal(usesThemeBase(name, "sage-midnight"), true);
-  assert.equal(usesThemeBase(name, "dotfiles"), false);
+  assert.equal(usesThemeBase(name, "dark"), false);
   assert.equal(usesThemeBase("studio-toml-sage-midnight-custom", "sage-midnight"), false);
 });
 

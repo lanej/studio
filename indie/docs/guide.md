@@ -11,12 +11,12 @@ Use this guide for detailed setup, everyday commands, planning, task execution, 
 | Planning and approval | [Discovery and approved work](#discovery-and-approved-work) |
 | Tasks and models | [Inspection and model settings](#task-inspection-and-global-model-settings), [model-facing coding tools](#model-facing-coding-tools) |
 | Execution and delivery | [Run a bead locally](#run-a-bead-locally), [deliver through Publisher](#deliver-through-publisher), [delegation and archives](#delegation-and-archives) |
-| Editing and presentation | [Code intelligence](#code-intelligence), [themes](#nord-in-studio), [idle compaction](#idle-compaction), [rendering diagnostics](#diagnose-terminal-rendering) |
+| Editing and presentation | [Code intelligence](#code-intelligence), [themes](#sage-midnight), [idle compaction](#idle-compaction), [rendering diagnostics](#diagnose-terminal-rendering) |
 | Development | [Package layout](#package-layout), [checks](#checks), [standalone acceptance](#standalone-acceptance) |
 
 Start Studio in any checkout and ask it to read code, make a change, run commands, or verify a fix. Ordinary coding runs directly in the Pi session. For task-bound work, Studio can also run an existing Beads task in an interactive Pi lead session, guide it in Zellij, and inspect the result from another terminal. Beads owns the task and the native worktree manager allocates its checkout. Studio uses one global model profile across all checkouts.
 
-Studio also provides the dotfiles theme, task browser and idle compaction. The [runtime guide](../RUNTIME.md) covers independent discovery, approved background work, Pi-owned Octo delivery, and recovery.
+Studio also provides Sage Midnight, the task browser and idle compaction. The [runtime guide](../RUNTIME.md) covers independent discovery, approved background work, Pi-owned Octo delivery, and recovery.
 
 The optional [Neovim document workspace](neovim-documents.md) opens full specifications and plans in a companion Zellij pane. Save edits back to Studio or send selected text with a short comment; responses stay in Studio chat with compact outcomes and change navigation in Neovim.
 
@@ -39,7 +39,7 @@ bun install --frozen-lockfile --ignore-scripts
 bun run install:local
 ```
 
-Installation places `indie` in `~/.local/bin` and registers its package at `~/.local/lib/indie` with Pi. The package contains the pinned Pi host, extensions and resources. Indie’s launchers use Bun from `PATH` and check its minimum before loading application code. Providers, models, credentials, unrelated packages and your theme selection are preserved. `PI_CODING_AGENT_DIR` selects an alternate Pi directory. `STUDIO_PREFIX` changes the installation prefix.
+Installation places `indie` in `~/.local/bin` and registers its package at `~/.local/lib/indie` with Pi. The package contains the pinned Pi host, extensions and resources. Indie’s launchers use Bun from `PATH` and check its minimum before loading application code. Indie preserves providers, models, credentials, unrelated packages and independently installed themes. An upgrade migrates the retired bundled theme to Sage Midnight. `PI_CODING_AGENT_DIR` selects an alternate Pi directory. `STUDIO_PREFIX` changes the installation prefix.
 
 Close sessions using this installation before upgrading. A successful installation replaces the package at the same path. When migrating from the old release store, Studio replaces verified, inactive packages it owns with links to the fixed package. The links keep other Pi profiles working and take up no extra package storage. Unfamiliar or modified files are preserved. Existing `[installation.releases]` settings are ignored and can be removed from TOML. Relaunch Pi when ready.
 
@@ -117,22 +117,11 @@ indie lead -- --help
 
 Run `bun acceptance/shell-header.ts --output /path/to/captures` to verify retained Bash tool headers in native Pi without executing the displayed commands. See the shell header at [128 columns](assets/shell-header-128.png) and [60 columns](assets/shell-header-60.png). See also the [compact discovery preview](assets/search-discovery.png) and the [expanded narrow view](assets/search-chains.png).
 
-### Nord in Studio
+### Sage Midnight
 
-| Role | Nord colors | Where they appear |
-| --- | --- | --- |
-| Export canvas, panel, selection | Polar Night `#2E3440`, `#3B4252`, `#434C5E` | Three distinct surface levels |
-| Body text | Snow Storm `#ECEFF4` | Chat text, property names, and variables |
-| Headings and UI accents | Tinted Aurora orange `#F0C6A8` | Markdown headings, custom labels, and function names |
-| Links | Tinted Aurora purple `#EDC2E5` | Markdown link labels |
-| Secondary text | Snow Storm `#D8DEE9` | Evidence, metadata, and link URLs |
-| Attention and inline code | Aurora yellow `#EBCB8B` | Worker questions, inline code, and open, partial, or stale properties |
-| Success and error | Tints of Aurora green `#A9C492` and red `#FFA2A8` | Satisfied properties, failures, and blocked work |
-| Rules and graph rails | Frost `#88C0D0` | Structural lines and the primary dependency lane |
+Sage Midnight is the bundled theme and the default for new Indie installations and managed Producer workers. Select it in Pi’s `/settings` to restore it after trying a different Pi theme. Tool responses use a darker green surface than user messages. Angled dividers separate the directory, Git status, and model usage on the Sage footer. The token counters use blue for input and green for output. The footer uses the active reasoning level’s color for its effort glyph and thinking count. Each thinking block uses the color of its recorded level. Hack Nerd Font Mono renders its Octicon marks for Git counts, worktrees, tracked pull requests, task modes, and context usage. Syntax-highlighted Lua uses dusty rose for `nil`. Fenced Markdown blocks show their language above the code when the author specifies one.
 
-Studio raises the lightness of Aurora hues used for text where the original swatch loses contrast on a selected row. The bundled theme targets at least 4.5:1 contrast for text on every painted surface in truecolor and xterm 256-color mode. The surrounding terminal supplies its canvas and opacity. A fresh install selects `dotfiles`. An upgrade preserves the theme selected in Pi’s `/settings`. Compare the same conversation in installed builds [before](assets/worker-handoff-theme-before.png) and [after](assets/worker-handoff-theme-after.png) the palette change.
-
-Select the bundled `sage-midnight` theme in Pi’s `/settings` for Sage colors. Tool responses use a darker green surface than user messages. Angled dividers separate the directory, Git status, and model usage on the Sage footer. The token counters use blue for input and green for output. The footer uses the active reasoning level’s color for its effort glyph and thinking count. Each thinking block uses the color of its recorded level. Hack Nerd Font Mono renders its Octicon marks for Git counts, worktrees, tracked pull requests, task modes, and context usage. Syntax-highlighted Lua uses dusty rose for `nil`. Fenced Markdown blocks show their language above the code when the author specifies one.
+![Native Sage Midnight discovery review with a selected task, graph connectors, and Git status in the footer](assets/sage-discovery-review.png)
 
 ## Attendance
 
@@ -472,7 +461,7 @@ Studio asks for a brief, user-facing reason for each edited file. Pi’s `edit` 
 
 Studio uses Tree-sitter to parse the file versions that Pi actually reads and writes. When a hunk is inside an off-screen function, method, or type that Studio recognizes, its declaration appears above the code. Studio loads a local grammar by filename, including for TypeScript/TSX, JavaScript/JSX, Go, Rust, Python, Ruby, Bash, C++, C#, Java, PHP, PowerShell, CSS, INI, and JSON. These parsers work with LSP disabled. Studio saves the labels and changed token ranges with the edit so older diffs still refer to the code that was edited. If syntax analysis is unavailable, an approved language server can still supply an enclosing declaration.
 
-Edit diffs show additions or deletions alone in a single full-width column. When Tree-sitter identifies a single corresponding identifier or numeric literal on each changed line and the result fits, the surrounding code appears once, as in `retries: 2 → 4`. In Studio’s Nord theme, the old token uses red text on dark rose and the new token uses green text on dark green. The arrow and surrounding code keep the normal tool background in the compact view. A change marker in the gutter uses a separate color from the line number, with a space between them. A change inside a comment, or an edit without saved syntax ranges, uses the full comparison.
+Edit diffs show additions or deletions alone in a single full-width column. When Tree-sitter identifies a single corresponding identifier or numeric literal on each changed line and the result fits, the surrounding code appears once, as in `retries: 2 → 4`. In Sage Midnight, the old token uses red text on dark rose and the new token uses green text on dark green. The arrow and surrounding code keep the normal tool background in the compact view. A change marker in the gutter uses a separate color from the line number, with a space between them. A change inside a comment, or an edit without saved syntax ranges, uses the full comparison.
 
 More complex edits, or replacements with an inline diagnostic on the changed line, use labeled **Before** and **After** columns when both sides meet the configured minimum code width and every source line fits its column. Otherwise, the diff uses one full-width column so long statements stay intact whenever possible and unchanged context appears once. Lines that still need to wrap have a `↪` in the gutter; their source number appears only on the first display row. Diagnostic inlays can wrap independently while keeping subsequent paired source rows aligned. To change the minimum width, copy the `[display]` section from [config.example.toml](../config.example.toml) into your Studio `config.toml`, set `display.min_split_columns` to a positive integer, and reload Pi. The default is 40 when the file or setting is absent.
 
@@ -490,6 +479,6 @@ Pi’s diff renderer at 100 and 60 columns, captured in a browser terminal with 
 
 ### Display and shortcuts
 
-Use `[display.theme]` to define a session theme. The base defaults to Sage Midnight and can name another file-backed Pi theme. Define RGB roles in `[display.theme.colors]`, named palette variables in `[display.theme.vars]`, and HTML export colors in `[display.theme.export]`. Sage Midnight uses variables for its footer backgrounds, frames, search paths, and syntax accents. When the table is absent, Studio uses Pi’s saved theme. Fresh Studio registration selects Sage Midnight only when Pi has no saved theme; existing themes (including legacy `dotfiles`/Nord) remain untouched. To opt into Sage Midnight on an existing setup, set `[display.theme]` with `base = "sage-midnight"`. `[display.mermaid]` selects a separate theme and canvas color for exported diagrams. It also accepts an `executable` name or absolute path and a `timeout_ms` between 1 and 120,000, with a default of 45,000.
+Use `[display.theme]` to define a session theme. The base defaults to Sage Midnight and can name another file-backed Pi theme. Define RGB roles in `[display.theme.colors]`, named palette variables in `[display.theme.vars]`, and HTML export colors in `[display.theme.export]`. Sage Midnight uses variables for its footer backgrounds, frames, search paths, and syntax accents. When the table is absent, Studio uses Pi’s saved theme. Registration moves Pi from the former bundled `dotfiles` theme to Sage Midnight when it owns the old link. It preserves independently installed Pi themes. If a project or `[display.theme]` explicitly names the old bundled theme, update that selection to `sage-midnight`. `[display.mermaid]` selects a separate theme and canvas color for exported diagrams. It also accepts an `executable` name or absolute path and a `timeout_ms` between 1 and 120,000, with a default of 45,000.
 
 Set pane actions under `[keybindings]` using one key, aliases, or `[]` to disable optional actions. Focused inspectors, reviews, and the runtime dashboard require a dismissal key. `[keybindings.supervision]` controls the `/goal` view. `[keybindings.history]` controls history results and preview scrolling and panning while Pi retains editor and selector bindings. Use `[display.refresh]` to tune the task browser, runtime dashboard, runtime worker views, the `/goal` inspector, and Git footer refresh intervals in milliseconds. Pi applies theme and shortcut changes on `/reload`. Use it to restore the TOML theme after trying another theme in Pi’s picker. The standalone dashboard reads bindings and its refresh interval at launch. See the [TOML example](../config.example.toml).

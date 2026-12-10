@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Theme } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
-import nord from "../resources/sage-midnight.json" with { type: "json" };
+import sage from "../resources/sage-midnight.json" with { type: "json" };
 import { handoffOverview } from "../discovery/handoff-overview.ts";
 import { createHandoffReview } from "../discovery/handoff-review.ts";
 import { draftSchema, planWorkersSchema } from "../planning/plan.ts";
 import { coveragePropertyCatalog, coverageToken, pendingCoverageReview } from "../socrates/assessment.ts";
 import { specRecord, specText, SpecStatus } from "../socrates/spec.ts";
 
-const theme = new Theme(nord.colors, nord.colors, "truecolor");
+const theme = new Theme(sage.colors, sage.colors, "truecolor");
 const draft = draftSchema.parse({
   summary: "Publish the handbook and its search index.",
   pullRequestMerge: "manual",

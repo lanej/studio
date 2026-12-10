@@ -15,7 +15,7 @@ export async function inspectPackageResources() {
       diffExtension(),
       join(packageRoot, "worker-extension.ts"),
       join(packageRoot, "scripts/pi"),
-      join(packageRoot, "resources/theme.json"),
+      join(packageRoot, "resources/sage-midnight.json"),
       join(packageRoot, "resources/bunfig.toml"),
       fileURLToPath(import.meta.resolve("@lanej/copydesk/neovim")),
       join(packageRoot, "resources/socrates/references/dialogue.txt"),

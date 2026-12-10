@@ -1,6 +1,6 @@
 import { editFileHeading, syntaxDiffRows } from "../code-intelligence/diff.ts";
 import type { SyntaxReplacement } from "../code-intelligence/syntax-analysis.ts";
-import studioTheme from "../resources/theme.json" with { type: "json" };
+import studioTheme from "../resources/sage-midnight.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ThemeBg, ThemeColor, ThemeStyle } from "@earendil-works/pi-coding-agent";
@@ -297,6 +297,7 @@ await test("token fills and gutter roles survive compact, paired and wrapped dif
       ...theme.colors,
       toolSuccessBg: parseColor("#F2F2F2"),
       text: parseColor("#202020"),
+      toolDiffRemoved: parseColor("#FFA2A8"),
     },
   };
   assert.ok(editFileHeading(light, "Edit", "retry.ts", reason).includes("\x1b[38;2;85;85;85m"));
@@ -334,13 +335,13 @@ await test("token fills and gutter roles survive compact, paired and wrapped dif
     assert.ok(rows.every((row) => visibleWidth(row) <= width));
     assert.ok(view.includes("\x1b[48;2;71;52;63m"), "dark rose removal tint");
     assert.ok(view.includes("\x1b[48;2;48;70;57m"), "dark green addition tint");
-    assert.ok(view.includes("\x1b[38;2;191;97;106m"), "original red removal ink");
-    assert.ok(view.includes("\x1b[38;2;163;190;140m"), "original green addition ink");
+    assert.ok(view.includes("\x1b[38;2;241;140;150m"), "original red removal ink");
+    assert.ok(view.includes("\x1b[38;2;166;205;130m"), "original green addition ink");
     if (withIssue && width === 120) assert.ok(view.includes(`${gray}Out of range`));
     if (!withIssue) {
       assert.ok(view.includes("\x1b[33m~\x1b[39m \x1b[34m12 "));
-      assert.ok(view.includes("\x1b[38;2;191;97;106m\x1b[48;2;71;52;63m2"));
-      assert.ok(view.includes("\x1b[38;2;163;190;140m\x1b[48;2;48;70;57m4"));
+      assert.ok(view.includes("\x1b[38;2;241;140;150m\x1b[48;2;71;52;63m2"));
+      assert.ok(view.includes("\x1b[38;2;166;205;130m\x1b[48;2;48;70;57m4"));
       assert.match(stripTerminalSequences(view), /return attempts < 2 → 4;/u);
     } else {
       assert.ok(view.includes("\x1b[4:3m"));
@@ -373,7 +374,11 @@ await test("token fills and gutter roles survive compact, paired and wrapped dif
   const otherDark = syntaxDiffRows(
     diff,
     "retry.ts",
-    { ...theme, name: "custom-dark" },
+    {
+      ...theme,
+      name: "custom-dark",
+      colors: { ...theme.colors, toolDiffRemoved: parseColor("#FFA2A8"), toolDiffAdded: parseColor("#A9C492") },
+    },
     80,
     "/project",
     (text) => text.split("\n"),
