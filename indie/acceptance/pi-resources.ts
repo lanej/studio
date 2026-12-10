@@ -12,7 +12,10 @@ import { AgentRole, exampleConfig, ReasoningLevel } from "../config.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), "studio-resources-"));
 const agent = join(temporary, ".pi/agent");
-const webAccess = process.env["STUDIO_TEST_WEB_ACCESS"] === "1";
+const webScenario = z.enum(["offline", "default", "disabled", "no-extensions"]).parse(
+  process.env["STUDIO_TEST_WEB_ACCESS"] ?? "offline",
+);
+const webAccess = webScenario === "default";
 const webReceipt = join(temporary, "web-tools.json");
 const inspector = join(temporary, "inspect-web-tools.mjs");
 await mkdir(agent, { recursive: true });
@@ -49,7 +52,7 @@ const workModel = {
 await writeFile(
   join(temporary, "config.json"),
   JSON.stringify({
-    ...(webAccess ? { lead: { tools: { web_access: true } } } : {}),
+    ...(webScenario === "disabled" ? { lead: { tools: { web_access: false } } } : {}),
     profile: Object.fromEntries(Object.values(AgentRole).map((role) => [role, workModel])),
   }),
 );
@@ -79,7 +82,8 @@ const pi = spawn(
     "--",
     "--mode",
     "rpc",
-    ...(webAccess ? [] : ["--offline"]),
+    ...(webScenario === "offline" ? ["--offline"] : []),
+    ...(webScenario === "no-extensions" ? ["--no-extensions"] : []),
     "--no-session",
     "--no-mcp",
     "--model",
@@ -95,6 +99,7 @@ const pi = spawn(
       HOME: temporary,
       PI_CODING_AGENT_DIR: agent,
       STUDIO_CONFIG: join(temporary, "config.json"),
+      PI_OFFLINE: "",
       PI_WEB_ACCESS_RETRIEVAL_ONLY: "0",
       PI_SKIP_VERSION_CHECK: "1",
       PI_TELEMETRY: "0",
@@ -179,11 +184,11 @@ try {
   const receipt = z
     .object({ policy: z.string(), tools: z.array(z.object({ name: z.string(), description: z.string() })) })
     .parse(JSON.parse(await readFile(webReceipt, "utf8")));
-  assert.equal(receipt.policy, webAccess ? "1" : "0", "Indie must apply retrieval-only policy only for its opt-in");
+  assert.equal(receipt.policy, webAccess ? "1" : "0", `${webScenario}: Indie retrieval-only policy`);
   assert.deepEqual(
     receipt.tools.map(({ name }) => name).sort(),
     webAccess ? ["fetch_content", "web_search"] : [],
-    "Indie must expose native web tools only when the integration is enabled",
+    `${webScenario}: Indie must respect lead defaults and restrictions`,
   );
   for (const tool of receipt.tools)
     assert.ok(tool.description.endsWith("Retrieval-only: no model calls."), `${tool.name} lacks retrieval-only policy`);
