@@ -89,13 +89,18 @@ export class SubmissionNotifications {
   private async deliver(notice: Notice): Promise<void> {
     const agent = this.tracking.store.agent(notice.recipient),
       endpoint = this.tracking.config.endpoints[agent.endpoint];
+    let couldHaveSent = ["sending", "accepted", "uncertain"].includes(notice.state);
     if (!endpoint) {
-      this.store.saveNotice(notice, "unavailable", "Recipient endpoint is not configured", Date.now() + 30000);
+      this.store.saveNotice(
+        notice,
+        couldHaveSent ? "uncertain" : "unavailable",
+        "Recipient endpoint is not configured",
+        Date.now() + 30000,
+      );
       return;
     }
     const connection = this.connect?.(agent) ?? new CodexConnection(endpoint.socket, endpoint.delivery);
     this.connection = connection;
-    let couldHaveSent = ["sending", "accepted", "uncertain"].includes(notice.state);
     try {
       const prepared = await connection.prepare(agent);
       const previous = await connection.find(agent, notice.id, notice.body);

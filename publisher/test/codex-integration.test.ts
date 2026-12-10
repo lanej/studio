@@ -485,7 +485,9 @@ test("queued digest members are left to native receipt reconciliation", async ()
 
 test("submission notices can recover through the hook after a native preflight failure", async () => {
   const directory = await mkdtemp(join(tmpdir(), "octo-hook-submission-"));
+  const trackingConfig = defaultTrackingConfig();
   const coordinator = await createApplicationFixture(directory, {
+    trackingConfig,
     trackingOptions: {
       connect: () => ({
         prepare: () => Promise.reject(new Error("Native socket unavailable")),
@@ -524,6 +526,24 @@ test("submission notices can recover through the hook after a native preflight f
     });
     assert(output.includes(notice.body));
     assert(coordinator.store.tracking.inbox.get(notice.id)?.acknowledgedAt !== undefined);
+
+    store.invalidateNotices(blocked.id);
+    const revised = store.save({ ...blocked, notificationRevision: 2 });
+    store.notify(revised, agent.id);
+    const [accepted] = store.notices();
+    assert(accepted !== undefined);
+    store.saveNotice(accepted, "accepted", "Native acceptance observed", 0);
+    delete trackingConfig.endpoints["local"];
+    coordinator.submissionNotifications.wake();
+    await until(() => store.notices()[0]?.state === "uncertain");
+    const followup = await hook(directory, {
+      session_id: owner.sessionId,
+      cwd: "/work/feature",
+      hook_event_name: "UserPromptSubmit",
+      prompt: "Continue after the endpoint was removed",
+    });
+    assert(!followup.includes(accepted.body));
+    assert.equal(coordinator.store.tracking.inbox.get(accepted.id)?.acknowledgedAt, undefined);
   } finally {
     await coordinator.close();
     await rm(directory, { recursive: true, force: true });
