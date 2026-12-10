@@ -138,7 +138,7 @@ Select the bundled `sage-midnight` theme in Pi’s `/settings` for Sage colors. 
 
 Web access is enabled by default for ordinary interactive lead sessions and is independent of the selected inference provider. This includes the ordinary lead conversation opened by `producer lead`, but not Producer execution agents, managed task leads, or isolated Explorers.
 
-Indie asks Pi to load [pi-web-access](https://github.com/nicobailon/pi-web-access/tree/4427fb2044adcd176ced091dc82ff787f3b039ff) at a fixed Git revision. Pi manages its installation and cache; a first online launch needs Git and access to GitHub and the package registry. The pinned source contains retrieval-only mode, which Indie enables for the launched host. The extension supplies native search, source retrieval, and stored search results, including structured results for Code Mode. Use a new session if a previously recorded tool selection does not include these tools.
+Indie asks Pi to load [pi-web-access](https://github.com/nicobailon/pi-web-access/tree/4427fb2044adcd176ced091dc82ff787f3b039ff) at a fixed Git revision. Pi manages its installation and cache; a first online launch needs Git and access to GitHub and the package registry. Indie uses its environment Bun for the extension’s dependencies when Pi’s `npmCommand` is unset. The pinned source contains retrieval-only mode, which Indie enables for the launched host. The extension supplies native search, source retrieval, and stored search results, including structured results for Code Mode. Use a new session if a previously recorded tool selection does not include these tools.
 
 To disable automatic web extension loading, set the following in the global Studio configuration and restart:
 
@@ -147,7 +147,7 @@ To disable automatic web extension loading, set the following in the global Stud
 web_access = false
 ```
 
-Indie also skips automatic loading for native `--offline` (including `PI_OFFLINE=1`), `--no-extensions`, `--no-tools`, metadata-only commands, and task-bound sessions. These settings control the default extension only; they are not a general network sandbox.
+Headless JSON, RPC, and print sessions skip automatic loading. Indie also skips it for native `--offline` (including `PI_OFFLINE=1`), `--no-extensions`, `--no-tools`, metadata-only commands, and task-bound sessions. These settings control the default extension only; they are not a general network sandbox.
 
 Choose a search provider explicitly in the upstream configuration (`web-search.json` in Pi's agent directory, normally `~/.pi/agent`). For an initial public-web-only Exa setup with direct page retrieval:
 
@@ -167,7 +167,7 @@ Merge these settings into an existing file rather than overwriting it. Exa can b
 
 Existing personal or project Pi package declarations remain independent, as do explicit native Pi extension arguments. Producer execution agents and isolated Explorer sessions are not changed by this lead setting.
 
-For a credential-free native registration smoke test with the pinned extension installed through Pi, run `STUDIO_TEST_WEB_ACCESS=default bun acceptance/pi-resources.ts`. The test also accepts `disabled`, `offline`, and `no-extensions` scenarios. It checks the exposed retrieval tool definitions and the retrieval-only marker without querying a live search provider.
+For a credential-free native registration smoke test with the pinned extension installed through Pi, run `STUDIO_TEST_WEB_ACCESS=default bun acceptance/pi-resources.ts`. The test also accepts `disabled`, `headless`, `offline`, `no-extensions`, and `no-tools` scenarios. It checks the exposed retrieval tool definitions and the retrieval-only marker without querying a live search provider.
 
 ## Attendance
 

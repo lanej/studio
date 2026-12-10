@@ -24,8 +24,11 @@ export async function startSession(args: string[] = []): Promise<void> {
   const toolDefaults = config?.lead.tools.codemode === false ? ["--studio-no-default-codemode"] : [];
   // Only the ordinary lead gets the default. Explicit native resource restrictions take precedence.
   const offline = pi.offline === true || /^(1|true|yes)$/iu.test(process.env["PI_OFFLINE"] ?? "");
+  const interactive =
+    process.stdin.isTTY && process.stdout.isTTY && pi.mode !== "rpc" && pi.mode !== "json" && pi.print !== true;
   const webAccess =
     config?.lead.tools.web_access === true &&
+    interactive &&
     !metadata &&
     !offline &&
     pi.noExtensions !== true &&
@@ -49,6 +52,7 @@ export async function startSession(args: string[] = []): Promise<void> {
       stdio: "inherit",
       env: {
         ...process.env,
+        STUDIO_LEAD_WEB_PACKAGE: webAccess ? webAccessPackage : "",
         ...(webAccess ? { PI_WEB_ACCESS_RETRIEVAL_ONLY: "1" } : {}),
         PI_SKIP_VERSION_CHECK: "1",
         STUDIO_LEAD_STARTUP_ART: art.regular,
