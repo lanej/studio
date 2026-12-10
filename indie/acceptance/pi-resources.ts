@@ -12,9 +12,9 @@ import { AgentRole, exampleConfig, ReasoningLevel } from "../config.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), "studio-resources-"));
 const agent = join(temporary, ".pi/agent");
-const webScenario = z.enum(["offline", "default", "disabled", "no-extensions"]).parse(
-  process.env["STUDIO_TEST_WEB_ACCESS"] ?? "offline",
-);
+const webScenario = z
+  .enum(["offline", "default", "disabled", "no-extensions"])
+  .parse(process.env["STUDIO_TEST_WEB_ACCESS"] ?? "offline");
 const webAccess = webScenario === "default";
 const webReceipt = join(temporary, "web-tools.json");
 const inspector = join(temporary, "inspect-web-tools.mjs");
