@@ -1,9 +1,19 @@
 name: Native packages
 on:
-  pull_request:
   push:
     branches: [main]
     tags: ['v*']
+    paths: &paths
+      - '.github/workflows/stagehand-native.yml'
+      - 'stagehand/**/*.go'
+      - 'stagehand/internal/**'
+      - 'stagehand/go.mod'
+      - 'stagehand/go.sum'
+      - 'stagehand/VERSION'
+      - 'stagehand/scripts/**'
+      - 'stagehand/testdata/**'
+  pull_request:
+    paths: *paths
   workflow_dispatch:
 permissions:
   contents: read

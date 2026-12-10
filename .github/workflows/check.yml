@@ -2,11 +2,9 @@ name: Studio checks
 # File-level filters keep unrelated workflows out of the runner queue.
 on:
   push:
-    branches:
-      - main
-    paths:
-      - 'indie/.github/workflows/*.yml'
-      - 'indie/.github/workflows/*.yaml'
+    branches: [main]
+    paths: &paths
+      - '.github/workflows/check.yml'
       - 'indie/.prettierrc.json'
       - 'indie/.typescript-quality.json'
       - 'indie/.typescript-quality/**'
@@ -25,6 +23,11 @@ on:
       - 'indie/acceptance/install-worktree-manager'
       - 'indie/acceptance/install-document-tools'
       - 'indie/acceptance/fixtures/**'
+      - 'indie/docs/assets/archive-preview-60.png'
+      - 'indie/docs/assets/diagram-containers.png'
+      - 'indie/docs/assets/shell-completion-zsh.png'
+      - 'indie/docs/assets/tasks-100.png'
+      - 'indie/docs/brand/studio-lockup.svg'
       - 'indie/resources/**'
       - 'indie/socrates/host.md'
       - 'indie/vendor/**'
@@ -33,36 +36,21 @@ on:
       - 'indie/source-files.json'
       - 'indie/.gitattributes'
       - 'indie/.gitignore'
+      - '.github/workflows/lsp.yml'
+      - '.github/workflows/beads.yml'
+      - '.github/workflows/update-pi.yml'
+      - 'copydesk/package.json'
+      - 'copydesk/src/**'
+      - 'copydesk/resources/**'
+      - 'copydesk/lua/**'
+      - 'copydesk/copydesk_schema.json'
+      - 'copydesk/bun.lock'
+      - 'copydesk/proto/**'
+      - 'copydesk/buf*.yaml'
+      - 'copydesk/buf.lock'
+      - 'copydesk/tests/fixtures/**'
   pull_request:
-    paths:
-      - 'indie/.github/workflows/*.yml'
-      - 'indie/.github/workflows/*.yaml'
-      - 'indie/.prettierrc.json'
-      - 'indie/.typescript-quality.json'
-      - 'indie/.typescript-quality/**'
-      - 'indie/**/*.ts'
-      - 'indie/**/*.mts'
-      - 'indie/**/*.mjs'
-      - 'indie/justfile'
-      - 'indie/package.json'
-      - 'indie/bun.lock'
-      - 'indie/tsconfig.json'
-      - 'indie/config.example.toml'
-      - 'indie/.npmrc'
-      - 'indie/patches/**'
-      - 'indie/scripts/pi'
-      - 'indie/scripts/indie'
-      - 'indie/acceptance/install-worktree-manager'
-      - 'indie/acceptance/install-document-tools'
-      - 'indie/acceptance/fixtures/**'
-      - 'indie/resources/**'
-      - 'indie/socrates/host.md'
-      - 'indie/vendor/**'
-      - 'indie/generated/**'
-      - 'indie/zellij-revision'
-      - 'indie/source-files.json'
-      - 'indie/.gitattributes'
-      - 'indie/.gitignore'
+    paths: *paths
   workflow_dispatch:
 permissions:
   contents: read
@@ -200,7 +188,7 @@ jobs:
         id: terminal-tools
         with:
           path: ${{ runner.temp }}/studio-terminal-tools
-          key: document-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('zellij-revision', 'acceptance/install-document-tools') }}
+          key: document-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('indie/zellij-revision', 'indie/acceptance/install-document-tools') }}
       - name: Install native document dependencies
         env:
           BUILD_TERMINAL_TOOLS: ${{ steps.terminal-tools.outputs.cache-hit != 'true' }}

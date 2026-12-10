@@ -1,8 +1,23 @@
 name: Native Neovim
 on:
-  pull_request:
   push:
     branches: [main]
+    paths: &paths
+      - '.github/workflows/copydesk-neovim.yml'
+      - 'copydesk/package.json'
+      - 'copydesk/src/**'
+      - 'copydesk/resources/**'
+      - 'copydesk/lua/**'
+      - 'copydesk/copydesk_schema.json'
+      - 'copydesk/bun.lock'
+      - 'copydesk/proto/**'
+      - 'copydesk/buf*.yaml'
+      - 'copydesk/buf.lock'
+      - 'copydesk/tests/fixtures/**'
+      - 'copydesk/acceptance/**'
+      - 'copydesk/scripts/install-test-neovim'
+  pull_request:
+    paths: *paths
 permissions:
   contents: read
 defaults:
@@ -28,7 +43,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/interop-neovim
-          key: interop-neovim-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/install-test-neovim') }}
+          key: interop-neovim-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('copydesk/scripts/install-test-neovim') }}
       - name: Install the pinned editor fixture
         run: |
           bash scripts/install-test-neovim "$RUNNER_TEMP/interop-neovim"

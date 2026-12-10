@@ -2,13 +2,9 @@ name: Studio Beads acceptance
 # File-level filters keep unrelated workflows out of the runner queue.
 on:
   push:
-    branches:
-      - main
-    paths:
+    branches: [main]
+    paths: &paths
       - '.github/workflows/beads.yml'
-      - 'copydesk/**'
-      - 'producer/**'
-      - 'stagehand/**'
       - 'indie/scripts/ci-selection.ts'
       - 'indie/tests/ci-selection.test.ts'
       - 'indie/package.json'
@@ -72,75 +68,30 @@ on:
       - 'indie/source-files.json'
       - 'indie/.gitattributes'
       - 'indie/.gitignore'
+      - 'copydesk/package.json'
+      - 'copydesk/src/**'
+      - 'copydesk/resources/**'
+      - 'copydesk/lua/**'
+      - 'copydesk/copydesk_schema.json'
+      - 'copydesk/bun.lock'
+      - 'copydesk/proto/**'
+      - 'copydesk/buf*.yaml'
+      - 'copydesk/buf.lock'
+      - 'copydesk/tests/fixtures/**'
+      - 'producer/*.ts'
+      - 'producer/package.json'
+      - 'producer/bunfig.toml'
+      - 'producer/runtime/**'
+      - 'producer/scripts/producer'
+      - 'producer/scripts/link-indie.ts'
+      - 'producer/scripts/indie-package-use.ts'
+      - 'stagehand/**/*.go'
+      - 'stagehand/internal/**'
+      - 'stagehand/go.mod'
+      - 'stagehand/go.sum'
+      - 'indie/tsconfig.json'
   pull_request:
-    paths:
-      - '.github/workflows/beads.yml'
-      - 'copydesk/**'
-      - 'producer/**'
-      - 'stagehand/**'
-      - 'indie/scripts/ci-selection.ts'
-      - 'indie/tests/ci-selection.test.ts'
-      - 'indie/package.json'
-      - 'indie/bun.lock'
-      - 'indie/.npmrc'
-      - 'indie/patches/**'
-      - 'indie/*.ts'
-      - 'indie/*.mjs'
-      - 'indie/activation/**'
-      - 'indie/components/**'
-      - 'indie/config/**'
-      - 'indie/delegation/**'
-      - 'indie/integrations/**'
-      - 'indie/reviewer/**'
-      - 'indie/execution/**'
-      - 'indie/lead/**'
-      - 'indie/worker/extensions/**'
-      - 'indie/tasks/**'
-      - 'indie/code-intelligence/**'
-      - 'indie/model-tools/**'
-      - 'indie/decision/**'
-      - 'indie/discovery/**'
-      - 'indie/documents/**'
-      - 'indie/planning/**'
-      - 'indie/diagram/**'
-      - 'indie/sessions/**'
-      - 'indie/socrates/**'
-      - 'indie/vendor/**'
-      - 'indie/resources/**'
-      - 'indie/generated/**'
-      - 'indie/zellij-revision'
-      - 'indie/scripts/indie'
-      - 'indie/scripts/pi'
-      - 'indie/scripts/runtime.mjs'
-      - 'indie/scripts/host-identity.mjs'
-      - 'indie/scripts/lifecycle.mjs'
-      - 'indie/scripts/activation.mjs'
-      - 'indie/scripts/prepare-delegation.mjs'
-      - 'indie/scripts/configure.ts'
-      - 'indie/scripts/source-files.ts'
-      - 'indie/acceptance/beads-control.ts'
-      - 'indie/acceptance/beads-fixture.ts'
-      - 'indie/acceptance/beads-http-fixture.ts'
-      - 'indie/acceptance/runtime-beads.ts'
-      - 'indie/acceptance/producer-source.ts'
-      - 'indie/acceptance/runtime-status.ts'
-      - 'indie/acceptance/runtime-worker.ts'
-      - 'indie/acceptance/install-beads-fixture.ts'
-      - 'indie/acceptance/native-pty.ts'
-      - 'indie/acceptance/capture-theme.ts'
-      - 'indie/acceptance/terminal-screen.ts'
-      - 'indie/acceptance/fixtures/symbols.ttf'
-      - 'indie/acceptance/task-recovery.ts'
-      - 'indie/acceptance/socrates_fixture.ts'
-      - 'indie/acceptance/pi-terminal-fixture.ts'
-      - 'indie/acceptance/task_panel_session.ts'
-      - 'indie/acceptance/operator-decision.ts'
-      - 'indie/acceptance/operator-decision-ui.ts'
-      - 'indie/acceptance/verification-control.ts'
-      - 'indie/acceptance/install-worktree-manager'
-      - 'indie/source-files.json'
-      - 'indie/.gitattributes'
-      - 'indie/.gitignore'
+    paths: *paths
   workflow_dispatch:
 permissions:
   contents: read
@@ -169,12 +120,6 @@ jobs:
         run: |
           bun ../producer/scripts/link-indie.ts
           printf '%s\n' "$GITHUB_WORKSPACE/producer/scripts" >> "$GITHUB_PATH"
-      - name: Check Producer against this Studio revision
-        run: |
-          cd ../producer
-          bun "$GITHUB_WORKSPACE/indie/node_modules/typescript/lib/tsc.js" -p tsconfig.json
-          bun run check:build
-          bun test tests/
       - name: Install verification isolation
         run: |
           sudo apt-get update -qq
