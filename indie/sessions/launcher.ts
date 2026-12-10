@@ -31,7 +31,8 @@ export async function startSession(args: string[] = []): Promise<void> {
     pi.noExtensions !== true &&
     pi.noTools !== true &&
     process.env["STUDIO_ATTEMPT"] === undefined;
-  const webExtensions = webAccess && !pi.extensions?.includes(webAccessPackage) ? ["--extension", webAccessPackage] : [];
+  const webExtensions =
+    webAccess && pi.extensions?.includes(webAccessPackage) !== true ? ["--extension", webAccessPackage] : [];
   const art = leadStartupArt();
   const child = spawn(
     join(packageRoot, "scripts/pi"),
