@@ -430,6 +430,7 @@
   "integrations/pi-contract.ts",
   "integrations/pi-models.ts",
   "integrations/producer.ts",
+  "integrations/providers/descriptor.ts",
   "integrations/zellij.ts",
   "justfile",
   "lead/extensions/archives.ts",
