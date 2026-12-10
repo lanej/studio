@@ -1,0 +1,171 @@
+{
+  "analysis_id": "f68df5dab502cf3a0760b77d7b976886236eb4920b86b2b67dcf1eb9d84fdd60",
+  "diagnostics": {
+    "after": 1,
+    "before": 1,
+    "total": 2
+  },
+  "kind": "nodes",
+  "limit": 200,
+  "next_offset": null,
+  "offset": 0,
+  "records": [
+    {
+      "after": {
+        "fingerprint": "f8f15d9056a4036683b2ee29301ad87e81d2a2c9babfd807558ace58a9500d2e",
+        "id": "nf161c67c0a4fdd11",
+        "kind": "module",
+        "label": "helper.tsx",
+        "owner": "typescript:helper.tsx",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "helper.tsx"
+        },
+        "symbol": null,
+        "target": null
+      },
+      "before": {
+        "fingerprint": "f8f15d9056a4036683b2ee29301ad87e81d2a2c9babfd807558ace58a9500d2e",
+        "id": "nf161c67c0a4fdd11",
+        "kind": "module",
+        "label": "helper.tsx",
+        "owner": "typescript:helper.tsx",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "helper.tsx"
+        },
+        "symbol": null,
+        "target": null
+      },
+      "id": "d4439d2e1a7b4a008",
+      "kind": "module",
+      "label": "helper.tsx",
+      "owner": "typescript:helper.tsx",
+      "status": "retained"
+    },
+    {
+      "after": {
+        "fingerprint": "400dc2f09d7e0f7148c2a6334c84dd7b3afacaaf78baca6e43be8e03ab8b014e",
+        "id": "nfca9d5d440c856ad",
+        "kind": "function",
+        "label": "Helper",
+        "owner": "typescript:helper.tsx::Helper",
+        "parent": "nf161c67c0a4fdd11",
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "helper.tsx"
+        },
+        "symbol": "typescript:helper.tsx::Helper@22",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "400dc2f09d7e0f7148c2a6334c84dd7b3afacaaf78baca6e43be8e03ab8b014e",
+        "id": "nfca9d5d440c856ad",
+        "kind": "function",
+        "label": "Helper",
+        "owner": "typescript:helper.tsx::Helper",
+        "parent": "nf161c67c0a4fdd11",
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "helper.tsx"
+        },
+        "symbol": "typescript:helper.tsx::Helper@22",
+        "target": null
+      },
+      "id": "d79feb28955c5023c",
+      "kind": "function",
+      "label": "Helper",
+      "owner": "typescript:helper.tsx::Helper",
+      "status": "retained"
+    },
+    {
+      "after": {
+        "fingerprint": "771e6bbe6fae3be3e6398a32210355fc812ee53e23177c85031847499d53da4c",
+        "id": "nf2e819633cdad817",
+        "kind": "function",
+        "label": "run",
+        "owner": "typescript:main.tsx::run",
+        "parent": "n6ca4174f4f323515",
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 3,
+          "path": "main.tsx"
+        },
+        "symbol": "typescript:main.tsx::run@55",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "1b9ab8c1f34c68b3dc4c2c0e98196fd32460c2ac43f838c4a4c2f2d1ffcedd59",
+        "id": "nf2e819633cdad817",
+        "kind": "function",
+        "label": "run",
+        "owner": "typescript:main.tsx::run",
+        "parent": "n6ca4174f4f323515",
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 3,
+          "path": "main.tsx"
+        },
+        "symbol": "typescript:main.tsx::run@55",
+        "target": null
+      },
+      "id": "db77056b74c9c0000",
+      "kind": "function",
+      "label": "run",
+      "owner": "typescript:main.tsx::run",
+      "status": "changed"
+    },
+    {
+      "after": {
+        "fingerprint": "51dcf4311144f6c3f36748e78bf94bd63b4164e231e2ffab2f1d9c75961b36a1",
+        "id": "n6ca4174f4f323515",
+        "kind": "module",
+        "label": "main.tsx",
+        "owner": "typescript:main.tsx",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 1,
+          "path": "main.tsx"
+        },
+        "symbol": null,
+        "target": null
+      },
+      "before": {
+        "fingerprint": "51dcf4311144f6c3f36748e78bf94bd63b4164e231e2ffab2f1d9c75961b36a1",
+        "id": "n6ca4174f4f323515",
+        "kind": "module",
+        "label": "main.tsx",
+        "owner": "typescript:main.tsx",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 1,
+          "path": "main.tsx"
+        },
+        "symbol": null,
+        "target": null
+      },
+      "id": "dc90c91d30989409f",
+      "kind": "module",
+      "label": "main.tsx",
+      "owner": "typescript:main.tsx",
+      "status": "retained"
+    }
+  ],
+  "total": 4
+}

@@ -1,0 +1,41 @@
+{
+  "analysis_id": "f68df5dab502cf3a0760b77d7b976886236eb4920b86b2b67dcf1eb9d84fdd60",
+  "diagnostics": {
+    "after": 1,
+    "before": 1,
+    "total": 2
+  },
+  "kind": "edges",
+  "limit": 200,
+  "next_offset": null,
+  "offset": 0,
+  "records": [
+    {
+      "after": [
+        {
+          "end_line": 5,
+          "line": 5,
+          "path": "main.tsx"
+        }
+      ],
+      "before": [
+        {
+          "end_line": 5,
+          "line": 5,
+          "path": "main.tsx"
+        }
+      ],
+      "contributors": [
+        "d0d135fdba7775cb5",
+        "db8d106099d9abf35"
+      ],
+      "id": "eb8305b6c0f98eba3",
+      "kind": "jsx-reference",
+      "label": "references component",
+      "source": "db77056b74c9c0000",
+      "status": "changed",
+      "target": "d79feb28955c5023c"
+    }
+  ],
+  "total": 1
+}

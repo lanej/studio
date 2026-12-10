@@ -1,0 +1,560 @@
+{
+  "analysis_id": "a0ad731393b200f474988a26c573d266617f32262dc607dcec85d4faaada7df9",
+  "boundary": {
+    "crossing_edges": 0,
+    "outside_callees": 0,
+    "outside_callers": 0
+  },
+  "counts": {
+    "selected_nodes": 2,
+    "total_nodes": 3
+  },
+  "detail": {
+    "edge_limit": 200,
+    "edge_offset": 0,
+    "edges": [
+      {
+        "after": [],
+        "before": [
+          {
+            "end_line": 7,
+            "line": 7,
+            "path": "main.go"
+          }
+        ],
+        "contributors": [],
+        "id": "e11fdd286fb63223e",
+        "kind": "contains",
+        "label": "contains",
+        "source": "db9cb3ca4e3ddb692",
+        "status": "removed",
+        "target": "d8021efd3704738ea"
+      },
+      {
+        "after": [],
+        "before": [
+          {
+            "end_line": 7,
+            "line": 7,
+            "path": "main.go"
+          }
+        ],
+        "contributors": [],
+        "id": "e30e6761734148c1c",
+        "kind": "call",
+        "label": "calls",
+        "source": "d8021efd3704738ea",
+        "status": "removed",
+        "target": "d36a1548b7b7be8e2"
+      },
+      {
+        "after": [
+          {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.go"
+          }
+        ],
+        "before": [
+          {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.go"
+          }
+        ],
+        "contributors": [],
+        "id": "e42c515418e1986a3",
+        "kind": "contains",
+        "label": "contains",
+        "source": "d132be70efe1cef01",
+        "status": "retained",
+        "target": "d8b3a44dc8fa62040"
+      },
+      {
+        "after": [],
+        "before": [
+          {
+            "end_line": 7,
+            "line": 7,
+            "path": "main.go"
+          }
+        ],
+        "contributors": [],
+        "id": "e448d8f794982bcad",
+        "kind": "contains",
+        "label": "contains",
+        "source": "d132be70efe1cef01",
+        "status": "removed",
+        "target": "db9cb3ca4e3ddb692"
+      },
+      {
+        "after": [
+          {
+            "end_line": 7,
+            "line": 7,
+            "path": "main.go"
+          }
+        ],
+        "before": [],
+        "contributors": [],
+        "id": "e63f21d0d062d2f77",
+        "kind": "call",
+        "label": "calls",
+        "source": "d454a0c9313ab7b18",
+        "status": "added",
+        "target": "d36a1548b7b7be8e2"
+      },
+      {
+        "after": [
+          {
+            "end_line": 3,
+            "line": 3,
+            "path": "main.go"
+          }
+        ],
+        "before": [
+          {
+            "end_line": 3,
+            "line": 3,
+            "path": "main.go"
+          }
+        ],
+        "contributors": [],
+        "id": "e7f0da6166157763f",
+        "kind": "contains",
+        "label": "contains",
+        "source": "d36a1548b7b7be8e2",
+        "status": "retained",
+        "target": "d09d89fb2c8562f86"
+      },
+      {
+        "after": [
+          {
+            "end_line": 7,
+            "line": 7,
+            "path": "main.go"
+          }
+        ],
+        "before": [],
+        "contributors": [],
+        "id": "e88123630c87aa9aa",
+        "kind": "contains",
+        "label": "contains",
+        "source": "d7d96991d0e3aef01",
+        "status": "added",
+        "target": "d454a0c9313ab7b18"
+      },
+      {
+        "after": [
+          {
+            "end_line": 7,
+            "line": 7,
+            "path": "main.go"
+          }
+        ],
+        "before": [],
+        "contributors": [],
+        "id": "ed9c684eb198452cb",
+        "kind": "contains",
+        "label": "contains",
+        "source": "d132be70efe1cef01",
+        "status": "added",
+        "target": "d7d96991d0e3aef01"
+      }
+    ],
+    "limit": 200,
+    "next_edge_offset": null,
+    "next_offset": null,
+    "nodes": [
+      {
+        "after": {
+          "fingerprint": "0de8147f6c2785b30acb800a400804e2c3b6f9ccecfb1aee48b8a934700c671b",
+          "id": "na0b7805427157cf6",
+          "kind": "return",
+          "label": "return value",
+          "owner": "go:main.go::helper",
+          "parent": "ne1c5b96f281aa0bd",
+          "resolution": null,
+          "source": {
+            "end_line": 3,
+            "line": 3,
+            "path": "main.go"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "before": {
+          "fingerprint": "0de8147f6c2785b30acb800a400804e2c3b6f9ccecfb1aee48b8a934700c671b",
+          "id": "na0b7805427157cf6",
+          "kind": "return",
+          "label": "return value",
+          "owner": "go:main.go::helper",
+          "parent": "ne1c5b96f281aa0bd",
+          "resolution": null,
+          "source": {
+            "end_line": 3,
+            "line": 3,
+            "path": "main.go"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "id": "d09d89fb2c8562f86",
+        "kind": "return",
+        "label": "return value",
+        "owner": "go:main.go::helper",
+        "status": "retained"
+      },
+      {
+        "after": {
+          "fingerprint": "ca837f14e8dd9b146654fbb4db1ac80d0bbc320d7dbd4388e3a6774e25893a7f",
+          "id": "n47c20c0482e55ef5",
+          "kind": "function",
+          "label": "run",
+          "owner": "go:main.go::run",
+          "parent": null,
+          "resolution": null,
+          "source": {
+            "end_line": 8,
+            "line": 5,
+            "path": "main.go"
+          },
+          "symbol": "go-package:.:sample:run",
+          "target": null
+        },
+        "before": {
+          "fingerprint": "3d1f230d25d6673380131ca4bb4571520b3e0f8cd497f0db80cf76987d9b8cf2",
+          "id": "n47c20c0482e55ef5",
+          "kind": "function",
+          "label": "run",
+          "owner": "go:main.go::run",
+          "parent": null,
+          "resolution": null,
+          "source": {
+            "end_line": 8,
+            "line": 5,
+            "path": "main.go"
+          },
+          "symbol": "go-package:.:sample:run",
+          "target": null
+        },
+        "id": "d132be70efe1cef01",
+        "kind": "function",
+        "label": "run",
+        "owner": "go:main.go::run",
+        "status": "changed"
+      },
+      {
+        "after": {
+          "fingerprint": "28368f0ac4b05d1d2331d347aa48dd183a362a2e3d6fbda505c5c538c3166883",
+          "id": "ne1c5b96f281aa0bd",
+          "kind": "function",
+          "label": "helper",
+          "owner": "go:main.go::helper",
+          "parent": null,
+          "resolution": null,
+          "source": {
+            "end_line": 3,
+            "line": 3,
+            "path": "main.go"
+          },
+          "symbol": "go-package:.:sample:helper",
+          "target": null
+        },
+        "before": {
+          "fingerprint": "28368f0ac4b05d1d2331d347aa48dd183a362a2e3d6fbda505c5c538c3166883",
+          "id": "ne1c5b96f281aa0bd",
+          "kind": "function",
+          "label": "helper",
+          "owner": "go:main.go::helper",
+          "parent": null,
+          "resolution": null,
+          "source": {
+            "end_line": 3,
+            "line": 3,
+            "path": "main.go"
+          },
+          "symbol": "go-package:.:sample:helper",
+          "target": null
+        },
+        "id": "d36a1548b7b7be8e2",
+        "kind": "function",
+        "label": "helper",
+        "owner": "go:main.go::helper",
+        "status": "retained"
+      },
+      {
+        "after": {
+          "fingerprint": "c55cefef3ec841539768f911d805088afab5f1fd402b0e6d900a6913ec9cefe1",
+          "id": "na83e2ce82acde553",
+          "kind": "call",
+          "label": "helper",
+          "owner": "go:main.go::run",
+          "parent": "n3a3777ed7ce963f0",
+          "resolution": "static-reference",
+          "source": {
+            "end_line": 7,
+            "line": 7,
+            "path": "main.go"
+          },
+          "symbol": null,
+          "target": "go-package:.:sample:helper"
+        },
+        "before": null,
+        "id": "d454a0c9313ab7b18",
+        "kind": "call",
+        "label": "helper",
+        "owner": "go:main.go::run",
+        "status": "added"
+      },
+      {
+        "after": {
+          "fingerprint": "42820b02091829ce0a367cdb9b17795942f0e3e697308499d2859ff3c031eaaa",
+          "id": "n3a3777ed7ce963f0",
+          "kind": "return",
+          "label": "return helper(2)",
+          "owner": "go:main.go::run",
+          "parent": "n47c20c0482e55ef5",
+          "resolution": null,
+          "source": {
+            "end_line": 7,
+            "line": 7,
+            "path": "main.go"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "before": null,
+        "id": "d7d96991d0e3aef01",
+        "kind": "return",
+        "label": "return helper(2)",
+        "owner": "go:main.go::run",
+        "status": "added"
+      },
+      {
+        "after": null,
+        "before": {
+          "fingerprint": "0eb27ae1717e5e6020300269c53217a06027cb3b2816db4a72be385e0379f03e",
+          "id": "na83e2ce82acde553",
+          "kind": "call",
+          "label": "helper",
+          "owner": "go:main.go::run",
+          "parent": "n3a3777ed7ce963f0",
+          "resolution": "static-reference",
+          "source": {
+            "end_line": 7,
+            "line": 7,
+            "path": "main.go"
+          },
+          "symbol": null,
+          "target": "go-package:.:sample:helper"
+        },
+        "id": "d8021efd3704738ea",
+        "kind": "call",
+        "label": "helper",
+        "owner": "go:main.go::run",
+        "status": "removed"
+      },
+      {
+        "after": {
+          "fingerprint": "3decef3e4186210a98c7fbffffbb6beb6669563c215dea11b16362505e61d554",
+          "id": "n23e938d5b5ad1c30",
+          "kind": "call",
+          "label": "callback",
+          "owner": "go:main.go::run",
+          "parent": "n47c20c0482e55ef5",
+          "resolution": "unresolved",
+          "source": {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.go"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "before": {
+          "fingerprint": "3decef3e4186210a98c7fbffffbb6beb6669563c215dea11b16362505e61d554",
+          "id": "n23e938d5b5ad1c30",
+          "kind": "call",
+          "label": "callback",
+          "owner": "go:main.go::run",
+          "parent": "n47c20c0482e55ef5",
+          "resolution": "unresolved",
+          "source": {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.go"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "id": "d8b3a44dc8fa62040",
+        "kind": "call",
+        "label": "callback",
+        "owner": "go:main.go::run",
+        "status": "retained"
+      },
+      {
+        "after": null,
+        "before": {
+          "fingerprint": "8de27380bca2c06c5688130af7b27628e161b1c57fd12db9025ed1544faa51e2",
+          "id": "n3a3777ed7ce963f0",
+          "kind": "return",
+          "label": "return helper(1)",
+          "owner": "go:main.go::run",
+          "parent": "n47c20c0482e55ef5",
+          "resolution": null,
+          "source": {
+            "end_line": 7,
+            "line": 7,
+            "path": "main.go"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "id": "db9cb3ca4e3ddb692",
+        "kind": "return",
+        "label": "return helper(1)",
+        "owner": "go:main.go::run",
+        "status": "removed"
+      }
+    ],
+    "offset": 0,
+    "total_edges": 8,
+    "total_nodes": 8
+  },
+  "diagnostics": [
+    {
+      "line": 1,
+      "message": "Go analysis limits: build tags, type dispatch, package aliases and external imports are not resolved.",
+      "path": "main.go",
+      "revision": "before"
+    },
+    {
+      "line": 6,
+      "message": "Call target unresolved: callback",
+      "path": "main.go",
+      "revision": "before"
+    },
+    {
+      "line": 1,
+      "message": "Go analysis limits: build tags, type dispatch, package aliases and external imports are not resolved.",
+      "path": "main.go",
+      "revision": "after"
+    },
+    {
+      "line": 6,
+      "message": "Call target unresolved: callback",
+      "path": "main.go",
+      "revision": "after"
+    }
+  ],
+  "edges": [
+    {
+      "after": [
+        {
+          "end_line": 7,
+          "line": 7,
+          "path": "main.go"
+        }
+      ],
+      "before": [
+        {
+          "end_line": 7,
+          "line": 7,
+          "path": "main.go"
+        }
+      ],
+      "contributors": [
+        "d454a0c9313ab7b18",
+        "d8021efd3704738ea"
+      ],
+      "id": "e7081e58bb30cfb89",
+      "kind": "call",
+      "label": "calls",
+      "source": "d132be70efe1cef01",
+      "status": "changed",
+      "target": "d36a1548b7b7be8e2"
+    }
+  ],
+  "nodes": [
+    {
+      "after": {
+        "fingerprint": "ca837f14e8dd9b146654fbb4db1ac80d0bbc320d7dbd4388e3a6774e25893a7f",
+        "id": "n47c20c0482e55ef5",
+        "kind": "function",
+        "label": "run",
+        "owner": "go:main.go::run",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 8,
+          "line": 5,
+          "path": "main.go"
+        },
+        "symbol": "go-package:.:sample:run",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "3d1f230d25d6673380131ca4bb4571520b3e0f8cd497f0db80cf76987d9b8cf2",
+        "id": "n47c20c0482e55ef5",
+        "kind": "function",
+        "label": "run",
+        "owner": "go:main.go::run",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 8,
+          "line": 5,
+          "path": "main.go"
+        },
+        "symbol": "go-package:.:sample:run",
+        "target": null
+      },
+      "id": "d132be70efe1cef01",
+      "kind": "function",
+      "label": "run",
+      "owner": "go:main.go::run",
+      "status": "changed"
+    },
+    {
+      "after": {
+        "fingerprint": "28368f0ac4b05d1d2331d347aa48dd183a362a2e3d6fbda505c5c538c3166883",
+        "id": "ne1c5b96f281aa0bd",
+        "kind": "function",
+        "label": "helper",
+        "owner": "go:main.go::helper",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 3,
+          "line": 3,
+          "path": "main.go"
+        },
+        "symbol": "go-package:.:sample:helper",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "28368f0ac4b05d1d2331d347aa48dd183a362a2e3d6fbda505c5c538c3166883",
+        "id": "ne1c5b96f281aa0bd",
+        "kind": "function",
+        "label": "helper",
+        "owner": "go:main.go::helper",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 3,
+          "line": 3,
+          "path": "main.go"
+        },
+        "symbol": "go-package:.:sample:helper",
+        "target": null
+      },
+      "id": "d36a1548b7b7be8e2",
+      "kind": "function",
+      "label": "helper",
+      "owner": "go:main.go::helper",
+      "status": "retained"
+    }
+  ]
+}

@@ -56,6 +56,8 @@ workflowTest("workflow file filters select consumers without duplicate branch-pu
     assert.equal(value.on.workflow_dispatch, null);
   }
   assert.deepEqual(await selected("README.md", "docs/assets/transcript.png", ".github/workflows/README.md"), []);
+  assert.deepEqual(await selected(".github/workflows/one-sheet.yml"), ["check.yml"]);
+  assert.deepEqual(await selected("one-sheet/src/main.rs"), []);
   assert.deepEqual(await selected("tests/lsp.test.ts"), ["check.yml"]);
   assert.deepEqual(await selected(".prettierrc.json"), ["check.yml"]);
   assert.deepEqual(await selected("justfile"), ["check.yml"]);

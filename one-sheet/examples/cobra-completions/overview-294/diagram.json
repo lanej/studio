@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "analysis_id": "d780c4c8bc297b41a5cfae66ae1bb3c5ec009fd263da17e27b30d9ee9dae06ab",
+  "title": "Completion descriptions keep the same wire format",
+  "nodes": [
+    {
+      "id": "helper",
+      "title": "Build a described choice",
+      "summary": "Join choice, TAB and description. The value stays a string.",
+      "status": "added",
+      "evidence_ids": [
+        "dcb9c37418a43ca02"
+      ]
+    },
+    {
+      "id": "collect",
+      "title": "Use existing completion paths",
+      "summary": "Built-in producers use the helper. Callback choices still join normal completion results.",
+      "status": "changed",
+      "evidence_ids": [
+        "da1dc2cfb84a2bbdb",
+        "d87a24544fe592079",
+        "d982ad836303b6e6f",
+        "d1206fa83066a6912"
+      ]
+    },
+    {
+      "id": "output",
+      "title": "Keep description control",
+      "summary": "The existing output loop strips text after TAB when descriptions are disabled, then emits the directive.",
+      "status": "context",
+      "evidence_ids": [
+        "d325d53a2f26d49dc"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "helper",
+      "to": "collect",
+      "label": "produce strings",
+      "kind": "conceptual"
+    },
+    {
+      "from": "collect",
+      "to": "output",
+      "label": "choices and directive",
+      "kind": "conceptual"
+    }
+  ],
+  "groups": []
+}

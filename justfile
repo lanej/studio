@@ -50,3 +50,7 @@ install-stagehand:
     trap 'exit 1' HUP INT TERM
     binary=$(GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" sh stagehand/scripts/build-release.sh "$stage")
     WORKTREE_INSTALL_BINARY="$binary" sh stagehand/scripts/install-worktree "$(cat stagehand/VERSION)"
+
+# Build and install the optional OneSheet CLI under the Studio prefix.
+install-one-sheet:
+    cargo install --locked --path one-sheet --root "${STUDIO_PREFIX:-$HOME/.local}"

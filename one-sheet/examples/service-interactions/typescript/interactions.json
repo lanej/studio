@@ -1,0 +1,75 @@
+{
+  "analysis_id": "b576407c2975beae33624868a348844eb0330b209740103df377b69c0fe8e9d4",
+  "diagnostics": {
+    "after": 3,
+    "before": 2,
+    "total": 5
+  },
+  "kind": "interactions",
+  "limit": 200,
+  "next_offset": null,
+  "offset": 0,
+  "records": [
+    {
+      "after": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "'https://inventory.example/availability'"
+          },
+          "detector": "typescript.node-fetch",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 3,
+          "line": 3,
+          "path": "service.ts"
+        }
+      },
+      "before": null,
+      "id": "d93642128b698398f",
+      "kind": "http-candidate",
+      "label": "request",
+      "owner": "typescript:service.ts::quote",
+      "status": "added"
+    },
+    {
+      "after": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "'https://pricing.example/quote'"
+          },
+          "detector": "typescript.node-fetch",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 4,
+          "line": 4,
+          "path": "service.ts"
+        }
+      },
+      "before": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "'https://pricing.example/quote'"
+          },
+          "detector": "typescript.node-fetch",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 3,
+          "line": 3,
+          "path": "service.ts"
+        }
+      },
+      "id": "d9b62f090754b220e",
+      "kind": "http-candidate",
+      "label": "request",
+      "owner": "typescript:service.ts::quote",
+      "status": "retained"
+    }
+  ],
+  "total": 2
+}

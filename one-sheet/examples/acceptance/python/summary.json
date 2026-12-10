@@ -1,0 +1,26 @@
+{
+  "analysis_id": "fe01913c5c1813f5e8929522f5fe8183f593c2c092f23ec87f4e2e4efe8f381a",
+  "callback_resolution": "unresolved",
+  "declarations": [
+    {
+      "label": "run",
+      "status": "changed"
+    },
+    {
+      "label": "helper",
+      "status": "retained"
+    }
+  ],
+  "evidence_boundary": "Offline CLI acceptance over real local Git; GitHub metadata and fetch are fixture adapters. No live pull request exists at the illustrative URLs.",
+  "language": "python",
+  "relationship": {
+    "kind": "call",
+    "source": "run",
+    "target": "helper"
+  },
+  "source": {
+    "path": "main.py",
+    "revision": "after",
+    "text": "def helper(value):\n    return value\n\ndef run(callback):\n    callback()\n    return helper(2)\n"
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "analysis_id": "1928479a511dd769c7988de2493027b3af7dd1ffc06ccd76cc74ed160d143c22",
+  "diagnostics": {
+    "after": 2,
+    "before": 1,
+    "total": 3
+  },
+  "kind": "interactions",
+  "limit": 200,
+  "next_offset": null,
+  "offset": 0,
+  "records": [
+    {
+      "after": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "\"https://pricing.example/quote\""
+          },
+          "detector": "python.requests.get",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 5,
+          "line": 5,
+          "path": "service.py"
+        }
+      },
+      "before": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "\"https://pricing.example/quote\""
+          },
+          "detector": "python.requests.get",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 4,
+          "line": 4,
+          "path": "service.py"
+        }
+      },
+      "id": "d2602f0e55d9ff50d",
+      "kind": "http-candidate",
+      "label": "http.get",
+      "owner": "python:service.quote",
+      "status": "retained"
+    },
+    {
+      "after": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "\"https://inventory.example/availability\""
+          },
+          "detector": "python.requests.get",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 4,
+          "line": 4,
+          "path": "service.py"
+        }
+      },
+      "before": null,
+      "id": "deb048efefd8c36be",
+      "kind": "http-candidate",
+      "label": "http.get",
+      "owner": "python:service.quote",
+      "status": "added"
+    }
+  ],
+  "total": 2
+}

@@ -1,0 +1,486 @@
+{
+  "analysis_id": "f68df5dab502cf3a0760b77d7b976886236eb4920b86b2b67dcf1eb9d84fdd60",
+  "boundary": {
+    "crossing_edges": 0,
+    "outside_callees": 0,
+    "outside_callers": 0
+  },
+  "counts": {
+    "selected_nodes": 2,
+    "total_nodes": 4
+  },
+  "detail": {
+    "edge_limit": 200,
+    "edge_offset": 0,
+    "edges": [
+      {
+        "after": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.tsx"
+          }
+        ],
+        "before": [],
+        "contributors": [],
+        "id": "e1d2a068fea7601f1",
+        "kind": "contains",
+        "label": "contains",
+        "source": "db77056b74c9c0000",
+        "status": "added",
+        "target": "dbb2a5120e2781c68"
+      },
+      {
+        "after": [],
+        "before": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.tsx"
+          }
+        ],
+        "contributors": [],
+        "id": "e297535a6b3c14ab8",
+        "kind": "contains",
+        "label": "contains",
+        "source": "ddfc2b1572e83bc98",
+        "status": "removed",
+        "target": "db8d106099d9abf35"
+      },
+      {
+        "after": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.tsx"
+          }
+        ],
+        "before": [],
+        "contributors": [],
+        "id": "e2e0b5e707f748f03",
+        "kind": "contains",
+        "label": "contains",
+        "source": "dbb2a5120e2781c68",
+        "status": "added",
+        "target": "d0d135fdba7775cb5"
+      },
+      {
+        "after": [],
+        "before": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.tsx"
+          }
+        ],
+        "contributors": [],
+        "id": "e2e846ede4ddf5932",
+        "kind": "jsx-reference",
+        "label": "references component",
+        "source": "db8d106099d9abf35",
+        "status": "removed",
+        "target": "d79feb28955c5023c"
+      },
+      {
+        "after": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.tsx"
+          }
+        ],
+        "before": [],
+        "contributors": [],
+        "id": "e96357066c2cfc9d7",
+        "kind": "jsx-reference",
+        "label": "references component",
+        "source": "d0d135fdba7775cb5",
+        "status": "added",
+        "target": "d79feb28955c5023c"
+      },
+      {
+        "after": [],
+        "before": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.tsx"
+          }
+        ],
+        "contributors": [],
+        "id": "eb2d31d8046f61121",
+        "kind": "contains",
+        "label": "contains",
+        "source": "db77056b74c9c0000",
+        "status": "removed",
+        "target": "ddfc2b1572e83bc98"
+      },
+      {
+        "after": [
+          {
+            "end_line": 4,
+            "line": 4,
+            "path": "main.tsx"
+          }
+        ],
+        "before": [
+          {
+            "end_line": 4,
+            "line": 4,
+            "path": "main.tsx"
+          }
+        ],
+        "contributors": [],
+        "id": "edfa369fd05624c56",
+        "kind": "contains",
+        "label": "contains",
+        "source": "db77056b74c9c0000",
+        "status": "retained",
+        "target": "dbbf5d4693511656e"
+      }
+    ],
+    "limit": 200,
+    "next_edge_offset": null,
+    "next_offset": null,
+    "nodes": [
+      {
+        "after": {
+          "fingerprint": "0eb0aeffd2d5da755457d8cd2ce763ef4f6eec905700a82cdfd10bb8ad02a660",
+          "id": "n562eda7d8bf395f1",
+          "kind": "jsx-reference",
+          "label": "Helper",
+          "owner": "typescript:main.tsx::run",
+          "parent": "n92609ee7a47dad32",
+          "resolution": "static-reference",
+          "source": {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.tsx"
+          },
+          "symbol": null,
+          "target": "typescript:helper.tsx::Helper@22"
+        },
+        "before": null,
+        "id": "d0d135fdba7775cb5",
+        "kind": "jsx-reference",
+        "label": "Helper",
+        "owner": "typescript:main.tsx::run",
+        "status": "added"
+      },
+      {
+        "after": {
+          "fingerprint": "400dc2f09d7e0f7148c2a6334c84dd7b3afacaaf78baca6e43be8e03ab8b014e",
+          "id": "nfca9d5d440c856ad",
+          "kind": "function",
+          "label": "Helper",
+          "owner": "typescript:helper.tsx::Helper",
+          "parent": "nf161c67c0a4fdd11",
+          "resolution": null,
+          "source": {
+            "end_line": 1,
+            "line": 1,
+            "path": "helper.tsx"
+          },
+          "symbol": "typescript:helper.tsx::Helper@22",
+          "target": null
+        },
+        "before": {
+          "fingerprint": "400dc2f09d7e0f7148c2a6334c84dd7b3afacaaf78baca6e43be8e03ab8b014e",
+          "id": "nfca9d5d440c856ad",
+          "kind": "function",
+          "label": "Helper",
+          "owner": "typescript:helper.tsx::Helper",
+          "parent": "nf161c67c0a4fdd11",
+          "resolution": null,
+          "source": {
+            "end_line": 1,
+            "line": 1,
+            "path": "helper.tsx"
+          },
+          "symbol": "typescript:helper.tsx::Helper@22",
+          "target": null
+        },
+        "id": "d79feb28955c5023c",
+        "kind": "function",
+        "label": "Helper",
+        "owner": "typescript:helper.tsx::Helper",
+        "status": "retained"
+      },
+      {
+        "after": {
+          "fingerprint": "771e6bbe6fae3be3e6398a32210355fc812ee53e23177c85031847499d53da4c",
+          "id": "nf2e819633cdad817",
+          "kind": "function",
+          "label": "run",
+          "owner": "typescript:main.tsx::run",
+          "parent": "n6ca4174f4f323515",
+          "resolution": null,
+          "source": {
+            "end_line": 6,
+            "line": 3,
+            "path": "main.tsx"
+          },
+          "symbol": "typescript:main.tsx::run@55",
+          "target": null
+        },
+        "before": {
+          "fingerprint": "1b9ab8c1f34c68b3dc4c2c0e98196fd32460c2ac43f838c4a4c2f2d1ffcedd59",
+          "id": "nf2e819633cdad817",
+          "kind": "function",
+          "label": "run",
+          "owner": "typescript:main.tsx::run",
+          "parent": "n6ca4174f4f323515",
+          "resolution": null,
+          "source": {
+            "end_line": 6,
+            "line": 3,
+            "path": "main.tsx"
+          },
+          "symbol": "typescript:main.tsx::run@55",
+          "target": null
+        },
+        "id": "db77056b74c9c0000",
+        "kind": "function",
+        "label": "run",
+        "owner": "typescript:main.tsx::run",
+        "status": "changed"
+      },
+      {
+        "after": null,
+        "before": {
+          "fingerprint": "19df96a814ac0039b1eb40ea35c1fe3c4bcf1e7a01c990101b849a7c8111b277",
+          "id": "n562eda7d8bf395f1",
+          "kind": "jsx-reference",
+          "label": "Helper",
+          "owner": "typescript:main.tsx::run",
+          "parent": "n92609ee7a47dad32",
+          "resolution": "static-reference",
+          "source": {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.tsx"
+          },
+          "symbol": null,
+          "target": "typescript:helper.tsx::Helper@22"
+        },
+        "id": "db8d106099d9abf35",
+        "kind": "jsx-reference",
+        "label": "Helper",
+        "owner": "typescript:main.tsx::run",
+        "status": "removed"
+      },
+      {
+        "after": {
+          "fingerprint": "2614b7128cff2f122702882c1ad50d67c549eaba3bdb0415ac776aa867785941",
+          "id": "n92609ee7a47dad32",
+          "kind": "return",
+          "label": "return <Helper value={2} />;",
+          "owner": "typescript:main.tsx::run",
+          "parent": "nf2e819633cdad817",
+          "resolution": null,
+          "source": {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.tsx"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "before": null,
+        "id": "dbb2a5120e2781c68",
+        "kind": "return",
+        "label": "return <Helper value={2} />;",
+        "owner": "typescript:main.tsx::run",
+        "status": "added"
+      },
+      {
+        "after": {
+          "fingerprint": "c28e5ae7c6b49dc837392f1d5e33a3072226689eb4dc878eb67b87b1ce196a69",
+          "id": "ne2e2337882520dfe",
+          "kind": "call",
+          "label": "callback",
+          "owner": "typescript:main.tsx::run",
+          "parent": "nf2e819633cdad817",
+          "resolution": "unresolved",
+          "source": {
+            "end_line": 4,
+            "line": 4,
+            "path": "main.tsx"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "before": {
+          "fingerprint": "c28e5ae7c6b49dc837392f1d5e33a3072226689eb4dc878eb67b87b1ce196a69",
+          "id": "ne2e2337882520dfe",
+          "kind": "call",
+          "label": "callback",
+          "owner": "typescript:main.tsx::run",
+          "parent": "nf2e819633cdad817",
+          "resolution": "unresolved",
+          "source": {
+            "end_line": 4,
+            "line": 4,
+            "path": "main.tsx"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "id": "dbbf5d4693511656e",
+        "kind": "call",
+        "label": "callback",
+        "owner": "typescript:main.tsx::run",
+        "status": "retained"
+      },
+      {
+        "after": null,
+        "before": {
+          "fingerprint": "56d51fefe70c901fa729170f2997eb8d6c69bc5c8617967ced5fe2f7d68ba9cb",
+          "id": "n92609ee7a47dad32",
+          "kind": "return",
+          "label": "return <Helper value={1} />;",
+          "owner": "typescript:main.tsx::run",
+          "parent": "nf2e819633cdad817",
+          "resolution": null,
+          "source": {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.tsx"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "id": "ddfc2b1572e83bc98",
+        "kind": "return",
+        "label": "return <Helper value={1} />;",
+        "owner": "typescript:main.tsx::run",
+        "status": "removed"
+      }
+    ],
+    "offset": 0,
+    "total_edges": 7,
+    "total_nodes": 7
+  },
+  "diagnostics": [
+    {
+      "line": 4,
+      "message": "Call target unresolved: callback",
+      "path": "main.tsx",
+      "revision": "before"
+    },
+    {
+      "line": 4,
+      "message": "Call target unresolved: callback",
+      "path": "main.tsx",
+      "revision": "after"
+    }
+  ],
+  "edges": [
+    {
+      "after": [
+        {
+          "end_line": 5,
+          "line": 5,
+          "path": "main.tsx"
+        }
+      ],
+      "before": [
+        {
+          "end_line": 5,
+          "line": 5,
+          "path": "main.tsx"
+        }
+      ],
+      "contributors": [
+        "d0d135fdba7775cb5",
+        "db8d106099d9abf35"
+      ],
+      "id": "eb8305b6c0f98eba3",
+      "kind": "jsx-reference",
+      "label": "references component",
+      "source": "db77056b74c9c0000",
+      "status": "changed",
+      "target": "d79feb28955c5023c"
+    }
+  ],
+  "nodes": [
+    {
+      "after": {
+        "fingerprint": "400dc2f09d7e0f7148c2a6334c84dd7b3afacaaf78baca6e43be8e03ab8b014e",
+        "id": "nfca9d5d440c856ad",
+        "kind": "function",
+        "label": "Helper",
+        "owner": "typescript:helper.tsx::Helper",
+        "parent": "nf161c67c0a4fdd11",
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "helper.tsx"
+        },
+        "symbol": "typescript:helper.tsx::Helper@22",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "400dc2f09d7e0f7148c2a6334c84dd7b3afacaaf78baca6e43be8e03ab8b014e",
+        "id": "nfca9d5d440c856ad",
+        "kind": "function",
+        "label": "Helper",
+        "owner": "typescript:helper.tsx::Helper",
+        "parent": "nf161c67c0a4fdd11",
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "helper.tsx"
+        },
+        "symbol": "typescript:helper.tsx::Helper@22",
+        "target": null
+      },
+      "id": "d79feb28955c5023c",
+      "kind": "function",
+      "label": "Helper",
+      "owner": "typescript:helper.tsx::Helper",
+      "status": "retained"
+    },
+    {
+      "after": {
+        "fingerprint": "771e6bbe6fae3be3e6398a32210355fc812ee53e23177c85031847499d53da4c",
+        "id": "nf2e819633cdad817",
+        "kind": "function",
+        "label": "run",
+        "owner": "typescript:main.tsx::run",
+        "parent": "n6ca4174f4f323515",
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 3,
+          "path": "main.tsx"
+        },
+        "symbol": "typescript:main.tsx::run@55",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "1b9ab8c1f34c68b3dc4c2c0e98196fd32460c2ac43f838c4a4c2f2d1ffcedd59",
+        "id": "nf2e819633cdad817",
+        "kind": "function",
+        "label": "run",
+        "owner": "typescript:main.tsx::run",
+        "parent": "n6ca4174f4f323515",
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 3,
+          "path": "main.tsx"
+        },
+        "symbol": "typescript:main.tsx::run@55",
+        "target": null
+      },
+      "id": "db77056b74c9c0000",
+      "kind": "function",
+      "label": "run",
+      "owner": "typescript:main.tsx::run",
+      "status": "changed"
+    }
+  ]
+}

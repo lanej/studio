@@ -172,6 +172,7 @@ export const configSchema = z
         neovim: optionalIntegration("nvim"),
         worktrees: optionalIntegration("worktree"),
         octo: optionalIntegration("publisher"),
+        oneSheet: optionalIntegration("one-sheet"),
       })
       .strict()
       .prefault({}),
@@ -358,6 +359,7 @@ export const exampleConfig = {
     neovim: { enabled: false, executable: "nvim" },
     worktrees: { enabled: true, executable: "worktree" },
     octo: { enabled: true, executable: "publisher" },
+    oneSheet: { enabled: false, executable: "one-sheet" },
   },
   delegation: { enabled: true },
   personalMemory: { enabled: false },

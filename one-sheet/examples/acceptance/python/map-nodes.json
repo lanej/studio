@@ -1,0 +1,132 @@
+{
+  "analysis_id": "fe01913c5c1813f5e8929522f5fe8183f593c2c092f23ec87f4e2e4efe8f381a",
+  "diagnostics": {
+    "after": 1,
+    "before": 1,
+    "total": 2
+  },
+  "kind": "nodes",
+  "limit": 200,
+  "next_offset": null,
+  "offset": 0,
+  "records": [
+    {
+      "after": {
+        "fingerprint": "720482057cafd8dd738a6b876c690031439f8bf957c3178df529251ddc3fb7b8",
+        "id": "nbdc3ef0868f2077d",
+        "kind": "function",
+        "label": "run",
+        "owner": "python:main.run",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 4,
+          "path": "main.py"
+        },
+        "symbol": "python:main.run",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "9649a4e69f9b861aa11329b070ae843f451084d3aeac342b68624eb163f192b0",
+        "id": "nbdc3ef0868f2077d",
+        "kind": "function",
+        "label": "run",
+        "owner": "python:main.run",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 4,
+          "path": "main.py"
+        },
+        "symbol": "python:main.run",
+        "target": null
+      },
+      "id": "d08dc1862e91ddafc",
+      "kind": "function",
+      "label": "run",
+      "owner": "python:main.run",
+      "status": "changed"
+    },
+    {
+      "after": {
+        "fingerprint": "9a8175c839907ac63aa5e5e4842c507d17096c853631e6928dd3594f72167f49",
+        "id": "n343e8c54b562af03",
+        "kind": "function",
+        "label": "helper",
+        "owner": "python:main.helper",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 2,
+          "line": 1,
+          "path": "main.py"
+        },
+        "symbol": "python:main.helper",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "9a8175c839907ac63aa5e5e4842c507d17096c853631e6928dd3594f72167f49",
+        "id": "n343e8c54b562af03",
+        "kind": "function",
+        "label": "helper",
+        "owner": "python:main.helper",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 2,
+          "line": 1,
+          "path": "main.py"
+        },
+        "symbol": "python:main.helper",
+        "target": null
+      },
+      "id": "d2417b5f4f7d35d73",
+      "kind": "function",
+      "label": "helper",
+      "owner": "python:main.helper",
+      "status": "retained"
+    },
+    {
+      "after": {
+        "fingerprint": "6ba1f106e209ec7bf11015aedee432fe234521c42c4aa4163137327be0eccbf6",
+        "id": "n9fb8c707c7483f8d",
+        "kind": "module",
+        "label": "main.py",
+        "owner": "python:main",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 1,
+          "path": "main.py"
+        },
+        "symbol": null,
+        "target": null
+      },
+      "before": {
+        "fingerprint": "6ba1f106e209ec7bf11015aedee432fe234521c42c4aa4163137327be0eccbf6",
+        "id": "n9fb8c707c7483f8d",
+        "kind": "module",
+        "label": "main.py",
+        "owner": "python:main",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 1,
+          "path": "main.py"
+        },
+        "symbol": null,
+        "target": null
+      },
+      "id": "dd03a84a0dcbda75a",
+      "kind": "module",
+      "label": "main.py",
+      "owner": "python:main",
+      "status": "retained"
+    }
+  ],
+  "total": 3
+}

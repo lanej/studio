@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import manifest from "./package.json" with { type: "json" };
 import { inspectIntegrations } from "./integrations/availability.ts";
+import { oneSheetGuide, registerOneSheetCommand } from "./integrations/one-sheet.ts";
 import { inspectPackageResources, packageRoot } from "./package-resources.ts";
 import { Argument, Command, Option } from "commander";
 import { existsSync, readFileSync } from "node:fs";
@@ -23,6 +24,7 @@ enum HelpTopic {
   Profile = "profile",
   Dispatch = "dispatch",
   Runtime = "runtime",
+  OneSheet = "one-sheet",
 }
 
 const program = new Command()
@@ -44,6 +46,7 @@ registerRuntimeCommands(
   program.command("runtime").description("Control the independent approved-work runtime"),
   "indie runtime",
 );
+const parseProgram = registerOneSheetCommand(program);
 const output = (value: unknown): void => {
   console.log(JSON.stringify(value, null, 2));
 };
@@ -294,6 +297,7 @@ File the reviewed report with \`octo-manager issue file --repo lanej/studio --ti
         "From the repository in Zellij: indie start BEAD_ID -- bun run test. Supply a check that covers the accepted criteria; omit it for human review. Repeat the command to focus the registered worker. Use /task-submit SUMMARY in its Pi pane. Inspect indie tasks BEAD_ID --json for the result.",
       [HelpTopic.Runtime]:
         "Use indie runtime status --summary for a bounded snapshot with attempt and pending request IDs, or --json for full receipts. In a terminal, Enter opens the task preview. Use indie runtime bead close PROJECT_ID BEAD_ID --reason TEXT or indie runtime bead delete PROJECT_ID BEAD_ID --confirm BEAD_ID to act on one eligible bead in an enrolled project.",
+      [HelpTopic.OneSheet]: oneSheetGuide.trimEnd(),
     } satisfies Record<HelpTopic, string>;
     console.log(
       topic !== undefined
@@ -444,7 +448,7 @@ try {
     const separator = process.argv.indexOf("--", queryIndex);
     const candidates = completionCandidates(separator === -1 ? [] : process.argv.slice(separator + 1));
     if (candidates.length > 0) console.log(candidates.join("\n"));
-  } else await program.parseAsync();
+  } else await parseProgram();
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

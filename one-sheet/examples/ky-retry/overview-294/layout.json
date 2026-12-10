@@ -1,0 +1,161 @@
+{
+  "analysis_id": "3bb782bea0c46f9a72d53bce6b1ab9232a0e2199ec0b258818f40aa2091e4d08",
+  "body_font_size": 14,
+  "direction": "td",
+  "edge_font_size": 14,
+  "edges": [
+    {
+      "from": "inspect",
+      "kind": "conceptual",
+      "label": "forced retry",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 85.71000000000001,
+        "x": 96.145,
+        "y": 138.0
+      },
+      "points": [
+        {
+          "x": 139.0,
+          "y": 128.0
+        },
+        {
+          "x": 139.0,
+          "y": 152.5
+        },
+        {
+          "x": 139.0,
+          "y": 177.0
+        }
+      ],
+      "to": "policy"
+    },
+    {
+      "from": "policy",
+      "kind": "conceptual",
+      "label": "within limit",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 80.572,
+        "x": 98.714,
+        "y": 328.0
+      },
+      "points": [
+        {
+          "x": 139.0,
+          "y": 318.0
+        },
+        {
+          "x": 139.0,
+          "y": 342.5
+        },
+        {
+          "x": 139.0,
+          "y": 367.0
+        }
+      ],
+      "to": "request"
+    },
+    {
+      "from": "request",
+      "kind": "conceptual",
+      "label": "before next attempt",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 137.986,
+        "x": 70.007,
+        "y": 496.0
+      },
+      "points": [
+        {
+          "x": 139.0,
+          "y": 486.0
+        },
+        {
+          "x": 139.0,
+          "y": 510.5
+        },
+        {
+          "x": 139.0,
+          "y": 535.0
+        }
+      ],
+      "to": "control"
+    }
+  ],
+  "font": {
+    "body_line_height": 21,
+    "body_px": 14,
+    "family": "Mona Sans",
+    "title_px": 16
+  },
+  "graph_height": 641.0,
+  "graph_offset": {
+    "x": 8.0,
+    "y": 16.0
+  },
+  "graph_width": 278.0,
+  "groups": [],
+  "height": 673,
+  "layout_engine": "dagre 0.1.1",
+  "nodes": [
+    {
+      "height": 120.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 22.0,
+        "y": 42.0
+      },
+      "icon_role": "logic",
+      "id": "inspect",
+      "width": 262.0,
+      "x": 8.0,
+      "y": 8.0
+    },
+    {
+      "height": 141.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 22.0,
+        "y": 211.0
+      },
+      "icon_role": "logic",
+      "id": "policy",
+      "width": 262.0,
+      "x": 8.0,
+      "y": 177.0
+    },
+    {
+      "height": 119.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 22.0,
+        "y": 379.0
+      },
+      "icon_role": "logic",
+      "id": "request",
+      "width": 262.0,
+      "x": 8.0,
+      "y": 367.0
+    },
+    {
+      "height": 98.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 22.0,
+        "y": 547.0
+      },
+      "icon_role": "logic",
+      "id": "control",
+      "width": 262.0,
+      "x": 8.0,
+      "y": 535.0
+    }
+  ],
+  "version": 1,
+  "width": 294
+}

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "analysis_id": "d37f818eb54de65c4712e834690750f704c6c0b38a1928de87ac15245d2cbf23",
+  "title": "typescript: supplied value changes",
+  "nodes": [
+    {
+      "id": "entry",
+      "title": "Entry point",
+      "summary": "Changes the value supplied to the helper. Callback target remains unresolved.",
+      "status": "changed",
+      "evidence_ids": [
+        "dcb27e6208473545f",
+        "d900de85341590b93"
+      ],
+      "excerpt": {
+        "evidence_id": "dcb27e6208473545f",
+        "revision": "after",
+        "start_line": 3,
+        "text": "export const run = (callback: () => void): number => {\n    callback();\n    return helper(2);\n};"
+      }
+    },
+    {
+      "id": "helper",
+      "title": "Helper",
+      "summary": "Returns the supplied value.",
+      "status": "context",
+      "evidence_ids": [
+        "d03ccf9de8fbd178d"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "entry",
+      "to": "helper",
+      "label": "calls",
+      "kind": "call"
+    }
+  ],
+  "groups": []
+}

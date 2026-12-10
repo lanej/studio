@@ -1,0 +1,548 @@
+{
+  "analysis_id": "fe01913c5c1813f5e8929522f5fe8183f593c2c092f23ec87f4e2e4efe8f381a",
+  "boundary": {
+    "crossing_edges": 0,
+    "outside_callees": 0,
+    "outside_callers": 0
+  },
+  "counts": {
+    "selected_nodes": 2,
+    "total_nodes": 3
+  },
+  "detail": {
+    "edge_limit": 200,
+    "edge_offset": 0,
+    "edges": [
+      {
+        "after": [
+          {
+            "end_line": 2,
+            "line": 2,
+            "path": "main.py"
+          }
+        ],
+        "before": [
+          {
+            "end_line": 2,
+            "line": 2,
+            "path": "main.py"
+          }
+        ],
+        "contributors": [],
+        "id": "e419673df562f7f96",
+        "kind": "contains",
+        "label": "contains",
+        "source": "d2417b5f4f7d35d73",
+        "status": "retained",
+        "target": "df73b1fd629abe288"
+      },
+      {
+        "after": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.py"
+          }
+        ],
+        "before": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.py"
+          }
+        ],
+        "contributors": [],
+        "id": "e52f3a74f097da3e5",
+        "kind": "contains",
+        "label": "contains",
+        "source": "d08dc1862e91ddafc",
+        "status": "retained",
+        "target": "dce9a568a3306bd0d"
+      },
+      {
+        "after": [
+          {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.py"
+          }
+        ],
+        "before": [],
+        "contributors": [],
+        "id": "e6f849dbd5c7559f9",
+        "kind": "call",
+        "label": "calls",
+        "source": "df4cfbc8c521afb0e",
+        "status": "added",
+        "target": "d2417b5f4f7d35d73"
+      },
+      {
+        "after": [
+          {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.py"
+          }
+        ],
+        "before": [],
+        "contributors": [],
+        "id": "e98a070068f435ef1",
+        "kind": "contains",
+        "label": "contains",
+        "source": "d08dc1862e91ddafc",
+        "status": "added",
+        "target": "d8cb152515606cbdb"
+      },
+      {
+        "after": [],
+        "before": [
+          {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.py"
+          }
+        ],
+        "contributors": [],
+        "id": "e9f54fb2d7750d48d",
+        "kind": "call",
+        "label": "calls",
+        "source": "d61287e7c04b4c92f",
+        "status": "removed",
+        "target": "d2417b5f4f7d35d73"
+      },
+      {
+        "after": [
+          {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.py"
+          }
+        ],
+        "before": [],
+        "contributors": [],
+        "id": "ebae34700f7707952",
+        "kind": "contains",
+        "label": "contains",
+        "source": "d8cb152515606cbdb",
+        "status": "added",
+        "target": "df4cfbc8c521afb0e"
+      },
+      {
+        "after": [],
+        "before": [
+          {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.py"
+          }
+        ],
+        "contributors": [],
+        "id": "ebc8171417792d9e9",
+        "kind": "contains",
+        "label": "contains",
+        "source": "d08dc1862e91ddafc",
+        "status": "removed",
+        "target": "da73e568f7e9bdce1"
+      },
+      {
+        "after": [],
+        "before": [
+          {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.py"
+          }
+        ],
+        "contributors": [],
+        "id": "eefc1084fefc60d94",
+        "kind": "contains",
+        "label": "contains",
+        "source": "da73e568f7e9bdce1",
+        "status": "removed",
+        "target": "d61287e7c04b4c92f"
+      }
+    ],
+    "limit": 200,
+    "next_edge_offset": null,
+    "next_offset": null,
+    "nodes": [
+      {
+        "after": {
+          "fingerprint": "720482057cafd8dd738a6b876c690031439f8bf957c3178df529251ddc3fb7b8",
+          "id": "nbdc3ef0868f2077d",
+          "kind": "function",
+          "label": "run",
+          "owner": "python:main.run",
+          "parent": null,
+          "resolution": null,
+          "source": {
+            "end_line": 6,
+            "line": 4,
+            "path": "main.py"
+          },
+          "symbol": "python:main.run",
+          "target": null
+        },
+        "before": {
+          "fingerprint": "9649a4e69f9b861aa11329b070ae843f451084d3aeac342b68624eb163f192b0",
+          "id": "nbdc3ef0868f2077d",
+          "kind": "function",
+          "label": "run",
+          "owner": "python:main.run",
+          "parent": null,
+          "resolution": null,
+          "source": {
+            "end_line": 6,
+            "line": 4,
+            "path": "main.py"
+          },
+          "symbol": "python:main.run",
+          "target": null
+        },
+        "id": "d08dc1862e91ddafc",
+        "kind": "function",
+        "label": "run",
+        "owner": "python:main.run",
+        "status": "changed"
+      },
+      {
+        "after": {
+          "fingerprint": "9a8175c839907ac63aa5e5e4842c507d17096c853631e6928dd3594f72167f49",
+          "id": "n343e8c54b562af03",
+          "kind": "function",
+          "label": "helper",
+          "owner": "python:main.helper",
+          "parent": null,
+          "resolution": null,
+          "source": {
+            "end_line": 2,
+            "line": 1,
+            "path": "main.py"
+          },
+          "symbol": "python:main.helper",
+          "target": null
+        },
+        "before": {
+          "fingerprint": "9a8175c839907ac63aa5e5e4842c507d17096c853631e6928dd3594f72167f49",
+          "id": "n343e8c54b562af03",
+          "kind": "function",
+          "label": "helper",
+          "owner": "python:main.helper",
+          "parent": null,
+          "resolution": null,
+          "source": {
+            "end_line": 2,
+            "line": 1,
+            "path": "main.py"
+          },
+          "symbol": "python:main.helper",
+          "target": null
+        },
+        "id": "d2417b5f4f7d35d73",
+        "kind": "function",
+        "label": "helper",
+        "owner": "python:main.helper",
+        "status": "retained"
+      },
+      {
+        "after": null,
+        "before": {
+          "fingerprint": "5668428de35265203e2ebb04a6853bc9f3e917b3ee818888852c71497c555680",
+          "id": "n453118030f6cdbb0",
+          "kind": "call",
+          "label": "helper",
+          "owner": "python:main.run",
+          "parent": "nde9edea0f1249f15",
+          "resolution": "static-reference",
+          "source": {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.py"
+          },
+          "symbol": null,
+          "target": "python:main.helper"
+        },
+        "id": "d61287e7c04b4c92f",
+        "kind": "call",
+        "label": "helper",
+        "owner": "python:main.run",
+        "status": "removed"
+      },
+      {
+        "after": {
+          "fingerprint": "937d2b250eeb04b42b0cbdfd461b4a0723f002a60128e45237f015a65cc573ae",
+          "id": "nde9edea0f1249f15",
+          "kind": "return",
+          "label": "return helper(2)",
+          "owner": "python:main.run",
+          "parent": "nbdc3ef0868f2077d",
+          "resolution": null,
+          "source": {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.py"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "before": null,
+        "id": "d8cb152515606cbdb",
+        "kind": "return",
+        "label": "return helper(2)",
+        "owner": "python:main.run",
+        "status": "added"
+      },
+      {
+        "after": null,
+        "before": {
+          "fingerprint": "780ec7372866a8c1be65e6d5cc55061f913ebde9eef3c0de91d3932774f463f8",
+          "id": "nde9edea0f1249f15",
+          "kind": "return",
+          "label": "return helper(1)",
+          "owner": "python:main.run",
+          "parent": "nbdc3ef0868f2077d",
+          "resolution": null,
+          "source": {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.py"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "id": "da73e568f7e9bdce1",
+        "kind": "return",
+        "label": "return helper(1)",
+        "owner": "python:main.run",
+        "status": "removed"
+      },
+      {
+        "after": {
+          "fingerprint": "f616e42d978b195b430284adc888cd174daa673c1692ace1b4fc6f94495aaff2",
+          "id": "n16ccd189deb43e31",
+          "kind": "call",
+          "label": "callback",
+          "owner": "python:main.run",
+          "parent": "nbdc3ef0868f2077d",
+          "resolution": "unresolved",
+          "source": {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.py"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "before": {
+          "fingerprint": "f616e42d978b195b430284adc888cd174daa673c1692ace1b4fc6f94495aaff2",
+          "id": "n16ccd189deb43e31",
+          "kind": "call",
+          "label": "callback",
+          "owner": "python:main.run",
+          "parent": "nbdc3ef0868f2077d",
+          "resolution": "unresolved",
+          "source": {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.py"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "id": "dce9a568a3306bd0d",
+        "kind": "call",
+        "label": "callback",
+        "owner": "python:main.run",
+        "status": "retained"
+      },
+      {
+        "after": {
+          "fingerprint": "a5357c2223f607f946e8ae0fb7448b8f0ffc67ef8604d7c2ea9b0e374f938964",
+          "id": "n453118030f6cdbb0",
+          "kind": "call",
+          "label": "helper",
+          "owner": "python:main.run",
+          "parent": "nde9edea0f1249f15",
+          "resolution": "static-reference",
+          "source": {
+            "end_line": 6,
+            "line": 6,
+            "path": "main.py"
+          },
+          "symbol": null,
+          "target": "python:main.helper"
+        },
+        "before": null,
+        "id": "df4cfbc8c521afb0e",
+        "kind": "call",
+        "label": "helper",
+        "owner": "python:main.run",
+        "status": "added"
+      },
+      {
+        "after": {
+          "fingerprint": "15e0fe54c9c9c6668a0c25249a1f646a693849014bb18039811d2e6978c86851",
+          "id": "neef0ce13ae1a46c7",
+          "kind": "return",
+          "label": "return value",
+          "owner": "python:main.helper",
+          "parent": "n343e8c54b562af03",
+          "resolution": null,
+          "source": {
+            "end_line": 2,
+            "line": 2,
+            "path": "main.py"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "before": {
+          "fingerprint": "15e0fe54c9c9c6668a0c25249a1f646a693849014bb18039811d2e6978c86851",
+          "id": "neef0ce13ae1a46c7",
+          "kind": "return",
+          "label": "return value",
+          "owner": "python:main.helper",
+          "parent": "n343e8c54b562af03",
+          "resolution": null,
+          "source": {
+            "end_line": 2,
+            "line": 2,
+            "path": "main.py"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "id": "df73b1fd629abe288",
+        "kind": "return",
+        "label": "return value",
+        "owner": "python:main.helper",
+        "status": "retained"
+      }
+    ],
+    "offset": 0,
+    "total_edges": 8,
+    "total_nodes": 8
+  },
+  "diagnostics": [
+    {
+      "line": 5,
+      "message": "Call target unresolved: callback",
+      "path": "main.py",
+      "revision": "before"
+    },
+    {
+      "line": 5,
+      "message": "Call target unresolved: callback",
+      "path": "main.py",
+      "revision": "after"
+    }
+  ],
+  "edges": [
+    {
+      "after": [
+        {
+          "end_line": 6,
+          "line": 6,
+          "path": "main.py"
+        }
+      ],
+      "before": [
+        {
+          "end_line": 6,
+          "line": 6,
+          "path": "main.py"
+        }
+      ],
+      "contributors": [
+        "d61287e7c04b4c92f",
+        "df4cfbc8c521afb0e"
+      ],
+      "id": "e154158f01a9cff0b",
+      "kind": "call",
+      "label": "calls",
+      "source": "d08dc1862e91ddafc",
+      "status": "changed",
+      "target": "d2417b5f4f7d35d73"
+    }
+  ],
+  "nodes": [
+    {
+      "after": {
+        "fingerprint": "720482057cafd8dd738a6b876c690031439f8bf957c3178df529251ddc3fb7b8",
+        "id": "nbdc3ef0868f2077d",
+        "kind": "function",
+        "label": "run",
+        "owner": "python:main.run",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 4,
+          "path": "main.py"
+        },
+        "symbol": "python:main.run",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "9649a4e69f9b861aa11329b070ae843f451084d3aeac342b68624eb163f192b0",
+        "id": "nbdc3ef0868f2077d",
+        "kind": "function",
+        "label": "run",
+        "owner": "python:main.run",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 4,
+          "path": "main.py"
+        },
+        "symbol": "python:main.run",
+        "target": null
+      },
+      "id": "d08dc1862e91ddafc",
+      "kind": "function",
+      "label": "run",
+      "owner": "python:main.run",
+      "status": "changed"
+    },
+    {
+      "after": {
+        "fingerprint": "9a8175c839907ac63aa5e5e4842c507d17096c853631e6928dd3594f72167f49",
+        "id": "n343e8c54b562af03",
+        "kind": "function",
+        "label": "helper",
+        "owner": "python:main.helper",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 2,
+          "line": 1,
+          "path": "main.py"
+        },
+        "symbol": "python:main.helper",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "9a8175c839907ac63aa5e5e4842c507d17096c853631e6928dd3594f72167f49",
+        "id": "n343e8c54b562af03",
+        "kind": "function",
+        "label": "helper",
+        "owner": "python:main.helper",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 2,
+          "line": 1,
+          "path": "main.py"
+        },
+        "symbol": "python:main.helper",
+        "target": null
+      },
+      "id": "d2417b5f4f7d35d73",
+      "kind": "function",
+      "label": "helper",
+      "owner": "python:main.helper",
+      "status": "retained"
+    }
+  ]
+}

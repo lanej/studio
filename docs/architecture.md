@@ -9,6 +9,7 @@ Studio ships one collection with independently usable component commands and ins
 | [Publisher](../publisher/docs/architecture.md) | TypeScript, Bun, OpenTUI | Owns PR publication and delivery. Its generated Connect API keeps clients independent of coordinator internals. |
 | [Copydesk](../copydesk/docs/architecture.md) | TypeScript and Bun for the embedded runtime, Lua for Neovim | The versioned editor protocol connects the two hosts. Indie owns planning state and commits document changes. |
 | [Stagehand](../stagehand/README.md) | Go | Owns worktree allocation, protection, and cleanup. Consumers use its CLI and JSON output. Published binaries run without Go or Bun. |
+| [OneSheet](../one-sheet/README.md) | Rust | Owns static change evidence and diagram rendering behind its optional CLI. Agents supply the explanation and Publisher owns publication. |
 
 When changing a component boundary, keep policy and authoritative state with the component that owns them. Use its existing CLI, API, or host contract and exercise the affected component checks and the caller's integration path. When proposing a new runtime, record which requirement it satisfies and how the component will build, install, and release independently.
 

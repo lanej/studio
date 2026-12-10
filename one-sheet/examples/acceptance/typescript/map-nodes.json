@@ -1,0 +1,171 @@
+{
+  "analysis_id": "d37f818eb54de65c4712e834690750f704c6c0b38a1928de87ac15245d2cbf23",
+  "diagnostics": {
+    "after": 1,
+    "before": 1,
+    "total": 2
+  },
+  "kind": "nodes",
+  "limit": 200,
+  "next_offset": null,
+  "offset": 0,
+  "records": [
+    {
+      "after": {
+        "fingerprint": "18026af5ce17ef7f2e2a0caddaf27c99a722a5f5a9f454c6cc800a77aaf5ab99",
+        "id": "n55a77d6af7dca209",
+        "kind": "function",
+        "label": "helper",
+        "owner": "typescript:helper.ts::helper",
+        "parent": "n0c63473044dd1f09",
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "helper.ts"
+        },
+        "symbol": "typescript:helper.ts::helper@7",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "18026af5ce17ef7f2e2a0caddaf27c99a722a5f5a9f454c6cc800a77aaf5ab99",
+        "id": "n55a77d6af7dca209",
+        "kind": "function",
+        "label": "helper",
+        "owner": "typescript:helper.ts::helper",
+        "parent": "n0c63473044dd1f09",
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "helper.ts"
+        },
+        "symbol": "typescript:helper.ts::helper@7",
+        "target": null
+      },
+      "id": "d03ccf9de8fbd178d",
+      "kind": "function",
+      "label": "helper",
+      "owner": "typescript:helper.ts::helper",
+      "status": "retained"
+    },
+    {
+      "after": {
+        "fingerprint": "9a143dd85b7d706f3d5834946c6544b85421eb30a6101665d845de138158dbb5",
+        "id": "n0c63473044dd1f09",
+        "kind": "module",
+        "label": "helper.ts",
+        "owner": "typescript:helper.ts",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "helper.ts"
+        },
+        "symbol": null,
+        "target": null
+      },
+      "before": {
+        "fingerprint": "9a143dd85b7d706f3d5834946c6544b85421eb30a6101665d845de138158dbb5",
+        "id": "n0c63473044dd1f09",
+        "kind": "module",
+        "label": "helper.ts",
+        "owner": "typescript:helper.ts",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "helper.ts"
+        },
+        "symbol": null,
+        "target": null
+      },
+      "id": "d0ccdd3ccaaee57d1",
+      "kind": "module",
+      "label": "helper.ts",
+      "owner": "typescript:helper.ts",
+      "status": "retained"
+    },
+    {
+      "after": {
+        "fingerprint": "7260e3e6549f4766b76aec272f2e531b3a86a2cb870d0bb47580d7c53f4dbe9c",
+        "id": "n3cd4b0a7759a6cc6",
+        "kind": "module",
+        "label": "main.ts",
+        "owner": "typescript:main.ts",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 1,
+          "path": "main.ts"
+        },
+        "symbol": null,
+        "target": null
+      },
+      "before": {
+        "fingerprint": "7260e3e6549f4766b76aec272f2e531b3a86a2cb870d0bb47580d7c53f4dbe9c",
+        "id": "n3cd4b0a7759a6cc6",
+        "kind": "module",
+        "label": "main.ts",
+        "owner": "typescript:main.ts",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 1,
+          "path": "main.ts"
+        },
+        "symbol": null,
+        "target": null
+      },
+      "id": "da9e4805c54fbe0f0",
+      "kind": "module",
+      "label": "main.ts",
+      "owner": "typescript:main.ts",
+      "status": "retained"
+    },
+    {
+      "after": {
+        "fingerprint": "70e94a513d519f86afdd141b23fb2e6a5fa264ceb8ef03e073fe31d82b99d730",
+        "id": "n43fa271100989dbc",
+        "kind": "function",
+        "label": "run",
+        "owner": "typescript:main.ts::run",
+        "parent": "n3cd4b0a7759a6cc6",
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 3,
+          "path": "main.ts"
+        },
+        "symbol": "typescript:main.ts::run@55",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "199de7d445bc6f1da6b477cd4a7bbc01e2c2d97263e6392af36e1d9bc0f8305d",
+        "id": "n43fa271100989dbc",
+        "kind": "function",
+        "label": "run",
+        "owner": "typescript:main.ts::run",
+        "parent": "n3cd4b0a7759a6cc6",
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 3,
+          "path": "main.ts"
+        },
+        "symbol": "typescript:main.ts::run@55",
+        "target": null
+      },
+      "id": "dcb27e6208473545f",
+      "kind": "function",
+      "label": "run",
+      "owner": "typescript:main.ts::run",
+      "status": "changed"
+    }
+  ],
+  "total": 4
+}

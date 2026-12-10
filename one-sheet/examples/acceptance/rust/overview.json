@@ -1,0 +1,41 @@
+{
+  "analysis_id": "789820f27daa71cd4c01dee463dc5833cca851198e85670bceb09228a8d0b15b",
+  "changes": {
+    "added": 0,
+    "changed": 1,
+    "removed": 0,
+    "retained": 2
+  },
+  "counts": {
+    "detail_nodes": 5,
+    "diagnostics": 4,
+    "edges": 1,
+    "nodes": 3
+  },
+  "limits": "Static syntax evidence; unresolved relationships and omitted files are explicit diagnostics",
+  "presentation": {
+    "format": "native-svg",
+    "guidance_command": "pr-flow style"
+  },
+  "provenance": {
+    "base_sha": "fe9451193b995157ae43c39d53fb2298b460f534",
+    "changed_paths": [
+      "main.rs"
+    ],
+    "head_sha": "13ed9805ad13aac02dc65ca6454470086d3db18e",
+    "include_tests": false,
+    "merge_base_sha": "fe9451193b995157ae43c39d53fb2298b460f534",
+    "number": 1,
+    "repository": "pr-flow-fixture/rust",
+    "title": "Offline rust acceptance fixture (no GitHub pull request)",
+    "url": "https://github.com/pr-flow-fixture/rust/pull/1"
+  },
+  "queries": {
+    "focus": "Select evidence by seed, include, exclude, direction, and depth",
+    "map": "Page nodes or edges from this saved analysis",
+    "render": "Render an agent-authored diagram specification",
+    "source": "Read a captured source excerpt",
+    "style": "Get native diagram authoring guidance"
+  },
+  "schema_version": 3
+}

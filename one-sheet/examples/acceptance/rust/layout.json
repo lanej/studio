@@ -1,0 +1,196 @@
+{
+  "analysis_id": "789820f27daa71cd4c01dee463dc5833cca851198e85670bceb09228a8d0b15b",
+  "body_font_size": 14,
+  "direction": "lr",
+  "edge_font_size": 14,
+  "edges": [
+    {
+      "from": "entry",
+      "kind": "call",
+      "label": "calls",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 40.938,
+        "x": 358.0,
+        "y": 103.5
+      },
+      "points": [
+        {
+          "x": 348.0,
+          "y": 118.0
+        },
+        {
+          "x": 378.469,
+          "y": 118.0
+        },
+        {
+          "x": 408.938,
+          "y": 118.0
+        }
+      ],
+      "to": "helper"
+    }
+  ],
+  "font": {
+    "body_line_height": 21,
+    "body_px": 14,
+    "code_family": "Monaspace Neon Frozen",
+    "family": "Mona Sans",
+    "title_px": 16
+  },
+  "graph_height": 236.0,
+  "graph_offset": {
+    "x": 12.531000000000006,
+    "y": 16.0
+  },
+  "graph_width": 756.938,
+  "groups": [],
+  "height": 268,
+  "layout_engine": "dagre 0.1.1",
+  "nodes": [
+    {
+      "excerpt": {
+        "badge_bounds": {
+          "height": 20.0,
+          "width": 95.346,
+          "x": 22.0,
+          "y": 92.0
+        },
+        "bounds": {
+          "height": 96.0,
+          "width": 312.0,
+          "x": 22.0,
+          "y": 118.0
+        },
+        "language": "rust",
+        "lines": [
+          {
+            "continuation": false,
+            "height": 21.0,
+            "highlights": [
+              {
+                "color": "#ff7b72",
+                "end": 2,
+                "kind": "keyword",
+                "start": 0
+              },
+              {
+                "color": "#d2a8ff",
+                "end": 6,
+                "kind": "function",
+                "start": 3
+              },
+              {
+                "color": "#ff7b72",
+                "end": 19,
+                "kind": "keyword",
+                "start": 17
+              },
+              {
+                "color": "#ffa657",
+                "end": 29,
+                "kind": "type",
+                "start": 26
+              }
+            ],
+            "source_line": 3,
+            "text": "fn run(callback: fn()) -> i32 {",
+            "width": 269.08,
+            "x": 28.0,
+            "y": 124.0
+          },
+          {
+            "continuation": false,
+            "height": 21.0,
+            "highlights": [
+              {
+                "color": "#d2a8ff",
+                "end": 12,
+                "kind": "function",
+                "start": 4
+              }
+            ],
+            "source_line": 4,
+            "text": "    callback();",
+            "width": 130.2,
+            "x": 28.0,
+            "y": 145.0
+          },
+          {
+            "continuation": false,
+            "height": 21.0,
+            "highlights": [
+              {
+                "color": "#d2a8ff",
+                "end": 10,
+                "kind": "function",
+                "start": 4
+              },
+              {
+                "color": "#79c0ff",
+                "end": 12,
+                "kind": "constant",
+                "start": 11
+              }
+            ],
+            "source_line": 5,
+            "text": "    helper(2)",
+            "width": 112.84,
+            "x": 28.0,
+            "y": 166.0
+          },
+          {
+            "continuation": false,
+            "height": 21.0,
+            "highlights": [],
+            "source_line": 6,
+            "text": "}",
+            "width": 8.68,
+            "x": 28.0,
+            "y": 187.0
+          }
+        ],
+        "source": {
+          "end_line": 6,
+          "evidence_id": "dfc3be917602c1905",
+          "key": "S1",
+          "label": "main.rs:3–6",
+          "path": "main.rs",
+          "revision": "after",
+          "source_url": "https://github.com/pr-flow-fixture/rust/blob/13ed9805ad13aac02dc65ca6454470086d3db18e/main.rs#L3-L6",
+          "start_line": 3,
+          "text_verified": false
+        },
+        "syntax_theme": "github-dark"
+      },
+      "height": 220.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 22.0,
+        "y": 20.0
+      },
+      "icon_role": "logic",
+      "id": "entry",
+      "width": 340.0,
+      "x": 8.0,
+      "y": 8.0
+    },
+    {
+      "height": 77.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 422.938,
+        "y": 91.5
+      },
+      "icon_role": "logic",
+      "id": "helper",
+      "width": 340.0,
+      "x": 408.938,
+      "y": 79.5
+    }
+  ],
+  "version": 1,
+  "width": 782
+}

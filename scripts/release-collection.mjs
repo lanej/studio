@@ -46,5 +46,8 @@ const components = Object.fromEntries(
   ]),
 );
 components.stagehand = { version: git("show", `${commit}:stagehand/VERSION`), artifact };
+const oneSheetVersion = /^version = "([^"]+)"$/mu.exec(git("show", `${commit}:one-sheet/Cargo.toml`))?.[1];
+if (!oneSheetVersion) throw new Error("Missing OneSheet package version");
+components["one-sheet"] = { version: oneSheetVersion, artifact };
 const manifest = { tag, commit, components, artifacts: [{ name: artifact, sha256: checksum.digest("hex") }] };
 writeFileSync(join(output, "studio-release.json"), JSON.stringify(manifest, null, 2) + "\n");

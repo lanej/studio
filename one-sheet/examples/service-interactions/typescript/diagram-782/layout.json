@@ -1,0 +1,252 @@
+{
+  "analysis_id": "b576407c2975beae33624868a348844eb0330b209740103df377b69c0fe8e9d4",
+  "body_font_size": 14,
+  "direction": "td",
+  "edge_font_size": 14,
+  "edges": [
+    {
+      "from": "receive",
+      "kind": "conceptual",
+      "label": "",
+      "label_bounds": null,
+      "points": [
+        {
+          "x": 491.0,
+          "y": 144.0
+        },
+        {
+          "x": 491.0,
+          "y": 154.0
+        },
+        {
+          "x": 491.0,
+          "y": 164.0
+        }
+      ],
+      "role": "flow",
+      "to": "availability"
+    },
+    {
+      "from": "availability",
+      "kind": "conceptual",
+      "label": "",
+      "label_bounds": null,
+      "points": [
+        {
+          "x": 514.5527480620154,
+          "y": 241.0
+        },
+        {
+          "x": 530.4585,
+          "y": 267.0
+        },
+        {
+          "x": 530.4585,
+          "y": 293.0
+        }
+      ],
+      "role": "flow",
+      "to": "quote"
+    },
+    {
+      "evidence_ids": [
+        "d93642128b698398f"
+      ],
+      "from": "availability",
+      "http_method": "GET",
+      "http_pill": {
+        "background": "#1c2d41",
+        "color": "#79c0ff",
+        "height": 24.0,
+        "method": "GET",
+        "width": 42.574,
+        "x": 355.04150000000004,
+        "y": 255.0
+      },
+      "kind": "conceptual",
+      "label": "/availability",
+      "label_bounds": {
+        "height": 32.0,
+        "width": 133.834,
+        "x": 349.04150000000004,
+        "y": 251.0
+      },
+      "points": [
+        {
+          "x": 446.20778682170544,
+          "y": 241.0
+        },
+        {
+          "x": 415.9585,
+          "y": 267.0
+        },
+        {
+          "x": 248.0,
+          "y": 304.6211268290396
+        }
+      ],
+      "role": "flow",
+      "status": "added",
+      "to": "inventory"
+    },
+    {
+      "evidence_ids": [
+        "d9b62f090754b220e"
+      ],
+      "from": "quote",
+      "http_method": "GET",
+      "http_pill": {
+        "background": "#1c2d41",
+        "color": "#79c0ff",
+        "height": 24.0,
+        "method": "GET",
+        "width": 42.574,
+        "x": 484.29049999999995,
+        "y": 394.0
+      },
+      "kind": "conceptual",
+      "label": "/quote",
+      "label_bounds": {
+        "height": 32.0,
+        "width": 104.336,
+        "x": 478.29049999999995,
+        "y": 390.0
+      },
+      "points": [
+        {
+          "x": 530.4585,
+          "y": 370.0
+        },
+        {
+          "x": 530.4585,
+          "y": 380.0
+        },
+        {
+          "x": 530.4585,
+          "y": 406.0
+        },
+        {
+          "x": 530.4585,
+          "y": 432.0
+        }
+      ],
+      "role": "flow",
+      "status": "context",
+      "to": "pricing"
+    }
+  ],
+  "font": {
+    "body_line_height": 21,
+    "body_px": 14,
+    "family": "Mona Sans",
+    "title_px": 16
+  },
+  "graph_height": 517.0,
+  "graph_offset": {
+    "x": 7.270750000000021,
+    "y": 16.0
+  },
+  "graph_width": 767.4585,
+  "groups": [
+    {
+      "header": {
+        "height": 29.0,
+        "width": 430.0,
+        "x": 276.0,
+        "y": 18.0
+      },
+      "header_font_size": 16,
+      "height": 372.0,
+      "icon_bounds": {
+        "height": 16,
+        "width": 16,
+        "x": 284.0,
+        "y": 24.0
+      },
+      "id": "checkout",
+      "width": 497.4585,
+      "x": 262.0,
+      "y": 8.0
+    }
+  ],
+  "height": 549,
+  "layout_engine": "dagre 0.1.1",
+  "nodes": [
+    {
+      "height": 77.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 290.0,
+        "y": 79.0
+      },
+      "icon_role": "logic",
+      "id": "receive",
+      "width": 430.0,
+      "x": 276.0,
+      "y": 67.0
+    },
+    {
+      "height": 77.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 290.0,
+        "y": 176.0
+      },
+      "icon_role": "logic",
+      "id": "availability",
+      "width": 430.0,
+      "x": 276.0,
+      "y": 164.0
+    },
+    {
+      "height": 77.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 329.45849999999996,
+        "y": 305.0
+      },
+      "icon_role": "logic",
+      "id": "quote",
+      "width": 430.0,
+      "x": 315.45849999999996,
+      "y": 293.0
+    },
+    {
+      "height": 77.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 22.0,
+        "y": 305.0
+      },
+      "icon_role": "external-service",
+      "id": "inventory",
+      "kind": "participant",
+      "role": "external-service",
+      "width": 240.0,
+      "x": 8.0,
+      "y": 293.0
+    },
+    {
+      "height": 77.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 424.45849999999996,
+        "y": 444.0
+      },
+      "icon_role": "external-service",
+      "id": "pricing",
+      "kind": "participant",
+      "role": "external-service",
+      "width": 240.0,
+      "x": 410.45849999999996,
+      "y": 432.0
+    }
+  ],
+  "version": 1,
+  "width": 782
+}

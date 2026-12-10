@@ -2,6 +2,6 @@
 
 Read the instructions in the affected component before changing it. Keep component builds and installs independently usable. Run the affected component checks and the collection integration checks when changing a contract between components. Keep Markdown paragraphs on one source line.
 
-Default to TypeScript on Bun for new application code. Keep Stagehand's standalone CLI in Go and Copydesk's Neovim client in Lua. Read the [collection architecture](docs/architecture.md) before proposing a new language, runtime, or cross-component dependency.
+Default to TypeScript on Bun for new application code. Keep Stagehand's standalone CLI in Go, Copydesk's Neovim client in Lua, and OneSheet's standalone CLI in Rust. Read the [collection architecture](docs/architecture.md) before proposing a new language, runtime, or cross-component dependency.
 
 Follow the [PR evidence workflow](docs/pr-evidence.md) when a behavioral or cross-component change benefits from a source-backed explanation. Use the [PR template](.github/pull_request_template.md) for the finished description.

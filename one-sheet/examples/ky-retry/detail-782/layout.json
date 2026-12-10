@@ -1,0 +1,423 @@
+{
+  "analysis_id": "3bb782bea0c46f9a72d53bce6b1ab9232a0e2199ec0b258818f40aa2091e4d08",
+  "body_font_size": 14,
+  "direction": "td",
+  "edge_font_size": 14,
+  "edges": [
+    {
+      "from": "inspect",
+      "kind": "conceptual",
+      "label": "retry marker",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 89.84,
+        "x": 402.157,
+        "y": 116.0
+      },
+      "points": [
+        {
+          "x": 413.9103333333333,
+          "y": 106.0
+        },
+        {
+          "x": 447.077,
+          "y": 130.5
+        },
+        {
+          "x": 447.077,
+          "y": 155.0
+        }
+      ],
+      "to": "signal"
+    },
+    {
+      "from": "signal",
+      "kind": "conceptual",
+      "label": "forced error",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 86.76,
+        "x": 403.697,
+        "y": 263.0
+      },
+      "points": [
+        {
+          "x": 447.077,
+          "y": 253.0
+        },
+        {
+          "x": 447.077,
+          "y": 277.5
+        },
+        {
+          "x": 447.077,
+          "y": 302.0
+        }
+      ],
+      "to": "budget"
+    },
+    {
+      "from": "budget",
+      "kind": "conceptual",
+      "label": "limit exhausted",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 109.496,
+        "x": 646.406,
+        "y": 662.0
+      },
+      "points": [
+        {
+          "x": 616.4616666666666,
+          "y": 400.0
+        },
+        {
+          "x": 701.154,
+          "y": 424.5
+        },
+        {
+          "x": 701.154,
+          "y": 508.5
+        },
+        {
+          "x": 701.154,
+          "y": 592.5
+        },
+        {
+          "x": 701.154,
+          "y": 676.5
+        },
+        {
+          "x": 701.154,
+          "y": 760.5
+        },
+        {
+          "x": 701.154,
+          "y": 844.5
+        },
+        {
+          "x": 701.154,
+          "y": 928.5
+        },
+        {
+          "x": 616.4616666666666,
+          "y": 953.0
+        }
+      ],
+      "to": "finish"
+    },
+    {
+      "from": "budget",
+      "kind": "conceptual",
+      "label": "within limit",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 80.572,
+        "x": 279.917,
+        "y": 410.0
+      },
+      "points": [
+        {
+          "x": 362.4943333333333,
+          "y": 400.0
+        },
+        {
+          "x": 320.203,
+          "y": 424.5
+        },
+        {
+          "x": 320.203,
+          "y": 449.0
+        }
+      ],
+      "to": "prepare"
+    },
+    {
+      "from": "prepare",
+      "kind": "conceptual",
+      "label": "replacement request",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 144.258,
+        "x": 375.277,
+        "y": 578.0
+      },
+      "points": [
+        {
+          "x": 410.305125,
+          "y": 568.0
+        },
+        {
+          "x": 447.406,
+          "y": 592.5
+        },
+        {
+          "x": 447.406,
+          "y": 617.0
+        }
+      ],
+      "to": "assign"
+    },
+    {
+      "from": "prepare",
+      "kind": "conceptual",
+      "label": "original request",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 110.812,
+        "x": 137.594,
+        "y": 662.0
+      },
+      "points": [
+        {
+          "x": 230.10087499999997,
+          "y": 568.0
+        },
+        {
+          "x": 193.0,
+          "y": 592.5
+        },
+        {
+          "x": 193.0,
+          "y": 676.5
+        },
+        {
+          "x": 193.0,
+          "y": 760.5
+        },
+        {
+          "x": 193.0,
+          "y": 785.0
+        }
+      ],
+      "to": "hooks"
+    },
+    {
+      "from": "assign",
+      "kind": "conceptual",
+      "label": "request ready",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 99.262,
+        "x": 397.775,
+        "y": 746.0
+      },
+      "points": [
+        {
+          "x": 447.406,
+          "y": 736.0
+        },
+        {
+          "x": 447.406,
+          "y": 760.5
+        },
+        {
+          "x": 373.20425,
+          "y": 785.0
+        }
+      ],
+      "to": "hooks"
+    },
+    {
+      "from": "hooks",
+      "kind": "conceptual",
+      "label": "next attempt",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 93.648,
+        "x": 12.973000000000027,
+        "y": 410.0
+      },
+      "points": [
+        {
+          "x": 98.64787500000001,
+          "y": 785.0
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 760.5
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 676.5
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 592.5
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 508.5
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 424.5
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 351.0
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 277.5
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 204.0
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 130.5
+        },
+        {
+          "x": 162.577,
+          "y": 104.24963513795261
+        }
+      ],
+      "to": "inspect"
+    },
+    {
+      "from": "hooks",
+      "kind": "conceptual",
+      "label": "response or stop",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 119.17,
+        "x": 133.415,
+        "y": 914.0
+      },
+      "points": [
+        {
+          "x": 193.0,
+          "y": 904.0
+        },
+        {
+          "x": 193.0,
+          "y": 928.5
+        },
+        {
+          "x": 277.69233333333335,
+          "y": 953.0
+        }
+      ],
+      "to": "finish"
+    }
+  ],
+  "font": {
+    "body_line_height": 21,
+    "body_px": 14,
+    "family": "Mona Sans",
+    "title_px": 16
+  },
+  "graph_height": 1059.0,
+  "graph_offset": {
+    "x": 9.048999999999978,
+    "y": 16.0
+  },
+  "graph_width": 763.902,
+  "groups": [],
+  "height": 1091,
+  "layout_engine": "dagre 0.1.1",
+  "nodes": [
+    {
+      "height": 98.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 176.577,
+        "y": 20.0
+      },
+      "icon_role": "logic",
+      "id": "inspect",
+      "width": 370.0,
+      "x": 162.577,
+      "y": 8.0
+    },
+    {
+      "height": 98.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 276.077,
+        "y": 167.0
+      },
+      "icon_role": "logic",
+      "id": "signal",
+      "width": 370.0,
+      "x": 262.077,
+      "y": 155.0
+    },
+    {
+      "height": 98.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 276.077,
+        "y": 314.0
+      },
+      "icon_role": "logic",
+      "id": "budget",
+      "width": 370.0,
+      "x": 262.077,
+      "y": 302.0
+    },
+    {
+      "height": 119.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 149.20299999999997,
+        "y": 461.0
+      },
+      "icon_role": "logic",
+      "id": "prepare",
+      "width": 370.0,
+      "x": 135.20299999999997,
+      "y": 449.0
+    },
+    {
+      "height": 119.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 276.406,
+        "y": 629.0
+      },
+      "icon_role": "logic",
+      "id": "assign",
+      "width": 370.0,
+      "x": 262.406,
+      "y": 617.0
+    },
+    {
+      "height": 119.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 22.0,
+        "y": 797.0
+      },
+      "icon_role": "logic",
+      "id": "hooks",
+      "width": 370.0,
+      "x": 8.0,
+      "y": 785.0
+    },
+    {
+      "height": 98.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 276.077,
+        "y": 965.0
+      },
+      "icon_role": "logic",
+      "id": "finish",
+      "width": 370.0,
+      "x": 262.077,
+      "y": 953.0
+    }
+  ],
+  "version": 1,
+  "width": 782
+}

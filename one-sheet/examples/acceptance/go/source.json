@@ -1,0 +1,12 @@
+{
+  "analysis_id": "a0ad731393b200f474988a26c573d266617f32262dc607dcec85d4faaada7df9",
+  "end_line": 8,
+  "next_start_line": null,
+  "path": "main.go",
+  "revision": "after",
+  "sha": "571d91085c929b61ea0b2819e25adf589d594ae8",
+  "source_url": "https://github.com/pr-flow-fixture/go/blob/571d91085c929b61ea0b2819e25adf589d594ae8/main.go#L1-L8",
+  "start_line": 1,
+  "text": "package sample\n\nfunc helper(value int) int { return value }\n\nfunc run(callback func()) int {\n    callback()\n    return helper(2)\n}\n",
+  "total_lines": 8
+}

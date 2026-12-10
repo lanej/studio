@@ -1,4 +1,5 @@
 import { Command, Option } from "commander";
+import { existsSync } from "node:fs";
 import manifest from "./package.json" with { type: "json" };
 import { startSession } from "@lanej/indie/sessions/launcher.ts";
 import { registerRuntimeCommands } from "./runtime/cli.ts";
@@ -20,11 +21,19 @@ program
   });
 
 registerRuntimeCommands(program, "producer");
+const indieManifest = import.meta.resolve("@lanej/indie/package.json");
+const oneSheet = existsSync(new URL("integrations/one-sheet.ts", indieManifest))
+  ? await import("@lanej/indie/integrations/one-sheet.ts")
+  : undefined;
+const parseProgram = oneSheet?.registerOneSheetCommand(program) ?? (() => program.parseAsync());
 program.command("protocol", { hidden: true }).action(() => {
   console.log("studio-runtime/1");
 });
 
 const topics = {
+  "one-sheet":
+    oneSheet?.oneSheetGuide ??
+    "Use the standalone one-sheet CLI or bind Producer to an Indie package from a Studio checkout that includes OneSheet.",
   scheduling: `# Scheduling approved work
 
 Producer admits eligible beads from configured, enrolled projects. Beads owns readiness and claim state. Studio can approve and hand off a task graph.
@@ -55,12 +64,13 @@ Producer runs approved work in isolated checkouts and retains verification and r
 Use \`producer status --json\` for structured observations. A requested start, retry, or merge approval has its own receipt and can settle later.
 
 - \`producer skill --topic scheduling\` for supervisor control and task admission.
-- \`producer skill --topic recovery\` for retained attempts and operator decisions.`;
+- \`producer skill --topic recovery\` for retained attempts and operator decisions.
+- \`producer skill --topic one-sheet\` for source-backed PR explanations.`;
     console.log(options.topic === undefined ? guide : topics[options.topic].trimEnd());
   });
 
 try {
-  await program.parseAsync();
+  await parseProgram();
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

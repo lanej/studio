@@ -1,0 +1,75 @@
+{
+  "analysis_id": "f0296e172d0bda7a5d062428c8b87296272b43ac66f8089eed46366faa9c65d2",
+  "diagnostics": {
+    "after": 7,
+    "before": 4,
+    "total": 11
+  },
+  "kind": "interactions",
+  "limit": 200,
+  "next_offset": null,
+  "offset": 0,
+  "records": [
+    {
+      "after": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "\"https://pricing.example/quote\""
+          },
+          "detector": "rust.reqwest::get",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 4,
+          "line": 4,
+          "path": "service.rs"
+        }
+      },
+      "before": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "\"https://pricing.example/quote\""
+          },
+          "detector": "rust.reqwest::get",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 3,
+          "line": 3,
+          "path": "service.rs"
+        }
+      },
+      "id": "ddf19c558453168bb",
+      "kind": "http-candidate",
+      "label": "http_get",
+      "owner": "rust:service.rs::quote",
+      "status": "retained"
+    },
+    {
+      "after": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "\"https://inventory.example/availability\""
+          },
+          "detector": "rust.reqwest::get",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 3,
+          "line": 3,
+          "path": "service.rs"
+        }
+      },
+      "before": null,
+      "id": "de924a765b1cbf438",
+      "kind": "http-candidate",
+      "label": "http_get",
+      "owner": "rust:service.rs::quote",
+      "status": "added"
+    }
+  ],
+  "total": 2
+}

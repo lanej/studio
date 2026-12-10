@@ -1,0 +1,41 @@
+{
+  "analysis_id": "f68df5dab502cf3a0760b77d7b976886236eb4920b86b2b67dcf1eb9d84fdd60",
+  "changes": {
+    "added": 0,
+    "changed": 1,
+    "removed": 0,
+    "retained": 3
+  },
+  "counts": {
+    "detail_nodes": 9,
+    "diagnostics": 2,
+    "edges": 1,
+    "nodes": 4
+  },
+  "limits": "Static syntax evidence; unresolved relationships and omitted files are explicit diagnostics",
+  "presentation": {
+    "format": "native-svg",
+    "guidance_command": "pr-flow style"
+  },
+  "provenance": {
+    "base_sha": "f0d3e527c7474b83a7529e0ded18204525abdec0",
+    "changed_paths": [
+      "main.tsx"
+    ],
+    "head_sha": "2adb17166572e80fcdb1dbf5d1eb4a903d7146ac",
+    "include_tests": false,
+    "merge_base_sha": "f0d3e527c7474b83a7529e0ded18204525abdec0",
+    "number": 1,
+    "repository": "pr-flow-fixture/tsx",
+    "title": "Offline tsx acceptance fixture (no GitHub pull request)",
+    "url": "https://github.com/pr-flow-fixture/tsx/pull/1"
+  },
+  "queries": {
+    "focus": "Select evidence by seed, include, exclude, direction, and depth",
+    "map": "Page nodes or edges from this saved analysis",
+    "render": "Render an agent-authored diagram specification",
+    "source": "Read a captured source excerpt",
+    "style": "Get native diagram authoring guidance"
+  },
+  "schema_version": 3
+}

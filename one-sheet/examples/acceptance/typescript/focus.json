@@ -1,0 +1,548 @@
+{
+  "analysis_id": "d37f818eb54de65c4712e834690750f704c6c0b38a1928de87ac15245d2cbf23",
+  "boundary": {
+    "crossing_edges": 0,
+    "outside_callees": 0,
+    "outside_callers": 0
+  },
+  "counts": {
+    "selected_nodes": 2,
+    "total_nodes": 4
+  },
+  "detail": {
+    "edge_limit": 200,
+    "edge_offset": 0,
+    "edges": [
+      {
+        "after": [],
+        "before": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.ts"
+          }
+        ],
+        "contributors": [],
+        "id": "e1acc83b334f34a45",
+        "kind": "contains",
+        "label": "contains",
+        "source": "dea2e1ed5429edd54",
+        "status": "removed",
+        "target": "d2e728ed61a80be2c"
+      },
+      {
+        "after": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.ts"
+          }
+        ],
+        "before": [],
+        "contributors": [],
+        "id": "e27685b08dd7e9d75",
+        "kind": "contains",
+        "label": "contains",
+        "source": "de4225f45e5691b00",
+        "status": "added",
+        "target": "dd6e028b1991d5b9a"
+      },
+      {
+        "after": [],
+        "before": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.ts"
+          }
+        ],
+        "contributors": [],
+        "id": "e2bd20ae9630a68fa",
+        "kind": "call",
+        "label": "calls",
+        "source": "d2e728ed61a80be2c",
+        "status": "removed",
+        "target": "d03ccf9de8fbd178d"
+      },
+      {
+        "after": [],
+        "before": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.ts"
+          }
+        ],
+        "contributors": [],
+        "id": "e3f2a1d28e987552c",
+        "kind": "contains",
+        "label": "contains",
+        "source": "dcb27e6208473545f",
+        "status": "removed",
+        "target": "dea2e1ed5429edd54"
+      },
+      {
+        "after": [
+          {
+            "end_line": 4,
+            "line": 4,
+            "path": "main.ts"
+          }
+        ],
+        "before": [
+          {
+            "end_line": 4,
+            "line": 4,
+            "path": "main.ts"
+          }
+        ],
+        "contributors": [],
+        "id": "e5acd6fbe54677bfc",
+        "kind": "contains",
+        "label": "contains",
+        "source": "dcb27e6208473545f",
+        "status": "retained",
+        "target": "d900de85341590b93"
+      },
+      {
+        "after": [
+          {
+            "end_line": 1,
+            "line": 1,
+            "path": "helper.ts"
+          }
+        ],
+        "before": [
+          {
+            "end_line": 1,
+            "line": 1,
+            "path": "helper.ts"
+          }
+        ],
+        "contributors": [],
+        "id": "e5b294213cab42e0f",
+        "kind": "contains",
+        "label": "contains",
+        "source": "d03ccf9de8fbd178d",
+        "status": "retained",
+        "target": "d658229e43b42dfbd"
+      },
+      {
+        "after": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.ts"
+          }
+        ],
+        "before": [],
+        "contributors": [],
+        "id": "e66bff61012231572",
+        "kind": "contains",
+        "label": "contains",
+        "source": "dcb27e6208473545f",
+        "status": "added",
+        "target": "de4225f45e5691b00"
+      },
+      {
+        "after": [
+          {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.ts"
+          }
+        ],
+        "before": [],
+        "contributors": [],
+        "id": "ea546ea10d22480af",
+        "kind": "call",
+        "label": "calls",
+        "source": "dd6e028b1991d5b9a",
+        "status": "added",
+        "target": "d03ccf9de8fbd178d"
+      }
+    ],
+    "limit": 200,
+    "next_edge_offset": null,
+    "next_offset": null,
+    "nodes": [
+      {
+        "after": {
+          "fingerprint": "18026af5ce17ef7f2e2a0caddaf27c99a722a5f5a9f454c6cc800a77aaf5ab99",
+          "id": "n55a77d6af7dca209",
+          "kind": "function",
+          "label": "helper",
+          "owner": "typescript:helper.ts::helper",
+          "parent": "n0c63473044dd1f09",
+          "resolution": null,
+          "source": {
+            "end_line": 1,
+            "line": 1,
+            "path": "helper.ts"
+          },
+          "symbol": "typescript:helper.ts::helper@7",
+          "target": null
+        },
+        "before": {
+          "fingerprint": "18026af5ce17ef7f2e2a0caddaf27c99a722a5f5a9f454c6cc800a77aaf5ab99",
+          "id": "n55a77d6af7dca209",
+          "kind": "function",
+          "label": "helper",
+          "owner": "typescript:helper.ts::helper",
+          "parent": "n0c63473044dd1f09",
+          "resolution": null,
+          "source": {
+            "end_line": 1,
+            "line": 1,
+            "path": "helper.ts"
+          },
+          "symbol": "typescript:helper.ts::helper@7",
+          "target": null
+        },
+        "id": "d03ccf9de8fbd178d",
+        "kind": "function",
+        "label": "helper",
+        "owner": "typescript:helper.ts::helper",
+        "status": "retained"
+      },
+      {
+        "after": null,
+        "before": {
+          "fingerprint": "25f1ad5401f7f4aba01fdaaa42ab48844a41dfbc40b76e7acbc3d7986463fdb6",
+          "id": "nd18d27d6e5df253d",
+          "kind": "call",
+          "label": "helper",
+          "owner": "typescript:main.ts::run",
+          "parent": "n57cd3947c863b3ec",
+          "resolution": "static-reference",
+          "source": {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.ts"
+          },
+          "symbol": null,
+          "target": "typescript:helper.ts::helper@7"
+        },
+        "id": "d2e728ed61a80be2c",
+        "kind": "call",
+        "label": "helper",
+        "owner": "typescript:main.ts::run",
+        "status": "removed"
+      },
+      {
+        "after": {
+          "fingerprint": "f0454727153cce80aa12907943d6bf39257e2ddcaf0fa493a3d30fa69c69117f",
+          "id": "nac47df9ff42febaf",
+          "kind": "return",
+          "label": "return value;",
+          "owner": "typescript:helper.ts::helper",
+          "parent": "n55a77d6af7dca209",
+          "resolution": null,
+          "source": {
+            "end_line": 1,
+            "line": 1,
+            "path": "helper.ts"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "before": {
+          "fingerprint": "f0454727153cce80aa12907943d6bf39257e2ddcaf0fa493a3d30fa69c69117f",
+          "id": "nac47df9ff42febaf",
+          "kind": "return",
+          "label": "return value;",
+          "owner": "typescript:helper.ts::helper",
+          "parent": "n55a77d6af7dca209",
+          "resolution": null,
+          "source": {
+            "end_line": 1,
+            "line": 1,
+            "path": "helper.ts"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "id": "d658229e43b42dfbd",
+        "kind": "return",
+        "label": "return value;",
+        "owner": "typescript:helper.ts::helper",
+        "status": "retained"
+      },
+      {
+        "after": {
+          "fingerprint": "c28e5ae7c6b49dc837392f1d5e33a3072226689eb4dc878eb67b87b1ce196a69",
+          "id": "n36675bbc2a7f16b3",
+          "kind": "call",
+          "label": "callback",
+          "owner": "typescript:main.ts::run",
+          "parent": "n43fa271100989dbc",
+          "resolution": "unresolved",
+          "source": {
+            "end_line": 4,
+            "line": 4,
+            "path": "main.ts"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "before": {
+          "fingerprint": "c28e5ae7c6b49dc837392f1d5e33a3072226689eb4dc878eb67b87b1ce196a69",
+          "id": "n36675bbc2a7f16b3",
+          "kind": "call",
+          "label": "callback",
+          "owner": "typescript:main.ts::run",
+          "parent": "n43fa271100989dbc",
+          "resolution": "unresolved",
+          "source": {
+            "end_line": 4,
+            "line": 4,
+            "path": "main.ts"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "id": "d900de85341590b93",
+        "kind": "call",
+        "label": "callback",
+        "owner": "typescript:main.ts::run",
+        "status": "retained"
+      },
+      {
+        "after": {
+          "fingerprint": "70e94a513d519f86afdd141b23fb2e6a5fa264ceb8ef03e073fe31d82b99d730",
+          "id": "n43fa271100989dbc",
+          "kind": "function",
+          "label": "run",
+          "owner": "typescript:main.ts::run",
+          "parent": "n3cd4b0a7759a6cc6",
+          "resolution": null,
+          "source": {
+            "end_line": 6,
+            "line": 3,
+            "path": "main.ts"
+          },
+          "symbol": "typescript:main.ts::run@55",
+          "target": null
+        },
+        "before": {
+          "fingerprint": "199de7d445bc6f1da6b477cd4a7bbc01e2c2d97263e6392af36e1d9bc0f8305d",
+          "id": "n43fa271100989dbc",
+          "kind": "function",
+          "label": "run",
+          "owner": "typescript:main.ts::run",
+          "parent": "n3cd4b0a7759a6cc6",
+          "resolution": null,
+          "source": {
+            "end_line": 6,
+            "line": 3,
+            "path": "main.ts"
+          },
+          "symbol": "typescript:main.ts::run@55",
+          "target": null
+        },
+        "id": "dcb27e6208473545f",
+        "kind": "function",
+        "label": "run",
+        "owner": "typescript:main.ts::run",
+        "status": "changed"
+      },
+      {
+        "after": {
+          "fingerprint": "b8357883691fbf729a5eb92813852fbca6c2d34a80c35a0d1f20d30252f19755",
+          "id": "nd18d27d6e5df253d",
+          "kind": "call",
+          "label": "helper",
+          "owner": "typescript:main.ts::run",
+          "parent": "n57cd3947c863b3ec",
+          "resolution": "static-reference",
+          "source": {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.ts"
+          },
+          "symbol": null,
+          "target": "typescript:helper.ts::helper@7"
+        },
+        "before": null,
+        "id": "dd6e028b1991d5b9a",
+        "kind": "call",
+        "label": "helper",
+        "owner": "typescript:main.ts::run",
+        "status": "added"
+      },
+      {
+        "after": {
+          "fingerprint": "214fd70a8b283329ddd510cc28b89faf71a73bfcd701eb88f4ce21080ca9f516",
+          "id": "n57cd3947c863b3ec",
+          "kind": "return",
+          "label": "return helper(2);",
+          "owner": "typescript:main.ts::run",
+          "parent": "n43fa271100989dbc",
+          "resolution": null,
+          "source": {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.ts"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "before": null,
+        "id": "de4225f45e5691b00",
+        "kind": "return",
+        "label": "return helper(2);",
+        "owner": "typescript:main.ts::run",
+        "status": "added"
+      },
+      {
+        "after": null,
+        "before": {
+          "fingerprint": "4d074ce42419e82b45ca63f9434438a4fd143408a991c3afb8a85516178f7b88",
+          "id": "n57cd3947c863b3ec",
+          "kind": "return",
+          "label": "return helper(1);",
+          "owner": "typescript:main.ts::run",
+          "parent": "n43fa271100989dbc",
+          "resolution": null,
+          "source": {
+            "end_line": 5,
+            "line": 5,
+            "path": "main.ts"
+          },
+          "symbol": null,
+          "target": null
+        },
+        "id": "dea2e1ed5429edd54",
+        "kind": "return",
+        "label": "return helper(1);",
+        "owner": "typescript:main.ts::run",
+        "status": "removed"
+      }
+    ],
+    "offset": 0,
+    "total_edges": 8,
+    "total_nodes": 8
+  },
+  "diagnostics": [
+    {
+      "line": 4,
+      "message": "Call target unresolved: callback",
+      "path": "main.ts",
+      "revision": "before"
+    },
+    {
+      "line": 4,
+      "message": "Call target unresolved: callback",
+      "path": "main.ts",
+      "revision": "after"
+    }
+  ],
+  "edges": [
+    {
+      "after": [
+        {
+          "end_line": 5,
+          "line": 5,
+          "path": "main.ts"
+        }
+      ],
+      "before": [
+        {
+          "end_line": 5,
+          "line": 5,
+          "path": "main.ts"
+        }
+      ],
+      "contributors": [
+        "d2e728ed61a80be2c",
+        "dd6e028b1991d5b9a"
+      ],
+      "id": "e0c2bbb59db87e684",
+      "kind": "call",
+      "label": "calls",
+      "source": "dcb27e6208473545f",
+      "status": "changed",
+      "target": "d03ccf9de8fbd178d"
+    }
+  ],
+  "nodes": [
+    {
+      "after": {
+        "fingerprint": "18026af5ce17ef7f2e2a0caddaf27c99a722a5f5a9f454c6cc800a77aaf5ab99",
+        "id": "n55a77d6af7dca209",
+        "kind": "function",
+        "label": "helper",
+        "owner": "typescript:helper.ts::helper",
+        "parent": "n0c63473044dd1f09",
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "helper.ts"
+        },
+        "symbol": "typescript:helper.ts::helper@7",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "18026af5ce17ef7f2e2a0caddaf27c99a722a5f5a9f454c6cc800a77aaf5ab99",
+        "id": "n55a77d6af7dca209",
+        "kind": "function",
+        "label": "helper",
+        "owner": "typescript:helper.ts::helper",
+        "parent": "n0c63473044dd1f09",
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "helper.ts"
+        },
+        "symbol": "typescript:helper.ts::helper@7",
+        "target": null
+      },
+      "id": "d03ccf9de8fbd178d",
+      "kind": "function",
+      "label": "helper",
+      "owner": "typescript:helper.ts::helper",
+      "status": "retained"
+    },
+    {
+      "after": {
+        "fingerprint": "70e94a513d519f86afdd141b23fb2e6a5fa264ceb8ef03e073fe31d82b99d730",
+        "id": "n43fa271100989dbc",
+        "kind": "function",
+        "label": "run",
+        "owner": "typescript:main.ts::run",
+        "parent": "n3cd4b0a7759a6cc6",
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 3,
+          "path": "main.ts"
+        },
+        "symbol": "typescript:main.ts::run@55",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "199de7d445bc6f1da6b477cd4a7bbc01e2c2d97263e6392af36e1d9bc0f8305d",
+        "id": "n43fa271100989dbc",
+        "kind": "function",
+        "label": "run",
+        "owner": "typescript:main.ts::run",
+        "parent": "n3cd4b0a7759a6cc6",
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 3,
+          "path": "main.ts"
+        },
+        "symbol": "typescript:main.ts::run@55",
+        "target": null
+      },
+      "id": "dcb27e6208473545f",
+      "kind": "function",
+      "label": "run",
+      "owner": "typescript:main.ts::run",
+      "status": "changed"
+    }
+  ]
+}

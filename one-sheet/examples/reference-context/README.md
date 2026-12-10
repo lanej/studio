@@ -1,0 +1,15 @@
+# Receiver and callback context acceptance
+
+These actual real-CLI outputs exercise a job-completion handoff independently of HTTPX. They are preserved on `evidence/pr-flow-reference-context` and linked at the immutable evidence commit. Source fixtures and executable acceptance tests remain in the implementation branch; CI uploads newly generated outputs through its existing language-acceptance artifact under `reference-context`.
+
+| Language | Focus output | Captured analysis | Source fixture |
+| --- | --- | --- | --- |
+| Python | [focus](https://github.com/lanej/one-sheet/blob/fa3f4b8834df44371ff6084eedd456d86379ca1d/examples/reference-context/python/focus.json) | [schema 5](https://github.com/lanej/one-sheet/blob/fa3f4b8834df44371ff6084eedd456d86379ca1d/examples/reference-context/python/analysis/analysis.json) | [fixture](../../tests/fixtures/references/python) |
+| Go | [focus](https://github.com/lanej/one-sheet/blob/fa3f4b8834df44371ff6084eedd456d86379ca1d/examples/reference-context/go/focus.json) | [schema 5](https://github.com/lanej/one-sheet/blob/fa3f4b8834df44371ff6084eedd456d86379ca1d/examples/reference-context/go/analysis/analysis.json) | [fixture](../../tests/fixtures/references/go) |
+| Rust | [focus](https://github.com/lanej/one-sheet/blob/fa3f4b8834df44371ff6084eedd456d86379ca1d/examples/reference-context/rust/focus.json) | [schema 5](https://github.com/lanej/one-sheet/blob/fa3f4b8834df44371ff6084eedd456d86379ca1d/examples/reference-context/rust/analysis/analysis.json) | [fixture](../../tests/fixtures/references/rust) |
+| TypeScript | [focus](https://github.com/lanej/one-sheet/blob/fa3f4b8834df44371ff6084eedd456d86379ca1d/examples/reference-context/typescript/focus.json) | [schema 5](https://github.com/lanej/one-sheet/blob/fa3f4b8834df44371ff6084eedd456d86379ca1d/examples/reference-context/typescript/analysis/analysis.json) | [fixture](../../tests/fixtures/references/typescript) |
+| TSX | [focus](https://github.com/lanej/one-sheet/blob/fa3f4b8834df44371ff6084eedd456d86379ca1d/examples/reference-context/tsx/focus.json) | [schema 5](https://github.com/lanej/one-sheet/blob/fa3f4b8834df44371ff6084eedd456d86379ca1d/examples/reference-context/tsx/analysis/analysis.json) | [fixture](../../tests/fixtures/references/tsx) |
+
+Capture uses the public Rust API with controlled source snapshots; focus runs the actual CLI with an empty `PATH` and unavailable Git cache. These synthetic captures use illustrative repository/revision URLs. They establish source evidence behavior, not HTTPX compatibility or runtime execution. See the [real HTTPX experiment](../httpx-connection-resets/README.md) for pinned public source and rendered diagrams.
+
+To emit a new set, run `ONE_SHEET_REFERENCE_OUTPUT=/path/to/new-output cargo test --locked --test references`. Use a fresh output directory because captures refuse overwrites. Tests inspect exact receiver targets and callback pass/store/invocation facts, preserve uncertainty on ambiguous bindings, and check historical-capture compatibility. Disabling reference capture was confirmed to make the actual CLI acceptance fail.

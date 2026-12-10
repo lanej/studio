@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "analysis_id": "3bb782bea0c46f9a72d53bce6b1ab9232a0e2199ec0b258818f40aa2091e4d08",
+  "title": "Response-driven retries in Ky",
+  "nodes": [
+    {
+      "id": "inspect",
+      "title": "Inspect the response",
+      "summary": "An afterResponse hook can request another attempt, even after a successful HTTP response.",
+      "status": "changed",
+      "evidence_ids": [
+        "d233f6ff957ed7b5e",
+        "dc2167db13e1b34db"
+      ]
+    },
+    {
+      "id": "signal",
+      "title": "Release and signal",
+      "summary": "Cancel both response bodies, then throw ForceRetryError with the requested retry options.",
+      "status": "added",
+      "evidence_ids": [
+        "ddcdeebfe1dce0df3",
+        "d41b862caffbf472d"
+      ]
+    },
+    {
+      "id": "budget",
+      "title": "Keep the retry limit",
+      "summary": "Check the retry limit before choosing a delay. Forced retries skip method eligibility and shouldRetry.",
+      "status": "changed",
+      "evidence_ids": [
+        "d5eccb208611f8aeb",
+        "d06d93f03ec2e0b71",
+        "d7a154e26359a3ff5"
+      ]
+    },
+    {
+      "id": "prepare",
+      "title": "Prepare another attempt",
+      "summary": "Wait for the custom delay or normal backoff. An optional replacement request retains the managed abort signal.",
+      "status": "changed",
+      "evidence_ids": [
+        "d698d5c93c7bf57bf",
+        "deee4e44359524073"
+      ]
+    },
+    {
+      "id": "assign",
+      "title": "Refresh request state",
+      "summary": "For replacements, clear cached options and restore upload-progress wrapping. Hook replacements use this same helper.",
+      "status": "added",
+      "evidence_ids": [
+        "d72c13eecb4a65218",
+        "df75947de9e9835bd",
+        "da95ab1c0becfdbcf"
+      ]
+    },
+    {
+      "id": "hooks",
+      "title": "Keep hook control",
+      "summary": "beforeRetry observes the forced error. Hooks can replace the request, return a response, or stop retrying.",
+      "status": "context",
+      "evidence_ids": [
+        "db3026ddfacb37874",
+        "dd09a3e1aa52b13c1",
+        "d2fafeb7c985e4e42"
+      ]
+    },
+    {
+      "id": "finish",
+      "title": "Finish without retrying",
+      "summary": "An exhausted limit rethrows the error. A hook can instead return a response or stop.",
+      "status": "context",
+      "evidence_ids": [
+        "d18d9830868466a12",
+        "d3375b2fed9cd3712",
+        "de024d5c6371b2388"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "inspect",
+      "to": "signal",
+      "label": "retry marker",
+      "kind": "conceptual"
+    },
+    {
+      "from": "signal",
+      "to": "budget",
+      "label": "forced error",
+      "kind": "conceptual"
+    },
+    {
+      "from": "budget",
+      "to": "finish",
+      "label": "limit exhausted",
+      "kind": "conceptual"
+    },
+    {
+      "from": "budget",
+      "to": "prepare",
+      "label": "within limit",
+      "kind": "conceptual"
+    },
+    {
+      "from": "prepare",
+      "to": "assign",
+      "label": "replacement request",
+      "kind": "conceptual"
+    },
+    {
+      "from": "prepare",
+      "to": "hooks",
+      "label": "original request",
+      "kind": "conceptual"
+    },
+    {
+      "from": "assign",
+      "to": "hooks",
+      "label": "request ready",
+      "kind": "conceptual"
+    },
+    {
+      "from": "hooks",
+      "to": "inspect",
+      "label": "next attempt",
+      "kind": "conceptual"
+    },
+    {
+      "from": "hooks",
+      "to": "finish",
+      "label": "response or stop",
+      "kind": "conceptual"
+    }
+  ],
+  "groups": [
+    {
+      "id": "retry",
+      "title": "Shared retry machinery",
+      "node_ids": [
+        "signal",
+        "budget",
+        "prepare",
+        "assign",
+        "hooks"
+      ]
+    }
+  ]
+}
