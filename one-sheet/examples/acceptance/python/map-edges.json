@@ -1,0 +1,41 @@
+{
+  "analysis_id": "fe01913c5c1813f5e8929522f5fe8183f593c2c092f23ec87f4e2e4efe8f381a",
+  "diagnostics": {
+    "after": 1,
+    "before": 1,
+    "total": 2
+  },
+  "kind": "edges",
+  "limit": 200,
+  "next_offset": null,
+  "offset": 0,
+  "records": [
+    {
+      "after": [
+        {
+          "end_line": 6,
+          "line": 6,
+          "path": "main.py"
+        }
+      ],
+      "before": [
+        {
+          "end_line": 6,
+          "line": 6,
+          "path": "main.py"
+        }
+      ],
+      "contributors": [
+        "d61287e7c04b4c92f",
+        "df4cfbc8c521afb0e"
+      ],
+      "id": "e154158f01a9cff0b",
+      "kind": "call",
+      "label": "calls",
+      "source": "d08dc1862e91ddafc",
+      "status": "changed",
+      "target": "d2417b5f4f7d35d73"
+    }
+  ],
+  "total": 1
+}

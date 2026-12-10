@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "analysis_id": "fe01913c5c1813f5e8929522f5fe8183f593c2c092f23ec87f4e2e4efe8f381a",
+  "title": "python: supplied value changes",
+  "nodes": [
+    {
+      "id": "entry",
+      "title": "Entry point",
+      "summary": "Changes the value supplied to the helper. Callback target remains unresolved.",
+      "status": "changed",
+      "evidence_ids": [
+        "d08dc1862e91ddafc",
+        "dce9a568a3306bd0d"
+      ],
+      "excerpt": {
+        "evidence_id": "d08dc1862e91ddafc",
+        "revision": "after",
+        "start_line": 4,
+        "text": "def run(callback):\n    callback()\n    return helper(2)"
+      }
+    },
+    {
+      "id": "helper",
+      "title": "Helper",
+      "summary": "Returns the supplied value.",
+      "status": "context",
+      "evidence_ids": [
+        "d2417b5f4f7d35d73"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "entry",
+      "to": "helper",
+      "label": "calls",
+      "kind": "call"
+    }
+  ],
+  "groups": []
+}

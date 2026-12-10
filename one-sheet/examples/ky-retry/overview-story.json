@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "analysis_id": "3bb782bea0c46f9a72d53bce6b1ab9232a0e2199ec0b258818f40aa2091e4d08",
+  "title": "Forced retries keep safeguards",
+  "nodes": [
+    {
+      "id": "inspect",
+      "title": "A response requests retry",
+      "summary": "afterResponse can request another attempt, even after HTTP success.",
+      "status": "added",
+      "evidence_ids": [
+        "d233f6ff957ed7b5e",
+        "dc2167db13e1b34db"
+      ]
+    },
+    {
+      "id": "policy",
+      "title": "The limit still applies",
+      "summary": "Forced retries bypass method and shouldRetry checks, but respect retry.limit.",
+      "status": "changed",
+      "evidence_ids": [
+        "ddcdeebfe1dce0df3",
+        "d5eccb208611f8aeb"
+      ]
+    },
+    {
+      "id": "request",
+      "title": "Prepare the request",
+      "summary": "Replacement requests refresh cached options and upload progress.",
+      "status": "changed",
+      "evidence_ids": [
+        "d698d5c93c7bf57bf",
+        "d72c13eecb4a65218",
+        "df75947de9e9835bd"
+      ]
+    },
+    {
+      "id": "control",
+      "title": "Hooks keep control",
+      "summary": "beforeRetry can edit, finish, or stop. Otherwise, another attempt begins.",
+      "status": "context",
+      "evidence_ids": [
+        "db3026ddfacb37874",
+        "dd09a3e1aa52b13c1",
+        "d2fafeb7c985e4e42",
+        "dd7e5358e58b974b2"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "inspect",
+      "to": "policy",
+      "label": "forced retry",
+      "kind": "conceptual"
+    },
+    {
+      "from": "policy",
+      "to": "request",
+      "label": "within limit",
+      "kind": "conceptual"
+    },
+    {
+      "from": "request",
+      "to": "control",
+      "label": "before next attempt",
+      "kind": "conceptual"
+    }
+  ],
+  "groups": [
+
+  ]
+}

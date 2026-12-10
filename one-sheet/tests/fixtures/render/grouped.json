@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "analysis_id": "replaced-by-test-capture",
+  "title": "Refine an explanation",
+  "nodes": [
+    {"id": "frame", "title": "Frame the change", "summary": "Choose the question the reviewer needs answered."},
+    {"id": "inspect", "title": "Inspect evidence", "summary": "Follow static references and preserve uncertainty."},
+    {"id": "explain", "title": "Explain the change", "summary": "Résumé: select only the relationships that help."}
+  ],
+  "edges": [
+    {"from": "frame", "to": "inspect", "label": "select focus"},
+    {"from": "inspect", "to": "explain", "label": "support claims"},
+    {"from": "explain", "to": "inspect", "label": "refine"}
+  ],
+  "groups": [{"id": "agent", "title": "Calling agent", "node_ids": ["frame", "inspect", "explain"]}]
+}

@@ -1,0 +1,12 @@
+{
+  "analysis_id": "789820f27daa71cd4c01dee463dc5833cca851198e85670bceb09228a8d0b15b",
+  "end_line": 6,
+  "next_start_line": null,
+  "path": "main.rs",
+  "revision": "after",
+  "sha": "13ed9805ad13aac02dc65ca6454470086d3db18e",
+  "source_url": "https://github.com/pr-flow-fixture/rust/blob/13ed9805ad13aac02dc65ca6454470086d3db18e/main.rs#L1-L6",
+  "start_line": 1,
+  "text": "fn helper(value: i32) -> i32 { value }\n\nfn run(callback: fn()) -> i32 {\n    callback();\n    helper(2)\n}\n",
+  "total_lines": 6
+}

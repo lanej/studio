@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "analysis_id": "d780c4c8bc297b41a5cfae66ae1bb3c5ec009fd263da17e27b30d9ee9dae06ab",
+  "title": "Completion descriptions keep the same wire format",
+  "nodes": [
+    {
+      "id": "helper",
+      "title": "Build a described choice",
+      "summary": "CompletionWithDesc joins choice, TAB and description. Completion remains a string alias.",
+      "status": "added",
+      "evidence_ids": [
+        "dcb9c37418a43ca02"
+      ]
+    },
+    {
+      "id": "provider",
+      "title": "Return provider choices",
+      "summary": "FixedCompletions returns choices and the supplied directive through the existing callback.",
+      "status": "changed",
+      "evidence_ids": [
+        "d1206fa83066a6912"
+      ]
+    },
+    {
+      "id": "builtin",
+      "title": "Describe built-in choices",
+      "summary": "Help, subcommand and flag producers use the helper instead of formatting the same string.",
+      "status": "changed",
+      "evidence_ids": [
+        "d87a24544fe592079",
+        "d982ad836303b6e6f",
+        "da1dc2cfb84a2bbdb"
+      ]
+    },
+    {
+      "id": "collect",
+      "title": "Collect completion results",
+      "summary": "Keep gathering built-in choices and callback results with the existing directive handling.",
+      "status": "changed",
+      "evidence_ids": [
+        "da1dc2cfb84a2bbdb"
+      ]
+    },
+    {
+      "id": "output",
+      "title": "Keep description control",
+      "summary": "The existing output loop strips text after TAB when descriptions are disabled, then emits the directive.",
+      "status": "context",
+      "evidence_ids": [
+        "d325d53a2f26d49dc"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "helper",
+      "to": "provider",
+      "label": "caller supplies choices",
+      "kind": "conceptual"
+    },
+    {
+      "from": "helper",
+      "to": "builtin",
+      "label": "format built-in choices",
+      "kind": "conceptual"
+    },
+    {
+      "from": "provider",
+      "to": "collect",
+      "label": "callback results",
+      "kind": "conceptual"
+    },
+    {
+      "from": "builtin",
+      "to": "collect",
+      "label": "built-in results",
+      "kind": "conceptual"
+    },
+    {
+      "from": "collect",
+      "to": "output",
+      "label": "choices and directive",
+      "kind": "conceptual"
+    }
+  ]
+}

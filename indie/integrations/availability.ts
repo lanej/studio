@@ -39,13 +39,14 @@ export async function integrationStatus(config: StudioConfig, name: Integration)
 }
 
 export async function inspectIntegrations(config: StudioConfig) {
-  const [zellij, neovim, worktrees, octo] = await Promise.all([
+  const [zellij, neovim, worktrees, octo, oneSheet] = await Promise.all([
     integrationStatus(config, "zellij"),
     integrationStatus(config, "neovim"),
     integrationStatus(config, "worktrees"),
     integrationStatus(config, "octo"),
+    integrationStatus(config, "oneSheet"),
   ]);
-  return { zellij, neovim, worktrees, octo };
+  return { zellij, neovim, worktrees, octo, oneSheet };
 }
 
 export async function requireIntegration(config: StudioConfig, name: Integration): Promise<string> {

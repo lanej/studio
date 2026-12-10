@@ -1,0 +1,26 @@
+{
+  "analysis_id": "a0ad731393b200f474988a26c573d266617f32262dc607dcec85d4faaada7df9",
+  "callback_resolution": "unresolved",
+  "declarations": [
+    {
+      "label": "run",
+      "status": "changed"
+    },
+    {
+      "label": "helper",
+      "status": "retained"
+    }
+  ],
+  "evidence_boundary": "Offline CLI acceptance over real local Git; GitHub metadata and fetch are fixture adapters. No live pull request exists at the illustrative URLs.",
+  "language": "go",
+  "relationship": {
+    "kind": "call",
+    "source": "run",
+    "target": "helper"
+  },
+  "source": {
+    "path": "main.go",
+    "revision": "after",
+    "text": "package sample\n\nfunc helper(value int) int { return value }\n\nfunc run(callback func()) int {\n    callback()\n    return helper(2)\n}\n"
+  }
+}

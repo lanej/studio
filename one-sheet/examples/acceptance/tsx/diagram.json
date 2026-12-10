@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "analysis_id": "f68df5dab502cf3a0760b77d7b976886236eb4920b86b2b67dcf1eb9d84fdd60",
+  "title": "tsx: supplied value changes",
+  "nodes": [
+    {
+      "id": "entry",
+      "title": "Entry point",
+      "summary": "Changes the value supplied to the helper. Callback target remains unresolved.",
+      "status": "changed",
+      "evidence_ids": [
+        "db77056b74c9c0000",
+        "dbbf5d4693511656e"
+      ],
+      "excerpt": {
+        "evidence_id": "db77056b74c9c0000",
+        "revision": "after",
+        "start_line": 3,
+        "text": "export const run = (callback: () => void) => {\n    callback();\n    return <Helper value={2} />;\n};"
+      }
+    },
+    {
+      "id": "helper",
+      "title": "Helper",
+      "summary": "Renders the supplied value.",
+      "status": "context",
+      "evidence_ids": [
+        "d79feb28955c5023c"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "entry",
+      "to": "helper",
+      "label": "references component",
+      "kind": "jsx-reference"
+    }
+  ],
+  "groups": []
+}

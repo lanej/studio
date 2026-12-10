@@ -1,0 +1,35 @@
+name: OneSheet
+on:
+  pull_request:
+    paths: ['one-sheet/**', '.github/workflows/one-sheet.yml']
+  push:
+    branches: [main]
+    paths: ['one-sheet/**', '.github/workflows/one-sheet.yml']
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: one-sheet
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo test --locked
+        env:
+          ONE_SHEET_ACCEPTANCE_OUTPUT: ${{ runner.temp }}/one-sheet-acceptance
+          ONE_SHEET_REFERENCE_OUTPUT: ${{ runner.temp }}/one-sheet-acceptance/reference-context
+          ONE_SHEET_INTERACTIONS_OUTPUT: ${{ runner.temp }}/one-sheet-acceptance/interactions
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - uses: actions/upload-artifact@v4
+        with:
+          name: one-sheet-acceptance
+          path: ${{ runner.temp }}/one-sheet-acceptance
+          if-no-files-found: error

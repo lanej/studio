@@ -1,0 +1,41 @@
+{
+  "analysis_id": "d37f818eb54de65c4712e834690750f704c6c0b38a1928de87ac15245d2cbf23",
+  "changes": {
+    "added": 0,
+    "changed": 1,
+    "removed": 0,
+    "retained": 3
+  },
+  "counts": {
+    "detail_nodes": 10,
+    "diagnostics": 2,
+    "edges": 1,
+    "nodes": 4
+  },
+  "limits": "Static syntax evidence; unresolved relationships and omitted files are explicit diagnostics",
+  "presentation": {
+    "format": "native-svg",
+    "guidance_command": "pr-flow style"
+  },
+  "provenance": {
+    "base_sha": "b8506f8d3114a1aa9bd8eb38ef5e31d2e36f4d3c",
+    "changed_paths": [
+      "main.ts"
+    ],
+    "head_sha": "a5df3c3788542fb50327efa7f01592476b77e9c1",
+    "include_tests": false,
+    "merge_base_sha": "b8506f8d3114a1aa9bd8eb38ef5e31d2e36f4d3c",
+    "number": 1,
+    "repository": "pr-flow-fixture/typescript",
+    "title": "Offline typescript acceptance fixture (no GitHub pull request)",
+    "url": "https://github.com/pr-flow-fixture/typescript/pull/1"
+  },
+  "queries": {
+    "focus": "Select evidence by seed, include, exclude, direction, and depth",
+    "map": "Page nodes or edges from this saved analysis",
+    "render": "Render an agent-authored diagram specification",
+    "source": "Read a captured source excerpt",
+    "style": "Get native diagram authoring guidance"
+  },
+  "schema_version": 3
+}

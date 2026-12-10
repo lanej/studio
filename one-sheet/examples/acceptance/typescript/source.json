@@ -1,0 +1,12 @@
+{
+  "analysis_id": "d37f818eb54de65c4712e834690750f704c6c0b38a1928de87ac15245d2cbf23",
+  "end_line": 6,
+  "next_start_line": null,
+  "path": "main.ts",
+  "revision": "after",
+  "sha": "a5df3c3788542fb50327efa7f01592476b77e9c1",
+  "source_url": "https://github.com/pr-flow-fixture/typescript/blob/a5df3c3788542fb50327efa7f01592476b77e9c1/main.ts#L1-L6",
+  "start_line": 1,
+  "text": "import { helper } from './helper';\n\nexport const run = (callback: () => void): number => {\n    callback();\n    return helper(2);\n};\n",
+  "total_lines": 6
+}

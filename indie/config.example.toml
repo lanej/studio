@@ -169,6 +169,11 @@ executable = "zellij"
 enabled = false
 executable = "publisher"
 
+# Enable OneSheet for source-backed explanations of existing pull requests.
+[integrations.oneSheet]
+enabled = false
+executable = "one-sheet"
+
 # Unattended execution is disabled until explicitly configured and enrolled.
 [runtime]
 enabled = false

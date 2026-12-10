@@ -1,0 +1,75 @@
+{
+  "analysis_id": "9049a283b0f7c5992224a55a2aca5f7099c0244caff57c0eb024268b32b83453",
+  "diagnostics": {
+    "after": 4,
+    "before": 2,
+    "total": 6
+  },
+  "kind": "interactions",
+  "limit": 200,
+  "next_offset": null,
+  "offset": 0,
+  "records": [
+    {
+      "after": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "\"https://inventory.example/availability\""
+          },
+          "detector": "go.net/http.Get",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 6,
+          "line": 6,
+          "path": "service.go"
+        }
+      },
+      "before": null,
+      "id": "d2d4cee88d3c35161",
+      "kind": "http-candidate",
+      "label": "nethttp.Get",
+      "owner": "go:service.go::quote",
+      "status": "added"
+    },
+    {
+      "after": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "\"https://pricing.example/quote\""
+          },
+          "detector": "go.net/http.Get",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 13,
+          "line": 13,
+          "path": "service.go"
+        }
+      },
+      "before": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "\"https://pricing.example/quote\""
+          },
+          "detector": "go.net/http.Get",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 6,
+          "line": 6,
+          "path": "service.go"
+        }
+      },
+      "id": "d45d3c6842a0a45d9",
+      "kind": "http-candidate",
+      "label": "nethttp.Get",
+      "owner": "go:service.go::quote",
+      "status": "retained"
+    }
+  ],
+  "total": 2
+}

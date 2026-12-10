@@ -1,0 +1,41 @@
+{
+  "analysis_id": "fe01913c5c1813f5e8929522f5fe8183f593c2c092f23ec87f4e2e4efe8f381a",
+  "changes": {
+    "added": 0,
+    "changed": 1,
+    "removed": 0,
+    "retained": 2
+  },
+  "counts": {
+    "detail_nodes": 9,
+    "diagnostics": 2,
+    "edges": 1,
+    "nodes": 3
+  },
+  "limits": "Static syntax evidence; unresolved relationships and omitted files are explicit diagnostics",
+  "presentation": {
+    "format": "native-svg",
+    "guidance_command": "pr-flow style"
+  },
+  "provenance": {
+    "base_sha": "2b6c5c3dd5bd76c85f11ad0e095ecef02674c0a9",
+    "changed_paths": [
+      "main.py"
+    ],
+    "head_sha": "ba19ca30b2a6281c254264bcb5659c0932a7e03a",
+    "include_tests": false,
+    "merge_base_sha": "2b6c5c3dd5bd76c85f11ad0e095ecef02674c0a9",
+    "number": 1,
+    "repository": "pr-flow-fixture/python",
+    "title": "Offline python acceptance fixture (no GitHub pull request)",
+    "url": "https://github.com/pr-flow-fixture/python/pull/1"
+  },
+  "queries": {
+    "focus": "Select evidence by seed, include, exclude, direction, and depth",
+    "map": "Page nodes or edges from this saved analysis",
+    "render": "Render an agent-authored diagram specification",
+    "source": "Read a captured source excerpt",
+    "style": "Get native diagram authoring guidance"
+  },
+  "schema_version": 3
+}

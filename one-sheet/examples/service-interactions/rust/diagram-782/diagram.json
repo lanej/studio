@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "analysis_id": "f0296e172d0bda7a5d062428c8b87296272b43ac66f8089eed46366faa9c65d2",
+  "title": "Checkout now checks inventory before pricing",
+  "nodes": [
+    {
+      "id": "receive",
+      "title": "Accept quote request",
+      "summary": "Start the checkout quote.",
+      "status": "context",
+      "evidence_ids": []
+    },
+    {
+      "id": "availability",
+      "title": "Check availability",
+      "summary": "Ask Inventory before fetching a price.",
+      "status": "added",
+      "evidence_ids": []
+    },
+    {
+      "id": "quote",
+      "title": "Return quote",
+      "summary": "Send the Pricing response back to the caller.",
+      "status": "context",
+      "evidence_ids": []
+    },
+    {
+      "id": "inventory",
+      "title": "Inventory API",
+      "summary": "Availability lookup.",
+      "kind": "participant",
+      "status": null,
+      "role": "external-service",
+      "evidence_ids": []
+    },
+    {
+      "id": "pricing",
+      "title": "Pricing API",
+      "summary": "Existing quote provider.",
+      "kind": "participant",
+      "status": null,
+      "role": "external-service",
+      "evidence_ids": []
+    }
+  ],
+  "edges": [
+    {
+      "from": "receive",
+      "to": "availability",
+      "label": "",
+      "kind": "conceptual",
+      "role": "flow"
+    },
+    {
+      "from": "availability",
+      "to": "quote",
+      "label": "",
+      "kind": "conceptual",
+      "role": "flow"
+    },
+    {
+      "http_method": "GET",
+      "status": "added",
+      "evidence_ids": [
+        "de924a765b1cbf438"
+      ],
+      "from": "availability",
+      "to": "inventory",
+      "label": "/availability",
+      "kind": "conceptual",
+      "role": "flow"
+    },
+    {
+      "http_method": "GET",
+      "status": "context",
+      "evidence_ids": [
+        "ddf19c558453168bb"
+      ],
+      "from": "quote",
+      "to": "pricing",
+      "label": "/quote",
+      "kind": "conceptual",
+      "role": "flow"
+    }
+  ],
+  "groups": [
+    {
+      "id": "checkout",
+      "title": "Checkout service",
+      "node_ids": [
+        "receive",
+        "availability",
+        "quote"
+      ]
+    }
+  ]
+}

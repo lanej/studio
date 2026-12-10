@@ -107,6 +107,7 @@ describe("offline Commander completion", () => {
       "bug-report",
       "compaction",
       "dispatch",
+      "one-sheet",
       "profile",
       "runtime",
       "tasks",

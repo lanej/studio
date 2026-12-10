@@ -2,7 +2,7 @@
 
 Studio is a suite of tools for building software with coding agents. Start with a conversation in Indie, turn larger changes into an approved plan, and follow the work through execution and pull request review. The tools share one repository and release, and each has its own setup guide.
 
-[Install](#install-the-collection) · [Indie](#indie) · [Producer](#producer) · [Publisher](#publisher) · [Copydesk](#copydesk) · [Stagehand](#stagehand) · [Brand sheets](docs/branding.md)
+[Install](#install-the-collection) · [Indie](#indie) · [Producer](#producer) · [Publisher](#publisher) · [Copydesk](#copydesk) · [Stagehand](#stagehand) · [OneSheet](#onesheet) · [Brand sheets](docs/branding.md)
 
 ## Install the collection
 
@@ -77,6 +77,10 @@ Stagehand’s `worktree` command creates and tracks Git worktrees, protects acti
 [![Stagehand terminal output showing worktree counts, disk usage, and an active task](stagehand/docs/screenshots/tracking.png)](stagehand/docs/screenshots/tracking.png)
 
 [Stagehand guide](stagehand/README.md)
+
+## OneSheet
+
+OneSheet helps agents explain a pull request with static source evidence, commit-pinned citations, and a focused diagram. Install the optional CLI with `just install-one-sheet` using Rust and a C toolchain. The [OneSheet guide](one-sheet/README.md) covers independent use, and the [PR evidence workflow](docs/pr-evidence.md) covers Indie, Producer, and Publisher handoff.
 
 ## Releases
 

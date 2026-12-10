@@ -1,0 +1,26 @@
+{
+  "analysis_id": "f68df5dab502cf3a0760b77d7b976886236eb4920b86b2b67dcf1eb9d84fdd60",
+  "callback_resolution": "unresolved",
+  "declarations": [
+    {
+      "label": "run",
+      "status": "changed"
+    },
+    {
+      "label": "Helper",
+      "status": "retained"
+    }
+  ],
+  "evidence_boundary": "Offline CLI acceptance over real local Git; GitHub metadata and fetch are fixture adapters. No live pull request exists at the illustrative URLs.",
+  "language": "tsx",
+  "relationship": {
+    "kind": "jsx-reference",
+    "source": "run",
+    "target": "Helper"
+  },
+  "source": {
+    "path": "main.tsx",
+    "revision": "after",
+    "text": "import { Helper } from './helper';\n\nexport const run = (callback: () => void) => {\n    callback();\n    return <Helper value={2} />;\n};\n"
+  }
+}

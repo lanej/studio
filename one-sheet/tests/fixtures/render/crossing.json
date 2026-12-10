@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "analysis_id": "789820f27daa71cd4c01dee463dc5833cca851198e85670bceb09228a8d0b15b",
+  "title": "Change",
+  "nodes": [
+    {
+      "id": "0",
+      "title": "Node 0",
+      "summary": "Receives a value.",
+      "status": null,
+      "evidence_ids": []
+    },
+    {
+      "id": "1",
+      "title": "Node 1",
+      "summary": "Receives a value.",
+      "status": null,
+      "evidence_ids": []
+    },
+    {
+      "id": "2",
+      "title": "Node 2",
+      "summary": "Receives a value.",
+      "status": null,
+      "evidence_ids": []
+    },
+    {
+      "id": "3",
+      "title": "Node 3",
+      "summary": "Receives a value.",
+      "status": null,
+      "evidence_ids": []
+    },
+    {
+      "id": "4",
+      "title": "Node 4",
+      "summary": "Receives a value.",
+      "status": null,
+      "evidence_ids": []
+    }
+  ],
+  "edges": [
+    {
+      "from": "0",
+      "to": "2",
+      "label": "passes",
+      "kind": "conceptual"
+    },
+    {
+      "from": "0",
+      "to": "4",
+      "label": "passes",
+      "kind": "conceptual"
+    },
+    {
+      "from": "1",
+      "to": "3",
+      "label": "passes",
+      "kind": "conceptual"
+    },
+    {
+      "from": "2",
+      "to": "0",
+      "label": "passes",
+      "kind": "conceptual"
+    },
+    {
+      "from": "2",
+      "to": "3",
+      "label": "passes",
+      "kind": "conceptual"
+    },
+    {
+      "from": "2",
+      "to": "4",
+      "label": "passes",
+      "kind": "conceptual"
+    },
+    {
+      "from": "3",
+      "to": "2",
+      "label": "passes",
+      "kind": "conceptual"
+    },
+    {
+      "from": "3",
+      "to": "4",
+      "label": "passes",
+      "kind": "conceptual"
+    }
+  ],
+  "groups": []
+}

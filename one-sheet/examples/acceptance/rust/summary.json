@@ -1,0 +1,26 @@
+{
+  "analysis_id": "789820f27daa71cd4c01dee463dc5833cca851198e85670bceb09228a8d0b15b",
+  "callback_resolution": "unresolved",
+  "declarations": [
+    {
+      "label": "run",
+      "status": "changed"
+    },
+    {
+      "label": "helper",
+      "status": "retained"
+    }
+  ],
+  "evidence_boundary": "Offline CLI acceptance over real local Git; GitHub metadata and fetch are fixture adapters. No live pull request exists at the illustrative URLs.",
+  "language": "rust",
+  "relationship": {
+    "kind": "call",
+    "source": "run",
+    "target": "helper"
+  },
+  "source": {
+    "path": "main.rs",
+    "revision": "after",
+    "text": "fn helper(value: i32) -> i32 { value }\n\nfn run(callback: fn()) -> i32 {\n    callback();\n    helper(2)\n}\n"
+  }
+}

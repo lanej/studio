@@ -1,0 +1,132 @@
+{
+  "analysis_id": "789820f27daa71cd4c01dee463dc5833cca851198e85670bceb09228a8d0b15b",
+  "diagnostics": {
+    "after": 2,
+    "before": 2,
+    "total": 4
+  },
+  "kind": "nodes",
+  "limit": 200,
+  "next_offset": null,
+  "offset": 0,
+  "records": [
+    {
+      "after": {
+        "fingerprint": "c42ef3d35f21a7d8b38b079942b43f33ce9ef4d981f0189930b18692a6c5ac57",
+        "id": "n92b6e1c99650003f",
+        "kind": "module",
+        "label": "main.rs",
+        "owner": "rust:main.rs",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 1,
+          "path": "main.rs"
+        },
+        "symbol": null,
+        "target": null
+      },
+      "before": {
+        "fingerprint": "c42ef3d35f21a7d8b38b079942b43f33ce9ef4d981f0189930b18692a6c5ac57",
+        "id": "n92b6e1c99650003f",
+        "kind": "module",
+        "label": "main.rs",
+        "owner": "rust:main.rs",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 1,
+          "path": "main.rs"
+        },
+        "symbol": null,
+        "target": null
+      },
+      "id": "da75a518ce0362d3c",
+      "kind": "module",
+      "label": "main.rs",
+      "owner": "rust:main.rs",
+      "status": "retained"
+    },
+    {
+      "after": {
+        "fingerprint": "23e5980094e773d66b45cef665d3b8049fe94daf99c4e1921213c2a7fde5ad5d",
+        "id": "nfc5adbf5415b818f",
+        "kind": "function",
+        "label": "helper",
+        "owner": "rust:main.rs::helper",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "main.rs"
+        },
+        "symbol": "rust-file:main.rs::helper",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "23e5980094e773d66b45cef665d3b8049fe94daf99c4e1921213c2a7fde5ad5d",
+        "id": "nfc5adbf5415b818f",
+        "kind": "function",
+        "label": "helper",
+        "owner": "rust:main.rs::helper",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 1,
+          "line": 1,
+          "path": "main.rs"
+        },
+        "symbol": "rust-file:main.rs::helper",
+        "target": null
+      },
+      "id": "dd8f86443006d3aa6",
+      "kind": "function",
+      "label": "helper",
+      "owner": "rust:main.rs::helper",
+      "status": "retained"
+    },
+    {
+      "after": {
+        "fingerprint": "e46a6cb42d65f079d2ca3edaac08cd0009ac14fe80920032b3192376c27ec2f7",
+        "id": "nfb45ba164a91faa8",
+        "kind": "function",
+        "label": "run",
+        "owner": "rust:main.rs::run",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 3,
+          "path": "main.rs"
+        },
+        "symbol": "rust-file:main.rs::run",
+        "target": null
+      },
+      "before": {
+        "fingerprint": "658a4db37065ba0d5ad1f4df1ed4c7333c8bca7fcbdf53a7212f547589437f2b",
+        "id": "nfb45ba164a91faa8",
+        "kind": "function",
+        "label": "run",
+        "owner": "rust:main.rs::run",
+        "parent": null,
+        "resolution": null,
+        "source": {
+          "end_line": 6,
+          "line": 3,
+          "path": "main.rs"
+        },
+        "symbol": "rust-file:main.rs::run",
+        "target": null
+      },
+      "id": "dfc3be917602c1905",
+      "kind": "function",
+      "label": "run",
+      "owner": "rust:main.rs::run",
+      "status": "changed"
+    }
+  ],
+  "total": 3
+}

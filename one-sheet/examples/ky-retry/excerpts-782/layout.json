@@ -1,0 +1,609 @@
+{
+  "analysis_id": "3bb782bea0c46f9a72d53bce6b1ab9232a0e2199ec0b258818f40aa2091e4d08",
+  "body_font_size": 14,
+  "direction": "td",
+  "edge_font_size": 14,
+  "edges": [
+    {
+      "from": "inspect",
+      "kind": "conceptual",
+      "label": "`RetryMarker`",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 113.48,
+        "x": 390.337,
+        "y": 116.0
+      },
+      "points": [
+        {
+          "x": 413.9103333333333,
+          "y": 106.0
+        },
+        {
+          "x": 447.077,
+          "y": 130.5
+        },
+        {
+          "x": 447.077,
+          "y": 155.0
+        }
+      ],
+      "role": "flow",
+      "to": "signal"
+    },
+    {
+      "from": "signal",
+      "kind": "conceptual",
+      "label": "`ForceRetryError`",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 148.2,
+        "x": 372.977,
+        "y": 343.0
+      },
+      "points": [
+        {
+          "x": 447.077,
+          "y": 333.0
+        },
+        {
+          "x": 447.077,
+          "y": 357.5
+        },
+        {
+          "x": 447.077,
+          "y": 382.0
+        }
+      ],
+      "role": "flow",
+      "to": "budget"
+    },
+    {
+      "from": "budget",
+      "kind": "conceptual",
+      "label": "limit exhausted",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 109.496,
+        "x": 646.406,
+        "y": 864.0
+      },
+      "points": [
+        {
+          "x": 632.077,
+          "y": 589.9329101020556
+        },
+        {
+          "x": 701.154,
+          "y": 626.5
+        },
+        {
+          "x": 701.154,
+          "y": 710.5
+        },
+        {
+          "x": 701.154,
+          "y": 794.5
+        },
+        {
+          "x": 701.154,
+          "y": 878.5
+        },
+        {
+          "x": 701.154,
+          "y": 962.5
+        },
+        {
+          "x": 701.154,
+          "y": 1046.5
+        },
+        {
+          "x": 701.154,
+          "y": 1130.5
+        },
+        {
+          "x": 616.4616666666666,
+          "y": 1155.0
+        }
+      ],
+      "role": "branch",
+      "to": "finish"
+    },
+    {
+      "from": "budget",
+      "kind": "conceptual",
+      "label": "within limit",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 80.572,
+        "x": 279.917,
+        "y": 612.0
+      },
+      "points": [
+        {
+          "x": 343.31387732342006,
+          "y": 602.0
+        },
+        {
+          "x": 320.203,
+          "y": 626.5
+        },
+        {
+          "x": 320.203,
+          "y": 651.0
+        }
+      ],
+      "role": "branch",
+      "to": "prepare"
+    },
+    {
+      "from": "prepare",
+      "kind": "conceptual",
+      "label": "replacement request",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 144.258,
+        "x": 375.277,
+        "y": 780.0
+      },
+      "points": [
+        {
+          "x": 410.305125,
+          "y": 770.0
+        },
+        {
+          "x": 447.406,
+          "y": 794.5
+        },
+        {
+          "x": 447.406,
+          "y": 819.0
+        }
+      ],
+      "role": "branch",
+      "to": "assign"
+    },
+    {
+      "from": "prepare",
+      "kind": "conceptual",
+      "label": "original request",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 110.812,
+        "x": 137.594,
+        "y": 864.0
+      },
+      "points": [
+        {
+          "x": 230.10087499999997,
+          "y": 770.0
+        },
+        {
+          "x": 193.0,
+          "y": 794.5
+        },
+        {
+          "x": 193.0,
+          "y": 878.5
+        },
+        {
+          "x": 193.0,
+          "y": 962.5
+        },
+        {
+          "x": 193.0,
+          "y": 987.0
+        }
+      ],
+      "role": "branch",
+      "to": "hooks"
+    },
+    {
+      "from": "assign",
+      "kind": "conceptual",
+      "label": "request ready",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 99.262,
+        "x": 397.775,
+        "y": 948.0
+      },
+      "points": [
+        {
+          "x": 447.406,
+          "y": 938.0
+        },
+        {
+          "x": 447.406,
+          "y": 962.5
+        },
+        {
+          "x": 373.20425,
+          "y": 987.0
+        }
+      ],
+      "role": "flow",
+      "to": "hooks"
+    },
+    {
+      "from": "hooks",
+      "kind": "conceptual",
+      "label": "next attempt",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 93.648,
+        "x": 12.973000000000027,
+        "y": 612.0
+      },
+      "points": [
+        {
+          "x": 98.64787500000001,
+          "y": 987.0
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 962.5
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 878.5
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 794.5
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 710.5
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 626.5
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 492.0
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 357.5
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 244.0
+        },
+        {
+          "x": 59.797000000000025,
+          "y": 130.5
+        },
+        {
+          "x": 162.577,
+          "y": 104.24963513795261
+        }
+      ],
+      "role": "retry",
+      "to": "inspect"
+    },
+    {
+      "from": "hooks",
+      "kind": "conceptual",
+      "label": "response or stop",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 119.17,
+        "x": 133.415,
+        "y": 1116.0
+      },
+      "points": [
+        {
+          "x": 193.0,
+          "y": 1106.0
+        },
+        {
+          "x": 193.0,
+          "y": 1130.5
+        },
+        {
+          "x": 277.69233333333335,
+          "y": 1155.0
+        }
+      ],
+      "role": "branch",
+      "to": "finish"
+    }
+  ],
+  "font": {
+    "body_line_height": 21,
+    "body_px": 14,
+    "code_family": "Monaspace Neon Frozen",
+    "family": "Mona Sans",
+    "title_px": 16
+  },
+  "graph_height": 1261.0,
+  "graph_offset": {
+    "x": 9.048999999999978,
+    "y": 16.0
+  },
+  "graph_width": 763.902,
+  "groups": [],
+  "height": 1293,
+  "layout_engine": "dagre 0.1.1",
+  "nodes": [
+    {
+      "height": 98.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 176.577,
+        "y": 20.0
+      },
+      "icon_role": "external-service",
+      "id": "inspect",
+      "role": "external-service",
+      "width": 370.0,
+      "x": 162.577,
+      "y": 8.0
+    },
+    {
+      "excerpt": {
+        "badge_bounds": {
+          "height": 20.0,
+          "width": 69.27799999999999,
+          "x": 276.077,
+          "y": 239.0
+        },
+        "bounds": {
+          "height": 54.0,
+          "width": 342.0,
+          "x": 276.077,
+          "y": 265.0
+        },
+        "language": "typescript",
+        "lines": [
+          {
+            "continuation": false,
+            "height": 21.0,
+            "highlights": [
+              {
+                "color": "#ff7b72",
+                "end": 5,
+                "kind": "keyword",
+                "start": 0
+              },
+              {
+                "color": "#ff7b72",
+                "end": 9,
+                "kind": "keyword",
+                "start": 6
+              },
+              {
+                "color": "#ffa657",
+                "end": 25,
+                "kind": "type",
+                "start": 10
+              }
+            ],
+            "source_line": 72,
+            "text": "throw new ForceRetryError(",
+            "width": 225.68,
+            "x": 282.077,
+            "y": 271.0
+          },
+          {
+            "continuation": true,
+            "height": 21.0,
+            "highlights": [],
+            "source_line": 72,
+            "text": "modifiedResponse.options);",
+            "width": 225.68,
+            "x": 294.077,
+            "y": 292.0
+          }
+        ],
+        "source": {
+          "end_line": 72,
+          "evidence_id": "dc2167db13e1b34db",
+          "key": "S1",
+          "label": "Ky.ts:72",
+          "path": "source/core/Ky.ts",
+          "revision": "after",
+          "source_url": "https://github.com/sindresorhus/ky/blob/f5ad950742ffe468fa12f959c64246a30afaeb85/source/core/Ky.ts#L72-L72",
+          "start_line": 72,
+          "text_verified": false
+        },
+        "syntax_theme": "github-dark"
+      },
+      "height": 178.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 276.077,
+        "y": 167.0
+      },
+      "icon_role": "logic",
+      "id": "signal",
+      "role": "logic",
+      "width": 370.0,
+      "x": 262.077,
+      "y": 155.0
+    },
+    {
+      "excerpt": {
+        "badge_bounds": {
+          "height": 20.0,
+          "width": 112.328,
+          "x": 276.077,
+          "y": 466.0
+        },
+        "bounds": {
+          "height": 96.0,
+          "width": 342.0,
+          "x": 276.077,
+          "y": 492.0
+        },
+        "language": "typescript",
+        "lines": [
+          {
+            "continuation": false,
+            "height": 21.0,
+            "highlights": [
+              {
+                "color": "#ff7b72",
+                "end": 2,
+                "kind": "keyword",
+                "start": 0
+              },
+              {
+                "color": "#79c0ff",
+                "end": 8,
+                "kind": "variable.builtin",
+                "start": 4
+              },
+              {
+                "color": "#ff7b72",
+                "end": 22,
+                "kind": "operator",
+                "start": 21
+              }
+            ],
+            "source_line": 306,
+            "text": "if (this.#retryCount > ",
+            "width": 199.64000000000001,
+            "x": 282.077,
+            "y": 498.0
+          },
+          {
+            "continuation": true,
+            "height": 21.0,
+            "highlights": [
+              {
+                "color": "#79c0ff",
+                "end": 4,
+                "kind": "variable.builtin",
+                "start": 0
+              }
+            ],
+            "source_line": 306,
+            "text": "this.#options.retry.limit) {",
+            "width": 243.04,
+            "x": 294.077,
+            "y": 519.0
+          },
+          {
+            "continuation": false,
+            "height": 21.0,
+            "highlights": [
+              {
+                "color": "#ff7b72",
+                "end": 9,
+                "kind": "keyword",
+                "start": 4
+              }
+            ],
+            "source_line": 307,
+            "text": "    throw error;",
+            "width": 138.88,
+            "x": 282.077,
+            "y": 540.0
+          },
+          {
+            "continuation": false,
+            "height": 21.0,
+            "highlights": [],
+            "source_line": 308,
+            "text": "}",
+            "width": 8.68,
+            "x": 282.077,
+            "y": 561.0
+          }
+        ],
+        "source": {
+          "end_line": 308,
+          "evidence_id": "d5eccb208611f8aeb",
+          "key": "S2",
+          "label": "Ky.ts:306–308",
+          "path": "source/core/Ky.ts",
+          "revision": "after",
+          "source_url": "https://github.com/sindresorhus/ky/blob/f5ad950742ffe468fa12f959c64246a30afaeb85/source/core/Ky.ts#L306-L308",
+          "start_line": 306,
+          "text_verified": false
+        },
+        "syntax_theme": "github-dark"
+      },
+      "height": 220.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 276.077,
+        "y": 394.0
+      },
+      "icon_role": "decision",
+      "id": "budget",
+      "role": "decision",
+      "width": 370.0,
+      "x": 262.077,
+      "y": 382.0
+    },
+    {
+      "height": 119.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 149.20299999999997,
+        "y": 663.0
+      },
+      "icon_role": "delay",
+      "id": "prepare",
+      "role": "delay",
+      "width": 370.0,
+      "x": 135.20299999999997,
+      "y": 651.0
+    },
+    {
+      "height": 119.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 276.406,
+        "y": 831.0
+      },
+      "icon_role": "logic",
+      "id": "assign",
+      "role": "logic",
+      "width": 370.0,
+      "x": 262.406,
+      "y": 819.0
+    },
+    {
+      "height": 119.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 22.0,
+        "y": 999.0
+      },
+      "icon_role": "decision",
+      "id": "hooks",
+      "role": "decision",
+      "width": 370.0,
+      "x": 8.0,
+      "y": 987.0
+    },
+    {
+      "height": 98.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 276.077,
+        "y": 1167.0
+      },
+      "icon_role": "logic",
+      "id": "finish",
+      "width": 370.0,
+      "x": 262.077,
+      "y": 1155.0
+    }
+  ],
+  "version": 1,
+  "width": 782
+}

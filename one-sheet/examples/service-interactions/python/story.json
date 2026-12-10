@@ -1,0 +1,84 @@
+{
+  "analysis_id": "1928479a511dd769c7988de2493027b3af7dd1ffc06ccd76cc74ed160d143c22",
+  "edges": [
+    {
+      "from": "receive",
+      "role": "flow",
+      "to": "availability"
+    },
+    {
+      "from": "availability",
+      "role": "flow",
+      "to": "quote"
+    },
+    {
+      "evidence_ids": [
+        "deb048efefd8c36be"
+      ],
+      "from": "availability",
+      "http_method": "GET",
+      "label": "/availability",
+      "role": "flow",
+      "status": "added",
+      "to": "inventory"
+    },
+    {
+      "evidence_ids": [
+        "d2602f0e55d9ff50d"
+      ],
+      "from": "quote",
+      "http_method": "GET",
+      "label": "/quote",
+      "role": "flow",
+      "status": "context",
+      "to": "pricing"
+    }
+  ],
+  "groups": [
+    {
+      "id": "checkout",
+      "node_ids": [
+        "receive",
+        "availability",
+        "quote"
+      ],
+      "title": "Checkout service"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "receive",
+      "status": "context",
+      "summary": "Start the checkout quote.",
+      "title": "Accept quote request"
+    },
+    {
+      "id": "availability",
+      "status": "added",
+      "summary": "Ask Inventory before fetching a price.",
+      "title": "Check availability"
+    },
+    {
+      "id": "quote",
+      "status": "context",
+      "summary": "Send the Pricing response back to the caller.",
+      "title": "Return quote"
+    },
+    {
+      "id": "inventory",
+      "kind": "participant",
+      "role": "external-service",
+      "summary": "Availability lookup.",
+      "title": "Inventory API"
+    },
+    {
+      "id": "pricing",
+      "kind": "participant",
+      "role": "external-service",
+      "summary": "Existing quote provider.",
+      "title": "Pricing API"
+    }
+  ],
+  "title": "Checkout now checks inventory before pricing",
+  "version": 1
+}

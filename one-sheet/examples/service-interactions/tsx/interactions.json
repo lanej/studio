@@ -1,0 +1,75 @@
+{
+  "analysis_id": "b657178989566a61e2568d070530ad01c9e91b897d7aa4ec2d8e302c27f55f97",
+  "diagnostics": {
+    "after": 3,
+    "before": 2,
+    "total": 5
+  },
+  "kind": "interactions",
+  "limit": 200,
+  "next_offset": null,
+  "offset": 0,
+  "records": [
+    {
+      "after": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "'https://inventory.example/availability'"
+          },
+          "detector": "typescript.axios.get",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 3,
+          "line": 3,
+          "path": "service.tsx"
+        }
+      },
+      "before": null,
+      "id": "d6573ac67149e6759",
+      "kind": "http-candidate",
+      "label": "http.get",
+      "owner": "typescript:service.tsx::quote",
+      "status": "added"
+    },
+    {
+      "after": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "'https://pricing.example/quote'"
+          },
+          "detector": "typescript.axios.get",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 4,
+          "line": 4,
+          "path": "service.tsx"
+        }
+      },
+      "before": {
+        "http": {
+          "destination": {
+            "kind": "literal",
+            "text": "'https://pricing.example/quote'"
+          },
+          "detector": "typescript.axios.get",
+          "method": "GET"
+        },
+        "source": {
+          "end_line": 3,
+          "line": 3,
+          "path": "service.tsx"
+        }
+      },
+      "id": "df77277dd82bdfa0e",
+      "kind": "http-candidate",
+      "label": "http.get",
+      "owner": "typescript:service.tsx::quote",
+      "status": "retained"
+    }
+  ],
+  "total": 2
+}

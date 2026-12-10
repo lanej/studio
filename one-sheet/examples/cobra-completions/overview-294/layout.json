@@ -1,0 +1,121 @@
+{
+  "analysis_id": "d780c4c8bc297b41a5cfae66ae1bb3c5ec009fd263da17e27b30d9ee9dae06ab",
+  "body_font_size": 14,
+  "direction": "td",
+  "edge_font_size": 14,
+  "edges": [
+    {
+      "from": "helper",
+      "kind": "conceptual",
+      "label": "produce strings",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 112.072,
+        "x": 82.964,
+        "y": 138.0
+      },
+      "points": [
+        {
+          "x": 139.0,
+          "y": 128.0
+        },
+        {
+          "x": 139.0,
+          "y": 152.5
+        },
+        {
+          "x": 139.0,
+          "y": 177.0
+        }
+      ],
+      "to": "collect"
+    },
+    {
+      "from": "collect",
+      "kind": "conceptual",
+      "label": "choices and directive",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 147.548,
+        "x": 65.226,
+        "y": 349.0
+      },
+      "points": [
+        {
+          "x": 139.0,
+          "y": 339.0
+        },
+        {
+          "x": 139.0,
+          "y": 363.5
+        },
+        {
+          "x": 139.0,
+          "y": 388.0
+        }
+      ],
+      "to": "output"
+    }
+  ],
+  "font": {
+    "body_line_height": 21,
+    "body_px": 14,
+    "family": "Mona Sans",
+    "title_px": 16
+  },
+  "graph_height": 537.0,
+  "graph_offset": {
+    "x": 8.0,
+    "y": 16.0
+  },
+  "graph_width": 278.0,
+  "groups": [],
+  "height": 569,
+  "layout_engine": "dagre 0.1.1",
+  "nodes": [
+    {
+      "height": 120.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 22.0,
+        "y": 42.0
+      },
+      "icon_role": "logic",
+      "id": "helper",
+      "width": 262.0,
+      "x": 8.0,
+      "y": 8.0
+    },
+    {
+      "height": 162.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 22.0,
+        "y": 211.0
+      },
+      "icon_role": "logic",
+      "id": "collect",
+      "width": 262.0,
+      "x": 8.0,
+      "y": 177.0
+    },
+    {
+      "height": 141.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 22.0,
+        "y": 422.0
+      },
+      "icon_role": "logic",
+      "id": "output",
+      "width": 262.0,
+      "x": 8.0,
+      "y": 388.0
+    }
+  ],
+  "version": 1,
+  "width": 294
+}

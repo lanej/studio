@@ -1,0 +1,40 @@
+{
+  "analysis_id": "789820f27daa71cd4c01dee463dc5833cca851198e85670bceb09228a8d0b15b",
+  "diagnostics": {
+    "after": 2,
+    "before": 2,
+    "total": 4
+  },
+  "kind": "edges",
+  "limit": 200,
+  "next_offset": null,
+  "offset": 0,
+  "records": [
+    {
+      "after": [
+        {
+          "end_line": 5,
+          "line": 5,
+          "path": "main.rs"
+        }
+      ],
+      "before": [
+        {
+          "end_line": 5,
+          "line": 5,
+          "path": "main.rs"
+        }
+      ],
+      "contributors": [
+        "d85fdc8b4e48f58df"
+      ],
+      "id": "e5bc9823456380450",
+      "kind": "call",
+      "label": "calls",
+      "source": "dfc3be917602c1905",
+      "status": "changed",
+      "target": "dd8f86443006d3aa6"
+    }
+  ],
+  "total": 1
+}

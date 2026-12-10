@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: stagehand/go.mod
+      - uses: dtolnay/rust-toolchain@stable
       - name: Check Indie
         working-directory: indie
         run: |
@@ -46,6 +47,9 @@ jobs:
       - name: Check Stagehand
         working-directory: stagehand
         run: go test ./...
+      - name: Check OneSheet
+        working-directory: one-sheet
+        run: cargo test --locked
       - name: Assemble release
         run: bun scripts/release-collection.mjs "$GITHUB_REF_NAME" "$RUNNER_TEMP/collection"
       - uses: actions/upload-artifact@v4

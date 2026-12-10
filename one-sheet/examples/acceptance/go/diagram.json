@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "analysis_id": "a0ad731393b200f474988a26c573d266617f32262dc607dcec85d4faaada7df9",
+  "title": "go: supplied value changes",
+  "nodes": [
+    {
+      "id": "entry",
+      "title": "Entry point",
+      "summary": "Changes the value supplied to the helper. Callback target remains unresolved.",
+      "status": "changed",
+      "evidence_ids": [
+        "d132be70efe1cef01",
+        "d8b3a44dc8fa62040"
+      ],
+      "excerpt": {
+        "evidence_id": "d132be70efe1cef01",
+        "revision": "after",
+        "start_line": 5,
+        "text": "func run(callback func()) int {\n    callback()\n    return helper(2)\n}"
+      }
+    },
+    {
+      "id": "helper",
+      "title": "Helper",
+      "summary": "Returns the supplied value.",
+      "status": "context",
+      "evidence_ids": [
+        "d36a1548b7b7be8e2"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "entry",
+      "to": "helper",
+      "label": "calls",
+      "kind": "call"
+    }
+  ],
+  "groups": []
+}

@@ -1,0 +1,1 @@
+{"seeds":[{"path":"completions.go","symbol":"CompletionWithDesc"},{"path":"completions.go","symbol":"FixedCompletions"},{"path":"completions.go","symbol":"Command.getCompletions"},{"path":"completions.go","symbol":"getFlagNameCompletions"},{"path":"completions.go","symbol":"Command.initCompleteCmd"},{"path":"command.go","symbol":"Command.InitDefaultHelpCmd"}],"depth":0}

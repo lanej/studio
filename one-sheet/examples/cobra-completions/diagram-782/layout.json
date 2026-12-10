@@ -1,0 +1,227 @@
+{
+  "analysis_id": "d780c4c8bc297b41a5cfae66ae1bb3c5ec009fd263da17e27b30d9ee9dae06ab",
+  "body_font_size": 14,
+  "direction": "td",
+  "edge_font_size": 14,
+  "edges": [
+    {
+      "from": "helper",
+      "kind": "conceptual",
+      "label": "caller supplies choices",
+      "label_bounds": {
+        "height": 50.0,
+        "width": 103.028,
+        "x": 527.486,
+        "y": 116.0
+      },
+      "points": [
+        {
+          "x": 498.5833333333333,
+          "y": 106.0
+        },
+        {
+          "x": 579.0,
+          "y": 141.0
+        },
+        {
+          "x": 579.0,
+          "y": 176.0
+        }
+      ],
+      "to": "provider"
+    },
+    {
+      "from": "helper",
+      "kind": "conceptual",
+      "label": "format built-in choices",
+      "label_bounds": {
+        "height": 50.0,
+        "width": 102.21600000000001,
+        "x": 141.892,
+        "y": 116.0
+      },
+      "points": [
+        {
+          "x": 273.4166666666667,
+          "y": 106.0
+        },
+        {
+          "x": 193.0,
+          "y": 141.0
+        },
+        {
+          "x": 193.0,
+          "y": 176.0
+        }
+      ],
+      "to": "builtin"
+    },
+    {
+      "from": "provider",
+      "kind": "conceptual",
+      "label": "callback results",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 111.316,
+        "x": 523.342,
+        "y": 284.0
+      },
+      "points": [
+        {
+          "x": 579.0,
+          "y": 274.0
+        },
+        {
+          "x": 579.0,
+          "y": 298.5
+        },
+        {
+          "x": 514.6666666666666,
+          "y": 323.0
+        }
+      ],
+      "to": "collect"
+    },
+    {
+      "from": "builtin",
+      "kind": "conceptual",
+      "label": "built-in results",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 102.258,
+        "x": 141.871,
+        "y": 284.0
+      },
+      "points": [
+        {
+          "x": 193.0,
+          "y": 274.0
+        },
+        {
+          "x": 193.0,
+          "y": 298.5
+        },
+        {
+          "x": 257.33333333333337,
+          "y": 323.0
+        }
+      ],
+      "to": "collect"
+    },
+    {
+      "from": "collect",
+      "kind": "conceptual",
+      "label": "choices and directive",
+      "label_bounds": {
+        "height": 29.0,
+        "width": 147.548,
+        "x": 312.226,
+        "y": 431.0
+      },
+      "points": [
+        {
+          "x": 386.0,
+          "y": 421.0
+        },
+        {
+          "x": 386.0,
+          "y": 445.5
+        },
+        {
+          "x": 386.0,
+          "y": 470.0
+        }
+      ],
+      "to": "output"
+    }
+  ],
+  "font": {
+    "body_line_height": 21,
+    "body_px": 14,
+    "family": "Mona Sans",
+    "title_px": 16
+  },
+  "graph_height": 576.0,
+  "graph_offset": {
+    "x": 5.0,
+    "y": 16.0
+  },
+  "graph_width": 772.0,
+  "groups": [],
+  "height": 608,
+  "layout_engine": "dagre 0.1.1",
+  "nodes": [
+    {
+      "height": 98.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 215.0,
+        "y": 20.0
+      },
+      "icon_role": "logic",
+      "id": "helper",
+      "width": 370.0,
+      "x": 201.0,
+      "y": 8.0
+    },
+    {
+      "height": 98.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 408.0,
+        "y": 188.0
+      },
+      "icon_role": "logic",
+      "id": "provider",
+      "width": 370.0,
+      "x": 394.0,
+      "y": 176.0
+    },
+    {
+      "height": 98.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 22.0,
+        "y": 188.0
+      },
+      "icon_role": "logic",
+      "id": "builtin",
+      "width": 370.0,
+      "x": 8.0,
+      "y": 176.0
+    },
+    {
+      "height": 98.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 215.0,
+        "y": 335.0
+      },
+      "icon_role": "logic",
+      "id": "collect",
+      "width": 370.0,
+      "x": 201.0,
+      "y": 323.0
+    },
+    {
+      "height": 98.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 215.0,
+        "y": 482.0
+      },
+      "icon_role": "logic",
+      "id": "output",
+      "width": 370.0,
+      "x": 201.0,
+      "y": 470.0
+    }
+  ],
+  "version": 1,
+  "width": 782
+}

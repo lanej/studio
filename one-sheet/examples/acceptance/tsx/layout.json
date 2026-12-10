@@ -1,0 +1,243 @@
+{
+  "analysis_id": "f68df5dab502cf3a0760b77d7b976886236eb4920b86b2b67dcf1eb9d84fdd60",
+  "body_font_size": 14,
+  "direction": "lr",
+  "edge_font_size": 14,
+  "edges": [
+    {
+      "from": "entry",
+      "kind": "jsx-reference",
+      "label": "references component",
+      "label_bounds": {
+        "height": 50.0,
+        "width": 86.298,
+        "x": 338.0,
+        "y": 103.5
+      },
+      "points": [
+        {
+          "x": 328.0,
+          "y": 128.5
+        },
+        {
+          "x": 381.149,
+          "y": 128.5
+        },
+        {
+          "x": 434.298,
+          "y": 128.5
+        }
+      ],
+      "to": "helper"
+    }
+  ],
+  "font": {
+    "body_line_height": 21,
+    "body_px": 14,
+    "code_family": "Monaspace Neon Frozen",
+    "family": "Mona Sans",
+    "title_px": 16
+  },
+  "graph_height": 257.0,
+  "graph_offset": {
+    "x": 9.850999999999999,
+    "y": 16.0
+  },
+  "graph_width": 762.298,
+  "groups": [],
+  "height": 289,
+  "layout_engine": "dagre 0.1.1",
+  "nodes": [
+    {
+      "excerpt": {
+        "badge_bounds": {
+          "height": 20.0,
+          "width": 102.668,
+          "x": 22.0,
+          "y": 92.0
+        },
+        "bounds": {
+          "height": 117.0,
+          "width": 292.0,
+          "x": 22.0,
+          "y": 118.0
+        },
+        "language": "tsx",
+        "lines": [
+          {
+            "continuation": false,
+            "height": 21.0,
+            "highlights": [
+              {
+                "color": "#ff7b72",
+                "end": 6,
+                "kind": "keyword",
+                "start": 0
+              },
+              {
+                "color": "#ff7b72",
+                "end": 12,
+                "kind": "keyword",
+                "start": 7
+              },
+              {
+                "color": "#d2a8ff",
+                "end": 16,
+                "kind": "function",
+                "start": 13
+              },
+              {
+                "color": "#ff7b72",
+                "end": 18,
+                "kind": "operator",
+                "start": 17
+              }
+            ],
+            "source_line": 3,
+            "text": "export const run = (callback: (",
+            "width": 269.08,
+            "x": 28.0,
+            "y": 124.0
+          },
+          {
+            "continuation": true,
+            "height": 21.0,
+            "highlights": [
+              {
+                "color": "#ff7b72",
+                "end": 4,
+                "kind": "operator",
+                "start": 2
+              },
+              {
+                "color": "#ff7b72",
+                "end": 9,
+                "kind": "keyword",
+                "start": 5
+              },
+              {
+                "color": "#ff7b72",
+                "end": 13,
+                "kind": "operator",
+                "start": 11
+              }
+            ],
+            "source_line": 3,
+            "text": ") => void) => {",
+            "width": 130.2,
+            "x": 40.0,
+            "y": 145.0
+          },
+          {
+            "continuation": false,
+            "height": 21.0,
+            "highlights": [
+              {
+                "color": "#d2a8ff",
+                "end": 12,
+                "kind": "function",
+                "start": 4
+              }
+            ],
+            "source_line": 4,
+            "text": "    callback();",
+            "width": 130.2,
+            "x": 28.0,
+            "y": 166.0
+          },
+          {
+            "continuation": false,
+            "height": 21.0,
+            "highlights": [
+              {
+                "color": "#ff7b72",
+                "end": 10,
+                "kind": "keyword",
+                "start": 4
+              },
+              {
+                "color": "#ffa657",
+                "end": 18,
+                "kind": "type",
+                "start": 12
+              },
+              {
+                "color": "#79c0ff",
+                "end": 24,
+                "kind": "attribute",
+                "start": 19
+              },
+              {
+                "color": "#ff7b72",
+                "end": 25,
+                "kind": "operator",
+                "start": 24
+              },
+              {
+                "color": "#79c0ff",
+                "end": 27,
+                "kind": "number",
+                "start": 26
+              }
+            ],
+            "source_line": 5,
+            "text": "    return <Helper value={2} />;",
+            "width": 277.76,
+            "x": 28.0,
+            "y": 187.0
+          },
+          {
+            "continuation": false,
+            "height": 21.0,
+            "highlights": [],
+            "source_line": 6,
+            "text": "};",
+            "width": 17.36,
+            "x": 28.0,
+            "y": 208.0
+          }
+        ],
+        "source": {
+          "end_line": 6,
+          "evidence_id": "db77056b74c9c0000",
+          "key": "S1",
+          "label": "main.tsx:3–6",
+          "path": "main.tsx",
+          "revision": "after",
+          "source_url": "https://github.com/pr-flow-fixture/tsx/blob/2adb17166572e80fcdb1dbf5d1eb4a903d7146ac/main.tsx#L3-L6",
+          "start_line": 3,
+          "text_verified": false
+        },
+        "syntax_theme": "github-dark"
+      },
+      "height": 241.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 22.0,
+        "y": 20.0
+      },
+      "icon_role": "logic",
+      "id": "entry",
+      "width": 320.0,
+      "x": 8.0,
+      "y": 8.0
+    },
+    {
+      "height": 77.0,
+      "icon_bounds": {
+        "height": 16.0,
+        "width": 16.0,
+        "x": 448.298,
+        "y": 102.0
+      },
+      "icon_role": "logic",
+      "id": "helper",
+      "width": 320.0,
+      "x": 434.298,
+      "y": 90.0
+    }
+  ],
+  "version": 1,
+  "width": 782
+}

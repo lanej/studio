@@ -1,0 +1,12 @@
+{
+  "analysis_id": "fe01913c5c1813f5e8929522f5fe8183f593c2c092f23ec87f4e2e4efe8f381a",
+  "end_line": 6,
+  "next_start_line": null,
+  "path": "main.py",
+  "revision": "after",
+  "sha": "ba19ca30b2a6281c254264bcb5659c0932a7e03a",
+  "source_url": "https://github.com/pr-flow-fixture/python/blob/ba19ca30b2a6281c254264bcb5659c0932a7e03a/main.py#L1-L6",
+  "start_line": 1,
+  "text": "def helper(value):\n    return value\n\ndef run(callback):\n    callback()\n    return helper(2)\n",
+  "total_lines": 6
+}
