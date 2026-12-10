@@ -14,7 +14,7 @@ import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { registerSocratesControls } from "../lead/extensions/socrates.ts";
-import { continueDiscovery, interrogationContinuation } from "./interrogation-continuation.ts";
+import { acceptedResearchReceipt, continueDiscovery, interrogationContinuation } from "./interrogation-continuation.ts";
 import { specificationGaps, SpecStatus } from "../socrates/spec.ts";
 import { specificationToken } from "../socrates/assessment.ts";
 import { prepareSpecificationFreeze } from "../socrates/freeze.ts";
@@ -32,6 +32,7 @@ import { Discoveries } from "./store.ts";
 import { HandoffPhase, type Discovery } from "./model.ts";
 import { stateDirectory } from "../config/state.ts";
 import { registerSupervision } from "./supervision.ts";
+import { researchWorkspace } from "./research-workspace.ts";
 
 const selectionType = "studio:discovery";
 const continuationType = "studio:socrates-continue";
@@ -40,6 +41,14 @@ const markerSchema = z.object({
   project: z.string(),
   session: z.string().optional(),
 });
+
+interface DiscoveryTurn {
+  record: Discovery;
+  session: string;
+  trigger: string | undefined;
+  completed: boolean;
+  researchEvidence: boolean;
+}
 
 function quotedBeadText(text: string): string {
   return selectorText(text)
@@ -66,7 +75,7 @@ export function registerDiscovery(
   const discoveryBusy = () => pending || runningDiscoveryCommand;
   const documentActionBusy = () => discoveryBusy() || documents.pending();
   let selected: string | undefined;
-  let run: { record: Discovery; session: string; trigger: string | undefined; completed: boolean } | undefined;
+  let run: DiscoveryTurn | undefined;
   const offered = new Map<string, string>();
   const storage = <T>(operation: (store: Discoveries) => T): T => {
     const db = new Discoveries();
@@ -158,6 +167,28 @@ export function registerDiscovery(
     documentActionBusy,
     keybindings?.supervision,
   );
+  pi.registerTool({
+    name: "socrates_research_workspace",
+    label: "Prepare research scratch",
+    description:
+      "Create a private, disposable scratch directory for this selected Socrates discovery. Use it for exploratory Bun scripts, minimal reproductions, synthetic fixtures, benchmarks, and raw results; not for product changes or commits.",
+    parameters: Type.Object({}),
+    async execute(_call, _params, _signal, _update, ctx) {
+      const record = await requireBinding(ctx);
+      if (record.handoff || record.approved !== undefined)
+        throw new Error("This discovery has already been handed off; open a new research discovery");
+      const workspace = researchWorkspace(record.id, stateDirectory(), record.project);
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Private research workspace: ${workspace}\nCreate and run temporary experiments there with the host's permitted tools. Do not commit or stage the probes. Keep inputs read-only, avoid production side effects, and retain only consequential findings and limits in the accepted specification.`,
+          },
+        ],
+        details: { workspace },
+      };
+    },
+  });
   pi.on("session_start", (event, ctx) => {
     selected = undefined;
     run = undefined;
@@ -184,6 +215,7 @@ export function registerDiscovery(
             session: ctx.sessionManager.getSessionId(),
             trigger: event.messageType === "custom" ? event.message.customType : undefined,
             completed: false,
+            researchEvidence: false,
           };
     const directCoding =
       "You are the coding agent in the current checkout. Carry out requested code changes directly, using your editing, shell, and verification tools. For a requested plan, plan locally. Socrates is an optional workflow started by the operator.";
@@ -448,7 +480,13 @@ export function registerDiscovery(
       if (input.action === "revise") {
         const followup = storage((db) => db.reviseHandoff(record, ctx.sessionManager.getSessionId()));
         bind(followup, ctx);
-        run = { record: followup, session: ctx.sessionManager.getSessionId(), trigger: undefined, completed: false };
+        run = {
+          record: followup,
+          session: ctx.sessionManager.getSessionId(),
+          trigger: undefined,
+          completed: false,
+          researchEvidence: false,
+        };
         socrates.refresh(ctx);
         return report(
           "A linked specification revision is selected. Save the corrections and plan only the work still needed.",
@@ -884,6 +922,16 @@ export function registerDiscovery(
       }
     },
   });
+  pi.on("tool_result", (event, ctx) => {
+    if (
+      run !== undefined &&
+      event.toolName === "studio_delegate" &&
+      !event.isError &&
+      run.session === ctx.sessionManager.getSessionId() &&
+      acceptedResearchReceipt(event.details, run.record.id)
+    )
+      run.researchEvidence = true;
+  });
   pi.on("agent_end", (event) => {
     if (!run) return;
     const last = event.messages.findLast((message) => message.role === "assistant");
@@ -964,7 +1012,7 @@ export function registerDiscovery(
           ];
     const decision = interrogationContinuation({
       hasGaps: gaps.length > 0,
-      hasProgress: changed,
+      hasProgress: changed || completed.researchEvidence,
       postFreeze: completed.trigger === frozenDiscoveryTurn,
     });
     if (decision !== "continue") {

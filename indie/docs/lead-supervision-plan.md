@@ -21,6 +21,14 @@ The runtime continues scheduling, fencing attempts, verifying changes, and recon
 
 Bind a proposed acceptance-criterion replacement to the handoff, the held bead’s revision, and the source decision’s identity and revision. Confirm all three before applying the change and releasing the hold. A mismatch requires a fresh review. Dismissal retains the hold. Resume through **/plan-amend BEAD**, which also offers the existing **Release unchanged** action. [Recovery and amendment contracts](../RUNTIME.md#recover-a-handed-off-plan)
 
+## Cold supervision model context
+
+When the approved handoff enters supervision, the model sees the current supervision notice (or current operator turn) and subsequent tool replies, not the prior discovery/planning conversation. This is **context filtering**, not transcript deletion: the operator's session history remains available to inspect.
+
+Before taking action the supervisor must read the accepted scope, requirements, decisions, approved plan and current receipts from the persisted discovery store and Beads via `recover_socrates_work`. These currently live in SQLite and Beads, not yet in committed repository-native `spec/` files. [Socrates #2](https://github.com/lanej/socrates/issues/2) tracks that publication contract and the cold-start test against repository-owned knowledge.
+
+A stale notice cannot gain recovery authority, even if its own message remains visible to the model. A missing or inconsistent approved record is a blocker rather than license to fill the gap from conversational memory.
+
 ## Supervision lifecycle
 
 ```mermaid

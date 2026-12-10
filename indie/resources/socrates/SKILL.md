@@ -15,6 +15,18 @@ Read [the shared dialogue procedure](references/dialogue.txt) before initializin
 
 Apply the shared procedure's host-specific session and question routing. A fully specified request can pass readiness immediately. Respect active write restrictions and identify any artifact that has not been persisted.
 
+## Fresh-context research delegation
+
+For independent questions about committed repository facts, call `studio_delegate` with `role: "explorer"`, `purpose: "research"`, and one self-contained `brief`. The child has a new isolated context and only read-only snapshot tools. Use returned paths and line evidence to advance the decision frontier; treat its conclusions as evidence to check, not new operator decisions. Use the private research workspace for experiments requiring code writes. Continue the same interrogation after the finding.
+
+## Disposable research writes
+
+Research is not restricted to reading. For consequential hypotheses, use `socrates_research_workspace` to obtain a private per-discovery directory outside the checkout, then write and run throwaway Bun scripts, reproductions, or synthetic fixtures using permitted host tools. Do not commit raw probes or present them as implementation. Test alternatives and retain only material observations and their limits. Production changes still require authorization.
+
+## Decision frontier
+
+Resolve current factual uncertainties through research or a disposable probe. Ask one meaningful operator decision at a time, then advance to newly unblocked questions immediately. The decision record is sufficient working state; no batch questionnaire or new issue graph is required.
+
 ## Active interview
 
 The operator invokes `/socrates` once. After each answer, reconcile it and actively resolve the next gap or call the native question tool again in the same turn. If the host finishes a turn, Studio can resume after recorded progress; do not ask the operator to type "continue". An unanswered question, dismissal, actual blocker, or approved endpoint may pause the session. Do not repeat unchanged inquiries.

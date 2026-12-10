@@ -17,6 +17,20 @@ const statusKey = "studio-supervision";
 const supervisionPollMs = 1_500;
 const noticeRetryMs = 10_000;
 const turnType = "studio:supervision";
+
+/**
+ * Supervision requests start from the current operator/goal turn, not from the
+ * discovery dialogue. The persisted approval and task receipts are authoritative.
+ */
+export function supervisionContext<T extends { readonly role: string; readonly customType?: string }>(
+  messages: readonly T[],
+): T[] {
+  const start = messages.findLastIndex(
+    (message) => message.role === "user" || (message.role === "custom" && message.customType === turnType),
+  );
+  return start < 0 ? [] : messages.slice(start);
+}
+
 const superviseTools = new Set(["recover_socrates_work", "ask_user_question", "read", "grep", "find", "ls"]);
 const noticeSchema = z.object({
   discovery: z.uuid(),
@@ -360,9 +374,14 @@ export function registerSupervision(
         systemPrompt:
           activeDiscovery === undefined
             ? `${event.systemPrompt}\n\nThis supervision notice belongs to a different or obsolete handoff. End the turn without acting.`
-            : `${event.systemPrompt}\n\nStudio is supervising the selected approved handoff. Inspect it with recover_socrates_work. Use bounded corrections or resume when evidence authorizes them. Respect the session’s attendance mode when a consequential decision is needed. Leave implementation to Producer and report completion from retained receipts. If work is progressing, give a short status and yield. Use a separate discovery or end this selection for work outside this goal.`,
+            : `${event.systemPrompt}\n\nStudio is supervising the approved handoff · ${record?.title ?? "Unknown goal"} · discovery ${record?.id ?? "unknown"} · root bead ${record?.graph?.["root"] ?? "unknown"}. Prior discovery dialogue is excluded from this model turn. First read the approved specification, plan and current execution receipts with recover_socrates_work; the saved discovery and Beads records, not conversation summaries, are authoritative. Apply bounded corrections only when current evidence authorizes them. Leave implementation to Producer and report completion from verified receipts. If work is progressing, report a short status and yield.`,
       };
     return undefined;
+  });
+  pi.on("context", (event) => {
+    if (!active) return undefined;
+    // A stale notice retains its own turn for diagnosis, but cannot use recovery tools.
+    return { messages: supervisionContext(event.messages) };
   });
   pi.on("tool_call", (event, ctx) => {
     if (

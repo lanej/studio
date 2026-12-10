@@ -26,6 +26,8 @@ export const recordSchema = z.object({
   id: z.uuid(),
   parent: z.string(),
   role: roleSchema,
+  purpose: z.literal("research").optional(),
+  discovery: z.uuid().optional(),
   source: z.string(),
   repository: z.string(),
   model: z.string(),
