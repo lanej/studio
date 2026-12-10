@@ -57,6 +57,11 @@ async function execute(parsed: ParsedCommand): Promise<void> {
     case "repairs":
       await repairsCLI(parsed);
       return;
+    case "review": {
+      const { reviewCLI } = await import("./review/cli.js");
+      await reviewCLI(parsed);
+      return;
+    }
     case "history":
       await submissionsCLI(parsed);
       return;

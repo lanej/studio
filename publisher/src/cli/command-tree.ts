@@ -8,6 +8,7 @@ import { commands as notificationsCommands } from "../notifications/notification
 import { commands as mergingCommands } from "../merging/merging-commands.js";
 import { commands as repairsCommands } from "../repairs/repairs-commands.js";
 import { commands as activityCommands } from "../activity/activity-commands.js";
+import { commands as reviewCommands } from "../review/commands.js";
 import { commands as historyCommands } from "../submissions/history-commands.js";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -44,6 +45,7 @@ export const commandSpecs: CommandSpec[] = [
   ...activityCommands,
   ...diagnosticsCommands,
   ...historyCommands,
+  ...reviewCommands,
 ];
 // These forms occur in durable notices or installed hook definitions.
 const compatibility: CommandSpec[] = [
@@ -149,6 +151,9 @@ export function commandTree(
         "merge-ready": ["head"],
         "queue-chain": ["intent-file"],
         "dependency-confirm": ["pr", "prerequisite", "reason"],
+        "review-request": ["producer-socket", "request-id"],
+        "review-status": ["producer-socket"],
+        "review-publish": ["producer-socket"],
         "record-activity": ["name", "outcome", "operation-id", "request-id", "detail"],
       };
       if (required[spec.route]?.includes(flags.split(" ")[0]?.slice(2) ?? "") === true) option.makeOptionMandatory();

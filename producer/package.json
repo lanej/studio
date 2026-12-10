@@ -11,5 +11,10 @@
     "link:indie": "bun scripts/link-indie.ts",
     "check:ui": "bun scripts/check-ui.ts",
     "test": "bun test tests/"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.17.0",
+    "@connectrpc/connect": "2.3.0",
+    "@connectrpc/connect-node": "2.3.0"
   }
 }

@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -45,6 +46,13 @@ for (const { name, target } of links) {
       `Preserving existing dependency ${path}. Use a fresh Producer checkout to bind a different Indie package.`,
     );
 }
+const installation = spawnSync(process.execPath, ["install", "--frozen-lockfile", "--ignore-scripts"], {
+  cwd: root,
+  stdio: "inherit",
+});
+if (installation.error) throw installation.error;
+if (installation.status !== 0) throw new Error("Unable to prepare Producer's pinned review service dependencies.");
+
 for (const { name, target } of links) {
   const path = join(root, "node_modules", name);
   if (lstatSync(path, { throwIfNoEntry: false })) continue;

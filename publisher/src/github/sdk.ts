@@ -4,11 +4,13 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
+export type GitHubRequestField = string | boolean | string[] | Record<string, string | number>[];
+
 export interface GitHubRequest {
   method: "GET" | "POST" | "PUT" | "PATCH";
   path: string;
   headers?: Record<string, string>;
-  data?: Record<string, string | boolean | string[]>;
+  data?: Record<string, GitHubRequestField>;
 }
 export interface GitHubResponse {
   status: number;

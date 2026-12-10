@@ -38,6 +38,11 @@ const outputs: Record<Capability, Readonly<Record<string, Projection>>> = {
     ]),
   ),
   history: historyOutputs,
+  review: {
+    "review-request": fields(["reviewId", "pullRequestUrl"]),
+    "review-status": fields(["reviewId", "pullRequestUrl", "state", "reviewedHeadSha", "findings", "reason"]),
+    "review-publish": fields(["reviewId", "pullRequestUrl", "reviewedHeadSha", "reviewUrl"]),
+  },
   publication: publicationOutputs,
 };
 
