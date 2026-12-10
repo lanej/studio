@@ -126,6 +126,13 @@ jobs:
           name: diff-readability-${{ matrix.bun }}
           path: ${{ runner.temp }}/diff-evidence
       - run: bun run check
+      - name: Verify native Indie web access admission
+        if: matrix.bun == 'minimum'
+        run: |
+          bun acceptance/pi-resources.ts
+          for scenario in headless default disabled offline no-extensions no-tools; do
+            STUDIO_TEST_WEB_ACCESS="$scenario" bun acceptance/pi-resources.ts
+          done
       - run: bun acceptance/attendance.ts
       - name: Verify native conversation interfaces
         run: |
