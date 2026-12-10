@@ -1,43 +1,11 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
+import { type ProviderModel, resolveProvider } from "../../integrations/providers/descriptor.ts";
 
 const genericTools = new Set(["web_search", "fetch_content", "get_search_content", "source_check"]);
 const hostedTypes = new Set(["web_search", "web_search_preview"]);
-const modelVersion = /^openai\.gpt-(\d+)\.(\d+)(?:-[a-z0-9.-]+)?$/u;
-const endpoint = /^bedrock-mantle\.(us-east-1|us-east-2|us-west-2|us-gov-west-1)\.api\.aws$/u;
-const govModels = new Set(["openai.gpt-5.4", "openai.gpt-5.6-terra", "openai.gpt-5.6-luna"]);
-
-export interface SearchModel {
-  provider: string;
-  api: string;
-  id: string;
-  baseUrl: string;
-}
-
-export function mantleSearchSupported(model: SearchModel | undefined): boolean {
-  if (model?.provider !== "bedrock-mantle" || model.api !== "openai-responses") return false;
-  let url: URL;
-  try {
-    url = new URL(model.baseUrl);
-  } catch {
-    return false;
-  }
-  if (
-    url.protocol !== "https:" ||
-    !endpoint.test(url.hostname) ||
-    !/^\/openai\/v1\/?$/u.test(url.pathname) ||
-    url.username !== "" ||
-    url.password !== "" ||
-    url.port !== "" ||
-    url.search !== "" ||
-    url.hash !== ""
-  )
-    return false;
-  if (url.hostname.includes("us-gov-")) return govModels.has(model.id);
-  const match = modelVersion.exec(model.id);
-  if (!match) return false;
-  const major = Number(match[1]);
-  return major > 5 || (major === 5 && Number(match[2]) >= 4);
+function mantleSearchSupported(model: ProviderModel | undefined): boolean {
+  return model !== undefined && resolveProvider(model).capabilities.hostedWebSearch;
 }
 
 const toolSchema = z.looseObject({
@@ -51,7 +19,7 @@ const requestSchema = z.looseObject({
 });
 
 /** Rewrite only an admitted primary model request; auxiliary inference may omit tools. */
-export function mantleSearchRequest(payload: unknown, model: SearchModel | undefined, enabled: boolean): unknown {
+export function mantleSearchRequest(payload: unknown, model: ProviderModel | undefined, enabled: boolean): unknown {
   if (!enabled || !mantleSearchSupported(model)) return undefined;
   const parsed = requestSchema.safeParse(payload);
   if (!parsed.success || parsed.data.model !== model?.id || parsed.data.tool_choice === "none") return undefined;
