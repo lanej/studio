@@ -29,4 +29,10 @@ jobs:
       - run: bun acceptance/pi-resources.ts
       - run: bun acceptance/pi-resources.ts
         env:
-          STUDIO_TEST_WEB_ACCESS: '1'
+          STUDIO_TEST_WEB_ACCESS: default
+      - run: bun acceptance/pi-resources.ts
+        env:
+          STUDIO_TEST_WEB_ACCESS: disabled
+      - run: bun acceptance/pi-resources.ts
+        env:
+          STUDIO_TEST_WEB_ACCESS: no-extensions
