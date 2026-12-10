@@ -2,7 +2,8 @@ import { Terminal } from "@xterm/headless";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
+import { writeFile } from "node:fs/promises";
+import type { CaptureTheme } from "./capture-theme.ts";
 
 export interface TerminalCell {
   data: string;
@@ -23,11 +24,8 @@ interface PngOptions {
   lastRow?: number;
   firstColumn?: number;
   lastColumn?: number;
-  foreground?: string;
-  background?: string;
   cellWidth?: number;
   cellHeight?: number;
-  ansiPalette?: string[];
 }
 
 const emptyCell: TerminalCell = {
@@ -122,7 +120,11 @@ export class TerminalScreen {
   readonly #placed = new Map<number, Map<number, TerminalCell>>();
   #pending = Promise.resolve();
 
-  constructor(columns: number, rows: number) {
+  constructor(
+    columns: number,
+    rows: number,
+    private readonly resolveTheme?: () => CaptureTheme,
+  ) {
     this.#terminal = new Terminal({ cols: columns, rows, scrollback: 0, allowProposedApi: true });
   }
 
@@ -234,19 +236,30 @@ export class TerminalScreen {
     }
   }
 
-  async png(options: PngOptions = {}): Promise<Uint8Array> {
+  captureTheme(): CaptureTheme {
+    if (this.resolveTheme === undefined) throw new Error("A terminal theme is required for native screenshots");
+    return this.resolveTheme();
+  }
+
+  async writePng(path: string, options: PngOptions = {}, theme = this.captureTheme()): Promise<void> {
+    const png = await this.png(options, theme);
+    await Promise.all([
+      writeFile(path, png),
+      writeFile(path.replace(/\.png$/u, ".theme.json"), `${JSON.stringify(theme, null, 2)}\n`),
+    ]);
+  }
+
+  async png(options: PngOptions = {}, theme = this.captureTheme()): Promise<Uint8Array> {
     await this.settled();
     renderer ??= loadRenderer();
     const { fonts, family } = await renderer;
-    const palette = options.ansiPalette ?? sageUI.ansi;
+    const { foreground, background, ansiPalette } = theme;
     const firstRow = Math.max(0, options.firstRow ?? 0);
     const lastRow = Math.min(this.rows, options.lastRow ?? this.rows);
     const firstColumn = Math.max(0, options.firstColumn ?? 0);
     const lastColumn = Math.min(this.columns, options.lastColumn ?? this.columns);
     const width = options.cellWidth ?? 10;
     const height = options.cellHeight ?? 21;
-    const foreground = options.foreground ?? sageUI.roles.text;
-    const background = options.background ?? sageUI.roles.surface;
     const backgrounds: string[] = [];
     const glyphs: string[] = [];
     for (let row = firstRow; row < lastRow; row++) {
@@ -257,11 +270,11 @@ export class TerminalScreen {
         const fg =
           cell.fg === "default"
             ? foreground
-            : ((cell.fgAnsi === undefined ? undefined : palette[cell.fgAnsi]) ?? `#${cell.fg}`);
+            : ((cell.fgAnsi === undefined ? undefined : ansiPalette[cell.fgAnsi]) ?? `#${cell.fg}`);
         const bg =
           cell.bg === "default"
             ? background
-            : ((cell.bgAnsi === undefined ? undefined : palette[cell.bgAnsi]) ?? `#${cell.bg}`);
+            : ((cell.bgAnsi === undefined ? undefined : ansiPalette[cell.bgAnsi]) ?? `#${cell.bg}`);
         const ink = cell.reverse ? bg : fg;
         const paper = cell.reverse ? fg : bg;
         if (paper !== background)

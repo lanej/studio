@@ -1,9 +1,9 @@
+import { PhotonImage } from "@silvia-odwyer/photon-node";
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
-import terminalTheme from "../resources/sage-terminal-ui.json" with { type: "json" };
 import { sageFixture } from "./markdown-theme.ts";
 import {
   complete,
@@ -177,6 +177,23 @@ console.log(session.getSessionFile());`,
     assert(!terminal.text().includes("# Skill heading"), terminal.text());
     assert(!terminal.text().includes("**second item**"), terminal.text());
     await terminal.capture("skill-expanded");
+    const { screen } = terminal;
+    const blankRow = screen.display.findIndex((line, row) => {
+      const cell = screen.cell(row, screen.columns - 1);
+      return line.trim() === "" && cell.data === " " && cell.fg === "default" && cell.bg === "default" && !cell.reverse;
+    });
+    assert(blankRow >= 0, "Expected a blank terminal cell with default colors");
+    const image = PhotonImage.new_from_byteslice(await Bun.file(join(output, "skill-expanded-100.png")).bytes());
+    try {
+      const pixel = (blankRow * 21 * image.get_width() + (screen.columns - 1) * 10) * 4;
+      assert.deepEqual(
+        [...image.get_raw_pixels().slice(pixel, pixel + 4)],
+        [13, 21, 19, 255],
+        "Sage-painted skill output must use Sage Midnight for blank terminal cells",
+      );
+    } finally {
+      image.free();
+    }
     await terminal.resize(60, 32);
     await terminal.contains("Documentation");
     await terminal.contains("const answer = 42;");
@@ -213,16 +230,7 @@ console.log(session.getSessionFile());`,
     terminal.assertStyledText("NULL", { fg: sage.vars.syntaxNull, lines: [defaultRow] });
     terminal.assertStyledText("true", { fg: sage.vars.syntaxBooleanTrue });
     assert.doesNotMatch(terminal.text(), /Previous metric|Later metric/u);
-    await writeFile(
-      join(output, "ranged-yaml.png"),
-      await terminal.screen.png({
-        foreground: terminalTheme.roles.text,
-        background: terminalTheme.roles.surface,
-        ansiPalette: terminalTheme.ansi,
-        cellWidth: 10,
-        cellHeight: 23,
-      }),
-    );
+    await terminal.screen.writePng(join(output, "ranged-yaml.png"), { cellHeight: 23 });
     await terminal.send("\x0f");
     await terminal.resize(100, 32);
     await terminal.send("Read the fallback fixtures.\r");

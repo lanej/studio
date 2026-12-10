@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { piCaptureTheme, type CaptureTheme } from "./capture-theme.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -232,6 +233,7 @@ class Capture {
   constructor(
     private readonly terminal: ZellijTerminal,
     private readonly output: string | undefined,
+    private readonly theme: CaptureTheme,
   ) {}
 
   async resize(columns: number): Promise<void> {
@@ -260,7 +262,7 @@ class Capture {
       }
       await saveJson(`${prefix}-geometry.json`, panes);
       await writeFile(`${prefix}.txt`, `${screen.display.join("\n")}\n`);
-      await writeFile(`${prefix}.png`, await screen.png({ cellWidth: 10, cellHeight: 21 }));
+      await screen.writePng(`${prefix}.png`, {}, this.theme);
     } finally {
       screen.dispose();
     }
@@ -774,7 +776,7 @@ async function run(output: string | undefined): Promise<void> {
       let primary: unknown;
       try {
         terminal = new ZellijTerminal(pty, root, env);
-        const capture = new Capture(terminal, output);
+        const capture = new Capture(terminal, output, piCaptureTheme(project, agent));
         try {
           await journey(home, env, nvim, session, terminal, capture, provider, output);
         } catch (error) {

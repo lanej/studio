@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { run } from "../process.ts";
+import { piCaptureTheme, type CaptureTheme } from "./capture-theme.ts";
 import { NativePty } from "./native-pty.ts";
 import { TerminalScreen } from "./terminal-screen.ts";
 
@@ -157,8 +158,6 @@ export function tool(name: string, argumentsValue: unknown, id = name) {
   };
 }
 
-type CaptureColors = { foreground: string; background: string; ansiPalette?: string[] };
-
 type TerminalOptions = {
   project: string;
   env: NodeJS.ProcessEnv;
@@ -170,7 +169,6 @@ type TerminalOptions = {
   model?: string;
   launcher?: string | undefined;
   args?: string[];
-  captureColors?: CaptureColors;
 };
 type Frame = [top: number, bottom: number, left: number, right: number];
 type Selection = [row: number, column: number, label: string];
@@ -181,7 +179,6 @@ export class PiTerminal {
   readonly screen: TerminalScreen;
   readonly pty: NativePty;
   readonly output: string | undefined;
-  #captureColors: CaptureColors;
   #screenFailure: Error | undefined;
   #synchronizedOutput = false;
   #modePrefix = "";
@@ -199,12 +196,12 @@ export class PiTerminal {
       args = [],
     } = options;
     this.output = output;
-    this.#captureColors = options.captureColors ?? {
-      foreground: sage.colors.text,
-      background: sage.export.pageBg,
-      ansiPalette: sageUI.ansi,
-    };
-    this.screen = new TerminalScreen(columns, rows);
+    const themeAt = args.lastIndexOf("--use-theme");
+    this.screen = new TerminalScreen(columns, rows, () => {
+      const agent = env["PI_CODING_AGENT_DIR"];
+      if (agent === undefined) throw new Error("PI_CODING_AGENT_DIR is required for native screenshots");
+      return piCaptureTheme(project, agent, themeAt === -1 ? undefined : args[themeAt + 1]);
+    });
     this.pty = new NativePty(
       [
         options.launcher ?? join(root, "scripts/indie"),
@@ -288,7 +285,7 @@ export class PiTerminal {
     await this.pump(300);
   }
 
-  async capture(name: string, rows?: { firstRow: number; lastRow: number }): Promise<void> {
+  async capture(name: string, rows?: { firstRow: number; lastRow: number }, theme?: CaptureTheme): Promise<void> {
     if (this.output === undefined) return;
     await this.screen.settled();
     await mkdir(this.output, { recursive: true });
@@ -296,7 +293,7 @@ export class PiTerminal {
     await Promise.all([
       writeFile(`${prefix}.txt`, `${this.text()}\n`),
       writeFile(`${prefix}.ansi`, this.raw),
-      this.screen.png({ ...this.#captureColors, ...rows }).then((png) => writeFile(`${prefix}.png`, png)),
+      this.screen.writePng(`${prefix}.png`, rows, theme),
     ]);
   }
 

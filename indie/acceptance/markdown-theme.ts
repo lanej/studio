@@ -21,9 +21,6 @@ const codePath = join(root, "acceptance/fixtures/coding-theme.ts.txt");
 const symbols = join(root, "acceptance/fixtures/symbols.woff2");
 const identities = join(root, "acceptance/fixtures/identity-glyphs.ttf");
 export const theme = join(root, "resources/sage-midnight.json");
-const palette = z
-  .object({ ansi: z.array(z.string()) })
-  .parse(await readJson(join(root, "resources/sage-terminal-ui.json")));
 const colors = {
   heading: "#ACC8B7",
   text: "#D7DFD9",
@@ -120,18 +117,11 @@ export async function captureSage(terminal: PiTerminal, output: string, name: st
   const grid = Array.from({ length: screen.rows }, (_, y) =>
     Array.from({ length: screen.columns }, (_, x) => screen.cell(y, x)),
   );
-  const png = await screen.png({
-    foreground: colors.text,
-    background: colors.surface,
-    ansiPalette: palette.ansi,
-    cellWidth: 10,
-    cellHeight: 23,
-  });
   await Promise.all([
     writeJson(join(output, `${name}.grid.json`), grid),
     writeFile(join(output, `${name}.ansi`), terminal.raw),
     writeFile(join(output, `${name}.txt`), `${terminal.text()}\n`),
-    writeFile(join(output, `${name}.png`), png),
+    screen.writePng(join(output, `${name}.png`), { cellWidth: 10, cellHeight: 23 }),
   ]);
   for (const text of [
     "Failed to load",

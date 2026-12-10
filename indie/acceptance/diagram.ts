@@ -1,11 +1,12 @@
+import { PhotonImage } from "@silvia-odwyer/photon-node";
 import assert from "node:assert/strict";
+import { piCaptureTheme } from "./capture-theme.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { copyFile, mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { extname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
-import sageTerminal from "../resources/sage-terminal-ui.json" with { type: "json" };
 import {
   complete,
   completionSchema,
@@ -287,11 +288,6 @@ try {
     project,
     env,
     output,
-    captureColors: {
-      foreground: sageTerminal.roles.text,
-      background: sageTerminal.roles.surface,
-      ansiPalette: sageTerminal.ansi,
-    },
   };
   const session = join(home, "conversation.jsonl");
   if (mermaid === true) {
@@ -447,6 +443,7 @@ try {
         );
       }, "Pi did not finish reloading keybindings");
     };
+    let generated: string;
     try {
       await waitForTurn(restored, responseText.dismiss);
       await restored.send("/diagram\r");
@@ -461,7 +458,7 @@ try {
       assert.equal(requests, 6);
       await writeFile(
         config,
-        '[display.theme.colors]\nborderAccent = "#91C4F7"\n[display.theme.vars]\nfooterBg = "#29415D"\n[keybindings.diagram]\nzoom = "z"\n',
+        '[display.theme.colors]\nborderAccent = "#91C4F7"\n[display.theme.export]\npageBg = "#10243A"\n[display.theme.vars]\nfooterBg = "#29415D"\n[keybindings.diagram]\nzoom = "z"\n',
       );
       await reload();
       await restored.wait(
@@ -477,7 +474,12 @@ try {
       );
       await restored.send("z");
       await restored.contains("▸ System context");
-      await restored.capture("diagram-toml-theme");
+      const themeFile = (await readdir(join(agent, "themes"))).find((name) =>
+        name.startsWith("studio-toml-sage-midnight-"),
+      );
+      assert(themeFile !== undefined, "The fixture did not produce a Pi theme to select");
+      generated = themeFile.replace(/\.json$/u, "");
+      await restored.capture("diagram-toml-theme", undefined, piCaptureTheme(project, agent, generated));
       await restored.send("\x1b");
       await restored.wait(() => !restored.text().includes("z zoom"), "Remapped inspector did not close");
       await writeFile(config, "");
@@ -492,13 +494,9 @@ try {
     } finally {
       await restored.close();
     }
-    const generated = (await readdir(join(agent, "themes"))).find((name) =>
-      name.startsWith("studio-toml-sage-midnight-"),
-    );
-    assert(generated !== undefined, "The fixture did not produce a Pi theme to select");
     await writeJson(settings, {
       ...z.record(z.string(), z.unknown()).parse(await readJson(settings)),
-      theme: generated.replace(/\.json$/u, ""),
+      theme: generated,
     });
     const saved = new PiTerminal({ ...terminalOptions, session, columns: 100, rows: 25 });
     try {
@@ -506,6 +504,25 @@ try {
         () => saved.raw.includes("48;2;41;65;93m"),
         "A new Pi process lost the saved generated theme's footer variable",
       );
+      const { screen } = saved;
+      assert.equal(screen.captureTheme().name, generated);
+      const column = screen.columns - 1;
+      const row = screen.display.findIndex((_, index) => {
+        const cell = screen.cell(index, column);
+        return cell.data === " " && cell.bg === "default" && !cell.reverse;
+      });
+      assert(row >= 0, "Expected a blank cell with the terminal’s default background");
+      const png = await screen.png({ firstRow: row, lastRow: row + 1, firstColumn: column, lastColumn: column + 1 });
+      const image = PhotonImage.new_from_byteslice(png);
+      try {
+        assert.deepEqual(
+          [...image.get_raw_pixels().slice(0, 4)],
+          [16, 36, 58, 255],
+          "The captured blank cell must use the generated theme’s canvas color",
+        );
+      } finally {
+        image.free();
+      }
       await saved.capture("diagram-saved-toml-theme");
     } finally {
       await saved.close();

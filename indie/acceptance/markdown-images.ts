@@ -3,7 +3,6 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { PhotonImage, resize, SamplingFilter, watermark } from "@silvia-odwyer/photon-node";
 import { z } from "zod";
-import terminalTheme from "../resources/sage-terminal-ui.json" with { type: "json" };
 import { sageFixture } from "./markdown-theme.ts";
 import {
   complete,
@@ -47,9 +46,6 @@ const rows = 34;
 const cellWidth = 9;
 const cellHeight = 18;
 const captureStyle = {
-  foreground: terminalTheme.roles.text,
-  background: terminalTheme.roles.surface,
-  ansiPalette: terminalTheme.ansi,
   cellWidth,
   cellHeight,
 };
@@ -250,7 +246,8 @@ async function captureGraphic(terminal: PiTerminal) {
   try {
     await replay.feed(raw.subarray(0, placement));
     const { x, y } = replay.cursor;
-    const base = PhotonImage.new_from_byteslice(await terminal.screen.png(captureStyle));
+    const theme = terminal.screen.captureTheme();
+    const base = PhotonImage.new_from_byteslice(await terminal.screen.png(captureStyle, theme));
     const graphic = PhotonImage.new_from_byteslice(png);
     try {
       const width = widthCells * cellWidth;
@@ -269,6 +266,7 @@ async function captureGraphic(terminal: PiTerminal) {
         scaled.free();
       }
       await writeFile(join(output, "local-markdown-image.png"), base.get_bytes());
+      await writeJson(join(output, "local-markdown-image.theme.json"), theme);
     } finally {
       graphic.free();
       base.free();
@@ -425,7 +423,7 @@ console.log(s.getSessionFile());`,
         await terminal.contains(alt);
         assert(!terminal.raw.includes("\x1b]1337;File=") && !terminal.raw.includes("\x1b_Ga=T"));
         if (scenario === "none")
-          await writeFile(join(output, "markdown-image-fallback.png"), await terminal.screen.png(captureStyle));
+          await terminal.screen.writePng(join(output, "markdown-image-fallback.png"), captureStyle);
       }
     } finally {
       await terminal.close();

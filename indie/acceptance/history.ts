@@ -150,9 +150,7 @@ try {
       writeFile(join(output, `${name}.ansi`), Buffer.concat([raw, terminal.raw])),
       writeFile(join(output, `${name}.txt`), terminal.text()),
       writeJson(join(output, `${name}.json`), await observed()),
-      terminal.screen
-        .png({ foreground: palette.roles.text, background: palette.roles.surface, ansiPalette: palette.ansi })
-        .then((bytes) => writeFile(join(output, `${name}.png`), bytes)),
+      terminal.screen.writePng(join(output, `${name}.png`)),
     ]);
   }
 

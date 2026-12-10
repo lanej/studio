@@ -42,12 +42,9 @@ const rolesSchema = z.record(z.string(), z.string());
 const sage = z
   .object({ states: rolesSchema, roles: rolesSchema, symbols: rolesSchema })
   .parse(await readJson(join(root, "resources/sage-terminal-ui.json")));
-const captureTheme = z
-  .object({ roles: rolesSchema, ansi: z.array(z.string()) })
-  .parse(await readJson(join(root, "resources", "sage-terminal-ui.json")));
+const { roles } = sage;
 const colorFile = "sage-midnight.json";
 const theme = z.object({ colors: rolesSchema }).parse(await readJson(join(root, "resources", colorFile))).colors;
-const roles = captureTheme.roles;
 function requireGlyph(value: string | undefined): string {
   assert(value !== undefined, "Missing Sage task glyph");
   return value;
@@ -56,11 +53,6 @@ const selection = requireGlyph(sage.symbols["ui.selection"]);
 const running = requireGlyph(sage.states["execution.running"]);
 const open = requireGlyph(sage.symbols["task.open"]);
 const closed = requireGlyph(sage.symbols["task.closed"]);
-const colors = {
-  foreground: roles["text"] ?? "#D7DFD9",
-  background: roles["surface"] ?? "#0D1513",
-  ansiPalette: captureTheme.ansi,
-};
 
 const reviewProject = "a93fe08d-5663-4c9b-bf6e-97a846663808";
 const repairId = "5aa0f531-21d0-435a-9152-51dfcbb7ce3f";
@@ -204,15 +196,17 @@ async function capture(terminal: PiTerminal, name: string, startAt?: string): Pr
   const filename = reviewMode && screen.columns === wide.columns ? name : `${name}-${String(screen.columns)}`;
   const staging = await mkdtemp(join(output, ".capture-"));
   try {
-    const image = await screen.png({
-      ...colors,
+    await screen.writePng(join(staging, `${filename}.png`), {
       firstRow,
       lastRow,
       cellWidth: reviewMode ? 11 : 9,
       cellHeight: reviewMode ? 23 : 18,
     });
+    for (const extension of ["png", "theme.json"]) {
+      const target = `${filename}.${extension}`;
+      await rename(join(staging, target), join(output, target));
+    }
     for (const [extension, content] of [
-      ["png", image],
       ["txt", `${lines.join("\n")}\n`],
       ["ansi", terminal.raw],
     ] as const) {
@@ -876,7 +870,11 @@ else if (args.includes("show")) console.log(JSON.stringify(items.filter(({id}) =
         keybindings: { lead: { openTasks: "ctrl+," }, tasks: { refresh: "z" } },
       }
     : { beads: { workspace, database: "fixture", branch: "main", executable: boundary } };
-  const { agent, project, state, env } = await fixtureHome(home, { projectName, port, config });
+  const { agent, project, state, env } = await fixtureHome(home, {
+    projectName,
+    port,
+    config,
+  });
   for (const kind of ["CACHE", "CONFIG", "DATA", "STATE"])
     env[`XDG_${kind}_HOME`] = join(home, `xdg-${kind.toLowerCase()}`);
   const settingsPath = join(agent, "settings.json");

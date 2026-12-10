@@ -97,6 +97,7 @@ workflowTest("shared runtime inputs and the full CLI integration retain their co
     ],
   );
   for (const path of [
+    "acceptance/capture-theme.ts",
     "acceptance/install-beads-fixture.ts",
     "acceptance/native-pty.ts",
     "acceptance/operator-decision.ts",
