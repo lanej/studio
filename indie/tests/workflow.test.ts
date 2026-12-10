@@ -206,7 +206,7 @@ await test("CLI reads the explicitly configured source and dispatch never alloca
       ["config.example.toml", installedExample],
     ] as const) {
       assert.equal(publishedTools.parse(value).lead.tools.codemode, true, `${source} should enable lead codemode`);
-      assert.equal(publishedTools.parse(value).lead.tools.web_access, false, `${source} must not enable web access`);
+      assert.equal(publishedTools.parse(value).lead.tools.web_access, true, `${source} should enable lead web access`);
     }
     assert.equal(configSchema.parse(example).profile?.lead.reasoning, "high");
     assert.deepEqual(JSON.parse((await driver("config", "--example", "--json")).stdout), example);
