@@ -37,7 +37,7 @@ review
   .requiredOption("--socket <path>", "Path in a private directory for the socket and retained review database")
   .option("--guidelines <owner/repo=path...>", "Read a committed guideline file for a configured GitHub repository")
   .action(async (options: { socket: string; guidelines?: string[] }) => {
-    const { dirname, resolve } = await import("node:path");
+    const { resolve } = await import("node:path");
     const { startReviewService } = await import("./reviews/service.ts");
     const { configuredGuidelines, reviewPullRequest } = await import("./reviews/reviewer.ts");
     const socket = resolve(options.socket);
@@ -52,7 +52,7 @@ review
     try {
       const close = await startReviewService(
         socket,
-        (url, abort) => reviewPullRequest(url, dirname(socket), guidelines, abort),
+        (url, abort, directory) => reviewPullRequest(url, directory, guidelines, abort),
         (error) => {
           failure = error;
           stop();

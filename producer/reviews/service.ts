@@ -4,10 +4,20 @@ import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/p
 import { Code, ConnectError } from "@connectrpc/connect";
 import { connectNodeAdapter } from "@connectrpc/connect-node";
 import { randomUUID } from "node:crypto";
-import { chmodSync, closeSync, constants, lstatSync, mkdirSync, openSync, unlinkSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  constants,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  realpathSync,
+  unlinkSync,
+  type Stats,
+} from "node:fs";
 import { createServer } from "node:http";
 import { createConnection } from "node:net";
-import { dirname } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   ReviewFailureReason,
   ReviewSchema,
@@ -18,7 +28,7 @@ import { githubPullRequest } from "./target.ts";
 
 type ReviewResult = MessageInitShape<typeof ReviewCompletedSchema>;
 type ReviewState = NonNullable<MessageInitShape<typeof ReviewSchema>["state"]>;
-type Reviewer = (url: string, signal: AbortSignal) => Promise<ReviewResult>;
+type Reviewer = (url: string, signal: AbortSignal, directory: string) => Promise<ReviewResult>;
 
 export class ReviewFailure extends Error {
   constructor(
@@ -73,11 +83,45 @@ async function clearStaleSocket(path: string, owner: number) {
   unlinkSync(path);
 }
 
-export async function startReviewService(socket: string, runReview: Reviewer, reportError: (error: unknown) => void) {
-  const directory = dirname(socket);
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
+function trustedDirectory(directory: string, owner: number): Stats {
+  const parent = dirname(directory);
+  if (parent !== directory) trustedDirectory(parent, owner);
+  const stat = lstatSync(directory);
+  if (
+    !stat.isDirectory() ||
+    (stat.uid !== 0 && stat.uid !== owner) ||
+    ((stat.mode & 0o022) !== 0 && (stat.mode & 0o1000) === 0)
+  )
+    throw new Error("Producer Unix socket directory has an untrusted ancestor");
+  return stat;
+}
+
+function prepareDirectory(path: string, owner: number): string {
+  let directory: string;
+  try {
+    directory = realpathSync(path);
+  } catch (error) {
+    const parent = dirname(path);
+    if (parent === path || !(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
+    directory = join(prepareDirectory(parent, owner), basename(path));
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+  }
+  trustedDirectory(directory, owner);
+  return directory;
+}
+
+export async function startReviewService(
+  socketPath: string,
+  runReview: Reviewer,
+  reportError: (error: unknown) => void,
+) {
+  const owner = process.geteuid?.();
+  if (owner === undefined) throw new Error("Producer review requires a Unix user identity.");
+  const requested = resolve(socketPath);
+  const directory = prepareDirectory(dirname(requested), owner);
+  const socket = join(directory, basename(requested));
   const parent = lstatSync(directory);
-  if (!parent.isDirectory() || (parent.mode & 0o077) !== 0 || parent.uid !== process.getuid?.())
+  if ((parent.mode & 0o077) !== 0 || parent.uid !== owner)
     throw new Error("The Producer review socket requires a private directory owned by the current user.");
 
   const unlock = lock(socket);
@@ -136,7 +180,7 @@ export async function startReviewService(socket: string, runReview: Reviewer, re
         update.run("running", encode(id, url, { case: "running", value: {} }), id, "queued");
         let result: ReviewState;
         try {
-          const value = await runReview(url, controller.signal);
+          const value = await runReview(url, controller.signal, directory);
           controller.signal.throwIfAborted();
           result = { case: "completed", value };
         } catch (error) {
