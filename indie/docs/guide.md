@@ -138,6 +138,8 @@ web_access = false
 
 Headless JSON, RPC, and print sessions skip automatic loading. Indie also skips it for native `--offline` (including `PI_OFFLINE=1`), `--no-extensions`, `--no-tools`, metadata-only commands, and task-bound sessions. These settings control the default extension only; they are not a general network sandbox.
 
+On [supported AWS regions and models](https://docs.aws.amazon.com/bedrock/latest/userguide/web-search.html#web-search-regional-availability), Indie replaces the active `web_search` tool with Mantle hosted search in ordinary interactive leads. Custom endpoints, unsupported regions and models, and explicit tool selections without `web_search` retain their existing tools. Supervision turns follow the approved handoff's tool restrictions. The request uses the current model's Mantle authentication and sets `external_web_access: false` to keep retrieval within the AWS index and cache. The caller needs Bedrock web-search Search and Fetch permissions. The transcript retains citation titles, URLs, spans, search activity, and reported usage. Completed answers show a source list. Hosted search is separate from Code Mode. Indie leaves native AWS errors visible and does not retry the request through a third-party search provider.
+
 Choose a search provider explicitly in the upstream configuration (`web-search.json` in Pi's agent directory, normally `~/.pi/agent`). For an initial public-web-only Exa setup with direct page retrieval:
 
 ```json

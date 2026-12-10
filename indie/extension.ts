@@ -36,6 +36,7 @@ import { registerPlanningDocuments, getPlanningDocuments } from "./planning/docu
 import { registerPersonalMemory } from "./lead/extensions/personal-memory.ts";
 import { registerAttendance } from "./sessions/attendance.ts";
 import { registerIdleTrim } from "./lead/extensions/idle-trim.ts";
+import { registerMantleWebSearch } from "./lead/extensions/mantle-web-search.ts";
 
 const attemptType = "studio:idle-attempt";
 const attemptSchema = z.object({ historyId: z.string() });
@@ -93,6 +94,10 @@ export function registerStudio(
       )
     : undefined;
   if (discovery) registerProjectPolicy(pi, (ctx) => discovery.runtimeHandoff(ctx)?.target);
+  const webPackage = process.env["STUDIO_LEAD_WEB_PACKAGE"] ?? "";
+  if (discovery && webPackage !== "" && process.env["STUDIO_ATTEMPT"] === undefined) {
+    registerMantleWebSearch(pi, discovery.supervisionActive);
+  }
   registerDocumentWorkspace(pi);
   const documentPending = () => getPlanningDocuments(pi)?.pending() === true;
   pi.on("session_before_switch", () => (documentPending() ? { cancel: true } : undefined));

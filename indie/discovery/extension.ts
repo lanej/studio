@@ -1038,6 +1038,7 @@ export function registerDiscovery(
   return {
     pending: documentActionBusy,
     selectedId: locate,
+    supervisionActive: supervision.active,
     runtimeHandoff(ctx: ExtensionContext): Discovery["handoff"] {
       return selectedRecord(ctx)?.handoff;
     },
