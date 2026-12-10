@@ -2828,3 +2828,50 @@ index 48e5724..9a05e30 100644
          child.stderr?.on("data", onData);
          child.once("error", onError);
          child.once("exit", onExit);
+diff --git a/dist/core/package-manager.js b/dist/core/package-manager.js
+--- a/dist/core/package-manager.js
++++ b/dist/core/package-manager.js
+@@ -1621,6 +1621,16 @@
+         const npmCommand = this.getNpmCommand();
+         await this.runCommand(npmCommand.command, [...npmCommand.args, ...args], options);
+     }
++    async installGitDependencies(targetDir) {
++        const studioPackage = this.parseSource(process.env.STUDIO_LEAD_WEB_PACKAGE ?? "");
++        if (!this.settingsManager.getNpmCommand()?.length &&
++            studioPackage.type === "git" &&
++            targetDir === this.getGitInstallPath(studioPackage, "temporary")) {
++            await this.runCommand("bun", ["install", "--omit=dev", "--omit=peer", "--ignore-scripts"], { cwd: targetDir });
++            return;
++        }
++        await this.runNpmCommand(this.getGitDependencyInstallArgs(), { cwd: targetDir });
++    }
+     getGitDependencyInstallArgs() {
+         switch (this.getPackageManagerName()) {
+             case "bun":
+@@ -1715,7 +1725,7 @@
+             }
+             const packageJsonPath = join(targetDir, "package.json");
+             if (existsSync(packageJsonPath)) {
+-                await this.runNpmCommand(this.getGitDependencyInstallArgs(), { cwd: targetDir });
++                await this.installGitDependencies(targetDir);
+             }
+         }
+         catch (error) {
+@@ -1763,7 +1773,7 @@
+     async repairMissingGitDependencies(targetDir) {
+         if (!this.hasMissingGitDependencies(targetDir))
+             return;
+-        await this.runNpmCommand(this.getGitDependencyInstallArgs(), { cwd: targetDir });
++        await this.installGitDependencies(targetDir);
+     }
+     getGitUpdateMarkerPath(targetDir) {
+         return join(dirname(targetDir), `.${basename(targetDir)}.pi-update-incomplete`);
+@@ -1789,7 +1799,7 @@
+         }
+         const packageJsonPath = join(targetDir, "package.json");
+         if (existsSync(packageJsonPath)) {
+-            await this.runNpmCommand(this.getGitDependencyInstallArgs(), { cwd: targetDir });
++            await this.installGitDependencies(targetDir);
+         }
+         if (cleaned) {
+             rmSync(markerPath, { force: true });

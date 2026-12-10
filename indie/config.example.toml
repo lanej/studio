@@ -1,6 +1,8 @@
 [lead.tools]
 # Offer Pi's codemode alongside direct tools in ordinary Studio lead sessions.
 codemode = true
+# Offer pinned pi-web-access in ordinary leads; set false to disable automatic loading.
+web_access = true
 
 [display]
 # Wide startup screens show configured companions. Use "studio-only" for the aperture alone.

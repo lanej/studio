@@ -123,6 +123,41 @@ Sage Midnight is the bundled theme and the default for new Indie installations a
 
 ![Native Sage Midnight discovery review with a selected task, graph connectors, and Git status in the footer](assets/sage-discovery-review.png)
 
+## Web research
+
+Web access is enabled by default for ordinary interactive lead sessions and is independent of the selected inference provider. This includes the ordinary lead conversation opened by `producer lead`, but not Producer execution agents, managed task leads, or isolated Explorers.
+
+Indie asks Pi to load [pi-web-access](https://github.com/nicobailon/pi-web-access/tree/4427fb2044adcd176ced091dc82ff787f3b039ff) at a fixed Git revision. Pi manages its installation and cache; a first online launch needs Git and access to GitHub and the package registry. Indie uses its environment Bun for the extension’s dependencies when Pi’s `npmCommand` is unset. The pinned source contains retrieval-only mode, which Indie enables for the launched host. The extension supplies native search, source retrieval, and stored search results, including structured results for Code Mode. Use a new session if a previously recorded tool selection does not include these tools.
+
+To disable automatic web extension loading, set the following in the global Studio configuration and restart:
+
+```toml
+[lead.tools]
+web_access = false
+```
+
+Headless JSON, RPC, and print sessions skip automatic loading. Indie also skips it for native `--offline` (including `PI_OFFLINE=1`), `--no-extensions`, `--no-tools`, metadata-only commands, and task-bound sessions. These settings control the default extension only; they are not a general network sandbox.
+
+Choose a search provider explicitly in the upstream configuration (`web-search.json` in Pi's agent directory, normally `~/.pi/agent`). For an initial public-web-only Exa setup with direct page retrieval:
+
+```json
+{
+  "provider": "exa",
+  "webSearch": { "allowedProviders": ["exa"] },
+  "fetchRouting": { "providers": ["http"], "allowRemoteHostedProviders": false },
+  "fetch": { "defaultMode": "readable", "allowedModes": ["readable", "raw"] },
+  "githubClone": { "enabled": false },
+  "githubPrIssue": { "enabled": false },
+  "allowBrowserCookies": false
+}
+```
+
+Merge these settings into an existing file rather than overwriting it. Exa can be used with its keyless MCP search; configure credentials and other approved providers according to the [upstream guide](https://github.com/nicobailon/pi-web-access#install). Search queries and fetched URLs leave the local machine; use only approved providers and public information. Retrieval-only is a model-call restriction, not a network sandbox or a guarantee about a provider's internal processing. The default extension executes third-party code with the interactive user's permissions. Do not grant it implicitly to unattended workers or delegated agents.
+
+Existing personal or project Pi package declarations remain independent, as do explicit native Pi extension arguments. Producer execution agents and isolated Explorer sessions are not changed by this lead setting.
+
+For a credential-free native registration smoke test with the pinned extension installed through Pi, run `STUDIO_TEST_WEB_ACCESS=default bun acceptance/pi-resources.ts`. The test also accepts `disabled`, `headless`, `offline`, `no-extensions`, and `no-tools` scenarios. It checks the exposed retrieval tool definitions and the retrieval-only marker without querying a live search provider.
+
 ## Attendance
 
 Studio conversations start Attended. Use `/attendance unattended TASK` to start a task in the same conversation without user interaction. Use `/attendance unattended` during a turn to switch its mode without restarting it. A consequential decision retains its question in the transcript and pauses the affected work. Switch back with `/attendance attended` before answering or sending guidance. Existing permissions still apply.
