@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
-import terminalTheme from "../resources/sage-terminal-ui.json" with { type: "json" };
 import { sageFixture } from "./markdown-theme.ts";
 import { outputArgument, PiTerminal, seedSession, temporary } from "./pi-terminal-fixture.ts";
 
@@ -98,11 +97,6 @@ console.log(session.getSessionFile());`,
       mode: "regular",
       columns,
       rows: 44,
-      captureColors: {
-        foreground: sage.colors.text,
-        background: sage.export.pageBg,
-        ansiPalette: terminalTheme.ansi,
-      },
     });
     try {
       await terminal.contains(retainedOutput);
@@ -163,11 +157,6 @@ console.log(session.getSessionFile());`,
       mode: "regular",
       columns,
       rows: 44,
-      captureColors: {
-        foreground: sage.colors.text,
-        background: sage.export.pageBg,
-        ansiPalette: terminalTheme.ansi,
-      },
     });
     try {
       const showsClosingMarker = (marker: string) =>

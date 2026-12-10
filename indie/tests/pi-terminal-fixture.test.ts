@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { PhotonImage } from "@silvia-odwyer/photon-node";
+import { sageCaptureTheme } from "../acceptance/capture-theme.ts";
 import { test } from "node:test";
 import { PiTerminal, terminalColor } from "../acceptance/pi-terminal-fixture.ts";
 import { TerminalScreen } from "../acceptance/terminal-screen.ts";
@@ -18,6 +20,35 @@ function view(screen: TerminalScreen): PiTerminal {
   Object.defineProperty(terminal, "screen", { value: screen });
   return terminal;
 }
+
+await test("terminal color replies and PNG pixels share the emulator palette", async (ctx) => {
+  const replies: string[] = [];
+  const screen = new TerminalScreen(3, 1, { ...sageCaptureTheme, source: "terminal-emulator" }, (reply) => {
+    replies.push(reply);
+  });
+  ctx.after(() => {
+    screen.dispose();
+  });
+  await screen.feed("\x1b]10;?\x07\x1b]11;rgb:11/22/33\x07\x1b]4;42;#abcdef\x07");
+  await screen.feed("\x1b]11;?\x07\x1b]4;42;?\x07 \x1b[48;5;42m ");
+  assert.deepEqual(replies, [
+    "\x1b]10;rgb:D7D7/DFDF/D9D9\x1b\\",
+    "\x1b]11;rgb:1111/2222/3333\x1b\\",
+    "\x1b]4;42;rgb:abab/cdcd/efef\x1b\\",
+  ]);
+  const palette = screen.captureTheme();
+  assert.equal(palette.ansiPalette.length, 256);
+  assert.equal(palette.ansiPalette[42], "#abcdef");
+  const image = PhotonImage.new_from_byteslice(await screen.png({ cellWidth: 1, cellHeight: 1 }));
+  try {
+    assert.deepEqual([...image.get_raw_pixels().slice(0, 8)], [17, 34, 51, 255, 171, 205, 239, 255]);
+  } finally {
+    image.free();
+  }
+  await screen.feed("\x1b]104;42\x07\x1b]111\x07");
+  assert.equal(screen.captureTheme().background, sageCaptureTheme.background);
+  assert.equal(screen.captureTheme().ansiPalette[42], "#00d787");
+});
 
 await test("rail geometry survives startup and footer Unicode on the same rows", async (ctx) => {
   const screen = new TerminalScreen(96, 12);

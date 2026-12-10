@@ -2,7 +2,8 @@ import { Terminal } from "@xterm/headless";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
+import { writeFile } from "node:fs/promises";
+import type { CaptureTheme } from "./capture-theme.ts";
 
 export interface TerminalCell {
   data: string;
@@ -23,11 +24,8 @@ interface PngOptions {
   lastRow?: number;
   firstColumn?: number;
   lastColumn?: number;
-  foreground?: string;
-  background?: string;
   cellWidth?: number;
   cellHeight?: number;
-  ansiPalette?: string[];
 }
 
 const emptyCell: TerminalCell = {
@@ -73,6 +71,19 @@ function color(index: number, isDefault: boolean, isRGB: boolean): string {
     .join("");
 }
 
+function oscColor(value: string): string | undefined {
+  if (/^#[a-f\d]{6}$/iu.test(value)) return value.toLowerCase();
+  const rgb = /^rgb:([a-f\d]{1,4})\/([a-f\d]{1,4})\/([a-f\d]{1,4})$/iu.exec(value);
+  if (!rgb) return undefined;
+  return `#${rgb
+    .slice(1)
+    .map((channel) => {
+      const max = 16 ** channel.length - 1;
+      return hex(Math.round((Number.parseInt(channel, 16) * 255) / max));
+    })
+    .join("")}`;
+}
+
 const escapeXml = (text: string) =>
   text
     .replaceAll("&", "&amp;")
@@ -80,9 +91,15 @@ const escapeXml = (text: string) =>
     .replaceAll(">", "&gt;")
     .replace(/\p{Cc}/gu, "");
 
+let svgReady: ReturnType<typeof initWasm> | undefined;
+
+export function initializeCaptureSvg(): Promise<void> {
+  svgReady ??= initWasm(Bun.file(new URL(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm"))).arrayBuffer());
+  return svgReady;
+}
+
 let renderer: ReturnType<typeof loadRenderer> | undefined;
 async function loadRenderer() {
-  const wasm = Bun.file(new URL(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm")));
   const mac = process.platform === "darwin";
   const fontDirectory = join(homedir(), mac ? "Library/Fonts" : ".local/share/fonts");
   const readFonts = (paths: string[]) =>
@@ -106,7 +123,7 @@ async function loadRenderer() {
     Bun.file(new URL("./fixtures/symbols.ttf", import.meta.url)).bytes(),
     Bun.file(new URL("./fixtures/identity-glyphs.ttf", import.meta.url)).bytes(),
     readFonts([join(fontDirectory, "HackNerdFontMono-Regular.ttf"), join(fontDirectory, "HackNerdFontMono-Bold.ttf")]),
-    initWasm(wasm.arrayBuffer()),
+    initializeCaptureSvg(),
   ]);
   if (!base.some((font) => font !== undefined))
     throw new Error("Install a monospace font for native acceptance captures (Menlo or DejaVu Sans Mono)");
@@ -122,8 +139,65 @@ export class TerminalScreen {
   readonly #placed = new Map<number, Map<number, TerminalCell>>();
   #pending = Promise.resolve();
 
-  constructor(columns: number, rows: number) {
+  readonly #paletteOverrides = new Map<number | "foreground" | "background", string>();
+
+  constructor(
+    columns: number,
+    rows: number,
+    private readonly theme?: CaptureTheme,
+    reply?: (data: string) => void,
+  ) {
     this.#terminal = new Terminal({ cols: columns, rows, scrollback: 0, allowProposedApi: true });
+    if (theme === undefined || reply === undefined) return;
+
+    const change = (target: number | "foreground" | "background", code: string, value: string) => {
+      if (value === "?") {
+        const rgb =
+          this.#paletteOverrides.get(target) ??
+          (typeof target === "number"
+            ? (theme.ansiPalette[target] ?? `#${color(target, false, false)}`)
+            : theme[target]);
+        const red = rgb.slice(1, 3).repeat(2);
+        const green = rgb.slice(3, 5).repeat(2);
+        const blue = rgb.slice(5, 7).repeat(2);
+        reply(`\x1b]${code};rgb:${red}/${green}/${blue}\x1b\\`);
+        return;
+      }
+      const rgb = oscColor(value);
+      if (rgb !== undefined) this.#paletteOverrides.set(target, rgb);
+    };
+
+    const { parser } = this.#terminal;
+    parser.registerOscHandler(4, (data) => {
+      const fields = data.split(";");
+      for (let offset = 0; offset + 1 < fields.length; offset += 2) {
+        const slot = fields[offset] ?? "";
+        const index = Number(slot);
+        const value = fields[offset + 1];
+        if (/^\d{1,3}$/u.test(slot) && index < 256 && value !== undefined) change(index, `4;${slot}`, value);
+      }
+      return true;
+    });
+    for (const [code, target] of [
+      [10, "foreground"],
+      [11, "background"],
+    ] as const) {
+      parser.registerOscHandler(code, (data) => {
+        change(target, String(code), data);
+        return true;
+      });
+      parser.registerOscHandler(code + 100, () => {
+        this.#paletteOverrides.delete(target);
+        return true;
+      });
+    }
+    parser.registerOscHandler(104, (data) => {
+      for (const index of this.#paletteOverrides.keys()) {
+        if (typeof index === "number" && (data === "" || data.split(";").includes(String(index))))
+          this.#paletteOverrides.delete(index);
+      }
+      return true;
+    });
   }
 
   get columns(): number {
@@ -157,6 +231,7 @@ export class TerminalScreen {
 
   reset(): void {
     this.#placed.clear();
+    this.#paletteOverrides.clear();
     this.#terminal.reset();
   }
 
@@ -234,19 +309,43 @@ export class TerminalScreen {
     }
   }
 
-  async png(options: PngOptions = {}): Promise<Uint8Array> {
+  captureTheme(theme = this.theme): CaptureTheme {
+    if (theme === undefined) throw new Error("A terminal palette is required for native screenshots");
+    return {
+      ...theme,
+      foreground: this.#paletteOverrides.get("foreground") ?? theme.foreground,
+      background: this.#paletteOverrides.get("background") ?? theme.background,
+      ansiPalette: Array.from(
+        { length: 256 },
+        (_, index) => this.#paletteOverrides.get(index) ?? theme.ansiPalette[index] ?? `#${color(index, false, false)}`,
+      ),
+    };
+  }
+
+  async writePng(path: string, options: PngOptions = {}, theme?: CaptureTheme): Promise<void> {
     await this.settled();
+    const resolved = this.captureTheme(theme);
+    const png = await this.#renderPng(options, resolved);
+    await Promise.all([
+      writeFile(path, png),
+      writeFile(path.replace(/\.png$/u, ".theme.json"), `${JSON.stringify(resolved, null, 2)}\n`),
+    ]);
+  }
+
+  async png(options: PngOptions = {}, theme?: CaptureTheme): Promise<Uint8Array> {
+    await this.settled();
+    return this.#renderPng(options, this.captureTheme(theme));
+  }
+
+  async #renderPng(options: PngOptions, { foreground, background, ansiPalette }: CaptureTheme): Promise<Uint8Array> {
     renderer ??= loadRenderer();
     const { fonts, family } = await renderer;
-    const palette = options.ansiPalette ?? sageUI.ansi;
     const firstRow = Math.max(0, options.firstRow ?? 0);
     const lastRow = Math.min(this.rows, options.lastRow ?? this.rows);
     const firstColumn = Math.max(0, options.firstColumn ?? 0);
     const lastColumn = Math.min(this.columns, options.lastColumn ?? this.columns);
     const width = options.cellWidth ?? 10;
     const height = options.cellHeight ?? 21;
-    const foreground = options.foreground ?? sageUI.roles.text;
-    const background = options.background ?? sageUI.roles.surface;
     const backgrounds: string[] = [];
     const glyphs: string[] = [];
     for (let row = firstRow; row < lastRow; row++) {
@@ -257,11 +356,11 @@ export class TerminalScreen {
         const fg =
           cell.fg === "default"
             ? foreground
-            : ((cell.fgAnsi === undefined ? undefined : palette[cell.fgAnsi]) ?? `#${cell.fg}`);
+            : ((cell.fgAnsi === undefined ? undefined : ansiPalette[cell.fgAnsi]) ?? `#${cell.fg}`);
         const bg =
           cell.bg === "default"
             ? background
-            : ((cell.bgAnsi === undefined ? undefined : palette[cell.bgAnsi]) ?? `#${cell.bg}`);
+            : ((cell.bgAnsi === undefined ? undefined : ansiPalette[cell.bgAnsi]) ?? `#${cell.bg}`);
         const ink = cell.reverse ? bg : fg;
         const paper = cell.reverse ? fg : bg;
         if (paper !== background)

@@ -15,7 +15,6 @@ import {
   tool,
 } from "./pi-terminal-fixture.ts";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
-import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 
 const requestFields = {
   blockedReason: "Publishing outside the workspace requires your consent.",
@@ -78,7 +77,6 @@ try {
     output: outputArgument(),
     columns: 100,
     rows: 18,
-    captureColors: { foreground: sage.colors.text, background: sage.export.pageBg, ansiPalette: sageUI.ansi },
   });
   try {
     await terminal.wait(

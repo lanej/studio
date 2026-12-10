@@ -9,7 +9,6 @@ import { Database } from "bun:sqlite";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { processFailure, run } from "../process.ts";
-import sageTerminal from "../resources/sage-terminal-ui.json" with { type: "json" };
 import { flat, outputArgument, PiTerminal, root as packageRoot, temporary, writeJson } from "./pi-terminal-fixture.ts";
 import {
   assigned,
@@ -372,7 +371,7 @@ async function check(directory: string): Promise<void> {
   async function checkSessionTotals() {
     const sessionDir = join(directory, "usage-sessions");
     await mkdir(sessionDir);
-    await writeFile(config, '[personalMemory]\nenabled = true\n\n[display.theme]\nbase = "sage-midnight"\n');
+    await writeFile(config, "[personalMemory]\nenabled = true\n");
     model.select(sessionUsageCase);
     const seeded = "Saved lead session fixture.";
     const manager = SessionManager.create(first, sessionDir);
@@ -383,14 +382,16 @@ async function check(directory: string): Promise<void> {
     const terminalOptions = {
       project: first,
       env: { ...env, TERM: "xterm-256color", COLORTERM: "truecolor" },
-      args: ["--session-dir", sessionDir],
+      args: [
+        "--session-dir",
+        sessionDir,
+        "--theme",
+        join(packageRoot, "resources/sage-midnight.json"),
+        "--use-theme",
+        "sage-midnight",
+      ],
       columns: 100,
       rows: 48,
-      captureColors: {
-        foreground: sageTerminal.roles.text,
-        background: sageTerminal.roles.surface,
-        ansiPalette: sageTerminal.ansi,
-      },
       session,
       ...(output === undefined ? {} : { output }),
     };

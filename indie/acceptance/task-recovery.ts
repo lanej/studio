@@ -3,7 +3,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { flat, PiTerminal, readJson, temporary, writeJson } from "./pi-terminal-fixture.ts";
+import { flat, PiTerminal, readJson, root, temporary, writeJson } from "./pi-terminal-fixture.ts";
 import { taskPanelSession } from "./task_panel_session.ts";
 
 async function select(terminal: PiTerminal, label: string): Promise<void> {
@@ -54,7 +54,15 @@ try {
       "recovery-fixture-ready",
     );
     for (const columns of [100, 60]) {
-      const terminal = new PiTerminal({ project: fixture.project, env, output, session, columns, rows: 34 });
+      const terminal = new PiTerminal({
+        project: fixture.project,
+        env,
+        output,
+        session,
+        columns,
+        rows: 34,
+        args: ["--theme", join(root, "resources/sage-midnight.json"), "--use-theme", "sage-midnight"],
+      });
       try {
         await terminal.contains("recovery-fixture-ready");
         await terminal.send(`/tasks ${fixture.task}\r`);

@@ -219,7 +219,7 @@ async function checkStatus(
     assert(start !== undefined, terminal.text());
     const divider = terminal.screen.findText(0, "│", 0, start).at(-1)?.[0];
     assert(divider !== undefined, terminal.text());
-    await writeFile(join(output, file), await terminal.screen.png({ firstColumn: divider }));
+    await terminal.screen.writePng(join(output, file), { firstColumn: divider });
   };
   try {
     await terminal.wait(
