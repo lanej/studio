@@ -1,6 +1,5 @@
 import { PhotonImage } from "@silvia-odwyer/photon-node";
 import assert from "node:assert/strict";
-import { piCaptureTheme } from "./capture-theme.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { copyFile, mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { extname, join, relative } from "node:path";
@@ -479,7 +478,7 @@ try {
       );
       assert(themeFile !== undefined, "The fixture did not produce a Pi theme to select");
       generated = themeFile.replace(/\.json$/u, "");
-      await restored.capture("diagram-toml-theme", undefined, piCaptureTheme(project, agent, generated));
+      await restored.capture("diagram-toml-theme");
       await restored.send("\x1b");
       await restored.wait(() => !restored.text().includes("z zoom"), "Remapped inspector did not close");
       await writeFile(config, "");
@@ -505,7 +504,8 @@ try {
         "A new Pi process lost the saved generated theme's footer variable",
       );
       const { screen } = saved;
-      assert.equal(screen.captureTheme().name, generated);
+      assert.equal(screen.captureTheme().source, "terminal-emulator");
+      assert(saved.raw.includes("\x1b]11;?"), "Native Pi must query the terminal background");
       const column = screen.columns - 1;
       const row = screen.display.findIndex((_, index) => {
         const cell = screen.cell(index, column);
@@ -517,8 +517,8 @@ try {
       try {
         assert.deepEqual(
           [...image.get_raw_pixels().slice(0, 4)],
-          [16, 36, 58, 255],
-          "The captured blank cell must use the generated theme’s canvas color",
+          [13, 21, 19, 255],
+          "The captured blank cell must use the emulator background despite Pi’s different export canvas",
         );
       } finally {
         image.free();

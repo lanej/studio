@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { piCaptureTheme, type CaptureTheme } from "./capture-theme.ts";
+import { sageCaptureTheme, type CaptureTheme } from "./capture-theme.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -776,7 +776,7 @@ async function run(output: string | undefined): Promise<void> {
       let primary: unknown;
       try {
         terminal = new ZellijTerminal(pty, root, env);
-        const capture = new Capture(terminal, output, piCaptureTheme(project, agent));
+        const capture = new Capture(terminal, output, sageCaptureTheme);
         try {
           await journey(home, env, nvim, session, terminal, capture, provider, output);
         } catch (error) {

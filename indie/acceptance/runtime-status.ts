@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
-import { piCaptureTheme } from "./capture-theme.ts";
+import { sageCaptureTheme } from "./capture-theme.ts";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -201,7 +201,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
   let screenError: Error | undefined;
   const artifacts = process.env["STUDIO_ACCEPTANCE_OUTPUT"];
   const decoder = new TextDecoder();
-  const screen = new TerminalScreen(160, 26, () => piCaptureTheme(fixture.directory, agent));
+  const screen = new TerminalScreen(160, 26, sageCaptureTheme);
   const child = Bun.spawn([process.execPath, cli, "runtime", "status"], {
     env,
     terminal: {

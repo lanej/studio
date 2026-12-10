@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { run } from "../process.ts";
-import { piCaptureTheme, type CaptureTheme } from "./capture-theme.ts";
+import { sageCaptureTheme } from "./capture-theme.ts";
 import { NativePty } from "./native-pty.ts";
 import { TerminalScreen } from "./terminal-screen.ts";
 
@@ -196,11 +196,8 @@ export class PiTerminal {
       args = [],
     } = options;
     this.output = output;
-    const themeAt = args.lastIndexOf("--use-theme");
-    this.screen = new TerminalScreen(columns, rows, () => {
-      const agent = env["PI_CODING_AGENT_DIR"];
-      if (agent === undefined) throw new Error("PI_CODING_AGENT_DIR is required for native screenshots");
-      return piCaptureTheme(project, agent, themeAt === -1 ? undefined : args[themeAt + 1]);
+    this.screen = new TerminalScreen(columns, rows, { ...sageCaptureTheme, source: "terminal-emulator" }, (reply) => {
+      this.pty.send(reply);
     });
     this.pty = new NativePty(
       [
@@ -285,7 +282,7 @@ export class PiTerminal {
     await this.pump(300);
   }
 
-  async capture(name: string, rows?: { firstRow: number; lastRow: number }, theme?: CaptureTheme): Promise<void> {
+  async capture(name: string, rows?: { firstRow: number; lastRow: number }): Promise<void> {
     if (this.output === undefined) return;
     await this.screen.settled();
     await mkdir(this.output, { recursive: true });
@@ -293,7 +290,7 @@ export class PiTerminal {
     await Promise.all([
       writeFile(`${prefix}.txt`, `${this.text()}\n`),
       writeFile(`${prefix}.ansi`, this.raw),
-      this.screen.writePng(`${prefix}.png`, rows, theme),
+      this.screen.writePng(`${prefix}.png`, rows),
     ]);
   }
 
