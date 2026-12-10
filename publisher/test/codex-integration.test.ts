@@ -11,6 +11,7 @@ import { createApplicationFixture, type ApplicationFixture } from "./support/app
 import { DigestState } from "../src/notifications/types.js";
 import type { QueuedMessage } from "../src/agents/codex.js";
 import { defaultTrackingConfig } from "../src/tracking/config.js";
+import { SubmissionState } from "../src/submissions/contracts.js";
 import { Handoffs } from "../src/integrations/handoffs.js";
 import { codexHooks, desktopConfig, launchAgent } from "../src/install/config.js";
 import { ActionState, DeliveryState, type ObservationInput } from "../src/tracking/types.js";
@@ -476,6 +477,53 @@ test("queued digest members are left to native receipt reconciliation", async ()
       assert(!output.includes(notice.body));
       assert.equal(store.inbox.get(notice.id)?.acknowledgedAt, undefined);
     }
+  } finally {
+    await coordinator.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("submission notices can recover through the hook after a native preflight failure", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "octo-hook-submission-"));
+  const coordinator = await createApplicationFixture(directory, {
+    trackingOptions: {
+      connect: () => ({
+        prepare: () => Promise.reject(new Error("Native socket unavailable")),
+        send: () => Promise.reject(new Error("Must not send after failed preflight")),
+        find: () => Promise.resolve({ found: false }),
+        close: () => {},
+      }),
+    },
+  });
+  try {
+    const owner = { harness: "codex" as const, endpoint: "local", sessionId: "submission-owner" };
+    const agent = coordinator.tracking.registerAgent(owner);
+    const store = coordinator.store.submissions;
+    const submission = store.request({
+      requestId: "native-offline",
+      repository: "owner/repo",
+      headRef: "branch",
+      headSha: "a".repeat(40),
+      baseRef: "main",
+      purpose: "Synthetic",
+      validation: [],
+      draft: false,
+      owner,
+    });
+    const blocked = store.save({ ...submission, state: SubmissionState.NeedsInput, notificationRevision: 1 });
+    store.notify(blocked, agent.id);
+    await coordinator.start();
+    await until(() => store.notices()[0]?.state === "unavailable");
+    const [notice] = coordinator.store.tracking.inbox.list(agent.id, 0, false, true).messages;
+    assert(notice !== undefined);
+    const output = await hook(directory, {
+      session_id: owner.sessionId,
+      cwd: "/work/feature",
+      hook_event_name: "UserPromptSubmit",
+      prompt: "Continue",
+    });
+    assert(output.includes(notice.body));
+    assert(coordinator.store.tracking.inbox.get(notice.id)?.acknowledgedAt !== undefined);
   } finally {
     await coordinator.close();
     await rm(directory, { recursive: true, force: true });

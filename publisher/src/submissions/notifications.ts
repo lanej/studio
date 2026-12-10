@@ -95,6 +95,7 @@ export class SubmissionNotifications {
     }
     const connection = this.connect?.(agent) ?? new CodexConnection(endpoint.socket, endpoint.delivery);
     this.connection = connection;
+    let couldHaveSent = ["sending", "accepted", "uncertain"].includes(notice.state);
     try {
       const prepared = await connection.prepare(agent);
       const previous = await connection.find(agent, notice.id, notice.body);
@@ -122,13 +123,14 @@ export class SubmissionNotifications {
         );
         return;
       }
+      couldHaveSent = true;
       const sent = await connection.send(agent, notice.id, notice.body);
       this.store.saveNotice(notice, "accepted", sent.queueId ?? sent.turnId ?? "Queue accepted", Date.now() + 30000);
       if (sent.received === true) this.tracking.store.acknowledgeMessage(notice.id, agent.id);
     } catch (error) {
       this.store.saveNotice(
         notice,
-        "uncertain",
+        couldHaveSent ? "uncertain" : "unavailable",
         (error instanceof Error ? error.message : "Delivery unavailable").slice(0, 500),
         Date.now() + 30000,
       );

@@ -12,7 +12,7 @@ Queued notices show linked PR or issue references, fixed reasons and optional it
 
 Merge confirmations lead with **Merged** and link to the PR. Receipt inspection can distinguish an observed external merge from a merge matched to Publisher's confirmed operation and commit. A merge without origin evidence has the generic GitHub-confirmed inspection label. Frozen individual bodies, digest revisions and their receipts remain unchanged across renderer upgrades.
 
-New merge-origin metadata is optional in stored safe notices, so existing notices remain readable without rewriting them. Older coordinators whose strict notice decoder does not recognize `mergeOrigin` cannot read newly created notices with that field; preserve a database backup when planning a downgrade across this format change.
+Merge origin and completed-chain metadata are optional in stored safe notices, so existing records remain readable. Publisher versions with strict decoders that predate these fields cannot read notices written with them. Use compatible state when rolling back a release, such as a checkpoint taken before the upgrade.
 
 ## Replacement and cancellation
 
