@@ -9,11 +9,12 @@ import { leadStartupArt } from "../lead/startup.ts";
 const webAccessPackage = "git:github.com/nicobailon/pi-web-access@4427fb2044adcd176ced091dc82ff787f3b039ff";
 
 export async function startSession(args: string[] = []): Promise<void> {
-  const config = await loadConfig().catch(async (error: unknown) => {
+  const { parseArgs } = await import("@earendil-works/pi-coding-agent");
+  const pi = parseArgs(args);
+  const metadata = pi.help === true || pi.version === true || pi.listModels !== undefined || (pi.export ?? "") !== "";
+  const config = await loadConfig().catch((error: unknown) => {
     // Pi can print metadata or export a transcript while the Studio config needs repair.
-    const { parseArgs } = await import("@earendil-works/pi-coding-agent");
-    const pi = parseArgs(args);
-    if (pi.help === true || pi.version === true || pi.listModels !== undefined || (pi.export ?? "") !== "") {
+    if (metadata) {
       return undefined;
     }
     throw error;
@@ -21,8 +22,16 @@ export async function startSession(args: string[] = []): Promise<void> {
   const lead = args.length === 0 ? config?.profile?.lead : undefined;
   const defaults = !lead ? [] : ["--provider", lead.provider, "--model", lead.model, "--thinking", lead.reasoning];
   const toolDefaults = config?.lead.tools.codemode === false ? ["--studio-no-default-codemode"] : [];
-  const webAccess = config?.lead.tools.web_access === true;
-  const webExtensions = webAccess ? ["--extension", webAccessPackage] : [];
+  // Only the ordinary lead gets the default. Explicit native resource restrictions take precedence.
+  const offline = pi.offline === true || /^(1|true|yes)$/iu.test(process.env["PI_OFFLINE"] ?? "");
+  const webAccess =
+    config?.lead.tools.web_access === true &&
+    !metadata &&
+    !offline &&
+    pi.noExtensions !== true &&
+    pi.noTools !== true &&
+    process.env["STUDIO_ATTEMPT"] === undefined;
+  const webExtensions = webAccess && !pi.extensions?.includes(webAccessPackage) ? ["--extension", webAccessPackage] : [];
   const art = leadStartupArt();
   const child = spawn(
     join(packageRoot, "scripts/pi"),
