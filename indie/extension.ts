@@ -94,7 +94,8 @@ export function registerStudio(
       )
     : undefined;
   if (discovery) registerProjectPolicy(pi, (ctx) => discovery.runtimeHandoff(ctx)?.target);
-  if (discovery && process.env["STUDIO_LEAD_WEB_PACKAGE"] && process.env["STUDIO_ATTEMPT"] === undefined) {
+  const webPackage = process.env["STUDIO_LEAD_WEB_PACKAGE"] ?? "";
+  if (discovery && webPackage !== "" && process.env["STUDIO_ATTEMPT"] === undefined) {
     registerMantleWebSearch(pi, discovery.supervisionActive);
   }
   registerDocumentWorkspace(pi);

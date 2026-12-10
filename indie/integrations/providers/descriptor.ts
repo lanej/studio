@@ -27,11 +27,11 @@ function supportsHostedSearch(model: ProviderModel): boolean {
   const endpoint = URL.parse(model.baseUrl);
   if (
     endpoint?.protocol !== "https:" ||
-    endpoint.port ||
-    endpoint.username ||
-    endpoint.password ||
-    endpoint.search ||
-    endpoint.hash ||
+    endpoint.port !== "" ||
+    endpoint.username !== "" ||
+    endpoint.password !== "" ||
+    endpoint.search !== "" ||
+    endpoint.hash !== "" ||
     !/^\/openai\/v1\/?$/u.test(endpoint.pathname)
   ) {
     return false;

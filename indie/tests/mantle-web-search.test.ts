@@ -125,7 +125,7 @@ await test("Pi sends hosted search only when the active lead allows search and r
       const req = new Request(input, init);
       assert.equal(req.url, `${mantle.baseUrl}/responses`);
       assert.equal(req.method, "POST");
-      const request = await req.json();
+      const request: unknown = await req.json();
       sent.push(request);
       const id = String(sent.length);
       const item = {
@@ -197,9 +197,7 @@ await test("Pi sends hosted search only when the active lead allows search and r
                 label: description,
                 description,
                 parameters: Type.Object({}),
-                execute: async () => {
-                  throw new Error("The fixture does not invoke local tools");
-                },
+                execute: () => Promise.reject(new Error("The fixture does not invoke local tools")),
               });
             }
             registerMantleWebSearch(pi, () => supervising);
@@ -214,7 +212,7 @@ await test("Pi sends hosted search only when the active lead allows search and r
       globalThis.fetch = fixtureFetch;
       const requestTools = (index: number): unknown => {
         const request = sent[index];
-        assert.ok(request && typeof request === "object");
+        assert.ok(typeof request === "object" && request !== null);
         return Reflect.get(request, "tools");
       };
       session.setActiveToolsByName(["web_search"]);
