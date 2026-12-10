@@ -1,8 +1,23 @@
 name: Go quality
 
 on:
-  pull_request:
   push:
+    branches: [main]
+    paths: &paths
+      - '.github/workflows/stagehand-go-quality.yml'
+      - 'stagehand/**/*.go'
+      - 'stagehand/internal/**'
+      - 'stagehand/go.mod'
+      - 'stagehand/go.sum'
+      - 'stagehand/VERSION'
+      - 'stagehand/scripts/**'
+      - 'stagehand/testdata/**'
+      - 'stagehand/.go-quality.json'
+      - 'stagehand/.golangci.yml'
+      - 'stagehand/.source-code*.json'
+      - 'stagehand/.agents/skills/source-code-lifecycle/references/stages.json'
+  pull_request:
+    paths: *paths
   workflow_dispatch:
 
 permissions:
@@ -33,5 +48,5 @@ jobs:
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/go-quality
-          key: go-quality-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/check-go.sh', 'go.mod') }}
+          key: go-quality-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('stagehand/scripts/check-go.sh', 'stagehand/go.mod') }}
       - run: scripts/check-source-code.sh go

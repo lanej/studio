@@ -2,11 +2,9 @@ name: Studio LSP acceptance
 # File-level filters keep unrelated workflows out of the runner queue.
 on:
   push:
-    branches:
-      - main
-    paths:
+    branches: [main]
+    paths: &paths
       - '.github/workflows/lsp.yml'
-      - 'copydesk/**'
       - 'indie/scripts/ci-selection.ts'
       - 'indie/tests/ci-selection.test.ts'
       - 'indie/package.json'
@@ -27,30 +25,9 @@ on:
       - 'indie/config/paths.ts'
       - 'indie/pane-keybindings-config.ts'
       - 'indie/acceptance/lsp.ts'
+      - 'copydesk/package.json'
   pull_request:
-    paths:
-      - '.github/workflows/lsp.yml'
-      - 'copydesk/**'
-      - 'indie/scripts/ci-selection.ts'
-      - 'indie/tests/ci-selection.test.ts'
-      - 'indie/package.json'
-      - 'indie/bun.lock'
-      - 'indie/.npmrc'
-      - 'indie/patches/**'
-      - 'indie/code-intelligence/**'
-      - 'indie/resources/sage-terminal-ui.json'
-      - 'indie/resources/sage-midnight.mermaid.json'
-      - 'indie/diagram/mermaid-theme.ts'
-      - 'indie/model-tools/rendering.ts'
-      - 'indie/model-tools/patch-diagnostics.ts'
-      - 'indie/model-tools/patch-edits.ts'
-      - 'indie/model-tools/codex-patch-runner.mjs'
-      - 'indie/model-tools/codex-patch-runner.d.mts'
-      - 'indie/model-tools/policy.ts'
-      - 'indie/config.ts'
-      - 'indie/config/paths.ts'
-      - 'indie/pane-keybindings-config.ts'
-      - 'indie/acceptance/lsp.ts'
+    paths: *paths
   workflow_dispatch:
 permissions:
   contents: read

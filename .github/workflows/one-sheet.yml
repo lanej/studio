@@ -1,10 +1,19 @@
 name: OneSheet
 on:
-  pull_request:
-    paths: ['one-sheet/**', '.github/workflows/one-sheet.yml']
   push:
     branches: [main]
-    paths: ['one-sheet/**', '.github/workflows/one-sheet.yml']
+    paths: &paths
+      - '.github/workflows/one-sheet.yml'
+      - 'one-sheet/Cargo.toml'
+      - 'one-sheet/Cargo.lock'
+      - 'one-sheet/src/**'
+      - 'one-sheet/assets/**'
+      - 'one-sheet/tests/**'
+      - 'one-sheet/examples/**/*.json'
+      - 'one-sheet/examples/ky-retry/detail-782/diagram.md'
+      - 'one-sheet/examples/ky-retry/detail-782/diagram.svg'
+  pull_request:
+    paths: *paths
 permissions:
   contents: read
 defaults:

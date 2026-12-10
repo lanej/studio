@@ -2,7 +2,33 @@ name: Checks
 on:
   push:
     branches: [main]
+    paths: &paths
+      - '.github/workflows/publisher-checks.yml'
+      - 'publisher/package.json'
+      - 'publisher/bun.lock'
+      - 'publisher/.npmrc'
+      - 'publisher/patches/**'
+      - 'publisher/src/**'
+      - 'publisher/test/**'
+      - 'publisher/scripts/**'
+      - 'publisher/bin/**'
+      - 'publisher/biome.json'
+      - 'publisher/octo-manager.toml'
+      - 'publisher/.typescript-quality/**'
+      - 'publisher/.typescript-quality.json'
+      - 'publisher/.prettierrc.json'
+      - 'publisher/.source-code.json'
+      - 'publisher/.source-code-stages.json'
+      - 'publisher/.agents/skills/source-code-lifecycle/references/stages.json'
+      - 'publisher/tsconfig*.json'
+      - 'publisher/proto/**'
+      - 'publisher/buf*.yaml'
+      - 'publisher/buf.lock'
+      - 'publisher/schemas/**'
+      - 'publisher/.protobuf-quality.json'
+      - 'publisher/docs/generated/**'
   pull_request:
+    paths: *paths
   workflow_dispatch:
     inputs:
       against:

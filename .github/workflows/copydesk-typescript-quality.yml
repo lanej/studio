@@ -1,9 +1,34 @@
 name: TypeScript quality
 
 on:
-  pull_request:
   push:
     branches: [main, master]
+    paths: &paths
+      - '.github/workflows/copydesk-typescript-quality.yml'
+      - 'copydesk/package.json'
+      - 'copydesk/src/**'
+      - 'copydesk/resources/**'
+      - 'copydesk/lua/**'
+      - 'copydesk/copydesk_schema.json'
+      - 'copydesk/bun.lock'
+      - 'copydesk/proto/**'
+      - 'copydesk/buf*.yaml'
+      - 'copydesk/buf.lock'
+      - 'copydesk/tests/fixtures/**'
+      - 'copydesk/.typescript-quality/**'
+      - 'copydesk/.typescript-quality.json'
+      - 'copydesk/.prettierrc.json'
+      - 'copydesk/.source-code.json'
+      - 'copydesk/.source-code-stages.json'
+      - 'copydesk/.agents/skills/source-code-lifecycle/references/stages.json'
+      - 'copydesk/tsconfig*.json'
+      - 'copydesk/scripts/**'
+      - 'copydesk/tests/**'
+      - 'copydesk/acceptance/**'
+      - 'copydesk/LICENSE.md'
+      - 'copydesk/NOTICE.md'
+  pull_request:
+    paths: *paths
 
 permissions:
   contents: read

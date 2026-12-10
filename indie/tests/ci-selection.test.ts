@@ -1,8 +1,9 @@
-import { stringify } from "yaml";
+import { parse, stringify } from "yaml";
+import { z } from "zod";
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, writeFile, mkdir, rm, readFile, access } from "node:fs/promises";
+import { mkdtemp, writeFile, mkdir, rm, readFile, readdir, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,6 +48,67 @@ const workflowTest = test.skipIf(
 
 const selected = async (...paths: string[]) => (await selectedChecks(paths)).map((item) => item.workflow);
 
+const collectionWorkflows = new URL("../../.github/workflows/", import.meta.url);
+test.skipIf(!existsSync(new URL("collection-release.yml", collectionWorkflows)))(
+  "collection filters cover owned and shared inputs without running unrelated workflows",
+  async () => {
+    const pathFilter = z.object({ paths: z.array(z.string()).nonempty() });
+    const triggers = z.object({ on: z.object({ push: pathFilter, pull_request: pathFilter }) });
+    const filters = new Map<string, string[]>();
+    for (const file of (await readdir(collectionWorkflows)).sort()) {
+      if (!file.endsWith(".yml") || file === "collection-release.yml" || file === "update-pi.yml") continue;
+      const definition = triggers.parse(parse(await readFile(new URL(file, collectionWorkflows), "utf8")));
+      assert.deepEqual(definition.on.push.paths, definition.on.pull_request.paths, file);
+      assert(matchesPaths(definition.on.pull_request.paths, [`.github/workflows/${file}`]), file);
+      filters.set(file, definition.on.pull_request.paths);
+    }
+    const cases = {
+      "README.md": [],
+      "copydesk/docs/architecture.md": [],
+      "indie/docs/guide.md": [],
+      "producer/docs/brand/README.md": [],
+      "publisher/docs/pr-submission.md": [],
+      "stagehand/docs/brand/README.md": [],
+      "one-sheet/examples/ky-retry/README.md": [],
+      "one-sheet/src/main.rs": ["one-sheet.yml"],
+      "one-sheet/examples/ky-retry/detail-782/diagram.svg": ["one-sheet.yml"],
+      "producer/runtime/worker.ts": ["beads.yml", "producer-check.yml"],
+      "producer/tests/runtime-start.test.ts": ["producer-check.yml"],
+      "indie/tests/one-sheet-cli.test.ts": ["check.yml"],
+      "indie/docs/assets/diagram-containers.png": ["check.yml"],
+      "indie/docs/assets/webhook-redelivery.mmd": ["check.yml"],
+      "stagehand/scripts/test.sh": ["stagehand-go-quality.yml", "stagehand-native.yml"],
+      "stagehand/scripts/install-worktree": ["stagehand-go-quality.yml", "stagehand-native.yml"],
+      "stagehand/internal/cleanup.sh": ["beads.yml", "stagehand-go-quality.yml", "stagehand-native.yml"],
+      "publisher/src/cli.ts": ["publisher-checks.yml", "publisher-typescript-quality.yml"],
+      "publisher/proto/octomanager/v2/operations.proto": [
+        "publisher-checks.yml",
+        "publisher-protobuf-quality.yml",
+        "publisher-typescript-quality.yml",
+      ],
+      "copydesk/lua/copydesk.lua": [
+        "beads.yml",
+        "check.yml",
+        "copydesk-neovim.yml",
+        "copydesk-typescript-quality.yml",
+        "producer-check.yml",
+      ],
+      "copydesk/package.json": [
+        "beads.yml",
+        "check.yml",
+        "copydesk-neovim.yml",
+        "copydesk-typescript-quality.yml",
+        "lsp.yml",
+        "producer-check.yml",
+      ],
+    };
+    for (const [changed, expected] of Object.entries(cases)) {
+      const workflows = [...filters].filter(([, paths]) => matchesPaths(paths, [changed])).map(([file]) => file);
+      assert.deepEqual(workflows, expected, changed);
+    }
+  },
+);
+
 workflowTest("workflow file filters select consumers without duplicate branch-push suites", async () => {
   for (const file of workflowFiles) {
     const value = await readWorkflow(file);
@@ -56,7 +118,7 @@ workflowTest("workflow file filters select consumers without duplicate branch-pu
     assert.equal(value.on.workflow_dispatch, null);
   }
   assert.deepEqual(await selected("README.md", "docs/assets/transcript.png", ".github/workflows/README.md"), []);
-  assert.deepEqual(await selected(".github/workflows/one-sheet.yml"), ["check.yml"]);
+  assert.deepEqual(await selected(".github/workflows/one-sheet.yml"), []);
   assert.deepEqual(await selected("one-sheet/src/main.rs"), []);
   assert.deepEqual(await selected("tests/lsp.test.ts"), ["check.yml"]);
   assert.deepEqual(await selected(".prettierrc.json"), ["check.yml"]);
