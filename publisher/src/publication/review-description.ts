@@ -338,7 +338,7 @@ function tableLabel(table: Tokens.Table, columns: number): string | undefined {
 }
 
 function diagramLabel(token: Token): string | undefined {
-  if (!isMermaidFence(token)) return;
+  if (!isMermaidFence(token)) return undefined;
   const statements = token.text
     .split("\n")
     .map((line) => line.trim())
@@ -358,6 +358,7 @@ function diagramLabel(token: Token): string | undefined {
       )
   )
     return directive;
+  return undefined;
 }
 
 function scanVisuals(token: Token): { kind: VisualKind; label: string; url?: string }[] {
