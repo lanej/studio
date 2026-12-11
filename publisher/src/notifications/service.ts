@@ -551,7 +551,8 @@ export class DigestService {
             "receipt recorded during queue reconciliation",
           );
         const withdrawals = this.withdrawals(previous.id);
-        if (withdrawals.length === 0) {
+        const attempt = this.latestQueueAttempt(previous.id);
+        if (withdrawals.length === 0 && attempt === undefined) {
           this.store.save({ ...previous, cleanupPending: false }, "digest_cleanup_confirmed", {});
           continue;
         }
@@ -562,22 +563,42 @@ export class DigestService {
           if (!version) throw new Error("Previous digest withdrawal is unconfirmed; not adding a replacement");
           return { withdrawal, version };
         });
-        const unreceived = resolved.filter(({ version }) => !receipts.has(version.revision));
+        const unreceived = new Map(
+          resolved
+            .map(({ version }) => version)
+            .filter((version) => !receipts.has(version.revision))
+            .map((version) => [version.dispatchId, version]),
+        );
+        const latest = versions.find((version) => version.dispatchId === attempt?.dispatchId);
+        if (attempt && latest === undefined) throw new Error("Invalid queue admission identity");
+        if (
+          attempt &&
+          latest &&
+          !receipts.has(latest.revision) &&
+          !this.confirmedWithdrawal(previous.id, latest.dispatchId, attempt.sequence)
+        )
+          unreceived.set(latest.dispatchId, latest);
         const history: { ids: string[] } =
-          unreceived.length === 0
+          unreceived.size === 0
             ? { ids: [] }
             : await connection.received(
                 agent,
-                unreceived.map(({ version }) => ({ id: version.dispatchId, body: version.body })),
+                [...unreceived.values()].map((version) => ({ id: version.dispatchId, body: version.body })),
               );
         for (const { withdrawal, version } of resolved) {
           if (!receipts.has(version.revision) && !history.ids.includes(version.dispatchId))
             throw new Error("Previous digest withdrawal is unconfirmed; not adding a replacement");
           this.acknowledge(previous.id, version.revision, agent.id, version.body);
+          unreceived.delete(version.dispatchId);
           this.store.event(agent.id, previous.id, "queue_cancel_reconciled", {
             queueId: withdrawal.queueId,
             revision: version.revision,
           });
+        }
+        if (latest && unreceived.has(latest.dispatchId)) {
+          if (!history.ids.includes(latest.dispatchId))
+            throw new Error("Previous digest is missing from the queue without a receipt or confirmed withdrawal");
+          this.acknowledge(previous.id, latest.revision, agent.id, latest.body);
         }
         this.store.save({ ...this.store.get(previous.id), cleanupPending: false }, "digest_cleanup_confirmed", {});
       }
@@ -593,12 +614,8 @@ export class DigestService {
         await this.cancel(connection, agent, duplicate.item, active.id, "duplicate digest queue entry");
       active = this.store.get(activeId);
       if (terminal(active)) return;
-      const attempt = this.store.events(activeId, ["queue_enqueue_started"], 1)[0];
-      const detail = attempt?.detail;
-      const dispatchId =
-        typeof detail === "object" && detail !== null && "dispatchId" in detail && typeof detail.dispatchId === "string"
-          ? detail.dispatchId
-          : undefined;
+      const attempt = this.latestQueueAttempt(activeId);
+      const dispatchId = attempt?.dispatchId;
       // rationale: A confirmed admission can disappear before its receipt is visible.
       const awaitingReceipt =
         attempt !== undefined &&
@@ -767,6 +784,20 @@ export class DigestService {
 
   private pendingWithdrawal(id: string): boolean {
     return this.withdrawals(id).length > 0;
+  }
+
+  private latestQueueAttempt(id: string): { sequence: number; dispatchId?: string } | undefined {
+    const attempt = this.store.events(id, ["queue_enqueue_started"], 1)[0];
+    if (!attempt) return undefined;
+    const detail = attempt.detail;
+    if (
+      typeof detail === "object" &&
+      detail !== null &&
+      "dispatchId" in detail &&
+      typeof detail.dispatchId === "string"
+    )
+      return { sequence: attempt.sequence, dispatchId: detail.dispatchId };
+    return { sequence: attempt.sequence };
   }
 
   private confirmedWithdrawal(id: string, dispatchId: string, attemptSequence: number): boolean {

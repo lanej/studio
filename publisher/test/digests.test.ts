@@ -262,6 +262,37 @@ test("old-revision receipt covers only its immutable members and remaining items
     await f.close();
   }
 });
+test("an old receipt cannot release a newer missing dispatch after restart", async () => {
+  const f = await fixture();
+  try {
+    const a = f.notice("A");
+    await f.flush();
+    const digest = f.store.digests.active(f.actor.id);
+    if (digest === undefined) throw new Error("Fixture digest missing");
+    const first = f.store.digests.version(digest.id, 1);
+    const b = f.notice("B");
+    await f.flush();
+    const latest = f.store.digests.version(digest.id, 2);
+    f.queue.slots = [];
+    await f.reopen();
+    await f.flush();
+
+    f.service.acknowledge(digest.id, first.revision, f.actor.id, first.body);
+    await f.flush();
+    expect(f.queue.operations).toEqual(["add", "cancel", "add"]);
+    expect(f.store.tracking.inbox.get(a.id)?.acknowledgedAt).toBeDefined();
+    expect(f.store.tracking.inbox.get(b.id)?.acknowledgedAt).toBeUndefined();
+    expect(f.store.digests.get(digest.id).cleanupPending).toBe(true);
+
+    f.queue.history.push({ id: latest.dispatchId, body: latest.body });
+    await f.advance(60000);
+    expect(f.queue.operations).toEqual(["add", "cancel", "add"]);
+    expect(f.store.tracking.inbox.get(b.id)?.acknowledgedAt).toBeDefined();
+    expect(f.store.digests.get(digest.id).cleanupPending).toBe(false);
+  } finally {
+    await f.close();
+  }
+});
 test("consumed-during-withdrawal reconciles old receipt before adding new information", async () => {
   const f = await fixture();
   try {
