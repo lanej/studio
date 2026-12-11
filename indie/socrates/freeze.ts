@@ -1,6 +1,14 @@
 import { isDeepStrictEqual } from "node:util";
 import { LeadMode, type LeadDraft } from "../planning/plan.ts";
-import { propertyGaps, SpecStatus, specDraft, specificationGaps, type LeadSpecification } from "./spec.ts";
+import {
+  authoringContract,
+  authoringGaps,
+  propertyGaps,
+  SpecStatus,
+  specDraft,
+  specificationGaps,
+  type LeadSpecification,
+} from "./spec.ts";
 
 interface FreezeState {
   readonly revision: string | null;
@@ -21,6 +29,8 @@ export function prepareSpecificationFreeze(state: FreezeState, scope: "discovery
   if (specification?.status !== SpecStatus.Interrogating) return { kind: "blocked" };
   const gaps =
     scope === "discovery" ? specificationGaps(specification, revision) : propertyGaps(specification, revision);
+  if (specification.authoringContract === authoringContract && scope !== "discovery")
+    gaps.push(...authoringGaps(specification.draft));
   if (gaps.length > 0) return { kind: "gaps", gaps };
   if (
     specification.draft === null ||

@@ -57,6 +57,85 @@ await test("a frozen specification from the previous driver still loads unchange
   assert.deepEqual(specRecord.parse(attempt), attempt);
 });
 
+await test("new Socrates authoring requires falsifiable obligations without rewriting legacy records", () => {
+  const historical = readySpecification("brief-v1");
+  assert.deepEqual(specificationGaps(historical, "brief-v1"), []);
+  const marked = { ...historical, authoringContract: "obligations-v1" as const };
+  assert.match(specificationGaps(marked, "brief-v1").join("\n"), /R1.*MUST/u);
+  assert.throws(
+    () =>
+      applyDraftUpdate(marked, "brief-v1", {
+        ...marked.draft,
+        coverage: { domains: ["engineering"], assessments: [] },
+      }),
+    /Correct requirement\/decision authoring/u,
+  );
+  assert.equal(
+    prepareSpecificationFreeze(
+      { revision: "brief-v1", specification: marked, leadPlan: { mode: LeadMode.Planning, draft: null } },
+      "managed",
+    ).kind,
+    "gaps",
+  );
+
+  const baselineValid = {
+    ...marked,
+    draft: {
+      ...marked.draft,
+      requirements: [
+        {
+          id: "R1",
+          outcome: "The archive MUST preserve the original transcript bytes for every accepted session.",
+          acceptance: "Given a saved session, comparing restored bytes to the original fails if any byte differs.",
+        },
+        {
+          id: "R2",
+          outcome: "The archive MUST NOT omit the latest accepted session.",
+          acceptance: "An accepted session missing from a restored archive fails R2.",
+        },
+        {
+          id: "R3",
+          outcome: "Archiving MUST complete within 5 seconds for the defined fixture.",
+          acceptance: "The fixture exceeds five seconds, measured end to end, then R3 fails.",
+        },
+      ],
+    },
+  };
+  const valid = { ...baselineValid, coverageRevision: coverageToken(baselineValid) };
+  assert.deepEqual(specificationGaps(valid, "brief-v1"), []);
+
+  const firstDecision = valid.draft.decisions[0];
+  assert.ok(firstDecision !== undefined);
+  const narration = {
+    ...valid,
+    draft: {
+      ...valid.draft,
+      decisions: [{ ...firstDecision, decision: "The user selected the local archive option." }],
+    },
+  };
+  assert.match(specificationGaps(narration, "brief-v1").join("\n"), /not an observation or who selected/u);
+  const selectionEvidence = {
+    ...valid,
+    draft: {
+      ...valid.draft,
+      decisions: [{ ...firstDecision, evidence: "The user selected the local option." }],
+    },
+  };
+  assert.match(specificationGaps(selectionEvidence, "brief-v1").join("\n"), /not just the option/u);
+
+  const vague = {
+    ...valid,
+    draft: {
+      ...valid.draft,
+      requirements: [{ id: "R1", outcome: "Improve reliability", acceptance: "Check it works" }],
+    },
+  };
+  assert.match(specificationGaps(vague, "brief-v1").join("\n"), /MUST/u);
+  assert.match(specificationGaps(vague, "brief-v1").join("\n"), /observable pass\/fail/u);
+
+  assert.equal(specRecord.parse({ ...historical, status: SpecStatus.Frozen }).authoringContract, undefined);
+});
+
 await test("a settled decision can change through a linked successor", () => {
   const settled = specDraft.parse({
     ...legacy,

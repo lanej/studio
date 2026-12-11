@@ -15,6 +15,10 @@ Read [the shared dialogue procedure](references/dialogue.txt) before initializin
 
 Apply the shared procedure's host-specific session and question routing. A fully specified request can pass readiness immediately. Respect active write restrictions and identify any artifact that has not been persisted.
 
+## Falsifiable obligations and rational decisions
+
+Requirements and decisions are peer records, not nested phases. Requirements describe a scoped **MUST**, **MUST NOT**, or **bounded MUST** condition with a concrete pass/fail observation; do not invent unmeasured thresholds. Decisions record the selected approach and its rationale, not who chose an option. Observations and experiments belong in evidence; do not restate a requirement as a decision. These rules apply to new authoring, not silent rewrites of approved legacy sessions.
+
 ## Fresh-context research delegation
 
 For independent questions about committed repository facts, call `studio_delegate` with `role: "explorer"`, `purpose: "research"`, and one self-contained `brief`. The child has a new isolated context and only read-only snapshot tools. Use returned paths and line evidence to advance the decision frontier; treat its conclusions as evidence to check, not new operator decisions. Use the private research workspace for experiments requiring code writes. Continue the same interrogation after the finding.

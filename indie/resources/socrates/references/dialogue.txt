@@ -53,12 +53,18 @@ override plan-only mode to write session files. If writes are restricted, keep t
 draft in the permitted plan artifact or conversation, state that persistence is
 pending, and persist only once permitted. Never report an unwritten artifact as saved.
 
+## Peer requirements and decisions
+
+Requirements are *falsifiable obligations*: **MUST** do X, **MUST NOT** permit Y, or **MUST** meet a specified bound for the applicable cases. Give the observable pass/fail criterion, including scope, units or comparison baseline where material. A desired optimization is not automatically a proven or achievable threshold; name the experiment or open uncertainty instead.
+
+Decisions are *consequential choices*: name the approach, rationale/tradeoff, and the evidence or condition that would warrant reconsideration. The decision must stand without its dialogue. "The user selected improve PR 19" is process history, not a rationale. Measurements belong in evidence, and requirements must not be copied into decisions. Both categories have independent IDs and equal status, even when displayed in different files. Keep authority provenance in evidence or the authorization boundary rather than making it the decision.
+
 ## Evidence and the decision record
 
 Use these labels in `Basis / evidence`:
 
 - **Observed**: a directly inspected fact, with its source or file reference.
-- **Decided**: an explicit user choice, with the relevant statement or answer.
+- **Decided**: a consequential choice authorized by the operator or policy. Record provenance when needed, but write the decision itself as an autonomous choice with rationale, never a transcript of the selected option.
 - **Assumed**: a provisional inference; include the reason and what would falsify it.
 
 Observed facts are not assumptions. A plausible inference about priorities, risk,
