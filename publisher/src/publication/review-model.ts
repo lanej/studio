@@ -140,13 +140,13 @@ export function resolveReviewPlan(assessment: ReviewAssessment, rules: ReviewRul
       for (const kind of rule.evidence) addEvidence(kind, item.id);
     }
   }
-  const selected = reasons.some(({ level }) => level === "consequential")
+  const selected: Static<typeof level> = reasons.some(({ level }) => level === "consequential")
     ? "consequential"
     : reasons.some(({ level }) => level === "focused")
       ? "focused"
       : "brief";
   return {
-    kind: "review_plan",
+    kind: "review_plan" as const,
     revision: assessment.revision,
     level: selected,
     status: assessment.findings.every(({ status }) => status === "observed") ? "assessed" : "provisional",

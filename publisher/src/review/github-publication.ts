@@ -9,6 +9,7 @@ import type { ReviewPublicationStore } from "./publication-store.js";
 interface PullSnapshot {
   head: string;
   target: string;
+  body: string;
 }
 
 interface DiffFile {
@@ -39,7 +40,8 @@ export async function draftSnapshot(github: Pick<GitHubReads, "read">, url: stri
   const target = githubRecord(pr["base"])["sha"];
   if (typeof head !== "string" || !sha.test(head) || typeof target !== "string" || !sha.test(target))
     throw new Error("GitHub did not provide the exact draft PR revision");
-  return { head, target };
+  const body = pr["body"];
+  return { head, target, body: typeof body === "string" ? body : "" };
 }
 
 function matchingReview(

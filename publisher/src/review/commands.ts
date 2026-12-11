@@ -8,7 +8,7 @@ export const commands: CommandSpec[] = [
     route: "review-request",
     capability: "review",
     description: "Request an independent review of a tracked GitHub draft pull request",
-    options: [producer, "--request-id <id>"],
+    options: [producer, "--request-id <id>", "--assessment <path>"],
   },
   {
     path: "review status <id>",

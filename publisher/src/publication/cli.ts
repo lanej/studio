@@ -1,4 +1,5 @@
 import { reviewPlan } from "./review-planning.js";
+import { checkReviewDescription } from "./review-description.js";
 import { workerModule } from "../package-root.js";
 import { printAgentError, printResult } from "../cli/output.js";
 import { parse, SubmissionSchema } from "../submissions/contracts.js";
@@ -273,15 +274,22 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
         if (base === undefined)
           throw new PublicationError("review_base", "Pass --base REF for the intended review target.");
         const file = parsed.values.assessment;
-        emit(
-          await reviewPlan(
-            root,
-            base,
-            parsed.values.head ?? "HEAD",
-            file === undefined ? undefined : resolve(parsed.values.cwd ?? process.cwd(), file),
-          ),
-          512 * 1024,
+        const cwd = parsed.values.cwd ?? process.cwd();
+        const plan = await reviewPlan(
+          root,
+          base,
+          parsed.values.head ?? "HEAD",
+          file === undefined ? undefined : resolve(cwd, file),
         );
+        const bodyFile = parsed.values["body-file"];
+        if (bodyFile === undefined) emit(plan, 512 * 1024);
+        else {
+          if (plan.kind !== "review_plan")
+            throw new PublicationError("review_assessment", "Use --assessment FILE to check a review description.");
+          const descriptionCheck = checkReviewDescription(plan, readFileSync(resolve(cwd, bodyFile), "utf8"));
+          if (!descriptionCheck.valid) process.exitCode = 1;
+          emit({ ...plan, descriptionCheck }, 512 * 1024);
+        }
       } else if (argument === "init" || argument === "refresh") {
         const paths = initialize(root, parsed.values.template);
         if (parsed.values.derive === true || argument === "refresh") {

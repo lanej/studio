@@ -52,7 +52,7 @@ review
     try {
       const close = await startReviewService(
         socket,
-        (url, abort, directory) => reviewPullRequest(url, directory, guidelines, abort),
+        (url, abort, directory, snapshot) => reviewPullRequest(url, directory, guidelines, abort, snapshot),
         (error) => {
           failure = error;
           stop();

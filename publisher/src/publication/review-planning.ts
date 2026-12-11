@@ -3,6 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import { promisify } from "node:util";
 import { Check } from "typebox/value";
 import { contractPath, digest, parseContract, PublicationError } from "./contract.js";
+import { descriptionContract, descriptionLimits, descriptionTemplate } from "./review-description.js";
 import { repositoryPath, resolveReviewPlan, ReviewAssessmentSchema, type ReviewRevision } from "./review-model.js";
 
 const exec = promisify(execFile);
@@ -63,12 +64,17 @@ export async function reviewPlan(root: string, baseRef: string, headRef: string,
     rules.some(({ pathPrefix }) => pathPrefix !== undefined && !repositoryPath(pathPrefix))
   )
     throw new PublicationError("review_policy", "Use unique review rule IDs and repository-relative path prefixes.");
-  const revision: ReviewRevision = { base, head, diffBase, policyDigest: digest({ version: 1, rules }) };
-  if (files.length === 0) return { kind: "no_change", revision };
+  const revision: ReviewRevision = {
+    base,
+    head,
+    diffBase,
+    policyDigest: digest({ version: 1, rules }),
+  };
+  if (files.length === 0) return { kind: "no_change" as const, revision };
 
   if (assessmentFile === undefined) {
     return {
-      kind: "review_briefing",
+      kind: "review_briefing" as const,
       revision,
       policySource: contract === undefined ? "publisher_defaults" : contractPath,
       template: contract?.template ?? ".github/pull_request_template.md",
@@ -142,5 +148,11 @@ export async function reviewPlan(root: string, baseRef: string, headRef: string,
         "An observed finding must cite at least one path changed by the review.",
       );
   }
-  return resolveReviewPlan(value, rules, files);
+  const plan = resolveReviewPlan(value, rules, files);
+  return {
+    ...plan,
+    descriptionContract: descriptionContract(plan),
+    descriptionLimits: descriptionLimits(plan.level),
+    descriptionTemplate: descriptionTemplate(plan),
+  };
 }

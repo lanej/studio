@@ -23,12 +23,18 @@ import {
   ReviewSchema,
   ReviewService,
   type ReviewCompletedSchema,
+  type ReviewSnapshot,
 } from "../review-api/review_pb.ts";
 import { githubPullRequest } from "./target.ts";
 
 type ReviewResult = MessageInitShape<typeof ReviewCompletedSchema>;
 type ReviewState = NonNullable<MessageInitShape<typeof ReviewSchema>["state"]>;
-type Reviewer = (url: string, signal: AbortSignal, directory: string) => Promise<ReviewResult>;
+type Reviewer = (
+  url: string,
+  signal: AbortSignal,
+  directory: string,
+  snapshot?: ReviewSnapshot,
+) => Promise<ReviewResult>;
 
 export class ReviewFailure extends Error {
   constructor(
@@ -145,42 +151,50 @@ export async function startReviewService(
       id TEXT PRIMARY KEY, request_id TEXT NOT NULL UNIQUE, url TEXT NOT NULL,
       state TEXT NOT NULL CHECK(state IN ('queued', 'running', 'done')), payload BLOB NOT NULL
     ) STRICT;`);
-    const findRequest = db.query<{ id: string; url: string }, [string]>(
-      "SELECT id, url FROM reviews WHERE request_id = ?",
+    const findRequest = db.query<{ id: string; url: string; payload: Uint8Array }, [string]>(
+      "SELECT id, url, payload FROM reviews WHERE request_id = ?",
     );
     const requestIdentity = (requestId: string, pullRequestUrl: string) => {
       if (!/^[a-zA-Z0-9_-]{1,128}$/u.test(requestId))
         throw new ConnectError("A review request ID is required", Code.InvalidArgument);
       const target = githubPullRequest(pullRequestUrl);
       if (!target) throw new ConnectError("Expected a github.com pull request URL", Code.InvalidArgument);
-      const previous = findRequest.get(requestId);
+      const previous = findRequest.get(requestId) ?? undefined;
       if (previous && previous.url !== target.url)
         throw new ConnectError("Review request ID was already used", Code.AlreadyExists);
-      return { url: target.url, reviewId: previous?.id };
+      return { url: target.url, previous };
     };
     const findPayload = db.query<{ payload: Uint8Array }, [string]>("SELECT payload FROM reviews WHERE id = ?");
-    const next = db.query<{ id: string; url: string }, []>(
-      "SELECT id, url FROM reviews WHERE state = 'queued' ORDER BY rowid LIMIT 1",
+    const next = db.query<{ id: string; url: string; payload: Uint8Array }, []>(
+      "SELECT id, url, payload FROM reviews WHERE state = 'queued' ORDER BY rowid LIMIT 1",
     );
     const update = db.query("UPDATE reviews SET state = ?, payload = ? WHERE id = ? AND state = ?");
     const insert = db.query("INSERT INTO reviews (id, request_id, url, state, payload) VALUES (?, ?, ?, 'queued', ?)");
-    const encode = (id: string, url: string, state: ReviewState) =>
-      toBinary(ReviewSchema, create(ReviewSchema, { reviewId: id, pullRequestUrl: url, state }));
-    const running = db.query<{ id: string; url: string }, []>("SELECT id, url FROM reviews WHERE state = 'running'");
+    const encode = (id: string, url: string, state: ReviewState, expectedSnapshot?: ReviewSnapshot) =>
+      toBinary(ReviewSchema, create(ReviewSchema, { reviewId: id, pullRequestUrl: url, state, expectedSnapshot }));
+    const running = db.query<{ id: string; url: string; payload: Uint8Array }, []>(
+      "SELECT id, url, payload FROM reviews WHERE state = 'running'",
+    );
     db.transaction(() => {
-      for (const { id, url } of running.all())
-        update.run("done", encode(id, url, { case: "failed", value: interrupted }), id, "running");
+      for (const { id, url, payload } of running.all())
+        update.run(
+          "done",
+          encode(id, url, { case: "failed", value: interrupted }, fromBinary(ReviewSchema, payload).expectedSnapshot),
+          id,
+          "running",
+        );
     })();
 
     async function drain() {
       while (!controller.signal.aborted) {
         const request = next.get();
         if (!request) return;
-        const { id, url } = request;
-        update.run("running", encode(id, url, { case: "running", value: {} }), id, "queued");
+        const { id, url, payload } = request;
+        const snapshot = fromBinary(ReviewSchema, payload).expectedSnapshot;
+        update.run("running", encode(id, url, { case: "running", value: {} }, snapshot), id, "queued");
         let result: ReviewState;
         try {
-          const value = await runReview(url, controller.signal, directory);
+          const value = await runReview(url, controller.signal, directory, snapshot);
           controller.signal.throwIfAborted();
           result = { case: "completed", value };
         } catch (error) {
@@ -193,7 +207,7 @@ export async function startReviewService(
                 : { reason: ReviewFailureReason.WORKER_FAILED, summary: "The Producer reviewer did not complete." },
           };
         }
-        update.run("done", encode(id, url, result), id, "running");
+        update.run("done", encode(id, url, result, snapshot), id, "running");
       }
     }
 
@@ -209,6 +223,25 @@ export async function startReviewService(
           if (!controller.signal.aborted && next.get() !== null) wake();
         });
     };
+    function submit(requestId: string, pullRequestUrl: string, snapshot?: ReviewSnapshot) {
+      const { url, previous } = requestIdentity(requestId, pullRequestUrl);
+      if (previous !== undefined) {
+        const expected = fromBinary(ReviewSchema, previous.payload).expectedSnapshot;
+        if (
+          expected?.targetSha !== snapshot?.targetSha ||
+          expected?.headSha !== snapshot?.headSha ||
+          expected?.diffBaseSha !== snapshot?.diffBaseSha ||
+          expected?.bodySha256 !== snapshot?.bodySha256
+        )
+          throw new ConnectError("Review request ID was already used for a different snapshot", Code.AlreadyExists);
+        return { reviewId: previous.id };
+      }
+      if (controller.signal.aborted) throw new ConnectError("Review processing paused", Code.Unavailable);
+      const id = randomUUID();
+      insert.run(id, requestId, url, encode(id, url, { case: "queued", value: {} }, snapshot));
+      wake();
+      return { reviewId: id };
+    }
     const server = createServer(
       connectNodeAdapter({
         grpc: false,
@@ -218,18 +251,27 @@ export async function startReviewService(
         routes(router) {
           router.service(ReviewService, {
             submitReview(request) {
-              const { url, reviewId } = requestIdentity(request.requestId, request.pullRequestUrl);
-              if (reviewId !== undefined) return { reviewId };
-              if (controller.signal.aborted) throw new ConnectError("Review processing paused", Code.Unavailable);
-              const id = randomUUID();
-              insert.run(id, request.requestId, url, encode(id, url, { case: "queued", value: {} }));
-              wake();
-              return { reviewId: id };
+              return submit(request.requestId, request.pullRequestUrl);
+            },
+            submitAssessedReview(request) {
+              const snapshot = request.snapshot;
+              if (
+                !snapshot ||
+                ![snapshot.targetSha, snapshot.headSha, snapshot.diffBaseSha].every((sha) =>
+                  /^[0-9a-f]{40}$/u.test(sha),
+                ) ||
+                !/^[0-9a-f]{64}$/u.test(snapshot.bodySha256)
+              )
+                throw new ConnectError(
+                  "An exact assessed draft revision and body digest are required",
+                  Code.InvalidArgument,
+                );
+              return submit(request.requestId, request.pullRequestUrl, snapshot);
             },
             lookupReview(request) {
-              const { reviewId } = requestIdentity(request.requestId, request.pullRequestUrl);
-              if (reviewId === undefined) throw new ConnectError("Review request not found", Code.NotFound);
-              return { reviewId };
+              const { previous } = requestIdentity(request.requestId, request.pullRequestUrl);
+              if (previous === undefined) throw new ConnectError("Review request not found", Code.NotFound);
+              return { reviewId: previous.id };
             },
             getReview(request) {
               const row = findPayload.get(request.reviewId);

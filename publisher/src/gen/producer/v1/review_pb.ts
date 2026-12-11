@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file producer/v1/review.proto.
  */
 export const file_producer_v1_review: GenFile = /*@__PURE__*/
-  fileDesc("Chhwcm9kdWNlci92MS9yZXZpZXcucHJvdG8SC3Byb2R1Y2VyLnYxIkMKE1N1Ym1pdFJldmlld1JlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRIYChBwdWxsX3JlcXVlc3RfdXJsGAIgASgJIikKFFN1Ym1pdFJldmlld1Jlc3BvbnNlEhEKCXJldmlld19pZBgBIAEoCSJDChNMb29rdXBSZXZpZXdSZXF1ZXN0EhIKCnJlcXVlc3RfaWQYASABKAkSGAoQcHVsbF9yZXF1ZXN0X3VybBgCIAEoCSIpChRMb29rdXBSZXZpZXdSZXNwb25zZRIRCglyZXZpZXdfaWQYASABKAkiJQoQR2V0UmV2aWV3UmVxdWVzdBIRCglyZXZpZXdfaWQYASABKAkiOAoRR2V0UmV2aWV3UmVzcG9uc2USIwoGcmV2aWV3GAEgASgLMhMucHJvZHVjZXIudjEuUmV2aWV3IvoBCgZSZXZpZXcSEQoJcmV2aWV3X2lkGAEgASgJEhgKEHB1bGxfcmVxdWVzdF91cmwYAiABKAkSKwoGcXVldWVkGAMgASgLMhkucHJvZHVjZXIudjEuUmV2aWV3UXVldWVkSAASLQoHcnVubmluZxgEIAEoCzIaLnByb2R1Y2VyLnYxLlJldmlld1J1bm5pbmdIABIxCgljb21wbGV0ZWQYBSABKAsyHC5wcm9kdWNlci52MS5SZXZpZXdDb21wbGV0ZWRIABIrCgZmYWlsZWQYBiABKAsyGS5wcm9kdWNlci52MS5SZXZpZXdGYWlsZWRIAEIHCgVzdGF0ZSIOCgxSZXZpZXdRdWV1ZWQiDwoNUmV2aWV3UnVubmluZyK2AQoPUmV2aWV3Q29tcGxldGVkEg8KB3N1bW1hcnkYASABKAkSLAoIZmluZGluZ3MYAiADKAsyGi5wcm9kdWNlci52MS5SZXZpZXdGaW5kaW5nEi4KCGd1aWRhbmNlGAMgASgLMhwucHJvZHVjZXIudjEuQXBwbGllZEd1aWRhbmNlEhkKEXJldmlld2VkX2hlYWRfc2hhGAQgASgJEhkKEXJldmlld2VkX2Jhc2Vfc2hhGAUgASgJIlEKDFJldmlld0ZhaWxlZBIwCgZyZWFzb24YASABKA4yIC5wcm9kdWNlci52MS5SZXZpZXdGYWlsdXJlUmVhc29uEg8KB3N1bW1hcnkYAiABKAkiYAoPQXBwbGllZEd1aWRhbmNlEhgKEGRlZmF1bHRzX3ZlcnNpb24YASABKAkSMwoKcmVwb3NpdG9yeRgCIAEoCzIfLnByb2R1Y2VyLnYxLlJlcG9zaXRvcnlHdWlkYW5jZSJIChJSZXBvc2l0b3J5R3VpZGFuY2USDAoEcGF0aBgBIAEoCRISCgpjb21taXRfc2hhGAIgASgJEhAKCGJsb2Jfb2lkGAMgASgJIqIBCg1SZXZpZXdGaW5kaW5nEhIKCmZpbmRpbmdfaWQYASABKAkSLgoIc2V2ZXJpdHkYAiABKA4yHC5wcm9kdWNlci52MS5GaW5kaW5nU2V2ZXJpdHkSDQoFdGl0bGUYAyABKAkSDgoGZGV0YWlsGAQgASgJEi4KCGxvY2F0aW9uGAUgASgLMhwucHJvZHVjZXIudjEuRmluZGluZ0xvY2F0aW9uInwKD0ZpbmRpbmdMb2NhdGlvbhIMCgRwYXRoGAEgASgJEiMKBHNpZGUYAiABKA4yFS5wcm9kdWNlci52MS5EaWZmU2lkZRISCgpzdGFydF9saW5lGAMgASgNEhUKCGVuZF9saW5lGAQgASgNSACIAQFCCwoJX2VuZF9saW5lKvMBChNSZXZpZXdGYWlsdXJlUmVhc29uEiUKIVJFVklFV19GQUlMVVJFX1JFQVNPTl9VTlNQRUNJRklFRBAAEi4KKlJFVklFV19GQUlMVVJFX1JFQVNPTl9SRVZJU0lPTl9VTkFWQUlMQUJMRRABEi4KKlJFVklFV19GQUlMVVJFX1JFQVNPTl9HVUlEQU5DRV9VTkFWQUlMQUJMRRACEicKI1JFVklFV19GQUlMVVJFX1JFQVNPTl9XT1JLRVJfRkFJTEVEEAMSLAooUkVWSUVXX0ZBSUxVUkVfUkVBU09OX1JFVklFV19JTlRFUlJVUFRFRBAEKqQBCg9GaW5kaW5nU2V2ZXJpdHkSIAocRklORElOR19TRVZFUklUWV9VTlNQRUNJRklFRBAAEh0KGUZJTkRJTkdfU0VWRVJJVFlfQ1JJVElDQUwQARIZChVGSU5ESU5HX1NFVkVSSVRZX0hJR0gQAhIbChdGSU5ESU5HX1NFVkVSSVRZX01FRElVTRADEhgKFEZJTkRJTkdfU0VWRVJJVFlfTE9XEAQqTQoIRGlmZlNpZGUSGQoVRElGRl9TSURFX1VOU1BFQ0lGSUVEEAASEgoORElGRl9TSURFX0JBU0UQARISCg5ESUZGX1NJREVfSEVBRBACMoUCCg1SZXZpZXdTZXJ2aWNlElMKDFN1Ym1pdFJldmlldxIgLnByb2R1Y2VyLnYxLlN1Ym1pdFJldmlld1JlcXVlc3QaIS5wcm9kdWNlci52MS5TdWJtaXRSZXZpZXdSZXNwb25zZRJTCgxMb29rdXBSZXZpZXcSIC5wcm9kdWNlci52MS5Mb29rdXBSZXZpZXdSZXF1ZXN0GiEucHJvZHVjZXIudjEuTG9va3VwUmV2aWV3UmVzcG9uc2USSgoJR2V0UmV2aWV3Eh0ucHJvZHVjZXIudjEuR2V0UmV2aWV3UmVxdWVzdBoeLnByb2R1Y2VyLnYxLkdldFJldmlld1Jlc3BvbnNlYgZwcm90bzM");
+  fileDesc("Chhwcm9kdWNlci92MS9yZXZpZXcucHJvdG8SC3Byb2R1Y2VyLnYxIkMKE1N1Ym1pdFJldmlld1JlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRIYChBwdWxsX3JlcXVlc3RfdXJsGAIgASgJInoKG1N1Ym1pdEFzc2Vzc2VkUmV2aWV3UmVxdWVzdBISCgpyZXF1ZXN0X2lkGAEgASgJEhgKEHB1bGxfcmVxdWVzdF91cmwYAiABKAkSLQoIc25hcHNob3QYAyABKAsyGy5wcm9kdWNlci52MS5SZXZpZXdTbmFwc2hvdCIxChxTdWJtaXRBc3Nlc3NlZFJldmlld1Jlc3BvbnNlEhEKCXJldmlld19pZBgBIAEoCSJiCg5SZXZpZXdTbmFwc2hvdBISCgp0YXJnZXRfc2hhGAEgASgJEhAKCGhlYWRfc2hhGAIgASgJEhUKDWRpZmZfYmFzZV9zaGEYAyABKAkSEwoLYm9keV9zaGEyNTYYBCABKAkiKQoUU3VibWl0UmV2aWV3UmVzcG9uc2USEQoJcmV2aWV3X2lkGAEgASgJIkMKE0xvb2t1cFJldmlld1JlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRIYChBwdWxsX3JlcXVlc3RfdXJsGAIgASgJIikKFExvb2t1cFJldmlld1Jlc3BvbnNlEhEKCXJldmlld19pZBgBIAEoCSIlChBHZXRSZXZpZXdSZXF1ZXN0EhEKCXJldmlld19pZBgBIAEoCSI4ChFHZXRSZXZpZXdSZXNwb25zZRIjCgZyZXZpZXcYASABKAsyEy5wcm9kdWNlci52MS5SZXZpZXcisgIKBlJldmlldxIRCglyZXZpZXdfaWQYASABKAkSGAoQcHVsbF9yZXF1ZXN0X3VybBgCIAEoCRIrCgZxdWV1ZWQYAyABKAsyGS5wcm9kdWNlci52MS5SZXZpZXdRdWV1ZWRIABItCgdydW5uaW5nGAQgASgLMhoucHJvZHVjZXIudjEuUmV2aWV3UnVubmluZ0gAEjEKCWNvbXBsZXRlZBgFIAEoCzIcLnByb2R1Y2VyLnYxLlJldmlld0NvbXBsZXRlZEgAEisKBmZhaWxlZBgGIAEoCzIZLnByb2R1Y2VyLnYxLlJldmlld0ZhaWxlZEgAEjYKEWV4cGVjdGVkX3NuYXBzaG90GAcgASgLMhsucHJvZHVjZXIudjEuUmV2aWV3U25hcHNob3RCBwoFc3RhdGUiDgoMUmV2aWV3UXVldWVkIg8KDVJldmlld1J1bm5pbmcitgEKD1Jldmlld0NvbXBsZXRlZBIPCgdzdW1tYXJ5GAEgASgJEiwKCGZpbmRpbmdzGAIgAygLMhoucHJvZHVjZXIudjEuUmV2aWV3RmluZGluZxIuCghndWlkYW5jZRgDIAEoCzIcLnByb2R1Y2VyLnYxLkFwcGxpZWRHdWlkYW5jZRIZChFyZXZpZXdlZF9oZWFkX3NoYRgEIAEoCRIZChFyZXZpZXdlZF9iYXNlX3NoYRgFIAEoCSJRCgxSZXZpZXdGYWlsZWQSMAoGcmVhc29uGAEgASgOMiAucHJvZHVjZXIudjEuUmV2aWV3RmFpbHVyZVJlYXNvbhIPCgdzdW1tYXJ5GAIgASgJImAKD0FwcGxpZWRHdWlkYW5jZRIYChBkZWZhdWx0c192ZXJzaW9uGAEgASgJEjMKCnJlcG9zaXRvcnkYAiABKAsyHy5wcm9kdWNlci52MS5SZXBvc2l0b3J5R3VpZGFuY2UiSAoSUmVwb3NpdG9yeUd1aWRhbmNlEgwKBHBhdGgYASABKAkSEgoKY29tbWl0X3NoYRgCIAEoCRIQCghibG9iX29pZBgDIAEoCSKiAQoNUmV2aWV3RmluZGluZxISCgpmaW5kaW5nX2lkGAEgASgJEi4KCHNldmVyaXR5GAIgASgOMhwucHJvZHVjZXIudjEuRmluZGluZ1NldmVyaXR5Eg0KBXRpdGxlGAMgASgJEg4KBmRldGFpbBgEIAEoCRIuCghsb2NhdGlvbhgFIAEoCzIcLnByb2R1Y2VyLnYxLkZpbmRpbmdMb2NhdGlvbiJ8Cg9GaW5kaW5nTG9jYXRpb24SDAoEcGF0aBgBIAEoCRIjCgRzaWRlGAIgASgOMhUucHJvZHVjZXIudjEuRGlmZlNpZGUSEgoKc3RhcnRfbGluZRgDIAEoDRIVCghlbmRfbGluZRgEIAEoDUgAiAEBQgsKCV9lbmRfbGluZSrzAQoTUmV2aWV3RmFpbHVyZVJlYXNvbhIlCiFSRVZJRVdfRkFJTFVSRV9SRUFTT05fVU5TUEVDSUZJRUQQABIuCipSRVZJRVdfRkFJTFVSRV9SRUFTT05fUkVWSVNJT05fVU5BVkFJTEFCTEUQARIuCipSRVZJRVdfRkFJTFVSRV9SRUFTT05fR1VJREFOQ0VfVU5BVkFJTEFCTEUQAhInCiNSRVZJRVdfRkFJTFVSRV9SRUFTT05fV09SS0VSX0ZBSUxFRBADEiwKKFJFVklFV19GQUlMVVJFX1JFQVNPTl9SRVZJRVdfSU5URVJSVVBURUQQBCqkAQoPRmluZGluZ1NldmVyaXR5EiAKHEZJTkRJTkdfU0VWRVJJVFlfVU5TUEVDSUZJRUQQABIdChlGSU5ESU5HX1NFVkVSSVRZX0NSSVRJQ0FMEAESGQoVRklORElOR19TRVZFUklUWV9ISUdIEAISGwoXRklORElOR19TRVZFUklUWV9NRURJVU0QAxIYChRGSU5ESU5HX1NFVkVSSVRZX0xPVxAEKk0KCERpZmZTaWRlEhkKFURJRkZfU0lERV9VTlNQRUNJRklFRBAAEhIKDkRJRkZfU0lERV9CQVNFEAESEgoORElGRl9TSURFX0hFQUQQAjLyAgoNUmV2aWV3U2VydmljZRJTCgxTdWJtaXRSZXZpZXcSIC5wcm9kdWNlci52MS5TdWJtaXRSZXZpZXdSZXF1ZXN0GiEucHJvZHVjZXIudjEuU3VibWl0UmV2aWV3UmVzcG9uc2USawoUU3VibWl0QXNzZXNzZWRSZXZpZXcSKC5wcm9kdWNlci52MS5TdWJtaXRBc3Nlc3NlZFJldmlld1JlcXVlc3QaKS5wcm9kdWNlci52MS5TdWJtaXRBc3Nlc3NlZFJldmlld1Jlc3BvbnNlElMKDExvb2t1cFJldmlldxIgLnByb2R1Y2VyLnYxLkxvb2t1cFJldmlld1JlcXVlc3QaIS5wcm9kdWNlci52MS5Mb29rdXBSZXZpZXdSZXNwb25zZRJKCglHZXRSZXZpZXcSHS5wcm9kdWNlci52MS5HZXRSZXZpZXdSZXF1ZXN0Gh4ucHJvZHVjZXIudjEuR2V0UmV2aWV3UmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * @generated from message producer.v1.SubmitReviewRequest
@@ -38,6 +38,82 @@ export const SubmitReviewRequestSchema: GenMessage<SubmitReviewRequest> = /*@__P
   messageDesc(file_producer_v1_review, 0);
 
 /**
+ * @generated from message producer.v1.SubmitAssessedReviewRequest
+ */
+export type SubmitAssessedReviewRequest = Message<"producer.v1.SubmitAssessedReviewRequest"> & {
+  /**
+   * @generated from field: string request_id = 1;
+   */
+  requestId: string;
+
+  /**
+   * @generated from field: string pull_request_url = 2;
+   */
+  pullRequestUrl: string;
+
+  /**
+   * @generated from field: producer.v1.ReviewSnapshot snapshot = 3;
+   */
+  snapshot?: ReviewSnapshot | undefined;
+};
+
+/**
+ * Describes the message producer.v1.SubmitAssessedReviewRequest.
+ * Use `create(SubmitAssessedReviewRequestSchema)` to create a new message.
+ */
+export const SubmitAssessedReviewRequestSchema: GenMessage<SubmitAssessedReviewRequest> = /*@__PURE__*/
+  messageDesc(file_producer_v1_review, 1);
+
+/**
+ * @generated from message producer.v1.SubmitAssessedReviewResponse
+ */
+export type SubmitAssessedReviewResponse = Message<"producer.v1.SubmitAssessedReviewResponse"> & {
+  /**
+   * @generated from field: string review_id = 1;
+   */
+  reviewId: string;
+};
+
+/**
+ * Describes the message producer.v1.SubmitAssessedReviewResponse.
+ * Use `create(SubmitAssessedReviewResponseSchema)` to create a new message.
+ */
+export const SubmitAssessedReviewResponseSchema: GenMessage<SubmitAssessedReviewResponse> = /*@__PURE__*/
+  messageDesc(file_producer_v1_review, 2);
+
+/**
+ * @generated from message producer.v1.ReviewSnapshot
+ */
+export type ReviewSnapshot = Message<"producer.v1.ReviewSnapshot"> & {
+  /**
+   * @generated from field: string target_sha = 1;
+   */
+  targetSha: string;
+
+  /**
+   * @generated from field: string head_sha = 2;
+   */
+  headSha: string;
+
+  /**
+   * @generated from field: string diff_base_sha = 3;
+   */
+  diffBaseSha: string;
+
+  /**
+   * @generated from field: string body_sha256 = 4;
+   */
+  bodySha256: string;
+};
+
+/**
+ * Describes the message producer.v1.ReviewSnapshot.
+ * Use `create(ReviewSnapshotSchema)` to create a new message.
+ */
+export const ReviewSnapshotSchema: GenMessage<ReviewSnapshot> = /*@__PURE__*/
+  messageDesc(file_producer_v1_review, 3);
+
+/**
  * @generated from message producer.v1.SubmitReviewResponse
  */
 export type SubmitReviewResponse = Message<"producer.v1.SubmitReviewResponse"> & {
@@ -52,7 +128,7 @@ export type SubmitReviewResponse = Message<"producer.v1.SubmitReviewResponse"> &
  * Use `create(SubmitReviewResponseSchema)` to create a new message.
  */
 export const SubmitReviewResponseSchema: GenMessage<SubmitReviewResponse> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 1);
+  messageDesc(file_producer_v1_review, 4);
 
 /**
  * @generated from message producer.v1.LookupReviewRequest
@@ -74,7 +150,7 @@ export type LookupReviewRequest = Message<"producer.v1.LookupReviewRequest"> & {
  * Use `create(LookupReviewRequestSchema)` to create a new message.
  */
 export const LookupReviewRequestSchema: GenMessage<LookupReviewRequest> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 2);
+  messageDesc(file_producer_v1_review, 5);
 
 /**
  * @generated from message producer.v1.LookupReviewResponse
@@ -91,7 +167,7 @@ export type LookupReviewResponse = Message<"producer.v1.LookupReviewResponse"> &
  * Use `create(LookupReviewResponseSchema)` to create a new message.
  */
 export const LookupReviewResponseSchema: GenMessage<LookupReviewResponse> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 3);
+  messageDesc(file_producer_v1_review, 6);
 
 /**
  * @generated from message producer.v1.GetReviewRequest
@@ -108,7 +184,7 @@ export type GetReviewRequest = Message<"producer.v1.GetReviewRequest"> & {
  * Use `create(GetReviewRequestSchema)` to create a new message.
  */
 export const GetReviewRequestSchema: GenMessage<GetReviewRequest> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 4);
+  messageDesc(file_producer_v1_review, 7);
 
 /**
  * @generated from message producer.v1.GetReviewResponse
@@ -125,7 +201,7 @@ export type GetReviewResponse = Message<"producer.v1.GetReviewResponse"> & {
  * Use `create(GetReviewResponseSchema)` to create a new message.
  */
 export const GetReviewResponseSchema: GenMessage<GetReviewResponse> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 5);
+  messageDesc(file_producer_v1_review, 8);
 
 /**
  * @generated from message producer.v1.Review
@@ -169,6 +245,13 @@ export type Review = Message<"producer.v1.Review"> & {
     value: ReviewFailed;
     case: "failed";
   } | { case: undefined; value?: undefined };
+
+  /**
+   * Present for review requests validated against a saved PR description.
+   *
+   * @generated from field: producer.v1.ReviewSnapshot expected_snapshot = 7;
+   */
+  expectedSnapshot?: ReviewSnapshot | undefined;
 };
 
 /**
@@ -176,7 +259,7 @@ export type Review = Message<"producer.v1.Review"> & {
  * Use `create(ReviewSchema)` to create a new message.
  */
 export const ReviewSchema: GenMessage<Review> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 6);
+  messageDesc(file_producer_v1_review, 9);
 
 /**
  * @generated from message producer.v1.ReviewQueued
@@ -189,7 +272,7 @@ export type ReviewQueued = Message<"producer.v1.ReviewQueued"> & {
  * Use `create(ReviewQueuedSchema)` to create a new message.
  */
 export const ReviewQueuedSchema: GenMessage<ReviewQueued> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 7);
+  messageDesc(file_producer_v1_review, 10);
 
 /**
  * @generated from message producer.v1.ReviewRunning
@@ -202,7 +285,7 @@ export type ReviewRunning = Message<"producer.v1.ReviewRunning"> & {
  * Use `create(ReviewRunningSchema)` to create a new message.
  */
 export const ReviewRunningSchema: GenMessage<ReviewRunning> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 8);
+  messageDesc(file_producer_v1_review, 11);
 
 /**
  * @generated from message producer.v1.ReviewCompleted
@@ -245,7 +328,7 @@ export type ReviewCompleted = Message<"producer.v1.ReviewCompleted"> & {
  * Use `create(ReviewCompletedSchema)` to create a new message.
  */
 export const ReviewCompletedSchema: GenMessage<ReviewCompleted> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 9);
+  messageDesc(file_producer_v1_review, 12);
 
 /**
  * @generated from message producer.v1.ReviewFailed
@@ -267,7 +350,7 @@ export type ReviewFailed = Message<"producer.v1.ReviewFailed"> & {
  * Use `create(ReviewFailedSchema)` to create a new message.
  */
 export const ReviewFailedSchema: GenMessage<ReviewFailed> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 10);
+  messageDesc(file_producer_v1_review, 13);
 
 /**
  * @generated from message producer.v1.AppliedGuidance
@@ -291,7 +374,7 @@ export type AppliedGuidance = Message<"producer.v1.AppliedGuidance"> & {
  * Use `create(AppliedGuidanceSchema)` to create a new message.
  */
 export const AppliedGuidanceSchema: GenMessage<AppliedGuidance> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 11);
+  messageDesc(file_producer_v1_review, 14);
 
 /**
  * @generated from message producer.v1.RepositoryGuidance
@@ -318,7 +401,7 @@ export type RepositoryGuidance = Message<"producer.v1.RepositoryGuidance"> & {
  * Use `create(RepositoryGuidanceSchema)` to create a new message.
  */
 export const RepositoryGuidanceSchema: GenMessage<RepositoryGuidance> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 12);
+  messageDesc(file_producer_v1_review, 15);
 
 /**
  * @generated from message producer.v1.ReviewFinding
@@ -361,7 +444,7 @@ export type ReviewFinding = Message<"producer.v1.ReviewFinding"> & {
  * Use `create(ReviewFindingSchema)` to create a new message.
  */
 export const ReviewFindingSchema: GenMessage<ReviewFinding> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 13);
+  messageDesc(file_producer_v1_review, 16);
 
 /**
  * @generated from message producer.v1.FindingLocation
@@ -395,7 +478,7 @@ export type FindingLocation = Message<"producer.v1.FindingLocation"> & {
  * Use `create(FindingLocationSchema)` to create a new message.
  */
 export const FindingLocationSchema: GenMessage<FindingLocation> = /*@__PURE__*/
-  messageDesc(file_producer_v1_review, 14);
+  messageDesc(file_producer_v1_review, 17);
 
 /**
  * @generated from enum producer.v1.ReviewFailureReason
@@ -511,6 +594,16 @@ export const ReviewService: GenService<{
     methodKind: "unary";
     input: typeof SubmitReviewRequestSchema;
     output: typeof SubmitReviewResponseSchema;
+  },
+  /**
+   * Admits an assessed request only on a Producer that understands its pinned snapshot.
+   *
+   * @generated from rpc producer.v1.ReviewService.SubmitAssessedReview
+   */
+  submitAssessedReview: {
+    methodKind: "unary";
+    input: typeof SubmitAssessedReviewRequestSchema;
+    output: typeof SubmitAssessedReviewResponseSchema;
   },
   /**
    * Recovers an accepted request without admitting work. Unknown IDs return NotFound.

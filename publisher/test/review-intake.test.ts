@@ -1,0 +1,332 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { GitHubHTTPError } from "../src/github/reads.js";
+import { Check } from "typebox/value";
+import {
+  checkReviewDescription,
+  descriptionContract,
+  descriptionTemplate,
+} from "../src/publication/review-description.js";
+import { resolveReviewPlan, type ReviewAssessment } from "../src/publication/review-model.js";
+import { reviewPlan } from "../src/publication/review-planning.js";
+import { checkReviewIntake } from "../src/review/intake.js";
+
+const outcome = "Existing receipts remain readable after a worker restart.";
+const layout = {
+  revision: { base: "a", head: "b", diffBase: "a", policyDigest: "policy" },
+  findings: [
+    {
+      status: "observed",
+      id: "receipt",
+      impact: "durable_state",
+      reach: "hard_to_reverse",
+      consequence: outcome,
+      sources: [{ side: "after", path: "reader.ts", line: 1 }],
+    },
+  ],
+} satisfies ReviewAssessment;
+const evidence = [
+  "## Review decision\n\nUse the compatible reader on both sides of the upgrade.",
+  "## Compatibility\n\nSaved receipts load in both versions.",
+  "## Recovery\n\nAfter a restart, read the saved receipt again.",
+].join("\n\n");
+const visual = "![Screenshot: Receipt state after restart](https://example.com/receipt.png)";
+const logs = '<details>\n<summary>Replay log</summary>\n\n```json\n{"read":true}\n```\n\n</details>';
+
+function descriptionErrors(plan: Parameters<typeof checkReviewDescription>[0], body: string) {
+  return checkReviewDescription(plan, body).errors;
+}
+
+test("templates keep decisive evidence visible and machine evidence collapsed", () => {
+  const consequential = resolveReviewPlan(layout, [], ["reader.ts"]);
+  expect(descriptionErrors(consequential, [outcome, visual, evidence, logs].join("\n\n"))).toEqual([]);
+  expect(descriptionErrors(consequential, [outcome, evidence, logs].join("\n\n")).join(" ")).toContain(
+    "comparison table",
+  );
+  expect(descriptionErrors(consequential, [outcome, evidence, "| x |\n|---|"].join("\n\n")).join(" ")).toContain(
+    "comparison table",
+  );
+  expect(
+    descriptionErrors(
+      consequential,
+      [outcome, visual, "<details>\n<summary>Evidence</summary>", evidence, "</details>"].join("\n\n"),
+    ).join(" "),
+  ).toContain("visible content under ## Recovery");
+  expect(
+    descriptionErrors(consequential, [outcome, visual, evidence, "```json\n{}\n```"].join("\n\n")).join(" "),
+  ).toContain("Fold machine output");
+
+  const item = layout.findings[0];
+  if (item === undefined) throw new Error("Missing test finding");
+  const brief = resolveReviewPlan(
+    { ...layout, findings: [{ ...item, reach: "local", impact: "behavior" }] },
+    [],
+    ["reader.ts"],
+  );
+  expect(descriptionErrors(brief, outcome)).toEqual([]);
+  expect(descriptionErrors(brief, "## What changed\n\n" + outcome).join(" ")).toContain("Start with a paragraph");
+
+  const focused = resolveReviewPlan(
+    { ...layout, findings: [{ ...item, reach: "cross_boundary", impact: "visual" }] },
+    [],
+    ["reader.ts"],
+  );
+  expect(descriptionErrors(focused, outcome + "\n\n" + visual)).toEqual([]);
+  expect(descriptionErrors(focused, outcome + "\n\n[Recording](https://example.com)").join(" ")).toContain(
+    "Place the required screenshot",
+  );
+  expect(descriptionErrors(focused, outcome + "\n\n![Invalid](https://?)").join(" ")).toContain(
+    "Place the required screenshot",
+  );
+  const hiddenScreenshot = "> <details>\n> <summary>Hidden</summary>\n>\n> " + visual + "\n>\n> </details>";
+  expect(descriptionErrors(focused, [outcome, hiddenScreenshot].join("\n\n")).join(" ")).toContain("nested details");
+});
+
+function rejectionMessage(operation: Promise<unknown>) {
+  return operation.then(
+    () => undefined,
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  );
+}
+
+test("documentation descriptions satisfy their visual and answer contracts", async () => {
+  const focusedQuestion = "Where can the owner find the merged PR?";
+  const consequentialQuestion = "What happens if someone edits the draft while it is queued?";
+  const item = layout.findings[0];
+  if (item === undefined) throw new Error("Missing test finding");
+  const focused = resolveReviewPlan(
+    { ...layout, findings: [{ ...item, impact: "visual", reach: "cross_boundary", question: focusedQuestion }] },
+    [],
+    ["reader.ts"],
+  );
+  const consequential = resolveReviewPlan(
+    {
+      ...layout,
+      findings: [
+        { ...item, question: consequentialQuestion },
+        { ...item, id: "queued", question: consequentialQuestion },
+      ],
+    },
+    [],
+    ["reader.ts"],
+  );
+  for (const [plan, filename, expectedKind] of [
+    [focused, "notification-preview.md", "screenshot"],
+    [consequential, "assessed-review-intake.md", "diagram"],
+  ] as const) {
+    const body = await Bun.file(new URL("../docs/review-examples/" + filename, import.meta.url)).text();
+    const check = checkReviewDescription(plan, body);
+    expect(check.errors).toEqual([]);
+    expect(Check(descriptionContract(plan).schema, check.structuredDescription)).toBe(true);
+    expect(check.structuredDescription.visuals[0]?.kind).toBe(expectedKind);
+    expect(Object.keys(check.structuredDescription.answers)).toHaveLength(plan.unresolved.length);
+  }
+  const valid = [
+    outcome,
+    visual,
+    "## Review questions",
+    `- **${focusedQuestion}** Open the link in the first line.`,
+  ].join("\n\n");
+  expect(checkReviewDescription(focused, valid).valid).toBe(true);
+  const contract = descriptionContract(focused);
+  const { structuredDescription } = checkReviewDescription(focused, valid);
+  expect(Check(contract.schema, { ...structuredDescription, answers: {} })).toBe(false);
+  expect(
+    Check(contract.schema, { ...structuredDescription, visuals: [{ kind: "comparison", label: "Old / new" }] }),
+  ).toBe(false);
+  expect(
+    checkReviewDescription(focused, valid.replace(visual, "[" + visual + "](https://example.com/receipt)")).valid,
+  ).toBe(true);
+  expect(checkReviewDescription(focused, valid.replace(visual + "\n\n", "") + "\n\n" + visual).valid).toBe(false);
+  expect(
+    checkReviewDescription(focused, valid.replace("Open the link in the first line.", "To be determined.")).errors.join(
+      " ",
+    ),
+  ).toContain("Answer the review question");
+  expect(
+    checkReviewDescription(focused, valid.replace("Open the link in the first line.", "— To be determined.")).valid,
+  ).toBe(false);
+  expect(checkReviewDescription(focused, valid.replace(focusedQuestion, "Where is it?")).valid).toBe(false);
+  expect(checkReviewDescription(focused, valid + `\n- **${focusedQuestion}** Open the link again.`).valid).toBe(false);
+  expect(descriptionTemplate(consequential).split(consequentialQuestion)).toHaveLength(2);
+  const withoutQuestion = resolveReviewPlan(
+    { ...layout, findings: [{ ...item, impact: "behavior", reach: "cross_boundary" }] },
+    [],
+    ["reader.ts"],
+  );
+  const supporting = "## Review focus\n\nCompare the two receipt states during startup.";
+  const placeholderTable = "| <!-- Old --> | <!-- New --> |\n| --- | --- |\n| <!-- Before --> | <!-- After --> |";
+  expect(checkReviewDescription(withoutQuestion, [outcome, placeholderTable, supporting].join("\n\n")).valid).toBe(
+    false,
+  );
+  expect(
+    checkReviewDescription(
+      withoutQuestion,
+      [outcome, "```mermaid\nflowchart TD\nthis is not a valid diagram !!!\n```", supporting].join("\n\n"),
+    ).valid,
+  ).toBe(false);
+});
+
+test("scan feedback locates the affected prose and keeps independent word budgets", () => {
+  const item = layout.findings[0];
+  if (item === undefined) throw new Error("Missing test finding");
+  const brief = resolveReviewPlan(
+    { ...layout, findings: [{ ...item, impact: "behavior", reach: "local" }] },
+    [],
+    ["reader.ts"],
+  );
+  const words = (count: number) => Array.from({ length: count }, () => "receipt").join(" ") + ".";
+  expect(checkReviewDescription(brief, words(6)).valid).toBe(true);
+  expect(checkReviewDescription(brief, words(45)).valid).toBe(true);
+  for (const actual of [5, 46]) {
+    expect(checkReviewDescription(brief, words(actual)).writingFindings).toMatchObject([
+      { code: "opening_words", line: 1, words: { actual, min: 6, max: 45 } },
+    ]);
+  }
+  expect(checkReviewDescription(brief, "One two three four five &amp;.").writingFindings).toMatchObject([
+    { code: "opening_words", words: { actual: 5 } },
+  ]);
+  expect(
+    checkReviewDescription(brief, "Th&#105;s&nbsp;PR updates receipts and restores delivery after retries.")
+      .writingFindings,
+  ).toMatchObject([{ code: "paragraph_lead", line: 1 }]);
+  expect(
+    checkReviewDescription(
+      brief,
+      "Receipt restoration replays unchanged state after [recovery tests].\n\n[recovery tests]: https://example.com",
+    ).valid,
+  ).toBe(true);
+  expect(
+    checkReviewDescription(brief, [outcome, "> # " + words(100) + "\n> " + visual].join("\n\n")).errors.join(" "),
+  ).toContain("Use headings only for required top-level sections.");
+  const fold = ["<details>\n<summary>Machine notes</summary>", words(500), "</details>"].join("\n\n");
+  expect(checkReviewDescription(brief, [outcome, fold].join("\n\n"))).toMatchObject({ valid: true, visibleWords: 8 });
+
+  const consequential = resolveReviewPlan(layout, [], ["reader.ts"]);
+  const body = [
+    "In this PR the receipt reader survives a service restart.",
+    "## Review decision",
+    "**Keep the compatible reader available during staged activation.**",
+    "## Compatibility",
+    "- Retain the saved IDs across versions.\n- Please note that existing workers are supported. [Click here](https://example.com).",
+    "## Recovery",
+    words(62),
+    visual,
+  ]
+    .join("\r\n\r\n")
+    .replace(/(?<!\r)\n/gu, "\r\n");
+  expect(checkReviewDescription(consequential, body).writingFindings).toMatchObject([
+    { code: "paragraph_lead", line: 1 },
+    { code: "paragraph_emphasis", section: "Review decision", line: 5 },
+    { code: "list_item_lead", section: "Compatibility", line: 10 },
+    { code: "link_label", section: "Compatibility", line: 10 },
+    { code: "paragraph_words", section: "Recovery", words: { actual: 62, min: 0, max: 60 } },
+  ]);
+
+  const overBudget = [
+    outcome,
+    ...["Review decision", "Compatibility", "Recovery"].flatMap((name) => [
+      "## " + name,
+      words(48),
+      words(48),
+      words(48),
+    ]),
+    visual,
+  ].join("\n\n");
+  expect(checkReviewDescription(consequential, overBudget).writingFindings).toMatchObject([
+    {
+      code: "description_words",
+      section: "Recovery",
+      words: { actual: 440, min: 0, max: 420 },
+    },
+  ]);
+  const focused = resolveReviewPlan(
+    { ...layout, findings: [{ ...item, impact: "behavior", reach: "cross_boundary" }] },
+    [],
+    ["reader.ts"],
+  );
+  const crowdedSection = [outcome, "## Review focus", "- " + words(33), words(32), words(31)].join("\n\n");
+  expect(checkReviewDescription(focused, crowdedSection).writingFindings).toMatchObject([
+    { code: "list_item_words", line: 5, words: { actual: 33, min: 0, max: 32 } },
+    { code: "section_words", section: "Review focus", words: { actual: 96, min: 0, max: 95 } },
+  ]);
+});
+
+function git(root: string, ...args: string[]) {
+  const result = Bun.spawnSync(
+    [
+      "git",
+      "-c",
+      "user.name=Example",
+      "-c",
+      "user.email=example@example.com",
+      "-c",
+      "commit.gpgsign=false",
+      "-c",
+      "core.hooksPath=/dev/null",
+      ...args,
+    ],
+    { cwd: root },
+  );
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+  return result.stdout.toString().trim();
+}
+
+test("review intake checks the saved GitHub body against the opted-in target and detects a changed draft", async () => {
+  const root = await mkdtemp("/tmp/publisher-intake-");
+  try {
+    git(root, "init", "-q");
+    await mkdir(join(root, ".publisher"));
+    const config = { schemaVersion: 1, template: ".github/pull_request_template.md" };
+    await writeFile(join(root, ".publisher/pr-contract.json"), JSON.stringify(config));
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "intake policy");
+    const base = git(root, "rev-parse", "HEAD");
+    await writeFile(join(root, "reader.ts"), "export const receipt = 1;\n");
+
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "new reader");
+    const head = git(root, "rev-parse", "HEAD");
+    const packet = await reviewPlan(root, base, head);
+    const file = join(root, "assess.json");
+    await writeFile(file, JSON.stringify({ revision: packet.revision, findings: layout.findings }));
+    const url = "https://github.com/example/project/pull/11";
+    let body = outcome;
+    let overwrite = false;
+    let optedIn = true;
+    const github = {
+      read(path: string) {
+        if (path.includes("/contents/")) {
+          expect(path).toEndWith("?ref=" + base);
+          if (!optedIn) return Promise.reject(new GitHubHTTPError(404));
+          return Promise.resolve({
+            type: "file",
+            encoding: "base64",
+            content: Buffer.from(JSON.stringify({ schemaVersion: 1 })).toString("base64"),
+          });
+        }
+        const snapshot = {
+          state: "open",
+          draft: true,
+          body,
+          head: { sha: head, repo: { private: false, visibility: "public" } },
+          base: { sha: base, repo: { private: false, visibility: "public" } },
+        };
+        if (overwrite && optedIn) body += "\n\nEdited after intake.";
+        return Promise.resolve(snapshot);
+      },
+    };
+    const check = (assessment?: string) => checkReviewIntake(github, url, root, assessment);
+    expect(await rejectionMessage(check())).toContain("requires --assessment");
+    expect(await rejectionMessage(check(file))).toContain("consequential review description");
+    body = [outcome, visual, evidence, logs].join("\n\n");
+    expect(await check(file)).toMatchObject({ targetSha: base, headSha: head, diffBaseSha: base });
+    overwrite = true;
+    expect(await rejectionMessage(check(file))).toContain("draft changed during assessment");
+    optedIn = false;
+    await check();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

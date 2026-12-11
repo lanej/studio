@@ -56,7 +56,37 @@ Repository rules come from the target commit's `.publisher/pr-contract.json`. A 
 }
 ```
 
-Publisher takes the highest applicable level and groups the same evidence kind with all of the findings it should support. A visual finding can call for a screenshot even on a brief PR. The caller writes the title and description. The plan remains advisory and publication keeps using the repository's existing mechanical validation.
+Publisher takes the highest applicable level and groups the same evidence kind with all of the findings it should support. A visual finding can call for a screenshot even on a brief PR. The caller writes the title and description. Repositories can commit `.publisher/review-intake.json` with `{"schemaVersion": 1}` on the target branch to enforce the selected template when Publisher receives a request for independent review. Studio opts in at the collection root. Draft creation continues to use the ordinary publication contract.
+
+## Check the description before requesting review
+
+The plan's `descriptionTemplate` is a Markdown scaffold with only the sections the selected level and evidence require. Replace the prompts with your description, then check it locally with the same validator used at intake.
+
+```sh
+publisher pr plan --base origin/main --head HEAD --assessment assessment.json --body-file description.md
+```
+
+| Level | Visible word ceiling | Section word ceiling | Required visible structure |
+| --- | ---: | ---: | --- |
+| Brief | 90 | 55 | One opening paragraph. Add the evidence sections required by the assessment. |
+| Focused | 220 | 95 | Opening prose, a scan-first visual, and any required answers or evidence. |
+| Consequential | 420 | 145 | Opening prose, a scan-first visual, then `Review decision` and the supporting sections. |
+
+Use 6–45 words for the opening, at most 60 for each later paragraph, and at most 32 for each bullet or review answer. The copied question label counts toward the section and total. These are editorial guardrails. Visible words include prose, bullets, table cells, and link labels. Section headings, image alt text, fenced code and diagrams, and collapsed detail are outside the word budget. The opening range and required evidence sections supply the minimum content. The rest of the limits are ceilings.
+
+Lead each paragraph or bullet with its subject or action, use bold for a key phrase or label, and name what each link shows. Publisher flags recognizable lead-ins, whole-paragraph bold, and generic or bare link labels. A preflight reports `descriptionLimits`, `descriptionCheck.visibleWords`, and `descriptionCheck.writingFindings`. Findings identify the affected line and section where available, with the actual and allowed counts for range failures. Keep unresolved questions and caveats beside the decisions they affect. The author and reviewer judge whether the remaining words and evidence earn their place.
+
+Put the scan-first visual directly after the opening, before supporting sections. Use a labeled screenshot for appearance, a Mermaid graph or diagram for a flow or trend, or a comparison table with at least two columns and a data row. When the assessment specifically requires a screenshot or diagram, prefix an HTTPS image's alt text with `Screenshot:` or `Diagram:`. A Mermaid block also satisfies a diagram requirement.
+
+Under `Review questions`, copy each bold question label from the generated template and give its answer in the same bullet. Publisher requires a visible answer for every question and rejects blank answers, placeholders, duplicates, and unrecognized labels. State what the evidence establishes when the answer is conditional. The plan publishes `descriptionContract` with the required visual kinds, question-to-finding IDs, and a JSON Schema. Preflight parses the Markdown into `descriptionCheck.structuredDescription` and validates that data against the schema. Authors edit Markdown.
+
+[Focused example with a screenshot](review-examples/notification-preview.md) · [Consequential example with a Mermaid diagram and folded diagnostics](review-examples/assessed-review-intake.md)
+
+Put machine output and long code at the end in collapsed `<details>` with a descriptive `<summary>`. Keep compatibility risks, recovery conditions, review decisions, and relevant gaps visible. Publisher checks layout and evidence form. The reviewer still decides whether each item supports the claim and whether the assessment missed a material consequence.
+
+Save the description on the draft PR, then supply `--assessment assessment.json` to `publisher review request`. Use a checkout with the draft's exact target and head commits. Publisher checks the saved GitHub body and target policy, then rechecks that the draft still has the same head, base, and body before requesting review. An already accepted request ID remains recoverable. For opted-in drafts, Producer verifies the queued target, head, comparison base, and body digest before reading code. If the draft changed while queued, submit a new assessed request. Use updated Publisher and Producer clients for opted-in reviews.
+
+Before rolling Producer back against the same review database, let assessed requests finish. Older workers can consume retained requests without recognizing their snapshot pins.
 
 ## Acceptance criteria
 
