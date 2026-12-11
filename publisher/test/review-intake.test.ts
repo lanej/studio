@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { GitHubHTTPError } from "../src/github/reads.js";
+import { digest } from "../src/publication/contract.js";
 import { Check } from "typebox/value";
 import {
   checkReviewDescription,
@@ -168,6 +169,26 @@ test("documentation descriptions satisfy their visual and answer contracts", asy
     [],
     ["reader.ts"],
   );
+  const substantial = resolveReviewPlan(
+    {
+      ...layout,
+      findings: [
+        {
+          ...item,
+          impact: "consumer_contract",
+          reach: "cross_boundary",
+          question: "What does a retry do after the connection drops?",
+        },
+      ],
+    },
+    [],
+    ["reader.ts"],
+  );
+  const critical = resolveReviewPlan(
+    { ...layout, findings: [{ ...item, impact: "authority", question: "What if the head changes before execution?" }] },
+    [],
+    ["reader.ts"],
+  );
   const consequential = resolveReviewPlan(
     {
       ...layout,
@@ -179,11 +200,14 @@ test("documentation descriptions satisfy their visual and answer contracts", asy
     [],
     ["reader.ts"],
   );
-  for (const [plan, filename, expectedKind] of [
-    [brief, "launcher-fixture.md", undefined],
-    [focused, "notification-preview.md", "screenshot"],
-    [consequential, "assessed-review-intake.md", "comparison"],
+  for (const [plan, expectedLevel, filename, expectedKind] of [
+    [brief, "brief", "launcher-fixture.md", undefined],
+    [focused, "focused", "notification-preview.md", "screenshot"],
+    [substantial, "substantial", "review-retry.md", "comparison"],
+    [consequential, "consequential", "assessed-review-intake.md", "comparison"],
+    [critical, "critical", "merge-authority.md", "comparison"],
   ] as const) {
+    expect(plan.level).toBe(expectedLevel);
     const body = await Bun.file(new URL("../docs/review-examples/" + filename, import.meta.url)).text();
     const check = checkReviewDescription(plan, body);
     expect(check.errors).toEqual([]);
@@ -284,7 +308,7 @@ test("scan feedback locates the affected prose and keeps independent word budget
     "**Existing readers** still accept stored receipt IDs.",
     "- Retain the saved IDs across versions.\n- Please note that existing workers are supported. [Click here](https://example.com).",
     "<!-- review:evidence recovery -->",
-    "**Saved receipts** " + words(60),
+    "**Saved receipts** " + words(75),
     visual,
   ]
     .join("\r\n\r\n")
@@ -294,33 +318,35 @@ test("scan feedback locates the affected prose and keeps independent word budget
     { code: "paragraph_emphasis", section: "Review decision", line: 5 },
     { code: "list_item_lead", line: 12 },
     { code: "link_label", line: 12 },
-    { code: "paragraph_words", section: "Recovery", words: { actual: 62, min: 0, max: 60 } },
+    { code: "paragraph_words", section: "Recovery", words: { actual: 77, min: 0, max: 75 } },
   ]);
 
-  const overBudget = [
-    outcome,
-    ...["decision", "evidence compatibility", "evidence recovery"].flatMap((marker) => [
-      "<!-- review:" + marker + " -->",
-      "**Saved receipts** " + words(46),
-      words(48),
-      words(48),
-    ]),
-    visual,
-  ].join("\n\n");
-  expect(checkReviewDescription(consequential, overBudget).writingFindings).toMatchObject([
-    {
-      code: "description_words",
-      words: { actual: 440, min: 0, max: 420 },
-    },
+  const draftWithBlocksOf = (count: number) =>
+    [
+      outcome,
+      visual,
+      ...["decision", "evidence compatibility", "evidence recovery"].flatMap((marker) => [
+        "<!-- review:" + marker + " -->",
+        "**Saved receipts** " + words(count - 2),
+        words(count),
+        words(count),
+      ]),
+    ].join("\n\n");
+  expect(checkReviewDescription(consequential, draftWithBlocksOf(48))).toMatchObject({
+    valid: true,
+    visibleWords: 440,
+  });
+  expect(checkReviewDescription(consequential, draftWithBlocksOf(72)).writingFindings).toMatchObject([
+    { code: "description_words", words: { actual: 656, min: 0, max: 650 } },
   ]);
   const focused = resolveReviewPlan(
     { ...layout, findings: [{ ...item, impact: "behavior", reach: "cross_boundary" }] },
     [],
     ["reader.ts"],
   );
-  const crowdedSection = [outcome, visual, "- " + words(33), words(32), words(31)].join("\n\n");
+  const crowdedSection = [outcome, visual, "- " + words(37), words(32), words(31)].join("\n\n");
   expect(checkReviewDescription(focused, crowdedSection).writingFindings).toMatchObject([
-    { code: "list_item_words", line: 5, words: { actual: 33, min: 0, max: 32 } },
+    { code: "list_item_words", line: 5, words: { actual: 37, min: 0, max: 36 } },
   ]);
 });
 
@@ -395,7 +421,8 @@ test("review intake checks the saved GitHub body against the opted-in target and
     await mkdir(join(root, ".publisher"));
     const config = { schemaVersion: 1, template: ".github/pull_request_template.md" };
     await writeFile(join(root, ".publisher/pr-contract.json"), JSON.stringify(config));
-    const [brief, focused, consequential] = defaultReviewPolicy.levels;
+    const [brief, focused] = defaultReviewPolicy.levels;
+    const consequential = defaultReviewPolicy.levels.find(({ id }) => id === "consequential");
     if (brief === undefined || focused === undefined || consequential === undefined)
       throw new Error("Missing default levels");
     const migration = {
@@ -519,19 +546,48 @@ test("review intake checks the saved GitHub body against the opted-in target and
     expect(parseReviewIntakeContract('{"schemaVersion":1,"$schema":"legacy.json"}')).toMatchObject({
       schemaVersion: 1,
     });
-    const legacy = parseReviewIntakeContract(
-      JSON.stringify({
-        schemaVersion: 2,
-        levels: Object.fromEntries(
-          defaultReviewPolicy.levels.map(({ id, schema }) => [
-            id,
-            Object.fromEntries(Object.entries(schema).filter(([key]) => key !== "sections")),
-          ]),
-        ),
+    const legacyFocused = {
+      ...focused,
+      schema: { ...focused.schema, limits: { ...focused.schema.limits, visible: 220 } },
+    };
+    const legacyLevels = [brief, legacyFocused, consequential];
+    const legacyRaw = JSON.stringify({
+      schemaVersion: 2,
+      levels: Object.fromEntries(
+        legacyLevels.map(({ id, schema }) => [
+          id,
+          Object.fromEntries(
+            Object.entries(schema)
+              .filter(([key]) => key !== "sections")
+              .sort(([left], [right]) => left.localeCompare(right)),
+          ),
+        ]),
+      ),
+      rules: [],
+    });
+    const legacy = parseReviewIntakeContract(legacyRaw);
+    await writeFile(join(root, ".publisher/review-intake.json"), legacyRaw);
+    git(root, "add", ".publisher/review-intake.json");
+    git(root, "commit", "-qm", "legacy three-level policy");
+    const legacyBriefing = await reviewPlan(root, "HEAD", "HEAD");
+    expect(legacyBriefing.revision.policyDigest).toBe(
+      digest({
+        version: 3,
+        intake: 2,
         rules: [],
+        levels: legacyLevels,
+        observedEvidence: defaultReviewPolicy.observedEvidence,
       }),
     );
-    expect(effectiveReviewLevels(legacy)).toEqual(defaultReviewPolicy.levels);
+    const v2Levels = effectiveReviewLevels(legacy);
+    expect(v2Levels).toEqual(legacyLevels);
+    const v2Plan = resolveReviewPlan(
+      { ...layout, findings: layout.findings.map((finding) => ({ ...finding, reach: "cross_boundary" })) },
+      [],
+      ["reader.ts"],
+      { levels: v2Levels, observedEvidence: defaultReviewPolicy.observedEvidence },
+    );
+    expect(v2Plan).toMatchObject({ level: "focused", reviewTemplate: { limits: { visible: 220 } } });
     expect(() =>
       parseReviewIntakeContract(
         JSON.stringify({ ...intake, rules: [{ id: "removed", impact: "behavior", minimum: "focused", evidence: [] }] }),

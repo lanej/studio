@@ -30,15 +30,17 @@ Publisher checks every cited file and line in the named revision and rejects a s
 
 ## Apply review policy
 
-The default is brief for a local observed change that needs no additional context. A cross-boundary consequence, a reviewer question, or a material unknown gives at least a focused plan. An observed hard-to-reverse consequence gives a consequential plan. Descriptions can exceed the suggested depth when the evidence warrants it.
+The shipped configuration sets five levels. Publisher picks the highest level matched by the assessed findings. The word ceilings leave room for evidence when the consequences warrant it.
 
-| Level | Description boundary |
-| --- | --- |
-| Brief | One opening paragraph. Include a linked example or visual only if it answers a reviewer question. |
-| Focused | Opening prose plus a compact treatment of each distinct review question. Group evidence that answers the same question. |
-| Consequential | Put the decision and highest-impact consequence in the opening. Give each distinct compatibility, rollout, recovery, or authority question the evidence needed to evaluate it. Link supporting detail when the review decision is clear from the body. |
+| Level | When it applies | Visible word ceiling | What reviewers see first |
+| --- | --- | ---: | --- |
+| Brief | A local change with enough context to review. | 120 | Outcome in one paragraph. |
+| Focused | A reviewer question, an uncertain finding, or another cross-boundary change. | 280 | Outcome, early visual, and direct answers. |
+| Substantial | A cross-boundary contract, durable state, authority, or rollout change. | 450 | Outcome, a visual comparing affected cases, and evidence for each material question. |
+| Consequential | A hard-to-reverse change. | 650 | Outcome, early visual, then the decision and its compatibility or recovery context. |
+| Critical | A hard-to-reverse change in authority. | 900 | Outcome, early visual, decision, and the response to failure. |
 
-Commit review policy at [.publisher/review-intake.json](../../.publisher/review-intake.json). Publisher ships a [default configuration](../src/publication/default-review-intake.json) with Brief, Focused, and Consequential. The [version 3 JSON Schema](../schemas/review-intake.v3.schema.json) covers the ordered list of levels and scoped rules. Publisher reads the PR target commit, so policy changes take effect once they reach that branch.
+Commit review policy at [.publisher/review-intake.json](../../.publisher/review-intake.json). Publisher ships a [default configuration](../src/publication/default-review-intake.json) with Brief, Focused, Substantial, Consequential, and Critical. The [version 3 JSON Schema](../schemas/review-intake.v3.schema.json) covers the ordered list of levels and scoped rules. Publisher reads the PR target commit, so policy changes take effect once they reach that branch.
 
 Give each level a stable `id`, a display `name`, its `boundaries`, and a description `schema`. List levels from least to most demanding. Boundary fields match the assessment’s `status`, `reach`, `impact`, and `hasQuestion`. Match every field supplied in `when`; arrays list alternatives for one field. For each finding, Publisher chooses the highest matching level and reports the boundary ID. Put one unconditional `when: {}` in the first level. Scoped `rules` can raise the minimum to any configured level ID. The `observedEvidence` map sets the evidence each observed impact calls for. The shipped configuration asks for screenshots on visual changes and compatibility and recovery evidence on durable-state changes.
 
@@ -68,7 +70,7 @@ Publisher checks rendered Markdown in the selected blocks. Each starts with a bo
 
 A scoped rule can raise the minimum level or request evidence. For a rule with a `pathPrefix`, a changed path and a cited source must both match that repository-relative prefix. Publisher takes the highest applicable level and groups evidence of the same kind. A finding can still require a screenshot or diagram independently of the level’s visual default.
 
-A version 1 opt-in keeps the default levels and any rules in `.publisher/pr-contract.json`. A version 2 policy keeps its template settings on the three default levels. A target without an intake file can use local planning with the shipped defaults. Draft creation uses the publication contract. The review briefing exposes `reviewLevels`, and the assessed plan includes the selected ID, name, and description contract. Regenerate assessments created before version 3.
+A version 1 opt-in keeps the default levels and any rules in `.publisher/pr-contract.json`. A version 2 policy keeps its three levels and their configured limits. A target without an intake file can use local planning with the shipped defaults. Draft creation uses the publication contract. The review briefing exposes `reviewLevels`, and the assessed plan includes the selected ID, name, and description contract. Regenerate assessments created before version 3.
 
 ## Check the description before requesting review
 
@@ -78,15 +80,9 @@ The plan's `descriptionTemplate` is a Markdown scaffold with hidden markers for 
 publisher pr plan --base origin/main --head HEAD --assessment assessment.json --body-file description.md
 ```
 
-| Level | Visible word ceiling | Required visible structure |
-| --- | ---: | --- |
-| Brief | 90 | One opening paragraph and any required evidence. |
-| Focused | 220 | Opening prose, a scan-first visual, and any required answers or evidence in prose. |
-| Consequential | 420 | Opening prose, a scan-first visual, then the decision and its supporting prose. |
+The shipped levels keep the opening at 6–45 words. The paragraph ceiling ranges from 60 to 80 words, and the bullet or marked-answer ceiling ranges from 32 to 48. Read the selected template for the exact limits. Visible words include prose, bullets, table cells, and link labels. Image alt text, fenced code, and collapsed detail sit outside the word budget.
 
-Use 6–45 words for the opening, at most 60 for each later paragraph, and at most 32 for each bullet or marked answer. Visible words include prose, bullets, table cells, and link labels. Image alt text, fenced code, and collapsed detail sit outside the word budget.
-
-Write for F-pattern scanning. Put the outcome first, then the visual. Start each supporting paragraph or bullet with the subject, decision, or action reviewers need. Studio’s focused and consequential templates require a bold phrase of 2–8 words at the start of the opening and every marked paragraph or callout. Continue the same sentence in regular text, as in “**Queued reviews keep their Git pins** when the description changes.” In tables, put the cases reviewers compare in the first column. Brief descriptions can use plain prose. [F-pattern reading research](https://www.nngroup.com/articles/f-shaped-pattern-reading-web-content/).
+Write for F-pattern scanning. Put the outcome first, then the visual. Start each supporting paragraph or bullet with the subject, decision, or action reviewers need. Studio’s four levels above Brief require a bold phrase of 2–8 words at the start of the opening and every marked paragraph or callout. Continue the same sentence in regular text, as in “**Queued reviews keep their Git pins** when the description changes.” In tables, put the cases reviewers compare in the first column. Brief descriptions can use plain prose. [F-pattern reading research](https://www.nngroup.com/articles/f-shaped-pattern-reading-web-content/).
 
 Preflight reports `descriptionLimits.scanLead`, `descriptionCheck.visibleWords`, and line-specific `descriptionCheck.writingFindings`. Publisher flags weak lead-ins, standalone labels in required leads, whole-paragraph bold, and generic or bare link labels. Read the opening and the first few words of each later block on their own. They should tell the reviewer what changed, what they need to decide, and where to look for evidence.
 
@@ -96,7 +92,9 @@ Answer each assessed question directly in prose. Put the generated `<!-- review:
 
 After the opening and scan-first visual, use a callout to surface a caveat or action, a table to compare outcomes, a task list for actions someone needs to track, or a fenced example to show an invocation or behavior. Keep machine dumps and code blocks over 12 lines folded. [GitHub callout syntax](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#alerts).
 
-[Brief example with one paragraph](review-examples/launcher-fixture.md) · [Focused example with a screenshot and an edge case](review-examples/notification-preview.md) · [Consequential example with a comparison table and rollout decision](review-examples/assessed-review-intake.md)
+A [brief fixture rename](review-examples/launcher-fixture.md) fits one paragraph. A [focused notification preview](review-examples/notification-preview.md) adds a screenshot. A [substantial retry contract](review-examples/review-retry.md) compares what callers see after interruption.
+
+A [consequential rollout](review-examples/assessed-review-intake.md) adds a compatibility decision and recovery warning. A [critical merge authority change](review-examples/merge-authority.md) shows who can act, when approval expires, and how to recover an uncertain write.
 
 Use the description to explain the intended outcome, the context reviewers need, and the material consequences. Leave routine verification results in the checks. Link code or tests inline on the claim they help the reviewer evaluate. Name any verification limits that affect the decision. [Code review standards and guidelines](https://lanej.io/writing/code-review/).
 
@@ -120,7 +118,7 @@ Record the last criterion separately from CLI pass/fail. A regression fixture ca
 
 ## First Studio pilot
 
-The caller assessed the launcher fixture update. An independent agent assessed the other three commits from their pinned Git objects without expected levels supplied. The planner used Publisher defaults because these targets predate the new contract.
+The caller assessed the launcher fixture update. An independent agent assessed the other three commits from their pinned Git objects without expected levels supplied. This pilot used the initial three Publisher levels because those targets predate the current contract.
 
 | Studio change | Returned plan | Review question that determines the amount of evidence |
 | --- | --- | --- |

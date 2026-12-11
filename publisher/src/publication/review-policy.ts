@@ -39,10 +39,10 @@ export function effectiveReviewLevels(contract?: ReviewIntakeContract): ReviewLe
   if (contract?.schemaVersion === 3) return contract.levels;
   if (contract?.schemaVersion !== 2) return defaultReviewPolicy.levels;
   const templates = new Map(Object.entries(contract.levels));
-  return defaultReviewPolicy.levels.map((level) => ({
-    ...level,
-    schema: { ...level.schema, ...templates.get(level.id) },
-  }));
+  return defaultReviewPolicy.levels.flatMap((level) => {
+    const template = templates.get(level.id);
+    return template === undefined ? [] : [{ ...level, schema: { ...level.schema, ...template, sections: [] } }];
+  });
 }
 
 function validateLevels(levels: ReviewLevel[]) {

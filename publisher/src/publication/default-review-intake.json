@@ -18,7 +18,7 @@
           },
           "paragraphMax": 60,
           "listItemMax": 32,
-          "visible": 90
+          "visible": 120
         },
         "visual": "optional",
         "decision": false,
@@ -61,9 +61,55 @@
             "min": 6,
             "max": 45
           },
-          "paragraphMax": 60,
-          "listItemMax": 32,
-          "visible": 220
+          "paragraphMax": 65,
+          "listItemMax": 36,
+          "visible": 280
+        },
+        "visual": "required",
+        "decision": false,
+        "supporting": "gfm",
+        "scanning": {
+          "pattern": "f-pattern",
+          "blocks": [
+            "opening",
+            "marked_prose"
+          ],
+          "leadWords": {
+            "min": 2,
+            "max": 8
+          }
+        },
+        "sections": []
+      }
+    },
+    {
+      "id": "substantial",
+      "name": "Substantial",
+      "boundaries": [
+        {
+          "id": "builtin.cross_boundary_impact",
+          "when": {
+            "reach": [
+              "cross_boundary"
+            ],
+            "impact": [
+              "consumer_contract",
+              "durable_state",
+              "authority",
+              "rollout"
+            ]
+          }
+        }
+      ],
+      "schema": {
+        "limits": {
+          "opening": {
+            "min": 6,
+            "max": 45
+          },
+          "paragraphMax": 70,
+          "listItemMax": 40,
+          "visible": 450
         },
         "visual": "required",
         "decision": false,
@@ -101,9 +147,9 @@
             "min": 6,
             "max": 45
           },
-          "paragraphMax": 60,
-          "listItemMax": 32,
-          "visible": 420
+          "paragraphMax": 75,
+          "listItemMax": 44,
+          "visible": 650
         },
         "visual": "required",
         "decision": true,
@@ -120,6 +166,55 @@
           }
         },
         "sections": []
+      }
+    },
+    {
+      "id": "critical",
+      "name": "Critical",
+      "boundaries": [
+        {
+          "id": "builtin.hard_to_reverse_authority",
+          "when": {
+            "reach": [
+              "hard_to_reverse"
+            ],
+            "impact": [
+              "authority"
+            ]
+          }
+        }
+      ],
+      "schema": {
+        "limits": {
+          "opening": {
+            "min": 6,
+            "max": 45
+          },
+          "paragraphMax": 80,
+          "listItemMax": 48,
+          "visible": 900
+        },
+        "visual": "required",
+        "decision": true,
+        "supporting": "gfm",
+        "scanning": {
+          "pattern": "f-pattern",
+          "blocks": [
+            "opening",
+            "marked_prose"
+          ],
+          "leadWords": {
+            "min": 2,
+            "max": 8
+          }
+        },
+        "sections": [
+          {
+            "id": "failure_response",
+            "name": "Failure response",
+            "format": "prose-or-table"
+          }
+        ]
       }
     }
   ],
