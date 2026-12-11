@@ -1,6 +1,14 @@
 import { isDeepStrictEqual } from "node:util";
 import { LeadMode, type LeadDraft } from "../planning/plan.ts";
-import { authoringContract, authoringGaps, propertyGaps, SpecStatus, specDraft, specificationGaps, type LeadSpecification } from "./spec.ts";
+import {
+  authoringContract,
+  authoringGaps,
+  propertyGaps,
+  SpecStatus,
+  specDraft,
+  specificationGaps,
+  type LeadSpecification,
+} from "./spec.ts";
 
 interface FreezeState {
   readonly revision: string | null;
