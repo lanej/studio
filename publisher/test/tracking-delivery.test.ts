@@ -80,6 +80,8 @@ test("busy threads wait, delivery acceptance is not acknowledgment, and origin s
     );
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(sends, 0);
+    assert.equal(service.checkpointable(), true);
+    assert.equal(store.tracking.attempts().length, 0);
     busy = false;
     at += 5000;
     service.tick();

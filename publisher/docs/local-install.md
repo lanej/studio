@@ -30,6 +30,10 @@ Use the same installation home, configuration home and state override when upgra
 
 The installer recognizes the managed shared-Bun and native AOT launchers. If it reports an unrecognized legacy launcher, preserve the original and reconcile any Codex hook that invokes it before retrying with `--codex`. This can apply to older installations that used a private Bun runtime and to custom wrappers.
 
+The managed checkpoint preserves merge entries waiting for owner action, checks, or dependencies. An active or unconfirmed merge operation still blocks retirement. Blocked issues with no active assignment can survive the checkpoint. Unconfirmed issue comments and follow-ups remain in the database and are looked up by their original receipt marker after restart. Publisher retains the uncertain outcome if the lookup comes back empty.
+
+Pending notifications with no prior admission and durable queue digests can survive the same checkpoint. Publisher checks the receiver’s queue and receipt history after startup. If an attempted digest revision is missing from the queue, Publisher holds it until it finds that revision’s receipt or confirms its withdrawal, even if the receiver had confirmed admission or acknowledged an older revision.
+
 | Surface | Upgrade mapping |
 | --- | --- |
 | CLI and native build | `publisher`, `bin/publisher` and `build/publisher` are canonical. |

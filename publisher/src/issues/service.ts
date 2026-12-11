@@ -317,7 +317,10 @@ export class IssueService {
   checkpointable(): boolean {
     return (
       this.work === undefined &&
-      this.store.effects().length === 0 &&
+      // rationale: Uncertain posts and follow-ups only look for an existing receipt after restart.
+      this.store
+        .effects()
+        .every((effect) => effect.state === "uncertain" && (effect.kind === "post" || effect.kind === "follow_up")) &&
       !this.store
         .assignments()
         .some(
@@ -328,7 +331,11 @@ export class IssueService {
         ) &&
       this.store
         .list()
-        .every((issue) => terminal(issue.stage) || (issue.waiting === Waiting.Paused && issue.assignmentId === ""))
+        .every(
+          (issue) =>
+            terminal(issue.stage) ||
+            (issue.assignmentId === "" && (issue.waiting === Waiting.Paused || issue.waiting === Waiting.Blocked)),
+        )
     );
   }
 

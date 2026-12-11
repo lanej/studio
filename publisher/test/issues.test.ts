@@ -865,7 +865,11 @@ test("uncertain tracker effects retain a one-minute reconciliation deadline with
     jest.advanceTimersByTime(ms);
   };
   try {
-    f.store.save({ ...f.enrolled, stage: IssueStage.Done, nextAt: now + 900000 }, "done", "Done");
+    f.store.save(
+      { ...f.enrolled, stage: IssueStage.InProgress, waiting: Waiting.Blocked, nextAt: now + 900000 },
+      "blocked",
+      "Waiting for the tracker",
+    );
     const effect = {
       id: "uncertain-post",
       issueId: f.enrolled.id,
@@ -876,6 +880,10 @@ test("uncertain tracker effects retain a one-minute reconciliation deadline with
       url: "",
     };
     f.store.effect(effect);
+    expect(f.service.checkpointable()).toBe(true);
+    f.store.save({ ...f.store.get(f.enrolled.id), assignmentId: "live-assignment" }, "assigned", "Has assigned work");
+    expect(f.service.checkpointable()).toBe(false);
+    f.store.save({ ...f.store.get(f.enrolled.id), assignmentId: "" }, "blocked", "Waiting for the tracker");
     f.service.start(scheduler);
     scheduler.start();
     await settle();

@@ -103,6 +103,7 @@ async function fixture() {
     socket: "/fixture/queue.sock",
   };
   const queues = new Map<string, Queue>();
+  let deferPresentation = false;
   const connect = (_agent: AgentRef, socket: string) => {
     let queue = queues.get(socket);
     if (queue === undefined) {
@@ -117,6 +118,7 @@ async function fixture() {
     }),
     service = new DigestService(store.digests, tracking, store.submissions, directory, () => now, {
       connect,
+      presentation: () => ({ defer: deferPresentation }),
       intervalMs: 1000,
       inputRevision: () => JSON.stringify([store.inputRevision(), config.endpoints]),
     });
@@ -134,6 +136,9 @@ async function fixture() {
     },
     get service() {
       return service;
+    },
+    deferPresentation(value: boolean) {
+      deferPresentation = value;
     },
     notice(label: string) {
       const value = store.submissions.request({
@@ -176,6 +181,7 @@ async function fixture() {
       });
       service = new DigestService(store.digests, tracking, store.submissions, directory, () => now, {
         connect,
+        presentation: () => ({ defer: deferPresentation }),
         intervalMs: 1000,
         inputRevision: () => JSON.stringify([store.inputRevision(), config.endpoints]),
       });
@@ -256,6 +262,37 @@ test("old-revision receipt covers only its immutable members and remaining items
     await f.close();
   }
 });
+test("an old receipt cannot release a newer missing dispatch after restart", async () => {
+  const f = await fixture();
+  try {
+    const a = f.notice("A");
+    await f.flush();
+    const digest = f.store.digests.active(f.actor.id);
+    if (digest === undefined) throw new Error("Fixture digest missing");
+    const first = f.store.digests.version(digest.id, 1);
+    const b = f.notice("B");
+    await f.flush();
+    const latest = f.store.digests.version(digest.id, 2);
+    f.queue.slots = [];
+    await f.reopen();
+    await f.flush();
+
+    f.service.acknowledge(digest.id, first.revision, f.actor.id, first.body);
+    await f.flush();
+    expect(f.queue.operations).toEqual(["add", "cancel", "add"]);
+    expect(f.store.tracking.inbox.get(a.id)?.acknowledgedAt).toBeDefined();
+    expect(f.store.tracking.inbox.get(b.id)?.acknowledgedAt).toBeUndefined();
+    expect(f.store.digests.get(digest.id).cleanupPending).toBe(true);
+
+    f.queue.history.push({ id: latest.dispatchId, body: latest.body });
+    await f.advance(60000);
+    expect(f.queue.operations).toEqual(["add", "cancel", "add"]);
+    expect(f.store.tracking.inbox.get(b.id)?.acknowledgedAt).toBeDefined();
+    expect(f.store.digests.get(digest.id).cleanupPending).toBe(false);
+  } finally {
+    await f.close();
+  }
+});
 test("consumed-during-withdrawal reconciles old receipt before adding new information", async () => {
   const f = await fixture();
   try {
@@ -290,6 +327,7 @@ test("response loss and restart reconcile an admitted digest without duplicating
     const value = f.store.digests.active(f.actor.id);
     if (value === undefined) throw new Error("No digest");
     expect(value.state).toBe(DigestState.Uncertain);
+    expect(f.service.checkpointable()).toBe(true);
     const frozen = f.store.digests.version(value.id, value.revision);
     await f.reopen();
     expect(f.store.digests.delivery(frozen.dispatchId.slice(0, 8))).toEqual(frozen);
@@ -299,6 +337,68 @@ test("response loss and restart reconcile an admitted digest without duplicating
     expect(f.queue.operations).toEqual(["add"]);
     expect(f.queue.slots).toHaveLength(1);
     expect(f.store.digests.get(value.id).state).toBe(DigestState.Queued);
+  } finally {
+    await f.close();
+  }
+});
+test.each([
+  ["after confirmed admission", false, false],
+  ["after response loss", true, false],
+  ["while the notice is temporarily deferred", true, true],
+] as const)("restart holds a missing digest until receipt %s", async (_label, loseAdd, defer) => {
+  const f = await fixture();
+  try {
+    f.notice("Previously submitted notification");
+    f.queue.loseAdd = loseAdd;
+    await f.flush();
+    const pending = f.store.digests.active(f.actor.id);
+    if (pending === undefined) throw new Error("Fixture digest missing");
+    expect(pending.state).toBe(loseAdd ? DigestState.Uncertain : DigestState.Queued);
+    const version = f.store.digests.version(pending.id, pending.revision);
+    f.queue.slots = [];
+    f.deferPresentation(defer);
+    await f.reopen();
+    await f.flush();
+    expect(f.queue.operations).toEqual(["add"]);
+    expect(f.store.digests.get(pending.id).state).toBe(DigestState.Uncertain);
+    expect(f.service.checkpointable()).toBe(true);
+
+    f.config.endpoints["local"] = { delivery: "queue", socket: "/fixture/replacement.sock" };
+    f.deferPresentation(false);
+    await f.advance(60000);
+    expect(f.queues.get("/fixture/replacement.sock")?.operations ?? []).toEqual([]);
+    expect(f.store.digests.get(pending.id).state).toBe(DigestState.Uncertain);
+
+    f.queue.history.push({ id: version.dispatchId, body: version.body });
+    await f.advance(60000);
+    expect(f.queue.operations).toEqual(["add"]);
+    expect(f.store.digests.get(pending.id).state).toBe(DigestState.Received);
+  } finally {
+    await f.close();
+  }
+});
+test("a confirmed withdrawal releases the matching interrupted admission after restart", async () => {
+  const f = await fixture();
+  try {
+    f.notice("First revision");
+    f.queue.loseAdd = true;
+    await f.flush();
+    const pending = f.store.digests.active(f.actor.id);
+    const queued = f.queue.slots[0];
+    if (pending === undefined || queued === undefined) throw new Error("Fixture digest missing");
+    f.notice("Replacement revision");
+
+    const withdrawal = { queueId: queued.queueId, clientId: queued.clientId };
+    f.store.digests.save({ ...pending, state: DigestState.Withdrawing }, "queue_cancel_started", withdrawal);
+    expect(await f.queue.cancelQueued(f.actor, queued.queueId)).toBe(true);
+    f.store.digests.event(f.actor.id, pending.id, "queue_cancel_confirmed", { queueId: queued.queueId });
+
+    await f.reopen();
+    await f.flush();
+    expect(f.queue.operations).toEqual(["add", "cancel", "add"]);
+    expect(f.queue.slots).toHaveLength(1);
+    expect(f.queue.slots[0]?.clientId).not.toBe(queued.clientId);
+    expect(f.store.digests.get(pending.id).state).toBe(DigestState.Queued);
   } finally {
     await f.close();
   }

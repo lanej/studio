@@ -119,7 +119,14 @@ export class MergeService {
   checkpointable(): boolean {
     return (
       this.work === undefined &&
-      this.store.entries().every((entry) => terminal(entry.state)) &&
+      !this.store
+        .unfinishedEntries()
+        .some(
+          (entry) =>
+            entry.state === EntryState.Preparing ||
+            entry.state === EntryState.Merging ||
+            entry.state === EntryState.Uncertain,
+        ) &&
       this.store
         .operations()
         .every((operation) => operation.state === OperationState.Succeeded || operation.state === OperationState.Failed)
