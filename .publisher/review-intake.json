@@ -19,7 +19,8 @@
           },
           "paragraphMax": 60,
           "listItemMax": 32,
-          "visible": 120
+          "visible": 120,
+          "visibleMin": 8
         },
         "visual": "optional",
         "decision": false,
@@ -64,7 +65,8 @@
           },
           "paragraphMax": 65,
           "listItemMax": 36,
-          "visible": 280
+          "visible": 280,
+          "visibleMin": 30
         },
         "visual": "required",
         "decision": false,
@@ -110,7 +112,8 @@
           },
           "paragraphMax": 70,
           "listItemMax": 40,
-          "visible": 450
+          "visible": 450,
+          "visibleMin": 60
         },
         "visual": "required",
         "decision": false,
@@ -150,7 +153,8 @@
           },
           "paragraphMax": 75,
           "listItemMax": 44,
-          "visible": 650
+          "visible": 650,
+          "visibleMin": 90
         },
         "visual": "required",
         "decision": true,
@@ -193,7 +197,8 @@
           },
           "paragraphMax": 80,
           "listItemMax": 48,
-          "visible": 900
+          "visible": 900,
+          "visibleMin": 120
         },
         "visual": "required",
         "decision": true,

@@ -79,7 +79,14 @@ const section = Type.Object(
   { additionalProperties: false },
 );
 const description = Type.Object(
-  { ...templateFields, sections: Type.Array(section, { maxItems: 8 }) },
+  {
+    ...templateFields,
+    limits: Type.Object(
+      { ...templateFields.limits.properties, visibleMin: Type.Optional(words) },
+      { additionalProperties: false },
+    ),
+    sections: Type.Array(section, { maxItems: 8 }),
+  },
   { additionalProperties: false },
 );
 const status = Type.Union([Type.Literal("observed"), Type.Literal("inferred"), Type.Literal("unknown")]);

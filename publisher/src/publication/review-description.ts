@@ -10,7 +10,7 @@ type Evidence = Plan["evidenceNeeded"][number]["kind"];
 
 export function descriptionLimits(plan: Plan) {
   const { limits, scanning } = plan.reviewTemplate;
-  return { ...limits, scanLead: scanning?.leadWords ?? null };
+  return { ...limits, visibleMin: limits.visibleMin ?? 0, scanLead: scanning?.leadWords ?? null };
 }
 
 type Block = { token: Token; line?: number; section?: string; markers?: string[]; alert?: true };
@@ -136,8 +136,12 @@ function requiredParagraphs(plan: Plan) {
 
 export function descriptionTemplate(plan: Plan): string {
   const { limits, scanning, supporting, visual } = plan.reviewTemplate;
+  const visible =
+    limits.visibleMin === undefined
+      ? `at most ${String(limits.visible)}`
+      : `${String(limits.visibleMin)}–${String(limits.visible)}`;
   const parts = [
-    `<!-- Open with the outcome and why it matters in ${String(limits.opening.min)}–${String(limits.opening.max)} words. Use at most ${String(limits.visible)} visible words. Link code or tests inline on the claim they support. -->`,
+    `<!-- Open with the outcome and why it matters in ${String(limits.opening.min)}–${String(limits.opening.max)} words. Use ${visible} visible words. Link code or tests inline on the claim they support. -->`,
   ];
   const contract = descriptionContract(plan);
   if (scanning !== null) {
@@ -416,13 +420,17 @@ function checkWriting(blocks: Block[], { limits, scanning }: ReviewTemplate) {
       }
     }
   }
+  const minimum = limits.visibleMin ?? 0;
+  const belowMinimum = visibleWords < minimum;
   checkWords(
     "description_words",
-    overflow,
+    belowMinimum ? blocks[0] : overflow,
     visibleWords,
-    0,
+    minimum,
     limits.visible,
-    "Keep the visible description within the assessed level. Fold or link detail that reviewers can consult on demand.",
+    belowMinimum
+      ? "Add the outcome, decision, or evidence reviewers still need."
+      : "Keep the visible description within the assessed level. Fold or link detail that reviewers can consult on demand.",
   );
   return { findings, omitted, visibleWords };
 }

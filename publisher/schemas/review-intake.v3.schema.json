@@ -170,6 +170,11 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 4096
+                  },
+                  "visibleMin": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096
                   }
                 },
                 "additionalProperties": false

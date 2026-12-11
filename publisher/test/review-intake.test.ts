@@ -37,12 +37,17 @@ const evidence = [
 const visual = "![Screenshot: Receipt state after restart](https://example.com/receipt.png)";
 const logs = '<details>\n<summary>Replay log</summary>\n\n```json\n{"read":true}\n```\n\n</details>';
 
+function withFixtureWordBudget(plan: ReturnType<typeof resolveReviewPlan>) {
+  const { reviewTemplate } = plan;
+  return { ...plan, reviewTemplate: { ...reviewTemplate, limits: { ...reviewTemplate.limits, visibleMin: 1 } } };
+}
+
 function descriptionErrors(plan: Parameters<typeof checkReviewDescription>[0], body: string) {
   return checkReviewDescription(plan, body).errors;
 }
 
 test("templates keep decisive evidence visible and machine evidence collapsed", () => {
-  const consequential = resolveReviewPlan(layout, [], ["reader.ts"]);
+  const consequential = withFixtureWordBudget(resolveReviewPlan(layout, [], ["reader.ts"]));
   expect(descriptionErrors(consequential, [outcome, visual, evidence, logs].join("\n\n"))).toEqual([]);
   expect(descriptionErrors(consequential, [outcome, evidence, logs].join("\n\n")).join(" ")).toContain(
     "comparison table",
@@ -75,7 +80,7 @@ test("templates keep decisive evidence visible and machine evidence collapsed", 
     [],
     ["reader.ts"],
   );
-  expect(descriptionErrors(focused, outcome + "\n\n" + visual)).toEqual([]);
+  expect(descriptionErrors(withFixtureWordBudget(focused), outcome + "\n\n" + visual)).toEqual([]);
   expect(descriptionErrors(focused, outcome + "\n\n[Recording](https://example.com)").join(" ")).toContain(
     "Place the required screenshot",
   );
@@ -94,7 +99,7 @@ function rejectionMessage(operation: Promise<unknown>) {
 }
 
 test("supporting Markdown carries material evidence without replacing the scan-first visual", () => {
-  const plan = resolveReviewPlan(layout, [], ["reader.ts"]);
+  const plan = withFixtureWordBudget(resolveReviewPlan(layout, [], ["reader.ts"]));
   const callout = "> [!WARNING]\n> **Let assessed requests finish** before rolling back Producer.";
   const table =
     "| Reader version | Saved receipts |\n| --- | --- |\n| Previous | Load normally |\n| Updated | Load normally |";
@@ -215,34 +220,35 @@ test("documentation descriptions satisfy their visual and answer contracts", asy
     expect(check.structuredDescription.visuals[0]?.kind).toBe(expectedKind);
     expect(Object.keys(check.structuredDescription.answers)).toHaveLength(plan.unresolved.length);
   }
+  const answerPlan = withFixtureWordBudget(focused);
   const answer = "**Open the link** in the first line.";
   const valid = [outcome, visual, "<!-- review:answer receipt -->", answer].join("\n\n");
-  expect(checkReviewDescription(focused, valid).valid).toBe(true);
-  expect(checkReviewDescription(focused, valid.replace(answer, focusedQuestion + " " + answer)).errors).toContain(
+  expect(checkReviewDescription(answerPlan, valid).valid).toBe(true);
+  expect(checkReviewDescription(answerPlan, valid.replace(answer, focusedQuestion + " " + answer)).errors).toContain(
     "Start with the answer. The hidden marker already identifies the review question.",
   );
-  expect(checkReviewDescription(focused, valid + " <!-- review:answer unrelated -->").errors).toContain(
+  expect(checkReviewDescription(answerPlan, valid + " <!-- review:answer unrelated -->").errors).toContain(
     "Put review markers on their own lines immediately above the paragraph.",
   );
-  const contract = descriptionContract(focused);
-  const { structuredDescription } = checkReviewDescription(focused, valid);
+  const contract = descriptionContract(answerPlan);
+  const { structuredDescription } = checkReviewDescription(answerPlan, valid);
   expect(Check(contract.schema, { ...structuredDescription, answers: {} })).toBe(false);
   expect(
     Check(contract.schema, { ...structuredDescription, visuals: [{ kind: "comparison", label: "Old / new" }] }),
   ).toBe(false);
   expect(
-    checkReviewDescription(focused, valid.replace(visual, "[" + visual + "](https://example.com/receipt)")).valid,
+    checkReviewDescription(answerPlan, valid.replace(visual, "[" + visual + "](https://example.com/receipt)")).valid,
   ).toBe(true);
-  expect(checkReviewDescription(focused, valid.replace(visual + "\n\n", "") + "\n\n" + visual).valid).toBe(false);
-  expect(checkReviewDescription(focused, valid.replace(answer, "To be determined.")).errors.join(" ")).toContain(
+  expect(checkReviewDescription(answerPlan, valid.replace(visual + "\n\n", "") + "\n\n" + visual).valid).toBe(false);
+  expect(checkReviewDescription(answerPlan, valid.replace(answer, "To be determined.")).errors.join(" ")).toContain(
     focusedQuestion,
   );
-  expect(checkReviewDescription(focused, valid.replace(answer, "— To be determined.")).valid).toBe(false);
-  expect(checkReviewDescription(focused, valid.replace("review:answer receipt", "review:answer unrelated")).valid).toBe(
-    false,
-  );
+  expect(checkReviewDescription(answerPlan, valid.replace(answer, "— To be determined.")).valid).toBe(false);
   expect(
-    checkReviewDescription(focused, valid + "\n\n<!-- review:answer receipt -->\n\nOpen the link again.").valid,
+    checkReviewDescription(answerPlan, valid.replace("review:answer receipt", "review:answer unrelated")).valid,
+  ).toBe(false);
+  expect(
+    checkReviewDescription(answerPlan, valid + "\n\n<!-- review:answer receipt -->\n\nOpen the link again.").valid,
   ).toBe(false);
   expect(descriptionTemplate(consequential).split(consequentialQuestion)).toHaveLength(2);
   expect(descriptionTemplate(consequential)).toContain("Start the opening and each marked paragraph or callout");
@@ -273,16 +279,21 @@ test("scan feedback locates the affected prose and keeps independent word budget
     ["reader.ts"],
   );
   const words = (count: number) => Array.from({ length: count }, () => "receipt").join(" ") + ".";
-  expect(checkReviewDescription(brief, words(6)).valid).toBe(true);
+  expect(checkReviewDescription(brief, words(7)).writingFindings).toMatchObject([
+    { code: "description_words", line: 1, words: { actual: 7, min: 8, max: 120 } },
+  ]);
+  expect(checkReviewDescription(brief, words(8)).valid).toBe(true);
   expect(checkReviewDescription(brief, words(45)).valid).toBe(true);
   for (const actual of [5, 46]) {
-    expect(checkReviewDescription(brief, words(actual)).writingFindings).toMatchObject([
-      { code: "opening_words", line: 1, words: { actual, min: 6, max: 45 } },
-    ]);
+    expect(
+      checkReviewDescription(brief, words(actual)).writingFindings.filter(({ code }) => code === "opening_words"),
+    ).toMatchObject([{ code: "opening_words", line: 1, words: { actual, min: 6, max: 45 } }]);
   }
-  expect(checkReviewDescription(brief, "One two three four five &amp;.").writingFindings).toMatchObject([
-    { code: "opening_words", words: { actual: 5 } },
-  ]);
+  expect(
+    checkReviewDescription(brief, "One two three four five &amp;.").writingFindings.filter(
+      ({ code }) => code === "opening_words",
+    ),
+  ).toMatchObject([{ code: "opening_words", words: { actual: 5 } }]);
   expect(
     checkReviewDescription(brief, "Th&#105;s&nbsp;PR updates receipts and restores delivery after retries.")
       .writingFindings,
@@ -337,13 +348,16 @@ test("scan feedback locates the affected prose and keeps independent word budget
     visibleWords: 440,
   });
   expect(checkReviewDescription(consequential, draftWithBlocksOf(72)).writingFindings).toMatchObject([
-    { code: "description_words", words: { actual: 656, min: 0, max: 650 } },
+    { code: "description_words", words: { actual: 656, min: 90, max: 650 } },
   ]);
   const focused = resolveReviewPlan(
     { ...layout, findings: [{ ...item, impact: "behavior", reach: "cross_boundary" }] },
     [],
     ["reader.ts"],
   );
+  expect(checkReviewDescription(focused, [outcome, visual, fold].join("\n\n")).writingFindings).toMatchObject([
+    { code: "description_words", words: { actual: 8, min: 30, max: 280 } },
+  ]);
   const crowdedSection = [outcome, visual, "- " + words(37), words(32), words(31)].join("\n\n");
   expect(checkReviewDescription(focused, crowdedSection).writingFindings).toMatchObject([
     { code: "list_item_words", line: 5, words: { actual: 37, min: 0, max: 36 } },
@@ -353,13 +367,15 @@ test("scan feedback locates the affected prose and keeps independent word budget
 test("focused descriptions put the outcome and marked answers at the left edge", () => {
   const item = layout.findings[0];
   if (item === undefined) throw new Error("Missing test finding");
-  const plan = resolveReviewPlan(
-    {
-      ...layout,
-      findings: [{ ...item, impact: "behavior", reach: "cross_boundary", question: "What survives a restart?" }],
-    },
-    [],
-    ["reader.ts"],
+  const plan = withFixtureWordBudget(
+    resolveReviewPlan(
+      {
+        ...layout,
+        findings: [{ ...item, impact: "behavior", reach: "cross_boundary", question: "What survives a restart?" }],
+      },
+      [],
+      ["reader.ts"],
+    ),
   );
   const answer = "> [!NOTE]\n> **Saved receipts** load again when the worker restarts.";
   const description = [outcome, visual, "<!-- review:answer receipt -->", answer].join("\n\n");
@@ -431,6 +447,7 @@ test("review intake checks the saved GitHub body against the opted-in target and
       boundaries: [{ id: "retained-state", when: { impact: ["durable_state"], reach: ["local"] } }],
       schema: {
         ...consequential.schema,
+        limits: { ...consequential.schema.limits, visibleMin: 50 },
         visual: "optional",
         scanning: { pattern: "f-pattern", blocks: ["opening"], leadWords: { min: 3, max: 4 } },
         sections: [{ id: "rollback", name: "Rollback triggers", format: "table" }],
@@ -526,6 +543,9 @@ test("review intake checks the saved GitHub body against the opted-in target and
       "Roll back when the worker cannot read receipts.",
       "| Trigger | Action |\n| --- | --- |\n| Worker fails to load receipts | Restore the prior version |",
     );
+    expect(await rejectionMessage(check(file))).toContain("Expected 50–650");
+    body +=
+      "\n\nPublisher can look up the accepted request by ID after a service restart and recover the result for the same Git revision.";
     const checked = checkReviewDescription(plan, body);
     expect(checked.valid).toBe(true);
     expect(checked.structuredDescription.sections["rollback"]).toEqual({
@@ -546,11 +566,16 @@ test("review intake checks the saved GitHub body against the opted-in target and
     expect(parseReviewIntakeContract('{"schemaVersion":1,"$schema":"legacy.json"}')).toMatchObject({
       schemaVersion: 1,
     });
-    const legacyFocused = {
-      ...focused,
-      schema: { ...focused.schema, limits: { ...focused.schema.limits, visible: 220 } },
-    };
-    const legacyLevels = [brief, legacyFocused, consequential];
+    const legacyLevels = [brief, focused, consequential].map((level) => {
+      const { opening, paragraphMax, listItemMax, visible } = level.schema.limits;
+      return {
+        ...level,
+        schema: {
+          ...level.schema,
+          limits: { opening, paragraphMax, listItemMax, visible: level.id === "focused" ? 220 : visible },
+        },
+      };
+    });
     const legacyRaw = JSON.stringify({
       schemaVersion: 2,
       levels: Object.fromEntries(
@@ -610,6 +635,8 @@ test("review intake checks the saved GitHub body against the opted-in target and
     expect(() => parseReviewIntakeContract(invalidPolicy())).toThrow("Invalid F-pattern lead word range");
     invalid.schema.scanning.leadWords.min = 3;
     invalid.schema.limits.visible = invalid.schema.limits.opening.min;
+    expect(() => parseReviewIntakeContract(invalidPolicy())).toThrow("Invalid visible word range");
+    invalid.schema.limits.visibleMin = invalid.schema.limits.opening.min;
     expect(() => parseReviewIntakeContract(invalidPolicy())).toThrow("The visible word limit is too small");
   } finally {
     await rm(root, { recursive: true, force: true });

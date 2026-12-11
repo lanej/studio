@@ -30,15 +30,15 @@ Publisher checks every cited file and line in the named revision and rejects a s
 
 ## Apply review policy
 
-The shipped configuration sets five levels. Publisher picks the highest level matched by the assessed findings. The word ceilings leave room for evidence when the consequences warrant it.
+The shipped configuration sets five levels. Publisher picks the highest level matched by the assessed findings. The visible-word ranges give each level a minimum and leave room for evidence when the consequences warrant it.
 
-| Level | When it applies | Visible word ceiling | What reviewers see first |
+| Level | When it applies | Visible words | What reviewers see first |
 | --- | --- | ---: | --- |
-| Brief | A local change with enough context to review. | 120 | Outcome in one paragraph. |
-| Focused | A reviewer question, an uncertain finding, or another cross-boundary change. | 280 | Outcome, early visual, and direct answers. |
-| Substantial | A cross-boundary contract, durable state, authority, or rollout change. | 450 | Outcome, a visual comparing affected cases, and evidence for each material question. |
-| Consequential | A hard-to-reverse change. | 650 | Outcome, early visual, then the decision and its compatibility or recovery context. |
-| Critical | A hard-to-reverse change in authority. | 900 | Outcome, early visual, decision, and the response to failure. |
+| Brief | A local change with enough context to review. | 8–120 | Outcome in one paragraph. |
+| Focused | A reviewer question, an uncertain finding, or another cross-boundary change. | 30–280 | Outcome, early visual, and direct answers. |
+| Substantial | A cross-boundary contract, durable state, authority, or rollout change. | 60–450 | Outcome, a visual comparing affected cases, and evidence for each material question. |
+| Consequential | A hard-to-reverse change. | 90–650 | Outcome, early visual, then the decision and its compatibility or recovery context. |
+| Critical | A hard-to-reverse change in authority. | 120–900 | Outcome, early visual, decision, and the response to failure. |
 
 Commit review policy at [.publisher/review-intake.json](../../.publisher/review-intake.json). Publisher ships a [default configuration](../src/publication/default-review-intake.json) with Brief, Focused, Substantial, Consequential, and Critical. The [version 3 JSON Schema](../schemas/review-intake.v3.schema.json) covers the ordered list of levels and scoped rules. Publisher reads the PR target commit, so policy changes take effect once they reach that branch.
 
@@ -80,7 +80,7 @@ The plan's `descriptionTemplate` is a Markdown scaffold with hidden markers for 
 publisher pr plan --base origin/main --head HEAD --assessment assessment.json --body-file description.md
 ```
 
-The shipped levels keep the opening at 6–45 words. The paragraph ceiling ranges from 60 to 80 words, and the bullet or marked-answer ceiling ranges from 32 to 48. Read the selected template for the exact limits. Visible words include prose, bullets, table cells, and link labels. Image alt text, fenced code, and collapsed detail sit outside the word budget.
+The shipped levels keep the opening at 6–45 words. The paragraph ceiling ranges from 60 to 80 words, and the bullet or marked-answer ceiling ranges from 32 to 48. Read the selected template for the exact limits. In a version 3 policy, `schema.limits.visibleMin` sets the total visible-word minimum and `visible` sets the maximum. Supply the outcome, decision, answers, and evidence reviewers need to meet the range. Visible words include prose, bullets, table cells, and link labels. Image alt text, fenced code, and collapsed detail sit outside the word budget.
 
 Write for F-pattern scanning. Put the outcome first, then the visual. Start each supporting paragraph or bullet with the subject, decision, or action reviewers need. Studio’s four levels above Brief require a bold phrase of 2–8 words at the start of the opening and every marked paragraph or callout. Continue the same sentence in regular text, as in “**Queued reviews keep their Git pins** when the description changes.” In tables, put the cases reviewers compare in the first column. Brief descriptions can use plain prose. [F-pattern reading research](https://www.nngroup.com/articles/f-shaped-pattern-reading-web-content/).
 

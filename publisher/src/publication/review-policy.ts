@@ -70,6 +70,8 @@ function validateLevels(levels: ReviewLevel[]) {
 function validateDescription(name: string, { limits, scanning, decision, sections }: ReviewTemplate) {
   if (new Set(sections.map(({ id }) => id)).size !== sections.length)
     throw new PublicationError("review_policy", "Use unique description section IDs in " + name + ".");
+  if ((limits.visibleMin ?? 0) > limits.visible)
+    throw new PublicationError("review_policy", "Invalid visible word range for " + name + " reviews.");
   if (limits.opening.min > Math.min(limits.opening.max, limits.visible))
     throw new PublicationError("review_policy", "Invalid opening word range for " + name + " reviews.");
   const leadMin = scanning === null ? 0 : scanning.leadWords.min + 1;
