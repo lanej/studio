@@ -92,9 +92,14 @@ function rejectionMessage(operation: Promise<unknown>) {
 
 test("documentation descriptions satisfy their visual and answer contracts", async () => {
   const focusedQuestion = "Where can the owner find the merged PR?";
-  const consequentialQuestion = "What happens if someone edits the draft while it is queued?";
+  const consequentialQuestion = "What does Studio need to use assessed review?";
   const item = layout.findings[0];
   if (item === undefined) throw new Error("Missing test finding");
+  const brief = resolveReviewPlan(
+    { ...layout, findings: [{ ...item, impact: "behavior", reach: "local" }] },
+    [],
+    ["reader.ts"],
+  );
   const focused = resolveReviewPlan(
     { ...layout, findings: [{ ...item, impact: "visual", reach: "cross_boundary", question: focusedQuestion }] },
     [],
@@ -112,8 +117,9 @@ test("documentation descriptions satisfy their visual and answer contracts", asy
     ["reader.ts"],
   );
   for (const [plan, filename, expectedKind] of [
+    [brief, "launcher-fixture.md", undefined],
     [focused, "notification-preview.md", "screenshot"],
-    [consequential, "assessed-review-intake.md", "diagram"],
+    [consequential, "assessed-review-intake.md", "comparison"],
   ] as const) {
     const body = await Bun.file(new URL("../docs/review-examples/" + filename, import.meta.url)).text();
     const check = checkReviewDescription(plan, body);

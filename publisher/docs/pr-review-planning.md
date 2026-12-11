@@ -80,7 +80,9 @@ Put the scan-first visual directly after the opening, before supporting prose. U
 
 Answer each assessed question directly as a paragraph. Put the generated `<!-- review:answer ID -->` marker immediately before the answer. Keep the same approach for decisions and evidence. Stack multiple markers above one paragraph when it addresses them together. GitHub hides the markers, so the reader sees neither headings nor repeated questions. Publisher rejects missing, duplicate, or unknown markers and placeholder answers. Preflight extracts the visible prose into `descriptionCheck.structuredDescription` and checks it against the assessment's JSON Schema.
 
-[Focused example with a screenshot](review-examples/notification-preview.md) · [Consequential example with a Mermaid diagram and folded diagnostics](review-examples/assessed-review-intake.md)
+[Brief example with one paragraph](review-examples/launcher-fixture.md) · [Focused example with a screenshot and an edge case](review-examples/notification-preview.md) · [Consequential example with a comparison table and rollout decision](review-examples/assessed-review-intake.md)
+
+Use the description to explain the intended outcome, the context reviewers need, and the material consequences. Leave routine verification results in the checks. Link evidence reviewers would otherwise have to find, and name any verification limits that affect the decision. [Code review standards and guidelines](https://lanej.io/writing/code-review/).
 
 Put machine output and long code at the end in collapsed `<details>` with a descriptive `<summary>`. Keep compatibility risks, recovery conditions, review decisions, and relevant gaps visible. Publisher checks layout and evidence form. The reviewer still decides whether each item supports the claim and whether the assessment missed a material consequence.
 
