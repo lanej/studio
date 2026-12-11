@@ -10,7 +10,13 @@ type Evidence = Plan["evidenceNeeded"][number]["kind"];
 const wordBudgets = { brief: 90, focused: 220, consequential: 420 } as const;
 
 export function descriptionLimits(level: Plan["level"]) {
-  return { opening: { min: 6, max: 45 }, paragraphMax: 60, listItemMax: 32, visible: wordBudgets[level] };
+  return {
+    opening: { min: 6, max: 45 },
+    paragraphMax: 60,
+    listItemMax: 32,
+    visible: wordBudgets[level],
+    scanLead: level === "brief" ? null : { min: 2, max: 8 },
+  };
 }
 
 type Block = { token: Token; line?: number; section?: string; markers?: string[]; alert?: true };
@@ -116,6 +122,10 @@ export function descriptionTemplate(plan: Plan): string {
     `<!-- Open with the outcome and why it matters in ${String(limits.opening.min)}–${String(limits.opening.max)} words. Use at most ${String(limits.visible)} visible words. Link code or tests inline on the claim they support. -->`,
   ];
   const contract = descriptionContract(plan);
+  if (limits.scanLead !== null)
+    parts.push(
+      `<!-- Start the opening and each marked paragraph or callout with a bold ${String(limits.scanLead.min)}–${String(limits.scanLead.max)}-word phrase that carries the outcome, decision, or answer. Continue the sentence in regular text. For an evidence table, put the comparison cases in its first column. -->`,
+    );
   if (plan.level !== "brief" || contract.requiredVisualKinds.length > 0)
     parts.push(
       "<!-- Put the scan-first visual here, after the opening. Prefix typed image alt text with Screenshot: or Diagram:. -->",
@@ -207,6 +217,46 @@ function normalizeLead(text: string): string {
   return text.replace(/\s+/gu, " ").trim();
 }
 
+const wordCharacter = /[\p{L}\p{N}]/u;
+
+function* inlineRuns(tokens: Token[], bold = false): Generator<{ text: string; bold: boolean; hardBreak?: true }> {
+  for (const token of tokens) {
+    if (token.type === "image") continue;
+    if (token.type === "br") {
+      yield { text: " ", bold: false, hardBreak: true };
+      continue;
+    }
+    const nested = children(token);
+    if (nested.length > 0) yield* inlineRuns(nested, bold || token.type === "strong");
+    else yield { text: visibleText(token), bold };
+  }
+}
+
+function boldLeadWordCount(token: Tokens.Paragraph): number | undefined {
+  const runs = [...inlineRuns(token.tokens)].filter(({ text }) => text !== "");
+  const start = runs.findIndex(({ text, hardBreak }) => hardBreak || text.trim() !== "");
+  if (runs[start]?.bold !== true) return;
+  let end = start + 1;
+  while (runs[end]?.bold === true) end++;
+  const lead = runs
+    .slice(start, end)
+    .map(({ text }) => text)
+    .join("");
+  const tail = runs.slice(end);
+  const continuation = tail.map(({ text }) => text).join("");
+  const next = tail.find(({ text, hardBreak }) => hardBreak || wordCharacter.test(text));
+  if (
+    next === undefined ||
+    next.bold ||
+    next.hardBreak ||
+    /[.!?:;—–-]$/u.test(lead.trimEnd()) ||
+    /^[.!?:;—–-]/u.test(continuation.trimStart()) ||
+    (/[\p{L}\p{N}]$/u.test(lead) && /^[\p{L}\p{N}]/u.test(continuation))
+  )
+    return;
+  return wordCount(lead);
+}
+
 function checkWriting(blocks: Block[], level: Plan["level"]) {
   const limits = descriptionLimits(level);
   const findings: WritingFinding[] = [];
@@ -261,6 +311,7 @@ function checkWriting(blocks: Block[], level: Plan["level"]) {
         "State the outcome and why it matters in one compact paragraph.",
       );
 
+    const lead = block.alert === true ? children(block.token).find(({ type }) => type !== "space") : block.token;
     for (const node of writingNodes(block)) {
       const { token } = node;
       if (is<Tokens.Paragraph>(token, "paragraph")) {
@@ -275,14 +326,29 @@ function checkWriting(blocks: Block[], level: Plan["level"]) {
               : limits.paragraphMax,
             "Split this paragraph by reader decision or fold supporting detail.",
           );
-        if (boilerplate.test(normalizeLead(visibleText(token))))
+        const [first, ...rest] = token.tokens;
+        if (boilerplate.test(normalizeLead(visibleText(token)))) {
           report("paragraph_lead", "Remove the lead-in. Start with the subject, outcome, or required action.", node);
-        if (token.tokens.length === 1 && token.tokens[0]?.type === "strong")
-          report(
-            "paragraph_emphasis",
-            "Bold the key fact or label and put the rest of the paragraph in regular text.",
-            node,
-          );
+        } else if (rest.length === 0 && first?.type === "strong") {
+          report("paragraph_emphasis", "Bold the key phrase and continue the sentence in regular text.", node);
+        } else if (limits.scanLead !== null && token === lead && (index === 0 || block.markers !== undefined)) {
+          const words = boldLeadWordCount(token);
+          if (words === undefined)
+            report(
+              "scan_lead",
+              "Start with a bold phrase that carries the outcome, decision, answer, or evidence. Continue the same sentence in regular text.",
+              node,
+            );
+          else
+            checkWords(
+              "scan_lead_words",
+              node,
+              words,
+              limits.scanLead.min,
+              limits.scanLead.max,
+              "Keep the opening bold phrase short enough to scan.",
+            );
+        }
       }
       if (is<Tokens.ListItem>(token, "list_item")) {
         const text = token.tokens
@@ -403,7 +469,12 @@ function normalizeAlert(block: Block): Block {
   const prefix = alertDirective.exec(lead.text)?.[0];
   if (prefix === undefined) return block;
   const text = lead.text.slice(prefix.length);
-  const inline = text === "" ? rest : [{ ...lead, raw: lead.raw.slice(prefix.length), text }, ...rest];
+  const inline =
+    text === ""
+      ? rest[0]?.type === "br"
+        ? rest.slice(1)
+        : rest
+      : [{ ...lead, raw: lead.raw.slice(prefix.length), text }, ...rest];
   const paragraphs = inline.length === 0 ? [] : [{ ...first, raw: first.raw.slice(directive.length), tokens: inline }];
   return { ...block, alert: true, token: { ...quote, tokens: [...paragraphs, ...quote.tokens.slice(1)] } };
 }
@@ -504,6 +575,7 @@ export function checkReviewDescription(plan: Plan, body: string) {
     const [alertBody, ...alertRest] =
       block.alert === true ? children(token).filter(({ type }) => type !== "space") : [];
     const prose = isProse(token) || (alertBody !== undefined && alertRest.length === 0 && isProse(alertBody));
+    let section: string | undefined;
     for (const marker of markers) {
       if (!prose && !(table && marker.startsWith("evidence "))) {
         errors.add(
@@ -517,7 +589,7 @@ export function checkReviewDescription(plan: Plan, body: string) {
         continue;
       }
       seenMarkers.add(marker);
-      block.section ??= label;
+      section ??= label;
       const text = normalizeLead(visibleText(token));
       if (
         marker.startsWith("answer ") &&
@@ -534,6 +606,7 @@ export function checkReviewDescription(plan: Plan, body: string) {
         continue;
       content.set(marker, text);
     }
+    if (section !== undefined) block.section = section;
   }
 
   for (const token of descendants(blocks)) {

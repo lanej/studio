@@ -74,7 +74,9 @@ publisher pr plan --base origin/main --head HEAD --assessment assessment.json --
 
 Use 6–45 words for the opening, at most 60 for each later paragraph, and at most 32 for each bullet or marked answer. Visible words include prose, bullets, table cells, and link labels. Image alt text, fenced code, and collapsed detail sit outside the word budget.
 
-Lead each paragraph or bullet with its subject or action, use bold for a key phrase or label, and name what each link shows. Publisher flags recognizable lead-ins, whole-paragraph bold, and generic or bare link labels. A preflight reports `descriptionLimits`, `descriptionCheck.visibleWords`, and `descriptionCheck.writingFindings`. Findings identify the affected line and paragraph’s purpose where available, with the actual and allowed counts for range failures. Keep unresolved questions and caveats beside the decisions they affect. The author and reviewer judge whether the remaining words and evidence earn their place.
+Write for F-pattern scanning. Put the outcome first, then the visual. Start each supporting paragraph or bullet with the subject, decision, or action reviewers need. For focused and consequential descriptions, Publisher requires a bold phrase of 2–8 words at the start of the opening and every marked paragraph or callout. Continue the same sentence in regular text, as in “**Queued reviews keep their Git pins** when the description changes.” In tables, put the cases reviewers compare in the first column. Brief descriptions can use plain prose. [F-pattern reading research](https://www.nngroup.com/articles/f-shaped-pattern-reading-web-content/).
+
+Preflight reports `descriptionLimits.scanLead`, `descriptionCheck.visibleWords`, and line-specific `descriptionCheck.writingFindings`. Publisher flags weak lead-ins, standalone labels in required leads, whole-paragraph bold, and generic or bare link labels. Read the opening and the first few words of each later block on their own. They should tell the reviewer what changed, what they need to decide, and where to look for evidence.
 
 Put the scan-first visual directly after the opening, before supporting prose. Use a labeled screenshot for appearance, a Mermaid graph or diagram for a flow or trend, or a comparison table with at least two columns and a data row. When the assessment specifically requires a screenshot or diagram, prefix an HTTPS image's alt text with `Screenshot:` or `Diagram:`. A Mermaid block also satisfies a diagram requirement.
 
@@ -99,6 +101,7 @@ Before rolling Producer back against the same review database, let assessed requ
 | Description depth follows implications. | Adding hundreds of generated lines changes the level of the same local finding, or a single-line reader change misses an applicable recovery rule. |
 | The plan stays bound to its review snapshot. | A stale head, an out-of-range line, a citation on the wrong side, or an attempted head-side policy edit changes the accepted basis. |
 | The agent exposes the missing knowledge. | An unknown becomes a confirmed fact or vanishes from the reviewer questions. |
+| The opening and marked prose are easy to scan. | A required lead is buried mid-paragraph, reads as a standalone label, or exceeds eight words. |
 | The plan reduces review work. | For a held-out real change, an independent reviewer identifies a material question the plan missed or an evidence request that does not help decide the PR. |
 
 Record the last criterion separately from CLI pass/fail. A regression fixture can establish the command's behavior. A blind reviewer comparing the plan against a real change can challenge whether that guidance is sufficient.

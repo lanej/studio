@@ -12,7 +12,7 @@ import { resolveReviewPlan, type ReviewAssessment } from "../src/publication/rev
 import { reviewPlan } from "../src/publication/review-planning.js";
 import { checkReviewIntake } from "../src/review/intake.js";
 
-const outcome = "Existing receipts remain readable after a worker restart.";
+const outcome = "**Existing receipts** remain readable after a worker restart.";
 const layout = {
   revision: { base: "a", head: "b", diffBase: "a", policyDigest: "policy" },
   findings: [
@@ -21,15 +21,15 @@ const layout = {
       id: "receipt",
       impact: "durable_state",
       reach: "hard_to_reverse",
-      consequence: outcome,
+      consequence: outcome.replaceAll("**", ""),
       sources: [{ side: "after", path: "reader.ts", line: 1 }],
     },
   ],
 } satisfies ReviewAssessment;
 const evidence = [
-  "<!-- review:decision -->\n\nUse the compatible reader on both sides of the upgrade.",
-  "<!-- review:evidence compatibility -->\n\nSaved receipts load in both versions.",
-  "<!-- review:evidence recovery -->\n\nAfter a restart, read the saved receipt again.",
+  "<!-- review:decision -->\n\n**Use the compatible reader** on both sides of the upgrade.",
+  "<!-- review:evidence compatibility -->\n\n**Saved receipts load** in both versions.",
+  "<!-- review:evidence recovery -->\n\n**Replay the saved receipt** after a restart.",
 ].join("\n\n");
 const visual = "![Screenshot: Receipt state after restart](https://example.com/receipt.png)";
 const logs = '<details>\n<summary>Replay log</summary>\n\n```json\n{"read":true}\n```\n\n</details>';
@@ -64,7 +64,7 @@ test("templates keep decisive evidence visible and machine evidence collapsed", 
     [],
     ["reader.ts"],
   );
-  expect(descriptionErrors(brief, outcome)).toEqual([]);
+  expect(descriptionErrors(brief, outcome.replaceAll("**", ""))).toEqual([]);
   expect(descriptionErrors(brief, "## What changed\n\n" + outcome).join(" ")).toContain("Start with a paragraph");
 
   const focused = resolveReviewPlan(
@@ -92,14 +92,14 @@ function rejectionMessage(operation: Promise<unknown>) {
 
 test("supporting Markdown carries material evidence without replacing the scan-first visual", () => {
   const plan = resolveReviewPlan(layout, [], ["reader.ts"]);
-  const callout = "> [!WARNING]\n> Let assessed requests finish before rolling back Producer.";
+  const callout = "> [!WARNING]\n> **Let assessed requests finish** before rolling back Producer.";
   const table =
     "| Reader version | Saved receipts |\n| --- | --- |\n| Previous | Load normally |\n| Updated | Load normally |";
   const introduction = [
     outcome,
     visual,
     "<!-- review:decision -->",
-    "Use the compatible reader during staged rollout.",
+    "**Use the compatible reader** during staged rollout.",
   ];
   const support = [
     "<!-- review:evidence compatibility -->",
@@ -119,7 +119,7 @@ test("supporting Markdown carries material evidence without replacing the scan-f
   expect(check.structuredDescription.visuals).toHaveLength(1);
   expect(checkReviewDescription(plan, body.replace("> [!WARNING]\n> ", "")).visibleWords).toBe(check.visibleWords);
   const wrapped = body.replace(
-    "Let assessed requests finish before rolling back Producer.",
+    "**Let assessed requests finish** before rolling back Producer.",
     "Note that assessed requests\n> must finish before rolling back Producer.",
   );
   const line = wrapped.split("\n").findIndex((source) => source.startsWith("> Note")) + 1;
@@ -132,7 +132,7 @@ test("supporting Markdown carries material evidence without replacing the scan-f
   expect(
     checkReviewDescription(
       plan,
-      body.replace("Let assessed requests finish", "Note that assessed requests must finish"),
+      body.replace("**Let assessed requests finish**", "Note that assessed requests must finish"),
     ).writingFindings,
   ).toMatchObject([{ code: "paragraph_lead", section: "Recovery" }]);
   expect(checkReviewDescription(plan, body.replace("```sh", "```json")).errors).toContain(
@@ -189,11 +189,12 @@ test("documentation descriptions satisfy their visual and answer contracts", asy
     expect(check.structuredDescription.visuals[0]?.kind).toBe(expectedKind);
     expect(Object.keys(check.structuredDescription.answers)).toHaveLength(plan.unresolved.length);
   }
-  const valid = [outcome, visual, "<!-- review:answer receipt -->", "Open the link in the first line."].join("\n\n");
+  const answer = "**Open the link** in the first line.";
+  const valid = [outcome, visual, "<!-- review:answer receipt -->", answer].join("\n\n");
   expect(checkReviewDescription(focused, valid).valid).toBe(true);
-  expect(
-    checkReviewDescription(focused, valid.replace("Open the link", focusedQuestion + " Open the link")).errors,
-  ).toContain("Start with the answer. The hidden marker already identifies the review question.");
+  expect(checkReviewDescription(focused, valid.replace(answer, focusedQuestion + " " + answer)).errors).toContain(
+    "Start with the answer. The hidden marker already identifies the review question.",
+  );
   expect(checkReviewDescription(focused, valid + " <!-- review:answer unrelated -->").errors).toContain(
     "Put review markers on their own lines immediately above the paragraph.",
   );
@@ -207,14 +208,10 @@ test("documentation descriptions satisfy their visual and answer contracts", asy
     checkReviewDescription(focused, valid.replace(visual, "[" + visual + "](https://example.com/receipt)")).valid,
   ).toBe(true);
   expect(checkReviewDescription(focused, valid.replace(visual + "\n\n", "") + "\n\n" + visual).valid).toBe(false);
-  expect(
-    checkReviewDescription(focused, valid.replace("Open the link in the first line.", "To be determined.")).errors.join(
-      " ",
-    ),
-  ).toContain(focusedQuestion);
-  expect(
-    checkReviewDescription(focused, valid.replace("Open the link in the first line.", "— To be determined.")).valid,
-  ).toBe(false);
+  expect(checkReviewDescription(focused, valid.replace(answer, "To be determined.")).errors.join(" ")).toContain(
+    focusedQuestion,
+  );
+  expect(checkReviewDescription(focused, valid.replace(answer, "— To be determined.")).valid).toBe(false);
   expect(checkReviewDescription(focused, valid.replace("review:answer receipt", "review:answer unrelated")).valid).toBe(
     false,
   );
@@ -222,6 +219,7 @@ test("documentation descriptions satisfy their visual and answer contracts", asy
     checkReviewDescription(focused, valid + "\n\n<!-- review:answer receipt -->\n\nOpen the link again.").valid,
   ).toBe(false);
   expect(descriptionTemplate(consequential).split(consequentialQuestion)).toHaveLength(2);
+  expect(descriptionTemplate(consequential)).toContain("Start the opening and each marked paragraph or callout");
   const withoutQuestion = resolveReviewPlan(
     { ...layout, findings: [{ ...item, impact: "behavior", reach: "cross_boundary" }] },
     [],
@@ -281,10 +279,10 @@ test("scan feedback locates the affected prose and keeps independent word budget
     "<!-- review:decision -->",
     "**Keep the compatible reader available during staged activation.**",
     "<!-- review:evidence compatibility -->",
-    "Existing readers still accept stored receipt IDs.",
+    "**Existing readers** still accept stored receipt IDs.",
     "- Retain the saved IDs across versions.\n- Please note that existing workers are supported. [Click here](https://example.com).",
     "<!-- review:evidence recovery -->",
-    words(62),
+    "**Saved receipts** " + words(60),
     visual,
   ]
     .join("\r\n\r\n")
@@ -301,7 +299,7 @@ test("scan feedback locates the affected prose and keeps independent word budget
     outcome,
     ...["decision", "evidence compatibility", "evidence recovery"].flatMap((marker) => [
       "<!-- review:" + marker + " -->",
-      words(48),
+      "**Saved receipts** " + words(46),
       words(48),
       words(48),
     ]),
@@ -322,6 +320,50 @@ test("scan feedback locates the affected prose and keeps independent word budget
   expect(checkReviewDescription(focused, crowdedSection).writingFindings).toMatchObject([
     { code: "list_item_words", line: 5, words: { actual: 33, min: 0, max: 32 } },
   ]);
+});
+
+test("focused descriptions put the outcome and marked answers at the left edge", () => {
+  const item = layout.findings[0];
+  if (item === undefined) throw new Error("Missing test finding");
+  const plan = resolveReviewPlan(
+    {
+      ...layout,
+      findings: [{ ...item, impact: "behavior", reach: "cross_boundary", question: "What survives a restart?" }],
+    },
+    [],
+    ["reader.ts"],
+  );
+  const answer = "> [!NOTE]\n> **Saved receipts** load again when the worker restarts.";
+  const description = [outcome, visual, "<!-- review:answer receipt -->", answer].join("\n\n");
+  expect(checkReviewDescription(plan, description).writingFindings).toEqual([]);
+  expect(
+    checkReviewDescription(
+      plan,
+      description
+        .replace("**Existing receipts**", "[**Existing receipts**](https://example.com/receipt)")
+        .replace("[!NOTE]", "[!NOTE]  "),
+    ).writingFindings,
+  ).toEqual([]);
+  for (const [plain, code] of [
+    ["Existing receipts **remain readable** after a worker restart.", "scan_lead"],
+    ["**Existing receipts:** readable after a worker restart.", "scan_lead"],
+    ["**Existing receipts**. They remain readable after a worker restart.", "scan_lead"],
+    ["**Existing receipts**  \nRemain readable after a worker restart.", "scan_lead"],
+    ["**Existing receipts** **remain readable** after a worker restart.", "scan_lead"],
+    ["**Existing receipts** [**remain readable after a worker restart**](https://example.com/receipt).", "scan_lead"],
+    ["**Existing receipts** ***remain readable after a worker restart***.", "scan_lead"],
+    ["**Existing receipts**remain readable after a worker restart.", "scan_lead"],
+    ["**Existing receipts survive a worker restart** ![Alt text only](https://example.com/receipt.png)", "scan_lead"],
+    ["**Receipts** remain readable after a worker restart.", "scan_lead_words"],
+    ["**Existing receipts stored by a worker before a restart** remain readable.", "scan_lead_words"],
+  ] as const) {
+    expect(checkReviewDescription(plan, description.replace(outcome, plain)).writingFindings).toMatchObject([
+      { code, line: 1 },
+    ]);
+  }
+  expect(
+    checkReviewDescription(plan, description.replace("**Saved receipts**", "Saved receipts")).writingFindings,
+  ).toMatchObject([{ code: "scan_lead", section: "What survives a restart?", line: 8 }]);
 });
 
 function git(root: string, ...args: string[]) {

@@ -1,10 +1,10 @@
-Publisher checks the saved description before requesting independent review. Producer reviews the Git revisions the author assessed, so the description can still be edited while the review is queued.
+**Assessed review pins the Git revisions** so Producer reviews the code the author assessed. Publisher checks the saved description before queuing the review.
 
 | What happens while queued | What Producer does |
 | --- | --- |
-| The author edits the description | Reviews the same pinned code |
-| The PR head, target, or comparison base changes | Rejects the stale request |
-| The author reruns preflight and submits a fresh request | Checks the newly pinned revisions before reviewing |
+| Description edit | Reviews the same pinned code |
+| Changed head, target, or comparison base | Rejects the stale request |
+| Fresh assessed request | Checks the newly pinned revisions before reviewing |
 
 <!-- review:decision -->
 
@@ -12,9 +12,9 @@ Publisher checks the saved description before requesting independent review. Pro
 
 <!-- review:answer receipt -->
 
-Studio opts in through its review policy. Older clients can still create drafts with the existing publication contract. Assessed reviews require updated versions of Publisher and Producer.
+**Upgrade Publisher and Producer together** before enabling assessed review in Studio’s policy. Older clients can still create drafts under the existing publication contract.
 
 <!-- review:evidence recovery -->
 
 > [!WARNING]
-> The rollout decision is whether both tools can be upgraded together. If Producer needs to roll back against the same review database, let pending assessed requests finish first. An older worker can read those requests without recognizing their snapshot pins.
+> **Drain assessed reviews** before rolling back Producer against the same review database. Older workers can read queued requests without enforcing their Git pins.
