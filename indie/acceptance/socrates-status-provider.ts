@@ -369,7 +369,8 @@ export function socratesProvider(beadsProject: string, guidance: string) {
           requirements: [
             {
               id: "R1",
-              outcome: "After a requirement changes, the sidebar and inspector MUST report the same assessment freshness state.",
+              outcome:
+                "After a requirement changes, the sidebar and inspector MUST report the same assessment freshness state.",
               acceptance: resolved ? ownershipCriterion : "Reopen the sidebar after a requirement changes.",
             },
           ],
