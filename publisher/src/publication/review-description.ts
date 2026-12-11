@@ -319,7 +319,7 @@ function checkWriting(blocks: Block[], level: Plan["level"]) {
   return { findings, omitted, visibleWords };
 }
 
-function isMermaidFence(token: Token): token is Tokens.Code {
+function isMermaidFence(token: Token): token is Tokens.Code & { lang: "mermaid" } {
   return is<Tokens.Code>(token, "code") && token.lang === "mermaid";
 }
 
