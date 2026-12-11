@@ -98,7 +98,15 @@ await test("new Socrates authoring requires falsifiable obligations without rewr
       ],
     },
   };
-  assert.match(specificationGaps(narration, "brief-v1").join("\n"), /not who selected/u);
+  assert.match(specificationGaps(narration, "brief-v1").join("\n"), /not an observation or who selected/u);
+  const selectionEvidence = {
+    ...valid,
+    draft: {
+      ...valid.draft,
+      decisions: [{ ...valid.draft.decisions[0]!, evidence: "The user selected the local option." }],
+    },
+  };
+  assert.match(specificationGaps(selectionEvidence, "brief-v1").join("\n"), /not just the option/u);
 
   const vague = {
     ...valid,

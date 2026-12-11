@@ -30,9 +30,11 @@ export enum DecisionDisposition {
 export const authoringContract = "obligations-v1" as const;
 
 const normative = /\bMUST(?:\s+NOT)?\b/iu;
-const placeholderAcceptance = /^(?:check|verify|test)(?:\s+(?:it|this|the change|the outcome))?[.!]?$/iu;
+const placeholderAcceptance =
+  /^(?:check|verify|test)(?:\s+(?:it(?:\s+works)?|this(?:\s+works)?|that\s+it\s+works|the\s+change|the\s+outcome))?[.!]?$/iu;
 const processDecision =
-  /^(?:(?:decided|observed):\s*)?(?:the\s+)?(?:user|operator|agent|assistant|socrates)\s+(?:selected|chose|picked)\b/iu;
+  /^(?:(?:observed|measured):|(?:decided:\s*)?(?:the\s+)?(?:user|operator|agent|assistant|socrates)\s+(?:selected|chose|picked)\b)/iu;
+const selectionOnlyEvidence = /^(?:the\s+)?(?:user|operator)\s+(?:selected|chose|picked)\b/iu;
 
 /** A syntactic safeguard, not a substitute for semantic critique of actual falsifiability. */
 export function authoringGaps(draft: LeadSpecification["draft"]): string[] {
@@ -45,10 +47,11 @@ export function authoringGaps(draft: LeadSpecification["draft"]): string[] {
       gaps.push(`${requirement.id}: replace generic verification language with an observable pass/fail case`);
   }
   for (const decision of draft.decisions) {
+    const id = "id" in decision ? decision.id : "Decision";
     if (processDecision.test(decision.decision))
-      gaps.push(
-        `${"id" in decision ? decision.id : "Decision"}: state the chosen approach and rationale, not who selected an option`,
-      );
+      gaps.push(`${id}: record a consequential choice and rationale, not an observation or who selected an option`);
+    if (selectionOnlyEvidence.test(decision.evidence))
+      gaps.push(`${id}: record substantive rationale or evidence, not just the option the operator selected`);
   }
   return gaps;
 }
