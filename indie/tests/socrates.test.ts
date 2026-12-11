@@ -57,14 +57,13 @@ await test("a frozen specification from the previous driver still loads unchange
   assert.deepEqual(specRecord.parse(attempt), attempt);
 });
 
-
 await test("new Socrates authoring requires falsifiable obligations without rewriting legacy records", () => {
   const historical = readySpecification("brief-v1");
   assert.deepEqual(specificationGaps(historical, "brief-v1"), []);
   const marked = { ...historical, authoringContract: "obligations-v1" as const };
   assert.match(specificationGaps(marked, "brief-v1").join("\n"), /R1.*MUST/u);
 
-  const valid = {
+  const baselineValid = {
     ...marked,
     draft: {
       ...marked.draft,
@@ -87,7 +86,7 @@ await test("new Socrates authoring requires falsifiable obligations without rewr
       ],
     },
   };
-  valid.coverageRevision = coverageToken(valid);
+  const valid = { ...baselineValid, coverageRevision: coverageToken(baselineValid) };
   assert.deepEqual(specificationGaps(valid, "brief-v1"), []);
 
   const narration = {
