@@ -4,9 +4,10 @@ import { promisify } from "node:util";
 import { Check } from "typebox/value";
 import { contractPath, digest, parseContract, PublicationError } from "./contract.js";
 import { descriptionContract, descriptionLimits, descriptionTemplate } from "./review-description.js";
+import { defaultReviewPolicy } from "./review-definition.js";
 import { repositoryPath, resolveReviewPlan, ReviewAssessmentSchema, type ReviewRevision } from "./review-model.js";
 import {
-  defaultReviewTemplates,
+  effectiveReviewLevels,
   parseReviewIntakeContract,
   reviewIntakeMaxBytes,
   reviewIntakePath,
@@ -84,8 +85,9 @@ export async function reviewPlan(
       "The local target review contract must match the saved GitHub contract.",
     );
   const intake = intakeRaw === undefined ? undefined : parseReviewIntakeContract(intakeRaw);
-  const templates = intake?.schemaVersion === 2 ? intake.levels : defaultReviewTemplates;
-  const rules = intake?.schemaVersion === 2 ? intake.rules : (contract?.review ?? []);
+  const levels = effectiveReviewLevels(intake);
+  const observedEvidence = intake?.schemaVersion === 3 ? intake.observedEvidence : defaultReviewPolicy.observedEvidence;
+  const rules = intake !== undefined && intake.schemaVersion !== 1 ? intake.rules : (contract?.review ?? []);
   const policySource =
     intake !== undefined ? reviewIntakePath : contract === undefined ? "publisher_defaults" : contractPath;
   if (
@@ -97,7 +99,7 @@ export async function reviewPlan(
     base,
     head,
     diffBase,
-    policyDigest: digest({ version: 2, intake: intake?.schemaVersion ?? null, rules, templates }),
+    policyDigest: digest({ version: 3, intake: intake?.schemaVersion ?? null, rules, levels, observedEvidence }),
   };
   if (files.length === 0) return { kind: "no_change" as const, revision };
 
@@ -108,7 +110,8 @@ export async function reviewPlan(
       policySource,
       template: contract?.template ?? ".github/pull_request_template.md",
       rules,
-      reviewTemplates: templates,
+      observedEvidence,
+      reviewLevels: levels,
       changedPaths: files.slice(0, displayedPaths),
       omittedPaths: Math.max(0, files.length - displayedPaths),
       assessmentSchema: ReviewAssessmentSchema,
@@ -178,8 +181,7 @@ export async function reviewPlan(
         "An observed finding must cite at least one path changed by the review.",
       );
   }
-  const resolved = resolveReviewPlan(value, rules, files);
-  const plan = { ...resolved, policySource, reviewTemplate: templates[resolved.level] };
+  const plan = { ...resolveReviewPlan(value, rules, files, { levels, observedEvidence }), policySource };
   return {
     ...plan,
     descriptionContract: descriptionContract(plan),

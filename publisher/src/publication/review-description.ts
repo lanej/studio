@@ -3,17 +3,13 @@ import { lexer, type Token, type Tokens } from "marked";
 import { Type } from "typebox";
 import { Check } from "typebox/value";
 import type { resolveReviewPlan } from "./review-model.js";
-import { defaultReviewTemplates, type ReviewTemplate } from "./review-policy.js";
+import type { ReviewTemplate } from "./review-definition.js";
 
-type Plan = ReturnType<typeof resolveReviewPlan> & { reviewTemplate?: ReviewTemplate };
+type Plan = ReturnType<typeof resolveReviewPlan>;
 type Evidence = Plan["evidenceNeeded"][number]["kind"];
 
-function templateFor(plan: Plan): ReviewTemplate {
-  return plan.reviewTemplate ?? defaultReviewTemplates[plan.level];
-}
-
 export function descriptionLimits(plan: Plan) {
-  const { limits, scanning } = templateFor(plan);
+  const { limits, scanning } = plan.reviewTemplate;
   return { ...limits, scanLead: scanning?.leadWords ?? null };
 }
 
@@ -68,11 +64,12 @@ export function descriptionContract(plan: Plan) {
   const requiredVisualKinds = plan.evidenceNeeded.flatMap(({ kind }) =>
     kind === "screenshot" || kind === "diagram" ? [kind] : [],
   );
-  const minVisuals = Math.max(requiredVisualKinds.length, templateFor(plan).visual === "required" ? 1 : 0);
+  const minVisuals = Math.max(requiredVisualKinds.length, plan.reviewTemplate.visual === "required" ? 1 : 0);
+  const paragraphs = requiredParagraphs(plan);
   return {
     questions,
     requiredVisualKinds,
-    requiredParagraphs: requiredParagraphs(plan),
+    requiredParagraphs: paragraphs,
     schema: Type.Object(
       {
         opening: Type.String({ pattern: "\\S" }),
@@ -87,7 +84,29 @@ export function descriptionContract(plan: Plan) {
               }),
         }),
         support: Type.Object(
-          Object.fromEntries(requiredParagraphs(plan).map(({ marker }) => [marker, Type.String({ pattern: "\\S" })])),
+          Object.fromEntries(
+            paragraphs
+              .filter(({ marker }) => !marker.startsWith("section "))
+              .map(({ marker }) => [marker, Type.String({ pattern: "\\S" })]),
+          ),
+          { additionalProperties: false },
+        ),
+        sections: Type.Object(
+          Object.fromEntries(
+            plan.reviewTemplate.sections.map(({ id, format }) => [
+              id,
+              Type.Object(
+                {
+                  kind:
+                    format === "prose-or-table"
+                      ? Type.Union([Type.Literal("prose"), Type.Literal("table")])
+                      : Type.Literal(format),
+                  text: Type.String({ pattern: "\\S" }),
+                },
+                { additionalProperties: false },
+              ),
+            ]),
+          ),
           { additionalProperties: false },
         ),
         answers: Type.Object(
@@ -103,19 +122,20 @@ export function descriptionContract(plan: Plan) {
 }
 
 function requiredParagraphs(plan: Plan) {
-  const decision = templateFor(plan).decision ? [{ marker: "decision", label: "Review decision" }] : [];
+  const { decision, sections } = plan.reviewTemplate;
   return [
-    ...decision,
+    ...(decision ? [{ marker: "decision", label: "Review decision", format: "prose" as const }] : []),
+    ...sections.map(({ id, name, format }) => ({ marker: "section " + id, label: name, format })),
     ...plan.evidenceNeeded.flatMap(({ kind }) =>
       kind === "screenshot" || kind === "diagram"
         ? []
-        : [{ marker: "evidence " + kind, label: evidenceHeadings[kind] }],
+        : [{ marker: "evidence " + kind, label: evidenceHeadings[kind], format: "prose-or-table" as const }],
     ),
   ];
 }
 
 export function descriptionTemplate(plan: Plan): string {
-  const { limits, scanning, supporting, visual } = templateFor(plan);
+  const { limits, scanning, supporting, visual } = plan.reviewTemplate;
   const parts = [
     `<!-- Open with the outcome and why it matters in ${String(limits.opening.min)}–${String(limits.opening.max)} words. Use at most ${String(limits.visible)} visible words. Link code or tests inline on the claim they support. -->`,
   ];
@@ -135,8 +155,18 @@ export function descriptionTemplate(plan: Plan): string {
       "<!-- Put the scan-first visual here, after the opening. Prefix typed image alt text with Screenshot: or Diagram:. -->",
     );
 
-  for (const { marker, label } of contract.requiredParagraphs)
-    parts.push(`<!-- review:${marker} -->`, `<!-- Write the ${label.toLowerCase()} as a paragraph. -->`);
+  for (const { marker, label, format } of contract.requiredParagraphs) {
+    const shape =
+      format === "prose"
+        ? "a paragraph or callout"
+        : format === "table"
+          ? "a populated table"
+          : "prose or a populated table";
+    parts.push(
+      `<!-- review:${marker} -->`,
+      `<!-- Write the ${label.toLowerCase().replace(/--/gu, "—")} as ${shape}. -->`,
+    );
+  }
   for (const { marker, question } of contract.questions)
     parts.push(
       `<!-- review:${marker} -->`,
@@ -518,7 +548,7 @@ function visibleBlocks(body: string, errors: Set<string>): Block[] {
       const html = token.raw.trim();
       if (/^<!--(?:(?!-->)[\s\S])*-->$/u.test(html)) {
         if (!folded && html.startsWith("<!-- review:")) {
-          const marker = /^<!-- review:(decision|(?:answer|evidence) [a-z][a-z0-9_-]*) -->$/u.exec(html)?.[1];
+          const marker = /^<!-- review:(decision|(?:answer|evidence|section) [a-z][a-z0-9_-]*) -->$/u.exec(html)?.[1];
           if (marker === undefined) errors.add("Copy the hidden review marker exactly from the template.");
           else pending.push(marker);
         }
@@ -549,7 +579,7 @@ function visibleBlocks(body: string, errors: Set<string>): Block[] {
 }
 
 export function checkReviewDescription(plan: Plan, body: string) {
-  const template = templateFor(plan);
+  const template = plan.reviewTemplate;
   const errors = new Set<string>();
   const located = visibleBlocks(body, errors);
   const blocks = located.map(({ token }) => token);
@@ -560,10 +590,12 @@ export function checkReviewDescription(plan: Plan, body: string) {
 
   const contract = descriptionContract(plan);
   const expected = new Map([
-    ...contract.requiredParagraphs.map(({ marker, label }) => [marker, label] as const),
-    ...contract.questions.map(({ marker, question }) => [marker, question] as const),
+    ...contract.requiredParagraphs.map((paragraph) => [paragraph.marker, paragraph] as const),
+    ...contract.questions.map(
+      ({ marker, question }) => [marker, { marker, label: question, format: "prose" }] as const,
+    ),
   ]);
-  const content = new Map<string, string>();
+  const content = new Map<string, { kind: "prose" | "table"; text: string }>();
   const seenMarkers = new Set<string>();
   const visuals: ReturnType<typeof scanVisuals> = [];
   let supporting = false;
@@ -590,15 +622,20 @@ export function checkReviewDescription(plan: Plan, body: string) {
     const prose = isProse(token) || (alertBody !== undefined && alertRest.length === 0 && isProse(alertBody));
     let section: string | undefined;
     for (const marker of markers) {
-      if (!prose && !(table && marker.startsWith("evidence "))) {
-        errors.add(
-          "Follow decision and answer markers with prose or a one-paragraph callout. Evidence can also use a populated table.",
-        );
+      const field = expected.get(marker);
+      if (field === undefined || seenMarkers.has(marker)) {
+        errors.add("Use each expected review marker once. Copy the markers from the generated template.");
         continue;
       }
-      const label = expected.get(marker);
-      if (label === undefined || seenMarkers.has(marker)) {
-        errors.add("Use each expected review marker once. Copy the markers from the generated template.");
+      const { label, format } = field;
+      if (!(prose && format !== "table") && !(table && format !== "prose")) {
+        const expectedBlock =
+          format === "table"
+            ? "a populated table"
+            : format === "prose"
+              ? "prose or a callout"
+              : "prose, a callout, or a populated table";
+        errors.add("Use " + expectedBlock + " for “" + label + "”.");
         continue;
       }
       seenMarkers.add(marker);
@@ -617,7 +654,7 @@ export function checkReviewDescription(plan: Plan, body: string) {
           ))
       )
         continue;
-      content.set(marker, text);
+      content.set(marker, { kind: table ? "table" : "prose", text });
     }
     if (section !== undefined) block.section = section;
   }
@@ -638,9 +675,10 @@ export function checkReviewDescription(plan: Plan, body: string) {
     )
       errors.add("Fold machine output and code blocks longer than 12 lines.");
   }
-  for (const { marker, label } of contract.requiredParagraphs)
-    if (!content.has(marker))
-      errors.add(`Add the ${label.toLowerCase()} paragraph or evidence after its hidden marker.`);
+  for (const { marker, label, format } of contract.requiredParagraphs) {
+    const block = format === "table" ? "table" : "paragraph or evidence";
+    if (!content.has(marker)) errors.add(`Add the ${label.toLowerCase()} ${block} after its hidden marker.`);
+  }
   if (template.visual === "required" && visuals.length === 0)
     errors.add(
       "Put a labeled screenshot, Mermaid graph or diagram, or comparison table immediately after the opening paragraph.",
@@ -652,7 +690,7 @@ export function checkReviewDescription(plan: Plan, body: string) {
       );
   const answers = Object.fromEntries(
     contract.questions.flatMap(({ marker, question, findings }) => {
-      const answer = content.get(marker);
+      const answer = content.get(marker)?.text;
       if (answer !== undefined) return findings.map((id) => [id, answer]);
       errors.add(`Answer “${question}” in the visible paragraph after <!-- review:${marker} -->.`);
       return [];
@@ -661,10 +699,16 @@ export function checkReviewDescription(plan: Plan, body: string) {
   const support = Object.fromEntries(
     contract.requiredParagraphs.flatMap(({ marker }) => {
       const paragraph = content.get(marker);
-      return paragraph === undefined ? [] : [[marker, paragraph]];
+      return paragraph === undefined || marker.startsWith("section ") ? [] : [[marker, paragraph.text]];
     }),
   );
-  const structuredDescription = { opening: openingText, visuals, answers, support };
+  const sections = Object.fromEntries(
+    template.sections.flatMap(({ id }) => {
+      const section = content.get("section " + id);
+      return section === undefined ? [] : [[id, section]];
+    }),
+  );
+  const structuredDescription = { opening: openingText, visuals, answers, support, sections };
   if (errors.size === 0 && !Check(contract.schema, structuredDescription))
     errors.add("The description does not match the assessed review contract.");
   const writing = checkWriting(located, template);

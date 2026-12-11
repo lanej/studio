@@ -38,23 +38,37 @@ The default is brief for a local observed change that needs no additional contex
 | Focused | Opening prose plus a compact treatment of each distinct review question. Group evidence that answers the same question. |
 | Consequential | Put the decision and highest-impact consequence in the opening. Give each distinct compatibility, rollout, recovery, or authority question the evidence needed to evaluate it. Link supporting detail when the review decision is clear from the body. |
 
-Commit review policy at [.publisher/review-intake.json](../../.publisher/review-intake.json). Its [version 2 JSON Schema](../schemas/review-intake.v2.schema.json) defines all three level templates and the scoped classification `rules`. Publisher reads the PR target commit. Publisher also checks cross-field word ranges, including room for a required decision. A change to the contract takes effect for later reviews once it reaches the target branch.
+Commit review policy at [.publisher/review-intake.json](../../.publisher/review-intake.json). Publisher ships a [default configuration](../src/publication/default-review-intake.json) with Brief, Focused, and Consequential. The [version 3 JSON Schema](../schemas/review-intake.v3.schema.json) covers the ordered list of levels and scoped rules. Publisher reads the PR target commit, so policy changes take effect once they reach that branch.
 
-A level sets its opening range and visible word limits, whether an early visual or a marked decision is required, and which supporting blocks are allowed. Its `scanning` field enables an F-pattern rule or accepts plain prose with `null`. Studio’s focused configuration declares this rule.
+Give each level a stable `id`, a display `name`, its `boundaries`, and a description `schema`. List levels from least to most demanding. Boundary fields match the assessment’s `status`, `reach`, `impact`, and `hasQuestion`. Match every field supplied in `when`; arrays list alternatives for one field. For each finding, Publisher chooses the highest matching level and reports the boundary ID. Put one unconditional `when: {}` in the first level. Scoped `rules` can raise the minimum to any configured level ID. The `observedEvidence` map sets the evidence each observed impact calls for. The shipped configuration asks for screenshots on visual changes and compatibility and recovery evidence on durable-state changes.
+
+The level’s `schema` sets the word limits, early visual, marked decision, supporting Markdown, and scanning rules. It can also require named `sections` in `prose`, `table`, or `prose-or-table` form. For example, a Migration level can match local durable-state changes and require a table of rollback triggers. The planner generates a hidden marker for each section and includes its required field and allowed block kind in the returned description JSON Schema.
 
 ```json
 {
-  "pattern": "f-pattern",
-  "blocks": ["opening", "marked_prose"],
-  "leadWords": { "min": 2, "max": 8 }
+  "id": "migration",
+  "name": "Migration",
+  "boundaries": [
+    { "id": "durable_local", "when": { "impact": ["durable_state"], "reach": ["local"] } }
+  ],
+  "schema": {
+    "limits": { "opening": { "min": 6, "max": 45 }, "paragraphMax": 60, "listItemMax": 32, "visible": 240 },
+    "visual": "optional",
+    "decision": true,
+    "supporting": "gfm",
+    "scanning": { "pattern": "f-pattern", "blocks": ["opening"], "leadWords": { "min": 2, "max": 8 } },
+    "sections": [{ "id": "rollback", "name": "Rollback triggers", "format": "table" }]
+  }
 }
 ```
+
+Add this level to the ordered list after the lighter levels it should supersede. Set `scanning` to `null` to allow regular opening prose.
 
 Publisher checks rendered Markdown in the selected blocks. Each starts with a bold phrase in the configured range and continues the same sentence in regular text. `marked_prose` covers marked decisions, answers, and prose evidence, including one-paragraph GitHub callouts. An evidence table uses its first column for the conditions readers compare. A required visual appears immediately after the opening. The review author supplies the outcome, decision, and answers. The reviewer judges which facts matter.
 
 A scoped rule can raise the minimum level or request evidence. For a rule with a `pathPrefix`, a changed path and a cited source must both match that repository-relative prefix. Publisher takes the highest applicable level and groups evidence of the same kind. A finding can still require a screenshot or diagram independently of the level’s visual default.
 
-A version 1 opt-in keeps Publisher’s built-in templates and the previous rules from `.publisher/pr-contract.json`. A target without an intake file can use local planning with those defaults. Draft creation uses the publication contract. The review briefing includes the effective templates, and the assessed plan includes the selected template and the structured description schema. The assessment fingerprint binds the effective policy to the reviewed revisions. Regenerate assessments created before version 2.
+A version 1 opt-in keeps the default levels and any rules in `.publisher/pr-contract.json`. A version 2 policy keeps its template settings on the three default levels. A target without an intake file can use local planning with the shipped defaults. Draft creation uses the publication contract. The review briefing exposes `reviewLevels`, and the assessed plan includes the selected ID, name, and description contract. Regenerate assessments created before version 3.
 
 ## Check the description before requesting review
 

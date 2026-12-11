@@ -3,7 +3,7 @@ import { Check } from "typebox/value";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { ReviewRuleSchema } from "./review-model.js";
+import { LegacyReviewRuleSchema } from "./review-definition.js";
 
 const strings = Type.Array(Type.String({ minLength: 1, maxLength: 200 }), {
   maxItems: 20,
@@ -30,7 +30,7 @@ export const ContractSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
-    review: Type.Optional(Type.Array(ReviewRuleSchema, { maxItems: 24 })),
+    review: Type.Optional(Type.Array(LegacyReviewRuleSchema, { maxItems: 24 })),
     guidance: Type.Optional(Type.Array(Type.String({ maxLength: 500 }), { maxItems: 12 })),
   },
   { additionalProperties: false },

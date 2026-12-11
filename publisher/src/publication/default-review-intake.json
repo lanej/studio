@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 3,
+  "levels": [
+    {
+      "id": "brief",
+      "name": "Brief",
+      "boundaries": [
+        {
+          "id": "builtin.local",
+          "when": {}
+        }
+      ],
+      "schema": {
+        "limits": {
+          "opening": {
+            "min": 6,
+            "max": 45
+          },
+          "paragraphMax": 60,
+          "listItemMax": 32,
+          "visible": 90
+        },
+        "visual": "optional",
+        "decision": false,
+        "supporting": "marked-only",
+        "scanning": null,
+        "sections": []
+      }
+    },
+    {
+      "id": "focused",
+      "name": "Focused",
+      "boundaries": [
+        {
+          "id": "builtin.cross_boundary",
+          "when": {
+            "reach": [
+              "cross_boundary"
+            ]
+          }
+        },
+        {
+          "id": "builtin.unresolved",
+          "when": {
+            "status": [
+              "inferred",
+              "unknown"
+            ]
+          }
+        },
+        {
+          "id": "builtin.review_question",
+          "when": {
+            "hasQuestion": true
+          }
+        }
+      ],
+      "schema": {
+        "limits": {
+          "opening": {
+            "min": 6,
+            "max": 45
+          },
+          "paragraphMax": 60,
+          "listItemMax": 32,
+          "visible": 220
+        },
+        "visual": "required",
+        "decision": false,
+        "supporting": "gfm",
+        "scanning": {
+          "pattern": "f-pattern",
+          "blocks": [
+            "opening",
+            "marked_prose"
+          ],
+          "leadWords": {
+            "min": 2,
+            "max": 8
+          }
+        },
+        "sections": []
+      }
+    },
+    {
+      "id": "consequential",
+      "name": "Consequential",
+      "boundaries": [
+        {
+          "id": "builtin.hard_to_reverse",
+          "when": {
+            "reach": [
+              "hard_to_reverse"
+            ]
+          }
+        }
+      ],
+      "schema": {
+        "limits": {
+          "opening": {
+            "min": 6,
+            "max": 45
+          },
+          "paragraphMax": 60,
+          "listItemMax": 32,
+          "visible": 420
+        },
+        "visual": "required",
+        "decision": true,
+        "supporting": "gfm",
+        "scanning": {
+          "pattern": "f-pattern",
+          "blocks": [
+            "opening",
+            "marked_prose"
+          ],
+          "leadWords": {
+            "min": 2,
+            "max": 8
+          }
+        },
+        "sections": []
+      }
+    }
+  ],
+  "rules": [],
+  "observedEvidence": {
+    "consumer_contract": [
+      "compatibility"
+    ],
+    "durable_state": [
+      "compatibility",
+      "recovery"
+    ],
+    "authority": [
+      "boundary_test"
+    ],
+    "rollout": [
+      "runtime_check"
+    ],
+    "visual": [
+      "screenshot"
+    ]
+  }
+}

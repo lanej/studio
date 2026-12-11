@@ -10,7 +10,8 @@ import {
 } from "../src/publication/review-description.js";
 import { resolveReviewPlan, type ReviewAssessment } from "../src/publication/review-model.js";
 import { reviewPlan } from "../src/publication/review-planning.js";
-import { defaultReviewTemplates, parseReviewIntakeContract } from "../src/publication/review-policy.js";
+import { defaultReviewPolicy } from "../src/publication/review-definition.js";
+import { effectiveReviewLevels, parseReviewIntakeContract } from "../src/publication/review-policy.js";
 import { checkReviewIntake } from "../src/review/intake.js";
 
 const outcome = "**Existing receipts** remain readable after a worker restart.";
@@ -394,17 +395,34 @@ test("review intake checks the saved GitHub body against the opted-in target and
     await mkdir(join(root, ".publisher"));
     const config = { schemaVersion: 1, template: ".github/pull_request_template.md" };
     await writeFile(join(root, ".publisher/pr-contract.json"), JSON.stringify(config));
-    const intake = {
-      schemaVersion: 2,
-      rules: [],
-      levels: {
-        ...defaultReviewTemplates,
-        consequential: {
-          ...defaultReviewTemplates.consequential,
-          visual: "optional",
-          scanning: { pattern: "f-pattern", blocks: ["opening"], leadWords: { min: 3, max: 4 } },
-        },
+    const [brief, focused, consequential] = defaultReviewPolicy.levels;
+    if (brief === undefined || focused === undefined || consequential === undefined)
+      throw new Error("Missing default levels");
+    const migration = {
+      id: "migration",
+      name: "Migration",
+      boundaries: [{ id: "retained-state", when: { impact: ["durable_state"], reach: ["local"] } }],
+      schema: {
+        ...consequential.schema,
+        visual: "optional",
+        scanning: { pattern: "f-pattern", blocks: ["opening"], leadWords: { min: 3, max: 4 } },
+        sections: [{ id: "rollback", name: "Rollback triggers", format: "table" }],
       },
+    };
+    const intake = {
+      schemaVersion: 3,
+      rules: [],
+      observedEvidence: { durable_state: ["recovery"] },
+      levels: [
+        { ...brief, id: "short", name: "Short" },
+        {
+          ...focused,
+          id: "normal",
+          name: "Normal",
+          boundaries: [{ id: "persisted-data", when: { impact: ["durable_state"] } }],
+        },
+        migration,
+      ],
     };
     const intakeRaw = JSON.stringify(intake);
     await writeFile(join(root, ".publisher/review-intake.json"), intakeRaw);
@@ -418,10 +436,25 @@ test("review intake checks the saved GitHub body against the opted-in target and
     git(root, "commit", "-qm", "new reader");
     const head = git(root, "rev-parse", "HEAD");
     const packet = await reviewPlan(root, base, head);
-    expect(packet).toMatchObject({ policySource: ".publisher/review-intake.json", reviewTemplates: intake.levels });
+    expect(packet).toMatchObject({ policySource: ".publisher/review-intake.json", reviewLevels: intake.levels });
     expect((await reviewPlan(root, head, head)).revision.policyDigest).not.toBe(packet.revision.policyDigest);
     const file = join(root, "assess.json");
-    await writeFile(file, JSON.stringify({ revision: packet.revision, findings: layout.findings }));
+    await writeFile(
+      file,
+      JSON.stringify({
+        revision: packet.revision,
+        findings: layout.findings.map((finding) => ({ ...finding, reach: "local" })),
+      }),
+    );
+    const plan = await reviewPlan(root, base, head, file);
+    if (plan.kind !== "review_plan") throw new Error("Expected a resolved review plan");
+    expect(plan).toMatchObject({
+      level: "migration",
+      levelName: "Migration",
+      evidenceNeeded: [{ kind: "recovery", findings: ["receipt"] }],
+      reasons: [{ finding: "receipt", rule: "retained-state", level: "migration" }],
+    });
+    expect(plan.descriptionTemplate).toContain("<!-- review:section rollback -->");
     const url = "https://github.com/example/project/pull/11";
     let body = outcome;
     let overwrite = false;
@@ -451,10 +484,30 @@ test("review intake checks the saved GitHub body against the opted-in target and
     };
     const check = (assessment?: string) => checkReviewIntake(github, url, root, assessment);
     expect(await rejectionMessage(check())).toContain("requires --assessment");
-    expect(await rejectionMessage(check(file))).toContain("consequential review description");
-    body = [outcome, evidence.replaceAll("**", ""), logs].join("\n\n");
+    expect(await rejectionMessage(check(file))).toContain("Migration review description");
+    const support = [
+      "<!-- review:decision -->\n\nUse the compatible reader on both sides of the upgrade.",
+      "<!-- review:evidence recovery -->\n\nReplay the saved receipt after a restart.",
+    ].join("\n\n");
+    body = [outcome, support, logs].join("\n\n");
     expect(await rejectionMessage(check(file))).toContain("Expected 3–4");
     body = body.replace(outcome, "**Stored receipt records** remain readable after a worker restart.");
+    expect(await rejectionMessage(check(file))).toContain("rollback triggers");
+    body = body.replace(logs, "<!-- review:section rollback -->\n\nRoll back when the worker cannot read receipts.");
+    expect(await rejectionMessage(check(file))).toContain("Use a populated table");
+    body = body.replace(
+      "Roll back when the worker cannot read receipts.",
+      "| Trigger | Action |\n| --- | --- |\n| Worker fails to load receipts | Restore the prior version |",
+    );
+    const checked = checkReviewDescription(plan, body);
+    expect(checked.valid).toBe(true);
+    expect(checked.structuredDescription.sections["rollback"]).toEqual({
+      kind: "table",
+      text: "Trigger Action Worker fails to load receipts Restore the prior version",
+    });
+    expect(Check(plan.descriptionContract.schema, { ...checked.structuredDescription, sections: {} })).toBe(false);
+    const prose = { rollback: { kind: "prose", text: "Roll back after a failed restart." } };
+    expect(Check(plan.descriptionContract.schema, { ...checked.structuredDescription, sections: prose })).toBe(false);
     expect(await check(file)).toEqual({ targetSha: base, headSha: head, diffBaseSha: base });
     remoteIntake = '{"schemaVersion":1}';
     expect(await rejectionMessage(check(file))).toContain("must match the saved GitHub contract");
@@ -466,12 +519,42 @@ test("review intake checks the saved GitHub body against the opted-in target and
     expect(parseReviewIntakeContract('{"schemaVersion":1,"$schema":"legacy.json"}')).toMatchObject({
       schemaVersion: 1,
     });
-    const invalid = structuredClone(intake);
-    invalid.levels.consequential.scanning.leadWords.min = 5;
-    expect(() => parseReviewIntakeContract(JSON.stringify(invalid))).toThrow("Invalid F-pattern lead word range");
-    invalid.levels.consequential.scanning.leadWords.min = 3;
-    invalid.levels.consequential.limits.visible = invalid.levels.consequential.limits.opening.min;
-    expect(() => parseReviewIntakeContract(JSON.stringify(invalid))).toThrow("The visible word limit is too small");
+    const legacy = parseReviewIntakeContract(
+      JSON.stringify({
+        schemaVersion: 2,
+        levels: Object.fromEntries(
+          defaultReviewPolicy.levels.map(({ id, schema }) => [
+            id,
+            Object.fromEntries(Object.entries(schema).filter(([key]) => key !== "sections")),
+          ]),
+        ),
+        rules: [],
+      }),
+    );
+    expect(effectiveReviewLevels(legacy)).toEqual(defaultReviewPolicy.levels);
+    expect(() =>
+      parseReviewIntakeContract(
+        JSON.stringify({ ...intake, rules: [{ id: "removed", impact: "behavior", minimum: "focused", evidence: [] }] }),
+      ),
+    ).toThrow("names an unknown level focused");
+    expect(() =>
+      parseReviewIntakeContract(JSON.stringify({ ...intake, levels: [...intake.levels].reverse() })),
+    ).toThrow("Put one unconditional boundary in the first review level");
+
+    const unreachable = {
+      ...migration,
+      boundaries: [{ id: "no-question", when: { status: ["inferred"], hasQuestion: false } }],
+    };
+    expect(() =>
+      parseReviewIntakeContract(JSON.stringify({ ...intake, levels: [intake.levels[0], unreachable] })),
+    ).toThrow("missing questions only match observed");
+    const invalid = structuredClone(migration);
+    const invalidPolicy = () => JSON.stringify({ ...intake, levels: [intake.levels[0], invalid] });
+    invalid.schema.scanning.leadWords.min = 5;
+    expect(() => parseReviewIntakeContract(invalidPolicy())).toThrow("Invalid F-pattern lead word range");
+    invalid.schema.scanning.leadWords.min = 3;
+    invalid.schema.limits.visible = invalid.schema.limits.opening.min;
+    expect(() => parseReviewIntakeContract(invalidPolicy())).toThrow("The visible word limit is too small");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -57,7 +57,7 @@ export async function checkReviewIntake(
         remaining > 0
           ? ` ${String(remaining)} more writing findings. Run publisher pr plan with --body-file after revising.`
           : "";
-      throw new Error(`The ${plan.level} review description needs changes.\n${check.errors.join("\n")}${more}`);
+      throw new Error(`The ${plan.levelName} review description needs changes.\n${check.errors.join("\n")}${more}`);
     }
     diffBaseSha = plan.revision.diffBase;
   }

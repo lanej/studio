@@ -1,83 +1,95 @@
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/value";
 import { PublicationError } from "./contract.js";
-import { ReviewRuleSchema } from "./review-model.js";
+import {
+  defaultReviewPolicy,
+  LegacyReviewRuleSchema,
+  LegacyReviewTemplateSchema,
+  ReviewIntakeContractSchema,
+  type ReviewLevel,
+  type ReviewTemplate,
+} from "./review-definition.js";
 
-const words = Type.Integer({ minimum: 1, maximum: 4096 });
-const wordRange = Type.Object({ min: words, max: words }, { additionalProperties: false });
-const scanBlock = Type.Union([Type.Literal("opening"), Type.Literal("marked_prose")]);
-const scanning = Type.Object(
-  {
-    pattern: Type.Literal("f-pattern"),
-    blocks: Type.Array(scanBlock, { minItems: 1, maxItems: 2, uniqueItems: true }),
-    leadWords: wordRange,
-  },
-  { additionalProperties: false },
-);
-const levelTemplate = Type.Object(
-  {
-    limits: Type.Object(
-      { opening: wordRange, paragraphMax: words, listItemMax: words, visible: words },
-      { additionalProperties: false },
-    ),
-    visual: Type.Union([Type.Literal("required"), Type.Literal("optional")]),
-    decision: Type.Boolean(),
-    supporting: Type.Union([Type.Literal("gfm"), Type.Literal("marked-only")]),
-    scanning: Type.Union([scanning, Type.Null()]),
-  },
-  { additionalProperties: false },
-);
-const levels = Type.Object(
-  { brief: levelTemplate, focused: levelTemplate, consequential: levelTemplate },
-  { additionalProperties: false },
-);
-export const ReviewIntakeContractSchema = Type.Object(
+const legacyIntake = Type.Object({ schemaVersion: Type.Literal(1) });
+export const ReviewIntakeV2Schema = Type.Object(
   {
     $schema: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
     schemaVersion: Type.Literal(2),
-    levels,
-    rules: Type.Array(ReviewRuleSchema, { maxItems: 24 }),
+    levels: Type.Object(
+      {
+        brief: LegacyReviewTemplateSchema,
+        focused: LegacyReviewTemplateSchema,
+        consequential: LegacyReviewTemplateSchema,
+      },
+      { additionalProperties: false },
+    ),
+    rules: Type.Array(LegacyReviewRuleSchema, { maxItems: 24 }),
   },
   { additionalProperties: false },
 );
-const legacyIntake = Type.Object({ schemaVersion: Type.Literal(1) });
-type ReviewIntakeContract = Static<typeof ReviewIntakeContractSchema>;
-export type ReviewTemplate = Static<typeof levelTemplate>;
+type ReviewIntakeContract =
+  | Static<typeof legacyIntake>
+  | Static<typeof ReviewIntakeV2Schema>
+  | Static<typeof ReviewIntakeContractSchema>;
 
 export const reviewIntakePath = ".publisher/review-intake.json";
 export const reviewIntakeMaxBytes = 16 * 1024;
 
-const limits = { opening: { min: 6, max: 45 }, paragraphMax: 60, listItemMax: 32 };
-const scan: Static<typeof scanning> = {
-  pattern: "f-pattern",
-  blocks: ["opening", "marked_prose"],
-  leadWords: { min: 2, max: 8 },
-};
-export const defaultReviewTemplates: ReviewIntakeContract["levels"] = {
-  brief: {
-    limits: { ...limits, visible: 90 },
-    visual: "optional",
-    decision: false,
-    supporting: "marked-only",
-    scanning: null,
-  },
-  focused: {
-    limits: { ...limits, visible: 220 },
-    visual: "required",
-    decision: false,
-    supporting: "gfm",
-    scanning: scan,
-  },
-  consequential: {
-    limits: { ...limits, visible: 420 },
-    visual: "required",
-    decision: true,
-    supporting: "gfm",
-    scanning: scan,
-  },
-};
+export function effectiveReviewLevels(contract?: ReviewIntakeContract): ReviewLevel[] {
+  if (contract?.schemaVersion === 3) return contract.levels;
+  if (contract?.schemaVersion !== 2) return defaultReviewPolicy.levels;
+  const templates = new Map(Object.entries(contract.levels));
+  return defaultReviewPolicy.levels.map((level) => ({
+    ...level,
+    schema: { ...level.schema, ...templates.get(level.id) },
+  }));
+}
 
-export function parseReviewIntakeContract(raw: string): ReviewIntakeContract | Static<typeof legacyIntake> {
+function validateLevels(levels: ReviewLevel[]) {
+  const ids = new Set(levels.map(({ id }) => id));
+  if (ids.size !== levels.length || new Set(levels.map(({ name }) => name.trim().toLowerCase())).size !== levels.length)
+    throw new PublicationError("review_policy", "Use unique review level IDs and names.");
+  const boundaries = levels.flatMap((level) => level.boundaries.map((boundary) => ({ level, boundary })));
+  const fallbacks = boundaries.filter(({ boundary }) => Object.keys(boundary.when).length === 0);
+  if (fallbacks.length !== 1 || fallbacks[0]?.level !== levels[0])
+    throw new PublicationError("review_policy", "Put one unconditional boundary in the first review level.");
+  if (new Set(boundaries.map(({ boundary }) => boundary.id)).size !== boundaries.length)
+    throw new PublicationError("review_policy", "Use unique review boundary IDs.");
+  for (const {
+    boundary: { when },
+  } of boundaries)
+    if (
+      (when.reach !== undefined || when.hasQuestion === false) &&
+      when.status !== undefined &&
+      !when.status.includes("observed")
+    )
+      throw new PublicationError("review_policy", "Reach and missing questions only match observed findings.");
+  return ids;
+}
+
+function validateDescription(name: string, { limits, scanning, decision, sections }: ReviewTemplate) {
+  if (new Set(sections.map(({ id }) => id)).size !== sections.length)
+    throw new PublicationError("review_policy", "Use unique description section IDs in " + name + ".");
+  if (limits.opening.min > Math.min(limits.opening.max, limits.visible))
+    throw new PublicationError("review_policy", "Invalid opening word range for " + name + " reviews.");
+  const leadMin = scanning === null ? 0 : scanning.leadWords.min + 1;
+  const openingMin = scanning?.blocks.includes("opening") === true ? leadMin : 0;
+  const markedMin = scanning?.blocks.includes("marked_prose") === true ? leadMin : 0;
+  if (
+    (scanning !== null && scanning.leadWords.min > scanning.leadWords.max) ||
+    openingMin > limits.opening.max ||
+    markedMin > Math.min(limits.paragraphMax, limits.listItemMax, limits.visible)
+  )
+    throw new PublicationError("review_policy", "Invalid F-pattern lead word range for " + name + " reviews.");
+  const needsProse = decision || sections.some(({ format }) => format === "prose");
+  const needsTable = sections.some(({ format }) => format === "table");
+  const supportMin = (needsProse ? Math.max(1, markedMin) : 0) + (needsTable ? 1 : 0);
+  const minimum = Math.max(limits.opening.min, openingMin) + Math.max(supportMin, Number(sections.length > 0));
+  if (minimum > limits.visible)
+    throw new PublicationError("review_policy", "The visible word limit is too small for " + name + " reviews.");
+}
+
+export function parseReviewIntakeContract(raw: string): ReviewIntakeContract {
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -85,26 +97,19 @@ export function parseReviewIntakeContract(raw: string): ReviewIntakeContract | S
     throw new PublicationError("review_policy", reviewIntakePath + " must contain valid JSON.");
   }
   if (Check(legacyIntake, value)) return value;
-  if (!Check(ReviewIntakeContractSchema, value))
+  if (!Check(ReviewIntakeContractSchema, value) && !Check(ReviewIntakeV2Schema, value))
     throw new PublicationError(
       "review_policy",
-      reviewIntakePath + " must match the version 2 review intake schema or the version 1 opt-in.",
+      reviewIntakePath + " must match a supported review intake schema (version 1, 2, or 3).",
     );
-  for (const [level, { limits, scanning, decision }] of Object.entries(value.levels)) {
-    if (limits.opening.min > Math.min(limits.opening.max, limits.visible))
-      throw new PublicationError("review_policy", "Invalid opening word range for " + level + " reviews.");
-    const leadMin = scanning === null ? 0 : scanning.leadWords.min + 1;
-    const openingMin = scanning?.blocks.includes("opening") === true ? leadMin : 0;
-    const markedMin = scanning?.blocks.includes("marked_prose") === true ? leadMin : 0;
-    if (
-      (scanning !== null && scanning.leadWords.min > scanning.leadWords.max) ||
-      openingMin > limits.opening.max ||
-      markedMin > Math.min(limits.paragraphMax, limits.listItemMax, limits.visible)
-    )
-      throw new PublicationError("review_policy", "Invalid F-pattern lead word range for " + level + " reviews.");
-    const minimum = Math.max(limits.opening.min, openingMin) + (decision ? Math.max(1, markedMin) : 0);
-    if (minimum > limits.visible)
-      throw new PublicationError("review_policy", "The visible word limit is too small for " + level + " reviews.");
-  }
+  const levels = effectiveReviewLevels(value);
+  const ids = validateLevels(levels);
+  for (const level of levels) validateDescription(level.name, level.schema);
+  for (const rule of value.rules)
+    if (!ids.has(rule.minimum))
+      throw new PublicationError(
+        "review_policy",
+        "Review rule " + rule.id + " names an unknown level " + rule.minimum + ".",
+      );
   return value;
 }
