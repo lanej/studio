@@ -16,4 +16,5 @@ Studio opts in through its review policy. Older clients can still create drafts 
 
 <!-- review:evidence recovery -->
 
-The rollout decision is whether both tools can be upgraded together. If Producer needs to roll back against the same review database, let pending assessed requests finish first. An older worker can read those requests without recognizing their snapshot pins.
+> [!WARNING]
+> The rollout decision is whether both tools can be upgraded together. If Producer needs to roll back against the same review database, let pending assessed requests finish first. An older worker can read those requests without recognizing their snapshot pins.

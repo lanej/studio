@@ -90,6 +90,67 @@ function rejectionMessage(operation: Promise<unknown>) {
   );
 }
 
+test("supporting Markdown carries material evidence without replacing the scan-first visual", () => {
+  const plan = resolveReviewPlan(layout, [], ["reader.ts"]);
+  const callout = "> [!WARNING]\n> Let assessed requests finish before rolling back Producer.";
+  const table =
+    "| Reader version | Saved receipts |\n| --- | --- |\n| Previous | Load normally |\n| Updated | Load normally |";
+  const introduction = [
+    outcome,
+    visual,
+    "<!-- review:decision -->",
+    "Use the compatible reader during staged rollout.",
+  ];
+  const support = [
+    "<!-- review:evidence compatibility -->",
+    table,
+    "<!-- review:evidence recovery -->",
+    callout,
+    "- [ ] Replay stored receipts after restarting the worker.",
+    "```sh\npublisher review status review-id\n```",
+  ];
+  const body = [...introduction, ...support].join("\n\n");
+  const check = checkReviewDescription(plan, body);
+  expect(check.errors).toEqual([]);
+  expect(check.structuredDescription.support).toMatchObject({
+    "evidence compatibility": "Reader version Saved receipts Previous Load normally Updated Load normally",
+    "evidence recovery": "Let assessed requests finish before rolling back Producer.",
+  });
+  expect(check.structuredDescription.visuals).toHaveLength(1);
+  expect(checkReviewDescription(plan, body.replace("> [!WARNING]\n> ", "")).visibleWords).toBe(check.visibleWords);
+  const wrapped = body.replace(
+    "Let assessed requests finish before rolling back Producer.",
+    "Note that assessed requests\n> must finish before rolling back Producer.",
+  );
+  const line = wrapped.split("\n").findIndex((source) => source.startsWith("> Note")) + 1;
+  expect(checkReviewDescription(plan, wrapped).writingFindings).toMatchObject([
+    { code: "paragraph_lead", section: "Recovery", line },
+  ]);
+  expect(
+    checkReviewDescription(plan, [outcome, ...introduction.slice(2), ...support].join("\n\n")).errors.join(" "),
+  ).toContain("immediately after the opening paragraph");
+  expect(
+    checkReviewDescription(
+      plan,
+      body.replace("Let assessed requests finish", "Note that assessed requests must finish"),
+    ).writingFindings,
+  ).toMatchObject([{ code: "paragraph_lead", section: "Recovery" }]);
+  expect(checkReviewDescription(plan, body.replace("```sh", "```json")).errors).toContain(
+    "Fold machine output and code blocks longer than 12 lines.",
+  );
+  const disguisedDump = [
+    "> [!NOTE]",
+    "> Output from restart.",
+    ">",
+    "> ```mermaid",
+    ...Array<string>(20).fill("> receipt data"),
+    "> ```",
+  ].join("\n");
+  expect(checkReviewDescription(plan, body + "\n\n" + disguisedDump).errors).toContain(
+    "Use a supported Mermaid diagram with visible content.",
+  );
+});
+
 test("documentation descriptions satisfy their visual and answer contracts", async () => {
   const focusedQuestion = "Where can the owner find the merged PR?";
   const consequentialQuestion = "What does Studio need to use assessed review?";

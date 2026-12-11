@@ -13,7 +13,7 @@ export function descriptionLimits(level: Plan["level"]) {
   return { opening: { min: 6, max: 45 }, paragraphMax: 60, listItemMax: 32, visible: wordBudgets[level] };
 }
 
-type Block = { token: Token; line?: number; section?: string; markers?: string[] };
+type Block = { token: Token; line?: number; section?: string; markers?: string[]; alert?: true };
 type WritingFinding = {
   code: string;
   message: string;
@@ -130,6 +130,7 @@ export function descriptionTemplate(plan: Plan): string {
     );
   parts.push(
     "<!-- Keep these markers hidden. Put multiple markers before one paragraph when it addresses them together. -->",
+    "<!-- Use a GitHub callout for a material caveat, a table for a comparison, or a short fenced example when it helps the reviewer. -->",
   );
   return parts.join("\n\n");
 }
@@ -168,7 +169,8 @@ function* locate(tokens: Token[], source: string, line?: number): Generator<Bloc
 
 function* writingNodes(block: Block): Generator<Block> {
   yield block;
-  for (const child of locate(children(block.token), block.token.raw, block.line)) {
+  const source = is<Tokens.Blockquote>(block.token, "blockquote") ? block.token.text : block.token.raw;
+  for (const child of locate(children(block.token), source, block.line)) {
     if (block.section !== undefined) child.section = block.section;
     yield* writingNodes(child);
   }
@@ -317,11 +319,11 @@ function checkWriting(blocks: Block[], level: Plan["level"]) {
   return { findings, omitted, visibleWords };
 }
 
-function isDiagram(token: Token): boolean {
-  return is<Tokens.Code>(token, "code") && token.lang === "mermaid" && token.text.trim() !== "";
+function isMermaidFence(token: Token): token is Tokens.Code {
+  return is<Tokens.Code>(token, "code") && token.lang === "mermaid";
 }
 
-function comparisonLabel(table: Tokens.Table): string | undefined {
+function tableLabel(table: Tokens.Table, columns: number): string | undefined {
   const text = (cell: Tokens.TableCell) => normalizeLead(cell.tokens.map(visibleText).join(""));
   const headers = table.header.map(text);
   const populated = table.rows
@@ -331,8 +333,31 @@ function comparisonLabel(table: Tokens.Table): string | undefined {
         return header !== undefined && wordCount(header) > 0 && text(cell) !== "" ? [header] : [];
       }),
     )
-    .find((labels) => new Set(labels.map((label) => label.toLowerCase())).size >= 2);
+    .find((labels) => new Set(labels.map((label) => label.toLowerCase())).size >= columns);
   return populated?.join(" / ");
+}
+
+function diagramLabel(token: Token): string | undefined {
+  if (!isMermaidFence(token)) return;
+  const statements = token.text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("%%"));
+  const directive = statements[0];
+  if (
+    directive !== undefined &&
+    /^(?:flowchart|graph|sequenceDiagram|stateDiagram(?:-v2)?|classDiagram|erDiagram|xychart(?:-beta)?|gantt|pie|journey|timeline|mindmap|quadrantChart|sankey-beta|block-beta|architecture-beta|gitGraph)\b/u.test(
+      directive,
+    ) &&
+    statements
+      .slice(1)
+      .some((line) =>
+        /--|->|\w\s*[[{(]|^(?:participant|title|section|service|group|commit|branch|x-axis|y-axis|bar|line|root)\b|:\s*[\w"-]|^[^,]+,[^,]+,\s*[\d.]+$/u.test(
+          line,
+        ),
+      )
+  )
+    return directive;
 }
 
 function scanVisuals(token: Token): { kind: VisualKind; label: string; url?: string }[] {
@@ -348,29 +373,10 @@ function scanVisuals(token: Token): { kind: VisualKind; label: string; url?: str
       const kind = category === null ? "image" : category[1]?.toLowerCase() === "diagram" ? "diagram" : "screenshot";
       return [{ kind, label, url: url.href }];
     });
-  if (isDiagram(token) && is<Tokens.Code>(token, "code")) {
-    const statements = token.text
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line !== "" && !line.startsWith("%%"));
-    const directive = statements[0];
-    if (
-      directive !== undefined &&
-      /^(?:flowchart|graph|sequenceDiagram|stateDiagram(?:-v2)?|classDiagram|erDiagram|xychart(?:-beta)?|gantt|pie|journey|timeline|mindmap|quadrantChart|sankey-beta|block-beta|architecture-beta|gitGraph)\b/u.test(
-        directive,
-      ) &&
-      statements
-        .slice(1)
-        .some((line) =>
-          /--|->|\w\s*[[{(]|^(?:participant|title|section|service|group|commit|branch|x-axis|y-axis|bar|line|root)\b|:\s*[\w"-]|^[^,]+,[^,]+,\s*[\d.]+$/u.test(
-            line,
-          ),
-        )
-    )
-      return [{ kind: "diagram", label: directive }];
-  }
+  const diagram = diagramLabel(token);
+  if (diagram !== undefined) return [{ kind: "diagram", label: diagram }];
   if (is<Tokens.Table>(token, "table")) {
-    const label = comparisonLabel(token);
+    const label = tableLabel(token, 2);
     if (label !== undefined) return [{ kind: "comparison", label }];
   }
   return [];
@@ -380,6 +386,38 @@ function isProse(token: Token): boolean {
   return (
     is<Tokens.Paragraph>(token, "paragraph") &&
     token.tokens.some((part) => part.type !== "link" && /[\p{L}\p{N}]/u.test(visibleText(part)))
+  );
+}
+
+const alertDirective = /^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)/u;
+
+function normalizeAlert(block: Block): Block {
+  const quote = block.token;
+  if (!is<Tokens.Blockquote>(quote, "blockquote")) return block;
+  const directive = alertDirective.exec(quote.text)?.[0];
+  const first = quote.tokens[0];
+  if (directive === undefined || first === undefined || !is<Tokens.Paragraph>(first, "paragraph")) return block;
+  const [lead, ...rest] = first.tokens;
+  if (lead === undefined || !is<Tokens.Text>(lead, "text")) return block;
+  const prefix = alertDirective.exec(lead.text)?.[0];
+  if (prefix === undefined) return block;
+  const text = lead.text.slice(prefix.length);
+  const inline = text === "" ? rest : [{ ...lead, raw: lead.raw.slice(prefix.length), text }, ...rest];
+  const paragraphs = inline.length === 0 ? [] : [{ ...first, raw: first.raw.slice(directive.length), tokens: inline }];
+  return { ...block, alert: true, token: { ...quote, tokens: [...paragraphs, ...quote.tokens.slice(1)] } };
+}
+
+function isSupportingBlock(token: Token, table: boolean, visual: boolean): boolean {
+  return (
+    isProse(token) ||
+    table ||
+    visual ||
+    token.type === "list" ||
+    (token.type === "blockquote" && normalizeLead(visibleText(token)) !== "") ||
+    (is<Tokens.Code>(token, "code") &&
+      !isMermaidFence(token) &&
+      token.codeBlockStyle !== "indented" &&
+      token.text.trim() !== "")
   );
 }
 
@@ -419,7 +457,7 @@ function visibleBlocks(body: string, errors: Set<string>): Block[] {
     if (folded) continue;
     if (seenFold) errors.add("Keep folded details after the visible description.");
     if (pending.length > 0) block.markers = pending.splice(0);
-    visible.push(block);
+    visible.push(normalizeAlert(block));
   }
   if (folded) errors.add("Close the machine details block.");
   if (pending.length > 0) errors.add("Put visible prose immediately after the review marker.");
@@ -454,16 +492,24 @@ export function checkReviewDescription(plan: Plan, body: string) {
     if (!supporting && plan.level === "consequential" && markers?.includes("decision") !== true)
       errors.add("Put the marked review decision before supporting prose.");
     supporting = true;
+    const table = is<Tokens.Table>(token, "table") && tableLabel(token, 1) !== undefined;
     if (markers === undefined) {
-      if (plan.level === "brief" || (!isProse(token) && token.type !== "list"))
-        errors.add("Use concise prose after the opening and scan-first visual. Put optional detail in a fold.");
+      if (plan.level === "brief" || !isSupportingBlock(token, table, artifacts.length > 0))
+        errors.add(
+          "Use concise prose or supporting Markdown after the opening and scan-first visual. Fold optional detail.",
+        );
       continue;
     }
-    if (!isProse(token)) {
-      errors.add("Follow each review marker with a visible paragraph.");
-      continue;
-    }
+    const [alertBody, ...alertRest] =
+      block.alert === true ? children(token).filter(({ type }) => type !== "space") : [];
+    const prose = isProse(token) || (alertBody !== undefined && alertRest.length === 0 && isProse(alertBody));
     for (const marker of markers) {
+      if (!prose && !(table && marker.startsWith("evidence "))) {
+        errors.add(
+          "Follow decision and answer markers with prose or a one-paragraph callout. Evidence can also use a populated table.",
+        );
+        continue;
+      }
       const label = expected.get(marker);
       if (label === undefined || seenMarkers.has(marker)) {
         errors.add("Use each expected review marker once. Copy the markers from the generated template.");
@@ -495,15 +541,19 @@ export function checkReviewDescription(plan: Plan, body: string) {
       errors.add("Put review markers on their own lines immediately above the paragraph.");
     if (token.type === "html" && !token.raw.trim().startsWith("<!--"))
       errors.add("Keep raw HTML and nested details out of the visible description.");
+    if (isMermaidFence(token)) {
+      if (diagramLabel(token) === undefined) errors.add("Use a supported Mermaid diagram with visible content.");
+      continue;
+    }
     if (
       is<Tokens.Code>(token, "code") &&
-      !isDiagram(token) &&
       (/^(?:json|jsonl|yaml|yml|log|xml)(?:\s|$)/iu.test(token.lang ?? "") || token.text.split("\n").length > 12)
     )
       errors.add("Fold machine output and code blocks longer than 12 lines.");
   }
   for (const { marker, label } of contract.requiredParagraphs)
-    if (!content.has(marker)) errors.add(`Add the ${label.toLowerCase()} paragraph after its hidden marker.`);
+    if (!content.has(marker))
+      errors.add(`Add the ${label.toLowerCase()} paragraph or evidence after its hidden marker.`);
   if (plan.level !== "brief" && visuals.length === 0)
     errors.add(
       "Put a labeled screenshot, Mermaid graph or diagram, or comparison table immediately after the opening paragraph.",
