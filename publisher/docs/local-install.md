@@ -32,7 +32,7 @@ The installer recognizes the managed shared-Bun and native AOT launchers. If it 
 
 The managed checkpoint preserves merge entries waiting for owner action, checks, or dependencies. An active or unconfirmed merge operation still blocks retirement. Blocked issues with no active assignment can survive the checkpoint. Unconfirmed issue comments and follow-ups remain in the database and are looked up by their original receipt marker after restart. Publisher retains the uncertain outcome if the lookup comes back empty.
 
-Pending notifications with no prior admission and durable queue digests can survive the same checkpoint. Publisher checks the receiver’s queue and receipt history after startup. An unconfirmed queue admission keeps its original digest and waits for positive evidence, so missing queue or history records do not cause a second send.
+Pending notifications with no prior admission and durable queue digests can survive the same checkpoint. Publisher checks the receiver’s queue and receipt history after startup. If an attempted digest is missing from the queue, Publisher holds it until it finds the exact receipt or confirms withdrawal, even if the receiver had confirmed admission.
 
 | Surface | Upgrade mapping |
 | --- | --- |

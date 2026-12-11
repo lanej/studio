@@ -103,6 +103,7 @@ async function fixture() {
     socket: "/fixture/queue.sock",
   };
   const queues = new Map<string, Queue>();
+  let deferPresentation = false;
   const connect = (_agent: AgentRef, socket: string) => {
     let queue = queues.get(socket);
     if (queue === undefined) {
@@ -117,6 +118,7 @@ async function fixture() {
     }),
     service = new DigestService(store.digests, tracking, store.submissions, directory, () => now, {
       connect,
+      presentation: () => (deferPresentation ? { defer: true } : undefined),
       intervalMs: 1000,
       inputRevision: () => JSON.stringify([store.inputRevision(), config.endpoints]),
     });
@@ -134,6 +136,9 @@ async function fixture() {
     },
     get service() {
       return service;
+    },
+    deferPresentation(value: boolean) {
+      deferPresentation = value;
     },
     notice(label: string) {
       const value = store.submissions.request({
@@ -176,6 +181,7 @@ async function fixture() {
       });
       service = new DigestService(store.digests, tracking, store.submissions, directory, () => now, {
         connect,
+        presentation: () => (deferPresentation ? { defer: true } : undefined),
         intervalMs: 1000,
         inputRevision: () => JSON.stringify([store.inputRevision(), config.endpoints]),
       });
@@ -304,16 +310,22 @@ test("response loss and restart reconcile an admitted digest without duplicating
     await f.close();
   }
 });
-test("restart does not replay a digest when the previous admission has no positive evidence", async () => {
+test.each([
+  ["after confirmed admission", false, false],
+  ["after response loss", true, false],
+  ["while the notice is temporarily deferred", true, true],
+] as const)("restart holds a missing digest until receipt %s", async (_label, loseAdd, defer) => {
   const f = await fixture();
   try {
-    f.notice("Unconfirmed admission");
-    f.queue.loseAdd = true;
+    f.notice("Previously submitted notification");
+    f.queue.loseAdd = loseAdd;
     await f.flush();
     const pending = f.store.digests.active(f.actor.id);
     if (pending === undefined) throw new Error("Fixture digest missing");
+    expect(pending.state).toBe(loseAdd ? DigestState.Uncertain : DigestState.Queued);
     const version = f.store.digests.version(pending.id, pending.revision);
     f.queue.slots = [];
+    f.deferPresentation(defer);
     await f.reopen();
     await f.flush();
     expect(f.queue.operations).toEqual(["add"]);
@@ -321,6 +333,7 @@ test("restart does not replay a digest when the previous admission has no positi
     expect(f.service.checkpointable()).toBe(true);
 
     f.config.endpoints["local"] = { delivery: "queue", socket: "/fixture/replacement.sock" };
+    f.deferPresentation(false);
     await f.advance(60000);
     expect(f.queues.get("/fixture/replacement.sock")?.operations ?? []).toEqual([]);
     expect(f.store.digests.get(pending.id).state).toBe(DigestState.Uncertain);

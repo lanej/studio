@@ -593,37 +593,44 @@ export class DigestService {
         await this.cancel(connection, agent, duplicate.item, active.id, "duplicate digest queue entry");
       active = this.store.get(activeId);
       if (terminal(active)) return;
-      const versions = this.store.revisions(active.id);
-      if (!keep) {
-        const attempted = this.store.hasEvent(active.id, "queue_enqueue_started");
-        if (attempted) {
-          const history = await connection.received(
-            agent,
-            versions.map((version) => ({ id: version.dispatchId, body: version.body })),
-          );
-          if (history.ids.length > 0) {
-            for (const version of versions) {
-              if (history.ids.includes(version.dispatchId))
-                this.acknowledge(active.id, version.revision, agent.id, version.body);
-            }
-            return;
-          }
-          active = this.store.get(activeId);
-          if (terminal(active)) return;
-          const hasPending = this.pending(agent.id).length > 0;
-          if (hasPending && this.unconfirmedAdmission(active.id))
-            throw new Error("Previous queue admission is unconfirmed; not replaying the digest");
-          if (!desired || desired.socket !== route.socket || !hasPending) {
-            this.store.save({ ...active, state: State.Cancelled, nextCheckAt: this.now() }, "digest_cancelled", {
-              reason: "No pending queue entry; receipt was not observed",
-              historyComplete: history.complete,
-            });
-            return;
-          }
-          if (!history.complete) throw new Error("Receipt history is incomplete; not replaying an uncertain digest");
-          if (this.pendingWithdrawal(active.id))
-            throw new Error("Previous withdrawal is unconfirmed; not adding a replacement");
+      const attempt = this.store.events(activeId, ["queue_enqueue_started"], 1)[0];
+      const detail = attempt?.detail;
+      const dispatchId =
+        typeof detail === "object" && detail !== null && "dispatchId" in detail && typeof detail.dispatchId === "string"
+          ? detail.dispatchId
+          : undefined;
+      // rationale: A confirmed admission can disappear before its receipt is visible.
+      const awaitingReceipt =
+        attempt !== undefined &&
+        (dispatchId === undefined ||
+          (keep?.version.dispatchId !== dispatchId &&
+            !this.confirmedWithdrawal(activeId, dispatchId, attempt.sequence)));
+      if (attempt && (!keep || awaitingReceipt)) {
+        const versions = this.store.revisions(active.id);
+        const candidates = awaitingReceipt ? versions.filter((version) => version.dispatchId === dispatchId) : versions;
+        const history = await connection.received(
+          agent,
+          candidates.map((version) => ({ id: version.dispatchId, body: version.body })),
+        );
+        const received = candidates.filter((version) => history.ids.includes(version.dispatchId));
+        if (received.length > 0) {
+          for (const version of received) this.acknowledge(active.id, version.revision, agent.id, version.body);
+          return;
         }
+        active = this.store.get(activeId);
+        if (terminal(active)) return;
+        if (awaitingReceipt)
+          throw new Error("Previous digest is missing from the queue without a receipt or confirmed withdrawal");
+        if (!desired || desired.socket !== route.socket || this.pending(agent.id).length === 0) {
+          this.store.save({ ...active, state: State.Cancelled, nextCheckAt: this.now() }, "digest_cancelled", {
+            reason: "No pending queue entry; receipt was not observed",
+            historyComplete: history.complete,
+          });
+          return;
+        }
+        if (!history.complete) throw new Error("Receipt history is incomplete; not replaying an uncertain digest");
+        if (this.pendingWithdrawal(active.id))
+          throw new Error("Previous withdrawal is unconfirmed; not adding a replacement");
       }
       active = this.store.get(activeId);
       if (terminal(active)) return;
@@ -762,37 +769,26 @@ export class DigestService {
     return this.withdrawals(id).length > 0;
   }
 
-  private unconfirmedAdmission(id: string): boolean {
-    const started = this.store.events(id, ["queue_enqueue_started"], 1)[0];
-    if (!started) return false;
-    const admission = started.detail;
-    if (
-      typeof admission !== "object" ||
-      admission === null ||
-      !("dispatchId" in admission) ||
-      typeof admission.dispatchId !== "string" ||
-      !("revision" in admission) ||
-      typeof admission.revision !== "number"
-    )
-      return true;
+  private confirmedWithdrawal(id: string, dispatchId: string, attemptSequence: number): boolean {
     const withdrawals = new Set<string>();
     for (const { sequence, kind, detail } of this.store.events(id, [
-      "queue_enqueue_confirmed",
-      "digest_queue_observed",
       "queue_cancel_started",
       "queue_cancel_confirmed",
       "queue_cancel_reconciled",
     ])) {
-      if (sequence <= started.sequence || typeof detail !== "object" || detail === null) continue;
-      if (kind === "queue_enqueue_confirmed" || kind === "digest_queue_observed") {
-        if ("revision" in detail && detail.revision === admission.revision) return false;
-      } else if ("queueId" in detail && typeof detail.queueId === "string") {
-        if (kind === "queue_cancel_started") {
-          if ("clientId" in detail && detail.clientId === admission.dispatchId) withdrawals.add(detail.queueId);
-        } else if (withdrawals.has(detail.queueId)) return false;
-      }
+      if (
+        sequence <= attemptSequence ||
+        typeof detail !== "object" ||
+        detail === null ||
+        !("queueId" in detail) ||
+        typeof detail.queueId !== "string"
+      )
+        continue;
+      if (kind === "queue_cancel_started") {
+        if ("clientId" in detail && detail.clientId === dispatchId) withdrawals.add(detail.queueId);
+      } else if (withdrawals.has(detail.queueId)) return true;
     }
-    return true;
+    return false;
   }
 
   private withdrawals(id: string): { queueId: string; clientId: string }[] {
