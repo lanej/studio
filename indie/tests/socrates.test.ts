@@ -100,12 +100,14 @@ await test("new Socrates authoring requires falsifiable obligations without rewr
   const valid = { ...baselineValid, coverageRevision: coverageToken(baselineValid) };
   assert.deepEqual(specificationGaps(valid, "brief-v1"), []);
 
+  const firstDecision = valid.draft.decisions[0];
+  assert.ok(firstDecision !== undefined);
   const narration = {
     ...valid,
     draft: {
       ...valid.draft,
       decisions: [
-        { ...valid.draft.decisions[0]!, decision: "The user selected the local archive option." },
+        { ...firstDecision, decision: "The user selected the local archive option." },
       ],
     },
   };
@@ -114,7 +116,7 @@ await test("new Socrates authoring requires falsifiable obligations without rewr
     ...valid,
     draft: {
       ...valid.draft,
-      decisions: [{ ...valid.draft.decisions[0]!, evidence: "The user selected the local option." }],
+      decisions: [{ ...firstDecision, evidence: "The user selected the local option." }],
     },
   };
   assert.match(specificationGaps(selectionEvidence, "brief-v1").join("\n"), /not just the option/u);
