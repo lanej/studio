@@ -852,6 +852,63 @@ test("in-flight cancellation or subscription removal cannot restore terminal exe
   }
 });
 
+test("checkpoint retains uncertain comments and follow-ups for read-only reconciliation after restart", async () => {
+  const f = setup();
+  let store = f.store;
+  const options = observerOptions(() => Promise.resolve(observation()));
+  const tracker = required(options.trackers[0]);
+  const find = spyOn(tracker, "findPost");
+  const post = spyOn(tracker, "post");
+  const findFollowUp = spyOn(tracker, "findFollowUp");
+  const createFollowUp = spyOn(tracker, "createFollowUp");
+  const retained = {
+    id: "lost-comment-response",
+    issueId: f.value.id,
+    kind: "post",
+    body: "Already attempted",
+    title: "",
+    state: "uncertain",
+    url: "",
+  };
+  const followUp = {
+    ...retained,
+    id: "lost-follow-up-response",
+    kind: "follow_up",
+    title: "Attempted follow-up",
+  };
+  try {
+    store.issues.effect(retained);
+    store.issues.effect(followUp);
+    const before = new IssueService(store.issues, options);
+    expect(before.checkpointable()).toBe(true);
+    await before.close();
+    store.close();
+
+    store = new Store(f.directory);
+    const after = new IssueService(store.issues, options);
+    try {
+      await after.tick();
+      expect(find).toHaveBeenCalledTimes(1);
+      expect(post).toHaveBeenCalledTimes(0);
+      expect(findFollowUp).toHaveBeenCalledTimes(1);
+      expect(createFollowUp).toHaveBeenCalledTimes(0);
+      expect(store.issues.effects()).toEqual([retained, followUp]);
+      expect(after.checkpointable()).toBe(true);
+      store.issues.effect({
+        ...retained,
+        id: "unconfirmed-publication",
+        kind: "publish",
+      });
+      expect(after.checkpointable()).toBe(false);
+    } finally {
+      await after.close();
+    }
+  } finally {
+    store.close();
+    rmSync(f.directory, { recursive: true, force: true });
+  }
+});
+
 test("terminal source observation cannot replace accepted body ahead of pending closure reconciliation", async () => {
   const f = setup();
   let closed = 0;

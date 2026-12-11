@@ -7,6 +7,8 @@ import { schedulerClient } from "../src/client.js";
 import { JobStatus } from "../src/gen/octomanager/v2/scheduler_pb.js";
 import { readLifecycle } from "../src/lifecycle-rpc.js";
 import { LifecycleAction } from "../src/gen/octomanager/v2/lifecycle_pb.js";
+import { Store } from "../src/coordinator/store.js";
+import { ChainState, EntryState } from "../src/merging/contracts.js";
 
 test("native v2 checkpoint preserves pending work and fences all RPC admission before normal retirement on environment Bun", async () => {
   const directory = await mkdtemp("/tmp/octo-native-v2-"),
@@ -15,6 +17,25 @@ test("native v2 checkpoint preserves pending work and fences all RPC admission b
   await mkdir(join(release, "dist"), { recursive: true, mode: 0o700 });
   await mkdir(join(release, "node_modules"), { mode: 0o700 });
   await mkdir(state, { mode: 0o700 });
+  const pull = "https://github.com/example/example/pull/1";
+  const seed = new Store(state);
+  const pr = seed.tracking.track(pull, {
+    harness: "codex",
+    endpoint: "local",
+    sessionId: "fixture",
+  });
+  const chain = seed.merging.queue(
+    {
+      requestId: "waiting-owner",
+      actorId: pr.ownerAgentId,
+      entries: [{ prUrl: pull }],
+    },
+    false,
+  );
+  const entry = seed.merging.state(seed.merging.entry(pull), EntryState.WaitingOwner, "Waiting for owner assessment", {
+    nextAt: Number.MAX_SAFE_INTEGER,
+  });
+  seed.close();
   const build = await Bun.build({
     entrypoints: [resolve("src/cli.ts")],
     target: "bun",
@@ -74,7 +95,7 @@ test("native v2 checkpoint preserves pending work and fences all RPC admission b
       task: {
         kind: {
           case: "summarizePullRequest",
-          value: { url: "https://github.com/example/example/pull/1" },
+          value: { url: pull },
         },
       },
     });
@@ -89,7 +110,7 @@ test("native v2 checkpoint preserves pending work and fences all RPC admission b
     for (;;) {
       checkpoint = await cli("checkpoint", target.process.native_id);
       if (checkpoint.code === 0) break;
-      if (Date.now() >= idleDeadline) throw new Error("Disposable native owner could not checkpoint idle services");
+      if (Date.now() >= idleDeadline) throw new Error("Disposable native owner could not checkpoint a waiting merge");
       await Bun.sleep(20);
     }
     expect((await cli("checkpoint", target.process.native_id)).code).toBe(0);
@@ -103,6 +124,17 @@ test("native v2 checkpoint preserves pending work and fences all RPC admission b
     expect((await cli("stop", target.process.native_id)).code).toBe(0);
     expect((await cli("restore", target.process.native_id)).code).toBe(3);
     expect(await child.exited).toBe(0);
+    const reopened = new Store(state);
+    try {
+      expect(reopened.merging.chain(chain.id).state).toBe(ChainState.Active);
+      expect(reopened.merging.entry(pull)).toMatchObject({
+        id: entry.id,
+        state: EntryState.WaitingOwner,
+      });
+      expect(reopened.merging.operations()).toHaveLength(0);
+    } finally {
+      reopened.close();
+    }
   } finally {
     if (child.exitCode === null) {
       child.kill("SIGTERM");
