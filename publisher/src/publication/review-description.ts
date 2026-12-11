@@ -3,20 +3,18 @@ import { lexer, type Token, type Tokens } from "marked";
 import { Type } from "typebox";
 import { Check } from "typebox/value";
 import type { resolveReviewPlan } from "./review-model.js";
+import { defaultReviewTemplates, type ReviewTemplate } from "./review-policy.js";
 
-type Plan = ReturnType<typeof resolveReviewPlan>;
+type Plan = ReturnType<typeof resolveReviewPlan> & { reviewTemplate?: ReviewTemplate };
 type Evidence = Plan["evidenceNeeded"][number]["kind"];
 
-const wordBudgets = { brief: 90, focused: 220, consequential: 420 } as const;
+function templateFor(plan: Plan): ReviewTemplate {
+  return plan.reviewTemplate ?? defaultReviewTemplates[plan.level];
+}
 
-export function descriptionLimits(level: Plan["level"]) {
-  return {
-    opening: { min: 6, max: 45 },
-    paragraphMax: 60,
-    listItemMax: 32,
-    visible: wordBudgets[level],
-    scanLead: level === "brief" ? null : { min: 2, max: 8 },
-  };
+export function descriptionLimits(plan: Plan) {
+  const { limits, scanning } = templateFor(plan);
+  return { ...limits, scanLead: scanning?.leadWords ?? null };
 }
 
 type Block = { token: Token; line?: number; section?: string; markers?: string[]; alert?: true };
@@ -70,7 +68,7 @@ export function descriptionContract(plan: Plan) {
   const requiredVisualKinds = plan.evidenceNeeded.flatMap(({ kind }) =>
     kind === "screenshot" || kind === "diagram" ? [kind] : [],
   );
-  const minVisuals = Math.max(requiredVisualKinds.length, plan.level === "brief" ? 0 : 1);
+  const minVisuals = Math.max(requiredVisualKinds.length, templateFor(plan).visual === "required" ? 1 : 0);
   return {
     questions,
     requiredVisualKinds,
@@ -105,7 +103,7 @@ export function descriptionContract(plan: Plan) {
 }
 
 function requiredParagraphs(plan: Plan) {
-  const decision = plan.level === "consequential" ? [{ marker: "decision", label: "Review decision" }] : [];
+  const decision = templateFor(plan).decision ? [{ marker: "decision", label: "Review decision" }] : [];
   return [
     ...decision,
     ...plan.evidenceNeeded.flatMap(({ kind }) =>
@@ -117,16 +115,22 @@ function requiredParagraphs(plan: Plan) {
 }
 
 export function descriptionTemplate(plan: Plan): string {
-  const limits = descriptionLimits(plan.level);
+  const { limits, scanning, supporting, visual } = templateFor(plan);
   const parts = [
     `<!-- Open with the outcome and why it matters in ${String(limits.opening.min)}–${String(limits.opening.max)} words. Use at most ${String(limits.visible)} visible words. Link code or tests inline on the claim they support. -->`,
   ];
   const contract = descriptionContract(plan);
-  if (limits.scanLead !== null)
+  if (scanning !== null) {
+    const targets = [
+      ...(scanning.blocks.includes("opening") ? ["the opening"] : []),
+      ...(scanning.blocks.includes("marked_prose") ? ["each marked paragraph or callout"] : []),
+    ].join(" and ");
+    const { min, max } = scanning.leadWords;
     parts.push(
-      `<!-- Start the opening and each marked paragraph or callout with a bold ${String(limits.scanLead.min)}–${String(limits.scanLead.max)}-word phrase that carries the outcome, decision, or answer. Continue the sentence in regular text. For an evidence table, put the comparison cases in its first column. -->`,
+      `<!-- Start ${targets} with a bold ${String(min)}–${String(max)}-word phrase that carries the outcome, decision, or answer. Continue the sentence in regular text. For an evidence table, put the comparison cases in its first column. -->`,
     );
-  if (plan.level !== "brief" || contract.requiredVisualKinds.length > 0)
+  }
+  if (visual === "required" || contract.requiredVisualKinds.length > 0)
     parts.push(
       "<!-- Put the scan-first visual here, after the opening. Prefix typed image alt text with Screenshot: or Diagram:. -->",
     );
@@ -140,8 +144,11 @@ export function descriptionTemplate(plan: Plan): string {
     );
   parts.push(
     "<!-- Keep these markers hidden. Put multiple markers before one paragraph when it addresses them together. -->",
-    "<!-- Use a GitHub callout for a material caveat, a table for a comparison, or a short fenced example when it helps the reviewer. -->",
   );
+  if (supporting === "gfm")
+    parts.push(
+      "<!-- Use a GitHub callout for a material caveat, a table for a comparison, or a short fenced example when it helps the reviewer. -->",
+    );
   return parts.join("\n\n");
 }
 
@@ -257,8 +264,7 @@ function boldLeadWordCount(token: Tokens.Paragraph): number | undefined {
   return wordCount(lead);
 }
 
-function checkWriting(blocks: Block[], level: Plan["level"]) {
-  const limits = descriptionLimits(level);
+function checkWriting(blocks: Block[], { limits, scanning }: ReviewTemplate) {
   const findings: WritingFinding[] = [];
   const seen = new Set<string>();
   let omitted = 0;
@@ -311,6 +317,7 @@ function checkWriting(blocks: Block[], level: Plan["level"]) {
         "State the outcome and why it matters in one compact paragraph.",
       );
 
+    const scanBlock = index === 0 ? "opening" : block.markers === undefined ? undefined : "marked_prose";
     const lead = block.alert === true ? children(block.token).find(({ type }) => type !== "space") : block.token;
     for (const node of writingNodes(block)) {
       const { token } = node;
@@ -331,7 +338,12 @@ function checkWriting(blocks: Block[], level: Plan["level"]) {
           report("paragraph_lead", "Remove the lead-in. Start with the subject, outcome, or required action.", node);
         } else if (rest.length === 0 && first?.type === "strong") {
           report("paragraph_emphasis", "Bold the key phrase and continue the sentence in regular text.", node);
-        } else if (limits.scanLead !== null && token === lead && (index === 0 || block.markers !== undefined)) {
+        } else if (
+          scanning !== null &&
+          token === lead &&
+          scanBlock !== undefined &&
+          scanning.blocks.includes(scanBlock)
+        ) {
           const words = boldLeadWordCount(token);
           if (words === undefined)
             report(
@@ -344,8 +356,8 @@ function checkWriting(blocks: Block[], level: Plan["level"]) {
               "scan_lead_words",
               node,
               words,
-              limits.scanLead.min,
-              limits.scanLead.max,
+              scanning.leadWords.min,
+              scanning.leadWords.max,
               "Keep the opening bold phrase short enough to scan.",
             );
         }
@@ -537,6 +549,7 @@ function visibleBlocks(body: string, errors: Set<string>): Block[] {
 }
 
 export function checkReviewDescription(plan: Plan, body: string) {
+  const template = templateFor(plan);
   const errors = new Set<string>();
   const located = visibleBlocks(body, errors);
   const blocks = located.map(({ token }) => token);
@@ -561,12 +574,12 @@ export function checkReviewDescription(plan: Plan, body: string) {
       visuals.push(...artifacts);
       continue;
     }
-    if (!supporting && plan.level === "consequential" && markers?.includes("decision") !== true)
+    if (!supporting && template.decision && markers?.includes("decision") !== true)
       errors.add("Put the marked review decision before supporting prose.");
     supporting = true;
     const table = is<Tokens.Table>(token, "table") && tableLabel(token, 1) !== undefined;
     if (markers === undefined) {
-      if (plan.level === "brief" || !isSupportingBlock(token, table, artifacts.length > 0))
+      if (template.supporting === "marked-only" || !isSupportingBlock(token, table, artifacts.length > 0))
         errors.add(
           "Use concise prose or supporting Markdown after the opening and scan-first visual. Fold optional detail.",
         );
@@ -628,7 +641,7 @@ export function checkReviewDescription(plan: Plan, body: string) {
   for (const { marker, label } of contract.requiredParagraphs)
     if (!content.has(marker))
       errors.add(`Add the ${label.toLowerCase()} paragraph or evidence after its hidden marker.`);
-  if (plan.level !== "brief" && visuals.length === 0)
+  if (template.visual === "required" && visuals.length === 0)
     errors.add(
       "Put a labeled screenshot, Mermaid graph or diagram, or comparison table immediately after the opening paragraph.",
     );
@@ -654,7 +667,7 @@ export function checkReviewDescription(plan: Plan, body: string) {
   const structuredDescription = { opening: openingText, visuals, answers, support };
   if (errors.size === 0 && !Check(contract.schema, structuredDescription))
     errors.add("The description does not match the assessed review contract.");
-  const writing = checkWriting(located, plan.level);
+  const writing = checkWriting(located, template);
   const messages = writing.findings.map(({ line, section, message }) => {
     const location = [line === undefined ? "" : `Line ${String(line)}`, section ?? ""].filter(Boolean).join(" · ");
     return location === "" ? message : `${location}. ${message}`;

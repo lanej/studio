@@ -89,7 +89,7 @@ function inScope(path: string, prefix: string) {
 
 const profile = {
   brief: "One opening paragraph. Include evidence only where it answers a reviewer question.",
-  focused: "Open with the outcome and an early visual. Lead each answer with the fact the reviewer needs.",
+  focused: "Open with the outcome. Lead each answer with the fact the reviewer needs.",
   consequential:
     "Open with the outcome and decision. Keep compatibility, recovery and other consequential evidence beside the claims it supports.",
 } as const;

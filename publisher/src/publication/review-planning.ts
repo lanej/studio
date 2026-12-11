@@ -5,12 +5,24 @@ import { Check } from "typebox/value";
 import { contractPath, digest, parseContract, PublicationError } from "./contract.js";
 import { descriptionContract, descriptionLimits, descriptionTemplate } from "./review-description.js";
 import { repositoryPath, resolveReviewPlan, ReviewAssessmentSchema, type ReviewRevision } from "./review-model.js";
+import {
+  defaultReviewTemplates,
+  parseReviewIntakeContract,
+  reviewIntakeMaxBytes,
+  reviewIntakePath,
+} from "./review-policy.js";
 
 const exec = promisify(execFile);
 const maxBytes = 128 * 1024;
 const displayedPaths = 80;
 
-export async function reviewPlan(root: string, baseRef: string, headRef: string, assessmentFile?: string) {
+export async function reviewPlan(
+  root: string,
+  baseRef: string,
+  headRef: string,
+  assessmentFile?: string,
+  expectedIntake?: string,
+) {
   async function git(...args: string[]): Promise<string> {
     const output = await exec("git", args, {
       cwd: root,
@@ -58,7 +70,24 @@ export async function reviewPlan(root: string, baseRef: string, headRef: string,
     throw new PublicationError("review_policy", "The base revision's publication contract must be a regular file.");
   const contract =
     policyEntry === "" ? undefined : parseContract(await git("cat-file", "blob", base + ":" + contractPath));
-  const rules = contract?.review ?? [];
+  const intakeEntry = await git("ls-tree", "--full-tree", base, "--", reviewIntakePath);
+  let intakeRaw: string | undefined;
+  if (intakeEntry !== "") {
+    const blob = /^100(?:644|755) blob ([a-f0-9]+)\t/u.exec(intakeEntry)?.[1];
+    if (blob === undefined || Number((await git("cat-file", "-s", blob)).trim()) > reviewIntakeMaxBytes)
+      throw new PublicationError("review_policy", reviewIntakePath + " must be a regular file of at most 16 KiB.");
+    intakeRaw = await git("cat-file", "blob", blob);
+  }
+  if (expectedIntake !== undefined && expectedIntake !== intakeRaw)
+    throw new PublicationError(
+      "review_policy",
+      "The local target review contract must match the saved GitHub contract.",
+    );
+  const intake = intakeRaw === undefined ? undefined : parseReviewIntakeContract(intakeRaw);
+  const templates = intake?.schemaVersion === 2 ? intake.levels : defaultReviewTemplates;
+  const rules = intake?.schemaVersion === 2 ? intake.rules : (contract?.review ?? []);
+  const policySource =
+    intake !== undefined ? reviewIntakePath : contract === undefined ? "publisher_defaults" : contractPath;
   if (
     new Set(rules.map(({ id }) => id)).size !== rules.length ||
     rules.some(({ pathPrefix }) => pathPrefix !== undefined && !repositoryPath(pathPrefix))
@@ -68,7 +97,7 @@ export async function reviewPlan(root: string, baseRef: string, headRef: string,
     base,
     head,
     diffBase,
-    policyDigest: digest({ version: 1, rules }),
+    policyDigest: digest({ version: 2, intake: intake?.schemaVersion ?? null, rules, templates }),
   };
   if (files.length === 0) return { kind: "no_change" as const, revision };
 
@@ -76,9 +105,10 @@ export async function reviewPlan(root: string, baseRef: string, headRef: string,
     return {
       kind: "review_briefing" as const,
       revision,
-      policySource: contract === undefined ? "publisher_defaults" : contractPath,
+      policySource,
       template: contract?.template ?? ".github/pull_request_template.md",
       rules,
+      reviewTemplates: templates,
       changedPaths: files.slice(0, displayedPaths),
       omittedPaths: Math.max(0, files.length - displayedPaths),
       assessmentSchema: ReviewAssessmentSchema,
@@ -148,11 +178,12 @@ export async function reviewPlan(root: string, baseRef: string, headRef: string,
         "An observed finding must cite at least one path changed by the review.",
       );
   }
-  const plan = resolveReviewPlan(value, rules, files);
+  const resolved = resolveReviewPlan(value, rules, files);
+  const plan = { ...resolved, policySource, reviewTemplate: templates[resolved.level] };
   return {
     ...plan,
     descriptionContract: descriptionContract(plan),
-    descriptionLimits: descriptionLimits(plan.level),
+    descriptionLimits: descriptionLimits(plan),
     descriptionTemplate: descriptionTemplate(plan),
   };
 }

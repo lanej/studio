@@ -38,25 +38,23 @@ The default is brief for a local observed change that needs no additional contex
 | Focused | Opening prose plus a compact treatment of each distinct review question. Group evidence that answers the same question. |
 | Consequential | Put the decision and highest-impact consequence in the opening. Give each distinct compatibility, rollout, recovery, or authority question the evidence needed to evaluate it. Link supporting detail when the review decision is clear from the body. |
 
-Repository rules come from the target commit's `.publisher/pr-contract.json`. A rule can raise the minimum level and ask for evidence. Start with a path prefix for the component that owns the rule. A scoped rule applies when a changed path and a cited source match the prefix. Use repository-relative paths without a trailing slash. An older target that lacks the new contract uses Publisher defaults. A PR can propose a change to the rules for future reviews.
+Commit review policy at [.publisher/review-intake.json](../../.publisher/review-intake.json). Its [version 2 JSON Schema](../schemas/review-intake.v2.schema.json) defines all three level templates and the scoped classification `rules`. Publisher reads the PR target commit. Publisher also checks cross-field word ranges, including room for a required decision. A change to the contract takes effect for later reviews once it reaches the target branch.
+
+A level sets its opening range and visible word limits, whether an early visual or a marked decision is required, and which supporting blocks are allowed. Its `scanning` field enables an F-pattern rule or accepts plain prose with `null`. Studio’s focused configuration declares this rule.
 
 ```json
 {
-  "schemaVersion": 1,
-  "template": ".github/pull_request_template.md",
-  "review": [
-    {
-      "id": "receipt-reader-recovery",
-      "pathPrefix": "publisher/src/publication",
-      "impact": "consumer_contract",
-      "minimum": "focused",
-      "evidence": ["compatibility", "recovery"]
-    }
-  ]
+  "pattern": "f-pattern",
+  "blocks": ["opening", "marked_prose"],
+  "leadWords": { "min": 2, "max": 8 }
 }
 ```
 
-Publisher takes the highest applicable level and groups the same evidence kind with all of the findings it should support. A visual finding can call for a screenshot even on a brief PR. The caller writes the title and description. Repositories can commit `.publisher/review-intake.json` with `{"schemaVersion": 1}` on the target branch to enforce the selected template when Publisher receives a request for independent review. Studio opts in at the collection root. Draft creation continues to use the ordinary publication contract.
+Publisher checks rendered Markdown in the selected blocks. Each starts with a bold phrase in the configured range and continues the same sentence in regular text. `marked_prose` covers marked decisions, answers, and prose evidence, including one-paragraph GitHub callouts. An evidence table uses its first column for the conditions readers compare. A required visual appears immediately after the opening. The review author supplies the outcome, decision, and answers. The reviewer judges which facts matter.
+
+A scoped rule can raise the minimum level or request evidence. For a rule with a `pathPrefix`, a changed path and a cited source must both match that repository-relative prefix. Publisher takes the highest applicable level and groups evidence of the same kind. A finding can still require a screenshot or diagram independently of the level’s visual default.
+
+A version 1 opt-in keeps Publisher’s built-in templates and the previous rules from `.publisher/pr-contract.json`. A target without an intake file can use local planning with those defaults. Draft creation uses the publication contract. The review briefing includes the effective templates, and the assessed plan includes the selected template and the structured description schema. The assessment fingerprint binds the effective policy to the reviewed revisions. Regenerate assessments created before version 2.
 
 ## Check the description before requesting review
 
@@ -74,7 +72,7 @@ publisher pr plan --base origin/main --head HEAD --assessment assessment.json --
 
 Use 6–45 words for the opening, at most 60 for each later paragraph, and at most 32 for each bullet or marked answer. Visible words include prose, bullets, table cells, and link labels. Image alt text, fenced code, and collapsed detail sit outside the word budget.
 
-Write for F-pattern scanning. Put the outcome first, then the visual. Start each supporting paragraph or bullet with the subject, decision, or action reviewers need. For focused and consequential descriptions, Publisher requires a bold phrase of 2–8 words at the start of the opening and every marked paragraph or callout. Continue the same sentence in regular text, as in “**Queued reviews keep their Git pins** when the description changes.” In tables, put the cases reviewers compare in the first column. Brief descriptions can use plain prose. [F-pattern reading research](https://www.nngroup.com/articles/f-shaped-pattern-reading-web-content/).
+Write for F-pattern scanning. Put the outcome first, then the visual. Start each supporting paragraph or bullet with the subject, decision, or action reviewers need. Studio’s focused and consequential templates require a bold phrase of 2–8 words at the start of the opening and every marked paragraph or callout. Continue the same sentence in regular text, as in “**Queued reviews keep their Git pins** when the description changes.” In tables, put the cases reviewers compare in the first column. Brief descriptions can use plain prose. [F-pattern reading research](https://www.nngroup.com/articles/f-shaped-pattern-reading-web-content/).
 
 Preflight reports `descriptionLimits.scanLead`, `descriptionCheck.visibleWords`, and line-specific `descriptionCheck.writingFindings`. Publisher flags weak lead-ins, standalone labels in required leads, whole-paragraph bold, and generic or bare link labels. Read the opening and the first few words of each later block on their own. They should tell the reviewer what changed, what they need to decide, and where to look for evidence.
 
@@ -90,7 +88,7 @@ Use the description to explain the intended outcome, the context reviewers need,
 
 Put machine output and long code at the end in collapsed `<details>` with a descriptive `<summary>`. Keep compatibility risks, recovery conditions, review decisions, and relevant gaps visible. Publisher checks layout and evidence form. The reviewer still decides whether each item supports the claim and whether the assessment missed a material consequence.
 
-Save the description on the draft PR, then supply `--assessment assessment.json` to `publisher review request`. Use a checkout with the draft's exact target and head commits. Publisher checks the saved GitHub body and target policy, then rechecks that the draft still has the same head, target, and body before requesting review. An already accepted request ID remains recoverable. For opted-in drafts, Producer verifies the queued target, head, and comparison base before reading code. Description-only edits leave the queued review valid. If a pinned Git revision changes while queued, submit a new assessed request. Use updated Publisher and Producer clients for opted-in reviews.
+Save the description on the draft PR, then supply `--assessment assessment.json` to `publisher review request`. Use a checkout with the draft's exact target and head commits. Publisher checks the saved GitHub body and uses the same pinned policy as preflight, then rechecks that the draft still has the same head, target, and body before requesting review. An already accepted request ID remains recoverable. For opted-in drafts, Producer verifies the queued target, head, and comparison base before reading code. Description-only edits leave the queued review valid. If a pinned Git revision changes while queued, submit a new assessed request. Use updated Publisher and Producer clients for opted-in reviews.
 
 Before rolling Producer back against the same review database, let assessed requests finish. Older workers can consume retained requests without recognizing their snapshot pins.
 

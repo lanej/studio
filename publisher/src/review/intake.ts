@@ -4,25 +4,33 @@ import { GitHubHTTPError, type GitHubReads } from "../github/reads.js";
 import { githubRecord } from "../github/visibility.js";
 import { checkReviewDescription } from "../publication/review-description.js";
 import { reviewPlan } from "../publication/review-planning.js";
+import { parseReviewIntakeContract, reviewIntakeMaxBytes, reviewIntakePath } from "../publication/review-policy.js";
 import { draftSnapshot } from "./github-publication.js";
 
-async function enforcementEnabled(github: Pick<GitHubReads, "read">, url: string, target: string): Promise<boolean> {
+async function readReviewIntake(github: Pick<GitHubReads, "read">, url: string, target: string) {
   const { owner, repository } = parseGitHubPR(url);
   let response: unknown;
   try {
-    response = await github.read(`repos/${owner}/${repository}/contents/.publisher/review-intake.json?ref=${target}`);
+    response = await github.read(`repos/${owner}/${repository}/contents/${reviewIntakePath}?ref=${target}`);
   } catch (error) {
-    if (error instanceof GitHubHTTPError && error.status === 404) return false;
+    if (error instanceof GitHubHTTPError && error.status === 404) return;
     throw error;
   }
   const file = githubRecord(response);
   const content = file["content"];
-  if (file["type"] !== "file" || file["encoding"] !== "base64" || typeof content !== "string" || content.length > 4096)
+  if (
+    file["type"] !== "file" ||
+    file["encoding"] !== "base64" ||
+    typeof content !== "string" ||
+    content.length > reviewIntakeMaxBytes * 2
+  )
     throw new Error("Unable to read the target commit’s review intake policy.");
-  const policy: unknown = JSON.parse(Buffer.from(content, "base64").toString("utf8"));
-  if (githubRecord(policy)["schemaVersion"] !== 1)
-    throw new Error("The target commit’s review intake policy must use schemaVersion 1.");
-  return true;
+  const decoded = Buffer.from(content, "base64");
+  if (decoded.byteLength > reviewIntakeMaxBytes)
+    throw new Error("The target commit’s review intake policy exceeds 16 KiB.");
+  const raw = decoded.toString("utf8");
+  parseReviewIntakeContract(raw);
+  return raw;
 }
 
 export async function checkReviewIntake(
@@ -33,13 +41,14 @@ export async function checkReviewIntake(
 ) {
   const snapshot = await draftSnapshot(github, url);
   let diffBaseSha: string | undefined;
-  if (await enforcementEnabled(github, url, snapshot.target)) {
+  const intake = await readReviewIntake(github, url, snapshot.target);
+  if (intake !== undefined) {
     if (assessment === undefined)
       throw new Error(
         "This repository requires --assessment FILE. Generate the assessment with publisher pr plan against the draft’s base and head.",
       );
 
-    const plan = await reviewPlan(cwd, snapshot.target, snapshot.head, resolve(cwd, assessment));
+    const plan = await reviewPlan(cwd, snapshot.target, snapshot.head, resolve(cwd, assessment), intake);
     if (plan.kind !== "review_plan") throw new Error("The draft has no assessable change.");
     const check = checkReviewDescription(plan, snapshot.body);
     if (!check.valid) {

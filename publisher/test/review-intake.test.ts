@@ -10,6 +10,7 @@ import {
 } from "../src/publication/review-description.js";
 import { resolveReviewPlan, type ReviewAssessment } from "../src/publication/review-model.js";
 import { reviewPlan } from "../src/publication/review-planning.js";
+import { defaultReviewTemplates, parseReviewIntakeContract } from "../src/publication/review-policy.js";
 import { checkReviewIntake } from "../src/review/intake.js";
 
 const outcome = "**Existing receipts** remain readable after a worker restart.";
@@ -393,21 +394,39 @@ test("review intake checks the saved GitHub body against the opted-in target and
     await mkdir(join(root, ".publisher"));
     const config = { schemaVersion: 1, template: ".github/pull_request_template.md" };
     await writeFile(join(root, ".publisher/pr-contract.json"), JSON.stringify(config));
+    const intake = {
+      schemaVersion: 2,
+      rules: [],
+      levels: {
+        ...defaultReviewTemplates,
+        consequential: {
+          ...defaultReviewTemplates.consequential,
+          visual: "optional",
+          scanning: { pattern: "f-pattern", blocks: ["opening"], leadWords: { min: 3, max: 4 } },
+        },
+      },
+    };
+    const intakeRaw = JSON.stringify(intake);
+    await writeFile(join(root, ".publisher/review-intake.json"), intakeRaw);
     git(root, "add", ".");
     git(root, "commit", "-qm", "intake policy");
     const base = git(root, "rev-parse", "HEAD");
     await writeFile(join(root, "reader.ts"), "export const receipt = 1;\n");
+    await writeFile(join(root, ".publisher/review-intake.json"), JSON.stringify({ schemaVersion: 1 }));
 
     git(root, "add", ".");
     git(root, "commit", "-qm", "new reader");
     const head = git(root, "rev-parse", "HEAD");
     const packet = await reviewPlan(root, base, head);
+    expect(packet).toMatchObject({ policySource: ".publisher/review-intake.json", reviewTemplates: intake.levels });
+    expect((await reviewPlan(root, head, head)).revision.policyDigest).not.toBe(packet.revision.policyDigest);
     const file = join(root, "assess.json");
     await writeFile(file, JSON.stringify({ revision: packet.revision, findings: layout.findings }));
     const url = "https://github.com/example/project/pull/11";
     let body = outcome;
     let overwrite = false;
     let optedIn = true;
+    let remoteIntake = intakeRaw;
     const github = {
       read(path: string) {
         if (path.includes("/contents/")) {
@@ -416,7 +435,7 @@ test("review intake checks the saved GitHub body against the opted-in target and
           return Promise.resolve({
             type: "file",
             encoding: "base64",
-            content: Buffer.from(JSON.stringify({ schemaVersion: 1 })).toString("base64"),
+            content: Buffer.from(remoteIntake).toString("base64"),
           });
         }
         const snapshot = {
@@ -433,12 +452,26 @@ test("review intake checks the saved GitHub body against the opted-in target and
     const check = (assessment?: string) => checkReviewIntake(github, url, root, assessment);
     expect(await rejectionMessage(check())).toContain("requires --assessment");
     expect(await rejectionMessage(check(file))).toContain("consequential review description");
-    body = [outcome, visual, evidence, logs].join("\n\n");
+    body = [outcome, evidence.replaceAll("**", ""), logs].join("\n\n");
+    expect(await rejectionMessage(check(file))).toContain("Expected 3–4");
+    body = body.replace(outcome, "**Stored receipt records** remain readable after a worker restart.");
     expect(await check(file)).toEqual({ targetSha: base, headSha: head, diffBaseSha: base });
+    remoteIntake = '{"schemaVersion":1}';
+    expect(await rejectionMessage(check(file))).toContain("must match the saved GitHub contract");
+    remoteIntake = intakeRaw;
     overwrite = true;
     expect(await rejectionMessage(check(file))).toContain("draft changed during assessment");
     optedIn = false;
     await check();
+    expect(parseReviewIntakeContract('{"schemaVersion":1,"$schema":"legacy.json"}')).toMatchObject({
+      schemaVersion: 1,
+    });
+    const invalid = structuredClone(intake);
+    invalid.levels.consequential.scanning.leadWords.min = 5;
+    expect(() => parseReviewIntakeContract(JSON.stringify(invalid))).toThrow("Invalid F-pattern lead word range");
+    invalid.levels.consequential.scanning.leadWords.min = 3;
+    invalid.levels.consequential.limits.visible = invalid.levels.consequential.limits.opening.min;
+    expect(() => parseReviewIntakeContract(JSON.stringify(invalid))).toThrow("The visible word limit is too small");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
