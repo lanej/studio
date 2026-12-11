@@ -60,25 +60,25 @@ Publisher takes the highest applicable level and groups the same evidence kind w
 
 ## Check the description before requesting review
 
-The plan's `descriptionTemplate` is a Markdown scaffold with only the sections the selected level and evidence require. Replace the prompts with your description, then check it locally with the same validator used at intake.
+The plan's `descriptionTemplate` is a Markdown scaffold with hidden markers for the evidence and answers the assessment requires. Keep those markers and replace the prompts with your prose, then check it locally with the same validator used at intake.
 
 ```sh
 publisher pr plan --base origin/main --head HEAD --assessment assessment.json --body-file description.md
 ```
 
-| Level | Visible word ceiling | Section word ceiling | Required visible structure |
-| --- | ---: | ---: | --- |
-| Brief | 90 | 55 | One opening paragraph. Add the evidence sections required by the assessment. |
-| Focused | 220 | 95 | Opening prose, a scan-first visual, and any required answers or evidence. |
-| Consequential | 420 | 145 | Opening prose, a scan-first visual, then `Review decision` and the supporting sections. |
+| Level | Visible word ceiling | Required visible structure |
+| --- | ---: | --- |
+| Brief | 90 | One opening paragraph and any required evidence. |
+| Focused | 220 | Opening prose, a scan-first visual, and any required answers or evidence in prose. |
+| Consequential | 420 | Opening prose, a scan-first visual, then the decision and its supporting prose. |
 
-Use 6–45 words for the opening, at most 60 for each later paragraph, and at most 32 for each bullet or review answer. The copied question label counts toward the section and total. These are editorial guardrails. Visible words include prose, bullets, table cells, and link labels. Section headings, image alt text, fenced code and diagrams, and collapsed detail are outside the word budget. The opening range and required evidence sections supply the minimum content. The rest of the limits are ceilings.
+Use 6–45 words for the opening, at most 60 for each later paragraph, and at most 32 for each bullet or marked answer. Visible words include prose, bullets, table cells, and link labels. Image alt text, fenced code, and collapsed detail sit outside the word budget.
 
-Lead each paragraph or bullet with its subject or action, use bold for a key phrase or label, and name what each link shows. Publisher flags recognizable lead-ins, whole-paragraph bold, and generic or bare link labels. A preflight reports `descriptionLimits`, `descriptionCheck.visibleWords`, and `descriptionCheck.writingFindings`. Findings identify the affected line and section where available, with the actual and allowed counts for range failures. Keep unresolved questions and caveats beside the decisions they affect. The author and reviewer judge whether the remaining words and evidence earn their place.
+Lead each paragraph or bullet with its subject or action, use bold for a key phrase or label, and name what each link shows. Publisher flags recognizable lead-ins, whole-paragraph bold, and generic or bare link labels. A preflight reports `descriptionLimits`, `descriptionCheck.visibleWords`, and `descriptionCheck.writingFindings`. Findings identify the affected line and paragraph’s purpose where available, with the actual and allowed counts for range failures. Keep unresolved questions and caveats beside the decisions they affect. The author and reviewer judge whether the remaining words and evidence earn their place.
 
-Put the scan-first visual directly after the opening, before supporting sections. Use a labeled screenshot for appearance, a Mermaid graph or diagram for a flow or trend, or a comparison table with at least two columns and a data row. When the assessment specifically requires a screenshot or diagram, prefix an HTTPS image's alt text with `Screenshot:` or `Diagram:`. A Mermaid block also satisfies a diagram requirement.
+Put the scan-first visual directly after the opening, before supporting prose. Use a labeled screenshot for appearance, a Mermaid graph or diagram for a flow or trend, or a comparison table with at least two columns and a data row. When the assessment specifically requires a screenshot or diagram, prefix an HTTPS image's alt text with `Screenshot:` or `Diagram:`. A Mermaid block also satisfies a diagram requirement.
 
-Under `Review questions`, copy each bold question label from the generated template and give its answer in the same bullet. Publisher requires a visible answer for every question and rejects blank answers, placeholders, duplicates, and unrecognized labels. State what the evidence establishes when the answer is conditional. The plan publishes `descriptionContract` with the required visual kinds, question-to-finding IDs, and a JSON Schema. Preflight parses the Markdown into `descriptionCheck.structuredDescription` and validates that data against the schema. Authors edit Markdown.
+Answer each assessed question directly as a paragraph. Put the generated `<!-- review:answer ID -->` marker immediately before the answer. Keep the same approach for decisions and evidence. Stack multiple markers above one paragraph when it addresses them together. GitHub hides the markers, so the reader sees neither headings nor repeated questions. Publisher rejects missing, duplicate, or unknown markers and placeholder answers. Preflight extracts the visible prose into `descriptionCheck.structuredDescription` and checks it against the assessment's JSON Schema.
 
 [Focused example with a screenshot](review-examples/notification-preview.md) · [Consequential example with a Mermaid diagram and folded diagnostics](review-examples/assessed-review-intake.md)
 

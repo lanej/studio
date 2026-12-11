@@ -27,9 +27,9 @@ const layout = {
   ],
 } satisfies ReviewAssessment;
 const evidence = [
-  "## Review decision\n\nUse the compatible reader on both sides of the upgrade.",
-  "## Compatibility\n\nSaved receipts load in both versions.",
-  "## Recovery\n\nAfter a restart, read the saved receipt again.",
+  "<!-- review:decision -->\n\nUse the compatible reader on both sides of the upgrade.",
+  "<!-- review:evidence compatibility -->\n\nSaved receipts load in both versions.",
+  "<!-- review:evidence recovery -->\n\nAfter a restart, read the saved receipt again.",
 ].join("\n\n");
 const visual = "![Screenshot: Receipt state after restart](https://example.com/receipt.png)";
 const logs = '<details>\n<summary>Replay log</summary>\n\n```json\n{"read":true}\n```\n\n</details>';
@@ -52,7 +52,7 @@ test("templates keep decisive evidence visible and machine evidence collapsed", 
       consequential,
       [outcome, visual, "<details>\n<summary>Evidence</summary>", evidence, "</details>"].join("\n\n"),
     ).join(" "),
-  ).toContain("visible content under ## Recovery");
+  ).toContain("Add the recovery paragraph");
   expect(
     descriptionErrors(consequential, [outcome, visual, evidence, "```json\n{}\n```"].join("\n\n")).join(" "),
   ).toContain("Fold machine output");
@@ -122,13 +122,14 @@ test("documentation descriptions satisfy their visual and answer contracts", asy
     expect(check.structuredDescription.visuals[0]?.kind).toBe(expectedKind);
     expect(Object.keys(check.structuredDescription.answers)).toHaveLength(plan.unresolved.length);
   }
-  const valid = [
-    outcome,
-    visual,
-    "## Review questions",
-    `- **${focusedQuestion}** Open the link in the first line.`,
-  ].join("\n\n");
+  const valid = [outcome, visual, "<!-- review:answer receipt -->", "Open the link in the first line."].join("\n\n");
   expect(checkReviewDescription(focused, valid).valid).toBe(true);
+  expect(
+    checkReviewDescription(focused, valid.replace("Open the link", focusedQuestion + " Open the link")).errors,
+  ).toContain("Start with the answer. The hidden marker already identifies the review question.");
+  expect(checkReviewDescription(focused, valid + " <!-- review:answer unrelated -->").errors).toContain(
+    "Put review markers on their own lines immediately above the paragraph.",
+  );
   const contract = descriptionContract(focused);
   const { structuredDescription } = checkReviewDescription(focused, valid);
   expect(Check(contract.schema, { ...structuredDescription, answers: {} })).toBe(false);
@@ -143,19 +144,23 @@ test("documentation descriptions satisfy their visual and answer contracts", asy
     checkReviewDescription(focused, valid.replace("Open the link in the first line.", "To be determined.")).errors.join(
       " ",
     ),
-  ).toContain("Answer the review question");
+  ).toContain(focusedQuestion);
   expect(
     checkReviewDescription(focused, valid.replace("Open the link in the first line.", "— To be determined.")).valid,
   ).toBe(false);
-  expect(checkReviewDescription(focused, valid.replace(focusedQuestion, "Where is it?")).valid).toBe(false);
-  expect(checkReviewDescription(focused, valid + `\n- **${focusedQuestion}** Open the link again.`).valid).toBe(false);
+  expect(checkReviewDescription(focused, valid.replace("review:answer receipt", "review:answer unrelated")).valid).toBe(
+    false,
+  );
+  expect(
+    checkReviewDescription(focused, valid + "\n\n<!-- review:answer receipt -->\n\nOpen the link again.").valid,
+  ).toBe(false);
   expect(descriptionTemplate(consequential).split(consequentialQuestion)).toHaveLength(2);
   const withoutQuestion = resolveReviewPlan(
     { ...layout, findings: [{ ...item, impact: "behavior", reach: "cross_boundary" }] },
     [],
     ["reader.ts"],
   );
-  const supporting = "## Review focus\n\nCompare the two receipt states during startup.";
+  const supporting = "Compare the two receipt states during startup.";
   const placeholderTable = "| <!-- Old --> | <!-- New --> |\n| --- | --- |\n| <!-- Before --> | <!-- After --> |";
   expect(checkReviewDescription(withoutQuestion, [outcome, placeholderTable, supporting].join("\n\n")).valid).toBe(
     false,
@@ -199,18 +204,19 @@ test("scan feedback locates the affected prose and keeps independent word budget
   ).toBe(true);
   expect(
     checkReviewDescription(brief, [outcome, "> # " + words(100) + "\n> " + visual].join("\n\n")).errors.join(" "),
-  ).toContain("Use headings only for required top-level sections.");
+  ).toContain("Use paragraphs for review prose.");
   const fold = ["<details>\n<summary>Machine notes</summary>", words(500), "</details>"].join("\n\n");
   expect(checkReviewDescription(brief, [outcome, fold].join("\n\n"))).toMatchObject({ valid: true, visibleWords: 8 });
 
   const consequential = resolveReviewPlan(layout, [], ["reader.ts"]);
   const body = [
     "In this PR the receipt reader survives a service restart.",
-    "## Review decision",
+    "<!-- review:decision -->",
     "**Keep the compatible reader available during staged activation.**",
-    "## Compatibility",
+    "<!-- review:evidence compatibility -->",
+    "Existing readers still accept stored receipt IDs.",
     "- Retain the saved IDs across versions.\n- Please note that existing workers are supported. [Click here](https://example.com).",
-    "## Recovery",
+    "<!-- review:evidence recovery -->",
     words(62),
     visual,
   ]
@@ -219,15 +225,15 @@ test("scan feedback locates the affected prose and keeps independent word budget
   expect(checkReviewDescription(consequential, body).writingFindings).toMatchObject([
     { code: "paragraph_lead", line: 1 },
     { code: "paragraph_emphasis", section: "Review decision", line: 5 },
-    { code: "list_item_lead", section: "Compatibility", line: 10 },
-    { code: "link_label", section: "Compatibility", line: 10 },
+    { code: "list_item_lead", line: 12 },
+    { code: "link_label", line: 12 },
     { code: "paragraph_words", section: "Recovery", words: { actual: 62, min: 0, max: 60 } },
   ]);
 
   const overBudget = [
     outcome,
-    ...["Review decision", "Compatibility", "Recovery"].flatMap((name) => [
-      "## " + name,
+    ...["decision", "evidence compatibility", "evidence recovery"].flatMap((marker) => [
+      "<!-- review:" + marker + " -->",
       words(48),
       words(48),
       words(48),
@@ -237,7 +243,6 @@ test("scan feedback locates the affected prose and keeps independent word budget
   expect(checkReviewDescription(consequential, overBudget).writingFindings).toMatchObject([
     {
       code: "description_words",
-      section: "Recovery",
       words: { actual: 440, min: 0, max: 420 },
     },
   ]);
@@ -246,10 +251,9 @@ test("scan feedback locates the affected prose and keeps independent word budget
     [],
     ["reader.ts"],
   );
-  const crowdedSection = [outcome, "## Review focus", "- " + words(33), words(32), words(31)].join("\n\n");
+  const crowdedSection = [outcome, visual, "- " + words(33), words(32), words(31)].join("\n\n");
   expect(checkReviewDescription(focused, crowdedSection).writingFindings).toMatchObject([
     { code: "list_item_words", line: 5, words: { actual: 33, min: 0, max: 32 } },
-    { code: "section_words", section: "Review focus", words: { actual: 96, min: 0, max: 95 } },
   ]);
 });
 

@@ -9,21 +9,17 @@ flowchart LR
   Producer -->|No| Reassess["Request a fresh assessment"]
 ```
 
-## Review decision
+<!-- review:decision -->
 
-Use the assessed request for opted-in drafts. Producer checks the snapshot before fetching code.
+<!-- review:evidence compatibility -->
 
-## Review questions
+Opted-in drafts use the assessed request. Older clients can still create drafts with the existing publication contract. Assessed review requires updated Publisher and Producer.
 
-- **What happens if someone edits the draft while it is queued?** Producer rejects the stale request and asks for a fresh assessment.
+<!-- review:answer receipt -->
 
-## Compatibility
+<!-- review:evidence recovery -->
 
-Older publication clients can still read the draft contract. Assessed review requests require an updated Producer.
-
-## Recovery
-
-After updating a stale draft, rerun preflight and submit a fresh request ID. Let assessed requests finish before rolling back Producer against the same database.
+Producer rejects drafts that change while queued. Run preflight again and submit a fresh request ID. Drain assessed requests before rolling back Producer against the same database.
 
 <details>
 <summary>Example stale-request diagnostic</summary>

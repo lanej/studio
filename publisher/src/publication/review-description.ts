@@ -7,17 +7,13 @@ import type { resolveReviewPlan } from "./review-model.js";
 type Plan = ReturnType<typeof resolveReviewPlan>;
 type Evidence = Plan["evidenceNeeded"][number]["kind"];
 
-const wordBudgets = {
-  brief: { visible: 90, section: 55 },
-  focused: { visible: 220, section: 95 },
-  consequential: { visible: 420, section: 145 },
-} as const;
+const wordBudgets = { brief: 90, focused: 220, consequential: 420 } as const;
 
 export function descriptionLimits(level: Plan["level"]) {
-  return { opening: { min: 6, max: 45 }, paragraphMax: 60, listItemMax: 32, ...wordBudgets[level] };
+  return { opening: { min: 6, max: 45 }, paragraphMax: 60, listItemMax: 32, visible: wordBudgets[level] };
 }
 
-type Block = { token: Token; line?: number; section?: string };
+type Block = { token: Token; line?: number; section?: string; markers?: string[] };
 type WritingFinding = {
   code: string;
   message: string;
@@ -35,7 +31,6 @@ const evidenceHeadings: Record<Exclude<Evidence, "screenshot" | "diagram">, stri
 };
 
 type VisualKind = "image" | "screenshot" | "diagram" | "comparison";
-const questionSection = "Review questions";
 const visualSchema = Type.Object(
   {
     kind: Type.Union([
@@ -58,7 +53,10 @@ function reviewQuestions(plan: Plan) {
     ids.push(finding);
     groups.set(label, ids);
   }
-  return [...groups].map(([question, findings]) => ({ question, findings }));
+  return [...groups].flatMap(([question, findings]) => {
+    const id = findings[0];
+    return id === undefined ? [] : [{ question, findings, marker: "answer " + id }];
+  });
 }
 
 export function descriptionContract(plan: Plan) {
@@ -70,7 +68,7 @@ export function descriptionContract(plan: Plan) {
   return {
     questions,
     requiredVisualKinds,
-    requiredSections: sections(plan),
+    requiredParagraphs: requiredParagraphs(plan),
     schema: Type.Object(
       {
         opening: Type.String({ pattern: "\\S" }),
@@ -84,6 +82,10 @@ export function descriptionContract(plan: Plan) {
                 ),
               }),
         }),
+        support: Type.Object(
+          Object.fromEntries(requiredParagraphs(plan).map(({ marker }) => [marker, Type.String({ pattern: "\\S" })])),
+          { additionalProperties: false },
+        ),
         answers: Type.Object(
           Object.fromEntries(
             questions.flatMap(({ findings }) => findings.map((id) => [id, Type.String({ pattern: "\\S" })])),
@@ -96,47 +98,38 @@ export function descriptionContract(plan: Plan) {
   };
 }
 
-function sections(plan: Plan) {
-  const names = plan.level === "consequential" ? ["Review decision"] : [];
-  const evidence = plan.evidenceNeeded.flatMap(({ kind }) =>
-    kind === "screenshot" || kind === "diagram" ? [] : [evidenceHeadings[kind]],
-  );
-  if (plan.level === "focused" && plan.evidenceNeeded.length === 0 && plan.unresolved.length === 0)
-    names.push("Review focus");
-  if (plan.unresolved.length > 0) names.push(questionSection);
-  return [...names, ...evidence];
+function requiredParagraphs(plan: Plan) {
+  const decision = plan.level === "consequential" ? [{ marker: "decision", label: "Review decision" }] : [];
+  return [
+    ...decision,
+    ...plan.evidenceNeeded.flatMap(({ kind }) =>
+      kind === "screenshot" || kind === "diagram"
+        ? []
+        : [{ marker: "evidence " + kind, label: evidenceHeadings[kind] }],
+    ),
+  ];
 }
 
 export function descriptionTemplate(plan: Plan): string {
   const limits = descriptionLimits(plan.level);
   const parts = [
-    `<!-- Open with the outcome and why it matters in ${String(limits.opening.min)}–${String(limits.opening.max)} words.`,
-    `Lead each paragraph and bullet with the subject or action. Use descriptive link labels.`,
-    `Use at most ${String(limits.visible)} visible words and ${String(limits.section)} words per section. -->`,
+    `<!-- Open with the outcome and why it matters in ${String(limits.opening.min)}–${String(limits.opening.max)} words. Use at most ${String(limits.visible)} visible words. -->`,
   ];
   const contract = descriptionContract(plan);
   if (plan.level !== "brief" || contract.requiredVisualKinds.length > 0)
     parts.push(
-      "<!-- Put the scan-first visual here, after the opening. Use a labeled screenshot, Mermaid graph or diagram, or comparison table. " +
-        (contract.requiredVisualKinds.length === 0
-          ? ""
-          : "Required kinds: " +
-            contract.requiredVisualKinds.join(", ") +
-            ". Prefix typed image alt text with Screenshot: or Diagram:. ") +
-        "-->",
+      "<!-- Put the scan-first visual here, after the opening. Prefix typed image alt text with Screenshot: or Diagram:. -->",
     );
-  for (const name of sections(plan)) {
-    parts.push("## " + name);
-    if (name === questionSection)
-      parts.push(
-        contract.questions
-          .map(({ question }) => `- **${question.replace(/[\\\x60*_{}[\]<>~&]/gu, "\\$&")}** <!-- Answer here. -->`)
-          .join("\n"),
-      );
-    else parts.push("<!-- Include the reviewer decision or the evidence that supports it. -->");
-  }
+
+  for (const { marker, label } of contract.requiredParagraphs)
+    parts.push(`<!-- review:${marker} -->`, `<!-- Write the ${label.toLowerCase()} as a paragraph. -->`);
+  for (const { marker, question } of contract.questions)
+    parts.push(
+      `<!-- review:${marker} -->`,
+      `<!-- Answer directly in prose. The question is: ${question.replace(/--/gu, "—")} -->`,
+    );
   parts.push(
-    "<!-- Put optional long logs or machine data at the end in collapsed details with a descriptive summary. -->",
+    "<!-- Keep these markers hidden. Put multiple markers before one paragraph when it addresses them together. -->",
   );
   return parts.join("\n\n");
 }
@@ -252,18 +245,10 @@ function checkWriting(blocks: Block[], level: Plan["level"]) {
 
   let visibleWords = 0;
   let overflow: Block | undefined;
-  const sectionWords = new Map<string, { total: number; overflow?: Block }>();
   for (const [index, block] of blocks.entries()) {
-    const text = visibleText(block.token);
-    const count = wordCount(text);
+    const count = wordCount(visibleText(block.token));
     visibleWords += count;
     if (visibleWords > limits.visible) overflow ??= block;
-    if (block.section !== undefined) {
-      const current = sectionWords.get(block.section) ?? { total: 0 };
-      current.total += count;
-      if (current.total > limits.section) current.overflow ??= block;
-      sectionWords.set(block.section, current);
-    }
     if (index === 0 && isProse(block.token))
       checkWords(
         "opening_words",
@@ -276,14 +261,16 @@ function checkWriting(blocks: Block[], level: Plan["level"]) {
 
     for (const node of writingNodes(block)) {
       const { token } = node;
-      if (is<Tokens.Paragraph>(token, "paragraph") && node.section !== questionSection) {
+      if (is<Tokens.Paragraph>(token, "paragraph")) {
         if (index !== 0 || token !== block.token)
           checkWords(
             "paragraph_words",
             node,
             wordCount(visibleText(token)),
             0,
-            limits.paragraphMax,
+            block.markers?.some((marker) => marker.startsWith("answer ")) === true
+              ? limits.listItemMax
+              : limits.paragraphMax,
             "Split this paragraph by reader decision or fold supporting detail.",
           );
         if (boilerplate.test(normalizeLead(visibleText(token))))
@@ -304,16 +291,12 @@ function checkWriting(blocks: Block[], level: Plan["level"]) {
         checkWords(
           "list_item_words",
           node,
-          wordCount(node.section === questionSection ? (questionAnswer(token)?.answer ?? text) : text),
+          wordCount(text),
           0,
           limits.listItemMax,
           "Keep the bullet to one fact or action. Move supporting detail beside the claim or into a fold.",
         );
-        if (
-          boilerplate.test(
-            normalizeLead(node.section === questionSection ? (questionAnswer(token)?.answer ?? text) : text),
-          )
-        )
+        if (boilerplate.test(normalizeLead(text)))
           report("list_item_lead", "Start the bullet with the affected subject or the action to take.", node);
       }
       if (is<Tokens.Link>(token, "link")) {
@@ -323,15 +306,6 @@ function checkWriting(blocks: Block[], level: Plan["level"]) {
       }
     }
   }
-  for (const { total, overflow: sectionOverflow } of sectionWords.values())
-    checkWords(
-      "section_words",
-      sectionOverflow,
-      total,
-      0,
-      limits.section,
-      "Keep the section’s conclusion and essential evidence visible. Fold or link supporting details.",
-    );
   checkWords(
     "description_words",
     overflow,
@@ -402,60 +376,6 @@ function scanVisuals(token: Token): { kind: VisualKind; label: string; url?: str
   return [];
 }
 
-function questionAnswer(item: Tokens.ListItem) {
-  const first = item.tokens[0];
-  if (
-    item.tokens.length !== 1 ||
-    first === undefined ||
-    !(is<Tokens.Text>(first, "text") || is<Tokens.Paragraph>(first, "paragraph"))
-  )
-    return;
-  const inline = first.tokens ?? [];
-  const label = inline[0];
-  if (label === undefined || !is<Tokens.Strong>(label, "strong")) return;
-  return {
-    question: normalizeLead(visibleText(label)),
-    answer: normalizeLead(inline.slice(1).map(visibleText).join("")),
-  };
-}
-
-function collectAnswers(questions: ReturnType<typeof reviewQuestions>, blocks: Token[], errors: Set<string>) {
-  const expected = new Map(questions.map(({ question, findings }) => [question, findings]));
-  const received = new Map<string, string>();
-  for (const block of blocks) {
-    if (!is<Tokens.List>(block, "list") || block.ordered) {
-      errors.add("Use one bullet per review question. Start with the exact question in bold, followed by its answer.");
-      continue;
-    }
-    for (const item of block.items) {
-      const entry = questionAnswer(item);
-      if (entry === undefined || !expected.has(entry.question) || received.has(entry.question)) {
-        errors.add("Answer each exact review question once. Copy its bold label from the generated template.");
-        continue;
-      }
-      received.set(entry.question, entry.answer);
-    }
-  }
-  return Object.fromEntries(
-    questions.flatMap(({ question, findings }) => {
-      const answer = received.get(question);
-      if (
-        answer === undefined ||
-        wordCount(answer) < 3 ||
-        /^(?:tbd|todo|to be determined|not yet known|needs investigation)\b/iu.test(
-          answer.replace(/^[\p{P}\p{S}\s]+/u, ""),
-        )
-      ) {
-        errors.add(
-          `Answer the review question “${question}” in the visible description. State the finding or what the evidence establishes.`,
-        );
-        return [];
-      }
-      return findings.map((id) => [id, answer]);
-    }),
-  );
-}
-
 function isProse(token: Token): boolean {
   return (
     is<Tokens.Paragraph>(token, "paragraph") &&
@@ -466,6 +386,7 @@ function isProse(token: Token): boolean {
 function visibleBlocks(body: string, errors: Set<string>): Block[] {
   let folded = false;
   let seenFold = false;
+  const pending: string[] = [];
   const source = body.replace(/\r\n?/gu, "\n");
   const visible: Block[] = [];
   for (const block of locate(lexer(source), source, 1)) {
@@ -473,8 +394,17 @@ function visibleBlocks(body: string, errors: Set<string>): Block[] {
     if (token.type === "space" || token.type === "def") continue;
     if (token.type === "html") {
       const html = token.raw.trim();
-      if (/^<!--(?:(?!-->)[\s\S])*-->$/u.test(html)) continue;
+      if (/^<!--(?:(?!-->)[\s\S])*-->$/u.test(html)) {
+        if (!folded && html.startsWith("<!-- review:")) {
+          const marker = /^<!-- review:(decision|(?:answer|evidence) [a-z][a-z0-9_-]*) -->$/u.exec(html)?.[1];
+          if (marker === undefined) errors.add("Copy the hidden review marker exactly from the template.");
+          else pending.push(marker);
+        }
+        continue;
+      }
       if (!folded && /^<details>\n<summary>[^<>\n]+<\/summary>$/u.test(html)) {
+        if (pending.length > 0) errors.add("Put the marked paragraph before folded detail.");
+        pending.length = 0;
         folded = true;
         seenFold = true;
         continue;
@@ -488,9 +418,11 @@ function visibleBlocks(body: string, errors: Set<string>): Block[] {
     }
     if (folded) continue;
     if (seenFold) errors.add("Keep folded details after the visible description.");
+    if (pending.length > 0) block.markers = pending.splice(0);
     visible.push(block);
   }
   if (folded) errors.add("Close the machine details block.");
+  if (pending.length > 0) errors.add("Put visible prose immediately after the review marker.");
   return visible;
 }
 
@@ -498,42 +430,69 @@ export function checkReviewDescription(plan: Plan, body: string) {
   const errors = new Set<string>();
   const located = visibleBlocks(body, errors);
   const blocks = located.map(({ token }) => token);
-  const opening = blocks[0];
-  const openingText = opening === undefined || !isProse(opening) ? "" : normalizeLead(visibleText(opening));
+  const opening = located[0];
+  const openingText = opening === undefined || !isProse(opening.token) ? "" : normalizeLead(visibleText(opening.token));
   if (openingText === "") errors.add("Start with a paragraph that explains the outcome and why it matters.");
+  if (opening?.markers !== undefined) errors.add("Place review markers after the opening and visual.");
 
-  const required = sections(plan);
-  const content = new Map<string, Token[]>();
-  let section: Token[] | undefined;
-  let sectionName: string | undefined;
+  const contract = descriptionContract(plan);
+  const expected = new Map([
+    ...contract.requiredParagraphs.map(({ marker, label }) => [marker, label] as const),
+    ...contract.questions.map(({ marker, question }) => [marker, question] as const),
+  ]);
+  const content = new Map<string, string>();
+  const seenMarkers = new Set<string>();
   const visuals: ReturnType<typeof scanVisuals> = [];
+  let supporting = false;
   for (const block of located.slice(1)) {
-    const { token } = block;
-    if (is<Tokens.Heading>(token, "heading")) {
-      const name = token.text.trim();
-      if (plan.level === "consequential" && content.size === 0 && name !== "Review decision")
-        errors.add("Put ## Review decision before the supporting sections.");
-      if (token.depth !== 2 || !required.includes(name) || content.has(name))
-        errors.add("Use each required level-two section once. Keep extra detail folded or linked.");
-      section = [];
-      content.set(name, section);
-      sectionName = name;
+    const { token, markers } = block;
+    const artifacts = scanVisuals(token);
+    if (!supporting && markers === undefined && artifacts.length > 0) {
+      visuals.push(...artifacts);
       continue;
     }
-    if (sectionName !== undefined) block.section = sectionName;
-    if (section !== undefined) section.push(token);
-    else {
-      const artifacts = scanVisuals(token);
-      if (artifacts.length === 0)
-        errors.add("Keep the opening to one paragraph. Put the scan-first visual before the supporting sections.");
-      else visuals.push(...artifacts);
+    if (!supporting && plan.level === "consequential" && markers?.includes("decision") !== true)
+      errors.add("Put the marked review decision before supporting prose.");
+    supporting = true;
+    if (markers === undefined) {
+      if (plan.level === "brief" || (!isProse(token) && token.type !== "list"))
+        errors.add("Use concise prose after the opening and scan-first visual. Put optional detail in a fold.");
+      continue;
+    }
+    if (!isProse(token)) {
+      errors.add("Follow each review marker with a visible paragraph.");
+      continue;
+    }
+    for (const marker of markers) {
+      const label = expected.get(marker);
+      if (label === undefined || seenMarkers.has(marker)) {
+        errors.add("Use each expected review marker once. Copy the markers from the generated template.");
+        continue;
+      }
+      seenMarkers.add(marker);
+      block.section ??= label;
+      const text = normalizeLead(visibleText(token));
+      if (
+        marker.startsWith("answer ") &&
+        (text.toLowerCase() === label.toLowerCase() || text.toLowerCase().startsWith(label.toLowerCase() + " "))
+      )
+        errors.add("Start with the answer. The hidden marker already identifies the review question.");
+      if (
+        marker.startsWith("answer ") &&
+        (wordCount(text) < 3 ||
+          /^(?:tbd|todo|to be determined|not yet known|needs investigation)\b/iu.test(
+            text.replace(/^[\p{P}\p{S}\s]+/u, ""),
+          ))
+      )
+        continue;
+      content.set(marker, text);
     }
   }
 
-  const topLevelHeadings = new Set(blocks.filter((token) => token.type === "heading"));
   for (const token of descendants(blocks)) {
-    if (token.type === "heading" && !topLevelHeadings.has(token))
-      errors.add("Use headings only for required top-level sections. Put supporting labels in the prose.");
+    if (token.type === "heading") errors.add("Use paragraphs for review prose. Keep review labels in hidden markers.");
+    if (token.type === "html" && token.raw.trim().startsWith("<!-- review:"))
+      errors.add("Put review markers on their own lines immediately above the paragraph.");
     if (token.type === "html" && !token.raw.trim().startsWith("<!--"))
       errors.add("Keep raw HTML and nested details out of the visible description.");
     if (
@@ -543,13 +502,8 @@ export function checkReviewDescription(plan: Plan, body: string) {
     )
       errors.add("Fold machine output and code blocks longer than 12 lines.");
   }
-  for (const name of required) {
-    if (name === questionSection) continue;
-    const evidence = content.get(name) ?? [];
-    if (evidence.some((token) => isProse(token) || ["list", "table"].includes(token.type))) continue;
-    errors.add("Supply visible content under ## " + name + ".");
-  }
-  const contract = descriptionContract(plan);
+  for (const { marker, label } of contract.requiredParagraphs)
+    if (!content.has(marker)) errors.add(`Add the ${label.toLowerCase()} paragraph after its hidden marker.`);
   if (plan.level !== "brief" && visuals.length === 0)
     errors.add(
       "Put a labeled screenshot, Mermaid graph or diagram, or comparison table immediately after the opening paragraph.",
@@ -559,8 +513,21 @@ export function checkReviewDescription(plan: Plan, body: string) {
       errors.add(
         `Place the required ${kind} after the opening paragraph. Label its image with the kind and what it shows.`,
       );
-  const answers = collectAnswers(contract.questions, content.get(questionSection) ?? [], errors);
-  const structuredDescription = { opening: openingText, visuals, answers };
+  const answers = Object.fromEntries(
+    contract.questions.flatMap(({ marker, question, findings }) => {
+      const answer = content.get(marker);
+      if (answer !== undefined) return findings.map((id) => [id, answer]);
+      errors.add(`Answer “${question}” in the visible paragraph after <!-- review:${marker} -->.`);
+      return [];
+    }),
+  );
+  const support = Object.fromEntries(
+    contract.requiredParagraphs.flatMap(({ marker }) => {
+      const paragraph = content.get(marker);
+      return paragraph === undefined ? [] : [[marker, paragraph]];
+    }),
+  );
+  const structuredDescription = { opening: openingText, visuals, answers, support };
   if (errors.size === 0 && !Check(contract.schema, structuredDescription))
     errors.add("The description does not match the assessed review contract.");
   const writing = checkWriting(located, plan.level);
