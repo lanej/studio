@@ -230,8 +230,7 @@ export async function startReviewService(
         if (
           expected?.targetSha !== snapshot?.targetSha ||
           expected?.headSha !== snapshot?.headSha ||
-          expected?.diffBaseSha !== snapshot?.diffBaseSha ||
-          expected?.bodySha256 !== snapshot?.bodySha256
+          expected?.diffBaseSha !== snapshot?.diffBaseSha
         )
           throw new ConnectError("Review request ID was already used for a different snapshot", Code.AlreadyExists);
         return { reviewId: previous.id };
@@ -259,13 +258,9 @@ export async function startReviewService(
                 !snapshot ||
                 ![snapshot.targetSha, snapshot.headSha, snapshot.diffBaseSha].every((sha) =>
                   /^[0-9a-f]{40}$/u.test(sha),
-                ) ||
-                !/^[0-9a-f]{64}$/u.test(snapshot.bodySha256)
+                )
               )
-                throw new ConnectError(
-                  "An exact assessed draft revision and body digest are required",
-                  Code.InvalidArgument,
-                );
+                throw new ConnectError("An exact assessed draft revision is required", Code.InvalidArgument);
               return submit(request.requestId, request.pullRequestUrl, snapshot);
             },
             lookupReview(request) {

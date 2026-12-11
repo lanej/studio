@@ -392,7 +392,7 @@ test("review intake checks the saved GitHub body against the opted-in target and
     expect(await rejectionMessage(check())).toContain("requires --assessment");
     expect(await rejectionMessage(check(file))).toContain("consequential review description");
     body = [outcome, visual, evidence, logs].join("\n\n");
-    expect(await check(file)).toMatchObject({ targetSha: base, headSha: head, diffBaseSha: base });
+    expect(await check(file)).toEqual({ targetSha: base, headSha: head, diffBaseSha: base });
     overwrite = true;
     expect(await rejectionMessage(check(file))).toContain("draft changed during assessment");
     optedIn = false;

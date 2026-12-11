@@ -37,10 +37,12 @@ message SubmitAssessedReviewResponse {
 }
 
 message ReviewSnapshot {
+  reserved 4;
+  reserved "body_sha256";
+
   string target_sha = 1;
   string head_sha = 2;
   string diff_base_sha = 3;
-  string body_sha256 = 4;
 }
 
 message SubmitReviewResponse {

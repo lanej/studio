@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import { ReviewSnapshotSchema } from "../review-api/review_pb.ts";
 import { expect, test } from "bun:test";
@@ -29,30 +28,35 @@ test("Producer resolves the exact draft PR revisions with a single comparison pa
   expect(resolved).toEqual({ targetSha, headSha, diffBase });
 });
 
-test("Producer rejects a queued assessment after the saved draft is edited or pushed", async () => {
+test("Producer keeps a queued review after a description edit and rejects a changed revision", async () => {
   const target = { repository: "owner/project", number: "2", url: "https://github.com/owner/project/pull/2" };
   const targetSha = "a".repeat(40);
   const headSha = "b".repeat(40);
   const diffBase = "c".repeat(40);
-  const approvedBody = "Review the receipt compatibility.";
-  const snapshot = create(ReviewSnapshotSchema, {
-    targetSha,
-    headSha,
-    diffBaseSha: diffBase,
-    bodySha256: createHash("sha256").update(approvedBody).digest("hex"),
-  });
-  let body = approvedBody;
+  const snapshot = create(ReviewSnapshotSchema, { targetSha, headSha, diffBaseSha: diffBase });
+  let body = "Review the receipt compatibility.";
   let head = headSha;
+  let base = targetSha;
+  let comparisonBase = diffBase;
   const github = (route: string) =>
     Promise.resolve(
       route.includes("/pulls/")
-        ? { state: "open", draft: true, body, base: { sha: targetSha, repo: { private: false } }, head: { sha: head } }
-        : { merge_base_commit: { sha: diffBase } },
+        ? { state: "open", draft: true, body, base: { sha: base, repo: { private: false } }, head: { sha: head } }
+        : { merge_base_commit: { sha: comparisonBase } },
     );
   expect(await resolveReviewRevision(target, github, snapshot)).toEqual({ targetSha, headSha, diffBase });
   body = "Edited after review intake.";
-  await expect(resolveReviewRevision(target, github, snapshot)).rejects.toThrow("draft changed after assessment");
-  body = approvedBody;
+  expect(await resolveReviewRevision(target, github, snapshot)).toEqual({ targetSha, headSha, diffBase });
   head = "d".repeat(40);
-  await expect(resolveReviewRevision(target, github, snapshot)).rejects.toThrow("draft changed after assessment");
+  await expect(resolveReviewRevision(target, github, snapshot)).rejects.toThrow(
+    "draft revision changed after assessment",
+  );
+  head = headSha;
+  base = "e".repeat(40);
+  await expect(resolveReviewRevision(target, github, snapshot)).rejects.toThrow(
+    "draft revision changed after assessment",
+  );
+  base = targetSha;
+  comparisonBase = "f".repeat(40);
+  await expect(resolveReviewRevision(target, github, snapshot)).rejects.toThrow("comparison base differs");
 });

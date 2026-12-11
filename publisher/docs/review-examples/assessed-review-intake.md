@@ -1,10 +1,10 @@
-Publisher checks the saved draft before requesting independent review. The request pins the revision and description the author assessed, so a draft edit while the request waits in the queue can’t silently change what Producer reviews.
+Publisher checks the saved description before requesting independent review. Producer reviews the Git revisions the author assessed, so the description can still be edited while the review is queued.
 
 | What happens while queued | What Producer does |
 | --- | --- |
-| The revision and description still match | Reviews the pinned code |
-| Someone pushes a commit or edits the description | Rejects the stale request |
-| The author reruns preflight and submits a fresh request | Checks the new snapshot before reviewing |
+| The author edits the description | Reviews the same pinned code |
+| The PR head, target, or comparison base changes | Rejects the stale request |
+| The author reruns preflight and submits a fresh request | Checks the newly pinned revisions before reviewing |
 
 <!-- review:decision -->
 

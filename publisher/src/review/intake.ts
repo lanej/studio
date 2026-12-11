@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { parseGitHubPR } from "../github/pr-identity.js";
 import { GitHubHTTPError, type GitHubReads } from "../github/reads.js";
@@ -64,6 +63,5 @@ export async function checkReviewIntake(
     targetSha: snapshot.target,
     headSha: snapshot.head,
     diffBaseSha,
-    bodySha256: createHash("sha256").update(snapshot.body).digest("hex"),
   };
 }

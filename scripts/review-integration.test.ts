@@ -16,7 +16,7 @@ test("Publisher recovers a Producer review over its socket and reconciles GitHub
   const url = "https://github.com/owner/example/pull/42";
   const head = "a".repeat(40);
   const base = "b".repeat(40);
-  const snapshot = { targetSha: base, headSha: head, diffBaseSha: base, bodySha256: "c".repeat(64) };
+  const snapshot = { targetSha: base, headSha: head, diffBaseSha: base };
   let runs = 0;
   let posted: unknown;
   let posts = 0;
@@ -29,7 +29,7 @@ test("Publisher recovers a Producer review over its socket and reconciles GitHub
         assert.equal(target, url);
         assert.equal(expected?.headSha, head);
         assert.equal(expected?.targetSha, base);
-        assert.equal(expected?.bodySha256, snapshot.bodySha256);
+        assert.equal(expected?.diffBaseSha, base);
         runs++;
         return {
           reviewedHeadSha: head,
@@ -99,7 +99,7 @@ test("Publisher recovers a Producer review over its socket and reconciles GitHub
     assert.equal((await second.lookupReview(request)).reviewId, reviewId);
     assert.equal((await second.submitAssessedReview({ ...request, snapshot })).reviewId, reviewId);
     await assert.rejects(
-      second.submitAssessedReview({ ...request, snapshot: { ...snapshot, bodySha256: "d".repeat(64) } }),
+      second.submitAssessedReview({ ...request, snapshot: { ...snapshot, headSha: "d".repeat(40) } }),
       /different snapshot/,
     );
     const { review } = await second.getReview({ reviewId });
