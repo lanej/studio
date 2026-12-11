@@ -113,7 +113,7 @@ function requiredParagraphs(plan: Plan) {
 export function descriptionTemplate(plan: Plan): string {
   const limits = descriptionLimits(plan.level);
   const parts = [
-    `<!-- Open with the outcome and why it matters in ${String(limits.opening.min)}–${String(limits.opening.max)} words. Use at most ${String(limits.visible)} visible words. -->`,
+    `<!-- Open with the outcome and why it matters in ${String(limits.opening.min)}–${String(limits.opening.max)} words. Use at most ${String(limits.visible)} visible words. Link code or tests inline on the claim they support. -->`,
   ];
   const contract = descriptionContract(plan);
   if (plan.level !== "brief" || contract.requiredVisualKinds.length > 0)

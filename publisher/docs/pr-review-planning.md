@@ -82,7 +82,7 @@ Answer each assessed question directly as a paragraph. Put the generated `<!-- r
 
 [Brief example with one paragraph](review-examples/launcher-fixture.md) · [Focused example with a screenshot and an edge case](review-examples/notification-preview.md) · [Consequential example with a comparison table and rollout decision](review-examples/assessed-review-intake.md)
 
-Use the description to explain the intended outcome, the context reviewers need, and the material consequences. Leave routine verification results in the checks. Link evidence reviewers would otherwise have to find, and name any verification limits that affect the decision. [Code review standards and guidelines](https://lanej.io/writing/code-review/).
+Use the description to explain the intended outcome, the context reviewers need, and the material consequences. Leave routine verification results in the checks. Link code or tests inline on the claim they help the reviewer evaluate. Name any verification limits that affect the decision. [Code review standards and guidelines](https://lanej.io/writing/code-review/).
 
 Put machine output and long code at the end in collapsed `<details>` with a descriptive `<summary>`. Keep compatibility risks, recovery conditions, review decisions, and relevant gaps visible. Publisher checks layout and evidence form. The reviewer still decides whether each item supports the claim and whether the assessment missed a material consequence.
 
