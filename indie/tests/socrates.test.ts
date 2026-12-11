@@ -62,6 +62,17 @@ await test("new Socrates authoring requires falsifiable obligations without rewr
   assert.deepEqual(specificationGaps(historical, "brief-v1"), []);
   const marked = { ...historical, authoringContract: "obligations-v1" as const };
   assert.match(specificationGaps(marked, "brief-v1").join("\n"), /R1.*MUST/u);
+  assert.throws(
+    () => applyDraftUpdate(marked, "brief-v1", { ...marked.draft, coverage: { domains: ["engineering"], assessments: [] } }),
+    /Correct requirement\/decision authoring/u,
+  );
+  assert.equal(
+    prepareSpecificationFreeze(
+      { revision: "brief-v1", specification: marked, leadPlan: { mode: LeadMode.Planning, draft: null } },
+      "managed",
+    ).kind,
+    "gaps",
+  );
 
   const baselineValid = {
     ...marked,
