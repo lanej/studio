@@ -118,7 +118,7 @@ async function fixture() {
     }),
     service = new DigestService(store.digests, tracking, store.submissions, directory, () => now, {
       connect,
-      presentation: () => (deferPresentation ? { defer: true } : undefined),
+      presentation: () => ({ defer: deferPresentation }),
       intervalMs: 1000,
       inputRevision: () => JSON.stringify([store.inputRevision(), config.endpoints]),
     });
@@ -181,7 +181,7 @@ async function fixture() {
       });
       service = new DigestService(store.digests, tracking, store.submissions, directory, () => now, {
         connect,
-        presentation: () => (deferPresentation ? { defer: true } : undefined),
+        presentation: () => ({ defer: deferPresentation }),
         intervalMs: 1000,
         inputRevision: () => JSON.stringify([store.inputRevision(), config.endpoints]),
       });
