@@ -808,6 +808,10 @@ export class TrackingService {
   }
 
   checkpointable(): boolean {
+    const attempts = this.store.attempts();
+    const accepted = new Set(
+      attempts.filter((attempt) => attempt.outcome.state === "accepted").map((attempt) => attempt.deliveryId),
+    );
     return (
       this.handoffWork === undefined &&
       this.refreshes.size === 0 &&
@@ -818,13 +822,11 @@ export class TrackingService {
         .deliveries()
         .some(
           (delivery) =>
-            delivery.progress.state === DeliveryState.Pending ||
+            (delivery.progress.state === DeliveryState.Pending && accepted.has(delivery.id)) ||
             delivery.progress.state === DeliveryState.Sending ||
             delivery.progress.state === DeliveryState.Uncertain,
         ) &&
-      !this.store
-        .attempts()
-        .some((attempt) => attempt.outcome.state === "sending" || attempt.outcome.state === "uncertain")
+      !attempts.some((attempt) => attempt.outcome.state === "sending" || attempt.outcome.state === "uncertain")
     );
   }
 

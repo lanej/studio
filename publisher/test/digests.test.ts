@@ -290,6 +290,7 @@ test("response loss and restart reconcile an admitted digest without duplicating
     const value = f.store.digests.active(f.actor.id);
     if (value === undefined) throw new Error("No digest");
     expect(value.state).toBe(DigestState.Uncertain);
+    expect(f.service.checkpointable()).toBe(true);
     const frozen = f.store.digests.version(value.id, value.revision);
     await f.reopen();
     expect(f.store.digests.delivery(frozen.dispatchId.slice(0, 8))).toEqual(frozen);
@@ -299,6 +300,61 @@ test("response loss and restart reconcile an admitted digest without duplicating
     expect(f.queue.operations).toEqual(["add"]);
     expect(f.queue.slots).toHaveLength(1);
     expect(f.store.digests.get(value.id).state).toBe(DigestState.Queued);
+  } finally {
+    await f.close();
+  }
+});
+test("restart does not replay a digest when the previous admission has no positive evidence", async () => {
+  const f = await fixture();
+  try {
+    f.notice("Unconfirmed admission");
+    f.queue.loseAdd = true;
+    await f.flush();
+    const pending = f.store.digests.active(f.actor.id);
+    if (pending === undefined) throw new Error("Fixture digest missing");
+    const version = f.store.digests.version(pending.id, pending.revision);
+    f.queue.slots = [];
+    await f.reopen();
+    await f.flush();
+    expect(f.queue.operations).toEqual(["add"]);
+    expect(f.store.digests.get(pending.id).state).toBe(DigestState.Uncertain);
+    expect(f.service.checkpointable()).toBe(true);
+
+    f.config.endpoints["local"] = { delivery: "queue", socket: "/fixture/replacement.sock" };
+    await f.advance(60000);
+    expect(f.queues.get("/fixture/replacement.sock")?.operations ?? []).toEqual([]);
+    expect(f.store.digests.get(pending.id).state).toBe(DigestState.Uncertain);
+
+    f.queue.history.push({ id: version.dispatchId, body: version.body });
+    await f.advance(60000);
+    expect(f.queue.operations).toEqual(["add"]);
+    expect(f.store.digests.get(pending.id).state).toBe(DigestState.Received);
+  } finally {
+    await f.close();
+  }
+});
+test("a confirmed withdrawal releases the matching interrupted admission after restart", async () => {
+  const f = await fixture();
+  try {
+    f.notice("First revision");
+    f.queue.loseAdd = true;
+    await f.flush();
+    const pending = f.store.digests.active(f.actor.id);
+    const queued = f.queue.slots[0];
+    if (pending === undefined || queued === undefined) throw new Error("Fixture digest missing");
+    f.notice("Replacement revision");
+
+    const withdrawal = { queueId: queued.queueId, clientId: queued.clientId };
+    f.store.digests.save({ ...pending, state: DigestState.Withdrawing }, "queue_cancel_started", withdrawal);
+    expect(await f.queue.cancelQueued(f.actor, queued.queueId)).toBe(true);
+    f.store.digests.event(f.actor.id, pending.id, "queue_cancel_confirmed", { queueId: queued.queueId });
+
+    await f.reopen();
+    await f.flush();
+    expect(f.queue.operations).toEqual(["add", "cancel", "add"]);
+    expect(f.queue.slots).toHaveLength(1);
+    expect(f.queue.slots[0]?.clientId).not.toBe(queued.clientId);
+    expect(f.store.digests.get(pending.id).state).toBe(DigestState.Queued);
   } finally {
     await f.close();
   }

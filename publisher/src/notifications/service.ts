@@ -610,7 +610,10 @@ export class DigestService {
           }
           active = this.store.get(activeId);
           if (terminal(active)) return;
-          if (!desired || desired.socket !== route.socket || this.pending(agent.id).length === 0) {
+          const hasPending = this.pending(agent.id).length > 0;
+          if (hasPending && this.unconfirmedAdmission(active.id))
+            throw new Error("Previous queue admission is unconfirmed; not replaying the digest");
+          if (!desired || desired.socket !== route.socket || !hasPending) {
             this.store.save({ ...active, state: State.Cancelled, nextCheckAt: this.now() }, "digest_cancelled", {
               reason: "No pending queue entry; receipt was not observed",
               historyComplete: history.complete,
@@ -759,6 +762,39 @@ export class DigestService {
     return this.withdrawals(id).length > 0;
   }
 
+  private unconfirmedAdmission(id: string): boolean {
+    const started = this.store.events(id, ["queue_enqueue_started"], 1)[0];
+    if (!started) return false;
+    const admission = started.detail;
+    if (
+      typeof admission !== "object" ||
+      admission === null ||
+      !("dispatchId" in admission) ||
+      typeof admission.dispatchId !== "string" ||
+      !("revision" in admission) ||
+      typeof admission.revision !== "number"
+    )
+      return true;
+    const withdrawals = new Set<string>();
+    for (const { sequence, kind, detail } of this.store.events(id, [
+      "queue_enqueue_confirmed",
+      "digest_queue_observed",
+      "queue_cancel_started",
+      "queue_cancel_confirmed",
+      "queue_cancel_reconciled",
+    ])) {
+      if (sequence <= started.sequence || typeof detail !== "object" || detail === null) continue;
+      if (kind === "queue_enqueue_confirmed" || kind === "digest_queue_observed") {
+        if ("revision" in detail && detail.revision === admission.revision) return false;
+      } else if ("queueId" in detail && typeof detail.queueId === "string") {
+        if (kind === "queue_cancel_started") {
+          if ("clientId" in detail && detail.clientId === admission.dispatchId) withdrawals.add(detail.queueId);
+        } else if (withdrawals.has(detail.queueId)) return false;
+      }
+    }
+    return true;
+  }
+
   private withdrawals(id: string): { queueId: string; clientId: string }[] {
     const pending = new Map<string, { queueId: string; clientId: string }>();
     for (const event of this.store.events(id, [
@@ -891,7 +927,8 @@ export class DigestService {
       this.running.size === 0 &&
       this.queued.size === 0 &&
       !this.hasInputChanges() &&
-      this.store.list().every((value) => terminal(value) && !value.cleanupPending)
+      this.connections.size === 0 &&
+      this.store.list().every((value) => value.state !== State.Enqueueing && value.state !== State.Withdrawing)
     );
   }
 
