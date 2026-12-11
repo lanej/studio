@@ -12,6 +12,7 @@ import { LeadMode } from "../../planning/plan.ts";
 import {
   assessedSpecDraft,
   applyDraftUpdate,
+  authoringContract,
   DecisionDisposition,
   decisionWithEvidence,
   SpecStatus,
@@ -398,6 +399,7 @@ export function registerSocratesControls<T extends SocratesState>(
         row.specification = {
           status: SpecStatus.Interrogating,
           version: 1,
+          authoringContract,
           draft: null,
           acceptedRevision,
         };
@@ -420,8 +422,12 @@ export function registerSocratesControls<T extends SocratesState>(
       Type.Array(
         Type.Object({
           id: Type.String(),
-          outcome: Type.String(),
-          acceptance: Type.String(),
+          outcome: Type.String({
+            description: "Scoped, falsifiable obligation: MUST, MUST NOT, or bounded MUST with units/baseline where relevant. Not a proposed implementation or a general goal.",
+          }),
+          acceptance: Type.String({
+            description: "Observable pass/fail criterion and a counterexample that would violate the requirement; never 'check it works'.",
+          }),
         }),
       ),
     ),
@@ -429,7 +435,9 @@ export function registerSocratesControls<T extends SocratesState>(
       Type.Array(
         Type.Object({
           id: Type.String(),
-          decision: Type.String(),
+          decision: Type.String({
+            description: "Chosen approach or policy, stated independently of the interview. Do not write 'the user selected ...' or duplicate a requirement.",
+          }),
           disposition: Type.Enum(DecisionDisposition),
           uncertainty: Type.String({
             description: "Remaining uncertainty, consequence, and check, or None",
@@ -485,7 +493,7 @@ export function registerSocratesControls<T extends SocratesState>(
       return new Text(theme.fg(context.isError ? "error" : "muted", selectorText(text.join("\n"))), 0, 0);
     },
     description:
-      "Save the specification and property evidence. Supply the complete specification fields when drafting or incorporating an answer. For a coverage-only review, supply just coverage. Start with all applicable assessments, then send only those affected by changes to the brief, decisions, evidence, or plan. The operator freezes the specification in /spec-freeze.",
+      "Save peer requirements and decisions with property evidence. Each new requirement is a falsifiable MUST/MUST NOT/bounded obligation, each decision a consequential choice with rationale (not 'the user selected'). Supply the complete specification fields when drafting or incorporating an answer. For a coverage-only review, supply just coverage. Start with all applicable assessments, then send only those affected by changes to the brief, decisions, evidence, or plan. The operator freezes the specification in /spec-freeze.",
     executionMode: "sequential",
     parameters: specificationParameters,
     async execute(_call, params, _signal, _update, ctx) {

@@ -26,6 +26,33 @@ export enum DecisionDisposition {
   Superseded = "superseded",
 }
 
+/** Semantic authoring rules for new sessions. Historic approved specifications remain readable. */
+export const authoringContract = "obligations-v1" as const;
+
+const normative = /\bMUST(?:\s+NOT)?\b/iu;
+const placeholderAcceptance = /^(?:check|verify|test)(?:\s+(?:it|this|the change|the outcome))?[.!]?$/iu;
+const processDecision =
+  /^(?:(?:decided|observed):\s*)?(?:the\s+)?(?:user|operator|agent|assistant|socrates)\s+(?:selected|chose|picked)\b/iu;
+
+/** A syntactic safeguard, not a substitute for semantic critique of actual falsifiability. */
+export function authoringGaps(draft: LeadSpecification["draft"]): string[] {
+  if (draft === null) return [];
+  const gaps: string[] = [];
+  for (const requirement of draft.requirements) {
+    if (!normative.test(requirement.outcome))
+      gaps.push(`${requirement.id}: state a scoped MUST, MUST NOT, or bounded MUST property`);
+    if (placeholderAcceptance.test(requirement.acceptance))
+      gaps.push(`${requirement.id}: replace generic verification language with an observable pass/fail case`);
+  }
+  for (const decision of draft.decisions) {
+    if (processDecision.test(decision.decision))
+      gaps.push(
+        `${"id" in decision ? decision.id : "Decision"}: state the chosen approach and rationale, not who selected an option`,
+      );
+  }
+  return gaps;
+}
+
 const text = z.string().trim().min(1).max(2000);
 const requirementId = z.string().regex(/^R[1-9]\d*$/u);
 const legacyDecision = z.strictObject({
@@ -128,6 +155,10 @@ export function applyDraftUpdate(
         }
       : input,
   );
+  if (spec.authoringContract === authoringContract && !review.success) {
+    const gaps = authoringGaps(draft);
+    if (gaps.length > 0) throw new Error(`Correct requirement/decision authoring: ${gaps.join("; ")}`);
+  }
   if (spec.exchange?.answer) {
     const id = spec.exchange.prompt.decisionId;
     const prior = trackedDecision(spec.draft, id);
@@ -186,6 +217,7 @@ export type ReviewInput = z.infer<typeof reviewInput>;
 
 export const specRecord = z.strictObject({
   status: z.enum(SpecStatus),
+  authoringContract: z.literal(authoringContract).optional(),
   version: z.number().int().positive(),
   draft: z.union([specDraft, legacyDraft]).nullable(),
   exchange: z
@@ -244,6 +276,7 @@ export function specificationGaps(spec: LeadSpecification, currentRevision: stri
   const draft = spec.draft;
   if (draft === null) return ["Draft the specification"];
   const gaps: string[] = [];
+  if (spec.authoringContract === authoringContract) gaps.push(...authoringGaps(draft));
   if (spec.acceptedRevision !== currentRevision) gaps.push("Refresh the specification against the current brief");
   if (!specDraft.safeParse(draft).success) gaps.push("Review the saved decisions in the current specification format");
   if (spec.exchange)
