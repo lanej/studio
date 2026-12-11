@@ -331,7 +331,11 @@ export class IssueService {
         ) &&
       this.store
         .list()
-        .every((issue) => terminal(issue.stage) || (issue.waiting === Waiting.Paused && issue.assignmentId === ""))
+        .every(
+          (issue) =>
+            terminal(issue.stage) ||
+            (issue.assignmentId === "" && (issue.waiting === Waiting.Paused || issue.waiting === Waiting.Blocked)),
+        )
     );
   }
 
