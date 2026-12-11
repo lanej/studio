@@ -423,10 +423,12 @@ export function registerSocratesControls<T extends SocratesState>(
         Type.Object({
           id: Type.String(),
           outcome: Type.String({
-            description: "Scoped, falsifiable obligation: MUST, MUST NOT, or bounded MUST with units/baseline where relevant. Not a proposed implementation or a general goal.",
+            description:
+              "Scoped, falsifiable obligation: MUST, MUST NOT, or bounded MUST with units/baseline where relevant. Not a proposed implementation or a general goal.",
           }),
           acceptance: Type.String({
-            description: "Observable pass/fail criterion and a counterexample that would violate the requirement; never 'check it works'.",
+            description:
+              "Observable pass/fail criterion and a counterexample that would violate the requirement; never 'check it works'.",
           }),
         }),
       ),
@@ -436,7 +438,8 @@ export function registerSocratesControls<T extends SocratesState>(
         Type.Object({
           id: Type.String(),
           decision: Type.String({
-            description: "Chosen approach or policy, stated independently of the interview. Do not write 'the user selected ...' or duplicate a requirement.",
+            description:
+              "Chosen approach or policy, stated independently of the interview. Do not write 'the user selected ...' or duplicate a requirement.",
           }),
           disposition: Type.Enum(DecisionDisposition),
           uncertainty: Type.String({

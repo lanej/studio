@@ -63,7 +63,11 @@ await test("new Socrates authoring requires falsifiable obligations without rewr
   const marked = { ...historical, authoringContract: "obligations-v1" as const };
   assert.match(specificationGaps(marked, "brief-v1").join("\n"), /R1.*MUST/u);
   assert.throws(
-    () => applyDraftUpdate(marked, "brief-v1", { ...marked.draft, coverage: { domains: ["engineering"], assessments: [] } }),
+    () =>
+      applyDraftUpdate(marked, "brief-v1", {
+        ...marked.draft,
+        coverage: { domains: ["engineering"], assessments: [] },
+      }),
     /Correct requirement\/decision authoring/u,
   );
   assert.equal(
@@ -106,9 +110,7 @@ await test("new Socrates authoring requires falsifiable obligations without rewr
     ...valid,
     draft: {
       ...valid.draft,
-      decisions: [
-        { ...firstDecision, decision: "The user selected the local archive option." },
-      ],
+      decisions: [{ ...firstDecision, decision: "The user selected the local archive option." }],
     },
   };
   assert.match(specificationGaps(narration, "brief-v1").join("\n"), /not an observation or who selected/u);
