@@ -212,7 +212,7 @@ export function socratesProvider(beadsProject: string, guidance: string) {
           requirements: [
             {
               id: "R1",
-              outcome: "Preview and apply the reviewed CSV.",
+              outcome: "The import MUST preview changes without writing and MUST apply only the reviewed CSV.",
               acceptance: pending ? "Preview writes zero rows." : csvAcceptance,
             },
           ],
@@ -369,7 +369,7 @@ export function socratesProvider(beadsProject: string, guidance: string) {
           requirements: [
             {
               id: "R1",
-              outcome: "Keep assessment freshness consistent",
+              outcome: "After a requirement changes, the sidebar and inspector MUST report the same assessment freshness state.",
               acceptance: resolved ? ownershipCriterion : "Reopen the sidebar after a requirement changes.",
             },
           ],
