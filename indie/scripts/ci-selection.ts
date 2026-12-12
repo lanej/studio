@@ -36,6 +36,7 @@ const collectionWorkflows = [
   "copydesk-neovim.yml",
   "copydesk-protobuf-quality.yml",
   "copydesk-typescript-quality.yml",
+  "documentation-preview-refresh.yml",
   "documentation.yml",
   "one-sheet.yml",
   "producer-check.yml",

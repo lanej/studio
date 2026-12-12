@@ -55,28 +55,29 @@ test.skipIf(!existsSync(new URL("collection-release.yml", collectionWorkflows)))
     const pathFilter = z.object({ paths: z.array(z.string()).nonempty() });
     const triggers = z.object({ on: z.object({ push: pathFilter, pull_request: pathFilter }) });
     const filters = new Map<string, string[]>();
+    const eventOnly = new Set(["collection-release.yml", "documentation-preview-refresh.yml", "update-pi.yml"]);
     for (const file of (await readdir(collectionWorkflows)).sort()) {
-      if (!file.endsWith(".yml") || file === "collection-release.yml" || file === "update-pi.yml") continue;
+      if (!file.endsWith(".yml") || eventOnly.has(file)) continue;
       const definition = triggers.parse(parse(await readFile(new URL(file, collectionWorkflows), "utf8")));
       assert.deepEqual(definition.on.push.paths, definition.on.pull_request.paths, file);
       assert(matchesPaths(definition.on.pull_request.paths, [`.github/workflows/${file}`]), file);
       filters.set(file, definition.on.pull_request.paths);
     }
     const cases = {
-      "README.md": [],
-      "copydesk/docs/architecture.md": [],
-      "indie/docs/guide.md": [],
-      "producer/docs/brand/README.md": [],
-      "publisher/docs/pr-submission.md": [],
-      "stagehand/docs/brand/README.md": [],
-      "one-sheet/examples/ky-retry/README.md": [],
+      "README.md": ["documentation.yml"],
+      "copydesk/docs/architecture.md": ["documentation.yml"],
+      "indie/docs/guide.md": ["documentation.yml"],
+      "producer/docs/brand/README.md": ["documentation.yml"],
+      "publisher/docs/pr-submission.md": ["documentation.yml"],
+      "stagehand/docs/brand/README.md": ["documentation.yml"],
+      "one-sheet/examples/ky-retry/README.md": ["documentation.yml"],
       "one-sheet/src/main.rs": ["one-sheet.yml"],
-      "one-sheet/examples/ky-retry/detail-782/diagram.svg": ["one-sheet.yml"],
+      "one-sheet/examples/ky-retry/detail-782/diagram.svg": ["documentation.yml", "one-sheet.yml"],
       "producer/runtime/worker.ts": ["beads.yml", "check.yml", "producer-check.yml"],
       "producer/tests/runtime-start.test.ts": ["producer-check.yml"],
       "indie/tests/one-sheet-cli.test.ts": ["check.yml"],
-      "indie/docs/assets/diagram-containers.png": ["check.yml"],
-      "indie/docs/assets/webhook-redelivery.mmd": ["check.yml"],
+      "indie/docs/assets/diagram-containers.png": ["check.yml", "documentation.yml"],
+      "indie/docs/assets/webhook-redelivery.mmd": ["check.yml", "documentation.yml"],
       "stagehand/scripts/test.sh": ["stagehand-go-quality.yml", "stagehand-native.yml"],
       "stagehand/scripts/install-worktree": ["stagehand-go-quality.yml", "stagehand-native.yml"],
       "stagehand/internal/cleanup.sh": ["beads.yml", "stagehand-go-quality.yml", "stagehand-native.yml"],
