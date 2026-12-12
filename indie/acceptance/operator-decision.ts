@@ -442,6 +442,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
             "PI_CODING_AGENT_DIR",
             "STUDIO_CONFIG",
             "STUDIO_STATE_DIR",
+            "STUDIO_PRODUCER_SOCKET",
             "PI_SKIP_VERSION_CHECK",
             "PI_TELEMETRY",
             "GIT_CONFIG_GLOBAL",

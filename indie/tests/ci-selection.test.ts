@@ -82,6 +82,7 @@ test.skipIf(!existsSync(new URL("collection-release.yml", collectionWorkflows)))
       "stagehand/internal/cleanup.sh": ["beads.yml", "stagehand-go-quality.yml", "stagehand-native.yml"],
       "publisher/src/cli.ts": ["publisher-checks.yml", "publisher-typescript-quality.yml"],
       "publisher/proto/octomanager/v2/operations.proto": [
+        "documentation.yml",
         "publisher-checks.yml",
         "publisher-protobuf-quality.yml",
         "publisher-typescript-quality.yml",
