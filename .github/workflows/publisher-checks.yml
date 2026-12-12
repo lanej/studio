@@ -11,6 +11,7 @@ on:
       - 'publisher/src/**'
       - 'publisher/test/**'
       - 'publisher/scripts/**'
+      - 'publisher/skills/**'
       - 'publisher/bin/**'
       - 'publisher/biome.json'
       - 'publisher/octo-manager.toml'

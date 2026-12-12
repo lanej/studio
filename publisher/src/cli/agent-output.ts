@@ -47,6 +47,7 @@ const outputs: Record<Capability, Readonly<Record<string, Projection>>> = {
 };
 
 export const agentOutputExceptions: Readonly<Record<string, string>> = {
+  skill: "Bundled Markdown workflow guidance",
   serve: "Long-running server readiness protocol",
   lifecycle: "Version 1 native activation evidence protocol",
   dashboard: "Interactive terminal application",

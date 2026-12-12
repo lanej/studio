@@ -84,5 +84,6 @@ export interface CommandSpec {
   capability: Capability;
   description: string;
   options?: string[];
+  afterHelp?: string;
   hidden?: boolean;
 }

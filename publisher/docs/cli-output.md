@@ -10,6 +10,8 @@ Agent mode returns command-specific JSON. It removes bookkeeping and historical 
 | `OCTO_MANAGER_AGENT=0` | Disables automatic detection; explicit `--agent` still wins. Combine with `--json` for ordinary JSON in an agent shell. |
 | `--full` | Complete JSON inspection for a read-only command. Rejected for mutations before contacting the coordinator. |
 
+Help is available offline. `publisher --help` in agent mode prints the same Markdown as `publisher skill`. Commands with a matching workflow guide show it alongside their usage and options. Use `OCTO_MANAGER_AGENT=0` for conventional help.
+
 For example, `pause` returns `{"scheduler":"paused"}`. `pr show ID` retains its `pr` object, ownership, lifecycle, head/base revisions, observation time and refresh diagnostics. `message ID` retains all member identities, applicability and receipts, plus the PR URL, exact head and method of a merge offer. Completed job inspection retains its task and result. An underlying failed refresh remains a diagnostic in a successfully retrieved result; command completion does not establish refresh success or action resolution.
 
 There is no local row allowance or byte budget in agent mode. Every collection retains its complete server-selected page, order, cursor, total and continuation flags. Independent collections cannot consume each other's allowance. Summaries, findings, identifiers and evidence links are not shortened. Integer fields beyond JavaScript’s safe numeric range use decimal strings so cursors remain exact. Existing server response limits and pagination still apply; callers continue using each command's original cursor semantics.
