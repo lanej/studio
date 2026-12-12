@@ -26,8 +26,9 @@ export class ReviewPublicationStore {
     try {
       if (!lstatSync(file).isFile()) throw new Error("Review publication storage must be a regular file");
     } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
         throw new Error("Review publication storage is unavailable", { cause: error });
+      }
     }
     this.db = new DatabaseSync(file);
     chmodSync(file, 0o600);
@@ -66,8 +67,9 @@ export class ReviewPublicationStore {
       (review_url !== null && typeof review_url !== "string") ||
       (rejected_status !== null && typeof rejected_status !== "number") ||
       (retry_at_ms !== null && typeof retry_at_ms !== "number")
-    )
+    ) {
       throw new Error("Invalid saved review publication receipt");
+    }
     return {
       pullRequestUrl: pull_url,
       reviewedHeadSha: head_sha,
@@ -98,8 +100,9 @@ export class ReviewPublicationStore {
   }
 
   requireRetryDeadline(retryAtMs: number): void {
-    if (this.now() < retryAtMs)
+    if (this.now() < retryAtMs) {
       throw new Error(`GitHub rate limited this publication; retry after ${new Date(retryAtMs).toISOString()}`);
+    }
   }
 
   rateLimited(reviewId: string, retryAtMs: number): void {

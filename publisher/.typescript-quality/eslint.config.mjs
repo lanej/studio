@@ -63,5 +63,11 @@ export default function config(root, programs) {
       'no-constant-condition': ['error', { checkLoops: false }],
       'no-debugger': 'error',
     },
+  }, {
+    files: ['src/review/**/*.{ts,tsx,mts,cts}', 'src/notifications/render.ts'],
+    rules: {
+      curly: ['error', 'multi-line'],
+      'no-nested-ternary': 'error',
+    },
   });
 }

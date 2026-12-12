@@ -11,6 +11,7 @@ import {
   ReviewFailedSchema,
   ReviewFailureReason,
   ReviewService,
+  type Review,
 } from "../gen/producer/v1/review_pb.js";
 import { canonicalPR } from "../github/pr-identity.js";
 import { githubReads } from "../github/reads.js";
@@ -26,8 +27,9 @@ function trustedDirectory(directory: string): Stats {
     !stat.isDirectory() ||
     (stat.uid !== 0 && stat.uid !== owner) ||
     ((stat.mode & 0o022) !== 0 && (stat.mode & 0o1000) === 0)
-  )
+  ) {
     throw new Error("Producer Unix socket directory has an untrusted ancestor");
+  }
   return stat;
 }
 
@@ -70,8 +72,9 @@ export async function reviewCLI(parsed: ParsedCommand): Promise<void> {
   const [command, input] = parsed.positionals;
   const socketPath = parsed.values["producer-socket"];
   const directory = parsed.values.state;
-  if (input === undefined || directory === undefined || typeof socketPath !== "string")
+  if (input === undefined || directory === undefined || typeof socketPath !== "string") {
     throw new Error("A Producer socket, Publisher state directory and review target are required");
+  }
   if (command === "review-request") {
     const pullRequestUrl = canonicalPR(input);
     const requestId = parsed.values["request-id"];
@@ -82,8 +85,9 @@ export async function reviewCLI(parsed: ParsedCommand): Promise<void> {
     try {
       ({ reviewId } = await client.lookupReview(request));
     } catch (error) {
-      if (!(error instanceof ConnectError) || error.code !== Code.NotFound)
+      if (!(error instanceof ConnectError) || error.code !== Code.NotFound) {
         throw error instanceof Error ? error : new Error(String(error));
+      }
       await trackedDraft(directory, pullRequestUrl);
       await draftSnapshot(githubReads, pullRequestUrl);
       ({ reviewId } = await client.submitReview(request));
@@ -120,31 +124,11 @@ export async function reviewCLI(parsed: ParsedCommand): Promise<void> {
   }
   if (command !== "review-status") throw new Error("Unknown review command");
   const review = await loadReview(socketPath, input);
-  const state = review.state.case;
-  const details =
-    review.state.case === "completed"
-      ? {
-          reviewedHeadSha: review.state.value.reviewedHeadSha,
-          findings: review.state.value.findings.length,
-        }
-      : review.state.case === "failed"
-        ? {
-            reason: Object.hasOwn(ReviewFailureReason, review.state.value.reason)
-              ? ReviewFailureReason[review.state.value.reason]
-              : "UNKNOWN",
-          }
-        : {};
-  const evidence = !parsed.output.full
-    ? undefined
-    : review.state.case === "completed"
-      ? toJson(ReviewCompletedSchema, review.state.value)
-      : review.state.case === "failed"
-        ? toJson(ReviewFailedSchema, review.state.value)
-        : undefined;
+  const { details, evidence } = reviewStatusDetails(review.state, parsed.output.full);
   printResult(parsed, {
     reviewId: input,
     pullRequestUrl: canonicalPR(review.pullRequestUrl),
-    state,
+    state: review.state.case,
     ...details,
     ...(evidence === undefined
       ? {}
@@ -156,11 +140,36 @@ export async function reviewCLI(parsed: ParsedCommand): Promise<void> {
   });
 }
 
+function reviewStatusDetails(state: Review["state"], full: boolean) {
+  switch (state.case) {
+    case "completed":
+      return {
+        details: {
+          reviewedHeadSha: state.value.reviewedHeadSha,
+          findings: state.value.findings.length,
+        },
+        evidence: full ? toJson(ReviewCompletedSchema, state.value) : undefined,
+      };
+    case "failed": {
+      const { reason } = state.value;
+      return {
+        details: { reason: Object.hasOwn(ReviewFailureReason, reason) ? ReviewFailureReason[reason] : "UNKNOWN" },
+        evidence: full ? toJson(ReviewFailedSchema, state.value) : undefined,
+      };
+    }
+    case "queued":
+    case "running":
+    case undefined:
+      return { details: {}, evidence: undefined };
+  }
+}
+
 async function loadReview(socketPath: string, input: string) {
   const { review } = await producerClient(socketPath).getReview({
     reviewId: input,
   });
-  if (review?.reviewId !== input || review.state.case === undefined)
+  if (review?.reviewId !== input || review.state.case === undefined) {
     throw new Error("Producer did not return the requested review");
+  }
   return review;
 }

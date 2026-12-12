@@ -37,8 +37,9 @@ export async function draftSnapshot(github: Pick<GitHubReads, "read">, url: stri
   if (pr["state"] !== "open" || pr["draft"] !== true) throw new Error("Independent review requires an open draft PR");
   const head = githubRecord(pr["head"])["sha"];
   const target = githubRecord(pr["base"])["sha"];
-  if (typeof head !== "string" || !sha.test(head) || typeof target !== "string" || !sha.test(target))
+  if (typeof head !== "string" || !sha.test(head) || typeof target !== "string" || !sha.test(target)) {
     throw new Error("GitHub did not provide the exact draft PR revision");
+  }
   return { head, target };
 }
 
@@ -59,8 +60,9 @@ function matchingReview(
     review["state"] !== "COMMENTED" ||
     review["commit_id"] !== head ||
     positiveId(githubRecord(review["user"])["id"]) !== actorId
-  )
+  ) {
     return undefined;
+  }
   return `${url}#pullrequestreview-${id}`;
 }
 
@@ -162,8 +164,9 @@ function literalText(text: string, limit: number): string {
 }
 
 export function prepareReview(review: ReviewCompleted, files: DiffFile[]): { body: string; comments: ReviewComment[] } {
-  if (review.findings.length > maxFindings)
+  if (review.findings.length > maxFindings) {
     throw new Error(`Producer returned more than ${String(maxFindings)} findings; inspect the retained review`);
+  }
   const comments: ReviewComment[] = [];
   const body = [`Independent review of \`${review.reviewedHeadSha}\``, "", literalText(review.summary, 2000)];
   for (const finding of review.findings) {
@@ -196,12 +199,14 @@ export async function recoverPublication(
     store.requireRetryDeadline(retryAtMs);
     return undefined;
   }
-  if (rejectedStatus !== undefined)
+  if (rejectedStatus !== undefined) {
     throw new Error(`GitHub rejected this publication (HTTP ${String(rejectedStatus)})`);
+  }
   const reviewUrl =
     attempt.reviewUrl ?? (await recoverReview(github, pullRequestUrl, marker, actorId, reviewedHeadSha));
-  if (reviewUrl === undefined)
+  if (reviewUrl === undefined) {
     throw new Error("Review publication is unconfirmed; inspect GitHub or retry reconciliation");
+  }
   if (attempt.reviewUrl === undefined) store.confirm(id, reviewUrl);
   return { pullRequestUrl, reviewedHeadSha, reviewUrl };
 }
@@ -217,8 +222,9 @@ export async function publishReview(
   if (!sha.test(head)) throw new Error("Producer did not provide a valid reviewed head SHA");
   const receipt = await recoverPublication(store, id, github);
   if (receipt !== undefined) {
-    if (receipt.pullRequestUrl !== url || receipt.reviewedHeadSha !== head)
+    if (receipt.pullRequestUrl !== url || receipt.reviewedHeadSha !== head) {
       throw new Error("Producer review identity conflicts with the saved publication receipt");
+    }
     return receipt.reviewUrl;
   }
   const snapshot = await draftSnapshot(github, url);
@@ -248,8 +254,9 @@ export async function publishReview(
     store.confirm(id, link);
     return link;
   } catch (error) {
-    if (!attempt.sent)
+    if (!attempt.sent) {
       throw error instanceof Error ? error : new Error("Review publication could not start", { cause: error });
+    }
     if (error instanceof GitHubRateLimitError) {
       store.rateLimited(id, error.retryAtMs);
       throw error;

@@ -94,7 +94,22 @@ export function renderTerminalNotice(body: string): string {
     .join("\n");
 }
 
-const nextActions = {
+const signalPriority = [
+  "conflict",
+  "check_failed",
+  "changes_requested",
+  "feedback_assessment",
+  "review_feedback",
+  "blocked",
+  "review_unavailable",
+  "ready",
+  "checks_completed",
+  "checks_passed",
+] as const;
+
+type PRSignal = (typeof signalPriority)[number];
+
+const nextActions: Record<PRSignal, string> = {
   conflict: "Inspect merge conflict",
   check_failed: "Inspect failed checks",
   changes_requested: "Inspect requested changes",
@@ -105,15 +120,11 @@ const nextActions = {
   ready: "Inspect readiness evidence",
   checks_completed: "Check merge readiness",
   checks_passed: "Check merge readiness",
-} as const;
-
-type PRSignal = keyof typeof nextActions;
+};
 
 function prSignal(value: string): value is PRSignal {
   return Object.hasOwn(nextActions, value);
 }
-
-const signalOrder = Object.keys(nextActions).filter(prSignal);
 
 interface DigestEntry extends NoticeView {
   revision?: { head: string; signal: PRSignal };
@@ -139,13 +150,14 @@ export function digestGroups(
     const entry: DigestEntry = noticeView(notice, message.actionId);
     const shown = presentation?.(message);
     const status = shown?.status;
-    if (status !== undefined)
+    if (status !== undefined) {
       entry.title = {
         ready: "Ready",
         review_unavailable: "Checks complete · review status unavailable",
         blocked: "Checks complete · merge prerequisites not met",
         feedback_assessment: "Checks complete · Review feedback requires owner assessment",
       }[status];
+    }
     const signal = status ?? notice.kind;
     const head = shown?.head ?? notice.head;
     if (
@@ -155,8 +167,9 @@ export function digestGroups(
       prSignal(signal) &&
       head !== undefined &&
       /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u.test(head)
-    )
+    ) {
       entry.revision = { head, signal };
+    }
     const key = entry.group.url ?? (notice.kind === "issue" ? notice.subject?.id : undefined) ?? "octo";
     let group = groups.get(key);
     if (!group) {
@@ -164,8 +177,9 @@ export function digestGroups(
       groups.set(key, group);
     }
     group.entries.push(entry);
-    for (const instruction of shown?.instructions?.split("\n") ?? [])
+    for (const instruction of shown?.instructions?.split("\n") ?? []) {
       if (instruction !== "" && !group.instructions.includes(instruction)) group.instructions.push(instruction);
+    }
   }
   return [...groups.values()];
 }
@@ -183,8 +197,9 @@ function renderGroup(group: DigestGroup, coveredMerges: ReadonlySet<string>): st
       entry.mergedChainSize === undefined &&
       entry.group.url !== undefined &&
       coveredMerges.has(entry.group.url)
-    )
+    ) {
       continue;
+    }
     if (entry.revision === undefined) {
       const line = heading(entry);
       standalone.set(line, (standalone.get(line) ?? 0) + 1);
@@ -208,7 +223,7 @@ function renderGroup(group: DigestGroup, coveredMerges: ReadonlySet<string>): st
       ? head
       : prefix;
     const object = revisions.size > 1 ? `${link} @ ${displayHead}` : link;
-    const ordered = signalOrder.flatMap((signal) => {
+    const ordered = signalPriority.flatMap((signal) => {
       const item = signals.get(signal);
       return item ? [{ signal, ...item }] : [];
     });
@@ -232,7 +247,7 @@ export function renderDigest(
 ): { body: string; messageIds: string[]; mergeTarget?: ReceiptTarget } {
   const candidates = messages.slice(0, 20);
   const presentations = new Map(candidates.map((message) => [message.id, presentation?.(message)]));
-  function target(rows: AgentMessage[]): ReceiptTarget | undefined {
+  function commonMergeTarget(rows: AgentMessage[]): ReceiptTarget | undefined {
     let selected: ReceiptTarget | undefined;
     for (const row of rows) {
       const current = presentations.get(row.id)?.mergeTarget;
@@ -242,7 +257,7 @@ export function renderDigest(
     }
     return selected;
   }
-  function body(rows: AgentMessage[]): string {
+  function renderBody(rows: AgentMessage[]): string {
     const groups = digestGroups(rows, (message) => presentations.get(message.id) ?? {});
     const coveredMerges = new Set(
       groups.flatMap(({ entries }) => entries.flatMap((entry) => entry.mergedChainPRs ?? [])),
@@ -252,15 +267,20 @@ export function renderDigest(
       .filter((line) => line !== "")
       .join("\n");
   }
+
   const selected: AgentMessage[] = [];
+  let body = "";
   for (const message of candidates) {
-    if (Buffer.byteLength(body([...selected, message])) > 6000) break;
+    const nextBody = renderBody([...selected, message]);
+    if (Buffer.byteLength(nextBody) > 6000) break;
     selected.push(message);
+    body = nextBody;
   }
+
   if (selected.length === 0) throw new Error("No notification fits the digest size bound");
-  const mergeTarget = target(selected);
+  const mergeTarget = commonMergeTarget(selected);
   return {
-    body: body(selected),
+    body,
     messageIds: selected.map((message) => message.id),
     ...(!mergeTarget ? {} : { mergeTarget }),
   };
