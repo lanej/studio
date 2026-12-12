@@ -46,6 +46,16 @@ A job file describes one task with `key`, `title`, `description`, and `acceptanc
 
 Execution API requests are limited to 1 MiB. Indie measures the encoded graph and retained specification before sending. If they exceed the limit, the plan stays editable so the operator can shorten and review it again.
 
+### Run the job smoke test
+
+With Indie, Producer, Stagehand’s `worktree`, Beads, and Dolt installed, run this from `indie/` after installing its pinned dependencies:
+
+```sh
+bun run test:producer-job-smoke -- --bd "$(command -v bd)" --dolt "$(command -v dolt)"
+```
+
+The smoke test uses the Producer and Indie launchers on `PATH`. Pass `--indie ./scripts/indie` to test the Indie checkout. The test starts a disposable Beads database and Producer socket, submits and replays one job, checks the committed marker and closed bead, and compares status from both CLIs. A scripted loopback model supplies the worker and reviewer responses.
+
 ## Indie integration
 
 Producer owns Beads connections, credentials, and task operations, including the read-only native workspace reader. Indie sends its approved plan revision and task requests over the private control socket. Both components use the existing Studio configuration and retained SQLite format, so existing task IDs, claims, and attempts carry forward. Install compatible versions and restart the control API after upgrading. A running Producer process holds a shared lock on its installed Indie package. Stop the control API and supervisor and let active task hosts settle before upgrading Indie. The runtime and dashboard sources were extracted from the [Studio source at the split](https://github.com/lanej/studio/tree/a948cf614dcb98da598d6a8d2a5f527ab0a3ea27/execution).
