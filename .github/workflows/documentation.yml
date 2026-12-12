@@ -1,0 +1,111 @@
+name: Documentation
+
+on:
+  push:
+    branches: [main]
+    paths: &documentation
+      - '.github/workflows/documentation.yml'
+      - 'docs-site/**'
+      - 'indie/docs/brand/studio-mark-midnight.svg'
+      - 'producer/proto/**'
+      - 'publisher/proto/**'
+      - 'publisher/buf.yaml'
+      - 'copydesk/proto/**'
+      - 'copydesk/buf.yaml'
+      - 'copydesk/buf.lock'
+  pull_request:
+    paths: *documentation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-documentation-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and check documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      reference_sha: ${{ steps.build.outputs.reference_sha }}
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Read GitHub Pages configuration
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        id: pages
+        uses: actions/configure-pages@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: docs-site
+      - name: Build and check the documentation
+        id: build
+        env:
+          STUDIO_DOCS_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          npm run build
+          printf '%s\n' "$GITHUB_SHA" > dist/revision.txt
+          reference=dist/reference/producer/services/producer-v1-reviewservice/submitreview/index.html
+          digest=$(sha256sum "$reference" | cut -d ' ' -f 1)
+          printf 'reference_sha=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+        working-directory: docs-site
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: studio-documentation
+          path: docs-site/dist/
+          if-no-files-found: error
+
+      - uses: actions/upload-pages-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: docs-site/dist/
+
+  deploy:
+    name: Deploy and verify GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy documentation
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Verify published revision and API reference
+        env:
+          PAGES_URL: ${{ steps.deployment.outputs.page_url }}
+          REFERENCE_SHA: ${{ needs.build.outputs.reference_sha }}
+        run: |
+          site="https://${PAGES_URL#*://}"
+          site="${site%/}"
+          reference="$site/reference/producer/services/producer-v1-reviewservice/submitreview/"
+          downloaded="$RUNNER_TEMP/studio-reference.html"
+          for _ in {1..18}; do
+            revision=$(curl --fail --silent --location --max-time 10 "$site/revision.txt?revision=$GITHUB_SHA" || true)
+            if [[ "$revision" == "$GITHUB_SHA" ]] &&
+              curl --fail --silent --location --max-time 10 "$reference?revision=$GITHUB_SHA" --output "$downloaded" &&
+              printf '%s  %s\n' "$REFERENCE_SHA" "$downloaded" | sha256sum --check --status; then
+              echo "Verified $site at $GITHUB_SHA."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "The published site at $site did not match the build for $GITHUB_SHA." >&2
+          exit 1

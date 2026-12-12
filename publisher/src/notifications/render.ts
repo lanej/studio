@@ -37,8 +37,8 @@ function objectLabel(url: string) {
   return { repository, label: `${repository} ${short}`, short };
 }
 
-function heading(view: NoticeView): string {
-  const outcome = view.merged ? "**Merged**" : view.title;
+function heading(view: NoticeView, nextAction?: string): string {
+  const outcome = view.merged ? "**Merged**" : (nextAction ?? view.title);
   const url = view.group.url;
   if (url === undefined) return view.merged ? outcome : `${view.group.label} · ${outcome}`;
 
@@ -61,8 +61,14 @@ function heading(view: NoticeView): string {
   return `${outcome} · ${link}${chain}`;
 }
 
-export function renderDirectNotice(notice: SafeNotice): string {
-  return heading(noticeView(notice, ""));
+export function renderDirectNotice(notice: SafeNotice, checkRepairAllowed = false): string {
+  return heading(noticeView(notice, ""), checkRepairAction(notice, checkRepairAllowed));
+}
+
+function checkRepairAction(notice: SafeNotice, allowed: boolean | undefined): string | undefined {
+  if (notice.kind === "check_failed" && notice.role === "owner" && allowed === true) return "Fix failing checks";
+
+  return undefined;
 }
 
 export function renderTerminalNotice(body: string): string {
@@ -132,6 +138,7 @@ function prSignal(value: string): value is PRSignal {
 
 interface DigestEntry extends NoticeView {
   revision?: { head: string; signal: PRSignal };
+  nextAction?: string;
 }
 
 export interface DigestGroup {
@@ -140,7 +147,12 @@ export interface DigestGroup {
   instructions: string[];
 }
 
-function presentDigestEntry(view: NoticeView, notice: SafeNotice, shown: MessagePresentation | undefined): DigestEntry {
+function presentDigestEntry(
+  view: NoticeView,
+  notice: SafeNotice,
+  shown: MessagePresentation | undefined,
+  checkRepairAllowed: boolean | undefined,
+): DigestEntry {
   const entry: DigestEntry = view;
   const status = shown?.status;
   if (status !== undefined) {
@@ -151,6 +163,9 @@ function presentDigestEntry(view: NoticeView, notice: SafeNotice, shown: Message
       feedback_assessment: "Checks complete · Review feedback requires owner assessment",
     }[status];
   }
+
+  const nextAction = status === undefined ? checkRepairAction(notice, checkRepairAllowed) : undefined;
+  if (nextAction !== undefined) entry.nextAction = nextAction;
 
   const signal = status ?? notice.kind;
   const head = shown?.head ?? notice.head;
@@ -181,7 +196,7 @@ export function digestGroups(
     };
     const view = noticeView(notice, message.actionId);
     const shown = presentation?.(message);
-    const entry = presentDigestEntry(view, notice, shown);
+    const entry = presentDigestEntry(view, notice, shown, message.checkRepairAllowed);
     const key = entry.group.url ?? (notice.kind === "issue" ? notice.subject?.id : undefined) ?? "octo";
     let group = groups.get(key);
     if (!group) {
@@ -204,6 +219,7 @@ function withCount(label: string, count: number): string {
 interface SignalCount {
   title: string;
   count: number;
+  nextAction: string | undefined;
 }
 
 function renderRevisionLine(reference: string, signals: ReadonlyMap<PRSignal, SignalCount>): string | undefined {
@@ -214,12 +230,12 @@ function renderRevisionLine(reference: string, signals: ReadonlyMap<PRSignal, Si
   const first = ordered[0];
   if (first === undefined) return undefined;
 
-  if (ordered.length === 1) return withCount(`${first.title} · ${reference}`, first.count);
+  if (ordered.length === 1) return withCount(`${first.nextAction ?? first.title} · ${reference}`, first.count);
 
   const reasons = ordered.map(({ signal, title, count }) =>
     withCount(signal === "ready" && first.signal !== "ready" ? "Readiness reported" : title, count),
   );
-  return [reference, ...reasons, nextActions[first.signal]].join(" · ");
+  return [reference, ...reasons, first.nextAction ?? nextActions[first.signal]].join(" · ");
 }
 
 function summarizeDigestEntries(entries: DigestEntry[], coveredMerges: ReadonlySet<string>) {
@@ -236,7 +252,7 @@ function summarizeDigestEntries(entries: DigestEntry[], coveredMerges: ReadonlyS
     }
 
     if (entry.revision === undefined) {
-      const line = heading(entry);
+      const line = heading(entry, entry.nextAction);
       standalone.set(line, (standalone.get(line) ?? 0) + 1);
       continue;
     }
@@ -248,7 +264,12 @@ function summarizeDigestEntries(entries: DigestEntry[], coveredMerges: ReadonlyS
       revisions.set(head, signals);
     }
 
-    signals.set(signal, { title: entry.title, count: (signals.get(signal)?.count ?? 0) + 1 });
+    const previous = signals.get(signal);
+    signals.set(signal, {
+      title: entry.title,
+      count: (previous?.count ?? 0) + 1,
+      nextAction: entry.nextAction ?? previous?.nextAction,
+    });
   }
   return { standalone, revisions };
 }
