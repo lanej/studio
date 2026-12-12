@@ -29,7 +29,7 @@ async function fixture(overflow = false, startsBeforePi = false, linuxOnly = fal
   if (git.exitCode !== 0) throw new Error(git.stderr.toString());
   Bun.spawnSync(["git", "-C", root, "remote", "add", "origin", "git@github.com:owner/repo.git"]);
   await writeFile(
-    join(root, "octo-manager.toml"),
+    join(root, "publisher.toml"),
     config +
       (overflow
         ? `
@@ -170,7 +170,7 @@ require = ["resources (ubuntu-latest)", "merge-status:Pi macOS verification"]
       );
     },
     async removeSubstitutions() {
-      await writeFile(join(root, "octo-manager.toml"), config);
+      await writeFile(join(root, "publisher.toml"), config);
       coordinator.store.repositories.tick();
     },
     loseSourceEvidence() {
@@ -182,7 +182,7 @@ require = ["resources (ubuntu-latest)", "merge-status:Pi macOS verification"]
     },
     withdrawAtDispatch() {
       beforeDispatch = () => {
-        writeFileSync(join(root, "octo-manager.toml"), config);
+        writeFileSync(join(root, "publisher.toml"), config);
         coordinator.store.repositories.tick();
       };
     },
@@ -246,19 +246,37 @@ test("invalid or removed policy suspends inheritance, retains last valid instruc
     const instructions = () =>
       f.c.store.repositories.instructions(f.pr.id, f.pr.ownerAgentId, [NotificationState.ReviewFeedback]);
     expect(instructions()).toBe("Repair the review findings.");
-    await writeFile(join(f.root, "octo-manager.toml"), "invalid [[[");
+    const path = join(f.root, "publisher.toml");
+    const nextStep = () => f.c.store.repositories.nextStep(f.pr.id, f.pr.ownerAgentId, "ready");
+    await writeFile(path, config + '[notifications.next_steps]\nready = "Review the release checklist."\n');
+    f.c.store.repositories.tick();
+    expect(nextStep()).toBe("Review the release checklist.");
+    await writeFile(path, config + '[notifications.next_steps]\nready = "First line\\nSecond line"\n');
+    expect(() => load(f.root)).toThrow("Next steps must be a single trimmed line");
+    for (const prompt of [
+      "Run publisher pr ready https://github.com/owner/repo/pull/1 --head " + "a".repeat(40),
+      "publisher --state /tmp/p pr ready https://github.com/a/b/pull/1 --head " + "a".repeat(40),
+      "publisher pr --state /tmp/p ready https://github.com/a/b/pull/1 --head " + "a".repeat(40),
+      "publisher merge --expected-pr https://github.com/a/b/pull/1 12345678",
+      "Click [here](https://example.invalid)",
+    ]) {
+      await writeFile(path, config + `[notifications.next_steps]\nready = ${JSON.stringify(prompt)}\n`);
+      expect(() => load(f.root)).toThrow("Next steps must use plain text");
+    }
     f.c.store.repositories.tick();
     expect(f.c.store.merging.entry(url).autoMerge).toBe(false);
     expect(instructions()).toBe("Repair the review findings.");
+    expect(nextStep()).toBe("Review the release checklist.");
     const sequence = f.c.store.sequence();
     const inputRevision = f.c.store.inputRevision();
     f.c.store.repositories.tick();
     expect(f.c.store.sequence()).toBe(sequence);
     expect(f.c.store.inputRevision()).toBe(inputRevision);
-    await writeFile(join(f.root, "octo-manager.toml"), config);
+    await writeFile(join(f.root, "publisher.toml"), config);
     f.c.store.repositories.tick();
     expect(f.c.store.merging.entry(url).autoMerge).toBe(true);
-    await rm(join(f.root, "octo-manager.toml"));
+    expect(nextStep()).toBeUndefined();
+    await rm(join(f.root, "publisher.toml"));
     f.c.store.repositories.tick();
     expect(f.c.store.merging.entry(url).autoMerge).toBe(false);
     expect(instructions()).toBe("Repair the review findings.");
@@ -282,9 +300,26 @@ test("enrollment verifies repository identity and typed inspection exposes polic
       stage: "alpha",
       autoMerge: true,
     });
-    await rm(join(f.root, "octo-manager.toml"));
-    await symlink(join(f.directory, "elsewhere"), join(f.root, "octo-manager.toml"));
+    await rm(join(f.root, "publisher.toml"));
+    await symlink(join(f.directory, "elsewhere"), join(f.root, "publisher.toml"));
     expect(() => load(f.root)).toThrow();
+  } finally {
+    await f.close();
+  }
+});
+test("repository policy prefers the canonical filename and fails closed when it is invalid", async () => {
+  const f = await fixture();
+  try {
+    const canonical = join(f.root, "publisher.toml");
+    const legacy = join(f.root, "octo-manager.toml");
+    await writeFile(legacy, "schema_version = 1\n");
+    expect(load(f.root)).toMatchObject({ status: "valid", autoMerge: true });
+
+    await writeFile(canonical, "schema_version = 2\n");
+    expect(() => load(f.root)).toThrow("Invalid publisher.toml configuration");
+
+    await rm(canonical);
+    expect(load(f.root)).toMatchObject({ status: "valid", autoMerge: false });
   } finally {
     await f.close();
   }
@@ -484,7 +519,7 @@ test("definitive merge failures retain blocker instructions rather than requesti
 test("invalid policy on owner transfer cannot reuse the previous owner's overrides", async () => {
   const f = await fixture();
   try {
-    await writeFile(join(f.root, "octo-manager.toml"), "invalid [[[");
+    await writeFile(join(f.root, "publisher.toml"), "invalid [[[");
     const next = f.c.tracking.assign(f.pr.id, {
       ...owner,
       sessionId: "new-owner",
@@ -748,7 +783,7 @@ test("policy file instruction changes invalidate notification inputs independent
   try {
     const before = f.c.store.merging.entry(url);
     await writeFile(
-      join(f.root, "octo-manager.toml"),
+      join(f.root, "publisher.toml"),
       config.replace("Repair the review findings.", "Inspect the new policy instructions."),
     );
     expect(f.c.store.repositories.tick()).toEqual({ monitorFiles: true });

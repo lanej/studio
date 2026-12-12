@@ -293,6 +293,7 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
           if (!policy) return { pr: wirePR(pr) };
           const publicPolicy = { ...policy };
           delete publicPolicy.checkSubstitutions;
+          delete publicPolicy.nextSteps;
           return {
             pr: wirePR(pr),
             repositoryPolicy: wire(DomainRepositoryAutomationPolicySchema, publicPolicy),

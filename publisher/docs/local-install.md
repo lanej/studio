@@ -38,7 +38,7 @@ Pending notifications with no prior admission and durable queue digests can surv
 | --- | --- |
 | CLI and native build | `publisher`, `bin/publisher` and `build/publisher` are canonical. |
 | Environment | The existing `OCTO_MANAGER_*` and native build variables keep their meanings. |
-| Files and databases | Keep the `octo-manager` directories under config, state and the installation root. The repository policy stays in `octo-manager.toml` and PR contracts stay in `.publisher/`. |
+| Files and databases | Keep the `octo-manager` directories under config, state and the installation root. The repository policy stays in `publisher.toml` and PR contracts stay in `.publisher/`. |
 | Service | Reuse `com.lanej.octo-manager` on macOS and `octo-manager.service` on Linux. Service drop-ins and the coordinator lock stay with the existing installation. |
 | Wire and GitHub identity | Preserve the `octomanager.v2` protocol and the existing GitHub repository URL during the CLI upgrade. |
 

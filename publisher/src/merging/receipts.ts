@@ -11,10 +11,11 @@ import {
 } from "../tracking/types.js";
 import { checkGate, feedbackKey, fingerprint, graphKey, reviewGate } from "./policy.js";
 import { currentMergeChecks } from "./checks.js";
-import { ChainState, EntryState, terminal, type MergeEntry } from "./contracts.js";
+import { ChainState, EntryState, isOwnerAssessmentWait, terminal, type MergeEntry } from "./contracts.js";
 import type { MergeSnapshot } from "./github.js";
 import type { MergeStore } from "./store.js";
-import type { MessagePresentation, ReceiptTarget } from "./receipt-types.js";
+import type { MessagePresentation, ReceiptTarget, RepositoryNextStep } from "./receipt-types.js";
+import { NoticeSubjectKind } from "../security/notifications.js";
 
 // Timing and provider diagnostics may arrive late without changing merge eligibility.
 function eligibilityChecks(evidence: PRObservation["checks"] | undefined) {
@@ -49,6 +50,10 @@ function publicReason(reason: string): string {
   return reason.startsWith("Readiness unavailable:") ? "readiness unavailable" : reason;
 }
 
+function recordReadinessInstructions(url: string, head: string): string {
+  return `When this commit has been reviewed and merging is authorized, record readiness with \`publisher pr ready ${url} --head ${head}\`. Publisher will recheck eligibility before merging.`;
+}
+
 export class ReceiptMerges {
   constructor(
     private store: MergeStore,
@@ -56,6 +61,7 @@ export class ReceiptMerges {
     private inspect: (prId: string, observation: PRObservation, checks: readonly string[]) => Promise<MergeSnapshot>,
     private now: () => number,
     private repositoryInstructions?: (message: AgentMessage) => string | undefined,
+    private repositoryNextStep?: RepositoryNextStep,
   ) {}
 
   private selection(message: AgentMessage) {
@@ -120,13 +126,37 @@ export class ReceiptMerges {
       .join("\n");
     return {
       ...readiness,
+      ...this.workflowNextStep(message),
       ...(instructions === "" ? {} : { instructions }),
     };
   };
 
+  private workflowNextStep(message: AgentMessage): Pick<MessagePresentation, "summary" | "nextStep"> {
+    const { notice, workflowPRId } = message;
+    if (!message.applicable || workflowPRId === undefined || notice?.kind !== "merge" || notice.role !== "owner")
+      return {};
+    const state = notice.mergeState;
+    if (state === EntryState.WaitingOwner && notice.assessment === "pending") {
+      const nextStep = this.repositoryNextStep?.(workflowPRId, message.recipientAgentId, "owner_review_required");
+      return nextStep === undefined ? {} : { summary: "Owner assessment required", nextStep };
+    }
+    if (state === EntryState.WaitingOwner || state === EntryState.Blocked || state === EntryState.Uncertain) {
+      const uncertain = state === EntryState.Uncertain;
+      const nextStep = this.repositoryNextStep?.(
+        workflowPRId,
+        message.recipientAgentId,
+        uncertain ? "merge_uncertain" : "merge_blocked",
+      );
+      return nextStep === undefined
+        ? {}
+        : { summary: uncertain ? "Merge outcome unconfirmed" : "Merge blocked", nextStep };
+    }
+    return {};
+  }
+
   private readinessPresentation(message: AgentMessage): MessagePresentation {
     const selected = this.selection(message);
-    if (!selected) return {};
+    if (!selected) return this.waitingOwnerPresentation(message);
     const { action, pr, head } = selected;
     if (!pr.observation || feedbackKey(pr.observation) === undefined)
       return {
@@ -144,27 +174,95 @@ export class ReceiptMerges {
       cached.retryAt <= this.now()
     )
       return { defer: true };
-    return cached.eligible
-      ? {
-          summary: "Ready",
-          status: "ready",
-          head,
-          checkedAt: cached.checkedAt,
-          ...(message.recipientAgentId === pr.ownerAgentId ? { mergeTarget: cached.target } : {}),
-        }
-      : {
-          head,
-          status: cached.reason === "Review feedback requires owner assessment" ? "feedback_assessment" : "blocked",
-          summary: `${action.blocker.kind === "check_results" && action.blocker.checks.every((check) => check.conclusion === "success") ? "Checks passed" : "Checks complete"} · ${publicReason(cached.reason)}`,
-          ...(cached.reason === "Review feedback requires owner assessment"
-            ? {
-                instructions:
-                  message.recipientAgentId === pr.ownerAgentId
-                    ? `Review and address current feedback or record its accepted disposition, then attest with \`publisher pr ready ${pr.url} --head ${pr.observation.headSha}\`. For a shell without a registered session identity, add \`--agent-id ${pr.ownerAgentId}\`.`
-                    : "The PR owner must assess current feedback and attest readiness for this head.",
-              }
-            : {}),
-        };
+    if (cached.eligible) return this.readyPresentation(pr, message, cached.target, cached.checkedAt);
+    const feedbackAssessment = cached.reason === "Review feedback requires owner assessment";
+    const nextStep = feedbackAssessment
+      ? undefined
+      : this.repositoryNextStep?.(pr.id, message.recipientAgentId, "merge_blocked");
+    return {
+      head,
+      status: feedbackAssessment ? "feedback_assessment" : "blocked",
+      ...(nextStep === undefined ? {} : { nextStep }),
+      summary: `${action.blocker.kind === "check_results" && action.blocker.checks.every((check) => check.conclusion === "success") ? "Checks passed" : "Checks complete"} · ${publicReason(cached.reason)}`,
+      ...(feedbackAssessment
+        ? {
+            instructions:
+              message.recipientAgentId === pr.ownerAgentId
+                ? `Review and address current feedback or record its accepted disposition, then attest with \`publisher pr ready ${pr.url} --head ${pr.observation.headSha}\`. For a shell without a registered session identity, add \`--agent-id ${pr.ownerAgentId}\`.`
+                : "The PR owner must assess current feedback and attest readiness for this head.",
+          }
+        : {}),
+    };
+  }
+
+  private waitingOwnerPresentation(message: AgentMessage): MessagePresentation {
+    const notice = message.notice;
+    if (
+      !message.applicable ||
+      notice?.mergeState !== EntryState.WaitingOwner ||
+      notice.subject?.kind !== NoticeSubjectKind.MergeEntry ||
+      notice.head === undefined
+    )
+      return {};
+    const entry = this.store.entryById(notice.subject.id);
+    if (
+      entry?.autoMerge !== true ||
+      entry.prId !== message.workflowPRId ||
+      !isOwnerAssessmentWait(entry) ||
+      this.store.chain(entry.chainId).state !== ChainState.Active
+    )
+      return {};
+    const pr = this.tracking.store.pr(entry.prId);
+    if (
+      !pr.enabled ||
+      pr.ownerAgentId !== message.recipientAgentId ||
+      pr.observation?.lifecycle !== "open" ||
+      pr.observation.headSha !== notice.head
+    )
+      return {};
+    return { instructions: recordReadinessInstructions(pr.url, notice.head) };
+  }
+
+  private readyPresentation(
+    pr: TrackedPR,
+    message: AgentMessage,
+    target: ReceiptTarget,
+    checkedAt: number,
+  ): MessagePresentation {
+    const isOwner = message.recipientAgentId === pr.ownerAgentId;
+    const entry = this.store.entries(pr.id).find((item) => !terminal(item.state));
+    const autoMerge = entry?.autoMerge === true;
+    const blocked = entry?.state === EntryState.WaitingOwner && !isOwnerAssessmentWait(entry);
+    const waitingForOwner = autoMerge && !blocked && this.store.ownerAssessment(pr) === undefined;
+    let nextStep = isOwner ? "Request merge" : "Waiting for the PR owner to request merge";
+    if (blocked) {
+      nextStep = "Inspect the merge blocker";
+    } else if (waitingForOwner) {
+      nextStep = isOwner
+        ? "Review this commit and record readiness for auto-merge"
+        : "Auto-merge is waiting for the PR owner's review";
+    } else if (autoMerge) {
+      nextStep = "Publisher will recheck eligibility before merging";
+    }
+
+    const state = blocked
+      ? "merge_blocked"
+      : waitingForOwner
+        ? "owner_review_required"
+        : autoMerge
+          ? undefined
+          : "ready";
+    const configured =
+      state === undefined ? undefined : this.repositoryNextStep?.(pr.id, message.recipientAgentId, state);
+    return {
+      summary: "Ready",
+      status: "ready",
+      head: target.head,
+      checkedAt,
+      nextStep: configured ?? nextStep,
+      ...(isOwner ? { mergeTarget: target } : {}),
+      ...(waitingForOwner && isOwner ? { instructions: recordReadinessInstructions(pr.url, target.head) } : {}),
+    };
   }
 
   async refresh(): Promise<void> {

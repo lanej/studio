@@ -7,7 +7,7 @@ import { linkPRReferences } from "../src/notifications/links.js";
 import { DeliveryState } from "../src/tracking/types.js";
 import assert from "node:assert/strict";
 import { test, expect, spyOn } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { createApplicationFixture } from "./support/application.js";
@@ -25,7 +25,7 @@ import { Messages } from "../src/notifications/messages.js";
 import { readOutput } from "../src/notifications/read-output.js";
 
 const url = "https://github.com/owner/repo/pull/38";
-const readySummary = "Ready · PR is open and mergeable. Required checks and review gates are satisfied.";
+const readySummary = "Ready · Request merge";
 const head = "a".repeat(40),
   base = "b".repeat(40);
 const owner = {
@@ -71,7 +71,15 @@ function snapshot(): MergeSnapshot {
   };
 }
 
-async function fixture(options: { initialReview?: string; startServer?: boolean } = {}) {
+async function fixture(
+  options: {
+    initialReview?: string;
+    startServer?: boolean;
+    autoMerge?: boolean;
+    observer?: typeof owner;
+    nextSteps?: string;
+  } = {},
+) {
   const directory = await mkdtemp(join(tmpdir(), "octo-receipt-merge-"));
   const config = defaultTrackingConfig();
   config.endpoints["local"] = { delivery: "queue", socket: "/controlled" };
@@ -130,7 +138,21 @@ async function fixture(options: { initialReview?: string; startServer?: boolean 
   };
   let coordinator = await createApplicationFixture(directory, applicationOptions);
   const pr = coordinator.store.tracking.track(url, owner);
+  if (options.nextSteps !== undefined) {
+    const root = join(directory, "repo");
+    const init = Bun.spawnSync(["git", "init", "-q", root]);
+    assert.equal(init.exitCode, 0, init.stderr.toString());
+    const remote = Bun.spawnSync(["git", "-C", root, "remote", "add", "origin", "https://github.com/owner/repo.git"]);
+    assert.equal(remote.exitCode, 0, remote.stderr.toString());
+    await writeFile(
+      join(root, "publisher.toml"),
+      `schema_version = 1\n[notifications.next_steps]\n${options.nextSteps}\n`,
+    );
+    coordinator.store.repositories.bind(pr.id, pr.ownerAgentId, root);
+  }
+  if (options.observer !== undefined) coordinator.tracking.subscribe(pr.id, options.observer);
   coordinator.store.tracking.observe(pr.id, current.observation, config);
+  if (options.autoMerge === true) coordinator.store.merging.autoMerge(url, pr.ownerAgentId, true, "enabled");
   const action = coordinator.store.tracking
     .actions()
     .filter((action) => action.prId === pr.id)
@@ -291,6 +313,94 @@ test("merge receipt explicitly reveals an untrusted title and records delivery o
         .messages.some((message) => message.notice?.mergeState === EntryState.Merged),
     ).toBe(false);
     expect(f.writes).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("Ready tells the owner how to release auto-merge and tells observers who is expected to act", async () => {
+  const observer = { ...owner, sessionId: "auto-merge-review-observer" };
+  const f = await fixture({ autoMerge: true, observer });
+  try {
+    const link = `[owner/repo #38](${url})`;
+    expect(
+      f.notice.body.split("\n").filter((line) => line.includes(link) && !line.startsWith("Participants changed")),
+    ).toEqual([`Ready · ${link} · Review this commit and record readiness for auto-merge`]);
+    expect(f.notice.body).not.toContain("publisher pr ready");
+    const workflow = f.coordinator.store.tracking.inbox
+      .list(f.pr.ownerAgentId)
+      .messages.find((message) => message.notice?.mergeState === EntryState.WaitingOwner);
+    assert(workflow !== undefined);
+    const standalone = await schedulerClient(f.directory).readNotificationMessage({
+      id: workflow.id,
+      agentTarget: owner,
+    });
+    expect(standalone.instructions.map(({ instructions }) => instructions).join("\n")).toContain(
+      `publisher pr ready ${url} --head ${head}`,
+    );
+    expect(standalone.readyOffer).toBeUndefined();
+    const read = await schedulerClient(f.directory).readNotificationMessage({ id: url, agentTarget: owner });
+    expect(read.instructions.map(({ instructions }) => instructions).join("\n")).toContain(
+      `publisher pr ready ${url} --head ${head}`,
+    );
+    expect(read.message?.summary).toContain("Ready · Review this commit and record readiness for auto-merge");
+    const watching = await schedulerClient(f.directory).readNotificationMessage({ id: url, agentTarget: observer });
+    expect(watching.message?.summary).toContain("Auto-merge is waiting for the PR owner's review");
+    expect(watching.instructions).toHaveLength(0);
+    expect(watching.readyOffer).toBeUndefined();
+    expect(f.writes).toBe(0);
+    await ownerAssessment(f);
+    await f.coordinator.merging.tick();
+    expect(f.writes).toBe(1);
+  } finally {
+    await f.close();
+  }
+});
+
+test("owner-bound next-step wording changes the notice without changing the merge gate", async () => {
+  const observer = { ...owner, sessionId: "custom-next-step-observer" };
+  const prompt = "Review the release checklist and record readiness";
+  const f = await fixture({
+    autoMerge: true,
+    observer,
+    nextSteps: `owner_review_required = "${prompt}"`,
+  });
+  try {
+    expect(f.notice.body).toContain(`Ready · [owner/repo #38](${url}) · ${prompt}`);
+    const read = await schedulerClient(f.directory).readNotificationMessage({ id: url, agentTarget: owner });
+    expect(read.message?.summary).toContain(`Ready · ${prompt}`);
+    expect(
+      read.instructions.some((item) => item.instructions.includes(`publisher pr ready ${url} --head ${head}`)),
+    ).toBe(true);
+    const watching = await schedulerClient(f.directory).readNotificationMessage({ id: url, agentTarget: observer });
+    expect(watching.message?.summary).toContain("Auto-merge is waiting for the PR owner's review");
+    expect(watching.message?.summary).not.toContain(prompt);
+    expect(watching.readyOffer).toBeUndefined();
+    expect(f.writes).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("a merge preparation blocker asks for inspection without suggesting owner readiness", async () => {
+  const f = await fixture({ autoMerge: true });
+  try {
+    const store = f.coordinator.store.merging;
+    store.state(
+      store.entry(url),
+      EntryState.WaitingOwner,
+      "Multiple preparation profiles require an owner-composed recipe",
+    );
+    const blocker = f.coordinator.store.tracking.inbox
+      .list(f.pr.ownerAgentId)
+      .messages.find((message) => message.applicable && message.notice?.mergeState === EntryState.WaitingOwner);
+    assert(blocker !== undefined);
+    const read = await schedulerClient(f.directory).readNotificationMessage({ id: blocker.id, agentTarget: owner });
+    expect(read.message?.summary).toBe("Inspect the merge blocker");
+    expect(read.instructions.map(({ instructions }) => instructions)).toEqual([
+      "Inspect and address the reported merge blocker.",
+    ]);
+    expect(read.readyOffer).toBeUndefined();
   } finally {
     await f.close();
   }
@@ -947,8 +1057,8 @@ test("read failures and recovery do not repeat a receipted Ready decision, inclu
     await f.close();
   }
 });
-test("known dependency blockers avoid eligibility reads and repeat notices", async () => {
-  const f = await fixture();
+test("known dependency blockers use configured wording without extra eligibility reads or notices", async () => {
+  const f = await fixture({ nextSteps: 'merge_blocked = "Check the release prerequisite."' });
   try {
     await f.coordinator.tracking.close();
     const parent = f.coordinator.store.tracking.track("https://github.com/owner/repo/pull/37", owner);
@@ -970,6 +1080,7 @@ test("known dependency blockers avoid eligibility reads and repeat notices", asy
     assert(digest !== undefined);
     const version = f.coordinator.store.digests.version(digest.id, digest.revision);
     expect(version.body).toContain("merge prerequisites not met");
+    expect(version.body).toContain("Check the release prerequisite.");
     const id = version.dispatchId;
     await schedulerClient(f.directory).acknowledgeAgentDigest({
       receiptId: id,

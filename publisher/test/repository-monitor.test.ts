@@ -55,7 +55,7 @@ test("policy file intake retains unchanged reads and observes replacement, delet
       autoMerge: false,
     });
     before = changes;
-    await writeFile(config, "schema_version = 1\n[merging]\nauto_merge = true\n");
+    await writeFile(join(directory, "publisher.toml"), "schema_version = 1\n[merging]\nauto_merge = true\n");
     await until(() => changes > before);
     expect(monitor.read(directory)).toMatchObject({ autoMerge: true });
     monitor.invalidate();
