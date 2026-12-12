@@ -15,7 +15,8 @@ import {
 } from "../gen/producer/v1/review_pb.js";
 import { canonicalPR } from "../github/pr-identity.js";
 import { githubReads } from "../github/reads.js";
-import { draftSnapshot, publishReview, recoverPublication } from "./github-publication.js";
+import { publishReview, recoverPublication } from "./github-publication.js";
+import { checkReviewIntake } from "./intake.js";
 import { ReviewPublicationStore } from "./publication-store.js";
 
 function trustedDirectory(directory: string): Stats {
@@ -77,7 +78,7 @@ export async function reviewCLI(parsed: ParsedCommand): Promise<void> {
   }
   switch (command) {
     case "review-request":
-      printResult(parsed, await requestReview(input, parsed.values["request-id"], socketPath, directory));
+      printResult(parsed, await requestReview(parsed, input, socketPath, directory));
       return;
     case "review-publish":
       await publishCompletedReview(parsed, input, socketPath, directory);
@@ -106,8 +107,9 @@ export async function reviewCLI(parsed: ParsedCommand): Promise<void> {
   });
 }
 
-async function requestReview(input: string, requestId: string | undefined, socketPath: string, directory: string) {
+async function requestReview(parsed: ParsedCommand, input: string, socketPath: string, directory: string) {
   const pullRequestUrl = canonicalPR(input);
+  const requestId = parsed.values["request-id"];
   if (requestId === undefined) throw new Error("A stable review request ID is required");
   const client = producerClient(socketPath);
   const request = { pullRequestUrl, requestId };
@@ -119,11 +121,33 @@ async function requestReview(input: string, requestId: string | undefined, socke
       throw error instanceof Error ? error : new Error(String(error));
     }
     await trackedDraft(directory, pullRequestUrl);
-    await draftSnapshot(githubReads, pullRequestUrl);
-    ({ reviewId } = await client.submitReview(request));
+    ({ reviewId } = await submitReviewRequest(client, request, parsed));
   }
   if (reviewId === "") throw new Error("Producer did not return a review ID");
   return { reviewId, pullRequestUrl };
+}
+
+async function submitReviewRequest(
+  client: ReturnType<typeof producerClient>,
+  request: { pullRequestUrl: string; requestId: string },
+  parsed: ParsedCommand,
+) {
+  const snapshot = await checkReviewIntake(
+    githubReads,
+    request.pullRequestUrl,
+    parsed.values.cwd ?? process.cwd(),
+    parsed.values.assessment,
+  );
+  if (snapshot === undefined) return client.submitReview(request);
+
+  try {
+    return await client.submitAssessedReview({ ...request, snapshot });
+  } catch (error) {
+    if (error instanceof ConnectError && error.code === Code.Unimplemented) {
+      throw new Error("Update Producer to a version that accepts assessed review requests.", { cause: error });
+    }
+    throw error;
+  }
 }
 
 async function publishCompletedReview(parsed: ParsedCommand, reviewId: string, socketPath: string, directory: string) {

@@ -26,7 +26,7 @@ export const commands: CommandSpec[] = [
     route: "pr plan",
     capability: "publication",
     description: "Prepare a pinned review briefing or resolve its advisory description plan",
-    options: ["--base <ref>", "--head <ref>", "--assessment <path>"],
+    options: ["--base <ref>", "--head <ref>", "--assessment <path>", "--body-file <path>"],
   },
   {
     path: "pr validate",

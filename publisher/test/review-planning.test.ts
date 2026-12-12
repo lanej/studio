@@ -162,7 +162,7 @@ test("review plans bind evidence and policy to Git, independently of diff size",
     expect(response(root, ...args, "--assessment", file)).toMatchObject({
       level: "consequential",
       reasons: [
-        { finding: "reader", rule: "builtin.cross_boundary", level: "focused" },
+        { finding: "reader", rule: "builtin.cross_boundary_impact", level: "substantial" },
         { finding: "reader", rule: "repository.reader-recovery", level: "consequential" },
       ],
       evidenceNeeded: [

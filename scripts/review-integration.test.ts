@@ -16,6 +16,7 @@ test("Publisher recovers a Producer review over its socket and reconciles GitHub
   const url = "https://github.com/owner/example/pull/42";
   const head = "a".repeat(40);
   const base = "b".repeat(40);
+  const snapshot = { targetSha: base, headSha: head, diffBaseSha: base };
   let runs = 0;
   let posted: unknown;
   let posts = 0;
@@ -24,8 +25,11 @@ test("Publisher recovers a Producer review over its socket and reconciles GitHub
   const start = () =>
     startReviewService(
       socket,
-      async (target) => {
+      async (target, _signal, _directory, expected) => {
         assert.equal(target, url);
+        assert.equal(expected?.headSha, head);
+        assert.equal(expected?.targetSha, base);
+        assert.equal(expected?.diffBaseSha, base);
         runs++;
         return {
           reviewedHeadSha: head,
@@ -79,8 +83,8 @@ test("Publisher recovers a Producer review over its socket and reconciles GitHub
     stop = await start();
     const first = producerClient(socket);
     const request = { pullRequestUrl: url, requestId: "integration-request" };
-    const { reviewId } = await first.submitReview(request);
-    assert.equal((await first.submitReview(request)).reviewId, reviewId);
+    const { reviewId } = await first.submitAssessedReview({ ...request, snapshot });
+    assert.equal((await first.submitAssessedReview({ ...request, snapshot })).reviewId, reviewId);
     let observed = (await first.getReview({ reviewId })).review;
     for (let attempt = 0; observed?.state.case !== "completed" && attempt < 25; attempt++) {
       await setTimeout(20);
@@ -92,7 +96,12 @@ test("Publisher recovers a Producer review over its socket and reconciles GitHub
 
     stop = await start();
     const second = producerClient(socket);
-    assert.equal((await second.submitReview(request)).reviewId, reviewId);
+    assert.equal((await second.lookupReview(request)).reviewId, reviewId);
+    assert.equal((await second.submitAssessedReview({ ...request, snapshot })).reviewId, reviewId);
+    await assert.rejects(
+      second.submitAssessedReview({ ...request, snapshot: { ...snapshot, headSha: "d".repeat(40) } }),
+      /different snapshot/,
+    );
     const { review } = await second.getReview({ reviewId });
     assert(review?.state.case === "completed");
     const completed = review.state.value;

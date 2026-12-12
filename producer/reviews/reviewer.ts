@@ -13,7 +13,7 @@ import { coldReadInstructions } from "@lanej/indie/reviewer/contract.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { DiffSide, FindingSeverity, ReviewFailureReason } from "../review-api/review_pb.ts";
+import { DiffSide, FindingSeverity, ReviewFailureReason, type ReviewSnapshot } from "../review-api/review_pb.ts";
 import { ReviewFailure } from "./service.ts";
 import { githubPullRequest, repositoryGuidelinePath } from "./target.ts";
 
@@ -90,13 +90,24 @@ export function configuredGuidelines(entries: string[]): ReadonlyMap<string, str
 export async function resolveReviewRevision(
   target: NonNullable<ReturnType<typeof githubPullRequest>>,
   github: (route: string) => Promise<unknown>,
+  snapshot?: ReviewSnapshot,
 ) {
   const root = `repos/${target.repository}`;
   const pr = pull.parse(await github(`${root}/pulls/${target.number}`));
   const targetSha = pr.base.sha;
   const headSha = pr.head.sha;
+  if (snapshot && (targetSha !== snapshot.targetSha || headSha !== snapshot.headSha))
+    throw new ReviewFailure(
+      ReviewFailureReason.REVISION_UNAVAILABLE,
+      "The draft revision changed after assessment. Reassess the current revision.",
+    );
   const diffBase = comparison.parse(await github(`${root}/compare/${targetSha}...${headSha}?per_page=1`))
     .merge_base_commit.sha;
+  if (snapshot && diffBase !== snapshot.diffBaseSha)
+    throw new ReviewFailure(
+      ReviewFailureReason.REVISION_UNAVAILABLE,
+      "The comparison base differs from the assessment. Reassess the current revision.",
+    );
   return { targetSha, headSha, diffBase };
 }
 
@@ -105,6 +116,7 @@ export async function reviewPullRequest(
   directory: string,
   guidancePaths: ReadonlyMap<string, string>,
   serverSignal: AbortSignal,
+  snapshot?: ReviewSnapshot,
 ) {
   const signal = AbortSignal.any([serverSignal, AbortSignal.timeout(180_000)]);
   const target = githubPullRequest(url);
@@ -131,7 +143,7 @@ export async function reviewPullRequest(
     let diffBase: string;
     let diff: string;
     try {
-      ({ targetSha, headSha, diffBase } = await resolveReviewRevision(target, github));
+      ({ targetSha, headSha, diffBase } = await resolveReviewRevision(target, github, snapshot));
       await git(["init", "--bare", "--template="]);
       await git(
         [
@@ -150,6 +162,7 @@ export async function reviewPullRequest(
         throw new Error("The requested diff is outside the supported review size.");
     } catch (error) {
       signal.throwIfAborted();
+      if (error instanceof ReviewFailure) throw error;
       throw new ReviewFailure(
         ReviewFailureReason.REVISION_UNAVAILABLE,
         "Unable to retrieve the exact revision for an open public GitHub draft PR within the review limits.",
