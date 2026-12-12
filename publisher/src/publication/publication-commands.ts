@@ -25,8 +25,10 @@ export const commands: CommandSpec[] = [
     path: "pr plan",
     route: "pr plan",
     capability: "publication",
-    description: "Prepare a pinned review briefing or resolve its advisory description plan",
+    description: "Generate a pinned review briefing, select a review template, or check its PR description",
     options: ["--base <ref>", "--head <ref>", "--assessment <path>", "--body-file <path>"],
+    afterHelp:
+      "Pass --base for the intended target. Checking --body-file also requires --assessment.\nRun publisher skill --topic review for the workflow.",
   },
   {
     path: "pr validate",

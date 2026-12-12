@@ -15,6 +15,7 @@ export interface Options extends Record<string, string | boolean | undefined> {
   "intent-file"?: string;
   purpose?: string;
   assessment?: string;
+  topic?: string;
   instructions?: string;
   "sample-remote"?: string;
   "sample-count"?: string;
@@ -84,5 +85,6 @@ export interface CommandSpec {
   capability: Capability;
   description: string;
   options?: string[];
+  afterHelp?: string;
   hidden?: boolean;
 }

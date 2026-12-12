@@ -2,6 +2,8 @@
 
 `publisher --help` lists capability groups. Each command owns its arguments and options; `publisher pr publish --help` and `publisher messages ack --help` work without a running coordinator. `--version` displays the application version. Invalid commands, options, missing arguments, and conflicting switches fail before execution.
 
+Run `publisher skill` for offline Markdown guidance. Use `publisher skill --topic publication`, `publisher skill --topic review`, or `publisher skill --topic merge` for a workflow. The guides ship with Publisher and can be read outside a repository without GitHub credentials or a running service.
+
 | Group | Purpose |
 | --- | --- |
 | `pr` | Initialize and inspect publication guidance, validate and publish caller-written drafts, track PRs, manage subscriptions, and configure merge policy |
@@ -14,6 +16,7 @@
 | `job`, `repair`, `conflict` | Manage background jobs, explicitly request rebases, and inspect retained repair evidence |
 | `activity` | Read the activity log or record a caller-observed operation |
 | `publication` | Inspect and reconcile the standalone publisher's durable receipts |
+| `review` | Request, inspect, and explicitly publish an independent Producer review |
 | `history` | Read archived submissions and repository policies |
 
 `ack ID`, `merge ID`, and `message ID` remain short commands for agent notifications. Receipt and merge authority remain separate: receiving a command never executes it. Stored digest receipt commands and installed hook entrypoints have narrow compatibility forms; new commands and documentation use capability groups.

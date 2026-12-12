@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { mkdir, lstat, readFile, writeFile, copyFile, rename, symlink, rm, chmod } from "node:fs/promises";
+import { mkdir, lstat, readFile, writeFile, copyFile, cp, rename, symlink, rm, chmod } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { codexHooks, desktopConfig, shellQuote } from "../src/install/config.js";
 import { bunRequirement, requireBun } from "../src/runtime.js";
@@ -223,6 +223,7 @@ async function main(): Promise<void> {
       await privateDirectory(stage);
       await privateDirectory(join(stage, "build"));
       run(bun, ["node_modules/typescript/bin/tsc", "--outDir", join(stage, "dist")]);
+      await cp(join(source, "skills"), join(stage, "skills"), { recursive: true });
       if (native) {
         await copyFile(join(source, "build/publisher"), join(stage, "build/publisher"));
         await chmod(join(stage, "build/publisher"), 0o755);

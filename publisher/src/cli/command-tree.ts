@@ -14,9 +14,23 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { Command, Option, CommanderError, InvalidArgumentError } from "commander";
 import { agentMode, readOnlyCommand } from "./mode.js";
+import { skillTopics } from "./skill.js";
 import type { CommandSpec, ParsedCommand, Options } from "./contracts.js";
 
 export type { ParsedCommand } from "./contracts.js";
+const groupHelp: Readonly<Record<string, string>> = {
+  pr: "Plan, validate, publish, and track pull requests",
+  review: "Request, inspect, and publish independent Producer reviews",
+};
+const optionHelp: Readonly<Record<string, string>> = {
+  "--topic <name>": "Print one workflow topic",
+  "--base <ref>": "Target Git ref from the PR base",
+  "--head <ref>": "Proposed Git ref (default: HEAD)",
+  "--assessment <path>": "Assessment JSON pinned to the review briefing",
+  "--body-file <path>": "Markdown file containing the PR description",
+  "--producer-socket <path>": "Private Unix socket for the Producer review service",
+  "--request-id <id>": "Stable request ID to reuse when retrying the same request",
+};
 const identity = ["--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>", "--label <topic>"];
 const request = ["--request-id <id>"];
 const publication = [
@@ -123,7 +137,7 @@ export function commandTree(
       const prefix = words.slice(0, i + 1).join(" ");
       let group = groups.get(prefix);
       if (!group) {
-        group = parent.command(words[i] ?? "").description(`${prefix} commands`);
+        group = parent.command(words[i] ?? "").description(groupHelp[prefix] ?? `${prefix} commands`);
         groups.set(prefix, group);
       }
       parent = group;
@@ -135,8 +149,12 @@ export function commandTree(
         hidden: spec.hidden ?? false,
       })
       .description(spec.description);
+    if (spec.afterHelp !== undefined) command.addHelpText("after", "\n" + spec.afterHelp);
     for (const flags of spec.options ?? []) {
-      const option = new Option(flags, flags.split(" ")[0]?.replace(/^--/u, "").replaceAll("-", " "));
+      const option = new Option(
+        flags,
+        optionHelp[flags] ?? flags.split(" ")[0]?.replace(/^--/u, "").replaceAll("-", " "),
+      );
       if (/--(?:after|revision|version|policy-version|sample-count|github-hours)\b/u.test(flags))
         option.argParser(integer);
       if (flags === "--check <name>")
@@ -160,6 +178,7 @@ export function commandTree(
       if (flags === "--theme <theme>") option.choices(["terminal", "dark", "light", "contrast", "mono"]);
       if (flags === "--outcome <outcome>") option.choices(["attempted", "succeeded", "failed", "uncertain"]);
       if (flags === "--tier <tier>") option.choices(["routine", "standard", "complex"]);
+      if (flags === "--topic <name>") option.choices(skillTopics);
       command.addOption(option);
     }
     command.action((...args: unknown[]) => {

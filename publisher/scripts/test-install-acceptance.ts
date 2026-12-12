@@ -139,6 +139,15 @@ try {
   const launcher = join(home, ".local/bin/publisher");
   const help = await command([launcher, "--help"], env);
   assert(help.code === 0, `Shared-runtime launcher failed: ${help.stderr}`);
+  const skill = await command([launcher, "skill"], env);
+  assert(
+    skill.code === 0 && skill.stdout.includes("publisher skill --topic review"),
+    `Installed skill failed: ${skill.stderr}`,
+  );
+  for (const topic of ["publication", "review", "merge"]) {
+    const guide = await command([launcher, "skill", "--topic", topic], env);
+    assert(guide.code === 0 && guide.stdout.startsWith("# "), `Installed ${topic} topic failed: ${guide.stderr}`);
+  }
   const missing = await command([launcher, "--help"], {
     ...env,
     PATH: join(home, "absent-bin"),

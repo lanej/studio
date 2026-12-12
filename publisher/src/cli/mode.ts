@@ -5,6 +5,7 @@ export function agentMode(explicit: boolean, env: NodeJS.ProcessEnv): boolean {
 }
 
 const reads = new Set([
+  "skill",
   "diagnostics-show",
   "issue-list",
   "issue-show",
