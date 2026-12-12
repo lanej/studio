@@ -25,7 +25,7 @@ import { Messages } from "../src/notifications/messages.js";
 import { readOutput } from "../src/notifications/read-output.js";
 
 const url = "https://github.com/owner/repo/pull/38";
-const readySummary = "Ready · PR is open and mergeable. Required checks and review gates are satisfied.";
+const readySummary = "Ready · Review and request merge when authorized";
 const head = "a".repeat(40),
   base = "b".repeat(40);
 const owner = {
@@ -71,7 +71,9 @@ function snapshot(): MergeSnapshot {
   };
 }
 
-async function fixture(options: { initialReview?: string; startServer?: boolean } = {}) {
+async function fixture(
+  options: { initialReview?: string; startServer?: boolean; autoMerge?: boolean; observer?: typeof owner } = {},
+) {
   const directory = await mkdtemp(join(tmpdir(), "octo-receipt-merge-"));
   const config = defaultTrackingConfig();
   config.endpoints["local"] = { delivery: "queue", socket: "/controlled" };
@@ -130,7 +132,9 @@ async function fixture(options: { initialReview?: string; startServer?: boolean 
   };
   let coordinator = await createApplicationFixture(directory, applicationOptions);
   const pr = coordinator.store.tracking.track(url, owner);
+  if (options.observer !== undefined) coordinator.tracking.subscribe(pr.id, options.observer);
   coordinator.store.tracking.observe(pr.id, current.observation, config);
+  if (options.autoMerge === true) coordinator.store.merging.autoMerge(url, pr.ownerAgentId, true, "enabled");
   const action = coordinator.store.tracking
     .actions()
     .filter((action) => action.prId === pr.id)
@@ -291,6 +295,69 @@ test("merge receipt explicitly reveals an untrusted title and records delivery o
         .messages.some((message) => message.notice?.mergeState === EntryState.Merged),
     ).toBe(false);
     expect(f.writes).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("Ready tells the owner how to release auto-merge and tells observers who is expected to act", async () => {
+  const observer = { ...owner, sessionId: "auto-merge-review-observer" };
+  const f = await fixture({ autoMerge: true, observer });
+  try {
+    const link = `[owner/repo #38](${url})`;
+    expect(
+      f.notice.body.split("\n").filter((line) => line.includes(link) && !line.startsWith("Participants changed")),
+    ).toEqual([`Ready · ${link} · Review this commit and record readiness for auto-merge`]);
+    expect(f.notice.body).not.toContain("publisher pr ready");
+    const workflow = f.coordinator.store.tracking.inbox
+      .list(f.pr.ownerAgentId)
+      .messages.find((message) => message.notice?.mergeState === EntryState.WaitingOwner);
+    assert(workflow !== undefined);
+    const standalone = await schedulerClient(f.directory).readNotificationMessage({
+      id: workflow.id,
+      agentTarget: owner,
+    });
+    expect(standalone.instructions.map(({ instructions }) => instructions).join("\n")).toContain(
+      `publisher pr ready ${url} --head ${head}`,
+    );
+    expect(standalone.readyOffer).toBeUndefined();
+    const read = await schedulerClient(f.directory).readNotificationMessage({ id: url, agentTarget: owner });
+    expect(read.instructions.map(({ instructions }) => instructions).join("\n")).toContain(
+      `publisher pr ready ${url} --head ${head}`,
+    );
+    expect(read.message?.summary).toContain("Ready · Review this commit and record readiness for auto-merge");
+    const watching = await schedulerClient(f.directory).readNotificationMessage({ id: url, agentTarget: observer });
+    expect(watching.message?.summary).toContain("Auto-merge is waiting for the PR owner's review");
+    expect(watching.instructions).toHaveLength(0);
+    expect(watching.readyOffer).toBeUndefined();
+    expect(f.writes).toBe(0);
+    await ownerAssessment(f);
+    await f.coordinator.merging.tick();
+    expect(f.writes).toBe(1);
+  } finally {
+    await f.close();
+  }
+});
+
+test("a merge preparation blocker asks for inspection without suggesting owner readiness", async () => {
+  const f = await fixture({ autoMerge: true });
+  try {
+    const store = f.coordinator.store.merging;
+    store.state(
+      store.entry(url),
+      EntryState.WaitingOwner,
+      "Multiple preparation profiles require an owner-composed recipe",
+    );
+    const blocker = f.coordinator.store.tracking.inbox
+      .list(f.pr.ownerAgentId)
+      .messages.find((message) => message.applicable && message.notice?.mergeState === EntryState.WaitingOwner);
+    assert(blocker !== undefined);
+    const read = await schedulerClient(f.directory).readNotificationMessage({ id: blocker.id, agentTarget: owner });
+    expect(read.message?.summary).toBe("Inspect the merge blocker");
+    expect(read.instructions.map(({ instructions }) => instructions)).toEqual([
+      "Inspect and address the reported merge blocker.",
+    ]);
+    expect(read.readyOffer).toBeUndefined();
   } finally {
     await f.close();
   }

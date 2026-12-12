@@ -37,5 +37,6 @@ export interface MessagePresentation {
   checkedAt?: number;
   instructions?: string;
   summary?: string;
+  nextStep?: string;
   mergeTarget?: ReceiptTarget;
 }

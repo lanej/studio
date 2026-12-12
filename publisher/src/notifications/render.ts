@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { EntryState } from "../merging/contracts.js";
 import type { MessagePresentation, ReceiptTarget } from "../merging/receipt-types.js";
 import {
   noticeView,
@@ -139,6 +140,8 @@ function prSignal(value: string): value is PRSignal {
 interface DigestEntry extends NoticeView {
   revision?: { head: string; signal: PRSignal };
   nextAction?: string;
+  nextStep?: string;
+  ownerAssessmentHead?: string;
 }
 
 export interface DigestGroup {
@@ -155,6 +158,12 @@ function presentDigestEntry(
 ): DigestEntry {
   const entry: DigestEntry = view;
   const status = shown?.status;
+  if (shown?.nextStep !== undefined) entry.nextStep = shown.nextStep;
+
+  if (notice.mergeState === EntryState.WaitingOwner && notice.assessment === "pending" && notice.head !== undefined) {
+    entry.ownerAssessmentHead = notice.head;
+  }
+
   if (status !== undefined) {
     entry.title = {
       ready: "Ready",
@@ -220,6 +229,7 @@ interface SignalCount {
   title: string;
   count: number;
   nextAction: string | undefined;
+  nextStep: string | undefined;
 }
 
 function renderRevisionLine(reference: string, signals: ReadonlyMap<PRSignal, SignalCount>): string | undefined {
@@ -230,18 +240,28 @@ function renderRevisionLine(reference: string, signals: ReadonlyMap<PRSignal, Si
   const first = ordered[0];
   if (first === undefined) return undefined;
 
-  if (ordered.length === 1) return withCount(`${first.nextAction ?? first.title} · ${reference}`, first.count);
+  if (ordered.length === 1) {
+    const line = withCount(`${first.nextAction ?? first.title} · ${reference}`, first.count);
+    return first.nextStep === undefined ? line : `${line} · ${first.nextStep}`;
+  }
 
   const reasons = ordered.map(({ signal, title, count }) =>
     withCount(signal === "ready" && first.signal !== "ready" ? "Readiness reported" : title, count),
   );
-  return [reference, ...reasons, first.nextAction ?? nextActions[first.signal]].join(" · ");
+  return [reference, ...reasons, first.nextStep ?? first.nextAction ?? nextActions[first.signal]].join(" · ");
 }
 
 function summarizeDigestEntries(entries: DigestEntry[], coveredMerges: ReadonlySet<string>) {
   const standalone = new Map<string, number>();
   const revisions = new Map<string, Map<PRSignal, SignalCount>>();
+  const readyHeads = new Set(
+    entries.flatMap((entry) =>
+      entry.revision?.signal === "ready" && entry.nextStep !== undefined ? [entry.revision.head] : [],
+    ),
+  );
   for (const entry of entries) {
+    if (entry.ownerAssessmentHead !== undefined && readyHeads.has(entry.ownerAssessmentHead)) continue;
+
     if (
       entry.merged &&
       entry.mergedChainSize === undefined &&
@@ -269,6 +289,7 @@ function summarizeDigestEntries(entries: DigestEntry[], coveredMerges: ReadonlyS
       title: entry.title,
       count: (previous?.count ?? 0) + 1,
       nextAction: entry.nextAction ?? previous?.nextAction,
+      nextStep: entry.nextStep ?? previous?.nextStep,
     });
   }
   return { standalone, revisions };

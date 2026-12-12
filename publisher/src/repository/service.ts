@@ -6,7 +6,7 @@ import { realpathSync } from "node:fs";
 import { githubRepository } from "../publication/contract.js";
 import type { TrackingStore } from "../tracking/store.js";
 import type { AgentMessage } from "../tracking/inbox.js";
-import { OperationState } from "../merging/contracts.js";
+import { OperationState, isOwnerAssessmentWait } from "../merging/contracts.js";
 import { receiptContext } from "../merging/receipts.js";
 import { CheckWatchState } from "../tracking/checks.js";
 import { EntryState, terminal } from "../merging/contracts.js";
@@ -211,7 +211,10 @@ export class RepositoryPolicies {
               operation.head === pr.observation?.headSha &&
               operation.state === OperationState.Failed,
           );
-        state = failed && !entry.ready ? NotificationState.MergeBlocked : NotificationState.OwnerReviewRequired;
+        state =
+          !isOwnerAssessmentWait(entry) || (failed && !entry.ready)
+            ? NotificationState.MergeBlocked
+            : NotificationState.OwnerReviewRequired;
       } else if (entry.state === EntryState.Blocked) state = NotificationState.MergeBlocked;
     } else if (action) {
       switch (action.blocker.kind) {

@@ -16,6 +16,7 @@ import {
   EffectNotStarted,
   ChainState,
   EntryState,
+  ownerAssessmentRequired,
   OperationState,
   CommandSchema,
   Sha,
@@ -528,7 +529,7 @@ export class MergeService {
         this.store.saveEntry(fresh);
         entry = fresh;
       }
-      this.store.state(entry, EntryState.WaitingOwner, "Owner review assessment required for current head", patch);
+      this.store.state(entry, EntryState.WaitingOwner, ownerAssessmentRequired, patch);
       return;
     }
     if (entry.state === EntryState.WaitingChecks && entry.nextAt === 0)

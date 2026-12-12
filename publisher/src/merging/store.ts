@@ -30,6 +30,8 @@ import {
   ChainState,
   ReviewAssessmentSource,
   EntryState,
+  autoMergeAssessmentRequired,
+  isOwnerAssessmentWait,
   OperationState,
   ReferenceDecision,
   ChainSchema,
@@ -667,9 +669,7 @@ export class MergeStore {
       const saved = this.state(
         next,
         this.busy(pr.id) ? entry.state : enabled ? EntryState.WaitingOwner : EntryState.Waiting,
-        enabled
-          ? "Auto-merge on; owner assessment required"
-          : "Auto-merge off; an accepted GitHub operation may still finish",
+        enabled ? autoMergeAssessmentRequired : "Auto-merge off; an accepted GitHub operation may still finish",
       );
       this.event("auto_merge_changed", enabled ? "on" : "off", pr.id);
       return { prId: pr.id, enabled, entry: saved };
@@ -1181,6 +1181,10 @@ export class MergeStore {
           };
         if (entry?.prId === pr.id) {
           notice.mergeState = entry.state;
+          if (isOwnerAssessmentWait(entry) && pr.observation) {
+            notice.assessment = "pending";
+            notice.head = pr.observation.headSha;
+          }
           if (entry.state === EntryState.Merged) {
             if (completedChain && participant.agentId === chain?.actorId) {
               notice.mergedChainSize = entries.length;

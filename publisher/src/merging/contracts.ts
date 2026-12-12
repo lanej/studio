@@ -24,6 +24,16 @@ export enum EntryState {
   Uncertain = "uncertain",
   Cancelled = "cancelled",
 }
+export const ownerAssessmentRequired = "Owner review assessment required for current head";
+export const autoMergeAssessmentRequired = "Auto-merge on; owner assessment required";
+
+export function isOwnerAssessmentWait(entry: Pick<MergeEntry, "state" | "detail">): boolean {
+  return (
+    entry.state === EntryState.WaitingOwner &&
+    (entry.detail === ownerAssessmentRequired || entry.detail === autoMergeAssessmentRequired)
+  );
+}
+
 export enum OperationState {
   Planned = "planned",
   Running = "running",

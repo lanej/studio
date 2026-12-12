@@ -1,10 +1,12 @@
 # Receipt merges
 
-A single owner readiness notice identifies the PR.
+A Ready notice identifies the PR and the recipient’s next step. The owner sees this notice when auto-merge is waiting for their assessment.
 
-> Ready · [owner/repo #38](https://github.com/owner/repo/pull/38)
+> Ready · [owner/repo #38](https://github.com/owner/repo/pull/38) · Review this commit and record readiness for auto-merge
 
-For a single current Ready item in Codex, `read` shows the PR URL, exact head, verification time, merge method and check results at the top level. Answer a status request from `checks`. If the task authorizes merging, complete any outstanding requirements and run `mergeCommand` for that receipt. In a mixed receipt the checks stay with their item, and a current, unambiguous offer appears in `readyOffer`. See [agent CLI output](cli-output.md) for the field contract.
+The owner can use `publisher read URL` to get the exact `publisher pr ready` command. Record readiness after reviewing the current commit and confirming merge authorization. Publisher then rechecks eligibility before dispatching auto-merge. Subscribers see that Publisher is waiting for the owner.
+
+For a single current Ready item in Codex, `read` shows the PR URL, exact head, verification time, merge method and check results at the top level. Answer a status request from `checks`. To request a one-shot merge when authorized, complete any outstanding requirements and run `mergeCommand` for that receipt. In a mixed receipt the checks stay with their item, and a current, unambiguous offer appears in `readyOffer`. See [agent CLI output](cli-output.md) for the field contract.
 
 `merge ID` records receipt and queues a one-shot request for that notice’s exact head. `ack ID` records receipt without authorizing a merge. `message ID --full` exposes the linked PR, pinned head and merge method for inspection. Both mutation commands use the registered session identity from the environment, with the same explicit overrides. Queued notices link to the PR. An explicit `publisher read URL` retrieves evidence and can return the ID and target of a current digest offer scoped to that PR. A mixed-object offer is available through the object read after the original digest has been received. Administrative inspection can still show the original digest. Observers and messages with multiple owner Ready targets have no merge offer. Other informational updates can share a message with one unambiguous merge target; the explicit merge command acknowledges all frozen members and merges only that target. Other notification kinds do not grant a merge target.
 
