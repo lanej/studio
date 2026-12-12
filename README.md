@@ -64,7 +64,7 @@ Publisher coordinates GitHub pull request delivery and brings review feedback an
 
 Copydesk opens specifications and plans in Neovim beside the Indie conversation. Edit the draft there or send a selected passage with a comment back to the conversation.
 
-[![A specification open in a floating Neovim pane over the conversation](indie/docs/assets/documents-floating.png)](indie/docs/assets/documents-floating.png)
+[![A specification open in a floating Neovim pane over the conversation](indie/docs/assets/documents-sage-floating.png)](indie/docs/assets/documents-sage-floating.png)
 
 [Copydesk guide](copydesk/README.md) · [Enable the Neovim companion](indie/docs/neovim-documents.md#enable-the-companion)
 
@@ -74,7 +74,7 @@ Copydesk opens specifications and plans in Neovim beside the Indie conversation.
 
 Stagehand’s `worktree` command creates and tracks Git worktrees, protects active work, and supports explicit cleanup.
 
-[![Stagehand terminal output showing worktree counts, disk usage, and an active task](stagehand/docs/screenshots/tracking.png)](stagehand/docs/screenshots/tracking.png)
+[![Stagehand terminal help listing the worktree commands](stagehand/docs/screenshots/stagehand-help.png)](stagehand/docs/screenshots/stagehand-help.png)
 
 [Stagehand guide](stagehand/README.md)
 

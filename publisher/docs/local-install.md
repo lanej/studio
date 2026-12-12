@@ -64,10 +64,6 @@ The GitHub tab groups Publisher’s REST attempts, GraphQL attempts, and cache r
 
 Hourly counters retain up to 168 UTC-aligned hours in memory, independently of the rolling minute samples and GitHub quota resets. History begins when the coordinator starts and resets when it restarts; time before startup is not reported as zero traffic. Startup and current hours are labeled partial, without extrapolating their counts. Bucket timestamps use the configured presentation timezone, including `TZ`; numeric offsets distinguish repeated local hours during DST transitions.
 
-![Hourly traffic across midnight using synthetic counts, with a six-bucket window](images/github-hourly.png)
-
-![The hourly traffic view at 80 columns](images/github-hourly-narrow.png)
-
 ## Activate native Codex hooks
 
 `--codex` appends three command-hook groups to `CODEX_HOME/hooks.json` without reordering or replacing existing hooks. It defaults an absent local endpoint delivery mode to `queue`, preserving an explicitly selected delivery mode. It changes neither MCP configuration nor Codex trust settings.

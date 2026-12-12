@@ -16,7 +16,7 @@ Open the `/studio/` path shown by the preview server. The build validates the ge
 
 Use the site pages and repository docs as references. Edit the original Markdown for generated guides, or edit the owning `.proto` files for API reference changes. Run `npm run generate:guides` to refresh the MDX in `src/content/docs/guides/` and its media in `public/studio-assets/` without rebuilding the API reference. The site overview and local API guide are authored in `src/content/docs/`.
 
-The six component landing pages use [website introductions and examples](scripts/component-leads.mjs) above the detailed sections from each component README. Choose an existing capture that shows the tool in use. Link to its full size and use a narrower capture when the same example has one.
+The six component landing pages use [website introductions and examples](scripts/component-leads.mjs) above the detailed sections from each component README. Choose a capture that shows the tool in use. Use Sage Midnight for Studio terminal captures. Link to its full size and use a narrower capture when the same example has one.
 
 ## GitHub Pages
 
