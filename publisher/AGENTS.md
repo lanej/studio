@@ -10,4 +10,8 @@ The Bun coordinator owns daemon-backed durable state and Git/GitHub effects. The
 
 TypeScript quality tools have a separate pinned npm lockfile; install them with `node scripts/check-typescript.mjs tools`. Run `node --max-old-space-size=4096 scripts/check-typescript.mjs lint` for focused feedback. The strict profile requires zero diagnostics. Bun applies the version-scoped declaration patches under `patches/` during frozen installs, including production release staging. Generated Protobuf and Codex types are excluded from lint and formatting, but imported declarations still participate in compiler checks.
 
+The strict ESLint check enforces multiline braces, rejects nested ternaries, and requires blank lines after an `if` with a following statement and before a multiline return with a preceding statement in `src/review/` and the notification digest renderer.
+
+Prefer `using` for resources the current scope owns and closes synchronously, and `await using` for asynchronous disposal. Keep explicit cleanup when it must run at a different time or in a different order. When ownership transfers, the receiving scope owns disposal.
+
 Record agent work performed outside Publisher with `activity record` as described in [the activity guide](docs/activity.md). Use named operations, separate request IDs for attempted/result reports, and one operation ID per execution attempt. Retry reporting with the same request ID after a timeout; do not re-execute the operation to retry its report. Preserve failed and uncertain outcomes and include only observed evidence. Reports do not resolve tracked blockers.

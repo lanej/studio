@@ -13,7 +13,7 @@ interface PublicationAttempt {
   retryAtMs?: number;
 }
 
-export class ReviewPublicationStore {
+export class ReviewPublicationStore implements Disposable {
   private readonly db: DatabaseSync;
 
   constructor(
@@ -26,8 +26,9 @@ export class ReviewPublicationStore {
     try {
       if (!lstatSync(file).isFile()) throw new Error("Review publication storage must be a regular file");
     } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
         throw new Error("Review publication storage is unavailable", { cause: error });
+      }
     }
     this.db = new DatabaseSync(file);
     chmodSync(file, 0o600);
@@ -50,6 +51,10 @@ export class ReviewPublicationStore {
     this.db.close();
   }
 
+  [Symbol.dispose](): void {
+    this.close();
+  }
+
   find(reviewId: string): PublicationAttempt | undefined {
     const row = this.db
       .prepare(
@@ -57,6 +62,7 @@ export class ReviewPublicationStore {
       )
       .get(reviewId);
     if (row === undefined) return undefined;
+
     const { pull_url, head_sha, marker, actor_id, review_url, rejected_status, retry_at_ms } = row;
     if (
       typeof pull_url !== "string" ||
@@ -66,8 +72,10 @@ export class ReviewPublicationStore {
       (review_url !== null && typeof review_url !== "string") ||
       (rejected_status !== null && typeof rejected_status !== "number") ||
       (retry_at_ms !== null && typeof retry_at_ms !== "number")
-    )
+    ) {
       throw new Error("Invalid saved review publication receipt");
+    }
+
     return {
       pullRequestUrl: pull_url,
       reviewedHeadSha: head_sha,
@@ -98,8 +106,9 @@ export class ReviewPublicationStore {
   }
 
   requireRetryDeadline(retryAtMs: number): void {
-    if (this.now() < retryAtMs)
+    if (this.now() < retryAtMs) {
       throw new Error(`GitHub rate limited this publication; retry after ${new Date(retryAtMs).toISOString()}`);
+    }
   }
 
   rateLimited(reviewId: string, retryAtMs: number): void {
