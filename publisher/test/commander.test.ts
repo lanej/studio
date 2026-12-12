@@ -93,6 +93,12 @@ test("Publisher discovers skill workflows and review help offline", () => {
     const requestHelp = stdout("review", "request", "--help");
     expect(requestHelp).toStartWith("# Assess and request an independent PR review");
     expect(requestHelp).toContain("Pass --assessment when the target branch requires assessed review intake");
+    const fullOption = /^\s+--full\s+Full read-only inspection/mu;
+    expect(requestHelp).not.toMatch(fullOption);
+    expect(stdout("review", "status", "--help")).toMatch(fullOption);
+    const humanStatusHelp = cli(["review", "status", "--help"], conventional);
+    expect(humanStatusHelp.code).toBe(0);
+    expect(humanStatusHelp.stdout).toMatch(fullOption);
     expect(stdout("pr", "publish", "--help")).toStartWith("# Publish a caller-written PR");
     expect(stdout("merge", "--help")).toStartWith("# Assess readiness and merge an authorized PR");
     expect(readdirSync(scratch)).toEqual([]);

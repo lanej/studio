@@ -126,10 +126,19 @@ export function commandTree(
   },
 ): Command {
   const helpTopics = new Map<Command, string>();
+  const fullInspectionCommands = new Set<Command>();
+  const fullOption = new Option("--full", "Full read-only inspection; retain all page/filter arguments");
   const usage = new Help();
+  usage.showGlobalOptions = true;
   const root = new Command()
     .configureOutput({ writeErr: () => {}, ...output })
     .configureHelp({
+      showGlobalOptions: true,
+      visibleGlobalOptions(command) {
+        return usage
+          .visibleGlobalOptions(command)
+          .filter((option) => option !== fullOption || fullInspectionCommands.has(command));
+      },
       formatHelp(command, helper) {
         if (!agentMode(command.optsWithGlobals()["agent"] === true, env)) return usage.formatHelp(command, helper);
         if (command === root) return readSkill();
@@ -147,7 +156,7 @@ export function commandTree(
     .option("--cwd <directory>", "Caller working directory")
     .option("--json", "Structured output")
     .option("--agent", "Concise JSON with complete result pages and workflow help")
-    .option("--full", "Full read-only inspection; retain all page/filter arguments");
+    .addOption(fullOption);
   const groups = new Map<string, Command>();
   for (const spec of [...commandSpecs, ...compatibility.map((s) => ({ ...s, hidden: true }))]) {
     const words = spec.path.split(" ");
@@ -174,6 +183,8 @@ export function commandTree(
         hidden: spec.hidden ?? false,
       })
       .description(spec.description);
+    const route = spec.route.split(" ");
+    if (readOnlyCommand(route)) fullInspectionCommands.add(command);
     const helpTopic = commandTopics[spec.route] ?? capabilityTopics[spec.capability];
     if (helpTopic !== undefined) helpTopics.set(command, helpTopic);
     const argument = command.registeredArguments[0];
@@ -228,7 +239,7 @@ export function commandTree(
         values[key.replace(/[A-Z]/gu, (c) => "-" + c.toLowerCase())] = value;
       }
       const positionals = [
-        ...spec.route.split(" "),
+        ...route,
         ...args.slice(0, command.registeredArguments.length).filter((v): v is string => typeof v === "string"),
       ];
       const terminal = values["terminal"] === true;

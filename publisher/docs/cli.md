@@ -2,7 +2,7 @@
 
 `publisher --help` lists capability groups in human mode and opens the bundled skill index in agent mode. Help for commands with a matching guide includes the workflow and exact syntax in agent mode. Use `OCTO_MANAGER_AGENT=0 publisher --help` to see the full command list from an agent session. Help and skill discovery work without a running coordinator.
 
-Each command owns its arguments and options. `--version` displays the application version. Invalid commands, options, missing arguments, and conflicting switches fail before execution.
+Command help lists its arguments, options, and applicable global options. Read-only inspection commands list `--full` for complete results. `--version` displays the application version. Invalid commands, options, missing arguments, and conflicting switches fail before execution.
 
 Run `publisher skill` for offline Markdown guidance. Use `publisher skill publication`, `publisher skill review`, or `publisher skill merge` for a workflow. The guides ship with Publisher and can be read outside a repository without GitHub credentials or a running service.
 
