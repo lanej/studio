@@ -27,10 +27,12 @@ usage() {
     cat <<'EOF'
 Usage: worktree prune [OPTIONS] [DIRECTORY]
        worktree prune [OPTIONS] --worktree PATH
+       worktree prune --all [OPTIONS]
 
 Inside a repository, checks its registered worktrees wherever they live on disk.
 Otherwise, discovers repositories recursively below the current directory.
 Pass DIRECTORY to scan that project tree from anywhere, e.g. ~/src.
+Use --all to inspect previously registered repositories.
 Linked checkouts of the same repository are checked only once. Dependency,
 build, and managed worktree directories are excluded from repository discovery.
 Discovery stops at each repository; repositories nested inside it are excluded.
@@ -74,8 +76,8 @@ removal candidates. Actual savings may vary with shared filesystem blocks.
 STATUS shows the action and accepted conditions observed for that checkout,
 e.g. force-remove (dirty,unmerged,recent). Unused exceptions are omitted.
 Rows are sorted by disk usage, smallest first; unknown sizes are listed last.
-Sizes are cached for 15 minutes under $XDG_CACHE_HOME/worktree prune
-(default: ~/.cache/worktree prune). AGE shows HEAD commit age;
+Sizes are cached for 15 minutes under $XDG_CACHE_HOME/git-worktree-cleanup
+(default: ~/.cache/git-worktree-cleanup). AGE shows HEAD commit age;
 SIZE AGE shows disk-estimate freshness.
 --min-size retains checkouts below the requested allocated disk usage.
 Size filtering uses fresh measurements, including before removal; unknown
@@ -94,7 +96,7 @@ Codex's local state database without modifying it; unavailable metadata is label
   -a HOURS   minimum HEAD commit age (default: 24h; env WORKTREE_CLEANUP_AGE_HOURS)
   -b BRANCH  base ref for every repository (default: each repository's
              origin/HEAD, else local main/master; env WORKTREE_CLEANUP_BASE_BRANCH)
-  -y         actually remove; without this, only lists candidates
+  --apply, -y  remove eligible checkouts and registrations
   --refresh  remeasure sizes and update their cache entries
   --min-size SIZE  minimum allocated disk usage, e.g. 512M or 1GiB
              K/M/G/T and KiB/MiB/GiB/TiB are binary; KB/MB/GB/TB are decimal.
@@ -105,7 +107,7 @@ Codex's local state database without modifying it; unavailable metadata is label
   --accept-unmerged  accept unmerged HEAD retained by the checkout's local branch
   --accept-recent    bypass the age threshold
   --force    accept all four --accept-* conditions
-  --json     emit a structured dry-run report (excludes -y; legacy mode also excludes --wip-push)
+  --json     emit a structured report for preview or apply
   --worktree PATH  inspect only this registered checkout; excludes DIRECTORY
   --integrated    also accept changes already integrated into the base
   --conflict-files N  maximum files per merge-conflict report (default: 5)

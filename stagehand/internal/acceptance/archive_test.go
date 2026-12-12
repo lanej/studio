@@ -38,7 +38,7 @@ func TestArchiveCleanup(t *testing.T) {
 	// The former entry points reject apply without touching the checkout.
 	for _, command := range []string{"cleanup-archived", "legacy-cleanup"} {
 		result := f.execute(f.repo, f.binary, command, "--apply", "--json")
-		lifecycleCheck(t, result.code == 2 && strings.Contains(result.stdout, "use prune") && f.exists(path),
+		lifecycleCheck(t, result.code == 2 && strings.Contains(result.stdout, "unknown command: "+command) && f.exists(path),
 			"former cleanup command still accepted apply: %s, %v", command, result)
 	}
 

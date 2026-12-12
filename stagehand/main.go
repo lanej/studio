@@ -83,7 +83,7 @@ Usage: worktree COMMAND [OPTIONS]
   prune --all [OPTIONS]              Inspect all known repositories
   limits [--global] [--max-worktrees N|off] [--max-bytes SIZE|off]
   hooks [--file PATH]               Print or write a Git hook configuration fragment
-  policy COMMAND                    Compatible git-worktree-policy interface
+  policy COMMAND                    Manage inventory, capacity, and Git hooks
 
 Pruning includes --worktree PATH, -a HOURS, -b BASE, --refresh, --min-size SIZE,
 --integrated, --conflict-files N, --wip-push, --accept-dirty, --accept-ignored,
@@ -171,8 +171,6 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 		}
 
 		return 1, nil
-	case "cleanup-archived", "legacy-cleanup":
-		return 2, fmt.Errorf("use prune in place of %s", command)
 	case "prune":
 		return p.prune(rest)
 	case "create":
