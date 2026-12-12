@@ -30,12 +30,13 @@ const guardedBatch = z.looseObject({
   skip_per_edge_cycle_check: z.literal(false).optional(),
 });
 
+export function validateTaskId(id: string): void {
+  if (!/^[a-zA-Z0-9_][a-zA-Z0-9_.~-]{0,199}$/u.test(id)) {
+    throw new ConnectError("Invalid task ID", Code.InvalidArgument);
+  }
+}
+
 function destination(operation: Operation, id: string): { method: string; path: string } {
-  const task = () => {
-    if (!/^[a-zA-Z0-9_][a-zA-Z0-9_.~-]{0,199}$/u.test(id))
-      throw new ConnectError("Invalid task ID", Code.InvalidArgument);
-    return `issues/${encodeURIComponent(id)}`;
-  };
   switch (operation) {
     case Operation.CONTEXT:
       return { method: "GET", path: "context" };
@@ -50,9 +51,9 @@ function destination(operation: Operation, id: string): { method: string; path: 
     case Operation.ISSUE_PREFIX:
       return { method: "GET", path: "config/issue_prefix" };
     case Operation.GET:
-      return { method: "GET", path: task() };
     case Operation.UPDATE:
-      return { method: "PATCH", path: task() };
+      validateTaskId(id);
+      return { method: operation === Operation.GET ? "GET" : "PATCH", path: `issues/${encodeURIComponent(id)}` };
     case Operation.APPLY:
       return { method: "POST", path: "issues:batchApply" };
     default:

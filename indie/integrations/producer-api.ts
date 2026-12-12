@@ -65,10 +65,17 @@ export async function inspectProducerTask(
   taskId: string,
   options: { signal?: AbortSignal | undefined; socket?: string } = {},
 ) {
-  const { task, blocked } = await producerExecutionClient(options.socket).inspectTask(
-    { projectId: source.projectId, taskId, sourceFingerprint: projectFingerprint(source) },
-    options.signal === undefined ? undefined : { signal: options.signal },
-  );
+  const { task, blocked } = await producerExecutionClient(options.socket)
+    .inspectTask(
+      { projectId: source.projectId, taskId, sourceFingerprint: projectFingerprint(source) },
+      options.signal === undefined ? undefined : { signal: options.signal },
+    )
+    .catch((error: unknown) => {
+      if (error instanceof ConnectError && error.code === Code.Unimplemented) {
+        throw new Error("Update Producer and restart its control API to inspect enrolled tasks.", { cause: error });
+      }
+      throw error;
+    });
   if (task === undefined) {
     throw new Error("Producer did not return the requested task");
   }
