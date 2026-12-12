@@ -127,7 +127,7 @@ async function stopFixtureGroup(pid: number | undefined, started: string | undef
   } while (Date.now() < graceEnd);
   if (await processMatchesStart(pid, started)) signalProcessGroup(pid, "SIGKILL");
   await until(
-    `Fixture process ${pid} did not exit`,
+    `Fixture process ${String(pid)} did not exit`,
     async () => ((await processMatchesStart(pid, started)) ? undefined : true),
     5_000,
   );
@@ -315,7 +315,17 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
       // Stopping admission leaves detached hosts running until the job settles.
       for (const attempt of stopped.attempts) {
         await stopFixtureGroup(attempt.pid, attempt.started);
+      }
+      for (const attempt of (await status()).attempts) {
         await stopFixtureGroup(attempt.verifier?.childPid, attempt.verifier?.childStarted);
+        const { pid, started } = attempt.verifier ?? {};
+        if (pid !== undefined && started !== undefined) {
+          await until(
+            `Fixture verifier ${String(pid)} did not exit`,
+            async () => ((await processMatchesStart(pid, started)) ? undefined : true),
+            5_000,
+          );
+        }
       }
     }
   } finally {
