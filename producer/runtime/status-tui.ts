@@ -99,6 +99,9 @@ function columns(snapshot: RuntimeStatus, panes: ReadonlyMap<string, ActiveWorke
           tone: "muted",
         },
         { label: "complete", value: completed.length, tone: "success" },
+        ...((snapshot.omittedAttempts ?? 0) > 0
+          ? [{ label: "omitted", value: snapshot.omittedAttempts ?? 0, tone: "muted" as const }]
+          : []),
       ],
       groups: [
         {
@@ -129,7 +132,11 @@ function columns(snapshot: RuntimeStatus, panes: ReadonlyMap<string, ActiveWorke
           items: retired.map((attempt) => attemptItem(attempt)),
         },
       ].filter((group) => group.items.length > 0),
-      emptyMessage: "No retained attempts",
+      emptyMessage: snapshot.dashboardUnavailable
+        ? "Dashboard snapshot unavailable"
+        : (snapshot.omittedAttempts ?? 0) > 0
+          ? "No attempts fit in this snapshot"
+          : "No retained attempts",
     },
     {
       id: "runtime",
@@ -142,9 +149,13 @@ function columns(snapshot: RuntimeStatus, panes: ReadonlyMap<string, ActiveWorke
             {
               id: "supervisor",
               label: "Supervisor",
-              summary: supervisor === null ? undefined : `PID ${String(supervisor.pid)}`,
+              summary: snapshot.dashboardUnavailable
+                ? `Scheduler ${snapshot.schedulerState ?? "unknown"}`
+                : supervisor === null
+                  ? undefined
+                  : `PID ${String(supervisor.pid)}`,
               status: snapshot.live
-                ? supervisor?.stop === true
+                ? (supervisor?.stop === true || snapshot.schedulerState === "stopping")
                   ? { ...warning, label: "Stop requested" }
                   : { ...successful, label: "Live" }
                 : {

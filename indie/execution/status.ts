@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import { stateDirectory } from "../config/state.ts";
 import { loadConfig, studioProfileSchema } from "../config.ts";
+import { SchedulerState } from "../generated/producer/execution_pb.ts";
+import { producerExecutionClient } from "../integrations/producer-api.ts";
 import { processMatchesStart } from "../process.ts";
 import { ExecutionPhase } from "./phase.ts";
 import { effectiveMergePolicy } from "./policy.ts";
@@ -23,6 +25,8 @@ export const runtimeStatusSchema = z.object({
   live: z.boolean(),
   schedulerState: z.enum(["running", "stopping", "stopped"]).optional(),
   pendingSubmissions: z.number().int().nonnegative().optional(),
+  omittedAttempts: z.number().int().nonnegative().optional(),
+  dashboardUnavailable: z.boolean().optional(),
   projects: z.array(
     z.object({
       id: z.uuid(),
@@ -52,27 +56,56 @@ export const runtimeStatusSchema = z.object({
 });
 export type RuntimeStatus = z.infer<typeof runtimeStatusSchema>;
 
-export async function readRuntimeStatus(): Promise<RuntimeStatus> {
-  const directory = stateDirectory();
-  if (statSync(join(directory, "runtime.sqlite"), { throwIfNoEntry: false }) === undefined)
-    return {
-      supervisor: null,
-      allocationOwner: null,
-      live: false,
-      projects: [],
-      attempts: [],
-      activeWorkers: [],
-      activeReviewers: [],
-      usage: null,
-      tokenHistory: null,
-    };
+function emptyRuntimeStatus(): RuntimeStatus {
+  return {
+    supervisor: null,
+    allocationOwner: null,
+    live: false,
+    projects: [],
+    attempts: [],
+    activeWorkers: [],
+    activeReviewers: [],
+    usage: null,
+    tokenHistory: null,
+  };
+}
 
-  const store = new ExecutionStore(directory, true);
-  try {
-    const supervisor = store.supervisor();
-    const enrolled = store.projects();
-    const config = enrolled.length === 0 ? undefined : await loadConfig();
-    const projects =
+function openRuntimeStatusStore(): ExecutionStore | undefined {
+  const directory = stateDirectory();
+  return statSync(join(directory, "runtime.sqlite"), { throwIfNoEntry: false }) === undefined
+    ? undefined
+    : new ExecutionStore(directory, true);
+}
+
+async function observeScheduler(store: ExecutionStore) {
+  const supervisor = store.supervisor() ?? null;
+  const active = await Promise.all(
+    store.liveStatusAttempts().map((attempt) =>
+      processMatchesStart(attempt.pid, attempt.started).then(
+        (live) => (live ? attempt : undefined),
+        () => undefined,
+      ),
+    ),
+  );
+  return {
+    supervisor,
+    live: supervisor !== null && (await processMatchesStart(supervisor.pid, supervisor.started)),
+    activeWorkers: active.flatMap((attempt) => (attempt?.phase === ExecutionPhase.Running ? [attempt.id] : [])),
+    activeReviewers: active.flatMap((attempt) => (attempt?.phase === ExecutionPhase.Reviewing ? [attempt.id] : [])),
+  };
+}
+
+async function runtimeDashboard(
+  store: ExecutionStore,
+  scheduler: Awaited<ReturnType<typeof observeScheduler>>,
+  attempts: Execution[],
+): Promise<RuntimeStatus> {
+  const enrolled = store.projects();
+  const config = enrolled.length === 0 ? undefined : await loadConfig();
+  return {
+    ...scheduler,
+    allocationOwner: store.allocationOwner() ?? null,
+    projects:
       config === undefined
         ? []
         : enrolled.map(({ id, root, profile, profileDigest }) => ({
@@ -81,40 +114,69 @@ export async function readRuntimeStatus(): Promise<RuntimeStatus> {
             profile,
             profileDigest,
             mergePolicy: effectiveMergePolicy(id, config, store.override(id)),
-          }));
-    const attempts = store.attempts();
-    const active = await Promise.all(
-      attempts.flatMap((attempt) => {
-        if (
-          (attempt.phase !== ExecutionPhase.Running && attempt.phase !== ExecutionPhase.Reviewing) ||
-          attempt.pid === undefined ||
-          attempt.started === undefined
-        )
-          return [];
-        return [
-          processMatchesStart(attempt.pid, attempt.started).then(
-            (live) => (live ? attempt : undefined),
-            () => undefined,
-          ),
-        ];
-      }),
-    );
-    return {
-      supervisor: supervisor ?? null,
-      allocationOwner: store.allocationOwner() ?? null,
-      live: supervisor !== undefined && (await processMatchesStart(supervisor.pid, supervisor.started)),
-      projects,
-      attempts,
-      activeWorkers: active.flatMap((attempt) => (attempt?.phase === ExecutionPhase.Running ? [attempt.id] : [])),
-      activeReviewers: active.flatMap((attempt) => (attempt?.phase === ExecutionPhase.Reviewing ? [attempt.id] : [])),
-      ...store.readUsageSnapshot(Date.now()),
-    };
+          })),
+    attempts,
+    ...store.readUsageSnapshot(Date.now()),
+  };
+}
+
+export async function readRuntimeStatus(): Promise<RuntimeStatus> {
+  const store = openRuntimeStatusStore();
+  if (!store) return emptyRuntimeStatus();
+  try {
+    return await runtimeDashboard(store, await observeScheduler(store), store.attempts());
   } finally {
     store.close();
   }
 }
 
-export function supervisorLabel({ live, supervisor }: RuntimeStatus): string {
+export async function readProducerStatus(includeDashboard: boolean) {
+  const store = openRuntimeStatusStore();
+  try {
+    const scheduler = store === undefined ? emptyRuntimeStatus() : await observeScheduler(store);
+    const { supervisor, live, activeWorkers, activeReviewers } = scheduler;
+    const counts = store?.statusAttemptCounts();
+    return {
+      running: live,
+      stopping: supervisor?.stop === true,
+      activeAttemptIds: [...activeWorkers, ...activeReviewers],
+      queuedAttempts: counts?.queued ?? 0,
+      retainedAttempts: counts?.total ?? 0,
+      dashboard: includeDashboard
+        ? store === undefined
+          ? emptyRuntimeStatus()
+          : await runtimeDashboard(store, scheduler, store.dashboardAttempts(64, 32 * 1024))
+        : undefined,
+    };
+  } finally {
+    store?.close();
+  }
+}
+
+export async function runtimeStatusOverSocket(path?: string): Promise<RuntimeStatus> {
+  const result = await producerExecutionClient(path).getStatus({ includeDashboard: true });
+  const snapshot = result.dashboard === undefined ? emptyRuntimeStatus() : runtimeStatusSchema.parse(result.dashboard);
+  const schedulerState =
+    result.scheduler === SchedulerState.RUNNING
+      ? "running"
+      : result.scheduler === SchedulerState.STOPPING
+        ? "stopping"
+        : result.scheduler === SchedulerState.STOPPED || !snapshot.live
+          ? "stopped"
+          : snapshot.supervisor?.stop === true
+            ? "stopping"
+            : "running";
+  return {
+    ...snapshot,
+    schedulerState,
+    pendingSubmissions: result.pendingSubmissions,
+    ...(result.omittedAttempts > 0 ? { omittedAttempts: result.omittedAttempts } : {}),
+    ...(result.dashboard === undefined ? { dashboardUnavailable: true, live: schedulerState !== "stopped" } : {}),
+  };
+}
+
+export function supervisorLabel({ live, supervisor, dashboardUnavailable, schedulerState }: RuntimeStatus): string {
+  if (dashboardUnavailable === true) return `Scheduler ${schedulerState ?? "unknown"} · Dashboard snapshot unavailable`;
   if (supervisor === null) return "No supervisor recorded";
   if (!live) return "Supervisor not live";
   return supervisor.stop ? "Admission stop requested" : "Supervisor live";
@@ -168,7 +230,14 @@ export function formatRuntimeSummary(snapshot: RuntimeStatus): string {
     ...((snapshot.pendingSubmissions ?? 0) > 0
       ? [`${String(snapshot.pendingSubmissions)} pending graph submissions`]
       : []),
-    `${String(snapshot.projects.length)} enrolled · ${String(attention.length)} need attention · ${String(inProgress.length)} other unfinished · ${String(completed.length)} complete`,
+    ...(snapshot.dashboardUnavailable === true
+      ? []
+      : [
+          `${String(snapshot.projects.length)} enrolled · ${String(attention.length)} need attention · ${String(inProgress.length)} other unfinished · ${String(completed.length)} complete`,
+        ]),
+    ...((snapshot.omittedAttempts ?? 0) > 0
+      ? [`${String(snapshot.omittedAttempts)} retained attempts omitted from this snapshot`]
+      : []),
     ...(retired.length === 0 ? [] : [`${String(retired.length)} retired`]),
     ...(owner === null ? [] : [`Allocation owner recorded for ${owner.attempt} · PID ${String(owner.pid)}`]),
   ];

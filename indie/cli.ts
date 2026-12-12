@@ -296,7 +296,7 @@ File the reviewed report with \`octo-manager issue file --repo lanej/studio --ti
       [HelpTopic.Dispatch]:
         "From the repository in Zellij: indie start BEAD_ID -- bun run test. Supply a check that covers the accepted criteria; omit it for human review. Repeat the command to focus the registered worker. Use /task-submit SUMMARY in its Pi pane. Inspect indie tasks BEAD_ID --json for the result.",
       [HelpTopic.Runtime]:
-        "Use indie runtime status --summary for a bounded snapshot with attempt and pending request IDs, or --json for full receipts. In a terminal, Enter opens the task preview. Use indie runtime bead close PROJECT_ID BEAD_ID --reason TEXT or indie runtime bead delete PROJECT_ID BEAD_ID --confirm BEAD_ID to act on one eligible bead in an enrolled project.",
+        "Use indie runtime status --summary for a bounded snapshot with attempt and pending request IDs, or --json for the structured status and recent attempts. In a terminal, Enter opens the task preview. Use indie runtime bead close PROJECT_ID BEAD_ID --reason TEXT or indie runtime bead delete PROJECT_ID BEAD_ID --confirm BEAD_ID to act on one eligible bead in an enrolled project.",
       [HelpTopic.OneSheet]: oneSheetGuide.trimEnd(),
     } satisfies Record<HelpTopic, string>;
     console.log(

@@ -59,7 +59,7 @@ export async function fixtureProducerApi(executable: string, env: NodeJS.Process
         const deadline = Date.now() + 4_000;
         while (Date.now() < deadline) {
           try {
-            await producerExecutionClient(socket).listAttempts({ limit: 1 }, { timeoutMs: 100 });
+            await producerExecutionClient(socket).getStatus({ includeDashboard: false }, { timeoutMs: 100 });
           } catch {
             return;
           }

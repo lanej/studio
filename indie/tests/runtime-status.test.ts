@@ -12,6 +12,7 @@ import { processStart } from "../process.ts";
 import { readRuntimeStatus } from "../execution/status.ts";
 import { fixtureProducerSocket } from "./fixtures/producer-socket.ts";
 import { producerJsonObject } from "../integrations/producer-api.ts";
+import { SchedulerState } from "../generated/producer/execution_pb.ts";
 
 test("usage history groups recorded minutes into rolling hours and ages out idle history", () => {
   using db = new Database(":memory:");
@@ -43,7 +44,7 @@ test("usage history groups recorded minutes into rolling hours and ages out idle
   expect(readUsageSnapshot(db, now + 1_440 * minute)).toEqual({ usage: null, tokenHistory: null });
 });
 
-test("runtime status defaults to a bounded snapshot and preserves full JSON on request", async () => {
+test("runtime status reports scheduler state and retains details for attempts in the snapshot", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "studio-runtime-status-"));
   const state = join(scratch, "state");
   const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
@@ -51,8 +52,13 @@ test("runtime status defaults to a bounded snapshot and preserves full JSON on r
   const priorState = process.env["STUDIO_STATE_DIR"];
   process.env["STUDIO_STATE_DIR"] = state;
   const stop = await fixtureProducerSocket(endpoint, {
-    async getStatus() {
-      return { dashboard: producerJsonObject.parse(JSON.parse(JSON.stringify(await readRuntimeStatus()))) };
+    async getStatus({ includeDashboard }) {
+      expect(includeDashboard).toBe(true);
+      return {
+        scheduler: SchedulerState.STOPPED,
+        pendingSubmissions: 2,
+        dashboard: producerJsonObject.parse(JSON.parse(JSON.stringify(await readRuntimeStatus()))),
+      };
     },
   });
   const status = async (...args: string[]) => {
@@ -109,7 +115,8 @@ test("runtime status defaults to a bounded snapshot and preserves full JSON on r
     expect(plain.exitCode).toBe(0);
     const summary = plain.stdout;
     expect((await status("--summary")).stdout).toBe(summary);
-    expect(summary.split("\n")[2]).toStartWith(`needs-review unclaimed ${parked}`);
+    expect(summary).toContain("2 pending graph submissions");
+    expect(summary.split("\n")[3]).toStartWith(`needs-review unclaimed ${parked}`);
     expect(summary).toContain("1 need attention · 9 other unfinished · 1 complete");
     expect(summary).toContain("+2 unfinished (see --json)");
     expect(summary).not.toContain("worker.jsonl");
@@ -117,6 +124,7 @@ test("runtime status defaults to a bounded snapshot and preserves full JSON on r
 
     const full = await status("--json");
     expect(full.exitCode).toBe(0);
+    expect(JSON.parse(full.stdout)).toMatchObject({ schedulerState: "stopped", pendingSubmissions: 2 });
     const parsed = z
       .object({
         supervisor: z.null(),

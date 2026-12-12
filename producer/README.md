@@ -22,7 +22,7 @@ producer
 If you develop against an Indie checkout, pass its absolute path to `bun run link:indie -- /path/to/studio/indie` after installing Indie's pinned dependencies. An ordinary Indie install can run without Producer. With managed work enabled, Indie discovers `producer` on PATH and requests scheduling after handoff.
 
 - `producer` or `producer lead` opens the Indie conversation.
-- `producer status` opens the dashboard over the local control socket. Redirected output prints a summary. `--json` includes scheduler state, pending submissions, and the retained snapshot.
+- `producer status` opens the dashboard over the local control socket. Redirected output prints a summary. `--json` includes scheduler state, pending submissions, and a bounded snapshot of recent attempts. The snapshot reports how many retained attempts it omitted. Use the API’s `ListAttempts` to inspect older attempts.
 - `producer start` requests a detached supervisor. Relative `STUDIO_CONFIG` and `STUDIO_STATE_DIR` paths resolve from the directory where you run the command. Check `producer status --json` to confirm that it owns scheduling.
 - `producer stop` stops admission. Existing task hosts settle under their retained ownership.
 - `producer skill` prints workflow and recovery guidance.
@@ -42,7 +42,7 @@ producer start
 producer status --json
 ```
 
-A job file describes one task with `key`, `title`, `description`, and `acceptance`. A graph file is `{"title":"Release work","draft":{"summary":"Deliver the release","tasks":[...]}}`. Each task can name dependencies by key in `blockedBy`. Both enter the same Beads-backed scheduler. Enqueueing returns a durable receipt for acceptance, confirmed enqueueing, failure, or uncertainty. Reuse the original request ID and input when retrying. An enqueued receipt confirms task creation. Execution phases are available separately through the status API.
+A job file describes one task with `key`, `title`, `description`, and `acceptance`. A graph file is `{"title":"Release work","draft":{"summary":"Deliver the release","tasks":[...]}}`. Each task can name dependencies by key in `blockedBy`. Both enter the same Beads-backed scheduler. Enqueueing returns a durable receipt for acceptance, confirmed enqueueing, failure, or uncertainty. Reuse the original request ID and input when retrying. After a definite pre-creation failure, Indie can renew the approval timestamp for the same reviewed plan. An enqueued receipt confirms task creation. Execution phases are available separately through the status API.
 
 ## Indie integration
 

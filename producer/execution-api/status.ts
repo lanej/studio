@@ -1,7 +1,8 @@
+import { create, toBinary, toJsonString } from "@bufbuild/protobuf";
 import { pendingDecision, type Execution } from "@lanej/indie/execution/store.ts";
-import { producerExecutionClient, producerJsonObject } from "@lanej/indie/integrations/producer-api.ts";
-import { readRuntimeStatus, runtimeStatusSchema, type RuntimeStatus } from "../runtime/status.ts";
-import { SchedulerState } from "./execution_pb.ts";
+import { readProducerStatus } from "@lanej/indie/execution/status.ts";
+import { producerJsonObject } from "@lanej/indie/integrations/producer-api.ts";
+import { GetStatusResponseSchema, SchedulerState } from "./execution_pb.ts";
 
 export function protobufStruct(value: unknown) {
   return producerJsonObject.parse(JSON.parse(JSON.stringify(value)));
@@ -12,38 +13,34 @@ export function attemptSummary(attempt: Execution) {
     attemptId: attempt.id,
     projectId: attempt.project,
     phase: attempt.phase,
-    message: attempt.message,
+    message: attempt.message.length > 4096 ? attempt.message.slice(0, 4095) + "…" : attempt.message,
     taskId: attempt.bead?.id,
     decisionId: pendingDecision(attempt)?.id,
   };
 }
 
-export async function executionStatus() {
-  const snapshot = await readRuntimeStatus();
-  return {
-    scheduler: !snapshot.live
+export async function executionStatus(includeDashboard: boolean, pendingSubmissions: number) {
+  const snapshot = await readProducerStatus(includeDashboard);
+  const response = create(GetStatusResponseSchema, {
+    scheduler: !snapshot.running
       ? SchedulerState.STOPPED
-      : snapshot.supervisor?.stop === true
+      : snapshot.stopping
         ? SchedulerState.STOPPING
         : SchedulerState.RUNNING,
-    queuedAttempts: snapshot.attempts.filter((attempt) => attempt.phase === "queued").length,
-    activeAttemptIds: [...snapshot.activeWorkers, ...snapshot.activeReviewers],
-    dashboard: protobufStruct(snapshot),
-  };
-}
-
-export async function runtimeStatusOverSocket(path?: string): Promise<RuntimeStatus> {
-  const result = await producerExecutionClient(path).getStatus({});
-  if (!result.dashboard) throw new Error("Producer API did not return a dashboard snapshot");
-  const schedulerState =
-    result.scheduler === SchedulerState.RUNNING
-      ? "running"
-      : result.scheduler === SchedulerState.STOPPING
-        ? "stopping"
-        : "stopped";
-  return {
-    ...runtimeStatusSchema.parse(result.dashboard),
-    schedulerState,
-    pendingSubmissions: result.pendingSubmissions,
-  };
+    queuedAttempts: snapshot.queuedAttempts,
+    activeAttemptIds: snapshot.activeAttemptIds,
+    pendingSubmissions,
+  });
+  if (snapshot.dashboard === undefined) return response;
+  response.dashboard = protobufStruct(snapshot.dashboard);
+  response.omittedAttempts = Math.max(0, snapshot.retainedAttempts - snapshot.dashboard.attempts.length);
+  const budget = 6 * 1024 * 1024;
+  if (
+    toBinary(GetStatusResponseSchema, response).byteLength > budget ||
+    Buffer.byteLength(toJsonString(GetStatusResponseSchema, response)) > budget
+  ) {
+    response.dashboard = undefined;
+    response.omittedAttempts = snapshot.retainedAttempts;
+  }
+  return response;
 }

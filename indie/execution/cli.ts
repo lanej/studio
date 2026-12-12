@@ -96,7 +96,7 @@ export function registerRuntimeCommands(runtime: Command, invocation: string): v
     .command("status")
     .description("Inspect runtime ownership, attempts, retained sessions and policy in a live terminal dashboard")
     .addOption(new Option("--summary", "Print a compact snapshot (default for redirected output)").conflicts("json"))
-    .option("--json", "Print the full status snapshot as JSON")
+    .option("--json", "Print the status snapshot and recent attempts as JSON")
     .option("--socket <path>")
     .action(async ({ summary, json, socket }: { summary?: boolean; json?: boolean; socket?: string }) => {
       if (
@@ -106,11 +106,10 @@ export function registerRuntimeCommands(runtime: Command, invocation: string): v
         !process.stdout.isTTY ||
         process.env["TERM"] === "dumb"
       ) {
-        const { dashboard } = await producerExecutionClient(socket).getStatus({});
-        if (!dashboard) throw new Error("Producer API did not return a dashboard snapshot");
-        const { formatRuntimeSummary, runtimeStatusSchema } = await import("./status.ts");
-        if (json === true) console.log(JSON.stringify(dashboard, null, 2));
-        else console.log(formatRuntimeSummary(runtimeStatusSchema.parse(dashboard)));
+        const { formatRuntimeSummary, runtimeStatusOverSocket } = await import("./status.ts");
+        const snapshot = await runtimeStatusOverSocket(socket);
+        if (json === true) console.log(JSON.stringify(snapshot, null, 2));
+        else console.log(formatRuntimeSummary(snapshot));
       } else await showProducerTerminal(["status", ...(socket === undefined ? [] : ["--socket", socket])]);
     });
   const bead = runtime.command("bead").description("Close or delete a bead in an enrolled project");

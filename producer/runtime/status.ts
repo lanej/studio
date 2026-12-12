@@ -1,6 +1,7 @@
 export {
   formatRuntimeSummary,
   readRuntimeStatus,
+  runtimeStatusOverSocket,
   runtimeAttemptGroups,
   runtimeStatusSchema,
   statusLine,

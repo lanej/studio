@@ -61,7 +61,7 @@ export function registerExecutionApi(program: Command): void {
       const path = resolve(socket ?? producerSocket());
       const healthy = async () => {
         try {
-          await producerExecutionClient(path).listAttempts({ limit: 1 }, { timeoutMs: 500 });
+          await producerExecutionClient(path).getStatus({ includeDashboard: false }, { timeoutMs: 500 });
           return true;
         } catch (error) {
           if (error instanceof ConnectError && [Code.Unavailable, Code.DeadlineExceeded].includes(error.code))

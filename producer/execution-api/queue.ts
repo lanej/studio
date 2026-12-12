@@ -15,7 +15,7 @@ import { verifyInteractiveTarget } from "@lanej/indie/execution/interactive-targ
 import { requireIntegration } from "@lanej/indie/integrations/availability.ts";
 import { assertVerificationIsolation } from "@lanej/indie/execution/sandbox.ts";
 import { draftSchema, planDigest, TaskDelivery } from "@lanej/indie/planning/plan.ts";
-import { specRecord } from "@lanej/indie/socrates/spec.ts";
+import { SpecStatus, specRecord } from "@lanej/indie/socrates/spec.ts";
 import { handoffWorkers } from "@lanej/indie/execution/handoff.ts";
 import { octo } from "@lanej/indie/integrations/octo.ts";
 import {
@@ -36,6 +36,31 @@ type Row = {
   detail: string | null;
   payload: Uint8Array;
 };
+
+function submissionFingerprint(request: SubmitTaskGraphRequest): string {
+  return projectFingerprint(toJson(SubmitTaskGraphRequestSchema, request));
+}
+
+function isRenewedApproval(row: Row, request: SubmitTaskGraphRequest, fingerprint: string): boolean {
+  if (row.state !== SubmissionState.FAILED || row.task_ids !== null) return false;
+  const original = fromBinary(SubmitTaskGraphRequestSchema, row.payload);
+  const handoff = original.handoff;
+  const specification = handoff?.specification;
+  const approvalAt = request.handoff?.specification?.["approvalAt"];
+  if (
+    !handoff ||
+    specification?.["status"] !== SpecStatus.Frozen ||
+    typeof specification["approvalAt"] !== "string" ||
+    typeof approvalAt !== "string"
+  )
+    return false;
+  return (
+    submissionFingerprint({
+      ...original,
+      handoff: { ...handoff, specification: { ...specification, approvalAt } },
+    }) === fingerprint
+  );
+}
 
 export function submissionQueue(path: string) {
   const existing = lstatSync(path, { throwIfNoEntry: false });
@@ -206,7 +231,7 @@ export function submissionQueue(path: string) {
         draft.success ? "A graph must contain at least one task" : draft.error.message,
         Code.InvalidArgument,
       );
-    const fingerprint = projectFingerprint(toJson(SubmitTaskGraphRequestSchema, request));
+    const fingerprint = submissionFingerprint(request);
     let row = byRequest.get(request.requestId);
     if (!row) {
       const revision = request.handoff?.revision ?? randomUUID();
@@ -223,8 +248,18 @@ export function submissionQueue(path: string) {
       );
       row = byId.get(id);
       if (!row) throw new Error("Submission journal did not retain the accepted request");
-    } else if (row.fingerprint !== fingerprint)
-      throw new ConnectError("Submission request ID already has different inputs", Code.AlreadyExists);
+    } else if (row.fingerprint !== fingerprint) {
+      if (running.has(row.id) || !isRenewedApproval(row, request, fingerprint))
+        throw new ConnectError("Submission request ID already has different inputs", Code.AlreadyExists);
+      const payload = toBinary(SubmitTaskGraphRequestSchema, request);
+      db.query("UPDATE submissions SET fingerprint=?, payload=?, state=?, detail=NULL WHERE id=?").run(
+        fingerprint,
+        payload,
+        SubmissionState.ACCEPTED,
+        row.id,
+      );
+      row = { ...row, fingerprint, payload, state: SubmissionState.ACCEPTED, detail: null };
+    }
     if (row.state === SubmissionState.ENQUEUED) return Promise.resolve(receipt(row));
     const id = row.id;
     const previous = running.get(id);

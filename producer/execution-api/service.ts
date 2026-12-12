@@ -134,8 +134,8 @@ export async function startExecutionService(path: string, stopControl?: () => vo
               );
               return bead === undefined ? {} : { task: protobufStruct(bead) };
             },
-            async getStatus() {
-              return { ...(await executionStatus()), pendingSubmissions: submissions.pending() };
+            getStatus({ includeDashboard }) {
+              return executionStatus(includeDashboard ?? true, submissions.pending());
             },
             listAttempts({ afterAttemptId, limit }) {
               try {

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { Code } from "@connectrpc/connect";
 import { producerExecutionClient, projectFingerprint } from "@lanej/indie/integrations/producer-api.ts";
+import { ExecutionPhase, ExecutionStore, executionSchema } from "@lanej/indie/execution/store.ts";
 import { TaskStoreOperation, SchedulerState, SubmissionState } from "../execution-api/execution_pb.ts";
 
 const launcher = new URL("../scripts/producer", import.meta.url).pathname;
@@ -34,8 +35,8 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
   await writeFile(tokenFile, "fixture-token\n", { mode: 0o600 });
   await writeFile(config, JSON.stringify({ beadsService: source }));
   let service: ReturnType<typeof serve> | undefined;
-  const cli = async (args: string[]) => {
-    const invocation = Bun.spawn([launcher, ...args], { env, stdout: "pipe", stderr: "pipe" });
+  const cli = async (args: string[], executable = launcher) => {
+    const invocation = Bun.spawn([executable, ...args], { env, stdout: "pipe", stderr: "pipe" });
     return {
       stdout: await new Response(invocation.stdout).text(),
       stderr: await new Response(invocation.stderr).text(),
@@ -66,6 +67,28 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
     const cliStatus = await cli(["status", "--json"]);
     expect(cliStatus.code).toBe(0);
     expect(JSON.parse(cliStatus.stdout)).toMatchObject({ schedulerState: "stopped", pendingSubmissions: 0 });
+
+    const oversized = randomUUID();
+    const recent = randomUUID();
+    const store = new ExecutionStore(state);
+    try {
+      const attempt = { project: projectId, profile: "personal" };
+      store.saveAttempt(executionSchema.parse({ ...attempt, id: oversized, phase: ExecutionPhase.Complete, message: "x".repeat(9 * 1024 * 1024) }));
+      store.saveAttempt(executionSchema.parse({ ...attempt, id: recent, phase: ExecutionPhase.Queued, message: "Recent queued attempt" }));
+    } finally {
+      store.close();
+    }
+    const compact = await client().getStatus({ includeDashboard: false });
+    expect(compact).toMatchObject({ scheduler: SchedulerState.STOPPED, queuedAttempts: 1, pendingSubmissions: 0 });
+    expect(compact.dashboard).toBeUndefined();
+    const dashboard = await cli(["status", "--json"]);
+    expect(dashboard.code).toBe(0);
+    expect(JSON.parse(dashboard.stdout)).toMatchObject({ schedulerState: "stopped", omittedAttempts: 1, attempts: [{ id: recent }] });
+    const indie = new URL("scripts/indie", import.meta.resolve("@lanej/indie/package.json")).pathname;
+    const indieStatus = await cli(["runtime", "status", "--json"], indie);
+    expect(indieStatus.code).toBe(0);
+    expect(JSON.parse(indieStatus.stdout)).toEqual(JSON.parse(dashboard.stdout));
+    expect((await client().listAttempts({})).attempts.map(({ attemptId }) => attemptId)).toContain(oversized);
 
     const read = await client().accessTaskStore({
       projectId,
@@ -120,7 +143,7 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
   }
 }, 20_000);
 
-test("a job and a dependency graph survive a lost Beads reply and a control restart with the same IDs", async () => {
+test("graph submissions retain their identities across lost replies, restart and renewed approval after failure", async () => {
   const directory = await mkdtemp("/tmp/studio-enqueue-");
   const state = join(directory, "state");
   const socket = join(state, "producer-api", "control.sock");
@@ -203,6 +226,7 @@ test("a job and a dependency graph survive a lost Beads reply and a control rest
     },
   });
   const bd = join(directory, "fixture-bd");
+  const denyHeartbeat = join(directory, "deny-heartbeat");
   const run = (args: string[]) => Bun.spawn([launcher, ...args], { env, stdout: "pipe", stderr: "pipe" });
   const env = {
     ...process.env,
@@ -234,7 +258,11 @@ test("a job and a dependency graph survive a lost Beads reply and a control rest
   };
   git(["init", "--initial-branch=main"]);
   git(["commit", "--allow-empty", "-m", "fixture"]);
-  await writeFile(bd, `#!/bin/sh\nprintf '%s\\n' '${JSON.stringify(scopes)}'\n`, { mode: 0o700 });
+  await writeFile(
+    bd,
+    `#!/bin/sh\nif [ -e '${denyHeartbeat}' ]; then exit 1; fi\nprintf '%s\\n' '${JSON.stringify(scopes)}'\n`,
+    { mode: 0o700 },
+  );
   await writeFile(tokenFile, "graph-fixture-token\n", { mode: 0o600 });
   await writeFile(
     config,
@@ -313,9 +341,49 @@ import { approveHandoff, handoffTarget } from ${JSON.stringify(new URL("executio
 import { correctQueuedBead } from ${JSON.stringify(new URL("execution/amendment.ts", indie).href)};
 import { loadConfig } from ${JSON.stringify(new URL("config.ts", indie).href)};
 import { draftSchema, planDigest } from ${JSON.stringify(new URL("planning/plan.ts", indie).href)};
+import { readySpecification } from ${JSON.stringify(new URL("tests/fixtures/socrates.ts", indie).href)};
+import { specificationToken } from ${JSON.stringify(new URL("socrates/assessment.ts", indie).href)};
+import { producerExecutionClient, projectFingerprint } from ${JSON.stringify(new URL("integrations/producer-api.ts", indie).href)};
+import { rm, writeFile } from "node:fs/promises";
+import assert from "node:assert/strict";
 const discoveries = new Discoveries();
 const store = new ExecutionStore();
 try {
+  const retryPath = ${JSON.stringify(denyHeartbeat)};
+  const retry = discoveries.create(${JSON.stringify(repository)}, crypto.randomUUID(), "Retry a failed approval");
+  const retryDraft = draftSchema.parse({ summary: "Approve again after a definite failure", tasks: [
+    { ...${JSON.stringify(task)}, delivery: "local", requirements: ["R1"] },
+  ] });
+  const reviewed = discoveries.change(retry.id, (row) => {
+    row.specification = readySpecification(row.revision);
+    row.planSpecificationRevision = specificationToken(row.specification);
+    row.leadPlan.draft = retryDraft;
+  });
+  const retryTarget = handoffTarget(await loadConfig(), reviewed);
+  const firstAt = "2026-12-10T09:00:00.000Z";
+  const renewedAt = "2026-12-10T10:00:00.000Z";
+  await writeFile(retryPath, "");
+  await assert.rejects(approveHandoff(reviewed, retryTarget, { kind: "headless" }, undefined, firstAt), /fixture-bd/u);
+  assert.deepEqual(discoveries.get(retry.id), reviewed);
+  const pending = {
+    requestId: retry.revision, projectId: retryTarget.id, title: reviewed.title,
+    summary: retryDraft.summary, tasks: retryDraft.tasks,
+    handoff: {
+      revision: retry.revision, digest: planDigest(retryDraft), projectFingerprint: projectFingerprint(retryTarget),
+      specification: { ...reviewed.specification, status: "frozen", approvalAt: renewedAt },
+    },
+  };
+  await assert.rejects(producerExecutionClient().submitTaskGraph({ ...pending, title: "Different plan" }), /different inputs/u);
+  await rm(retryPath);
+  await approveHandoff(discoveries.get(retry.id), retryTarget, { kind: "headless" }, undefined, renewedAt);
+  const recovered = discoveries.get(retry.id);
+  assert.equal(recovered.handoff?.phase, HandoffPhase.Complete);
+  assert.equal(recovered.specification?.approvalAt, renewedAt);
+  assert.equal(recovered.graph?.first, handoffTaskIds("fixture", retry.revision, retryDraft).first);
+  await assert.rejects(producerExecutionClient().submitTaskGraph({
+    ...pending, handoff: { ...pending.handoff, specification: { ...pending.handoff.specification, approvalAt: firstAt } },
+  }), /different inputs/u);
+
   const original = discoveries.create(${JSON.stringify(repository)}, crypto.randomUUID(), "Indie handoff");
   const target = handoffTarget(await loadConfig(), original);
   const draft = draftSchema.parse({ summary: "Resume a retained handoff", tasks: [${JSON.stringify(task)}] });
@@ -349,7 +417,7 @@ try {
     ]);
     if ((await indieChild.exited) !== 0) throw new Error(error);
     expect(records.get(updated.trim())?.["acceptance_criteria"]).toBe("The fixture check passes");
-    expect(writes).toBe(3);
+    expect(writes).toBe(4);
     await client().startScheduler({});
     const deadline = Date.now() + 4_000;
     while ((await client().getStatus({})).scheduler !== SchedulerState.RUNNING) {

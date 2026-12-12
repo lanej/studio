@@ -100,7 +100,7 @@ export async function approveHandoff(
 ): Promise<void> {
   const producer = await requireProducer();
   const client = producerExecutionClient();
-  await client.listAttempts({ limit: 1 });
+  await client.getStatus({ includeDashboard: false });
   const interactive = placement.kind === "retained" ? placement.target : undefined;
   const discoveries = new Discoveries();
   let locked: Discovery;

@@ -31,15 +31,20 @@ enum SchedulerState {
   SCHEDULER_STATE_STOPPING = 3;
 }
 
-message GetStatusRequest {}
+message GetStatusRequest {
+  // Set false for scheduler status only. By default the response includes a bounded dashboard snapshot.
+  optional bool include_dashboard = 1;
+}
 
 message GetStatusResponse {
   SchedulerState scheduler = 1;
   uint32 queued_attempts = 2;
   repeated string active_attempt_ids = 3;
-  // The existing Producer dashboard's detailed local status projection.
+  // Recent attempts and dashboard state. Large or older records may be omitted.
   google.protobuf.Struct dashboard = 4;
   uint32 pending_submissions = 5;
+  // Retained attempts excluded from a requested dashboard. Use ListAttempts to inspect them.
+  uint32 omitted_attempts = 6;
 }
 
 message ListAttemptsRequest {

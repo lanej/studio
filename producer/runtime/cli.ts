@@ -112,12 +112,11 @@ export function registerRuntimeCommands(runtime: Command, invocation: string): v
     .command("status")
     .description("Inspect runtime ownership, attempts, retained sessions and policy in a live terminal dashboard")
     .addOption(new Option("--summary", "Print a compact snapshot (default for redirected output)").conflicts("json"))
-    .option("--json", "Print the full status snapshot as JSON")
+    .option("--json", "Print the status snapshot and recent attempts as JSON")
     .option("--socket <path>")
     .action(async (options: { summary?: boolean; json?: boolean; socket?: string }) => {
       if (options.socket !== undefined) process.env["STUDIO_PRODUCER_SOCKET"] = options.socket;
-      const { formatRuntimeSummary } = await import("./status.ts");
-      const { runtimeStatusOverSocket } = await import("../execution-api/status.ts");
+      const { formatRuntimeSummary, runtimeStatusOverSocket } = await import("./status.ts");
       const loadStatus = () => runtimeStatusOverSocket(options.socket);
       const snapshot = await loadStatus();
       if (options.json === true) console.log(JSON.stringify(snapshot, null, 2));
