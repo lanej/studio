@@ -341,68 +341,101 @@ test("version7 migration retains existing message payloads, sequences and receip
   }
 });
 
-test("the coordinator reports failed workflow completion without a waiting caller", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "octo-check-background-"));
-  const store = new Store(directory),
-    config = defaultTrackingConfig();
-  let reads = 0;
-  let received: ((body: string) => void) | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const delivered = new Promise<string>((resolve, reject) => {
-    received = resolve;
-    timer = setTimeout(() => {
-      reject(new Error("Background check callback timed out"));
-    }, 5000);
-  });
-  const service = new TrackingService(store.tracking, config, Date.now, {
-    intervalMs: 5,
-    read: () => {
-      reads++;
-      return Promise.resolve(
-        observation({
-          lifecycle: reads === 1 ? "open" : "closed",
-          checks: { state: "complete", value: [check("run:job")] },
-          workflows: {
-            state: "complete",
-            value: [check("workflow:run:1", reads === 1 ? "queued" : "completed", reads === 1 ? "" : "failure")],
-          },
-        }),
-      );
-    },
-    connect: () => ({
-      prepare: () => Promise.resolve({ busy: false }),
-      send: (_agent, _id, body) => {
-        received?.(body);
-        return Promise.resolve({ queueId: "background-result" });
-      },
-      find: () => Promise.resolve({ found: true }),
-      close: () => {},
-    }),
-  });
-  const scheduler = new WorkScheduler();
-  try {
-    service.start(scheduler);
-    scheduler.start();
-    const pr = service.track(url, {
-      harness: "codex",
-      endpoint: "local",
-      sessionId: "owner",
+test.each(["before completion", "during delivery"])(
+  "the coordinator reports failed workflow completion when the PR closes %s",
+  async (closure) => {
+    const directory = await mkdtemp(join(tmpdir(), "octo-check-background-"));
+    const store = new Store(directory),
+      config = defaultTrackingConfig();
+    let reads = 0;
+    let closeBeforeSend: (() => void) | undefined;
+    let numberOfSends = 0;
+    const closed = () =>
+      observation({
+        lifecycle: "closed",
+        checks: { state: "complete", value: [check("run:job")] },
+        workflows: { state: "complete", value: [check("workflow:run:1", "completed", "failure")] },
+      });
+    let received: ((body: string) => void) | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const delivered = new Promise<string>((resolve, reject) => {
+      received = resolve;
+      timer = setTimeout(() => {
+        reject(new Error("Background check callback timed out"));
+      }, 5000);
     });
-    assert.equal(pr.url, url);
-    const body = await delivered;
-    assert(reads >= 2);
-    assert(body.includes("Checks failed"));
-    assert(!body.includes(" at head"));
-    assert.equal(store.tracking.checks.list()[0]?.state, CheckWatchState.Completed);
-  } finally {
-    scheduler.stop();
-    await scheduler.close();
-    if (timer !== undefined) clearTimeout(timer);
-    await service.close();
-    store.close();
-    await rm(directory, { recursive: true, force: true });
-  }
-});
+    const service = new TrackingService(store.tracking, config, Date.now, {
+      intervalMs: 5,
+      read: () => {
+        reads++;
+        return Promise.resolve(
+          observation({
+            lifecycle: reads === 1 || closeBeforeSend !== undefined ? "open" : "closed",
+            checks: { state: "complete", value: [check("run:job")] },
+            workflows: {
+              state: "complete",
+              value: [check("workflow:run:1", reads === 1 ? "queued" : "completed", reads === 1 ? "" : "failure")],
+            },
+          }),
+        );
+      },
+      connect: () => ({
+        prepare: () => {
+          closeBeforeSend?.();
+          closeBeforeSend = undefined;
+          return Promise.resolve({ busy: false });
+        },
+        send: (_agent, _id, body) => {
+          numberOfSends++;
+          received?.(body);
+          return Promise.resolve({ queueId: "background-result" });
+        },
+        find: () => Promise.resolve({ found: true }),
+        close: () => {},
+      }),
+    });
+    const scheduler = new WorkScheduler();
+    try {
+      service.start(scheduler);
+      scheduler.start();
+      const pr = service.track(url, {
+        harness: "codex",
+        endpoint: "local",
+        sessionId: "owner",
+      });
+      assert.equal(pr.url, url);
+      if (closure === "during delivery") {
+        closeBeforeSend = () => {
+          store.tracking.observe(pr.id, closed(), config);
+        };
+      }
+      const body = await delivered;
+      assert(reads >= 2);
+      assert(body.includes("Checks failed"));
+      assert.equal(numberOfSends, 1);
+      if (closure === "during delivery") {
+        const cancelled = store.tracking
+          .deliveries()
+          .find((delivery) => delivery.progress.state === DeliveryState.Cancelled);
+        assert(cancelled);
+        assert(store.tracking.inbox.get(cancelled.id)?.body.includes("Fix failing checks"));
+        assert.equal(
+          store.tracking.attempts().some((attempt) => attempt.deliveryId === cancelled.id),
+          false,
+        );
+      }
+      assert(!body.includes(" at head"));
+      assert.equal(store.tracking.checks.list()[0]?.state, CheckWatchState.Completed);
+    } finally {
+      scheduler.stop();
+      await scheduler.close();
+      if (timer !== undefined) clearTimeout(timer);
+      await service.close();
+      store.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
 
 test("disappearing failed executions stay in waiting and completed-generation result history", async () => {
   const directory = await mkdtemp(join(tmpdir(), "octo-check-retained-"));

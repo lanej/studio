@@ -64,7 +64,9 @@ test("standalone failed-check notices give the PR owner the next action", () => 
   const observer: SafeNotice = { ...owner, role: "observer" };
   const link = `[owner/repo #42](${prUrl})`;
   expect(renderDirectNotice(owner, true)).toBe(`Fix failing checks · ${link}`);
-  expect(renderDigest([{ ...message("owner", owner), checkRepairAllowed: true }]).body).toBe(`Fix failing checks · ${link}`);
+  expect(renderDigest([{ ...message("owner", owner), checkRepairAllowed: true }]).body).toBe(
+    `Fix failing checks · ${link}`,
+  );
   expect(renderDirectNotice(observer)).toBe(`Checks failed · ${link}`);
   expect(renderDigest([message("observer", observer)]).body).toBe(`Checks failed · ${link}`);
 });

@@ -64,7 +64,7 @@ export function renderDirectNotice(notice: SafeNotice, checkRepairAllowed = fals
 }
 
 function checkRepairAction(notice: SafeNotice, allowed: boolean | undefined): string | undefined {
-  if (notice.kind === "check_failed" && notice.role === "owner" && allowed) return "Fix failing checks";
+  if (notice.kind === "check_failed" && notice.role === "owner" && allowed === true) return "Fix failing checks";
   return undefined;
 }
 

@@ -629,6 +629,16 @@ export class TrackingService {
       }
       if (!this.current(d) || this.store.inbox.isReplaced(d.id) || !message || !message.notice) return;
       const previous = this.store.attempts().filter((a) => a.deliveryId === d.id);
+      if (
+        !reconciling &&
+        previous.length === 0 &&
+        message.notice.kind === "check_failed" &&
+        message.notice.role === "owner" &&
+        this.store.inbox.render(d.id, message.notice) !== message.body
+      ) {
+        this.store.replaceUnsentDelivery(d, "Check notification wording changed before delivery");
+        return;
+      }
       const started: DeliveryAttempt = {
         deliveryId: d.id,
         number: previous.length + 1,
