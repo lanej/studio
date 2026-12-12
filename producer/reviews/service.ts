@@ -1,21 +1,9 @@
-import { dlopen, FFIType } from "bun:ffi";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { connectNodeAdapter } from "@connectrpc/connect-node";
 import { randomUUID } from "node:crypto";
-import {
-  chmodSync,
-  closeSync,
-  constants,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  realpathSync,
-  unlinkSync,
-  type Stats,
-} from "node:fs";
+import { chmodSync, lstatSync, unlinkSync } from "node:fs";
 import { createServer } from "node:http";
-import { createConnection } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
 import {
   ReviewFailureReason,
@@ -25,6 +13,7 @@ import {
 } from "../review-api/review_pb.ts";
 import { openReviewRepository, type ReviewOutcome } from "./repository.ts";
 import { githubPullRequest } from "./target.ts";
+import { clearStaleSocket, lockSocket, prepareDirectory } from "../private-socket.ts";
 
 type ReviewResult = MessageInitShape<typeof ReviewCompletedSchema>;
 type Reviewer = (
@@ -48,72 +37,6 @@ const interrupted = {
   summary: "Producer stopped during the review. Submit a new review request to retry.",
 };
 
-function lock(socket: string): () => void {
-  const lib = dlopen(process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6", {
-    flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
-  });
-  try {
-    const descriptor = openSync(`${socket}.lock`, constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW, 0o600);
-    if (lib.symbols.flock(descriptor, 2 | 4) !== 0) {
-      closeSync(descriptor);
-      throw new Error("A Producer review service already owns this socket.");
-    }
-    return () => {
-      closeSync(descriptor);
-    };
-  } finally {
-    lib.close();
-  }
-}
-
-async function clearStaleSocket(path: string, owner: number) {
-  const stat = lstatSync(path, { throwIfNoEntry: false });
-  if (stat === undefined) return;
-  if (!stat.isSocket() || stat.uid !== owner)
-    throw new Error("Refusing to replace an unexpected file at the Producer review socket.");
-  await new Promise<void>((resolve, reject) => {
-    const connection = createConnection(path);
-    connection.on("error", (error) => {
-      if ("code" in error && error.code === "ECONNREFUSED") resolve();
-      else reject(error);
-    });
-    connection.setTimeout(1000, () => {
-      connection.destroy(new Error("Unable to confirm the Producer review socket is stale."));
-    });
-    connection.once("connect", () => {
-      connection.destroy(new Error("A service is already listening on the Producer review socket."));
-    });
-  });
-  unlinkSync(path);
-}
-
-function trustedDirectory(directory: string, owner: number): Stats {
-  const parent = dirname(directory);
-  if (parent !== directory) trustedDirectory(parent, owner);
-  const stat = lstatSync(directory);
-  if (
-    !stat.isDirectory() ||
-    (stat.uid !== 0 && stat.uid !== owner) ||
-    ((stat.mode & 0o022) !== 0 && (stat.mode & 0o1000) === 0)
-  )
-    throw new Error("Producer Unix socket directory has an untrusted ancestor");
-  return stat;
-}
-
-function prepareDirectory(path: string, owner: number): string {
-  let directory: string;
-  try {
-    directory = realpathSync(path);
-  } catch (error) {
-    const parent = dirname(path);
-    if (parent === path || !(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
-    directory = join(prepareDirectory(parent, owner), basename(path));
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-  }
-  trustedDirectory(directory, owner);
-  return directory;
-}
-
 export async function startReviewService(
   socketPath: string,
   runReview: Reviewer,
@@ -128,7 +51,7 @@ export async function startReviewService(
   if ((parent.mode & 0o077) !== 0 || parent.uid !== owner)
     throw new Error("The Producer review socket requires a private directory owned by the current user.");
 
-  const unlock = lock(socket);
+  const unlock = lockSocket(socket);
   let repository: ReturnType<typeof openReviewRepository> | undefined;
   let hasSocket = false;
   const controller = new AbortController();

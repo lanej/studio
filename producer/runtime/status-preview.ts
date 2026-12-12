@@ -18,12 +18,11 @@ import {
 import { selectorText, type StatusMark, type StatusTheme, type StatusTone } from "@lanej/pi-components";
 import { basename } from "node:path";
 import { knownTaskStatus, TaskStatus } from "@lanej/indie/tasks/contracts.ts";
-import {
-  changeRuntimeBead,
-  inspectRuntimeBead,
-  type BeadAction,
-  type RuntimeBead,
-} from "@lanej/indie/execution/status-beads.ts";
+import { inspectRuntimeBead, type BeadAction, type RuntimeBead } from "@lanej/indie/execution/status-beads.ts";
+import { producerExecutionClient, projectFingerprint } from "@lanej/indie/integrations/producer-api.ts";
+import { beadSchema } from "@lanej/indie/tasks/service-contracts.ts";
+import { create } from "@bufbuild/protobuf";
+import { TaskEditSchema, type ChangeTaskRequest } from "../execution-api/execution_pb.ts";
 import { bundledSageMarkdownTheme } from "@lanej/indie/execution/pi-theme.ts";
 import { statusLine } from "./status.ts";
 import { RuntimeBeadEditor } from "./status-edit.ts";
@@ -337,7 +336,31 @@ export class RuntimeTaskPreview {
   private perform(before: RuntimeBead, action: BeadAction): void {
     this.busy = true;
     this.notice = undefined;
-    void changeRuntimeBead(before, action)
+    const command: ChangeTaskRequest["action"] =
+      action.kind === "edit"
+        ? {
+            case: "edit",
+            value: create(TaskEditSchema, {
+              title: action.patch.title,
+              description: action.patch.description,
+              acceptanceCriteria: action.patch.acceptance_criteria,
+              priority: action.patch.priority,
+            }),
+          }
+        : action.kind === "close"
+          ? { case: "closeReason", value: action.reason }
+          : { case: "confirmDeleteTaskId", value: before.bead.id };
+    void Promise.resolve()
+      .then(() =>
+        producerExecutionClient().changeTask({
+          projectId: before.target.project,
+          taskId: before.bead.id,
+          expectedRevision: before.bead.revision,
+          sourceFingerprint: projectFingerprint(before.source),
+          action: command,
+        }),
+      )
+      .then(({ task }) => (task === undefined ? undefined : beadSchema.parse(task)))
       .then(
         (bead) => {
           this.live = bead === undefined ? { kind: "deleted" } : { kind: "ready", value: { ...before, bead } };

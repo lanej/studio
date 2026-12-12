@@ -13,6 +13,8 @@ on:
       - 'producer/runtime/**'
       - 'producer/proto/**'
       - 'producer/review-api/**'
+      - 'producer/execution-api/**'
+      - 'indie/generated/producer/**'
       - 'producer/reviews/**'
       - 'producer/scripts/**'
       - 'producer/tests/**'
@@ -91,6 +93,7 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
         working-directory: indie
       - run: bun run link:indie
+      - run: sudo apt-get update -qq && sudo apt-get install -y bubblewrap
       - run: bun ../indie/node_modules/typescript/lib/tsc.js -p tsconfig.json
       - run: bun run check:build
       - run: bun run check:ui

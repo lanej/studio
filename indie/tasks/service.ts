@@ -5,7 +5,15 @@ import { z } from "zod";
 import type { StudioConfig } from "../config.ts";
 import type { Verification } from "../execution/verification-contract.ts";
 import { orderedTasks, draftSchema, TaskDelivery, type LeadDraft } from "../planning/plan.ts";
+import { taskStoreFetch } from "./producer-store.ts";
 import { BeadChanged, beadSchema, ClaimRefused, owner, sameBrief, type NativeBead } from "./service-contracts.ts";
+
+let ownsTaskStore = false;
+
+/** Producer's executable and isolated native fixtures own the Beads adapter. */
+export function bindNativeTaskStore(): void {
+  ownsTaskStore = true;
+}
 
 export class TaskBeads extends BeadsHttp {
   private readonly reviewOnly: boolean;
@@ -13,7 +21,8 @@ export class TaskBeads extends BeadsHttp {
     super(
       settings.url,
       settings.projectId,
-      settings.tokenFile === undefined ? undefined : readFileSync(settings.tokenFile, "utf8").trim(),
+      ownsTaskStore && settings.tokenFile !== undefined ? readFileSync(settings.tokenFile, "utf8").trim() : undefined,
+      ownsTaskStore ? undefined : taskStoreFetch(settings),
     );
     this.reviewOnly = settings.reviewOnly === true;
   }

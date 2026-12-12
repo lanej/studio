@@ -20,6 +20,11 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { TOML } from "bun";
 import { z } from "zod";
+import { fromJson } from "@bufbuild/protobuf";
+import { ValueSchema } from "@bufbuild/protobuf/wkt";
+import { fixtureProducerSocket } from "./fixtures/producer-socket.ts";
+import { BeadsReader } from "../integrations/beads-cli.ts";
+import { TaskStoreOperation } from "../generated/producer/execution_pb.ts";
 import { taskDetails, taskLabel } from "../tasks/formatting.ts";
 import { taskSchema } from "../tasks/contracts.ts";
 import { taskTree } from "../tasks/tree.ts";
@@ -137,6 +142,7 @@ await test("inline GitHub references retain their exact destinations and line an
 
 await test("CLI reads the explicitly configured source and dispatch never allocates", { timeout: 30_000 }, async () => {
   const temporary = await mkdtemp(join(tmpdir(), "studio-workflow-"));
+  let stop: (() => Promise<void>) | undefined;
   try {
     const workspace = join(temporary, "authority with spaces");
     await mkdir(join(workspace, ".beads"), { recursive: true });
@@ -168,7 +174,15 @@ await test("CLI reads the explicitly configured source and dispatch never alloca
       STUDIO_CONFIG: config,
       BEADS_DIR: "/wrong-workspace",
       BEADS_DOLT_SERVER_PORT: "1",
+      STUDIO_PRODUCER_SOCKET: join(temporary, "api.sock"),
     };
+    const reader = new BeadsReader({ workspace, database: "fixture", branch: "main", executable: boundary });
+    stop = await fixtureProducerSocket(env.STUDIO_PRODUCER_SOCKET, {
+      async accessTaskStore({ operation, taskId }) {
+        const tasks = operation === TaskStoreOperation.GET_NATIVE ? await reader.show(taskId) : await reader.list();
+        return { status: 200, payload: fromJson(ValueSchema, z.json().parse(tasks)) };
+      },
+    });
     const driver = (...args: string[]) =>
       execute(join(root, "scripts/indie"), args, {
         cwd: workspace,
@@ -213,6 +227,7 @@ await test("CLI reads the explicitly configured source and dispatch never alloca
     await assert.rejects(driver("config", "--example", "--pi-models"), /cannot be used with option/);
     await assert.rejects(driver("tasks"), /Cannot load/);
   } finally {
+    await stop?.();
     await rm(temporary, { recursive: true, force: true });
   }
 });

@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import manifest from "./package.json" with { type: "json" };
 import { startSession } from "@lanej/indie/sessions/launcher.ts";
 import { registerRuntimeCommands } from "./runtime/cli.ts";
+import { registerExecutionApi } from "./execution-api/cli.ts";
 
 const program = new Command()
   .name("producer")
@@ -21,13 +22,14 @@ program
   });
 
 registerRuntimeCommands(program, "producer");
+registerExecutionApi(program);
 const indieManifest = import.meta.resolve("@lanej/indie/package.json");
 const oneSheet = existsSync(new URL("integrations/one-sheet.ts", indieManifest))
   ? await import("@lanej/indie/integrations/one-sheet.ts")
   : undefined;
 const parseProgram = oneSheet?.registerOneSheetCommand(program) ?? (() => program.parseAsync());
 program.command("protocol", { hidden: true }).action(() => {
-  console.log("studio-runtime/1");
+  console.log("studio-runtime/2");
 });
 
 const review = program.command("review").description("Operate the independent GitHub PR reviewer");

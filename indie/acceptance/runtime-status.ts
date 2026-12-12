@@ -10,6 +10,7 @@ import { BeadsError } from "@lanej/task-runtime/beads";
 import { z } from "zod";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
 import { defaultPaneKeybindings, paneKeyHint, paneKeyPair } from "../components/pane-keybindings.ts";
+import { fixtureProducerApi } from "./producer-source.ts";
 import { ExecutionBeads } from "../execution/beads.ts";
 import { ExecutionStore, executionSchema, ExecutionPhase } from "../execution/store.ts";
 import { requireProducer } from "../integrations/producer.ts";
@@ -158,7 +159,7 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     join(agent, "themes", "sage-midnight.json"),
     JSON.stringify({ ...sage, colors: { ...sage.colors, mdCode: sage.colors.error } }),
   );
-  const env = {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     PI_CODING_AGENT_DIR: agent,
     STUDIO_CONFIG: config,
@@ -167,6 +168,8 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     COLORTERM: "truecolor",
     ZELLIJ_SESSION_NAME: undefined,
   };
+  await using api = await fixtureProducerApi(producerLauncher, env);
+  env["STUDIO_PRODUCER_SOCKET"] = api.socket;
   const operator = (action: string, target: string, ...flags: string[]) =>
     Bun.spawnSync([producerLauncher, "bead", action, source.projectId, target, ...flags], {
       env,

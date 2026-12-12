@@ -9,6 +9,7 @@ import { test, type TestContext } from "node:test";
 import { Command } from "commander";
 import { runtimeProjectSchema } from "../config.ts";
 import { approveManualMerge, registerRuntimeCommands } from "../execution/cli.ts";
+import { fixtureProducerSocket } from "./fixtures/producer-socket.ts";
 import { ExecutionPhase, ExecutionStore, executionSchema, type Execution } from "../execution/store.ts";
 import { beadSchema } from "../tasks/service-contracts.ts";
 
@@ -125,6 +126,20 @@ await test("manual consent records the ready PR and head once despite an unrelat
       row.message = "Still waiting";
     });
   };
+  const endpoint = join(f.project.root, "api.sock");
+  const previousSocket = process.env["STUDIO_PRODUCER_SOCKET"];
+  const stop = await fixtureProducerSocket(endpoint, {
+    async approveMerge({ attemptId, headSha }) {
+      await approveManualMerge(attemptId, headSha);
+      return {};
+    },
+  });
+  process.env["STUDIO_PRODUCER_SOCKET"] = endpoint;
+  t.after(async () => {
+    await stop();
+    if (previousSocket === undefined) delete process.env["STUDIO_PRODUCER_SOCKET"];
+    else process.env["STUDIO_PRODUCER_SOCKET"] = previousSocket;
+  });
   const cli = new Command();
   registerRuntimeCommands(cli.command("runtime"), "indie runtime");
   await cli.parseAsync(["runtime", "approve-merge", f.id, "--head", head], {

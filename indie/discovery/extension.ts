@@ -607,16 +607,24 @@ export function registerDiscovery(
       const decision = pendingDecision(attempt);
       if (decision !== undefined) {
         if (input.answer === undefined) throw new Error("Supply the grounded answer to the pending worker question");
-        const { answerDecision } = await import("../execution/decisions.ts");
+        const { producerExecutionClient } = await import("../integrations/producer-api.ts");
         signal?.throwIfAborted();
-        await answerDecision(attempt.id, decision.id, input.answer, input.reason);
+        await producerExecutionClient().answerDecision({
+          attemptId: attempt.id,
+          decisionId: decision.id,
+          answer: input.answer,
+          leadEvidence: input.reason,
+        });
       } else {
         if (input.answer !== undefined) throw new Error("This bead has no pending question");
         if (attempt.phase !== ExecutionPhase.Parked && attempt.phase !== ExecutionPhase.Uncertain)
           throw new Error("Only a parked or uncertain attempt can be retried here");
-        const { retryAttempt } = await import("../execution/cli.ts");
+        const { producerExecutionClient } = await import("../integrations/producer-api.ts");
         signal?.throwIfAborted();
-        await retryAttempt(attempt.id, z.string().trim().min(1).max(2000).parse(input.reason));
+        await producerExecutionClient().retryAttempt({
+          attemptId: attempt.id,
+          leadReason: z.string().trim().min(1).max(2000).parse(input.reason),
+        });
       }
       return report(`Queued the same attempt for ${input.bead}. Normal verification and review still apply.`);
     },

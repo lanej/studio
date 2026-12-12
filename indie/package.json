@@ -16,7 +16,7 @@
   },
   "scripts": {
     "indie": "scripts/indie",
-    "test": "bun test ./tests/*.test.ts",
+    "test": "bun test --preload ./tests/fixtures/native-task-store.ts ./tests/*.test.ts",
     "test:beads-native": "bun acceptance/beads-control.ts",
     "test:pi-native": "bun acceptance/pi-models.ts && bun acceptance/pi-resources.ts && bun test ./acceptance/model-tools.ts ./acceptance/idle-trim.ts && bun run test:personal-memory-native",
     "test:personal-memory-native": "bun acceptance/personal-memory.ts",
@@ -50,6 +50,8 @@
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
+    "@connectrpc/connect": "2.3.0",
+    "@connectrpc/connect-node": "2.3.0",
     "@lanej/task-runtime": "file:./vendor/task-runtime",
     "@lumis-sh/wasm-json": "0.26.7",
     "@silvia-odwyer/photon-node": "0.3.4",

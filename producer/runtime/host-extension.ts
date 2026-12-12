@@ -4,7 +4,10 @@ import { ExecutionStore, ExecutionPhase, VerificationPhase } from "@lanej/indie/
 import { processFailure } from "@lanej/indie/process.ts";
 import { z } from "zod";
 
+import { bindNativeTaskStore } from "@lanej/indie/tasks/service.ts";
+
 export default function runtimeHost(pi: ExtensionAPI): void {
+  bindNativeTaskStore();
   const id = z.uuid().parse(process.env["STUDIO_RUN_ID"]);
   const token = z.uuid().parse(process.env["STUDIO_LAUNCH_TOKEN"]);
   const controller = new AbortController();

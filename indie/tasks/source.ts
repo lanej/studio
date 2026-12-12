@@ -1,10 +1,9 @@
 import { basename } from "node:path";
 import { z } from "zod";
-import { BeadsReader } from "../integrations/beads-cli.ts";
+import { ProducerBeadsReader } from "./producer-store.ts";
 import { knownTaskStatus, TaskStatus, taskSchema } from "./contracts.ts";
 import type { StudioConfig } from "../config.ts";
-import { retryAttempt } from "../execution/cli.ts";
-import { answerDecision } from "../execution/decisions.ts";
+import { producerExecutionClient } from "../integrations/producer-api.ts";
 import { safeGit } from "../execution/git.ts";
 import { hasInteractivePane } from "../execution/interactive-target.ts";
 import { retryWriterFence } from "../execution/recovery.ts";
@@ -35,7 +34,7 @@ export function createTaskPanelSource(
       }
     : !config.beads
       ? undefined
-      : new BeadsReader(config.beads);
+      : new ProducerBeadsReader(config.beads);
   if (!reader) return;
   const projectId = source?.projectId;
   const project = config.runtime.projects.find(
@@ -52,11 +51,13 @@ export function createTaskPanelSource(
     ...(!project
       ? {}
       : {
-          retry: retryAttempt,
+          retry: async (attemptId: string) => {
+            await producerExecutionClient().retryAttempt({ attemptId });
+          },
           answer: async (id: string, request: string, question: string, taskTitle: string) => {
             const text = await editAnswer(question, taskTitle);
             if (text === undefined) return false;
-            await answerDecision(id, request, text);
+            await producerExecutionClient().answerDecision({ attemptId: id, decisionId: request, answer: text });
             return true;
           },
           diff: async (attempt: Execution) => {

@@ -23,6 +23,7 @@ import { retryWriterFence } from "../execution/recovery.ts";
 import { safeGit } from "../execution/git.ts";
 import { runtimeAttemptGroups } from "../execution/status.ts";
 import { requireProducer } from "../integrations/producer.ts";
+import { fixtureProducerApi } from "./producer-source.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const fastModel = "fast-worker";
@@ -890,6 +891,8 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   }
   const store = new ExecutionStore(state);
   store.enroll({ ...project, profileDigest: profileDigest(await loadConfig(configFile)) });
+  await using api = await fixtureProducerApi(producer, env);
+  env["STUDIO_PRODUCER_SOCKET"] = api.socket;
   let diagnostics = "";
   const startSupervisor = () => {
     const child = spawn(producer, ["serve"], {

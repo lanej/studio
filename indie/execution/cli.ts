@@ -1,6 +1,7 @@
 import { Option, type Command } from "commander";
 import { isDeepStrictEqual } from "node:util";
 import { showProducerTerminal, startProducer } from "../integrations/producer.ts";
+import { producerExecutionClient } from "../integrations/producer-api.ts";
 
 // The declarations also power offline completion. Load execution dependencies
 // only inside actions so inspection cannot initialize the runtime graph.
@@ -95,21 +96,21 @@ export function registerRuntimeCommands(runtime: Command, invocation: string): v
     .command("status")
     .description("Inspect runtime ownership, attempts, retained sessions and policy in a live terminal dashboard")
     .addOption(new Option("--summary", "Print a compact snapshot (default for redirected output)").conflicts("json"))
-    .option("--json", "Print the full status snapshot as JSON")
-    .action(async (options: { summary?: boolean; json?: boolean }) => {
-      const { readRuntimeStatus, formatRuntimeSummary } = await import("./status.ts");
-      const snapshot = await readRuntimeStatus();
-      if (options.json === true) console.log(JSON.stringify(snapshot, null, 2));
-      else if (
-        options.summary === true ||
+    .option("--json", "Print the status snapshot and recent attempts as JSON")
+    .option("--socket <path>")
+    .action(async ({ summary, json, socket }: { summary?: boolean; json?: boolean; socket?: string }) => {
+      if (
+        json === true ||
+        summary === true ||
         !process.stdin.isTTY ||
         !process.stdout.isTTY ||
         process.env["TERM"] === "dumb"
-      )
-        console.log(formatRuntimeSummary(snapshot));
-      else {
-        await showProducerTerminal(["status"]);
-      }
+      ) {
+        const { formatRuntimeSummary, runtimeStatusOverSocket } = await import("./status.ts");
+        const snapshot = await runtimeStatusOverSocket(socket);
+        if (json === true) console.log(JSON.stringify(snapshot, null, 2));
+        else console.log(formatRuntimeSummary(snapshot));
+      } else await showProducerTerminal(["status", ...(socket === undefined ? [] : ["--socket", socket])]);
     });
   const bead = runtime.command("bead").description("Close or delete a bead in an enrolled project");
   bead
@@ -117,10 +118,10 @@ export function registerRuntimeCommands(runtime: Command, invocation: string): v
     .description("Close one bead with a recorded reason")
     .requiredOption("--reason <text>", "Reason to record in Beads")
     .action(async (project: string, id: string, options: { reason: string }) => {
-      const { changeRuntimeBead, inspectRuntimeBead } = await import("./status-beads.ts");
-      await changeRuntimeBead(await inspectRuntimeBead({ project, id }), {
-        kind: "close",
-        reason: options.reason.trim(),
+      await producerExecutionClient().changeTask({
+        projectId: project,
+        taskId: id,
+        action: { case: "closeReason", value: options.reason },
       });
       console.log(`Closed ${id} in Beads`);
     });
@@ -129,25 +130,18 @@ export function registerRuntimeCommands(runtime: Command, invocation: string): v
     .description("Permanently delete one bead")
     .requiredOption("--confirm <id>", "Repeat the exact bead ID to confirm deletion")
     .action(async (project: string, id: string, options: { confirm: string }) => {
-      if (options.confirm !== id) throw new Error("Confirm deletion with the exact bead ID");
-      const { deleteRuntimeBead } = await import("./status-beads.ts");
-      await deleteRuntimeBead({ project, id });
+      await producerExecutionClient().changeTask({
+        projectId: project,
+        taskId: id,
+        action: { case: "confirmDeleteTaskId", value: options.confirm },
+      });
       console.log(`Deleted ${id} in Beads`);
     });
   runtime
     .command("stop")
     .description("Stop new admission; existing task hosts retain ownership and continue")
     .action(async () => {
-      const { ExecutionStore } = await import("./store.ts");
-      const store = new ExecutionStore();
-      try {
-        store.transaction(() => {
-          const supervisor = store.supervisor();
-          if (supervisor) store.setSupervisor({ ...supervisor, stop: true });
-        });
-      } finally {
-        store.close();
-      }
+      await producerExecutionClient().stopScheduler({});
       console.log("Scheduling stop recorded. Existing task hosts continue; inspect status before stopping any task.");
     });
   runtime
@@ -155,7 +149,7 @@ export function registerRuntimeCommands(runtime: Command, invocation: string): v
     .description("Approve the current reviewed head of one manual-merge pull request")
     .requiredOption("--head <sha>", "Full commit SHA shown by the ready attempt")
     .action(async (id: string, options: { head: string }) => {
-      await approveManualMerge(id, options.head);
+      await producerExecutionClient().approveMerge({ attemptId: id, headSha: options.head });
       console.log(
         `Merge approval recorded for ${options.head}. The delivery controller will check current readiness before submitting it.`,
       );
@@ -165,12 +159,17 @@ export function registerRuntimeCommands(runtime: Command, invocation: string): v
     .description("Answer a retained operator decision and resume scheduling, including other ready work")
     .requiredOption("--text <text>")
     .action(async (id: string, request: string, options: { text: string }) => {
-      console.log(JSON.stringify(await (await import("./decisions.ts")).answerDecision(id, request, options.text)));
+      const { result } = await producerExecutionClient().answerDecision({
+        attemptId: id,
+        decisionId: request,
+        answer: options.text,
+      });
+      console.log(JSON.stringify(result));
     });
   runtime
     .command("retry <attempt>")
     .description("Resume one retained attempt after its prior host is confirmed gone")
     .action(async (id: string) => {
-      await retryAttempt(id);
+      await producerExecutionClient().retryAttempt({ attemptId: id });
     });
 }

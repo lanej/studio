@@ -1,5 +1,6 @@
 import { assertVerificationIsolation } from "./sandbox.ts";
 import { isDeepStrictEqual } from "node:util";
+import { create, toBinary } from "@bufbuild/protobuf";
 import { realpathSync } from "node:fs";
 import { z } from "zod";
 import { loadConfig, requireProfile, workerForTask, type StudioConfig } from "../config.ts";
@@ -11,12 +12,17 @@ import { HandoffPhase, type Discovery } from "../discovery/model.ts";
 import { Discoveries } from "../discovery/store.ts";
 import { ExecutionStore } from "./store.ts";
 import { projectSchema, type InteractiveTarget, type RuntimeProject } from "./target.ts";
-import { checkHandoffRetry, handoffTaskIds } from "./handoff-model.ts";
-import { ExecutionBeads, verifyHeartbeatAuthority } from "./beads.ts";
 import { processMatchesStart, processStart } from "../process.ts";
 import { assertRuntimeProfile, profileDigest } from "./profile.ts";
 import { verifyInteractiveTarget } from "./interactive-target.ts";
 import { setTimeout as delay } from "node:timers/promises";
+import { SubmissionState, SubmitTaskGraphRequestSchema } from "../generated/producer/execution_pb.ts";
+import {
+  producerExecutionClient,
+  producerJsonObject,
+  producerRequestLimitBytes,
+  projectFingerprint,
+} from "../integrations/producer-api.ts";
 
 export function handoffWorkers(config: StudioConfig, draft: LeadDraft | null): PlanWorkers | undefined {
   const assigned = draft?.tasks.filter((task) => task.assignment !== undefined) ?? [];
@@ -87,7 +93,6 @@ async function verifyHandoff(
     enrollment.close();
   }
   await assertRuntimeProfile(config, workers);
-  await verifyHeartbeatAuthority(enrolled);
   await assertVerificationIsolation(enrolled.root, enrolled.verificationReadPaths);
 }
 
@@ -100,6 +105,8 @@ export async function approveHandoff(
   supervisionSession?: string,
 ): Promise<void> {
   const producer = await requireProducer();
+  const client = producerExecutionClient();
+  await client.getStatus({ includeDashboard: false });
   const interactive = placement.kind === "retained" ? placement.target : undefined;
   const discoveries = new Discoveries();
   let locked: Discovery;
@@ -160,37 +167,40 @@ export async function approveHandoff(
   const draft = record.leadPlan.draft;
   if (draft === null) throw new Error("No breakdown to approve");
   const digest = planDigest(draft);
-  const store = new ExecutionStore();
   try {
-    const service = new ExecutionBeads(project.source);
-    let intent = store.intent(record.revision);
-    if (!intent) {
-      const prefix = await service.prefix();
-      intent = {
+    const request = create(SubmitTaskGraphRequestSchema, {
+      requestId: record.revision,
+      projectId: project.id,
+      title: record.title,
+      summary: draft.summary,
+      tasks: draft.tasks.map((task) => ({
+        ...task,
+        check: task.check ?? [],
+        checkConfigured: task.check !== undefined,
+      })),
+      pullRequestMerge: draft.pullRequestMerge,
+      handoff: {
+        revision: record.revision,
         digest,
-        project: project.id,
-        target: project,
-        draft,
-        ids: handoffTaskIds(prefix, record.revision, draft),
-        workers,
-        specification: locked.specification,
+        projectFingerprint: projectFingerprint(project),
         revisesRoot: locked.revises?.root,
-        ...(!interactive ? {} : { interactive }),
-      };
-      store.saveIntent(record.revision, intent);
-    } else checkHandoffRetry(intent, { digest, interactive, workers });
+        interactive,
+        specification:
+          locked.specification === undefined
+            ? undefined
+            : producerJsonObject.parse(JSON.parse(JSON.stringify(locked.specification))),
+      },
+    });
+    if (toBinary(SubmitTaskGraphRequestSchema, request).byteLength > producerRequestLimitBytes)
+      throw new Error(
+        "The plan and specification exceed Producer’s 1 MiB request limit. Shorten them and review again.",
+      );
     submitted = true;
-    const ids = await service.createGraph(
-      record.revision,
-      digest,
-      record.title,
-      draft,
-      intent.ids,
-      interactive !== undefined,
-      intent.workers,
-      intent.specification,
-      intent.revisesRoot,
-    );
+    const { submission } = await client.submitTaskGraph(request);
+    if (submission?.state === SubmissionState.FAILED) submitted = false;
+    if (submission?.state !== SubmissionState.ENQUEUED)
+      throw new Error(submission?.detail ?? "Producer did not confirm that the graph was queued");
+    const ids = submission.taskIds;
     discoveries.change(
       record.id,
       (row) => {
@@ -206,7 +216,6 @@ export async function approveHandoff(
       },
       true,
     );
-    store.enroll(project);
   } catch (error) {
     discoveries.change(
       record.id,
@@ -223,7 +232,6 @@ export async function approveHandoff(
     );
     throw error;
   } finally {
-    store.close();
     discoveries.close();
   }
   try {

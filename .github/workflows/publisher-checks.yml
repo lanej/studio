@@ -32,6 +32,8 @@ on:
       - 'producer/bun.lock'
       - 'producer/proto/**'
       - 'producer/review-api/**'
+      - 'producer/execution-api/**'
+      - 'indie/generated/producer/**'
       - 'producer/reviews/**'
       - 'scripts/generate-review-api.sh'
       - 'scripts/review-integration.test.ts'

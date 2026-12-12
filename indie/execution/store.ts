@@ -150,7 +150,7 @@ export const mergeOverrideSchema = z.object({
   at: z.string(),
 });
 export type MergeOverride = z.infer<typeof mergeOverrideSchema>;
-const supervisorSchema = z.object({
+export const supervisorSchema = z.object({
   id: z.uuid(),
   pid: z.number().int().positive(),
   started: z.string(),
@@ -159,7 +159,7 @@ const supervisorSchema = z.object({
   workerSession: z.string().min(1).optional(),
 });
 export type Supervisor = z.infer<typeof supervisorSchema>;
-const allocationOwnerSchema = z.object({
+export const allocationOwnerSchema = z.object({
   id: z.uuid(),
   attempt: z.uuid(),
   pid: z.number().int().positive(),
@@ -314,6 +314,50 @@ export class ExecutionStore {
   }
   attempts(): Execution[] {
     return this.rows("attempt").map((row) => executionSchema.parse(row));
+  }
+  statusAttemptCounts(): { total: number; queued: number } {
+    return (
+      this.db
+        .query<{ total: number; queued: number }, [ExecutionPhase]>(
+          `SELECT count(*) AS total, count(*) FILTER (WHERE json_extract(record, '$.phase')=?) AS queued
+         FROM records WHERE kind='attempt'`,
+        )
+        .get(ExecutionPhase.Queued) ?? { total: 0, queued: 0 }
+    );
+  }
+  liveStatusAttempts() {
+    return this.db
+      .query<
+        { id: string; phase: ExecutionPhase.Running | ExecutionPhase.Reviewing; pid: number; started: string },
+        [ExecutionPhase, ExecutionPhase]
+      >(
+        `SELECT id, json_extract(record, '$.phase') AS phase, json_extract(record, '$.pid') AS pid,
+                json_extract(record, '$.started') AS started
+         FROM records WHERE kind='attempt' AND phase IN (?,?) AND pid IS NOT NULL AND started IS NOT NULL
+         ORDER BY rowid`,
+      )
+      .all(ExecutionPhase.Running, ExecutionPhase.Reviewing);
+  }
+  dashboardAttempts(limit: number, maxRecordBytes: number): Execution[] {
+    return this.db
+      .query<{ record: string }, [number, ExecutionPhase, ExecutionPhase, ExecutionPhase, ExecutionPhase, number]>(
+        `SELECT record FROM (
+           SELECT rowid, record FROM records WHERE kind='attempt' AND length(CAST(record AS BLOB))<=?
+           ORDER BY CASE
+             WHEN json_extract(record, '$.phase') IN (?,?) THEN 0
+             WHEN json_extract(record, '$.phase') IN (?,?) THEN 2
+             ELSE 1 END, rowid DESC LIMIT ?
+         ) ORDER BY rowid`,
+      )
+      .all(
+        maxRecordBytes,
+        ExecutionPhase.Running,
+        ExecutionPhase.Reviewing,
+        ExecutionPhase.Complete,
+        ExecutionPhase.Retired,
+        limit,
+      )
+      .map(({ record }) => executionSchema.parse(JSON.parse(record)));
   }
   attempt(id: string): Execution {
     return executionSchema.parse(this.read("attempt", id));

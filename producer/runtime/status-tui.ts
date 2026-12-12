@@ -99,6 +99,9 @@ function columns(snapshot: RuntimeStatus, panes: ReadonlyMap<string, ActiveWorke
           tone: "muted",
         },
         { label: "complete", value: completed.length, tone: "success" },
+        ...((snapshot.omittedAttempts ?? 0) > 0
+          ? [{ label: "omitted", value: snapshot.omittedAttempts ?? 0, tone: "muted" as const }]
+          : []),
       ],
       groups: [
         {
@@ -129,7 +132,11 @@ function columns(snapshot: RuntimeStatus, panes: ReadonlyMap<string, ActiveWorke
           items: retired.map((attempt) => attemptItem(attempt)),
         },
       ].filter((group) => group.items.length > 0),
-      emptyMessage: "No retained attempts",
+      emptyMessage: snapshot.dashboardUnavailable
+        ? "Dashboard snapshot unavailable"
+        : (snapshot.omittedAttempts ?? 0) > 0
+          ? "No attempts fit in this snapshot"
+          : "No retained attempts",
     },
     {
       id: "runtime",
@@ -142,9 +149,13 @@ function columns(snapshot: RuntimeStatus, panes: ReadonlyMap<string, ActiveWorke
             {
               id: "supervisor",
               label: "Supervisor",
-              summary: supervisor === null ? undefined : `PID ${String(supervisor.pid)}`,
+              summary: snapshot.dashboardUnavailable
+                ? `Scheduler ${snapshot.schedulerState ?? "unknown"}`
+                : supervisor === null
+                  ? undefined
+                  : `PID ${String(supervisor.pid)}`,
               status: snapshot.live
-                ? supervisor?.stop === true
+                ? (supervisor?.stop === true || snapshot.schedulerState === "stopping")
                   ? { ...warning, label: "Stop requested" }
                   : { ...successful, label: "Live" }
                 : {
@@ -201,6 +212,7 @@ async function createRuntimeDashboard(
   tui: TUI,
   onClose: () => void,
   reject: (error: unknown) => void,
+  loadStatus: () => Promise<RuntimeStatus>,
 ) {
   const config = await loadConfig();
   const keys = config.keybindings.runtimeStatus;
@@ -304,7 +316,7 @@ async function createRuntimeDashboard(
     paneError = undefined;
     try {
       const caller = await dashboardZellij();
-      const fresh = caller === undefined ? undefined : (await activeWorkerPanes(await readRuntimeStatus())).get(id);
+      const fresh = caller === undefined ? undefined : (await activeWorkerPanes(await loadStatus())).get(id);
       if (lifecycle.signal.aborted) return;
       if (
         caller?.identity !== zellij.identity ||
@@ -325,7 +337,7 @@ async function createRuntimeDashboard(
     if (refreshing) return;
     refreshing = true;
     try {
-      const refreshed = await readRuntimeStatus();
+      const refreshed = await loadStatus();
       const workerPanes = zellij === undefined ? panes : await activeWorkerPanes(refreshed);
       if (lifecycle.signal.aborted) return;
       snapshot = refreshed;
@@ -469,7 +481,7 @@ async function createRuntimeDashboard(
   return { component: { ...view, dispose }, close, openUrl };
 }
 
-export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
+export async function showRuntimeStatus(initial: RuntimeStatus, loadStatus = readRuntimeStatus): Promise<void> {
   const terminal = new ProcessTerminal();
   const { promise, resolve, reject } = Promise.withResolvers<void>();
   let openUrl: ((href: string) => void) | undefined;
@@ -480,7 +492,11 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
       openUrl?.(href);
     },
   });
-  const { component, close, openUrl: followLink } = await createRuntimeDashboard(initial, tui, resolve, reject);
+  const {
+    component,
+    close,
+    openUrl: followLink,
+  } = await createRuntimeDashboard(initial, tui, resolve, reject, loadStatus);
   openUrl = followLink;
   tui.addChild(component);
   tui.setFocus(component);

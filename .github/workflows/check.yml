@@ -50,6 +50,16 @@ on:
       - 'copydesk/buf*.yaml'
       - 'copydesk/buf.lock'
       - 'copydesk/tests/fixtures/**'
+      - 'producer/*.ts'
+      - 'producer/execution-api/**'
+      - 'producer/review-api/**'
+      - 'producer/reviews/**'
+      - 'producer/runtime/**'
+      - 'producer/package.json'
+      - 'producer/bun.lock'
+      - 'producer/bunfig.toml'
+      - 'producer/scripts/producer'
+      - 'producer/scripts/*.ts'
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -123,6 +133,10 @@ jobs:
             STUDIO_TEST_WEB_ACCESS="$scenario" bun acceptance/pi-resources.ts
           done
       - run: bun acceptance/attendance.ts
+      - name: Bind Producer for native conversation fixtures
+        run: |
+          bun ../producer/scripts/link-indie.ts
+          printf '%s\n' "$GITHUB_WORKSPACE/producer/scripts" >> "$GITHUB_PATH"
       - name: Verify native conversation interfaces
         run: |
           bun run test:socrates-ui

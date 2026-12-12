@@ -9,6 +9,10 @@ import { ExecutionPhase } from "../execution/phase.ts";
 import { ExecutionStore, executionSchema } from "../execution/store.ts";
 import { initializeUsage, readUsageSnapshot, recordUsage } from "../execution/usage.ts";
 import { processStart } from "../process.ts";
+import { readRuntimeStatus } from "../execution/status.ts";
+import { fixtureProducerSocket } from "./fixtures/producer-socket.ts";
+import { producerJsonObject } from "../integrations/producer-api.ts";
+import { SchedulerState } from "../generated/producer/execution_pb.ts";
 
 test("usage history groups recorded minutes into rolling hours and ages out idle history", () => {
   using db = new Database(":memory:");
@@ -40,21 +44,37 @@ test("usage history groups recorded minutes into rolling hours and ages out idle
   expect(readUsageSnapshot(db, now + 1_440 * minute)).toEqual({ usage: null, tokenHistory: null });
 });
 
-test("runtime status defaults to a bounded snapshot and preserves full JSON on request", async () => {
+test("runtime status reports scheduler state and retains details for attempts in the snapshot", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "studio-runtime-status-"));
   const state = join(scratch, "state");
   const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
-  const status = (...args: string[]) =>
-    Bun.spawnSync([process.execPath, cli, "runtime", "status", ...args], {
-      env: { ...process.env, STUDIO_STATE_DIR: state, STUDIO_CONFIG: join(scratch, "unused.json") },
+  const endpoint = join(scratch, "api.sock");
+  const priorState = process.env["STUDIO_STATE_DIR"];
+  process.env["STUDIO_STATE_DIR"] = state;
+  const stop = await fixtureProducerSocket(endpoint, {
+    async getStatus({ includeDashboard }) {
+      expect(includeDashboard).toBe(true);
+      return {
+        scheduler: SchedulerState.STOPPED,
+        pendingSubmissions: 2,
+        dashboard: producerJsonObject.parse(JSON.parse(JSON.stringify(await readRuntimeStatus()))),
+      };
+    },
+  });
+  const status = async (...args: string[]) => {
+    const child = Bun.spawn([process.execPath, cli, "runtime", "status", ...args], {
+      env: { ...process.env, STUDIO_STATE_DIR: state, STUDIO_PRODUCER_SOCKET: endpoint },
       stderr: "pipe",
-      timeout: 5_000,
+      stdout: "pipe",
     });
+    const stdout = await new Response(child.stdout).text();
+    return { exitCode: await child.exited, stdout };
+  };
 
   try {
-    const empty = status();
+    const empty = await status();
     expect(empty.exitCode).toBe(0);
-    expect(empty.stdout.toString()).toContain("No supervisor recorded");
+    expect(empty.stdout).toContain("No supervisor recorded");
     expect(existsSync(state)).toBe(false);
 
     const project = crypto.randomUUID();
@@ -91,18 +111,20 @@ test("runtime status defaults to a bounded snapshot and preserves full JSON on r
       store.close();
     }
 
-    const plain = status();
+    const plain = await status();
     expect(plain.exitCode).toBe(0);
-    const summary = plain.stdout.toString();
-    expect(status("--summary").stdout.toString()).toBe(summary);
-    expect(summary.split("\n")[2]).toStartWith(`needs-review unclaimed ${parked}`);
+    const summary = plain.stdout;
+    expect((await status("--summary")).stdout).toBe(summary);
+    expect(summary).toContain("2 pending graph submissions");
+    expect(summary.split("\n")[3]).toStartWith(`needs-review unclaimed ${parked}`);
     expect(summary).toContain("1 need attention · 9 other unfinished · 1 complete");
     expect(summary).toContain("+2 unfinished (see --json)");
     expect(summary).not.toContain("worker.jsonl");
     expect(summary.length).toBeLessThan(1_700);
 
-    const full = status("--json");
+    const full = await status("--json");
     expect(full.exitCode).toBe(0);
+    expect(JSON.parse(full.stdout)).toMatchObject({ schedulerState: "stopped", pendingSubmissions: 2 });
     const parsed = z
       .object({
         supervisor: z.null(),
@@ -123,7 +145,7 @@ test("runtime status defaults to a bounded snapshot and preserves full JSON on r
           bins: z.array(z.number()),
         }),
       })
-      .parse(JSON.parse(full.stdout.toString()));
+      .parse(JSON.parse(full.stdout));
     expect(parsed.attempts).toHaveLength(11);
     expect(parsed.attempts[0]?.sessions).toEqual(["/fixture/worker.jsonl"]);
     expect(parsed.activeWorkers).toEqual([worker]);
@@ -137,6 +159,9 @@ test("runtime status defaults to a bounded snapshot and preserves full JSON on r
       bins: [...Array<number>(7).fill(0), 100, 0, 0, 0, 500],
     });
   } finally {
+    await stop();
+    if (priorState === undefined) delete process.env["STUDIO_STATE_DIR"];
+    else process.env["STUDIO_STATE_DIR"] = priorState;
     rmSync(scratch, { recursive: true, force: true });
   }
 });

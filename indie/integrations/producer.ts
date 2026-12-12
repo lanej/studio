@@ -3,7 +3,7 @@ import { configPath, loadConfig } from "../config.ts";
 import { stateDirectory } from "../config/state.ts";
 import { run } from "../process.ts";
 
-export const producerProtocol = "studio-runtime/1";
+export const producerProtocol = "studio-runtime/2";
 
 export function producerOnPath(): string | null {
   return Bun.which("producer", { PATH: process.env["PATH"] ?? "" });

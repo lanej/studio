@@ -1,0 +1,259 @@
+syntax = "proto3";
+
+package producer.v1;
+
+import "google/protobuf/struct.proto";
+
+// Controls the local Producer scheduler and its retained task queue.
+service ExecutionService {
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+  rpc ListAttempts(ListAttemptsRequest) returns (ListAttemptsResponse);
+  rpc GetAttempt(GetAttemptRequest) returns (GetAttemptResponse);
+  rpc SubmitJob(SubmitJobRequest) returns (SubmitJobResponse);
+  rpc SubmitTaskGraph(SubmitTaskGraphRequest) returns (SubmitTaskGraphResponse);
+  rpc GetSubmission(GetSubmissionRequest) returns (GetSubmissionResponse);
+  rpc StartScheduler(StartSchedulerRequest) returns (StartSchedulerResponse);
+  rpc StopScheduler(StopSchedulerRequest) returns (StopSchedulerResponse);
+  rpc RetryAttempt(RetryAttemptRequest) returns (RetryAttemptResponse);
+  rpc AnswerDecision(AnswerDecisionRequest) returns (AnswerDecisionResponse);
+  rpc ApproveMerge(ApproveMergeRequest) returns (ApproveMergeResponse);
+  rpc StopControl(StopControlRequest) returns (StopControlResponse);
+  rpc ChangeTask(ChangeTaskRequest) returns (ChangeTaskResponse);
+
+  // Compatibility for existing Indie task, inspection, and amendment workflows.
+  rpc AccessTaskStore(AccessTaskStoreRequest) returns (AccessTaskStoreResponse);
+}
+
+enum SchedulerState {
+  SCHEDULER_STATE_UNSPECIFIED = 0;
+  SCHEDULER_STATE_STOPPED = 1;
+  SCHEDULER_STATE_RUNNING = 2;
+  SCHEDULER_STATE_STOPPING = 3;
+}
+
+message GetStatusRequest {
+  // Set false for scheduler status only. By default the response includes a bounded dashboard snapshot.
+  optional bool include_dashboard = 1;
+}
+
+message GetStatusResponse {
+  SchedulerState scheduler = 1;
+  uint32 queued_attempts = 2;
+  repeated string active_attempt_ids = 3;
+  // Recent attempts and dashboard state. Large or older records may be omitted.
+  google.protobuf.Struct dashboard = 4;
+  uint32 pending_submissions = 5;
+  // Retained attempts excluded from a requested dashboard. Use ListAttempts to inspect them.
+  uint32 omitted_attempts = 6;
+}
+
+message ListAttemptsRequest {
+  // The last attempt ID from the previous page. Omit for the first page.
+  string after_attempt_id = 1;
+  uint32 limit = 2;
+}
+
+message ListAttemptsResponse {
+  repeated Attempt attempts = 1;
+  string next_attempt_id = 2;
+}
+
+message GetAttemptRequest {
+  string attempt_id = 1;
+}
+
+message GetAttemptResponse {
+  Attempt attempt = 1;
+}
+
+message Attempt {
+  string attempt_id = 1;
+  string project_id = 2;
+  string phase = 3;
+  string message = 4;
+  optional string task_id = 5;
+  optional string decision_id = 6;
+}
+
+message Task {
+  string key = 1;
+  string title = 2;
+  string description = 3;
+  string acceptance = 4;
+  repeated string blocked_by = 5;
+  repeated string owns = 6;
+  repeated string check = 7;
+  repeated string requirements = 8;
+  optional bool hold = 9;
+  optional string delivery = 10;
+  TaskAssignment assignment = 11;
+  bool check_configured = 12;
+}
+
+message TaskAssignment {
+  string capability = 1;
+  string reasoning = 2;
+}
+
+message SubmitJobRequest {
+  string request_id = 1;
+  string project_id = 2;
+  Task task = 3;
+}
+
+message SubmitJobResponse {
+  Submission submission = 1;
+}
+
+message SubmitTaskGraphRequest {
+  string request_id = 1;
+  string project_id = 2;
+  string title = 3;
+  string summary = 4;
+  repeated Task tasks = 5;
+  optional string pull_request_merge = 6;
+  // Present for a plan approved through Indie's existing approval flow.
+  ApprovedHandoff handoff = 7;
+}
+
+message ApprovedHandoff {
+  string revision = 1;
+  string digest = 2;
+  string project_fingerprint = 3;
+  optional string revises_root = 4;
+  google.protobuf.Struct specification = 5;
+  InteractivePlacement interactive = 6;
+}
+
+message InteractivePlacement {
+  string session = 1;
+  string socket = 2;
+  uint32 tab = 3;
+}
+
+message SubmitTaskGraphResponse {
+  Submission submission = 1;
+}
+
+message GetSubmissionRequest {
+  string submission_id = 1;
+}
+
+message GetSubmissionResponse {
+  Submission submission = 1;
+}
+
+enum SubmissionState {
+  SUBMISSION_STATE_UNSPECIFIED = 0;
+  SUBMISSION_STATE_ACCEPTED = 1;
+  SUBMISSION_STATE_ENQUEUED = 2;
+  SUBMISSION_STATE_FAILED = 3;
+  SUBMISSION_STATE_UNCERTAIN = 4;
+}
+
+message Submission {
+  string submission_id = 1;
+  string project_id = 2;
+  SubmissionState state = 3;
+  string graph_id = 4;
+  map<string, string> task_ids = 5;
+  optional string detail = 6;
+}
+
+message StartSchedulerRequest {}
+
+message StartSchedulerResponse {}
+
+message StopSchedulerRequest {}
+
+message StopSchedulerResponse {}
+
+message RetryAttemptRequest {
+  string attempt_id = 1;
+  optional string lead_reason = 2;
+}
+
+message RetryAttemptResponse {}
+
+message AnswerDecisionRequest {
+  string attempt_id = 1;
+  string decision_id = 2;
+  string answer = 3;
+  optional string lead_evidence = 4;
+}
+
+message AnswerDecisionResponse {
+  google.protobuf.Struct result = 1;
+}
+
+message ApproveMergeRequest {
+  string attempt_id = 1;
+  string head_sha = 2;
+}
+
+message ApproveMergeResponse {}
+
+message StopControlRequest {}
+
+message StopControlResponse {}
+
+enum TaskStoreOperation {
+  reserved 9, 10;
+  TASK_STORE_OPERATION_UNSPECIFIED = 0;
+  TASK_STORE_OPERATION_CONTEXT = 1;
+  TASK_STORE_OPERATION_LIST = 2;
+  TASK_STORE_OPERATION_GET = 3;
+  TASK_STORE_OPERATION_READY = 4;
+  TASK_STORE_OPERATION_READY_COUNT = 5;
+  TASK_STORE_OPERATION_DEPENDENCIES = 6;
+  TASK_STORE_OPERATION_ISSUE_PREFIX = 7;
+  TASK_STORE_OPERATION_UPDATE = 8;
+  TASK_STORE_OPERATION_APPLY = 11;
+  TASK_STORE_OPERATION_VERIFY_NATIVE = 12;
+  TASK_STORE_OPERATION_LIST_NATIVE = 13;
+  TASK_STORE_OPERATION_GET_NATIVE = 14;
+}
+
+message TaskStoreQuery {
+  string name = 1;
+  string value = 2;
+}
+
+message AccessTaskStoreRequest {
+  string project_id = 1;
+  string source_fingerprint = 2;
+  TaskStoreOperation operation = 3;
+  string task_id = 4;
+  repeated TaskStoreQuery query = 5;
+  // Data defined by the existing Beads operation, including its CAS fields and task metadata.
+  google.protobuf.Struct body = 6;
+}
+
+message AccessTaskStoreResponse {
+  uint32 status = 1;
+  // The result of the selected Beads operation. Unknown transport outcomes use Connect errors.
+  google.protobuf.Value payload = 2;
+}
+
+message ChangeTaskRequest {
+  string project_id = 1;
+  string task_id = 2;
+  oneof action {
+    string close_reason = 3;
+    string confirm_delete_task_id = 4;
+    TaskEdit edit = 5;
+  }
+  optional string expected_revision = 6;
+  optional string source_fingerprint = 7;
+}
+
+message TaskEdit {
+  optional string title = 1;
+  optional string description = 2;
+  optional string acceptance_criteria = 3;
+  optional uint32 priority = 4;
+}
+
+message ChangeTaskResponse {
+  google.protobuf.Struct task = 1;
+}
