@@ -23,7 +23,7 @@ sh /tmp/install-worktree 0.2.0
 worktree --version
 ```
 
-The installer places the executable at `~/.local/bin/worktree`, verifies its checksum and version, and records an ownership receipt. Repeated installations reuse a verified binary. Existing unmanaged executables, symlinks, modified binaries, and destinations changed during downloading are retained with an error. For an offline package, set `WORKTREE_INSTALL_BINARY=/absolute/path/to/worktree-PLATFORM-ARCH`; keep its adjacent `.sha256` file.
+The installer places the executable at `~/.local/bin/worktree`, verifies its checksum and version, and records an ownership receipt. The Studio installer also adds `stagehand` as a symlink to the same executable and preserves any existing command at that path. Repeated installations reuse a verified binary. Existing unmanaged executables, symlinks, modified binaries, and destinations changed during downloading are retained with an error. For an offline package, set `WORKTREE_INSTALL_BINARY=/absolute/path/to/worktree-PLATFORM-ARCH`; keep its adjacent `.sha256` file.
 
 ## A task from creation to cleanup
 
