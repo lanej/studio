@@ -25,7 +25,7 @@ import { Messages } from "../src/notifications/messages.js";
 import { readOutput } from "../src/notifications/read-output.js";
 
 const url = "https://github.com/owner/repo/pull/38";
-const readySummary = "Ready · Review and request merge when authorized";
+const readySummary = "Ready · Request merge";
 const head = "a".repeat(40),
   base = "b".repeat(40);
 const owner = {

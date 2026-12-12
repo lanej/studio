@@ -234,7 +234,7 @@ export class ReceiptMerges {
     const autoMerge = entry?.autoMerge === true;
     const blocked = entry?.state === EntryState.WaitingOwner && !isOwnerAssessmentWait(entry);
     const waitingForOwner = autoMerge && !blocked && this.store.ownerAssessment(pr) === undefined;
-    let nextStep = isOwner ? "Review and request merge when authorized" : "Waiting for the PR owner to request merge";
+    let nextStep = isOwner ? "Request merge" : "Waiting for the PR owner to request merge";
     if (blocked) {
       nextStep = "Inspect the merge blocker";
     } else if (waitingForOwner) {
