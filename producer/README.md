@@ -56,6 +56,14 @@ bun run test:producer-job-smoke -- --bd "$(command -v bd)" --dolt "$(command -v 
 
 The smoke test uses the Producer and Indie launchers on `PATH`. Pass `--indie ./scripts/indie` to test the Indie checkout. The test starts a disposable Beads database and Producer socket, submits and replays one job, checks the committed marker and closed bead, and compares status from both CLIs. A scripted loopback model supplies the worker and reviewer responses.
 
+After the mocked run passes, add `--live` for a provider-backed acceptance run:
+
+```sh
+bun run test:producer-job-smoke -- --bd "$(command -v bd)" --dolt "$(command -v dolt)" --live
+```
+
+Live mode reads the model profile from the normal Studio config or `STUDIO_CONFIG` and uses the existing Pi model configuration and authentication. Configure and authenticate the profile's roles before running it. The configured worker and reviewer receive the synthetic marker task and may incur provider usage. The test still uses its own project, Beads database, socket, and scheduler state.
+
 ## Indie integration
 
 Producer owns Beads connections, credentials, and task operations, including the read-only native workspace reader. Indie sends its approved plan revision and task requests over the private control socket. Both components use the existing Studio configuration and retained SQLite format, so existing task IDs, claims, and attempts carry forward. Install compatible versions and restart the control API after upgrading. A running Producer process holds a shared lock on its installed Indie package. Stop the control API and supervisor and let active task hosts settle before upgrading Indie. The runtime and dashboard sources were extracted from the [Studio source at the split](https://github.com/lanej/studio/tree/a948cf614dcb98da598d6a8d2a5f527ab0a3ea27/execution).

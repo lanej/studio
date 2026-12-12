@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { AgentRole, ReasoningLevel } from "../config.ts";
+import { AgentRole, loadConfig, ReasoningLevel, requireProfile } from "../config.ts";
 import { ExecutionPhase } from "../execution/phase.ts";
 import { runtimeStatusSchema } from "../execution/status.ts";
 import { SubmissionState } from "../generated/producer/execution_pb.ts";
@@ -18,6 +20,7 @@ const options = parseArgs({
     bd: { type: "string" },
     dolt: { type: "string" },
     indie: { type: "string" },
+    live: { type: "boolean" },
   },
 }).values;
 const { bd, dolt } = options;
@@ -26,6 +29,17 @@ const producer = await requireProducer();
 const indie = options.indie === undefined ? Bun.which("indie") : resolve(options.indie);
 const worktree = Bun.which("worktree");
 assert(indie !== null && worktree !== null, "Install Indie and the worktree manager, or pass --indie for a checkout");
+const live = options.live === true;
+const liveProfile = live ? requireProfile(await loadConfig()) : undefined;
+const liveAgent = live ? resolve(getAgentDir()) : undefined;
+const profile =
+  liveProfile ??
+  Object.fromEntries(
+    Object.values(AgentRole).map((role) => [
+      role,
+      { provider: "openai-codex", model: role, reasoning: ReasoningLevel.Low },
+    ]),
+  );
 
 const marker = "producer-job-smoke";
 const markerContent = `${marker}\n`;
@@ -96,12 +110,11 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
   const agent = join(fixture.directory, "agent");
   const config = join(fixture.directory, "config.json");
   const state = join(fixture.directory, "state");
+  const excludedEnv = live
+    ? /^(BEADS_|BD_|DOLT_|GIT_|WORKTREE_|ZELLIJ|TMUX|STUDIO_|PI_)/u
+    : /^(BEADS_|BD_|DOLT_|GIT_|WORKTREE_|ZELLIJ|TMUX|STUDIO_|PI_|OPENAI_|ANTHROPIC_)/u;
   const env: NodeJS.ProcessEnv = {
-    ...Object.fromEntries(
-      Object.entries(process.env).filter(
-        ([key]) => !/^(BEADS_|BD_|DOLT_|GIT_|WORKTREE_|ZELLIJ|TMUX|STUDIO_|PI_|OPENAI_|ANTHROPIC_)/u.test(key),
-      ),
-    ),
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !excludedEnv.test(key))),
     ...fixtureMetricsEnv,
     HOME: fixture.directory,
     PI_CODING_AGENT_DIR: agent,
@@ -115,22 +128,30 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
   const invoke = (file: string, args: string[]) => run(file, args, { cwd: fixture.workspace, env, timeout: 15_000 });
   const status = async () => runtimeStatusSchema.parse(JSON.parse(await invoke(producer, ["status", "--json"])));
 
-  await mkdir(agent);
-  const model = modelFixture();
+  await mkdir(agent, { mode: 0o700 });
+  const model = live ? undefined : modelFixture();
   try {
-    await writeFile(
-      join(agent, "models.json"),
-      JSON.stringify({
-        providers: {
-          "openai-codex": {
-            baseUrl: new URL("/v1", model.url).href,
-            api: "openai-completions",
-            apiKey: "loopback-fixture",
-            models: Object.values(AgentRole).map((id) => ({ id, reasoning: true })),
+    if (liveAgent !== undefined) {
+      for (const name of ["auth.json", "models.json"]) {
+        const sourcePath = join(liveAgent, name);
+        if (existsSync(sourcePath)) await symlink(sourcePath, join(agent, name));
+      }
+    }
+    if (model !== undefined) {
+      await writeFile(
+        join(agent, "models.json"),
+        JSON.stringify({
+          providers: {
+            "openai-codex": {
+              baseUrl: new URL("/v1", model.url).href,
+              api: "openai-completions",
+              apiKey: "loopback-fixture",
+              models: Object.values(AgentRole).map((id) => ({ id, reasoning: true })),
+            },
           },
-        },
-      }),
-    );
+        }),
+      );
+    }
     await invoke("git", ["config", "user.name", "Producer Smoke Test"]);
     await invoke("git", ["config", "user.email", "smoke@example.invalid"]);
     await invoke("git", ["config", "core.hooksPath", "/dev/null"]);
@@ -162,12 +183,7 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
           ],
         },
         integrations: { worktrees: { enabled: true, executable: worktree }, zellij: { enabled: false } },
-        profile: Object.fromEntries(
-          Object.values(AgentRole).map((role) => [
-            role,
-            { provider: "openai-codex", model: role, reasoning: ReasoningLevel.Low },
-          ]),
-        ),
+        profile,
       }),
     );
     const task = join(fixture.directory, "job.json");
@@ -195,17 +211,26 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
       assert.deepEqual(receiptSchema.parse(JSON.parse(await invoke(producer, enqueue))), receipt);
       const id = receipt.taskIds.marker;
       await invoke(producer, ["start"]);
-      const attempt = await until("The submitted job did not complete", async () => {
-        const attempts = (await status()).attempts.filter((row) => row.bead?.id === id);
-        assert(attempts.length <= 1, "Replaying the request created multiple attempts");
-        const current = attempts[0];
-        if (current?.phase === ExecutionPhase.Parked || current?.phase === ExecutionPhase.Uncertain)
-          throw new Error(`Job stopped in phase ${current.phase}: ${current.message}`);
-        return current?.phase === ExecutionPhase.Complete ? current : undefined;
-      });
+      const attempt = await until(
+        "The submitted job did not complete",
+        async () => {
+          const attempts = (await status()).attempts.filter((row) => row.bead?.id === id);
+          assert(attempts.length <= 1, "Replaying the request created multiple attempts");
+          const current = attempts[0];
+          if (
+            current?.phase === ExecutionPhase.Parked ||
+            current?.phase === ExecutionPhase.Uncertain ||
+            current?.phase === ExecutionPhase.AwaitingDecision
+          )
+            throw new Error(`Job stopped in phase ${current.phase}: ${current.message}`);
+          return current?.phase === ExecutionPhase.Complete ? current : undefined;
+        },
+        live ? 180_000 : 60_000,
+      );
       assert.equal(attempt.verification?.exitCode, 0);
       assert.match(attempt.verification.output, /MARKER_VERIFIED/u);
-      assert.match(attempt.review ?? "", /Verified the marker/u);
+      assert(attempt.review !== undefined && attempt.review.trim() !== "", "The completed attempt has no review");
+      if (!live) assert.match(attempt.review, /Verified the marker/u);
       assert(attempt.head !== undefined);
       assert.equal(await invoke("git", ["show", `${attempt.head}:marker.txt`]), markerContent);
       const bead = await fixture.command(["show", id, "--json"]);
@@ -222,7 +247,9 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
         12_000,
       );
       assert.deepEqual(JSON.parse(await invoke(indie, ["runtime", "status", "--json"])), stopped);
-      console.log(`Verified job ${id}: one attempt, exit 0, closed bead, and matching CLI status.`);
+      console.log(
+        `Verified job ${id} (${live ? "live" : "mocked"}): one reviewed attempt, exit 0, closed bead, and matching CLI status.`,
+      );
     } catch (error) {
       console.error(await readFile(join(state, "runtime.log"), "utf8").catch(() => ""));
       throw error;
@@ -235,6 +262,6 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
       );
     }
   } finally {
-    await model.stop(true);
+    await model?.stop(true);
   }
 });
