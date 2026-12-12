@@ -14,6 +14,8 @@ npm run preview
 
 Open the `/studio/` path shown by the preview server. The build validates the generated pages, project-relative links and anchors, canonical URLs, and the Pagefind search index. It compiles Protobuf with Buf and builds the pinned Wirelit source in temporary storage. The API references and `dist/` are generated. Edit the owning `.proto` files to change API documentation and edit the guides in `src/content/docs/`.
 
-`STUDIO_DOCS_ORIGIN` can override the canonical site origin for a different GitHub Pages host. The project path stays `/studio/`.
+## GitHub Pages
 
-The [Documentation workflow](../.github/workflows/documentation.yml) builds the same site for review and uploads the static output. The site is configured for [lanej.io/studio/](https://lanej.io/studio/).
+The [Documentation workflow](../.github/workflows/documentation.yml) uploads a review artifact on pull requests. After a documentation or schema change lands on `main`, the workflow builds against the URL configured in Studio’s Pages settings, deploys the static output, and checks that the live site is serving the deployed commit and its Producer review reference. The Pages source is GitHub Actions in `lanej/studio`. The public address inherits the account domain. [Studio documentation](https://lanej.io/studio/)
+
+For local builds, set `STUDIO_DOCS_URL` to test a different Pages domain or project path.

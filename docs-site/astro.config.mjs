@@ -1,13 +1,11 @@
 import { defineConfig } from 'astro/config';
 import { unified } from '@astrojs/markdown-remark';
 import starlight from '@astrojs/starlight';
-
-const base = '/studio';
-const site = process.env.STUDIO_DOCS_ORIGIN ?? 'https://lanej.io';
+import { base, origin } from './site-url.mjs';
 
 export default defineConfig({
-  site,
-  base,
+  site: origin,
+  base: base || '/',
   trailingSlash: 'always',
   devToolbar: { enabled: false },
   markdown: { processor: unified({ remarkPlugins: [projectLinks] }) },

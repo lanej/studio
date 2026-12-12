@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import { access, readFile, readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { base, origin } from '../site-url.mjs';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
-const base = '/studio';
-const origin = process.env.STUDIO_DOCS_ORIGIN ?? 'https://lanej.io';
 const pages = new Map();
 
 async function collect(directory) {

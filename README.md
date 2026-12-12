@@ -2,7 +2,7 @@
 
 Studio is a suite of tools for building software with coding agents. Start with a conversation in Indie, turn larger changes into an approved plan, and follow the work through execution and pull request review. The tools share one repository and release, and each has its own setup guide.
 
-[Install](#install-the-collection) · [Indie](#indie) · [Producer](#producer) · [Publisher](#publisher) · [Copydesk](#copydesk) · [Stagehand](#stagehand) · [OneSheet](#onesheet) · [Brand sheets](docs/branding.md)
+[Documentation](https://lanej.io/studio/) · [Install](#install-the-collection) · [Indie](#indie) · [Producer](#producer) · [Publisher](#publisher) · [Copydesk](#copydesk) · [Stagehand](#stagehand) · [OneSheet](#onesheet) · [Brand sheets](docs/branding.md)
 
 ## Install the collection
 
