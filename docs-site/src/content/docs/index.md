@@ -5,6 +5,8 @@ description: Guides and local API references for the Studio collection.
 
 Studio brings together tools for interactive coding, managed execution, pull requests, and editor collaboration. [Install the collection](/guides/#install-the-collection) or start with a component guide.
 
+This draft is the Studio website preview acceptance check.
+
 | Component | Where to start |
 | --- | --- |
 | Indie | Open an interactive coding and planning session. [Indie guide](/guides/indie/) |
