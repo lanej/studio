@@ -41,6 +41,8 @@ import {
 } from "./socrates-status-provider.ts";
 import { checkCsvWorkflow } from "./socrates-status-csv.ts";
 import { checkWorkerSidebar } from "./worker_sidebar.ts";
+import { requireProducer } from "../integrations/producer.ts";
+import { fixtureProducerApi } from "./producer-source.ts";
 
 const wideColumns = 128;
 const wideRows = 34;
@@ -856,11 +858,17 @@ try {
   assert(server.port !== undefined);
   const { agent, project, env, state } = await fixtureHome(home, { port: server.port, packageRoot });
   env["STUDIO_CONFIG"] = join(home, "config.toml");
-  await writeFile(env["STUDIO_CONFIG"], '[keybindings.lead]\ntoggleStatus = "ctrl+."\n');
+  const sourceUrl = `http://127.0.0.1:${String(server.port)}`;
+  const source = { url: sourceUrl, projectId: beadsProject, reviewOnly: true };
+  await writeFile(
+    env["STUDIO_CONFIG"],
+    `[keybindings.lead]\ntoggleStatus = "ctrl+."\n\n[beadsService]\nurl = ${JSON.stringify(source.url)}\nprojectId = ${JSON.stringify(source.projectId)}\nreviewOnly = true\n`,
+  );
+  await using api = await fixtureProducerApi(await requireProducer(), env);
+  env["STUDIO_PRODUCER_SOCKET"] = api.socket;
   const settingsPath = join(agent, "settings.json");
   const settings = z.record(z.string(), z.unknown()).parse(await readJson(settingsPath));
   await writeJson(settingsPath, { ...settings, retry: { enabled: false, maxRetries: 0 } });
-  const sourceUrl = `http://127.0.0.1:${String(server.port)}`;
   const records = await seedSocrates(project, env, sourceUrl, beadsProject);
   provider.seed(records);
   const create: TerminalFactory = (session, options) =>
@@ -870,7 +878,7 @@ try {
     create,
     project,
     env,
-    { url: sourceUrl, projectId: beadsProject, reviewOnly: true },
+    source,
     provider.linked,
     records.readyDraft,
   );

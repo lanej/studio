@@ -72,7 +72,7 @@ test.skipIf(!existsSync(new URL("collection-release.yml", collectionWorkflows)))
       "one-sheet/examples/ky-retry/README.md": [],
       "one-sheet/src/main.rs": ["one-sheet.yml"],
       "one-sheet/examples/ky-retry/detail-782/diagram.svg": ["one-sheet.yml"],
-      "producer/runtime/worker.ts": ["beads.yml", "producer-check.yml"],
+      "producer/runtime/worker.ts": ["beads.yml", "check.yml", "producer-check.yml"],
       "producer/tests/runtime-start.test.ts": ["producer-check.yml"],
       "indie/tests/one-sheet-cli.test.ts": ["check.yml"],
       "indie/docs/assets/diagram-containers.png": ["check.yml"],
