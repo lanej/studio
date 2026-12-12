@@ -1,6 +1,6 @@
 # Studio documentation site
 
-The Starlight site publishes a guide index and the Connect reference for Producer, Publisher, and Copydesk. Wirelit reads each component's checked-in Protobuf definitions and generates MDX with the same navigation and search as the guides. Its full revision is pinned in [`.wirelit-version`](.wirelit-version).
+The Starlight site publishes Studio's collection and component guides alongside the Connect reference for Producer, Publisher, and Copydesk. The [guide inventory](scripts/export-guides.mjs) maps repository Markdown to the site's MDX pages. Wirelit reads each component's Protobuf definitions and generates reference pages with the same navigation and search. Its revision is pinned in [`.wirelit-version`](.wirelit-version).
 
 ## Build locally
 
@@ -12,7 +12,9 @@ npm run build
 npm run preview
 ```
 
-Open the `/studio/` path shown by the preview server. The build validates the generated pages, project-relative links and anchors, canonical URLs, and the Pagefind search index. It compiles Protobuf with Buf and builds the pinned Wirelit source in temporary storage. The API references and `dist/` are generated. Edit the owning `.proto` files to change API documentation and edit the guides in `src/content/docs/`.
+Open the `/studio/` path shown by the preview server. The build validates the generated pages, project-relative links and anchors, media, canonical URLs, and the Pagefind search index. It compiles Protobuf with Buf and builds the pinned Wirelit source in temporary storage.
+
+Use the site pages and repository docs as references. Edit the original Markdown for generated guides, or edit the owning `.proto` files for API reference changes. Run `npm run generate:guides` to refresh the MDX in `src/content/docs/guides/` and its media in `public/studio-assets/` without rebuilding the API reference. The site overview and local API guide are authored in `src/content/docs/`.
 
 ## GitHub Pages
 
