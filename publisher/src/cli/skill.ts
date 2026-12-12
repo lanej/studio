@@ -9,17 +9,15 @@ const topics = new Map([
 ]);
 export const skillTopics = [...topics.keys()];
 
-export function printSkill(topic?: string): void {
+export function readSkill(topic?: string): string {
   const file = topic === undefined ? "SKILL.md" : topics.get(topic);
   if (file === undefined) throw new Error(`Unknown skill topic. Choose ${skillTopics.join(", ")}.`);
 
-  let markdown: string;
   try {
-    markdown = readFileSync(join(packageRoot(), "skills/publisher", file), "utf8");
+    return readFileSync(join(packageRoot(), "skills/publisher", file), "utf8");
   } catch (error) {
     throw new Error(`Publisher's bundled ${topic ?? "skill"} guide is unavailable. Reinstall Publisher.`, {
       cause: error,
     });
   }
-  process.stdout.write(markdown);
 }

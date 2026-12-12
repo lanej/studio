@@ -5,7 +5,7 @@ description: Use Publisher to prepare PR descriptions, request independent revie
 
 # Publisher
 
-Use Publisher to plan a review, publish a caller-written PR, or act on a tracked PR. Run `publisher --help` or `publisher pr plan --help` for command syntax.
+Use Publisher to plan a review, publish a caller-written PR, or act on a tracked PR. Run `publisher pr plan --help` for command syntax or `OCTO_MANAGER_AGENT=0 publisher --help` for the full command list.
 
 - `publisher skill publication` prepares and validates a draft, submits it, and recovers its publication receipt.
 - `publisher skill review` assesses the change, writes the PR description, and runs the independent Producer review.

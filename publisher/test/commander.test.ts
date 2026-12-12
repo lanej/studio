@@ -50,7 +50,7 @@ test("Commander provides nested help and rejects invalid input before invoking a
 test("Publisher discovers skill workflows and review help offline", () => {
   const scratch = mkdtempSync(join(tmpdir(), "publisher-skill-"));
   const entry = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
-  const cli = (...args: string[]) => {
+  const cli = (args: string[], env: NodeJS.ProcessEnv = { CODEX_THREAD_ID: "skill-fixture" }) => {
     const result = Bun.spawnSync(
       [
         process.execPath,
@@ -61,28 +61,40 @@ test("Publisher discovers skill workflows and review help offline", () => {
         join(scratch, "missing-repo"),
         ...args,
       ],
-      { cwd: scratch, env: { OCTO_MANAGER_AGENT: "1" } },
+      { cwd: scratch, env },
     );
     return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
   };
   const stdout = (...args: string[]) => {
-    const result = cli(...args);
+    const result = cli(args);
     expect({ code: result.code, stderr: result.stderr }).toEqual({ code: 0, stderr: "" });
     return result.stdout;
   };
   try {
-    expect(stdout("--help")).toContain("skill [topic]");
+    expect(stdout("--help")).toBe(stdout("skill"));
+    const conventional = { CODEX_THREAD_ID: "skill-fixture", OCTO_MANAGER_AGENT: "0" };
+    const human = cli(["--help"], conventional);
+    expect(human.code).toBe(0);
+    expect(human.stdout).toStartWith("Usage: publisher");
+    expect(human.stdout).toContain("skill [topic]");
+    expect(cli(["pr", "plan", "--help"], conventional).stdout).toStartWith("Usage: publisher pr plan");
+    expect(cli(["--agent", "--help"], conventional).stdout).toBe(stdout("skill"));
     expect(stdout("skill")).toContain("publisher skill review");
     expect(stdout("skill", "review")).toContain("--assessment assessment.json --body-file description.md");
     expect(stdout("skill", "publication")).toContain("publisher publication show RECEIPT_ID");
     expect(stdout("skill", "--help")).toContain('"publication"');
-    const invalid = cli("skill", "../review");
+    const invalid = cli(["skill", "../review"]);
     expect({ code: invalid.code, stdout: invalid.stdout }).toEqual({ code: 1, stdout: "" });
     expect(invalid.stderr).toContain("Allowed choices are publication, review, merge");
-    expect(stdout("pr", "plan", "--help")).toContain("Checking --body-file also requires --assessment");
-    expect(stdout("review", "request", "--help")).toContain(
-      "Pass --assessment when the target branch requires assessed review intake",
-    );
+    const planHelp = stdout("pr", "plan", "--help");
+    expect(planHelp).toStartWith("# Assess and request an independent PR review");
+    expect(planHelp).toContain("Usage: publisher pr plan");
+    expect(planHelp).toContain("Checking --body-file also requires --assessment");
+    const requestHelp = stdout("review", "request", "--help");
+    expect(requestHelp).toStartWith("# Assess and request an independent PR review");
+    expect(requestHelp).toContain("Pass --assessment when the target branch requires assessed review intake");
+    expect(stdout("pr", "publish", "--help")).toStartWith("# Publish a caller-written PR");
+    expect(stdout("merge", "--help")).toStartWith("# Assess readiness and merge an authorized PR");
     expect(readdirSync(scratch)).toEqual([]);
   } finally {
     rmSync(scratch, { recursive: true, force: true });

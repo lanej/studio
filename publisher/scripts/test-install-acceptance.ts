@@ -144,6 +144,8 @@ try {
     skill.code === 0 && skill.stdout.includes("publisher skill review"),
     `Installed skill failed: ${skill.stderr}`,
   );
+  const agentHelp = await command([launcher, "--agent", "--help"], env);
+  assert(agentHelp.code === 0 && agentHelp.stdout === skill.stdout, `Installed agent help failed: ${agentHelp.stderr}`);
   for (const topic of ["publication", "review", "merge"]) {
     const guide = await command([launcher, "skill", topic], env);
     assert(guide.code === 0 && guide.stdout.startsWith("# "), `Installed ${topic} topic failed: ${guide.stderr}`);

@@ -12,16 +12,29 @@ import { commands as reviewCommands } from "../review/commands.js";
 import { commands as historyCommands } from "../submissions/history-commands.js";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { Command, Option, CommanderError, InvalidArgumentError } from "commander";
+import { Command, Help, Option, CommanderError, InvalidArgumentError } from "commander";
 import { agentMode, readOnlyCommand } from "./mode.js";
-import { skillTopics } from "./skill.js";
-import type { CommandSpec, ParsedCommand, Options } from "./contracts.js";
+import { readSkill, skillTopics } from "./skill.js";
+import type { Capability, CommandSpec, ParsedCommand, Options } from "./contracts.js";
 
 export type { ParsedCommand } from "./contracts.js";
 const groupHelp: Readonly<Record<string, string>> = {
   pr: "Plan, validate, publish, and track pull requests",
   review: "Request, inspect, and publish independent Producer reviews",
 };
+const groupTopics: Readonly<Partial<Record<string, string>>> = {
+  review: "review",
+  publication: "publication",
+  chain: "merge",
+  dependency: "merge",
+  reference: "merge",
+};
+const capabilityTopics: Readonly<Partial<Record<Capability, string>>> = {
+  review: "review",
+  publication: "publication",
+  merging: "merge",
+};
+const commandTopics: Readonly<Partial<Record<string, string>>> = { "pr plan": "review", merge: "merge" };
 const optionHelp: Readonly<Record<string, string>> = {
   "--base <ref>": "Target Git ref from the PR base",
   "--head <ref>": "Proposed Git ref (default: HEAD)",
@@ -112,8 +125,19 @@ export function commandTree(
     writeErr?: (value: string) => void;
   },
 ): Command {
+  const helpTopics = new Map<Command, string>();
+  const usage = new Help();
   const root = new Command()
     .configureOutput({ writeErr: () => {}, ...output })
+    .configureHelp({
+      formatHelp(command, helper) {
+        if (!agentMode(command.optsWithGlobals()["agent"] === true, env)) return usage.formatHelp(command, helper);
+        if (command === root) return readSkill();
+        const topic = helpTopics.get(command);
+        const syntax = usage.formatHelp(command, helper);
+        return topic === undefined ? syntax : readSkill(topic) + "\n```text\n" + syntax.trimEnd() + "\n```\n";
+      },
+    })
     .name("publisher")
     .description("Track pull requests and coordinate agent work")
     .version("0.1.0")
@@ -122,7 +146,7 @@ export function commandTree(
     .option("--state <directory>", "Coordinator state directory")
     .option("--cwd <directory>", "Caller working directory")
     .option("--json", "Structured output")
-    .option("--agent", "Concise JSON with complete result pages")
+    .option("--agent", "Concise JSON with complete result pages and workflow help")
     .option("--full", "Full read-only inspection; retain all page/filter arguments");
   const groups = new Map<string, Command>();
   for (const spec of [...commandSpecs, ...compatibility.map((s) => ({ ...s, hidden: true }))]) {
@@ -138,6 +162,8 @@ export function commandTree(
       if (!group) {
         group = parent.command(words[i] ?? "").description(groupHelp[prefix] ?? `${prefix} commands`);
         groups.set(prefix, group);
+        const topic = groupTopics[prefix];
+        if (topic !== undefined) helpTopics.set(group, topic);
       }
       parent = group;
     }
@@ -148,10 +174,12 @@ export function commandTree(
         hidden: spec.hidden ?? false,
       })
       .description(spec.description);
-    const topic = command.registeredArguments[0];
-    if (spec.route === "skill" && topic !== undefined) {
-      topic.description = "Workflow topic (omit to show the topic index)";
-      topic.choices(skillTopics);
+    const helpTopic = commandTopics[spec.route] ?? capabilityTopics[spec.capability];
+    if (helpTopic !== undefined) helpTopics.set(command, helpTopic);
+    const argument = command.registeredArguments[0];
+    if (spec.route === "skill" && argument !== undefined) {
+      argument.description = "Workflow topic (omit to show the topic index)";
+      argument.choices(skillTopics);
     }
     if (spec.afterHelp !== undefined) command.addHelpText("after", "\n" + spec.afterHelp);
     for (const flags of spec.options ?? []) {
