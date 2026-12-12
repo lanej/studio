@@ -30,33 +30,79 @@ Publisher checks every cited file and line in the named revision and rejects a s
 
 ## Apply review policy
 
-The default is brief for a local observed change that needs no additional context. A cross-boundary consequence, a reviewer question, or a material unknown gives at least a focused plan. An observed hard-to-reverse consequence gives a consequential plan. Descriptions can exceed the suggested depth when the evidence warrants it.
+The shipped configuration sets five levels. Publisher picks the highest level matched by the assessed findings. The visible-word ranges give each level a minimum and leave room for evidence when the consequences warrant it.
 
-| Level | Description boundary |
-| --- | --- |
-| Brief | One opening paragraph. Include a linked example or visual only if it answers a reviewer question. |
-| Focused | Opening prose plus a compact treatment of each distinct review question. Group evidence that answers the same question. |
-| Consequential | Put the decision and highest-impact consequence in the opening. Give each distinct compatibility, rollout, recovery, or authority question the evidence needed to evaluate it. Link supporting detail when the review decision is clear from the body. |
+| Level | When it applies | Visible words | What reviewers see first |
+| --- | --- | ---: | --- |
+| Brief | A local change with enough context to review. | 8–120 | Outcome in one paragraph. |
+| Focused | A reviewer question, an uncertain finding, or another cross-boundary change. | 30–280 | Outcome, early visual, and direct answers. |
+| Substantial | A cross-boundary contract, durable state, authority, or rollout change. | 60–450 | Outcome, a visual comparing affected cases, and evidence for each material question. |
+| Consequential | A hard-to-reverse change. | 90–650 | Outcome, early visual, then the decision and its compatibility or recovery context. |
+| Critical | A hard-to-reverse change in authority. | 120–900 | Outcome, early visual, decision, and the response to failure. |
 
-Repository rules come from the target commit's `.publisher/pr-contract.json`. A rule can raise the minimum level and ask for evidence. Start with a path prefix for the component that owns the rule. A scoped rule applies when a changed path and a cited source match the prefix. Use repository-relative paths without a trailing slash. An older target that lacks the new contract uses Publisher defaults. A PR can propose a change to the rules for future reviews.
+Commit review policy at [.publisher/review-intake.json](../../.publisher/review-intake.json). Publisher ships a [default configuration](../src/publication/default-review-intake.json) with Brief, Focused, Substantial, Consequential, and Critical. The [version 3 JSON Schema](../schemas/review-intake.v3.schema.json) covers the ordered list of levels and scoped rules. Publisher reads the PR target commit, so policy changes take effect once they reach that branch.
+
+Give each level a stable `id`, a display `name`, its `boundaries`, and a description `schema`. List levels from least to most demanding. Boundary fields match the assessment’s `status`, `reach`, `impact`, and `hasQuestion`. Match every field supplied in `when`; arrays list alternatives for one field. For each finding, Publisher chooses the highest matching level and reports the boundary ID. Put one unconditional `when: {}` in the first level. Scoped `rules` can raise the minimum to any configured level ID. The `observedEvidence` map sets the evidence each observed impact calls for. The shipped configuration asks for screenshots on visual changes and compatibility and recovery evidence on durable-state changes.
+
+The level’s `schema` sets the word limits, early visual, marked decision, supporting Markdown, and scanning rules. It can also require named `sections` in `prose`, `table`, or `prose-or-table` form. For example, a Migration level can match local durable-state changes and require a table of rollback triggers. The planner generates a hidden marker for each section and includes its required field and allowed block kind in the returned description JSON Schema.
 
 ```json
 {
-  "schemaVersion": 1,
-  "template": ".github/pull_request_template.md",
-  "review": [
-    {
-      "id": "receipt-reader-recovery",
-      "pathPrefix": "publisher/src/publication",
-      "impact": "consumer_contract",
-      "minimum": "focused",
-      "evidence": ["compatibility", "recovery"]
-    }
-  ]
+  "id": "migration",
+  "name": "Migration",
+  "boundaries": [
+    { "id": "durable_local", "when": { "impact": ["durable_state"], "reach": ["local"] } }
+  ],
+  "schema": {
+    "limits": { "opening": { "min": 6, "max": 45 }, "paragraphMax": 60, "listItemMax": 32, "visible": 240 },
+    "visual": "optional",
+    "decision": true,
+    "supporting": "gfm",
+    "scanning": { "pattern": "f-pattern", "blocks": ["opening"], "leadWords": { "min": 2, "max": 8 } },
+    "sections": [{ "id": "rollback", "name": "Rollback triggers", "format": "table" }]
+  }
 }
 ```
 
-Publisher takes the highest applicable level and groups the same evidence kind with all of the findings it should support. A visual finding can call for a screenshot even on a brief PR. The caller writes the title and description. The plan remains advisory and publication keeps using the repository's existing mechanical validation.
+Add this level to the ordered list after the lighter levels it should supersede. Set `scanning` to `null` to allow regular opening prose.
+
+Publisher checks rendered Markdown in the selected blocks. Each starts with a bold phrase in the configured range and continues the same sentence in regular text. `marked_prose` covers marked decisions, answers, and prose evidence, including one-paragraph GitHub callouts. An evidence table uses its first column for the conditions readers compare. A required visual appears immediately after the opening. The review author supplies the outcome, decision, and answers. The reviewer judges which facts matter.
+
+A scoped rule can raise the minimum level or request evidence. For a rule with a `pathPrefix`, a changed path and a cited source must both match that repository-relative prefix. Publisher takes the highest applicable level and groups evidence of the same kind. A finding can still require a screenshot or diagram independently of the level’s visual default.
+
+A version 1 opt-in keeps the default levels and any rules in `.publisher/pr-contract.json`. A version 2 policy keeps its three levels and their configured limits. A target without an intake file can use local planning with the shipped defaults. Draft creation uses the publication contract. The review briefing exposes `reviewLevels`, and the assessed plan includes the selected ID, name, and description contract. Regenerate assessments created before version 3.
+
+## Check the description before requesting review
+
+The plan's `descriptionTemplate` is a Markdown scaffold with hidden markers for the evidence and answers the assessment requires. Keep those markers and replace the prompts with your prose, then check it locally with the same validator used at intake.
+
+```sh
+publisher pr plan --base origin/main --head HEAD --assessment assessment.json --body-file description.md
+```
+
+The shipped levels keep the opening at 6–45 words. The paragraph ceiling ranges from 60 to 80 words, and the bullet or marked-answer ceiling ranges from 32 to 48. Read the selected template for the exact limits. In a version 3 policy, `schema.limits.visibleMin` sets the total visible-word minimum and `visible` sets the maximum. Supply the outcome, decision, answers, and evidence reviewers need to meet the range. Visible words include prose, bullets, table cells, link labels, and the summary labels of collapsed sections. Mermaid diagrams, image alt text, fenced code, and the contents of collapsed sections sit outside the word budget.
+
+Write for F-pattern scanning. Put the outcome first, then the visual. Start each supporting paragraph or bullet with the subject, decision, or action reviewers need. Studio’s four levels above Brief require a bold phrase of 2–8 words at the start of the opening and every marked paragraph or callout. Continue the same sentence in regular text, as in “**Queued reviews keep their Git pins** when the description changes.” In tables, put the cases reviewers compare in the first column. Brief descriptions can use plain prose. [F-pattern reading research](https://www.nngroup.com/articles/f-shaped-pattern-reading-web-content/).
+
+Preflight reports `descriptionLimits.scanLead`, `descriptionCheck.visibleWords`, and line-specific `descriptionCheck.writingFindings`. Publisher flags weak lead-ins, standalone labels in required leads, whole-paragraph bold, and generic or bare link labels. Read the opening and the first few words of each later block on their own. They should tell the reviewer what changed, what they need to decide, and where to look for evidence.
+
+Put the scan-first visual directly after the opening, before supporting prose. Use a labeled screenshot for appearance, a Mermaid graph or diagram for a flow or trend, or a comparison table with at least two columns and a data row. When the assessment specifically requires a screenshot or diagram, prefix an HTTPS image's alt text with `Screenshot:` or `Diagram:`. A Mermaid block also satisfies a diagram requirement.
+
+Answer each assessed question directly in prose. Put the generated `<!-- review:answer ID -->` marker immediately before a paragraph or a one-paragraph GitHub callout. Use the same approach for decisions. An evidence marker can also label a populated table. Stack markers when the same block addresses several requirements. GitHub hides the markers. Publisher rejects missing, duplicate, or unknown markers and placeholder answers. Preflight extracts the visible content into `descriptionCheck.structuredDescription` and checks it against the assessment's JSON Schema.
+
+After the opening and scan-first visual, use a callout to surface a caveat or action, a table to compare outcomes, a task list for actions someone needs to track, or a fenced example to show an invocation or behavior. Keep machine dumps and code blocks over 12 lines folded. [GitHub callout syntax](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#alerts).
+
+A [brief fixture rename](review-examples/launcher-fixture.md) fits one paragraph. A [focused notification preview](review-examples/notification-preview.md) adds a screenshot. A [substantial retry contract](review-examples/review-retry.md) compares what callers see after interruption.
+
+A [consequential rollout](review-examples/assessed-review-intake.md) adds a compatibility decision and recovery warning. A [critical merge authority change](review-examples/merge-authority.md) shows who can act, when approval expires, and how to recover an uncertain write.
+
+Use the description to explain the intended outcome, the context reviewers need, and the material consequences. Leave routine verification results in the checks. Link code or tests inline on the claim they help the reviewer evaluate. Name any verification limits that affect the decision. [Code review standards and guidelines](https://lanej.io/writing/code-review/).
+
+Put machine-readable evidence, raw output, and long code at the end in collapsed `<details>` with a short, descriptive `<summary>`. Agents can read this material in the raw PR Markdown, and human reviewers can expand it when they need it. Keep compatibility risks, recovery conditions, review decisions, and relevant gaps visible. Publisher checks layout and evidence form. The reviewer still decides whether each item supports the claim and whether the assessment missed a material consequence.
+
+Save the description on the draft PR, then supply `--assessment assessment.json` to `publisher review request`. Use a checkout with the draft's exact target and head commits. Publisher checks the saved GitHub body and uses the same pinned policy as preflight, then rechecks that the draft still has the same head, target, and body before requesting review. An already accepted request ID remains recoverable. For opted-in drafts, Producer verifies the queued target, head, and comparison base before reading code. Description-only edits leave the queued review valid. If a pinned Git revision changes while queued, submit a new assessed request. Use updated Publisher and Producer clients for opted-in reviews.
+
+Before rolling Producer back against the same review database, let assessed requests finish. Older workers can consume retained requests without recognizing their snapshot pins.
 
 ## Acceptance criteria
 
@@ -65,13 +111,14 @@ Publisher takes the highest applicable level and groups the same evidence kind w
 | Description depth follows implications. | Adding hundreds of generated lines changes the level of the same local finding, or a single-line reader change misses an applicable recovery rule. |
 | The plan stays bound to its review snapshot. | A stale head, an out-of-range line, a citation on the wrong side, or an attempted head-side policy edit changes the accepted basis. |
 | The agent exposes the missing knowledge. | An unknown becomes a confirmed fact or vanishes from the reviewer questions. |
+| The opening and marked prose are easy to scan. | A required lead is buried mid-paragraph, reads as a standalone label, or exceeds eight words. |
 | The plan reduces review work. | For a held-out real change, an independent reviewer identifies a material question the plan missed or an evidence request that does not help decide the PR. |
 
 Record the last criterion separately from CLI pass/fail. A regression fixture can establish the command's behavior. A blind reviewer comparing the plan against a real change can challenge whether that guidance is sufficient.
 
 ## First Studio pilot
 
-The caller assessed the launcher fixture update. An independent agent assessed the other three commits from their pinned Git objects without expected levels supplied. The planner used Publisher defaults because these targets predate the new contract.
+The caller assessed the launcher fixture update. An independent agent assessed the other three commits from their pinned Git objects without expected levels supplied. This pilot used the initial three Publisher levels because those targets predate the current contract.
 
 | Studio change | Returned plan | Review question that determines the amount of evidence |
 | --- | --- | --- |

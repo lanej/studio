@@ -14,7 +14,8 @@ import {
 } from "../gen/producer/v1/review_pb.js";
 import { canonicalPR } from "../github/pr-identity.js";
 import { githubReads } from "../github/reads.js";
-import { draftSnapshot, publishReview, recoverPublication } from "./github-publication.js";
+import { publishReview, recoverPublication } from "./github-publication.js";
+import { checkReviewIntake } from "./intake.js";
 import { ReviewPublicationStore } from "./publication-store.js";
 
 function trustedDirectory(directory: string): Stats {
@@ -85,8 +86,22 @@ export async function reviewCLI(parsed: ParsedCommand): Promise<void> {
       if (!(error instanceof ConnectError) || error.code !== Code.NotFound)
         throw error instanceof Error ? error : new Error(String(error));
       await trackedDraft(directory, pullRequestUrl);
-      await draftSnapshot(githubReads, pullRequestUrl);
-      ({ reviewId } = await client.submitReview(request));
+      const snapshot = await checkReviewIntake(
+        githubReads,
+        pullRequestUrl,
+        parsed.values.cwd ?? process.cwd(),
+        parsed.values.assessment,
+      );
+      try {
+        ({ reviewId } =
+          snapshot === undefined
+            ? await client.submitReview(request)
+            : await client.submitAssessedReview({ ...request, snapshot }));
+      } catch (error) {
+        if (snapshot !== undefined && error instanceof ConnectError && error.code === Code.Unimplemented)
+          throw new Error("Update Producer to a version that accepts assessed review requests.", { cause: error });
+        throw error;
+      }
     }
     if (reviewId === "") throw new Error("Producer did not return a review ID");
     printResult(parsed, { reviewId, pullRequestUrl });

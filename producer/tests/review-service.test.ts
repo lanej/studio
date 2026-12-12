@@ -86,7 +86,9 @@ test("socket review accepts once, retains completed results, and reconciles a ru
       value: completed,
     });
     expect(started).toBe(1);
-    const interrupted = await client.submitReview({ requestId: "run-2", pullRequestUrl: url });
+    const snapshot = { targetSha: "b".repeat(40), headSha: "a".repeat(40), diffBaseSha: "c".repeat(40) };
+    const interruptedRequest = { requestId: "run-2", pullRequestUrl: url, snapshot };
+    const interrupted = await client.submitAssessedReview(interruptedRequest);
     await stop();
     stop = undefined;
 
@@ -97,12 +99,19 @@ test("socket review accepts once, retains completed results, and reconciles a ru
     });
     expect((await client.lookupReview(request)).reviewId).toBe(first.reviewId);
     expect((await client.getReview({ reviewId: first.reviewId })).review?.state.case).toBe("completed");
-    expect((await client.getReview({ reviewId: interrupted.reviewId })).review?.state).toMatchObject({
-      case: "failed",
-      value: { reason: ReviewFailureReason.REVIEW_INTERRUPTED },
+    expect((await client.submitAssessedReview(interruptedRequest)).reviewId).toBe(interrupted.reviewId);
+    expect((await client.getReview({ reviewId: interrupted.reviewId })).review).toMatchObject({
+      expectedSnapshot: snapshot,
+      state: { case: "failed", value: { reason: ReviewFailureReason.REVIEW_INTERRUPTED } },
     });
     expect(started).toBe(2);
     expect(failures).toEqual([]);
+
+    db.query("UPDATE reviews SET payload = ? WHERE id = ?").run(Uint8Array.of(0x0a), first.reviewId);
+    expect((await client.lookupReview(request)).reviewId).toBe(first.reviewId);
+    await expect(client.submitReview({ ...request, pullRequestUrl: url.replace(/1$/u, "2") })).rejects.toMatchObject({
+      code: Code.AlreadyExists,
+    });
   } finally {
     await stop?.();
     await rm(directory, { recursive: true, force: true });

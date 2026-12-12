@@ -1,0 +1,246 @@
+{
+  "$schema": "../publisher/schemas/review-intake.v3.schema.json",
+  "schemaVersion": 3,
+  "levels": [
+    {
+      "id": "brief",
+      "name": "Brief",
+      "boundaries": [
+        {
+          "id": "builtin.local",
+          "when": {}
+        }
+      ],
+      "schema": {
+        "limits": {
+          "opening": {
+            "min": 6,
+            "max": 45
+          },
+          "paragraphMax": 60,
+          "listItemMax": 32,
+          "visible": 120,
+          "visibleMin": 8
+        },
+        "visual": "optional",
+        "decision": false,
+        "supporting": "marked-only",
+        "scanning": null,
+        "sections": []
+      }
+    },
+    {
+      "id": "focused",
+      "name": "Focused",
+      "boundaries": [
+        {
+          "id": "builtin.cross_boundary",
+          "when": {
+            "reach": [
+              "cross_boundary"
+            ]
+          }
+        },
+        {
+          "id": "builtin.unresolved",
+          "when": {
+            "status": [
+              "inferred",
+              "unknown"
+            ]
+          }
+        },
+        {
+          "id": "builtin.review_question",
+          "when": {
+            "hasQuestion": true
+          }
+        }
+      ],
+      "schema": {
+        "limits": {
+          "opening": {
+            "min": 6,
+            "max": 45
+          },
+          "paragraphMax": 65,
+          "listItemMax": 36,
+          "visible": 280,
+          "visibleMin": 30
+        },
+        "visual": "required",
+        "decision": false,
+        "supporting": "gfm",
+        "scanning": {
+          "pattern": "f-pattern",
+          "blocks": [
+            "opening",
+            "marked_prose"
+          ],
+          "leadWords": {
+            "min": 2,
+            "max": 8
+          }
+        },
+        "sections": []
+      }
+    },
+    {
+      "id": "substantial",
+      "name": "Substantial",
+      "boundaries": [
+        {
+          "id": "builtin.cross_boundary_impact",
+          "when": {
+            "reach": [
+              "cross_boundary"
+            ],
+            "impact": [
+              "consumer_contract",
+              "durable_state",
+              "authority",
+              "rollout"
+            ]
+          }
+        }
+      ],
+      "schema": {
+        "limits": {
+          "opening": {
+            "min": 6,
+            "max": 45
+          },
+          "paragraphMax": 70,
+          "listItemMax": 40,
+          "visible": 450,
+          "visibleMin": 60
+        },
+        "visual": "required",
+        "decision": false,
+        "supporting": "gfm",
+        "scanning": {
+          "pattern": "f-pattern",
+          "blocks": [
+            "opening",
+            "marked_prose"
+          ],
+          "leadWords": {
+            "min": 2,
+            "max": 8
+          }
+        },
+        "sections": []
+      }
+    },
+    {
+      "id": "consequential",
+      "name": "Consequential",
+      "boundaries": [
+        {
+          "id": "builtin.hard_to_reverse",
+          "when": {
+            "reach": [
+              "hard_to_reverse"
+            ]
+          }
+        }
+      ],
+      "schema": {
+        "limits": {
+          "opening": {
+            "min": 6,
+            "max": 45
+          },
+          "paragraphMax": 75,
+          "listItemMax": 44,
+          "visible": 650,
+          "visibleMin": 90
+        },
+        "visual": "required",
+        "decision": true,
+        "supporting": "gfm",
+        "scanning": {
+          "pattern": "f-pattern",
+          "blocks": [
+            "opening",
+            "marked_prose"
+          ],
+          "leadWords": {
+            "min": 2,
+            "max": 8
+          }
+        },
+        "sections": []
+      }
+    },
+    {
+      "id": "critical",
+      "name": "Critical",
+      "boundaries": [
+        {
+          "id": "builtin.hard_to_reverse_authority",
+          "when": {
+            "reach": [
+              "hard_to_reverse"
+            ],
+            "impact": [
+              "authority"
+            ]
+          }
+        }
+      ],
+      "schema": {
+        "limits": {
+          "opening": {
+            "min": 6,
+            "max": 45
+          },
+          "paragraphMax": 80,
+          "listItemMax": 48,
+          "visible": 900,
+          "visibleMin": 120
+        },
+        "visual": "required",
+        "decision": true,
+        "supporting": "gfm",
+        "scanning": {
+          "pattern": "f-pattern",
+          "blocks": [
+            "opening",
+            "marked_prose"
+          ],
+          "leadWords": {
+            "min": 2,
+            "max": 8
+          }
+        },
+        "sections": [
+          {
+            "id": "failure_response",
+            "name": "Failure response",
+            "format": "prose-or-table"
+          }
+        ]
+      }
+    }
+  ],
+  "rules": [],
+  "observedEvidence": {
+    "consumer_contract": [
+      "compatibility"
+    ],
+    "durable_state": [
+      "compatibility",
+      "recovery"
+    ],
+    "authority": [
+      "boundary_test"
+    ],
+    "rollout": [
+      "runtime_check"
+    ],
+    "visual": [
+      "screenshot"
+    ]
+  }
+}

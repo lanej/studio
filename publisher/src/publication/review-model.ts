@@ -1,69 +1,59 @@
 import { Type, type Static } from "typebox";
+import {
+  defaultReviewPolicy,
+  reviewEvidence,
+  reviewId,
+  reviewImpact,
+  reviewReach,
+  reviewText,
+  type ReviewBoundary,
+  type ReviewEvidenceByImpact,
+  type ReviewLevel,
+  type ReviewRule,
+} from "./review-definition.js";
 
-const impact = Type.Enum({
-  Behavior: "behavior",
-  ConsumerContract: "consumer_contract",
-  DurableState: "durable_state",
-  Authority: "authority",
-  Rollout: "rollout",
-  Visual: "visual",
-} as const);
-const level = Type.Enum({ Brief: "brief", Focused: "focused", Consequential: "consequential" } as const);
-const evidenceKind = Type.Enum({
-  Example: "example",
-  Compatibility: "compatibility",
-  Recovery: "recovery",
-  Boundary: "boundary_test",
-  Runtime: "runtime_check",
-  Screenshot: "screenshot",
-  Diagram: "diagram",
-} as const);
-const id = Type.String({ pattern: "^[a-z][a-z0-9_-]{0,63}$" });
-const text = Type.String({ minLength: 1, maxLength: 500, pattern: "\\S" });
 const sha = Type.String({ pattern: "^[a-f0-9]{40}([a-f0-9]{24})?$" });
-
-export const ReviewRuleSchema = Type.Object(
+const source = Type.Object(
   {
-    id,
-    impact,
-    pathPrefix: Type.Optional(text),
-    minimum: level,
-    evidence: Type.Array(evidenceKind, { maxItems: 7, uniqueItems: true }),
+    side: Type.Union([Type.Literal("before"), Type.Literal("after")]),
+    path: reviewText,
+    line: Type.Integer({ minimum: 1 }),
   },
   { additionalProperties: false },
 );
-export type ReviewRule = Static<typeof ReviewRuleSchema>;
-
-const source = Type.Object(
-  { side: Type.Union([Type.Literal("before"), Type.Literal("after")]), path: text, line: Type.Integer({ minimum: 1 }) },
-  { additionalProperties: false },
-);
+const findings = {
+  id: reviewId,
+  impact: reviewImpact,
+};
 const finding = Type.Union([
   Type.Object(
     {
-      id,
-      impact,
+      ...findings,
       status: Type.Literal("observed"),
-      consequence: text,
-      reach: Type.Enum({ Local: "local", Boundary: "cross_boundary", Recovery: "hard_to_reverse" } as const),
-      question: Type.Optional(text),
+      consequence: reviewText,
+      reach: reviewReach,
+      question: Type.Optional(reviewText),
       sources: Type.Array(source, { minItems: 1, maxItems: 6 }),
     },
     { additionalProperties: false },
   ),
   Type.Object(
     {
-      id,
-      impact,
+      ...findings,
       status: Type.Literal("inferred"),
-      consequence: text,
-      question: text,
+      consequence: reviewText,
+      question: reviewText,
       sources: Type.Array(source, { minItems: 1, maxItems: 6 }),
     },
     { additionalProperties: false },
   ),
   Type.Object(
-    { id, impact, status: Type.Literal("unknown"), question: text, sources: Type.Array(source, { maxItems: 6 }) },
+    {
+      ...findings,
+      status: Type.Literal("unknown"),
+      question: reviewText,
+      sources: Type.Array(source, { maxItems: 6 }),
+    },
     { additionalProperties: false },
   ),
 ]);
@@ -87,46 +77,53 @@ function inScope(path: string, prefix: string) {
   return path === prefix || path.startsWith(prefix + "/");
 }
 
-const profile = {
-  brief: "One opening paragraph. Include evidence only where it answers a reviewer question.",
-  focused:
-    "Open with the outcome and why it matters. Add a short paragraph or section for each distinct review question.",
-  consequential:
-    "Open with the outcome and decision. Keep compatibility, recovery and other consequential evidence beside the claims it supports.",
-} as const;
+function matchesBoundary(when: ReviewBoundary["when"], finding: ReviewAssessment["findings"][number]) {
+  return (
+    (when.status === undefined || when.status.includes(finding.status)) &&
+    (when.impact === undefined || when.impact.includes(finding.impact)) &&
+    (when.reach === undefined || (finding.status === "observed" && when.reach.includes(finding.reach))) &&
+    (when.hasQuestion === undefined || when.hasQuestion === (finding.question !== undefined))
+  );
+}
 
-const builtin = {
-  behavior: [],
-  consumer_contract: ["compatibility"],
-  durable_state: ["compatibility", "recovery"],
-  authority: ["boundary_test"],
-  rollout: ["runtime_check"],
-  visual: ["screenshot"],
-} as const;
-
-export function resolveReviewPlan(assessment: ReviewAssessment, rules: ReviewRule[], changedPaths: string[]) {
-  const reasons: { finding: string; rule: string; level: Static<typeof level> }[] = [];
-  const evidence = new Map<Static<typeof evidenceKind>, Set<string>>();
+export function resolveReviewPlan(
+  assessment: ReviewAssessment,
+  rules: ReviewRule[],
+  changedPaths: string[],
+  {
+    levels,
+    observedEvidence,
+  }: { levels: ReviewLevel[]; observedEvidence: ReviewEvidenceByImpact } = defaultReviewPolicy,
+) {
+  const order = new Map(levels.map((level, rank) => [level.id, { level, rank }]));
+  const boundaries = levels
+    .map((level, rank) => level.boundaries.map((boundary) => ({ level, rank, boundary })))
+    .reverse()
+    .flat();
+  const reasons: { finding: string; rule: string; level: string }[] = [];
+  let selected = levels[0];
+  let selectedRank = 0;
+  const recordReason = (finding: string, rule: string, level: ReviewLevel, rank: number) => {
+    reasons.push({ finding, rule, level: level.id });
+    if (rank > selectedRank) {
+      selected = level;
+      selectedRank = rank;
+    }
+  };
+  const evidence = new Map<Static<typeof reviewEvidence>, Set<string>>();
   const unresolved: { finding: string; question: string }[] = [];
-  const addEvidence = (kind: Static<typeof evidenceKind>, id: string) => {
+  const addEvidence = (kind: Static<typeof reviewEvidence>, id: string) => {
     const ids = evidence.get(kind) ?? new Set<string>();
     ids.add(id);
     evidence.set(kind, ids);
   };
   for (const item of assessment.findings) {
     if (item.question !== undefined) unresolved.push({ finding: item.id, question: item.question });
-    if (item.status === "observed") {
-      const level =
-        item.reach === "hard_to_reverse"
-          ? "consequential"
-          : item.reach === "cross_boundary" || item.question !== undefined
-            ? "focused"
-            : "brief";
-      reasons.push({ finding: item.id, rule: "builtin." + item.reach, level });
-      for (const kind of builtin[item.impact]) addEvidence(kind, item.id);
-    } else {
-      reasons.push({ finding: item.id, rule: "builtin.unresolved", level: "focused" });
-    }
+    const match = boundaries.find(({ boundary }) => matchesBoundary(boundary.when, item));
+    if (match === undefined) throw new Error("The review policy needs an unconditional boundary.");
+    recordReason(item.id, match.boundary.id, match.level, match.rank);
+    if (item.status === "observed") for (const kind of observedEvidence[item.impact] ?? []) addEvidence(kind, item.id);
+
     for (const rule of rules) {
       const prefix = rule.pathPrefix;
       if (
@@ -136,23 +133,23 @@ export function resolveReviewPlan(assessment: ReviewAssessment, rules: ReviewRul
             !item.sources.some(({ path }) => inScope(path, prefix))))
       )
         continue;
-      reasons.push({ finding: item.id, rule: "repository." + rule.id, level: rule.minimum });
+      const minimum = order.get(rule.minimum);
+      if (minimum === undefined) throw new Error("Review rule names an unknown level: " + rule.minimum);
+      recordReason(item.id, "repository." + rule.id, minimum.level, minimum.rank);
       for (const kind of rule.evidence) addEvidence(kind, item.id);
     }
   }
-  const selected = reasons.some(({ level }) => level === "consequential")
-    ? "consequential"
-    : reasons.some(({ level }) => level === "focused")
-      ? "focused"
-      : "brief";
+  if (selected === undefined) throw new Error("The review policy needs at least one level.");
   return {
-    kind: "review_plan",
+    kind: "review_plan" as const,
     revision: assessment.revision,
-    level: selected,
+    level: selected.id,
+    levelName: selected.name,
+    reviewTemplate: selected.schema,
     status: assessment.findings.every(({ status }) => status === "observed") ? "assessed" : "provisional",
     verification: { citations: "checked_against_git", claimsAndCoverage: "caller_assessed" },
     proseFirst: true,
-    guidance: profile[selected],
+    guidance: "Use the selected description template to state the outcome and answer the review questions.",
     reasons,
     findings: assessment.findings,
     evidenceNeeded: [...evidence].map(([kind, ids]) => ({ kind, findings: [...ids] })),

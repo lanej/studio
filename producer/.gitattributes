@@ -1,0 +1,2 @@
+# Generated artifacts stay tracked; use git diff --text for an explicit inspection.
+/review-api/*_pb.ts linguist-generated=true -diff

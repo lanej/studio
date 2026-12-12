@@ -1,0 +1,479 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "levels",
+    "rules",
+    "observedEvidence"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "schemaVersion": {
+      "type": "number",
+      "const": 3
+    },
+    "levels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "boundaries",
+          "schema"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+          },
+          "boundaries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "when"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                },
+                "when": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "observed"
+                          },
+                          {
+                            "type": "string",
+                            "const": "inferred"
+                          },
+                          {
+                            "type": "string",
+                            "const": "unknown"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "maxItems": 3,
+                      "uniqueItems": true
+                    },
+                    "reach": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "local",
+                          "cross_boundary",
+                          "hard_to_reverse"
+                        ]
+                      },
+                      "minItems": 1,
+                      "maxItems": 3,
+                      "uniqueItems": true
+                    },
+                    "impact": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "behavior",
+                          "consumer_contract",
+                          "durable_state",
+                          "authority",
+                          "rollout",
+                          "visual"
+                        ]
+                      },
+                      "minItems": 1,
+                      "maxItems": 6,
+                      "uniqueItems": true
+                    },
+                    "hasQuestion": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "maxItems": 8
+          },
+          "schema": {
+            "type": "object",
+            "required": [
+              "limits",
+              "visual",
+              "decision",
+              "supporting",
+              "scanning",
+              "sections"
+            ],
+            "properties": {
+              "limits": {
+                "type": "object",
+                "required": [
+                  "opening",
+                  "paragraphMax",
+                  "listItemMax",
+                  "visible"
+                ],
+                "properties": {
+                  "opening": {
+                    "type": "object",
+                    "required": [
+                      "min",
+                      "max"
+                    ],
+                    "properties": {
+                      "min": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4096
+                      },
+                      "max": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4096
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "paragraphMax": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096
+                  },
+                  "listItemMax": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096
+                  },
+                  "visible": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096
+                  },
+                  "visibleMin": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096
+                  }
+                },
+                "additionalProperties": false
+              },
+              "visual": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "required"
+                  },
+                  {
+                    "type": "string",
+                    "const": "optional"
+                  }
+                ]
+              },
+              "decision": {
+                "type": "boolean"
+              },
+              "supporting": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "gfm"
+                  },
+                  {
+                    "type": "string",
+                    "const": "marked-only"
+                  }
+                ]
+              },
+              "scanning": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "pattern",
+                      "blocks",
+                      "leadWords"
+                    ],
+                    "properties": {
+                      "pattern": {
+                        "type": "string",
+                        "const": "f-pattern"
+                      },
+                      "blocks": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "const": "opening"
+                            },
+                            {
+                              "type": "string",
+                              "const": "marked_prose"
+                            }
+                          ]
+                        },
+                        "minItems": 1,
+                        "maxItems": 2,
+                        "uniqueItems": true
+                      },
+                      "leadWords": {
+                        "type": "object",
+                        "required": [
+                          "min",
+                          "max"
+                        ],
+                        "properties": {
+                          "min": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4096
+                          },
+                          "max": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4096
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name",
+                    "format"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100,
+                      "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+                    },
+                    "format": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "prose"
+                        },
+                        {
+                          "type": "string",
+                          "const": "table"
+                        },
+                        {
+                          "type": "string",
+                          "const": "prose-or-table"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "maxItems": 8
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 8
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "impact",
+          "minimum",
+          "evidence"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "impact": {
+            "enum": [
+              "behavior",
+              "consumer_contract",
+              "durable_state",
+              "authority",
+              "rollout",
+              "visual"
+            ]
+          },
+          "pathPrefix": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "minimum": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "example",
+                "compatibility",
+                "recovery",
+                "boundary_test",
+                "runtime_check",
+                "screenshot",
+                "diagram"
+              ]
+            },
+            "maxItems": 7,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "maxItems": 24
+    },
+    "observedEvidence": {
+      "type": "object",
+      "properties": {
+        "behavior": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "example",
+              "compatibility",
+              "recovery",
+              "boundary_test",
+              "runtime_check",
+              "screenshot",
+              "diagram"
+            ]
+          },
+          "maxItems": 7,
+          "uniqueItems": true
+        },
+        "consumer_contract": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "example",
+              "compatibility",
+              "recovery",
+              "boundary_test",
+              "runtime_check",
+              "screenshot",
+              "diagram"
+            ]
+          },
+          "maxItems": 7,
+          "uniqueItems": true
+        },
+        "durable_state": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "example",
+              "compatibility",
+              "recovery",
+              "boundary_test",
+              "runtime_check",
+              "screenshot",
+              "diagram"
+            ]
+          },
+          "maxItems": 7,
+          "uniqueItems": true
+        },
+        "authority": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "example",
+              "compatibility",
+              "recovery",
+              "boundary_test",
+              "runtime_check",
+              "screenshot",
+              "diagram"
+            ]
+          },
+          "maxItems": 7,
+          "uniqueItems": true
+        },
+        "rollout": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "example",
+              "compatibility",
+              "recovery",
+              "boundary_test",
+              "runtime_check",
+              "screenshot",
+              "diagram"
+            ]
+          },
+          "maxItems": 7,
+          "uniqueItems": true
+        },
+        "visual": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "example",
+              "compatibility",
+              "recovery",
+              "boundary_test",
+              "runtime_check",
+              "screenshot",
+              "diagram"
+            ]
+          },
+          "maxItems": 7,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -8,6 +8,9 @@ service ReviewService {
   // same review ID. Reusing a request ID with different inputs returns AlreadyExists.
   rpc SubmitReview(SubmitReviewRequest) returns (SubmitReviewResponse);
 
+  // Admits an assessed request only on a Producer that understands its pinned snapshot.
+  rpc SubmitAssessedReview(SubmitAssessedReviewRequest) returns (SubmitAssessedReviewResponse);
+
   // Recovers an accepted request without admitting work. Unknown IDs return NotFound.
   // A retained ID for a different pull request returns AlreadyExists.
   rpc LookupReview(LookupReviewRequest) returns (LookupReviewResponse);
@@ -21,6 +24,25 @@ message SubmitReviewRequest {
   // Canonical github.com pull request URL. Draft pull requests are eligible.
   // Producer resolves and pins the review snapshots from GitHub before reading code.
   string pull_request_url = 2;
+}
+
+message SubmitAssessedReviewRequest {
+  string request_id = 1;
+  string pull_request_url = 2;
+  ReviewSnapshot snapshot = 3;
+}
+
+message SubmitAssessedReviewResponse {
+  string review_id = 1;
+}
+
+message ReviewSnapshot {
+  reserved 4;
+  reserved "body_sha256";
+
+  string target_sha = 1;
+  string head_sha = 2;
+  string diff_base_sha = 3;
 }
 
 message SubmitReviewResponse {
@@ -54,6 +76,9 @@ message Review {
     ReviewCompleted completed = 5;
     ReviewFailed failed = 6;
   }
+
+  // Present for review requests validated against a saved PR description.
+  ReviewSnapshot expected_snapshot = 7;
 }
 
 message ReviewQueued {}
