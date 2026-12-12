@@ -323,8 +323,9 @@ test("installer preserves legacy consumers and reports partial promotion after a
     await rm(publisher);
     const upgraded = await install("--no-start");
     assert.equal(upgraded.status, 0, upgraded.stderr);
-    const legacyHelp = Bun.spawnSync([launcher, "--help"], { env: { ...process.env } });
-    const publisherHelp = Bun.spawnSync([publisher, "--help"], { env: { ...process.env } });
+    const env = { ...process.env, OCTO_MANAGER_AGENT: "0" };
+    const legacyHelp = Bun.spawnSync([launcher, "--help"], { env });
+    const publisherHelp = Bun.spawnSync([publisher, "--help"], { env });
     expect(publisherHelp.exitCode).toBe(0);
     expect(legacyHelp.stdout.toString()).toBe(publisherHelp.stdout.toString());
     expect(publisherHelp.stdout.toString()).toContain("Usage: publisher");
