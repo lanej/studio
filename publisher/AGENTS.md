@@ -12,4 +12,6 @@ TypeScript quality tools have a separate pinned npm lockfile; install them with 
 
 The strict ESLint check enforces multiline braces, rejects nested ternaries, and requires a blank line after an `if` when another statement follows in `src/review/` and the notification digest renderer.
 
+Prefer `using` for resources the current scope owns and closes synchronously, and `await using` for asynchronous disposal. Keep explicit cleanup when it must run at a different time or in a different order. When ownership transfers, the receiving scope owns disposal.
+
 Record agent work performed outside Publisher with `activity record` as described in [the activity guide](docs/activity.md). Use named operations, separate request IDs for attempted/result reports, and one operation ID per execution attempt. Retry reporting with the same request ID after a timeout; do not re-execute the operation to retry its report. Preserve failed and uncertain outcomes and include only observed evidence. Reports do not resolve tracked blockers.

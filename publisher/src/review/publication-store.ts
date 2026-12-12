@@ -13,7 +13,7 @@ interface PublicationAttempt {
   retryAtMs?: number;
 }
 
-export class ReviewPublicationStore {
+export class ReviewPublicationStore implements Disposable {
   private readonly db: DatabaseSync;
 
   constructor(
@@ -49,6 +49,10 @@ export class ReviewPublicationStore {
 
   close(): void {
     this.db.close();
+  }
+
+  [Symbol.dispose](): void {
+    this.close();
   }
 
   find(reviewId: string): PublicationAttempt | undefined {

@@ -159,30 +159,26 @@ async function submitReviewRequest(
 }
 
 async function publishCompletedReview(parsed: ParsedCommand, reviewId: string, socketPath: string, directory: string) {
-  const store = new ReviewPublicationStore(directory);
-  try {
-    const receipt = await recoverPublication(store, reviewId, githubReads);
-    if (receipt !== undefined) {
-      printResult(parsed, { reviewId, ...receipt });
-      return;
-    }
-
-    const review = await loadReview(socketPath, reviewId);
-    if (review.state.case !== "completed") throw new Error("Producer review has not completed");
-
-    const pullRequestUrl = canonicalPR(review.pullRequestUrl);
-    await trackedDraft(directory, pullRequestUrl);
-    const completed = review.state.value;
-    const reviewUrl = await publishReview(store, reviewId, pullRequestUrl, completed);
-    printResult(parsed, {
-      reviewId,
-      pullRequestUrl,
-      reviewedHeadSha: completed.reviewedHeadSha,
-      reviewUrl,
-    });
-  } finally {
-    store.close();
+  using store = new ReviewPublicationStore(directory);
+  const receipt = await recoverPublication(store, reviewId, githubReads);
+  if (receipt !== undefined) {
+    printResult(parsed, { reviewId, ...receipt });
+    return;
   }
+
+  const review = await loadReview(socketPath, reviewId);
+  if (review.state.case !== "completed") throw new Error("Producer review has not completed");
+
+  const pullRequestUrl = canonicalPR(review.pullRequestUrl);
+  await trackedDraft(directory, pullRequestUrl);
+  const completed = review.state.value;
+  const reviewUrl = await publishReview(store, reviewId, pullRequestUrl, completed);
+  printResult(parsed, {
+    reviewId,
+    pullRequestUrl,
+    reviewedHeadSha: completed.reviewedHeadSha,
+    reviewUrl,
+  });
 }
 
 function reviewStatusDetails(state: Review["state"], full: boolean) {
