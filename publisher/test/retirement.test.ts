@@ -16,6 +16,7 @@ import {
   type NotificationReader,
 } from "../src/tracking/notification-reader.js";
 import { feedbackRevision } from "../src/tracking/feedback.js";
+import { renderDigest } from "../src/notifications/render.js";
 import { ActionState } from "../src/tracking/types.js";
 import type { ObservationInput } from "../src/tracking/types.js";
 
@@ -86,7 +87,17 @@ test("closed PR drains, archives after a final refresh and retains unread final 
     expect(f.store.tracking.pr(pr.id).state).toBe(TrackingState.Draining);
     const delivery = f.store.tracking.deliveries().at(-1);
     if (delivery === undefined) throw new Error("No final failure");
-    f.store.tracking.inbox.record(delivery.id, "Final CI failure");
+    const inbox = f.store.tracking.inbox;
+    const action = f.store.tracking.action(delivery.actionId);
+    const notice = f.store.tracking.noticeForAction(action, delivery.recipientAgentId);
+    inbox.freezeNotice(delivery.id, notice);
+    const direct = inbox.render(delivery.id, notice);
+    inbox.record(delivery.id, direct);
+    const message = inbox.get(delivery.id);
+    if (message === undefined) throw new Error("Missing final failure notice");
+    const expected = `Checks failed · [owner/repo #1](${url})`;
+    expect(direct).toBe(expected);
+    expect(renderDigest([message]).body).toBe(expected);
     f.store.tracking.observe(pr.id, observation(f.now, "closed"), f.config);
     expect(f.store.tracking.pr(pr.id).state).toBe(TrackingState.Archived);
     expect(f.store.tracking.pr(pr.id).archiveReason).toBe(ArchiveReason.Settled);

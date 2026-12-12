@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { renderDigest, renderTerminalNotice } from "../src/notifications/render.js";
+import { renderDigest, renderDirectNotice, renderTerminalNotice } from "../src/notifications/render.js";
 import type { AgentMessage } from "../src/tracking/inbox.js";
 import type { SafeNotice } from "../src/security/notifications.js";
 
@@ -51,6 +51,26 @@ test("distinct PRs remain linked while matching reasons share a count", () => {
   expect(result.messageIds).toEqual(["a", "b", "c", "d"]);
 });
 
+test("standalone failed-check notices give the PR owner the next action", () => {
+  const prUrl = "https://github.com/owner/repo/pull/42";
+  const owner: SafeNotice = {
+    version: 1,
+    kind: "check_failed",
+    assessment: "pending",
+    prUrl,
+    head: "a".repeat(40),
+    role: "owner",
+  };
+  const observer: SafeNotice = { ...owner, role: "observer" };
+  const link = `[owner/repo #42](${prUrl})`;
+  expect(renderDirectNotice(owner, true)).toBe(`Fix failing checks · ${link}`);
+  expect(renderDigest([{ ...message("owner", owner), checkRepairAllowed: true }]).body).toBe(
+    `Fix failing checks · ${link}`,
+  );
+  expect(renderDirectNotice(observer)).toBe(`Checks failed · ${link}`);
+  expect(renderDigest([message("observer", observer)]).body).toBe(`Checks failed · ${link}`);
+});
+
 test("one linked PR revision shows its pending work in next-action order", () => {
   const prUrl = "https://github.com/owner/repo/pull/42";
   const head = "a".repeat(40);
@@ -59,10 +79,10 @@ test("one linked PR revision shows its pending work in next-action order", () =>
     message("review-1", feedback),
     message("review-2", feedback),
     message("ready", { version: 1, kind: "merge", assessment: "not_required", prUrl }),
-    message("checks", { ...feedback, kind: "check_failed" }),
+    { ...message("checks", { ...feedback, kind: "check_failed", role: "owner" }), checkRepairAllowed: true as const },
   ];
   const result = renderDigest(rows, (row) => (row.id === "ready" ? { status: "ready", head } : {}));
-  const status = "Checks failed · Review feedback (2) · Readiness reported · Inspect failed checks";
+  const status = "Checks failed · Review feedback (2) · Readiness reported · Fix failing checks";
   expect(result.body).toBe(`[owner/repo #42](${prUrl}) · ${status}`);
   expect(result.messageIds).toEqual(rows.map(({ id }) => id));
   expect(renderTerminalNotice(result.body)).toBe(
