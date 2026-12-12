@@ -89,3 +89,5 @@ The [releases](https://github.com/lanej/studio/releases) use `studio-vMAJOR.MINO
 ## Issues and project history
 
 File new [issues](https://github.com/lanej/studio/issues) and open [pull requests](https://github.com/lanej/studio/pulls) in Studio. The former [Producer](https://github.com/lanej/producer), [Publisher](https://github.com/lanej/publisher), [Copydesk](https://github.com/lanej/copydesk), and [Worktree Manager](https://github.com/lanej/worktree-manager) repositories are archived and remain readable. Open issues moved here with redirects. The [history index](migration/history.md) links to original issues, pull requests, and releases.
+
+See the [documentation site guide](docs-site/README.md) for local builds and page sources.

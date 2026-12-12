@@ -20,6 +20,13 @@ await collect(root);
 
 for (const route of [
   '/',
+  '/guides/',
+  '/guides/indie/',
+  '/guides/producer/',
+  '/guides/publisher/',
+  '/guides/copydesk/',
+  '/guides/stagehand/',
+  '/guides/one-sheet/',
   '/local-apis/',
   '/reference/producer/',
   '/reference/publisher/',
@@ -31,14 +38,14 @@ const failures = [];
 for (const [route, content] of pages) {
   if (!content.includes(`rel="canonical" href="${new URL(base + route, origin)}"`))
     failures.push(`${route}: incorrect canonical URL`);
-  for (const [, encoded] of content.matchAll(/\b(?:href|src)="([^"]+)"/g)) {
+  for (const [, encoded] of content.matchAll(/\s(?:href|src|srcset)="([^"]+)"/g)) {
     const link = encoded.replaceAll('&amp;', '&');
-    if (!link.startsWith('/') || link.startsWith('//')) continue;
-    if (link !== base && !link.startsWith(`${base}/`)) {
+    if (/^(?:[\w+.-]+:|\/\/)/.test(link)) continue;
+    const url = new URL(link, new URL(base + route, origin));
+    if (url.pathname !== base && !url.pathname.startsWith(`${base}/`)) {
       failures.push(`${route}: link escapes the project base ${link}`);
       continue;
     }
-    const url = new URL(link, origin);
     const target = decodeURIComponent(url.pathname.slice(base.length) || '/');
     const targetPage = pages.get(target) ?? pages.get(`${target}/`);
     if (targetPage !== undefined) {

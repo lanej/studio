@@ -207,7 +207,7 @@ The Tracking view shows watches and linked completion details; `tracking --json`
 
 New notifications contain actionable evidence without repeated policy or command arrays. The service confirms receipt when the native client message ID and exact immutable text appear together as user input in the owning Codex thread. Historical text with an embedded receipt marker can still be matched by exact body when the native ID is absent. Queue admission, assistant echoes and altered copies do not qualify. This records a host receipt, not model processing or action acceptance/resolution. Explicit receipt and inbox commands remain available for manual recovery. Previously stored messages remain unchanged.
 
-Known bot lifecycle and no-findings summaries remain in observations without creating feedback actions or deliveries; see the [review lifecycle filter](agent-messages.md#review-lifecycle-filtering). Human and inline feedback and unknown provider formats remain eligible.
+Known bot lifecycle and no-findings summaries remain in observations without creating feedback actions or deliveries; see the [review lifecycle filter](categorization.md#author-dependent-heuristics). Human and inline feedback and unknown provider formats remain eligible.
 
 ## Automatic retirement
 

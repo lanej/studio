@@ -16,6 +16,7 @@ export default defineConfig({
     social: [{ icon: 'github', label: 'Studio on GitHub', href: 'https://github.com/lanej/studio' }],
     sidebar: [
       { label: 'Overview', slug: '' },
+      { label: 'Guides', collapsed: true, items: [{ autogenerate: { directory: 'guides' } }] },
       { label: 'Local APIs', slug: 'local-apis' },
       { label: 'API reference', items: [
         { label: 'Producer', slug: 'reference/producer' },

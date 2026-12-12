@@ -81,5 +81,5 @@ Share operations and contracts when both paths need the same behavior, as with [
 1. Choose its capability owner and split mixed responsibilities where necessary. Keep shared contracts importable without loading role registration or presentation.
 2. Update imports, dynamic imports, explicit host loaders and paths embedded in launchers or generated acceptance code. Recheck `import.meta.url`, resource resolution and the source identity used to determine what a running host loaded.
 3. Update [`source-files.json`](../source-files.json) so manifest-only exports include the same entrypoint graph as Git-backed exports.
-4. Update affected [workflow path filters](../.github/workflows/) and check selection through [`scripts/ci-selection.ts`](../scripts/ci-selection.ts). A move from root `*.ts` into a directory must preserve its consumers' suites.
+4. Update affected [workflow path filters](../../.github/workflows/) and check selection through [`scripts/ci-selection.ts`](../scripts/ci-selection.ts). A move from root `*.ts` into a directory must preserve its consumers' suites.
 5. Update the architecture/layout links, run `bun run check`, and exercise the affected native entrypoint. Source-export and CI-selection checks cover packaging and suite reachability; native fixtures cover the host behavior those modules support.
