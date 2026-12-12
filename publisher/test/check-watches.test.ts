@@ -418,7 +418,7 @@ test.each(["before completion", "during delivery"])(
           .deliveries()
           .find((delivery) => delivery.progress.state === DeliveryState.Cancelled);
         assert(cancelled);
-        assert(store.tracking.inbox.get(cancelled.id)?.body.includes("Fix failing checks"));
+        assert.equal(store.tracking.inbox.get(cancelled.id)?.body.includes("Fix failing checks"), true);
         assert.equal(
           store.tracking.attempts().some((attempt) => attempt.deliveryId === cancelled.id),
           false,
