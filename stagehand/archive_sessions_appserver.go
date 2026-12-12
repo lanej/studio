@@ -147,14 +147,14 @@ func (p *policy) observeCodexOwners(owners []string) (map[string]codexOwnerObser
 	return p.codexOwners.Observe(p.ctx, owners)
 }
 
-func (p *policy) appServerConfirmsArchive(owner string) (bool, error) {
+func (p *policy) appServerConfirmsArchive(owner string, requireLive bool) (bool, error) {
 	observed, err := p.observeCodexOwners([]string{owner})
 	if err != nil {
 		return false, err
 	}
 
 	if observed == nil {
-		return true, nil
+		return !requireLive, nil
 	}
 
 	thread := observed[owner]

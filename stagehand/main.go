@@ -78,7 +78,8 @@ Usage: worktree COMMAND [OPTIONS]
   finish TASK_ID|PATH [--json] [--verbose]  Finish protection; never delete
   backfill ROOT... [--json]          Discover existing repositories explicitly
   status [--owner-id ID] [--json]    Inspect all repositories or tasks by owner
-  cleanup-archived [--apply] [--json] [--watch 1m]  Configured Codex archive cleanup
+  cleanup-archived [--apply] [--json]  One-shot Codex archive cleanup
+  install-codex-hook [--print]       Install the local Codex archive event hook (macOS)
   prune [OPTIONS] [ROOT]             Preview; --apply/-y explicitly removes
   prune --all [OPTIONS]              Inspect all known repositories
   limits [--global] [--max-worktrees N|off] [--max-bytes SIZE|off]
@@ -117,6 +118,10 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 	switch command {
 	case "hooks":
 		return p.hooksConfig(rest)
+	case "install-codex-hook":
+		return p.installCodexHook(rest)
+	case "internal-codex-archive-hook":
+		return p.codexArchiveHook(rest)
 	case "policy":
 		return p.run(rest)
 	case "internal-cleanup-json":

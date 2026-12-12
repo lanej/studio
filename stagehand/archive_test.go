@@ -107,10 +107,19 @@ func TestAppServerArchiveConfirmation(t *testing.T) {
 
 			p := &policy{ctx: t.Context(), codexOwners: archiveObserverFixture{owners: test.data, err: test.err}}
 
-			confirmed, err := p.appServerConfirmsArchive("owner")
+			confirmed, err := p.appServerConfirmsArchive("owner", false)
 			if confirmed != test.want || !errors.Is(err, test.err) {
 				t.Fatalf("confirmation = %v, %v; want %v, %v", confirmed, err, test.want, test.err)
 			}
 		})
+	}
+}
+
+func TestHookArchiveRequiresLiveCodexObservation(t *testing.T) {
+	p := &policy{ctx: t.Context()}
+
+	confirmed, err := p.appServerConfirmsArchive("owner", true)
+	if err != nil || confirmed {
+		t.Fatalf("expected automatic prune to retain when Codex is unavailable, got %v, %v", confirmed, err)
 	}
 }

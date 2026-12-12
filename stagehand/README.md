@@ -172,10 +172,15 @@ Archive cleanup is opt-in and applies only to manager-created Codex tasks with a
 ```sh
 worktree cleanup-archived --json                 # Preview archive eligibility
 worktree cleanup-archived --apply --json         # Retire and safely prune eligible tasks
-worktree cleanup-archived --apply --watch 1m     # Repeat until interrupted
 ```
 
-Run the repeating command under your user service manager for automatic cleanup. The interval controls detection latency separately from the grace period: with `--watch 1m` and grace `0`, an archived task is considered within approximately one minute. Configuration and thread metadata are read again on every sweep. A metadata or configuration error stops the watcher with a nonzero exit; configure the service manager to restart on failure.
+### Automatic Codex archive cleanup on macOS
+
+Run `stagehand install-codex-hook` from the installed binary to register a user LaunchAgent. Use `stagehand install-codex-hook --print` to inspect the definition. Archive actions must reach the local Codex App Server that the listener connects to. Use `codex app-server daemon start` if that server is not already running. The listener responds to `thread/archived` and `thread/unarchived`. A connection reconciles saved archive state once to recover events missed while offline. The listener uses one-shot timers for the configured grace period. Archive cleanup still requires `archive_cleanup.enabled`.
+
+At the scheduled time, Stagehand runs ordinary targeted prune for the exact owner’s registered checkout. For hook-triggered cleanup, prune requires both saved archive state and a live App Server confirmation that the exact owner is archived and idle or unloaded. It also rechecks Git state, files, and process activity. A reopened thread, dirty checkout, or active process can keep its checkout. A hook event does not override any prune setting.
+
+Inspect the registered job with `launchctl print "gui/$(id -u)/com.lanej.stagehand.codex-archive"`. To remove it, run `launchctl bootout "gui/$(id -u)/com.lanej.stagehand.codex-archive"` and remove `~/Library/LaunchAgents/com.lanej.stagehand.codex-archive.plist`.
 
 The preview reports archive eligibility; `--apply` invokes the existing prune engine for its complete safety inspection and reports that result per task. An eligible task is finished and its manager-owned native lock released, even when pruning retains its files. Dirty files, valuable ignored artifacts, other active tasks, running processes, native locks owned by others, and unfinished Git operations retain the checkout. Recent commits and unmerged commits are allowed only under prune's existing rules; named branches and their commits remain available after removal. No branches are deleted and no files are force-discarded. Reopening an automatically retired chat restores its task-protection fence, including during ordinary prune. Do not downgrade the manager while archived tasks still require this fence; older versions do not understand the new `archive_retired` task field.
 

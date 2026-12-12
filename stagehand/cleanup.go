@@ -146,6 +146,10 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 		filtered = append(filtered, "WORKTREE_MANAGER_ARCHIVE_TASK="+p.archiveTaskID)
 	}
 
+	if p.archiveHookOwner != "" {
+		filtered = append(filtered, "WORKTREE_MANAGER_ARCHIVE_HOOK_OWNER="+p.archiveHookOwner)
+	}
+
 	filtered = append(filtered, "WORKTREE_MANAGER_EXECUTABLE="+executable, "TMPDIR="+stage)
 	if request.Modern {
 		filtered = append(filtered, "WORKTREE_MANAGER_MODERN=1")
@@ -248,6 +252,13 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 			}
 		} else if archiveErr != nil {
 			return 1, archiveErr
+		}
+	}
+
+	if p.archiveHookOwner != "" {
+		// A hook may remove only a checkout with an exact archived task pin.
+		if _, eligible := archived[options.target]; !eligible {
+			return 0, nil
 		}
 	}
 

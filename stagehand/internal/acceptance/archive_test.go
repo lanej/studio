@@ -3,14 +3,10 @@
 package acceptance
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -136,69 +132,6 @@ func TestArchiveCleanup(t *testing.T) {
 
 func sqlLiteral(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
-}
-
-func TestArchiveWatcher(t *testing.T) {
-	f := newFixture(t)
-	f.mkdir(f.env["CODEX_HOME"])
-	f.run("sqlite3", filepath.Join(f.env["CODEX_HOME"], "state_5.sqlite"), "CREATE TABLE threads (id TEXT, cwd TEXT, archived INTEGER, archived_at INTEGER, updated_at INTEGER);")
-
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	//nolint:gosec // rationale: Exercise the test-built executable and fixed watcher arguments.
-	child := exec.CommandContext(ctx, f.binary, "cleanup-archived", "--apply", "--watch", "10ms", "--json")
-
-	child.Dir = f.repo
-	for key, value := range f.env {
-		child.Env = append(child.Env, key+"="+value)
-	}
-
-	stdout, err := child.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err = child.Start(); err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() {
-		cancel()
-
-		if child.ProcessState == nil {
-			if waitErr := child.Wait(); waitErr != nil && !t.Failed() {
-				t.Errorf("watcher cleanup: %v", waitErr)
-			}
-		}
-	}()
-
-	decoder := json.NewDecoder(stdout)
-
-	var event map[string]any
-	if err = decoder.Decode(&event); err != nil {
-		t.Fatal(err)
-	}
-
-	lifecycleCheck(t, lifecycleObject(t, event["result"])["enabled"] == false, "default watcher unexpectedly enabled: %v", event)
-	f.write(f.env["WORKTREE_CONFIG"], `{"archive_cleanup":{"enabled":true,"grace_period":"0"}}`)
-
-	for {
-		if err = decoder.Decode(&event); err != nil {
-			t.Fatal(err)
-		}
-
-		if lifecycleObject(t, event["result"])["enabled"] == true {
-			break
-		}
-	}
-
-	if err = child.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
-
-	if err = child.Wait(); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestPruneArchivedCodexOwner(t *testing.T) {

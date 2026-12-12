@@ -121,32 +121,19 @@ func (p *policy) archiveCommand(args []string) (int, error) {
 	apply := f.Bool("apply", false, "Retire eligible Codex tasks and safely prune their checkouts")
 	machine := f.Bool("json", false, "Emit JSON")
 
-	watch := f.Duration("watch", 0, "Repeat at this interval, for example 1m (requires --apply)")
 	if err := f.Parse(args); err != nil {
 		return 2, err
 	}
 
-	if f.NArg() != 0 || *watch < 0 || (*watch > 0 && !*apply) {
-		return 2, errors.New("unexpected arguments; --watch requires --apply and a positive interval")
+	if f.NArg() != 0 {
+		return 2, errors.New("unexpected archive cleanup arguments")
 	}
 
-	for {
-		if err := p.archiveSweep(*apply, *machine); err != nil {
-			return 1, err
-		}
-
-		if *watch == 0 {
-			return 0, nil
-		}
-
-		timer := time.NewTimer(*watch)
-		select {
-		case <-p.ctx.Done():
-			timer.Stop()
-			return 0, nil
-		case <-timer.C:
-		}
+	if err := p.archiveSweep(*apply, *machine); err != nil {
+		return 1, err
 	}
+
+	return 0, nil
 }
 
 func (p *policy) archiveSweep(apply, machine bool) error {
