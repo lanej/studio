@@ -136,6 +136,33 @@ export interface DigestGroup {
   instructions: string[];
 }
 
+function presentDigestEntry(view: NoticeView, notice: SafeNotice, shown: MessagePresentation | undefined): DigestEntry {
+  const entry: DigestEntry = view;
+  const status = shown?.status;
+  if (status !== undefined) {
+    entry.title = {
+      ready: "Ready",
+      review_unavailable: "Checks complete · review status unavailable",
+      blocked: "Checks complete · merge prerequisites not met",
+      feedback_assessment: "Checks complete · Review feedback requires owner assessment",
+    }[status];
+  }
+
+  const signal = status ?? notice.kind;
+  const head = shown?.head ?? notice.head;
+  if (
+    entry.group.url !== undefined &&
+    validPR(entry.group.url) !== undefined &&
+    !entry.merged &&
+    prSignal(signal) &&
+    head !== undefined &&
+    /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u.test(head)
+  ) {
+    entry.revision = { head, signal };
+  }
+  return entry;
+}
+
 export function digestGroups(
   messages: AgentMessage[],
   presentation?: (message: AgentMessage) => MessagePresentation,
@@ -147,29 +174,9 @@ export function digestGroups(
       kind: "update",
       assessment: "not_required",
     };
-    const entry: DigestEntry = noticeView(notice, message.actionId);
+    const view = noticeView(notice, message.actionId);
     const shown = presentation?.(message);
-    const status = shown?.status;
-    if (status !== undefined) {
-      entry.title = {
-        ready: "Ready",
-        review_unavailable: "Checks complete · review status unavailable",
-        blocked: "Checks complete · merge prerequisites not met",
-        feedback_assessment: "Checks complete · Review feedback requires owner assessment",
-      }[status];
-    }
-    const signal = status ?? notice.kind;
-    const head = shown?.head ?? notice.head;
-    if (
-      entry.group.url !== undefined &&
-      validPR(entry.group.url) !== undefined &&
-      !entry.merged &&
-      prSignal(signal) &&
-      head !== undefined &&
-      /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u.test(head)
-    ) {
-      entry.revision = { head, signal };
-    }
+    const entry = presentDigestEntry(view, notice, shown);
     const key = entry.group.url ?? (notice.kind === "issue" ? notice.subject?.id : undefined) ?? "octo";
     let group = groups.get(key);
     if (!group) {
@@ -188,10 +195,30 @@ function withCount(label: string, count: number): string {
   return count === 1 ? label : `${label} (${String(count)})`;
 }
 
-function renderGroup(group: DigestGroup, coveredMerges: ReadonlySet<string>): string {
+interface SignalCount {
+  title: string;
+  count: number;
+}
+
+function renderRevisionLine(reference: string, signals: ReadonlyMap<PRSignal, SignalCount>): string | undefined {
+  const ordered = signalPriority.flatMap((signal) => {
+    const item = signals.get(signal);
+    return item ? [{ signal, ...item }] : [];
+  });
+  const first = ordered[0];
+  if (first === undefined) return undefined;
+  if (ordered.length === 1) return withCount(`${first.title} · ${reference}`, first.count);
+
+  const reasons = ordered.map(({ signal, title, count }) =>
+    withCount(signal === "ready" && first.signal !== "ready" ? "Readiness reported" : title, count),
+  );
+  return [reference, ...reasons, nextActions[first.signal]].join(" · ");
+}
+
+function summarizeDigestEntries(entries: DigestEntry[], coveredMerges: ReadonlySet<string>) {
   const standalone = new Map<string, number>();
-  const revisions = new Map<string, Map<PRSignal, { title: string; count: number }>>();
-  for (const entry of group.entries) {
+  const revisions = new Map<string, Map<PRSignal, SignalCount>>();
+  for (const entry of entries) {
     if (
       entry.merged &&
       entry.mergedChainSize === undefined &&
@@ -213,30 +240,22 @@ function renderGroup(group: DigestGroup, coveredMerges: ReadonlySet<string>): st
     }
     signals.set(signal, { title: entry.title, count: (signals.get(signal)?.count ?? 0) + 1 });
   }
+  return { standalone, revisions };
+}
+
+function renderGroup(group: DigestGroup, coveredMerges: ReadonlySet<string>): string {
+  const { standalone, revisions } = summarizeDigestEntries(group.entries, coveredMerges);
   const url = group.reference.url;
   const lines = [...standalone].map(([line, count]) => withCount(line, count));
   if (url === undefined) return lines.join("\n");
   const link = renderReference({ label: objectLabel(url).label, url });
+  const heads = [...revisions.keys()];
   for (const [head, signals] of revisions) {
     const prefix = head.slice(0, 8);
-    const displayHead = [...revisions.keys()].some((other) => other !== head && other.startsWith(prefix))
-      ? head
-      : prefix;
-    const object = revisions.size > 1 ? `${link} @ ${displayHead}` : link;
-    const ordered = signalPriority.flatMap((signal) => {
-      const item = signals.get(signal);
-      return item ? [{ signal, ...item }] : [];
-    });
-    const first = ordered[0];
-    if (first === undefined) continue;
-    if (ordered.length === 1) {
-      lines.push(withCount(`${first.title} · ${object}`, first.count));
-      continue;
-    }
-    const reasons = ordered.map(({ signal, title, count }) =>
-      withCount(signal === "ready" && first.signal !== "ready" ? "Readiness reported" : title, count),
-    );
-    lines.push([object, ...reasons, nextActions[first.signal]].join(" · "));
+    const displayHead = heads.some((other) => other !== head && other.startsWith(prefix)) ? head : prefix;
+    const reference = heads.length > 1 ? `${link} @ ${displayHead}` : link;
+    const line = renderRevisionLine(reference, signals);
+    if (line !== undefined) lines.push(line);
   }
   return lines.join("\n");
 }
