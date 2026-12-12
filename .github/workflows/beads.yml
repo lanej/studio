@@ -50,6 +50,7 @@ on:
       - 'indie/acceptance/beads-http-fixture.ts'
       - 'indie/acceptance/runtime-beads.ts'
       - 'indie/acceptance/producer-source.ts'
+      - 'indie/acceptance/producer-job-smoke.ts'
       - 'indie/acceptance/runtime-status.ts'
       - 'indie/acceptance/runtime-worker.ts'
       - 'indie/acceptance/install-beads-fixture.ts'
@@ -119,6 +120,8 @@ jobs:
         with:
           bun-version: ${{ steps.runtime.outputs.bun }}
       - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Prepare the managed worker and reviewer runner
+        run: bun scripts/prepare-delegation.mjs
       - name: Bind the collection's Producer
         run: |
           bun ../producer/scripts/link-indie.ts
@@ -146,6 +149,7 @@ jobs:
           dolt="$(jq -er .dolt "$BEADS_FIXTURE_MANIFEST")"
           bun run test:beads-native -- --bd "$bd" --dolt "$dolt"
           bun run test:runtime-beads-native -- --bd "$bd" --dolt "$dolt"
+          bun run test:producer-job-smoke -- --bd "$bd" --dolt "$dolt" --indie ./scripts/indie
           bun run test:runtime-worker-native -- --bd "$bd" --dolt "$dolt"
           bun acceptance/operator-decision.ts --bd "$bd" --dolt "$dolt" \
             --output "$RUNNER_TEMP/operator-decision"
