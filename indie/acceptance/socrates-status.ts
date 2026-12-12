@@ -874,14 +874,7 @@ try {
   const create: TerminalFactory = (session, options) =>
     new PiTerminal({ project, env, output, launcher, session, ...options });
   await checkStatus(create, records, state, provider, output);
-  await checkWorkerSidebar(
-    create,
-    project,
-    env,
-    source,
-    provider.linked,
-    records.readyDraft,
-  );
+  await checkWorkerSidebar(create, project, env, source, provider.linked, records.readyDraft);
   await checkRegular(create, records, state, provider);
   const csv = create(records.csvSession);
   try {
