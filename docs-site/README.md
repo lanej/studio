@@ -16,6 +16,8 @@ Open the `/studio/` path shown by the preview server. The build validates the ge
 
 Use the site pages and repository docs as references. Edit the original Markdown for generated guides, or edit the owning `.proto` files for API reference changes. Run `npm run generate:guides` to refresh the MDX in `src/content/docs/guides/` and its media in `public/studio-assets/` without rebuilding the API reference. The site overview and local API guide are authored in `src/content/docs/`.
 
+The six component landing pages use [website introductions and examples](scripts/component-leads.mjs) above the detailed sections from each component README. Choose an existing capture that shows the tool in use. Link to its full size and use a narrower capture when the same example has one.
+
 ## GitHub Pages
 
 The [Documentation workflow](../.github/workflows/documentation.yml) uploads a review artifact on pull requests. After a documentation or schema change lands on `main`, the workflow builds against the URL configured in Studio’s Pages settings, deploys the static output, and checks that the live site is serving the deployed commit and its Producer review reference. The Pages source is GitHub Actions in `lanej/studio`. The public address inherits the account domain. [Studio documentation](https://lanej.io/studio/)

@@ -1,0 +1,41 @@
+.sl-markdown-content .component-lead {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.sl-markdown-content .component-lead > * {
+  margin-block: 0;
+}
+
+.sl-markdown-content .component-lead > p {
+  max-inline-size: 56ch;
+  font-size: var(--sl-text-lg);
+  line-height: 1.55;
+}
+
+.sl-markdown-content .component-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  font-size: var(--sl-text-sm);
+  font-weight: 600;
+}
+
+.sl-markdown-content .component-example {
+  margin-block-start: 0.35rem;
+}
+
+.sl-markdown-content .component-example img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 0.4rem;
+}
+
+.sl-markdown-content .component-example figcaption {
+  margin-block-start: 0.55rem;
+  max-inline-size: 60ch;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-3);
+}
