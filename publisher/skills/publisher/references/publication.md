@@ -1,6 +1,6 @@
 # Publish a caller-written PR
 
-Read the repository's PR instructions and template. In an initialized checkout, `publisher pr instructions` prints the configured writing guidance. For an authorized first-time setup, `publisher pr init` installs the local publication contract and preserves existing authored templates. Use `publisher skill --topic review` when the PR needs a pinned assessment or description preflight.
+Read the repository's PR instructions and template. In an initialized checkout, `publisher pr instructions` prints the configured writing guidance. For an authorized first-time setup, `publisher pr init` installs the local publication contract and preserves existing authored templates. Use `publisher skill review` when the PR needs a pinned assessment or description preflight.
 
 Write and validate the title and Markdown before publication. Replace the placeholders with your draft and the full SHA of the pushed head.
 

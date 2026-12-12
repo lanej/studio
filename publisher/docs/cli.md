@@ -2,7 +2,7 @@
 
 `publisher --help` lists capability groups. Each command owns its arguments and options; `publisher pr publish --help` and `publisher messages ack --help` work without a running coordinator. `--version` displays the application version. Invalid commands, options, missing arguments, and conflicting switches fail before execution.
 
-Run `publisher skill` for offline Markdown guidance. Use `publisher skill --topic publication`, `publisher skill --topic review`, or `publisher skill --topic merge` for a workflow. The guides ship with Publisher and can be read outside a repository without GitHub credentials or a running service.
+Run `publisher skill` for offline Markdown guidance. Use `publisher skill publication`, `publisher skill review`, or `publisher skill merge` for a workflow. The guides ship with Publisher and can be read outside a repository without GitHub credentials or a running service.
 
 | Group | Purpose |
 | --- | --- |

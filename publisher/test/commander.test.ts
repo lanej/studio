@@ -71,11 +71,12 @@ test("Publisher discovers skill workflows and review help offline", () => {
     return result.stdout;
   };
   try {
-    expect(stdout("--help")).toContain("skill [options]");
-    expect(stdout("skill")).toContain("publisher skill --topic review");
-    expect(stdout("skill", "--topic", "review")).toContain("--assessment assessment.json --body-file description.md");
+    expect(stdout("--help")).toContain("skill [topic]");
+    expect(stdout("skill")).toContain("publisher skill review");
+    expect(stdout("skill", "review")).toContain("--assessment assessment.json --body-file description.md");
+    expect(stdout("skill", "publication")).toContain("publisher publication show RECEIPT_ID");
     expect(stdout("skill", "--help")).toContain('"publication"');
-    const invalid = cli("skill", "--topic", "../review");
+    const invalid = cli("skill", "../review");
     expect({ code: invalid.code, stdout: invalid.stdout }).toEqual({ code: 1, stdout: "" });
     expect(invalid.stderr).toContain("Allowed choices are publication, review, merge");
     expect(stdout("pr", "plan", "--help")).toContain("Checking --body-file also requires --assessment");

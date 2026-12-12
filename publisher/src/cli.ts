@@ -70,7 +70,7 @@ async function execute(parsed: ParsedCommand): Promise<void> {
       break;
     case "application":
       if (parsed.positionals[0] === "skill") {
-        printSkill(parsed.values.topic);
+        printSkill(parsed.positionals[1]);
         return;
       }
       break;

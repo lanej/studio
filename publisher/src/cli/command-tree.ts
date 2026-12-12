@@ -23,7 +23,6 @@ const groupHelp: Readonly<Record<string, string>> = {
   review: "Request, inspect, and publish independent Producer reviews",
 };
 const optionHelp: Readonly<Record<string, string>> = {
-  "--topic <name>": "Print one workflow topic",
   "--base <ref>": "Target Git ref from the PR base",
   "--head <ref>": "Proposed Git ref (default: HEAD)",
   "--assessment <path>": "Assessment JSON pinned to the review briefing",
@@ -149,6 +148,11 @@ export function commandTree(
         hidden: spec.hidden ?? false,
       })
       .description(spec.description);
+    const topic = command.registeredArguments[0];
+    if (spec.route === "skill" && topic !== undefined) {
+      topic.description = "Workflow topic (omit to show the topic index)";
+      topic.choices(skillTopics);
+    }
     if (spec.afterHelp !== undefined) command.addHelpText("after", "\n" + spec.afterHelp);
     for (const flags of spec.options ?? []) {
       const option = new Option(
@@ -178,7 +182,6 @@ export function commandTree(
       if (flags === "--theme <theme>") option.choices(["terminal", "dark", "light", "contrast", "mono"]);
       if (flags === "--outcome <outcome>") option.choices(["attempted", "succeeded", "failed", "uncertain"]);
       if (flags === "--tier <tier>") option.choices(["routine", "standard", "complex"]);
-      if (flags === "--topic <name>") option.choices(skillTopics);
       command.addOption(option);
     }
     command.action((...args: unknown[]) => {

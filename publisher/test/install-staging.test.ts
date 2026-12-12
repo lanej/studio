@@ -274,7 +274,7 @@ test("installer preserves legacy consumers and reports partial promotion after a
     assert(typeof receipt["release_path"] === "string");
     expect(receipt["release_path"].startsWith(join(base, "releases") + "/")).toBe(true);
     expect(await readFile(join(receipt["release_path"], "skills/publisher/SKILL.md"), "utf8")).toContain(
-      "publisher skill --topic review",
+      "publisher skill review",
     );
     expect(await readlink(current)).toBe(legacy);
     expect(await Promise.all(paths.map((path) => readFile(path, "utf8")))).toEqual(contents);

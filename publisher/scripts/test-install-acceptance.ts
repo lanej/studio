@@ -141,11 +141,11 @@ try {
   assert(help.code === 0, `Shared-runtime launcher failed: ${help.stderr}`);
   const skill = await command([launcher, "skill"], env);
   assert(
-    skill.code === 0 && skill.stdout.includes("publisher skill --topic review"),
+    skill.code === 0 && skill.stdout.includes("publisher skill review"),
     `Installed skill failed: ${skill.stderr}`,
   );
   for (const topic of ["publication", "review", "merge"]) {
-    const guide = await command([launcher, "skill", "--topic", topic], env);
+    const guide = await command([launcher, "skill", topic], env);
     assert(guide.code === 0 && guide.stdout.startsWith("# "), `Installed ${topic} topic failed: ${guide.stderr}`);
   }
   const missing = await command([launcher, "--help"], {
