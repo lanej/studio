@@ -237,15 +237,15 @@ func TestPruneArchivedCodexOwner(t *testing.T) {
 
 	wrappers := filepath.Join(f.root, "archive-race")
 	f.mkdir(wrappers)
-	wrapper := "#!/bin/sh\n" +
-		"if [ \"$3 $4\" = 'worktree unlock' ]; then\n" +
-		"  " + lifecycleQuote(f.gitBinary) + " \"$@\" || exit 1\n" +
-		"  exec sqlite3 " + lifecycleQuote(database) + " 'UPDATE threads SET archived=0;'\n" +
-		"fi\nexec " + lifecycleQuote(f.gitBinary) + " \"$@\"\n"
-	lifecycleExecutable(f, filepath.Join(wrappers, "git"), wrapper)
+	counter := lifecycleQuote(filepath.Join(f.root, "activity-count"))
+	wrapper := "#!/bin/sh\nn=0\n" +
+		"[ ! -f " + counter + " ] || n=$(cat " + counter + ")\n" +
+		"n=$((n+1))\nprintf '%s\\n' \"$n\" > " + counter + "\n" +
+		"if [ \"$n\" -eq 2 ]; then exec sqlite3 " + lifecycleQuote(database) + " 'UPDATE threads SET archived=0;'; fi\n"
+	lifecycleExecutable(f, filepath.Join(wrappers, "lsof"), wrapper)
 	originalPath := f.env["PATH"]
 	f.env["PATH"] = wrappers + string(os.PathListSeparator) + originalPath
-	rejected := f.callFail(append(args, "--apply")...)
+	rejected := f.call(append(args, "--apply")...)
 	retained := lifecycleRow(t, rejected, "worktrees", "path", path)
 	lifecycleCheck(t, retained["outcome"] == "retained" && f.exists(path) &&
 		strings.TrimSpace(f.read(filepath.Join(gitdir, "locked"))) == "worktree-manager:"+id,

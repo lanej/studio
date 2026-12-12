@@ -534,13 +534,15 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 		}
 
 		_, statErr := os.Lstat(path)
-		if !registered && errors.Is(statErr, os.ErrNotExist) && contains(applied.Removed, path) {
+
+		removed := contains(applied.Removed, path)
+		if !registered && errors.Is(statErr, os.ErrNotExist) && removed {
 			row["outcome"] = "removed"
-		} else if !registered || statErr != nil || contains(applied.Removed, path) {
+		} else if registered && !removed && (statErr == nil || action == "remove-registration" && errors.Is(statErr, os.ErrNotExist)) {
+			row["outcome"] = "retained"
+		} else {
 			row["outcome"] = "unknown"
 			status = 1
-		} else {
-			row["outcome"] = "retained"
 		}
 	}
 

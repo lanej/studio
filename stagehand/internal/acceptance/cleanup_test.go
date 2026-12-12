@@ -561,7 +561,17 @@ func TestPruneStaleRegistrations(t *testing.T) {
 	path := filepath.Join(f.root, "stale")
 	f.git("worktree", "add", "-qb", "stale", path)
 
+	gitdir := strings.TrimSpace(f.gitAt(path, "rev-parse", "--absolute-git-dir"))
 	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+
+	staged := filepath.Join(f.root, "staged")
+	f.git("worktree", "add", "-qb", "staged", staged)
+	f.write(filepath.Join(staged, "staged-only"), "preserved index entry\n")
+	f.gitAt(staged, "add", "staged-only")
+
+	if err := os.RemoveAll(staged); err != nil {
 		t.Fatal(err)
 	}
 
@@ -604,6 +614,7 @@ func TestPruneStaleRegistrations(t *testing.T) {
 	for candidate, expected := range map[string]string{
 		path: "missing checkout; remove Git registration", locked: "locked",
 		detached: "HEAD has no surviving branch or tag", protected: "active task",
+		staged:      "staged changes in missing checkout",
 		unavailable: "checkout parent missing or not a directory",
 	} {
 		row := lifecycleRow(t, preview, "worktrees", "path", candidate)
@@ -618,8 +629,16 @@ func TestPruneStaleRegistrations(t *testing.T) {
 	lifecycleCheck(t, row["outcome"] == "removed", "stale registration not removed: %v", row)
 	f.git("show-ref", "--verify", "refs/heads/stale")
 
+	archives, err := filepath.Glob(filepath.Join(f.repo, ".git", "worktree-policy", "archived-worktree-registrations", "*", filepath.Base(gitdir)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lifecycleCheck(t, len(archives) == 1, "expected one recoverable Git admin directory: %v", archives)
+	lifecycleCheck(t, f.exists(filepath.Join(archives[0], "index")), "archiving the Git registration lost its index")
+
 	remaining := f.git("worktree", "list", "--porcelain")
-	for _, candidate := range []string{locked, detached, protected, unavailable} {
+	for _, candidate := range []string{locked, detached, protected, unavailable, staged} {
 		lifecycleCheck(t, strings.Contains(remaining, "worktree "+candidate), "lost protected registration: %s", candidate)
 	}
 }

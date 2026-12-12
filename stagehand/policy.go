@@ -204,7 +204,7 @@ func canonical(path string) (string, error) {
 	return resolved, err
 }
 
-func (p *policy) reconcile(directory string) (inventory, error) {
+func (p *policy) reconcile(directory string) (_ inventory, resultErr error) {
 	if directory == "" {
 		common, err := p.common()
 		if err != nil {
@@ -232,6 +232,13 @@ func (p *policy) reconcile(directory string) (inventory, error) {
 	if err != nil {
 		return inventory{}, err
 	}
+
+	release, err := registryRecordLock(record)
+	if err != nil {
+		return inventory{}, err
+	}
+
+	defer func() { resultErr = errors.Join(resultErr, release()) }()
 
 	err = atomicJSON(record, map[string]any{"common_gitdir": gitText(common), "inventory": state})
 

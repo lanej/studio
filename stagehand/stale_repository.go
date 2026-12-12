@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 )
 
 // Temporary repositories are registered by Git hooks even when their caller
@@ -82,6 +83,45 @@ func inspectStaleRepository(common string) (staleRepository, bool) {
 	return staleRepository{common: common, record: record, info: info}, true
 }
 
+// Use the same lock for registry publication and archival. Lock files live
+// outside the active registry and are kept so waiters always share an inode.
+func registryRecordLock(record string) (func() error, error) {
+	root := filepath.Join(filepath.Dir(filepath.Dir(record)), "registry-locks")
+	if err := os.MkdirAll(root, 0o750); err != nil {
+		return nil, err
+	}
+
+	//nolint:gosec // rationale: The lock name comes from the hashed registry record.
+	file, err := os.OpenFile(filepath.Join(root, filepath.Base(record)+".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+
+	return file.Close, nil
+}
+
+func archiveStaleRepository(plan staleRepository, destination string) (archived bool, resultErr error) {
+	release, err := registryRecordLock(plan.record)
+	if err != nil {
+		return false, err
+	}
+
+	defer func() { resultErr = errors.Join(resultErr, release()) }()
+
+	current, safe := inspectStaleRepository(plan.common)
+	if !safe || !os.SameFile(plan.info, current.info) || !plan.info.ModTime().Equal(current.info.ModTime()) {
+		return false, nil
+	}
+
+	err = os.Rename(plan.record, destination)
+
+	return err == nil, err
+}
+
 // Archive exact files outside the active registry so capacity checks ignore
 // them and the original records remain recoverable.
 func processStaleRepositories(plans []staleRepository, apply bool) ([]map[string]any, error) {
@@ -99,13 +139,6 @@ func processStaleRepositories(plans []staleRepository, apply bool) ([]map[string
 			continue
 		}
 
-		current, safe := inspectStaleRepository(plan.common)
-		if !safe || !os.SameFile(plan.info, current.info) || !plan.info.ModTime().Equal(current.info.ModTime()) {
-			row["outcome"] = "retained"
-
-			continue
-		}
-
 		var err error
 
 		if batch == "" {
@@ -115,16 +148,21 @@ func processStaleRepositories(plans []staleRepository, apply bool) ([]map[string
 			}
 		}
 
+		row["outcome"] = "retained"
+
 		if err == nil {
 			destination := filepath.Join(batch, filepath.Base(plan.record))
-			if err = os.Rename(plan.record, destination); err == nil {
+
+			var archived bool
+
+			archived, err = archiveStaleRepository(plan, destination)
+			if archived {
 				row["outcome"] = "archived"
 				row["archive_path"] = gitText(destination)
 			}
 		}
 
 		if err != nil {
-			row["outcome"] = "retained"
 			row["error"] = err.Error()
 			failures = errors.Join(failures, fmt.Errorf("archive stale repository %s: %w", plan.common, err))
 		}

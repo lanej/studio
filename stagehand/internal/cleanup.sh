@@ -795,6 +795,18 @@ load_activity() {
     fi
 }
 
+inspect_activity() {
+    local path="$1" open_path
+    [[ "$activity_ok" -eq 1 ]] || { CHECK_REASON="activity unavailable"; return 1; }
+    while IFS= read -r open_path; do
+        [[ "$open_path" == n/* ]] || continue
+        open_path="${open_path#n}"
+        case "$open_path" in
+            "$path"|"$path"/*) CHECK_REASON="active process"; return 1 ;;
+        esac
+    done < "$scratch/activity"
+}
+
 resolve_wip_remote() {
     local path="$1" remotes remote url normalized fetch_url known entry prefix rewrite_status=0 redirected rejected_rewrite=0
     CHECK_PUSH_URL="" CHECK_PUSH_REMOTE=""
@@ -950,7 +962,7 @@ restore_task_lock() {
 }
 
 inspect_worktree() {
-    local path="$1" locked="$2" saved_head="${3:-}" head top status commit_ts merge_status=0 branch_status=0 open_path key slug head_tree base_tree branch branch_head conflict_base
+    local path="$1" locked="$2" saved_head="${3:-}" head top status commit_ts merge_status=0 branch_status=0 key slug head_tree base_tree branch branch_head conflict_base
     CHECK_REASON=""
     CHECK_DIRTY=0 CHECK_PUSH_URL="" CHECK_PUSH_REMOTE="" CHECK_WIP_BRANCH=""
     CHECK_MERGE="merged"
@@ -1067,14 +1079,7 @@ inspect_worktree() {
     inspect_minimum_size "$path" || return 1
     # A later candidate may become busy while earlier worktrees are removed.
     [[ "$RECHECK" -eq 0 ]] || load_activity
-    [[ "$activity_ok" -eq 1 ]] || { CHECK_REASON="activity unavailable"; return 1; }
-    while IFS= read -r open_path; do
-        [[ "$open_path" == n/* ]] || continue
-        open_path="${open_path#n}"
-        case "$open_path" in
-            "$path"|"$path"/*) CHECK_REASON="active process"; return 1 ;;
-        esac
-    done < "$scratch/activity"
+    inspect_activity "$path" || return 1
     if [[ "$RECHECK" -eq 1 ]]; then
         # WARN: Ordinary removal can discard ignored files and hidden edits created during the activity check.
         if [[ "$ACCEPT_DIRTY" -eq 0 ]]; then
@@ -1454,33 +1459,32 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
             errors=$(( errors + 1 ))
             continue
         fi
-        if [[ "$CHECK_MANAGED_LOCK" -eq 1 ]]; then
-            # A single native --force still respects a lock acquired before removal.
-            if ! git -C "$REPOSITORY" worktree unlock "$path"; then
-                echo "Retaining $path: could not release its task lock" >&2
-                errors=$(( errors + 1 ))
-                continue
-            fi
-            released_task_lock=1
-            if ! check_task_protection "$path"; then
-                if [[ -n "$CHECK_ARCHIVE_TASK" ]] && restore_task_lock "$path" "$managed_task"; then
-                    echo "Retaining $path: archive protection changed and its task lock was restored" >&2
-                else
-                    echo "Retaining $path: task identity or protection changed after its manager lock was released" >&2
-                fi
-                errors=$(( errors + 1 ))
-                continue
-            fi
-        fi
     fi
     if [[ -n "$CHECK_ARCHIVE_TASK" ]]; then
+        # Keep Git's task lock through the last owner lookup and file checks.
+        load_activity
         inspected_head="$CHECK_HEAD"
-        if ! inspect_index_flags "$path" || ! inspect_ignored_files "$path" \
+        if ! inspect_activity "$path" || ! inspect_index_flags "$path" || ! inspect_ignored_files "$path" \
             || ! inspect_git_state "$path" || [[ "$CHECK_HEAD" != "$inspected_head" ]]; then
-            if [[ "$released_task_lock" -eq 1 ]] && ! restore_task_lock "$path" "$managed_task"; then
+            echo "Retaining $path: activity, files, or Git state changed during archive verification" >&2
+            errors=$(( errors + 1 ))
+            continue
+        fi
+    fi
+    if [[ -n "$managed_task" && "$CHECK_MANAGED_LOCK" -eq 1 ]]; then
+        # Release the task lock only for the native removal command. One
+        # --force still respects a lock acquired before removal.
+        if ! git -C "$REPOSITORY" worktree unlock "$path"; then
+            echo "Retaining $path: could not release its task lock" >&2
+            errors=$(( errors + 1 ))
+            continue
+        fi
+        released_task_lock=1
+        if [[ -z "$CHECK_ARCHIVE_TASK" ]] && ! check_task_protection "$path"; then
+            if ! restore_task_lock "$path" "$managed_task"; then
                 echo "error: could not restore the task lock for $path" >&2
             fi
-            echo "Retaining $path: files or Git state changed during archive verification" >&2
+            echo "Retaining $path: task identity or protection changed after its manager lock was released" >&2
             errors=$(( errors + 1 ))
             continue
         fi
