@@ -40,6 +40,11 @@ HEAD commit is older than the age threshold are eligible. Primary and locked wor
 retained, as are ignored files other than disposable dependency/build caches.
 Requires lsof to check for processes using a worktree. Dry-run by default;
 eligibility is checked again before removal. Branches are never deleted.
+When archive cleanup is enabled, an exact Codex owner archived past the grace
+period can qualify under the ordinary prune checks.
+Missing linked checkouts can appear as remove-registration when Git marks them
+prunable and a branch or tag preserves HEAD. Run a missing --worktree target
+from a surviving checkout of its repository. Worktree rechecks before apply.
 With --integrated, also accepts a named branch whose complete file tree is
 identical to the base's file tree.
 The branch must retain HEAD, preserving its original commits after squash or
@@ -240,9 +245,21 @@ CONFLICT_FILES=$(( 10#$CONFLICT_FILES ))
 SCAN_TREE=1
 if [[ -n "$TARGET_WORKTREE" ]]; then
     [[ $# -eq 0 ]] || { echo "error: --worktree excludes DIRECTORY" >&2; exit 1; }
-    TARGET_WORKTREE="$(cd "$TARGET_WORKTREE" && pwd -P)"
-    ROOT="$(git -C "$TARGET_WORKTREE" rev-parse --show-toplevel)"
-    [[ "$ROOT" == "$TARGET_WORKTREE" ]] || { echo "error: specify the checkout root" >&2; exit 1; }
+    if [[ ${WORKTREE_MANAGER_MODERN:-} == 1 && ! -e "$TARGET_WORKTREE" && ! -L "$TARGET_WORKTREE" ]]; then
+        target_parent="$(cd -- "$(dirname -- "$TARGET_WORKTREE")" 2>/dev/null && pwd -P)" || {
+            echo "error: the missing worktree's parent directory is unavailable" >&2
+            exit 1
+        }
+        TARGET_WORKTREE="$target_parent/$(basename -- "$TARGET_WORKTREE")"
+        ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+            echo "error: inspect a missing worktree from a surviving checkout of its repository" >&2
+            exit 1
+        }
+    else
+        TARGET_WORKTREE="$(cd "$TARGET_WORKTREE" && pwd -P)"
+        ROOT="$(git -C "$TARGET_WORKTREE" rev-parse --show-toplevel)"
+        [[ "$ROOT" == "$TARGET_WORKTREE" ]] || { echo "error: specify the checkout root" >&2; exit 1; }
+    fi
     SCAN_TREE=0
 elif [[ $# -eq 0 ]] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     ROOT="$(git rev-parse --show-toplevel)"
@@ -266,7 +283,7 @@ if [[ "$JSON" -eq 0 ]]; then
 fi
 
 to_remove=() removal_repos=() removal_bases=() removal_primaries=()
-removal_urls=() removal_branches=()
+removal_urls=() removal_branches=() removal_stale_heads=()
 repositories=() repository_ids=()
 repositories_checked=0 errors=0
 row_status=() row_reason=() row_size=() row_path=()
@@ -276,7 +293,7 @@ row_age=() row_age_seconds=()
 row_codex=()
 row_size_age=()
 row_push=()
-row_kib=()
+row_kib=() row_registration_head=()
 status_width=6 reason_width=6 size_width=11
 repo_width=10 base_width=4 size_age_width=8
 age_width=3
@@ -343,7 +360,11 @@ check_worktree() {
     [[ "$1" == "$PRIMARY_WORKTREE" ]] && return 0
     checked_worktrees=$(( checked_worktrees + 1 ))
     start_spinner "Scanning repositories $repositories_checked/${#repositories[@]}; worktrees checked: $checked_worktrees..."
-    evaluate "$@"
+    if [[ ${WORKTREE_MANAGER_MODERN:-} == 1 && ! -e "$1" && ! -L "$1" ]]; then
+        evaluate_stale "$@"
+    elif [[ -n "$BASE_BRANCH" || "$WIP_PUSH" -eq 1 ]]; then
+        evaluate "$@"
+    fi
 }
 
 human_size() {
@@ -458,7 +479,7 @@ add_row() {
     row_codex+=("$codex")
     row_size_age+=("$size_age")
     row_push+=("$push")
-    row_kib+=("$kib")
+    row_kib+=("$kib") row_registration_head+=("${12:-}")
     (( ${#push} > push_width )) && push_width=${#push}
     (( ${#age} > age_width )) && age_width=${#age}
     (( ${#codex} > codex_width )) && codex_width=${#codex}
@@ -730,7 +751,7 @@ print_rows() {
             *) color="$GRAY" ;;
         esac
         status_color="$YELLOW"
-        case "${row_action[i]}" in remove|force-remove|wip-push) status_color="$GREEN" ;; esac
+        case "${row_action[i]}" in remove|force-remove|wip-push|remove-registration) status_color="$GREEN" ;; esac
         [[ -z "${row_accepted_conditions[i]}" ]] || status_color="$YELLOW"
         [[ "${row_action[i]}" != error ]] || status_color="$RED"
         printf '%-*s  %-*s  %s%-*s%s  %s%-*s%s  %-*s  %*s  %-*s  ' "$repo_width" "${row_repo[i]}" "$base_width" "${row_base[i]}" "$status_color" "$status_width" "${row_status[i]}" "$RESET" "$color" "$reason_width" "${row_reason[i]}" "$RESET" "$age_width" "${row_age[i]}" "$size_width" "${row_size[i]}" "$size_age_width" "${row_size_age[i]}"
@@ -751,7 +772,7 @@ print_json() {
             "${row_repo[i]}" "${row_base[i]}" "${row_kib[i]}" "${row_size_age[i]}" \
             "${row_age_seconds[i]}" \
             "$codex_metadata" \
-            "${row_status[i]}" "${row_accepted_conditions[i]}" \
+            "${row_status[i]}" "${row_accepted_conditions[i]}" "${row_registration_head[i]}" \
             >> "$scratch/json-rows"
     done
     : > "$scratch/json-repositories"
@@ -825,14 +846,14 @@ $remotes"
 }
 
 inspect_lock() {
-    local path="$1" marker_path
+    local path="$1" marker_path managed_task="${WORKTREE_MANAGER_FORCE_TASK:-${CHECK_ARCHIVE_TASK:-}}"
     CHECK_MANAGED_LOCK=0
     if ! marker_path="$(git -C "$path" rev-parse --path-format=absolute --git-path locked 2>/dev/null)"; then
         CHECK_REASON="lock check failed"; return 1
     fi
     if [[ -e "$marker_path" || -L "$marker_path" ]]; then
-        if [[ -z ${WORKTREE_MANAGER_FORCE_TASK:-} || -L "$marker_path" || ! -f "$marker_path" \
-            || "$(cat -- "$marker_path")" != "worktree-manager:$WORKTREE_MANAGER_FORCE_TASK" ]]; then
+        if [[ -z "$managed_task" || -L "$marker_path" || ! -f "$marker_path" \
+            || "$(cat -- "$marker_path")" != "worktree-manager:$managed_task" ]]; then
             CHECK_REASON="locked"; return 1
         fi
         CHECK_MANAGED_LOCK=1
@@ -899,6 +920,35 @@ inspect_minimum_size() {
     return 0
 }
 
+find_archive_candidate() {
+    local path="$1" candidate task archived_at
+    CHECK_ARCHIVE_TASK="" CHECK_ARCHIVED_AT=""
+    [[ -n ${WORKTREE_MANAGER_PRUNE_ARCHIVED:-} ]] || return 0
+    while IFS= read -r -d '' candidate && IFS= read -r -d '' task && IFS= read -r -d '' archived_at; do
+        if [[ "$candidate" == "$path" ]]; then
+            CHECK_ARCHIVE_TASK="$task" CHECK_ARCHIVED_AT="$archived_at"
+            return 0
+        fi
+    done < "$WORKTREE_MANAGER_PRUNE_ARCHIVED"
+}
+
+check_task_protection() {
+    WORKTREE_MANAGER_PRUNE_ARCHIVE_TASK="${CHECK_ARCHIVE_TASK:-}" \
+        "$WORKTREE_MANAGER_EXECUTABLE" internal-task-check "$1"
+}
+
+restore_task_lock() {
+    local path="$1" task="$2"
+    # Verify the registration independently of archival before restoring its lock.
+    if WORKTREE_MANAGER_PRUNE_ARCHIVE_TASK="" WORKTREE_MANAGER_FORCE_TASK="$task" \
+        "$WORKTREE_MANAGER_EXECUTABLE" internal-task-check "$path" \
+        && inspect_lock "$path"; then
+        [[ "$CHECK_MANAGED_LOCK" -eq 1 ]] || git -C "$REPOSITORY" worktree lock --reason "worktree-manager:$task" "$path"
+    else
+        return 1
+    fi
+}
+
 inspect_worktree() {
     local path="$1" locked="$2" saved_head="${3:-}" head top status commit_ts merge_status=0 branch_status=0 open_path key slug head_tree base_tree branch branch_head conflict_base
     CHECK_REASON=""
@@ -908,7 +958,8 @@ inspect_worktree() {
     CHECK_ACCEPTED_DIRTY=0 CHECK_ACCEPTED_IGNORED=0 CHECK_ACCEPTED_UNMERGED=0 CHECK_ACCEPTED_RECENT=0
     CHECK_ACCEPTED_TASK=0
     local task_status=0
-    "$WORKTREE_MANAGER_EXECUTABLE" internal-task-check "$path" || task_status=$?
+    find_archive_candidate "$path"
+    check_task_protection "$path" || task_status=$?
     case "$task_status" in
         0) [[ -z ${WORKTREE_MANAGER_FORCE_TASK:-} ]] || CHECK_ACCEPTED_TASK=1 ;;
         1) CHECK_REASON="active task"; return 1 ;;
@@ -920,7 +971,7 @@ inspect_worktree() {
     if [[ "$path" == "$PRIMARY_WORKTREE"/.worktrees/.treehouse/* ]]; then
         CHECK_REASON="reserved Treehouse pool"; return 1
     fi
-    [[ "$locked" -eq 0 || -n ${WORKTREE_MANAGER_FORCE_TASK:-} ]] || { CHECK_REASON="locked"; return 1; }
+    [[ "$locked" -eq 0 || -n ${WORKTREE_MANAGER_FORCE_TASK:-${CHECK_ARCHIVE_TASK:-}} ]] || { CHECK_REASON="locked"; return 1; }
     if [[ "$path" == *\\* || "$path" =~ [[:cntrl:]] ]]; then
         CHECK_REASON="unsupported activity path"; return 1
     fi
@@ -1152,13 +1203,65 @@ evaluate() {
     elif [[ "$ACCEPT_IGNORED" -eq 1 ]]; then
         add_row remove "$CHECK_MERGE; discard ignored artifacts" "$size" "$path" "$REPOSITORY" "$BASE_BRANCH" "$MEASURED_AGE" "-" "$MEASURED_KIB" "$CHECK_AGE" "$CHECK_ACCEPTED_CONDITIONS"
     else
-        add_row remove "$CHECK_MERGE, $(( CHECK_AGE / 3600 ))h old" "$size" "$path" "$REPOSITORY" "$BASE_BRANCH" "$MEASURED_AGE" "-" "$MEASURED_KIB" "$CHECK_AGE" "$CHECK_ACCEPTED_CONDITIONS"
+        local archive_reason=""
+        [[ -z "$CHECK_ARCHIVED_AT" ]] || archive_reason="; Codex owner archived at $CHECK_ARCHIVED_AT"
+        add_row remove "$CHECK_MERGE, $(( CHECK_AGE / 3600 ))h old$archive_reason" "$size" "$path" "$REPOSITORY" "$BASE_BRANCH" "$MEASURED_AGE" "-" "$MEASURED_KIB" "$CHECK_AGE" "$CHECK_ACCEPTED_CONDITIONS"
     fi
     to_remove+=("$path")
     removal_repos+=("$REPOSITORY")
     removal_bases+=("$BASE_BRANCH")
     removal_primaries+=("$PRIMARY_WORKTREE")
-    removal_urls+=("$CHECK_PUSH_URL") removal_branches+=("$CHECK_WIP_BRANCH")
+    removal_urls+=("$CHECK_PUSH_URL") removal_branches+=("$CHECK_WIP_BRANCH") removal_stale_heads+=("")
+}
+
+inspect_stale() {
+    local path="$1" head="$2" open_path result=0
+    CHECK_REASON=""
+    [[ "$path" != *\\* && ! "$path" =~ [[:cntrl:]] ]] || { CHECK_REASON="unsupported activity path"; return 1; }
+    [[ "$RECHECK" -eq 0 ]] || load_activity
+    [[ "$activity_ok" -eq 1 ]] || { CHECK_REASON="activity unavailable"; return 1; }
+    while IFS= read -r open_path; do
+        case "${open_path#n}" in
+            "$path"|"$path (deleted)"|"$path"/*) CHECK_REASON="active process"; return 1 ;;
+        esac
+    done < "$scratch/activity"
+    CHECK_REASON="$("$WORKTREE_MANAGER_EXECUTABLE" internal-stale-registration check "$REPOSITORY" "$path" "$head")" || result=$?
+    if [[ "$result" -gt 1 ]]; then
+        CHECK_REASON="registration check failed"
+    fi
+    return "$result"
+}
+
+evaluate_stale() {
+    local path="$1" locked="$2" head="$3" prunable="$4" expected_path expected_head matched=0
+    CHECK_REASON=""
+    if [[ "$locked" -eq 1 ]]; then
+        CHECK_REASON="locked"
+    elif [[ "$prunable" -eq 0 ]]; then
+        CHECK_REASON="Git does not mark the registration prunable"
+    elif [[ "$WIP_PUSH" -eq 1 || "$MIN_SIZE_KIB" -gt 0 ]]; then
+        CHECK_REASON="no checkout files to match this filter"
+    elif [[ -n ${WORKTREE_MANAGER_STALE_CANDIDATES:-} ]]; then
+        while IFS= read -r -d '' expected_path && IFS= read -r -d '' expected_head; do
+            if [[ "$expected_path" == "$path" && "$expected_head" == "$head" ]]; then
+                matched=1
+                break
+            fi
+        done < "$WORKTREE_MANAGER_STALE_CANDIDATES"
+        [[ "$matched" -eq 1 ]] || CHECK_REASON="registration not in preview"
+    fi
+    if [[ -z "$CHECK_REASON" ]]; then
+        inspect_stale "$path" "$head" || true
+    fi
+    if [[ -n "$CHECK_REASON" ]]; then
+        add_row skip "$CHECK_REASON" n/a "$path"
+        case "$CHECK_REASON" in *failed|*unavailable) errors=$(( errors + 1 )) ;; esac
+        return 0
+    fi
+
+    add_row remove-registration "missing checkout; remove Git registration" "0 B" "$path" "$REPOSITORY" "${BASE_BRANCH:--}" - - 0 "" "" "$head"
+    to_remove+=("$path") removal_repos+=("$REPOSITORY") removal_bases+=("$BASE_BRANCH")
+    removal_primaries+=("$PRIMARY_WORKTREE") removal_urls+=("") removal_branches+=("") removal_stale_heads+=("$head")
 }
 
 add_repository() {
@@ -1184,7 +1287,7 @@ add_repository() {
 }
 
 scan_repository() {
-    local REPOSITORY="$1" BASE_BRANCH="$REQUESTED_BASE" PRIMARY_WORKTREE="" candidate path="" head="" locked=0 line
+    local REPOSITORY="$1" BASE_BRANCH="$REQUESTED_BASE" PRIMARY_WORKTREE="" candidate path="" head="" locked=0 prunable=0 line
     repositories_checked=$(( repositories_checked + 1 ))
     start_spinner "Scanning repositories $repositories_checked/${#repositories[@]}; worktrees checked: $checked_worktrees..."
     if [[ -z "$BASE_BRANCH" ]]; then
@@ -1199,10 +1302,9 @@ scan_repository() {
         fi
     fi
     if [[ -z "$BASE_BRANCH" ]] || ! git -C "$REPOSITORY" rev-parse --verify "$BASE_BRANCH^{commit}" >/dev/null 2>&1; then
-        if [[ "$WIP_PUSH" -eq 0 ]]; then
+        if [[ "$WIP_PUSH" -eq 0 && ( -z "$TARGET_WORKTREE" || -e "$TARGET_WORKTREE" ) ]]; then
             add_row error "no base ref; use -b" n/a "$REPOSITORY"
             errors=$(( errors + 1 ))
-            return 0
         fi
         BASE_BRANCH=""
     fi
@@ -1213,8 +1315,8 @@ scan_repository() {
     fi
     while IFS= read -r -d '' line; do
         if [[ -z "$line" ]]; then
-            [[ -z "$path" ]] || check_worktree "$path" "$locked" "$head"
-            path="" head="" locked=0
+            [[ -z "$path" ]] || check_worktree "$path" "$locked" "$head" "$prunable"
+            path="" head="" locked=0 prunable=0
             continue
         fi
         case "$line" in
@@ -1223,10 +1325,11 @@ scan_repository() {
                 [[ -n "$PRIMARY_WORKTREE" ]] || PRIMARY_WORKTREE="$path"
                 ;;
             locked*) locked=1 ;;
+            prunable*) prunable=1 ;;
             HEAD\ *) head="${line#HEAD }" ;;
         esac
     done < "$scratch/worktrees"
-    [[ -z "$path" ]] || check_worktree "$path" "$locked" "$head"
+    [[ -z "$path" ]] || check_worktree "$path" "$locked" "$head" "$prunable"
 }
 
 load_codex_sessions
@@ -1298,6 +1401,22 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
     PRIMARY_WORKTREE="${removal_primaries[i]}"
     NOW=$(date +%s)
     start_spinner "Rechecking removal $(( i + 1 ))/${#to_remove[@]}..."
+    if [[ -n "${removal_stale_heads[i]}" ]]; then
+        if inspect_stale "$path" "${removal_stale_heads[i]}" \
+            && "$WORKTREE_MANAGER_EXECUTABLE" internal-stale-registration remove "$REPOSITORY" "$path" "${removal_stale_heads[i]}"; then
+            stop_spinner
+            echo "Removed stale Git registration for $path"
+            removed=$(( removed + 1 ))
+            if [[ -n ${WORKTREE_MANAGER_RECEIPTS:-} ]]; then
+                printf '%s\0' "$path" >> "$WORKTREE_MANAGER_RECEIPTS"
+            fi
+        else
+            stop_spinner
+            echo "Retaining $path: ${CHECK_REASON:-registration removal refused}" >&2
+            errors=$(( errors + 1 ))
+        fi
+        continue
+    fi
     if ! inspect_worktree "$path" 0; then
         stop_spinner
         echo "Retaining $path: $CHECK_REASON"
@@ -1328,8 +1447,9 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
         echo "Removing $path"
     fi
     released_task_lock=0
-    if [[ -n ${WORKTREE_MANAGER_FORCE_TASK:-} ]]; then
-        if ! "$WORKTREE_MANAGER_EXECUTABLE" internal-task-check "$path" || ! inspect_lock "$path"; then
+    managed_task="${WORKTREE_MANAGER_FORCE_TASK:-${CHECK_ARCHIVE_TASK:-}}"
+    if [[ -n "$managed_task" ]]; then
+        if ! check_task_protection "$path" || ! inspect_lock "$path"; then
             echo "Retaining $path: task identity, protection, or lock changed" >&2
             errors=$(( errors + 1 ))
             continue
@@ -1342,11 +1462,27 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
                 continue
             fi
             released_task_lock=1
-            if ! "$WORKTREE_MANAGER_EXECUTABLE" internal-task-check "$path"; then
-                echo "Retaining $path: task identity or protection changed after its manager lock was released" >&2
+            if ! check_task_protection "$path"; then
+                if [[ -n "$CHECK_ARCHIVE_TASK" ]] && restore_task_lock "$path" "$managed_task"; then
+                    echo "Retaining $path: archive protection changed and its task lock was restored" >&2
+                else
+                    echo "Retaining $path: task identity or protection changed after its manager lock was released" >&2
+                fi
                 errors=$(( errors + 1 ))
                 continue
             fi
+        fi
+    fi
+    if [[ -n "$CHECK_ARCHIVE_TASK" ]]; then
+        inspected_head="$CHECK_HEAD"
+        if ! inspect_index_flags "$path" || ! inspect_ignored_files "$path" \
+            || ! inspect_git_state "$path" || [[ "$CHECK_HEAD" != "$inspected_head" ]]; then
+            if [[ "$released_task_lock" -eq 1 ]] && ! restore_task_lock "$path" "$managed_task"; then
+                echo "error: could not restore the task lock for $path" >&2
+            fi
+            echo "Retaining $path: files or Git state changed during archive verification" >&2
+            errors=$(( errors + 1 ))
+            continue
         fi
     fi
     if git -C "$REPOSITORY" worktree remove ${remove_options[@]+"${remove_options[@]}"} "$path"; then
@@ -1356,9 +1492,7 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
         fi
     else
         if [[ "$released_task_lock" -eq 1 ]] \
-            && "$WORKTREE_MANAGER_EXECUTABLE" internal-task-check "$path" \
-            && inspect_lock "$path" && [[ "$CHECK_MANAGED_LOCK" -eq 0 ]] \
-            && ! git -C "$REPOSITORY" worktree lock --reason "worktree-manager:$WORKTREE_MANAGER_FORCE_TASK" "$path"; then
+            && ! restore_task_lock "$path" "$managed_task"; then
             echo "error: could not restore the task lock for $path" >&2
         fi
         echo "error: removal failed for $path; continuing" >&2

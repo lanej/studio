@@ -554,3 +554,129 @@ exec "$WORKTREE_TEST_LSOF" "$@"
 
 	t.Logf("Cleanup parity retained protected work and exercised removal rechecks across %d source conflict names", len(conflictNames))
 }
+
+func TestPruneStaleRegistrations(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	path := filepath.Join(f.root, "stale")
+	f.git("worktree", "add", "-qb", "stale", path)
+
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+
+	locked := filepath.Join(f.root, "locked-stale")
+	f.git("worktree", "add", "-qb", "locked-stale", locked)
+	f.git("worktree", "lock", locked)
+
+	if err := os.RemoveAll(locked); err != nil {
+		t.Fatal(err)
+	}
+
+	detached := filepath.Join(f.root, "detached-stale")
+	f.git("worktree", "add", "-q", "--detach", detached)
+	f.gitAt(detached, "commit", "--allow-empty", "-qm", "detached work")
+
+	if err := os.RemoveAll(detached); err != nil {
+		t.Fatal(err)
+	}
+
+	task := f.call("create", "--agent", "codex", "--owner-id", "active-owner")
+	protected := lifecycleString(t, task, "path")
+	f.git("worktree", "unlock", protected)
+
+	if err := os.RemoveAll(protected); err != nil {
+		t.Fatal(err)
+	}
+
+	goneParent := filepath.Join(f.root, "gone-parent")
+	unavailable := filepath.Join(goneParent, "stale")
+	f.mkdir(goneParent)
+	f.git("worktree", "add", "-qb", "unavailable-parent", unavailable)
+
+	if err := os.RemoveAll(goneParent); err != nil {
+		t.Fatal(err)
+	}
+
+	f.fail(f.binary, "prune", "--worktree", unavailable)
+
+	preview := f.call("prune")
+	for candidate, expected := range map[string]string{
+		path: "missing checkout; remove Git registration", locked: "locked",
+		detached: "HEAD has no surviving branch or tag", protected: "active task",
+		unavailable: "checkout parent missing or not a directory",
+	} {
+		row := lifecycleRow(t, preview, "worktrees", "path", candidate)
+		lifecycleCheck(t, row["reason"] == expected, "stale registration was misclassified: %v", row)
+	}
+
+	row := lifecycleRow(t, f.call("prune", "--worktree", path), "worktrees", "path", path)
+	lifecycleCheck(t, row["action"] == "remove-registration", "targeted stale registration preview: %v", row)
+	lifecycleCheck(t, strings.Contains(f.git("worktree", "list", "--porcelain"), "worktree "+path), "dry run removed the registration")
+
+	row = lifecycleRow(t, f.call("prune", "--worktree", path, "--apply"), "worktrees", "path", path)
+	lifecycleCheck(t, row["outcome"] == "removed", "stale registration not removed: %v", row)
+	f.git("show-ref", "--verify", "refs/heads/stale")
+
+	remaining := f.git("worktree", "list", "--porcelain")
+	for _, candidate := range []string{locked, detached, protected, unavailable} {
+		lifecycleCheck(t, strings.Contains(remaining, "worktree "+candidate), "lost protected registration: %s", candidate)
+	}
+}
+
+func TestPruneStaleRegistrationRetainsReappearingCheckout(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+
+	path := filepath.Join(f.root, "temporarily-absent")
+	hidden := filepath.Join(f.root, "hidden")
+	f.git("worktree", "add", "-qb", "temporarily-absent", path)
+
+	if err := os.Rename(path, hidden); err != nil {
+		t.Fatal(err)
+	}
+
+	wrappers := filepath.Join(f.root, "stale-probe")
+	f.mkdir(wrappers)
+	counter := filepath.Join(f.root, "activity-count")
+	probe := "#!/bin/sh\nn=0\n" +
+		"[ ! -f " + lifecycleQuote(counter) + " ] || n=$(cat " + lifecycleQuote(counter) + ")\n" +
+		"n=$((n+1))\nprintf '%s\\n' \"$n\" > " + lifecycleQuote(counter) + "\n" +
+		"if [ \"$n\" -eq 2 ]; then mv " + lifecycleQuote(hidden) + " " + lifecycleQuote(path) + "; fi\nexit 0\n"
+	lifecycleExecutable(f, filepath.Join(wrappers, "lsof"), probe)
+	f.env["PATH"] = wrappers + string(os.PathListSeparator) + f.env["PATH"]
+	row := lifecycleRow(t, f.call("prune", "-a", "0", "--apply"), "worktrees", "path", path)
+	lifecycleCheck(t, row["action"] == "remove-registration" && row["outcome"] == "retained" && f.exists(path),
+		"a stale preview was reused to remove a returned checkout: %v", row)
+}
+
+func TestPruneArchivesMissingTemporaryRepository(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	gone := filepath.Join(f.root, "disposable-project")
+	f.project(gone, "main")
+
+	fresh := f.execute(gone, f.binary, "policy", "refresh")
+	lifecycleCheck(t, fresh.code == 0, "could not register fixture repository: %v", fresh)
+
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+
+	common := filepath.Join(gone, ".git")
+
+	f.call("limits", "--global", "--max-worktrees", "64")
+	f.fail(f.binary, "policy", "preflight")
+
+	preview := lifecycleRow(t, f.call("prune", "--all"), "stale_repositories", "common_gitdir", common)
+	lifecycleCheck(t, preview["action"] == "archive-registration" && preview["outcome"] == "eligible",
+		"missing temporary repository was not reported: %v", preview)
+	f.fail(f.binary, "policy", "preflight")
+
+	applied := lifecycleRow(t, f.call("prune", "--all", "--apply"), "stale_repositories", "common_gitdir", common)
+	lifecycleCheck(t, applied["outcome"] == "archived", "apply did not archive the registry record: %v", applied)
+
+	archive := lifecycleString(t, applied, "archive_path")
+	lifecycleCheck(t, f.exists(archive) && strings.Contains(f.read(archive), common), "registry backup is missing: %s", archive)
+	f.run(f.binary, "policy", "preflight")
+}

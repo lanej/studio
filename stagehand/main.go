@@ -121,6 +121,8 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 		return p.run(rest)
 	case "internal-cleanup-json":
 		return 0, cleanupJSON(rest)
+	case "internal-stale-registration":
+		return p.staleRegistration(rest)
 	case "internal-archive-prune":
 		if len(rest) != 2 {
 			return 2, errors.New("expected task ID and checkout path")
@@ -144,7 +146,21 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 			}
 		}
 
-		active, err := p.activeAt(rest[0], os.Getenv("WORKTREE_MANAGER_FORCE_TASK"))
+		forceTaskID := os.Getenv("WORKTREE_MANAGER_FORCE_TASK")
+		if id := os.Getenv("WORKTREE_MANAGER_PRUNE_ARCHIVE_TASK"); id != "" {
+			eligible, err := p.pruneArchivedOwner(rest[0], id)
+			if err != nil {
+				return 2, err
+			}
+
+			if !eligible || forceTaskID != "" {
+				return 1, nil
+			}
+
+			forceTaskID = id
+		}
+
+		active, err := p.activeAt(rest[0], forceTaskID)
 		if err != nil {
 			return 2, err
 		}
@@ -436,7 +452,7 @@ func entry() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	p := &policy{ctx: ctx, archiveSessions: codexSQLiteSessionRepository{}}
+	p := &policy{ctx: ctx, archiveSessions: codexSQLiteSessionRepository{}, codexOwners: codexAppServerOwnerObserver{}}
 
 	status, err := p.app(os.Args[1:])
 	machine := len(os.Args) > 1 && (contains(os.Args[2:], "--json") || (currentCaller().detected && contains([]string{"create", "finish", "status"}, os.Args[1])))

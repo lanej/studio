@@ -200,3 +200,65 @@ func TestArchiveWatcher(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPruneArchivedCodexOwner(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	f.mkdir(f.env["CODEX_HOME"])
+	database := filepath.Join(f.env["CODEX_HOME"], "state_5.sqlite")
+	f.run("sqlite3", database, "CREATE TABLE threads (id TEXT, cwd TEXT, archived INTEGER, archived_at INTEGER, updated_at INTEGER);")
+	f.write(f.env["WORKTREE_CONFIG"], `{"archive_cleanup":{"enabled":true,"grace_period":"24h"}}`)
+	created := lifecycleObject(t, lifecycleJSON(t, f.run(f.binary, "create", "--agent", "codex", "--owner-id", "prune-owner", "--json").stdout)["result"])
+	path := lifecycleString(t, created, "path")
+	id := lifecycleString(t, created, "id")
+	branch := lifecycleString(t, created, "branch")
+	gitdir := lifecycleString(t, created, "gitdir")
+
+	now := time.Now().Unix()
+	f.run("sqlite3", database, fmt.Sprintf("INSERT INTO threads VALUES ('prune-owner',%s,1,%d,%d);", sqlLiteral(f.repo), now, now))
+
+	args := []string{"prune", "--worktree", path, "-a", "0"}
+	row := lifecycleRow(t, f.call(args...), "worktrees", "path", path)
+	lifecycleCheck(t, row["reason"] == "active task", "grace period did not protect checkout: %v", row)
+
+	f.run("sqlite3", database, fmt.Sprintf("UPDATE threads SET archived_at=%d,updated_at=%d;", now-172800, now-172800))
+	f.write(filepath.Join(path, "local-work"), "retain local edits")
+
+	row = lifecycleRow(t, f.call(args...), "worktrees", "path", path)
+	lifecycleCheck(t, row["reason"] == "dirty", "archival bypassed dirty-file check: %v", row)
+	f.fail(f.binary, "internal-task-check", path)
+	lifecycleRemove(f, filepath.Join(path, "local-work"))
+
+	row = lifecycleRow(t, f.call(args...), "worktrees", "path", path)
+	reason := lifecycleString(t, row, "reason")
+	lifecycleCheck(t, row["action"] == "remove" && strings.Contains(reason, "Codex owner archived at") && strings.Contains(reason, "(2d 0h ago)"),
+		"archived preview did not show eligibility and archive age: %v", row)
+	f.fail(f.binary, "internal-task-check", path)
+
+	wrappers := filepath.Join(f.root, "archive-race")
+	f.mkdir(wrappers)
+	wrapper := "#!/bin/sh\n" +
+		"if [ \"$3 $4\" = 'worktree unlock' ]; then\n" +
+		"  " + lifecycleQuote(f.gitBinary) + " \"$@\" || exit 1\n" +
+		"  exec sqlite3 " + lifecycleQuote(database) + " 'UPDATE threads SET archived=0;'\n" +
+		"fi\nexec " + lifecycleQuote(f.gitBinary) + " \"$@\"\n"
+	lifecycleExecutable(f, filepath.Join(wrappers, "git"), wrapper)
+	originalPath := f.env["PATH"]
+	f.env["PATH"] = wrappers + string(os.PathListSeparator) + originalPath
+	rejected := f.callFail(append(args, "--apply")...)
+	retained := lifecycleRow(t, rejected, "worktrees", "path", path)
+	lifecycleCheck(t, retained["outcome"] == "retained" && f.exists(path) &&
+		strings.TrimSpace(f.read(filepath.Join(gitdir, "locked"))) == "worktree-manager:"+id,
+		"reopened Codex owner did not retain its worktree and lock: %v", retained)
+
+	f.env["PATH"] = originalPath
+	f.run("sqlite3", database, "UPDATE threads SET archived=1;")
+
+	report := f.call(append(args, "--apply")...)
+	row = lifecycleRow(t, report, "worktrees", "path", path)
+	lifecycleCheck(t, row["outcome"] == "removed", "ordinary prune did not remove a clean archived task: %v", row)
+	f.git("show-ref", "--verify", "refs/heads/"+branch)
+
+	finished := lifecycleRow(t, f.call("status"), "tasks", "id", id)
+	lifecycleCheck(t, finished["state"] == "finished", "successful prune did not finish the task: %v", finished)
+}

@@ -89,7 +89,7 @@ worktree limits --global --max-bytes 40GiB
 worktree limits --max-worktrees off
 ```
 
-Budgets are disabled by default and cover linked checkouts, excluding primary checkouts and shared Git objects. Local budgets retain the `worktree.limit` and `worktree.maxBytes` Git settings. Global budgets cover every registered repository. Allocated disk accounting includes ignored build outputs, skips symlinks, and deduplicates hardlinks; shared copy-on-write extents can conservatively overstate physical usage.
+Budgets are disabled by default and cover linked checkouts, excluding primary checkouts and shared Git objects. Local budgets retain the `worktree.limit` and `worktree.maxBytes` Git settings. Global budgets cover every registered repository. Admission refuses a new checkout once the registered linked count reaches the cap. A missing checkout still counts until its Git registration is removed. Allocated disk accounting includes ignored build outputs, skips symlinks, and deduplicates hardlinks; shared copy-on-write extents can conservatively overstate physical usage.
 
 `create` checks capacity with either stock or patched Git. Patched Git also checks external worktree additions; stock-Git callers can run `worktree policy preflight` first. Checks do not reserve space: concurrent creation, a new checkout's size, or subsequent build growth can exceed a budget. Subsequent admission sees actual usage and refuses more allocation. Limits never delete existing files. Unevaluable configured budgets block admission; event notifications warn without rejecting ordinary checkout.
 
@@ -110,6 +110,8 @@ Use `--worktree PATH` for one checkout, a positional root to discover repositori
 ```
 
 `WORKTREE_CONFIG` can select another configuration file. Effective push URLs and rewrites are checked; publication must remain on the approved GitHub owner. Failed or uncertain publication/verification retains the checkout and any already-created recovery branch.
+
+When a linked checkout is already gone, prune can remove its stale Git registration. The preview labels this `remove-registration` and reports zero checkout bytes. Git must mark the registration prunable, the checkout's parent must still be available, and a surviving branch, remote-tracking ref, or tag must retain HEAD. Locks, active tasks, reserved pool slots, and unknown state keep the registration. From a surviving checkout of the same repository, use `--worktree PATH` to select one missing checkout. Apply rechecks the exact path and HEAD. A checkout that returns between preview and apply is retained. With `--all`, prune also previews missing temporary repository registrations. Apply moves those records to `archived-registrations` next to the active registry, where they can be restored. The record and all of its recorded checkout paths must be absent beneath the system temporary directory. Missing durable repositories and inaccessible paths remain available for explicit reconciliation.
 
 Run `worktree prune --help` for the complete inherited cleanup contract. The first release embeds the existing Bash cleanup mechanism; Go provides task protection, orchestration, JSON reporting and confirmed removal receipts. No Python runs in the installed cleanup path.
 
@@ -145,6 +147,12 @@ WORKTREE_PACKAGE_BINARY=/tmp/worktree-packages/worktree-PLATFORM-ARCH scripts/te
 The strict gate checks formatting, module tidiness, all configured linters (including integration-tagged code), uncached race tests, and reachable vulnerabilities. `scripts/test.sh` runs the Go acceptance suites against a release-version executable, covering installation, lifecycle, policy, hooks, cleanup, size caching, and WIP recovery. Set `WORKTREE_HOOKS_GIT=/path/to/patched/bin/git` to include actual lifecycle-hook acceptance; its absence produces an explicit skip. Optional `sqlite3` adds session-metadata checks. The native workflow tests macOS/Linux on ARM64/x86_64, uses the existing pinned patched-Git release, and does not recompile Git. Release only artifacts from the identified source commit after applicable checks; retain published versions unchanged.
 
 Tracking and cleanup were initially extracted from [lanej/dotfiles](https://github.com/lanej/dotfiles/tree/17cd6d522a139449f59c0f7a0e4c012054022124), preserving the existing policy and cleanup detectors.
+
+## Agent-aware pruning
+
+`worktree prune` uses the existing opt-in `archive_cleanup` settings for protected Codex worktrees. It uses the exact recorded owner thread and the archive grace period, and shows the archive time on eligible rows. Use the existing `--worktree PATH` option to preview or apply to a single checkout. Ordinary merge, age, file, process, pool and Git lock rules still apply. When removal succeeds, Worktree finishes only the removed task. A dry run keeps its task and Git lock intact.
+
+If the local Codex App Server is available under `${CODEX_HOME:-~/.codex}/app-server-control/`, prune checks the exact thread by ID and requires positive archival evidence with an idle or unloaded runtime. An active or unconfirmed thread keeps protection. The App Server has no archive timestamp, so SQLite supplies the time and detects stored threads sharing the checkout. If the socket is absent, prune uses SQLite; a failed or incompatible server lookup keeps the checkout. Worktree uses the [Zealbase Go client](https://github.com/Zealbase/codex-app-server-go/tree/c3195187679cc04654b7097e975f7b4110b73874) for the Unix socket and JSON-RPC. The exact-ID request follows the generated Codex 0.177.3 schema.
 
 ## Archived Codex tasks
 
