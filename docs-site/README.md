@@ -20,4 +20,8 @@ Use the site pages and repository docs as references. Edit the original Markdown
 
 The [Documentation workflow](../.github/workflows/documentation.yml) uploads a review artifact on pull requests. After a documentation or schema change lands on `main`, the workflow builds against the URL configured in Studio’s Pages settings, deploys the static output, and checks that the live site is serving the deployed commit and its Producer review reference. The Pages source is GitHub Actions in `lanej/studio`. The public address inherits the account domain. [Studio documentation](https://lanej.io/studio/)
 
+Website changes from Studio branches also get a browsable preview at `https://lanej.io/studio/previews/pr-<number>/`. Open **Studio website preview** in the PR’s checks. The link appears after Pages serves the verified PR revision. Each preview has its own navigation, assets, and search, plus a `revision.txt` with its commit SHA. Pages marks preview HTML as `noindex, nofollow` and removes the snapshot when the PR closes or drops its website changes. Fork PRs have a downloadable documentation artifact.
+
+Preview builds run with read-only permissions. A PR event requests a refresh, and the default-branch workflow compares eligible PR heads with the deployed preview inventory. It assembles the previews alongside production, so a broken draft leaves other PR previews and production available. Run **Documentation** from `main` to refresh open previews manually.
+
 For local builds, set `STUDIO_DOCS_URL` to test a different Pages domain or project path.

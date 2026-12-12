@@ -1,0 +1,15 @@
+name: Request Studio preview refresh
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed, edited]
+
+permissions: {}
+
+jobs:
+  request:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo 'The default-branch Documentation workflow will reconcile the open previews.'

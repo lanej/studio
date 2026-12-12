@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths: &documentation
       - '.github/workflows/documentation.yml'
+      - '.github/workflows/documentation-preview-refresh.yml'
       - 'docs-site/**'
       - 'README.md'
       - 'docs/**'
@@ -31,6 +32,9 @@ on:
       - 'copydesk/buf.lock'
   pull_request:
     paths: *documentation
+  workflow_run:
+    workflows: [Request Studio preview refresh]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -38,26 +42,104 @@ permissions:
 
 concurrency:
   group: studio-documentation-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  queue: max
 
 jobs:
+  plan:
+    name: Plan Pages publication
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: read
+      pull-requests: read
+      statuses: read
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      revision: ${{ steps.plan.outputs.revision }}
+      previews: ${{ steps.plan.outputs.previews }}
+      site: ${{ steps.plan.outputs.site }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+        id: pages
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: docs-site
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          node docs-site/scripts/plan-previews.mjs >> "$GITHUB_OUTPUT"
+          printf 'revision=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  preview:
+    name: Build preview for PR #${{ matrix.preview.number }}
+    needs: plan
+    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.previews != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        preview: ${{ fromJSON(needs.plan.outputs.previews) }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.preview.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: docs-site
+      - name: Build at the preview URL
+        working-directory: docs-site
+        env:
+          STUDIO_DOCS_URL: ${{ matrix.preview.url }}
+          PREVIEW_SHA: ${{ matrix.preview.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$PREVIEW_SHA"
+          npm run build
+          printf '%s\n' "$PREVIEW_SHA" > dist/revision.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-preview-${{ matrix.preview.number }}-${{ matrix.preview.sha }}
+          path: docs-site/dist/
+          if-no-files-found: error
+
   build:
     name: Build and check documentation
+    needs: [plan, preview]
+    if: >-
+      !cancelled() && (github.event_name == 'pull_request' || needs.plan.outputs.publish == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       reference_sha: ${{ steps.build.outputs.reference_sha }}
     permissions:
       contents: read
-      pages: read
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ needs.plan.outputs.revision }}
           persist-credentials: false
-      - name: Read GitHub Pages configuration
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        id: pages
-        uses: actions/configure-pages@v5
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -68,10 +150,12 @@ jobs:
       - name: Build and check the documentation
         id: build
         env:
-          STUDIO_DOCS_URL: ${{ steps.pages.outputs.base_url }}
+          STUDIO_DOCS_URL: ${{ needs.plan.outputs.site }}
+          STUDIO_DOCS_PREVIEW_NUMBER: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || '' }}
         run: |
+          node --test scripts/test-previews.mjs
           npm run build
-          printf '%s\n' "$GITHUB_SHA" > dist/revision.txt
+          git rev-parse HEAD > dist/revision.txt
           reference=dist/reference/producer/services/producer-v1-reviewservice/submitreview/index.html
           digest=$(sha256sum "$reference" | cut -d ' ' -f 1)
           printf 'reference_sha=%s\n' "$digest" >> "$GITHUB_OUTPUT"
@@ -83,20 +167,39 @@ jobs:
           path: docs-site/dist/
           if-no-files-found: error
 
+      - uses: actions/download-artifact@v5
+        if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.previews != '[]'
+        with:
+          pattern: studio-preview-*
+          path: ${{ runner.temp }}/studio-previews
+      - name: Assemble production and PR previews
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          STUDIO_PREVIEWS: ${{ needs.plan.outputs.previews }}
+        run: node docs-site/scripts/assemble-previews.mjs "$RUNNER_TEMP/studio-previews" docs-site/dist "$RUNNER_TEMP/studio-previews.json"
+      - uses: actions/upload-artifact@v4
+        if: needs.plan.outputs.publish == 'true'
+        with:
+          name: studio-preview-manifest
+          path: ${{ runner.temp }}/studio-previews.json
+          if-no-files-found: error
       - uses: actions/upload-pages-artifact@v4
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: needs.plan.outputs.publish == 'true'
         with:
           path: docs-site/dist/
 
   deploy:
     name: Deploy and verify GitHub Pages
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    if: always() && needs.plan.outputs.publish == 'true' && needs.build.result == 'success'
+    needs: [plan, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      contents: read
       pages: write
       id-token: write
+      pull-requests: read
+      statuses: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -108,20 +211,36 @@ jobs:
         env:
           PAGES_URL: ${{ steps.deployment.outputs.page_url }}
           REFERENCE_SHA: ${{ needs.build.outputs.reference_sha }}
+          SOURCE_SHA: ${{ needs.plan.outputs.revision }}
         run: |
           site="https://${PAGES_URL#*://}"
           site="${site%/}"
           reference="$site/reference/producer/services/producer-v1-reviewservice/submitreview/"
           downloaded="$RUNNER_TEMP/studio-reference.html"
           for _ in {1..18}; do
-            revision=$(curl --fail --silent --location --max-time 10 "$site/revision.txt?revision=$GITHUB_SHA" || true)
-            if [[ "$revision" == "$GITHUB_SHA" ]] &&
-              curl --fail --silent --location --max-time 10 "$reference?revision=$GITHUB_SHA" --output "$downloaded" &&
+            revision=$(curl --fail --silent --location --max-time 10 "$site/revision.txt?revision=$SOURCE_SHA" || true)
+            if [[ "$revision" == "$SOURCE_SHA" ]] &&
+              curl --fail --silent --location --max-time 10 "$reference?revision=$SOURCE_SHA" --output "$downloaded" &&
               printf '%s  %s\n' "$REFERENCE_SHA" "$downloaded" | sha256sum --check --status; then
-              echo "Verified $site at $GITHUB_SHA."
+              echo "Verified $site at $SOURCE_SHA."
               exit 0
             fi
             sleep 5
           done
-          echo "The published site at $site did not match the build for $GITHUB_SHA." >&2
+          echo "The published site at $site did not match the build for $SOURCE_SHA." >&2
           exit 1
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v5
+        with:
+          name: studio-preview-manifest
+          path: ${{ runner.temp }}
+      - name: Verify live previews and link them from GitHub checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node docs-site/scripts/verify-previews.mjs "$RUNNER_TEMP/studio-previews.json"
