@@ -9,6 +9,7 @@ import { AgentRole, loadConfig, ReasoningLevel, requireProfile } from "../config
 import { ExecutionPhase } from "../execution/phase.ts";
 import { runtimeStatusSchema } from "../execution/status.ts";
 import { SubmissionState } from "../generated/producer/execution_pb.ts";
+import { inspectProducerTask } from "../integrations/producer-api.ts";
 import { requireProducer } from "../integrations/producer.ts";
 import { processMatchesStart, run, signalProcessGroup } from "../process.ts";
 import { parentId, taskSchema, TaskStatus } from "../tasks/contracts.ts";
@@ -296,6 +297,14 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
       );
       const indieStatus = runtimeStatusSchema.parse(JSON.parse(await invoke(indie, ["runtime", "status", "--json"])));
       assert.deepEqual(stableStatusSchema.parse(indieStatus), stableStatusSchema.parse(stopped));
+      const inspected = await inspectProducerTask(source, id, { socket: api.socket });
+      assert.equal(inspected.bead.status, TaskStatus.Closed);
+      assert.equal(inspected.bead.metadata["studio.graph"], receipt.graphId);
+      assert.equal(inspected.blocked, undefined);
+      await assert.rejects(
+        inspectProducerTask({ ...source, reviewOnly: true }, id, { socket: api.socket }),
+        /different Beads authority/u,
+      );
       console.log(
         `Verified job ${id} (${live ? "live" : "mocked"}): one reviewed attempt, exit 0, closed bead, and matching CLI status.`,
       );

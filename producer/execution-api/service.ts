@@ -15,7 +15,7 @@ import { ensureRuntime } from "../runtime/supervisor.ts";
 import { ExecutionService, SubmitTaskGraphRequestSchema } from "./execution_pb.ts";
 import { attemptSummary, executionStatus, protobufStruct } from "./status.ts";
 import { submissionQueue } from "./queue.ts";
-import { accessTaskStore } from "./task-store.ts";
+import { accessTaskStore, validateTaskId } from "./task-store.ts";
 
 export function requestSchedulerStop(): void {
   const store = new ExecutionStore();
@@ -95,6 +95,14 @@ export async function startExecutionService(path: string, stopControl?: () => vo
         routes(router) {
           router.service(ExecutionService, {
             accessTaskStore,
+            async inspectTask({ projectId, taskId, sourceFingerprint }) {
+              if (projectId === "" || !/^[0-9a-f]{64}$/u.test(sourceFingerprint)) {
+                throw new ConnectError("Provide the project and Beads authority fingerprint", Code.InvalidArgument);
+              }
+              validateTaskId(taskId);
+              const { bead, blocked } = await inspectRuntimeBead({ project: projectId, id: taskId }, sourceFingerprint);
+              return { task: protobufStruct(bead), blocked };
+            },
             async changeTask({ projectId, taskId, action, expectedRevision, sourceFingerprint }) {
               const target = { project: projectId, id: taskId };
               if (action.case === undefined || (action.case === "confirmDeleteTaskId" && action.value !== taskId))

@@ -105,6 +105,10 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
       }),
     ).rejects.toMatchObject({ code: Code.FailedPrecondition });
     expect(remoteReads).toBe(1);
+    await expect(
+      client().inspectTask({ projectId, taskId: "invalid id", sourceFingerprint: projectFingerprint(source) }),
+    ).rejects.toMatchObject({ code: Code.InvalidArgument, rawMessage: "Invalid task ID" });
+    expect(remoteReads).toBe(1);
 
     const task = { key: "first", title: "First task", description: "Build it", acceptance: "Tests pass" };
     const cycle = {

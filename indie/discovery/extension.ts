@@ -23,6 +23,7 @@ import { frozenDiscoveryTurn, socratesGuidance } from "../socrates/guidance.ts";
 import { LeadMode, TaskDelivery, describePlan, draftSchema, planDigest, reviseDelivery } from "../planning/plan.ts";
 import { isEntry, PiEntryType } from "../integrations/pi-contract.ts";
 import { producerOnPath } from "../integrations/producer.ts";
+import { inspectProducerTask } from "../integrations/producer-api.ts";
 import { isUnattended } from "../sessions/attendance.ts";
 import { reviewHandoff } from "./handoff-review.ts";
 import { markdownPanel } from "../components/panels.ts";
@@ -497,15 +498,13 @@ export function registerDiscovery(
         let reviewedRevision: string | undefined;
         if (input.action === "replace") {
           if (!ctx.hasUI) throw new Error("Open the lead TUI to review a replacement criterion");
-          const { inspectRuntimeBead } = await import("../execution/status-beads.ts");
-          const { bead, source, blocked } = await inspectRuntimeBead({ project: handoff.target.id, id: input.bead });
+          const { bead, blocked } = await inspectProducerTask(handoff.target.source, input.bead, { signal });
           if (blocked !== undefined) throw new Error(blocked);
           if (
             !Object.values(graph).includes(bead.id) ||
             bead.id === graph["root"] ||
             bead.metadata["studio.graph"] !== handoff.revision ||
-            bead.metadata["studio.approval"] !== record.approved ||
-            !isDeepStrictEqual(source, handoff.target.source)
+            bead.metadata["studio.approval"] !== record.approved
           )
             throw new Error("Choose an implementation bead from this approved handoff");
           signal?.throwIfAborted();
@@ -558,12 +557,10 @@ export function registerDiscovery(
         if (input.bead !== undefined) {
           const root = input.bead === graph["root"];
           if (!root && !beads.has(input.bead)) throw new Error("Choose a bead from this approved handoff");
-          const { inspectRuntimeBead } = await import("../execution/status-beads.ts");
-          const { bead, source, blocked } = await inspectRuntimeBead({ project: handoff.target.id, id: input.bead });
+          const { bead, blocked } = await inspectProducerTask(handoff.target.source, input.bead, { signal });
           if (
             bead.metadata["studio.graph"] !== handoff.revision ||
-            bead.metadata["studio.approval"] !== record.approved ||
-            !isDeepStrictEqual(source, handoff.target.source)
+            bead.metadata["studio.approval"] !== record.approved
           )
             throw new Error("The bead has a different handoff or authority");
           const { leadClarifications } = await import("../execution/amendment.ts");
@@ -895,13 +892,8 @@ export function registerDiscovery(
         const current = await requireBinding(ctx);
         if (current.id !== record.id || current.revision !== record.revision || current.approved !== record.approved)
           throw new Error("The selected handoff changed. The bead is still held.");
-        const { inspectRuntimeBead } = await import("../execution/status-beads.ts");
-        const target = await inspectRuntimeBead({ project: amendment.decision.binding.project, id: bead });
-        if (
-          target.blocked !== undefined ||
-          target.bead.revision !== amendment.bead.revision ||
-          !isDeepStrictEqual(target.source, amendment.source)
-        )
+        const target = await inspectProducerTask(amendment.source, bead);
+        if (target.blocked !== undefined || target.bead.revision !== amendment.bead.revision)
           throw new Error("The bead or its authority changed. Reopen the amendment to review the current state.");
         const approval =
           proposed === undefined
