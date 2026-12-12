@@ -245,7 +245,7 @@ export class DigestService {
       .update(
         JSON.stringify([
           [agent.harness, agent.endpoint, agent.sessionId],
-          inputs.pending.map((value) => [value.id, inputs.presentations.get(value.id)]),
+          inputs.pending.map((value) => [value.id, value.checkRepairAllowed, inputs.presentations.get(value.id)]),
           inputs.legacy.map((value) => [value.id, value.acknowledgedAt, this.applicable(value)]),
           inputs.active?.id,
           inputs.active?.revision,

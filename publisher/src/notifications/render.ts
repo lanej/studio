@@ -37,8 +37,8 @@ function objectLabel(url: string) {
   return { repository, label: `${repository} ${short}`, short };
 }
 
-function heading(view: NoticeView): string {
-  const outcome = view.merged ? "**Merged**" : view.title;
+function heading(view: NoticeView, nextAction?: string): string {
+  const outcome = view.merged ? "**Merged**" : (nextAction ?? view.title);
   const url = view.group.url;
   if (url === undefined) return view.merged ? outcome : `${view.group.label} · ${outcome}`;
   if (view.mergedChainPRs !== undefined) {
@@ -59,8 +59,13 @@ function heading(view: NoticeView): string {
   return `${outcome} · ${link}${chain}`;
 }
 
-export function renderDirectNotice(notice: SafeNotice): string {
-  return heading(noticeView(notice, ""));
+export function renderDirectNotice(notice: SafeNotice, checkRepairAllowed = false): string {
+  return heading(noticeView(notice, ""), checkRepairAction(notice, checkRepairAllowed));
+}
+
+function checkRepairAction(notice: SafeNotice, allowed: boolean | undefined): string | undefined {
+  if (notice.kind === "check_failed" && notice.role === "owner" && allowed) return "Fix failing checks";
+  return undefined;
 }
 
 export function renderTerminalNotice(body: string): string {
@@ -117,6 +122,7 @@ const signalOrder = Object.keys(nextActions).filter(prSignal);
 
 interface DigestEntry extends NoticeView {
   revision?: { head: string; signal: PRSignal };
+  nextAction?: string;
 }
 
 export interface DigestGroup {
@@ -147,6 +153,8 @@ export function digestGroups(
         feedback_assessment: "Checks complete · Review feedback requires owner assessment",
       }[status];
     const signal = status ?? notice.kind;
+    const nextAction = status === undefined ? checkRepairAction(notice, message.checkRepairAllowed) : undefined;
+    if (nextAction !== undefined) entry.nextAction = nextAction;
     const head = shown?.head ?? notice.head;
     if (
       entry.group.url !== undefined &&
@@ -176,7 +184,7 @@ function withCount(label: string, count: number): string {
 
 function renderGroup(group: DigestGroup, coveredMerges: ReadonlySet<string>): string {
   const standalone = new Map<string, number>();
-  const revisions = new Map<string, Map<PRSignal, { title: string; count: number }>>();
+  const revisions = new Map<string, Map<PRSignal, { title: string; count: number; nextAction: string | undefined }>>();
   for (const entry of group.entries) {
     if (
       entry.merged &&
@@ -186,7 +194,7 @@ function renderGroup(group: DigestGroup, coveredMerges: ReadonlySet<string>): st
     )
       continue;
     if (entry.revision === undefined) {
-      const line = heading(entry);
+      const line = heading(entry, entry.nextAction);
       standalone.set(line, (standalone.get(line) ?? 0) + 1);
       continue;
     }
@@ -196,7 +204,12 @@ function renderGroup(group: DigestGroup, coveredMerges: ReadonlySet<string>): st
       signals = new Map();
       revisions.set(head, signals);
     }
-    signals.set(signal, { title: entry.title, count: (signals.get(signal)?.count ?? 0) + 1 });
+    const previous = signals.get(signal);
+    signals.set(signal, {
+      title: entry.title,
+      count: (previous?.count ?? 0) + 1,
+      nextAction: entry.nextAction ?? previous?.nextAction,
+    });
   }
   const url = group.reference.url;
   const lines = [...standalone].map(([line, count]) => withCount(line, count));
@@ -215,13 +228,13 @@ function renderGroup(group: DigestGroup, coveredMerges: ReadonlySet<string>): st
     const first = ordered[0];
     if (first === undefined) continue;
     if (ordered.length === 1) {
-      lines.push(withCount(`${first.title} · ${object}`, first.count));
+      lines.push(withCount(`${first.nextAction ?? first.title} · ${object}`, first.count));
       continue;
     }
     const reasons = ordered.map(({ signal, title, count }) =>
       withCount(signal === "ready" && first.signal !== "ready" ? "Readiness reported" : title, count),
     );
-    lines.push([object, ...reasons, nextActions[first.signal]].join(" · "));
+    lines.push([object, ...reasons, first.nextAction ?? nextActions[first.signal]].join(" · "));
   }
   return lines.join("\n");
 }

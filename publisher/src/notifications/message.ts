@@ -22,6 +22,7 @@ export interface NotificationItem {
   recipientAgentId: string;
   body: string;
   notice?: SafeNotice;
+  checkRepairAllowed?: true;
   createdAt: number;
   acknowledgedAt?: number;
   nextCheckAt: number;

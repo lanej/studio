@@ -189,7 +189,7 @@ test("owner readiness wakes queue cleanup and old receipts flag stale items", as
       const item = slots.get(pr.ownerAgentId);
       return item !== undefined && item.clientId !== original.clientId;
     });
-    expect(slots.get(pr.ownerAgentId)?.body).toContain("Checks failed");
+    expect(slots.get(pr.ownerAgentId)?.body).toContain("Fix failing checks");
     expect(slots.get(pr.ownerAgentId)?.body).not.toContain("Review feedback");
     expect(slots.get(watcher.id)).toEqual(watcherDigest);
     const messages = new Messages(store, digests, () => ({

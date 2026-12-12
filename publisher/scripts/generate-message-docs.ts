@@ -59,6 +59,7 @@ function message(kind: SafeNotice["kind"], index = 1, override: Partial<SafeNoti
     createdAt: 1,
     nextCheckAt: 1,
     applicable: true,
+    ...(kind === "check_failed" ? { checkRepairAllowed: true } : {}),
     notice: {
       version: 1,
       kind,

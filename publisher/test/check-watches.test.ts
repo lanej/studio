@@ -299,7 +299,7 @@ test("large failure names retain full evidence while outgoing messages stay comp
     const body = sent[0];
     assert(body !== undefined);
     assert(Buffer.byteLength(body) < 2048);
-    assert(body.includes("Checks failed"));
+    assert(body.includes("Fix failing checks"));
     const action = store.tracking.actions()[0];
     assert(action?.blocker.kind === "check_failed");
     assert.equal(action.blocker.checkName.length, 1100000);
