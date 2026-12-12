@@ -1,0 +1,40 @@
+---
+import DefaultTitle from '@astrojs/starlight/components/PageTitle.astro';
+import indie from '../../../indie/docs/brand/indie-mark.svg?url';
+import producer from '../../../producer/docs/brand/producer-mark.svg?url';
+import publisher from '../../../publisher/docs/brand/publisher-mark.svg?url';
+import copydesk from '../../../copydesk/docs/brand/copydesk-mark.svg?url';
+import stagehand from '../../../stagehand/docs/brand/stagehand-mark.svg?url';
+
+const marks = new Map([
+  ['guides/indie', indie],
+  ['guides/producer', producer],
+  ['guides/publisher', publisher],
+  ['guides/copydesk', copydesk],
+  ['guides/stagehand', stagehand],
+]);
+const mark = marks.get(Astro.locals.starlightRoute.entry.id);
+---
+
+{mark ? (
+  <div class="component-title">
+    <img src={mark} alt="" width="28" height="28" />
+    <DefaultTitle />
+  </div>
+) : <DefaultTitle />}
+
+<style>
+  .component-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55em;
+  }
+
+  .component-title img {
+    align-self: center;
+    inline-size: clamp(1.25rem, 4vw, 1.75rem);
+    block-size: auto;
+    flex: none;
+    margin-block-start: 1rem;
+  }
+</style>

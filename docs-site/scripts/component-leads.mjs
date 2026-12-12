@@ -1,0 +1,47 @@
+export const componentLeads = {
+  'guides/indie': {
+    introduction: 'Work with a coding agent in your terminal. Start with a conversation, or turn a larger change into a specification and approve the plan before execution.',
+    links: [['Install Indie', '#install'], ['See Indie at work', '#see-indie-at-work'], ['Read the guide', 'docs/guide.md']],
+    image: 'docs/assets/socrates-handoff.png',
+    narrowImage: 'docs/assets/socrates-handoff-narrow.png',
+    alt: 'Indie’s plan approval screen showing the implementation tasks and proposed pull requests',
+    caption: 'Review the tasks and see which changes will become pull requests before handing the plan off.',
+  },
+  'guides/producer': {
+    introduction: 'Run an approved plan across separate worktrees. Producer schedules tasks, supervises workers and reviewers, and lets you give an attended worker guidance from the dashboard.',
+    links: [['Set up Producer', '#start'], ['Connect Indie', '#indie-integration']],
+    image: '../indie/docs/assets/runtime-worker-guidance.png',
+    alt: 'Producer Runtime Status beside a guidance editor for the selected worker',
+    caption: 'Follow active attempts in Runtime Status and send guidance to the selected worker.',
+  },
+  'guides/publisher': {
+    introduction: 'Coordinate GitHub pull requests from the CLI or dashboard. Publisher brings check results, review feedback, and merge decisions into one workspace.',
+    links: [['Run Publisher', '#run'], ['Set up issue work', 'docs/issues.md'], ['Browse commands', 'docs/cli.md']],
+    image: 'docs/images/operator-attention.png',
+    alt: 'Publisher Attention workspace with two deliveries and merge evidence for a selected pull request',
+    caption: 'Open a delivery in Attention to see the checks and review evidence behind it.',
+  },
+  'guides/copydesk': {
+    introduction: 'Review Studio specifications and plans in Neovim alongside the conversation. Edit the document or send the agent a selected passage with a comment.',
+    links: [['Connect to Studio', '#use-copydesk-with-studio'], ['Integrate another host', '#integrate-another-host']],
+    image: '../indie/docs/assets/documents-floating.png',
+    narrowImage: '../indie/docs/assets/documents-narrow.png',
+    alt: 'A Studio specification open in a floating Neovim pane over the owning conversation',
+    caption: 'Edit a specification in Neovim while the owning Indie conversation stays in view.',
+  },
+  'guides/stagehand': {
+    introduction: 'Create, inspect, and clean up Git worktrees with Stagehand’s CLI. It keeps active tasks protected and lets you preview cleanup before applying it.',
+    links: [['Install Stagehand', '#install'], ['Follow a worktree from creation to cleanup', '#a-task-from-creation-to-cleanup']],
+    image: 'docs/screenshots/tracking.png',
+    alt: 'Stagehand terminal inventory with worktree counts, disk usage, and an active task',
+    caption: 'The inventory shows what is checked out, how much space it uses, and which worktrees have active tasks.',
+  },
+  'guides/one-sheet': {
+    introduction: 'Build a source-backed explanation of a pull request. OneSheet captures code relationships and pinned evidence, then renders a diagram from the story you write.',
+    links: [['Get started', '#quick-start'], ['See a worked example', 'examples/service-interactions/README.md']],
+    image: 'examples/service-interactions/preview-782.png',
+    narrowImage: 'examples/service-interactions/preview-526.png',
+    alt: 'OneSheet output showing the source-backed service interactions behind a quote request',
+    caption: 'A OneSheet diagram follows a quote request through its availability check and pricing call.',
+  },
+};

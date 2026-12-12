@@ -13,8 +13,11 @@ export default defineConfig({
   integrations: [starlight({
     title: 'Studio',
     logo: { src: '../indie/docs/brand/studio-mark.svg' },
-    components: { ThemeProvider: './src/components/ThemeProvider.astro' },
-    customCss: ['./src/styles/sage-midnight.css', './src/styles/wirelit.css'],
+    components: {
+      ThemeProvider: './src/components/ThemeProvider.astro',
+      PageTitle: './src/components/PageTitle.astro',
+    },
+    customCss: ['./src/styles/sage-midnight.css', './src/styles/wirelit.css', './src/styles/component-guides.css'],
     expressiveCode: { customizeTheme: sageCodeTheme },
     description: 'Guides and Connect API references for the Studio collection.',
     social: [{ icon: 'github', label: 'Studio on GitHub', href: 'https://github.com/lanej/studio' }],

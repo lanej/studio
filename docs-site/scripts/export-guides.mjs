@@ -5,6 +5,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown, gfmToMarkdown } from "mdast-util-gfm";
 import { toMarkdown } from "mdast-util-to-markdown";
 import { gfm } from "micromark-extension-gfm";
+import { componentLeads } from "./component-leads.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const site = fileURLToPath(new URL("../", import.meta.url));
@@ -135,13 +136,38 @@ function headingText(node) {
   return node.children?.map(headingText).join("") ?? "";
 }
 
+function renderComponentLead(lead, source, route) {
+  const url = (value) => attribute(resolveUrl(source, route, value));
+  const links = lead.links.map(([label, href]) => `<a href="${url(href)}">${attribute(label)}</a>`);
+  const src = url(lead.image);
+  const image = `<img src="${src}" alt="${attribute(lead.alt)}" />`;
+  const picture = lead.narrowImage
+    ? `<picture><source media="(max-width: 40em)" srcset="${url(lead.narrowImage)}" />${image}</picture>`
+    : image;
+  return `<div class="component-lead">
+  <p>${attribute(lead.introduction)}</p>
+  <div class="component-links">${links.join(" ")}</div>
+  <figure class="component-example">
+    <a href="${src}">${picture}</a>
+    <figcaption>${attribute(lead.caption)}</figcaption>
+  </figure>
+</div>\n\n`;
+}
+
 function render(source, route) {
   const tree = fromMarkdown(readFileSync(path.join(root, source), "utf8"), markdownOptions);
   const firstHeading = tree.children.find((node) => node.type === "heading");
   const pageHeading = firstHeading?.depth === 1 ? firstHeading : undefined;
   const title = titleOverrides.get(source) ?? (pageHeading && headingText(pageHeading));
   if (!title) throw new Error(`Add a title for ${source}`);
-  if (pageHeading) tree.children = tree.children.filter((node) => node !== pageHeading);
+  const lead = componentLeads[route];
+  if (lead) {
+    const section = tree.children.findIndex((node) => node.type === "heading" && node.depth === 2);
+    if (section < 0) throw new Error(`${source} needs a section after its introduction`);
+    tree.children = tree.children.filter((node, index) => index >= section || node.type === "definition");
+  } else if (pageHeading) {
+    tree.children = tree.children.filter((node) => node !== pageHeading);
+  }
 
   const definitions = new Map(tree.children.filter((node) => node.type === "definition").map((node) => [node.identifier, { ...node }]));
   rewrite(tree, source, route, definitions);
@@ -149,7 +175,8 @@ function render(source, route) {
     extensions: [gfmToMarkdown({ tableCellPadding: true, tablePipeAlign: false })],
     unsafe: [{ character: "<" }, { character: "{" }, { character: "}" }],
   }).trim();
-  return `---\ntitle: ${JSON.stringify(title)}\n---\n\n${body}\n`;
+  const introduction = lead ? renderComponentLead(lead, source, route) : "";
+  return `---\ntitle: ${JSON.stringify(title)}\n---\n\n${introduction}${body}\n`;
 }
 
 const documents = Array.from(pages, ([source, route]) => [pageFilename(route), render(source, route)]);
