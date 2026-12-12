@@ -158,7 +158,10 @@ function presentDigestEntry(
 ): DigestEntry {
   const entry: DigestEntry = view;
   const status = shown?.status;
-  if (shown?.nextStep !== undefined) entry.nextStep = shown.nextStep;
+  if (shown?.nextStep !== undefined) {
+    entry.nextStep = shown.nextStep;
+    if (status === undefined && shown.summary !== undefined) entry.title = shown.summary;
+  }
 
   if (notice.mergeState === EntryState.WaitingOwner && notice.assessment === "pending" && notice.head !== undefined) {
     entry.ownerAssessmentHead = notice.head;
@@ -272,7 +275,8 @@ function summarizeDigestEntries(entries: DigestEntry[], coveredMerges: ReadonlyS
     }
 
     if (entry.revision === undefined) {
-      const line = heading(entry, entry.nextAction);
+      const headingText = heading(entry, entry.nextAction);
+      const line = entry.nextStep === undefined ? headingText : `${headingText} · ${entry.nextStep}`;
       standalone.set(line, (standalone.get(line) ?? 0) + 1);
       continue;
     }

@@ -34,6 +34,17 @@ export const InstructionsSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+const nextStepText = Type.String({ minLength: 1, maxLength: 140 });
+const NextStepsSchema = Type.Object(
+  {
+    owner_review_required: Type.Optional(nextStepText),
+    ready: Type.Optional(nextStepText),
+    merge_blocked: Type.Optional(nextStepText),
+    merge_uncertain: Type.Optional(nextStepText),
+  },
+  { additionalProperties: false },
+);
+export type NextStep = keyof Static<typeof NextStepsSchema>;
 const checkNames = Type.Array(Type.String({ minLength: 1, maxLength: 100 }), { minItems: 1, maxItems: 16 });
 export const CheckSubstitutionsSchema = Type.Array(
   Type.Object(
@@ -62,7 +73,10 @@ export const ConfigSchema = Type.Object(
       ),
     ),
     notifications: Type.Optional(
-      Type.Object({ instructions: Type.Optional(InstructionsSchema) }, { additionalProperties: false }),
+      Type.Object(
+        { instructions: Type.Optional(InstructionsSchema), next_steps: Type.Optional(NextStepsSchema) },
+        { additionalProperties: false },
+      ),
     ),
   },
   { additionalProperties: false },
@@ -83,7 +97,11 @@ export const AutomationPolicySchema = Type.Object(
   { additionalProperties: false },
 );
 export const StoredAutomationPolicySchema = Type.Object(
-  { ...AutomationPolicySchema.properties, checkSubstitutions: Type.Optional(CheckSubstitutionsSchema) },
+  {
+    ...AutomationPolicySchema.properties,
+    checkSubstitutions: Type.Optional(CheckSubstitutionsSchema),
+    nextSteps: Type.Optional(NextStepsSchema),
+  },
   { additionalProperties: false },
 );
 export type AutomationPolicy = Static<typeof StoredAutomationPolicySchema>;

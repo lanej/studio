@@ -12,7 +12,7 @@ import { CheckWatchState } from "../tracking/checks.js";
 import { EntryState, terminal } from "../merging/contracts.js";
 import { NotificationState } from "./contracts.js";
 import type { MergeStore } from "../merging/store.js";
-import { defaults, type AutomationPolicy, type Instructions } from "./contracts.js";
+import { defaults, type AutomationPolicy, type Instructions, type NextStep } from "./contracts.js";
 
 export class RepositoryPolicies {
   private monitor = new RepositoryPolicyMonitor();
@@ -91,6 +91,7 @@ export class RepositoryPolicies {
       hash: "",
       autoMerge: false,
       instructions: prior?.ownerId === agentId && prior.epoch === pr.trackingEpoch ? prior.instructions : {},
+      ...(prior?.nextSteps !== undefined && matchesBinding(prior, pr) ? { nextSteps: prior.nextSteps } : {}),
     });
     this.tick();
   }
@@ -145,6 +146,7 @@ export class RepositoryPolicies {
               ...(loaded.status === "missing"
                 ? {
                     instructions: prior.instructions,
+                    ...(prior.nextSteps === undefined ? {} : { nextSteps: prior.nextSteps }),
                     ...(prior.status !== "missing" || prior.error !== undefined
                       ? { error: "Repository policy file is missing" }
                       : {}),
@@ -261,6 +263,12 @@ export class RepositoryPolicies {
       }
     }
     return state === undefined ? undefined : this.instructions(prId, message.recipientAgentId, [state]);
+  }
+
+  nextStep(prId: string, agentId: string, state: NextStep): string | undefined {
+    const policy = this.get(prId);
+    if (policy?.nextSteps === undefined || policy.ownerId !== agentId) return undefined;
+    return matchesBinding(policy, this.tracking.prContext(prId)) ? policy.nextSteps[state] : undefined;
   }
 
   instructions(prId: string, agentId: string, states: NotificationState[]): string | undefined {

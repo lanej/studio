@@ -246,10 +246,27 @@ test("invalid or removed policy suspends inheritance, retains last valid instruc
     const instructions = () =>
       f.c.store.repositories.instructions(f.pr.id, f.pr.ownerAgentId, [NotificationState.ReviewFeedback]);
     expect(instructions()).toBe("Repair the review findings.");
-    await writeFile(join(f.root, "octo-manager.toml"), "invalid [[[");
+    const path = join(f.root, "octo-manager.toml");
+    const nextStep = () => f.c.store.repositories.nextStep(f.pr.id, f.pr.ownerAgentId, "ready");
+    await writeFile(path, config + '[notifications.next_steps]\nready = "Review the release checklist."\n');
+    f.c.store.repositories.tick();
+    expect(nextStep()).toBe("Review the release checklist.");
+    await writeFile(path, config + '[notifications.next_steps]\nready = "First line\\nSecond line"\n');
+    expect(() => load(f.root)).toThrow("Next steps must be a single trimmed line");
+    for (const prompt of [
+      "Run publisher pr ready https://github.com/owner/repo/pull/1 --head " + "a".repeat(40),
+      "publisher --state /tmp/p pr ready https://github.com/a/b/pull/1 --head " + "a".repeat(40),
+      "publisher pr --state /tmp/p ready https://github.com/a/b/pull/1 --head " + "a".repeat(40),
+      "publisher merge --expected-pr https://github.com/a/b/pull/1 12345678",
+      "Click [here](https://example.invalid)",
+    ]) {
+      await writeFile(path, config + `[notifications.next_steps]\nready = ${JSON.stringify(prompt)}\n`);
+      expect(() => load(f.root)).toThrow("Next steps must use plain text");
+    }
     f.c.store.repositories.tick();
     expect(f.c.store.merging.entry(url).autoMerge).toBe(false);
     expect(instructions()).toBe("Repair the review findings.");
+    expect(nextStep()).toBe("Review the release checklist.");
     const sequence = f.c.store.sequence();
     const inputRevision = f.c.store.inputRevision();
     f.c.store.repositories.tick();
@@ -258,6 +275,7 @@ test("invalid or removed policy suspends inheritance, retains last valid instruc
     await writeFile(join(f.root, "octo-manager.toml"), config);
     f.c.store.repositories.tick();
     expect(f.c.store.merging.entry(url).autoMerge).toBe(true);
+    expect(nextStep()).toBeUndefined();
     await rm(join(f.root, "octo-manager.toml"));
     f.c.store.repositories.tick();
     expect(f.c.store.merging.entry(url).autoMerge).toBe(false);

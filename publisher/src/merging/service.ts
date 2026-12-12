@@ -31,6 +31,7 @@ import { checkGate, fingerprint, graphKey, readyFor } from "./policy.js";
 
 export interface MergeOptions {
   issueGate?: (url: string) => boolean;
+  repositoryNextStep?: import("./receipt-types.js").RepositoryNextStep;
   repositoryInstructions?: (message: import("../tracking/inbox.js").AgentMessage) => string | undefined;
   provider?: MergeProvider;
   prepare?: Preparer;
@@ -72,6 +73,7 @@ export class MergeService {
         this.snapshot(id, AbortSignal.any([this.abort.signal, AbortSignal.timeout(15000)]), observation, checks),
       now,
       options.repositoryInstructions,
+      options.repositoryNextStep,
     );
   }
 

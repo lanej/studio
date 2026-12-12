@@ -157,7 +157,7 @@ export class Messages {
     const frozenTarget = snapshot.mergeTarget;
     const method = message.mergeTarget?.method;
     let readyOffer: NotificationReadyOffer | undefined;
-    let hasReadySummary = false;
+    let hasUpdatedSummary = false;
     for (const item of message.items) {
       delete item.untrustedBody;
       if (!item.applicable) continue;
@@ -167,12 +167,14 @@ export class Messages {
         item.prUrl = this.store.tracking.prContext(action.prId).url;
       const current = !row ? undefined : this.presentation?.(row);
       if (
-        current?.status === "ready" &&
+        current?.summary !== undefined &&
         current.nextStep !== undefined &&
-        (frozenTarget === undefined || isDeepStrictEqual(frozenTarget, current.mergeTarget))
+        (current.status !== "ready" ||
+          frozenTarget === undefined ||
+          isDeepStrictEqual(frozenTarget, current.mergeTarget))
       ) {
-        item.summary = `Ready · ${current.nextStep}`;
-        hasReadySummary = true;
+        item.summary = `${current.summary} · ${current.nextStep}`;
+        hasUpdatedSummary = true;
       }
       if (
         frozenTarget &&
@@ -190,7 +192,7 @@ export class Messages {
       const text = current?.instructions;
       if (text !== undefined && text !== "") instructions.set(text, [...(instructions.get(text) ?? []), item.id]);
     }
-    if (hasReadySummary) message.summary = summarizeItems(message.items);
+    if (hasUpdatedSummary) message.summary = summarizeItems(message.items);
     if (!readyOffer && frozenTarget) {
       delete message.mergeTarget;
       message.summary = `Stale merge offer · ${message.summary}`;

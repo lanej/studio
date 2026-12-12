@@ -96,6 +96,7 @@ export function createServices(
       ...options.mergeOptions,
       issueGate: (url) => issues.mergeAllowed(url),
       repositoryInstructions: (message) => store.repositories.forMessage(message),
+      repositoryNextStep: (prId, agentId, state) => store.repositories.nextStep(prId, agentId, state),
     }),
   );
   const repairs = register(

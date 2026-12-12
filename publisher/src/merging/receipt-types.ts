@@ -1,4 +1,7 @@
 import { Type, type Static } from "typebox";
+import type { NextStep } from "../repository/contracts.js";
+
+export type RepositoryNextStep = (prId: string, agentId: string, state: NextStep) => string | undefined;
 import { Method, Sha } from "./contracts.js";
 
 export const ReceiptTargetSchema = Type.Object(
