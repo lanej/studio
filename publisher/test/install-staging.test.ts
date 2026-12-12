@@ -84,7 +84,7 @@ async function installerFixture() {
   await writeFile(config, '{"endpoints":{}}\n', { mode: 0o600 });
   await symlink(legacy, current);
   for (const name of ["package.json", "bun.lock"]) await copyFile(resolve(name), join(source, name));
-  await cp(resolve("patches"), join(source, "patches"), { recursive: true });
+  for (const name of ["patches", "skills"]) await cp(resolve(name), join(source, name), { recursive: true });
   for (const [entry, output] of [
     ["scripts/install-local.ts", "scripts"],
     ["src/cli.ts", "fixture-dist"],
@@ -273,6 +273,9 @@ test("installer preserves legacy consumers and reports partial promotion after a
     expect(receipt["expected_identity"]).toMatch(/^[a-f0-9]{64}$/u);
     assert(typeof receipt["release_path"] === "string");
     expect(receipt["release_path"].startsWith(join(base, "releases") + "/")).toBe(true);
+    expect(await readFile(join(receipt["release_path"], "skills/publisher/SKILL.md"), "utf8")).toContain(
+      "publisher skill --topic review",
+    );
     expect(await readlink(current)).toBe(legacy);
     expect(await Promise.all(paths.map((path) => readFile(path, "utf8")))).toEqual(contents);
     expect(await readdir(state)).toEqual(["run.sock"]);
