@@ -70,7 +70,11 @@ export default function config(root, programs) {
     rules: {
       curly: ['error', 'multi-line'],
       'no-nested-ternary': 'error',
-      '@stylistic/padding-line-between-statements': ['error', { blankLine: 'always', prev: 'if', next: '*' }],
+      '@stylistic/padding-line-between-statements': [
+        'error',
+        { blankLine: 'always', prev: 'if', next: '*' },
+        { blankLine: 'always', prev: '*', next: 'multiline-return' },
+      ],
     },
   });
 }

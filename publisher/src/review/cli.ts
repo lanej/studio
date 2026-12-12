@@ -193,6 +193,7 @@ function reviewStatusDetails(state: Review["state"], full: boolean) {
       };
     case "failed": {
       const { reason } = state.value;
+
       return {
         details: { reason: Object.hasOwn(ReviewFailureReason, reason) ? ReviewFailureReason[reason] : "UNKNOWN" },
         evidence: full ? toJson(ReviewFailedSchema, state.value) : undefined,

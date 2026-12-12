@@ -78,6 +78,7 @@ export function renderTerminalNotice(body: string): string {
     )
     .map((line) => {
       let previousRepo: string | undefined;
+
       return line
         .replace(/[\p{Cc}\p{Cf}]/gu, "")
         .replaceAll("**", "")
@@ -293,6 +294,7 @@ export function renderDigest(
     const coveredMerges = new Set(
       groups.flatMap(({ entries }) => entries.flatMap((entry) => entry.mergedChainPRs ?? [])),
     );
+
     return groups
       .map((group) => renderGroup(group, coveredMerges))
       .filter((line) => line !== "")
@@ -312,6 +314,7 @@ export function renderDigest(
   if (selected.length === 0) throw new Error("No notification fits the digest size bound");
 
   const mergeTarget = commonMergeTarget(selected);
+
   return {
     body,
     messageIds: selected.map((message) => message.id),
@@ -334,6 +337,7 @@ export function messageReceiptId(body: string): string | undefined {
   const command = footer.slice(fence.length, end);
   const parts = command.split(" ");
   const id = parts[2];
+
   return (parts[0] === "publisher" || parts[0] === "octo-manager") &&
     (parts[1] === "ack" || parts[1] === "merge" || parts[1] === "read") &&
     id !== undefined &&
