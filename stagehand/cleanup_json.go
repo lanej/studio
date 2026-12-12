@@ -76,7 +76,7 @@ func cleanupJSON(args []string) error {
 		return err
 	}
 
-	keys := []string{"action", "reason", "path", "repository", "base", "size_kib", "size_age", "head_age_seconds", "codex_metadata", "status", "accepted_conditions"}
+	keys := []string{"action", "reason", "path", "repository", "base", "size_kib", "size_age", "head_age_seconds", "codex_metadata", "status", "accepted_conditions", "registration_head"}
 	if len(fields)%len(keys) != 0 {
 		return errors.New("incomplete cleanup row")
 	}
@@ -114,6 +114,10 @@ func cleanupJSON(args []string) error {
 		}
 
 		row["accepted_conditions"] = accepted
+		if fields[offset+11] == "" {
+			delete(row, "registration_head")
+		}
+
 		sessions := []map[string]any{}
 
 		sessionData, readErr := nulFields(filepath.Join(scratch, fmt.Sprintf("codex-%d.data", offset/len(keys))))

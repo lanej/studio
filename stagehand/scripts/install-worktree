@@ -21,6 +21,12 @@ validate() {
     [ "$("$1" --version)" = "worktree $version" ]
 }
 destination="$HOME/.local/bin/worktree"
+alias_path="$HOME/.local/bin/stagehand"
+install_alias() {
+    if [ ! -e "$alias_path" ] && [ ! -L "$alias_path" ]; then
+        ln -s worktree "$alias_path"
+    fi
+}
 receipt="$HOME/.local/share/worktree-manager/install-receipt"
 prior_digest=
 if [ -e "$destination" ] || [ -L "$destination" ]; then
@@ -44,6 +50,7 @@ if [ -L "$receipt" ] || { [ -e "$receipt" ] && [ ! -f "$receipt" ]; }; then
 fi
 if [ -z "${WORKTREE_INSTALL_BINARY:-}${STUDIO_RELEASE_TAG:-}" ] && [ -n "$prior_digest" ] && [ -x "$destination" ]; then
     if [ "$installed_version" = "$version" ] && validate "$destination"; then
+        install_alias
         printf 'Using installed worktree %s\n' "$version"
         exit 0
     fi
@@ -84,4 +91,5 @@ fi
 printf '%s\n%s\n' "$version" "$expected" > "$stage/receipt"
 mv -f "$stage/$name" "$destination"
 mv -f "$stage/receipt" "$receipt"
+install_alias
 printf 'Installed worktree %s\n' "$version"

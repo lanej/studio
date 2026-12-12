@@ -97,6 +97,8 @@ type cleanupRequest struct {
 	Repositories []string
 	ForceTaskID  string
 	Candidates   []string
+	Stale        []string
+	Archived     []string
 }
 type cleanupResult struct {
 	Diagnostics []byte
@@ -152,7 +154,7 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 	for _, field := range []struct {
 		name  string
 		paths []string
-	}{{"REPOSITORIES", request.Repositories}, {"CANDIDATES", request.Candidates}} {
+	}{{"REPOSITORIES", request.Repositories}, {"CANDIDATES", request.Candidates}, {"STALE_CANDIDATES", request.Stale}, {"PRUNE_ARCHIVED", request.Archived}} {
 		if field.paths == nil {
 			continue
 		}
@@ -228,11 +230,33 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 		return result.Status, err
 	}
 
-	if _, err := readSettings(); err != nil {
-		return 1, err
+	config, configErr := readSettings()
+	if configErr != nil {
+		return 1, configErr
 	}
 
+	var archived map[string]pruneArchiveCandidate
+
+	if p.archiveTaskID == "" && !options.force && !contains(cleanArgs, "--wip-push") &&
+		!contains(cleanArgs, "--accept-dirty") && !contains(cleanArgs, "--accept-ignored") {
+		var archiveErr error
+
+		archived, archiveErr = p.pruneArchivedCandidates(config.ArchiveCleanup)
+		if errors.Is(archiveErr, errArchiveIndexUnavailable) {
+			if _, printErr := fmt.Fprintln(os.Stderr, "Retaining protected Codex tasks:", archiveErr); printErr != nil {
+				return 1, printErr
+			}
+		} else if archiveErr != nil {
+			return 1, archiveErr
+		}
+	}
+
+	archiveFields := archiveCandidateFields(archived)
+
 	var repositories []string
+
+	var staleRepositories []staleRepository
+
 	if all {
 		repositories = []string{}
 
@@ -243,6 +267,14 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 
 		for _, record := range records {
 			if common, ok := record["common_gitdir"].(gitText); ok {
+				if record["available"] != true && !contains(cleanArgs, "--wip-push") && !contains(cleanArgs, "--min-size") {
+					if stale, eligible := inspectStaleRepository(string(common)); eligible {
+						staleRepositories = append(staleRepositories, stale)
+
+						continue
+					}
+				}
+
 				repositories = append(repositories, string(common))
 			} else {
 				return 1, errors.New("registry contains an unidentified repository; inspect policy status --all")
@@ -253,22 +285,27 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 	var forcedTask task
 
 	if options.force && options.target != "" {
-		selected, err := p.selectForceTask(options.target)
-		if err != nil {
-			return 1, err
-		}
+		_, statErr := os.Lstat(options.target)
+		if !errors.Is(statErr, os.ErrNotExist) {
+			selected, err := p.selectForceTask(options.target)
+			if err != nil {
+				return 1, err
+			}
 
-		forcedTask = selected
+			forcedTask = selected
+		}
 	}
 
 	if !apply && !machine {
-		result, err := p.runCleanup(cleanupRequest{Args: cleanArgs, Modern: true, Repositories: repositories, ForceTaskID: forcedTask.ID})
-		return result.Status, err
+		result, err := p.runCleanup(cleanupRequest{Args: cleanArgs, Modern: true, Repositories: repositories, ForceTaskID: forcedTask.ID, Archived: archiveFields})
+		staleRows, staleErr := processStaleRepositories(staleRepositories, false)
+
+		return result.Status, errors.Join(err, staleErr, showStaleRepositories(staleRows))
 	}
 
 	previewArgs := append([]string{"--json"}, cleanArgs...)
 
-	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Modern: true, Capture: true, Repositories: repositories, ForceTaskID: forcedTask.ID})
+	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Modern: true, Capture: true, Repositories: repositories, ForceTaskID: forcedTask.ID, Archived: archiveFields})
 	data, code := preview.Output, preview.Status
 
 	if err != nil {
@@ -286,6 +323,15 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 	}
 
 	if !apply {
+		if len(staleRepositories) > 0 {
+			staleRows, staleErr := processStaleRepositories(staleRepositories, false)
+			if staleErr != nil {
+				return 1, staleErr
+			}
+
+			report["stale_repositories"] = staleRows
+		}
+
 		report["complete"] = code == 0
 		report["outcome"] = "preview"
 		report["inspection_diagnostics"] = gitText(preview.Diagnostics)
@@ -348,6 +394,7 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 	}
 
 	candidates := []string{}
+	staleCandidates := []string{}
 
 	for _, item := range rows {
 		row, valid := item.(map[string]any)
@@ -366,13 +413,22 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 				return 1, errors.New("missing checkout path")
 			}
 
-			candidates = append(candidates, path)
+			if action == "remove-registration" {
+				head, validHead := row["registration_head"].(string)
+				if !validHead || head == "" {
+					return 1, errors.New("missing stale registration HEAD")
+				}
+
+				staleCandidates = append(staleCandidates, path, head)
+			} else {
+				candidates = append(candidates, path)
+			}
 		}
 	}
 
 	applyArgs := append([]string{"-y"}, cleanArgs...)
 
-	applied, err := p.runCleanup(cleanupRequest{Args: applyArgs, Modern: true, Capture: machine, Repositories: available, Candidates: candidates, ForceTaskID: forcedTask.ID})
+	applied, err := p.runCleanup(cleanupRequest{Args: applyArgs, Modern: true, Capture: machine, Repositories: available, Candidates: candidates, Stale: staleCandidates, ForceTaskID: forcedTask.ID, Archived: archiveFields})
 	if err != nil {
 		return 1, err
 	}
@@ -383,10 +439,27 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 		}
 	}
 
+	for _, path := range applied.Removed {
+		if candidate, ok := archived[path]; ok {
+			if finishErr := finishRemovedTask(candidate.task); finishErr != nil {
+				lockProblems = append(lockProblems, "removed archived checkout; could not finish task "+candidate.task.ID+": "+finishErr.Error())
+			}
+		}
+	}
+
 	for _, common := range commons {
 		if _, reconcileErr := p.reconcile(common); reconcileErr != nil {
 			lockProblems = append(lockProblems, common+": "+reconcileErr.Error())
 		}
+	}
+
+	staleRows, staleErr := processStaleRepositories(staleRepositories, true)
+	if staleErr != nil {
+		lockProblems = append(lockProblems, staleErr.Error())
+	}
+
+	if len(staleRows) > 0 {
+		report["stale_repositories"] = staleRows
 	}
 
 	status = max(code, applied.Status)
@@ -395,6 +468,10 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 	}
 
 	if !machine {
+		if err := showStaleRepositories(staleRows); err != nil {
+			return 1, err
+		}
+
 		for _, problem := range lockProblems {
 			if _, printErr := fmt.Fprintln(os.Stderr, "Retaining repository:", problem); printErr != nil {
 				return 1, printErr
@@ -457,13 +534,15 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 		}
 
 		_, statErr := os.Lstat(path)
-		if !registered && errors.Is(statErr, os.ErrNotExist) && contains(applied.Removed, path) {
+
+		removed := contains(applied.Removed, path)
+		if !registered && errors.Is(statErr, os.ErrNotExist) && removed {
 			row["outcome"] = "removed"
-		} else if !registered || statErr != nil || contains(applied.Removed, path) {
+		} else if registered && !removed && (statErr == nil || action == "remove-registration" && errors.Is(statErr, os.ErrNotExist)) {
+			row["outcome"] = "retained"
+		} else {
 			row["outcome"] = "unknown"
 			status = 1
-		} else {
-			row["outcome"] = "retained"
 		}
 	}
 
@@ -477,7 +556,7 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 }
 
 func removalAction(action string) bool {
-	return action == "remove" || action == "force-remove" || action == "wip-push"
+	return action == "remove" || action == "force-remove" || action == "wip-push" || action == "remove-registration"
 }
 
 type pruneOptions struct {

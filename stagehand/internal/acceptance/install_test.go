@@ -50,7 +50,7 @@ func TestNativeInstallation(t *testing.T) {
 	fixtures := filepath.Join(f.root, "fixtures")
 	f.mkdir(fixtures)
 
-	for _, name := range []string{"uname", "awk", "sha256sum", "shasum", "cp", "sed", "mkdir", "mktemp", "rm", "basename", "chmod", "mv"} {
+	for _, name := range []string{"uname", "awk", "sha256sum", "shasum", "cp", "sed", "mkdir", "mktemp", "rm", "basename", "chmod", "mv", "ln"} {
 		tool, err := exec.LookPath(name)
 		if err == nil {
 			if err = os.Symlink(tool, filepath.Join(fixtures, name)); err != nil {
@@ -87,6 +87,7 @@ func TestNativeInstallation(t *testing.T) {
 	install("", true)
 
 	destination := filepath.Join(f.home, ".local/bin/worktree")
+	alias := filepath.Join(f.home, ".local/bin/stagehand")
 
 	//nolint:gosec // rationale: Read only the executable installed in this test's temporary home.
 	original, err := os.ReadFile(destination)
@@ -95,8 +96,20 @@ func TestNativeInstallation(t *testing.T) {
 	}
 
 	lifecycleCheck(t, strings.TrimSpace(f.run(destination, "--version").stdout) == "worktree "+version, "installed executable version mismatch")
+
+	target, err := os.Readlink(alias)
+	lifecycleCheck(t, err == nil && target == "worktree", "installed Stagehand alias points to %q: %v", target, err)
+	lifecycleCheck(t, strings.TrimSpace(f.run(alias, "--version").stdout) == "worktree "+version, "Stagehand alias does not run Worktree")
 	lifecycleExecutable(f, curl, "#!/bin/sh\nexit 8\n")
+	lifecycleRemove(f, alias)
 	lifecycleCheck(t, strings.Contains(install("", true).stdout, "Using installed"), "verified installation was not reused")
+
+	target, err = os.Readlink(alias)
+	lifecycleCheck(t, err == nil && target == "worktree", "reusing the binary did not restore the alias: %q, %v", target, err)
+	lifecycleRemove(f, alias)
+	f.write(alias, "user command\n")
+	install("", true)
+	lifecycleCheck(t, f.read(alias) == "user command\n", "installer replaced a pre-existing Stagehand command")
 
 	bad := filepath.Join(f.root, "bad-policy")
 	installCopy(t, f.binary, bad)

@@ -71,3 +71,46 @@ type unavailableArchiveSessionRepository struct{ err error }
 func (repository unavailableArchiveSessionRepository) List(context.Context) ([]archivedSession, error) {
 	return nil, repository.err
 }
+
+type archiveObserverFixture struct {
+	owners map[string]codexOwnerObservation
+	err    error
+}
+
+func (fixture archiveObserverFixture) Observe(context.Context, []string) (map[string]codexOwnerObservation, error) {
+	return fixture.owners, fixture.err
+}
+
+func TestAppServerArchiveConfirmation(t *testing.T) {
+	t.Parallel()
+
+	unavailable := errors.New("App Server unavailable")
+
+	cases := []struct {
+		name string
+		data map[string]codexOwnerObservation
+		err  error
+		want bool
+	}{
+		{name: "no local App Server", want: true},
+		{name: "archived and unloaded", data: map[string]codexOwnerObservation{"owner": {archived: true, runtime: "notLoaded"}}, want: true},
+		{name: "reopened", data: map[string]codexOwnerObservation{"owner": {runtime: "idle"}}},
+		{name: "active archived owner", data: map[string]codexOwnerObservation{"owner": {archived: true, runtime: "active"}}},
+		{name: "missing exact owner", data: map[string]codexOwnerObservation{"other": {archived: true, runtime: "idle"}}},
+		{name: "unrecognized runtime", data: map[string]codexOwnerObservation{"owner": {archived: true, runtime: "newStatus"}}},
+		{name: "unavailable", err: unavailable},
+	}
+
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			p := &policy{ctx: t.Context(), codexOwners: archiveObserverFixture{owners: test.data, err: test.err}}
+
+			confirmed, err := p.appServerConfirmsArchive("owner")
+			if confirmed != test.want || !errors.Is(err, test.err) {
+				t.Fatalf("confirmation = %v, %v; want %v, %v", confirmed, err, test.want, test.err)
+			}
+		})
+	}
+}
