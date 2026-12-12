@@ -13,6 +13,7 @@ export default defineConfig({
   markdown: { processor: unified({ remarkPlugins: [projectLinks] }) },
   integrations: [starlight({
     title: 'Studio',
+    customCss: ['./src/styles/wirelit.css'],
     description: 'Guides and Connect API references for the Studio collection.',
     social: [{ icon: 'github', label: 'Studio on GitHub', href: 'https://github.com/lanej/studio' }],
     sidebar: [
