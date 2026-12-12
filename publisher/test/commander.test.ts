@@ -65,32 +65,23 @@ test("Publisher discovers skill workflows and review help offline", () => {
     );
     return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
   };
+  const stdout = (...args: string[]) => {
+    const result = cli(...args);
+    expect({ code: result.code, stderr: result.stderr }).toEqual({ code: 0, stderr: "" });
+    return result.stdout;
+  };
   try {
-    expect(cli("--help")).toMatchObject({ code: 0, stdout: expect.stringContaining("skill [options]") });
-    expect(cli("skill")).toMatchObject({
-      code: 0,
-      stdout: expect.stringContaining("publisher skill --topic review"),
-      stderr: "",
-    });
-    expect(cli("skill", "--topic", "review")).toMatchObject({
-      code: 0,
-      stdout: expect.stringContaining("--assessment assessment.json --body-file description.md"),
-      stderr: "",
-    });
-    expect(cli("skill", "--help")).toMatchObject({ code: 0, stdout: expect.stringContaining('"publication"') });
-    expect(cli("skill", "--topic", "../review")).toMatchObject({
-      code: 1,
-      stdout: "",
-      stderr: expect.stringContaining("Allowed choices are publication, review, merge"),
-    });
-    expect(cli("pr", "plan", "--help")).toMatchObject({
-      code: 0,
-      stdout: expect.stringContaining("Checking --body-file also requires --assessment"),
-    });
-    expect(cli("review", "request", "--help")).toMatchObject({
-      code: 0,
-      stdout: expect.stringContaining("Pass --assessment when the target branch requires assessed review intake"),
-    });
+    expect(stdout("--help")).toContain("skill [options]");
+    expect(stdout("skill")).toContain("publisher skill --topic review");
+    expect(stdout("skill", "--topic", "review")).toContain("--assessment assessment.json --body-file description.md");
+    expect(stdout("skill", "--help")).toContain('"publication"');
+    const invalid = cli("skill", "--topic", "../review");
+    expect({ code: invalid.code, stdout: invalid.stdout }).toEqual({ code: 1, stdout: "" });
+    expect(invalid.stderr).toContain("Allowed choices are publication, review, merge");
+    expect(stdout("pr", "plan", "--help")).toContain("Checking --body-file also requires --assessment");
+    expect(stdout("review", "request", "--help")).toContain(
+      "Pass --assessment when the target branch requires assessed review intake",
+    );
     expect(readdirSync(scratch)).toEqual([]);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
