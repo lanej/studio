@@ -10,7 +10,7 @@ import { stringify } from "smol-toml";
 import { z } from "zod";
 import { registerRuntimeCommands } from "./execution/cli.ts";
 import { startSession } from "./sessions/launcher.ts";
-import { BeadsReader } from "./integrations/beads-cli.ts";
+import { ProducerBeadsReader } from "./tasks/producer-store.ts";
 import { taskDetails, taskLabel } from "./tasks/formatting.ts";
 import { taskSchema } from "./tasks/contracts.ts";
 import { taskTree } from "./tasks/tree.ts";
@@ -94,7 +94,7 @@ program
     };
     if (config.beads) {
       try {
-        await new BeadsReader(config.beads).verify();
+        await new ProducerBeadsReader(config.beads).verify();
         beads = { configured: true, readable: true };
       } catch (error) {
         beads = {
@@ -184,7 +184,7 @@ program
       throw new Error(
         `Configure an explicit Beads workspace, database, and branch in ${configPath()}; discovery never initializes one`,
       );
-    const reader = new BeadsReader(config.beads);
+    const reader = new ProducerBeadsReader(config.beads);
     if (id !== undefined && id.length > 0) {
       const task = await reader.show(id);
       if (options.json === true) output({ workspace: config.beads.workspace, task });

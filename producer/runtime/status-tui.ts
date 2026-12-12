@@ -201,6 +201,7 @@ async function createRuntimeDashboard(
   tui: TUI,
   onClose: () => void,
   reject: (error: unknown) => void,
+  loadStatus: () => Promise<RuntimeStatus>,
 ) {
   const config = await loadConfig();
   const keys = config.keybindings.runtimeStatus;
@@ -304,7 +305,7 @@ async function createRuntimeDashboard(
     paneError = undefined;
     try {
       const caller = await dashboardZellij();
-      const fresh = caller === undefined ? undefined : (await activeWorkerPanes(await readRuntimeStatus())).get(id);
+      const fresh = caller === undefined ? undefined : (await activeWorkerPanes(await loadStatus())).get(id);
       if (lifecycle.signal.aborted) return;
       if (
         caller?.identity !== zellij.identity ||
@@ -325,7 +326,7 @@ async function createRuntimeDashboard(
     if (refreshing) return;
     refreshing = true;
     try {
-      const refreshed = await readRuntimeStatus();
+      const refreshed = await loadStatus();
       const workerPanes = zellij === undefined ? panes : await activeWorkerPanes(refreshed);
       if (lifecycle.signal.aborted) return;
       snapshot = refreshed;
@@ -469,7 +470,7 @@ async function createRuntimeDashboard(
   return { component: { ...view, dispose }, close, openUrl };
 }
 
-export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
+export async function showRuntimeStatus(initial: RuntimeStatus, loadStatus = readRuntimeStatus): Promise<void> {
   const terminal = new ProcessTerminal();
   const { promise, resolve, reject } = Promise.withResolvers<void>();
   let openUrl: ((href: string) => void) | undefined;
@@ -480,7 +481,11 @@ export async function showRuntimeStatus(initial: RuntimeStatus): Promise<void> {
       openUrl?.(href);
     },
   });
-  const { component, close, openUrl: followLink } = await createRuntimeDashboard(initial, tui, resolve, reject);
+  const {
+    component,
+    close,
+    openUrl: followLink,
+  } = await createRuntimeDashboard(initial, tui, resolve, reject, loadStatus);
   openUrl = followLink;
   tui.addChild(component);
   tui.setFocus(component);

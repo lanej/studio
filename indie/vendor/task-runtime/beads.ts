@@ -20,6 +20,7 @@ export class BeadsHttp {
     readonly url: string,
     readonly authority: string,
     token?: string,
+    fetch: (request: Request) => Promise<Response> = fetchBeads,
   ) {
     const target = new URL(url);
     if (
@@ -49,7 +50,7 @@ export class BeadsHttp {
           ? { Authorization: `Bearer ${token}` }
           : {}),
       },
-      fetch: fetchBeads,
+      fetch,
     });
   }
   protected async result<T>(

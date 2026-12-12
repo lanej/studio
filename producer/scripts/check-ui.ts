@@ -9,6 +9,15 @@ const fixture = await mkdtemp(join(tmpdir(), "producer-ui-"));
 const launcher = fileURLToPath(new URL("./producer", import.meta.url));
 const screen = new TerminalScreen(110, 28);
 const config = join(fixture, "studio.json");
+const env = {
+  ...process.env,
+  TERM: "xterm-256color",
+  COLORTERM: "truecolor",
+  PI_CODING_AGENT_DIR: join(fixture, "agent"),
+  STUDIO_CONFIG: config,
+  STUDIO_STATE_DIR: join(fixture, "state"),
+  STUDIO_PRODUCER_SOCKET: join(fixture, "state", "producer-api", "control.sock"),
+};
 await writeFile(config, JSON.stringify({ integrations: { zellij: { enabled: false } } }));
 async function check(
   args: string[],
@@ -17,14 +26,7 @@ async function check(
   screen.reset();
   const child = Bun.spawn([launcher, ...args], {
     cwd: fixture,
-    env: {
-      ...process.env,
-      TERM: "xterm-256color",
-      COLORTERM: "truecolor",
-      PI_CODING_AGENT_DIR: join(fixture, "agent"),
-      STUDIO_CONFIG: config,
-      STUDIO_STATE_DIR: join(fixture, "state"),
-    },
+    env,
     terminal: {
       cols: screen.columns,
       rows: screen.rows,
@@ -51,7 +53,12 @@ async function check(
   }
 }
 
+const api = Bun.spawn([launcher, "api", "serve"], { env, stdout: "pipe", stderr: "inherit", cwd: fixture });
 try {
+  const output = api.stdout.getReader();
+  const first = await output.read();
+  output.releaseLock();
+  assert.match(new TextDecoder().decode(first.value), /Producer execution API listening/u);
   await check(["lead", "--", "--offline", "--no-mcp"], async (terminal, see) => {
     await see(/full startup help/u);
     terminal.write("ready-to-edit");
@@ -64,6 +71,8 @@ try {
   });
   console.log("The Studio composer and standalone Producer dashboard opened through their native entrypoints.");
 } finally {
+  if (api.exitCode === null) api.kill("SIGTERM");
+  await api.exited;
   screen.dispose();
   await rm(fixture, { recursive: true, force: true });
 }

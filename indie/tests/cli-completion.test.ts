@@ -91,7 +91,7 @@ describe("offline Commander completion", () => {
     expect(query("tasks", "--j")).toEqual(["--json"]);
     expect(query("config", "--r")).toEqual(["--region"]);
     expect(query("publish", "id", "--b")).toEqual(["--base", "--body-file"]);
-    expect(query("runtime", "status", "--")).toEqual(["--help", "--json", "--summary"]);
+    expect(query("runtime", "status", "--")).toEqual(["--help", "--json", "--socket", "--summary"]);
     expect(query("doctor", "--j")).toEqual([]);
     expect(query("start", "id", "--", "")).toEqual([]);
     expect(query("lead", "--", "--pro")).toEqual([]);

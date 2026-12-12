@@ -1,26 +1,56 @@
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { statSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { stateDirectory } from "../config/state.ts";
-import { loadConfig } from "../config.ts";
+import { loadConfig, studioProfileSchema } from "../config.ts";
 import { processMatchesStart } from "../process.ts";
 import { ExecutionPhase } from "./phase.ts";
 import { effectiveMergePolicy } from "./policy.ts";
-import { ExecutionStore, pendingDecision, type AllocationOwner, type Execution, type Supervisor } from "./store.ts";
-import type { RuntimeProject } from "./target.ts";
-import type { UsageSnapshot } from "./usage.ts";
+import {
+  allocationOwnerSchema,
+  executionSchema,
+  ExecutionStore,
+  mergeOverrideSchema,
+  pendingDecision,
+  supervisorSchema,
+  type Execution,
+} from "./store.ts";
 
-export interface RuntimeStatus extends UsageSnapshot {
-  supervisor: Supervisor | null;
-  allocationOwner: AllocationOwner | null;
-  live: boolean;
-  projects: (Pick<RuntimeProject, "id" | "root" | "profile" | "profileDigest"> & {
-    mergePolicy: ReturnType<typeof effectiveMergePolicy>;
-  })[];
-  attempts: Execution[];
-  activeWorkers: string[];
-  activeReviewers: string[];
-}
+export const runtimeStatusSchema = z.object({
+  supervisor: supervisorSchema.nullable(),
+  allocationOwner: allocationOwnerSchema.nullable(),
+  live: z.boolean(),
+  schedulerState: z.enum(["running", "stopping", "stopped"]).optional(),
+  pendingSubmissions: z.number().int().nonnegative().optional(),
+  projects: z.array(
+    z.object({
+      id: z.uuid(),
+      root: z.string(),
+      profile: studioProfileSchema,
+      profileDigest: z.string().optional(),
+      mergePolicy: z.object({
+        project: z.uuid(),
+        enabled: z.boolean(),
+        origin: z.string(),
+        override: mergeOverrideSchema.nullable(),
+      }),
+    }),
+  ),
+  attempts: z.array(executionSchema),
+  activeWorkers: z.array(z.string()),
+  activeReviewers: z.array(z.string()),
+  usage: z
+    .object({
+      tokensPerMinute: z.number(),
+      total: z.number(),
+      output: z.number(),
+      bins: z.array(z.number()),
+    })
+    .nullable(),
+  tokenHistory: z.object({ minuteBins: z.array(z.number()), hourBins: z.array(z.number()) }).nullable(),
+});
+export type RuntimeStatus = z.infer<typeof runtimeStatusSchema>;
 
 export async function readRuntimeStatus(): Promise<RuntimeStatus> {
   const directory = stateDirectory();
@@ -135,6 +165,9 @@ export function formatRuntimeSummary(snapshot: RuntimeStatus): string {
   const owner = snapshot.allocationOwner;
   const lines = [
     supervisorStatus(snapshot),
+    ...((snapshot.pendingSubmissions ?? 0) > 0
+      ? [`${String(snapshot.pendingSubmissions)} pending graph submissions`]
+      : []),
     `${String(snapshot.projects.length)} enrolled · ${String(attention.length)} need attention · ${String(inProgress.length)} other unfinished · ${String(completed.length)} complete`,
     ...(retired.length === 0 ? [] : [`${String(retired.length)} retired`]),
     ...(owner === null ? [] : [`Allocation owner recorded for ${owner.attempt} · PID ${String(owner.pid)}`]),

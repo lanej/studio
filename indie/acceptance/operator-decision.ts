@@ -20,6 +20,7 @@ import { retryWriterFence } from "../execution/recovery.ts";
 import { draftSchema, planDigest } from "../planning/plan.ts";
 import { processMatchesStart, run } from "../process.ts";
 import { requireProducer } from "../integrations/producer.ts";
+import { fixtureProducerApi } from "./producer-source.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const options = new Command()
@@ -318,6 +319,8 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       ),
     };
     await writeFile(configFile, JSON.stringify(config));
+    await using api = await fixtureProducerApi(producer, env);
+    env["STUDIO_PRODUCER_SOCKET"] = api.socket;
     await run(process.execPath, [join(root, "scripts/prepare-delegation.mjs")], {
       cwd: root,
       env,

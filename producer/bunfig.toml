@@ -1,2 +1,5 @@
 # Trusted launch settings; checkout Bun preloads must not run before Pi trust checks.
 preload = []
+
+[test]
+preload = ["./tests/native-task-store.ts"]

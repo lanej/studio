@@ -13,6 +13,8 @@ import { DispatchProvider, exerciseInteractiveDispatch } from "./local_dispatch.
 import { Fixture, saveJson, scenarioSchema, type Report, type RunOptions } from "./local_fixture.ts";
 import { admittedModel, startProvider, type LocalProvider } from "./local_provider.ts";
 import { exerciseScenario, launch, localScenarios } from "./local_scenarios.ts";
+import { requireProducer } from "../integrations/producer.ts";
+import { fixtureProducerApi } from "./producer-source.ts";
 
 const execute = promisify(execFile);
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -31,6 +33,7 @@ async function nativeJourney(
   const runtime = await mkdtemp("/tmp/pi-zj-");
   let fixture: Fixture | undefined;
   let provider: LocalProvider | undefined;
+  let api: Awaited<ReturnType<typeof fixtureProducerApi>> | undefined;
   let terminal: Awaited<ReturnType<Fixture["startTerminal"]>> | undefined;
   let report: Report | undefined;
   let terminalStarted = false;
@@ -48,6 +51,8 @@ async function nativeJourney(
       provider = startProvider(respond);
     }
     await fixture.prepare(provider?.port ?? 0);
+    api = await fixtureProducerApi(await requireProducer(), fixture.env);
+    fixture.env["STUDIO_PRODUCER_SOCKET"] = api.socket;
     report = {
       runtime:
         assignment !== undefined || dispatch !== undefined
@@ -125,6 +130,8 @@ async function nativeJourney(
     const loopback = provider;
     await observe(() => loopback.stop(), true);
   }
+  const control = api;
+  if (control !== undefined) await observe(() => control[Symbol.asyncDispose](), true);
   const prepared = fixture;
   if (prepared !== undefined) await observe(() => prepared.removeCopiedAuth(), true);
   if (!retention.required) await observe(() => rm(runtime, { recursive: true, force: true }), true);

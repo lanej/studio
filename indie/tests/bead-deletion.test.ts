@@ -7,7 +7,9 @@ import { z } from "zod";
 import { ExecutionStore, executionSchema, ExecutionPhase } from "../execution/store.ts";
 import { runtimeAttemptGroups } from "../execution/status.ts";
 import { processStart } from "../process.ts";
-import { acceptanceAmendmentKey } from "../execution/status-beads.ts";
+import { acceptanceAmendmentKey, deleteRuntimeBead } from "../execution/status-beads.ts";
+import { retryAttempt } from "../execution/cli.ts";
+import { fixtureProducerSocket } from "./fixtures/producer-socket.ts";
 
 async function fixture(
   use: (context: {
@@ -88,6 +90,21 @@ async function fixture(
     merge: false,
   };
   const store = new ExecutionStore(state);
+  const previousConfig = process.env["STUDIO_CONFIG"];
+  const previousState = process.env["STUDIO_STATE_DIR"];
+  process.env["STUDIO_CONFIG"] = config;
+  process.env["STUDIO_STATE_DIR"] = state;
+  const socket = join(directory, "api.sock");
+  const stop = await fixtureProducerSocket(socket, {
+    async changeTask({ projectId: project, taskId: id }) {
+      await deleteRuntimeBead({ project, id });
+      return {};
+    },
+    async retryAttempt({ attemptId }) {
+      await retryAttempt(attemptId);
+      return {};
+    },
+  });
   try {
     writeFileSync(
       config,
@@ -128,7 +145,7 @@ async function fixture(
         const child = Bun.spawn(
           [process.execPath, fileURLToPath(new URL("../cli.ts", import.meta.url)), "runtime", ...args],
           {
-            env: { ...process.env, STUDIO_CONFIG: config, STUDIO_STATE_DIR: state },
+            env: { ...process.env, STUDIO_CONFIG: config, STUDIO_STATE_DIR: state, STUDIO_PRODUCER_SOCKET: socket },
             stdout: "pipe",
             stderr: "pipe",
           },
@@ -138,6 +155,11 @@ async function fixture(
       },
     });
   } finally {
+    await stop();
+    if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
+    else process.env["STUDIO_CONFIG"] = previousConfig;
+    if (previousState === undefined) delete process.env["STUDIO_STATE_DIR"];
+    else process.env["STUDIO_STATE_DIR"] = previousState;
     store.close();
     await server.stop(true);
     rmSync(directory, { recursive: true, force: true });

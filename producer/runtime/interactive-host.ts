@@ -25,8 +25,11 @@ import { executeAssignment, type InteractiveWorker } from "./worker.ts";
 import { runtimeModelAllowed } from "@lanej/indie/execution/profile.ts";
 import { watchUsage } from "@lanej/indie/execution/usage.ts";
 
+import { bindNativeTaskStore } from "@lanej/indie/tasks/service.ts";
+
 // This SDK entrypoint bypasses Pi's CLI, which consumes the terminal resume token at startup.
 takeProgramResumeToken();
+bindNativeTaskStore();
 
 const [id, token] = z.tuple([z.uuid(), z.uuid()]).parse(process.argv.slice(2));
 const store = new ExecutionStore();

@@ -180,6 +180,7 @@ export class ExecutionBeads extends TaskBeads {
     workers?: PlanWorkers,
     specification?: LeadSpecification,
     revisesRoot?: string,
+    reconcileFirst = false,
   ): Promise<Record<string, string>> {
     this.requireWritable();
     const root = z.string().parse(ids["root"]);
@@ -260,6 +261,69 @@ export class ExecutionBeads extends TaskBeads {
           },
         });
     }
+    const reconcile = async (allowAbsent: boolean): Promise<boolean> => {
+      const expected = items.flatMap((item) => (!item.create ? [] : [item.create]));
+      const records = await Promise.all(
+        expected.map(async (item) => {
+          try {
+            return await this.get(z.string().parse(item.id));
+          } catch (error) {
+            if (allowAbsent && error instanceof BeadsError && error.status === 404) return undefined;
+            throw error;
+          }
+        }),
+      );
+      if (records.every((record) => record === undefined)) return false;
+      if (records.some((record) => record === undefined)) throw new Error("Only part of the retained graph exists");
+      const present = records.filter((record) => record !== undefined);
+      const matches = present.every((record, index) => {
+        const item = expected[index];
+        if (!item) return false;
+        return (
+          record.title === item.title &&
+          record.description === (item.description ?? "") &&
+          record.acceptance_criteria === (item.acceptance_criteria ?? "") &&
+          record["issue_type"] === item.issue_type &&
+          isDeepStrictEqual(
+            Object.fromEntries(
+              Object.entries(record.metadata).filter(([key]) => !["pi.attempt", "studio.completed"].includes(key)),
+            ),
+            item.metadata ?? {},
+          )
+        );
+      });
+      const actualEdges: string[] = [];
+      for (let offset = 0; offset < present.length; offset += 100) {
+        const batch = await this.result(
+          this.client.GET("/v0/beads/dependencies", {
+            params: {
+              query: {
+                issue_id: present.slice(offset, offset + 100).map((record) => record.id),
+              },
+            },
+          }),
+        );
+        if (batch.missing.length > 0) throw new Error("Approved graph changed during handoff reconciliation");
+        actualEdges.push(...batch.items.map((edge) => JSON.stringify([edge.issue_id, edge.depends_on_id, edge.type])));
+      }
+      const expectedEdges = items.flatMap((item) =>
+        !item.dep_add
+          ? []
+          : [
+              JSON.stringify([
+                ids[z.string().parse(item.dep_add.source.key)],
+                ids[z.string().parse(item.dep_add.target.key)],
+                item.dep_add.type,
+              ]),
+            ],
+      );
+      if (!matches || !isDeepStrictEqual(actualEdges.sort(), expectedEdges.sort()))
+        throw new Error(
+          "Graph creation is uncertain or its reviewed brief, metadata, or dependency edges changed; inspect the retained handoff",
+        );
+      return true;
+    };
+    if (reconcileFirst && (await reconcile(true))) return ids;
     try {
       const result = await this.result(
         this.client.POST("/v0/beads/issues:batchApply", {
@@ -284,53 +348,7 @@ export class ExecutionBeads extends TaskBeads {
     } catch (error) {
       // Deterministic create-only IDs make retries safe even when the first response is lost.
       if (error instanceof BeadsError && ![409, 500, 503].includes(error.status)) throw error;
-      const expected = items.flatMap((item) => (!item.create ? [] : [item.create]));
-      const records = await Promise.all(expected.map((item) => this.get(z.string().parse(item.id))));
-      const matches = records.every((record, index) => {
-        const item = expected[index];
-        if (!item) return false;
-        return (
-          record.title === item.title &&
-          record.description === (item.description ?? "") &&
-          record.acceptance_criteria === (item.acceptance_criteria ?? "") &&
-          record["issue_type"] === item.issue_type &&
-          isDeepStrictEqual(
-            Object.fromEntries(
-              Object.entries(record.metadata).filter(([key]) => !["pi.attempt", "studio.completed"].includes(key)),
-            ),
-            item.metadata ?? {},
-          )
-        );
-      });
-      const actualEdges: string[] = [];
-      for (let offset = 0; offset < records.length; offset += 100) {
-        const batch = await this.result(
-          this.client.GET("/v0/beads/dependencies", {
-            params: {
-              query: {
-                issue_id: records.slice(offset, offset + 100).map((record) => record.id),
-              },
-            },
-          }),
-        );
-        if (batch.missing.length > 0) throw new Error("Approved graph changed during handoff reconciliation");
-        actualEdges.push(...batch.items.map((edge) => JSON.stringify([edge.issue_id, edge.depends_on_id, edge.type])));
-      }
-      const expectedEdges = items.flatMap((item) =>
-        !item.dep_add
-          ? []
-          : [
-              JSON.stringify([
-                ids[z.string().parse(item.dep_add.source.key)],
-                ids[z.string().parse(item.dep_add.target.key)],
-                item.dep_add.type,
-              ]),
-            ],
-      );
-      if (!matches || !isDeepStrictEqual(actualEdges.sort(), expectedEdges.sort()))
-        throw new Error(
-          "Graph creation is uncertain or its reviewed brief, metadata, or dependency edges changed; inspect the retained handoff",
-        );
+      await reconcile(false);
     }
     return ids;
   }

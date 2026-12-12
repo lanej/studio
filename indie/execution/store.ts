@@ -150,7 +150,7 @@ export const mergeOverrideSchema = z.object({
   at: z.string(),
 });
 export type MergeOverride = z.infer<typeof mergeOverrideSchema>;
-const supervisorSchema = z.object({
+export const supervisorSchema = z.object({
   id: z.uuid(),
   pid: z.number().int().positive(),
   started: z.string(),
@@ -159,7 +159,7 @@ const supervisorSchema = z.object({
   workerSession: z.string().min(1).optional(),
 });
 export type Supervisor = z.infer<typeof supervisorSchema>;
-const allocationOwnerSchema = z.object({
+export const allocationOwnerSchema = z.object({
   id: z.uuid(),
   attempt: z.uuid(),
   pid: z.number().int().positive(),

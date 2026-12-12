@@ -22,7 +22,10 @@ test("the detached supervisor uses the caller's relative config and state direct
   };
   const live = () => z.object({ live: z.boolean() }).parse(JSON.parse(run("status", "--json"))).live;
   let requested = false;
+  let apiStarted = false;
   try {
+    run("api", "start");
+    apiStarted = true;
     run("start");
     requested = true;
     const deadline = Date.now() + 4_000;
@@ -37,7 +40,9 @@ test("the detached supervisor uses the caller's relative config and state direct
         assert.equal(live(), false, `Disposable supervisor still running at ${cwd}`);
       }
     } finally {
-      if (!requested || !live()) await rm(cwd, { recursive: true, force: true });
+      const stopped = !requested || !live();
+      if (apiStarted) run("api", "stop");
+      if (stopped) await rm(cwd, { recursive: true, force: true });
     }
   }
 }, 12_000);

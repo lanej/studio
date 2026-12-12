@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { bindNativeTaskStore } from "../tasks/service.ts";
 import { withBeads, fixtureMetricsEnv, type FixtureRetention, type NativeBeads } from "./beads-fixture.ts";
 
 export interface BeadsHttpSource {
@@ -130,6 +131,7 @@ export async function withBeadsHttp<T>(
   use: (fixture: NativeBeads, source: BeadsHttpSource) => Promise<T>,
   retention?: FixtureRetention,
 ): Promise<T> {
+  bindNativeTaskStore();
   return withBeads(
     bd,
     dolt,

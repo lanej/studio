@@ -1,0 +1,376 @@
+import { test, expect } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { Code } from "@connectrpc/connect";
+import { producerExecutionClient, projectFingerprint } from "@lanej/indie/integrations/producer-api.ts";
+import { TaskStoreOperation, SchedulerState, SubmissionState } from "../execution-api/execution_pb.ts";
+
+const launcher = new URL("../scripts/producer", import.meta.url).pathname;
+
+test("the default CLI uses the installed socket, retains submissions and leaves scheduling separately controllable", async () => {
+  const directory = await mkdtemp("/tmp/studio-execution-");
+  const state = join(directory, "state");
+  const socket = join(state, "producer-api", "control.sock");
+  const config = join(directory, "config.json");
+  const projectId = randomUUID();
+  let remoteReads = 0;
+  const beads = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      if (
+        request.headers.get("authorization") !== "Bearer fixture-token" ||
+        request.headers.get("bd-project-id") !== projectId
+      )
+        return Response.json({ status: 403 }, { status: 403 });
+      remoteReads++;
+      return Response.json({ requested: new URL(request.url).pathname });
+    },
+  });
+  const tokenFile = join(directory, "service-token");
+  const source = { url: beads.url.origin, projectId, tokenFile };
+  const env = { ...process.env, STUDIO_CONFIG: config, STUDIO_STATE_DIR: state, STUDIO_PRODUCER_SOCKET: socket };
+  await writeFile(tokenFile, "fixture-token\n", { mode: 0o600 });
+  await writeFile(config, JSON.stringify({ beadsService: source }));
+  let service: ReturnType<typeof serve> | undefined;
+  const cli = async (args: string[]) => {
+    const invocation = Bun.spawn([launcher, ...args], { env, stdout: "pipe", stderr: "pipe" });
+    return {
+      stdout: await new Response(invocation.stdout).text(),
+      stderr: await new Response(invocation.stderr).text(),
+      code: await invocation.exited,
+    };
+  };
+  const client = () => producerExecutionClient(socket);
+  function serve() {
+    return Bun.spawn([launcher, "api", "serve"], { env, stdout: "ignore", stderr: "pipe" });
+  }
+  async function ready() {
+    const deadline = Date.now() + 4000;
+    for (;;) {
+      try {
+        return await client().getStatus({}, { timeoutMs: 250 });
+      } catch (error) {
+        if (Date.now() >= deadline) throw new Error("Producer control service did not start", { cause: error });
+        await Bun.sleep(25);
+      }
+    }
+  }
+  try {
+    const unavailable = await cli(["status", "--json"]);
+    expect(unavailable.code).not.toBe(0);
+    expect(unavailable.stderr).toContain("Producer API is unavailable");
+    service = serve();
+    expect((await ready()).scheduler).toBe(SchedulerState.STOPPED);
+    const cliStatus = await cli(["status", "--json"]);
+    expect(cliStatus.code).toBe(0);
+    expect(JSON.parse(cliStatus.stdout)).toMatchObject({ schedulerState: "stopped", pendingSubmissions: 0 });
+
+    const read = await client().accessTaskStore({
+      projectId,
+      sourceFingerprint: projectFingerprint(source),
+      operation: TaskStoreOperation.CONTEXT,
+    });
+    expect(read.status).toBe(200);
+    expect(remoteReads).toBe(1);
+    await expect(
+      client().accessTaskStore({
+        projectId,
+        sourceFingerprint: "another-scope",
+        operation: TaskStoreOperation.CONTEXT,
+      }),
+    ).rejects.toMatchObject({ code: Code.FailedPrecondition });
+    expect(remoteReads).toBe(1);
+
+    const task = { key: "first", title: "First task", description: "Build it", acceptance: "Tests pass" };
+    const cycle = {
+      requestId: "invalid",
+      projectId,
+      title: "Cycle",
+      summary: "Invalid dependency",
+      tasks: [{ ...task, blockedBy: ["first"] }],
+    };
+    await expect(client().submitTaskGraph(cycle)).rejects.toMatchObject({ code: Code.InvalidArgument });
+    // A standalone Beads source grants task access, but does not enroll a project for execution.
+    const command = { requestId: "same-job", projectId, task };
+    const response = await client().submitJob(command);
+    const submission = response.submission;
+    expect(submission?.state).toBe(SubmissionState.FAILED);
+    if (!submission) throw new Error("No retained submission receipt");
+    await expect(client().submitJob({ ...command, task: { ...task, title: "Changed" } })).rejects.toMatchObject({
+      code: Code.AlreadyExists,
+    });
+
+    await client().stopScheduler({});
+    expect((await client().getStatus({})).scheduler).toBe(SchedulerState.STOPPED);
+    await client().stopControl({});
+    expect(await service.exited).toBe(0);
+    service = serve();
+    await ready();
+    expect((await client().getSubmission({ submissionId: submission.submissionId })).submission).toEqual(submission);
+    expect((await client().submitJob(command)).submission).toEqual(submission);
+  } finally {
+    if (service?.exitCode === null) {
+      service.kill("SIGTERM");
+      await service.exited;
+    }
+    beads.stop(true);
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 20_000);
+
+test("a job and a dependency graph survive a lost Beads reply and a control restart with the same IDs", async () => {
+  const directory = await mkdtemp("/tmp/studio-enqueue-");
+  const state = join(directory, "state");
+  const socket = join(state, "producer-api", "control.sock");
+  const config = join(directory, "config.json");
+  const agent = join(directory, "agent");
+  const repository = join(directory, "repository");
+  const tokenFile = join(directory, "service-token");
+  const projectId = randomUUID();
+  const scopes = { project_id: projectId, database: "fixture", backend: "dolt", dolt_mode: "server" };
+  const records = new Map<string, Record<string, unknown>>();
+  const edges: { issue_id: string; depends_on_id: string; type: string }[] = [];
+  let writes = 0;
+  const beads = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      if (request.headers.get("authorization") !== "Bearer graph-fixture-token")
+        return Response.json({ code: "forbidden" }, { status: 403 });
+      const url = new URL(request.url);
+      if (url.pathname === "/v0/beads/context")
+        return Response.json({
+          ...scopes,
+          capabilities: ["project.enforce", "issues.get", "issues.create", "issues.update"],
+        });
+      if (url.pathname === "/v0/beads/config/issue_prefix") return Response.json({ value: "fixture" });
+      if (url.pathname === "/v0/beads/issues:batchApply") {
+        const body = (await request.json()) as {
+          items: (
+            | { create: { id: string; key: string; title: string; metadata: Record<string, unknown> } }
+            | { dep_add: { source: { key: string }; target: { key: string }; type: string } }
+          )[];
+        };
+        const keys = new Map<string, string>();
+        for (const item of body.items) {
+          if ("create" in item) {
+            const { key, ...issue } = item.create;
+            if (records.has(issue.id)) return Response.json({ code: "exists" }, { status: 409 });
+            keys.set(key, issue.id);
+            records.set(issue.id, { assignee: "", ...issue, revision: "1" });
+          }
+        }
+        for (const item of body.items) {
+          if ("dep_add" in item) {
+            const edge = item.dep_add;
+            const source = keys.get(edge.source.key);
+            const target = keys.get(edge.target.key);
+            if (!source || !target) throw new Error("Invalid fixture edge");
+            edges.push({ issue_id: source, depends_on_id: target, type: edge.type });
+          }
+        }
+        writes++;
+        if (writes === 2) return Response.json({ code: "lost_response" }, { status: 503 });
+        return Response.json({ keys: Object.fromEntries(keys) });
+      }
+      if (url.pathname === "/v0/beads/dependencies") {
+        const query = url.searchParams.getAll("issue_id");
+        return Response.json({ items: edges.filter((edge) => query.includes(edge.issue_id)), missing: [] });
+      }
+      if (url.pathname === "/v0/beads/ready") return Response.json({ items: [], has_more: false });
+      const issue = records.get(url.pathname.split("/").at(-1) ?? "");
+      if (issue && request.method === "PATCH") {
+        const body = (await request.json()) as {
+          expected_version: string;
+          expected_assignee: string;
+          expected_status: string;
+          patch: { acceptance_criteria: string; metadata: { merge: Record<string, unknown> } };
+        };
+        if (
+          body.expected_version !== issue["revision"] ||
+          body.expected_assignee !== issue["assignee"] ||
+          body.expected_status !== issue["status"]
+        )
+          return Response.json({ code: "version_conflict" }, { status: 409 });
+        issue["acceptance_criteria"] = body.patch.acceptance_criteria;
+        issue["metadata"] = { ...(issue["metadata"] as Record<string, unknown>), ...body.patch.metadata.merge };
+        issue["revision"] = "2";
+        return Response.json({ issue, revision: "2" });
+      }
+      return issue ? Response.json(issue) : Response.json({ code: "not_found" }, { status: 404 });
+    },
+  });
+  const bd = join(directory, "fixture-bd");
+  const run = (args: string[]) => Bun.spawn([launcher, ...args], { env, stdout: "pipe", stderr: "pipe" });
+  const env = {
+    ...process.env,
+    STUDIO_CONFIG: config,
+    STUDIO_STATE_DIR: state,
+    STUDIO_PRODUCER_SOCKET: socket,
+    PI_CODING_AGENT_DIR: agent,
+    OPENAI_API_KEY: "fixture-key-unused-for-model-requests",
+    PATH: `${new URL("../scripts/", import.meta.url).pathname}:${process.env["PATH"] ?? ""}`,
+  };
+  const model = { provider: "openai", model: "gpt-4.1", reasoning: "off" };
+  await mkdir(agent);
+  await mkdir(repository);
+  const git = (args: string[]) => {
+    const result = Bun.spawnSync(
+      [
+        "git",
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "-c",
+        "core.hooksPath=/dev/null",
+        ...args,
+      ],
+      { cwd: repository },
+    );
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+  };
+  git(["init", "--initial-branch=main"]);
+  git(["commit", "--allow-empty", "-m", "fixture"]);
+  await writeFile(bd, `#!/bin/sh\nprintf '%s\\n' '${JSON.stringify(scopes)}'\n`, { mode: 0o700 });
+  await writeFile(tokenFile, "graph-fixture-token\n", { mode: 0o600 });
+  await writeFile(
+    config,
+    JSON.stringify({
+      integrations: { worktrees: { enabled: true, executable: process.execPath }, zellij: { enabled: false } },
+      profile: { lead: model, worker: model, reviewer: model, explorer: model },
+      runtime: {
+        enabled: true,
+        pollMs: 1000,
+        projects: [
+          {
+            root: repository,
+            base: "main",
+            beadsExecutable: bd,
+            beadsWorkspace: directory,
+            beadsDatabase: "fixture",
+            source: { url: beads.url.origin, projectId, tokenFile },
+          },
+        ],
+      },
+    }),
+  );
+  let service = run(["api", "serve"]);
+  const client = () => producerExecutionClient(socket);
+  const ready = async () => {
+    const deadline = Date.now() + 4_000;
+    for (;;) {
+      try {
+        return await client().getStatus({}, { timeoutMs: 250 });
+      } catch (error) {
+        if (Date.now() >= deadline) throw new Error("Producer API failed to become ready", { cause: error });
+        await Bun.sleep(25);
+      }
+    }
+  };
+  const task = { key: "first", title: "First", description: "First task", acceptance: "Build passes" };
+  try {
+    expect((await ready()).scheduler).toBe(SchedulerState.STOPPED);
+    const file = join(directory, "task.json");
+    await writeFile(file, JSON.stringify(task));
+    const invocation = run(["enqueue", "job", file, "--project", projectId, "--request-id", "job"]);
+    const stdout = await new Response(invocation.stdout).text();
+    expect(await invocation.exited).toBe(0);
+    expect(JSON.parse(stdout)).toMatchObject({ state: SubmissionState.ENQUEUED });
+    const graph = {
+      requestId: "graph",
+      projectId,
+      title: "Both tasks",
+      summary: "Run the prerequisite first",
+      tasks: [task, { ...task, key: "second", title: "Second", blockedBy: ["first"] }],
+    };
+    const { submission } = await client().submitTaskGraph(graph);
+    expect(submission).toMatchObject({ state: SubmissionState.ENQUEUED });
+    if (!submission?.taskIds["first"] || !submission.taskIds["second"]) throw new Error("Missing confirmed task IDs");
+    expect(edges).toContainEqual({
+      issue_id: submission.taskIds["second"],
+      depends_on_id: submission.taskIds["first"],
+      type: "blocks",
+    });
+    expect(writes).toBe(2);
+    await client().stopControl({});
+    expect(await service.exited).toBe(0);
+    service = run(["api", "serve"]);
+    expect((await ready()).scheduler).toBe(SchedulerState.STOPPED);
+    expect((await client().submitTaskGraph(graph)).submission).toEqual(submission);
+    expect(writes).toBe(2);
+    const indie = new URL(".", import.meta.resolve("@lanej/indie/package.json"));
+    const handoff = join(directory, "indie-handoff.ts");
+    await writeFile(
+      handoff,
+      `import { Discoveries } from ${JSON.stringify(new URL("discovery/store.ts", indie).href)};
+import { HandoffPhase } from ${JSON.stringify(new URL("discovery/model.ts", indie).href)};
+import { ExecutionStore } from ${JSON.stringify(new URL("execution/store.ts", indie).href)};
+import { handoffTaskIds } from ${JSON.stringify(new URL("execution/handoff-model.ts", indie).href)};
+import { approveHandoff, handoffTarget } from ${JSON.stringify(new URL("execution/handoff.ts", indie).href)};
+import { correctQueuedBead } from ${JSON.stringify(new URL("execution/amendment.ts", indie).href)};
+import { loadConfig } from ${JSON.stringify(new URL("config.ts", indie).href)};
+import { draftSchema, planDigest } from ${JSON.stringify(new URL("planning/plan.ts", indie).href)};
+const discoveries = new Discoveries();
+const store = new ExecutionStore();
+try {
+  const original = discoveries.create(${JSON.stringify(repository)}, crypto.randomUUID(), "Indie handoff");
+  const target = handoffTarget(await loadConfig(), original);
+  const draft = draftSchema.parse({ summary: "Resume a retained handoff", tasks: [${JSON.stringify(task)}] });
+  const digest = planDigest(draft);
+  const ids = handoffTaskIds("fixture", original.revision, draft);
+  const record = discoveries.change(original.id, (row) => {
+    row.leadPlan.draft = draft;
+    row.handoff = {
+      revision: row.revision, digest, target,
+      phase: HandoffPhase.Uncertain, operation: crypto.randomUUID(),
+    };
+  });
+  store.saveIntent(record.revision, { digest, project: target.id, target, draft, ids });
+  await approveHandoff(record, target, { kind: "headless" });
+  const confirmed = discoveries.get(record.id);
+  if (confirmed.handoff?.phase !== HandoffPhase.Complete || confirmed.graph?.first !== ids.first)
+    throw new Error("Indie did not retain the original approved graph identity");
+  const edited = await correctQueuedBead(confirmed, ids.first, "The fixture check passes", "Reviewed task", "1");
+  if (edited.acceptance_criteria !== "The fixture check passes")
+    throw new Error("The accepted amendment was not retained");
+  console.log(edited.id);
+} finally {
+  store.close();
+  discoveries.close();
+}`,
+    );
+    const indieChild = Bun.spawn([process.execPath, handoff], { env, stdout: "pipe", stderr: "pipe" });
+    const [updated, error] = await Promise.all([
+      new Response(indieChild.stdout).text(),
+      new Response(indieChild.stderr).text(),
+    ]);
+    if ((await indieChild.exited) !== 0) throw new Error(error);
+    expect(records.get(updated.trim())?.["acceptance_criteria"]).toBe("The fixture check passes");
+    expect(writes).toBe(3);
+    await client().startScheduler({});
+    const deadline = Date.now() + 4_000;
+    while ((await client().getStatus({})).scheduler !== SchedulerState.RUNNING) {
+      if (Date.now() >= deadline) throw new Error("Scheduler did not start");
+      await Bun.sleep(25);
+    }
+    await client().stopScheduler({});
+    const stopDeadline = Date.now() + 4_000;
+    while ((await client().getStatus({})).scheduler !== SchedulerState.STOPPED) {
+      if (Date.now() >= stopDeadline) throw new Error("Scheduler did not stop");
+      await Bun.sleep(25);
+    }
+  } finally {
+    if (service.exitCode === null) {
+      try {
+        await client().stopScheduler({});
+      } catch {}
+      service.kill("SIGTERM");
+      await service.exited;
+    }
+    beads.stop(true);
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 25_000);
