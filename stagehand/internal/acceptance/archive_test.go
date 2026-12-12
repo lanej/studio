@@ -3,6 +3,7 @@
 package acceptance
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,22 +35,49 @@ func TestArchiveCleanup(t *testing.T) {
 	filtered := f.run(f.binary, "status", "--owner-id", "archive-owner").stdout
 	lifecycleCheck(t, strings.Contains(filtered, "Owner status: archived"), "filtered owner status omitted Codex archival: %s", filtered)
 
-	// Default disabled, and a configured delay retains protection.
-	f.run(f.binary, "cleanup-archived", "--apply", "--json")
-	f.fail(f.binary, "internal-task-check", path)
-	f.write(f.env["WORKTREE_CONFIG"], `{"archive_cleanup":{"enabled":true,"grace_period":"7d"}}`)
-	f.run(f.binary, "cleanup-archived", "--apply", "--json")
-	f.fail(f.binary, "internal-task-check", path)
-	f.write(f.env["WORKTREE_CONFIG"], `{"archive_cleanup":{"enabled":true,"grace_period":"0"}}`)
-	f.run(f.binary, "cleanup-archived", "--json")
-	f.fail(f.binary, "internal-task-check", path)
-	// Dirty work survives automatic retirement and can be recovered on the retained branch.
-	f.write(filepath.Join(path, "valuable"), "keep my work\n")
-	f.run(f.binary, "cleanup-archived", "--apply", "--json")
-	//nolint:gosec // rationale: Read the test-owned allocated checkout to verify preservation.
-	if data, err := os.ReadFile(filepath.Join(path, "valuable")); err != nil || string(data) != "keep my work\n" {
-		t.Fatalf("lost dirty work: %q %v", data, err)
+	// The former entry points reject apply without touching the checkout.
+	for _, command := range []string{"cleanup-archived", "legacy-cleanup"} {
+		result := f.execute(f.repo, f.binary, command, "--apply", "--json")
+		lifecycleCheck(t, result.code == 2 && strings.Contains(result.stdout, "use prune") && f.exists(path),
+			"former cleanup command still accepted apply: %s, %v", command, result)
 	}
+
+	pruneArgs := []string{"prune", "--worktree", path, "--accept-recent", "--accept-unmerged"}
+
+	for _, config := range []string{"", `{"archive_cleanup":{"enabled":true,"grace_period":"7d"}}`} {
+		if config != "" {
+			f.write(f.env["WORKTREE_CONFIG"], config)
+		}
+
+		report := f.call(append(pruneArgs, "--apply")...)
+		retained := lifecycleRow(t, report, "worktrees", "path", path)
+		lifecycleCheck(t, retained["reason"] == "active task" && f.exists(path), "archive protection was lost: %v", retained)
+	}
+
+	f.write(f.env["WORKTREE_CONFIG"], `{"archive_cleanup":{"enabled":true,"grace_period":"0"}}`)
+	f.call(pruneArgs...)
+	f.fail(f.binary, "internal-task-check", path)
+
+	// A dirty archive candidate must keep both its local changes and task protection.
+	f.write(filepath.Join(path, "valuable"), "keep my work\n")
+	report := f.call(append(pruneArgs, "--apply")...)
+	retained := lifecycleRow(t, report, "worktrees", "path", path)
+	lifecycleCheck(t, retained["reason"] == "dirty" && f.read(filepath.Join(path, "valuable")) == "keep my work\n",
+		"dirty archive candidate was not retained: %v", retained)
+	f.fail(f.binary, "internal-task-check", path)
+
+	// Older releases could finish a task before removing its checkout.
+	f.call("finish", id)
+	taskFile := filepath.Join(f.env["XDG_STATE_HOME"], "worktree-manager", "tasks", id+".json")
+	record := lifecycleJSON(t, f.read(taskFile))
+	record["archive_retired"] = true
+
+	data, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f.write(taskFile, string(data))
 
 	// Missing archive metadata must retain this task and ancestors, while other checkouts remain eligible.
 	unrelatedRepo := filepath.Join(f.root, "unrelated-repo")
@@ -65,7 +93,6 @@ func TestArchiveCleanup(t *testing.T) {
 	f.run("sqlite3", database, "ALTER TABLE threads RENAME TO unavailable;")
 	row = lifecycleRow(t, f.call("status"), "tasks", "id", id)
 	lifecycleCheck(t, row["owner_status"] == "unavailable", "database failure looked like missing owner: %v", row)
-	f.fail(f.binary, "cleanup-archived", "--apply", "--json")
 	f.fail(f.binary, "internal-task-check", path)
 	f.fail(f.binary, "internal-task-check", f.repo)
 
@@ -99,15 +126,19 @@ func TestArchiveCleanup(t *testing.T) {
 	f.fail(f.binary, "internal-task-check", moved)
 	// A replacement registration at the old path must never be authorized by this task.
 	f.git("worktree", "add", "-qb", "replacement", path, "main")
-	f.fail(f.binary, "internal-archive-prune", id, path)
-	f.run(f.binary, "cleanup-archived", "--apply", "--json")
+	f.run(f.binary, "internal-task-check", path)
+
+	movedReport := f.call("prune", "--worktree", moved, "--apply")
+	movedRow := lifecycleRow(t, movedReport, "worktrees", "path", moved)
+	lifecycleCheck(t, movedRow["reason"] == "active task" && f.exists(moved) && f.exists(path),
+		"prune lost the retained task or affected the replacement checkout: %v", movedRow)
 	f.git("worktree", "remove", path)
 	f.git("worktree", "move", moved, path)
 	f.run("sqlite3", database, "DELETE FROM threads WHERE id='sibling';")
 	lifecycleRemove(f, filepath.Join(path, "valuable"))
 	f.write(filepath.Join(f.repo, ".git", "info", "exclude"), "private\n")
 	f.write(filepath.Join(path, "private"), "valuable ignored artifact\n")
-	f.run(f.binary, "cleanup-archived", "--apply", "--json")
+	f.call(append(pruneArgs, "--apply")...)
 
 	if _, err := os.Stat(filepath.Join(path, "private")); err != nil {
 		t.Fatal(err)
@@ -115,10 +146,9 @@ func TestArchiveCleanup(t *testing.T) {
 
 	lifecycleRemove(f, filepath.Join(path, "private"))
 
-	report := f.run(f.binary, "cleanup-archived", "--apply", "--json").stdout
-	if !strings.Contains(report, `"outcome":"removed"`) {
-		t.Fatalf("expected confirmed removal: %s", report)
-	}
+	report = f.call(append(pruneArgs, "--apply")...)
+	removed := lifecycleRow(t, report, "worktrees", "path", path)
+	lifecycleCheck(t, removed["outcome"] == "removed", "expected confirmed removal: %v", removed)
 
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
 		t.Fatalf("checkout remains: %v", err)

@@ -170,8 +170,8 @@ Archive cleanup is opt-in and applies only to manager-created Codex tasks with a
 `0` makes a task eligible on the first sweep after archival. Set a longer grace period such as `24h` or `7d` to delay eligibility. The clock starts at the later of archival and last thread activity; changing the setting affects the next sweep. Missing timestamps, unavailable SQLite metadata, an unarchived owner, or an unarchived thread working inside the checkout retain protection. An absent setting disables archive cleanup. `WORKTREE_CONFIG` can select another settings file, and `CODEX_HOME` selects the Codex state directory. The newest numeric `state_*.sqlite` database is read without modification; unsupported schemas retain worktrees.
 
 ```sh
-worktree cleanup-archived --json                 # Preview archive eligibility
-worktree cleanup-archived --apply --json         # Retire and safely prune eligible tasks
+worktree prune --all --json                      # Preview cleanup across registered repositories
+worktree prune --worktree PATH --apply --json    # Recheck and prune a single checkout
 ```
 
 ### Automatic Codex archive cleanup on macOS
@@ -182,6 +182,6 @@ At the scheduled time, Stagehand runs ordinary targeted prune for the exact owne
 
 Inspect the registered job with `launchctl print "gui/$(id -u)/com.lanej.stagehand.codex-archive"`. To remove it, run `launchctl bootout "gui/$(id -u)/com.lanej.stagehand.codex-archive"` and remove `~/Library/LaunchAgents/com.lanej.stagehand.codex-archive.plist`.
 
-The preview reports archive eligibility; `--apply` invokes the existing prune engine for its complete safety inspection and reports that result per task. An eligible task is finished and its manager-owned native lock released, even when pruning retains its files. Dirty files, valuable ignored artifacts, other active tasks, running processes, native locks owned by others, and unfinished Git operations retain the checkout. Recent commits and unmerged commits are allowed only under prune's existing rules; named branches and their commits remain available after removal. No branches are deleted and no files are force-discarded. Reopening an automatically retired chat restores its task-protection fence, including during ordinary prune. Do not downgrade the manager while archived tasks still require this fence; older versions do not understand the new `archive_retired` task field.
+A retained checkout keeps its task protection. Stagehand finishes the task only after `prune` confirms removal. Earlier versions could mark an archived task finished while keeping its checkout. Stagehand still checks those saved task records so reopening the thread restores protection for the retained checkout.
 
 Codex App also manages its own worktrees. This feature does not adopt or remove app-created worktrees or legacy checkouts without native manager task identity.

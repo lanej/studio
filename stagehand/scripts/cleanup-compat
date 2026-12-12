@@ -1,2 +1,2 @@
 #!/bin/sh
-exec "${WORKTREE_BINARY:?Set WORKTREE_BINARY}" legacy-cleanup "$@"
+exec "${WORKTREE_BINARY:?Set WORKTREE_BINARY}" prune "$@"

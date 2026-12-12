@@ -272,7 +272,7 @@ exec sleep 600`)
 	// rationale: Opposing redirections keep each tested stream on a PTY while making crossed output observable separately.
 	tableDiagnostics := filepath.Join(f.root, "table-stderr")
 	previewEnv["WORKTREE_TEST_STREAM_CAPTURE"] = tableDiagnostics
-	terminal := terminalRun("table-terminal", `exec "$WORKTREE_BINARY" legacy-cleanup 2>"$WORKTREE_TEST_STREAM_CAPTURE"`)
+	terminal := terminalRun("table-terminal", `exec "$WORKTREE_BINARY" prune 2>"$WORKTREE_TEST_STREAM_CAPTURE"`)
 	coloredPreview := terminal.stdout
 	cleanupRequire(t, terminal.code == 0 && terminal.stderr == "", "table terminal status=%d: %s%s", terminal.code, terminal.stdout, terminal.stderr)
 	cleanupContains(t, coloredPreview, "\x1b[32m       7\x1b[0m", "\x1b[31m       1\x1b[0m", "\x1b[31mMerge conflicts:\x1b[0m")
@@ -280,7 +280,7 @@ exec sleep 600`)
 
 	plainTablePath := filepath.Join(f.root, "progress-stdout")
 	previewEnv["WORKTREE_TEST_STREAM_CAPTURE"] = plainTablePath
-	progressTerminal := terminalRun("progress-terminal", `exec "$WORKTREE_BINARY" legacy-cleanup >"$WORKTREE_TEST_STREAM_CAPTURE"`)
+	progressTerminal := terminalRun("progress-terminal", `exec "$WORKTREE_BINARY" prune >"$WORKTREE_TEST_STREAM_CAPTURE"`)
 	progress := progressTerminal.stdout
 	plainTable := f.read(plainTablePath)
 
@@ -299,7 +299,7 @@ exec sleep 600`)
 	// rationale: A fixture-owned descriptor swap must contradict the same stream-boundary assertion.
 	crossedTablePath := filepath.Join(f.root, "crossed-stdout")
 	previewEnv["WORKTREE_TEST_STREAM_CAPTURE"] = crossedTablePath
-	crossed := terminalRun("crossed-terminal", `exec 1>"$WORKTREE_TEST_STREAM_CAPTURE"; exec "$WORKTREE_BINARY" legacy-cleanup 3>&1 1>&2 2>&3`)
+	crossed := terminalRun("crossed-terminal", `exec 1>"$WORKTREE_TEST_STREAM_CAPTURE"; exec "$WORKTREE_BINARY" prune 3>&1 1>&2 2>&3`)
 	cleanupRequire(t, crossed.code == 0 && crossed.stderr == "", "descriptor-swap fixture failed: %+v", crossed)
 	cleanupContains(t, crossed.stdout, "REPOSITORY")
 	cleanupRequire(t, !streamsSeparated(f.read(crossedTablePath), crossed.stdout), "descriptor swap escaped the stream-boundary assertion")
@@ -308,7 +308,7 @@ exec sleep 600`)
 	cleanupRequire(t, !regexp.MustCompile(`\x1b\[[0-9;]*m *0`).MatchString(zeroLine), "zero styled: %s", zeroLine)
 	preview := regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`).ReplaceAllString(coloredPreview, "")
 	preview = strings.ReplaceAll(strings.ReplaceAll(preview, "\r\n", "\n"), "\r", "\n")
-	cleanupContains(t, preview, "Repositories checked: 2", "REPOSITORY", "BASE", "CODEX SESSION", "4 worktree(s) would be removed", "Estimated reclaimable space", "reserved Treehouse pool", "ignored files", "hidden index flags", "Git operation in progress")
+	cleanupContains(t, preview, "Repositories checked: 2", "REPOSITORY", "BASE", "CODEX SESSION", "5 worktree(s) would be removed", "Estimated reclaimable space", "remove-registration", "reserved Treehouse pool", "ignored files", "hidden index flags", "Git operation in progress")
 	cleanupRequire(t, strings.Count(preview, "DISK USAGE") == 1, "repeated report: %s", preview)
 
 	if hasSQLite {
@@ -337,7 +337,7 @@ exec sleep 600`)
 	table := strings.SplitN(strings.SplitN(preview, header+"\n", 2)[1], "\n\n", 2)[0]
 	sizes := []string{}
 	numeric := []float64{}
-	units := map[string]float64{"KiB": 1, "MiB": 1024, "GiB": 1024 * 1024, "TiB": 1024 * 1024 * 1024, "PiB": 1024 * 1024 * 1024 * 1024}
+	units := map[string]float64{"B": 1.0 / 1024, "KiB": 1, "MiB": 1024, "GiB": 1024 * 1024, "TiB": 1024 * 1024 * 1024, "PiB": 1024 * 1024 * 1024 * 1024}
 
 	for _, line := range strings.Split(table, "\n") {
 		if line == "" {
@@ -361,12 +361,13 @@ exec sleep 600`)
 		}
 	}
 
-	cleanupRequire(t, len(sizes) > 1 && sizes[len(sizes)-1] == "-" && len(numeric) == len(sizes)-1 && sort.Float64sAreSorted(numeric), "unsorted/unknown sizes: %v", sizes)
+	cleanupRequire(t, len(sizes) > 1 && sizes[0] == "0 B" && len(numeric) == len(sizes) && sort.Float64sAreSorted(numeric), "unsorted/unknown sizes: %v", sizes)
 	cleanupRequire(t, strings.Contains(strings.Join(sizes, " "), "MiB") && strings.Contains(strings.Join(sizes, " "), "KiB"), "missing mixed sizes: %v", sizes)
 
 	result := run(f.root, toolEnv, "-y", root)
 	cleanupRequire(t, !strings.Contains(result, "\x1b["), "nonterminal color: %s", result)
-	cleanupContains(t, result, "Removed 3 worktree(s)", "active process", "merge conflicts")
+	cleanupContains(t, result, "Removed 4 worktree(s)", "Removed stale Git registration", "active process", "merge conflicts")
+	cleanupRequire(t, !strings.Contains(f.gitAt(app, "worktree", "list", "--porcelain"), "worktree "+missing+"\n"), "missing checkout is still registered")
 	cleanupRequire(t, !f.exists(disposable) && !f.exists(dependencies) && !f.exists(completed), "eligible candidates retained")
 
 	for _, path := range []string{dirty, active, locked, pooled, nestedCheckout, operation, conflicted} {
@@ -466,10 +467,11 @@ exec sleep 600`)
 	single := singleRows[forceCheckout]
 	expectedChecks := []any{"dirty", "ignored", "unmerged", "recent"}
 	cleanupRequire(t, len(singleRows) == 1 && reflect.DeepEqual(singlePreview["accepted_checks"], expectedChecks) && single["action"] == "force-remove" && single["status"] == "force-remove (dirty,ignored,unmerged,recent)" && reflect.DeepEqual(single["accepted_conditions"], expectedChecks), "single acceptance: %+v", singlePreview)
-	age, ok := single["head_age_seconds"].(float64)
-	cleanupRequire(t, ok && age < 24*3600, "wrong recent age: %+v", single)
+	ageText, ok := single["head_age_seconds"].(string)
+	age, parseErr := strconv.Atoi(ageText)
+	cleanupRequire(t, ok && parseErr == nil && age < 24*3600, "wrong recent age: %+v", single)
 
-	incompatible := f.execute(f.root, f.binary, "legacy-cleanup", "--force", "--wip-push", "-y", root)
+	incompatible := f.execute(f.root, f.binary, "prune", "--force", "--wip-push", "-y", root)
 	cleanupRequire(t, incompatible.code == 1 && strings.Contains(incompatible.stderr, "--force excludes --wip-push"), "incompatible acceptance: %+v", incompatible)
 	cleanupRequire(t, f.exists(forceCheckout) && f.gitAt(app, "for-each-ref", "refs/heads/wip/cleanup/") == "", "incompatible operation changed state")
 	checkedPath := filepath.Join(f.root, "last-inspected-checkout")
@@ -481,7 +483,13 @@ exec sleep 600`)
 	}
 
 	cleanupExecutable(f, filepath.Join(wrappers, "lsof"), `#!/bin/sh
-if [ -f "$WORKTREE_TEST_CHECKED_PATH" ] && [ "$(cat "$WORKTREE_TEST_CHECKED_PATH")" = "$WORKTREE_TEST_RECHECK" ] && [ ! -e "$WORKTREE_TEST_ACTIVITY_MARKER" ]; then
+# Prune snapshots activity during preview and apply planning before the removal recheck.
+counter="$WORKTREE_TEST_ACTIVITY_MARKER.calls"
+n=0
+if [ -f "$counter" ]; then n=$(cat "$counter"); fi
+n=$((n+1))
+printf '%s\n' "$n" > "$counter"
+if [ "$n" -gt 2 ] && [ -f "$WORKTREE_TEST_CHECKED_PATH" ] && [ "$(cat "$WORKTREE_TEST_CHECKED_PATH")" = "$WORKTREE_TEST_RECHECK" ] && [ ! -e "$WORKTREE_TEST_ACTIVITY_MARKER" ]; then
  : > "$WORKTREE_TEST_ACTIVITY_MARKER"
  case "$WORKTREE_TEST_ACTIVITY_EVENT" in
  ignored) mkdir "$WORKTREE_TEST_RECHECK/evidence"; printf 'retain late ignored artifact\n' > "$WORKTREE_TEST_RECHECK/evidence/report.txt" ;;

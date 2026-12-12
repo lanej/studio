@@ -35,7 +35,6 @@ type inventory struct {
 type policy struct {
 	archiveSessions  archiveSessionRepository
 	codexOwners      codexOwnerObserver
-	archiveTaskID    string
 	archiveHookOwner string
 	reported         bool
 	localEnv         []string

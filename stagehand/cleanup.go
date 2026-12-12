@@ -92,7 +92,6 @@ func recoveryAllowed(raw string) (bool, error) {
 
 type cleanupRequest struct {
 	Args         []string
-	Modern       bool
 	Capture      bool
 	Repositories []string
 	ForceTaskID  string
@@ -142,18 +141,11 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 		filtered = append(filtered, "WORKTREE_MANAGER_FORCE_TASK="+request.ForceTaskID)
 	}
 
-	if p.archiveTaskID != "" {
-		filtered = append(filtered, "WORKTREE_MANAGER_ARCHIVE_TASK="+p.archiveTaskID)
-	}
-
 	if p.archiveHookOwner != "" {
 		filtered = append(filtered, "WORKTREE_MANAGER_ARCHIVE_HOOK_OWNER="+p.archiveHookOwner)
 	}
 
 	filtered = append(filtered, "WORKTREE_MANAGER_EXECUTABLE="+executable, "TMPDIR="+stage)
-	if request.Modern {
-		filtered = append(filtered, "WORKTREE_MANAGER_MODERN=1")
-	}
 
 	for _, field := range []struct {
 		name  string
@@ -216,11 +208,6 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 	return result, err
 }
 
-func (p *policy) cleanup(args []string, modern, capture bool) (int, error) {
-	result, err := p.runCleanup(cleanupRequest{Args: args, Modern: modern, Capture: capture})
-	return result.Status, err
-}
-
 func (p *policy) prune(args []string) (status int, resultErr error) {
 	cleanArgs, options, parseErr := pruneArguments(args)
 	if parseErr != nil {
@@ -230,7 +217,7 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 	machine, all, apply := options.machine, options.all, options.apply
 
 	if contains(cleanArgs, "-h") || contains(cleanArgs, "--help") {
-		result, err := p.runCleanup(cleanupRequest{Args: []string{"-h"}, Modern: true})
+		result, err := p.runCleanup(cleanupRequest{Args: []string{"-h"}})
 		return result.Status, err
 	}
 
@@ -241,7 +228,7 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 
 	var archived map[string]pruneArchiveCandidate
 
-	if p.archiveTaskID == "" && !options.force && !contains(cleanArgs, "--wip-push") &&
+	if !options.force && !contains(cleanArgs, "--wip-push") &&
 		!contains(cleanArgs, "--accept-dirty") && !contains(cleanArgs, "--accept-ignored") {
 		var archiveErr error
 
@@ -308,7 +295,7 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 	}
 
 	if !apply && !machine {
-		result, err := p.runCleanup(cleanupRequest{Args: cleanArgs, Modern: true, Repositories: repositories, ForceTaskID: forcedTask.ID, Archived: archiveFields})
+		result, err := p.runCleanup(cleanupRequest{Args: cleanArgs, Repositories: repositories, ForceTaskID: forcedTask.ID, Archived: archiveFields})
 		staleRows, staleErr := processStaleRepositories(staleRepositories, false)
 
 		return result.Status, errors.Join(err, staleErr, showStaleRepositories(staleRows))
@@ -316,7 +303,7 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 
 	previewArgs := append([]string{"--json"}, cleanArgs...)
 
-	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Modern: true, Capture: true, Repositories: repositories, ForceTaskID: forcedTask.ID, Archived: archiveFields})
+	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Capture: true, Repositories: repositories, ForceTaskID: forcedTask.ID, Archived: archiveFields})
 	data, code := preview.Output, preview.Status
 
 	if err != nil {
@@ -439,7 +426,7 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 
 	applyArgs := append([]string{"-y"}, cleanArgs...)
 
-	applied, err := p.runCleanup(cleanupRequest{Args: applyArgs, Modern: true, Capture: machine, Repositories: available, Candidates: candidates, Stale: staleCandidates, ForceTaskID: forcedTask.ID, Archived: archiveFields})
+	applied, err := p.runCleanup(cleanupRequest{Args: applyArgs, Capture: machine, Repositories: available, Candidates: candidates, Stale: staleCandidates, ForceTaskID: forcedTask.ID, Archived: archiveFields})
 	if err != nil {
 		return 1, err
 	}

@@ -229,8 +229,8 @@ if [[ "$WIP_PUSH" -eq 1 && ( "$ACCEPT_DIRTY" -eq 1 || "$ACCEPT_IGNORED" -eq 1 ||
     echo "error: --accept-dirty, --accept-ignored, and --accept-unmerged exclude --wip-push" >&2
     exit 1
 fi
-if [[ "$JSON" -eq 1 && ( "$APPLY" -eq 1 || ( "$WIP_PUSH" -eq 1 && "${WORKTREE_MANAGER_MODERN:-0}" != 1 ) ) ]]; then
-    echo "error: --json supports inspection only; omit -y and --wip-push" >&2
+if [[ "$JSON" -eq 1 && "$APPLY" -eq 1 ]]; then
+    echo "error: the cleanup engine only inspects in JSON mode" >&2
     exit 1
 fi
 [[ "$AGE_HOURS" =~ ^[0-9]+$ ]] \
@@ -245,7 +245,7 @@ CONFLICT_FILES=$(( 10#$CONFLICT_FILES ))
 SCAN_TREE=1
 if [[ -n "$TARGET_WORKTREE" ]]; then
     [[ $# -eq 0 ]] || { echo "error: --worktree excludes DIRECTORY" >&2; exit 1; }
-    if [[ ${WORKTREE_MANAGER_MODERN:-} == 1 && ! -e "$TARGET_WORKTREE" && ! -L "$TARGET_WORKTREE" ]]; then
+    if [[ ! -e "$TARGET_WORKTREE" && ! -L "$TARGET_WORKTREE" ]]; then
         target_parent="$(cd -- "$(dirname -- "$TARGET_WORKTREE")" 2>/dev/null && pwd -P)" || {
             echo "error: the missing worktree's parent directory is unavailable" >&2
             exit 1
@@ -360,7 +360,7 @@ check_worktree() {
     [[ "$1" == "$PRIMARY_WORKTREE" ]] && return 0
     checked_worktrees=$(( checked_worktrees + 1 ))
     start_spinner "Scanning repositories $repositories_checked/${#repositories[@]}; worktrees checked: $checked_worktrees..."
-    if [[ ${WORKTREE_MANAGER_MODERN:-} == 1 && ! -e "$1" && ! -L "$1" ]]; then
+    if [[ ! -e "$1" && ! -L "$1" ]]; then
         evaluate_stale "$@"
     elif [[ -n "$BASE_BRANCH" || "$WIP_PUSH" -eq 1 ]]; then
         evaluate "$@"
@@ -1432,13 +1432,6 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
     if [[ "$WIP_PUSH" -eq 1 ]] \
         && ! save_wip_worktree "$path" "${removal_urls[i]}" "${removal_branches[i]}"; then
         echo "Retaining $path: $CHECK_REASON" >&2
-        errors=$(( errors + 1 ))
-        continue
-    fi
-    # Archive sweeps additionally pin the exact task registration after activity checks.
-    if [[ -n ${WORKTREE_MANAGER_ARCHIVE_TASK:-} ]] \
-        && ! "$WORKTREE_MANAGER_EXECUTABLE" internal-task-check "$path"; then
-        echo "Retaining $path: archive identity or protection changed" >&2
         errors=$(( errors + 1 ))
         continue
     fi
