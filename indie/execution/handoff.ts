@@ -1,5 +1,6 @@
 import { assertVerificationIsolation } from "./sandbox.ts";
 import { isDeepStrictEqual } from "node:util";
+import { create, toBinary } from "@bufbuild/protobuf";
 import { realpathSync } from "node:fs";
 import { z } from "zod";
 import { loadConfig, requireProfile, workerForTask, type StudioConfig } from "../config.ts";
@@ -15,8 +16,13 @@ import { processMatchesStart, processStart } from "../process.ts";
 import { assertRuntimeProfile, profileDigest } from "./profile.ts";
 import { verifyInteractiveTarget } from "./interactive-target.ts";
 import { setTimeout as delay } from "node:timers/promises";
-import { SubmissionState } from "../generated/producer/execution_pb.ts";
-import { producerExecutionClient, producerJsonObject, projectFingerprint } from "../integrations/producer-api.ts";
+import { SubmissionState, SubmitTaskGraphRequestSchema } from "../generated/producer/execution_pb.ts";
+import {
+  producerExecutionClient,
+  producerJsonObject,
+  producerRequestLimitBytes,
+  projectFingerprint,
+} from "../integrations/producer-api.ts";
 
 export function handoffWorkers(config: StudioConfig, draft: LeadDraft | null): PlanWorkers | undefined {
   const assigned = draft?.tasks.filter((task) => task.assignment !== undefined) ?? [];
@@ -162,8 +168,7 @@ export async function approveHandoff(
   if (draft === null) throw new Error("No breakdown to approve");
   const digest = planDigest(draft);
   try {
-    submitted = true;
-    const { submission } = await client.submitTaskGraph({
+    const request = create(SubmitTaskGraphRequestSchema, {
       requestId: record.revision,
       projectId: project.id,
       title: record.title,
@@ -186,6 +191,12 @@ export async function approveHandoff(
             : producerJsonObject.parse(JSON.parse(JSON.stringify(locked.specification))),
       },
     });
+    if (toBinary(SubmitTaskGraphRequestSchema, request).byteLength > producerRequestLimitBytes)
+      throw new Error(
+        "The plan and specification exceed Producer’s 1 MiB request limit. Shorten them and review again.",
+      );
+    submitted = true;
+    const { submission } = await client.submitTaskGraph(request);
     if (submission?.state === SubmissionState.FAILED) submitted = false;
     if (submission?.state !== SubmissionState.ENQUEUED)
       throw new Error(submission?.detail ?? "Producer did not confirm that the graph was queued");

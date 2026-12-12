@@ -342,9 +342,10 @@ import { correctQueuedBead } from ${JSON.stringify(new URL("execution/amendment.
 import { loadConfig } from ${JSON.stringify(new URL("config.ts", indie).href)};
 import { draftSchema, planDigest } from ${JSON.stringify(new URL("planning/plan.ts", indie).href)};
 import { readySpecification } from ${JSON.stringify(new URL("tests/fixtures/socrates.ts", indie).href)};
-import { specificationToken } from ${JSON.stringify(new URL("socrates/assessment.ts", indie).href)};
+import { coverageToken, specificationToken } from ${JSON.stringify(new URL("socrates/assessment.ts", indie).href)};
 import { producerExecutionClient, projectFingerprint } from ${JSON.stringify(new URL("integrations/producer-api.ts", indie).href)};
 import { rm, writeFile } from "node:fs/promises";
+import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
 const discoveries = new Discoveries();
 const store = new ExecutionStore();
@@ -354,14 +355,33 @@ try {
   const retryDraft = draftSchema.parse({ summary: "Approve again after a definite failure", tasks: [
     { ...${JSON.stringify(task)}, delivery: "local", requirements: ["R1"] },
   ] });
-  const reviewed = discoveries.change(retry.id, (row) => {
-    row.specification = readySpecification(row.revision);
-    row.planSpecificationRevision = specificationToken(row.specification);
-    row.leadPlan.draft = retryDraft;
-  });
+  function reviewWithDecisions(id, count) {
+    return discoveries.change(id, (row) => {
+      const specification = readySpecification(row.revision);
+      const wide = "界".repeat(1900);
+      specification.draft.decisions.push(...Array.from({ length: count }, (_, index) => ({
+        id: "D" + String(index + 21), disposition: "resolved", basis: "decided",
+        decision: "Retain " + wide, evidence: "Observed " + wide, uncertainty: wide,
+      })));
+      specification.coverageRevision = coverageToken(specification);
+      row.specification = specification;
+      row.planSpecificationRevision = specificationToken(row.specification);
+      row.leadPlan.draft = retryDraft;
+    });
+  }
+  const reviewed = reviewWithDecisions(retry.id, 22);
   const retryTarget = handoffTarget(await loadConfig(), reviewed);
   const firstAt = "2026-12-10T09:00:00.000Z";
   const renewedAt = "2026-12-10T10:00:00.000Z";
+  const tooLarge = discoveries.create(${JSON.stringify(repository)}, crypto.randomUUID(), "Large reviewed plan");
+  const oversized = reviewWithDecisions(tooLarge.id, 65);
+  await assert.rejects(approveHandoff(oversized, retryTarget, { kind: "headless" }, undefined, firstAt), /1 MiB request limit/u);
+  assert.deepEqual(discoveries.get(tooLarge.id), oversized);
+  assert.equal(discoveries.change(tooLarge.id, row => { row.title = "Still editable"; }).title, "Still editable");
+  {
+    using journal = new Database(${JSON.stringify(join(state, "producer-api", "submissions.sqlite"))}, { readonly: true });
+    assert.equal(journal.query("SELECT id FROM submissions WHERE request_id=?").get(oversized.revision), null);
+  }
   await writeFile(retryPath, "");
   await assert.rejects(approveHandoff(reviewed, retryTarget, { kind: "headless" }, undefined, firstAt), /fixture-bd/u);
   assert.deepEqual(discoveries.get(retry.id), reviewed);

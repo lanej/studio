@@ -44,6 +44,8 @@ producer status --json
 
 A job file describes one task with `key`, `title`, `description`, and `acceptance`. A graph file is `{"title":"Release work","draft":{"summary":"Deliver the release","tasks":[...]}}`. Each task can name dependencies by key in `blockedBy`. Both enter the same Beads-backed scheduler. Enqueueing returns a durable receipt for acceptance, confirmed enqueueing, failure, or uncertainty. Reuse the original request ID and input when retrying. After a definite pre-creation failure, Indie can renew the approval timestamp for the same reviewed plan. An enqueued receipt confirms task creation. Execution phases are available separately through the status API.
 
+Execution API requests are limited to 1 MiB. Indie measures the encoded graph and retained specification before sending. If they exceed the limit, the plan stays editable so the operator can shorten and review it again.
+
 ## Indie integration
 
 Producer owns Beads connections, credentials, and task operations, including the read-only native workspace reader. Indie sends its approved plan revision and task requests over the private control socket. Both components use the existing Studio configuration and retained SQLite format, so existing task IDs, claims, and attempts carry forward. Install compatible versions and restart the control API after upgrading. A running Producer process holds a shared lock on its installed Indie package. Stop the control API and supervisor and let active task hosts settle before upgrading Indie. The runtime and dashboard sources were extracted from the [Studio source at the split](https://github.com/lanej/studio/tree/a948cf614dcb98da598d6a8d2a5f527ab0a3ea27/execution).

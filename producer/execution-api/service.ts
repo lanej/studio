@@ -7,7 +7,7 @@ import { create } from "@bufbuild/protobuf";
 import { ExecutionStore } from "@lanej/indie/execution/store.ts";
 import { changeRuntimeBead, deleteRuntimeBead, inspectRuntimeBead } from "@lanej/indie/execution/status-beads.ts";
 import { stateDirectory } from "@lanej/indie/config/state.ts";
-import { projectFingerprint } from "@lanej/indie/integrations/producer-api.ts";
+import { producerRequestLimitBytes, projectFingerprint } from "@lanej/indie/integrations/producer-api.ts";
 import { clearStaleSocket, lockSocket, prepareDirectory } from "../private-socket.ts";
 import { approveManualMerge, retryAttempt } from "../runtime/cli.ts";
 import { answerDecision } from "../runtime/decisions.ts";
@@ -72,7 +72,7 @@ export async function startExecutionService(path: string, stopControl?: () => vo
       connectNodeAdapter({
         grpc: false,
         grpcWeb: false,
-        readMaxBytes: 256 * 1024,
+        readMaxBytes: producerRequestLimitBytes,
         writeMaxBytes: 8 * 1024 * 1024,
         interceptors: [
           (next) => async (request) => {

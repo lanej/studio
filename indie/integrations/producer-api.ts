@@ -8,6 +8,7 @@ import { stateDirectory } from "../config/state.ts";
 import { ExecutionService } from "../generated/producer/execution_pb.ts";
 
 export const producerJsonObject = z.record(z.string(), z.json());
+export const producerRequestLimitBytes = 1024 * 1024;
 
 export function producerSocket(): string {
   return resolve(process.env["STUDIO_PRODUCER_SOCKET"] ?? join(stateDirectory(), "producer-api", "control.sock"));
@@ -41,6 +42,7 @@ export function producerExecutionClient(path = producerSocket()) {
     createConnectTransport({
       httpVersion: "1.1",
       baseUrl: "http://localhost",
+      useBinaryFormat: true,
       nodeOptions: { socketPath, agent: false },
       defaultTimeoutMs: 30_000,
     }),
