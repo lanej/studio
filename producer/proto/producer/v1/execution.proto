@@ -19,6 +19,8 @@ service ExecutionService {
   rpc ApproveMerge(ApproveMergeRequest) returns (ApproveMergeResponse);
   rpc StopControl(StopControlRequest) returns (StopControlResponse);
   rpc ChangeTask(ChangeTaskRequest) returns (ChangeTaskResponse);
+  // Inspect an enrolled task and its current runtime blocker.
+  rpc InspectTask(InspectTaskRequest) returns (InspectTaskResponse);
 
   // Compatibility for existing Indie task, inspection, and amendment workflows.
   rpc AccessTaskStore(AccessTaskStoreRequest) returns (AccessTaskStoreResponse);
@@ -256,4 +258,16 @@ message TaskEdit {
 
 message ChangeTaskResponse {
   google.protobuf.Struct task = 1;
+}
+
+message InspectTaskRequest {
+  string project_id = 1;
+  string task_id = 2;
+  string source_fingerprint = 3;
+}
+
+message InspectTaskResponse {
+  // The existing Beads task record, including its revision and handoff metadata.
+  google.protobuf.Struct task = 1;
+  optional string blocked = 2;
 }

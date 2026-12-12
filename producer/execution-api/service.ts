@@ -95,6 +95,13 @@ export async function startExecutionService(path: string, stopControl?: () => vo
         routes(router) {
           router.service(ExecutionService, {
             accessTaskStore,
+            async inspectTask({ projectId, taskId, sourceFingerprint }) {
+              if (projectId === "" || taskId === "" || !/^[0-9a-f]{64}$/u.test(sourceFingerprint)) {
+                throw new ConnectError("Provide the project, task and Beads authority fingerprint", Code.InvalidArgument);
+              }
+              const { bead, blocked } = await inspectRuntimeBead({ project: projectId, id: taskId }, sourceFingerprint);
+              return { task: protobufStruct(bead), blocked };
+            },
             async changeTask({ projectId, taskId, action, expectedRevision, sourceFingerprint }) {
               const target = { project: projectId, id: taskId };
               if (action.case === undefined || (action.case === "confirmDeleteTaskId" && action.value !== taskId))

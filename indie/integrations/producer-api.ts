@@ -6,6 +6,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { stateDirectory } from "../config/state.ts";
 import { ExecutionService } from "../generated/producer/execution_pb.ts";
+import type { RuntimeProject } from "../execution/target.ts";
+import { beadSchema } from "../tasks/service-contracts.ts";
 
 export const producerJsonObject = z.record(z.string(), z.json());
 export const producerRequestLimitBytes = 1024 * 1024;
@@ -56,4 +58,23 @@ export function projectFingerprint(project: unknown): string {
       : value,
   );
   return createHash("sha256").update(serialized).digest("hex");
+}
+
+export async function inspectProducerTask(
+  source: RuntimeProject["source"],
+  taskId: string,
+  options: { signal?: AbortSignal | undefined; socket?: string } = {},
+) {
+  const { task, blocked } = await producerExecutionClient(options.socket).inspectTask(
+    { projectId: source.projectId, taskId, sourceFingerprint: projectFingerprint(source) },
+    options.signal === undefined ? undefined : { signal: options.signal },
+  );
+  if (task === undefined) {
+    throw new Error("Producer did not return the requested task");
+  }
+  const bead = beadSchema.parse(task);
+  if (bead.id !== taskId) {
+    throw new Error("Producer returned a different task");
+  }
+  return { bead, blocked };
 }
