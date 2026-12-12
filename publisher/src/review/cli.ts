@@ -22,6 +22,7 @@ import { ReviewPublicationStore } from "./publication-store.js";
 function trustedDirectory(directory: string): Stats {
   const parent = dirname(directory);
   if (parent !== directory) trustedDirectory(parent);
+
   const stat = lstatSync(directory);
   const owner = process.geteuid?.();
   if (
@@ -31,6 +32,7 @@ function trustedDirectory(directory: string): Stats {
   ) {
     throw new Error("Producer Unix socket directory has an untrusted ancestor");
   }
+
   return stat;
 }
 
@@ -51,6 +53,7 @@ export function producerClient(path: string) {
   ) {
     throw new Error("Expected a private Producer Unix socket and directory owned by the current user");
   }
+
   return createClient(
     ReviewService,
     createConnectTransport({
@@ -76,6 +79,7 @@ export async function reviewCLI(parsed: ParsedCommand): Promise<void> {
   if (input === undefined || directory === undefined || typeof socketPath !== "string") {
     throw new Error("A Producer socket, Publisher state directory and review target are required");
   }
+
   switch (command) {
     case "review-request":
       printResult(parsed, await requestReview(parsed, input, socketPath, directory));
@@ -111,6 +115,7 @@ async function requestReview(parsed: ParsedCommand, input: string, socketPath: s
   const pullRequestUrl = canonicalPR(input);
   const requestId = parsed.values["request-id"];
   if (requestId === undefined) throw new Error("A stable review request ID is required");
+
   const client = producerClient(socketPath);
   const request = { pullRequestUrl, requestId };
   let reviewId: string;
@@ -120,10 +125,12 @@ async function requestReview(parsed: ParsedCommand, input: string, socketPath: s
     if (!(error instanceof ConnectError) || error.code !== Code.NotFound) {
       throw error instanceof Error ? error : new Error(String(error));
     }
+
     await trackedDraft(directory, pullRequestUrl);
     ({ reviewId } = await submitReviewRequest(client, request, parsed));
   }
   if (reviewId === "") throw new Error("Producer did not return a review ID");
+
   return { reviewId, pullRequestUrl };
 }
 
@@ -146,6 +153,7 @@ async function submitReviewRequest(
     if (error instanceof ConnectError && error.code === Code.Unimplemented) {
       throw new Error("Update Producer to a version that accepts assessed review requests.", { cause: error });
     }
+
     throw error;
   }
 }
@@ -158,8 +166,10 @@ async function publishCompletedReview(parsed: ParsedCommand, reviewId: string, s
       printResult(parsed, { reviewId, ...receipt });
       return;
     }
+
     const review = await loadReview(socketPath, reviewId);
     if (review.state.case !== "completed") throw new Error("Producer review has not completed");
+
     const pullRequestUrl = canonicalPR(review.pullRequestUrl);
     await trackedDraft(directory, pullRequestUrl);
     const completed = review.state.value;
@@ -206,5 +216,6 @@ async function loadReview(socketPath: string, input: string) {
   if (review?.reviewId !== input || review.state.case === undefined) {
     throw new Error("Producer did not return the requested review");
   }
+
   return review;
 }

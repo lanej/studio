@@ -58,6 +58,7 @@ export class ReviewPublicationStore {
       )
       .get(reviewId);
     if (row === undefined) return undefined;
+
     const { pull_url, head_sha, marker, actor_id, review_url, rejected_status, retry_at_ms } = row;
     if (
       typeof pull_url !== "string" ||
@@ -70,6 +71,7 @@ export class ReviewPublicationStore {
     ) {
       throw new Error("Invalid saved review publication receipt");
     }
+
     return {
       pullRequestUrl: pull_url,
       reviewedHeadSha: head_sha,

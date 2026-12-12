@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import comments from '@eslint-community/eslint-plugin-eslint-comments';
+import stylistic from '@stylistic/eslint-plugin';
 import tseslint from 'typescript-eslint';
 
 // The runner supplies the SAME strict Programs used by the compiler. A project
@@ -65,9 +66,11 @@ export default function config(root, programs) {
     },
   }, {
     files: ['src/review/**/*.{ts,tsx,mts,cts}', 'src/notifications/render.ts'],
+    plugins: { '@stylistic': stylistic },
     rules: {
       curly: ['error', 'multi-line'],
       'no-nested-ternary': 'error',
+      '@stylistic/padding-line-between-statements': ['error', { blankLine: 'always', prev: 'if', next: '*' }],
     },
   });
 }

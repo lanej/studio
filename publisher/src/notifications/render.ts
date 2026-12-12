@@ -41,6 +41,7 @@ function heading(view: NoticeView): string {
   const outcome = view.merged ? "**Merged**" : view.title;
   const url = view.group.url;
   if (url === undefined) return view.merged ? outcome : `${view.group.label} · ${outcome}`;
+
   if (view.mergedChainPRs !== undefined) {
     let previousRepo: string | undefined;
     const links = view.mergedChainPRs.map((member) => {
@@ -51,6 +52,7 @@ function heading(view: NoticeView): string {
     });
     return `${outcome} · ${links.join(", ")} · Chain complete`;
   }
+
   const link = renderReference({ label: objectLabel(url).label, url });
   const chain =
     view.merged && view.mergedChainSize !== undefined
@@ -84,6 +86,7 @@ export function renderTerminalNotice(body: string): string {
           (markdown, label: string, url: string) => {
             const destination = validPR(url) ?? validIssue(url);
             if (destination === undefined) return markdown;
+
             const object = objectLabel(destination);
             const shown = label === object.short && previousRepo === object.repository ? object.short : object.label;
             previousRepo = object.repository;
@@ -160,6 +163,7 @@ function presentDigestEntry(view: NoticeView, notice: SafeNotice, shown: Message
   ) {
     entry.revision = { head, signal };
   }
+
   return entry;
 }
 
@@ -183,6 +187,7 @@ export function digestGroups(
       group = { reference: entry.group, entries: [], instructions: [] };
       groups.set(key, group);
     }
+
     group.entries.push(entry);
     for (const instruction of shown?.instructions?.split("\n") ?? []) {
       if (instruction !== "" && !group.instructions.includes(instruction)) group.instructions.push(instruction);
@@ -207,6 +212,7 @@ function renderRevisionLine(reference: string, signals: ReadonlyMap<PRSignal, Si
   });
   const first = ordered[0];
   if (first === undefined) return undefined;
+
   if (ordered.length === 1) return withCount(`${first.title} · ${reference}`, first.count);
 
   const reasons = ordered.map(({ signal, title, count }) =>
@@ -227,17 +233,20 @@ function summarizeDigestEntries(entries: DigestEntry[], coveredMerges: ReadonlyS
     ) {
       continue;
     }
+
     if (entry.revision === undefined) {
       const line = heading(entry);
       standalone.set(line, (standalone.get(line) ?? 0) + 1);
       continue;
     }
+
     const { head, signal } = entry.revision;
     let signals = revisions.get(head);
     if (!signals) {
       signals = new Map();
       revisions.set(head, signals);
     }
+
     signals.set(signal, { title: entry.title, count: (signals.get(signal)?.count ?? 0) + 1 });
   }
   return { standalone, revisions };
@@ -248,6 +257,7 @@ function renderGroup(group: DigestGroup, coveredMerges: ReadonlySet<string>): st
   const url = group.reference.url;
   const lines = [...standalone].map(([line, count]) => withCount(line, count));
   if (url === undefined) return lines.join("\n");
+
   const link = renderReference({ label: objectLabel(url).label, url });
   const heads = [...revisions.keys()];
   for (const [head, signals] of revisions) {
@@ -271,7 +281,9 @@ export function renderDigest(
     for (const row of rows) {
       const current = presentations.get(row.id)?.mergeTarget;
       if (!current) continue;
+
       if (selected && JSON.stringify(selected) !== JSON.stringify(current)) return undefined;
+
       selected = current;
     }
     return selected;
@@ -292,11 +304,13 @@ export function renderDigest(
   for (const message of candidates) {
     const nextBody = renderBody([...selected, message]);
     if (Buffer.byteLength(nextBody) > 6000) break;
+
     selected.push(message);
     body = nextBody;
   }
 
   if (selected.length === 0) throw new Error("No notification fits the digest size bound");
+
   const mergeTarget = commonMergeTarget(selected);
   return {
     body,
@@ -310,10 +324,13 @@ export function messageReceiptId(body: string): string | undefined {
   const footer = (body.split("\n").findLast((line) => line.trim() !== "") ?? "").replace(/^Ack: /u, "");
   const marker = /^<!-- publisher-receipt:([a-f0-9-]{8,36}) -->$/u.exec(footer)?.[1];
   if (marker !== undefined) return marker;
+
   const fence = footer.match(/^`+/u)?.[0];
   if (fence === undefined) return undefined;
+
   const end = footer.indexOf(fence, fence.length);
   if (end < 0) return undefined;
+
   const command = footer.slice(fence.length, end);
   const parts = command.split(" ");
   const id = parts[2];

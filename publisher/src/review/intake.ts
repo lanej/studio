@@ -14,6 +14,7 @@ async function readReviewIntake(github: Pick<GitHubReads, "read">, url: string, 
     response = await github.read(`repos/${owner}/${repository}/contents/${reviewIntakePath}?ref=${target}`);
   } catch (error) {
     if (error instanceof GitHubHTTPError && error.status === 404) return;
+
     throw error;
   }
   const file = githubRecord(response);
@@ -26,10 +27,12 @@ async function readReviewIntake(github: Pick<GitHubReads, "read">, url: string, 
   ) {
     throw new Error("Unable to read the target commit’s review intake policy.");
   }
+
   const decoded = Buffer.from(content, "base64");
   if (decoded.byteLength > reviewIntakeMaxBytes) {
     throw new Error("The target commit’s review intake policy exceeds 16 KiB.");
   }
+
   const raw = decoded.toString("utf8");
   parseReviewIntakeContract(raw);
   return raw;
@@ -53,6 +56,7 @@ export async function checkReviewIntake(
 
     const plan = await reviewPlan(cwd, snapshot.target, snapshot.head, resolve(cwd, assessment), intake);
     if (plan.kind !== "review_plan") throw new Error("The draft has no assessable change.");
+
     const check = checkReviewDescription(plan, snapshot.body);
     if (!check.valid) {
       const remaining = check.omittedWritingFindings;
@@ -62,6 +66,7 @@ export async function checkReviewIntake(
           : "";
       throw new Error(`The ${plan.levelName} review description needs changes.\n${check.errors.join("\n")}${more}`);
     }
+
     diffBaseSha = plan.revision.diffBase;
   }
 
@@ -71,7 +76,9 @@ export async function checkReviewIntake(
       "The draft changed during assessment. Review the current revision and description before retrying.",
     );
   }
+
   if (diffBaseSha === undefined) return;
+
   return {
     targetSha: snapshot.target,
     headSha: snapshot.head,
