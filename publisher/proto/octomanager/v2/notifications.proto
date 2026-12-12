@@ -34,6 +34,7 @@ message AcknowledgeAgentDigestRequest {
   string id = 1;
   uint32 revision = 2;
   string agent_id = 3;
+  // If supplied, the exact delivered text for this digest revision, including whitespace.
   optional string expected_body = 4;
   string receipt_id = 5;
   AgentTarget agent_target = 6;
@@ -99,6 +100,7 @@ message NotificationItem {
     NotificationUnavailableItem unavailable = 16;
     NotificationObservedMergeItem observed_merge = 17;
   }
+  // Original item text from a full inspection. Use source for structured item data.
   optional string untrusted_body = 20;
   // The latest observed GitHub title, available only when explicitly inspecting merge evidence.
   optional string untrusted_pr_title = 21;
@@ -172,6 +174,7 @@ message AcknowledgeNotificationMessageRequest {
   string id = 1;
   string agent_id = 2;
   AgentTarget agent_target = 3;
+  // If supplied, the exact delivered text for this message, including whitespace.
   optional string expected_body = 4;
 }
 // AcknowledgeNotificationMessageResponse retains the exact message and updated member receipts.

@@ -799,7 +799,9 @@ export type AccessTaskStoreRequest = Message<"producer.v1.AccessTaskStoreRequest
   query: TaskStoreQuery[];
 
   /**
-   * Data defined by the existing Beads operation, including its CAS fields and task metadata.
+   * Required for UPDATE and APPLY. Omit for reads.
+   * See [UPDATE payload and example](https://lanej.io/studio/local-apis/#update-one-bead)
+   * and [APPLY payload and example](https://lanej.io/studio/local-apis/#apply-a-beads-batch).
    *
    * @generated from field: google.protobuf.Struct body = 6;
    */

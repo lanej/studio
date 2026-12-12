@@ -126,6 +126,8 @@ export type AcknowledgeAgentDigestRequest = Message<"octomanager.v2.AcknowledgeA
   agentId: string;
 
   /**
+   * If supplied, the exact delivered text for this digest revision, including whitespace.
+   *
    * @generated from field: optional string expected_body = 4;
    */
   expectedBody?: string | undefined;
@@ -426,6 +428,8 @@ export type NotificationItem = Message<"octomanager.v2.NotificationItem"> & {
   } | { case: undefined; value?: undefined };
 
   /**
+   * Original item text from a full inspection. Use source for structured item data.
+   *
    * @generated from field: optional string untrusted_body = 20;
    */
   untrustedBody?: string | undefined;
@@ -736,6 +740,8 @@ export type AcknowledgeNotificationMessageRequest = Message<"octomanager.v2.Ackn
   agentTarget?: AgentTarget | undefined;
 
   /**
+   * If supplied, the exact delivered text for this message, including whitespace.
+   *
    * @generated from field: optional string expected_body = 4;
    */
   expectedBody?: string | undefined;
