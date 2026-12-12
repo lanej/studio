@@ -42,7 +42,7 @@ Automatic evidence projections use fixed labels and coordinator-owned metadata. 
 | Label | Meaning and receiving-agent decision |
 | --- | --- |
 | `Merge conflict` | The tracked revisions conflict; inspect the action before choosing a repair within existing task authority. |
-| `Checks failed` | A reported check or completed check watch contains a failure; inspect the retained execution evidence. |
+| `Fix failing checks` / `Checks failed` | Owners of open PRs see the next action. Subscribers and owners receiving a final result after closure see the observed status. Inspect the retained execution evidence before acting under existing task authority. |
 | `Changes requested` | A change-requesting review was observed; inspect its scope and reviewed revision. |
 | `Review feedback` | New or edited feedback needs assessment; the notification is not a finding-correctness verdict. |
 | `Checks passed` | The recorded check results are successful; eligibility and owner review still need their separate checks. |

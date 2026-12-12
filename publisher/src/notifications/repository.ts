@@ -216,6 +216,7 @@ export class NotificationRepository {
   private workflowRecovery: StatementSync | undefined;
   private actionRecovery: StatementSync | undefined;
   private noticeById: StatementSync | undefined;
+  private checkRepairById: StatementSync | undefined;
 
   constructor(
     private db: DatabaseSync,
@@ -234,9 +235,25 @@ export class NotificationRepository {
     return typeof url === "string" ? url : undefined;
   }
 
+  private checkRepairAllowed(id: string, notice: SafeNotice | undefined): boolean {
+    if (notice?.kind !== "check_failed" || notice.role !== "owner") return false;
+    const row = (this.checkRepairById ??= this.db.prepare(
+      `SELECT o.lifecycle
+       FROM deliveries d
+       JOIN actions a ON a.id=d.action_id
+       JOIN tracked_prs p ON p.id=a.pr_id AND p.owner_agent_id=d.recipient_agent_id
+       JOIN pr_observations o ON o.id=(SELECT id FROM pr_observations WHERE pr_id=p.id ORDER BY id DESC LIMIT 1)
+       WHERE d.id=COALESCE((SELECT original_id FROM safe_recovery_messages WHERE id=?), ?)`,
+    )).get(id, id);
+    return row?.["lifecycle"] === "open";
+  }
+
   render(id: string, notice: SafeNotice): string {
     const frozen = this.notice(id) ?? notice;
-    return renderDirectNotice(notice.issueUrl === undefined ? frozen : { ...frozen, issueUrl: notice.issueUrl });
+    return renderDirectNotice(
+      notice.issueUrl === undefined ? frozen : { ...frozen, issueUrl: notice.issueUrl },
+      this.checkRepairAllowed(id, frozen),
+    );
   }
 
   recoverWorkflows(): void {
@@ -424,6 +441,7 @@ export class NotificationRepository {
     return {
       ...message,
       source: this.source(message, notice),
+      ...(this.checkRepairAllowed(message.id, notice) ? { checkRepairAllowed: true } : {}),
       ...(!notice ? {} : { notice: issueUrl === undefined ? notice : { ...notice, issueUrl } }),
     };
   }

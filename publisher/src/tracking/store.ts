@@ -508,6 +508,17 @@ export class TrackingStore {
       .run(a.deliveryId, a.number, a.startedAt, a.harnessVersion ?? null, a.outcome.state, JSON.stringify(a.outcome));
   }
 
+  replaceUnsentDelivery(delivery: Delivery, reason: string): void {
+    this.transaction(() => {
+      const at = this.now();
+      this.saveDelivery(
+        { ...delivery, progress: { state: DeliveryState.Cancelled, at, reason }, updatedAt: at },
+        "delivery_cancelled",
+      );
+      this.enqueueFor(this.action(delivery.actionId), delivery.recipientAgentId);
+    });
+  }
+
   private enqueue(a: Action): void {
     for (const participant of this.subscriptions.list(this.pr(a.prId))) this.enqueueFor(a, participant.agentId);
   }

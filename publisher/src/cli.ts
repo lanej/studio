@@ -5,6 +5,7 @@ import { startupRecord } from "./startup-context.js";
 import { requireBun } from "./runtime.js";
 import { issuesCLI } from "./issues/cli.js";
 import { commandTree, CommanderError } from "./cli/command-tree.js";
+import { readSkill } from "./cli/skill.js";
 import { publicationCLI } from "./publication/cli.js";
 import { runtimeLifecycle } from "./lifecycle-rpc.js";
 import { artifactIdentity, type ActivationReport } from "./lifecycle.js";
@@ -68,6 +69,10 @@ async function execute(parsed: ParsedCommand): Promise<void> {
     case "tracking":
       break;
     case "application":
+      if (parsed.positionals[0] === "skill") {
+        process.stdout.write(readSkill(parsed.positionals[1]));
+        return;
+      }
       break;
   }
   const { values, positionals } = parsed;

@@ -1,6 +1,12 @@
 import type { CommandSpec } from "../cli/contracts.js";
 export const commands: CommandSpec[] = [
   {
+    path: "skill [topic]",
+    route: "skill",
+    capability: "application",
+    description: "Read offline workflow guidance for people and agents",
+  },
+  {
     path: "pr migrate-repository <previous> <current>",
     route: "migrate-repository",
     capability: "application",
