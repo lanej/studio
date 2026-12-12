@@ -54,7 +54,7 @@ With Indie, Producer, Stagehand’s `worktree`, Beads, and Dolt installed, run t
 bun run test:producer-job-smoke -- --bd "$(command -v bd)" --dolt "$(command -v dolt)"
 ```
 
-The smoke test uses the Producer and Indie launchers on `PATH`. Pass `--indie ./scripts/indie` to test the Indie checkout. The test starts a disposable Beads database and Producer socket, submits and replays one job, checks the committed marker and closed bead, and compares status from both CLIs. A scripted loopback model supplies the worker and reviewer responses.
+The smoke test uses the Producer and Indie launchers on `PATH`. To test the Indie checkout, run `bun scripts/prepare-delegation.mjs` first and pass `--indie ./scripts/indie`. The test starts a disposable Beads database and Producer socket, submits and replays one job, checks the committed marker and closed bead, and compares status from both CLIs. A scripted loopback model supplies the worker and reviewer responses.
 
 After the mocked run passes, add `--live` for a provider-backed acceptance run:
 
@@ -62,7 +62,7 @@ After the mocked run passes, add `--live` for a provider-backed acceptance run:
 bun run test:producer-job-smoke -- --bd "$(command -v bd)" --dolt "$(command -v dolt)" --live
 ```
 
-Live mode reads the model profile from the normal Studio config or `STUDIO_CONFIG` and uses the existing Pi model configuration and authentication. Configure and authenticate the profile's roles before running it. The configured worker and reviewer receive the synthetic marker task and may incur provider usage. The test still uses its own project, Beads database, socket, and scheduler state.
+Live mode reads the model profile from the normal Studio config or `STUDIO_CONFIG` and uses the existing Pi model configuration and authentication. Configure and authenticate the profile's roles before running it. Pi may refresh its shared credential in place. The configured worker and reviewer receive the synthetic marker task and may incur provider usage. The test uses its own project, Beads database, socket, and scheduler state.
 
 ## Indie integration
 

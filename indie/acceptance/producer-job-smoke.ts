@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { AgentRole, loadConfig, ReasoningLevel, requireProfile } from "../config.ts";
@@ -10,7 +10,8 @@ import { ExecutionPhase } from "../execution/phase.ts";
 import { runtimeStatusSchema } from "../execution/status.ts";
 import { SubmissionState } from "../generated/producer/execution_pb.ts";
 import { requireProducer } from "../integrations/producer.ts";
-import { run } from "../process.ts";
+import { processMatchesStart, run, signalProcessGroup } from "../process.ts";
+import { parentId, taskSchema, TaskStatus } from "../tasks/contracts.ts";
 import { fixtureMetricsEnv } from "./beads-fixture.ts";
 import { withBeadsHttp } from "./beads-http-fixture.ts";
 import { fixtureProducerApi } from "./producer-source.ts";
@@ -49,6 +50,27 @@ const receiptSchema = z.object({
   state: z.literal(SubmissionState.ENQUEUED),
   taskIds: z.object({ marker: z.string() }),
 });
+const stableStatusSchema = runtimeStatusSchema.omit({ usage: true, tokenHistory: true });
+
+function fixtureTool(model: AgentRole.Worker | AgentRole.Reviewer, toolCount: number) {
+  if (model === AgentRole.Worker) {
+    if (toolCount === 0) {
+      return { name: "write", arguments: JSON.stringify({ path: "marker.txt", content: markerContent }) };
+    }
+    return undefined;
+  }
+  switch (toolCount) {
+    case 0:
+      return { name: "read", arguments: JSON.stringify({ path: "marker.txt" }) };
+    case 1:
+      return {
+        name: "review_context",
+        arguments: JSON.stringify({ behavior: "The requested marker is present", changeSite: "marker.txt" }),
+      };
+    default:
+      return undefined;
+  }
+}
 
 function modelFixture() {
   return Bun.serve({
@@ -62,21 +84,10 @@ function modelFixture() {
         })
         .parse(await request.json());
       const tools = messages.filter(({ role }) => role === "tool");
-      const call =
-        model === AgentRole.Worker
-          ? tools.length === 0
-            ? { name: "write", arguments: JSON.stringify({ path: "marker.txt", content: markerContent }) }
-            : undefined
-          : tools.length === 0
-            ? { name: "read", arguments: JSON.stringify({ path: "marker.txt" }) }
-            : tools.length === 1
-              ? {
-                  name: "review_context",
-                  arguments: JSON.stringify({ behavior: "The requested marker is present", changeSite: "marker.txt" }),
-                }
-              : undefined;
-      if (model === AgentRole.Reviewer && tools.length > 0)
+      const call = fixtureTool(model, tools.length);
+      if (model === AgentRole.Reviewer && tools.length > 0) {
         assert.match(JSON.stringify(tools[0]?.content), /producer-job-smoke/u);
+      }
       const result =
         model === AgentRole.Worker
           ? { summary: "Wrote the marker." }
@@ -106,6 +117,22 @@ async function until<T>(label: string, observe: () => Promise<T | undefined>, ti
   throw new Error(label);
 }
 
+async function stopFixtureGroup(pid: number | undefined, started: string | undefined) {
+  if (pid === undefined || started === undefined || !(await processMatchesStart(pid, started))) return;
+  signalProcessGroup(pid, "SIGTERM");
+  const graceEnd = Date.now() + 5_000;
+  do {
+    if (!(await processMatchesStart(pid, started))) return;
+    await Bun.sleep(250);
+  } while (Date.now() < graceEnd);
+  if (await processMatchesStart(pid, started)) signalProcessGroup(pid, "SIGKILL");
+  await until(
+    `Fixture process ${pid} did not exit`,
+    async () => ((await processMatchesStart(pid, started)) ? undefined : true),
+    5_000,
+  );
+}
+
 await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
   const agent = join(fixture.directory, "agent");
   const config = join(fixture.directory, "config.json");
@@ -117,6 +144,12 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !excludedEnv.test(key))),
     ...fixtureMetricsEnv,
     HOME: fixture.directory,
+    XDG_CONFIG_HOME: join(fixture.directory, "xdg-config"),
+    XDG_STATE_HOME: join(fixture.directory, "xdg-state"),
+    XDG_CACHE_HOME: join(fixture.directory, "xdg-cache"),
+    DOLT_ROOT_PATH: join(fixture.directory, "dolt-home"),
+    DOLT_CLI_NO_UPDATE_CHECK: "1",
+    PATH: `${dirname(resolve(dolt))}:${process.env["PATH"] ?? ""}`,
     PI_CODING_AGENT_DIR: agent,
     PI_SKIP_VERSION_CHECK: "1",
     PI_TELEMETRY: "0",
@@ -210,6 +243,16 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
       const receipt = receiptSchema.parse(JSON.parse(await invoke(producer, enqueue)));
       assert.deepEqual(receiptSchema.parse(JSON.parse(await invoke(producer, enqueue))), receipt);
       const id = receipt.taskIds.marker;
+      const list = await fixture.command(["list", "--all", "--json"]);
+      assert.equal(list.code, 0, list.stderr);
+      const beads = z.array(taskSchema).parse(JSON.parse(list.stdout));
+      assert.equal(beads.length, 2, "Replaying the request must leave exactly one graph and one task");
+      const child = beads.find((bead) => bead.id === id);
+      assert(child, "The receipt does not identify the submitted task");
+      assert(
+        beads.some((bead) => bead.id !== id && bead.id === parentId(child)),
+        "The task has no graph parent",
+      );
       await invoke(producer, ["start"]);
       const attempt = await until(
         "The submitted job did not complete",
@@ -221,8 +264,9 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
             current?.phase === ExecutionPhase.Parked ||
             current?.phase === ExecutionPhase.Uncertain ||
             current?.phase === ExecutionPhase.AwaitingDecision
-          )
+          ) {
             throw new Error(`Job stopped in phase ${current.phase}: ${current.message}`);
+          }
           return current?.phase === ExecutionPhase.Complete ? current : undefined;
         },
         live ? 180_000 : 60_000,
@@ -235,7 +279,7 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
       assert.equal(await invoke("git", ["show", `${attempt.head}:marker.txt`]), markerContent);
       const bead = await fixture.command(["show", id, "--json"]);
       assert.equal(bead.code, 0, bead.stderr);
-      const closed = z.object({ status: z.literal("closed") });
+      const closed = z.object({ status: z.literal(TaskStatus.Closed) });
       z.union([closed, z.tuple([closed])]).parse(JSON.parse(bead.stdout));
       await invoke(producer, ["stop"]);
       const stopped = await until(
@@ -246,7 +290,12 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
         },
         12_000,
       );
-      assert.deepEqual(JSON.parse(await invoke(indie, ["runtime", "status", "--json"])), stopped);
+      assert.deepEqual(
+        stopped.attempts.map((row) => row.bead?.id),
+        [id],
+      );
+      const indieStatus = runtimeStatusSchema.parse(JSON.parse(await invoke(indie, ["runtime", "status", "--json"])));
+      assert.deepEqual(stableStatusSchema.parse(indieStatus), stableStatusSchema.parse(stopped));
       console.log(
         `Verified job ${id} (${live ? "live" : "mocked"}): one reviewed attempt, exit 0, closed bead, and matching CLI status.`,
       );
@@ -255,11 +304,19 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
       throw error;
     } finally {
       await invoke(producer, ["stop"]);
-      await until(
+      const stopped = await until(
         "The smoke scheduler did not stop during cleanup",
-        async () => ((await status()).schedulerState === "stopped" ? true : undefined),
+        async () => {
+          const snapshot = await status();
+          return snapshot.schedulerState === "stopped" ? snapshot : undefined;
+        },
         12_000,
       );
+      // Stopping admission leaves detached hosts running until the job settles.
+      for (const attempt of stopped.attempts) {
+        await stopFixtureGroup(attempt.pid, attempt.started);
+        await stopFixtureGroup(attempt.verifier?.childPid, attempt.verifier?.childStarted);
+      }
     }
   } finally {
     await model?.stop(true);

@@ -120,6 +120,8 @@ jobs:
         with:
           bun-version: ${{ steps.runtime.outputs.bun }}
       - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Prepare the managed worker and reviewer runner
+        run: bun scripts/prepare-delegation.mjs
       - name: Bind the collection's Producer
         run: |
           bun ../producer/scripts/link-indie.ts
