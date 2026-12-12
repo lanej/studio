@@ -308,7 +308,11 @@ test("scan feedback locates the affected prose and keeps independent word budget
     checkReviewDescription(brief, [outcome, "> # " + words(100) + "\n> " + visual].join("\n\n")).errors.join(" "),
   ).toContain("Use paragraphs for review prose.");
   const fold = ["<details>\n<summary>Machine notes</summary>", words(500), "</details>"].join("\n\n");
-  expect(checkReviewDescription(brief, [outcome, fold].join("\n\n"))).toMatchObject({ valid: true, visibleWords: 8 });
+  expect(checkReviewDescription(brief, [outcome, fold].join("\n\n"))).toMatchObject({ valid: true, visibleWords: 10 });
+  const longSummary = fold.replace("Machine notes", words(113));
+  expect(checkReviewDescription(brief, [outcome, longSummary].join("\n\n")).writingFindings).toMatchObject([
+    { code: "description_words", line: 4, words: { actual: 121, min: 8, max: 120 } },
+  ]);
 
   const consequential = resolveReviewPlan(layout, [], ["reader.ts"]);
   const body = [
@@ -355,9 +359,12 @@ test("scan feedback locates the affected prose and keeps independent word budget
     [],
     ["reader.ts"],
   );
-  expect(checkReviewDescription(focused, [outcome, visual, fold].join("\n\n")).writingFindings).toMatchObject([
-    { code: "description_words", words: { actual: 8, min: 30, max: 280 } },
-  ]);
+  const diagram = ["```mermaid", "flowchart LR", `Reader --> Receipt["${words(100)}"]`, "```"].join("\n");
+  expect(checkReviewDescription(focused, [outcome, diagram, fold].join("\n\n"))).toMatchObject({
+    visibleWords: 10,
+    structuredDescription: { visuals: [{ kind: "diagram" }] },
+    writingFindings: [{ code: "description_words", words: { actual: 10, min: 30, max: 280 } }],
+  });
   const crowdedSection = [outcome, visual, "- " + words(37), words(32), words(31)].join("\n\n");
   expect(checkReviewDescription(focused, crowdedSection).writingFindings).toMatchObject([
     { code: "list_item_words", line: 5, words: { actual: 37, min: 0, max: 36 } },

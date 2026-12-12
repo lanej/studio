@@ -14,6 +14,8 @@ export function descriptionLimits(plan: Plan) {
 }
 
 type Block = { token: Token; line?: number; section?: string; markers?: string[]; alert?: true };
+type WritingLocation = Pick<Block, "line" | "section">;
+type FoldSummary = { text: string; location: WritingLocation };
 type WritingFinding = {
   code: string;
   message: string;
@@ -183,6 +185,9 @@ export function descriptionTemplate(plan: Plan): string {
     parts.push(
       "<!-- Use a GitHub callout for a material caveat, a table for a comparison, or a short fenced example when it helps the reviewer. -->",
     );
+  parts.push(
+    "<!-- Keep machine detail at the end in <details> with a short <summary>. Count the summary in the visible word budget. Mermaid diagrams and folded content sit outside the budget. -->",
+  );
   return parts.join("\n\n");
 }
 
@@ -298,12 +303,17 @@ function boldLeadWordCount(token: Tokens.Paragraph): number | undefined {
   return wordCount(lead);
 }
 
-function checkWriting(blocks: Block[], { limits, scanning }: ReviewTemplate) {
+function checkWriting(blocks: Block[], summaries: FoldSummary[], { limits, scanning }: ReviewTemplate) {
   const findings: WritingFinding[] = [];
   const seen = new Set<string>();
   let omitted = 0;
-  const report = (code: string, message: string, block: Block | undefined, words?: WritingFinding["words"]) => {
-    const key = `${code}/${String(block?.line)}/${block?.section ?? ""}`;
+  const report = (
+    code: string,
+    message: string,
+    location: WritingLocation | undefined,
+    words?: WritingFinding["words"],
+  ) => {
+    const key = `${code}/${String(location?.line)}/${location?.section ?? ""}`;
     if (seen.has(key)) return;
     seen.add(key);
     if (findings.length === 30) {
@@ -313,14 +323,14 @@ function checkWriting(blocks: Block[], { limits, scanning }: ReviewTemplate) {
     findings.push({
       code,
       message,
-      ...(block?.line === undefined ? {} : { line: block.line }),
-      ...(block?.section === undefined ? {} : { section: block.section }),
+      ...(location?.line === undefined ? {} : { line: location.line }),
+      ...(location?.section === undefined ? {} : { section: location.section }),
       ...(words === undefined ? {} : { words }),
     });
   };
   const checkWords = (
     code: string,
-    block: Block | undefined,
+    location: WritingLocation | undefined,
     actual: number,
     min: number,
     max: number,
@@ -330,17 +340,20 @@ function checkWriting(blocks: Block[], { limits, scanning }: ReviewTemplate) {
       report(
         code,
         `${fix} Found ${String(actual)} words. Expected ${min === 0 ? `at most ${String(max)}` : `${String(min)}–${String(max)}`}.`,
-        block,
+        location,
         { actual, min, max },
       );
   };
 
   let visibleWords = 0;
-  let overflow: Block | undefined;
+  let overflow: WritingLocation | undefined;
+  const addVisibleWords = (count: number, location: WritingLocation) => {
+    visibleWords += count;
+    if (visibleWords > limits.visible) overflow ??= location;
+  };
   for (const [index, block] of blocks.entries()) {
     const count = wordCount(visibleText(block.token));
-    visibleWords += count;
-    if (visibleWords > limits.visible) overflow ??= block;
+    addVisibleWords(count, block);
     if (index === 0 && isProse(block.token))
       checkWords(
         "opening_words",
@@ -420,6 +433,7 @@ function checkWriting(blocks: Block[], { limits, scanning }: ReviewTemplate) {
       }
     }
   }
+  for (const { text, location } of summaries) addVisibleWords(wordCount(text), location);
   const minimum = limits.visibleMin ?? 0;
   const belowMinimum = visibleWords < minimum;
   checkWords(
@@ -543,12 +557,13 @@ function isSupportingBlock(token: Token, table: boolean, visual: boolean): boole
   );
 }
 
-function visibleBlocks(body: string, errors: Set<string>): Block[] {
+function visibleBlocks(body: string, errors: Set<string>) {
   let folded = false;
   let seenFold = false;
   const pending: string[] = [];
   const source = body.replace(/\r\n?/gu, "\n");
   const visible: Block[] = [];
+  const summaries: FoldSummary[] = [];
   for (const block of locate(lexer(source), source, 1)) {
     const { token } = block;
     if (token.type === "space" || token.type === "def") continue;
@@ -562,9 +577,14 @@ function visibleBlocks(body: string, errors: Set<string>): Block[] {
         }
         continue;
       }
-      if (!folded && /^<details>\n<summary>[^<>\n]+<\/summary>$/u.test(html)) {
+      const summary = folded ? undefined : /^<details>\n<summary>([^<>\n]+)<\/summary>$/u.exec(html)?.[1];
+      if (summary !== undefined) {
         if (pending.length > 0) errors.add("Put the marked paragraph before folded detail.");
         pending.length = 0;
+        summaries.push({
+          text: decodeHTMLStrict(summary),
+          location: block.line === undefined ? {} : { line: block.line + 1 },
+        });
         folded = true;
         seenFold = true;
         continue;
@@ -583,13 +603,13 @@ function visibleBlocks(body: string, errors: Set<string>): Block[] {
   }
   if (folded) errors.add("Close the machine details block.");
   if (pending.length > 0) errors.add("Put visible prose immediately after the review marker.");
-  return visible;
+  return { blocks: visible, summaries };
 }
 
 export function checkReviewDescription(plan: Plan, body: string) {
   const template = plan.reviewTemplate;
   const errors = new Set<string>();
-  const located = visibleBlocks(body, errors);
+  const { blocks: located, summaries } = visibleBlocks(body, errors);
   const blocks = located.map(({ token }) => token);
   const opening = located[0];
   const openingText = opening === undefined || !isProse(opening.token) ? "" : normalizeLead(visibleText(opening.token));
@@ -719,7 +739,7 @@ export function checkReviewDescription(plan: Plan, body: string) {
   const structuredDescription = { opening: openingText, visuals, answers, support, sections };
   if (errors.size === 0 && !Check(contract.schema, structuredDescription))
     errors.add("The description does not match the assessed review contract.");
-  const writing = checkWriting(located, template);
+  const writing = checkWriting(located, summaries, template);
   const messages = writing.findings.map(({ line, section, message }) => {
     const location = [line === undefined ? "" : `Line ${String(line)}`, section ?? ""].filter(Boolean).join(" · ");
     return location === "" ? message : `${location}. ${message}`;
