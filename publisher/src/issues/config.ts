@@ -1,4 +1,4 @@
-import { readFileSync, lstatSync } from "node:fs";
+import { readPublisherPolicy, readRepositoryFile } from "../repository/file.js";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { Type, type Static } from "typebox";
@@ -36,15 +36,10 @@ export const IssueConfigSchema = Type.Object(
 );
 export type IssueConfig = Static<typeof IssueConfigSchema>;
 
-function read(path: string): string {
-  const info = lstatSync(path);
-  if (!info.isFile() || info.size > 65536) throw new Error("Issue policy must be a regular file of at most 64 KiB");
-  return readFileSync(path, "utf8");
-}
-
 export function loadIssuePolicy(root: string): IssuePolicy {
-  const source = read(join(root, "octo-manager.toml"));
-  const parsed: unknown = Bun.TOML.parse(source);
+  const policy = readPublisherPolicy(root);
+  if (policy === undefined) throw new Error("Configure issues.profiles in repository publisher.toml");
+  const parsed: unknown = Bun.TOML.parse(policy.source);
   if (
     typeof parsed !== "object" ||
     parsed === null ||
@@ -53,15 +48,13 @@ export function loadIssuePolicy(root: string): IssuePolicy {
     !("issues" in parsed) ||
     !Check(IssueConfigSchema, parsed.issues)
   )
-    throw new Error("Configure issues.profiles in repository octo-manager.toml");
-  let stage = "unknown";
-  try {
-    const manifest: unknown = JSON.parse(read(join(root, ".source-code.json")));
-    if (typeof manifest === "object" && manifest !== null && "stage" in manifest && typeof manifest.stage === "string")
-      stage = manifest.stage;
-  } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
-  }
+    throw new Error(`Configure issues.profiles in repository ${policy.name}`);
+  const manifestText = readRepositoryFile(join(root, ".source-code.json"));
+  const manifest: unknown = manifestText === undefined ? undefined : JSON.parse(manifestText);
+  const stage =
+    typeof manifest === "object" && manifest !== null && "stage" in manifest && typeof manifest.stage === "string"
+      ? manifest.stage
+      : "unknown";
   const config = parsed.issues;
   const convert = (value: IssueConfig["profiles"]["investigation"]) => ({
     harness: value.harness,
@@ -70,7 +63,7 @@ export function loadIssuePolicy(root: string): IssuePolicy {
     timeoutMs: value.timeout_ms ?? 1800000,
   });
   return {
-    hash: createHash("sha256").update(source).update(stage).digest("hex"),
+    hash: createHash("sha256").update(policy.source).update(stage).digest("hex"),
     stage,
     timeoutMs:
       (config.clarification_timeout_disabled ?? false)

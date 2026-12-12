@@ -14,7 +14,7 @@ on:
       - 'publisher/skills/**'
       - 'publisher/bin/**'
       - 'publisher/biome.json'
-      - 'publisher/octo-manager.toml'
+      - 'publisher/publisher.toml'
       - 'publisher/.typescript-quality/**'
       - 'publisher/.typescript-quality.json'
       - 'publisher/.prettierrc.json'

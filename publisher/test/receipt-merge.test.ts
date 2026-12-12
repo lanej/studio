@@ -145,7 +145,7 @@ async function fixture(
     const remote = Bun.spawnSync(["git", "-C", root, "remote", "add", "origin", "https://github.com/owner/repo.git"]);
     assert.equal(remote.exitCode, 0, remote.stderr.toString());
     await writeFile(
-      join(root, "octo-manager.toml"),
+      join(root, "publisher.toml"),
       `schema_version = 1\n[notifications.next_steps]\n${options.nextSteps}\n`,
     );
     coordinator.store.repositories.bind(pr.id, pr.ownerAgentId, root);

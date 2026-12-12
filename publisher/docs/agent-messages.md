@@ -82,7 +82,7 @@ When several kinds of PR work share a known head, a queued notice shows the PR l
 
 Chat uses Markdown object links. Run `publisher message ID --terminal` to inspect the same notice with selectable OSC 8 object links. Direct delivery starts a turn with one item in the same format. The transport carries the receipt ID in native Codex metadata. Historical message bodies remain available with their original identifiers.
 
-Operator instructions remain a separate source of authority. Task instructions are bounded and recipient/epoch-bound; retrieval groups identical instruction text with the original item IDs to which it applies. The enrolled checkout's `octo-manager.toml` is trusted operator policy; checking out an untrusted revision of that file crosses this assumption. See [repository policy](repository-policy.md) and [security](security.md).
+Operator instructions remain a separate source of authority. Task instructions are bounded and recipient/epoch-bound; retrieval groups identical instruction text with the original item IDs to which it applies. The enrolled checkout's `publisher.toml` is trusted operator policy; checking out an untrusted revision of that file crosses this assumption. See [repository policy](repository-policy.md) and [security](security.md).
 
 ## Typed inspection contents
 

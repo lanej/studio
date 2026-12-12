@@ -1,6 +1,6 @@
 # Repository automation policy
 
-`octo-manager.toml` configures notification instructions and the default auto-merge switch for a local repository. Enrollment through `pr track`, publication with tracking, or the PR attachment hook binds the verified Git checkout to the matching GitHub repository. Use `--cwd` with the actual checkout for explicit enrollment. Publisher does not fetch configuration from GitHub PR content.
+`publisher.toml` configures notification instructions and the default auto-merge switch for a local repository. Enrollment through `pr track`, publication with tracking, or the PR attachment hook binds the verified Git checkout to the matching GitHub repository. Use `--cwd` with the actual checkout for explicit enrollment. Publisher does not fetch configuration from GitHub PR content. Publisher uses the legacy `octo-manager.toml` when `publisher.toml` is absent. If both files exist, Publisher reads `publisher.toml`. Upgrade the Publisher daemon before renaming a legacy policy in an enrolled checkout.
 
 ```toml
 schema_version = 1
@@ -32,4 +32,4 @@ Built-in state instructions provide the baseline. Repository keys override indiv
 
 `pr show PR --full` exposes the bound root, effective stage, policy hash, instruction overrides, and load diagnostic. Merge-chain inspection and the dashboard show whether the auto-merge switch is inherited or explicit. State policies do not create recurring passive-wait notifications.
 
-Source-code seeds this TOML when the project selects its Publisher integration. Existing authored files, including a concurrent creator’s file, are preserved. Shadow setup excludes a newly seeded file locally; it does not hide an already tracked repository policy. Setup and upgrades do not rewrite the authored TOML as stages change.
+Source Code seeds `publisher.toml` with the default next-step prompts when the project selects its Publisher integration and neither policy filename exists. Existing authored files, including a concurrent creator’s file, are preserved. Shadow setup excludes a newly seeded file locally; it does not hide an already tracked repository policy. Setup and upgrades do not rewrite the authored TOML as stages change.
