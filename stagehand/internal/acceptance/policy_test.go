@@ -640,6 +640,9 @@ func TestAdmissionDiscoversBareRepositoryAndArchivesFixture(t *testing.T) {
 
 	linked := filepath.Join(f.root, "outside-roots")
 	f.gitAt(discovered, "worktree", "add", "--detach", linked, "HEAD")
+	config := filepath.Join(f.home, "protected-git-config")
+	f.git("config", "--file", config, "safe.bareRepository", "explicit")
+	f.env["GIT_CONFIG_GLOBAL"] = config
 
 	broken := filepath.Join(f.home, "src", "broken")
 	f.mkdir(filepath.Join(broken, ".git"))
@@ -711,7 +714,19 @@ func TestAdmissionRetainsUnreadableDiscoveredRepository(t *testing.T) {
 	policyChmod(t, admin, 0)
 	defer policyChmod(t, admin, 0o755)
 
+	gone := filepath.Join(f.root, "deleted-before-incomplete-scan")
+	f.project(gone, "main")
+	policyRun(f, gone, true, nil, "refresh")
+
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+
 	f.call("limits", "--global", "--max-worktrees", "1")
 	denied := policyRun(f, f.repo, false, nil, "preflight")
 	policyRequire(t, strings.Contains(denied.stderr, project) && strings.Contains(strings.ToLower(denied.stderr), "permission denied"), "expected unreadable metadata to block admission: %+v", denied)
+	policyRun(f, f.repo, false, nil, "status", "--all")
+
+	archive := filepath.Join(f.env["XDG_STATE_HOME"], "git-worktree-policy", "archived-registrations")
+	policyRequire(t, !f.exists(archive), "incomplete discovery changed the stale repository registry")
 }

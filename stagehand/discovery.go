@@ -96,8 +96,15 @@ func (p *policy) discover(roots []string) ([]string, map[string]bool, []string, 
 
 				return filepath.SkipDir
 			} else if bareRepositoryCandidate(path) {
-				if common, gitErr := p.commonAt(path); gitErr == nil && common == path {
-					register(common)
+				bare, gitErr := p.git(path, false, "rev-parse", "--is-bare-repository")
+				if gitErr != nil {
+					delete(scanned, path)
+
+					scanErr = errors.Join(scanErr, fmt.Errorf("discover bare repository %s: %w", path, gitErr))
+				}
+
+				if bare == "true" {
+					register(path)
 
 					return filepath.SkipDir
 				}
@@ -205,6 +212,10 @@ func (p *policy) refreshDiscovery() (discoveryRefresh, error) {
 	repositories, scanned, problems, scanErr := p.discover(roots)
 	result.warnings = problems
 
+	if scanErr != nil {
+		return result, scanErr
+	}
+
 	for _, common := range repositories {
 		rows, staleErr := p.reconcileMissingWorktrees(common, false)
 		result.worktrees = append(result.worktrees, rows...)
@@ -229,7 +240,7 @@ func (p *policy) refreshDiscovery() (discoveryRefresh, error) {
 
 	result.repositories, err = discoverStaleRepositories(scanned)
 
-	return result, errors.Join(scanErr, err)
+	return result, err
 }
 
 func discoverStaleRepositories(scanned map[string]bool) ([]map[string]any, error) {

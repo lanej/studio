@@ -566,6 +566,14 @@ exec "$WORKTREE_TEST_LSOF" "$@"
 func TestPruneStaleRegistrations(t *testing.T) {
 	f := newFixture(t)
 	lifecycleInit(f)
+	task := f.call("create", "--agent", "codex", "--owner-id", "active-owner")
+	protected := lifecycleString(t, task, "path")
+	f.git("worktree", "unlock", protected)
+
+	if err := os.RemoveAll(protected); err != nil {
+		t.Fatal(err)
+	}
+
 	path := filepath.Join(f.root, "stale")
 	f.git("worktree", "add", "-qb", "stale", path)
 
@@ -596,14 +604,6 @@ func TestPruneStaleRegistrations(t *testing.T) {
 	f.gitAt(detached, "commit", "--allow-empty", "-qm", "detached work")
 
 	if err := os.RemoveAll(detached); err != nil {
-		t.Fatal(err)
-	}
-
-	task := f.call("create", "--agent", "codex", "--owner-id", "active-owner")
-	protected := lifecycleString(t, task, "path")
-	f.git("worktree", "unlock", protected)
-
-	if err := os.RemoveAll(protected); err != nil {
 		t.Fatal(err)
 	}
 
