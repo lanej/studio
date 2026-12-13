@@ -112,7 +112,13 @@ function draft(resolved: Exchange[], pending?: Exchange): ToolCall {
     arguments: {
       objective: "Verify the native lead handoff",
       scope: ["Disposable Beads checkout"],
-      requirements: [{ id: "R1", outcome: "Preserve approval evidence", acceptance: "Verify the Beads graph" }],
+      requirements: [
+        {
+          id: "R1",
+          outcome: "The handoff MUST preserve approval evidence.",
+          acceptance: "After approval, the parent bead and both children carry the same plan digest.",
+        },
+      ],
       decisions: [
         ...resolved.map((exchange) => decision(exchange, false)),
         ...(pending === undefined ? [] : [decision(pending, true)]),

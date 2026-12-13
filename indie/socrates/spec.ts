@@ -33,7 +33,8 @@ const normative = /\bMUST(?:\s+NOT)?\b/iu;
 const placeholderAcceptance =
   /^(?:check|verify|test)(?:\s+(?:it(?:\s+works)?|this(?:\s+works)?|that\s+it\s+works|the\s+change|the\s+outcome))?[.!]?$/iu;
 const processDecision =
-  /^(?:(?:observed|measured):|(?:decided:\s*)?(?:the\s+)?(?:user|operator|agent|assistant|socrates|morris)\s+(?:selected|chose|picked)\b)/iu;
+  /^(?:(?:observed|measured):|(?:decided:\s*)?(?:the\s+)?(?:user|operator|agent|assistant|socrates)\s+(?:selected|chose|picked)\b)/iu;
+const morrisNarration = /^(?:decided:\s*)?(?:the\s+)?morris\s+(?:selected|chose|picked)\b/iu;
 const selectionOnlyEvidence = /^(?:the\s+)?(?:user|operator)\s+(?:selected|chose|picked)\b/iu;
 
 /** A syntactic safeguard, not a substitute for semantic critique of actual falsifiability. */
@@ -405,6 +406,14 @@ export function isTrackedDecision(entry: z.infer<typeof legacyDecision>): entry 
 }
 
 export function preserveDecisions(previous: LeadSpecification["draft"], next: z.infer<typeof specDraft>): void {
+  // A settled decision from before the rename cannot be rewritten, even when superseded.
+  // Enforce the new name only when the agent or document editor authors a decision.
+  for (const entry of next.decisions) {
+    if (!morrisNarration.test(entry.decision)) continue;
+    const prior = trackedDecision(previous, entry.id);
+    if (!prior || (prior.disposition === DecisionDisposition.Open && !isDeepStrictEqual(prior, entry)))
+      throw new Error(`${entry.id}: record a consequential choice and rationale, not who selected an option`);
+  }
   const priorPolicy = draftDeliveryPolicy(previous);
   if (priorPolicy && !isDeepStrictEqual(priorPolicy, next.deliveryPolicy)) {
     const prior = deliveryDecision(previous);

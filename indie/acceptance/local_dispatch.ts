@@ -61,7 +61,7 @@ function dispatchSpec(resolved: boolean, ordered = false) {
     requirements: [
       {
         id: "R1",
-        outcome: "Produce the three agreed marker files.",
+        outcome: "The workers MUST produce the three agreed marker files.",
         acceptance: "Each per-task check passes and the held worker waits for release.",
       },
     ],

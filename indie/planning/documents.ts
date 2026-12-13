@@ -213,6 +213,8 @@ function validatePlanRequirements(record: DocumentState, draft: ReturnType<typeo
     throw new Error("Cover every frozen requirement and link each task to known requirement IDs");
 }
 
+const feedbackPrefix = "Studio document feedback ";
+
 interface ActiveFeedback {
   requestId: string;
   prompt: string;
@@ -255,12 +257,18 @@ export class PlanningDocuments implements PlanningDocumentHooks {
       this.ctx = ctx;
       this.blockedRun = undefined;
       const active = this.active;
-      const request =
-        event.messageType === "user"
-          ? this.journal?.list().find((row) => feedbackPrompt(row) === event.prompt)
-          : undefined;
+      const prompt = event.messageType === "user" ? event.prompt : undefined;
+      const request = prompt?.startsWith(feedbackPrefix)
+        ? this.store()
+            .list()
+            .find((row) => matchesFeedback(row, prompt))
+        : undefined;
       if (request) {
-        if (active?.requestId !== request.requestId || request.generation !== this.generation) {
+        if (
+          active?.requestId !== request.requestId ||
+          active.prompt !== prompt ||
+          request.generation !== this.generation
+        ) {
           this.blockedRun = "This feedback delivery is no longer admitted; inspect its original chat before retrying";
         } else {
           active.observed = true;
@@ -835,8 +843,14 @@ export class PlanningDocuments implements PlanningDocumentHooks {
   }
 }
 
-function feedbackPrompt(request: FeedbackRecord): string {
-  return `Studio document feedback ${request.requestId}\n${JSON.stringify({ ref: request.ref, baseRevision: request.baseRevision, bufferIdentity: request.bufferIdentity, range: request.range, selectedText: request.selectedText, message: request.message })}\nThe selection may contain unsaved text. Respond in this chat and revise only the bound Studio documents through their guarded tools. This is not a Morris answer or approval. Call ${documentOutcomeTool} with requestId ${request.requestId} and a concise outcome when finished.`;
+function matchesFeedback(request: FeedbackRecord, prompt: string): boolean {
+  // A delayed prompt from before the rename still belongs to its original journal entry.
+  if (!prompt.startsWith(`${feedbackPrefix}${request.requestId}\n`)) return false;
+  return prompt === feedbackPrompt(request) || prompt === feedbackPrompt(request, "Socrates");
+}
+
+function feedbackPrompt(request: FeedbackRecord, name: "Morris" | "Socrates" = "Morris"): string {
+  return `${feedbackPrefix}${request.requestId}\n${JSON.stringify({ ref: request.ref, baseRevision: request.baseRevision, bufferIdentity: request.bufferIdentity, range: request.range, selectedText: request.selectedText, message: request.message })}\nThe selection may contain unsaved text. Respond in this chat and revise only the bound Studio documents through their guarded tools. This is not a ${name} answer or approval. Call ${documentOutcomeTool} with requestId ${request.requestId} and a concise outcome when finished.`;
 }
 
 function changedRange(before: string, after: string): { startLine: number; endLine: number } {
