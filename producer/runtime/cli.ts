@@ -1,6 +1,6 @@
 import { Option, type Command } from "commander";
 import { isDeepStrictEqual } from "node:util";
-import { producerExecutionClient } from "@lanej/indie/integrations/producer-api.ts";
+import { decodeDecisionReceipt, producerExecutionClient } from "@lanej/indie/integrations/producer-api.ts";
 
 // The declarations also power offline completion. Load execution dependencies
 // only inside actions so inspection cannot initialize the runtime graph.
@@ -184,12 +184,12 @@ export function registerRuntimeCommands(runtime: Command, invocation: string): v
     .requiredOption("--text <text>")
     .option("--socket <path>")
     .action(async (id: string, request: string, options: { text: string; socket?: string }) => {
-      const { result } = await producerExecutionClient(options.socket).answerDecision({
+      const response = await producerExecutionClient(options.socket).answerDecision({
         attemptId: id,
         decisionId: request,
         answer: options.text,
       });
-      console.log(JSON.stringify(result));
+      console.log(JSON.stringify(decodeDecisionReceipt(response)));
     });
   runtime
     .command("retry <attempt>")

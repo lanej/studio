@@ -1,8 +1,10 @@
-import { create, toBinary, toJsonString } from "@bufbuild/protobuf";
+import { create, fromJson, toBinary, toJsonString } from "@bufbuild/protobuf";
 import { pendingDecision, type Execution } from "@lanej/indie/execution/store.ts";
 import { readProducerStatus } from "@lanej/indie/execution/status.ts";
 import { producerJsonObject } from "@lanej/indie/integrations/producer-api.ts";
-import { GetStatusResponseSchema, SchedulerState } from "./execution_pb.ts";
+import { z } from "zod";
+import { DashboardSnapshotSchema, GetStatusResponseSchema, SchedulerState } from "./execution_pb.ts";
+import { taskRecordJson } from "./task-store.ts";
 
 export function protobufStruct(value: unknown) {
   return producerJsonObject.parse(JSON.parse(JSON.stringify(value)));
@@ -19,7 +21,7 @@ export function attemptSummary(attempt: Execution) {
   };
 }
 
-export async function executionStatus(includeDashboard: boolean, pendingSubmissions: number) {
+export async function executionStatus(includeDashboard: boolean, pendingSubmissions: number, typedDashboard = false) {
   const snapshot = await readProducerStatus(includeDashboard);
   const response = create(GetStatusResponseSchema, {
     scheduler: !snapshot.running
@@ -30,9 +32,22 @@ export async function executionStatus(includeDashboard: boolean, pendingSubmissi
     queuedAttempts: snapshot.queuedAttempts,
     activeAttemptIds: snapshot.activeAttemptIds,
     pendingSubmissions,
+    typedPayloads: true,
   });
   if (snapshot.dashboard === undefined) return response;
-  response.dashboard = protobufStruct(snapshot.dashboard);
+  const dashboard = protobufStruct(snapshot.dashboard);
+  if (typedDashboard) {
+    const attempts = z
+      .array(producerJsonObject)
+      .parse(dashboard["attempts"])
+      .map(({ bead, ...attempt }) => ({
+        ...attempt,
+        ...(bead === undefined ? {} : { bead: taskRecordJson(bead) }),
+      }));
+    response.snapshot = fromJson(DashboardSnapshotSchema, { ...dashboard, attempts }, { ignoreUnknownFields: true });
+  } else {
+    response.dashboard = dashboard;
+  }
   response.omittedAttempts = Math.max(0, snapshot.retainedAttempts - snapshot.dashboard.attempts.length);
   const budget = 6 * 1024 * 1024;
   if (
@@ -40,6 +55,7 @@ export async function executionStatus(includeDashboard: boolean, pendingSubmissi
     Buffer.byteLength(toJsonString(GetStatusResponseSchema, response)) > budget
   ) {
     response.dashboard = undefined;
+    response.snapshot = undefined;
     response.omittedAttempts = snapshot.retainedAttempts;
   }
   return response;
