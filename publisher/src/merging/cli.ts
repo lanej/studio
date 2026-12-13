@@ -1,8 +1,7 @@
+import { publisherState } from "../paths.js";
 import { mergeRequest } from "../api/merge-client.js";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { resolve, join } from "node:path";
-import { homedir } from "node:os";
 import { schedulerClient } from "../client.js";
 import { printResult } from "../cli/output.js";
 import type { parseCommand } from "../cli/arguments.js";
@@ -99,9 +98,7 @@ export async function mergingCLI(parsed: ReturnType<typeof parseCommand>): Promi
     default:
       return false;
   }
-  const directory = resolve(
-    values.state ?? process.env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local/state/octo-manager"),
-  );
+  const directory = publisherState(values.state);
   const client = schedulerClient(directory);
   if ("actorId" in input && input.actorId.trim() === "") {
     if (values["agent-id"] !== undefined) throw new Error("--agent-id requires a nonblank Publisher agent ID.");

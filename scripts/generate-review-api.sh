@@ -37,3 +37,24 @@ write_binding() {
 mode=${1:-}
 write_binding review_pb.ts producer/review-api/review_pb.ts publisher/src/gen/producer/v1/review_pb.ts
 write_binding execution_pb.ts producer/execution-api/execution_pb.ts indie/generated/producer/execution_pb.ts
+
+cd "$root/publisher"
+bun "$buf" generate \
+  --type octomanager.v2.SchedulerService.GetServerInfo \
+  --type octomanager.v2.SchedulerService.GetTrackedPullRequest \
+  --type octomanager.v2.SchedulerService.GetAction \
+  --type octomanager.v2.SchedulerService.RegisterAgent \
+  --type octomanager.v2.SchedulerService.ListAgentMessages \
+  --type octomanager.v2.SchedulerService.AcknowledgeMessage \
+  --type octomanager.v2.PublicationRequest \
+  --type octomanager.v2.PublicationReceipt \
+  --template "{\"version\":\"v2\",\"plugins\":[{\"local\":\"$generator\",\"out\":\"$staging\",\"opt\":[\"target=ts\",\"import_extension=js\"]}]}"
+for path in "$staging"/octomanager/v2/*_pb.ts; do
+  target="$root/indie/generated/publisher/${path##*/}"
+  if [[ $mode == '--check' ]]; then
+    sed '${/^$/d;}' "$path" | diff -u "$target" -
+  else
+    mkdir -p "$(dirname "$target")"
+    sed '${/^$/d;}' "$path" > "$target"
+  fi
+done

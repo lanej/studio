@@ -1,5 +1,4 @@
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { isDefaultPublisherState } from "../paths.js";
 import { EntryState } from "../merging/contracts.js";
 import type { MessagePresentation, ReceiptTarget } from "../merging/receipt-types.js";
 import {
@@ -17,10 +16,8 @@ export function quoteReceiptArgument(value: string): string {
   return "'" + value.replaceAll("'", "'\"'\"'") + "'";
 }
 
-const defaultDirectory = () => join(homedir(), ".local/state/octo-manager");
-
 export function receiptCommand(verb: "merge", id: string, directory: string): string {
-  const args = resolve(directory) === defaultDirectory() ? id : `${id} --state ${quoteReceiptArgument(directory)}`;
+  const args = isDefaultPublisherState(directory) ? id : `${id} --state ${quoteReceiptArgument(directory)}`;
   return `publisher ${verb} ${args}`;
 }
 

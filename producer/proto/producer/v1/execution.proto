@@ -26,6 +26,10 @@ service ExecutionService {
 
   // Compatibility for existing Indie task, inspection, and amendment workflows.
   rpc AccessTaskStore(AccessTaskStoreRequest) returns (AccessTaskStoreResponse);
+  // Pages retained decisions from attempts for the requested tasks.
+  rpc ListTaskDecisions(ListTaskDecisionsRequest) returns (ListTaskDecisionsResponse);
+  rpc GetProjectMergePolicy(GetProjectMergePolicyRequest) returns (GetProjectMergePolicyResponse);
+  rpc SetProjectMergePolicy(SetProjectMergePolicyRequest) returns (SetProjectMergePolicyResponse);
 }
 
 enum SchedulerState {
@@ -33,6 +37,49 @@ enum SchedulerState {
   SCHEDULER_STATE_STOPPED = 1;
   SCHEDULER_STATE_RUNNING = 2;
   SCHEDULER_STATE_STOPPING = 3;
+}
+
+message ListTaskDecisionsRequest {
+  string project_id = 1;
+  repeated string task_ids = 2;
+  string after_attempt_id = 3;
+}
+
+message ListTaskDecisionsResponse {
+  repeated TaskDecisionAttempt attempts = 1;
+  string next_attempt_id = 2;
+}
+
+message TaskDecisionAttempt {
+  string id = 1;
+  string task_id = 2;
+  string phase = 3;
+  optional string revision = 4;
+  repeated DashboardDecision operator_decisions = 5;
+  TaskRecord bead = 6;
+}
+
+message GetProjectMergePolicyRequest {
+  string project_id = 1;
+}
+
+message GetProjectMergePolicyResponse {
+  DashboardMergePolicy policy = 1;
+}
+
+message SetProjectMergePolicyRequest {
+  string project_id = 1;
+  string source_fingerprint = 2;
+  string actor = 3;
+  string reason = 4;
+  oneof action {
+    bool enabled = 5;
+    bool restore_default = 6;
+  }
+}
+
+message SetProjectMergePolicyResponse {
+  DashboardMergePolicy policy = 1;
 }
 
 message GetStatusRequest {

@@ -19,16 +19,38 @@ export function codexHooks(value: unknown, launcher: string, state: string): Rec
   for (const event of ["SessionStart", "UserPromptSubmit", "PostToolUse"]) {
     const previous = hooks[event];
     if (previous !== undefined && !Array.isArray(previous)) throw new Error("Invalid existing Codex hook event");
-    const groups: unknown[] = !previous ? [] : previous;
+    const existing = previous ?? [];
+    const rewrittenMatchers = new Set(
+      existing
+        .filter(
+          (group: unknown) =>
+            object(group) &&
+            Array.isArray(group["hooks"]) &&
+            group["hooks"].some(
+              (handler: unknown) => object(handler) && handler["type"] === "command" && handler["command"] === command,
+            ),
+        )
+        .map((group: unknown) => (object(group) ? group["matcher"] : undefined)),
+    );
+    const groups = existing.flatMap((group: unknown) => {
+      if (!object(group) || !Array.isArray(group["hooks"])) return [group];
+      const handlers = group["hooks"].flatMap((handler: unknown) => {
+        if (!object(handler) || handler["type"] !== "command" || handler["command"] !== legacyCommand) {
+          return [handler];
+        }
+        const matcher = group["matcher"];
+        if (rewrittenMatchers.has(matcher)) return [];
+        rewrittenMatchers.add(matcher);
+        return [{ ...handler, command }];
+      });
+      return handlers.length === 0 && group["hooks"].length > 0 ? [] : [{ ...group, hooks: handlers }];
+    });
     const exists = groups.some(
       (group) =>
         object(group) &&
         Array.isArray(group["hooks"]) &&
         group["hooks"].some(
-          (handler: unknown) =>
-            object(handler) &&
-            handler["type"] === "command" &&
-            (handler["command"] === command || handler["command"] === legacyCommand),
+          (handler: unknown) => object(handler) && handler["type"] === "command" && handler["command"] === command,
         ),
     );
     if (!exists)
@@ -63,7 +85,8 @@ function xml(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
-export const serviceLabel = "com.lanej.octo-manager";
+export const serviceLabel = "com.lanej.publisher";
+export const legacyServiceLabel = "com.lanej.octo-manager";
 
 export function launchAgent(
   home: string,
@@ -73,16 +96,17 @@ export function launchAgent(
   configHome?: string,
   codexHome?: string,
   executable?: string,
+  label = serviceLabel,
 ): string {
   const environment: Record<string, string> = {
     HOME: home,
     PATH: path,
-    OCTO_MANAGER_STATE: state,
+    PUBLISHER_STATE: state,
     ...(configHome === undefined ? {} : { XDG_CONFIG_HOME: configHome }),
     ...(codexHome === undefined ? {} : { CODEX_HOME: codexHome }),
   };
   return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>
-<key>Label</key><string>${serviceLabel}</string>
+<key>Label</key><string>${label}</string>
 <key>ProgramArguments</key><array>${(executable === undefined ? ["/usr/bin/env", "bun", join(release, "dist", "cli.js")] : [executable]).map((value) => `<string>${xml(value)}</string>`).join("")}<string>serve</string></array>
 <key>WorkingDirectory</key><string>${xml(release)}</string>
 <key>EnvironmentVariables</key><dict>${Object.entries(environment)

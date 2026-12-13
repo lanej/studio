@@ -1,7 +1,6 @@
+import { publisherState } from "../paths.js";
 import { printResult } from "../cli/output.js";
 import { shortId } from "./identifiers.js";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
 import type { parseCommand } from "../cli/arguments.js";
 import { schedulerClient } from "../client.js";
 
@@ -9,9 +8,7 @@ export async function subscriptionsCLI(parsed: ReturnType<typeof parseCommand>):
   const { values, positionals } = parsed,
     [command, id] = positionals;
   if (command !== "subscribe" && command !== "unsubscribe" && command !== "participants") return false;
-  const client = schedulerClient(
-    resolve(values.state ?? process.env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local/state/octo-manager")),
-  );
+  const client = schedulerClient(publisherState(values.state));
   const offset = Number(values.after ?? 0);
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > 4294967295) throw new Error("Invalid participant offset");
   const result =

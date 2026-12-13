@@ -1,3 +1,4 @@
+import { publisherState } from "../paths.js";
 import { commands as diagnosticsCommands } from "../diagnostics/diagnostics-commands.js";
 import { commands as issueCommands } from "../issues/issue-commands.js";
 import { commands as applicationCommands } from "./application-commands.js";
@@ -10,8 +11,6 @@ import { commands as repairsCommands } from "../repairs/repairs-commands.js";
 import { commands as activityCommands } from "../activity/activity-commands.js";
 import { commands as reviewCommands } from "../review/commands.js";
 import { commands as historyCommands } from "../submissions/history-commands.js";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
 import { Command, Help, Option, CommanderError, InvalidArgumentError } from "commander";
 import { agentMode, readOnlyCommand } from "./mode.js";
 import { readSkill, skillTopics } from "./skill.js";
@@ -252,9 +251,9 @@ export function commandTree(
       if (agent && !full && values.watch === true)
         throw new Error("Agent mode uses bounded responses; inspect events without --watch or explicitly use --full");
       const json = values.json === true || agent || full;
-      values.state = resolve(values.state ?? env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local/state/octo-manager"));
+      values.state = publisherState(values.state, env);
       const environmentThread = env["CODEX_THREAD_ID"],
-        environmentAgent = env["OCTO_MANAGER_AGENT_ID"]?.trim();
+        environmentAgent = (env["PUBLISHER_AGENT_ID"] ?? env["OCTO_MANAGER_AGENT_ID"])?.trim();
       if (
         spec.capability !== "merging" &&
         spec.capability !== "notifications" &&

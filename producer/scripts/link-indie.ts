@@ -17,9 +17,10 @@ if (
   manifest.name !== "@lanej/indie" ||
   !("version" in manifest) ||
   manifest.version !== "0.1.1" ||
-  !existsSync(join(packagePath, "integrations", "producer-api.ts"))
+  !existsSync(join(packagePath, "integrations", "producer-api.ts")) ||
+  !existsSync(join(packagePath, "integrations", "publisher-cli.ts"))
 )
-  throw new Error("Producer requires a prepared Indie 0.1.1 package or checkout with the execution API client.");
+  throw new Error("Prepare Indie from the same Studio release as Producer, with the execution API and Publisher client.");
 
 const dependencies = [
   "@earendil-works/pi-ai",

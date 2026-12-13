@@ -39,18 +39,19 @@ export async function integrationStatus(config: StudioConfig, name: Integration)
 }
 
 export async function inspectIntegrations(config: StudioConfig) {
-  const [zellij, neovim, worktrees, octo, oneSheet] = await Promise.all([
+  const [zellij, neovim, worktrees, publisher, oneSheet] = await Promise.all([
     integrationStatus(config, "zellij"),
     integrationStatus(config, "neovim"),
     integrationStatus(config, "worktrees"),
-    integrationStatus(config, "octo"),
+    integrationStatus(config, "publisher"),
     integrationStatus(config, "oneSheet"),
   ]);
-  return { zellij, neovim, worktrees, octo, oneSheet };
+  return { zellij, neovim, worktrees, publisher, oneSheet };
 }
 
-export async function requireIntegration(config: StudioConfig, name: Integration): Promise<string> {
-  const status = await integrationStatus(config, name);
-  if (!status.available) throw new Error(`${name}: ${status.reason}`);
+export async function requireIntegration(config: StudioConfig, name: Integration | "octo"): Promise<string> {
+  const canonical = name === "octo" ? "publisher" : name;
+  const status = await integrationStatus(config, canonical);
+  if (!status.available) throw new Error(`${canonical}: ${status.reason}`);
   return status.executable;
 }

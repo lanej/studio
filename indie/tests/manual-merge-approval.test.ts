@@ -84,7 +84,7 @@ async function manualDelivery(t: TestContext) {
   });
   const settings = {
     runtime: { enabled: true, projects: [project] },
-    integrations: { octo: { enabled: true, executable: process.execPath } },
+    integrations: { publisher: { enabled: true, executable: process.execPath } },
   };
   writeFileSync(config, JSON.stringify(settings));
   store.enroll({ ...project, id: projectId });
@@ -205,7 +205,7 @@ await test("manual consent requires the same writable configured project and cur
   const f = await manualDelivery(t);
   const invalid = [
     { ...f.settings, runtime: { ...f.settings.runtime, enabled: false } },
-    { ...f.settings, integrations: { octo: { enabled: false } } },
+    { ...f.settings, integrations: { publisher: { enabled: false } } },
     { ...f.settings, runtime: { enabled: true, projects: [] } },
     ...[
       {

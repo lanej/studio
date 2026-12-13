@@ -3,7 +3,8 @@ import { realpathSync } from "node:fs";
 import { Type } from "typebox";
 import { z } from "zod";
 import { loadConfig, type StudioConfig } from "../config.ts";
-import { ExecutionStore, type MergeOverride } from "./store.ts";
+import type { MergeOverride } from "./store.ts";
+import { producerExecutionClient, projectFingerprint } from "../integrations/producer-api.ts";
 import type { RuntimeProject } from "./target.ts";
 
 export function effectiveMergePolicy(project: string, config: StudioConfig, override: MergeOverride | undefined) {
@@ -16,14 +17,17 @@ export function effectiveMergePolicy(project: string, config: StudioConfig, over
   };
 }
 
+function decodeMergeOverride(override: MergeOverride | undefined): MergeOverride | null {
+  if (override === undefined) return null;
+  const { enabled, actor, reason, at } = override;
+  return { enabled, actor, reason, at };
+}
+
 export async function mergePolicy(project: string) {
-  const config = await loadConfig();
-  const store = new ExecutionStore();
-  try {
-    return effectiveMergePolicy(project, config, store.override(project));
-  } finally {
-    store.close();
-  }
+  const { policy } = await producerExecutionClient().getProjectMergePolicy({ projectId: project });
+  if (policy?.project !== project) throw new Error("Producer returned a different project policy");
+  const { enabled, origin, override } = policy;
+  return { project, enabled, origin, override: decodeMergeOverride(override) };
 }
 
 export function registerProjectPolicy(
@@ -59,23 +63,16 @@ export function registerProjectPolicy(
       if (parsed.merge !== undefined) {
         if (parsed.reason === undefined)
           throw new Error("Explain why this project's merge default is being overridden or restored");
-        const store = new ExecutionStore();
-        try {
-          store.setOverride(
-            project.source.projectId,
+        await producerExecutionClient().setProjectMergePolicy({
+          projectId: project.source.projectId,
+          sourceFingerprint: projectFingerprint(approved.source),
+          actor: ctx.sessionManager.getSessionId(),
+          reason: parsed.reason,
+          action:
             parsed.merge === "default"
-              ? undefined
-              : {
-                  enabled: parsed.merge === "on",
-                  actor: ctx.sessionManager.getSessionId(),
-                  reason: parsed.reason,
-                  at: new Date().toISOString(),
-                },
-            { actor: ctx.sessionManager.getSessionId(), reason: parsed.reason },
-          );
-        } finally {
-          store.close();
-        }
+              ? { case: "restoreDefault", value: true }
+              : { case: "enabled", value: parsed.merge === "on" },
+        });
       }
       const policy = await mergePolicy(project.source.projectId);
       return {

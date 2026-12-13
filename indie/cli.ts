@@ -235,7 +235,7 @@ program
   });
 program
   .command("publish <bead-id>")
-  .description("Publish the verified lead commit through Octo")
+  .description("Publish the verified lead commit through Publisher")
   .requiredOption("--title <title>", "Reviewed PR title")
   .requiredOption("--body-file <path>", "Reviewed PR description")
   .requiredOption("--base <branch>", "GitHub base branch")
@@ -245,7 +245,7 @@ program
   });
 program
   .command("ready <bead-id>")
-  .description("Record owner assessment of current PR feedback in Octo")
+  .description("Record owner assessment of current PR feedback in Publisher")
   .requiredOption("--head <sha>", "Full verified commit SHA")
   .action(async (id: string, options: { head: string }) => {
     const { leadDeliveryDecision } = await import("./execution/interactive-delivery.ts");
@@ -253,16 +253,16 @@ program
   });
 program
   .command("merge <bead-id>")
-  .description("Request an exact-head merge from an Octo Ready notice")
+  .description("Request an exact-head merge from a Publisher Ready notice")
   .requiredOption("--head <sha>", "Full verified commit SHA")
-  .requiredOption("--notice <id>", "Ready notice ID from /octo-inbox")
+  .requiredOption("--notice <id>", "Ready notice ID from /publisher-inbox")
   .action(async (id: string, options: { head: string; notice: string }) => {
     const { leadDeliveryDecision } = await import("./execution/interactive-delivery.ts");
     output(await leadDeliveryDecision(id, options.head, options.notice));
   });
 program
   .command("archive <bead-id>")
-  .description("Archive a settled lead after Octo confirms its merge")
+  .description("Archive a settled lead after Publisher confirms its merge")
   .action(async (id: string) => {
     const { archiveLead } = await import("./execution/interactive-archive.ts");
     output(await archiveLead(id));
@@ -286,7 +286,7 @@ program
 
 Run \`indie bug template > report.md\` to get the repository's template. Draft a short title and fill in the report from observed behavior and supplied evidence. Agent callers use the drafting-only bug-reporter. Review the title, body, and evidence before filing.
 
-File the reviewed report with \`octo-manager issue file --repo lanej/studio --title TITLE --body-file report.md\`. Octo returns the issue URL and request ID. If the outcome is unconfirmed, retry with \`--request-id ID\` and the same report to check for the saved issue.`,
+File the reviewed report with \`publisher issue file --repo lanej/studio --title TITLE --body-file report.md\`. Publisher returns the issue URL and request ID. If the outcome is unconfirmed, retry with \`--request-id ID\` and the same report to check for the saved issue.`,
       [HelpTopic.Tasks]:
         "Use indie tasks [FULL_ID] [--json]. Use beadsService.url and projectId for the HTTP workflow. Existing workspace/database/branch settings still support read-only inspection. Containment and blockers remain separate. Observed descriptions are not accepted execution scope.",
       [HelpTopic.Compaction]:

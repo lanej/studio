@@ -583,6 +583,19 @@ test("hook installation appends idempotently without rewriting custom hooks and 
     codexHooks(merged, "/home/person with space/.local/bin/publisher", "/home/person/.local/state/octo-manager"),
     merged,
   );
+  const alias = { type: "command", command: "'/fixture/bin/octo-manager' codex-hook --state '/fixture/state'" };
+  const canonical = { type: "command", command: "'/fixture/bin/publisher' codex-hook --state '/fixture/state'" };
+  const unrelated = { type: "command", command: "echo unrelated" };
+  const compatibility = codexHooks(
+    {
+      hooks: { SessionStart: [{ hooks: [alias, unrelated] }, { hooks: [canonical] }] },
+    },
+    "/fixture/bin/publisher",
+    "/fixture/state",
+  );
+  const configuredHooks = compatibility["hooks"];
+  assert.ok(typeof configuredHooks === "object" && configuredHooks !== null && "SessionStart" in configuredHooks);
+  assert.deepEqual(configuredHooks.SessionStart, [{ hooks: [unrelated] }, { hooks: [canonical] }]);
   assert.equal(custom.hooks.SessionStart.length, 1);
   const serialized = JSON.stringify(merged);
   assert(serialized.includes("disabled-user-command"));

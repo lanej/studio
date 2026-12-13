@@ -59,6 +59,7 @@ export const agentOutputExceptions: Readonly<Record<string, string>> = {
   "pr instructions": "Repository-authored Markdown instructions",
   "pr validate": "Draft validation result and findings",
   "pr plan": "Pinned local review briefing or complete advisory plan",
+  "publication-request": "Binary publication request and receipt protocol",
 };
 
 export function agentProjection(parsed: Pick<ParsedCommand, "capability" | "positionals">): Projection | undefined {

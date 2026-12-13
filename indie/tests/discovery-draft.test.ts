@@ -24,6 +24,8 @@ import { registerPlanningDocuments, getPlanningDocuments } from "../planning/doc
 import { DocumentKind } from "../planning/model.ts";
 import { SpecStatus } from "../socrates/spec.ts";
 import { draftSchema, planDigest } from "../planning/plan.ts";
+import { fixtureProducerSocket } from "./fixtures/producer-socket.ts";
+import { projectFingerprint } from "../integrations/producer-api.ts";
 import { readySpecification } from "./fixtures/socrates.ts";
 import { coverageFresh, coverageProperties, coverageToken, specificationToken } from "../socrates/assessment.ts";
 
@@ -1038,8 +1040,33 @@ await test("a lead can change merge policy only after a handoff to the configure
     assert.ok(row.handoff !== undefined);
     row.handoff.target.source = target.source;
   });
+  const previousSocket = process.env["STUDIO_PRODUCER_SOCKET"];
+  const socket = join(state, "producer-api", "control.sock");
+  process.env["STUDIO_PRODUCER_SOCKET"] = socket;
+  t.after(() => {
+    if (previousSocket === undefined) delete process.env["STUDIO_PRODUCER_SOCKET"];
+    else process.env["STUDIO_PRODUCER_SOCKET"] = previousSocket;
+  });
+  let override: { enabled: boolean; actor: string; reason: string; at: string } | undefined;
+  const close = await fixtureProducerSocket(socket, {
+    setProjectMergePolicy({ projectId, sourceFingerprint, action, actor, reason }) {
+      assert.equal(projectId, authority);
+      assert.equal(sourceFingerprint, projectFingerprint(target.source));
+      assert.deepEqual(action, { case: "enabled", value: true });
+      assert.equal(reason, "Use the reviewed merge policy");
+      override = { enabled: true, actor, reason, at: "2026-12-12T10:00:00Z" };
+      return { policy: { project: authority, enabled: true, origin: "lead override", override } };
+    },
+    getProjectMergePolicy({ projectId }) {
+      assert.equal(projectId, authority);
+      assert.ok(override);
+      return { policy: { project: authority, enabled: true, origin: "lead override", override } };
+    },
+  });
+  t.after(close);
   const result = await update();
   assert.match(JSON.stringify(result.content), /lead override/u);
+  assert.equal(existsSync(join(state, "runtime.sqlite")), false);
 });
 
 await test("a recorded answer survives draft replays until its decision changes", async (t) => {

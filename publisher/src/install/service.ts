@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { launchAgent, serviceLabel, shellQuote, serviceCommand } from "./config.js";
+import { launchAgent, legacyServiceLabel, serviceLabel, shellQuote, serviceCommand } from "./config.js";
 import {
   guardServiceReplacement,
   retireService,
@@ -18,6 +18,7 @@ export interface ServiceInput {
   configHome: string;
   codexHome: string;
   executable?: string;
+  legacyIdentity?: boolean;
 }
 export type ServiceDefinition =
   | { kind: "launchd"; file: string; target: string; text: string }
@@ -42,11 +43,12 @@ function execQuote(value: string): string {
 }
 
 export function serviceDefinition(platform: string, input: ServiceInput, uid: number): ServiceDefinition {
+  const label = input.legacyIdentity === true ? legacyServiceLabel : serviceLabel;
   if (platform === "darwin")
     return {
       kind: "launchd",
-      file: join(input.home, "Library/LaunchAgents", serviceLabel + ".plist"),
-      target: `gui/${String(uid)}/${serviceLabel}`,
+      file: join(input.home, "Library/LaunchAgents", label + ".plist"),
+      target: `gui/${String(uid)}/${label}`,
       text: launchAgent(
         input.home,
         input.release,
@@ -55,6 +57,7 @@ export function serviceDefinition(platform: string, input: ServiceInput, uid: nu
         input.configHome,
         input.codexHome,
         input.executable,
+        label,
       )
         .replace("<key>KeepAlive</key><true/>", "<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>")
         .replace(
@@ -63,18 +66,19 @@ export function serviceDefinition(platform: string, input: ServiceInput, uid: nu
         ),
     };
   if (platform !== "linux") throw new Error("Local installation supports macOS and Linux");
+  const unit = input.legacyIdentity === true ? "octo-manager.service" : "publisher.service";
   const environment = {
     PROJECT_UPDATE_RETIREMENT_POLICY: "successful-exit",
     HOME: input.home,
     PATH: input.path,
-    OCTO_MANAGER_STATE: input.state,
+    PUBLISHER_STATE: input.state,
     XDG_CONFIG_HOME: input.configHome,
     CODEX_HOME: input.codexHome,
   };
   return {
     kind: "systemd",
-    file: join(input.configHome, "systemd/user/octo-manager.service"),
-    target: "octo-manager.service",
+    file: join(input.configHome, "systemd/user", unit),
+    target: unit,
     text: `[Unit]\nDescription=Publisher\n\n[Service]\nType=simple\nWorkingDirectory=${input.release.replaceAll("%", "%%")}\nExecStart=${[...serviceCommand(input), "serve"].map(execQuote).join(" ")}\n${Object.entries(
       environment,
     )
@@ -101,7 +105,7 @@ export async function startService(
   const environment = {
     HOME: input.home,
     PATH: input.path,
-    OCTO_MANAGER_STATE: input.state,
+    PUBLISHER_STATE: input.state,
     XDG_CONFIG_HOME: input.configHome,
     CODEX_HOME: input.codexHome,
   };

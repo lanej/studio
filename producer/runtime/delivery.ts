@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
-import { octo } from "@lanej/indie/integrations/octo.ts";
+import { publisher } from "@lanej/indie/integrations/publisher-cli.ts";
 import { draftSchema } from "@lanej/indie/planning/plan.ts";
 import { safeGit, networkGit } from "@lanej/indie/execution/git.ts";
 import {
@@ -77,7 +77,7 @@ export interface DeliveryDraft {
   title: string;
   body: string;
 }
-export type OctoCall = (cwd: string, ...args: string[]) => Promise<unknown>;
+export type PublisherCall = (cwd: string, ...args: string[]) => Promise<unknown>;
 
 export interface DeliveryDependencies {
   networkGit: typeof networkGit;
@@ -115,7 +115,7 @@ export async function deliverAssignment(
   signal: AbortSignal,
   correct: (feedback: string) => Promise<DeliveryDraft & { head: string }>,
   authorityFence: () => Promise<void>,
-  octoCall: OctoCall = octo,
+  publisherCall: PublisherCall = publisher,
   adapters: DeliveryDependencies = deliveryDependencies,
 ): Promise<void> {
   // The claimed brief is retained across restarts. An older graph has no per-plan restriction.
@@ -128,13 +128,13 @@ export async function deliverAssignment(
     initial.controllerSession === undefined
   )
     throw new Error("Delivery needs an owned checkout, exact-head independent review, and native control session");
-  // Octo reads its contract from the trusted enrolled source, never worker-writable policy files.
+  // Publisher reads its contract from the trusted enrolled source, never worker-writable policy files.
   const authority = project.root;
   const directory = join(store.directory, "delivery", initial.id);
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  const call: OctoCall = async (location, ...args) => {
+  const call: PublisherCall = async (location, ...args) => {
     await authorityFence();
-    const value = await octoCall(location, ...args);
+    const value = await publisherCall(location, ...args);
     // Preserve mutation receipts even when authority is revoked during the request.
     if (
       args[0] === "merge" ||
@@ -202,7 +202,7 @@ export async function deliverAssignment(
         ),
       );
     if (registration.agent.target.sessionId !== initial.controllerSession)
-      throw new Error("Octo registered another native controller session");
+      throw new Error("Publisher registered another native controller session");
     attempt = store.change(initial.id, (row) => {
       row.agent = registration.agent.id;
     });
@@ -304,9 +304,9 @@ export async function deliverAssignment(
     const submitted = publication.parse(
       await call(authority, "publication", "show", z.string().parse(attempt.publication)),
     );
-    if (submitted.id !== attempt.publication) throw new Error("Octo returned another publication receipt");
+    if (submitted.id !== attempt.publication) throw new Error("Publisher returned another publication receipt");
     if (submitted.state === "failed" || submitted.state === "uncertain")
-      throw new Error(`Octo publication ${submitted.id} is ${submitted.state}; reconcile its receipt before retrying`);
+      throw new Error(`Publisher publication ${submitted.id} is ${submitted.state}; reconcile its receipt before retrying`);
     if (submitted.state === "published" && submitted.url !== undefined && submitted.tracking === "active") {
       const observed = tracked.parse(await call(authority, "pr", "show", submitted.url, "--full", ...identity));
       if (
@@ -315,7 +315,7 @@ export async function deliverAssignment(
         (attempt.pr !== undefined && attempt.pr !== observed.pr.id) ||
         (attempt.url !== undefined && attempt.url !== observed.pr.url)
       )
-        throw new Error("Octo delivery ownership differs from the admitted controller");
+        throw new Error("Publisher delivery ownership differs from the admitted controller");
       store.change(initial.id, (row) => {
         row.pr = observed.pr.id;
         row.url = observed.pr.url;
@@ -323,7 +323,7 @@ export async function deliverAssignment(
         row.message =
           mergeMode === "manual"
             ? "Published; the approved plan reserves merging for the operator"
-            : "Published; processing durable Octo inbox independently of the lead";
+            : "Published; processing durable Publisher inbox independently of the lead";
       });
       if (observed.pr.observation?.lifecycle !== "merged" && !attempt.events.includes("receipt-policy")) {
         await call(
@@ -388,7 +388,7 @@ export async function deliverAssignment(
           ]);
         store.change(initial.id, (row) => {
           row.merged = merged;
-          row.message = "Octo confirms the pinned PR merged; accepted changed paths are present in the fetched base";
+          row.message = "Publisher confirms the pinned PR merged; accepted changed paths are present in the fetched base";
         });
         return;
       }
@@ -449,7 +449,7 @@ export async function deliverAssignment(
             store.change(initial.id, (row) => {
               row.mergeReceipt = undefined;
               clearReadiness(row);
-              row.message = "Octo confirms no active merge; retained assignment can assess new feedback";
+              row.message = "Publisher confirms no active merge; retained assignment can assess new feedback";
             });
           }
         }
@@ -530,7 +530,7 @@ export async function deliverAssignment(
           });
         }
         if (!inbox.hasMore) break;
-        if (inbox.nextSequence <= after) throw new Error("Octo inbox cursor did not advance");
+        if (inbox.nextSequence <= after) throw new Error("Publisher inbox cursor did not advance");
         after = inbox.nextSequence;
       }
       // Assess every current action before attesting owner readiness, including feedback whose
@@ -543,7 +543,7 @@ export async function deliverAssignment(
       for (const candidate of actions.actions) {
         const action = shown.parse(await call(authority, "action", "show", candidate.id, "--full", ...identity)).action;
         if (action.prId !== observed.pr.id || action.ownerAgentId !== agent)
-          throw new Error("Octo returned an action outside this delivery owner/PR");
+          throw new Error("Publisher returned an action outside this delivery owner/PR");
         if (["resolved", "superseded"].includes(action.state)) continue;
         const evidence = JSON.stringify(action);
         const digest = createHash("sha256")
@@ -577,7 +577,7 @@ export async function deliverAssignment(
           const head = z.object({ headSha: z.string() }).parse(blocker.value).headSha;
           if (head !== current.head) continue;
         } else if (!["changesRequested", "reviewFeedback"].includes(blocker.case)) {
-          throw new Error("Unsupported Octo action requires explicit assessment");
+          throw new Error("Unsupported Publisher action requires explicit assessment");
         }
         if (needsCorrection) {
           const correction = `correction:${digest}`;
@@ -619,7 +619,7 @@ export async function deliverAssignment(
         continue;
       }
       // Re-attest when feedback changes on the same head. The full action sweep above
-      // must precede readiness, which attests to Octo's complete feedback snapshot.
+      // must precede readiness, which attests to Publisher's complete feedback snapshot.
       const assessment = `assessed:${createHash("sha256")
         .update(JSON.stringify([attempt.head, observation.feedback, observation.reviews]))
         .digest("hex")}`;
@@ -662,7 +662,7 @@ async function requestMerge(
   url: string,
   target: { id: string; head: string },
   identity: string[],
-  call: OctoCall,
+  call: PublisherCall,
 ): Promise<void> {
   store.change(id, (row) => {
     row.mergeReceipt = JSON.stringify({
@@ -670,7 +670,7 @@ async function requestMerge(
       head: target.head,
       state: "requested",
     });
-    row.message = "Pinned merge intent persisted before Octo submission";
+    row.message = "Pinned merge intent persisted before Publisher submission";
   });
   // The native Pi request identity is exactly (inbox receipt ID, expected head).
   const receipt = await call(
@@ -704,7 +704,7 @@ async function requestMerge(
       head: target.head,
     });
   });
-  if (accepted.pr !== url) throw new Error("Octo returned another merge subject; inspect the retained receipt");
+  if (accepted.pr !== url) throw new Error("Publisher returned another merge subject; inspect the retained receipt");
   if (accepted.state === "blocked") {
     await writeFile(
       join(directory, `merge-blocked-${createHash("sha256").update(target.id).digest("hex")}.json`),
@@ -715,10 +715,10 @@ async function requestMerge(
       row.events.push(`blocked:${target.id}:${target.head}`);
       row.mergeReceipt = undefined;
       clearReadiness(row);
-      row.message = "Pinned merge rejected; waiting for fresh Octo readiness evidence";
+      row.message = "Pinned merge rejected; waiting for fresh Publisher readiness evidence";
     });
   } else if (accepted.entry === undefined || accepted.chain === undefined)
-    throw new Error("Octo did not accept the pinned merge; inspect the retained receipt");
+    throw new Error("Publisher did not accept the pinned merge; inspect the retained receipt");
 }
 
 async function pushCorrection(

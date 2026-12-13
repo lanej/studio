@@ -16,7 +16,7 @@ Use this guide for detailed setup, everyday commands, planning, task execution, 
 
 Start Studio in any checkout and ask it to read code, make a change, run commands, or verify a fix. Ordinary coding runs directly in the Pi session. For task-bound work, Studio can also run an existing Beads task in an interactive Pi lead session, guide it in Zellij, and inspect the result from another terminal. Beads owns the task and the native worktree manager allocates its checkout. Studio uses one global model profile across all checkouts.
 
-Studio also provides Sage Midnight, the task browser and idle compaction. The [runtime guide](../RUNTIME.md) covers independent discovery, approved background work, Pi-owned Octo delivery, and recovery.
+Studio also provides Sage Midnight, the task browser and idle compaction. The [runtime guide](../RUNTIME.md) covers independent discovery, approved background work, Pi-owned Publisher delivery, and recovery.
 
 The optional [Neovim document workspace](neovim-documents.md) opens full specifications and plans in a companion Zellij pane. Save edits back to Studio or send selected text with a short comment; responses stay in Studio chat with compact outcomes and change navigation in Neovim.
 
@@ -59,7 +59,7 @@ Use `/panes` to open the pane picker. Its default keys are **w** for Workers, **
 
 ![Centered task browser over a lead with an unsent draft](assets/task-status-panel.png)
 
-The footer keeps Studio’s aperture at the bottom left, followed by the linked-worktree mark when applicable and the current directory using [shortpath](https://github.com/lanej/dotfiles/blob/master/tools/shortpath/README.md) when it is on PATH. Colored glyphs mark the lead mode and reasoning level alongside the bead ID and model. The same row fits Git changes, the Octo-tracked PR, context usage, cumulative session tokens, and estimated session cost as space allows. ↑ marks input, including cached tokens, and ↓ marks output. A brain glyph in parentheses marks the thinking portion of output. A dash marks an unavailable thinking count and ≥ marks a partial total. GPT model IDs show a provider glyph, version, and variant glyph for Sol, Luna, Terra, and Astra. The aperture stays visible as the path truncates and secondary fields collapse, and other extensions retain their status lines. Startup hints, resource listings, zero-usage counters, and the permanent compaction-policy line are hidden. Bash tool cards highlight command names and flags in simple and compound command lines, including pipelines, redirections, and command substitutions. Quoted text and redirection targets keep their Bash syntax colors. Unsupported shell forms retain generic Bash coloring. Code from Pi’s grep tool and supported `rg` and `sed` shell tool calls uses the active syntax theme. Pi’s output folding and truncation remain available. Actionable errors remain visible.
+The footer keeps Studio’s aperture at the bottom left, followed by the linked-worktree mark when applicable and the current directory using [shortpath](https://github.com/lanej/dotfiles/blob/master/tools/shortpath/README.md) when it is on PATH. Colored glyphs mark the lead mode and reasoning level alongside the bead ID and model. The same row fits Git changes, the Publisher-tracked PR, context usage, cumulative session tokens, and estimated session cost as space allows. ↑ marks input, including cached tokens, and ↓ marks output. A brain glyph in parentheses marks the thinking portion of output. A dash marks an unavailable thinking count and ≥ marks a partial total. GPT model IDs show a provider glyph, version, and variant glyph for Sol, Luna, Terra, and Astra. The aperture stays visible as the path truncates and secondary fields collapse, and other extensions retain their status lines. Startup hints, resource listings, zero-usage counters, and the permanent compaction-policy line are hidden. Bash tool cards highlight command names and flags in simple and compound command lines, including pipelines, redirections, and command substitutions. Quoted text and redirection targets keep their Bash syntax colors. Unsupported shell forms retain generic Bash coloring. Code from Pi’s grep tool and supported `rg` and `sed` shell tool calls uses the active syntax theme. Pi’s output folding and truncation remain available. Actionable errors remain visible.
 
 Local model shell calls in the interactive transcript use terminal output by default on supported macOS and Linux hosts. A command such as `git status --short` chooses its usual terminal colors. With Sage Midnight, Git’s default unstaged `M` appears in rose and the filename uses the normal foreground. An inner pipeline or redirection still controls where its command writes. For example, `git status --short | cat` gives Git a pipe. Programs such as `ls` can also choose a different layout when they see a terminal.
 
@@ -262,7 +262,7 @@ producer retry ATTEMPT_UUID
 
 `start` requests a detached supervisor. `status` opens the [runtime dashboard](../RUNTIME.md#independent-ownership) in a terminal. Use `status --summary` for a compact snapshot or `status --json` for full receipts. `stop` stops admission while existing task hosts continue. A process restart reconciles the same claims, allocations, and launch receipts. Unknown launch outcomes keep their writer fences, and `retry` refuses a possibly live writer. Inspect `runtime.log` and the attempt's native host/session files under `${STUDIO_STATE_DIR:-~/.local/state/studio}` before resolving uncertain work. No automatic worktree removal discards these receipts.
 
-PR tasks use Octo when explicitly enabled. Automatic merging defaults off for each project. The lead's `studio_project_merge_policy` tool can inspect, enable, disable, or restore that project's default, with an audit reason. Both directions are supported. Workers cannot change policy. Independent exact-head review, assessed feedback, passing current-head checks, and Octo's current-base merge gate remain required. For a Morris plan that reserves merge for a person, the ready attempt displays `producer approve-merge ATTEMPT --head SHA`. That approval applies to the displayed PR revision and Ready notice, even when automatic merging is disabled. Local-only tasks integrate into a retained project integration ref before guarded Beads completion; dependent tasks receive that accepted result. PR-required tasks keep dependents blocked until confirmed merge and acceptance.
+PR tasks use Publisher when explicitly enabled. Automatic merging defaults off for each project. The lead's `studio_project_merge_policy` tool can inspect, enable, disable, or restore that project's default, with an audit reason. Both directions are supported. Workers cannot change policy. Independent exact-head review, assessed feedback, passing current-head checks, and Publisher's current-base merge gate remain required. For a Morris plan that reserves merge for a person, the ready attempt displays `producer approve-merge ATTEMPT --head SHA`. That approval applies to the displayed PR revision and Ready notice, even when automatic merging is disabled. Local-only tasks integrate into a retained project integration ref before guarded Beads completion; dependent tasks receive that accepted result. PR-required tasks keep dependents blocked until confirmed merge and acceptance.
 
 ## Working directory
 
@@ -272,7 +272,7 @@ Use `/cd /path/to/project` to change directories while continuing the current co
 
 Zellij, worktree manager, Publisher, and Beads are optional. With no Studio configuration, `studio` starts a daily-driver session and the extension supplies directory switching, idle compaction, search rendering, and archive browsing; the CLI can also inspect configuration and report integration status. Installation does not start or require these services.
 
-Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integrations.octo.enabled` to opt in. Each accepts an `executable` name or absolute path. The Publisher integration uses `publisher` by default and honors existing explicit executable settings, including the legacy `octo-manager` launcher. These integrations default to disabled and become available only when the configured executable is present. Configure Beads separately with `beadsService` or a read-only `beads` source. A configured service must be reachable to perform its operations. Missing or disabled integrations fail only the commands that need them, before task claims or checkout allocation.
+Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integrations.publisher.enabled` to opt in. Each accepts an `executable` name or absolute path. The Publisher integration uses `publisher` by default. Existing `integrations.octo` settings remain readable. If both keys are set, use `integrations.publisher`. The old bare `octo-manager` executable name resolves to `publisher`. For a custom coordinator, set `PUBLISHER_STATE` in Indie’s environment. Publication and the inbox use that same state directory. These integrations default to disabled and become available only when the configured executable is present. Configure Beads separately with `beadsService` or a read-only `beads` source. A configured service must be reachable to perform its operations. Missing or disabled integrations fail only the commands that need them, before task claims or checkout allocation.
 
 | Capability | Integrations needed |
 | --- | --- |
@@ -374,6 +374,7 @@ Supply a verifier only when it covers the full accepted criteria. Omit it when a
 `indie doctor` checks the configured task source. New local runs also require Pi, the native `worktree` manager, Zellij and the global model profile. Fleet dispatch and replacement after an uncertain launch are separate workflows.
 
 <a id="deliver-through-octo"></a>
+<a id="deliver-through-publisher"></a>
 
 ## Deliver through Publisher
 
@@ -383,7 +384,7 @@ The local Publisher service and CLI must support Pi tracking. Push the reviewed 
 studio publish "$BEAD_ID" --title "$TITLE" --body-file "$BODY" --base main
 ```
 
-Reissue the same request to reconcile its stored publication receipt. Open `/octo-inbox` in the lead to see the PR’s messages. Studio saves each applicable message before acknowledging receipt. Verification and Publisher receipts appear inline in the transcript without adding model context. Use Pi’s expand key (Ctrl+O by default) to fold or unfold their details. GitHub PRs, issues, commits and code links carry distinct glyphs. After addressing current feedback, commit, push, and reverify any fixes on the same branch. Record the owner’s assessment and request an exact-head merge from a current Ready notice.
+Reissue the same request to reconcile its stored publication receipt. Open `/publisher-inbox` in the lead to see the PR’s messages. Studio saves each applicable message before acknowledging receipt. Verification and Publisher receipts appear inline in the transcript without adding model context. Use Pi’s expand key (Ctrl+O by default) to fold or unfold their details. GitHub PRs, issues, commits and code links carry distinct glyphs. After addressing current feedback, commit, push, and reverify any fixes on the same branch. Record the owner’s assessment and request an exact-head merge from a current Ready notice.
 
 ```sh
 studio ready "$BEAD_ID" --head "$SHA"
@@ -407,7 +408,7 @@ source <(indie completion zsh)
 indie completion fish | source
 ```
 
-You can also save `indie completion <bash|zsh|fish>` to a file and source it explicitly. Generation changes no shell configuration. Tab completes commands, nested runtime commands, command-specific options, help topics, and completion shell names. Suggestions come from the same Commander declarations used to parse the CLI. They are static and offline: completion reads no Studio configuration, credentials, task or attempt IDs, and contacts no Beads or Octo service. Native Pi arguments after `--` remain under Pi's control.
+You can also save `indie completion <bash|zsh|fish>` to a file and source it explicitly. Generation changes no shell configuration. Tab completes commands, nested runtime commands, command-specific options, help topics, and completion shell names. Suggestions come from the same Commander declarations used to parse the CLI. They are static and offline: completion reads no Studio configuration, credentials, task or attempt IDs, and contacts no Beads or Publisher service. Native Pi arguments after `--` remain under Pi's control.
 
 Zsh output also supports autoloading: save `indie completion zsh` as `_studio` in a directory on `fpath` before running `compinit`. Dotfiles users can register it with `recomp add studio`. Both `completion` and `completions` generate the same scripts.
 
@@ -454,7 +455,7 @@ Verify real delegation with `bun run test:delegation-native` and an installed na
 
 ## Standalone acceptance
 
-Run `bun run test:standalone` to export into an isolated directory, install frozen dependencies, run strict checks, load native Pi, build and install the CLI, verify repeatable registration and activation reporting, and test failed-build recovery with Node, npm, Python, pip, and uv blocked. Add `--with-integrations` to include worktree-backed native delegation when that tool is installed. The full managed Zellij/Beads flow remains an independently runnable acceptance check; a controlled provider does not establish live provider or Octo service behavior.
+Run `bun run test:standalone` to export into an isolated directory, install frozen dependencies, run strict checks, load native Pi, build and install the CLI, verify repeatable registration and activation reporting, and test failed-build recovery with Node, npm, Python, pip, and uv blocked. Add `--with-integrations` to include worktree-backed native delegation when that tool is installed. The full managed Zellij/Beads flow remains an independently runnable acceptance check; a controlled provider does not establish live provider or Publisher service behavior.
 
 ## Code intelligence
 

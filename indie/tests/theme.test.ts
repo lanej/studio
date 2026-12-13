@@ -59,7 +59,7 @@ await test("the startup lists the configured Studio companions in brand order", 
   const cases = [
     { config: {}, pieces: [] },
     { config: { runtime: enabled }, pieces: ["producer"] },
-    { config: { integrations: { octo: enabled } }, pieces: ["publisher"] },
+    { config: { integrations: { publisher: enabled } }, pieces: ["publisher"] },
     { config: { integrations: { worktrees: enabled } }, pieces: ["stagehand"] },
     { config: { integrations: { neovim: enabled } }, pieces: [] },
     { config: { integrations: { zellij: enabled } }, pieces: [] },
@@ -67,7 +67,7 @@ await test("the startup lists the configured Studio companions in brand order", 
     {
       config: {
         runtime: enabled,
-        integrations: { worktrees: enabled, neovim: enabled, zellij: enabled, octo: enabled },
+        integrations: { worktrees: enabled, neovim: enabled, zellij: enabled, publisher: enabled },
       },
       pieces: ["producer", "publisher", "copydesk", "stagehand"],
     },

@@ -1,7 +1,7 @@
 import { isMergeUpdate, messageReceiptId, notificationGuidance } from "../notifications/render.js";
 import { constants } from "node:fs";
 import { mkdir, open } from "node:fs/promises";
-import { homedir } from "node:os";
+import { isDefaultPublisherState } from "../paths.js";
 import { isAbsolute, join, resolve } from "node:path";
 import { schedulerClient } from "../client.js";
 import { directoryLabel } from "../cli/arguments.js";
@@ -200,7 +200,7 @@ export async function codexHook(value: unknown, directory: string): Promise<Hook
   if (event === "SessionStart" || mergeUpdate || notices.length > 0)
     lines.push(`${notificationGuidance}\n\npublisher read URL ${state}`);
   else if (
-    stateDirectory !== join(homedir(), ".local/state/octo-manager") &&
+    !isDefaultPublisherState(stateDirectory) &&
     (marker !== undefined || receiptId !== undefined || digestMarker !== null)
   )
     lines.push(`Use this state option when inspecting a linked Publisher object.\n\n${state}`);
@@ -236,13 +236,13 @@ export async function codexHook(value: unknown, directory: string): Promise<Hook
 }
 
 export async function codexHookCLI(directory: string): Promise<void> {
-  const logLevel = process.env["OCTO_MANAGER_HOOK_LOG_LEVEL"] ?? "error";
+  const logLevel = process.env["PUBLISHER_HOOK_LOG_LEVEL"] ?? process.env["OCTO_MANAGER_HOOK_LOG_LEVEL"] ?? "error";
   let emitted = false;
   let value: unknown;
   let phase: "input" | "recovery" | "output" | "receipt" = "input";
   try {
     if (logLevel !== "error" && logLevel !== "off")
-      throw new Error("Invalid OCTO_MANAGER_HOOK_LOG_LEVEL; expected error or off");
+      throw new Error("Invalid PUBLISHER_HOOK_LOG_LEVEL; expected error or off");
     const reader = Bun.stdin.stream().getReader();
     const chunks: Uint8Array[] = [];
     let size = 0;

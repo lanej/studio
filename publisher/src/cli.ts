@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { publisherState } from "./paths.js";
 import { diagnosticsCLI } from "./diagnostics/cli.js";
 import { nativeAot, packageRoot } from "./package-root.js";
 import { startupRecord } from "./startup-context.js";
@@ -19,8 +20,7 @@ import { codexHookCLI } from "./integrations/codex.js";
 import { repairsCLI } from "./repairs/cli.js";
 import { activityCLI } from "./activity/cli.js";
 import { directoryLabel, type ParsedCommand } from "./cli/arguments.js";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { loadTrackingConfig } from "./tracking/config.js";
@@ -76,9 +76,7 @@ async function execute(parsed: ParsedCommand): Promise<void> {
       break;
   }
   const { values, positionals } = parsed;
-  const directory = resolve(
-    values.state ?? process.env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local", "state", "octo-manager"),
-  );
+  const directory = publisherState(values.state);
   const command = positionals[0] ?? "",
     argument = positionals[1];
   if (command === "migrate-repository") {

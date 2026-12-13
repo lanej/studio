@@ -30,11 +30,12 @@ export function sessionTarget(values: Options, registered = true) {
   if (sessionId === undefined)
     throw new Error(
       "No agent session ID found. Run from a supported agent session or pass --harness and --thread-id." +
-        (registered ? " You can also pass --agent-id or set OCTO_MANAGER_AGENT_ID." : ""),
+        (registered ? " You can also pass --agent-id or set PUBLISHER_AGENT_ID." : ""),
     );
   return {
     harness: values.harness ?? (thread === undefined ? candidate?.harness : undefined) ?? TrackingHarness.Codex,
     sessionId,
-    endpoint: values.endpoint ?? process.env["OCTO_MANAGER_ENDPOINT"]?.trim() ?? "",
+    endpoint:
+      values.endpoint ?? (process.env["PUBLISHER_ENDPOINT"] ?? process.env["OCTO_MANAGER_ENDPOINT"])?.trim() ?? "",
   };
 }

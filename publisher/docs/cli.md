@@ -1,6 +1,6 @@
 # Command-line interface
 
-`publisher --help` lists capability groups in human mode and opens the bundled skill index in agent mode. Help for commands with a matching guide includes the workflow and exact syntax in agent mode. Use `OCTO_MANAGER_AGENT=0 publisher --help` to see the full command list from an agent session. Help and skill discovery work without a running coordinator.
+`publisher --help` lists capability groups in human mode and opens the bundled skill index in agent mode. Help for commands with a matching guide includes the workflow and exact syntax in agent mode. Use `PUBLISHER_AGENT=0 publisher --help` to see the full command list from an agent session. Help and skill discovery work without a running coordinator.
 
 Command help lists its arguments, options, and applicable global options. Read-only inspection commands list `--full` for complete results. `--version` displays the application version. Invalid commands, options, missing arguments, and conflicting switches fail before execution.
 
@@ -37,7 +37,7 @@ Publisher can infer the caller for `pr track`, `agent register`, `agent inbox`, 
 | GitHub Copilot CLI | `copilot` | `COPILOT_SESSION_ID` when available, or [the hook's `sessionId`](https://docs.github.com/en/copilot/reference/hooks-reference) passed through `--thread-id` |
 | Cursor | `cursor` | [The hook's `session_id`](https://prod.cursor.com/docs/release-notes) passed through `--thread-id` |
 
-Without a session variable, pass `--harness NAME --thread-id ID`. When multiple variables are present, use `--harness NAME` to select one. For existing-agent commands, `--agent-id` takes precedence, followed by `OCTO_MANAGER_AGENT_ID`. Use `--endpoint` or `OCTO_MANAGER_ENDPOINT` to disambiguate multiple registrations. Lookup preserves ownership and recipient checks.
+Without a session variable, pass `--harness NAME --thread-id ID`. When multiple variables are present, use `--harness NAME` to select one. For existing-agent commands, `--agent-id` takes precedence, followed by `PUBLISHER_AGENT_ID`. Use `--endpoint` or `PUBLISHER_ENDPOINT` to disambiguate multiple registrations. Lookup preserves ownership and recipient checks.
 
 Agents other than Codex register with the local endpoint and pull updates with `publisher agent inbox --applicable-only`. Use `publisher pr track --url URL` for explicit enrollment after publication.
 

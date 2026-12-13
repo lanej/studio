@@ -1,8 +1,8 @@
+import { publisherState } from "../paths.js";
 import { toJson } from "@bufbuild/protobuf";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { schedulerClient } from "../client.js";
 import type { ParsedCommand } from "../cli/contracts.js";
 import { printResult } from "../cli/output.js";
@@ -30,9 +30,7 @@ export async function issuesCLI(parsed: ParsedCommand): Promise<void> {
   const { values, positionals } = parsed;
   const command = positionals[0];
   const id = positionals[1] ?? "";
-  const state = resolve(
-    values.state ?? process.env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local", "state", "octo-manager"),
-  );
+  const state = publisherState(values.state);
   const requestId = values["request-id"] ?? randomUUID();
   if (command === "issue-file") {
     const repository = values.repo;
@@ -67,7 +65,8 @@ export async function issuesCLI(parsed: ParsedCommand): Promise<void> {
           SetIssueSubscriptionResponseSchema,
           await client.setIssueSubscription({
             issueId: id,
-            agentId: values["agent-id"] ?? process.env["OCTO_MANAGER_AGENT_ID"] ?? "",
+            agentId:
+              values["agent-id"] ?? process.env["PUBLISHER_AGENT_ID"] ?? process.env["OCTO_MANAGER_AGENT_ID"] ?? "",
             ...(!kinds ? {} : { filter: { events: kinds } }),
           }),
           { alwaysEmitImplicit: true },
@@ -76,8 +75,8 @@ export async function issuesCLI(parsed: ParsedCommand): Promise<void> {
     return;
   }
   if (command === "issue-track") {
-    const owner = values["agent-id"] ?? process.env["OCTO_MANAGER_AGENT_ID"];
-    if (owner == null) throw new Error("Set OCTO_MANAGER_AGENT_ID or --agent-id to a registered agent");
+    const owner = values["agent-id"] ?? process.env["PUBLISHER_AGENT_ID"] ?? process.env["OCTO_MANAGER_AGENT_ID"];
+    if (owner == null) throw new Error("Set PUBLISHER_AGENT_ID or --agent-id to a registered agent");
     printResult(
       parsed,
       toJson(

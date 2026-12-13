@@ -1,6 +1,5 @@
+import { publisherState } from "../paths.js";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { ConnectError } from "@connectrpc/connect";
@@ -36,9 +35,7 @@ const { values } = parseArgs({
     "github-hours": { type: "string" },
   },
 });
-const directory = resolve(
-  values.state ?? process.env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local", "state", "octo-manager"),
-);
+const directory = publisherState(values.state);
 const theme = dashboardTheme(values.theme);
 const hourValue = values["github-hours"] ?? "24";
 const hours = Number(hourValue);

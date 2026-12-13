@@ -3,8 +3,7 @@ import type { PollPolicy } from "./polling.js";
 import { checked, PreparationProfileSchema, type PreparationProfile } from "../merging/contracts.js";
 import { repairProfile, type RepairProfile } from "../repairs/types.js";
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { publisherConfig } from "../paths.js";
 import type { Blocker, ExecutionProfile } from "./types.js";
 import { workerModel as parseWorkerModel } from "../jobs/worker-model.js";
 
@@ -78,8 +77,7 @@ export function defaultTrackingConfig(): TrackingConfig {
 }
 
 export function loadTrackingConfig(path?: string): TrackingConfig {
-  const target =
-    path ?? join(process.env["XDG_CONFIG_HOME"] ?? join(homedir(), ".config"), "octo-manager", "config.json");
+  const target = path ?? publisherConfig();
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(target, "utf8"));

@@ -32,7 +32,7 @@ import { safeGit, networkGit } from "@lanej/indie/execution/git.ts";
 import { deliverAssignment } from "./delivery.ts";
 import { preparePublicationBase } from "@lanej/indie/execution/publication-base.ts";
 import { approvedHandoffTask } from "@lanej/indie/execution/publication-graph.ts";
-import { octo } from "@lanej/indie/integrations/octo.ts";
+import { publisher } from "@lanej/indie/integrations/publisher-cli.ts";
 import { recordDecision, decisionContract, requireDecisionPublicationReconciled } from "./decisions.ts";
 import { withAllocation } from "@lanej/indie/execution/allocation.ts";
 import { runtimeModelAllowed } from "@lanej/indie/execution/profile.ts";
@@ -334,7 +334,7 @@ export async function executeAssignment(
     const metadata = taskMetadata.parse(acceptedBead.metadata["studio.task"] ?? {});
     const publicationGuidance =
       metadata.delivery === TaskDelivery.PullRequest
-        ? JSON.stringify(await octo(project.root, "pr", "instructions"))
+        ? JSON.stringify(await publisher(project.root, "pr", "instructions"))
         : "";
     if (publicationGuidance.length > 32000)
       throw new Error("The project publication contract exceeds the bounded worker brief");

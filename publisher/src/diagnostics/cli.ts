@@ -1,7 +1,6 @@
+import { publisherState } from "../paths.js";
 import { toJson } from "@bufbuild/protobuf";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { PerformanceCaptureSchema, PerformanceCaptureState as State } from "../gen/octomanager/v2/diagnostics_pb.js";
 import { schedulerClient } from "../client.js";
@@ -10,9 +9,7 @@ import type { ParsedCommand } from "../cli/contracts.js";
 
 export async function diagnosticsCLI(parsed: ParsedCommand): Promise<void> {
   const { values, positionals } = parsed;
-  const client = schedulerClient(
-    resolve(values.state ?? process.env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local", "state", "octo-manager")),
-  );
+  const client = schedulerClient(publisherState(values.state));
   const command = positionals[0];
   let capture;
   if (command === "diagnostics-capture") {

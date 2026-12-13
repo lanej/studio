@@ -1,8 +1,7 @@
+import { publisherState } from "../paths.js";
 import type { ParsedCommand } from "../cli/arguments.js";
 import { schedulerClient } from "../client.js";
 import { printResult } from "../cli/output.js";
-import { resolve, join } from "node:path";
-import { homedir } from "node:os";
 import { unwire } from "../api/codec.js";
 import {
   DomainArchivedSubmissionSchema,
@@ -12,7 +11,7 @@ import {
 
 export async function submissionsCLI(parsed: ParsedCommand): Promise<void> {
   const [command, id] = parsed.positionals;
-  const client = schedulerClient(resolve(parsed.values.state ?? join(homedir(), ".local/state/octo-manager")));
+  const client = schedulerClient(publisherState(parsed.values.state));
   if (command === "legacy-submissions") {
     const response = await client.listSubmissions({
       beforeRowId: BigInt(parsed.values.after ?? "0"),

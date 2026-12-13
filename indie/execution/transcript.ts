@@ -17,7 +17,7 @@ export enum VerificationOutcome {
 
 export enum TranscriptEventKind {
   Verification = "verification",
-  Octo = "octo",
+  Publisher = "octo",
 }
 
 const eventSchema = z.discriminatedUnion("kind", [
@@ -28,7 +28,7 @@ const eventSchema = z.discriminatedUnion("kind", [
     detail: z.string().max(4000),
   }),
   z.object({
-    kind: z.literal(TranscriptEventKind.Octo),
+    kind: z.literal(TranscriptEventKind.Publisher),
     url: prUrl,
     notice: z.string().optional(),
     detail: z.string().max(4000).optional(),
@@ -52,8 +52,8 @@ export function registerTranscriptEvents(pi: ExtensionAPI): void {
         ? ""
         : theme.fg("dim", (expanded ? sageUI.symbols["ui.collapse"] : sageUI.symbols["ui.expand"]) + " ");
     let title: string;
-    if (event.kind === TranscriptEventKind.Octo) {
-      const caption = event.notice === undefined ? "Tracking" : "Octo receipt";
+    if (event.kind === TranscriptEventKind.Publisher) {
+      const caption = event.notice === undefined ? "Tracking" : "Publisher receipt";
       title = `${theme.fg("muted", caption)} · ${theme.fg("accent", githubLink(event.url) ?? event.url)}`;
     } else {
       const [glyph, tone, caption] = verificationStyle[event.outcome];
@@ -81,7 +81,7 @@ export function appendVerificationEvent(
   });
 }
 
-export function appendOctoEvents(
+export function appendPublisherEvents(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
   url: string,
@@ -91,16 +91,16 @@ export function appendOctoEvents(
     ctx.sessionManager.getBranch().flatMap((entry) => {
       if (!isEntry(entry, PiEntryType.Custom) || entry.customType !== entryType) return [];
       const parsed = eventSchema.safeParse(entry.data);
-      return parsed.success && parsed.data.kind === TranscriptEventKind.Octo && parsed.data.url === url
+      return parsed.success && parsed.data.kind === TranscriptEventKind.Publisher && parsed.data.url === url
         ? [parsed.data.notice]
         : [];
     }),
   );
-  if (!seen.has(undefined)) pi.appendEntry(entryType, { kind: TranscriptEventKind.Octo, url });
+  if (!seen.has(undefined)) pi.appendEntry(entryType, { kind: TranscriptEventKind.Publisher, url });
   for (const { id, body } of receipts) {
     if (seen.has(id)) continue;
     pi.appendEntry(entryType, {
-      kind: TranscriptEventKind.Octo,
+      kind: TranscriptEventKind.Publisher,
       url,
       notice: id,
       detail: body.slice(0, 4000),

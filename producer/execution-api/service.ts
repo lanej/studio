@@ -5,7 +5,12 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { connectNodeAdapter } from "@connectrpc/connect-node";
 import { create, fromJson } from "@bufbuild/protobuf";
 import { ExecutionStore } from "@lanej/indie/execution/store.ts";
-import { changeRuntimeBead, deleteRuntimeBead, inspectRuntimeBead } from "@lanej/indie/execution/status-beads.ts";
+import {
+  changeRuntimeBead,
+  deleteRuntimeBead,
+  inspectRuntimeBead,
+  isMissingRuntimeBead,
+} from "@lanej/indie/execution/status-beads.ts";
 import { stateDirectory } from "@lanej/indie/config/state.ts";
 import type { NativeBead } from "@lanej/indie/tasks/service-contracts.ts";
 import { producerRequestLimitBytes, projectFingerprint } from "@lanej/indie/integrations/producer-api.ts";
@@ -15,6 +20,7 @@ import { answerDecision } from "../runtime/decisions.ts";
 import { ensureRuntime } from "../runtime/supervisor.ts";
 import { ExecutionService, SubmitTaskGraphRequestSchema, TaskRecordSchema } from "./execution_pb.ts";
 import { attemptSummary, executionStatus, protobufStruct } from "./status.ts";
+import { projectMergePolicy, taskDecisions } from "./project-state.ts";
 import { submissionQueue } from "./queue.ts";
 import { accessTaskStore, taskRecordJson, validateTaskId } from "./task-store.ts";
 
@@ -92,6 +98,9 @@ export async function startExecutionService(path: string, stopControl?: () => vo
               return await work;
             } catch (error) {
               if (error instanceof ConnectError) throw error;
+              if (isMissingRuntimeBead(error)) {
+                throw new ConnectError("Beads task not found", Code.NotFound);
+              }
               throw new ConnectError(
                 error instanceof Error ? error.message : "Producer operation failed",
                 Code.FailedPrecondition,
@@ -104,6 +113,16 @@ export async function startExecutionService(path: string, stopControl?: () => vo
         routes(router) {
           router.service(ExecutionService, {
             accessTaskStore,
+            listTaskDecisions(request) {
+              if (request.taskIds.length === 0) return {};
+              return attempts((store) => taskDecisions(store, request));
+            },
+            getProjectMergePolicy({ projectId }) {
+              return projectMergePolicy(projectId);
+            },
+            setProjectMergePolicy(request) {
+              return projectMergePolicy(request.projectId, request);
+            },
             async inspectTask({ projectId, taskId, sourceFingerprint }) {
               if (projectId === "" || !/^[0-9a-f]{64}$/u.test(sourceFingerprint)) {
                 throw new ConnectError("Provide the project and Beads authority fingerprint", Code.InvalidArgument);

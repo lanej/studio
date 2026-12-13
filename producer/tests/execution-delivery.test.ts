@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { resumeReviewedAssignment } from "../runtime/worker.ts";
-import { deliverAssignment, type DeliveryDependencies, type OctoCall } from "../runtime/delivery.ts";
+import { deliverAssignment, type DeliveryDependencies, type PublisherCall } from "../runtime/delivery.ts";
 import {
   type Execution,
   ExecutionStore,
@@ -139,9 +139,9 @@ async function fixture() {
           },
         },
   });
-  const call: OctoCall = async (cwd, ...args) => {
+  const call: PublisherCall = async (cwd, ...args) => {
     await Promise.resolve(); // Preserve the real CLI boundary between intents and receipts.
-    assert.equal(cwd, project.root, "Octo must run from trusted source, never mutable checkout");
+    assert.equal(cwd, project.root, "Publisher must run from trusted source, never mutable checkout");
     calls.push(args);
     const command = args.slice(0, 2).join(" ");
     if (command === "agent register")

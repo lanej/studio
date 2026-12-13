@@ -61,7 +61,7 @@ export async function readWorkflow(file: WorkflowFile) {
 }
 
 // The authored filters use only GitHub's literal, *, and ** path syntax.
-// Reject extensions here rather than silently misreporting an Octo check policy.
+// Reject extensions here rather than silently misreporting a Publisher check policy.
 export function matchesPaths(patterns: string[], paths: string[]): boolean {
   for (const path of paths) {
     if (path.length === 0 || path.startsWith("/") || path.includes("\\") || path.split("/").includes(".."))

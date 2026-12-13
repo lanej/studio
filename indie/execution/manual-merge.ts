@@ -13,7 +13,7 @@ export async function requireManualMergeAuthority(project: RuntimeProject): Prom
   const configured = config.runtime.projects.find((item) => item.source.projectId === project.id);
   if (
     !config.runtime.enabled ||
-    !config.integrations.octo.enabled ||
+    !config.integrations.publisher.enabled ||
     !configured ||
     realpathSync(configured.root) !== project.root ||
     configured.base !== project.base ||
@@ -21,7 +21,7 @@ export async function requireManualMergeAuthority(project: RuntimeProject): Prom
     !isDeepStrictEqual(project.source, configured.source)
   )
     throw new Error(
-      "Manual merge approval requires the enabled runtime, Octo, and this attempt's enrolled writable project",
+      "Manual merge approval requires the enabled runtime, Publisher, and this attempt's enrolled writable project",
     );
 }
 
@@ -103,7 +103,7 @@ export async function recordManualMergeApproval(id: string, head: string): Promi
           actor: userInfo().username,
           at: new Date().toISOString(),
         };
-        row.message = `Operator approved merge of ${head}; waiting for the current Octo merge gate`;
+        row.message = `Operator approved merge of ${head}; waiting for the current Publisher merge gate`;
       }
     });
   } finally {

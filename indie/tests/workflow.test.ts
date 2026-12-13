@@ -482,6 +482,21 @@ await test("opt-in registration preserves local settings and is idempotent", asy
   }
 });
 
+await test("Indie uses the Publisher key and carries forward settings from the Octo alias", () => {
+  const old = configSchema.parse({ integrations: { octo: { enabled: true, executable: "octo-manager" } } });
+  assert.deepEqual(old.integrations.publisher, { enabled: true, executable: "publisher" });
+  const both = configSchema.parse({
+    integrations: {
+      octo: { enabled: true, executable: "/old/custom-publisher" },
+      publisher: { enabled: false },
+    },
+  });
+  assert.deepEqual(both.integrations.publisher, { enabled: false, executable: "publisher" });
+  const custom = configSchema.parse({ integrations: { octo: { executable: "/old/custom-publisher" } } });
+  assert.equal(custom.integrations.publisher.executable, "/old/custom-publisher");
+  assert.equal(configSchema.parse({}).integrations.publisher.enabled, false);
+});
+
 await test("optional integrations stay inactive until enabled and fail before effects when absent", async () => {
   const temporary = await mkdtemp(join(tmpdir(), "studio-optional-"));
   try {
@@ -505,7 +520,7 @@ await test("optional integrations stay inactive until enabled and fail before ef
           zellij: { executable },
           neovim: { executable },
           worktrees: { executable },
-          octo: { executable },
+          publisher: { executable },
         },
       }),
     );

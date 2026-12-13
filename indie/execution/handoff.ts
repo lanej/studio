@@ -6,7 +6,7 @@ import { z } from "zod";
 import { loadConfig, requireProfile, workerForTask, type StudioConfig } from "../config.ts";
 import { planDigest, TaskDelivery, type LeadDraft, type PlanWorkers } from "../planning/plan.ts";
 import { requireIntegration } from "../integrations/availability.ts";
-import { octo } from "../integrations/octo.ts";
+import { publisher } from "../integrations/publisher-cli.ts";
 import { requireProducer, startProducer } from "../integrations/producer.ts";
 import { HandoffPhase, type Discovery } from "../discovery/model.ts";
 import { Discoveries } from "../discovery/store.ts";
@@ -89,8 +89,8 @@ async function verifyHandoff(
 ): Promise<void> {
   await requireIntegration(config, "worktrees");
   if (record.leadPlan.draft?.tasks.some((task) => task.delivery === TaskDelivery.PullRequest) === true) {
-    await requireIntegration(config, "octo");
-    await octo(enrolled.root, "pr", "instructions");
+    await requireIntegration(config, "publisher");
+    await publisher(enrolled.root, "pr", "instructions");
   }
   const enrollment = new ExecutionStore();
   try {

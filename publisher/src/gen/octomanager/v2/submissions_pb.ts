@@ -2,8 +2,8 @@
 // @generated from file octomanager/v2/submissions.proto (package octomanager.v2, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { DomainArchivedSubmission, DomainArchivedSubmissionSummary, DomainRepositoryPolicy } from "./domain_pb.js";
 import { file_octomanager_v2_domain } from "./domain_pb.js";
 import type { Message } from "@bufbuild/protobuf";
@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file octomanager/v2/submissions.proto.
  */
 export const file_octomanager_v2_submissions: GenFile = /*@__PURE__*/
-  fileDesc("CiBvY3RvbWFuYWdlci92Mi9zdWJtaXNzaW9ucy5wcm90bxIOb2N0b21hbmFnZXIudjIiIgoUR2V0U3VibWlzc2lvblJlcXVlc3QSCgoCaWQYASABKAkiVQoVR2V0U3VibWlzc2lvblJlc3BvbnNlEjwKCnN1Ym1pc3Npb24YASABKAsyKC5vY3RvbWFuYWdlci52Mi5Eb21haW5BcmNoaXZlZFN1Ym1pc3Npb24iPgoWTGlzdFN1Ym1pc3Npb25zUmVxdWVzdBIVCg1iZWZvcmVfcm93X2lkGAEgASgEEg0KBWxpbWl0GAIgASgNInsKF0xpc3RTdWJtaXNzaW9uc1Jlc3BvbnNlEkQKC3N1Ym1pc3Npb25zGAEgAygLMi8ub2N0b21hbmFnZXIudjIuRG9tYWluQXJjaGl2ZWRTdWJtaXNzaW9uU3VtbWFyeRIaChJuZXh0X2JlZm9yZV9yb3dfaWQYAiABKAQiYAoaR2V0UmVwb3NpdG9yeVBvbGljeVJlcXVlc3QSEgoKcmVwb3NpdG9yeRgBIAEoCRIUCgd2ZXJzaW9uGAIgASgNSACIAQESDAoEdGllchgDIAEoCUIKCghfdmVyc2lvbiJnChtHZXRSZXBvc2l0b3J5UG9saWN5UmVzcG9uc2USNgoGcG9saWN5GAEgASgLMiYub2N0b21hbmFnZXIudjIuRG9tYWluUmVwb3NpdG9yeVBvbGljeRIQCgh0ZW1wbGF0ZRgCIAEoCUJAWj5naXRodWIuY29tL2xhbmVqL29jdG8tbWFuYWdlci9nZW4vb2N0b21hbmFnZXIvdjI7b2N0b21hbmFnZXJ2MmIGcHJvdG8z", [file_octomanager_v2_domain]);
+  fileDesc("CiBvY3RvbWFuYWdlci92Mi9zdWJtaXNzaW9ucy5wcm90bxIOb2N0b21hbmFnZXIudjIiIgoUR2V0U3VibWlzc2lvblJlcXVlc3QSCgoCaWQYASABKAkiVQoVR2V0U3VibWlzc2lvblJlc3BvbnNlEjwKCnN1Ym1pc3Npb24YASABKAsyKC5vY3RvbWFuYWdlci52Mi5Eb21haW5BcmNoaXZlZFN1Ym1pc3Npb24iPgoWTGlzdFN1Ym1pc3Npb25zUmVxdWVzdBIVCg1iZWZvcmVfcm93X2lkGAEgASgEEg0KBWxpbWl0GAIgASgNInsKF0xpc3RTdWJtaXNzaW9uc1Jlc3BvbnNlEkQKC3N1Ym1pc3Npb25zGAEgAygLMi8ub2N0b21hbmFnZXIudjIuRG9tYWluQXJjaGl2ZWRTdWJtaXNzaW9uU3VtbWFyeRIaChJuZXh0X2JlZm9yZV9yb3dfaWQYAiABKAQiYAoaR2V0UmVwb3NpdG9yeVBvbGljeVJlcXVlc3QSEgoKcmVwb3NpdG9yeRgBIAEoCRIUCgd2ZXJzaW9uGAIgASgNSACIAQESDAoEdGllchgDIAEoCUIKCghfdmVyc2lvbiJnChtHZXRSZXBvc2l0b3J5UG9saWN5UmVzcG9uc2USNgoGcG9saWN5GAEgASgLMiYub2N0b21hbmFnZXIudjIuRG9tYWluUmVwb3NpdG9yeVBvbGljeRIQCgh0ZW1wbGF0ZRgCIAEoCSJuChJQdWJsaWNhdGlvblJlcXVlc3QSNQoHcHVibGlzaBgBIAEoCzIiLm9jdG9tYW5hZ2VyLnYyLlB1Ymxpc2hQdWxsUmVxdWVzdEgAEhQKCnJlY2VpcHRfaWQYAiABKAlIAEILCglvcGVyYXRpb24ikQEKElB1Ymxpc2hQdWxsUmVxdWVzdBISCgpyZXF1ZXN0X2lkGAEgASgJEg0KBXRpdGxlGAIgASgJEgwKBGJvZHkYAyABKAkSDAoEYmFzZRgEIAEoCRIOCgZicmFuY2gYBSABKAkSFQoNZXhwZWN0ZWRfaGVhZBgGIAEoCRIVCg1waV9zZXNzaW9uX2lkGAcgASgJItcBChJQdWJsaWNhdGlvblJlY2VpcHQSCgoCaWQYASABKAkSLwoFc3RhdGUYAiABKA4yIC5vY3RvbWFuYWdlci52Mi5QdWJsaWNhdGlvblN0YXRlEhAKA3VybBgDIAEoCUgAiAEBEjUKCHRyYWNraW5nGAQgASgOMiMub2N0b21hbmFnZXIudjIuUHVibGljYXRpb25UcmFja2luZxIzCgdmYWlsdXJlGAUgASgLMiIub2N0b21hbmFnZXIudjIuUHVibGljYXRpb25GYWlsdXJlQgYKBF91cmwiMgoSUHVibGljYXRpb25GYWlsdXJlEgwKBGNvZGUYASABKAkSDgoGZGV0YWlsGAIgASgJKrQBChBQdWJsaWNhdGlvblN0YXRlEiEKHVBVQkxJQ0FUSU9OX1NUQVRFX1VOU1BFQ0lGSUVEEAASHQoZUFVCTElDQVRJT05fU1RBVEVfUEVORElORxABEh8KG1BVQkxJQ0FUSU9OX1NUQVRFX1BVQkxJU0hFRBACEhwKGFBVQkxJQ0FUSU9OX1NUQVRFX0ZBSUxFRBADEh8KG1BVQkxJQ0FUSU9OX1NUQVRFX1VOQ0VSVEFJThAEKqQBChNQdWJsaWNhdGlvblRyYWNraW5nEiQKIFBVQkxJQ0FUSU9OX1RSQUNLSU5HX1VOU1BFQ0lGSUVEEAASIAocUFVCTElDQVRJT05fVFJBQ0tJTkdfUEVORElORxABEh8KG1BVQkxJQ0FUSU9OX1RSQUNLSU5HX0FDVElWRRACEiQKIFBVQkxJQ0FUSU9OX1RSQUNLSU5HX1VOQVZBSUxBQkxFEANCQFo+Z2l0aHViLmNvbS9sYW5lai9vY3RvLW1hbmFnZXIvZ2VuL29jdG9tYW5hZ2VyL3YyO29jdG9tYW5hZ2VydjJiBnByb3RvMw", [file_octomanager_v2_domain]);
 
 /**
  * GetSubmissionRequest supplies arguments for the following operation: Reads archived submission evidence; it does not resume legacy drafting.
@@ -152,4 +152,214 @@ export type GetRepositoryPolicyResponse = Message<"octomanager.v2.GetRepositoryP
  */
 export const GetRepositoryPolicyResponseSchema: GenMessage<GetRepositoryPolicyResponse> = /*@__PURE__*/
   messageDesc(file_octomanager_v2_submissions, 5);
+
+/**
+ * A daemon-independent request exchanged with the Publisher publication process.
+ *
+ * @generated from message octomanager.v2.PublicationRequest
+ */
+export type PublicationRequest = Message<"octomanager.v2.PublicationRequest"> & {
+  /**
+   * @generated from oneof octomanager.v2.PublicationRequest.operation
+   */
+  operation: {
+    /**
+     * @generated from field: octomanager.v2.PublishPullRequest publish = 1;
+     */
+    value: PublishPullRequest;
+    case: "publish";
+  } | {
+    /**
+     * @generated from field: string receipt_id = 2;
+     */
+    value: string;
+    case: "receiptId";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message octomanager.v2.PublicationRequest.
+ * Use `create(PublicationRequestSchema)` to create a new message.
+ */
+export const PublicationRequestSchema: GenMessage<PublicationRequest> = /*@__PURE__*/
+  messageDesc(file_octomanager_v2_submissions, 6);
+
+/**
+ * Publishes a caller-written draft from an exact branch and associates its Pi owner.
+ *
+ * @generated from message octomanager.v2.PublishPullRequest
+ */
+export type PublishPullRequest = Message<"octomanager.v2.PublishPullRequest"> & {
+  /**
+   * @generated from field: string request_id = 1;
+   */
+  requestId: string;
+
+  /**
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string body = 3;
+   */
+  body: string;
+
+  /**
+   * @generated from field: string base = 4;
+   */
+  base: string;
+
+  /**
+   * @generated from field: string branch = 5;
+   */
+  branch: string;
+
+  /**
+   * @generated from field: string expected_head = 6;
+   */
+  expectedHead: string;
+
+  /**
+   * @generated from field: string pi_session_id = 7;
+   */
+  piSessionId: string;
+};
+
+/**
+ * Describes the message octomanager.v2.PublishPullRequest.
+ * Use `create(PublishPullRequestSchema)` to create a new message.
+ */
+export const PublishPullRequestSchema: GenMessage<PublishPullRequest> = /*@__PURE__*/
+  messageDesc(file_octomanager_v2_submissions, 7);
+
+/**
+ * Reports the durable publication and tracking outcomes independently.
+ *
+ * @generated from message octomanager.v2.PublicationReceipt
+ */
+export type PublicationReceipt = Message<"octomanager.v2.PublicationReceipt"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: octomanager.v2.PublicationState state = 2;
+   */
+  state: PublicationState;
+
+  /**
+   * @generated from field: optional string url = 3;
+   */
+  url?: string | undefined;
+
+  /**
+   * @generated from field: octomanager.v2.PublicationTracking tracking = 4;
+   */
+  tracking: PublicationTracking;
+
+  /**
+   * @generated from field: octomanager.v2.PublicationFailure failure = 5;
+   */
+  failure?: PublicationFailure | undefined;
+};
+
+/**
+ * Describes the message octomanager.v2.PublicationReceipt.
+ * Use `create(PublicationReceiptSchema)` to create a new message.
+ */
+export const PublicationReceiptSchema: GenMessage<PublicationReceipt> = /*@__PURE__*/
+  messageDesc(file_octomanager_v2_submissions, 8);
+
+/**
+ * Describes a retained publication failure or an unconfirmed effect.
+ *
+ * @generated from message octomanager.v2.PublicationFailure
+ */
+export type PublicationFailure = Message<"octomanager.v2.PublicationFailure"> & {
+  /**
+   * @generated from field: string code = 1;
+   */
+  code: string;
+
+  /**
+   * @generated from field: string detail = 2;
+   */
+  detail: string;
+};
+
+/**
+ * Describes the message octomanager.v2.PublicationFailure.
+ * Use `create(PublicationFailureSchema)` to create a new message.
+ */
+export const PublicationFailureSchema: GenMessage<PublicationFailure> = /*@__PURE__*/
+  messageDesc(file_octomanager_v2_submissions, 9);
+
+/**
+ * @generated from enum octomanager.v2.PublicationState
+ */
+export enum PublicationState {
+  /**
+   * @generated from enum value: PUBLICATION_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: PUBLICATION_STATE_PENDING = 1;
+   */
+  PENDING = 1,
+
+  /**
+   * @generated from enum value: PUBLICATION_STATE_PUBLISHED = 2;
+   */
+  PUBLISHED = 2,
+
+  /**
+   * @generated from enum value: PUBLICATION_STATE_FAILED = 3;
+   */
+  FAILED = 3,
+
+  /**
+   * @generated from enum value: PUBLICATION_STATE_UNCERTAIN = 4;
+   */
+  UNCERTAIN = 4,
+}
+
+/**
+ * Describes the enum octomanager.v2.PublicationState.
+ */
+export const PublicationStateSchema: GenEnum<PublicationState> = /*@__PURE__*/
+  enumDesc(file_octomanager_v2_submissions, 0);
+
+/**
+ * @generated from enum octomanager.v2.PublicationTracking
+ */
+export enum PublicationTracking {
+  /**
+   * @generated from enum value: PUBLICATION_TRACKING_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: PUBLICATION_TRACKING_PENDING = 1;
+   */
+  PENDING = 1,
+
+  /**
+   * @generated from enum value: PUBLICATION_TRACKING_ACTIVE = 2;
+   */
+  ACTIVE = 2,
+
+  /**
+   * @generated from enum value: PUBLICATION_TRACKING_UNAVAILABLE = 3;
+   */
+  UNAVAILABLE = 3,
+}
+
+/**
+ * Describes the enum octomanager.v2.PublicationTracking.
+ */
+export const PublicationTrackingSchema: GenEnum<PublicationTracking> = /*@__PURE__*/
+  enumDesc(file_octomanager_v2_submissions, 1);
 

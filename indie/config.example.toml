@@ -165,7 +165,7 @@ enabled = false
 executable = "zellij"
 
 # Enable Publisher for PR publication, review feedback, and guarded merges.
-[integrations.octo]
+[integrations.publisher]
 enabled = false
 executable = "publisher"
 

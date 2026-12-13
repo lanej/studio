@@ -121,6 +121,7 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
 
     const oversized = randomUUID();
     const recent = randomUUID();
+    const decisionId = randomUUID();
     const store = new ExecutionStore(state);
     try {
       const attempt = { project: projectId, profile: "personal" };
@@ -138,6 +139,22 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
           id: recent,
           phase: ExecutionPhase.Queued,
           message: "Recent queued attempt",
+          bead: { id: "fixture-decisions", title: "Decision task", status: "in_progress", revision: "17" },
+          revision: "17",
+          operatorDecisions: [
+            {
+              id: decisionId,
+              question: "Which color was approved?",
+              at: "2026-12-12T10:00:00Z",
+              binding: {
+                project: projectId,
+                bead: "fixture-decisions",
+                revision: "17",
+                launchToken: randomUUID(),
+                contract: "a".repeat(64),
+              },
+            },
+          ],
         }),
       );
     } finally {
@@ -291,6 +308,19 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
     expect(typedDashboard.dashboard).toBeUndefined();
     expect(typedDashboard.snapshot?.attempts.map(({ id }) => id)).toEqual([recent]);
 
+    const decisions = await client().listTaskDecisions({ projectId, taskIds: ["fixture-decisions"] });
+    expect(decisions.attempts).toMatchObject([
+      {
+        id: recent,
+        taskId: "fixture-decisions",
+        revision: "17",
+        bead: { id: "fixture-decisions" },
+        operatorDecisions: [{ id: decisionId, question: "Which color was approved?" }],
+      },
+    ]);
+    expect(
+      (await client().listTaskDecisions({ projectId: randomUUID(), taskIds: ["fixture-decisions"] })).attempts,
+    ).toEqual([]);
     const task = { key: "first", title: "First task", description: "Build it", acceptance: "Tests pass" };
     const cycle = {
       requestId: "invalid",
@@ -492,6 +522,38 @@ test("graph submissions retain their identities across lost replies, restart and
   const task = { key: "first", title: "First", description: "First task", acceptance: "Build passes" };
   try {
     expect((await ready()).scheduler).toBe(SchedulerState.STOPPED);
+    const policy = await client().getProjectMergePolicy({ projectId });
+    expect(policy.policy?.origin).toBe("configuration");
+    const policyChange = {
+      projectId,
+      sourceFingerprint: projectFingerprint({ url: beads.url.origin, projectId, tokenFile }),
+      actor: "fixture-lead",
+      reason: "Hold automatic merge during review",
+    };
+    await expect(
+      client().setProjectMergePolicy({
+        ...policyChange,
+        sourceFingerprint: "stale",
+        action: { case: "enabled", value: false },
+      }),
+    ).rejects.toMatchObject({ code: Code.FailedPrecondition });
+    expect(
+      (
+        await client().setProjectMergePolicy({
+          ...policyChange,
+          action: { case: "enabled", value: false },
+        })
+      ).policy,
+    ).toMatchObject({ enabled: false, override: { actor: "fixture-lead", reason: policyChange.reason } });
+    expect(
+      (
+        await client().setProjectMergePolicy({
+          ...policyChange,
+          action: { case: "restoreDefault", value: true },
+        })
+      ).policy?.override,
+    ).toBeUndefined();
+
     const file = join(directory, "task.json");
     await writeFile(file, JSON.stringify(task));
     const invocation = run(["enqueue", "job", file, "--project", projectId, "--request-id", "job"]);

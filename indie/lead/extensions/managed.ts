@@ -17,7 +17,7 @@ import { Type } from "typebox";
 import { z } from "zod";
 import { type Attempts, type Attempt, Phase } from "../../execution/interactive-attempts.ts";
 import { readDeliveryInbox } from "../../execution/interactive-delivery.ts";
-import { appendOctoEvents } from "../../execution/transcript.ts";
+import { appendPublisherEvents } from "../../execution/transcript.ts";
 import { delegateTool } from "../../delegation/contracts.ts";
 import { draftSchema, LeadMode, planDigest, reviseDelivery, TaskDelivery } from "../../planning/plan.ts";
 import { SpecStatus } from "../../socrates/spec.ts";
@@ -265,19 +265,19 @@ export function registerLeadControls(
       ctx.ui.notify("Delivery proposal updated. Use /plan to review it.", "info");
     },
   });
-  pi.registerCommand("octo-inbox", {
-    description: "Inspect durable Octo review notices for this lead",
+  const publisherInbox = {
+    description: "Inspect durable Publisher review notices for this lead",
     async handler(_argument, ctx) {
       if (!ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
       const record = await requireBinding(ctx);
       if (!record.delivery) {
-        ctx.ui.notify("This lead has no Octo publication yet", "info");
+        ctx.ui.notify("This lead has no Publisher publication yet", "info");
         return;
       }
       approvalPending(true);
       try {
         const inbox = await readDeliveryInbox(db, record);
-        if (inbox.url !== undefined) appendOctoEvents(pi, ctx, inbox.url, inbox.receipts);
+        if (inbox.url !== undefined) appendPublisherEvents(pi, ctx, inbox.url, inbox.receipts);
         await showTask(
           ctx,
           inbox.url === undefined
@@ -293,7 +293,9 @@ export function registerLeadControls(
         approvalPending(false);
       }
     },
-  });
+  } satisfies Parameters<ExtensionAPI["registerCommand"]>[1];
+  pi.registerCommand("publisher-inbox", publisherInbox);
+  pi.registerCommand("octo-inbox", publisherInbox);
   pi.registerCommand("plan", {
     description: "Show the proposed plan and Beads breakdown",
     async handler(_argument, ctx) {

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { cp, readFile, realpath, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { connectNodeAdapter } from "@connectrpc/connect-node";
+import { SchedulerService } from "../generated/publisher/scheduler_pb.ts";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
@@ -333,7 +337,7 @@ async function exerciseSelector(item: Case): Promise<void> {
   );
   await send("l");
   await terminal.until("choice details open with question context", async () =>
-    decisionBody(await view()).includes("Octo has confirmed the merge"),
+    decisionBody(await view()).includes("Publisher has confirmed the merge"),
   );
   await send("\r");
   assert.equal((await spec(item))?.exchange?.answer, undefined);
@@ -382,7 +386,7 @@ async function exerciseSelector(item: Case): Promise<void> {
   await send("\r");
   await terminal.until(
     "Enter opens the free-text editor",
-    async () => await shows("submit", "Octo has confirmed the merge"),
+    async () => await shows("submit", "Publisher has confirmed the merge"),
   );
 }
 
@@ -775,7 +779,7 @@ async function resumeLead(item: Case) {
   return { id: resumed.id, pane, checkout: resumed.checkout, head: resumed.verification.gitHead };
 }
 
-async function installOctoStub(
+async function installPublisherStub(
   item: Case,
   resumed: Awaited<ReturnType<typeof resumeLead>>,
   receipt: string,
@@ -790,35 +794,27 @@ async function installOctoStub(
   await fixture.execute(["git", "push", "origin", "main"]);
   const description = join(work, "description.md");
   await writeFile(description, "Deliver the fixture.\n");
-  const binding = { id: "fixture-submission", state: "published", tracking: "active", url };
+  const publicationId = "fixture-submission";
+  const agentId = "fixture-agent";
+  const trackedId = "fixture-pr";
+  const notice = {
+    id: receipt,
+    recipientAgentId: agentId,
+    workflowPrId: trackedId,
+    applicable: true,
+    body: "Fixture ready https://github.com/fixture/repo/issues/7",
+    readyHead: head,
+    sequence: 1n,
+  };
   const answers = {
-    "submit-pr": binding,
-    submission: binding,
-    "agent register": { agent: { id: "fixture-agent", harness: "pi", endpoint: "local", sessionId: resumed.id } },
     "pr show": {
       pr: {
-        id: "fixture-pr",
+        id: trackedId,
         url,
-        ownerAgentId: "fixture-agent",
+        ownerAgentId: agentId,
         observation: { headSha: head, lifecycle: "merged", targetBase: { ref: "main" } },
       },
     },
-    "agent inbox": {
-      messages: [
-        {
-          id: receipt,
-          recipientAgentId: "fixture-agent",
-          workflowPrId: "fixture-pr",
-          actionId: "",
-          applicable: true,
-          body: "Fixture ready https://github.com/fixture/repo/issues/7",
-          readyHead: head,
-        },
-      ],
-      nextSequence: 1,
-      hasMore: false,
-    },
-    "acknowledge-message": { message: receipt, applicable: true },
     merge: { state: "merged", pr: url, entry: "fixture-entry", chain: "fixture-chain" },
     "chain show": {
       entries: [
@@ -834,10 +830,28 @@ async function installOctoStub(
       ],
     },
   };
-  const stub = join(fixture.guard, "octo-fixture.ts");
+  const stub = join(fixture.guard, "publisher-fixture.ts");
   await writeFile(
     stub,
     `
+    import { create, fromBinary, toBinary } from ${JSON.stringify(import.meta.resolve("@bufbuild/protobuf"))};
+    import { PublicationRequestSchema, PublicationReceiptSchema, PublicationState, PublicationTracking }
+      from ${JSON.stringify(import.meta.resolve("../generated/publisher/submissions_pb.ts"))};
+    if (process.argv[2] === "publication" && process.argv[3] === "request") {
+      const { operation } = fromBinary(PublicationRequestSchema, await Bun.stdin.bytes());
+      if (operation.case === "publish") {
+        if (operation.value.expectedHead !== ${JSON.stringify(head)} ||
+            operation.value.piSessionId !== ${JSON.stringify(resumed.id)} ||
+            operation.value.body !== ${JSON.stringify("Deliver the fixture.\n")}) throw new Error("Unexpected typed publication");
+      } else if (operation.case !== "receiptId" || operation.value !== ${JSON.stringify(publicationId)}) {
+        throw new Error("Unexpected publication receipt lookup");
+      }
+      await new Promise((done, reject) => process.stdout.write(toBinary(PublicationReceiptSchema,
+        create(PublicationReceiptSchema, { id: ${JSON.stringify(publicationId)}, url: ${JSON.stringify(url)},
+          state: PublicationState.PUBLISHED, tracking: PublicationTracking.ACTIVE })),
+        (error) => error ? reject(error) : done()));
+      process.exit(0);
+    }
     const answers = new Map(${JSON.stringify(Object.entries(answers))});
     const args = process.argv.slice(2);
     if (["submit-pr", "merge"].includes(args[0])) {
@@ -845,7 +859,7 @@ async function installOctoStub(
       if (index < 0 || args[index + 1] !== ${JSON.stringify(head)}) throw new Error("Unexpected fixture head");
     }
     const result = answers.get(args.slice(0,2).join(" ")) ?? answers.get(args[0]);
-    if (result === undefined) throw new Error("Unexpected Octo fixture arguments");
+    if (result === undefined) throw new Error("Unexpected Publisher fixture arguments");
     console.log(JSON.stringify(result));
   `,
   );
@@ -854,7 +868,49 @@ async function installOctoStub(
     `#!/bin/sh\nexec ${shell([process.execPath, "--no-env-file", stub])} "$@"\n`,
     { mode: 0o755 },
   );
-  return description;
+  const state = join(work, "pub");
+  await mkdir(state, { mode: 0o700 });
+  const socket = join(state, "run.sock");
+  let acknowledgements = 0;
+  const server = createServer(
+    connectNodeAdapter({
+      routes(router) {
+        router.service(SchedulerService, {
+          getServerInfo: () => ({ apiVersion: 2 }),
+          getTrackedPullRequest(request) {
+            assert.ok(request.id === trackedId || request.id === url);
+            return answers["pr show"];
+          },
+          registerAgent(request) {
+            assert.equal(request.target?.sessionId, resumed.id);
+            return { agent: { id: agentId, target: request.target } };
+          },
+          listAgentMessages(request) {
+            assert.equal(request.agentId, agentId);
+            assert.equal(request.afterSequence, 0n);
+            return { messages: [notice], nextSequence: 1n };
+          },
+          acknowledgeMessage(request) {
+            assert.equal(request.id, notice.id);
+            assert.equal(request.agentId, agentId);
+            acknowledgements++;
+            return { message: { ...notice, acknowledgedAtMs: 1n } };
+          },
+        });
+      },
+    }),
+  );
+  server.listen(socket);
+  await once(server, "listening");
+  await chmod(socket, 0o600);
+  return {
+    description,
+    acknowledgements: () => acknowledgements,
+    async [Symbol.asyncDispose]() {
+      server.close();
+      await once(server, "close");
+    },
+  };
 }
 
 async function deliverAndArchive(item: Case, plan: ApprovedPlan): Promise<void> {
@@ -862,7 +918,7 @@ async function deliverAndArchive(item: Case, plan: ApprovedPlan): Promise<void> 
   const { pane, checkout, head } = resumed;
   const { terminal, bead, fixture } = item;
   const receipt = "00000000-0000-4000-8000-000000000171";
-  const description = await installOctoStub(item, resumed, receipt, "https://github.com/fixture/repo/pull/1");
+  await using publisher = await installPublisherStub(item, resumed, receipt, "https://github.com/fixture/repo/pull/1");
   await fixture.execute([
     fixture.driver,
     "publish",
@@ -870,23 +926,24 @@ async function deliverAndArchive(item: Case, plan: ApprovedPlan): Promise<void> 
     "--title",
     "feat: deliver fixture",
     "--body-file",
-    description,
+    publisher.description,
     "--base",
     "main",
   ]);
   await terminal.focus(pane);
   for (let count = 0; count < 2; count += 1) {
-    await terminal.send(pane, "/octo-inbox\r");
-    await terminal.until("Octo inbox shows typed PR and issue links", async () => {
+    await terminal.send(pane, "/publisher-inbox\r");
+    await terminal.until("Publisher inbox shows typed PR and issue links", async () => {
       const screen = await capture(item, pane);
       return screen.includes(" fixture/repo#1") && screen.includes("! fixture/repo#7");
     });
     await terminal.keys(pane, 27);
-    await terminal.until("Octo receipt renders in the transcript", async () =>
-      (await capture(item, pane)).includes("Octo receipt ·  fixture/repo#1"),
+    await terminal.until("Publisher receipt renders in the transcript", async () =>
+      (await capture(item, pane)).includes("Publisher receipt ·  fixture/repo#1"),
     );
   }
-  await terminal.until("Octo inbox closes", async () => !(await terminal.capture(pane)).includes("Fixture ready"));
+  assert.equal(publisher.acknowledgements(), 1);
+  await terminal.until("Publisher inbox closes", async () => !(await terminal.capture(pane)).includes("Fixture ready"));
   await terminal.until("footer shows the tracked PR", async () =>
     (await capture(item, pane))
       .split("\n")
@@ -945,7 +1002,7 @@ async function discoveryDeliveryReview(item: Case): Promise<void> {
   const config = z
     .looseObject({
       integrations: z.looseObject({
-        octo: z.looseObject({ executable: z.string().optional() }),
+        publisher: z.looseObject({ executable: z.string().optional() }),
       }),
       runtime: z.unknown().optional(),
     })
@@ -970,13 +1027,13 @@ async function discoveryDeliveryReview(item: Case): Promise<void> {
       },
     ],
   };
-  const octo = join(fixture.guard, "octo-manager");
+  const publisher = join(fixture.guard, "publisher");
   await writeFile(
-    octo,
+    publisher,
     '#!/bin/sh\n[ "$1 $2" = "pr instructions" ] || exit 91\nprintf "Native fixture publication instructions\\n"\n',
     { mode: 0o755 },
   );
-  config.integrations.octo.executable = octo;
+  config.integrations.publisher.executable = publisher;
   await saveJson(fixture.configuration, config);
   const store = new Discoveries(fixture.state);
   try {
