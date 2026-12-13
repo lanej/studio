@@ -181,6 +181,8 @@ test("owner readiness wakes queue cleanup and old receipts flag stale items", as
     if (original === undefined) throw new Error("Missing initial owner digest");
     expect(original.body).toContain("Checks failed");
     expect(original.body).toContain("Review feedback");
+    expect(original.body).toContain("Fix failing checks");
+    expect(original.body).not.toContain("Address the review feedback");
     const watcherDigest = slots.get(watcher.id);
     expect(watcherDigest?.body).toContain("Review feedback");
 
@@ -244,7 +246,9 @@ test("owner readiness wakes queue cleanup and old receipts flag stale items", as
       .find((action) => action.blocker.kind === "review_feedback" && action.progress.state === ActionState.Open);
     if (edited === undefined) throw new Error("Missing edited action");
     freezePendingNotices();
-    await waitForQueue(() => slots.get(pr.ownerAgentId)?.body?.includes("Review feedback") === true);
+    await waitForQueue(() =>
+      /Review feedback|Address the review feedback/u.test(slots.get(pr.ownerAgentId)?.body ?? ""),
+    );
     store.tracking.untrack(pr.id);
     await waitForQueue(() => !slots.has(pr.ownerAgentId) && !slots.has(watcher.id));
   } finally {

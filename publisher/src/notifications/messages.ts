@@ -166,7 +166,10 @@ export class Messages {
       if (action?.blocker.case === "checkFailed" || action?.blocker.case === "checkResults")
         item.prUrl = this.store.tracking.prContext(action.prId).url;
       const current = !row ? undefined : this.presentation?.(row);
-      if (
+      if (current?.nextAction !== undefined) {
+        item.summary = current.nextAction;
+        hasUpdatedSummary = true;
+      } else if (
         current?.summary !== undefined &&
         current.nextStep !== undefined &&
         (current.status !== "ready" ||

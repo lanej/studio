@@ -23,6 +23,7 @@ export interface NotificationItem {
   body: string;
   notice?: SafeNotice;
   checkRepairAllowed?: true;
+  ownerActionAllowed?: boolean;
   createdAt: number;
   acknowledgedAt?: number;
   nextCheckAt: number;

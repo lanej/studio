@@ -43,8 +43,8 @@ Automatic evidence projections use fixed labels and coordinator-owned metadata. 
 | --- | --- |
 | `Resolve the merge conflict` / `Merge conflict` | The tracked revisions conflict. The owning agent sees the requested action and uses existing task authority to choose a repair. Subscribers see the observed status. |
 | `Fix failing checks` / `Checks failed` | Owners of open PRs see the next action. Subscribers and owners receiving a final result after closure see the observed status. Inspect the retained execution evidence before acting under existing task authority. |
-| `Changes requested` | A change-requesting review was observed; inspect its scope and reviewed revision. |
-| `Review feedback` | New or edited feedback needs assessment; the notification is not a finding-correctness verdict. |
+| `Address the requested changes` / `Changes requested` | A change-requesting review was observed; inspect its scope and reviewed revision. |
+| `Address the review feedback` / `Review feedback` | New or edited feedback needs assessment; the notification is not a finding-correctness verdict. |
 | `Checks passed` | The recorded check results are successful; eligibility and owner review still need their separate checks. |
 | `Checks completed` | A watch completed with other conclusions, such as neutral/skipped results; inspect the complete conclusions. |
 | `Participants changed` | The PR's owner/listener roster changed; inspect membership when coordination is needed. |

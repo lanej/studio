@@ -14,7 +14,7 @@ async function expectStale(output: URL): Promise<void> {
 test("generated message catalog is current and includes clickable object links", async () => {
   await updateMessageDocumentation(true);
   const text = messageDocumentation();
-  expect(text).toContain("Review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42) (3)");
+  expect(text).toContain("Address the review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42) (3)");
   expect(text).not.toContain("publisher read");
   expect(text).toContain("**Merged** · [owner/repo #42](https://github.com/owner/repo/pull/42)");
   expect(text).toContain("Issue comment · [owner/repo #17](https://github.com/owner/repo/issues/17)");

@@ -4,7 +4,7 @@
 
 ## A queued notification
 
-> Review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42) (3)
+> Address the review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42) (3)
 
 The linked pull request identifies the object for explicit inspection. All examples use illustrative GitHub references.
 
@@ -14,8 +14,8 @@ The linked pull request identifies the object for explicit inspection. All examp
 | --- |
 | Resolve the merge conflict · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Fix failing checks · [owner/repo #42](https://github.com/owner/repo/pull/42) |
-| Changes requested · [owner/repo #42](https://github.com/owner/repo/pull/42) |
-| Review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42) |
+| Address the requested changes · [owner/repo #42](https://github.com/owner/repo/pull/42) |
+| Address the review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Checks passed · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Checks completed · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Participants changed · [owner/repo #42](https://github.com/owner/repo/pull/42) |
@@ -50,7 +50,7 @@ Readiness can replace the usual check completion heading. Reading the message re
 
 A direct turn contains one item and uses the same linked heading.
 
-> Review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42)
+> Address the review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42)
 
 ## Reference
 

@@ -9,13 +9,15 @@ import {
   type PRObservation,
   type TrackedPR,
 } from "../tracking/types.js";
-import { checkGate, feedbackKey, fingerprint, graphKey, reviewGate } from "./policy.js";
+import { checkGate, feedbackKey, fingerprint, graphKey, pendingReviewReason, reviewGate } from "./policy.js";
 import { currentMergeChecks } from "./checks.js";
 import { ChainState, EntryState, isOwnerAssessmentWait, terminal, type MergeEntry } from "./contracts.js";
 import type { MergeSnapshot } from "./github.js";
 import type { MergeStore } from "./store.js";
 import type { MessagePresentation, ReceiptTarget, RepositoryNextStep } from "./receipt-types.js";
-import { NoticeSubjectKind, resolveMergeConflict } from "../security/notifications.js";
+import { NoticeSubjectKind } from "../security/notifications.js";
+import type { NextStep } from "../repository/contracts.js";
+import { actionNextStep, nextStepDefaults } from "../notifications/next-steps.js";
 
 // Timing and provider diagnostics may arrive late without changing merge eligibility.
 function eligibilityChecks(evidence: PRObservation["checks"] | undefined) {
@@ -48,6 +50,27 @@ export function receiptContext(store: MergeStore, pr: TrackedPR): string {
 
 function publicReason(reason: string): string {
   return reason.startsWith("Readiness unavailable:") ? "readiness unavailable" : reason;
+}
+
+function readinessBlocker(reason: string): NextStep {
+  switch (reason) {
+    case "Review feedback requires owner assessment":
+      return "review_feedback";
+    case "review changes requested":
+      return "changes_requested";
+    case "dependency requirements remain":
+      return "dependencies_pending";
+    case "draft":
+      return "draft";
+    case "A pending review must be submitted or dismissed":
+      return "pending_review";
+    case "Complete check evidence is required":
+      return "checks_unavailable";
+    case "Complete review evidence is required":
+      return "review_unavailable";
+    default:
+      return "merge_blocked";
+  }
 }
 
 function recordReadinessInstructions(url: string, head: string): string {
@@ -121,15 +144,34 @@ export class ReceiptMerges {
     const taskInstructions =
       prId === undefined ? undefined : this.store.agentInstructions(prId, message.recipientAgentId);
     const readiness = this.readinessPresentation(message);
+    const action =
+      message.applicable && message.ownerActionAllowed === true && message.notice !== undefined
+        ? actionNextStep(message.notice, message.checkRepairAllowed)
+        : undefined;
     const instructions = [readiness.instructions, this.repositoryInstructions?.(message), taskInstructions]
       .filter((value) => value !== undefined && value !== "")
       .join("\n");
     return {
       ...readiness,
       ...this.workflowNextStep(message),
+      ...(action === undefined || prId === undefined
+        ? {}
+        : { nextAction: this.nextStep(prId, message.recipientAgentId, action) }),
       ...(instructions === "" ? {} : { instructions }),
     };
   };
+
+  private nextStep(prId: string, agentId: string, state: NextStep): string {
+    return this.repositoryNextStep?.(prId, agentId, state) ?? nextStepDefaults[state];
+  }
+
+  private blockedNextStep(prId: string, agentId: string, state: NextStep): string {
+    const specific = this.repositoryNextStep?.(prId, agentId, state);
+    if (specific !== undefined) return specific;
+    if (state === "merge_conflict" || state === "review_feedback") return nextStepDefaults[state];
+    const general = this.repositoryNextStep?.(prId, agentId, "merge_blocked");
+    return general === undefined || general === nextStepDefaults.merge_blocked ? nextStepDefaults[state] : general;
+  }
 
   private workflowNextStep(message: AgentMessage): Pick<MessagePresentation, "summary" | "nextStep"> {
     const { notice, workflowPRId } = message;
@@ -149,7 +191,10 @@ export class ReceiptMerges {
         pr.observation?.lifecycle === "open" &&
         pr.observation.mergeability === "conflicting"
       )
-        return { summary: "Merge conflict", nextStep: resolveMergeConflict };
+        return {
+          summary: "Merge conflict",
+          nextStep: this.nextStep(workflowPRId, message.recipientAgentId, "merge_conflict"),
+        };
       const nextStep = this.repositoryNextStep?.(
         workflowPRId,
         message.recipientAgentId,
@@ -166,12 +211,20 @@ export class ReceiptMerges {
     const selected = this.selection(message);
     if (!selected) return this.waitingOwnerPresentation(message);
     const { action, pr, head } = selected;
-    if (!pr.observation || feedbackKey(pr.observation) === undefined)
+    if (!pr.observation || feedbackKey(pr.observation) === undefined) {
+      const state = pr.observation
+        ? readinessBlocker(pendingReviewReason(pr.observation) ?? "Complete review evidence is required")
+        : "review_unavailable";
+      const pending = state === "pending_review";
       return {
-        summary: "Checks passed · review status unavailable",
-        status: "review_unavailable",
+        summary: pending ? "Checks complete · pending review" : "Checks passed · review status unavailable",
+        status: pending ? "blocked" : "review_unavailable",
         head,
+        ...(pr.ownerAgentId === message.recipientAgentId
+          ? { nextStep: this.nextStep(pr.id, message.recipientAgentId, state) }
+          : {}),
       };
+    }
     const cached = this.store.noticeReadiness(pr.id);
     if (
       !cached ||
@@ -184,13 +237,11 @@ export class ReceiptMerges {
       return { defer: true };
     if (cached.eligible) return this.readyPresentation(pr, message, cached.target, cached.checkedAt);
     const feedbackAssessment = cached.reason === "Review feedback requires owner assessment";
-    let nextStep: string | undefined;
-    if (!feedbackAssessment) {
-      nextStep =
-        pr.ownerAgentId === message.recipientAgentId && pr.observation.mergeability === "conflicting"
-          ? resolveMergeConflict
-          : this.repositoryNextStep?.(pr.id, message.recipientAgentId, "merge_blocked");
-    }
+    const state = pr.observation.mergeability === "conflicting" ? "merge_conflict" : readinessBlocker(cached.reason);
+    const nextStep =
+      pr.ownerAgentId === message.recipientAgentId
+        ? this.blockedNextStep(pr.id, message.recipientAgentId, state)
+        : undefined;
     return {
       head,
       status: feedbackAssessment ? "feedback_assessment" : "blocked",
@@ -246,13 +297,11 @@ export class ReceiptMerges {
     const autoMerge = entry?.autoMerge === true;
     const blocked = entry?.state === EntryState.WaitingOwner && !isOwnerAssessmentWait(entry);
     const waitingForOwner = autoMerge && !blocked && this.store.ownerAssessment(pr) === undefined;
-    let nextStep = isOwner ? "Request merge" : "Waiting for the PR owner to request merge";
+    let nextStep = isOwner ? nextStepDefaults.ready : "Waiting for the PR owner to request merge";
     if (blocked) {
-      nextStep = "Inspect the merge blocker";
+      nextStep = nextStepDefaults.merge_blocked;
     } else if (waitingForOwner) {
-      nextStep = isOwner
-        ? "Review this commit and record readiness for auto-merge"
-        : "Auto-merge is waiting for the PR owner's review";
+      nextStep = isOwner ? nextStepDefaults.owner_review_required : "Auto-merge is waiting for the PR owner's review";
     } else if (autoMerge) {
       nextStep = "Publisher will recheck eligibility before merging";
     }

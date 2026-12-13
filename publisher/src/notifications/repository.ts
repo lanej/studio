@@ -1,5 +1,7 @@
 import { allocateMessageId } from "./identifiers.js";
 import { renderDirectNotice } from "./render.js";
+import { actionNextStep } from "./next-steps.js";
+import type { RepositoryNextStep } from "../merging/receipt-types.js";
 import { shortId } from "../tracking/identifiers.js";
 import { parseNotice, type SafeNotice } from "../security/notifications.js";
 import type { AgentMessage, NotificationSource } from "./message.js";
@@ -216,11 +218,12 @@ export class NotificationRepository {
   private workflowRecovery: StatementSync | undefined;
   private actionRecovery: StatementSync | undefined;
   private noticeById: StatementSync | undefined;
-  private checkRepairById: StatementSync | undefined;
+  private actionRecipientById: StatementSync | undefined;
 
   constructor(
     private db: DatabaseSync,
     private now: () => number,
+    private repositoryNextStep?: RepositoryNextStep,
   ) {}
 
   newMessageId(): string {
@@ -235,24 +238,32 @@ export class NotificationRepository {
     return typeof url === "string" ? url : undefined;
   }
 
-  private checkRepairAllowed(id: string, notice: SafeNotice | undefined): boolean {
-    if (notice?.kind !== "check_failed" || notice.role !== "owner") return false;
-    const row = (this.checkRepairById ??= this.db.prepare(
-      `SELECT o.lifecycle
+  private actionRecipient(id: string) {
+    return (this.actionRecipientById ??= this.db.prepare(
+      `SELECT a.pr_id AS pr_id, d.recipient_agent_id AS recipient_id, o.lifecycle
        FROM deliveries d
        JOIN actions a ON a.id=d.action_id
        JOIN tracked_prs p ON p.id=a.pr_id AND p.owner_agent_id=d.recipient_agent_id
        JOIN pr_observations o ON o.id=(SELECT id FROM pr_observations WHERE pr_id=p.id ORDER BY id DESC LIMIT 1)
        WHERE d.id=COALESCE((SELECT original_id FROM safe_recovery_messages WHERE id=?), ?)`,
     )).get(id, id);
-    return row?.["lifecycle"] === "open";
   }
 
   render(id: string, notice: SafeNotice): string {
     const frozen = this.notice(id) ?? notice;
+    const eligibleAction = actionNextStep(frozen, true);
+    const recipient = eligibleAction === undefined ? undefined : this.actionRecipient(id);
+    const ownerActionAllowed = recipient?.["lifecycle"] === "open";
+    const prId = recipient?.["pr_id"];
+    const agentId = recipient?.["recipient_id"];
+    const nextAction =
+      eligibleAction !== undefined && ownerActionAllowed && typeof prId === "string" && typeof agentId === "string"
+        ? this.repositoryNextStep?.(prId, agentId, eligibleAction)
+        : undefined;
     return renderDirectNotice(
       notice.issueUrl === undefined ? frozen : { ...frozen, issueUrl: notice.issueUrl },
-      this.checkRepairAllowed(id, frozen),
+      ownerActionAllowed,
+      eligibleAction !== undefined && !ownerActionAllowed ? false : nextAction,
     );
   }
 
@@ -436,12 +447,16 @@ export class NotificationRepository {
 
   private withNotice(message: AgentMessage): AgentMessage {
     const notice = this.notice(message.id);
+    const action = notice === undefined ? undefined : actionNextStep(notice, true);
+    const ownerActionAllowed =
+      action === undefined ? undefined : this.actionRecipient(message.id)?.["lifecycle"] === "open";
     const issueUrl =
       notice?.kind === "issue" && notice.issueUrl === undefined ? this.issueUrl(message.issueId) : undefined;
     return {
       ...message,
       source: this.source(message, notice),
-      ...(this.checkRepairAllowed(message.id, notice) ? { checkRepairAllowed: true } : {}),
+      ...(ownerActionAllowed === undefined ? {} : { ownerActionAllowed }),
+      ...(ownerActionAllowed === true && action === "checks_failed" ? { checkRepairAllowed: true } : {}),
       ...(!notice ? {} : { notice: issueUrl === undefined ? notice : { ...notice, issueUrl } }),
     };
   }

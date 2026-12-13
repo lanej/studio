@@ -4,7 +4,6 @@ import type { MessagePresentation, ReceiptTarget } from "../merging/receipt-type
 import {
   noticeView,
   renderReference,
-  resolveMergeConflict,
   validPR,
   type NoticeReference,
   type NoticeView,
@@ -12,6 +11,7 @@ import {
 } from "../security/notifications.js";
 import { validIssue } from "../github/issue-identity.js";
 import type { AgentMessage } from "../tracking/inbox.js";
+import { actionNextStep, nextStepDefaults } from "./next-steps.js";
 
 export function quoteReceiptArgument(value: string): string {
   return "'" + value.replaceAll("'", "'\"'\"'") + "'";
@@ -60,18 +60,17 @@ function heading(view: NoticeView, nextAction?: string): string {
   return `${outcome} · ${link}${chain}`;
 }
 
-export function renderDirectNotice(notice: SafeNotice, checkRepairAllowed = false): string {
-  return heading(noticeView(notice, ""), ownerNoticeAction(notice, checkRepairAllowed));
-}
+export function renderDirectNotice(
+  notice: SafeNotice,
+  checkRepairAllowed = false,
+  configuredAction?: string | false,
+): string {
+  const view = noticeView(notice, "");
+  if (configuredAction === false) return heading(view);
 
-function ownerNoticeAction(notice: SafeNotice, checkRepairAllowed: boolean | undefined): string | undefined {
-  if (notice.role !== "owner") return undefined;
+  const action = actionNextStep(notice, checkRepairAllowed);
 
-  if (notice.kind === "conflict") return resolveMergeConflict;
-
-  if (notice.kind === "check_failed" && checkRepairAllowed === true) return "Fix failing checks";
-
-  return undefined;
+  return heading(view, action === undefined ? undefined : (configuredAction ?? nextStepDefaults[action]));
 }
 
 export function renderTerminalNotice(body: string): string {
@@ -125,9 +124,9 @@ type PRSignal = (typeof signalPriority)[number];
 const nextActions: Record<PRSignal, string> = {
   conflict: "Waiting for the PR owner to resolve the conflict",
   check_failed: "Inspect failed checks",
-  changes_requested: "Inspect requested changes",
+  changes_requested: "Waiting for the PR owner to address the requested changes",
   feedback_assessment: "Inspect feedback for owner assessment",
-  review_feedback: "Inspect review feedback",
+  review_feedback: "Waiting for the PR owner to address the feedback",
   blocked: "Inspect merge prerequisites",
   review_unavailable: "Check review status",
   ready: "Inspect readiness evidence",
@@ -156,7 +155,7 @@ function presentDigestEntry(
   view: NoticeView,
   notice: SafeNotice,
   shown: MessagePresentation | undefined,
-  checkRepairAllowed: boolean | undefined,
+  message: AgentMessage,
 ): DigestEntry {
   const entry: DigestEntry = view;
   const status = shown?.status;
@@ -178,8 +177,11 @@ function presentDigestEntry(
     }[status];
   }
 
-  const nextAction = status === undefined ? ownerNoticeAction(notice, checkRepairAllowed) : undefined;
-  if (nextAction !== undefined) entry.nextAction = nextAction;
+  const action =
+    status === undefined && message.ownerActionAllowed !== false
+      ? actionNextStep(notice, message.checkRepairAllowed)
+      : undefined;
+  if (action !== undefined) entry.nextAction = shown?.nextAction ?? nextStepDefaults[action];
 
   const signal = status ?? notice.kind;
   const head = shown?.head ?? notice.head;
@@ -210,7 +212,7 @@ export function digestGroups(
     };
     const view = noticeView(notice, message.actionId);
     const shown = presentation?.(message);
-    const entry = presentDigestEntry(view, notice, shown, message.checkRepairAllowed);
+    const entry = presentDigestEntry(view, notice, shown, message);
     const key = entry.group.url ?? (notice.kind === "issue" ? notice.subject?.id : undefined) ?? "octo";
     let group = groups.get(key);
     if (!group) {

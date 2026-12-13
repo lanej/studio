@@ -143,7 +143,9 @@ export class Store {
       migrateAssessments(this.db);
       this.assessments = new AssessmentStore(this.db, this.now);
       this.assessments.recoverInterrupted();
-      this.notificationRepository = new NotificationRepository(this.db, this.now);
+      this.notificationRepository = new NotificationRepository(this.db, this.now, (prId, agentId, state) =>
+        this.repositories.nextStep(prId, agentId, state),
+      );
       this.tracking = new TrackingStore(
         this.db,
         this.now,

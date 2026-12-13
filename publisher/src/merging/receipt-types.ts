@@ -41,5 +41,6 @@ export interface MessagePresentation {
   instructions?: string;
   summary?: string;
   nextStep?: string;
+  nextAction?: string;
   mergeTarget?: ReceiptTarget;
 }

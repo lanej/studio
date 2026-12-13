@@ -78,6 +78,7 @@ async function fixture(
     autoMerge?: boolean;
     observer?: typeof owner;
     nextSteps?: string;
+    pendingReview?: boolean;
   } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), "octo-receipt-merge-"));
@@ -90,6 +91,12 @@ async function fixture(
     uncertain = false,
     readError: string | undefined;
   current.review = options.initialReview ?? null;
+  if (options.pendingReview === true) {
+    current.observation.reviews = {
+      state: "complete",
+      value: [{ id: "draft", author: "reviewer", state: ReviewState.Pending, headSha: head, at: 0, url }],
+    };
+  }
   let slots: QueuedMessage[] = [];
   const history = new Map<string, string>();
   const queue: QueueConnection = {
@@ -377,6 +384,93 @@ test("owner-bound next-step wording changes the notice without changing the merg
     expect(watching.message?.summary).not.toContain(prompt);
     expect(watching.readyOffer).toBeUndefined();
     expect(f.writes).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("configured review prompts reach the owner in direct notices, digests, and reads", async () => {
+  const observer = { ...owner, sessionId: "review-prompt-observer" };
+  const prompt = "Address actionable findings against the release checklist";
+  const f = await fixture({ observer, nextSteps: `review_feedback = "${prompt}"` });
+  try {
+    f.current.observation.feedback = { state: "complete", value: [reviewFeedback()] };
+    f.observe();
+    const tracking = f.coordinator.store.tracking;
+    const action = tracking.actions().find((item) => item.blocker.kind === "review_feedback");
+    assert(action !== undefined);
+    const deliveries = tracking.deliveries().filter((item) => item.actionId === action.id);
+    assert.equal(deliveries.length, 2);
+    for (const delivery of deliveries) {
+      const notice = tracking.noticeForAction(action, delivery.recipientAgentId);
+      tracking.inbox.freezeNotice(delivery.id, notice);
+      const body = tracking.inbox.render(delivery.id, notice);
+      tracking.inbox.record(delivery.id, body);
+      const row = tracking.inbox.get(delivery.id);
+      assert(row !== undefined);
+      const digest = renderDigest([row], f.coordinator.merging.receipts.presentation);
+      const isOwner = delivery.recipientAgentId === f.pr.ownerAgentId;
+      expect(body).toContain(isOwner ? prompt : "Review feedback");
+      expect(digest.body).toContain(isOwner ? prompt : "Review feedback");
+      const read = await schedulerClient(f.directory).readNotificationMessage({
+        id: delivery.id,
+        agentTarget: isOwner ? owner : observer,
+      });
+      expect(read.message?.summary).toContain(isOwner ? prompt : "Review feedback");
+      expect(read.readyOffer).toBeUndefined();
+    }
+    expect(f.writes).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("review prompts become passive for a former owner and for new feedback after merge", async () => {
+  const f = await fixture({ nextSteps: 'review_feedback = "Address the release feedback"' });
+  try {
+    const tracking = f.coordinator.store.tracking;
+    f.current.observation.feedback = { state: "complete", value: [reviewFeedback()] };
+    f.observe();
+    const original = tracking.actions().find((item) => item.blocker.kind === "review_feedback");
+    assert(original !== undefined);
+    const former = tracking.deliveries().find((item) => item.actionId === original.id);
+    assert(former !== undefined);
+    const frozen = tracking.noticeForAction(original, former.recipientAgentId);
+    tracking.inbox.freezeNotice(former.id, frozen);
+    tracking.inbox.record(former.id, tracking.inbox.render(former.id, frozen));
+    const replacement = { ...owner, sessionId: "review-prompt-new-owner" };
+    const assigned = tracking.assign(f.pr.id, replacement);
+    expect(tracking.inbox.render(former.id, frozen)).toContain("Review feedback");
+    expect(tracking.inbox.render(former.id, frozen)).not.toContain("Address");
+
+    f.current.observation.lifecycle = "merged";
+    f.current.observation.feedback = { state: "complete", value: [reviewFeedback("A late review finding")] };
+    f.observe();
+    const pending = tracking
+      .deliveries()
+      .find(
+        (item) =>
+          item.actionId !== original.id &&
+          item.recipientAgentId === assigned.ownerAgentId &&
+          tracking.action(item.actionId).blocker.kind === "review_feedback",
+      );
+    assert(pending !== undefined);
+    const notice = tracking.noticeForAction(tracking.action(pending.actionId), pending.recipientAgentId);
+    tracking.inbox.freezeNotice(pending.id, notice);
+    const body = tracking.inbox.render(pending.id, notice);
+    tracking.inbox.record(pending.id, body);
+    const row = tracking.inbox.get(pending.id);
+    assert(row !== undefined);
+    const digest = renderDigest([row], f.coordinator.merging.receipts.presentation);
+    const read = await schedulerClient(f.directory).readNotificationMessage({
+      id: pending.id,
+      agentTarget: replacement,
+    });
+    for (const summary of [body, digest.body, read.message?.summary]) {
+      expect(summary).toContain("Review feedback");
+      expect(summary).not.toContain("Address");
+    }
+    expect(read.readyOffer).toBeUndefined();
   } finally {
     await f.close();
   }
@@ -1084,7 +1178,7 @@ test("read failures and recovery do not repeat a receipted Ready decision, inclu
   }
 });
 test("known dependency blockers use configured wording without extra eligibility reads or notices", async () => {
-  const f = await fixture({ nextSteps: 'merge_blocked = "Check the release prerequisite."' });
+  const f = await fixture({ nextSteps: 'dependencies_pending = "Check the release prerequisite."' });
   try {
     await f.coordinator.tracking.close();
     const parent = f.coordinator.store.tracking.track("https://github.com/owner/repo/pull/37", owner);
@@ -1377,6 +1471,20 @@ async function refreshedReceipt(f: Awaited<ReturnType<typeof fixture>>) {
   return { id: version.dispatchId, body: version.body };
 }
 
+test("a check completion with a pending review uses its configured prompt without a merge offer", async () => {
+  const prompt = "Confirm the draft review status";
+  const f = await fixture({ pendingReview: true, nextSteps: `pending_review = "${prompt}"` });
+  try {
+    expect(f.notice.body).toContain(prompt);
+    const read = await schedulerClient(f.directory).readNotificationMessage({ id: url, agentTarget: owner });
+    expect(read.message?.summary).toContain(prompt);
+    expect(read.readyOffer).toBeUndefined();
+    expect(f.writes).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
 test("pending provider reviews withdraw Ready, reject old receipts and cannot be assessed", async () => {
   const f = await fixture();
   try {
@@ -1424,6 +1532,7 @@ test("delivery receipt and working state cannot authorize feedback; explicit CLI
     f.coordinator.store.tracking.progress(action.id, f.pr.ownerAgentId, true);
     const blocked = await refreshedReceipt(f);
     expect(blocked.body).toContain("Review feedback requires owner assessment");
+    expect(blocked.body).toContain("Address the review feedback");
     expect(blocked.body).not.toContain("publisher merge");
     const read = await schedulerClient(f.directory).readNotificationMessage({
       id: blocked.id,

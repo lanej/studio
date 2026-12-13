@@ -81,7 +81,6 @@ export const NoticeSchema = Type.Object(
   { additionalProperties: false },
 );
 export type SafeNotice = Static<typeof NoticeSchema>;
-export const resolveMergeConflict = "Resolve the merge conflict";
 const labels: Record<SafeNotice["kind"], string> = {
   conflict: "Merge conflict",
   check_failed: "Checks failed",
