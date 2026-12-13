@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { connectNodeAdapter } from "@connectrpc/connect-node";
 import { SchedulerService } from "../generated/publisher/scheduler_pb.ts";
 import { Attempts, attemptSchema, Phase } from "../execution/interactive-attempts.ts";
+import { publicationRequest } from "../integrations/publisher-api.ts";
+import { PublicationState } from "../generated/publisher/submissions_pb.ts";
 import { readDeliveryInbox } from "../execution/interactive-delivery.ts";
 
 await test("Indie saves each Publisher notice before acknowledgment and resumes with the socket cursor", async () => {
@@ -135,6 +137,84 @@ await test("Indie saves each Publisher notice before acknowledgment and resumes 
       await once(server, "close");
     }
     db.close();
+    if (priorState === undefined) delete process.env["PUBLISHER_STATE"];
+    else process.env["PUBLISHER_STATE"] = priorState;
+    if (priorConfig === undefined) delete process.env["STUDIO_CONFIG"];
+    else process.env["STUDIO_CONFIG"] = priorConfig;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+await test("publication uses the legacy CLI only after the command parser rejects the typed entrypoint", async () => {
+  const root = await mkdtemp("/tmp/studio-publication-compat-");
+  const config = join(root, "config.json");
+  const executable = join(root, "publisher");
+  const accepted = join(root, "accepted.jsonl");
+  const priorState = process.env["PUBLISHER_STATE"];
+  const priorConfig = process.env["STUDIO_CONFIG"];
+  process.env["PUBLISHER_STATE"] = root;
+  process.env["STUDIO_CONFIG"] = config;
+  const request = {
+    case: "publish",
+    value: {
+      requestId: "stable-request",
+      title: "feat: retained draft",
+      body: "Trailing spaces  \n\n",
+      base: "main",
+      branch: "feature",
+      expectedHead: "a".repeat(40),
+      piSessionId: randomUUID(),
+    },
+  } as const;
+  const fakePublisher = (detail: string) => `#!${process.execPath}
+import { appendFileSync, readFileSync } from "node:fs";
+const args = process.argv.slice(2);
+const value = (flag) => args[args.indexOf(flag) + 1];
+if (value("--state") !== ${JSON.stringify(root)}) throw new Error("Wrong Publisher state");
+if (args[0] === "publication" && args[1] === "request") {
+  console.error(${JSON.stringify(detail)});
+  process.exit(1);
+}
+if (args[0] === "pr" && args[1] === "publish") {
+  appendFileSync(${JSON.stringify(accepted)}, JSON.stringify({
+    requestId: value("--request-id"), head: value("--expected-head"), body: readFileSync(value("--body-file"), "utf8")
+  }) + ${JSON.stringify("\n")});
+  console.log(JSON.stringify({ id: "legacy-receipt", state: "pending", tracking: "pending" }));
+} else if (args[0] === "publication" && args[1] === "show" && args[2] === "legacy-receipt") {
+  console.log(JSON.stringify({ id: "legacy-receipt", state: "published", tracking: "active" }));
+} else { throw new Error("Unexpected command"); }
+`;
+  try {
+    await writeFile(config, JSON.stringify({ integrations: { publisher: { enabled: true, executable } } }));
+    await writeFile(
+      executable,
+      fakePublisher(
+        JSON.stringify({
+          ok: false,
+          command: "publication",
+          error: { message: "error: unknown command 'request'" },
+        }),
+      ),
+      { mode: 0o700 },
+    );
+    const first = await publicationRequest(root, request);
+    assert.equal(first.id, "legacy-receipt");
+    assert.equal(first.state, PublicationState.PENDING);
+    const observed = await publicationRequest(root, { case: "receiptId", value: first.id });
+    assert.equal(observed.state, PublicationState.PUBLISHED);
+    const ledger = await readFile(accepted, "utf8");
+    assert.equal(
+      ledger,
+      JSON.stringify({
+        requestId: request.value.requestId,
+        head: request.value.expectedHead,
+        body: request.value.body,
+      }) + "\n",
+    );
+    await writeFile(executable, fakePublisher("Publication reply was lost"));
+    await assert.rejects(publicationRequest(root, request), /reply was lost/u);
+    assert.equal(await readFile(accepted, "utf8"), ledger);
+  } finally {
     if (priorState === undefined) delete process.env["PUBLISHER_STATE"];
     else process.env["PUBLISHER_STATE"] = priorState;
     if (priorConfig === undefined) delete process.env["STUDIO_CONFIG"];

@@ -20,7 +20,8 @@ import { StudioProfile, configSchema, exampleConfig } from "../config.ts";
 import { profileDigest } from "../execution/profile.ts";
 import { ExecutionStore, executionSchema, ExecutionPhase, VerificationPhase } from "../execution/store.ts";
 import { reconcileAttempt, retainClaim } from "../execution/recovery.ts";
-import { loadProducerSupervisor } from "./producer-source.ts";
+import { fixtureProducerApi, loadProducerSupervisor } from "./producer-source.ts";
+import { requireProducer } from "../integrations/producer.ts";
 import { writeFile } from "node:fs/promises";
 import { draftSchema, planDigest } from "../planning/plan.ts";
 import { beadSchema, owner } from "../tasks/service-contracts.ts";
@@ -448,6 +449,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   const amendmentState = new ExecutionStore(directory);
   const discoveries = new Discoveries(directory);
   const previousState = process.env["STUDIO_STATE_DIR"];
+  const previousSocket = process.env["STUDIO_PRODUCER_SOCKET"];
   const amendmentConfig = join(fixture.directory, "amendment-config.json");
   const configuredProject = Object.fromEntries(
     Object.entries(project).filter(([key]) => key !== "id" && key !== "profileDigest"),
@@ -462,6 +464,8 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   process.env["STUDIO_STATE_DIR"] = directory;
   process.env["STUDIO_CONFIG"] = amendmentConfig;
   try {
+    await using api = await fixtureProducerApi(await requireProducer(), process.env);
+    process.env["STUDIO_PRODUCER_SOCKET"] = api.socket;
     amendmentState.enroll(project);
     const worker = randomUUID();
     await service.claim(await service.get(amendmentIds.first), worker);
@@ -628,6 +632,8 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     amendmentState.close();
     if (previousState === undefined) delete process.env["STUDIO_STATE_DIR"];
     else process.env["STUDIO_STATE_DIR"] = previousState;
+    if (previousSocket === undefined) delete process.env["STUDIO_PRODUCER_SOCKET"];
+    else process.env["STUDIO_PRODUCER_SOCKET"] = previousSocket;
     if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
     else process.env["STUDIO_CONFIG"] = previousConfig;
   }
