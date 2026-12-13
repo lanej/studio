@@ -153,9 +153,13 @@ await test("Morris narration is rejected on new decisions without invalidating s
   assert.deepEqual(specificationGaps(spec, "brief-v1"), []);
   const revised = applyDraftUpdate(spec, "brief-v1", { ...draft, objective: "Archive locally" });
   preserveDecisions(draft, revised);
-  assert.throws(() => preserveDecisions(null, revised), /D20.*who selected/u);
+  assert.throws(() => {
+    preserveDecisions(null, revised);
+  }, /D20.*who selected/u);
   const open = { ...draft, decisions: [{ ...prior, disposition: DecisionDisposition.Open }] };
-  assert.throws(() => preserveDecisions(open, revised), /D20.*who selected/u);
+  assert.throws(() => {
+    preserveDecisions(open, revised);
+  }, /D20.*who selected/u);
 });
 
 await test("a settled decision can change through a linked successor", () => {
