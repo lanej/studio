@@ -317,7 +317,12 @@ type SpecificationTextRow =
   | { heading: string }
   | { text: string; bullet: string; id?: string | undefined; kind?: "requirement" };
 
-export function specificationTextRows(spec: LeadSpecification): SpecificationTextRow[] {
+type SpecificationSurface = "indie" | "beads";
+
+export function specificationTextRows(
+  spec: LeadSpecification,
+  surface: SpecificationSurface = "indie",
+): SpecificationTextRow[] {
   const draft = spec.draft;
   if (draft === null)
     return [
@@ -345,7 +350,7 @@ export function specificationTextRows(spec: LeadSpecification): SpecificationTex
       : [`Saved focus · ${properties.find(({ id }) => id === coverage.focus)?.label ?? coverage.focus}`]),
   ];
   return [
-    `Morris v${String(spec.version)} · ${spec.status}`,
+    `${surface === "beads" ? "Socrates" : "Morris"} v${String(spec.version)} · ${spec.status}`,
     "",
     draft.objective,
     "",
@@ -389,8 +394,8 @@ export function specificationTextRows(spec: LeadSpecification): SpecificationTex
   ];
 }
 
-export function specText(spec: LeadSpecification): string {
-  return specificationTextRows(spec)
+export function specText(spec: LeadSpecification, surface: SpecificationSurface = "indie"): string {
+  return specificationTextRows(spec, surface)
     .map((row) => (typeof row === "string" ? row : "heading" in row ? row.heading : row.text))
     .join("\n");
 }
