@@ -81,7 +81,7 @@ exec "$WORKTREE_TEST_GIT" "${args[@]}"
 		oldGit(directory, "commit", "-qm", "Initialize WIP fixture")
 	}
 	scan := func(status int, args ...string) string {
-		command := append([]string{f.binary, "legacy-cleanup"}, args...)
+		command := append([]string{f.binary, "prune"}, args...)
 		command = append(command, root)
 
 		out := f.execute(f.root, command...)

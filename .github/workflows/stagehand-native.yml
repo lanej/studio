@@ -52,7 +52,7 @@ jobs:
         run: WORKTREE_PACKAGE_BINARY="$RUNNER_TEMP/packages/worktree-$(go env GOOS)-$(go env GOARCH)" scripts/test.sh
       - name: Check shell scripts
         if: runner.os == 'Linux'
-        run: shellcheck scripts/*.sh scripts/install-worktree scripts/cleanup-compat scripts/policy-compat internal/cleanup.sh
+        run: shellcheck scripts/*.sh scripts/install-worktree internal/cleanup.sh
       - name: Check Enterprise Linux 8 execution
         if: runner.os == 'Linux'
         run: docker run --rm -v "$RUNNER_TEMP/packages:/packages:ro" rockylinux:8 "/packages/worktree-linux-$(go env GOARCH)" --version

@@ -52,6 +52,10 @@ func (p *policy) pruneArchivedCandidates(config archiveSettings) (map[string]pru
 			continue
 		}
 
+		if p.archiveHookOwner != "" && t.OwnerID != p.archiveHookOwner {
+			continue
+		}
+
 		reports, err := p.taskReports([]task{t})
 		if err != nil {
 			return nil, err
@@ -90,12 +94,17 @@ func (p *policy) pruneArchivedOwner(path, expectedID string) (bool, error) {
 		return false, err
 	}
 
+	hookOwner := os.Getenv("WORKTREE_MANAGER_ARCHIVE_HOOK_OWNER")
+	if hookOwner != "" && selected.OwnerID != hookOwner {
+		return false, nil
+	}
+
 	protected, err := p.archiveProtected(selected)
 	if err != nil || protected {
 		return false, err
 	}
 
-	return p.appServerConfirmsArchive(selected.OwnerID)
+	return p.appServerConfirmsArchive(selected.OwnerID, hookOwner != "")
 }
 
 func archiveCandidateFields(candidates map[string]pruneArchiveCandidate) []string {

@@ -560,7 +560,9 @@ func policyCheckGlobalActivation(t *testing.T, f *fixture) {
 	bin := filepath.Join(f.root, ".local/bin")
 	f.mkdir(bin)
 	installedPolicy := filepath.Join(bin, "git-worktree-policy")
-	policyPath := filepath.Join(projectRoot(t), "scripts/policy-compat")
+	policyPath := filepath.Join(f.root, "stagehand-policy-forwarder")
+	lifecycleExecutable(f, policyPath, "#!/bin/sh\nexec \"$WORKTREE_BINARY\" policy \"$@\"\n")
+
 	hookPath := filepath.Join(projectRoot(t), "testdata/bin/git-worktree-policy-hook")
 	policySymlink(t, policyPath, installedPolicy)
 	policySymlink(t, hookPath, filepath.Join(bin, "git-worktree-policy-hook"))

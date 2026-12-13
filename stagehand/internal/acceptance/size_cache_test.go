@@ -3,7 +3,6 @@
 package acceptance
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -31,7 +30,7 @@ func cleanupContains(t *testing.T, output string, fragments ...string) {
 
 func cleanupRun(f *fixture, cwd string, status int, args ...string) string {
 	f.t.Helper()
-	result := f.execute(cwd, append([]string{f.binary, "legacy-cleanup"}, args...)...)
+	result := f.execute(cwd, append([]string{f.binary, "prune"}, args...)...)
 	cleanupRequire(f.t, result.code == status, "cleanup status=%d want=%d\n%s\n%s", result.code, status, result.stdout, result.stderr)
 
 	return result.stdout
@@ -68,12 +67,10 @@ func cleanupHeader(t *testing.T, output string) string {
 func cleanupObject(t *testing.T, output string) map[string]any {
 	t.Helper()
 
-	var value map[string]any
-	if err := json.Unmarshal([]byte(output), &value); err != nil {
-		t.Fatal(err)
-	}
+	envelope := lifecycleJSON(t, output)
+	cleanupRequire(t, envelope["command"] == "prune", "unexpected command: %+v", envelope)
 
-	return value
+	return lifecycleObject(t, envelope["result"])
 }
 
 func cleanupRows(t *testing.T, value map[string]any) map[string]map[string]any {
@@ -143,6 +140,11 @@ for last do :; done
 printf '%s\n' "$last" >> "$WORKTREE_TEST_CALLS"
 if [ -f "$WORKTREE_TEST_DU_FAILURE" ] && [ "$(cat "$WORKTREE_TEST_DU_FAILURE")" = "$last" ]; then exit 1; fi
 if [ -f "$WORKTREE_TEST_SHRINK" ] && [ "$last" = "$WORKTREE_TEST_SIZE_CHECKOUT" ]; then
+ # Leave the preview measurement intact and shrink after the apply plan.
+ if [ ! -f "$WORKTREE_TEST_SHRINK.seen" ]; then
+  : > "$WORKTREE_TEST_SHRINK.seen"
+  exec "$WORKTREE_TEST_DU" "$@"
+ fi
  "$WORKTREE_TEST_DU" "$@"
  status=$?
  if [ "$status" = 0 ]; then dd if=/dev/zero of="$WORKTREE_TEST_SIZE_PAYLOAD" bs=65536 count=1 2>/dev/null; rm "$WORKTREE_TEST_SHRINK"; fi
@@ -229,10 +231,10 @@ if [ "$#" = 1 ] && [ "$1" = '+%s' ]; then cat "$WORKTREE_TEST_CLOCK"; else exec 
 	registration := f.git("worktree", "list", "--porcelain")
 	preview := cleanupObject(t, cleanupRun(f, f.repo, 0, "--min-size", "0.503808MB", "--json"))
 	rows := cleanupRows(t, preview)
-	cleanupRequire(t, preview["min_size_kib"] == float64(492), "threshold: %+v", preview)
+	cleanupRequire(t, preview["min_size_kib"] == "492", "threshold: %+v", preview)
 	cleanupRequire(t, rows[checkout]["action"] == "remove" && rows[checkout]["size_age"] == "fresh", "large candidate: %+v", preview)
-	kib, valid := rows[checkout]["size_kib"].(float64)
-	cleanupRequire(t, valid && kib >= 1024, "large measurement: %+v", preview)
+	kib, parseErr := strconv.Atoi(fmt.Sprint(rows[checkout]["size_kib"]))
+	cleanupRequire(t, parseErr == nil && kib >= 1024, "large measurement: %+v", preview)
 	cleanupRequire(t, rows[small]["action"] == "skip" && rows[small]["reason"] == "below min size (492.0 KiB)", "small candidate: %+v", preview)
 	cleanupRequire(t, rows[previous]["reason"] == "dirty", "dirty candidate: %+v", preview)
 	cleanupRequire(t, f.git("worktree", "list", "--porcelain") == registration, "preview changed registration")
@@ -247,7 +249,7 @@ if [ "$#" = 1 ] && [ "$1" = '+%s' ]; then cat "$WORKTREE_TEST_CLOCK"; else exec 
 	f.env["WORKTREE_TEST_SIZE_CHECKOUT"] = checkout
 	f.env["WORKTREE_TEST_SIZE_PAYLOAD"] = payload
 	f.write(shrink, "")
-	rechecked := cleanupRun(f, f.repo, 0, "--min-size", fmt.Sprintf("%.0fKiB", kib), "-y")
+	rechecked := cleanupRun(f, f.repo, 0, "--min-size", fmt.Sprintf("%dKiB", kib), "-y")
 	cleanupContains(t, cleanupLine(t, rechecked, checkout), "remove")
 
 	stat, err = os.Stat(payload)
@@ -261,7 +263,7 @@ if [ "$#" = 1 ] && [ "$1" = '+%s' ]; then cat "$WORKTREE_TEST_CLOCK"; else exec 
 	f.write(unavailable, small)
 	failed := cleanupObject(t, cleanupRun(f, f.repo, 1, "--min-size", "1MiB", "--json"))
 	failedRows := cleanupRows(t, failed)
-	cleanupRequire(t, failed["errors"] == float64(1) && failedRows[small]["action"] == "skip" && failedRows[small]["reason"] == "size unavailable" && failedRows[small]["size_kib"] == nil, "unavailable size: %+v", failed)
+	cleanupRequire(t, failed["errors"] == "1" && failedRows[small]["action"] == "skip" && failedRows[small]["reason"] == "size unavailable" && failedRows[small]["size_kib"] == nil, "unavailable size: %+v", failed)
 	cleanupRequire(t, f.exists(small) && f.exists(checkout), "unknown sizes were removed")
 
 	if err := os.Remove(unavailable); err != nil {

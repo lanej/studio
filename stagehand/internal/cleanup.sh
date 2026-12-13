@@ -27,10 +27,12 @@ usage() {
     cat <<'EOF'
 Usage: worktree prune [OPTIONS] [DIRECTORY]
        worktree prune [OPTIONS] --worktree PATH
+       worktree prune --all [OPTIONS]
 
 Inside a repository, checks its registered worktrees wherever they live on disk.
 Otherwise, discovers repositories recursively below the current directory.
 Pass DIRECTORY to scan that project tree from anywhere, e.g. ~/src.
+Use --all to inspect previously registered repositories.
 Linked checkouts of the same repository are checked only once. Dependency,
 build, and managed worktree directories are excluded from repository discovery.
 Discovery stops at each repository; repositories nested inside it are excluded.
@@ -74,8 +76,8 @@ removal candidates. Actual savings may vary with shared filesystem blocks.
 STATUS shows the action and accepted conditions observed for that checkout,
 e.g. force-remove (dirty,unmerged,recent). Unused exceptions are omitted.
 Rows are sorted by disk usage, smallest first; unknown sizes are listed last.
-Sizes are cached for 15 minutes under $XDG_CACHE_HOME/worktree prune
-(default: ~/.cache/worktree prune). AGE shows HEAD commit age;
+Sizes are cached for 15 minutes under $XDG_CACHE_HOME/git-worktree-cleanup
+(default: ~/.cache/git-worktree-cleanup). AGE shows HEAD commit age;
 SIZE AGE shows disk-estimate freshness.
 --min-size retains checkouts below the requested allocated disk usage.
 Size filtering uses fresh measurements, including before removal; unknown
@@ -94,7 +96,7 @@ Codex's local state database without modifying it; unavailable metadata is label
   -a HOURS   minimum HEAD commit age (default: 24h; env WORKTREE_CLEANUP_AGE_HOURS)
   -b BRANCH  base ref for every repository (default: each repository's
              origin/HEAD, else local main/master; env WORKTREE_CLEANUP_BASE_BRANCH)
-  -y         actually remove; without this, only lists candidates
+  --apply, -y  remove eligible checkouts and registrations
   --refresh  remeasure sizes and update their cache entries
   --min-size SIZE  minimum allocated disk usage, e.g. 512M or 1GiB
              K/M/G/T and KiB/MiB/GiB/TiB are binary; KB/MB/GB/TB are decimal.
@@ -105,7 +107,7 @@ Codex's local state database without modifying it; unavailable metadata is label
   --accept-unmerged  accept unmerged HEAD retained by the checkout's local branch
   --accept-recent    bypass the age threshold
   --force    accept all four --accept-* conditions
-  --json     emit a structured dry-run report (excludes -y; legacy mode also excludes --wip-push)
+  --json     emit a structured report for preview or apply
   --worktree PATH  inspect only this registered checkout; excludes DIRECTORY
   --integrated    also accept changes already integrated into the base
   --conflict-files N  maximum files per merge-conflict report (default: 5)
@@ -229,8 +231,8 @@ if [[ "$WIP_PUSH" -eq 1 && ( "$ACCEPT_DIRTY" -eq 1 || "$ACCEPT_IGNORED" -eq 1 ||
     echo "error: --accept-dirty, --accept-ignored, and --accept-unmerged exclude --wip-push" >&2
     exit 1
 fi
-if [[ "$JSON" -eq 1 && ( "$APPLY" -eq 1 || ( "$WIP_PUSH" -eq 1 && "${WORKTREE_MANAGER_MODERN:-0}" != 1 ) ) ]]; then
-    echo "error: --json supports inspection only; omit -y and --wip-push" >&2
+if [[ "$JSON" -eq 1 && "$APPLY" -eq 1 ]]; then
+    echo "error: the cleanup engine only inspects in JSON mode" >&2
     exit 1
 fi
 [[ "$AGE_HOURS" =~ ^[0-9]+$ ]] \
@@ -245,7 +247,7 @@ CONFLICT_FILES=$(( 10#$CONFLICT_FILES ))
 SCAN_TREE=1
 if [[ -n "$TARGET_WORKTREE" ]]; then
     [[ $# -eq 0 ]] || { echo "error: --worktree excludes DIRECTORY" >&2; exit 1; }
-    if [[ ${WORKTREE_MANAGER_MODERN:-} == 1 && ! -e "$TARGET_WORKTREE" && ! -L "$TARGET_WORKTREE" ]]; then
+    if [[ ! -e "$TARGET_WORKTREE" && ! -L "$TARGET_WORKTREE" ]]; then
         target_parent="$(cd -- "$(dirname -- "$TARGET_WORKTREE")" 2>/dev/null && pwd -P)" || {
             echo "error: the missing worktree's parent directory is unavailable" >&2
             exit 1
@@ -360,7 +362,7 @@ check_worktree() {
     [[ "$1" == "$PRIMARY_WORKTREE" ]] && return 0
     checked_worktrees=$(( checked_worktrees + 1 ))
     start_spinner "Scanning repositories $repositories_checked/${#repositories[@]}; worktrees checked: $checked_worktrees..."
-    if [[ ${WORKTREE_MANAGER_MODERN:-} == 1 && ! -e "$1" && ! -L "$1" ]]; then
+    if [[ ! -e "$1" && ! -L "$1" ]]; then
         evaluate_stale "$@"
     elif [[ -n "$BASE_BRANCH" || "$WIP_PUSH" -eq 1 ]]; then
         evaluate "$@"
@@ -1435,13 +1437,6 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
         errors=$(( errors + 1 ))
         continue
     fi
-    # Archive sweeps additionally pin the exact task registration after activity checks.
-    if [[ -n ${WORKTREE_MANAGER_ARCHIVE_TASK:-} ]] \
-        && ! "$WORKTREE_MANAGER_EXECUTABLE" internal-task-check "$path"; then
-        echo "Retaining $path: archive identity or protection changed" >&2
-        errors=$(( errors + 1 ))
-        continue
-    fi
     remove_options=()
     if [[ "$ACCEPT_DIRTY" -eq 1 ]]; then
         remove_options+=(--force)
@@ -1467,6 +1462,12 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
         if ! inspect_activity "$path" || ! inspect_index_flags "$path" || ! inspect_ignored_files "$path" \
             || ! inspect_git_state "$path" || [[ "$CHECK_HEAD" != "$inspected_head" ]]; then
             echo "Retaining $path: activity, files, or Git state changed during archive verification" >&2
+            errors=$(( errors + 1 ))
+            continue
+        fi
+        # A thread can reopen while activity and files are being inspected.
+        if ! check_task_protection "$path"; then
+            echo "Retaining $path: archive protection changed before unlock" >&2
             errors=$(( errors + 1 ))
             continue
         fi

@@ -78,12 +78,12 @@ Usage: worktree COMMAND [OPTIONS]
   finish TASK_ID|PATH [--json] [--verbose]  Finish protection; never delete
   backfill ROOT... [--json]          Discover existing repositories explicitly
   status [--owner-id ID] [--json]    Inspect all repositories or tasks by owner
-  cleanup-archived [--apply] [--json] [--watch 1m]  Configured Codex archive cleanup
+  install-codex-hook [--print]       Install the local Codex archive event hook (macOS)
   prune [OPTIONS] [ROOT]             Preview; --apply/-y explicitly removes
   prune --all [OPTIONS]              Inspect all known repositories
   limits [--global] [--max-worktrees N|off] [--max-bytes SIZE|off]
   hooks [--file PATH]               Print or write a Git hook configuration fragment
-  policy COMMAND                    Compatible git-worktree-policy interface
+  policy COMMAND                    Manage inventory, capacity, and Git hooks
 
 Pruning includes --worktree PATH, -a HOURS, -b BASE, --refresh, --min-size SIZE,
 --integrated, --conflict-files N, --wip-push, --accept-dirty, --accept-ignored,
@@ -117,33 +117,19 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 	switch command {
 	case "hooks":
 		return p.hooksConfig(rest)
+	case "install-codex-hook":
+		return p.installCodexHook(rest)
+	case "internal-codex-archive-hook":
+		return p.codexArchiveHook(rest)
 	case "policy":
 		return p.run(rest)
 	case "internal-cleanup-json":
 		return 0, cleanupJSON(rest)
 	case "internal-stale-registration":
 		return p.staleRegistration(rest)
-	case "internal-archive-prune":
-		if len(rest) != 2 {
-			return 2, errors.New("expected task ID and checkout path")
-		}
-
-		if err := p.archiveIdentity(rest[0], rest[1]); err != nil {
-			return 1, err
-		}
-
-		p.archiveTaskID = rest[0]
-
-		return p.prune([]string{"--worktree", rest[1], "--accept-recent", "--accept-unmerged", "--apply", "--json"})
 	case "internal-task-check":
 		if len(rest) != 1 {
 			return 2, errors.New("expected checkout path")
-		}
-
-		if id := os.Getenv("WORKTREE_MANAGER_ARCHIVE_TASK"); id != "" {
-			if err := p.archiveIdentity(id, rest[0]); err != nil {
-				return 2, err
-			}
 		}
 
 		forceTaskID := os.Getenv("WORKTREE_MANAGER_FORCE_TASK")
@@ -185,10 +171,6 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 		}
 
 		return 1, nil
-	case "legacy-cleanup":
-		return p.cleanup(rest, false, false)
-	case "cleanup-archived":
-		return p.archiveCommand(rest)
 	case "prune":
 		return p.prune(rest)
 	case "create":
@@ -457,7 +439,7 @@ func entry() int {
 	status, err := p.app(os.Args[1:])
 	machine := len(os.Args) > 1 && (contains(os.Args[2:], "--json") || (currentCaller().detected && contains([]string{"create", "finish", "status"}, os.Args[1])))
 
-	if err != nil && !p.reported && machine && os.Args[1] != "policy" && os.Args[1] != "legacy-cleanup" && !strings.HasPrefix(os.Args[1], "internal-") {
+	if err != nil && !p.reported && machine && os.Args[1] != "policy" && !strings.HasPrefix(os.Args[1], "internal-") {
 		code, outcome := "operation_failed", "unconfirmed"
 		if status == 2 {
 			code, outcome = "invalid_arguments", "rejected"
