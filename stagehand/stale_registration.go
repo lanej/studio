@@ -26,9 +26,14 @@ func (p *policy) staleRegistration(args []string) (int, error) {
 	}
 
 	if args[0] == "remove" {
-		if err := p.archiveStaleRegistration(repo, path, head); err != nil {
+		destination, err := p.archiveStaleRegistration(repo, path, head)
+		if err != nil {
 			return 2, err
 		}
+
+		_, err = fmt.Fprintf(os.Stdout, "Archived Git registration at %q\n", destination)
+
+		return 0, err
 	}
 
 	return 0, nil
@@ -201,34 +206,34 @@ func (p *policy) staleIndexRetention(registration, head string) (string, error) 
 // lock. The checkout path can reappear independently of that lock.
 //
 //nolint:gosec // rationale: Operate on Git administrative paths under the canonical common directory.
-func (p *policy) archiveStaleRegistration(repo, path, head string) (resultErr error) {
+func (p *policy) archiveStaleRegistration(repo, path, head string) (_ string, resultErr error) {
 	common, err := p.commonAt(repo)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	registration, err := staleRegistrationDirectory(common, path)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	original, err := os.Lstat(registration)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	if !original.IsDir() {
-		return errors.New("stale Git registration identity changed")
+		return "", errors.New("stale Git registration identity changed")
 	}
 
 	root := filepath.Join(common, "worktree-policy", "archived-worktree-registrations")
 	if err = os.MkdirAll(root, 0o700); err != nil {
-		return err
+		return "", err
 	}
 
 	batch, err := os.MkdirTemp(root, "prune-")
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	defer func() {
@@ -243,49 +248,47 @@ func (p *policy) archiveStaleRegistration(repo, path, head string) (resultErr er
 
 	actual, err := p.git(registration, false, "rev-parse", "--verify", "HEAD")
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	retain, err := p.staleIndexRetention(registration, head)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	if retain != "" {
-		return fmt.Errorf("retain stale Git registration: %s", retain)
+		return "", fmt.Errorf("retain stale Git registration: %s", retain)
 	}
 
 	current, err := os.Lstat(registration)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	if actual != head || !os.SameFile(original, current) || verifyRegistrationBacklink(registration, path) != nil {
-		return errors.New("stale Git registration identity changed")
+		return "", errors.New("stale Git registration identity changed")
 	}
 
 	if !missingPath(filepath.Join(registration, "locked")) || !missingPath(path) {
-		return errors.New("stale Git registration was locked or the checkout path returned")
+		return "", errors.New("stale Git registration was locked or the checkout path returned")
 	}
 
 	destination := filepath.Join(batch, filepath.Base(registration))
 	if err = os.Rename(registration, destination); err != nil {
-		return err
+		return "", err
 	}
 
 	if !missingPath(path) || !missingPath(filepath.Join(destination, "locked")) {
 		// Git's own commands do not share our operation lock. Restore only if
 		// Git has not recreated the original registration in the meantime.
 		if missingPath(registration) && os.Rename(destination, registration) == nil {
-			return errors.New("checkout path or Git lock returned; restored its registration")
+			return "", errors.New("checkout path or Git lock returned; restored its registration")
 		}
 
-		return fmt.Errorf("checkout path or Git lock returned; recover Git registration from %q", destination)
+		return "", fmt.Errorf("checkout path or Git lock returned; recover Git registration from %q", destination)
 	}
 
-	_, err = fmt.Fprintf(os.Stdout, "Archived Git registration at %q\n", destination)
-
-	return err
+	return destination, nil
 }
 
 func linkedRegistration(state inventory, path string) map[string]any {

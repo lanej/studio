@@ -147,6 +147,12 @@ func show(command string, value any) error {
 			return err
 		}
 
+		if command == "backfill" {
+			if err := showBackfillArchives(object); err != nil {
+				return err
+			}
+		}
+
 		if totals, validTotals := object["totals"].(map[string]any); validTotals {
 			if _, err := fmt.Fprintf(os.Stdout, "\nLinked worktrees: %s; allocated: %s; complete: %t\n", printable(totals["linked_count"]), humanBytes(totals["disk_bytes"]), object["complete"] == true); err != nil {
 				return err
@@ -245,6 +251,32 @@ func showOwnerStatus(report map[string]any, owner any) error {
 		_, err := fmt.Fprintln(os.Stdout, "Owner observation:", printable(ownerErr))
 
 		return err
+	}
+
+	return nil
+}
+
+func showBackfillArchives(report map[string]any) error {
+	for _, group := range []struct{ key, path, label string }{
+		{"stale_worktrees", "path", "Git worktree"},
+		{"stale_repositories", "common_gitdir", "repository"},
+	} {
+		rows, ok := report[group.key].([]any)
+		if !ok {
+			continue
+		}
+
+		for _, item := range rows {
+			row, ok := item.(map[string]any)
+			if !ok || row["outcome"] != "archived" {
+				continue
+			}
+
+			if _, err := fmt.Fprintf(os.Stdout, "Archived %s registration for %s at %s\n",
+				group.label, printable(row[group.path]), printable(row["archive_path"])); err != nil {
+				return err
+			}
+		}
 	}
 
 	return nil

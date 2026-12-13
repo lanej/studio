@@ -707,3 +707,69 @@ func TestPruneArchivesMissingTemporaryRepository(t *testing.T) {
 	lifecycleCheck(t, f.exists(archive) && strings.Contains(f.read(archive), common), "registry backup is missing: %s", archive)
 	f.run(f.binary, "policy", "preflight")
 }
+
+func TestBackfillReconcilesMissingRegistrations(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+
+	goneRepo := filepath.Join(f.root, "gone-repository")
+	f.project(goneRepo, "main")
+	fresh := f.execute(goneRepo, f.binary, "policy", "refresh")
+	lifecycleCheck(t, fresh.code == 0, "could not register fixture repository: %v", fresh)
+
+	if err := os.RemoveAll(goneRepo); err != nil {
+		t.Fatal(err)
+	}
+
+	goneTree := filepath.Join(f.root, "gone-tree")
+	f.git("worktree", "add", "-qb", "gone-tree", goneTree)
+
+	if err := os.RemoveAll(goneTree); err != nil {
+		t.Fatal(err)
+	}
+
+	locked := filepath.Join(f.root, "locked-tree")
+	f.git("worktree", "add", "-qb", "locked-tree", locked)
+	f.git("worktree", "lock", locked)
+
+	if err := os.RemoveAll(locked); err != nil {
+		t.Fatal(err)
+	}
+
+	active := filepath.Join(f.root, "active-deleted-tree")
+	f.git("worktree", "add", "-qb", "active-deleted-tree", active)
+
+	if err := os.RemoveAll(active); err != nil {
+		t.Fatal(err)
+	}
+
+	wrappers := filepath.Join(f.root, "backfill-tools")
+	f.mkdir(wrappers)
+	lifecycleExecutable(f, filepath.Join(wrappers, "lsof"), "#!/bin/sh\nprintf '%s\\n' "+lifecycleQuote("n"+active+" (deleted)")+"\n")
+	f.env["PATH"] = wrappers + string(os.PathListSeparator) + f.env["PATH"]
+
+	live := filepath.Join(f.root, "live-tree")
+	f.git("worktree", "add", "-qb", "live-tree", live)
+	f.write(filepath.Join(live, "local"), "local work")
+
+	f.call("limits", "--global", "--max-worktrees", "64")
+	f.fail(f.binary, "policy", "preflight")
+
+	report := f.call("backfill", f.repo)
+	lifecycleCheck(t, report["complete"] == true, "backfill incomplete: %v", report)
+	repo := lifecycleRow(t, report, "stale_repositories", "common_gitdir", filepath.Join(goneRepo, ".git"))
+	tree := lifecycleRow(t, report, "stale_worktrees", "path", goneTree)
+	lifecycleCheck(t, f.exists(lifecycleString(t, repo, "archive_path")), "missing repository record backup: %v", repo)
+	lifecycleCheck(t, f.exists(filepath.Join(lifecycleString(t, tree, "archive_path"), "index")), "missing Git admin backup: %v", tree)
+
+	f.git("show-ref", "--verify", "refs/heads/gone-tree")
+	inventory := f.git("worktree", "list", "--porcelain")
+	lifecycleCheck(t, !strings.Contains(inventory, "worktree "+goneTree) && strings.Contains(inventory, "worktree "+locked) && strings.Contains(inventory, "worktree "+active),
+		"missing registrations were reconciled incorrectly: %q", inventory)
+	lifecycleCheck(t, f.read(filepath.Join(live, "local")) == "local work", "backfill changed live checkout files")
+	f.run(f.binary, "policy", "preflight")
+
+	again := f.call("backfill", f.repo)
+	lifecycleCheck(t, len(lifecycleRows(t, again["stale_repositories"])) == 0 && len(lifecycleRows(t, again["stale_worktrees"])) == 0,
+		"backfill reported archives a second time: %v", again)
+}
