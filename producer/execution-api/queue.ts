@@ -17,7 +17,7 @@ import { assertVerificationIsolation } from "@lanej/indie/execution/sandbox.ts";
 import { draftSchema, planDigest, TaskDelivery } from "@lanej/indie/planning/plan.ts";
 import { SpecStatus, specRecord } from "@lanej/indie/socrates/spec.ts";
 import { handoffWorkers } from "@lanej/indie/execution/handoff.ts";
-import { octo } from "@lanej/indie/integrations/octo.ts";
+import { publisher } from "@lanej/indie/integrations/publisher-cli.ts";
 import {
   FrozenSpecificationSchema,
   SubmissionState,
@@ -158,8 +158,8 @@ export function submissionQueue(path: string) {
       await verifyHeartbeatAuthority(project);
       await assertVerificationIsolation(project.root, project.verificationReadPaths);
       if (draft.tasks.some((task) => task.delivery === TaskDelivery.PullRequest)) {
-        await requireIntegration(config, "octo");
-        await octo(project.root, "pr", "instructions");
+        await requireIntegration(config, "publisher");
+        await publisher(project.root, "pr", "instructions");
       }
       if (interactive) await verifyInteractiveTarget(interactive);
       store.validateEnrollment(project);

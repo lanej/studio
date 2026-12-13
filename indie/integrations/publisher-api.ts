@@ -9,8 +9,23 @@ import { loadConfig } from "../config.ts";
 import { requireIntegration } from "./availability.ts";
 import { SchedulerService } from "../generated/publisher/scheduler_pb.ts";
 
+function publisherState() {
+  const override = process.env["PUBLISHER_STATE"] ?? process.env["OCTO_MANAGER_STATE"];
+  if (override !== undefined) return resolve(override);
+  const canonical = join(homedir(), ".local/state/publisher");
+  const legacy = join(homedir(), ".local/state/octo-manager");
+  if (lstatSync(legacy, { throwIfNoEntry: false }) === undefined) return canonical;
+  if (lstatSync(canonical, { throwIfNoEntry: false }) === undefined) return legacy;
+  const resolved = realpathSync(canonical);
+  if (resolved === realpathSync(legacy)) return resolved;
+  throw new ConnectError(
+    "Publisher found both state directories. Set PUBLISHER_STATE to the coordinator's state.",
+    Code.FailedPrecondition,
+  );
+}
+
 export async function publisherClient() {
-  const configured = resolve(process.env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local/state/octo-manager"));
+  const configured = publisherState();
   let socketPath: string;
   try {
     const directory = realpathSync(configured);
@@ -54,11 +69,18 @@ export async function publicationRequest(
   cwd: string,
   operation: NonNullable<MessageInitShape<typeof PublicationRequestSchema>["operation"]>,
 ) {
-  const executable = await requireIntegration(await loadConfig(), "octo");
+  const executable = await requireIntegration(await loadConfig(), "publisher");
   const input = toBinary(PublicationRequestSchema, create(PublicationRequestSchema, { operation }));
   const processHandle = Bun.spawn([executable, "publication", "request"], {
     cwd,
-    env: { ...process.env, OCTO_MANAGER_AGENT: "0", CODEX_THREAD_ID: undefined, OCTO_MANAGER_AGENT_ID: undefined },
+    env: {
+      ...process.env,
+      PUBLISHER_AGENT: "0",
+      OCTO_MANAGER_AGENT: "0",
+      CODEX_THREAD_ID: undefined,
+      PUBLISHER_AGENT_ID: undefined,
+      OCTO_MANAGER_AGENT_ID: undefined,
+    },
     stdin: input,
     stdout: "pipe",
     stderr: "pipe",

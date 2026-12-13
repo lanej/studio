@@ -1,10 +1,9 @@
+import { publisherState } from "../paths.js";
 import { printResult } from "../cli/output.js";
 import { toJson } from "@bufbuild/protobuf";
 import { RecordActivityResponseSchema } from "../gen/octomanager/v2/activity_pb.js";
 import { ListActivityResponseSchema } from "../gen/octomanager/v2/scheduler_pb.js";
 import type { parseCommand } from "../cli/arguments.js";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
 import { schedulerClient } from "../client.js";
 import { activityInput } from "./types.js";
 import { wireActivityInput } from "./rpc.js";
@@ -19,9 +18,7 @@ export async function activityCLI(parsed: ReturnType<typeof parseCommand>): Prom
     return true;
   }
   if (positionals.length !== 1) throw new Error("Unexpected activity arguments");
-  const directory = resolve(
-    values.state ?? process.env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local", "state", "octo-manager"),
-  );
+  const directory = publisherState(values.state);
   const client = schedulerClient(directory);
   if (positionals[0] === "record-activity") {
     const input = activityInput({

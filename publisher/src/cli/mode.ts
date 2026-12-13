@@ -1,7 +1,8 @@
 export function agentMode(explicit: boolean, env: NodeJS.ProcessEnv): boolean {
   if (explicit) return true;
-  if (env["OCTO_MANAGER_AGENT"] === "0") return false;
-  return env["OCTO_MANAGER_AGENT"] === "1" || (env["CODEX_THREAD_ID"]?.trim().length ?? 0) > 0;
+  const mode = env["PUBLISHER_AGENT"] ?? env["OCTO_MANAGER_AGENT"];
+  if (mode === "0") return false;
+  return mode === "1" || (env["CODEX_THREAD_ID"]?.trim().length ?? 0) > 0;
 }
 
 const reads = new Set([

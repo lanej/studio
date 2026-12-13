@@ -7,7 +7,7 @@ import { Attempts, Phase, type Attempt } from "./interactive-attempts.ts";
 import { stateDirectory } from "../config/state.ts";
 import { loadConfig } from "../config.ts";
 import { sha } from "./delivery-record.ts";
-import { octo } from "../integrations/octo.ts";
+import { publisher } from "../integrations/publisher-cli.ts";
 import { settledDelegates } from "../delegation/store.ts";
 import { LeadMode } from "../planning/plan.ts";
 import { processFailure, run } from "../process.ts";
@@ -81,7 +81,7 @@ async function removed(primary: string, checkout: string): Promise<boolean> {
 export async function archiveLead(bead: string): Promise<Attempt> {
   const config = await loadConfig();
   const managerExecutable = await requireIntegration(config, "worktrees");
-  await requireIntegration(config, "octo");
+  await requireIntegration(config, "publisher");
   if (!config.beadsService) throw new Error("Configure the Beads service");
   const db = new Attempts(stateDirectory());
   try {
@@ -100,7 +100,7 @@ export async function archiveLead(bead: string): Promise<Attempt> {
       record.delivery.agent === undefined ||
       (record.phase !== Phase.Verified && record.phase !== Phase.Archiving)
     )
-      throw new Error("A verified lead with a recorded Octo merge request is required");
+      throw new Error("A verified lead with a recorded Publisher merge request is required");
     if (record.pid === null || !processIsGone(record.pid)) throw new Error("Exit the lead Pi session before archiving");
     const service = new TaskBeads(record.source);
     const children = await Promise.all(Object.values(record.leadPlan.children).map((id) => service.get(id)));
@@ -111,8 +111,8 @@ export async function archiveLead(bead: string): Promise<Attempt> {
     const { checkout, delivery, verification } = record;
     const merge = record.delivery.merge;
     const { primary, path } = checkout;
-    const { pr } = observation.parse(await octo(primary, "pr", "show", record.delivery.pr));
-    const { entries } = chain.parse(await octo(primary, "chain", "show", merge.chain));
+    const { pr } = observation.parse(await publisher(primary, "pr", "show", record.delivery.pr));
+    const { entries } = chain.parse(await publisher(primary, "chain", "show", merge.chain));
     const matching = entries.filter((entry) => entry.id.startsWith(merge.entry));
     const entry = matching.length === 1 ? matching[0] : undefined;
     if (
@@ -128,7 +128,7 @@ export async function archiveLead(bead: string): Promise<Attempt> {
       pr.observation.lifecycle !== "merged" ||
       pr.observation.headSha !== merge.head
     )
-      throw new Error("Octo has not confirmed this exact lead revision as merged");
+      throw new Error("Publisher has not confirmed this exact lead revision as merged");
 
     const delegates = settledDelegates(record.id);
     const archive = join(db.directory, "archives", record.id);

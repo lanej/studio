@@ -82,8 +82,7 @@ const optionalIntegration = (executable: string) =>
         .refine((value) => !value.includes("/") || isAbsolute(value), "Use an executable name or absolute path")
         .default(executable),
     })
-    .strict()
-    .prefault({});
+    .strict();
 export const defaultMinSplitColumns = 40;
 export const defaultDisplayRefresh = {
   tasks_ms: 5_000,
@@ -168,14 +167,22 @@ export const configSchema = z
       .default({ enabled: false, concurrency: 2, pollMs: 5000, projects: [] }),
     integrations: z
       .object({
-        zellij: optionalIntegration("zellij"),
-        neovim: optionalIntegration("nvim"),
-        worktrees: optionalIntegration("worktree"),
-        octo: optionalIntegration("publisher"),
-        oneSheet: optionalIntegration("one-sheet"),
+        zellij: optionalIntegration("zellij").prefault({}),
+        neovim: optionalIntegration("nvim").prefault({}),
+        worktrees: optionalIntegration("worktree").prefault({}),
+        publisher: optionalIntegration("publisher").optional(),
+        octo: optionalIntegration("publisher").optional(),
+        oneSheet: optionalIntegration("one-sheet").prefault({}),
       })
       .strict()
-      .prefault({}),
+      .prefault({})
+      .transform(({ publisher, octo, ...integrations }) => {
+        const configured = publisher ?? octo ?? { enabled: false, executable: "publisher" };
+        return {
+          ...integrations,
+          publisher: configured.executable === "octo-manager" ? { ...configured, executable: "publisher" } : configured,
+        };
+      }),
     display: z
       .strictObject({
         startup: z.enum(["auto", "studio-only"]).default("auto"),
@@ -358,7 +365,7 @@ export const exampleConfig = {
     zellij: { enabled: true, executable: "zellij" },
     neovim: { enabled: false, executable: "nvim" },
     worktrees: { enabled: true, executable: "worktree" },
-    octo: { enabled: true, executable: "publisher" },
+    publisher: { enabled: true, executable: "publisher" },
     oneSheet: { enabled: false, executable: "one-sheet" },
   },
   delegation: { enabled: true },

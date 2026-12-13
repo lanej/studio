@@ -51,7 +51,7 @@ The command returns the verified GitHub issue URL and request ID. It uses the ac
 
 ## Commands
 
-Use a registered calling agent identity, through `--agent-id` or `OCTO_MANAGER_AGENT_ID`. Enrollment starts investigation on the shared scheduler. Configuration reloads and tracker observations are local coordinator work; opening the dashboard does not directly poll GitHub.
+Use a registered calling agent identity, through `--agent-id` or `PUBLISHER_AGENT_ID`. Enrollment starts investigation on the shared scheduler. Configuration reloads and tracker observations are local coordinator work; opening the dashboard does not directly poll GitHub.
 
 ```sh
 publisher issue track https://github.com/owner/repo/issues/12 --cwd /path/to/repo --agent-id AGENT_ID

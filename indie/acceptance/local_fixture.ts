@@ -142,7 +142,7 @@ export class Fixture {
       PI_CODING_AGENT_DIR: this.agent,
       STUDIO_CONFIG: this.configuration,
       STUDIO_STATE_DIR: this.state,
-      OCTO_MANAGER_STATE: join(work, "pub"),
+      PUBLISHER_STATE: join(work, "pub"),
       PI_SKIP_VERSION_CHECK: "1",
       PI_TELEMETRY: "0",
       PASEO_HOME: join(work, "paseo-unavailable"),
@@ -211,7 +211,7 @@ export class Fixture {
     };
     await saveJson(this.configuration, {
       beadsService: options.beads,
-      integrations: { zellij: { enabled: true }, worktrees: { enabled: true }, octo: { enabled: true } },
+      integrations: { zellij: { enabled: true }, worktrees: { enabled: true }, publisher: { enabled: true } },
       profile: Object.fromEntries(["lead", "worker", "reviewer", "explorer"].map((name) => [name, role])),
     });
     await writeFile(join(options.repository, ".gitignore"), ".beads/\n.worktrees/\n");

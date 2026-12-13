@@ -22,7 +22,7 @@ Outcomes are enum values: `attempted`, `succeeded`, `failed`, and `uncertain`. T
 
 ## Report from any harness
 
-Keep the coordinator running with `publisher serve`. Use the same `--state` directory for the reporter and dashboard, or set `OCTO_MANAGER_STATE` for the Bun CLI. No worker or PR enrollment is required.
+Keep the coordinator running with `publisher serve`. Use the same `--state` directory for the reporter and dashboard, or set `PUBLISHER_STATE` for the Bun CLI. No worker or PR enrollment is required.
 
 ```sh
 publisher activity record \

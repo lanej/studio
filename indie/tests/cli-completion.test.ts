@@ -83,7 +83,7 @@ describe("offline Commander completion", () => {
       expect(template).toContain("## Expected behavior");
       const guide = invoke("skill", "--topic", "bug-report");
       expect(guide).toContain("indie bug template");
-      expect(guide).toContain("octo-manager issue file --repo lanej/studio");
+      expect(guide).toContain("publisher issue file --repo lanej/studio");
     });
   });
 

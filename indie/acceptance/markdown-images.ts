@@ -358,9 +358,9 @@ console.log(s.getSessionFile());`,
     const enabled = { enabled: true };
     const all = {
       runtime: enabled,
-      integrations: { octo: enabled, neovim: enabled, zellij: enabled, worktrees: enabled },
+      integrations: { publisher: enabled, neovim: enabled, zellij: enabled, worktrees: enabled },
     };
-    const pair = { integrations: { octo: enabled, neovim: enabled, zellij: enabled } };
+    const pair = { integrations: { publisher: enabled, neovim: enabled, zellij: enabled } };
     const single = { integrations: { worktrees: enabled } };
     const startup =
       scenario === "iterm2"
@@ -377,7 +377,7 @@ console.log(s.getSessionFile());`,
       await fresh.close();
     }
     if (scenario === "kitty") {
-      for (const config of [{}, { display: { startup: "studio-only" }, integrations: { octo: enabled } }]) {
+      for (const config of [{}, { display: { startup: "studio-only" }, integrations: { publisher: enabled } }]) {
         const configPath = join(home, "startup-studio-only.json");
         await writeJson(configPath, config);
         const compact = new PiTerminal({

@@ -1,6 +1,5 @@
+import { publisherState } from "../paths.js";
 import { printResult } from "../cli/output.js";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
 import { toJson } from "@bufbuild/protobuf";
 import { schedulerClient } from "../client.js";
 import {
@@ -25,9 +24,7 @@ export async function repairsCLI(parsed: ReturnType<typeof parseCommand>): Promi
     return true;
   }
   if (positionals.length !== (command === "conflict-case" ? 2 : 1)) throw new Error("Unexpected repair arguments");
-  const client = schedulerClient(
-    resolve(values.state ?? process.env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local", "state", "octo-manager")),
-  );
+  const client = schedulerClient(publisherState(values.state));
   const label = (url: string) => url.replace("https://github.com/", "").replace("/pull/", "#");
   if (command === "conflict-cases") {
     const after = values.after ?? "0";

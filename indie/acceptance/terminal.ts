@@ -114,7 +114,7 @@ const dailyTasks = [
   { id: "daily-1.1.1", title: "Check idle guard", status: "closed", parent: "daily-1.1" },
   {
     id: "daily-1.2",
-    title: "Deliver through Octo",
+    title: "Deliver through Publisher",
     status: "open",
     parent: "daily-1",
     dependencies: [{ id: "daily-1.1", dependency_type: "blocks" }],
@@ -747,7 +747,7 @@ async function exerciseTasksAndArchives(terminal: PiTerminal, archive: string, o
     `${running} Studio`,
     `├─ ${open} Idle compaction`,
     `│  └─ ${closed} Check idle guard`,
-    "Deliver through Octo",
+    "Deliver through Publisher",
   );
   for (const noise of [
     "daily-1",

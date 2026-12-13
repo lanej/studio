@@ -61,6 +61,7 @@ async function installerFixture() {
       home,
       state,
       release: legacy,
+      legacyIdentity: true,
       path: bin,
       configHome,
       codexHome,
@@ -363,7 +364,7 @@ test("installer preserves legacy consumers and reports partial promotion after a
     expect(publisherHelp.stdout.toString()).toContain("Usage: publisher");
     const hooksText = await readFile(hooks, "utf8");
     expect(hooksText.match(/codex-hook --state/gu)).toHaveLength(3);
-    expect(hooksText).toContain(`'${launcher}' codex-hook`);
+    expect(hooksText).toContain(`'${join(root, "home/.local/bin/publisher")}' codex-hook`);
   } finally {
     if (server.listening)
       await new Promise<void>((done, reject) => {

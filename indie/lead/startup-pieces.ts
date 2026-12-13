@@ -9,10 +9,10 @@ const names = { producer: "Producer", publisher: "Publisher", copydesk: "Copydes
 export type StudioPiece = keyof typeof names;
 
 export function enabledStudioPieces(config: StudioConfig): StudioPiece[] {
-  const { neovim, zellij, octo, worktrees } = config.integrations;
+  const { neovim, zellij, publisher, worktrees } = config.integrations;
   const pieces: StudioPiece[] = [];
   if (config.runtime.enabled) pieces.push("producer");
-  if (octo.enabled) pieces.push("publisher");
+  if (publisher.enabled) pieces.push("publisher");
   if (neovim.enabled && zellij.enabled) pieces.push("copydesk");
   if (worktrees.enabled) pieces.push("stagehand");
   return pieces;

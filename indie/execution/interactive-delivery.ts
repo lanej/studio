@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { Attempts, Phase, type Attempt } from "./interactive-attempts.ts";
 import { stateDirectory } from "../config/state.ts";
-import { octo } from "../integrations/octo.ts";
+import { publisher } from "../integrations/publisher-cli.ts";
 import { PublicationState, PublicationTracking } from "../generated/publisher/submissions_pb.ts";
 import { publicationRequest, publisherClient } from "../integrations/publisher-api.ts";
 import { LeadMode } from "../planning/plan.ts";
@@ -33,10 +33,10 @@ function publicationState(state: PublicationState): string {
 
 export async function refreshPublication(db: Attempts, record: Attempt): Promise<Attempt> {
   const delivery = record.delivery;
-  if (!delivery || record.checkout === null) throw new Error("No Octo publication is recorded");
+  if (!delivery || record.checkout === null) throw new Error("No Publisher publication is recorded");
   if (delivery.octoSubmission === undefined)
-    throw new Error("Retry the same publish request to retrieve its Octo receipt");
-  await requireIntegration(await loadConfig(), "octo");
+    throw new Error("Retry the same publish request to retrieve its Publisher receipt");
+  await requireIntegration(await loadConfig(), "publisher");
   if (delivery.agent !== undefined && delivery.pr !== undefined && delivery.url !== undefined) return record;
   const cwd = record.checkout.path;
   const current = await publicationRequest(cwd, { case: "receiptId", value: delivery.octoSubmission });
@@ -57,21 +57,22 @@ export async function refreshPublication(db: Attempts, record: Attempt): Promise
     throw new Error("Publisher publication and lead ownership do not match");
   return db.change(record.id, (row) => {
     const saved = row.delivery;
-    if (saved?.requestId !== delivery.requestId) throw new Error("The Octo publication changed during reconciliation");
+    if (saved?.requestId !== delivery.requestId)
+      throw new Error("The Publisher publication changed during reconciliation");
     if (
       (saved.url !== undefined && saved.url !== url) ||
       (saved.pr !== undefined && saved.pr !== pr.id) ||
       (saved.agent !== undefined && saved.agent !== agent.id)
     )
-      throw new Error("Octo returned a different delivery binding");
+      throw new Error("Publisher returned a different delivery binding");
     row.delivery = { ...saved, url, pr: pr.id, agent: agent.id };
-    row.message = `Octo is tracking ${url}`;
+    row.message = `Publisher is tracking ${url}`;
   });
 }
 
 export async function publishLead(bead: string, title: string, bodyFile: string, base: string): Promise<Attempt> {
   const config = await loadConfig();
-  await requireIntegration(config, "octo");
+  await requireIntegration(config, "publisher");
   if (!config.beadsService) throw new Error("Configure the Beads service");
   const db = new Attempts(stateDirectory());
   try {
@@ -110,7 +111,7 @@ export async function publishLead(bead: string, title: string, bodyFile: string,
       )
         throw new Error("The verified lead changed before publication");
       if (row.delivery && row.delivery.requestDigest !== digest)
-        throw new Error("Inspect the existing Octo publication before supplying a different draft");
+        throw new Error("Inspect the existing Publisher publication before supplying a different draft");
       row.delivery ??= { requestId, requestDigest: digest, head, inbox: {} };
     });
     const created = await publicationRequest(cwd, {
@@ -132,7 +133,7 @@ export async function publishLead(bead: string, title: string, bodyFile: string,
         row.delivery?.requestId !== requestId ||
         (row.delivery.octoSubmission !== undefined && row.delivery.octoSubmission !== created.id)
       )
-        throw new Error("The Octo submission no longer matches this lead");
+        throw new Error("The Publisher submission no longer matches this lead");
       row.delivery.octoSubmission = created.id;
       row.message =
         created.failure === undefined
@@ -148,7 +149,7 @@ export async function publishLead(bead: string, title: string, bodyFile: string,
 export async function leadDeliveryDecision(bead: string, head: string, notice: string | undefined): Promise<unknown> {
   sha.parse(head);
   const config = await loadConfig();
-  await requireIntegration(config, "octo");
+  await requireIntegration(config, "publisher");
   if (!config.beadsService) throw new Error("Configure the Beads service");
   const db = new Attempts(stateDirectory());
   try {
@@ -172,12 +173,13 @@ export async function leadDeliveryDecision(bead: string, head: string, notice: s
     await new TaskBeads(record.source).requireCurrent(record.bead, record.revision, record.id);
     const { delivery } = await refreshPublication(db, record);
     if (delivery?.url === undefined || delivery.agent === undefined)
-      throw new Error("Wait for Octo to enroll the lead pull request");
+      throw new Error("Wait for Publisher to enroll the lead pull request");
     const cwd = record.checkout.path;
     if (notice === undefined)
-      return await octo(cwd, "pr", "ready", delivery.url, "--head", head, "--agent-id", delivery.agent);
+      return await publisher(cwd, "pr", "ready", delivery.url, "--head", head, "--agent-id", delivery.agent);
     z.uuid().parse(notice);
-    if (delivery.inbox[notice]?.id !== notice) throw new Error("Inspect this PR's Ready notice in /octo-inbox first");
+    if (delivery.inbox[notice]?.id !== notice)
+      throw new Error("Inspect this PR's Ready notice in /publisher-inbox first");
     const result = z
       .looseObject({
         state: z.string(),
@@ -186,7 +188,7 @@ export async function leadDeliveryDecision(bead: string, head: string, notice: s
         entry: identifier.optional(),
       })
       .parse(
-        await octo(
+        await publisher(
           cwd,
           "merge",
           notice,
@@ -198,7 +200,7 @@ export async function leadDeliveryDecision(bead: string, head: string, notice: s
           delivery.agent,
         ),
       );
-    if (result.pr !== delivery.url) throw new Error("Octo returned a different merge subject");
+    if (result.pr !== delivery.url) throw new Error("Publisher returned a different merge subject");
     if (result.chain !== undefined && result.entry !== undefined) {
       const binding = {
         notice,
@@ -266,7 +268,7 @@ export async function readDeliveryInbox(
           throw new Error("The delivery binding changed");
         const previous = saved.inbox[message.id];
         if (previous && previous.body !== message.body)
-          throw new Error("Octo returned different text for an existing notice");
+          throw new Error("Publisher returned different text for an existing notice");
         saved.inbox[message.id] ??= {
           id: message.id,
           body: message.body,
@@ -281,7 +283,7 @@ export async function readDeliveryInbox(
       });
     }
     if (!page.hasMore) break;
-    if (page.nextSequence <= after) throw new Error("Octo inbox cursor did not advance");
+    if (page.nextSequence <= after) throw new Error("Publisher inbox cursor did not advance");
     after = page.nextSequence;
   }
   const notices = Object.values(db.get(record.id).delivery?.inbox ?? {});

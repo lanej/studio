@@ -26,12 +26,12 @@ Not a JSON response.
 \`\`\`
 `;
 
-await test("Octo executable boundary decodes only pr instructions as text", async (t) => {
+await test("Publisher executable boundary decodes only pr instructions as text", async (t) => {
   // All generated executables, configuration and evidence stay in ignored output.
   const cache = resolve(".aot");
   await mkdir(cache, { recursive: true });
-  const directory = await mkdtemp(join(cache, "octo-instructions-"));
-  const executable = join(directory, "octo-fixture.js");
+  const directory = await mkdtemp(join(cache, "publisher-instructions-"));
+  const executable = join(directory, "publisher-fixture.js");
   const response = join(directory, "response.json");
   const invocation = join(directory, "invocation.json");
   const config = join(directory, "config.json");
@@ -56,7 +56,7 @@ await test("Octo executable boundary decodes only pr instructions as text", asyn
         .map(([, path]) => mkdir(path, { recursive: true })),
     );
     Object.assign(process.env, environment);
-    const { octo } = await import("../integrations/octo.ts");
+    const { publisher } = await import("../integrations/publisher-cli.ts");
     const { processFailure } = await import("../process.ts");
     // Give the fake its own package boundary, so Bun cannot treat the reviewed
     // repository as a location for package metadata or installation outputs.
@@ -81,7 +81,7 @@ process.exitCode = response.code;
 `,
     );
     await chmod(executable, 0o700);
-    await writeFile(config, JSON.stringify({ integrations: { octo: { enabled: true, executable } } }));
+    await writeFile(config, JSON.stringify({ integrations: { publisher: { enabled: true, executable } } }));
     const reply = (stdout: string, code = 0, stderr = "") =>
       writeFile(response, JSON.stringify({ stdout, stderr, code }));
     const readInvocation = async (): Promise<Invocation> => {
@@ -91,7 +91,7 @@ process.exitCode = response.code;
 
     await t.test("native Markdown survives intact and is usable by worker brief formatting", async () => {
       await reply(markdown);
-      const instructions = await octo(directory, "pr", "instructions");
+      const instructions = await publisher(directory, "pr", "instructions");
       assert.equal(instructions, markdown);
       // execution/worker.ts embeds this value via JSON.stringify in its brief.
       const guidance = JSON.stringify(instructions);
@@ -110,13 +110,13 @@ process.exitCode = response.code;
     await t.test("instruction decoding depends on the command, not JSON-looking content", async () => {
       const authored = '{"guidance":"Keep this authored text verbatim"}\n';
       await reply(authored);
-      assert.equal(await octo(directory, "pr", "instructions"), authored);
+      assert.equal(await publisher(directory, "pr", "instructions"), authored);
     });
 
     await t.test("structured commands keep parsed JSON results", async () => {
       const result = { pr: { id: "fixture-pr", state: "open" } };
       await reply(`${JSON.stringify(result)}\n`);
-      assert.deepEqual(await octo(directory, "pr", "show", "fixture-pr"), result);
+      assert.deepEqual(await publisher(directory, "pr", "show", "fixture-pr"), result);
       const recorded = await readInvocation();
       assert.deepEqual(recorded.args, ["pr", "show", "fixture-pr", "--json"]);
     });
@@ -130,7 +130,7 @@ process.exitCode = response.code;
       ]) {
         for (const output of [markdown, '{"pr":', ""]) {
           await reply(output);
-          await assert.rejects(octo(directory, ...args), SyntaxError);
+          await assert.rejects(publisher(directory, ...args), SyntaxError);
         }
       }
     });
@@ -142,7 +142,7 @@ process.exitCode = response.code;
       ]) {
         const stdout = args[1] === "instructions" ? markdown : '{"pr":{}}';
         await reply(stdout, 23, "fixture command rejected\n");
-        await assert.rejects(octo(directory, ...args), (error: unknown) => {
+        await assert.rejects(publisher(directory, ...args), (error: unknown) => {
           const failure = processFailure(error);
           assert.equal(failure.code, 23);
           assert.equal(failure.stdout, stdout);

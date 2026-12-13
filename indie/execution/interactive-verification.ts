@@ -65,7 +65,7 @@ export async function submitResult(db: Attempts, id: string, summary: string, si
       db.change(id, (row) => {
         row.phase = Phase.Verified;
         row.verification = verification;
-        row.message = "Verification passed. Waiting for Octo delivery and confirmed merge";
+        row.message = "Verification passed. Waiting for Publisher delivery and confirmed merge";
       });
       return "Verification passed. The bead remains in progress until delivery is confirmed.";
     }

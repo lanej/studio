@@ -199,7 +199,7 @@ test("manual startup preserves the exact alternate installation environment", as
     const executable = join(directory, "bun");
     await writeFile(
       executable,
-      `#!${process.execPath}\nconsole.log(JSON.stringify({home:process.env["HOME"],config:process.env["XDG_CONFIG_HOME"],codex:process.env["CODEX_HOME"],state:process.env["OCTO_MANAGER_STATE"],path:process.env["PATH"]}));\n`,
+      `#!${process.execPath}\nconsole.log(JSON.stringify({home:process.env["HOME"],config:process.env["XDG_CONFIG_HOME"],codex:process.env["CODEX_HOME"],state:process.env["PUBLISHER_STATE"],path:process.env["PATH"]}));\n`,
     );
     await chmod(executable, 0o755);
     const alternate = {

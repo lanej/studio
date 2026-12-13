@@ -665,7 +665,7 @@ async function checkPublication(
     },
     integrations: {
       worktrees: { enabled: true, executable: "/usr/bin/false" },
-      octo: { enabled: true, executable: "/usr/bin/false" },
+      publisher: { enabled: true, executable: "/usr/bin/false" },
     },
   });
   const configured = { ...env, STUDIO_CONFIG: config };

@@ -1,3 +1,4 @@
+import { publisherState } from "../paths.js";
 import { toJson } from "@bufbuild/protobuf";
 import { NotificationMessageSchema } from "../gen/octomanager/v2/notifications_pb.js";
 import { checked } from "../merging/contracts.js";
@@ -14,8 +15,6 @@ import { shortId } from "../tracking/identifiers.js";
 import { receiptOutput, agentReceiptOutput } from "./receipt-output.js";
 import { receiptCommand, quoteReceiptArgument, renderTerminalNotice } from "./render.js";
 import { readOutput } from "./read-output.js";
-import { resolve, join } from "node:path";
-import { homedir } from "node:os";
 import type { parseCommand } from "../cli/arguments.js";
 import { schedulerClient } from "../client.js";
 import { sessionTarget } from "../cli/session-identity.js";
@@ -34,9 +33,7 @@ export async function notificationsCLI(parsed: ReturnType<typeof parseCommand>):
     command !== "acknowledge-message"
   )
     return false;
-  const directory = resolve(
-      values.state ?? process.env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local/state/octo-manager"),
-    ),
+  const directory = publisherState(values.state),
     client = schedulerClient(directory);
   if (command === "ack" || command === "merge" || command === "read") {
     if (id === undefined || id === "")

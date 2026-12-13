@@ -48,7 +48,7 @@ const home = await mkdtemp("/tmp/om-install-"),
   config = join(home, "config");
 const env: NodeJS.ProcessEnv = {
   ...process.env,
-  OCTO_MANAGER_STATE: state,
+  PUBLISHER_STATE: state,
   CODEX_HOME: codex,
   XDG_CONFIG_HOME: config,
 };
@@ -112,8 +112,8 @@ try {
   if (start) {
     const preflight =
       process.platform === "linux"
-        ? await command(["systemctl", "--user", "cat", "octo-manager.service"], env)
-        : await command(["/bin/launchctl", "print", `gui/${String(process.getuid?.())}/com.lanej.octo-manager`], env);
+        ? await command(["systemctl", "--user", "cat", "publisher.service"], env)
+        : await command(["/bin/launchctl", "print", `gui/${String(process.getuid?.())}/com.lanej.publisher`], env);
     assert(preflight.code !== 0, "Preserve the existing Publisher user service; acceptance requires a disposable user");
   }
   await mkdir(codex, { recursive: true });
@@ -130,7 +130,7 @@ try {
   installed = await install();
   let privateRuntime = false;
   try {
-    await lstat(join(home, ".local/share/octo-manager/runtime"));
+    await lstat(join(home, ".local/share/publisher/runtime"));
     privateRuntime = true;
   } catch (error) {
     if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
@@ -239,11 +239,8 @@ try {
     } else if (startupAttempted || installed?.started === true) {
       const stop =
         process.platform === "linux"
-          ? await command(["systemctl", "--user", "disable", "--now", "octo-manager.service"], env)
-          : await command(
-              ["/bin/launchctl", "bootout", `gui/${String(process.getuid?.())}/com.lanej.octo-manager`],
-              env,
-            );
+          ? await command(["systemctl", "--user", "disable", "--now", "publisher.service"], env)
+          : await command(["/bin/launchctl", "bootout", `gui/${String(process.getuid?.())}/com.lanej.publisher`], env);
       stopped = stop.code === 0;
     } else stopped = true;
   } finally {

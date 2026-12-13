@@ -33,7 +33,7 @@ export const ARCHIVE = {
     { label: "Remove it", description: "Recover from the saved transcript" },
   ],
   context:
-    "Octo has confirmed the merge, and the transcript archive failed. See the [recovery log](https://example.com/recovery).",
+    "Publisher has confirmed the merge, and the transcript archive failed. See the [recovery log](https://example.com/recovery).",
   evidence: [{ label: "Archive report", url: "https://github.com/fixture/repo/issues/8" }],
 };
 export const RECEIPT = {

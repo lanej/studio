@@ -14,9 +14,9 @@ await test("Indie saves each Publisher notice before acknowledgment and resumes 
   const root = await mkdtemp("/tmp/studio-inbox-");
   const config = join(root, "config.json");
   const socket = join(root, "run.sock");
-  const priorState = process.env["OCTO_MANAGER_STATE"];
+  const priorState = process.env["PUBLISHER_STATE"];
   const priorConfig = process.env["STUDIO_CONFIG"];
-  process.env["OCTO_MANAGER_STATE"] = root;
+  process.env["PUBLISHER_STATE"] = root;
   process.env["STUDIO_CONFIG"] = config;
   const db = new Attempts(root);
   const id = randomUUID();
@@ -67,7 +67,7 @@ await test("Indie saves each Publisher notice before acknowledgment and resumes 
   try {
     await writeFile(
       config,
-      JSON.stringify({ integrations: { octo: { enabled: true, executable: process.execPath } } }),
+      JSON.stringify({ integrations: { publisher: { enabled: true, executable: process.execPath } } }),
     );
     server.listen(socket);
     await once(server, "listening");
@@ -135,8 +135,8 @@ await test("Indie saves each Publisher notice before acknowledgment and resumes 
       await once(server, "close");
     }
     db.close();
-    if (priorState === undefined) delete process.env["OCTO_MANAGER_STATE"];
-    else process.env["OCTO_MANAGER_STATE"] = priorState;
+    if (priorState === undefined) delete process.env["PUBLISHER_STATE"];
+    else process.env["PUBLISHER_STATE"] = priorState;
     if (priorConfig === undefined) delete process.env["STUDIO_CONFIG"];
     else process.env["STUDIO_CONFIG"] = priorConfig;
     await rm(root, { recursive: true, force: true });

@@ -1,3 +1,4 @@
+import { publisherState } from "../paths.js";
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import {
   PublicationReceiptSchema,
@@ -15,7 +16,6 @@ import { promisify } from "node:util";
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { homedir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import type { parseCommand } from "../cli/arguments.js";
 import {
@@ -401,9 +401,7 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
     !["pr", "submit-pr", "submission", "submissions", "retry-submission", "publication-request"].includes(command ?? "")
   )
     return false;
-  const state = resolve(
-    parsed.values.state ?? process.env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local/state/octo-manager"),
-  );
+  const state = publisherState(parsed.values.state);
   try {
     if (command === "publication-request") {
       await typedPublication(parsed, state);

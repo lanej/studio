@@ -32,7 +32,7 @@ bin/publisher job show JOB_ID --json
 bin/publisher job events JOB_ID --watch
 ```
 
-All processes use the same state directory. The default is `~/.local/state/octo-manager`; select another with `--state DIR` or `OCTO_MANAGER_STATE`. Existing prototype databases can be selected explicitly with `--state`; API clients must use the new Connect protocol. For a persistent macOS service and automatic Codex enrollment, use the [local installation guide](docs/local-install.md). The [native AOT build guide](docs/native-build.md) describes the explicit experimental compiler option. Manual runs remain available on both platforms. Codex notifications attach to an already running local Codex app-server; installation does not change MCP configuration.
+All processes use the same state directory. New installations default to `~/.local/state/publisher`. Existing installations reuse `~/.local/state/octo-manager` when the Publisher directory is absent. Select a directory with `--state DIR` or `PUBLISHER_STATE`. Existing prototype databases can be selected explicitly with `--state`; API clients must use the new Connect protocol. For a persistent macOS service and automatic Codex enrollment, use the [local installation guide](docs/local-install.md). The [native AOT build guide](docs/native-build.md) describes the explicit experimental compiler option. Manual runs remain available on both platforms. Codex notifications attach to an already running local Codex app-server; installation does not change MCP configuration.
 
 Quitting the dashboard detaches it and leaves jobs running. Stop `serve` explicitly with Ctrl-C for graceful coordinator shutdown. The dashboard reconnects when the service returns. The default `--theme terminal` uses the terminal's default background and foreground with accent colors for dashboard chrome. Use `--theme dark`, `light`, `contrast`, or `mono` for an explicit palette.
 
@@ -49,7 +49,7 @@ If no usable session exists, `bin/publisher login` opens Pi with tools and disco
 
 Use a provider-qualified model, such as `serve --model amazon-bedrock/us.anthropic.claude-sonnet-5-5`. Unqualified model names retain the OpenAI Codex provider. Bedrock workers use Pi's native AWS credential resolution and an empty read-only credential store; they do not require ChatGPT authentication or copy credentials. Supply an explicit `AWS_PROFILE`, AWS access-key variables, ECS/web-identity configuration, or `AWS_BEARER_TOKEN_BEDROCK`. Missing Bedrock configuration fails without falling back to Codex.
 
-Persist the default worker model in `$XDG_CONFIG_HOME/octo-manager/config.json` (normally `~/.config/octo-manager/config.json`) so a managed reinstall does not replace your selection. `serve --model` overrides this value. PR drafting and repair profiles have separate model settings:
+Persist the default worker model in `$XDG_CONFIG_HOME/publisher/config.json` (normally `~/.config/publisher/config.json`) so a managed reinstall does not replace your selection. `serve --model` overrides this value. PR drafting and repair profiles have separate model settings:
 
 ```json
 {
@@ -62,7 +62,7 @@ Persist the default worker model in `$XDG_CONFIG_HOME/octo-manager/config.json` 
 }
 ```
 
-Merge these keys into your existing configuration. Services must also receive your existing AWS environment. On Linux, a user-owned systemd drop-in survives regeneration of the managed unit. For an existing trusted shell environment file, `systemctl --user edit octo-manager.service` can select the installed launcher without pinning an old release:
+Merge these keys into your existing configuration. Services must also receive your existing AWS environment. On Linux, a user-owned systemd drop-in survives regeneration of the managed unit. For an existing trusted shell environment file, `systemctl --user edit publisher.service` can select the installed launcher without pinning an old release:
 
 ```ini
 [Service]
@@ -117,7 +117,7 @@ Jobs have a three-minute attempt deadline, twelve model turns, forty tool calls,
 
 ## Polling and auto-merge
 
-[Adaptive polling and quota forecasts](docs/polling-and-auto-merge.md) reduce idle traffic and show whether the shared hourly budget is at risk. Auto-merge is an Publisher-owned per-PR switch in Tracking (press `a`) or `pr auto-merge PR --on|--off --agent-id ID`; exact-head owner readiness still gates dispatch.
+[Adaptive polling and quota forecasts](docs/polling-and-auto-merge.md) reduce idle traffic and show whether the shared hourly budget is at risk. Auto-merge is a Publisher-owned per-PR switch in Tracking (press `a`) or `pr auto-merge PR --on|--off --agent-id ID`; exact-head owner readiness still gates dispatch.
 
 ## Dependency-aware merge chains
 

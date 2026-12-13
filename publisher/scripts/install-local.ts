@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, lstat, readFile, writeFile, copyFile, cp, rename, symlink, rm, chmod } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { codexHooks, desktopConfig, shellQuote } from "../src/install/config.js";
+import { publisherConfig, publisherPath, publisherState } from "../src/paths.js";
 import { bunRequirement, requireBun } from "../src/runtime.js";
 
 interface StagedRelease {
@@ -154,13 +155,13 @@ async function main(): Promise<void> {
   requireBun(run(bun, ["--version"]).trim());
   if (run("git", ["status", "--porcelain"]).trim() !== "")
     throw new Error("Commit reviewed source changes before installing a versioned release");
-  const compiler = values["aot-bun"] ?? process.env["OCTO_AOT_BUN"];
+  const compiler = values["aot-bun"] ?? process.env["PUBLISHER_AOT_BUN"] ?? process.env["OCTO_AOT_BUN"];
   const native = values.native === true || compiler !== undefined;
   const revision = run("git", ["rev-parse", "HEAD"]).trim();
   if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error("Invalid source revision");
   const home = resolve(values.home ?? homedir()),
-    base = join(home, ".local", "share", "octo-manager"),
-    state = resolve(process.env["OCTO_MANAGER_STATE"] ?? join(home, ".local", "state", "octo-manager"));
+    base = publisherPath(join(home, ".local/share/publisher"), join(home, ".local/share/octo-manager")),
+    state = publisherState(undefined, process.env, home);
   const launcher = join(home, ".local", "bin", "publisher"),
     legacyLauncher = join(home, ".local", "bin", "octo-manager"),
     release = join(
@@ -172,7 +173,7 @@ async function main(): Promise<void> {
   const configHome = process.env["XDG_CONFIG_HOME"] ?? join(home, ".config"),
     codexHome = process.env["CODEX_HOME"] ?? join(home, ".codex"),
     hooksPath = join(codexHome, "hooks.json"),
-    configPath = join(configHome, "octo-manager", "config.json");
+    configPath = publisherConfig(configHome);
   const stageOnly = values["stage-only"] === true;
   const hooks = values.codex === true && !stageOnly ? codexHooks(await json(hooksPath), launcher, state) : undefined;
   const config = values.codex === true && !stageOnly ? desktopConfig(await json(configPath)) : undefined;
@@ -197,7 +198,13 @@ async function main(): Promise<void> {
     codexHome,
     ...(native ? { executable: join(release, "build/publisher") } : {}),
   };
-  const definition = serviceDefinition(process.platform, input, uid),
+  const currentDefinition = serviceDefinition(process.platform, input, uid);
+  const legacyDefinition = serviceDefinition(process.platform, { ...input, legacyIdentity: true }, uid);
+  const hasLegacyService = !stageOnly && (await exists(legacyDefinition.file));
+  if (hasLegacyService && (await exists(currentDefinition.file))) {
+    throw new Error("Publisher and legacy service definitions both exist. Resolve their ownership before installing.");
+  }
+  const definition = hasLegacyService ? legacyDefinition : currentDefinition,
     plist = definition.file,
     current = join(base, "current");
   const available = stageOnly ? false : managerAvailable(definition, (command, args) => run(command, args));
@@ -229,7 +236,7 @@ async function main(): Promise<void> {
     if (!(await exists(release))) {
       if (native && (compiler === undefined || compiler === ""))
         throw new Error(
-          "Select the native AOT compiler with --aot-bun PATH or OCTO_AOT_BUN; no interpreted fallback is installed.",
+          "Select the native AOT compiler with --aot-bun PATH or PUBLISHER_AOT_BUN; no interpreted fallback is installed.",
         );
       run(bun, ["run", "build"]);
       const nativeCompiler =
@@ -302,9 +309,8 @@ async function main(): Promise<void> {
     await privateDirectory(backups);
     if (await exists(launcher)) await atomic(join(backups, "launcher"), await readFile(launcher, "utf8"), 0o600);
     await atomic(launcher, launcherScript(current, "publisher", "Publisher", native, bunRequirement), 0o755);
-    if (!legacyInstalled || managedLegacy) {
-      if (previousLauncher !== undefined && previousLauncher !== shim)
-        await atomic(join(backups, "legacy-launcher"), previousLauncher, 0o600);
+    if (managedLegacy) {
+      if (previousLauncher !== shim) await atomic(join(backups, "legacy-launcher"), previousLauncher, 0o600);
       if (previousLauncher !== shim) await atomic(legacyLauncher, shim, 0o755);
     }
     if (hooks !== undefined) await configure(hooksPath, hooks, join(backups, "hooks.json"));
