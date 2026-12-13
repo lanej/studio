@@ -13,6 +13,7 @@ on:
       - 'indie/README.md'
       - 'indie/RUNTIME.md'
       - 'indie/docs/**'
+      - 'indie/resources/sage-terminal-ui.json'
       - 'producer/README.md'
       - 'producer/docs/**'
       - 'publisher/README.md'

@@ -24,3 +24,9 @@ These four files are unchanged copies from [`content/writing/studio/` at website
 The specification image comes from a native Studio terminal capture. The plan image shows a representative event-export fixture, not a live customer or private project. Both use Sage Midnight. The mobile images focus on the relevant interface area; the README links to each full capture for context.
 
 When refreshing the showcase, capture the running interface and keep the matching desktop and phone views together. Do not redraw interface text or controls. The other images in this directory retain the provenance described by their associated guides and acceptance scripts.
+
+## Guide captures
+
+The `documents-sage-*` views come from `bun run test:documents-native --output DIRECTORY`. The fixture exercises Indie and Neovim in an isolated Zellij session with a local deterministic provider. The PNGs reconstruct captured terminal cells using the Sage Midnight fixture profile. The floating, response, and narrow views correspond to the fixture’s `normal`, `response`, and `narrow` captures.
+
+The wide and narrow `sage-search-output-*.png` files come from [the native search review captures](../../.github/review/search-output/), where the matching audit data records the capture palette.

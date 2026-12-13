@@ -19,7 +19,7 @@ The first available draft opens a centered floating pane without taking keyboard
 
 The specification and plan are separate Markdown buffers. Use `<localleader>ss` to choose one. Each belongs to its original document and conversation; selecting another discovery in Studio does not reassign an existing buffer or comment. Incoming documents and updates preserve your current editor window.
 
-![Centered floating Neovim specification over the Studio lead and sidebar](assets/documents-floating.png)
+![Centered floating Neovim specification over the Studio lead and sidebar](assets/documents-sage-floating.png)
 
 ## Edit and save
 
@@ -39,17 +39,15 @@ Saved specifications without current decision metadata or complete assessments o
 
 Use `<localleader>sc` in Visual mode or Normal mode. The Normal-mode action attaches the current line. A purple-bordered input opens next to the target lines. Type your question or direction, then press Enter to send or Escape to cancel. Studio receives the exact selected text, including unsaved edits, together with the document, range, and revision. Sending feedback does not save the document or answer a pending Morris question.
 
-![Purple-bordered Neovim comment prompt below two highlighted lines](assets/documents-comment.png)
-
 Studio processes comments when its conversation is available. If you switch to another discovery before a comment is handled, the request remains associated with its original document and is parked rather than sent to the new selection. The full response appears in Studio chat. Neovim shows a compact pending or response marker, a short outcome, and navigation to the resulting changes. A response can explain a decision without changing the document.
 
 Use `<localleader>sr` to inspect outcomes and `<localleader>sd` to navigate their effects. Request receipt, an actual response, and application of a document update are separate states. A conflicting incoming change remains visibly unapplied even after Studio has answered the comment.
 
 Quitting Studio leaves the Neovim buffers available. If Studio is the last tiled pane in its Zellij tab, Studio tiles a verified document editor on quit to keep the tab open. This also preserves a document editor that disconnected during a Studio reload. A disconnected editor cannot silently bind to a new Studio process or another conversation. Preserve any local edits while reconnecting or reopening the companion through Studio. The integration retains feedback receipts and confirmed outcomes in Studio's private state for subsequent inspection.
 
-![Studio responds in chat while Neovim shows the updated specification and a compact answered marker](assets/documents-response.png)
+![Studio responds in chat while Neovim shows the updated specification](assets/documents-sage-response.png)
 
-![A narrow companion pane retains local edits and displays conflict status](assets/documents-narrow.png)
+![A narrow companion pane retains local edits and displays conflict status](assets/documents-sage-narrow.png)
 
 These images reconstruct terminal output from the isolated native acceptance run. They use Studio's default theme and a minimal Neovim configuration.
 
