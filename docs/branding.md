@@ -8,6 +8,12 @@ The component brand guides own the original sheets, editable artwork, palettes, 
 
 [Studio identity and assets](../indie/docs/brand/README.md)
 
+## Morris
+
+[![Morris Interrotron mark, wordmark, terminal glyph and small-size examples](../indie/docs/brand/morris-brand-sheet.svg)](../indie/docs/brand/morris-brand-sheet.svg)
+
+[Morris identity and assets](../indie/docs/brand/morris.md)
+
 ## Producer
 
 [![Producer clapperboard, wordmark, palette, and terminal glyph](../producer/docs/brand/producer-brand-sheet.png)](../producer/docs/brand/producer-brand-sheet.png)

@@ -10,7 +10,7 @@ Studio groups application source by the capability that owns its behavior. A dir
 | [`code-intelligence/`](../code-intelligence/) | Language services, diagnostics, source scopes, edits and syntax observations. Shell, heredoc and embedded workflow-language parsing live beside the Tree-sitter loader. Tool-specific display consumes those observations. |
 | [`components/`](../components/) | Studio-owned terminal presentation shared across capabilities: pane framing and focus, semantic review fields and choices, Markdown/detail panels, navigation, key hints, status keys and terminal links. Use the shared Pi component API and semantic theme roles. |
 | [`config/`](../config/) | Supporting application configuration concerns. [`state.ts`](../config/state.ts) supplies shared `stateDirectory()` resolution from `STUDIO_STATE_DIR` or the XDG default; individual capabilities own their records and stores. |
-| [`decision/`](../decision/) | The shared operator-question contract, model tool and focused decision panel. Socrates and standalone questions use the same interaction. |
+| [`decision/`](../decision/) | The shared operator-question contract, model tool and focused decision panel. Morris uses the same panel as standalone questions. |
 | [`delegation/`](../delegation/) | Delegated-work contracts, retained records, snapshot tools, worktree handling and isolated child execution. The runner and its declaration stay together; lead command/tool registration lives in [`lead/extensions/delegation.ts`](../lead/extensions/delegation.ts). |
 | [`diagram/`](../diagram/) | Diagram models, projection, rendering, artifacts and the inspector/tool adapters. Diagram-specific views stay with this capability. |
 | [`discovery/`](../discovery/) | Saved discovery, project/conversation binding, draft ownership, handoff review and supervision of the approved goal. Its store owns the corresponding atomic guards. |
@@ -22,7 +22,7 @@ Studio groups application source by the capability that owns its behavior. A dir
 | [`planning/`](../planning/) | Plan/document contracts, graph rules, revisions, feedback, path ownership and operation witnesses. Plan graphs, call previews and approval views stay here because they interpret planning contracts. |
 | [`reviewer/`](../reviewer/) | Shared independent-review guidance. [`contract.ts`](../reviewer/contract.ts) supplies the reading procedure used by runtime and delegated reviewers. |
 | [`sessions/`](../sessions/) | Conversation launch, forks, prompt-loop control, session state and idle behavior. These concern conversation lifetime, independently of a task's execution state. |
-| [`socrates/`](../socrates/) | Specification, evidence, property assessment, readiness, freeze rules and Socrates-specific projections. Pi registration is composed through [`lead/extensions/socrates.ts`](../lead/extensions/socrates.ts). |
+| [`socrates/`](../socrates/) | The Socrates specification model, evidence, property assessment, readiness, freeze rules and views. Both leads register Morris through [`lead/extensions/socrates.ts`](../lead/extensions/socrates.ts). |
 | [`tasks/`](../tasks/) | Task and service contracts, trees, formatting, configured sources, read models and task/worker panels. [`service.ts`](../tasks/service.ts) applies Studio's guarded task operations against Beads; views use the appropriate execution or service guard for actions. |
 | [`worker/`](../worker/) | Worker-specific Pi adapters. [`extensions/`](../worker/extensions/) owns assignment input and submission wiring, explicitly loaded by the receiving host. |
 

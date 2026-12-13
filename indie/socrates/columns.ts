@@ -185,7 +185,7 @@ export function specificationColumn(
       title: "Specification",
       status: mark("Not started", "–", "-", "muted"),
       groups: [],
-      emptyMessage: "No Socrates specification for this breakdown.",
+      emptyMessage: "No Morris specification for this breakdown.",
     };
   const c = conditionCounts(conditions);
   const counts = [

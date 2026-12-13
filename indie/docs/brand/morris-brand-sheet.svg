@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1120" height="516" viewBox="0 0 1120 516" role="img" aria-labelledby="title desc">
+  <title id="title">Morris identity</title>
+  <desc id="desc">A camera framing a human eye, the Morris wordmark, a one-cell fisheye glyph and mark sizes from 16 to 48 pixels on Sage Midnight.</desc>
+  <defs>
+    <g id="interrotron">
+      <path d="M24 84V48Q24 24 48 24H84 M172 24H208Q232 24 232 48V84 M232 172V208Q232 232 208 232H172 M84 232H48Q24 232 24 208V172"
+            fill="none" stroke="#8CC5CC" stroke-width="18" stroke-linecap="round"/>
+      <circle cx="128" cy="128" r="74" stroke="#ACC8B7" stroke-width="18" fill="none"/>
+      <path d="M80 128C108 84 148 84 176 128C148 172 108 172 80 128Z M112 128a16 16 0 1 0 32 0a16 16 0 1 0 -32 0Z"
+            fill="#EEF1EE" fill-rule="evenodd"/>
+    </g>
+  </defs>
+  <rect width="1120" height="516" fill="#0D1513"/>
+  <path d="M228 48H784 M48 340H1072 M384 376V474 M708 376V474" fill="none" stroke="#3C4D44"/>
+  <g font-family="Noto Sans Display, Arial, sans-serif" font-weight="bold" font-size="16" letter-spacing="3" fill="#ACC8B7">
+    <text x="48" y="54">STUDIO / INDIE</text>
+    <text x="1072" y="54" text-anchor="end">THE INVESTIGATOR</text>
+    <text x="48" y="391">TERMINAL</text>
+    <text x="428" y="391">SAGE MIDNIGHT</text>
+    <text x="752" y="391">MARK SIZES IN PX</text>
+  </g>
+  <use xlink:href="#interrotron" transform="translate(35 94) scale(.875)"/>
+  <text x="312" y="231" font-family="Noto Serif Display, Georgia, serif" font-weight="bold" font-size="154" fill="#EEF1EE">Morris</text>
+  <text x="319" y="292" font-family="Noto Sans Display, Arial, sans-serif" font-size="31" fill="#ACC8B7">Investigate first. Question second. Specify last.</text>
+  <g font-family="Noto Sans Mono, monospace">
+    <circle cx="62" cy="443" r="12" fill="none" stroke="#ACC8B7" stroke-width="3"/>
+    <circle cx="62" cy="443" r="6" fill="#ACC8B7"/>
+    <text x="94" y="454" font-size="31" fill="#EEF1EE">Morris</text>
+    <text x="246" y="451" font-size="20" fill="#A3B1A7">U+25C9</text>
+    <g text-anchor="middle" fill="#A3B1A7" font-size="15">
+      <rect x="428" y="418" width="68" height="24" rx="4" fill="#8CC5CC"/>
+      <rect x="514" y="418" width="68" height="24" rx="4" fill="#ACC8B7"/>
+      <rect x="600" y="418" width="68" height="24" rx="4" fill="#EEF1EE"/>
+      <text x="462" y="472">#8CC5CC</text>
+      <text x="548" y="472">#ACC8B7</text>
+      <text x="634" y="472">#EEF1EE</text>
+      <use xlink:href="#interrotron" transform="translate(754 424) scale(.0625)"/>
+      <use xlink:href="#interrotron" transform="translate(824 422) scale(.078125)"/>
+      <use xlink:href="#interrotron" transform="translate(894 420) scale(.09375)"/>
+      <use xlink:href="#interrotron" transform="translate(962 416) scale(.125)"/>
+      <use xlink:href="#interrotron" transform="translate(1026 408) scale(.1875)"/>
+      <text x="762" y="472">16</text>
+      <text x="834" y="472">20</text>
+      <text x="906" y="472">24</text>
+      <text x="978" y="472">32</text>
+      <text x="1050" y="472">48</text>
+    </g>
+  </g>
+</svg>

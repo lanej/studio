@@ -151,13 +151,13 @@ export function socratesProvider(beadsProject: string, guidance: string) {
     if ((last.role === "user" && !automatic) || call === "csv-question") {
       if (text.startsWith("The operator froze")) return reply(csvFinished);
       assert(
-        !text.startsWith("Resume Socrates discovery") || text.includes("recorded operator answer"),
+        !text.startsWith("Resume Morris discovery") || text.includes("recorded operator answer"),
         "The saved CSV question must reopen before the model resumes",
       );
       if (call === "csv-question" && text.startsWith("Question remains open"))
         return reply("The CSV question is still open.");
       const pending = text === csvBrief;
-      const resumed = text.includes("Resume Socrates discovery using the recorded operator answer.");
+      const resumed = text.includes("Resume Morris discovery using the recorded operator answer.");
       if (resumed) assert(request.messages.map(messageText).join("\n").includes(`Operator answer · ${csvOwner}`));
       else if (call === "csv-question") assert.equal(text, `Operator answer for D1: ${csvOwner}`);
       else assert([csvBrief, csvComplete].includes(text), text);
@@ -440,7 +440,7 @@ export function socratesProvider(beadsProject: string, guidance: string) {
       (call?.startsWith("csv-") === true ||
         (last.role === "user" &&
           ([csvBrief, csvComplete].includes(text) ||
-            ["Resume Socrates discovery", "The operator froze", automaticContinue].some((start) =>
+            ["Resume Morris discovery", "The operator froze", automaticContinue].some((start) =>
               text.startsWith(start),
             ))))
     ) {
@@ -479,7 +479,7 @@ export function socratesProvider(beadsProject: string, guidance: string) {
         });
       }
       if (call === "confirm-graph") {
-        assert(text.includes(draftTool), text);
+        assert(text.includes("Reassess the affected properties in Morris"), text);
         return candidate(request, "assess-final-graph", draftTool, {
           coverage: {
             domains: [],
@@ -511,7 +511,7 @@ export function socratesProvider(beadsProject: string, guidance: string) {
       return reply(
         `The remaining blocker is handoff verification.\n\nThe evidence for R1 is recorded. Work on the lead sidebar is underway.\n\n${linkedSentence}\n\nThe blocked bead can run after the sidebar produces its accepted result.`,
       );
-    if (prompt.includes("Resume Socrates discovery"))
+    if (prompt.includes("Resume Morris discovery"))
       return reply(
         `The proposal preserves the evidence used to assess each specification revision.\n\n${resumeSentence}\n\nHow should we verify which assessments change when the operator revises a requirement?`,
       );

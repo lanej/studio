@@ -11,7 +11,12 @@ export async function socratesGuidance(): Promise<string> {
       readFile(new URL("references/data-change-planning.md", skill), "utf8"),
       readFile(new URL("./host.md", import.meta.url), "utf8"),
     ]);
-    return [entrypoint, procedure, dataChangePlanning, host].join("\n\n");
+    // Adapt the shared invocation examples without changing Socrates files, tool IDs or session paths.
+    const dialogue = [entrypoint, procedure]
+      .join("\n\n")
+      .replaceAll("`$socrates", "`/morris")
+      .replaceAll("`/socrates`", "`/morris`");
+    return [dialogue, dataChangePlanning, host].join("\n\n");
   } catch (cause) {
     throw new Error("Cannot load the shared Socrates procedure from the installed driver package", { cause });
   }

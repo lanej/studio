@@ -190,7 +190,7 @@ async function resumeDiscovery(terminal: PiTerminal, title: string, offset: numb
   );
   await terminal.send("\r");
   await terminal.wait(() => !terminal.text().includes("Select a saved discovery"), "Picker did not close");
-  await terminal.send("/socrates\r");
+  await terminal.send("/morris\r");
 }
 
 type TerminalFactory = (
@@ -230,9 +230,9 @@ async function checkStatus(
     );
     await terminal.contains(initialPrompt);
     await checkProperties(terminal);
-    await terminal.send("/socrates-status min\r");
+    await terminal.send("/morris-status min\r");
     await terminal.wait(() => terminal.railStart() === undefined, "The status command did not collapse the sidebar");
-    await terminal.send("/socrates\r");
+    await terminal.send("/morris\r");
     await checkProperties(terminal);
     await checkLeadWrap(terminal, resumeSentence);
     assert.deepEqual(provider.reads, []);
@@ -271,6 +271,7 @@ async function checkStatus(
     provider.reassessment.release();
     await checkLeadWrap(terminal, reviewSentence);
     await checkProperties(terminal);
+    assertMark(terminal, "Morris · Draft specification", "◉", "accent");
     await captureRail("socrates-sidebar-properties", "socrates-property-sidebar.png");
     await terminal.resize(104, 26);
     await checkProperties(terminal);
@@ -310,7 +311,7 @@ async function checkStatus(
     await terminal.send(toggleStatus);
     await terminal.wait(() => compactDock() >= 0, "The configured status shortcut did not collapse the dock");
     await terminal.send("\x15");
-    await terminal.send("/socrates\r");
+    await terminal.send("/morris\r");
     await terminal.contains("share a draft");
     assert.equal(terminal.railStart(), undefined);
     await terminal.send("What would cover the handoff?");
@@ -318,7 +319,7 @@ async function checkStatus(
     await terminal.waitForRail();
     await terminal.contains("What would cover the handoff?");
     await terminal.send("\x15");
-    await terminal.send("/socrates-status inspect\r");
+    await terminal.send("/morris-status inspect\r");
     await terminal.contains("Needs attention");
     terminal.attachedInspector("Status inspection");
     await terminal.contains("▸ Satisfied 9");
@@ -390,7 +391,7 @@ async function checkStatus(
     const savedQuestion = () => saved(state, "SELECT record FROM discoveries WHERE id=?", records.question);
     const pending = savedQuestion();
     assert.equal(pending.specification.exchange?.answer, undefined);
-    await terminal.send("/socrates\r");
+    await terminal.send("/morris\r");
     await terminal.contains("Focused native check");
     await terminal.send("\r");
     await terminal.wait(() => provider.answer.reached, "Native lead did not resume the recorded answer");
@@ -398,7 +399,7 @@ async function checkStatus(
     await terminal.capture("status-dock-working");
     provider.answer.release();
     await terminal.contains("Awaiting incorporation");
-    await terminal.send("/socrates-status inspect\r");
+    await terminal.send("/morris-status inspect\r");
     await terminal.inspectorContains("9 satisfied");
     terminal.assertStyledText("2 open", { fg: "status.error" });
     terminal.assertStyledText("2 partial", { fg: "status.warning" });
@@ -424,12 +425,12 @@ async function checkStatus(
         provider.requests
           .slice(beforeResume)
           .some((request) =>
-            request.messages.some((message) => messageText(message).includes("Resume Socrates discovery")),
+            request.messages.some((message) => messageText(message).includes("Resume Morris discovery")),
           ),
       "Legacy open properties did not resume discovery",
     );
     await terminal.contains("Problem First");
-    await terminal.send("/socrates-status inspect\r");
+    await terminal.send("/morris-status inspect\r");
     await terminal.contains("13 open");
     await terminal.selectRow("Problem First");
     assertMark(terminal, "Problem First", "○", "status.error");
@@ -463,7 +464,7 @@ async function checkStatus(
     await terminal.contains("What would unblock verification?");
     await terminal.capture("status-sidebar-hidden");
     await terminal.send("\x15");
-    await terminal.send("/socrates-status inspect\r");
+    await terminal.send("/morris-status inspect\r");
     await terminal.contains("Wave 3");
     for (const [label, mark, tone, status] of states) {
       assertMark(terminal, label, mark, tone);
@@ -562,7 +563,7 @@ async function checkRegular(
     await terminal.contains("Enter details");
     await terminal.contains("Record property evidence");
     assert(
-      !/No Socrates specification|Wave 1/u.test(
+      !/No Morris specification|Wave 1/u.test(
         terminal.attachedInspector("Standalone work breakdown", "Enter details").join("\n"),
       ),
       terminal.text(),
@@ -577,9 +578,9 @@ async function checkRegular(
     await terminal.send("\x1b");
     await terminal.resize(wideColumns, wideRows);
     await terminal.waitForRail();
-    await terminal.send("/socrates-status min\r");
+    await terminal.send("/morris-status min\r");
     await terminal.wait(() => terminal.railStart() === undefined, "The old plan's sidebar did not close");
-    await terminal.send("/socrates Fresh discovery\r");
+    await terminal.send("/morris Fresh discovery\r");
     await terminal.waitForRail();
     await terminal.contains("Not planned");
     await terminal.contains("Problem First");

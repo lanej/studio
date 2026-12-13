@@ -6,6 +6,8 @@ import { conditionStates } from "./columns.ts";
 import { deliveryPolicyText, draftDeliveryPolicy } from "./delivery-policy.ts";
 import { DecisionDisposition, isTrackedDecision, SpecStatus, type LeadSpecification } from "./spec.ts";
 
+export const morrisMark = "◉";
+
 const colors = {
   accent: "accent",
   error: "error",
@@ -46,7 +48,8 @@ export function specificationPanel(
         }),
       );
   const frozen = spec.status === SpecStatus.Frozen;
-  const title = `# ${glyph(frozen ? "◆" : "◇", frozen ? "accent" : "muted")} Socrates v${String(spec.version)}`;
+  const phase = frozen ? `${glyph("◆", "accent")} Frozen` : `${glyph("◇", "muted")} Draft`;
+  const title = `# ${glyph(morrisMark, "accent")} Morris v${String(spec.version)}  ${phase}`;
   const properties = coverageProperties(draft);
 
   function evidence() {

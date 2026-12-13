@@ -3,17 +3,17 @@ import { test } from "node:test";
 import { AgentRole } from "../config.ts";
 import { requireResearchDiscovery, researchAssignment, researchResponse } from "../delegation/research.ts";
 
-await test("research requires a selected Socrates discovery and the existing isolated Explorer role", () => {
+await test("research requires a selected Morris discovery and the existing isolated Explorer role", () => {
   assert.equal(requireResearchDiscovery(AgentRole.Explorer, "research", "discovery-id"), "discovery-id");
   assert.throws(() => requireResearchDiscovery(AgentRole.Reviewer, "research", "discovery-id"), /Explorer role/u);
-  assert.throws(() => requireResearchDiscovery(AgentRole.Explorer, "research", undefined), /Select a Socrates/u);
+  assert.throws(() => requireResearchDiscovery(AgentRole.Explorer, "research", undefined), /Select a Morris/u);
   assert.equal(requireResearchDiscovery(AgentRole.Reviewer, undefined, undefined), undefined);
 });
 
 await test("the child receives a standalone factual question and a fixed committed revision", () => {
   const question = "Why does task recovery sometimes duplicate a receipt?";
   const prompt = researchAssignment(question, "abc123");
-  assert.match(prompt, /Socrates independent research/u);
+  assert.match(prompt, /Morris independent research/u);
   assert.match(prompt, /Committed source revision: abc123/u);
   assert.match(prompt, /exact repository path and line numbers/u);
   assert.match(prompt, /uncommitted changes/u);

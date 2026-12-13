@@ -27,7 +27,7 @@ export async function locateRuntimeLead(attempt: Execution, root: string | undef
   const bead = attempt.bead;
   const graph = bead?.metadata["studio.graph"];
   if (root === undefined || bead === undefined || typeof graph !== "string")
-    throw new Error("This attempt has no recorded Socrates lead");
+    throw new Error("This attempt has no recorded Morris lead");
   const project = realpathSync(root);
   const discoveries = new Discoveries();
   let conversation: string;

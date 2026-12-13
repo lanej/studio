@@ -7,7 +7,7 @@ Studio brings together tools for interactive coding, managed execution, pull req
 
 | Component | Where to start |
 | --- | --- |
-| Indie | Open an interactive coding and planning session. [Indie guide](/guides/indie/) |
+| Indie | Code interactively and plan larger changes with [Morris](/guides/indie/guide/#discovery-and-approved-work). [Indie guide](/guides/indie/) |
 | Producer | Run approved work and request independent reviews. [Producer guide](/guides/producer/) |
 | Publisher | Track pull requests, publish reviews, and coordinate merges. [Publisher guide](/guides/publisher/) |
 | Copydesk | Work on Studio documents in Neovim. [Copydesk guide](/guides/copydesk/) |

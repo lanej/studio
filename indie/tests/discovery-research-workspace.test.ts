@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { promisify } from "node:util";
 import { researchWorkspace } from "../discovery/research-workspace.ts";
 
-await test("each Socrates discovery gets a stable private scratch directory outside tracked source", async () => {
+await test("each Morris discovery gets a stable private scratch directory outside tracked source", async () => {
   const root = await mkdtemp(join(tmpdir(), "indie-socrates-"));
   try {
     const a = randomUUID();

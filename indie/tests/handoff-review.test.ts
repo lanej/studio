@@ -230,6 +230,7 @@ await test("paging a narrow handoff exposes the full reviewed scope before an ex
     /Search returns matching headings|Verify notes independently|tests\/index\.ts|Controller check/u,
   );
   assert.doesNotMatch(transcript, /Worker {2}/u);
+  assert.match(specText(specification), /^Morris v2 · frozen\n/u);
   assert.match(specText(specification), /Acceptance · Search returns matching headings/u);
   component.handleInput("\r");
   component.handleInput("\r");

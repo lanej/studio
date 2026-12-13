@@ -29,6 +29,7 @@ const pages = new Map([
   ["indie/docs/ui-composition.md", "guides/indie/ui-composition"],
   ["indie/docs/brand/README.md", "guides/branding/studio"],
   ["indie/docs/brand/indie.md", "guides/branding/indie"],
+  ["indie/docs/brand/morris.md", "guides/branding/morris"],
   ["producer/README.md", "guides/producer"],
   ["producer/docs/brand/README.md", "guides/branding/producer"],
   ["publisher/README.md", "guides/publisher"],

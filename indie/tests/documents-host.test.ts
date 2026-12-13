@@ -407,6 +407,7 @@ await test(
       const lost = await host.feedback({
         ...feedback,
         requestId: randomUUID(),
+        selectedText: "Morris and Socrates are both in this document.",
       });
       await new Promise((resolve) => setTimeout(resolve, 0));
       const lostPrompt = delivered;
@@ -436,6 +437,20 @@ await test(
         session: session.getSessionId(),
       });
       host.capture(idle);
+      // A prompt persisted before the rename can arrive after a different discovery is selected.
+      const previousPrompt = lostPrompt.replace("not a Morris answer or approval", "not a Socrates answer or approval");
+      assert.notEqual(previousPrompt, lostPrompt);
+      host.dispose();
+      await runner.emit({ type: "session_start", reason: "resume" });
+      await runner.emitBeforeAgentStart({ messageType: "user", prompt: previousPrompt }, { cwd: project });
+      host.capture(idle);
+      await assert.rejects(
+        draftTool.execute("pre-upgrade-wrong-owner", original, undefined, undefined, idle),
+        /no longer admitted/u,
+      );
+      assert.equal(store.get(other.id).leadPlan.draft, null);
+      await runner.emit({ type: "agent_settled", aborted: true });
+
       const successor = await host.feedback({
         ...feedback,
         requestId: randomUUID(),

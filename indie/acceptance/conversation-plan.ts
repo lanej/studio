@@ -215,9 +215,9 @@ console.log(session.getSessionFile());
     await terminal.wait(() => !terminal.text().includes("Enter details"), "Escape did not close the plan inspector");
     await terminal.resize(128, 34);
     await terminal.send("/plan-approve\r");
-    await terminal.contains("Start /socrates and review");
+    await terminal.contains("Start /morris and review");
     await terminal.send("/tasks\r");
-    await terminal.contains("Approve a Socrates plan");
+    await terminal.contains("Approve a Morris plan");
     const runtime = join(state, "runtime.sqlite");
     if (existsSync(runtime)) {
       using runtimeDb = new Database(runtime, { readonly: true });

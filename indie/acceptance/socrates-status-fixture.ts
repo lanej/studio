@@ -45,7 +45,7 @@ import { runtimeProjectSchema } from './config.ts';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 const store = new Discoveries();
 const draft = {
-  objective: 'Make specification readiness visible', scope: ['Socrates status and evidence'],
+  objective: 'Make specification readiness visible', scope: ['Morris status and evidence'],
   requirements: [{id:'R1', outcome:'Show property assessments', acceptance:'Inspect evidence while preserving question state'}],
   decisions: [{id:'D1', decision:'Choose the verification boundary', basis:'observed', evidence:'Operator request', disposition:'open', uncertainty:'Need the narrowest useful check'}],
   blockingQuestions: [],
