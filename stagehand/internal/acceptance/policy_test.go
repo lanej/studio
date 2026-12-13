@@ -695,3 +695,23 @@ func TestAdmissionReconcilesOwnMissingWorktree(t *testing.T) {
 		f.git("show-ref", "--verify", "refs/heads/"+command+"-missing")
 	}
 }
+
+func TestAdmissionRetainsUnreadableDiscoveredRepository(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read the permission-denied fixture")
+	}
+
+	f := newFixture(t)
+	lifecycleInit(f)
+
+	project := filepath.Join(f.home, "src", "unreadable")
+	f.project(project, "main")
+	admin := filepath.Join(project, ".git")
+
+	policyChmod(t, admin, 0)
+	defer policyChmod(t, admin, 0o755)
+
+	f.call("limits", "--global", "--max-worktrees", "1")
+	denied := policyRun(f, f.repo, false, nil, "preflight")
+	policyRequire(t, strings.Contains(denied.stderr, project) && strings.Contains(strings.ToLower(denied.stderr), "permission denied"), "expected unreadable metadata to block admission: %+v", denied)
+}

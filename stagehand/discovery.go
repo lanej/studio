@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -80,7 +82,13 @@ func (p *policy) discover(roots []string) ([]string, map[string]bool, []string, 
 				}
 
 				delete(scanned, path)
-				problems = append(problems, fmt.Sprintf("invalid repository %s: %s", path, gitErr))
+
+				invalid, inspectErr := invalidDiscoveryMarker(marker)
+				if invalid {
+					problems = append(problems, fmt.Sprintf("invalid repository %s: %s", path, gitErr))
+				} else {
+					scanErr = errors.Join(scanErr, fmt.Errorf("discover %s: %w", path, errors.Join(gitErr, inspectErr)))
+				}
 			} else if !errors.Is(statErr, os.ErrNotExist) {
 				delete(scanned, path)
 
@@ -111,6 +119,53 @@ func (p *policy) discoveryCommon(directory, marker string) (string, error) {
 	}
 
 	return p.commonAt(directory)
+}
+
+func invalidDiscoveryMarker(marker string) (bool, error) {
+	info, err := os.Stat(marker)
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist), err
+	}
+
+	if info.IsDir() {
+		return missingGitHead(marker)
+	}
+
+	if !info.Mode().IsRegular() {
+		return true, nil
+	}
+
+	//nolint:gosec // rationale: Read the Git marker selected by the discovery walk.
+	file, err := os.Open(marker)
+	if err != nil {
+		return false, err
+	}
+
+	line, readErr := bufio.NewReader(file).ReadSlice('\n')
+	if closeErr := file.Close(); closeErr != nil {
+		return false, closeErr
+	}
+
+	if readErr != nil && !errors.Is(readErr, io.EOF) {
+		return false, readErr
+	}
+
+	target, valid := strings.CutPrefix(strings.TrimRight(string(line), "\r\n"), "gitdir: ")
+	if !valid || target == "" {
+		return true, nil
+	}
+
+	if !filepath.IsAbs(target) {
+		target = filepath.Dir(marker) + string(filepath.Separator) + target
+	}
+
+	return missingGitHead(target)
+}
+
+func missingGitHead(directory string) (bool, error) {
+	_, err := os.Stat(filepath.Join(directory, "HEAD"))
+
+	return errors.Is(err, os.ErrNotExist), err
 }
 
 func bareRepositoryCandidate(path string) bool {
