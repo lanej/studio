@@ -259,7 +259,7 @@ export class PlanningDocuments implements PlanningDocumentHooks {
       const active = this.active;
       const prompt = event.messageType === "user" ? event.prompt : undefined;
       const request =
-        prompt !== undefined && prompt.startsWith(feedbackPrefix)
+        prompt?.startsWith(feedbackPrefix) === true
           ? this.store()
               .list()
               .find((row) => matchesFeedback(row, prompt))
