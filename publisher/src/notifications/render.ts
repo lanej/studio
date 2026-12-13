@@ -4,6 +4,7 @@ import type { MessagePresentation, ReceiptTarget } from "../merging/receipt-type
 import {
   noticeView,
   renderReference,
+  resolveMergeConflict,
   validPR,
   type NoticeReference,
   type NoticeView,
@@ -60,11 +61,15 @@ function heading(view: NoticeView, nextAction?: string): string {
 }
 
 export function renderDirectNotice(notice: SafeNotice, checkRepairAllowed = false): string {
-  return heading(noticeView(notice, ""), checkRepairAction(notice, checkRepairAllowed));
+  return heading(noticeView(notice, ""), ownerNoticeAction(notice, checkRepairAllowed));
 }
 
-function checkRepairAction(notice: SafeNotice, allowed: boolean | undefined): string | undefined {
-  if (notice.kind === "check_failed" && notice.role === "owner" && allowed === true) return "Fix failing checks";
+function ownerNoticeAction(notice: SafeNotice, checkRepairAllowed: boolean | undefined): string | undefined {
+  if (notice.role !== "owner") return undefined;
+
+  if (notice.kind === "conflict") return resolveMergeConflict;
+
+  if (notice.kind === "check_failed" && checkRepairAllowed === true) return "Fix failing checks";
 
   return undefined;
 }
@@ -118,7 +123,7 @@ const signalPriority = [
 type PRSignal = (typeof signalPriority)[number];
 
 const nextActions: Record<PRSignal, string> = {
-  conflict: "Inspect merge conflict",
+  conflict: "Waiting for the PR owner to resolve the conflict",
   check_failed: "Inspect failed checks",
   changes_requested: "Inspect requested changes",
   feedback_assessment: "Inspect feedback for owner assessment",
@@ -173,7 +178,7 @@ function presentDigestEntry(
     }[status];
   }
 
-  const nextAction = status === undefined ? checkRepairAction(notice, checkRepairAllowed) : undefined;
+  const nextAction = status === undefined ? ownerNoticeAction(notice, checkRepairAllowed) : undefined;
   if (nextAction !== undefined) entry.nextAction = nextAction;
 
   const signal = status ?? notice.kind;

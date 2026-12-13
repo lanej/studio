@@ -15,7 +15,7 @@ import { ChainState, EntryState, isOwnerAssessmentWait, terminal, type MergeEntr
 import type { MergeSnapshot } from "./github.js";
 import type { MergeStore } from "./store.js";
 import type { MessagePresentation, ReceiptTarget, RepositoryNextStep } from "./receipt-types.js";
-import { NoticeSubjectKind } from "../security/notifications.js";
+import { NoticeSubjectKind, resolveMergeConflict } from "../security/notifications.js";
 
 // Timing and provider diagnostics may arrive late without changing merge eligibility.
 function eligibilityChecks(evidence: PRObservation["checks"] | undefined) {
@@ -142,6 +142,14 @@ export class ReceiptMerges {
     }
     if (state === EntryState.WaitingOwner || state === EntryState.Blocked || state === EntryState.Uncertain) {
       const uncertain = state === EntryState.Uncertain;
+      const pr = this.tracking.store.pr(workflowPRId);
+      if (
+        !uncertain &&
+        pr.ownerAgentId === message.recipientAgentId &&
+        pr.observation?.lifecycle === "open" &&
+        pr.observation.mergeability === "conflicting"
+      )
+        return { summary: "Merge conflict", nextStep: resolveMergeConflict };
       const nextStep = this.repositoryNextStep?.(
         workflowPRId,
         message.recipientAgentId,
@@ -176,9 +184,13 @@ export class ReceiptMerges {
       return { defer: true };
     if (cached.eligible) return this.readyPresentation(pr, message, cached.target, cached.checkedAt);
     const feedbackAssessment = cached.reason === "Review feedback requires owner assessment";
-    const nextStep = feedbackAssessment
-      ? undefined
-      : this.repositoryNextStep?.(pr.id, message.recipientAgentId, "merge_blocked");
+    let nextStep: string | undefined;
+    if (!feedbackAssessment) {
+      nextStep =
+        pr.ownerAgentId === message.recipientAgentId && pr.observation.mergeability === "conflicting"
+          ? resolveMergeConflict
+          : this.repositoryNextStep?.(pr.id, message.recipientAgentId, "merge_blocked");
+    }
     return {
       head,
       status: feedbackAssessment ? "feedback_assessment" : "blocked",

@@ -12,7 +12,7 @@ The linked pull request identifies the object for explicit inspection. All examp
 
 | First line |
 | --- |
-| Merge conflict · [owner/repo #42](https://github.com/owner/repo/pull/42) |
+| Resolve the merge conflict · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Fix failing checks · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Changes requested · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42) |
@@ -44,7 +44,7 @@ Readiness can replace the usual check completion heading. Reading the message re
 
 > [owner/repo #42](https://github.com/owner/repo/pull/42) · Checks failed · Review feedback · Fix failing checks
 >
-> Merge conflict · [owner/repo #43](https://github.com/owner/repo/pull/43)
+> Resolve the merge conflict · [owner/repo #43](https://github.com/owner/repo/pull/43)
 
 ## Direct delivery
 

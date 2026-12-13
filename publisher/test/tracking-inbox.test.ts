@@ -79,7 +79,7 @@ test("immutable inbox survives restart, reconciles before replay and requires a 
     assert.equal(sent.length, 1);
     const message = store.tracking.inbox.get(delivery.id);
     assert(message !== undefined);
-    assert(message.body.includes("Merge conflict"));
+    assert(message.body.includes("Resolve the merge conflict"));
     assert.equal(message.acknowledgedAt, undefined);
     await service.close();
     store.close();

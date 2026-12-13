@@ -64,7 +64,7 @@ test("busy threads wait, delivery acceptance is not acknowledgment, and origin s
         send: asyncFixture((agent, id, message) => {
           sends++;
           assert.equal(agent.sessionId, "owner");
-          assert(message.includes("Merge conflict"));
+          assert(message.includes("Resolve the merge conflict"));
           assert(!message.includes(id));
           assert.equal(message.split("\n").length, 1);
           return { turnId: "turn" };

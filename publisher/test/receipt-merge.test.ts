@@ -406,6 +406,32 @@ test("a merge preparation blocker asks for inspection without suggesting owner r
   }
 });
 
+test("a blocked workflow gives only the owner a confirmed conflict to resolve", async () => {
+  const observer = { ...owner, sessionId: "conflict-blocker-observer" };
+  const f = await fixture({ autoMerge: true, observer, nextSteps: 'merge_blocked = "Check the release checklist"' });
+  try {
+    f.current.observation.mergeability = "conflicting";
+    f.observe();
+    const store = f.coordinator.store.merging;
+    store.state(store.entry(url), EntryState.Blocked, "Mergeability is not confirmed");
+    const client = schedulerClient(f.directory);
+    const blocking = f.coordinator.store.tracking.inbox
+      .list(f.pr.ownerAgentId)
+      .messages.find((message) => message.applicable && message.notice?.mergeState === EntryState.Blocked);
+    assert(blocking !== undefined);
+    const read = await client.readNotificationMessage({ id: blocking.id, agentTarget: owner });
+    expect(read.message?.summary).toContain("Resolve the merge conflict");
+    expect(read.readyOffer).toBeUndefined();
+    const watching = await client.readNotificationMessage({ id: url, agentTarget: observer });
+    expect(watching.message?.summary).toContain("Merge conflict");
+    expect(watching.message?.summary).not.toContain("Resolve the merge conflict");
+    expect(watching.readyOffer).toBeUndefined();
+    expect(f.writes).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
 test("a delivered Ready notice can be inspected by PR URL and explicitly merged once across restart", async () => {
   const f = await fixture();
   try {
