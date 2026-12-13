@@ -182,7 +182,7 @@ export class AmendmentBeads extends TaskBeads {
 function amendmentGraph(record: Discovery) {
   const { handoff, graph, approved } = record;
   if (approved === undefined || handoff?.phase !== HandoffPhase.Complete || graph === undefined)
-    throw new Error("Select a completed Socrates handoff before amending a bead");
+    throw new Error("Select a completed Morris handoff before amending a bead");
   return { handoff, graph, approved, tasks: record.leadPlan.draft?.tasks ?? [] };
 }
 

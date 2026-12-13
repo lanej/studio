@@ -313,7 +313,7 @@ await test("the approving lead supervises its selected Producer goal while runti
     await Bun.sleep(5);
   assert.deepEqual(store.get(record.id).handoff?.supervision?.received, ["approved"]);
 
-  const detach = runner.getCommand("socrates-end");
+  const detach = runner.getCommand("morris-end");
   assert.ok(detach);
   await detach.handler("", ctx);
   assert.match(await prompt(), /requested code changes directly/u);
@@ -366,13 +366,13 @@ await test("a daily lead codes directly and can save and revise a private plan w
   assert.equal(store.list(project).length, 1);
   assert.equal(session.getLeafId(), marker.id);
   assert.deepEqual(store.get(first.id).leadPlan.draft, revised);
-  await assert.rejects(approve.handler("", ctx), /socrates.*specification/iu);
+  await assert.rejects(approve.handler("", ctx), /morris.*specification/iu);
   assert.equal(store.get(first.id).approved, undefined);
   assert.equal(store.get(first.id).handoff, undefined);
   assert.equal(discovery.runtimeHandoff(ctx), undefined);
 });
 
-await test("a daily lead can ask a standalone decision without creating a Socrates draft", async (t) => {
+await test("a daily lead can ask a standalone decision without creating a Morris draft", async (t) => {
   const { project, store, runner, toolContext, save } = await discoveryFixture(t);
   const ask = runner.getToolDefinition("ask_user_question");
   assert.ok(ask !== undefined);
@@ -396,7 +396,7 @@ await test("a daily lead can ask a standalone decision without creating a Socrat
   assert.deepEqual(store.get(record.id).specification?.exchange, undefined);
 });
 
-await test("Socrates requires a complete baseline and merges affected assessments after a plan change", async (t) => {
+await test("Morris requires a complete baseline and merges affected assessments after a plan change", async (t) => {
   const { project, store, runner, toolContext, save, assess, draft, firstTask, ctx } = await discoveryFixture(t);
   await save();
   const record = store.list(project)[0];
@@ -620,6 +620,10 @@ await test("only the current assessed specification and linked plan can reach ha
     row.specification = readySpecification(row.revision);
   });
   const guidance = await prompt();
+  assert.match(guidance, /Morris.*Socrates/u);
+  assert.match(guidance, /\/morris-status inspect/u);
+  assert.match(guidance, /\/morris-end/u);
+  assert.doesNotMatch(guidance, /[/$]socrates\b/u);
   assert.match(guidance, /socrates_research_workspace/u);
   assert.match(guidance, /does not authorize changing tracked source/u);
   const linked = {
@@ -746,7 +750,7 @@ await test("only the current assessed specification and linked plan can reach ha
   assert.equal(followup.leadPlan.draft, null);
   assert.equal(discovery.runtimeHandoff(ctx), undefined);
 
-  const end = runner.getCommand("socrates-end");
+  const end = runner.getCommand("morris-end");
   assert.ok(end !== undefined);
   await end.handler("", ctx);
   assert.match(await prompt(), /requested code changes directly/u);
@@ -879,7 +883,7 @@ await test("ending discovery preserves the unfinished specification and leaves n
   const open = store.change(record.id, (row) => {
     row.specification = readySpecification(row.revision);
   });
-  const end = runner.getCommand("socrates-end");
+  const end = runner.getCommand("morris-end");
   assert.ok(end !== undefined);
   await end.handler("", ctx);
   assert.deepEqual(store.get(record.id), open);
@@ -1007,11 +1011,11 @@ await test("a lead can change merge policy only after a handoff to the configure
       undefined,
       toolContext,
     );
-  await assert.rejects(update(), /Approve a Socrates plan/u);
+  await assert.rejects(update(), /Approve a Morris plan/u);
   await save();
   const record = store.list(project)[0];
   assert.ok(record !== undefined);
-  await assert.rejects(update(), /Approve a Socrates plan/u);
+  await assert.rejects(update(), /Approve a Morris plan/u);
   assert.equal(existsSync(join(state, "runtime.sqlite")), false);
 
   store.change(record.id, (row) => {

@@ -407,7 +407,7 @@ export async function checkWorkerSidebar(
     await ui.resize(128, 34);
     await ui.waitForRail();
     await ui.send("\x15");
-    await ui.send("/socrates-status min\r");
+    await ui.send("/morris-status min\r");
     await ui.wait(() => ui.railStart() === undefined, "The status command did not hide the status column");
     await ui.send("/workers\r");
     await ui.contains("Enter inspect");

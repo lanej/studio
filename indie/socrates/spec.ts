@@ -33,7 +33,7 @@ const normative = /\bMUST(?:\s+NOT)?\b/iu;
 const placeholderAcceptance =
   /^(?:check|verify|test)(?:\s+(?:it(?:\s+works)?|this(?:\s+works)?|that\s+it\s+works|the\s+change|the\s+outcome))?[.!]?$/iu;
 const processDecision =
-  /^(?:(?:observed|measured):|(?:decided:\s*)?(?:the\s+)?(?:user|operator|agent|assistant|socrates)\s+(?:selected|chose|picked)\b)/iu;
+  /^(?:(?:observed|measured):|(?:decided:\s*)?(?:the\s+)?(?:user|operator|agent|assistant|socrates|morris)\s+(?:selected|chose|picked)\b)/iu;
 const selectionOnlyEvidence = /^(?:the\s+)?(?:user|operator)\s+(?:selected|chose|picked)\b/iu;
 
 /** A syntactic safeguard, not a substitute for semantic critique of actual falsifiability. */
@@ -303,9 +303,8 @@ export function specificationGaps(spec: LeadSpecification, currentRevision: stri
 export function propertyGaps(spec: LeadSpecification, currentRevision: string | null): string[] {
   const gaps: string[] = [];
   if (draftCoverage(spec.draft) !== undefined && !coverageBasisCurrent(spec, currentRevision))
-    gaps.push("Reassess properties against the current specification and plan with /socrates");
-  if (spec.pendingReview)
-    gaps.push("Review recent changes with /socrates and update any affected property assessments");
+    gaps.push("Reassess properties against the current specification and plan with /morris");
+  if (spec.pendingReview) gaps.push("Review recent changes with /morris and update any affected property assessments");
   for (const property of coverageProperties(spec.draft)) {
     if (property.status !== "satisfied" && property.status !== "not-applicable")
       gaps.push(`${property.label} · ${property.status}`);
@@ -346,7 +345,7 @@ export function specificationTextRows(spec: LeadSpecification): SpecificationTex
       : [`Saved focus · ${properties.find(({ id }) => id === coverage.focus)?.label ?? coverage.focus}`]),
   ];
   return [
-    `Socrates v${String(spec.version)} · ${spec.status}`,
+    `Morris v${String(spec.version)} · ${spec.status}`,
     "",
     draft.objective,
     "",

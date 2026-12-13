@@ -106,14 +106,16 @@ await test("new Socrates authoring requires falsifiable obligations without rewr
 
   const firstDecision = valid.draft.decisions[0];
   assert.ok(firstDecision !== undefined);
-  const narration = {
-    ...valid,
-    draft: {
-      ...valid.draft,
-      decisions: [{ ...firstDecision, decision: "The user selected the local archive option." }],
-    },
-  };
-  assert.match(specificationGaps(narration, "brief-v1").join("\n"), /not an observation or who selected/u);
+  for (const actor of ["The user", "Socrates", "Morris"]) {
+    const narration = {
+      ...valid,
+      draft: {
+        ...valid.draft,
+        decisions: [{ ...firstDecision, decision: `${actor} selected the local archive option.` }],
+      },
+    };
+    assert.match(specificationGaps(narration, "brief-v1").join("\n"), /not an observation or who selected/u);
+  }
   const selectionEvidence = {
     ...valid,
     draft: {

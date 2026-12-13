@@ -65,7 +65,7 @@ export function registerDelegation(
   pi.on("before_agent_start", (event, ctx) => {
     const available = pi.getActiveTools().includes(delegateTool) && syncTool(ctx);
     const guidance = available
-      ? `Use ${delegateTool} for independent repository inspection, review, or Socrates research. For a researchable Socrates question, use role explorer, purpose research, and a self-contained question: the child has a fresh context and sees only the committed snapshot.`
+      ? `Use ${delegateTool} for independent repository inspection, review, or Morris research. For a researchable Morris question, use role explorer, purpose research, and a self-contained question: the child has a fresh context and sees only the committed snapshot.`
       : "Managed delegation is unavailable in this session. If asked to delegate, tell the operator.";
     return {
       systemPrompt: `${event.systemPrompt}\n\n${guidance} Do not launch Codex or Claude Code from the shell as a substitute for a Studio subagent.`,
@@ -111,7 +111,7 @@ export function registerDelegation(
     label: "Delegate repository inspection",
     defaultActive: false,
     description:
-      "Ask an isolated Explorer or Reviewer to inspect a committed snapshot. During Socrates, use purpose research with Explorer for an independent, evidence-backed answer to one factual question.",
+      "Ask an isolated Explorer or Reviewer to inspect a committed snapshot. During Morris, use purpose research with Explorer for an independent, evidence-backed answer to one factual question.",
     exposure: "model-only",
     parameters: Type.Object(
       {

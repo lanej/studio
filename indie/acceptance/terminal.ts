@@ -142,7 +142,7 @@ function answer(content: z.infer<typeof completionSchema>): string {
   assert(prompt.includes("Harmony"), prompt);
   const title = prompt.match(/Selected discovery · ([^\n]+)/u)?.[1];
   assert(title !== undefined, prompt);
-  const resumed = messageText(user).includes("Resume Socrates discovery");
+  const resumed = messageText(user).includes("Resume Morris discovery");
   if (title === "Explore independently") {
     const context = messages.map(messageText).find((message) => message.startsWith("Current saved discovery\n")) ?? "";
     assert(context.includes("Keep the lead free for research"), context);
@@ -412,7 +412,7 @@ async function selectHandoff(terminal: PiTerminal): Promise<void> {
   await terminal.pump(200);
   await terminal.send("\r");
   await terminal.pump(350);
-  await terminal.send("/socrates-status min\r");
+  await terminal.send("/morris-status min\r");
 }
 
 async function waitAll(terminal: PiTerminal, ...labels: string[]): Promise<void> {
@@ -454,7 +454,7 @@ async function exerciseReview(terminal: PiTerminal): Promise<void> {
   await terminal.contains("unified diff.");
   await restoreTranscript(terminal);
   await terminal.send("/tasks\r");
-  await terminal.contains("Approve a Socrates plan");
+  await terminal.contains("Approve a Morris plan");
   await selectHandoff(terminal);
   observations.page = listing([]);
   await terminal.send("/tasks\r");
@@ -575,13 +575,13 @@ async function exerciseReview(terminal: PiTerminal): Promise<void> {
   await terminal.contains("Select a saved discovery");
   await terminal.send(down);
   await terminal.send("\r");
-  await terminal.send("/socrates\r");
+  await terminal.send("/morris\r");
   await terminal.contains("When should work begin?");
   await terminal.send(escapeKey);
   await terminal.pump(350);
   observations.page = listing([]);
   await terminal.send("/tasks\r");
-  await terminal.contains("Approve a Socrates plan");
+  await terminal.contains("Approve a Morris plan");
   assert(!terminal.text().includes("No tasks yet"), terminal.text());
   await terminal.send("/plan\r");
   await terminal.contains("Review before creating tasks");
@@ -601,7 +601,7 @@ async function exerciseTitles(
   for (const title of [undefined, "Fix the runtime handoff", "list", "new Another topic"]) {
     const name = title ?? "Discovery";
     titles.push(name);
-    await terminal.send(title === undefined ? "/socrates\r" : `/socrates ${title}\r`);
+    await terminal.send(title === undefined ? "/morris\r" : `/morris ${title}\r`);
     await terminal.contains(`Discovery remains open: ${name}.`);
     const records = store.list(design).reverse();
     assert.deepEqual(
@@ -630,10 +630,10 @@ async function exerciseTitles(
   await terminal.contains("#1 Discovery · interrogating · selected");
   await capture(terminal, "discovery-selected");
   await terminal.send(escapeKey);
-  await terminal.send("/socrates\r");
+  await terminal.send("/morris\r");
   await terminal.contains("Discovery resumed: Discovery.");
   assert.deepEqual(store.list(design).reverse(), records, "Selecting and resuming must preserve records");
-  await terminal.send(`/socrates ${discovery}\r`);
+  await terminal.send(`/morris ${discovery}\r`);
   await terminal.contains(`Discovery remains open: ${discovery}.`);
   const literal = store.list(design).reverse();
   assert.deepEqual(literal.slice(0, -1), records);
@@ -682,7 +682,7 @@ async function exerciseDiscovery(
   await terminal.contains(`#2 Explore independently · ${expected} · selected`);
   await capture(terminal, "discovery-picker", "Select a saved discovery");
   await terminal.send(escapeKey);
-  await terminal.send("/socrates\r");
+  await terminal.send("/morris\r");
   if (columns === wide.columns) {
     await terminal.contains("When should work begin?");
     await capture(terminal, "discovery-question");
@@ -715,12 +715,12 @@ async function exerciseDiscovery(
   await terminal.send("/discoveries\r");
   await terminal.contains("Select a saved discovery");
   await terminal.send("\r");
-  await terminal.send("/socrates\r");
+  await terminal.send("/morris\r");
   await terminal.contains("Specification");
-  await terminal.send("/socrates-status spec\r");
-  await waitAll(terminal, "Socrates v1", "Keep the lead free for research");
+  await terminal.send("/morris-status spec\r");
+  await waitAll(terminal, "Morris v1", "Keep the lead free for research");
   await terminal.send(escapeKey);
-  await terminal.wait(() => !terminal.text().includes("Socrates v1"), "Specification status did not close");
+  await terminal.wait(() => !terminal.text().includes("Morris v1"), "Specification status did not close");
   if (columns === wide.columns) {
     await terminal.send("/spec-freeze\r");
     await terminal.contains("Freeze specification");
@@ -739,7 +739,7 @@ async function exerciseTasksAndArchives(terminal: PiTerminal, archive: string, o
   const { screen } = terminal;
   await restoreTranscript(terminal);
   await terminal.send("/tasks\r");
-  await terminal.contains("Approve a Socrates plan");
+  await terminal.contains("Approve a Morris plan");
   await selectHandoff(terminal);
   await terminal.send("/tasks\r");
   await waitAll(

@@ -328,7 +328,7 @@ try {
           sidebar.screen.display.some((line) =>
             line.slice(Math.floor(sidebar.screen.columns / 2)).includes("Implementation"),
           ),
-        "Socrates sidebar disappeared while the lead displayed an image",
+        "Morris sidebar disappeared while the lead displayed an image",
       );
     } finally {
       await sidebar.close();

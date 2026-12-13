@@ -3,6 +3,7 @@ import { open, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { z } from "zod";
+import { continueDiscovery } from "../discovery/interrogation-continuation.ts";
 import { HandoffPhase, discoverySchema } from "../discovery/model.ts";
 import { TaskDelivery } from "../planning/plan.ts";
 import { specDraft } from "../socrates/spec.ts";
@@ -145,20 +146,15 @@ function discoveryResponse(request: CompletionRequest): Delta {
   };
   if (last.role === "user") {
     const prompt = messageText(last);
-    if (prompt.startsWith("Begin Socrates discovery"))
+    if (prompt.startsWith("Begin Morris discovery"))
       return toolDelta("open-spec", "draft_socrates_specification", dispatchSpec(false));
     if (prompt.startsWith("The operator froze")) return textDelta("Reviewing the frozen plan.");
     assert.ok(prompt.includes(staleBreakdown), prompt);
-    if (prompt.startsWith("Continue the saved Socrates discovery automatically.")) {
-      assert.equal(
-        messages.filter((message) =>
-          messageText(message).startsWith("Continue the saved Socrates discovery automatically."),
-        ).length,
-        1,
-      );
+    if (prompt.startsWith(continueDiscovery)) {
+      assert.equal(messages.filter((message) => messageText(message).startsWith(continueDiscovery)).length, 1);
       return textDelta("The automatic retry left the plan unchanged.");
     }
-    assert.ok(prompt.startsWith("Resume Socrates discovery for the frozen specification."), prompt);
+    assert.ok(prompt.startsWith("Resume Morris discovery for the frozen specification."), prompt);
     return revise("relink-frozen-plan", "draft_implementation_plan", dispatchPlan(true));
   }
   assert.equal(last.role, "tool");
@@ -224,11 +220,9 @@ export class DispatchProvider {
       names.has("draft_implementation_plan") ||
       (names.size === 0 &&
         last?.role === "user" &&
-        [
-          "The operator froze",
-          "Continue the saved Socrates discovery automatically.",
-          "Resume Socrates discovery for the frozen specification.",
-        ].some((prefix) => messageText(last).startsWith(prefix)))
+        ["The operator froze", continueDiscovery, "Resume Morris discovery for the frozen specification."].some(
+          (prefix) => messageText(last).startsWith(prefix),
+        ))
     )
       return discoveryResponse(request);
     assert.ok(
@@ -403,7 +397,7 @@ export async function exerciseInteractiveDispatch(
       );
       await terminal.until("native lead", async () => (await capture()).includes("⊛ 6.1"));
       if (supervision) {
-        await typeLine("/socrates Live Codex approval and supervision");
+        await typeLine("/morris Live Codex approval and supervision");
         await typeLine(
           [
             "Plan a local-only change in this disposable Git project. Produce one.txt with alpha and two.txt with beta,",
@@ -537,7 +531,7 @@ export async function exerciseInteractiveDispatch(
           verifiedDependency: [alphaId, betaId],
         });
       } else {
-        await typeLine("/socrates Interactive markers, local integration only");
+        await typeLine("/morris Interactive markers, local integration only");
         await terminal.until("operator decision opens", async () => {
           const screen = await capture();
           return screen.includes(wait) && screen.includes("Generate independently");
@@ -574,13 +568,11 @@ export async function exerciseInteractiveDispatch(
         await confirmReview("freeze spec");
         await terminal.until("one automatic retry reports the retained blocker", async () => {
           const screen = normalize(await capture());
-          return (
-            screen.includes("The automatic retry left the plan unchanged.") && screen.includes("Resume with /socrates.")
-          );
+          return screen.includes("The automatic retry left the plan unchanged.") && screen.includes(staleBreakdown);
         });
         assert.equal(discovery().planSpecificationRevision, "fixture-stale");
         assert.deepEqual(await issues(), []);
-        await typeLine("/socrates");
+        await typeLine("/morris");
         await terminal.until("frozen plan reconciled", () => {
           const revision = discovery().planSpecificationRevision;
           return revision !== undefined && revision !== "fixture-stale";

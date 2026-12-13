@@ -113,7 +113,7 @@ export function socratesPresentation(
       return {
         state: ActivityState.Paused,
         label: "Brief changed",
-        detail: "Refresh Socrates before continuing",
+        detail: "Refresh Morris before continuing",
       };
     if (spec.exchange) {
       if (!spec.exchange.answer)
@@ -163,7 +163,7 @@ export function socratesPresentation(
       return {
         state: ActivityState.Paused,
         label: "",
-        detail: "Resume with /socrates",
+        detail: "Resume with /morris",
       };
     if (spec.draft === null) return { state: ActivityState.Idle, label: "Specification not drafted" };
     if (counts.stale > 0)
@@ -608,7 +608,7 @@ export function registerSocratesPresentation(
       description: "Toggle lead status",
       handler: toggle,
     });
-  pi.registerCommand("socrates-status", {
+  pi.registerCommand("morris-status", {
     description:
       "Toggle lead status, use min or max to resize, inspect for evidence, or spec to read the full specification",
     async handler(argument, ctx) {
@@ -625,7 +625,7 @@ export function registerSocratesPresentation(
         toggle(ctx);
         return;
       }
-      if (action !== "min" && action !== "max") throw new Error("Use /socrates-status min, max, inspect, or spec");
+      if (action !== "min" && action !== "max") throw new Error("Use /morris-status min, max, inspect, or spec");
       refresh(ctx);
       resizeStatus(action === "max");
     },

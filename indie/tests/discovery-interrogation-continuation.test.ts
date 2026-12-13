@@ -3,7 +3,7 @@ import { acceptedResearchReceipt, interrogationContinuation } from "../discovery
 
 const open = { hasGaps: true, postFreeze: false };
 
-describe("Socrates turn continuation", () => {
+describe("Morris turn continuation", () => {
   test("accepts only a completed research finding for the current discovery", () => {
     const discovery = "f158cdb7-aad2-4e45-80d6-7bbebae23d15";
     const receipt = { purpose: "research", discovery, state: "complete", bindingChanged: false };

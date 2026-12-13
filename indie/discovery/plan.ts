@@ -13,13 +13,13 @@ export function applyDeliveryPolicy(draft: LeadDraft, policy: DeliveryPolicy): L
     const delivery = publishes ? TaskDelivery.PullRequest : TaskDelivery.Local;
     if (task.delivery !== undefined && task.delivery !== delivery)
       throw new Error(
-        `Delivery for ${task.key} conflicts with decision ${policy.decisionId}. Revise the proposal or revisit the Socrates delivery decision.`,
+        `Delivery for ${task.key} conflicts with decision ${policy.decisionId}. Revise the proposal or revisit the Morris delivery decision.`,
       );
     return { ...task, delivery };
   });
   const { pullRequestMerge: previousMerge, ...proposal } = draft;
   if (previousMerge !== undefined && (policy.pullRequests === "none" || previousMerge !== policy.merge))
-    throw new Error("The proposed merge rule conflicts with the Socrates delivery decision");
+    throw new Error("The proposed merge rule conflicts with the Morris delivery decision");
   return policy.pullRequests === "none"
     ? { ...proposal, tasks }
     : { ...proposal, tasks, pullRequestMerge: policy.merge };
@@ -64,7 +64,7 @@ export function handoffDraft(record: Discovery, includeSpecificationApproval = f
   }
   const spec = record.specification;
   if (spec === undefined || spec.draft === null)
-    throw new Error("Start /socrates and review the specification before handing work to the runtime");
+    throw new Error("Start /morris and review the specification before handing work to the runtime");
   const frozen = spec.status === SpecStatus.Frozen && spec.approvalAt !== undefined;
   const gaps = specificationGaps(spec, record.revision);
   if (gaps.length > 0) throw new Error(gaps.join("\n"));

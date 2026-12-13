@@ -360,7 +360,7 @@ process.exit(result.status ?? 1);
         "lead",
         RpcCommand.Prompt,
         scenario === Scenario.Research
-          ? "/socrates Research committed fixture evidence"
+          ? "/morris Research committed fixture evidence"
           : "Delegate repository inspection. Author-only explanation: yellow lighthouse.",
       );
       if (scenario === Scenario.Cancel) {
@@ -483,7 +483,7 @@ process.exit(result.status ?? 1);
           );
           assert.equal(hasReviewInstructions, role === AgentRole.Reviewer);
           if (scenario === Scenario.Research) {
-            assert.match(JSON.stringify(child.messages), /Socrates independent research/u);
+            assert.match(JSON.stringify(child.messages), /Morris independent research/u);
             assert.match(JSON.stringify(child.messages), /Committed source revision/u);
             assert.match(JSON.stringify(child.messages), /Counterevidence or unresolved uncertainty/u);
           }

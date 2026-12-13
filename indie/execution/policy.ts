@@ -47,7 +47,7 @@ export function registerProjectPolicy(
         })
         .parse(params);
       const approved = selectedProject(ctx);
-      if (!approved) throw new Error("Approve a Socrates plan before using its runtime merge policy");
+      if (!approved) throw new Error("Approve a Morris plan before using its runtime merge policy");
       const config = await loadConfig();
       const project = config.runtime.projects.find(
         (item) =>

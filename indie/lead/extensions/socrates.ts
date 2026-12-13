@@ -30,7 +30,7 @@ import { questionEvidenceParameter } from "../../socrates/evidence.ts";
 import { freezeReviewedSpecification, prepareSpecificationFreeze } from "../../socrates/freeze.ts";
 import { askWithEvidence } from "../../socrates/selector.ts";
 import { questionOptions, questionToolFields, registerQuestionTool } from "../../decision/tool.ts";
-import { specificationPanel } from "../../socrates/specification-panel.ts";
+import { morrisMark, specificationPanel } from "../../socrates/specification-panel.ts";
 import { frozenDiscoveryTurn, socratesGuidance } from "../../socrates/guidance.ts";
 import {
   coverageDomains,
@@ -50,6 +50,7 @@ import { TaskBeads } from "../../tasks/service.ts";
 import { reviewPlan } from "../../planning/approval.ts";
 import { showTask } from "../../components/panels.ts";
 
+export const morrisCommand = "morris";
 export const specTool = "draft_socrates_specification";
 
 export function registerSocrates(
@@ -100,7 +101,7 @@ export function registerSocratesControls<T extends SocratesState>(
   async function viewSpecification(ctx: ExtensionContext) {
     const record = await requireBinding(ctx);
     if (!record.specification) {
-      ctx.ui.notify("No Socrates specification selected.", "info");
+      ctx.ui.notify("No Morris specification selected.", "info");
       return;
     }
     approvalPending(true);
@@ -227,7 +228,7 @@ export function registerSocratesControls<T extends SocratesState>(
     signal?: AbortSignal,
   ) {
     const exchange = spec.exchange;
-    if (!exchange || exchange.answer) throw new Error("There is no unanswered Socrates question");
+    if (!exchange || exchange.answer) throw new Error("There is no unanswered Morris question");
     if (!ctx.hasUI) throw new Error("Open the Pi TUI to answer");
     const record = await requireBinding(ctx);
     await checkCurrent(record, spec.acceptedRevision, ctx);
@@ -247,7 +248,7 @@ export function registerSocratesControls<T extends SocratesState>(
           !isDeepStrictEqual(row.leadPlan.draft, record.leadPlan?.draft) ||
           !isDeepStrictEqual(row.specification, spec)
         )
-          throw new Error("This Socrates question changed before the answer was saved");
+          throw new Error("This Morris question changed before the answer was saved");
         row.specification = { ...spec, exchange: { ...exchange, answer } };
       });
       presentation.refresh(ctx);
@@ -262,12 +263,12 @@ export function registerSocratesControls<T extends SocratesState>(
     Type.Object({
       ...questionToolFields,
       decisionId: Type.Optional(
-        Type.String({ description: "Required for a saved Socrates decision. Omit for a standalone question." }),
+        Type.String({ description: "Required for a saved Morris decision. Omit for a standalone question." }),
       ),
       evidence: questionEvidenceParameter,
       options: questionOptions({ evidence: questionEvidenceParameter }),
     }),
-    "A Socrates question must match its saved open decision. Esc leaves that question available for /socrates.",
+    "A Morris question must match its saved open decision. Esc leaves that question available for /morris.",
     async (_call, params, signal, _update, ctx) => {
       if (!ctx.hasUI) throw new Error("Open the Pi TUI to answer");
       if (
@@ -298,7 +299,7 @@ export function registerSocratesControls<T extends SocratesState>(
         spec.acceptedRevision !== record.revision ||
         spec.exchange
       )
-        throw new Error("Resolve the saved Socrates question before asking another");
+        throw new Error("Resolve the saved Morris question before asking another");
       if (!coverageFresh(spec, record.revision) || !assessedSpecDraft.safeParse(spec.draft).success)
         throw new Error(
           "Save current assessments before asking a new question. Review recent changes and update the affected properties.",
@@ -322,7 +323,7 @@ export function registerSocratesControls<T extends SocratesState>(
           !isDeepStrictEqual(row.leadPlan.draft, record.leadPlan?.draft) ||
           !isDeepStrictEqual(row.specification, spec)
         )
-          throw new Error("The Socrates draft changed before asking");
+          throw new Error("The Morris draft changed before asking");
         checkReview?.(row, ctx);
         row.specification = pending;
       });
@@ -333,7 +334,7 @@ export function registerSocratesControls<T extends SocratesState>(
           {
             type: "text",
             text: !answer
-              ? "Question remains open. Wait for the operator to resume with /socrates."
+              ? "Question remains open. Wait for the operator to resume with /morris."
               : `Operator answer for ${prompt.decisionId}: ${answer.text}`,
           },
         ],
@@ -342,8 +343,9 @@ export function registerSocratesControls<T extends SocratesState>(
     },
   );
 
-  pi.registerCommand("socrates", {
-    description: `Start or inspect Socrates discovery for ${scope.subject}`,
+  const discovery = scope.discovery === true ? "Morris discovery" : `Morris discovery for ${scope.subject}`;
+  pi.registerCommand(morrisCommand, {
+    description: `Start or inspect ${discovery}`,
     async handler(_argument, ctx) {
       if (!ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
       await scope.select?.(_argument, ctx);
@@ -352,11 +354,11 @@ export function registerSocratesControls<T extends SocratesState>(
       if (spec) presentation.open(ctx);
       if (spec?.status === SpecStatus.Interrogating) {
         await socratesGuidance();
-        if (record.revision !== spec.acceptedRevision) throw new Error("Refresh the Socrates brief before resuming");
+        if (record.revision !== spec.acceptedRevision) throw new Error("Refresh the Morris brief before resuming");
         await checkCurrent(record, spec.acceptedRevision, ctx);
         if (spec.exchange) {
           if (spec.exchange.answer || (await showQuestion(ctx, spec)) !== undefined)
-            pi.sendUserMessage("Resume Socrates discovery using the recorded operator answer.");
+            pi.sendUserMessage("Resume Morris discovery using the recorded operator answer.");
           return;
         }
         if (
@@ -366,7 +368,7 @@ export function registerSocratesControls<T extends SocratesState>(
           (scope.discovery === true ? specificationGaps(spec, record.revision) : propertyGaps(spec, record.revision))
             .length > 0
         ) {
-          pi.sendUserMessage(`Resume Socrates discovery for ${scope.subject}.`);
+          pi.sendUserMessage(`Resume ${discovery}.`);
           return;
         }
       }
@@ -380,7 +382,7 @@ export function registerSocratesControls<T extends SocratesState>(
           const blocker = scope.frozenHandoffBlocker?.(record);
           if (blocker !== undefined) {
             pi.sendUserMessage(
-              `Resume Socrates discovery for the frozen specification. Resolve this handoff blocker: ${blocker}\nRevise the plan or update its assessments, or offer /spec-reopen if the specification itself must change.`,
+              `Resume Morris discovery for the frozen specification. Resolve this handoff blocker: ${blocker}\nRevise the plan or update its assessments, or offer /spec-reopen if the specification itself must change.`,
             );
             return;
           }
@@ -389,7 +391,7 @@ export function registerSocratesControls<T extends SocratesState>(
         return;
       }
       if (record.revision === null || record.leadPlan?.mode !== LeadMode.Planning)
-        throw new Error("Start Socrates before approving implementation");
+        throw new Error("Start Morris before approving implementation");
       await socratesGuidance();
       const acceptedRevision = record.revision;
       await checkCurrent(record, acceptedRevision, ctx);
@@ -406,7 +408,7 @@ export function registerSocratesControls<T extends SocratesState>(
         if (scope.discovery !== true) row.leadPlan = { ...row.leadPlan, draft: null };
       });
       presentation.open(ctx);
-      pi.sendUserMessage(`Begin Socrates discovery for ${scope.subject} using the shared procedure.`);
+      pi.sendUserMessage(`Begin ${discovery}.`);
     },
   });
   const specificationParameters = Type.Object({
@@ -485,9 +487,13 @@ export function registerSocratesControls<T extends SocratesState>(
   });
   pi.registerTool<typeof specificationParameters, { gaps: string[]; recap: string[] | undefined }>({
     name: specTool,
-    label: "Draft Socrates specification",
+    label: "Draft Morris specification",
     renderCall(_args, theme) {
-      return new Text(theme.fg("toolTitle", theme.bold("Draft Socrates specification")), 0, 0);
+      return new Text(
+        `${theme.fg("accent", morrisMark)} ${theme.fg("toolTitle", theme.bold("Morris · Draft specification"))}`,
+        0,
+        0,
+      );
     },
     renderResult(result, _options, theme, context) {
       const text =
@@ -515,9 +521,9 @@ export function registerSocratesControls<T extends SocratesState>(
           record.revision !== row.revision ||
           row.leadPlan?.mode !== LeadMode.Planning
         )
-          throw new Error("Start or refresh Socrates before drafting");
+          throw new Error("Start or refresh Morris before drafting");
         if (specification.exchange && !specification.exchange.answer)
-          throw new Error("Resume /socrates to resolve the open question before replacing the draft");
+          throw new Error("Resume /morris to resolve the open question before replacing the draft");
         if (
           !isDeepStrictEqual(record.specification, specification) ||
           !isDeepStrictEqual(record.leadPlan?.draft, row.leadPlan.draft)
@@ -571,8 +577,7 @@ export function registerSocratesControls<T extends SocratesState>(
         message =
           "Properties satisfied or accounted for. Update the proposed beads if the specification changed. Studio opens freeze review when both are ready.";
       else
-        message =
-          "Draft saved. The operator can inspect it with /socrates-status spec and freeze it with /spec-freeze.";
+        message = "Draft saved. The operator can inspect it with /morris-status spec and freeze it with /spec-freeze.";
       const answered = record.specification?.exchange;
       const draft = spec?.draft;
       const decision =
@@ -606,7 +611,7 @@ export function registerSocratesControls<T extends SocratesState>(
     if (!ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
     const record = await requireBinding(ctx);
     const review = prepareSpecificationFreeze(record, scope.discovery === true ? "discovery" : "managed");
-    if (review.kind === "gaps") throw new Error(`Continue /socrates before freezing: ${review.gaps.join(", ")}`);
+    if (review.kind === "gaps") throw new Error(`Continue /morris before freezing: ${review.gaps.join(", ")}`);
     if (review.kind === "blocked") throw new Error(`Resolve the blocking questions and draft against ${scope.subject}`);
     approvalPending(true);
     try {
@@ -634,18 +639,18 @@ export function registerSocratesControls<T extends SocratesState>(
           customType: frozenDiscoveryTurn,
           display: false,
           content:
-            "The operator froze the Socrates specification. Review the proposed beads and requirement links now. If the work breakdown changes, save current property assessments against it. Studio offers execution review when the frozen plan is ready.",
+            "The operator froze the Morris specification. Review the proposed beads and requirement links now. If the work breakdown changes, save current property assessments against it. Studio offers execution review when the frozen plan is ready.",
         },
         { triggerTurn: true },
       );
     } else {
       pi.sendUserMessage(
-        "The operator froze the Socrates specification. Draft its implementation graph. Link each task to requirement IDs and own only normalized worktree-relative paths. Wait for /plan-approve before editing.",
+        "The operator froze the Morris specification. Draft its implementation graph. Link each task to requirement IDs and own only normalized worktree-relative paths. Wait for /plan-approve before editing.",
       );
     }
   }
   pi.registerCommand("spec-freeze", {
-    description: "Freeze the reviewed Socrates specification",
+    description: "Freeze the reviewed Morris specification",
     handler: (_argument, ctx) => reviewFreeze(ctx),
   });
   return { ...presentation, checkReview, reviewFreeze };

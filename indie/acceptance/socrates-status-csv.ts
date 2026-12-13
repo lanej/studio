@@ -69,7 +69,7 @@ export async function checkCsvWorkflow(
     assert(row !== null, kind);
     return csvRecord.parse(JSON.parse(row.record));
   };
-  await terminal.send("/socrates CSV guided\r");
+  await terminal.send("/morris CSV guided\r");
   await terminal.waitForRail();
   await terminal.send(`${csvBrief}\r`);
   await terminal.contains(csvDiagram);
@@ -168,7 +168,7 @@ export async function checkCsvWorkflow(
   await terminal.waitForRail();
   assert.equal(saved("guided").specification.exchange?.answer, undefined);
   await terminal.resize(60, 24);
-  await terminal.send("/socrates\r");
+  await terminal.send("/morris\r");
   for (const text of [
     csvContext,
     "→ Shared validator",
@@ -235,7 +235,7 @@ export async function checkCsvWorkflow(
   assert.equal(guided.specification.draft.requirements[0]?.acceptance, csvAcceptance);
 
   await terminal.resize(128, 34);
-  await terminal.send("/socrates CSV complete\r");
+  await terminal.send("/morris CSV complete\r");
   await terminal.waitForRail();
   const start = provider.requests.length;
   await terminal.send(`${csvComplete}\r`);
@@ -295,9 +295,13 @@ export async function checkCsvWorkflow(
   const frozen = saved("complete");
   assert.equal(frozen.specification.status, "frozen");
   assert(!("approved" in frozen) && !("handoff" in frozen));
-  await terminal.send("/socrates-status spec\r");
-  await terminal.contains("Socrates v1");
+  await terminal.send("/morris-status spec\r");
+  await terminal.contains("Morris v1");
+  assertMark(terminal, "Morris v1", "◉", "accent");
   await terminal.contains("Requirements");
   await terminal.capture("workflow-specification");
   await terminal.send("\x1b");
+  await terminal.send("/morris-end\r");
+  await terminal.contains("Direct coding. Resume a saved discovery with /discoveries.");
+  assert.deepEqual(saved("complete"), frozen);
 }

@@ -137,7 +137,7 @@ function fixtureProvider(state: string) {
     if (match === null && !prompt.startsWith("Reassess the edited document properties")) {
       if (prompt.includes("Check the closed editor lifecycle"))
         return text("The editor remains closed until you explicitly open documents.");
-      if (prompt.includes("The operator froze the Socrates specification"))
+      if (prompt.includes("The operator froze the Morris specification"))
         return text("The specification is frozen. The existing implementation plan remains ready for review.");
       errors.push("The native agent did not receive selection feedback");
       return text("Missing bound feedback.");

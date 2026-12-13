@@ -124,7 +124,7 @@ function protectedReason(record: DocumentState, kind: DocumentKind, ownerKind: D
       return "Reopen the frozen specification in Studio before editing";
     if (record.specification.acceptedRevision !== record.revision)
       return "Refresh the accepted task revision in Studio";
-    if (record.specification.exchange) return "Resolve the pending Socrates exchange in Studio before editing";
+    if (record.specification.exchange) return "Resolve the pending Morris exchange in Studio before editing";
   } else if (
     ownerKind === DocumentOwnerKind.Attempt &&
     record.specification &&
@@ -836,7 +836,7 @@ export class PlanningDocuments implements PlanningDocumentHooks {
 }
 
 function feedbackPrompt(request: FeedbackRecord): string {
-  return `Studio document feedback ${request.requestId}\n${JSON.stringify({ ref: request.ref, baseRevision: request.baseRevision, bufferIdentity: request.bufferIdentity, range: request.range, selectedText: request.selectedText, message: request.message })}\nThe selection may contain unsaved text. Respond in this chat and revise only the bound Studio documents through their guarded tools. This is not a Socrates answer or approval. Call ${documentOutcomeTool} with requestId ${request.requestId} and a concise outcome when finished.`;
+  return `Studio document feedback ${request.requestId}\n${JSON.stringify({ ref: request.ref, baseRevision: request.baseRevision, bufferIdentity: request.bufferIdentity, range: request.range, selectedText: request.selectedText, message: request.message })}\nThe selection may contain unsaved text. Respond in this chat and revise only the bound Studio documents through their guarded tools. This is not a Morris answer or approval. Call ${documentOutcomeTool} with requestId ${request.requestId} and a concise outcome when finished.`;
 }
 
 function changedRange(before: string, after: string): { startLine: number; endLine: number } {
