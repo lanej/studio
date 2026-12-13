@@ -204,7 +204,7 @@ test("one object read returns the independent evidence behind a grouped PR updat
     tracking.inbox.record(delivery.id, tracking.inbox.render(delivery.id, notice));
     const members = tracking.inbox.list(f.pr.ownerAgentId, 0, false, true).messages;
     const grouped = renderDigest(members);
-    expect(grouped.body).toBe(`[owner/repo #42](${url}) · Merge conflict · Checks failed · Inspect merge conflict`);
+    expect(grouped.body).toBe(`[owner/repo #42](${url}) · Merge conflict · Checks failed · Resolve the merge conflict`);
     const evidence = f.messages.read(url, f.pr.ownerAgentId);
     expect(evidence.hasMore).toBe(false);
     expect(evidence.message.items.map(({ id }) => id)).toEqual(grouped.messageIds);

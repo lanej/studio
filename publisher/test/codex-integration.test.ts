@@ -678,7 +678,7 @@ test("automatic recovery skips a full historical page before selecting current u
       hook_event_name: "SessionStart",
       source: "resume",
     });
-    assert(output.includes("Merge conflict"));
+    assert(output.includes("Resolve the merge conflict"));
     assert(store.inbox.get(current.id)?.acknowledgedAt === undefined);
     assert.equal(store.inbox.get(current.id)?.body, "Current notification after a full historical page");
     assert(

@@ -11,6 +11,7 @@ import {
 } from "../security/notifications.js";
 import { validIssue } from "../github/issue-identity.js";
 import type { AgentMessage } from "../tracking/inbox.js";
+import { actionNextStep, nextStepDefaults } from "./next-steps.js";
 
 export function quoteReceiptArgument(value: string): string {
   return "'" + value.replaceAll("'", "'\"'\"'") + "'";
@@ -59,14 +60,23 @@ function heading(view: NoticeView, nextAction?: string): string {
   return `${outcome} · ${link}${chain}`;
 }
 
-export function renderDirectNotice(notice: SafeNotice, checkRepairAllowed = false): string {
-  return heading(noticeView(notice, ""), checkRepairAction(notice, checkRepairAllowed));
+export function renderDirectNotice(
+  notice: SafeNotice,
+  checkRepairAllowed = false,
+  configuredAction?: string | false,
+): string {
+  const view = noticeView(notice, "");
+  if (configuredAction === false) return heading(view);
+
+  const action = actionNextStep(notice, checkRepairAllowed);
+
+  return heading(view, action === undefined ? undefined : (configuredAction ?? nextStepDefaults[action]));
 }
 
-function checkRepairAction(notice: SafeNotice, allowed: boolean | undefined): string | undefined {
-  if (notice.kind === "check_failed" && notice.role === "owner" && allowed === true) return "Fix failing checks";
-
-  return undefined;
+export function renderMergeNotice(notice: SafeNotice, summary: string, nextStep?: string): string {
+  const view = noticeView(notice, "");
+  const line = heading({ ...view, title: summary });
+  return nextStep === undefined ? line : `${line} · ${nextStep}`;
 }
 
 export function renderTerminalNotice(body: string): string {
@@ -117,14 +127,14 @@ const signalPriority = [
 
 type PRSignal = (typeof signalPriority)[number];
 
-const nextActions: Record<PRSignal, string> = {
-  conflict: "Inspect merge conflict",
+const nextActions: Record<PRSignal, string | undefined> = {
+  conflict: "Waiting for the PR owner to resolve the conflict",
   check_failed: "Inspect failed checks",
-  changes_requested: "Inspect requested changes",
-  feedback_assessment: "Inspect feedback for owner assessment",
-  review_feedback: "Inspect review feedback",
-  blocked: "Inspect merge prerequisites",
-  review_unavailable: "Check review status",
+  changes_requested: "Waiting for the PR owner to address the requested changes",
+  feedback_assessment: undefined,
+  review_feedback: "Waiting for the PR owner to address the feedback",
+  blocked: undefined,
+  review_unavailable: undefined,
   ready: "Inspect readiness evidence",
   checks_completed: "Check merge readiness",
   checks_passed: "Check merge readiness",
@@ -151,30 +161,40 @@ function presentDigestEntry(
   view: NoticeView,
   notice: SafeNotice,
   shown: MessagePresentation | undefined,
-  checkRepairAllowed: boolean | undefined,
+  message: AgentMessage,
 ): DigestEntry {
   const entry: DigestEntry = view;
   const status = shown?.status;
   if (shown?.nextStep !== undefined) {
     entry.nextStep = shown.nextStep;
-    if (status === undefined && shown.summary !== undefined) entry.title = shown.summary;
   }
 
   if (notice.mergeState === EntryState.WaitingOwner && notice.assessment === "pending" && notice.head !== undefined) {
     entry.ownerAssessmentHead = notice.head;
   }
 
+  if (
+    status === undefined &&
+    shown?.summary !== undefined &&
+    (shown.nextStep !== undefined || notice.kind === "merge")
+  ) {
+    entry.title = shown.summary;
+  }
+
   if (status !== undefined) {
     entry.title = {
       ready: "Ready",
       review_unavailable: "Checks complete · review status unavailable",
-      blocked: "Checks complete · merge prerequisites not met",
-      feedback_assessment: "Checks complete · Review feedback requires owner assessment",
+      blocked: shown?.summary ?? "Merge blocked · Blocker details unavailable",
+      feedback_assessment: shown?.summary ?? "Checks complete · Review feedback requires owner assessment",
     }[status];
   }
 
-  const nextAction = status === undefined ? checkRepairAction(notice, checkRepairAllowed) : undefined;
-  if (nextAction !== undefined) entry.nextAction = nextAction;
+  const action =
+    status === undefined && message.ownerActionAllowed !== false
+      ? actionNextStep(notice, message.checkRepairAllowed)
+      : undefined;
+  if (action !== undefined) entry.nextAction = shown?.nextAction ?? nextStepDefaults[action];
 
   const signal = status ?? notice.kind;
   const head = shown?.head ?? notice.head;
@@ -205,7 +225,7 @@ export function digestGroups(
     };
     const view = noticeView(notice, message.actionId);
     const shown = presentation?.(message);
-    const entry = presentDigestEntry(view, notice, shown, message.checkRepairAllowed);
+    const entry = presentDigestEntry(view, notice, shown, message);
     const key = entry.group.url ?? (notice.kind === "issue" ? notice.subject?.id : undefined) ?? "octo";
     let group = groups.get(key);
     if (!group) {
@@ -248,7 +268,8 @@ function renderRevisionLine(reference: string, signals: ReadonlyMap<PRSignal, Si
   const reasons = ordered.map(({ signal, title, count }) =>
     withCount(signal === "ready" && first.signal !== "ready" ? "Readiness reported" : title, count),
   );
-  return [reference, ...reasons, first.nextStep ?? first.nextAction ?? nextActions[first.signal]].join(" · ");
+  const next = first.nextStep ?? first.nextAction ?? nextActions[first.signal];
+  return [reference, ...reasons, ...(next === undefined ? [] : [next])].join(" · ");
 }
 
 function summarizeDigestEntries(entries: DigestEntry[], coveredMerges: ReadonlySet<string>) {

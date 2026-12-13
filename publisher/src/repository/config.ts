@@ -18,6 +18,16 @@ export function loadRepositoryConfig(root: string) {
   if (!Check(ConfigSchema, config)) throw new Error(`Invalid ${policy.name} configuration`);
   for (const text of Object.values(config.notifications?.instructions ?? {}))
     if (Buffer.byteLength(text) > 1000) throw new Error("Instruction text exceeds 1000 UTF-8 bytes");
+  const checkLabels = config.notifications?.check_labels;
+  for (const [name, label] of Object.entries(checkLabels ?? {}))
+    if (
+      name.length === 0 ||
+      Buffer.byteLength(name) > 300 ||
+      /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name) ||
+      label.trim() !== label
+    )
+      throw new Error("Check labels require a nonempty provider name and a trimmed display label");
+
   const nextSteps = config.notifications?.next_steps;
   for (const text of Object.values(nextSteps ?? {})) {
     if (text.trim() !== text || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text) || Buffer.byteLength(text) > 140)
@@ -54,5 +64,6 @@ export function loadRepositoryConfig(root: string) {
     ...(!config.merging?.check_substitutions ? {} : { checkSubstitutions: config.merging.check_substitutions }),
     instructions: config.notifications?.instructions ?? {},
     ...(nextSteps === undefined ? {} : { nextSteps }),
+    ...(checkLabels === undefined ? {} : { checkLabels }),
   };
 }

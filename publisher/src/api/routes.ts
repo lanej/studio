@@ -294,6 +294,7 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
           const publicPolicy = { ...policy };
           delete publicPolicy.checkSubstitutions;
           delete publicPolicy.nextSteps;
+          delete publicPolicy.checkLabels;
           return {
             pr: wirePR(pr),
             repositoryPolicy: wire(DomainRepositoryAutomationPolicySchema, publicPolicy),

@@ -1,3 +1,4 @@
+import { configuredNextStep } from "../notifications/next-steps.js";
 import { RepositoryPolicyMonitor } from "./monitor.js";
 import { inheritedAutomation, matchesBinding } from "./policy.js";
 import { RepositoryPolicyStore } from "./store.js";
@@ -268,7 +269,8 @@ export class RepositoryPolicies {
   nextStep(prId: string, agentId: string, state: NextStep): string | undefined {
     const policy = this.get(prId);
     if (policy?.nextSteps === undefined || policy.ownerId !== agentId) return undefined;
-    return matchesBinding(policy, this.tracking.prContext(prId)) ? policy.nextSteps[state] : undefined;
+    if (!matchesBinding(policy, this.tracking.prContext(prId))) return undefined;
+    return configuredNextStep(policy.nextSteps, state);
   }
 
   instructions(prId: string, agentId: string, states: NotificationState[]): string | undefined {

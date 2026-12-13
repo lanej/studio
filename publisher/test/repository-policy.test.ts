@@ -291,6 +291,9 @@ test("enrollment verifies repository identity and typed inspection exposes polic
     const other = f.c.tracking.track("https://github.com/other/repo/pull/2", owner, f.root);
     expect(f.c.store.repositories.get(other.id)).toBeUndefined();
     await f.c.start();
+    await writeFile(join(f.root, "publisher.toml"), config + '[notifications.check_labels]\n"CI" = "Build"\n');
+    f.c.store.repositories.tick();
+    expect(f.c.store.repositories.get(f.pr.id)?.checkLabels).toEqual({ CI: "Build" });
     const response = await schedulerClient(join(f.directory, "state")).getTrackedPullRequest({ id: f.pr.id });
     if (response.repositoryPolicy === undefined) throw new Error("Missing typed policy");
     expect(unwire(DomainRepositoryAutomationPolicySchema, response.repositoryPolicy)).toMatchObject({
@@ -307,6 +310,26 @@ test("enrollment verifies repository identity and typed inspection exposes polic
     await f.close();
   }
 });
+test("check labels reject markup and provider keys containing control characters", async () => {
+  const f = await fixture();
+  try {
+    const path = join(f.root, "publisher.toml");
+    for (const [name, label] of [
+      ["check / lint", "*invalid*"],
+      ["check\nembedded newline", "TypeScript quality"],
+      ["check\nembedded newline", "*invalid*"],
+    ] as const) {
+      await writeFile(
+        path,
+        config + "[notifications.check_labels]\n" + JSON.stringify(name) + " = " + JSON.stringify(label) + "\n",
+      );
+      expect(() => load(f.root)).toThrow();
+    }
+  } finally {
+    await f.close();
+  }
+});
+
 test("repository policy prefers the canonical filename and fails closed when it is invalid", async () => {
   const f = await fixture();
   try {

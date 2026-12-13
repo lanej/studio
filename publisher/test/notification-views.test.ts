@@ -35,6 +35,26 @@ function message(head: string, id: string): AgentMessage {
   };
 }
 
+test("a grouped subscriber digest explains the block without assigning a repair", () => {
+  const head = "a".repeat(40);
+  const checksNotice: SafeNotice = {
+    version: 1,
+    kind: "checks_passed",
+    prUrl: pr,
+    head,
+    role: "observer",
+    assessment: "not_required",
+  };
+  const blocked = { ...message(head, "blocked"), notice: checksNotice };
+  const checks = { ...message(head, "checks"), notice: checksNotice };
+  const digest = renderDigest([blocked, checks], (row) =>
+    row.id === blocked.id ? { status: "blocked", summary: "Checks complete · A required check has not reported" } : {},
+  );
+  expect(digest.body).toBe(
+    `[owner/repo #13](${pr}) · Checks complete · A required check has not reported · Checks passed`,
+  );
+});
+
 test("notice links identify both the pull request and its exact commit", () => {
   const head = "a".repeat(40),
     notice: SafeNotice = {
@@ -73,8 +93,8 @@ test("digests group typed entries by PR while retaining pinned evidence in the i
     `${pr}/commits/${"b".repeat(40)}`,
   ]);
   expect(digest.body.split("\n")).toEqual([
-    `Review feedback · [owner/repo #13](${pr}) @ aaaaaaaa`,
-    `Review feedback · [owner/repo #13](${pr}) @ bbbbbbbb`,
+    `Address the review feedback · [owner/repo #13](${pr}) @ aaaaaaaa`,
+    `Address the review feedback · [owner/repo #13](${pr}) @ bbbbbbbb`,
   ]);
   expect(digest.body).not.toContain("/commits/");
   expect(digest.body).not.toContain(first.body);
@@ -155,7 +175,7 @@ test("five matching review updates share one linked reason and read command with
   const rendered = renderDigest(messages, () => ({
     instructions: "Inspect and address actionable review findings using the installed project guidance.",
   }));
-  expect(rendered.body).toBe(`Review feedback · [lanej/dotfiles #213](${url}) (5)`);
+  expect(rendered.body).toBe(`Address the review feedback · [lanej/dotfiles #213](${url}) (5)`);
   expect(rendered.messageIds).toEqual(actions);
   expect(rendered.body).not.toContain(messages[0]?.body ?? "Hostile");
   expect(messages.map((row) => row.notice.assessmentId)).toEqual(assessments);
@@ -266,7 +286,7 @@ test("three feedback findings share one linked heading without a read command", 
     },
   }));
   const result = renderDigest(rows);
-  expect(result.body).toBe(`Review feedback · [lanej/dotfiles #369](${url}) (3)`);
+  expect(result.body).toBe(`Address the review feedback · [lanej/dotfiles #369](${url}) (3)`);
   expect(messageReceiptId(result.body)).toBeUndefined();
   expect(messageReceiptId("Historical body\n<!-- publisher-receipt:70aec191 -->")).toBe("70aec191");
   for (const old of ["ack", "merge"])

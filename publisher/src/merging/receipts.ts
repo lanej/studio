@@ -9,13 +9,16 @@ import {
   type PRObservation,
   type TrackedPR,
 } from "../tracking/types.js";
-import { checkGate, feedbackKey, fingerprint, graphKey, reviewGate } from "./policy.js";
+import { checkGate, feedbackKey, fingerprint, graphKey, pendingReviewReason, reviewGate } from "./policy.js";
 import { currentMergeChecks } from "./checks.js";
 import { ChainState, EntryState, isOwnerAssessmentWait, terminal, type MergeEntry } from "./contracts.js";
 import type { MergeSnapshot } from "./github.js";
 import type { MergeStore } from "./store.js";
-import type { MessagePresentation, ReceiptTarget, RepositoryNextStep } from "./receipt-types.js";
+import type { CheckBlocker, MessagePresentation, ReceiptTarget, RepositoryNextStep } from "./receipt-types.js";
 import { NoticeSubjectKind } from "../security/notifications.js";
+import type { NextStep } from "../repository/contracts.js";
+import { activeBlocker, blockerPrompt, mergeBlocker, observedCheckBlocker } from "./blockers.js";
+import { actionNextStep, nextStepDefaults } from "../notifications/next-steps.js";
 
 // Timing and provider diagnostics may arrive late without changing merge eligibility.
 function eligibilityChecks(evidence: PRObservation["checks"] | undefined) {
@@ -98,6 +101,7 @@ export class ReceiptMerges {
       const inferred = this.store.inferredChecks(pr, names);
       return fingerprint(JSON.stringify(names) === JSON.stringify(inferred) ? null : inferred);
     }
+    const blocker = activeBlocker(entry);
     return fingerprint([
       entry.id,
       entry.method,
@@ -110,6 +114,7 @@ export class ReceiptMerges {
       entry.ready?.feedback,
       this.store.chain(entry.chainId).state,
       this.store.busy(pr.id),
+      ...(blocker === undefined ? [] : [mergeBlocker(blocker)]),
     ]);
   }
 
@@ -121,49 +126,79 @@ export class ReceiptMerges {
     const taskInstructions =
       prId === undefined ? undefined : this.store.agentInstructions(prId, message.recipientAgentId);
     const readiness = this.readinessPresentation(message);
+    const action =
+      message.applicable && message.ownerActionAllowed === true && message.notice !== undefined
+        ? actionNextStep(message.notice, message.checkRepairAllowed)
+        : undefined;
     const instructions = [readiness.instructions, this.repositoryInstructions?.(message), taskInstructions]
       .filter((value) => value !== undefined && value !== "")
       .join("\n");
     return {
       ...readiness,
       ...this.workflowNextStep(message),
+      ...(action === undefined || prId === undefined
+        ? {}
+        : { nextAction: this.nextStep(prId, message.recipientAgentId, action) }),
       ...(instructions === "" ? {} : { instructions }),
     };
   };
 
+  private nextStep(prId: string, agentId: string, state: NextStep): string {
+    return this.repositoryNextStep?.(prId, agentId, state) ?? nextStepDefaults[state];
+  }
+
+  private blockedNextStep(prId: string, agentId: string, state: NextStep): string {
+    return blockerPrompt(state, (key) => this.repositoryNextStep?.(prId, agentId, key));
+  }
+
   private workflowNextStep(message: AgentMessage): Pick<MessagePresentation, "summary" | "nextStep"> {
     const { notice, workflowPRId } = message;
-    if (!message.applicable || workflowPRId === undefined || notice?.kind !== "merge" || notice.role !== "owner")
-      return {};
+    if (!message.applicable || workflowPRId === undefined || notice?.kind !== "merge") return {};
     const state = notice.mergeState;
     if (state === EntryState.WaitingOwner && notice.assessment === "pending") {
       const nextStep = this.repositoryNextStep?.(workflowPRId, message.recipientAgentId, "owner_review_required");
       return nextStep === undefined ? {} : { summary: "Owner assessment required", nextStep };
     }
-    if (state === EntryState.WaitingOwner || state === EntryState.Blocked || state === EntryState.Uncertain) {
-      const uncertain = state === EntryState.Uncertain;
-      const nextStep = this.repositoryNextStep?.(
-        workflowPRId,
-        message.recipientAgentId,
-        uncertain ? "merge_uncertain" : "merge_blocked",
-      );
-      return nextStep === undefined
-        ? {}
-        : { summary: uncertain ? "Merge outcome unconfirmed" : "Merge blocked", nextStep };
-    }
-    return {};
+    if (state !== EntryState.WaitingOwner && state !== EntryState.Blocked && state !== EntryState.Uncertain) return {};
+
+    const pr = this.tracking.store.pr(workflowPRId);
+    const isOwner = notice.role === "owner" && pr.ownerAgentId === message.recipientAgentId;
+    if (state === EntryState.Uncertain)
+      return isOwner
+        ? {
+            summary: "Merge outcome unconfirmed",
+            nextStep: this.nextStep(pr.id, message.recipientAgentId, "merge_uncertain"),
+          }
+        : { summary: "Merge outcome unconfirmed" };
+
+    const entry = this.store.noticeEntry(message.id);
+    const [key, reason] = this.store.describeBlocker(pr, entry?.state === state ? entry.detail : "");
+    return {
+      summary: `Merge blocked · ${reason}`,
+      ...(isOwner && pr.observation?.lifecycle === "open"
+        ? { nextStep: this.blockedNextStep(pr.id, message.recipientAgentId, key) }
+        : {}),
+    };
   }
 
   private readinessPresentation(message: AgentMessage): MessagePresentation {
     const selected = this.selection(message);
     if (!selected) return this.waitingOwnerPresentation(message);
     const { action, pr, head } = selected;
-    if (!pr.observation || feedbackKey(pr.observation) === undefined)
+    if (!pr.observation || feedbackKey(pr.observation) === undefined) {
+      const [state, reason] = mergeBlocker(
+        (pr.observation && pendingReviewReason(pr.observation)) ?? "Complete review evidence is required",
+      );
+      const pending = state === "pending_review";
       return {
-        summary: "Checks passed · review status unavailable",
-        status: "review_unavailable",
+        summary: `Checks complete · ${reason}`,
+        status: pending ? "blocked" : "review_unavailable",
         head,
+        ...(pr.ownerAgentId === message.recipientAgentId
+          ? { nextStep: this.nextStep(pr.id, message.recipientAgentId, state) }
+          : {}),
       };
+    }
     const cached = this.store.noticeReadiness(pr.id);
     if (
       !cached ||
@@ -176,14 +211,21 @@ export class ReceiptMerges {
       return { defer: true };
     if (cached.eligible) return this.readyPresentation(pr, message, cached.target, cached.checkedAt);
     const feedbackAssessment = cached.reason === "Review feedback requires owner assessment";
-    const nextStep = feedbackAssessment
-      ? undefined
-      : this.repositoryNextStep?.(pr.id, message.recipientAgentId, "merge_blocked");
+    const [state, reason] = this.store.describeBlocker(pr, cached.reason, cached.checkBlocker);
+    const nextStep =
+      pr.ownerAgentId === message.recipientAgentId
+        ? this.blockedNextStep(pr.id, message.recipientAgentId, state)
+        : undefined;
+    const checksPassed =
+      action.blocker.kind === "check_results" && action.blocker.checks.every((check) => check.conclusion === "success");
+    const namedCheck = state === "required_check_failed" || state === "required_check_missing";
+    const completion = checksPassed ? "Checks passed" : "Checks complete";
+    const summary = namedCheck ? reason : `${completion} · ${reason}`;
     return {
       head,
       status: feedbackAssessment ? "feedback_assessment" : "blocked",
       ...(nextStep === undefined ? {} : { nextStep }),
-      summary: `${action.blocker.kind === "check_results" && action.blocker.checks.every((check) => check.conclusion === "success") ? "Checks passed" : "Checks complete"} · ${publicReason(cached.reason)}`,
+      summary,
       ...(feedbackAssessment
         ? {
             instructions:
@@ -232,26 +274,25 @@ export class ReceiptMerges {
     const isOwner = message.recipientAgentId === pr.ownerAgentId;
     const entry = this.store.entries(pr.id).find((item) => !terminal(item.state));
     const autoMerge = entry?.autoMerge === true;
-    const blocked = entry?.state === EntryState.WaitingOwner && !isOwnerAssessmentWait(entry);
-    const waitingForOwner = autoMerge && !blocked && this.store.ownerAssessment(pr) === undefined;
-    let nextStep = isOwner ? "Request merge" : "Waiting for the PR owner to request merge";
-    if (blocked) {
-      nextStep = "Inspect the merge blocker";
-    } else if (waitingForOwner) {
-      nextStep = isOwner
-        ? "Review this commit and record readiness for auto-merge"
-        : "Auto-merge is waiting for the PR owner's review";
+    const blocked = activeBlocker(entry);
+    if (blocked !== undefined) {
+      const [state, reason] = this.store.describeBlocker(pr, blocked);
+      return {
+        summary: `Merge blocked · ${reason}`,
+        status: "blocked",
+        head: target.head,
+        ...(isOwner ? { nextStep: this.blockedNextStep(pr.id, message.recipientAgentId, state) } : {}),
+      };
+    }
+    const waitingForOwner = autoMerge && this.store.ownerAssessment(pr) === undefined;
+    let nextStep = isOwner ? nextStepDefaults.ready : "Waiting for the PR owner to request merge";
+    if (waitingForOwner) {
+      nextStep = isOwner ? nextStepDefaults.owner_review_required : "Auto-merge is waiting for the PR owner's review";
     } else if (autoMerge) {
       nextStep = "Publisher will recheck eligibility before merging";
     }
 
-    const state = blocked
-      ? "merge_blocked"
-      : waitingForOwner
-        ? "owner_review_required"
-        : autoMerge
-          ? undefined
-          : "ready";
+    const state = waitingForOwner ? "owner_review_required" : autoMerge ? undefined : "ready";
     const configured =
       state === undefined ? undefined : this.repositoryNextStep?.(pr.id, message.recipientAgentId, state);
     return {
@@ -348,10 +389,12 @@ export class ReceiptMerges {
             (this.store.tracking.pr(d.prerequisiteId).observation?.lifecycle !== "merged" ||
               d.preparation !== undefined),
         );
-      let reason = "dependency requirements remain",
+      const entryBlocker = activeBlocker(authorized);
+      let checkBlocker: CheckBlocker | undefined;
+      let reason = entryBlocker ?? "dependency requirements remain",
         eligible = false;
       try {
-        if (!dependencyBlocked) {
+        if (!dependencyBlocked && entryBlocker === undefined) {
           const expectedChecks = authorized
             ? this.store.expectedChecks(authorized, pr)
             : this.store.inferredChecks(
@@ -383,6 +426,8 @@ export class ReceiptMerges {
           if (reason === "GitHub review gate: REVIEW_REQUIRED") reason = "awaiting review";
           else if (reason === "GitHub review gate: CHANGES_REQUESTED") reason = "review changes requested";
           else if (reason === "PR is a draft") reason = "draft";
+          if (snapshot.observation.headSha === target.head)
+            checkBlocker = observedCheckBlocker(reason, snapshot.observation);
           eligible = reason === "";
         }
       } catch (error) {
@@ -407,9 +452,10 @@ export class ReceiptMerges {
         });
         return;
       }
-      const semantic = fingerprint([target, policyKey, eligible, publicReason(reason)]);
+      const semantic = fingerprint([target, policyKey, eligible, publicReason(reason), checkBlocker]);
       const changed =
-        old === undefined || semantic !== fingerprint([old.target, old.policy, old.eligible, publicReason(old.reason)]);
+        old === undefined ||
+        semantic !== fingerprint([old.target, old.policy, old.eligible, publicReason(old.reason), old.checkBlocker]);
       const generation = !old ? 1 : old.generation + (changed ? 1 : 0);
       this.store.transaction(() => {
         if (old && old.target.actionId !== target.actionId)
@@ -424,6 +470,8 @@ export class ReceiptMerges {
             `[PR #${number}](${pr.url}) · ${eligible ? "Ready" : `Checks complete · ${publicReason(reason)}`}`,
             true,
             readinessRecipients,
+            eligible ? undefined : reason,
+            checkBlocker,
           );
         }
         for (const action of this.tracking.store.actions().filter((action) => action.prId === pr.id)) {
@@ -439,6 +487,7 @@ export class ReceiptMerges {
           retryAt: this.now() + 300000,
           eligible,
           reason,
+          ...(checkBlocker === undefined ? {} : { checkBlocker }),
         });
       });
       return; // One optional eligibility inspection per scheduler tick.

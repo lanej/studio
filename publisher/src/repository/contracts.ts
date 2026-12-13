@@ -41,6 +41,17 @@ const NextStepsSchema = Type.Object(
     ready: Type.Optional(nextStepText),
     merge_blocked: Type.Optional(nextStepText),
     merge_uncertain: Type.Optional(nextStepText),
+    merge_conflict: Type.Optional(nextStepText),
+    checks_failed: Type.Optional(nextStepText),
+    review_feedback: Type.Optional(nextStepText),
+    changes_requested: Type.Optional(nextStepText),
+    review_unavailable: Type.Optional(nextStepText),
+    dependencies_pending: Type.Optional(nextStepText),
+    draft: Type.Optional(nextStepText),
+    pending_review: Type.Optional(nextStepText),
+    checks_unavailable: Type.Optional(nextStepText),
+    required_check_failed: Type.Optional(nextStepText),
+    required_check_missing: Type.Optional(nextStepText),
   },
   { additionalProperties: false },
 );
@@ -59,6 +70,11 @@ export const CheckSubstitutionsSchema = Type.Array(
   { maxItems: 16 },
 );
 export type CheckSubstitution = Static<typeof CheckSubstitutionsSchema>[number];
+const CheckLabelsSchema = Type.Record(
+  Type.String({ minLength: 1, maxLength: 300 }),
+  Type.String({ pattern: "^[A-Za-z0-9][A-Za-z0-9 ._()/+-]{0,63}$" }),
+  { maxProperties: 50, additionalProperties: false },
+);
 export const ConfigSchema = Type.Object(
   {
     schema_version: Type.Literal(1),
@@ -74,7 +90,11 @@ export const ConfigSchema = Type.Object(
     ),
     notifications: Type.Optional(
       Type.Object(
-        { instructions: Type.Optional(InstructionsSchema), next_steps: Type.Optional(NextStepsSchema) },
+        {
+          instructions: Type.Optional(InstructionsSchema),
+          next_steps: Type.Optional(NextStepsSchema),
+          check_labels: Type.Optional(CheckLabelsSchema),
+        },
         { additionalProperties: false },
       ),
     ),
@@ -101,6 +121,7 @@ export const StoredAutomationPolicySchema = Type.Object(
     ...AutomationPolicySchema.properties,
     checkSubstitutions: Type.Optional(CheckSubstitutionsSchema),
     nextSteps: Type.Optional(NextStepsSchema),
+    checkLabels: Type.Optional(CheckLabelsSchema),
   },
   { additionalProperties: false },
 );

@@ -4,7 +4,7 @@
 
 ## A queued notification
 
-> Review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42) (3)
+> Address the review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42) (3)
 
 The linked pull request identifies the object for explicit inspection. All examples use illustrative GitHub references.
 
@@ -12,10 +12,10 @@ The linked pull request identifies the object for explicit inspection. All examp
 
 | First line |
 | --- |
-| Merge conflict · [owner/repo #42](https://github.com/owner/repo/pull/42) |
+| Resolve the merge conflict · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Fix failing checks · [owner/repo #42](https://github.com/owner/repo/pull/42) |
-| Changes requested · [owner/repo #42](https://github.com/owner/repo/pull/42) |
-| Review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42) |
+| Address the requested changes · [owner/repo #42](https://github.com/owner/repo/pull/42) |
+| Address the review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Checks passed · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Checks completed · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Participants changed · [owner/repo #42](https://github.com/owner/repo/pull/42) |
@@ -35,7 +35,7 @@ Readiness can replace the usual check completion heading. Reading the message re
 | --- |
 | Ready · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Checks complete · review status unavailable · [owner/repo #42](https://github.com/owner/repo/pull/42) |
-| Checks complete · merge prerequisites not met · [owner/repo #42](https://github.com/owner/repo/pull/42) |
+| Merge blocked · Blocker details unavailable · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Checks complete · Review feedback requires owner assessment · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 
 ## Other layouts
@@ -44,13 +44,13 @@ Readiness can replace the usual check completion heading. Reading the message re
 
 > [owner/repo #42](https://github.com/owner/repo/pull/42) · Checks failed · Review feedback · Fix failing checks
 >
-> Merge conflict · [owner/repo #43](https://github.com/owner/repo/pull/43)
+> Resolve the merge conflict · [owner/repo #43](https://github.com/owner/repo/pull/43)
 
 ## Direct delivery
 
 A direct turn contains one item and uses the same linked heading.
 
-> Review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42)
+> Address the review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42)
 
 ## Reference
 

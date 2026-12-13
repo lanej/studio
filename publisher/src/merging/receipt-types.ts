@@ -18,6 +18,14 @@ export const ReceiptTargetSchema = Type.Object(
   { additionalProperties: false },
 );
 export type ReceiptTarget = Static<typeof ReceiptTargetSchema>;
+const CheckBlockerSchema = Type.Object(
+  {
+    name: Type.String({ minLength: 1, maxLength: 300 }),
+    status: Type.Union([Type.Literal("failed"), Type.Literal("missing")]),
+  },
+  { additionalProperties: false },
+);
+export type CheckBlocker = Static<typeof CheckBlockerSchema>;
 export const NoticeReadinessSchema = Type.Object(
   {
     target: ReceiptTargetSchema,
@@ -28,6 +36,7 @@ export const NoticeReadinessSchema = Type.Object(
     retryAt: Type.Integer(),
     eligible: Type.Boolean(),
     reason: Type.String({ maxLength: 1000 }),
+    checkBlocker: Type.Optional(CheckBlockerSchema),
     inspectionError: Type.Optional(Type.String({ maxLength: 1000 })),
   },
   { additionalProperties: false },
@@ -41,5 +50,6 @@ export interface MessagePresentation {
   instructions?: string;
   summary?: string;
   nextStep?: string;
+  nextAction?: string;
   mergeTarget?: ReceiptTarget;
 }

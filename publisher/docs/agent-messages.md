@@ -37,14 +37,14 @@ The [categorization engine](categorization.md) uses typed results and narrowly r
 
 ## Automatic content catalog
 
-Automatic evidence projections use fixed labels and coordinator-owned metadata. They exclude GitHub prose, author and reviewer names, check names, paths, log excerpts, arbitrary evidence URLs and model analysis. Explicit inspection retains validated commit evidence and can include separately trusted operator instructions. [The security model](security.md) defines the trust boundary and explicit inspection risks.
+Automatic evidence projections use fixed labels and coordinator-owned metadata. They exclude GitHub prose, author and reviewer names, provider check names, paths, log excerpts, arbitrary evidence URLs and model analysis. A blocking check can show the operator's exact-match display label from repository policy. Explicit inspection retains validated commit evidence and can include separately trusted operator instructions. [The security model](security.md) defines the trust boundary and explicit inspection risks.
 
 | Label | Meaning and receiving-agent decision |
 | --- | --- |
-| `Merge conflict` | The tracked revisions conflict; inspect the action before choosing a repair within existing task authority. |
+| `Resolve the merge conflict` / `Merge conflict` | The tracked revisions conflict. The owning agent sees the requested action and uses existing task authority to choose a repair. Subscribers see the observed status. |
 | `Fix failing checks` / `Checks failed` | Owners of open PRs see the next action. Subscribers and owners receiving a final result after closure see the observed status. Inspect the retained execution evidence before acting under existing task authority. |
-| `Changes requested` | A change-requesting review was observed; inspect its scope and reviewed revision. |
-| `Review feedback` | New or edited feedback needs assessment; the notification is not a finding-correctness verdict. |
+| `Address the requested changes` / `Changes requested` | A change-requesting review was observed; inspect its scope and reviewed revision. |
+| `Address the review feedback` / `Review feedback` | New or edited feedback needs assessment; the notification is not a finding-correctness verdict. |
 | `Checks passed` | The recorded check results are successful; eligibility and owner review still need their separate checks. |
 | `Checks completed` | A watch completed with other conclusions, such as neutral/skipped results; inspect the complete conclusions. |
 | `Participants changed` | The PR's owner/listener roster changed; inspect membership when coordination is needed. |
@@ -60,7 +60,7 @@ Queued readiness presentation can replace an ordinary completion title with the 
 | --- | --- |
 | `Ready` | Current eligibility was confirmed for the frozen target; an owner read returns the PR URL, commit, merge method, verification time and a command for an already authorized merge. |
 | `Checks complete · review status unavailable` | Review coverage is unavailable; completion is not a clean-review signal. |
-| `Checks complete · merge prerequisites not met` | A prerequisite remains; inspect the typed item for the outstanding state. |
+| `Checks complete · A required check has not reported` | Publisher gives a concise blocker reason when it has one. The owning agent sees the next step, such as `Address the merge blockers`. The explicit read includes the underlying evidence. |
 | `Checks complete · Review feedback requires owner assessment` | Feedback requires owner assessment before readiness can be recorded. |
 
 ### Inspection fields
