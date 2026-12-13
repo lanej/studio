@@ -30,6 +30,13 @@ Built-in state instructions provide the baseline. Repository keys override indiv
 
 `[notifications.next_steps]` overrides short prompts for the current owning agent. Action keys are `merge_conflict`, `checks_failed`, `review_feedback`, and `changes_requested`. Readiness keys are `owner_review_required`, `ready`, `review_unavailable`, `dependencies_pending`, `draft`, `pending_review`, `checks_unavailable`, `merge_blocked`, and `merge_uncertain`. Omitted keys use built-in wording. A known conflict or review-feedback requirement uses its own prompt. For other recognized blockers, a custom `merge_blocked` prompt can fill in when a specific override is absent. Publisher names the blocker separately. The former seed value, `Inspect the merge blocker`, follows the current built-in default, `Address the merge blockers`. Each override is a single nonempty line of plain text up to 140 UTF-8 bytes. Use `[notifications.instructions]` for longer guidance. Publisher chooses the applicable event and recipient and supplies any exact-head command independently of the text.
 
+Use `[notifications.check_labels]` to identify a blocking check in automatic merge notices. The key matches the exact provider check name. The value is an operator-authored display label of up to 64 ASCII characters using letters, digits, spaces, and basic punctuation. A confirmed failure uses `required_check_failed` and defaults to “Fix the failing check”. A required check that has not reported uses `required_check_missing` and defaults to “Check its status”. Unmapped check names stay in explicit evidence.
+
+```toml
+[notifications.check_labels]
+"build / lint (ubuntu-latest)" = "TypeScript quality"
+```
+
 `pr show PR --full` exposes the bound root, effective stage, policy hash, instruction overrides, and load diagnostic. Merge-chain inspection and the dashboard show whether the auto-merge switch is inherited or explicit. State policies do not create recurring passive-wait notifications.
 
 Source Code seeds `publisher.toml` with the default next-step prompts when the project selects its Publisher integration and neither policy filename exists. Existing authored files, including a concurrent creator’s file, are preserved. Shadow setup excludes a newly seeded file locally; it does not hide an already tracked repository policy. Setup and upgrades do not rewrite the authored TOML as stages change.

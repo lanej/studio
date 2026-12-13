@@ -37,7 +37,7 @@ The [categorization engine](categorization.md) uses typed results and narrowly r
 
 ## Automatic content catalog
 
-Automatic evidence projections use fixed labels and coordinator-owned metadata. They exclude GitHub prose, author and reviewer names, check names, paths, log excerpts, arbitrary evidence URLs and model analysis. Explicit inspection retains validated commit evidence and can include separately trusted operator instructions. [The security model](security.md) defines the trust boundary and explicit inspection risks.
+Automatic evidence projections use fixed labels and coordinator-owned metadata. They exclude GitHub prose, author and reviewer names, provider check names, paths, log excerpts, arbitrary evidence URLs and model analysis. A blocking check can show the operator's exact-match display label from repository policy. Explicit inspection retains validated commit evidence and can include separately trusted operator instructions. [The security model](security.md) defines the trust boundary and explicit inspection risks.
 
 | Label | Meaning and receiving-agent decision |
 | --- | --- |

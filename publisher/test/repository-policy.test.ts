@@ -307,6 +307,26 @@ test("enrollment verifies repository identity and typed inspection exposes polic
     await f.close();
   }
 });
+test("check labels reject markup and provider keys containing control characters", async () => {
+  const f = await fixture();
+  try {
+    const path = join(f.root, "publisher.toml");
+    for (const [name, label] of [
+      ["check / lint", "*invalid*"],
+      ["check\nembedded newline", "TypeScript quality"],
+      ["check\nembedded newline", "*invalid*"],
+    ] as const) {
+      await writeFile(
+        path,
+        config + "[notifications.check_labels]\n" + JSON.stringify(name) + " = " + JSON.stringify(label) + "\n",
+      );
+      expect(() => load(f.root)).toThrow();
+    }
+  } finally {
+    await f.close();
+  }
+});
+
 test("repository policy prefers the canonical filename and fails closed when it is invalid", async () => {
   const f = await fixture();
   try {

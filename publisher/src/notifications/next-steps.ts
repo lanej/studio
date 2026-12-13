@@ -15,6 +15,8 @@ export const nextStepDefaults: Record<NextStep, string> = {
   draft: "Review the draft for readiness",
   pending_review: "Verify the pending review",
   checks_unavailable: "Verify required checks",
+  required_check_failed: "Fix the failing check",
+  required_check_missing: "Check its status",
 };
 
 export function actionNextStep(notice: SafeNotice, checkRepairAllowed?: boolean): NextStep | undefined {

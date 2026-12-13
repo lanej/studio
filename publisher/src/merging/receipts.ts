@@ -14,10 +14,10 @@ import { currentMergeChecks } from "./checks.js";
 import { ChainState, EntryState, isOwnerAssessmentWait, terminal, type MergeEntry } from "./contracts.js";
 import type { MergeSnapshot } from "./github.js";
 import type { MergeStore } from "./store.js";
-import type { MessagePresentation, ReceiptTarget, RepositoryNextStep } from "./receipt-types.js";
+import type { CheckBlocker, MessagePresentation, ReceiptTarget, RepositoryNextStep } from "./receipt-types.js";
 import { NoticeSubjectKind } from "../security/notifications.js";
 import type { NextStep } from "../repository/contracts.js";
-import { activeBlocker, blockerPrompt, mergeBlocker } from "./blockers.js";
+import { activeBlocker, blockerPrompt, mergeBlocker, observedCheckBlocker } from "./blockers.js";
 import { actionNextStep, nextStepDefaults } from "../notifications/next-steps.js";
 
 // Timing and provider diagnostics may arrive late without changing merge eligibility.
@@ -172,10 +172,7 @@ export class ReceiptMerges {
         : { summary: "Merge outcome unconfirmed" };
 
     const entry = this.store.noticeEntry(message.id);
-    const [key, reason] = mergeBlocker(
-      entry?.state === state ? entry.detail : "",
-      pr.observation?.lifecycle === "open" && pr.observation.mergeability === "conflicting",
-    );
+    const [key, reason] = this.store.describeBlocker(pr, entry?.state === state ? entry.detail : "");
     return {
       summary: `Merge blocked · ${reason}`,
       ...(isOwner && pr.observation?.lifecycle === "open"
@@ -214,16 +211,21 @@ export class ReceiptMerges {
       return { defer: true };
     if (cached.eligible) return this.readyPresentation(pr, message, cached.target, cached.checkedAt);
     const feedbackAssessment = cached.reason === "Review feedback requires owner assessment";
-    const [state, reason] = mergeBlocker(cached.reason, pr.observation.mergeability === "conflicting");
+    const [state, reason] = this.store.describeBlocker(pr, cached.reason, cached.checkBlocker);
     const nextStep =
       pr.ownerAgentId === message.recipientAgentId
         ? this.blockedNextStep(pr.id, message.recipientAgentId, state)
         : undefined;
+    const checksPassed =
+      action.blocker.kind === "check_results" && action.blocker.checks.every((check) => check.conclusion === "success");
+    const namedCheck = state === "required_check_failed" || state === "required_check_missing";
+    const completion = checksPassed ? "Checks passed" : "Checks complete";
+    const summary = namedCheck ? reason : `${completion} · ${reason}`;
     return {
       head,
       status: feedbackAssessment ? "feedback_assessment" : "blocked",
       ...(nextStep === undefined ? {} : { nextStep }),
-      summary: `${action.blocker.kind === "check_results" && action.blocker.checks.every((check) => check.conclusion === "success") ? "Checks passed" : "Checks complete"} · ${reason}`,
+      summary,
       ...(feedbackAssessment
         ? {
             instructions:
@@ -274,7 +276,7 @@ export class ReceiptMerges {
     const autoMerge = entry?.autoMerge === true;
     const blocked = activeBlocker(entry);
     if (blocked !== undefined) {
-      const [state, reason] = mergeBlocker(blocked, pr.observation?.mergeability === "conflicting");
+      const [state, reason] = this.store.describeBlocker(pr, blocked);
       return {
         summary: `Merge blocked · ${reason}`,
         status: "blocked",
@@ -388,6 +390,7 @@ export class ReceiptMerges {
               d.preparation !== undefined),
         );
       const entryBlocker = activeBlocker(authorized);
+      let checkBlocker: CheckBlocker | undefined;
       let reason = entryBlocker ?? "dependency requirements remain",
         eligible = false;
       try {
@@ -423,6 +426,8 @@ export class ReceiptMerges {
           if (reason === "GitHub review gate: REVIEW_REQUIRED") reason = "awaiting review";
           else if (reason === "GitHub review gate: CHANGES_REQUESTED") reason = "review changes requested";
           else if (reason === "PR is a draft") reason = "draft";
+          if (snapshot.observation.headSha === target.head)
+            checkBlocker = observedCheckBlocker(reason, snapshot.observation);
           eligible = reason === "";
         }
       } catch (error) {
@@ -447,9 +452,10 @@ export class ReceiptMerges {
         });
         return;
       }
-      const semantic = fingerprint([target, policyKey, eligible, publicReason(reason)]);
+      const semantic = fingerprint([target, policyKey, eligible, publicReason(reason), checkBlocker]);
       const changed =
-        old === undefined || semantic !== fingerprint([old.target, old.policy, old.eligible, publicReason(old.reason)]);
+        old === undefined ||
+        semantic !== fingerprint([old.target, old.policy, old.eligible, publicReason(old.reason), old.checkBlocker]);
       const generation = !old ? 1 : old.generation + (changed ? 1 : 0);
       this.store.transaction(() => {
         if (old && old.target.actionId !== target.actionId)
@@ -465,6 +471,7 @@ export class ReceiptMerges {
             true,
             readinessRecipients,
             eligible ? undefined : reason,
+            checkBlocker,
           );
         }
         for (const action of this.tracking.store.actions().filter((action) => action.prId === pr.id)) {
@@ -480,6 +487,7 @@ export class ReceiptMerges {
           retryAt: this.now() + 300000,
           eligible,
           reason,
+          ...(checkBlocker === undefined ? {} : { checkBlocker }),
         });
       });
       return; // One optional eligibility inspection per scheduler tick.

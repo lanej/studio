@@ -67,7 +67,7 @@ export function checkEvidence(observation: PRObservation): ObservationPart<Check
       };
 }
 
-function executionFinished(check: CheckObservation): boolean {
+export function executionFinished(check: CheckObservation): boolean {
   return (
     terminal.has(check.conclusion) &&
     (check.id.startsWith("status:")

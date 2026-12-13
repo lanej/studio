@@ -194,7 +194,8 @@ export function checkGate(
   if (snapshot.queueRequired) return "Repository requires GitHub merge queue; direct merging is disabled";
   if (!snapshot.methods.includes(entry.method)) return `Repository does not allow ${entry.method} merging`;
   if (observation.mergeability !== "mergeable") return "Mergeability is not confirmed";
-  if (!["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(snapshot.gate)) return `GitHub merge gate: ${snapshot.gate}`;
+  if (snapshot.gate !== "BLOCKED" && !["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(snapshot.gate))
+    return `GitHub merge gate: ${snapshot.gate}`;
   if (snapshot.review !== null && snapshot.review !== "APPROVED") return `GitHub review gate: ${snapshot.review}`;
   if (observation.checks.state !== "complete" || observation.workflows?.state !== "complete")
     return "Complete check evidence is required";
@@ -222,5 +223,5 @@ export function checkGate(
     if (context !== undefined && snapshot.passingMergeStatuses?.includes(context) !== true)
       return `Waiting for passing test-merge status: ${context}`;
   }
-  return undefined;
+  return snapshot.gate === "BLOCKED" ? "GitHub merge gate: BLOCKED" : undefined;
 }

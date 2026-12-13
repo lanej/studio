@@ -1,9 +1,47 @@
-import type { NextStep } from "../repository/contracts.js";
+import type { AutomationPolicy, NextStep } from "../repository/contracts.js";
 import { nextStepDefaults } from "../notifications/next-steps.js";
 import { EntryState, isOwnerAssessmentWait, type MergeEntry } from "./contracts.js";
+import { currentMergeChecks } from "./checks.js";
+import { executionFinished, failedCheckConclusion } from "../tracking/checks.js";
+import type { ObservationInput } from "../tracking/types.js";
+import type { CheckBlocker } from "./receipt-types.js";
 
-export function mergeBlocker(reason: string, conflicting = false): [NextStep, string] {
+export function observedCheckBlocker(reason: string, observation: ObservationInput): CheckBlocker | undefined {
+  const prefix = /^Waiting for (expected|passing) check: /u.exec(reason);
+  if (prefix === null || observation.checks.state !== "complete" || observation.workflows?.state !== "complete")
+    return undefined;
+
+  const name = reason.slice(prefix[0].length);
+  if (name === "" || Buffer.byteLength(name) > 300) return undefined;
+  const matches = currentMergeChecks(observation).filter(
+    (check) => check.name === name && check.headSha === observation.headSha,
+  );
+  if (prefix[1] === "expected" && matches.length === 0) return { name, status: "missing" };
+  if (
+    prefix[1] === "passing" &&
+    matches.some((check) => executionFinished(check) && failedCheckConclusion(check.conclusion))
+  )
+    return { name, status: "failed" };
+
+  return undefined;
+}
+
+export function mergeBlocker(
+  reason: string,
+  conflicting = false,
+  check?: CheckBlocker,
+  labels?: AutomationPolicy["checkLabels"],
+): [NextStep, string] {
   if (conflicting) return ["merge_conflict", "Merge conflict"];
+
+  const label =
+    check !== undefined && labels !== undefined && Object.hasOwn(labels, check.name) ? labels[check.name] : undefined;
+  if (label !== undefined && check !== undefined) {
+    const checkName = `Required check \`${label}\``;
+    return check.status === "failed"
+      ? ["required_check_failed", `${checkName} failed`]
+      : ["required_check_missing", `${checkName} has not reported`];
+  }
   switch (reason) {
     case "Review feedback requires owner assessment":
       return ["review_feedback", reason];
@@ -26,6 +64,8 @@ export function mergeBlocker(reason: string, conflicting = false): [NextStep, st
     case "awaiting review":
     case "GitHub review gate: REVIEW_REQUIRED":
       return ["merge_blocked", "GitHub requires review approval"];
+    case "GitHub merge gate: BLOCKED":
+      return ["merge_blocked", "GitHub reports an unmet merge requirement"];
     case "GitHub merge gate: BEHIND":
       return ["merge_blocked", "PR branch is behind its base"];
     case "Repository requires GitHub merge queue; direct merging is disabled":
@@ -68,7 +108,13 @@ export function mergeBlocker(reason: string, conflicting = false): [NextStep, st
 export function blockerPrompt(state: NextStep, configured: (key: NextStep) => string | undefined): string {
   const specific = configured(state);
   if (specific !== undefined) return specific;
-  if (state === "merge_conflict" || state === "review_feedback") return nextStepDefaults[state];
+  if (
+    state === "merge_conflict" ||
+    state === "review_feedback" ||
+    state === "required_check_failed" ||
+    state === "required_check_missing"
+  )
+    return nextStepDefaults[state];
   const general = configured("merge_blocked");
   return general === undefined || general === nextStepDefaults.merge_blocked ? nextStepDefaults[state] : general;
 }
