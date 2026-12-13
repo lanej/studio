@@ -29,6 +29,15 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
         return Response.json({ status: 403 }, { status: 403 });
       remoteReads++;
       const { pathname, searchParams } = new URL(request.url);
+      if (pathname === "/v0/beads/issues/malformed-metadata") {
+        return Response.json({
+          id: "malformed-metadata",
+          title: "Invalid task",
+          status: "open",
+          revision: "44",
+          metadata: [1, 2],
+        });
+      }
       if (pathname === "/v0/beads/issues") {
         if (searchParams.get("cursor") === "opaque-cursor") {
           return Response.json({ items: [], has_more: false });
@@ -256,6 +265,9 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
     });
     expect(remoteWrites[2]).toEqual(forwarded);
     const fetchTaskStore = taskStoreFetch(source, socket);
+    await expect(
+      fetchTaskStore(new Request(new URL("/v0/beads/issues/malformed-metadata", beads.url))),
+    ).rejects.toMatchObject({ code: Code.DataLoss, rawMessage: "Beads returned invalid task metadata" });
     const listURL = new URL("/v0/beads/issues", beads.url);
     const list = await (await fetchTaskStore(new Request(listURL))).json();
     expect(list).toMatchObject({ items: [{ id: "fixture-1" }], has_more: true, next_cursor: "opaque-cursor" });
@@ -288,6 +300,12 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
       tasks: [{ ...task, blockedBy: ["first"] }],
     };
     await expect(client().submitTaskGraph(cycle)).rejects.toMatchObject({ code: Code.InvalidArgument });
+    await expect(
+      client().submitApprovedTaskGraph({ graph: { ...cycle, handoff: { frozenSpecification: { version: 1 } } } }),
+    ).rejects.toMatchObject({
+      code: Code.InvalidArgument,
+      rawMessage: "A frozen specification requires an approved draft",
+    });
     // A standalone Beads source grants task access, but does not enroll a project for execution.
     const command = { requestId: "same-job", projectId, task };
     const response = await client().submitJob(command);

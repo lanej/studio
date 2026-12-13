@@ -32,6 +32,9 @@ function normalizeSpecification(request: SubmitTaskGraphRequest): SubmitTaskGrap
   const { draft, ...record } = producerJsonObject.parse(
     toJson(FrozenSpecificationSchema, handoff.frozenSpecification, { alwaysEmitImplicit: true }),
   );
+  if (draft === undefined) {
+    throw new ConnectError("A frozen specification requires an approved draft", Code.InvalidArgument);
+  }
   const approved = producerJsonObject.parse(draft);
   if (approved["deliveryPolicy"] !== undefined) {
     const policy = producerJsonObject.parse(approved["deliveryPolicy"]);
@@ -39,9 +42,15 @@ function normalizeSpecification(request: SubmitTaskGraphRequest): SubmitTaskGrap
     approved["deliveryPolicy"] = policy;
   }
   const specification = { ...record, status: SpecStatus.Frozen, draft: approved };
-  const parsed = specRecord.parse(specification);
-  if (handoff.specification !== undefined && !isDeepStrictEqual(parsed, specRecord.parse(handoff.specification))) {
-    throw new ConnectError("The two forms of the approved specification differ", Code.InvalidArgument);
+  const parsed = specRecord.safeParse(specification);
+  if (!parsed.success) {
+    throw new ConnectError("Invalid frozen specification", Code.InvalidArgument);
+  }
+  if (handoff.specification !== undefined) {
+    const legacy = specRecord.safeParse(handoff.specification);
+    if (!legacy.success || !isDeepStrictEqual(parsed.data, legacy.data)) {
+      throw new ConnectError("The two forms of the approved specification differ", Code.InvalidArgument);
+    }
   }
   return {
     ...request,

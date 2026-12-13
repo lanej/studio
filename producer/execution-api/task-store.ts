@@ -60,6 +60,14 @@ export function taskRecordJson(value: JsonValue) {
   };
 }
 
+function guardedTaskRecord(value: JsonValue) {
+  const task = producerJsonObject.parse(value);
+  if (task["metadata"] !== undefined && !producerJsonObject.safeParse(task["metadata"]).success) {
+    throw new ConnectError("Beads returned invalid task metadata", Code.DataLoss);
+  }
+  return taskRecordJson(task);
+}
+
 function storeResult(request: AccessTaskStoreRequest, status: number, value: JsonValue) {
   if (!request.typedResponse) return { status, payload: fromJson(ValueSchema, value) };
   const field = status >= 400 ? "problem" : resultField.get(request.operation);
@@ -67,7 +75,9 @@ function storeResult(request: AccessTaskStoreRequest, status: number, value: Jso
     throw new ConnectError("Task-store operation has no response shape", Code.Internal);
   }
   let payload = value;
-  if (field === "task") payload = taskRecordJson(value);
+  if (field === "task") {
+    payload = request.operation === Operation.GET ? guardedTaskRecord(value) : taskRecordJson(value);
+  }
   if (field === "taskPage") {
     const page = request.operation === Operation.LIST_NATIVE ? { items: value } : producerJsonObject.parse(value);
     payload = { ...page, items: z.array(z.json()).parse(page["items"]).map(taskRecordJson) };
