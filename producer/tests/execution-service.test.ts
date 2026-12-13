@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { Code } from "@connectrpc/connect";
+import { taskStoreFetch } from "@lanej/indie/tasks/producer-store.ts";
 import { producerExecutionClient, projectFingerprint } from "@lanej/indie/integrations/producer-api.ts";
 import { ExecutionPhase, ExecutionStore, executionSchema } from "@lanej/indie/execution/store.ts";
 import { TaskStoreOperation, SchedulerState, SubmissionState } from "../execution-api/execution_pb.ts";
@@ -16,16 +17,66 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
   const config = join(directory, "config.json");
   const projectId = randomUUID();
   let remoteReads = 0;
+  const remoteWrites: unknown[] = [];
   const beads = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch(request) {
+    async fetch(request) {
       if (
         request.headers.get("authorization") !== "Bearer fixture-token" ||
         request.headers.get("bd-project-id") !== projectId
       )
         return Response.json({ status: 403 }, { status: 403 });
       remoteReads++;
+      const { pathname, searchParams } = new URL(request.url);
+      if (pathname === "/v0/beads/issues/malformed-metadata") {
+        return Response.json({
+          id: "malformed-metadata",
+          title: "Invalid task",
+          status: "open",
+          revision: "44",
+          metadata: [1, 2],
+        });
+      }
+      if (pathname === "/v0/beads/issues") {
+        if (searchParams.get("cursor") === "opaque-cursor") {
+          return Response.json({ items: [], has_more: false });
+        }
+        return Response.json({
+          items: [{ id: "fixture-1", title: "Listed task", status: "open", metadata: [1, 2] }],
+          has_more: true,
+          next_cursor: "opaque-cursor",
+        });
+      }
+      if (request.method !== "GET") remoteWrites.push(await request.json());
+      if (request.method === "PATCH") {
+        if (pathname.endsWith("/fixture-2")) {
+          return Response.json(
+            {
+              status: 409,
+              code: "precondition_failed",
+              param: "expected_assignee",
+              expected_assignee: "",
+              actual_assignee: "other",
+              item_index: 0,
+            },
+            { status: 409 },
+          );
+        }
+        return Response.json({
+          issue: {
+            id: "fixture-1",
+            title: "Set title",
+            status: "open",
+            revision: "44",
+            dependencies: [],
+            issue_type: "task",
+            close_reason: "done",
+          },
+          changed: true,
+          revision: "44",
+        });
+      }
       return Response.json({ requested: new URL(request.url).pathname });
     },
   });
@@ -73,8 +124,22 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
     const store = new ExecutionStore(state);
     try {
       const attempt = { project: projectId, profile: "personal" };
-      store.saveAttempt(executionSchema.parse({ ...attempt, id: oversized, phase: ExecutionPhase.Complete, message: "x".repeat(9 * 1024 * 1024) }));
-      store.saveAttempt(executionSchema.parse({ ...attempt, id: recent, phase: ExecutionPhase.Queued, message: "Recent queued attempt" }));
+      store.saveAttempt(
+        executionSchema.parse({
+          ...attempt,
+          id: oversized,
+          phase: ExecutionPhase.Complete,
+          message: "x".repeat(9 * 1024 * 1024),
+        }),
+      );
+      store.saveAttempt(
+        executionSchema.parse({
+          ...attempt,
+          id: recent,
+          phase: ExecutionPhase.Queued,
+          message: "Recent queued attempt",
+        }),
+      );
     } finally {
       store.close();
     }
@@ -83,7 +148,11 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
     expect(compact.dashboard).toBeUndefined();
     const dashboard = await cli(["status", "--json"]);
     expect(dashboard.code).toBe(0);
-    expect(JSON.parse(dashboard.stdout)).toMatchObject({ schedulerState: "stopped", omittedAttempts: 1, attempts: [{ id: recent }] });
+    expect(JSON.parse(dashboard.stdout)).toMatchObject({
+      schedulerState: "stopped",
+      omittedAttempts: 1,
+      attempts: [{ id: recent }],
+    });
     const indie = new URL("scripts/indie", import.meta.resolve("@lanej/indie/package.json")).pathname;
     const indieStatus = await cli(["runtime", "status", "--json"], indie);
     expect(indieStatus.code).toBe(0);
@@ -110,6 +179,118 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
     ).rejects.toMatchObject({ code: Code.InvalidArgument, rawMessage: "Invalid task ID" });
     expect(remoteReads).toBe(1);
 
+    const sourceFingerprint = projectFingerprint(source);
+    const guards = {
+      expectedVersion: "42",
+      expectedStatus: "open",
+      expectedAssignee: "",
+      patch: { title: "Set title" },
+    };
+    await client().accessTaskStore({
+      projectId,
+      sourceFingerprint,
+      operation: TaskStoreOperation.UPDATE,
+      taskId: "fixture-1",
+      write: { case: "update", value: { actor: "studio", operation: guards } },
+    });
+    expect(remoteWrites[0]).toEqual({
+      actor: "studio",
+      expected_version: "42",
+      expected_status: "open",
+      expected_assignee: "",
+      patch: { title: "Set title" },
+    });
+    await expect(
+      client().accessTaskStore({
+        projectId,
+        sourceFingerprint,
+        operation: TaskStoreOperation.APPLY,
+        write: { case: "update", value: { actor: "studio", operation: guards } },
+      }),
+    ).rejects.toMatchObject({ code: Code.InvalidArgument });
+    await client().accessTaskStore({
+      projectId,
+      sourceFingerprint,
+      operation: TaskStoreOperation.APPLY,
+      write: {
+        case: "apply",
+        value: {
+          actor: "studio",
+          items: [
+            { item: { case: "create", value: { key: "new", title: "New task" } } },
+            {
+              item: {
+                case: "depAdd",
+                value: {
+                  source: { reference: { case: "key", value: "new" } },
+                  target: { reference: { case: "id", value: "fixture-1" } },
+                  type: "parent-child",
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
+    expect(remoteWrites).toHaveLength(2);
+    expect(remoteWrites[1]).toEqual({
+      actor: "studio",
+      items: [
+        { kind: "create", create: { key: "new", title: "New task" } },
+        { kind: "dep_add", dep_add: { source: { key: "new" }, target: { id: "fixture-1" }, type: "parent-child" } },
+      ],
+    });
+
+    const forwarded = {
+      actor: "studio",
+      expected_version: "43",
+      expected_status: "open",
+      expected_assignee: "",
+      patch: { metadata: { merge: { "studio.fixture": ["sample", null] } } },
+    };
+    const proxied = await taskStoreFetch(
+      source,
+      socket,
+    )(
+      new Request(beads.url.origin + "/v0/beads/issues/fixture-1", {
+        method: "PATCH",
+        body: JSON.stringify(forwarded),
+      }),
+    );
+    expect(proxied.status).toBe(200);
+    expect(await proxied.json()).toMatchObject({
+      issue: { id: "fixture-1", dependencies: [], issue_type: "task", close_reason: "done" },
+      changed: true,
+      revision: "44",
+    });
+    expect(remoteWrites[2]).toEqual(forwarded);
+    const fetchTaskStore = taskStoreFetch(source, socket);
+    await expect(
+      fetchTaskStore(new Request(new URL("/v0/beads/issues/malformed-metadata", beads.url))),
+    ).rejects.toMatchObject({ code: Code.DataLoss, rawMessage: "Beads returned invalid task metadata" });
+    const listURL = new URL("/v0/beads/issues", beads.url);
+    const list = await (await fetchTaskStore(new Request(listURL))).json();
+    expect(list).toMatchObject({ items: [{ id: "fixture-1" }], has_more: true, next_cursor: "opaque-cursor" });
+    expect(list.items[0]).not.toHaveProperty("dependencies");
+    listURL.searchParams.set("cursor", list.next_cursor);
+    expect(await (await fetchTaskStore(new Request(listURL))).json()).toEqual({ items: [], has_more: false });
+    const conflict = await fetchTaskStore(
+      new Request(new URL("/v0/beads/issues/fixture-2", beads.url), {
+        method: "PATCH",
+        body: JSON.stringify(forwarded),
+      }),
+    );
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({
+      param: "expected_assignee",
+      expected_assignee: "",
+      actual_assignee: "other",
+      item_index: 0,
+    });
+    const typedDashboard = await client().getStatus({ typedDashboard: true });
+    expect(typedDashboard.dashboard).toBeUndefined();
+    expect(typedDashboard.snapshot?.attempts.map(({ id }) => id)).toEqual([recent]);
+
     const task = { key: "first", title: "First task", description: "Build it", acceptance: "Tests pass" };
     const cycle = {
       requestId: "invalid",
@@ -119,6 +300,12 @@ test("the default CLI uses the installed socket, retains submissions and leaves 
       tasks: [{ ...task, blockedBy: ["first"] }],
     };
     await expect(client().submitTaskGraph(cycle)).rejects.toMatchObject({ code: Code.InvalidArgument });
+    await expect(
+      client().submitApprovedTaskGraph({ graph: { ...cycle, handoff: { frozenSpecification: { version: 1 } } } }),
+    ).rejects.toMatchObject({
+      code: Code.InvalidArgument,
+      rawMessage: "A frozen specification requires an approved draft",
+    });
     // A standalone Beads source grants task access, but does not enroll a project for execution.
     const command = { requestId: "same-job", projectId, task };
     const response = await client().submitJob(command);
@@ -391,7 +578,8 @@ try {
   assert.deepEqual(discoveries.get(retry.id), reviewed);
   const pending = {
     requestId: retry.revision, projectId: retryTarget.id, title: reviewed.title,
-    summary: retryDraft.summary, tasks: retryDraft.tasks,
+    summary: retryDraft.summary,
+    tasks: retryDraft.tasks.map(task => ({ ...task, checkConfigured: task.check !== undefined })),
     handoff: {
       revision: retry.revision, digest: planDigest(retryDraft), projectFingerprint: projectFingerprint(retryTarget),
       specification: { ...reviewed.specification, status: "frozen", approvalAt: renewedAt },
@@ -404,6 +592,8 @@ try {
   assert.equal(recovered.handoff?.phase, HandoffPhase.Complete);
   assert.equal(recovered.specification?.approvalAt, renewedAt);
   assert.equal(recovered.graph?.first, handoffTaskIds("fixture", retry.revision, retryDraft).first);
+  const legacyReplay = await producerExecutionClient().submitTaskGraph(pending);
+  assert.equal(legacyReplay.submission?.taskIds["first"], recovered.graph?.first);
   await assert.rejects(producerExecutionClient().submitTaskGraph({
     ...pending, handoff: { ...pending.handoff, specification: { ...pending.handoff.specification, approvalAt: firstAt } },
   }), /different inputs/u);

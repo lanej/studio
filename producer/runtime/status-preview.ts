@@ -19,8 +19,11 @@ import { selectorText, type StatusMark, type StatusTheme, type StatusTone } from
 import { basename } from "node:path";
 import { knownTaskStatus, TaskStatus } from "@lanej/indie/tasks/contracts.ts";
 import { inspectRuntimeBead, type BeadAction, type RuntimeBead } from "@lanej/indie/execution/status-beads.ts";
-import { producerExecutionClient, projectFingerprint } from "@lanej/indie/integrations/producer-api.ts";
-import { beadSchema } from "@lanej/indie/tasks/service-contracts.ts";
+import {
+  decodeProducerTask,
+  producerExecutionClient,
+  projectFingerprint,
+} from "@lanej/indie/integrations/producer-api.ts";
 import { create } from "@bufbuild/protobuf";
 import { TaskEditSchema, type ChangeTaskRequest } from "../execution-api/execution_pb.ts";
 import { bundledSageMarkdownTheme } from "@lanej/indie/execution/pi-theme.ts";
@@ -360,7 +363,7 @@ export class RuntimeTaskPreview {
           action: command,
         }),
       )
-      .then(({ task }) => (task === undefined ? undefined : beadSchema.parse(task)))
+      .then(decodeProducerTask)
       .then(
         (bead) => {
           this.live = bead === undefined ? { kind: "deleted" } : { kind: "ready", value: { ...before, bead } };

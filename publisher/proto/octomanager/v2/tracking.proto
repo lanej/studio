@@ -349,6 +349,7 @@ message ListAgentMessagesResponse {
 message AcknowledgeMessageRequest {
   string id = 1;
   string agent_id = 2;
+  // If supplied, the exact delivered text for this recipient, including whitespace.
   optional string expected_body = 3;
 }
 // AcknowledgeMessageResponse returns the result for the following operation: Receipts one recipient’s message without clearing another recipient’s copy.

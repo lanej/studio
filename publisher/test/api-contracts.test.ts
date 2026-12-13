@@ -9,7 +9,8 @@ import {
   DomainCheckEvidenceSchema,
   DomainMergeReceiptResultSchema,
 } from "../src/gen/octomanager/v2/domain_pb.js";
-import { fromBinary, toBinary } from "@bufbuild/protobuf";
+import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { FieldDescriptorProto_Type, FileDescriptorSetSchema } from "@bufbuild/protobuf/wkt";
 import { readFileSync, readdirSync } from "node:fs";
 
 const roundtrip = (schema: import("@bufbuild/protobuf").DescMessage, value: unknown) =>
@@ -63,6 +64,71 @@ test("v2 contract has no serialized-document or dynamic payload escape hatches",
     const source = readFileSync("proto/octomanager/v2/" + file, "utf8");
     expect(source).not.toMatch(/\b(?:string|bytes)\s+\w*_json\b/u);
     expect(source).not.toMatch(/google\.protobuf\.(?:Struct|Value|Any)/u);
+  }
+});
+
+test("the compiled contract check rejects wildcard fields and RPC payloads", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "publisher-proto-check-"));
+  try {
+    const path = join(directory, "descriptors.binpb");
+    const check = async (wildcard: boolean) => {
+      const descriptor = create(FileDescriptorSetSchema, {
+        file: [
+          {
+            name: "fixture.proto",
+            package: "fixture",
+            messageType: [
+              {
+                name: "Request",
+                nestedType: [
+                  {
+                    name: "Details",
+                    field: [
+                      {
+                        name: "value",
+                        type: FieldDescriptorProto_Type.MESSAGE,
+                        typeName: wildcard ? ".google.protobuf.ListValue" : ".google.protobuf.Timestamp",
+                      },
+                    ],
+                  },
+                ],
+                field: [
+                  {
+                    name: wildcard ? "body_json" : "reference",
+                    type: FieldDescriptorProto_Type.BYTES,
+                  },
+                ],
+              },
+            ],
+            service: [
+              {
+                name: "FixtureService",
+                method: [
+                  {
+                    name: "Write",
+                    inputType: wildcard ? ".google.protobuf.Any" : ".fixture.Request",
+                    outputType: wildcard ? ".google.protobuf.Struct" : ".google.protobuf.Empty",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+      await writeFile(path, toBinary(FileDescriptorSetSchema, descriptor));
+      const child = Bun.spawn([process.execPath, "scripts/check-proto-json.ts", path], { stderr: "pipe" });
+      const [code, diagnostic] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+      return { code, diagnostic };
+    };
+    expect(await check(false)).toEqual({ code: 0, diagnostic: "" });
+    const { code, diagnostic } = await check(true);
+    expect(code).toBe(1);
+    expect(diagnostic).toContain("FIELD_NO_WILDCARD: fixture.Request.Details.value");
+    expect(diagnostic).toContain("FIELD_NO_JSON_STRING: fixture.Request.body_json");
+    expect(diagnostic).toContain("RPC_NO_WILDCARD: fixture.FixtureService.Write request");
+    expect(diagnostic).toContain("RPC_NO_WILDCARD: fixture.FixtureService.Write response");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });
 

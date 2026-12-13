@@ -1,6 +1,6 @@
 import { assertVerificationIsolation } from "./sandbox.ts";
 import { isDeepStrictEqual } from "node:util";
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create, fromJson, toBinary } from "@bufbuild/protobuf";
 import { realpathSync } from "node:fs";
 import { z } from "zod";
 import { loadConfig, requireProfile, workerForTask, type StudioConfig } from "../config.ts";
@@ -10,13 +10,19 @@ import { octo } from "../integrations/octo.ts";
 import { requireProducer, startProducer } from "../integrations/producer.ts";
 import { HandoffPhase, type Discovery } from "../discovery/model.ts";
 import { Discoveries } from "../discovery/store.ts";
+import { SpecStatus } from "../socrates/spec.ts";
 import { ExecutionStore } from "./store.ts";
 import { projectSchema, type InteractiveTarget, type RuntimeProject } from "./target.ts";
 import { processMatchesStart, processStart } from "../process.ts";
 import { assertRuntimeProfile, profileDigest } from "./profile.ts";
 import { verifyInteractiveTarget } from "./interactive-target.ts";
 import { setTimeout as delay } from "node:timers/promises";
-import { SubmissionState, SubmitTaskGraphRequestSchema } from "../generated/producer/execution_pb.ts";
+import {
+  FrozenSpecificationSchema,
+  SubmissionState,
+  SubmitApprovedTaskGraphRequestSchema,
+  SubmitTaskGraphRequestSchema,
+} from "../generated/producer/execution_pb.ts";
 import {
   producerExecutionClient,
   producerJsonObject,
@@ -106,7 +112,7 @@ export async function approveHandoff(
 ): Promise<void> {
   const producer = await requireProducer();
   const client = producerExecutionClient();
-  await client.getStatus({ includeDashboard: false });
+  const status = await client.getStatus({ includeDashboard: false });
   const interactive = placement.kind === "retained" ? placement.target : undefined;
   const discoveries = new Discoveries();
   let locked: Discovery;
@@ -168,6 +174,30 @@ export async function approveHandoff(
   if (draft === null) throw new Error("No breakdown to approve");
   const digest = planDigest(draft);
   try {
+    const specification = locked.specification;
+    const frozenSpecification =
+      specification?.status === SpecStatus.Frozen &&
+      specification.approvalAt !== undefined &&
+      specification.draft !== null &&
+      specification.exchange === undefined &&
+      specification.pendingReview === undefined
+        ? fromJson(
+            FrozenSpecificationSchema,
+            producerJsonObject.parse(
+              JSON.parse(
+                JSON.stringify({
+                  version: specification.version,
+                  acceptedRevision: specification.acceptedRevision,
+                  approvalAt: specification.approvalAt,
+                  draft: specification.draft,
+                  authoringContract: specification.authoringContract,
+                  coverageRevision: specification.coverageRevision,
+                }),
+              ),
+            ),
+          )
+        : undefined;
+    const useTyped = frozenSpecification !== undefined && status.typedPayloads;
     const request = create(SubmitTaskGraphRequestSchema, {
       requestId: record.revision,
       projectId: project.id,
@@ -185,18 +215,26 @@ export async function approveHandoff(
         projectFingerprint: projectFingerprint(project),
         revisesRoot: locked.revises?.root,
         interactive,
+        frozenSpecification: useTyped ? frozenSpecification : undefined,
         specification:
-          locked.specification === undefined
+          useTyped || specification === undefined
             ? undefined
-            : producerJsonObject.parse(JSON.parse(JSON.stringify(locked.specification))),
+            : producerJsonObject.parse(JSON.parse(JSON.stringify(specification))),
       },
     });
-    if (toBinary(SubmitTaskGraphRequestSchema, request).byteLength > producerRequestLimitBytes)
+    const approved = useTyped ? create(SubmitApprovedTaskGraphRequestSchema, { graph: request }) : undefined;
+    const requestSize =
+      approved === undefined
+        ? toBinary(SubmitTaskGraphRequestSchema, request).byteLength
+        : toBinary(SubmitApprovedTaskGraphRequestSchema, approved).byteLength;
+    if (requestSize > producerRequestLimitBytes)
       throw new Error(
         "The plan and specification exceed Producer’s 1 MiB request limit. Shorten them and review again.",
       );
     submitted = true;
-    const { submission } = await client.submitTaskGraph(request);
+    const { submission } = await (approved === undefined
+      ? client.submitTaskGraph(request)
+      : client.submitApprovedTaskGraph(approved));
     if (submission?.state === SubmissionState.FAILED) submitted = false;
     if (submission?.state !== SubmissionState.ENQUEUED)
       throw new Error(submission?.detail ?? "Producer did not confirm that the graph was queued");

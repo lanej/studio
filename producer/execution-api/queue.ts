@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { closeSync, constants, lstatSync, openSync, realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { projectFingerprint } from "@lanej/indie/integrations/producer-api.ts";
+import { producerJsonObject, projectFingerprint } from "@lanej/indie/integrations/producer-api.ts";
 import { isDeepStrictEqual } from "node:util";
 import { fromBinary, toBinary, toJson, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -19,11 +19,44 @@ import { SpecStatus, specRecord } from "@lanej/indie/socrates/spec.ts";
 import { handoffWorkers } from "@lanej/indie/execution/handoff.ts";
 import { octo } from "@lanej/indie/integrations/octo.ts";
 import {
+  FrozenSpecificationSchema,
   SubmissionState,
   SubmitTaskGraphRequestSchema,
   type SubmitTaskGraphRequest,
   type SubmissionSchema,
 } from "./execution_pb.ts";
+
+function normalizeSpecification(request: SubmitTaskGraphRequest): SubmitTaskGraphRequest {
+  const handoff = request.handoff;
+  if (!handoff?.frozenSpecification) return request;
+  const { draft, ...record } = producerJsonObject.parse(
+    toJson(FrozenSpecificationSchema, handoff.frozenSpecification, { alwaysEmitImplicit: true }),
+  );
+  if (draft === undefined) {
+    throw new ConnectError("A frozen specification requires an approved draft", Code.InvalidArgument);
+  }
+  const approved = producerJsonObject.parse(draft);
+  if (approved["deliveryPolicy"] !== undefined) {
+    const policy = producerJsonObject.parse(approved["deliveryPolicy"]);
+    if (policy["pullRequests"] !== "selected") delete policy["publish"];
+    approved["deliveryPolicy"] = policy;
+  }
+  const specification = { ...record, status: SpecStatus.Frozen, draft: approved };
+  const parsed = specRecord.safeParse(specification);
+  if (!parsed.success) {
+    throw new ConnectError("Invalid frozen specification", Code.InvalidArgument);
+  }
+  if (handoff.specification !== undefined) {
+    const legacy = specRecord.safeParse(handoff.specification);
+    if (!legacy.success || !isDeepStrictEqual(parsed.data, legacy.data)) {
+      throw new ConnectError("The two forms of the approved specification differ", Code.InvalidArgument);
+    }
+  }
+  return {
+    ...request,
+    handoff: { ...handoff, specification: handoff.specification ?? specification, frozenSpecification: undefined },
+  };
+}
 
 type Receipt = MessageInitShape<typeof SubmissionSchema>;
 type Row = {
@@ -189,6 +222,7 @@ export function submissionQueue(path: string) {
     return get(row.id);
   }
   function submit(request: SubmitTaskGraphRequest): Promise<Receipt> {
+    request = normalizeSpecification(request);
     if (closed) throw new ConnectError("Producer API is stopping", Code.Unavailable);
     if (!/^[A-Za-z0-9_-]{1,128}$/u.test(request.requestId) || !request.title.trim() || request.title.length > 200)
       throw new ConnectError("Expected a request ID and graph title", Code.InvalidArgument);

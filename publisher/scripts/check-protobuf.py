@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Buf with the descriptor-based JSON string field rule and the project's lifecycle gate."""
+"""Run Buf with descriptor-based payload checks and the project's lifecycle gate."""
 
 from __future__ import annotations
 
