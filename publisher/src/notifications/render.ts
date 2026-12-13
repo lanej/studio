@@ -73,6 +73,12 @@ export function renderDirectNotice(
   return heading(view, action === undefined ? undefined : (configuredAction ?? nextStepDefaults[action]));
 }
 
+export function renderMergeNotice(notice: SafeNotice, summary: string, nextStep?: string): string {
+  const view = noticeView(notice, "");
+  const line = heading({ ...view, title: summary });
+  return nextStep === undefined ? line : `${line} · ${nextStep}`;
+}
+
 export function renderTerminalNotice(body: string): string {
   return Bun.stripANSI(body)
     .split("\n")
@@ -121,14 +127,14 @@ const signalPriority = [
 
 type PRSignal = (typeof signalPriority)[number];
 
-const nextActions: Record<PRSignal, string> = {
+const nextActions: Record<PRSignal, string | undefined> = {
   conflict: "Waiting for the PR owner to resolve the conflict",
   check_failed: "Inspect failed checks",
   changes_requested: "Waiting for the PR owner to address the requested changes",
-  feedback_assessment: "Inspect feedback for owner assessment",
+  feedback_assessment: undefined,
   review_feedback: "Waiting for the PR owner to address the feedback",
-  blocked: "Inspect merge prerequisites",
-  review_unavailable: "Check review status",
+  blocked: undefined,
+  review_unavailable: undefined,
   ready: "Inspect readiness evidence",
   checks_completed: "Check merge readiness",
   checks_passed: "Check merge readiness",
@@ -161,19 +167,26 @@ function presentDigestEntry(
   const status = shown?.status;
   if (shown?.nextStep !== undefined) {
     entry.nextStep = shown.nextStep;
-    if (status === undefined && shown.summary !== undefined) entry.title = shown.summary;
   }
 
   if (notice.mergeState === EntryState.WaitingOwner && notice.assessment === "pending" && notice.head !== undefined) {
     entry.ownerAssessmentHead = notice.head;
   }
 
+  if (
+    status === undefined &&
+    shown?.summary !== undefined &&
+    (shown.nextStep !== undefined || notice.kind === "merge")
+  ) {
+    entry.title = shown.summary;
+  }
+
   if (status !== undefined) {
     entry.title = {
       ready: "Ready",
       review_unavailable: "Checks complete · review status unavailable",
-      blocked: "Checks complete · merge prerequisites not met",
-      feedback_assessment: "Checks complete · Review feedback requires owner assessment",
+      blocked: shown?.summary ?? "Merge blocked · Blocker details unavailable",
+      feedback_assessment: shown?.summary ?? "Checks complete · Review feedback requires owner assessment",
     }[status];
   }
 
@@ -255,7 +268,8 @@ function renderRevisionLine(reference: string, signals: ReadonlyMap<PRSignal, Si
   const reasons = ordered.map(({ signal, title, count }) =>
     withCount(signal === "ready" && first.signal !== "ready" ? "Readiness reported" : title, count),
   );
-  return [reference, ...reasons, first.nextStep ?? first.nextAction ?? nextActions[first.signal]].join(" · ");
+  const next = first.nextStep ?? first.nextAction ?? nextActions[first.signal];
+  return [reference, ...reasons, ...(next === undefined ? [] : [next])].join(" · ");
 }
 
 function summarizeDigestEntries(entries: DigestEntry[], coveredMerges: ReadonlySet<string>) {

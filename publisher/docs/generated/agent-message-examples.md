@@ -35,7 +35,7 @@ Readiness can replace the usual check completion heading. Reading the message re
 | --- |
 | Ready · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Checks complete · review status unavailable · [owner/repo #42](https://github.com/owner/repo/pull/42) |
-| Checks complete · merge prerequisites not met · [owner/repo #42](https://github.com/owner/repo/pull/42) |
+| Merge blocked · Blocker details unavailable · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 | Checks complete · Review feedback requires owner assessment · [owner/repo #42](https://github.com/owner/repo/pull/42) |
 
 ## Other layouts

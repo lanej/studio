@@ -171,12 +171,14 @@ export class Messages {
         hasUpdatedSummary = true;
       } else if (
         current?.summary !== undefined &&
-        current.nextStep !== undefined &&
+        (current.nextStep !== undefined ||
+          (current.status !== undefined && current.status !== "ready") ||
+          row?.notice?.kind === "merge") &&
         (current.status !== "ready" ||
           frozenTarget === undefined ||
           isDeepStrictEqual(frozenTarget, current.mergeTarget))
       ) {
-        item.summary = `${current.summary} · ${current.nextStep}`;
+        item.summary = current.nextStep === undefined ? current.summary : `${current.summary} · ${current.nextStep}`;
         hasUpdatedSummary = true;
       }
       if (

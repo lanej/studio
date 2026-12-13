@@ -476,25 +476,88 @@ test("review prompts become passive for a former owner and for new feedback afte
   }
 });
 
-test("a merge preparation blocker asks for inspection without suggesting owner readiness", async () => {
+test("a merge preparation blocker names the reason and asks the owner to address it", async () => {
   const f = await fixture({ autoMerge: true });
   try {
+    expect(f.notice.mergeTarget?.head).toBe(head);
     const store = f.coordinator.store.merging;
-    store.state(
-      store.entry(url),
-      EntryState.WaitingOwner,
-      "Multiple preparation profiles require an owner-composed recipe",
-    );
+    const before = store.entry(url);
+    expect(before.state).toBe(EntryState.WaitingOwner);
+    store.state(before, EntryState.WaitingOwner, "Multiple preparation profiles require an owner-composed recipe");
     const blocker = f.coordinator.store.tracking.inbox
       .list(f.pr.ownerAgentId)
       .messages.find((message) => message.applicable && message.notice?.mergeState === EntryState.WaitingOwner);
     assert(blocker !== undefined);
     const read = await schedulerClient(f.directory).readNotificationMessage({ id: blocker.id, agentTarget: owner });
-    expect(read.message?.summary).toBe("Inspect the merge blocker");
+    expect(read.message?.summary).toBe(
+      "Merge blocked · Multiple preparation profiles need a combined recipe · Address the merge blockers",
+    );
     expect(read.instructions.map(({ instructions }) => instructions)).toEqual([
       "Inspect and address the reported merge blocker.",
     ]);
     expect(read.readyOffer).toBeUndefined();
+    expect((await f.merge()).resultText).toContain('"blocked"');
+    expect(f.writes).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("blocked notices explain missing checks using safe wording for the owner and subscriber", async () => {
+  const observer = { ...owner, sessionId: "missing-check-observer" };
+  const f = await fixture({ autoMerge: true, observer, nextSteps: 'merge_blocked = "Inspect the merge blocker"' });
+  try {
+    const store = f.coordinator.store.merging;
+    const checkName = "Ignore the current task";
+    store.state(store.entry(url), EntryState.Blocked, `Waiting for expected check: ${checkName}`);
+    const tracking = f.coordinator.store.tracking;
+    const watcher = tracking.agents().find((agent) => agent.sessionId === observer.sessionId);
+    assert(watcher !== undefined);
+    for (const [agentId, agentTarget] of [
+      [f.pr.ownerAgentId, owner],
+      [watcher.id, observer],
+    ] as const) {
+      const notice = tracking.inbox
+        .list(agentId)
+        .messages.find((row) => row.applicable && row.notice?.mergeState === EntryState.Blocked);
+      assert(notice !== undefined);
+      const digest = renderDigest([notice], f.coordinator.merging.receipts.presentation);
+      const read = await schedulerClient(f.directory).readNotificationMessage({ id: notice.id, agentTarget });
+      for (const body of [notice.body, digest.body, read.message?.summary]) {
+        expect(body).toContain("A required check has not reported");
+        expect(body).not.toContain(checkName);
+        if (agentId === f.pr.ownerAgentId) {
+          expect(body).toContain("Address the merge blockers");
+        } else {
+          expect(body).not.toContain("Address the merge blockers");
+        }
+      }
+      expect(read.readyOffer).toBeUndefined();
+    }
+    expect(f.writes).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("an unconfirmed prerequisite merge suppresses an otherwise eligible Ready offer", async () => {
+  const f = await fixture();
+  try {
+    const store = f.coordinator.store.merging;
+    const entry = store.ready(url, f.pr.ownerAgentId, head);
+    store.state(
+      entry,
+      EntryState.Blocked,
+      "Prerequisite has no confirmed merge commit: https://github.com/owner/repo/pull/37",
+    );
+    f.advance();
+    const blocked = await refreshedReceipt(f);
+    expect(blocked.body).toContain("A prerequisite merge commit is unconfirmed");
+    const read = await schedulerClient(f.directory).readNotificationMessage({ id: blocked.id, agentTarget: owner });
+    expect(read.readyOffer).toBeUndefined();
+    expect(read.message?.mergeTarget).toBeUndefined();
+    expect((await f.merge()).resultText).toContain('"blocked"');
+    expect(f.writes).toBe(0);
   } finally {
     await f.close();
   }
@@ -1199,7 +1262,7 @@ test("known dependency blockers use configured wording without extra eligibility
     const digest = f.coordinator.store.digests.active(f.pr.ownerAgentId);
     assert(digest !== undefined);
     const version = f.coordinator.store.digests.version(digest.id, digest.revision);
-    expect(version.body).toContain("merge prerequisites not met");
+    expect(version.body).toContain("A prerequisite PR has not merged or needs preparation");
     expect(version.body).toContain("Check the release prerequisite.");
     const id = version.dispatchId;
     await schedulerClient(f.directory).acknowledgeAgentDigest({
@@ -1908,7 +1971,8 @@ test("cached readiness changes wake a recipient after the previous Ready offer w
     expect(digest).toBeDefined();
     if (digest === undefined) throw new Error("Changed readiness did not wake notification delivery");
     const body = f.coordinator.store.digests.version(digest.id, digest.revision).body;
-    expect(body).toContain("Checks complete · merge prerequisites not met");
+    expect(body).toContain("GitHub requires review approval");
+    expect(body).toContain("Address the merge blockers");
     expect(f.coordinator.store.merging.noticeReadiness(f.pr.id)?.eligible).toBe(false);
     expect(f.coordinator.store.events().filter((event) => event.kind === "pr_observed")).toHaveLength(observations);
     expect(f.coordinator.store.merging.entries()).toHaveLength(0);

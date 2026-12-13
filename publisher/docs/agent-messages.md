@@ -60,7 +60,7 @@ Queued readiness presentation can replace an ordinary completion title with the 
 | --- | --- |
 | `Ready` | Current eligibility was confirmed for the frozen target; an owner read returns the PR URL, commit, merge method, verification time and a command for an already authorized merge. |
 | `Checks complete · review status unavailable` | Review coverage is unavailable; completion is not a clean-review signal. |
-| `Checks complete · merge prerequisites not met` | A prerequisite remains; inspect the typed item for the outstanding state. |
+| `Checks complete · A required check has not reported` | Publisher gives a concise blocker reason when it has one. The owning agent sees the next step, such as `Address the merge blockers`. The explicit read includes the underlying evidence. |
 | `Checks complete · Review feedback requires owner assessment` | Feedback requires owner assessment before readiness can be recorded. |
 
 ### Inspection fields

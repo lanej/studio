@@ -1,6 +1,9 @@
 import type { ReferenceObservation } from "../tracking/observations.js";
 import { mergedChainLinkLimit, NoticeSubjectKind, type SafeNotice } from "../security/notifications.js";
 import { currentMergeChecks } from "./checks.js";
+import { blockerPrompt, mergeBlocker } from "./blockers.js";
+import { configuredNextStep, nextStepDefaults } from "../notifications/next-steps.js";
+import { renderMergeNotice } from "../notifications/render.js";
 import { matchesBinding, substituteDiscoveredChecks } from "../repository/policy.js";
 import { CheckSubstitutionsSchema, type AutomationPolicy, type CheckSubstitution } from "../repository/contracts.js";
 import { Type } from "typebox";
@@ -1130,6 +1133,7 @@ export class MergeStore {
     _body: string,
     applicable: boolean,
     recipients?: readonly string[],
+    readinessFailure?: string,
   ): void {
     const changed = this.transaction(() => {
       const entry = kind === "entry" ? this.entryById(subjectId) : undefined;
@@ -1207,6 +1211,7 @@ export class MergeStore {
           }
         }
         this.tracking.inbox.freezeNotice(id, notice);
+        const body = this.mergeNoticeBody(pr, notice, id, entry, readinessFailure);
         const inserted = this.db
           .prepare("INSERT OR IGNORE INTO merge_notices VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
           .run(
@@ -1217,7 +1222,7 @@ export class MergeStore {
             kind,
             subjectId,
             revision,
-            this.tracking.inbox.render(id, notice),
+            body,
             this.now(),
             null,
             this.now(),
@@ -1228,6 +1233,40 @@ export class MergeStore {
       return changed;
     });
     if (changed) this.event("merge_notification_updated", "Merge notices changed", pr.id);
+  }
+
+  private mergeNoticeBody(
+    pr: TrackedPR,
+    notice: SafeNotice,
+    id: string,
+    entry: MergeEntry | undefined,
+    readinessFailure: string | undefined,
+  ): string {
+    const isOwner = notice.role === "owner";
+    const policy = isOwner ? this.repositoryPolicy?.(pr.id) : undefined;
+    const overrides = policy && matchesBinding(policy, pr) ? policy.nextSteps : undefined;
+    if (notice.mergeState === EntryState.Uncertain) {
+      const next = isOwner
+        ? (configuredNextStep(overrides, "merge_uncertain") ?? nextStepDefaults.merge_uncertain)
+        : undefined;
+      return renderMergeNotice(notice, "Merge outcome unconfirmed", next);
+    }
+    if (
+      readinessFailure !== undefined ||
+      notice.mergeState === EntryState.Blocked ||
+      (notice.mergeState === EntryState.WaitingOwner && notice.assessment !== "pending")
+    ) {
+      const [state, reason] = mergeBlocker(
+        readinessFailure ?? entry?.detail ?? "",
+        pr.observation?.lifecycle === "open" && pr.observation.mergeability === "conflicting",
+      );
+      const next =
+        isOwner && pr.observation?.lifecycle === "open"
+          ? blockerPrompt(state, (key) => configuredNextStep(overrides, key))
+          : undefined;
+      return renderMergeNotice(notice, `Merge blocked · ${reason}`, next);
+    }
+    return this.tracking.inbox.render(id, notice);
   }
 
   inspect(id?: string) {

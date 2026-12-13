@@ -35,6 +35,26 @@ function message(head: string, id: string): AgentMessage {
   };
 }
 
+test("a grouped subscriber digest explains the block without assigning a repair", () => {
+  const head = "a".repeat(40);
+  const checksNotice: SafeNotice = {
+    version: 1,
+    kind: "checks_passed",
+    prUrl: pr,
+    head,
+    role: "observer",
+    assessment: "not_required",
+  };
+  const blocked = { ...message(head, "blocked"), notice: checksNotice };
+  const checks = { ...message(head, "checks"), notice: checksNotice };
+  const digest = renderDigest([blocked, checks], (row) =>
+    row.id === blocked.id ? { status: "blocked", summary: "Checks complete · A required check has not reported" } : {},
+  );
+  expect(digest.body).toBe(
+    `[owner/repo #13](${pr}) · Checks complete · A required check has not reported · Checks passed`,
+  );
+});
+
 test("notice links identify both the pull request and its exact commit", () => {
   const head = "a".repeat(40),
     notice: SafeNotice = {

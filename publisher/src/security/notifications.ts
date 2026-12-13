@@ -103,9 +103,8 @@ export function noticeLabel(notice: SafeNotice): string {
   }
   if (notice.mergeState === EntryState.WaitingOwner && notice.assessment === "pending")
     return notice.role === "owner" ? "Review this commit and record readiness" : "Waiting for the PR owner's review";
-  if (notice.mergeState === EntryState.WaitingOwner) return "Inspect the merge blocker";
-  if (notice.mergeState === EntryState.Blocked) return "Inspect the merge blocker";
-  if (notice.mergeState === EntryState.Uncertain) return "Verify the merge outcome";
+  if (notice.mergeState === EntryState.WaitingOwner || notice.mergeState === EntryState.Blocked) return "Merge blocked";
+  if (notice.mergeState === EntryState.Uncertain) return "Merge outcome unconfirmed";
   return notice.issueEventKind === undefined
     ? labels[notice.kind]
     : `Issue ${notice.issueEventKind.replaceAll("_", " ")}`;

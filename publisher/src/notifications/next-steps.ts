@@ -1,10 +1,10 @@
-import type { NextStep } from "../repository/contracts.js";
+import type { AutomationPolicy, NextStep } from "../repository/contracts.js";
 import type { SafeNotice } from "../security/notifications.js";
 
 export const nextStepDefaults: Record<NextStep, string> = {
   owner_review_required: "Review this commit and record readiness for auto-merge",
   ready: "Request merge",
-  merge_blocked: "Inspect the merge blocker",
+  merge_blocked: "Address the merge blockers",
   merge_uncertain: "Verify the merge outcome",
   merge_conflict: "Resolve the merge conflict",
   checks_failed: "Fix failing checks",
@@ -37,4 +37,9 @@ export function actionNextStep(notice: SafeNotice, checkRepairAllowed?: boolean)
     case "update":
       return undefined;
   }
+}
+
+export function configuredNextStep(nextSteps: AutomationPolicy["nextSteps"], state: NextStep): string | undefined {
+  const prompt = nextSteps?.[state];
+  return state === "merge_blocked" && prompt === "Inspect the merge blocker" ? undefined : prompt;
 }
