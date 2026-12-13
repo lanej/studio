@@ -106,14 +106,16 @@ await test("new Socrates authoring requires falsifiable obligations without rewr
 
   const firstDecision = valid.draft.decisions[0];
   assert.ok(firstDecision !== undefined);
-  const narration = {
-    ...valid,
-    draft: {
-      ...valid.draft,
-      decisions: [{ ...firstDecision, decision: "The user selected the local archive option." }],
-    },
-  };
-  assert.match(specificationGaps(narration, "brief-v1").join("\n"), /not an observation or who selected/u);
+  for (const actor of ["The user", "Socrates"]) {
+    const narration = {
+      ...valid,
+      draft: {
+        ...valid.draft,
+        decisions: [{ ...firstDecision, decision: `${actor} selected the local archive option.` }],
+      },
+    };
+    assert.match(specificationGaps(narration, "brief-v1").join("\n"), /not an observation or who selected/u);
+  }
   const selectionEvidence = {
     ...valid,
     draft: {
@@ -134,6 +136,30 @@ await test("new Socrates authoring requires falsifiable obligations without rewr
   assert.match(specificationGaps(vague, "brief-v1").join("\n"), /observable pass\/fail/u);
 
   assert.equal(specRecord.parse({ ...historical, status: SpecStatus.Frozen }).authoringContract, undefined);
+});
+
+await test("Morris narration is rejected on new decisions without invalidating settled decisions from before the rename", () => {
+  const saved = readySpecification("brief-v1");
+  const draft = saved.draft;
+  const prior = draft.decisions[0];
+  assert.ok(prior);
+  prior.decision = "Morris selected local integration to keep the transcript private.";
+  draft.requirements[0] = {
+    id: "R1",
+    outcome: "The archive MUST retain the transcript.",
+    acceptance: "Restored bytes match the accepted transcript.",
+  };
+  const spec = { ...saved, authoringContract: "obligations-v1" as const, coverageRevision: coverageToken(saved) };
+  assert.deepEqual(specificationGaps(spec, "brief-v1"), []);
+  const revised = applyDraftUpdate(spec, "brief-v1", { ...draft, objective: "Archive locally" });
+  preserveDecisions(draft, revised);
+  assert.throws(() => {
+    preserveDecisions(null, revised);
+  }, /D20.*who selected/u);
+  const open = { ...draft, decisions: [{ ...prior, disposition: DecisionDisposition.Open }] };
+  assert.throws(() => {
+    preserveDecisions(open, revised);
+  }, /D20.*who selected/u);
 });
 
 await test("a settled decision can change through a linked successor", () => {

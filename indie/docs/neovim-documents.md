@@ -1,6 +1,6 @@
 # Specifications and plans in Neovim
 
-Copydesk lets Studio open its complete specification and plan beside the conversation in a companion Neovim pane. Edit the documents with normal Neovim controls, save with `:write`, or send a selection and a short message back to the Studio conversation. Chat, Socrates questions, specification freezing, and plan approval stay in Studio.
+Copydesk lets Studio open its complete specification and plan beside the conversation in a companion Neovim pane. Edit the documents with normal Neovim controls, save with `:write`, or send a selection and a short message back to the Studio conversation. Chat, Morris questions, specification freezing, and plan approval stay in Studio.
 
 ## Enable the companion
 
@@ -37,7 +37,7 @@ Saved specifications without current decision metadata or complete assessments o
 
 ## Send feedback on a selection
 
-Use `<localleader>sc` in Visual mode or Normal mode. The Normal-mode action attaches the current line. A purple-bordered input opens next to the target lines. Type your question or direction, then press Enter to send or Escape to cancel. Studio receives the exact selected text, including unsaved edits, together with the document, range, and revision. Sending feedback does not save the document or answer a pending Socrates question.
+Use `<localleader>sc` in Visual mode or Normal mode. The Normal-mode action attaches the current line. A purple-bordered input opens next to the target lines. Type your question or direction, then press Enter to send or Escape to cancel. Studio receives the exact selected text, including unsaved edits, together with the document, range, and revision. Sending feedback does not save the document or answer a pending Morris question.
 
 Studio processes comments when its conversation is available. If you switch to another discovery before a comment is handled, the request remains associated with its original document and is parked rather than sent to the new selection. The full response appears in Studio chat. Neovim shows a compact pending or response marker, a short outcome, and navigation to the resulting changes. A response can explain a decision without changing the document.
 

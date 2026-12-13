@@ -4,7 +4,7 @@ Publisher coordinates explicitly enrolled issues through investigation, implemen
 
 ## Repository configuration
 
-Add an `issues` section to the repository's existing `octo-manager.toml`. Each stage profile needs a model available to the configured harness; model names below are illustrative. No issue is enrolled automatically by adding configuration. The issue URL must belong to the selected checkout's origin repository.
+Add an `issues` section to the repository's existing `publisher.toml`. Each stage profile needs a model available to the configured harness; model names below are illustrative. No issue is enrolled automatically by adding configuration. The issue URL must belong to the selected checkout's origin repository.
 
 ```toml
 [issues]

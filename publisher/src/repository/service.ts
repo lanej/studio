@@ -6,13 +6,13 @@ import { realpathSync } from "node:fs";
 import { githubRepository } from "../publication/contract.js";
 import type { TrackingStore } from "../tracking/store.js";
 import type { AgentMessage } from "../tracking/inbox.js";
-import { OperationState } from "../merging/contracts.js";
+import { OperationState, isOwnerAssessmentWait } from "../merging/contracts.js";
 import { receiptContext } from "../merging/receipts.js";
 import { CheckWatchState } from "../tracking/checks.js";
 import { EntryState, terminal } from "../merging/contracts.js";
 import { NotificationState } from "./contracts.js";
 import type { MergeStore } from "../merging/store.js";
-import { defaults, type AutomationPolicy, type Instructions } from "./contracts.js";
+import { defaults, type AutomationPolicy, type Instructions, type NextStep } from "./contracts.js";
 
 export class RepositoryPolicies {
   private monitor = new RepositoryPolicyMonitor();
@@ -91,6 +91,7 @@ export class RepositoryPolicies {
       hash: "",
       autoMerge: false,
       instructions: prior?.ownerId === agentId && prior.epoch === pr.trackingEpoch ? prior.instructions : {},
+      ...(prior?.nextSteps !== undefined && matchesBinding(prior, pr) ? { nextSteps: prior.nextSteps } : {}),
     });
     this.tick();
   }
@@ -145,6 +146,7 @@ export class RepositoryPolicies {
               ...(loaded.status === "missing"
                 ? {
                     instructions: prior.instructions,
+                    ...(prior.nextSteps === undefined ? {} : { nextSteps: prior.nextSteps }),
                     ...(prior.status !== "missing" || prior.error !== undefined
                       ? { error: "Repository policy file is missing" }
                       : {}),
@@ -211,7 +213,10 @@ export class RepositoryPolicies {
               operation.head === pr.observation?.headSha &&
               operation.state === OperationState.Failed,
           );
-        state = failed && !entry.ready ? NotificationState.MergeBlocked : NotificationState.OwnerReviewRequired;
+        state =
+          !isOwnerAssessmentWait(entry) || (failed && !entry.ready)
+            ? NotificationState.MergeBlocked
+            : NotificationState.OwnerReviewRequired;
       } else if (entry.state === EntryState.Blocked) state = NotificationState.MergeBlocked;
     } else if (action) {
       switch (action.blocker.kind) {
@@ -258,6 +263,12 @@ export class RepositoryPolicies {
       }
     }
     return state === undefined ? undefined : this.instructions(prId, message.recipientAgentId, [state]);
+  }
+
+  nextStep(prId: string, agentId: string, state: NextStep): string | undefined {
+    const policy = this.get(prId);
+    if (policy?.nextSteps === undefined || policy.ownerId !== agentId) return undefined;
+    return matchesBinding(policy, this.tracking.prContext(prId)) ? policy.nextSteps[state] : undefined;
   }
 
   instructions(prId: string, agentId: string, states: NotificationState[]): string | undefined {

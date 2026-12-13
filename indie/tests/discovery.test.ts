@@ -194,7 +194,7 @@ await test("discovery listing is scoped to the canonical project and retains dup
   }
 });
 
-await test("daily-driver Socrates starts by title and resumes the picker selection without rewriting it", async () => {
+await test("daily-driver Morris starts by title and resumes the picker selection without rewriting it", async () => {
   const directory = await mkdtemp(join(tmpdir(), "studio-discovery-commands-"));
   const state = join(directory, "state");
   const project = join(directory, "project");
@@ -263,15 +263,16 @@ await test("daily-driver Socrates starts by title and resumes the picker selecti
         },
       },
     };
-    const socrates = runner.getCommand("socrates");
+    const morris = runner.getCommand("morris");
     const picker = runner.getCommand("discoveries");
-    assert.ok(socrates !== undefined && picker !== undefined);
-    const commandNames = ["socrates", "spec-freeze"];
+    assert.ok(morris !== undefined && picker !== undefined);
+    assert.match(morris.description ?? "", /\/morris \[TITLE\]/u);
+    const commandNames = ["morris", "morris-end", "morris-status", "spec-freeze"];
     const toolNames = ["ask_user_question", "draft_socrates_specification"];
     assert.deepEqual(
       extensions
         .flatMap(({ commands }) => [...commands.keys()])
-        .filter((name) => commandNames.includes(name))
+        .filter((name) => /^(?:morris|socrates)(?:-|$)/u.test(name) || name === "spec-freeze")
         .sort(),
       commandNames,
     );
@@ -283,13 +284,13 @@ await test("daily-driver Socrates starts by title and resumes the picker selecti
       toolNames,
     );
 
-    await socrates.handler("", ctx);
+    await morris.handler("", ctx);
     assert.deepEqual(
       store.list(project).map(({ title }) => title),
       ["Discovery"],
     );
     const title = "Fix the runtime handoff";
-    await socrates.handler(`  ${title}  `, ctx);
+    await morris.handler(`  ${title}  `, ctx);
     const first = store.list(project)[0];
     assert.ok(first?.specification !== undefined);
     assert.equal(first.title, title);
@@ -313,7 +314,7 @@ await test("daily-driver Socrates starts by title and resumes the picker selecti
     session.newSession();
     assert.notEqual(session.getSessionId(), first.conversation);
     for (const argument of [title, title, "list", "new Another topic"]) {
-      await socrates.handler(argument, ctx);
+      await morris.handler(argument, ctx);
       const newest = store.list(project)[0];
       assert.ok(newest !== undefined);
       assert.equal(newest.title, argument);
@@ -372,14 +373,14 @@ await test("daily-driver Socrates starts by title and resumes the picker selecti
     assert.equal(session.getLeafId(), marker.id);
     assert.equal(messages.length, turnCount, "Picking should not start a turn");
 
-    await socrates.handler("  ", ctx);
+    await morris.handler("  ", ctx);
     assert.equal(messages.length, turnCount + 1);
-    assert.equal(messages.at(-1), "Resume Socrates discovery using the recorded operator answer.");
+    assert.equal(messages.at(-1), "Resume Morris discovery using the recorded operator answer.");
     assert.equal(session.getLeafId(), marker.id);
     assert.deepEqual(store.get(first.id), answered);
     assert.deepEqual(store.list(project), records);
 
-    await socrates.handler(first.id, ctx);
+    await morris.handler(first.id, ctx);
     const literal = store.list(project)[0];
     assert.ok(literal !== undefined);
     assert.equal(literal.title, first.id);

@@ -313,7 +313,7 @@ export function registerStudio(
     const handoff = discovery?.runtimeHandoff(ctx);
     if (authority && discovery && !isDeepStrictEqual(authority, handoff?.target.source)) return;
     if (discovery && !handoff) {
-      ctx.ui.notify("Approve a Socrates plan to open its task runtime.", "info");
+      ctx.ui.notify("Approve a Morris plan to open its task runtime.", "info");
       return;
     }
     const generation = lifecycle;

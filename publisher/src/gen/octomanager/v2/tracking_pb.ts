@@ -1506,6 +1506,8 @@ export type AcknowledgeMessageRequest = Message<"octomanager.v2.AcknowledgeMessa
   agentId: string;
 
   /**
+   * If supplied, the exact delivered text for this recipient, including whitespace.
+   *
    * @generated from field: optional string expected_body = 3;
    */
   expectedBody?: string | undefined;

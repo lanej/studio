@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Morris</title>
+  <desc id="desc">An eye looks through a sage lens at the center of an aqua viewfinder.</desc>
+  <path d="M24 84V48Q24 24 48 24H84 M172 24H208Q232 24 232 48V84 M232 172V208Q232 232 208 232H172 M84 232H48Q24 232 24 208V172"
+        fill="none" stroke="#8CC5CC" stroke-width="18" stroke-linecap="round"/>
+  <circle cx="128" cy="128" r="74" stroke="#ACC8B7" stroke-width="18" fill="none"/>
+  <path d="M80 128C108 84 148 84 176 128C148 172 108 172 80 128Z M112 128a16 16 0 1 0 32 0a16 16 0 1 0 -32 0Z"
+        fill="#EEF1EE" fill-rule="evenodd"/>
+</svg>

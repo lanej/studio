@@ -346,7 +346,7 @@ export function registerLeadControls(
       applyTools(ctx);
       if (record.specification) {
         pi.sendUserMessage(
-          "Reassess Socrates discovery against the refreshed Beads brief. Revisit only decisions the revised brief affects.",
+          "Reassess Morris discovery against the refreshed Beads brief. Revisit only decisions the revised brief affects.",
         );
         return;
       }
@@ -366,7 +366,7 @@ export function registerLeadControls(
       const draft = plan.draft;
       const specification = record.specification;
       if (specification && (specification.status !== SpecStatus.Frozen || specification.acceptedRevision !== revision))
-        throw new Error("The Socrates specification is not frozen against the current Beads revision");
+        throw new Error("The Morris specification is not frozen against the current Beads revision");
       const digest = planDigest(draft);
       const specificationVersion = specification?.version;
       approvalPending(true);

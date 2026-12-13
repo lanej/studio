@@ -428,6 +428,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     root,
   );
   const specBead = await service.get(amendmentRoot);
+  assert.match(specBead.description, /^Socrates v2 · frozen$/mu);
   assert.match(specBead.description, /Report verified completion/u);
   assert.deepEqual(specBead.metadata["studio.specification"], specification);
   assert.equal(specBead.metadata["studio.revises"], root);

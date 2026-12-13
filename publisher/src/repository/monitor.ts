@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync, watch, type FSWatcher, type Stats } from "node:fs";
 import { basename, dirname } from "node:path";
 import { loadRepositoryConfig } from "./config.js";
+import { publisherPolicyNames } from "./file.js";
 
 type Configuration = ReturnType<typeof loadRepositoryConfig> | Error;
 interface Root {
@@ -71,7 +72,10 @@ export class RepositoryPolicyMonitor {
           // An absent checkout is stable while its parent can notify us of recreation.
           if (identity?.isDirectory() === true && realpathSync(path) === path) {
             const directory = this.observe(path, (_event, filename) => {
-              if (filename === null || ["octo-manager.toml", ".source-code.json", basename(path)].includes(filename))
+              if (
+                filename === null ||
+                [...publisherPolicyNames, ".source-code.json", basename(path)].includes(filename)
+              )
                 invalidated();
             });
             root.watchers.push(directory);

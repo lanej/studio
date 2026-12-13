@@ -11,6 +11,8 @@ service ExecutionService {
   rpc GetAttempt(GetAttemptRequest) returns (GetAttemptResponse);
   rpc SubmitJob(SubmitJobRequest) returns (SubmitJobResponse);
   rpc SubmitTaskGraph(SubmitTaskGraphRequest) returns (SubmitTaskGraphResponse);
+  // Submits an approved graph with a typed frozen specification.
+  rpc SubmitApprovedTaskGraph(SubmitApprovedTaskGraphRequest) returns (SubmitApprovedTaskGraphResponse);
   rpc GetSubmission(GetSubmissionRequest) returns (GetSubmissionResponse);
   rpc StartScheduler(StartSchedulerRequest) returns (StartSchedulerResponse);
   rpc StopScheduler(StopSchedulerRequest) returns (StopSchedulerResponse);
@@ -19,6 +21,8 @@ service ExecutionService {
   rpc ApproveMerge(ApproveMergeRequest) returns (ApproveMergeResponse);
   rpc StopControl(StopControlRequest) returns (StopControlResponse);
   rpc ChangeTask(ChangeTaskRequest) returns (ChangeTaskResponse);
+  // Inspect an enrolled task and its current runtime blocker.
+  rpc InspectTask(InspectTaskRequest) returns (InspectTaskResponse);
 
   // Compatibility for existing Indie task, inspection, and amendment workflows.
   rpc AccessTaskStore(AccessTaskStoreRequest) returns (AccessTaskStoreResponse);
@@ -34,6 +38,8 @@ enum SchedulerState {
 message GetStatusRequest {
   // Set false for scheduler status only. By default the response includes a bounded dashboard snapshot.
   optional bool include_dashboard = 1;
+  // Opt in to the typed snapshot. Older daemons return dashboard.
+  optional bool typed_dashboard = 2;
 }
 
 message GetStatusResponse {
@@ -41,10 +47,241 @@ message GetStatusResponse {
   uint32 queued_attempts = 2;
   repeated string active_attempt_ids = 3;
   // Recent attempts and dashboard state. Large or older records may be omitted.
-  google.protobuf.Struct dashboard = 4;
+  google.protobuf.Struct dashboard = 4 [deprecated = true];
   uint32 pending_submissions = 5;
   // Retained attempts excluded from a requested dashboard. Use ListAttempts to inspect them.
   uint32 omitted_attempts = 6;
+  DashboardSnapshot snapshot = 7;
+  // Indicates support for typed task writes and frozen handoff specifications.
+  bool typed_payloads = 8;
+}
+
+message DashboardSnapshot {
+  DashboardSupervisor supervisor = 1;
+  DashboardAllocationOwner allocation_owner = 2;
+  bool live = 3;
+  repeated DashboardProject projects = 4;
+  repeated DashboardAttempt attempts = 5;
+  repeated string active_workers = 6;
+  repeated string active_reviewers = 7;
+  DashboardUsage usage = 8;
+  DashboardTokenHistory token_history = 9;
+}
+
+message DashboardSupervisor {
+  string id = 1;
+  uint32 pid = 2;
+  string started = 3;
+  bool stop = 4;
+  optional bool interactive_dispatch = 5;
+  optional string worker_session = 6;
+}
+
+message DashboardAllocationOwner {
+  string id = 1;
+  string attempt = 2;
+  uint32 pid = 3;
+  string started = 4;
+}
+
+message DashboardProject {
+  string id = 1;
+  string root = 2;
+  optional string profile = 3;
+  optional string profile_digest = 4;
+  DashboardMergePolicy merge_policy = 5;
+}
+
+message DashboardMergePolicy {
+  string project = 1;
+  bool enabled = 2;
+  string origin = 3;
+  DashboardMergeOverride override = 4;
+}
+
+message DashboardMergeOverride {
+  bool enabled = 1;
+  string actor = 2;
+  string reason = 3;
+  string at = 4;
+}
+
+message DashboardUsage {
+  double tokens_per_minute = 1;
+  double total = 2;
+  double output = 3;
+  repeated double bins = 4;
+}
+
+message DashboardTokenHistory {
+  repeated double minute_bins = 1;
+  repeated double hour_bins = 2;
+}
+
+message DashboardAttempt {
+  string id = 1;
+  string project = 2;
+  optional string profile = 3;
+  optional string profile_digest = 4;
+  DashboardModel controller = 5;
+  string phase = 6;
+  optional bool bead_deletion_pending = 7;
+  DashboardProcess bead_deletion_owner = 8;
+  TaskRecord bead = 9;
+  optional string revision = 10;
+  DashboardReservation reservation = 11;
+  DashboardCheckout checkout = 12;
+  optional string result_ref = 13;
+  optional string integration = 14;
+  optional string integration_review = 15;
+  optional string integration_expected = 16;
+  optional string base = 17;
+  DashboardPublicationBase publication_base = 18;
+  optional string head = 19;
+  optional uint32 pid = 20;
+  optional string started = 21;
+  optional string launch_token = 22;
+  bool launch_settled = 23;
+  optional string attendance = 24;
+  InteractivePlacement interactive = 25;
+  InteractivePlacement host_terminal = 26;
+  optional uint32 pane = 27;
+  optional string worker_session_file = 28;
+  uint32 recoveries = 29;
+  DashboardLeadRetry lead_retry = 30;
+  optional string controller_session = 31;
+  optional string controller_session_file = 32;
+  DashboardReadyNotice ready_notice = 33;
+  DashboardMergeApproval manual_merge_approval = 34;
+  DashboardModel worker = 35;
+  DashboardModel reviewer = 36;
+  repeated string sessions = 37;
+  repeated string owns = 38;
+  repeated string check = 39;
+  DashboardVerifier verifier = 40;
+  DashboardVerification verification = 41;
+  repeated DashboardDecision operator_decisions = 42;
+  string summary = 43;
+  optional string review = 44;
+  optional string review_finding = 45;
+  repeated string review_feedback = 46;
+  optional string publication = 47;
+  optional string pr = 48;
+  optional string agent = 49;
+  optional string url = 50;
+  repeated string events = 51;
+  optional string merge_receipt = 52;
+  optional string merged = 53;
+  double heartbeat_at = 54;
+  string message = 55;
+}
+
+message DashboardProcess {
+  string id = 1;
+  uint32 pid = 2;
+  string started = 3;
+}
+
+message DashboardModel {
+  string provider = 1;
+  string model = 2;
+  string reasoning = 3;
+}
+
+message DashboardReservation {
+  string primary = 1;
+  string root = 2;
+  string holder = 3;
+  string agent = 4;
+  string branch = 5;
+  string base_ref = 6;
+  string base_commit = 7;
+  bool attempted = 8;
+}
+
+message DashboardCheckout {
+  string primary = 1;
+  string root = 2;
+  string path = 3;
+  string task_id = 4 [json_name = "task_id"];
+  string owner_id = 5 [json_name = "owner_id"];
+  string agent = 6;
+  string branch = 7;
+  string created_at = 8 [json_name = "created_at"];
+  string base_ref = 9 [json_name = "base_ref"];
+}
+
+message DashboardPublicationBase {
+  string remote = 1;
+  repeated DashboardPrerequisite prerequisites = 2;
+}
+
+message DashboardPrerequisite {
+  string id = 1;
+  string before = 2;
+  string after = 3;
+  string commit = 4;
+}
+
+message DashboardLeadRetry {
+  string evidence = 1;
+  string at = 2;
+}
+
+message DashboardReadyNotice {
+  string id = 1;
+  string head = 2;
+}
+
+message DashboardMergeApproval {
+  string head = 1;
+  string notice = 2;
+  string pr = 3;
+  string agent = 4;
+  string actor = 5;
+  string at = 6;
+}
+
+message DashboardVerifier {
+  string phase = 1;
+  optional uint32 pid = 2;
+  optional string started = 3;
+  optional uint32 child_pid = 4;
+  optional string child_started = 5;
+}
+
+message DashboardVerification {
+  string summary = 1;
+  repeated string check = 2;
+  optional int32 exit_code = 3;
+  string git_head = 4;
+  string git_state = 5;
+  string output = 6;
+  optional string reason = 7;
+}
+
+message DashboardDecision {
+  string id = 1;
+  string question = 2;
+  string at = 3;
+  DashboardDecisionBinding binding = 4;
+  DashboardDecisionAnswer answer = 5;
+  optional string applied_head = 6;
+}
+
+message DashboardDecisionBinding {
+  string project = 1;
+  string bead = 2;
+  string revision = 3;
+  string launch_token = 4;
+  string contract = 5;
+}
+
+message DashboardDecisionAnswer {
+  string text = 1;
+  string at = 2;
+  optional string by = 3;
+  optional string evidence = 4;
 }
 
 message ListAttemptsRequest {
@@ -121,8 +358,65 @@ message ApprovedHandoff {
   string digest = 2;
   string project_fingerprint = 3;
   optional string revises_root = 4;
-  google.protobuf.Struct specification = 5;
+  google.protobuf.Struct specification = 5 [deprecated = true];
   InteractivePlacement interactive = 6;
+  FrozenSpecification frozen_specification = 7;
+}
+
+// A reviewed Socrates artifact eligible for unattended handoff.
+message FrozenSpecification {
+  uint32 version = 1;
+  string accepted_revision = 2;
+  string approval_at = 3;
+  SpecificationDraft draft = 4;
+  optional string authoring_contract = 5;
+  optional string coverage_revision = 6;
+}
+
+message SpecificationDraft {
+  string objective = 1;
+  repeated string scope = 2;
+  repeated SpecificationRequirement requirements = 3;
+  repeated string blocking_questions = 4;
+  repeated SpecificationDecision decisions = 5;
+  SpecificationCoverage coverage = 6;
+  SpecificationDeliveryPolicy delivery_policy = 7;
+}
+
+message SpecificationRequirement {
+  string id = 1;
+  string outcome = 2;
+  string acceptance = 3;
+}
+
+message SpecificationDecision {
+  string decision = 1;
+  string basis = 2;
+  string evidence = 3;
+  optional string id = 4;
+  optional string disposition = 5;
+  optional string uncertainty = 6;
+  optional string supersedes = 7;
+}
+
+message SpecificationCoverage {
+  repeated string domains = 1;
+  repeated SpecificationAssessment assessments = 2;
+  optional string focus = 3;
+}
+
+message SpecificationAssessment {
+  string property_id = 1;
+  string status = 2;
+  optional string reason = 3;
+  optional string next_action = 4;
+}
+
+message SpecificationDeliveryPolicy {
+  string decision_id = 1;
+  string pull_requests = 2;
+  repeated string publish = 3;
+  optional string merge = 4;
 }
 
 message InteractivePlacement {
@@ -132,6 +426,14 @@ message InteractivePlacement {
 }
 
 message SubmitTaskGraphResponse {
+  Submission submission = 1;
+}
+
+message SubmitApprovedTaskGraphRequest {
+  SubmitTaskGraphRequest graph = 1;
+}
+
+message SubmitApprovedTaskGraphResponse {
   Submission submission = 1;
 }
 
@@ -183,7 +485,16 @@ message AnswerDecisionRequest {
 }
 
 message AnswerDecisionResponse {
-  google.protobuf.Struct result = 1;
+  // Compatibility for clients released before AnswerDecisionReceipt.
+  google.protobuf.Struct result = 1 [deprecated = true];
+  AnswerDecisionReceipt receipt = 2;
+}
+
+message AnswerDecisionReceipt {
+  string attempt_id = 1;
+  string decision_id = 2;
+  // Timestamp recorded with the durable answer, in RFC 3339 format.
+  string answered_at = 3;
 }
 
 message ApproveMergeRequest {
@@ -225,14 +536,200 @@ message AccessTaskStoreRequest {
   TaskStoreOperation operation = 3;
   string task_id = 4;
   repeated TaskStoreQuery query = 5;
-  // Data defined by the existing Beads operation, including its CAS fields and task metadata.
-  google.protobuf.Struct body = 6;
+  // Compatibility for earlier clients. Use write for UPDATE and APPLY.
+  google.protobuf.Struct body = 6 [deprecated = true];
+  oneof write {
+    GuardedBeadsUpdate update = 7;
+    BeadsBatch apply = 8;
+  }
+  bool typed_response = 9;
+}
+
+// GuardedBeadsUpdate carries Studio's compare-and-set write to an existing task.
+message GuardedBeadsUpdate {
+  string actor = 1;
+  BeadsUpdate operation = 2;
+}
+
+message BeadsUpdate {
+  // Required guards, copied from the current task. An empty assignee is valid.
+  string expected_version = 1;
+  string expected_status = 2;
+  optional string expected_assignee = 3;
+  BeadsTaskPatch patch = 4;
+  optional bool force_close_policy = 5;
+  optional bool force_assignee_transfer = 6;
+}
+
+message BeadsTaskPatch {
+  optional string title = 1;
+  optional string description = 2;
+  optional string acceptance_criteria = 3;
+  optional uint32 priority = 4;
+  optional string status = 5;
+  optional string assignee = 6;
+  optional string notes = 7;
+  BeadsMetadataPatch metadata = 8;
+}
+
+message BeadsMetadataPatch {
+  // Integration-owned metadata keys use the Beads extension value format.
+  map<string, google.protobuf.Value> merge = 1;
+}
+
+message BeadsBatch {
+  string actor = 1;
+  repeated BeadsBatchItem items = 2;
+  optional string provenance = 3;
+  optional bool force_id_prefix = 4;
+  optional bool skip_per_edge_cycle_check = 5;
+}
+
+message BeadsBatchItem {
+  oneof item {
+    BeadsCreate create = 1;
+    BeadsBatchUpdate update = 2;
+    BeadsDependency dep_add = 3;
+  }
+}
+
+message BeadsCreate {
+  optional string key = 1;
+  optional string id = 2;
+  string title = 3;
+  optional string description = 4;
+  optional string acceptance_criteria = 5;
+  optional string issue_type = 6;
+  optional bool ephemeral = 7;
+  optional bool no_history = 8;
+  map<string, google.protobuf.Value> metadata = 9;
+  optional string status = 10;
+  optional string assignee = 11;
+}
+
+message BeadsBatchUpdate {
+  BeadsReference target = 1;
+  BeadsUpdate operation = 2;
+}
+
+message BeadsDependency {
+  BeadsReference source = 1;
+  BeadsReference target = 2;
+  string type = 3;
+}
+
+message BeadsReference {
+  oneof reference {
+    string id = 1;
+    string key = 2;
+  }
 }
 
 message AccessTaskStoreResponse {
   uint32 status = 1;
-  // The result of the selected Beads operation. Unknown transport outcomes use Connect errors.
-  google.protobuf.Value payload = 2;
+  // Compatibility for earlier clients. Unknown transport outcomes use Connect errors.
+  google.protobuf.Value payload = 2 [deprecated = true];
+  oneof result {
+    BeadsContext context = 3;
+    TaskRecord task = 4;
+    BeadsTaskPage task_page = 5;
+    BeadsReadyCount ready_count = 6;
+    BeadsDependencyPage dependency_page = 7;
+    BeadsIssuePrefix issue_prefix = 8;
+    BeadsUpdateReceipt update = 9;
+    BeadsBatchReceipt apply = 10;
+    BeadsProblem problem = 11;
+  }
+}
+
+message BeadsContext {
+  string project_id = 1;
+  string backend = 2;
+  string dolt_mode = 3;
+  repeated string capabilities = 4;
+  optional string database = 5;
+  optional string api_version = 6;
+  optional string bd_version = 7;
+  optional uint32 schema_version = 8;
+  optional string beads_dir = 9;
+  optional string repo_root = 10;
+}
+
+message BeadsTaskPage {
+  repeated TaskRecord items = 1;
+  bool has_more = 2;
+  optional string next_cursor = 3;
+}
+
+message BeadsReadyCount {
+  uint32 total = 1;
+}
+
+message BeadsDependencyPage {
+  repeated BeadsDependencyRecord items = 1;
+  repeated string missing = 2;
+}
+
+message BeadsDependencyRecord {
+  optional string issue_id = 1;
+  optional string depends_on_id = 2;
+  optional string type = 3;
+  optional string id = 4;
+  optional string dependency_type = 5;
+}
+
+message BeadsIssuePrefix {
+  string value = 1;
+}
+
+message BeadsUpdateReceipt {
+  TaskRecord issue = 1;
+  bool changed = 2;
+  string revision = 3;
+}
+
+message BeadsBatchReceipt {
+  map<string, string> keys = 1;
+  repeated BeadsBatchItemReceipt items = 2;
+}
+
+message BeadsBatchItemReceipt {
+  string kind = 1;
+  string issue_id = 2;
+  bool changed = 3;
+  string revision = 4;
+  optional string depends_on_id = 5;
+}
+
+message BeadsProblem {
+  optional string code = 1;
+  optional string reason = 2;
+  optional string detail = 3;
+  optional uint32 status = 4;
+  optional string type = 5;
+  optional string title = 6;
+  optional string param = 7;
+  optional string assignee = 8;
+  optional string issue_status = 9;
+  optional uint32 open_children = 10;
+  optional string existing_type = 11;
+  optional string requested_type = 12;
+  optional string issue_id = 13;
+  optional string blocker_id = 14;
+  optional bool blocker_is_ancestor = 15;
+  optional string expected_version = 16;
+  optional string actual_version = 17;
+  optional string expected_status = 18;
+  optional string actual_status = 19;
+  optional string expected_assignee = 20;
+  optional string actual_assignee = 21;
+  optional uint32 item_index = 22;
+  optional string item_kind = 23;
+  optional string item_key = 24;
+  optional string item_issue_id = 25;
+  optional bool declared_later = 26;
+  optional string request_id = 27;
+  optional string server_project_id = 28;
 }
 
 message ChangeTaskRequest {
@@ -255,5 +752,51 @@ message TaskEdit {
 }
 
 message ChangeTaskResponse {
-  google.protobuf.Struct task = 1;
+  google.protobuf.Struct task = 1 [deprecated = true];
+  // Omitted when the task was deleted.
+  TaskRecord record = 2;
+}
+
+message InspectTaskRequest {
+  string project_id = 1;
+  string task_id = 2;
+  string source_fingerprint = 3;
+}
+
+message InspectTaskResponse {
+  google.protobuf.Struct task = 1 [deprecated = true];
+  optional string blocked = 2;
+  TaskRecord record = 3;
+}
+
+// The fields Indie and Producer use to inspect or edit an enrolled Beads task.
+message TaskRecord {
+  string id = 1;
+  string title = 2;
+  optional string description = 3;
+  optional string acceptance_criteria = 4 [json_name = "acceptance_criteria"];
+  string status = 5;
+  optional string assignee = 6;
+  optional string revision = 7;
+  optional uint32 priority = 8;
+  // The Beads metadata extension point preserves integration-owned values.
+  map<string, google.protobuf.Value> metadata = 9;
+  optional string parent = 10;
+  optional string parent_id = 11;
+  TaskRelationships relationships = 12;
+  optional string issue_type = 13;
+  optional string close_reason = 14;
+  repeated string labels = 15;
+  optional bool is_blocked = 16;
+  optional string created_at = 17;
+  optional string updated_at = 18;
+  optional string closed_at = 19;
+  optional string notes = 20;
+  optional uint32 dependency_count = 21;
+  optional uint32 dependent_count = 22;
+  optional uint32 comment_count = 23;
+}
+
+message TaskRelationships {
+  repeated BeadsDependencyRecord dependencies = 1;
 }

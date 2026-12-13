@@ -34,6 +34,7 @@ const placeholderAcceptance =
   /^(?:check|verify|test)(?:\s+(?:it(?:\s+works)?|this(?:\s+works)?|that\s+it\s+works|the\s+change|the\s+outcome))?[.!]?$/iu;
 const processDecision =
   /^(?:(?:observed|measured):|(?:decided:\s*)?(?:the\s+)?(?:user|operator|agent|assistant|socrates)\s+(?:selected|chose|picked)\b)/iu;
+const morrisNarration = /^(?:decided:\s*)?(?:the\s+)?morris\s+(?:selected|chose|picked)\b/iu;
 const selectionOnlyEvidence = /^(?:the\s+)?(?:user|operator)\s+(?:selected|chose|picked)\b/iu;
 
 /** A syntactic safeguard, not a substitute for semantic critique of actual falsifiability. */
@@ -303,9 +304,8 @@ export function specificationGaps(spec: LeadSpecification, currentRevision: stri
 export function propertyGaps(spec: LeadSpecification, currentRevision: string | null): string[] {
   const gaps: string[] = [];
   if (draftCoverage(spec.draft) !== undefined && !coverageBasisCurrent(spec, currentRevision))
-    gaps.push("Reassess properties against the current specification and plan with /socrates");
-  if (spec.pendingReview)
-    gaps.push("Review recent changes with /socrates and update any affected property assessments");
+    gaps.push("Reassess properties against the current specification and plan with /morris");
+  if (spec.pendingReview) gaps.push("Review recent changes with /morris and update any affected property assessments");
   for (const property of coverageProperties(spec.draft)) {
     if (property.status !== "satisfied" && property.status !== "not-applicable")
       gaps.push(`${property.label} · ${property.status}`);
@@ -318,7 +318,12 @@ type SpecificationTextRow =
   | { heading: string }
   | { text: string; bullet: string; id?: string | undefined; kind?: "requirement" };
 
-export function specificationTextRows(spec: LeadSpecification): SpecificationTextRow[] {
+type SpecificationSurface = "indie" | "beads";
+
+export function specificationTextRows(
+  spec: LeadSpecification,
+  surface: SpecificationSurface = "indie",
+): SpecificationTextRow[] {
   const draft = spec.draft;
   if (draft === null)
     return [
@@ -346,7 +351,7 @@ export function specificationTextRows(spec: LeadSpecification): SpecificationTex
       : [`Saved focus · ${properties.find(({ id }) => id === coverage.focus)?.label ?? coverage.focus}`]),
   ];
   return [
-    `Socrates v${String(spec.version)} · ${spec.status}`,
+    `${surface === "beads" ? "Socrates" : "Morris"} v${String(spec.version)} · ${spec.status}`,
     "",
     draft.objective,
     "",
@@ -390,8 +395,8 @@ export function specificationTextRows(spec: LeadSpecification): SpecificationTex
   ];
 }
 
-export function specText(spec: LeadSpecification): string {
-  return specificationTextRows(spec)
+export function specText(spec: LeadSpecification, surface: SpecificationSurface = "indie"): string {
+  return specificationTextRows(spec, surface)
     .map((row) => (typeof row === "string" ? row : "heading" in row ? row.heading : row.text))
     .join("\n");
 }
@@ -401,6 +406,14 @@ export function isTrackedDecision(entry: z.infer<typeof legacyDecision>): entry 
 }
 
 export function preserveDecisions(previous: LeadSpecification["draft"], next: z.infer<typeof specDraft>): void {
+  // A settled decision from before the rename cannot be rewritten, even when superseded.
+  // Enforce the new name only when the agent or document editor authors a decision.
+  for (const entry of next.decisions) {
+    if (!morrisNarration.test(entry.decision)) continue;
+    const prior = trackedDecision(previous, entry.id);
+    if (!prior || (prior.disposition === DecisionDisposition.Open && !isDeepStrictEqual(prior, entry)))
+      throw new Error(`${entry.id}: record a consequential choice and rationale, not who selected an option`);
+  }
   const priorPolicy = draftDeliveryPolicy(previous);
   if (priorPolicy && !isDeepStrictEqual(priorPolicy, next.deliveryPolicy)) {
     const prior = deliveryDecision(previous);

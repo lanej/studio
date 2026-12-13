@@ -13,7 +13,7 @@ import (
 )
 
 // codexSQLiteSessionRepository adapts Codex's local thread database without writing it.
-// It resolves the newest database on every read so a running watcher sees upgrades.
+// It resolves the newest database on every read so an archive check sees database upgrades.
 type codexSQLiteSessionRepository struct{}
 
 // Read only the current schema; missing archival timestamps or unavailable metadata retain tasks.

@@ -69,7 +69,7 @@ worktree backfill ~/src ~/.files
 worktree status --json
 ```
 
-Backfill scans only the roots you specify. It stops at each discovered repository, skips dependency/build directories, deduplicates common Git directories, and discovers every linked worktree through Git even when it lives outside those roots. It registers inventory without claiming task ownership, editing checkout files, or deleting unavailable records. There is no automatic home-directory scan, daemon, or scheduled pruning.
+Backfill scans only the roots you specify. It stops at each discovered repository, skips dependency/build directories, deduplicates common Git directories, and discovers every linked worktree through Git even when it lives outside those roots. It records inventory without claiming task ownership. Backfill archives eligible Git registrations for missing linked checkouts in the repositories it discovers. It also archives repository registry records when the common Git directory and every recorded checkout are verifiably gone and the nearest existing ancestor of each path was visited during discovery or is in the system temporary directory. It reports the recoverable archive paths. Existing checkouts, Git branches, locks, and ambiguous paths are preserved. There is no automatic home-directory scan or scheduled discovery.
 
 To observe future Git events, generate a separate configuration fragment:
 
@@ -170,13 +170,18 @@ Archive cleanup is opt-in and applies only to manager-created Codex tasks with a
 `0` makes a task eligible on the first sweep after archival. Set a longer grace period such as `24h` or `7d` to delay eligibility. The clock starts at the later of archival and last thread activity; changing the setting affects the next sweep. Missing timestamps, unavailable SQLite metadata, an unarchived owner, or an unarchived thread working inside the checkout retain protection. An absent setting disables archive cleanup. `WORKTREE_CONFIG` can select another settings file, and `CODEX_HOME` selects the Codex state directory. The newest numeric `state_*.sqlite` database is read without modification; unsupported schemas retain worktrees.
 
 ```sh
-worktree cleanup-archived --json                 # Preview archive eligibility
-worktree cleanup-archived --apply --json         # Retire and safely prune eligible tasks
-worktree cleanup-archived --apply --watch 1m     # Repeat until interrupted
+worktree prune --all --json                      # Preview cleanup across registered repositories
+worktree prune --worktree PATH --apply --json    # Recheck and prune a single checkout
 ```
 
-Run the repeating command under your user service manager for automatic cleanup. The interval controls detection latency separately from the grace period: with `--watch 1m` and grace `0`, an archived task is considered within approximately one minute. Configuration and thread metadata are read again on every sweep. A metadata or configuration error stops the watcher with a nonzero exit; configure the service manager to restart on failure.
+### Automatic Codex archive cleanup on macOS
 
-The preview reports archive eligibility; `--apply` invokes the existing prune engine for its complete safety inspection and reports that result per task. An eligible task is finished and its manager-owned native lock released, even when pruning retains its files. Dirty files, valuable ignored artifacts, other active tasks, running processes, native locks owned by others, and unfinished Git operations retain the checkout. Recent commits and unmerged commits are allowed only under prune's existing rules; named branches and their commits remain available after removal. No branches are deleted and no files are force-discarded. Reopening an automatically retired chat restores its task-protection fence, including during ordinary prune. Do not downgrade the manager while archived tasks still require this fence; older versions do not understand the new `archive_retired` task field.
+Run `stagehand install-codex-hook` from the installed binary to register a user LaunchAgent. Use `stagehand install-codex-hook --print` to inspect the definition. Archive actions must reach the local Codex App Server that the listener connects to. Use `codex app-server daemon start` if that server is not already running. The listener responds to `thread/archived` and `thread/unarchived`. A connection reconciles saved archive state once to recover events missed while offline. The listener uses one-shot timers for the configured grace period. Archive cleanup still requires `archive_cleanup.enabled`.
+
+At the scheduled time, Stagehand runs ordinary targeted prune for the exact owner’s registered checkout. For hook-triggered cleanup, prune requires both saved archive state and a live App Server confirmation that the exact owner is archived and idle or unloaded. It also rechecks Git state, files, and process activity. A reopened thread, dirty checkout, or active process can keep its checkout. A hook event does not override any prune setting.
+
+Inspect the registered job with `launchctl print "gui/$(id -u)/com.lanej.stagehand.codex-archive"`. To remove it, run `launchctl bootout "gui/$(id -u)/com.lanej.stagehand.codex-archive"` and remove `~/Library/LaunchAgents/com.lanej.stagehand.codex-archive.plist`.
+
+A retained checkout keeps its task protection. Stagehand finishes the task only after `prune` confirms removal. Earlier versions could mark an archived task finished while keeping its checkout. Stagehand still checks those saved task records so reopening the thread restores protection for the retained checkout.
 
 Codex App also manages its own worktrees. This feature does not adopt or remove app-created worktrees or legacy checkouts without native manager task identity.

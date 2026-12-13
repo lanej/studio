@@ -6,9 +6,9 @@ export { completionSchema, messageText };
 export type CompletionRequest = Completion;
 export const READ_TOOL = "read_studio_documents";
 export const DRAFT_TOOL = "draft_socrates_specification";
-export const RESUME_DRAFT = "Resume Socrates discovery for the accepted Beads task.";
-export const RESUME_ANSWER = "Resume Socrates discovery using the recorded operator answer.";
-export const REFRESH_SPEC = "Reassess Socrates discovery against the refreshed Beads brief.";
+export const RESUME_DRAFT = "Resume Morris discovery for the accepted Beads task.";
+export const RESUME_ANSWER = "Resume Morris discovery using the recorded operator answer.";
+export const REFRESH_SPEC = "Reassess Morris discovery against the refreshed Beads brief.";
 export const KEEP_CHECKOUT = "Keep the checkout";
 
 export const ARCHIVE = {
@@ -112,7 +112,13 @@ function draft(resolved: Exchange[], pending?: Exchange): ToolCall {
     arguments: {
       objective: "Verify the native lead handoff",
       scope: ["Disposable Beads checkout"],
-      requirements: [{ id: "R1", outcome: "Preserve approval evidence", acceptance: "Verify the Beads graph" }],
+      requirements: [
+        {
+          id: "R1",
+          outcome: "The handoff MUST preserve approval evidence.",
+          acceptance: "After approval, the parent bead and both children carry the same plan digest.",
+        },
+      ],
       decisions: [
         ...resolved.map((exchange) => decision(exchange, false)),
         ...(pending === undefined ? [] : [decision(pending, true)]),
@@ -131,7 +137,7 @@ function draft(resolved: Exchange[], pending?: Exchange): ToolCall {
 }
 
 function userTurn(text: string, prompt: string, history: string[]): ToolCall | undefined {
-  if (text.startsWith("Begin Socrates discovery"))
+  if (text.startsWith("Begin Morris discovery"))
     return prompt.includes("Native Pi socrates-ready") ? draft([ARCHIVE]) : draft([], ARCHIVE);
   if (text === RESUME_DRAFT) return ask(ARCHIVE);
   if (text === RESUME_ANSWER) {
@@ -139,7 +145,7 @@ function userTurn(text: string, prompt: string, history: string[]): ToolCall | u
     return history.filter((item) => item === RESUME_ANSWER).length === 1 ? undefined : draft([ARCHIVE], RECEIPT);
   }
   if (text.startsWith(REFRESH_SPEC)) {
-    assert(prompt.includes("Verify the revised Socrates receipt"), prompt);
+    assert(prompt.includes("Verify the revised Morris receipt"), prompt);
     return draft([ARCHIVE], RECEIPT);
   }
   return undefined;

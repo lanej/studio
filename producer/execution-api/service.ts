@@ -3,19 +3,28 @@ import { basename, dirname, join, resolve } from "node:path";
 import { createServer } from "node:http";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { connectNodeAdapter } from "@connectrpc/connect-node";
-import { create } from "@bufbuild/protobuf";
+import { create, fromJson } from "@bufbuild/protobuf";
 import { ExecutionStore } from "@lanej/indie/execution/store.ts";
 import { changeRuntimeBead, deleteRuntimeBead, inspectRuntimeBead } from "@lanej/indie/execution/status-beads.ts";
 import { stateDirectory } from "@lanej/indie/config/state.ts";
+import type { NativeBead } from "@lanej/indie/tasks/service-contracts.ts";
 import { producerRequestLimitBytes, projectFingerprint } from "@lanej/indie/integrations/producer-api.ts";
 import { clearStaleSocket, lockSocket, prepareDirectory } from "../private-socket.ts";
 import { approveManualMerge, retryAttempt } from "../runtime/cli.ts";
 import { answerDecision } from "../runtime/decisions.ts";
 import { ensureRuntime } from "../runtime/supervisor.ts";
-import { ExecutionService, SubmitTaskGraphRequestSchema } from "./execution_pb.ts";
+import { ExecutionService, SubmitTaskGraphRequestSchema, TaskRecordSchema } from "./execution_pb.ts";
 import { attemptSummary, executionStatus, protobufStruct } from "./status.ts";
 import { submissionQueue } from "./queue.ts";
-import { accessTaskStore } from "./task-store.ts";
+import { accessTaskStore, taskRecordJson, validateTaskId } from "./task-store.ts";
+
+function taskResponse(bead: NativeBead) {
+  const task = protobufStruct(bead);
+  return {
+    task,
+    record: fromJson(TaskRecordSchema, taskRecordJson(task), { ignoreUnknownFields: true }),
+  };
+}
 
 export function requestSchedulerStop(): void {
   const store = new ExecutionStore();
@@ -95,6 +104,14 @@ export async function startExecutionService(path: string, stopControl?: () => vo
         routes(router) {
           router.service(ExecutionService, {
             accessTaskStore,
+            async inspectTask({ projectId, taskId, sourceFingerprint }) {
+              if (projectId === "" || !/^[0-9a-f]{64}$/u.test(sourceFingerprint)) {
+                throw new ConnectError("Provide the project and Beads authority fingerprint", Code.InvalidArgument);
+              }
+              validateTaskId(taskId);
+              const { bead, blocked } = await inspectRuntimeBead({ project: projectId, id: taskId }, sourceFingerprint);
+              return { ...taskResponse(bead), blocked };
+            },
             async changeTask({ projectId, taskId, action, expectedRevision, sourceFingerprint }) {
               const target = { project: projectId, id: taskId };
               if (action.case === undefined || (action.case === "confirmDeleteTaskId" && action.value !== taskId))
@@ -132,10 +149,10 @@ export async function startExecutionService(path: string, stopControl?: () => vo
                       }
                     : { kind: "delete" },
               );
-              return bead === undefined ? {} : { task: protobufStruct(bead) };
+              return bead === undefined ? {} : taskResponse(bead);
             },
-            getStatus({ includeDashboard }) {
-              return executionStatus(includeDashboard ?? true, submissions.pending());
+            getStatus({ includeDashboard, typedDashboard }) {
+              return executionStatus(includeDashboard ?? true, submissions.pending(), typedDashboard === true);
             },
             listAttempts({ afterAttemptId, limit }) {
               try {
@@ -180,6 +197,11 @@ export async function startExecutionService(path: string, stopControl?: () => vo
             async submitTaskGraph(request) {
               return { submission: await submissions.submit(request) };
             },
+            async submitApprovedTaskGraph({ graph }) {
+              if (!graph?.handoff?.frozenSpecification || graph.handoff.specification !== undefined)
+                throw new ConnectError("An approved graph requires a typed frozen specification", Code.InvalidArgument);
+              return { submission: await submissions.submit(graph) };
+            },
             getSubmission({ submissionId }) {
               return { submission: submissions.get(submissionId) };
             },
@@ -196,7 +218,11 @@ export async function startExecutionService(path: string, stopControl?: () => vo
               return {};
             },
             async answerDecision({ attemptId, decisionId, answer, leadEvidence }) {
-              return { result: protobufStruct(await answerDecision(attemptId, decisionId, answer, leadEvidence)) };
+              const recorded = await answerDecision(attemptId, decisionId, answer, leadEvidence);
+              return {
+                receipt: { attemptId: recorded.attempt, decisionId: recorded.request, answeredAt: recorded.answeredAt },
+                result: recorded,
+              };
             },
             stopControl() {
               if (!stopControl) throw new ConnectError("Control shutdown is not available", Code.FailedPrecondition);

@@ -22,7 +22,7 @@ Use `just install` for a fresh install. If you already run Publisher, follow its
 
 <a href="indie/docs/brand/studio-brand-sheet.png"><img src="indie/docs/brand/studio-mark-midnight.svg" alt="Studio brand sheet" align="right" width="48" height="48"></a>
 
-Indie is Studio’s terminal app for working with Pi. It can explore a codebase, make a local change, or guide you through a specification and plan. For everyday coding, Indie can run on its own.
+Indie is Studio’s terminal app for working with Pi. It can explore a codebase and make local changes on its own. For larger changes, use [Morris](indie/docs/guide.md#discovery-and-approved-work) in Indie to develop a specification and review a plan.
 
 [![Plan approval in Indie, with a task dependency graph and proposed pull requests](indie/docs/assets/studio-plan.png)](indie/docs/assets/studio-plan.png)
 

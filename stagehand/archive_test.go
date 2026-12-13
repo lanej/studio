@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -49,20 +47,15 @@ func TestArchiveClock(t *testing.T) {
 
 // A failed repository read must stop cleanup before any task is considered eligible.
 func TestArchiveRepositoryFailure(t *testing.T) {
-	root := t.TempDir()
-
-	config := filepath.Join(root, "config.json")
-	if err := os.WriteFile(config, []byte(`{"archive_cleanup":{"enabled":true,"grace_period":"0"}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	t.Setenv("WORKTREE_CONFIG", config)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 
 	unavailable := errors.New("session repository unavailable")
 
 	p := &policy{ctx: t.Context(), archiveSessions: unavailableArchiveSessionRepository{err: unavailable}}
-	if err := p.archiveSweep(true, true); !errors.Is(err, unavailable) {
-		t.Fatalf("repository failure was not preserved: %v", err)
+
+	candidates, err := p.pruneArchivedCandidates(archiveSettings{Enabled: true})
+	if len(candidates) != 0 || !errors.Is(err, unavailable) {
+		t.Fatalf("repository failure produced candidates or lost diagnostics: %v, %v", candidates, err)
 	}
 }
 
@@ -107,10 +100,19 @@ func TestAppServerArchiveConfirmation(t *testing.T) {
 
 			p := &policy{ctx: t.Context(), codexOwners: archiveObserverFixture{owners: test.data, err: test.err}}
 
-			confirmed, err := p.appServerConfirmsArchive("owner")
+			confirmed, err := p.appServerConfirmsArchive("owner", false)
 			if confirmed != test.want || !errors.Is(err, test.err) {
 				t.Fatalf("confirmation = %v, %v; want %v, %v", confirmed, err, test.want, test.err)
 			}
 		})
+	}
+}
+
+func TestHookArchiveRequiresLiveCodexObservation(t *testing.T) {
+	p := &policy{ctx: t.Context()}
+
+	confirmed, err := p.appServerConfirmsArchive("owner", true)
+	if err != nil || confirmed {
+		t.Fatalf("expected automatic prune to retain when Codex is unavailable, got %v, %v", confirmed, err)
 	}
 }

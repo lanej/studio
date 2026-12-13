@@ -391,7 +391,7 @@ async function exerciseExchange(item: Case): Promise<void> {
   const view = () => terminal.capture(pane);
   const send = (text: string) => terminal.send(pane, `${text}\r`);
   const exchange = async () => (await spec(item))?.exchange;
-  await terminal.until("Socrates stops after saving the open decision", async () => {
+  await terminal.until("Morris stops after saving the open decision", async () => {
     const draft = (await spec(item))?.draft;
     return (
       draft?.blockingQuestions.length === 1 &&
@@ -400,9 +400,9 @@ async function exerciseExchange(item: Case): Promise<void> {
     );
   });
   assert.equal(await exchange(), undefined);
-  await send("/socrates");
+  await send("/morris");
   await terminal.until(
-    "Socrates choice dialog",
+    "Morris choice dialog",
     async () => decisionBody(await view()).includes(ARCHIVE.question) && (await view()).includes(ARCHIVE.answer),
   );
   const first = await exchange();
@@ -421,13 +421,13 @@ async function exerciseExchange(item: Case): Promise<void> {
   await terminal.until(
     "open question blocks freeze",
     async () =>
-      normalize(await view()).includes("Continue /socrates before freezing") &&
+      normalize(await view()).includes("Continue /morris before freezing") &&
       (await view()).includes("Execution Readiness · open"),
   );
   assert.equal((await spec(item))?.status, "interrogating");
   assert.equal((await spec(item))?.approvalAt, undefined);
   assert.deepEqual(await exchange(), first);
-  await send("/socrates");
+  await send("/morris");
   await terminal.until("same original choice reopened", async () => (await view()).includes(ARCHIVE.answer));
   await terminal.send(pane, "j");
   await terminal.until("next choice retains focus until a hint jumps", async () =>
@@ -447,7 +447,7 @@ async function exerciseExchange(item: Case): Promise<void> {
       answer?.kind === "option" && answer.text === ARCHIVE.answer && (await view()).includes("ACK_ACCEPTED_CONTEXT")
     );
   });
-  await send("/socrates");
+  await send("/morris");
   await terminal.until("free-text question follows recovered answer", async () => {
     const screen = await view();
     return (
@@ -455,7 +455,7 @@ async function exerciseExchange(item: Case): Promise<void> {
       (await exchange())?.prompt.decisionId === RECEIPT.id
     );
   });
-  await fixture.updateBead(bead, "--acceptance", "Verify the revised Socrates receipt");
+  await fixture.updateBead(bead, "--acceptance", "Verify the revised Morris receipt");
   await send("An answer against the old brief.");
   await terminal.until("stale answer is rejected", async () =>
     normalize(await capture(item)).includes("accepted brief, revision or owner changed"),
@@ -501,7 +501,7 @@ async function exerciseExchange(item: Case): Promise<void> {
 
 async function freezeSpecification(item: Case, interview: boolean): Promise<void> {
   const { terminal, pane, bead, fixture } = item;
-  await terminal.send(pane, "/socrates\r");
+  await terminal.send(pane, "/morris\r");
   if (interview) await exerciseExchange(item);
   else {
     await terminal.until(

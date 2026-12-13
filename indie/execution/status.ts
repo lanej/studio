@@ -1,11 +1,12 @@
+import { toJson } from "@bufbuild/protobuf";
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { stateDirectory } from "../config/state.ts";
 import { loadConfig, studioProfileSchema } from "../config.ts";
-import { SchedulerState } from "../generated/producer/execution_pb.ts";
-import { producerExecutionClient } from "../integrations/producer-api.ts";
+import { DashboardSnapshotSchema, SchedulerState, type DashboardSnapshot } from "../generated/producer/execution_pb.ts";
+import { producerExecutionClient, producerJsonObject, taskRecordBodyFromProto } from "../integrations/producer-api.ts";
 import { processMatchesStart } from "../process.ts";
 import { ExecutionPhase } from "./phase.ts";
 import { effectiveMergePolicy } from "./policy.ts";
@@ -153,9 +154,48 @@ export async function readProducerStatus(includeDashboard: boolean) {
   }
 }
 
+function decodeDashboard(snapshot: DashboardSnapshot): RuntimeStatus {
+  const dashboard = producerJsonObject.parse(toJson(DashboardSnapshotSchema, snapshot, { alwaysEmitImplicit: true }));
+  const projects = z
+    .array(producerJsonObject)
+    .parse(dashboard["projects"])
+    .map((project) => {
+      const mergePolicy = producerJsonObject.parse(project["mergePolicy"]);
+      return { ...project, mergePolicy: { ...mergePolicy, override: mergePolicy["override"] ?? null } };
+    });
+  const attempts = z
+    .array(producerJsonObject)
+    .parse(dashboard["attempts"])
+    .map(({ verification, ...attempt }, index) => {
+      const bead = snapshot.attempts[index]?.bead;
+      const observed = verification === undefined ? undefined : producerJsonObject.parse(verification);
+      return {
+        ...attempt,
+        ...(bead === undefined ? {} : { bead: taskRecordBodyFromProto(bead) }),
+        ...(observed === undefined ? {} : { verification: { ...observed, exitCode: observed["exitCode"] ?? null } }),
+      };
+    });
+  return runtimeStatusSchema.parse({
+    ...dashboard,
+    projects,
+    attempts,
+    supervisor: dashboard["supervisor"] ?? null,
+    allocationOwner: dashboard["allocationOwner"] ?? null,
+    usage: dashboard["usage"] ?? null,
+    tokenHistory: dashboard["tokenHistory"] ?? null,
+  });
+}
+
 export async function runtimeStatusOverSocket(path?: string): Promise<RuntimeStatus> {
-  const result = await producerExecutionClient(path).getStatus({ includeDashboard: true });
-  const snapshot = result.dashboard === undefined ? emptyRuntimeStatus() : runtimeStatusSchema.parse(result.dashboard);
+  const result = await producerExecutionClient(path).getStatus({ includeDashboard: true, typedDashboard: true });
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- Installed pre-snapshot Producers return this field.
+  const legacyDashboard = result.dashboard;
+  let snapshot = emptyRuntimeStatus();
+  if (result.snapshot !== undefined) {
+    snapshot = decodeDashboard(result.snapshot);
+  } else if (legacyDashboard !== undefined) {
+    snapshot = runtimeStatusSchema.parse(legacyDashboard);
+  }
   const schedulerState =
     result.scheduler === SchedulerState.RUNNING
       ? "running"
@@ -171,7 +211,9 @@ export async function runtimeStatusOverSocket(path?: string): Promise<RuntimeSta
     schedulerState,
     pendingSubmissions: result.pendingSubmissions,
     ...(result.omittedAttempts > 0 ? { omittedAttempts: result.omittedAttempts } : {}),
-    ...(result.dashboard === undefined ? { dashboardUnavailable: true, live: schedulerState !== "stopped" } : {}),
+    ...(result.snapshot === undefined && legacyDashboard === undefined
+      ? { dashboardUnavailable: true, live: schedulerState !== "stopped" }
+      : {}),
   };
 }
 

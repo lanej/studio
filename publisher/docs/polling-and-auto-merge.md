@@ -22,7 +22,7 @@ Independent check-run IDs remain independent. Only cancelled workflow suites wit
 
 ## Repository check substitutions
 
-When Publisher infers expected checks, an owner-bound `octo-manager.toml` can replace the observed names of a substitutable workflow or job with a group of requirements. A rule applies if any exact name in `replace` was observed. Every name in `require` then becomes expected, including jobs GitHub has yet to expose. Explicit check declarations and GitHub-required contexts take precedence and are preserved. Inferred entries under configured rules re-evaluate current applicability and later check observations before merging. Entries with previously saved check declarations retain them.
+When Publisher infers expected checks, an owner-bound `publisher.toml` can replace the observed names of a substitutable workflow or job with a group of requirements. A rule applies if any exact name in `replace` was observed. Every name in `require` then becomes expected, including jobs GitHub has yet to expose. Explicit check declarations and GitHub-required contexts take precedence and are preserved. Inferred entries under configured rules re-evaluate current applicability and later check observations before merging. Entries with previously saved check declarations retain them.
 
 ```toml
 [[merging.check_substitutions]]

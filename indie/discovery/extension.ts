@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from "node:util";
 import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
-import { registerSocratesControls } from "../lead/extensions/socrates.ts";
+import { morrisCommand, registerSocratesControls } from "../lead/extensions/socrates.ts";
 import { acceptedResearchReceipt, continueDiscovery, interrogationContinuation } from "./interrogation-continuation.ts";
 import { specificationGaps, SpecStatus } from "../socrates/spec.ts";
 import { specificationToken } from "../socrates/assessment.ts";
@@ -23,6 +23,7 @@ import { frozenDiscoveryTurn, socratesGuidance } from "../socrates/guidance.ts";
 import { LeadMode, TaskDelivery, describePlan, draftSchema, planDigest, reviseDelivery } from "../planning/plan.ts";
 import { isEntry, PiEntryType } from "../integrations/pi-contract.ts";
 import { producerOnPath } from "../integrations/producer.ts";
+import { inspectProducerTask } from "../integrations/producer-api.ts";
 import { isUnattended } from "../sessions/attendance.ts";
 import { reviewHandoff } from "./handoff-review.ts";
 import { markdownPanel } from "../components/panels.ts";
@@ -117,7 +118,7 @@ export function registerDiscovery(
   };
   const get = (): Discovery => {
     const id = selected;
-    if (id === undefined) throw new Error("Start with /socrates or /plan-draft, or select with /discoveries");
+    if (id === undefined) throw new Error("Start with /morris or /plan-draft, or select with /discoveries");
     return storage((db) => db.get(id));
   };
   const requireBinding = (ctx: ExtensionContext): Promise<Discovery> => {
@@ -171,7 +172,7 @@ export function registerDiscovery(
     name: "socrates_research_workspace",
     label: "Prepare research scratch",
     description:
-      "Create a private, disposable scratch directory for this selected Socrates discovery. Use it for exploratory Bun scripts, minimal reproductions, synthetic fixtures, benchmarks, and raw results; not for product changes or commits.",
+      "Create a private, disposable scratch directory for this selected Morris discovery. Use it for exploratory Bun scripts, minimal reproductions, synthetic fixtures, benchmarks, and raw results; not for product changes or commits.",
     parameters: Type.Object({}),
     async execute(_call, _params, _signal, _update, ctx) {
       const record = await requireBinding(ctx);
@@ -218,7 +219,7 @@ export function registerDiscovery(
             researchEvidence: false,
           };
     const directCoding =
-      "You are the coding agent in the current checkout. Carry out requested code changes directly, using your editing, shell, and verification tools. For a requested plan, plan locally. Socrates is an optional workflow started by the operator.";
+      "You are the coding agent in the current checkout. Carry out requested code changes directly, using your editing, shell, and verification tools. For a requested plan, plan locally. Morris is an optional workflow started by the operator.";
     if (!record) return { systemPrompt: `${event.systemPrompt}\n\n${directCoding}` };
     if (record.handoff || record.approved !== undefined)
       return {
@@ -278,10 +279,10 @@ export function registerDiscovery(
       registerCommand(name, command) {
         pi.registerCommand(
           name,
-          name === "socrates"
+          name === morrisCommand
             ? {
                 ...command,
-                description: "/socrates [TITLE] — start a new discovery with TITLE; omit it to continue or start one",
+                description: `/${morrisCommand} [TITLE] — start a named discovery or resume the selected one`,
                 async handler(argument, ctx) {
                   if (documentActionBusy()) throw new Error("Wait for the discovery command");
                   runningDiscoveryCommand = true;
@@ -310,7 +311,7 @@ export function registerDiscovery(
       frozenHandoffBlocker: handoffBlocker,
       openTasks,
       keybindings,
-      subject: "this discovery; Beads is not required",
+      subject: "the selected discovery",
       documents,
       identity: (record) => record.id,
       label: (record) => record.title,
@@ -322,7 +323,7 @@ export function registerDiscovery(
         else {
           const record = get();
           if (!record.specification && (record.handoff || record.approved !== undefined))
-            throw new Error("This plan has already been handed off. Start a new discovery with /socrates TITLE.");
+            throw new Error("This plan has already been handed off. Start a new discovery with /morris TITLE.");
         }
         return Promise.resolve();
       },
@@ -335,7 +336,7 @@ export function registerDiscovery(
     },
   );
   pi.registerCommand("discoveries", {
-    description: "Select a saved project discovery by title for /socrates",
+    description: "Select a saved project discovery by title for /morris",
     async handler(_arg, ctx) {
       if (documentActionBusy() || !ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
       const project = realpathSync(ctx.cwd);
@@ -377,7 +378,7 @@ export function registerDiscovery(
       }
     },
   });
-  pi.registerCommand("socrates-end", {
+  pi.registerCommand("morris-end", {
     description: "Save the discovery and return to direct coding",
     handler(_argument, ctx) {
       if (documentActionBusy() || !ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
@@ -449,7 +450,7 @@ export function registerDiscovery(
   ]);
   pi.registerTool({
     name: "recover_socrates_work",
-    label: "Recover Socrates work",
+    label: "Recover Morris work",
     description:
       "Recover the selected approved handoff using its current evidence. Inspect first. Correct attaches supporting evidence to a queued bead. Replace requests one review when acceptance criteria must change. Resume the same bead with a grounded answer or justified retry. Start a linked draft revision when the specification needs to change.",
     parameters: Type.Object({
@@ -497,15 +498,13 @@ export function registerDiscovery(
         let reviewedRevision: string | undefined;
         if (input.action === "replace") {
           if (!ctx.hasUI) throw new Error("Open the lead TUI to review a replacement criterion");
-          const { inspectRuntimeBead } = await import("../execution/status-beads.ts");
-          const { bead, source, blocked } = await inspectRuntimeBead({ project: handoff.target.id, id: input.bead });
+          const { bead, blocked } = await inspectProducerTask(handoff.target.source, input.bead, { signal });
           if (blocked !== undefined) throw new Error(blocked);
           if (
             !Object.values(graph).includes(bead.id) ||
             bead.id === graph["root"] ||
             bead.metadata["studio.graph"] !== handoff.revision ||
-            bead.metadata["studio.approval"] !== record.approved ||
-            !isDeepStrictEqual(source, handoff.target.source)
+            bead.metadata["studio.approval"] !== record.approved
           )
             throw new Error("Choose an implementation bead from this approved handoff");
           signal?.throwIfAborted();
@@ -558,12 +557,10 @@ export function registerDiscovery(
         if (input.bead !== undefined) {
           const root = input.bead === graph["root"];
           if (!root && !beads.has(input.bead)) throw new Error("Choose a bead from this approved handoff");
-          const { inspectRuntimeBead } = await import("../execution/status-beads.ts");
-          const { bead, source, blocked } = await inspectRuntimeBead({ project: handoff.target.id, id: input.bead });
+          const { bead, blocked } = await inspectProducerTask(handoff.target.source, input.bead, { signal });
           if (
             bead.metadata["studio.graph"] !== handoff.revision ||
-            bead.metadata["studio.approval"] !== record.approved ||
-            !isDeepStrictEqual(source, handoff.target.source)
+            bead.metadata["studio.approval"] !== record.approved
           )
             throw new Error("The bead has a different handoff or authority");
           const { leadClarifications } = await import("../execution/amendment.ts");
@@ -639,7 +636,7 @@ export function registerDiscovery(
       }
       const record = await requireBinding(ctx);
       if (record.handoff || record.approved !== undefined)
-        throw new Error("This breakdown has been handed off. Use /socrates-end to start a separate plan.");
+        throw new Error("This breakdown has been handed off. Use /morris-end to start a separate plan.");
       pi.sendUserMessage(
         `Draft or revise the local work breakdown: proposed tasks, dependencies, acceptance criteria, and checks. ${argument}`,
       );
@@ -650,7 +647,7 @@ export function registerDiscovery(
     renderCall: renderPlanCall,
     label: "Draft work breakdown",
     description:
-      "Save proposed beads with scope, requirements, dependencies, acceptance, verification, and a worker capability and reasoning level per task. Standard uses the profile's worker model. During Socrates, revise the breakdown when an answer affects the work. Outside Socrates, use only for an explicitly requested local plan.",
+      "Save proposed beads with scope, requirements, dependencies, acceptance, verification, and a worker capability and reasoning level per task. Standard uses the profile's worker model. During Morris discovery, revise the breakdown when an answer affects the work. Use draft_socrates_specification to reassess the affected properties. Outside discovery, use only for an explicitly requested local plan.",
     parameters: Type.Object({
       expectedRevision: Type.Optional(
         Type.String({
@@ -710,7 +707,7 @@ export function registerDiscovery(
             type: "text",
             text:
               saved && (saved.pendingReview || saved.coverageRevision === undefined)
-                ? "Draft saved. Review the updated plan with draft_socrates_specification before the next question, freeze, or handoff. Update the affected properties."
+                ? "Draft saved. Reassess the affected properties in Morris before the next question, freeze, or handoff."
                 : saved?.status === SpecStatus.Frozen
                   ? "Draft saved. Studio can offer execution review when the frozen plan is ready."
                   : "Draft saved. /plan to inspect the proposed work.",
@@ -895,13 +892,8 @@ export function registerDiscovery(
         const current = await requireBinding(ctx);
         if (current.id !== record.id || current.revision !== record.revision || current.approved !== record.approved)
           throw new Error("The selected handoff changed. The bead is still held.");
-        const { inspectRuntimeBead } = await import("../execution/status-beads.ts");
-        const target = await inspectRuntimeBead({ project: amendment.decision.binding.project, id: bead });
-        if (
-          target.blocked !== undefined ||
-          target.bead.revision !== amendment.bead.revision ||
-          !isDeepStrictEqual(target.source, amendment.source)
-        )
+        const target = await inspectProducerTask(amendment.source, bead);
+        if (target.blocked !== undefined || target.bead.revision !== amendment.bead.revision)
           throw new Error("The bead or its authority changed. Reopen the amendment to review the current state.");
         const approval =
           proposed === undefined
@@ -1024,7 +1016,7 @@ export function registerDiscovery(
       postFreeze: completed.trigger === frozenDiscoveryTurn,
     });
     if (decision !== "continue") {
-      // Prevent a spin if an automatic turn changes no Socrates state.
+      // Prevent a spin if an automatic turn changes no Morris state.
       if (decision === "stalled" && completed.trigger === continuationType && blocker !== undefined)
         ctx.ui.notify(blocker, "info");
       return;

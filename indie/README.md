@@ -53,7 +53,7 @@ Already using [dotfiles](https://github.com/lanej/dotfiles)? Run `make studio-in
 
 ### Make decisions in context
 
-Use `/socrates` to work through a larger change. It develops a specification with you, asks about decisions that need your judgment, and keeps open questions and the proposed task graph beside the conversation. `/plan` opens the breakdown for closer inspection.
+Run `/morris` to start [Morris](docs/brand/morris.md), Indie’s integration of the [Socrates](https://github.com/lanej/socrates) specification method. Morris investigates the codebase and asks you about decisions that need your judgment. Open questions and the proposed task graph stay beside the conversation. Use `/plan` to inspect the breakdown.
 
 <a href="docs/assets/studio-specification.png">
   <picture>

@@ -16,6 +16,7 @@ import {
   EffectNotStarted,
   ChainState,
   EntryState,
+  ownerAssessmentRequired,
   OperationState,
   CommandSchema,
   Sha,
@@ -30,6 +31,7 @@ import { checkGate, fingerprint, graphKey, readyFor } from "./policy.js";
 
 export interface MergeOptions {
   issueGate?: (url: string) => boolean;
+  repositoryNextStep?: import("./receipt-types.js").RepositoryNextStep;
   repositoryInstructions?: (message: import("../tracking/inbox.js").AgentMessage) => string | undefined;
   provider?: MergeProvider;
   prepare?: Preparer;
@@ -71,6 +73,7 @@ export class MergeService {
         this.snapshot(id, AbortSignal.any([this.abort.signal, AbortSignal.timeout(15000)]), observation, checks),
       now,
       options.repositoryInstructions,
+      options.repositoryNextStep,
     );
   }
 
@@ -528,7 +531,7 @@ export class MergeService {
         this.store.saveEntry(fresh);
         entry = fresh;
       }
-      this.store.state(entry, EntryState.WaitingOwner, "Owner review assessment required for current head", patch);
+      this.store.state(entry, EntryState.WaitingOwner, ownerAssessmentRequired, patch);
       return;
     }
     if (entry.state === EntryState.WaitingChecks && entry.nextAt === 0)

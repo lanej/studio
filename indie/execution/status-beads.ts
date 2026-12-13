@@ -5,6 +5,7 @@ import { z } from "zod";
 import { knownTaskStatus, TaskStatus } from "../tasks/contracts.ts";
 import { loadConfig } from "../config.ts";
 import { processGroupExists, processMatchesStart, processStart } from "../process.ts";
+import { projectFingerprint } from "../integrations/producer-api.ts";
 import { beadSchema, owner, type NativeBead } from "../tasks/service-contracts.ts";
 import { TaskBeads } from "../tasks/service.ts";
 import { ExecutionPhase } from "./phase.ts";
@@ -177,8 +178,11 @@ async function runtimeBeads(projectId: string): Promise<RuntimeBeads> {
   }
 }
 
-export async function inspectRuntimeBead(target: BeadTarget): Promise<RuntimeBead> {
+export async function inspectRuntimeBead(target: BeadTarget, expectedSourceFingerprint?: string): Promise<RuntimeBead> {
   const service = await runtimeBeads(target.project);
+  if (expectedSourceFingerprint !== undefined && projectFingerprint(service.source) !== expectedSourceFingerprint) {
+    throw new Error("The task belongs to a different Beads authority. Reload the current handoff.");
+  }
   const bead = await service.get(target.id);
   return {
     target,

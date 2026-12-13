@@ -193,7 +193,9 @@ export class ExecutionBeads extends TaskBeads {
           key: "root",
           id: root,
           title,
-          description: specification === undefined ? draft.summary : `${draft.summary}\n\n${specText(specification)}`,
+          // Recovery compares the persisted description verbatim, including the Socrates heading.
+          description:
+            specification === undefined ? draft.summary : `${draft.summary}\n\n${specText(specification, "beads")}`,
           issue_type: "epic",
           status: "in_progress",
           assignee: owner(id),

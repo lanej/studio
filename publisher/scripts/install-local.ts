@@ -107,16 +107,30 @@ async function configure(path: string, value: unknown, backup: string): Promise<
   await atomic(path, serialized, 0o600);
 }
 
-function launcherScript(current: string, binary: string, name: string, native: boolean, minimum: string): string {
-  if (native) return `#!/bin/sh\nexec ${shellQuote(join(current, "build", binary))} "$@"\n`;
-  return `#!/bin/sh\nif ! command -v bun >/dev/null 2>&1; then\n  printf '%s\\n' ${shellQuote(`${name} requires Bun ${minimum} on PATH. Install or upgrade Bun in the environment.`)} >&2\n  exit 1\nfi\nexec bun ${shellQuote(join(current, "dist", "cli.js"))} "$@"\n`;
+const hookStartup = `# Start hook runtimes outside the project. Codex supplies the project cwd in the payload.
+if [ "\${1-}" = codex-hook ]; then
+  cd / || exit 1
+fi
+`;
+
+function launcherScript(
+  current: string,
+  binary: string,
+  name: string,
+  native: boolean,
+  minimum: string,
+  preamble = hookStartup,
+): string {
+  if (native) return `#!/bin/sh\n${preamble}exec ${shellQuote(join(current, "build", binary))} "$@"\n`;
+  return `#!/bin/sh\nif ! command -v bun >/dev/null 2>&1; then\n  printf '%s\\n' ${shellQuote(`${name} requires Bun ${minimum} on PATH. Install or upgrade Bun in the environment.`)} >&2\n  exit 1\nfi\n${preamble}exec bun ${shellQuote(join(current, "dist", "cli.js"))} "$@"\n`;
 }
 
 function managedLauncher(body: string, current: string, binary: string, name: string): boolean {
   const minimum = body.match(/requires Bun (>=[0-9]+\.[0-9]+\.[0-9]+) on PATH/u)?.[1];
-  return (
-    body === launcherScript(current, binary, name, true, bunRequirement) ||
-    (minimum !== undefined && body === launcherScript(current, binary, name, false, minimum))
+  return [hookStartup, ""].some(
+    (preamble) =>
+      body === launcherScript(current, binary, name, true, bunRequirement, preamble) ||
+      (minimum !== undefined && body === launcherScript(current, binary, name, false, minimum, preamble)),
   );
 }
 

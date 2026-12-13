@@ -30,7 +30,7 @@ test("coordinator commits cannot execute agent-edited hooks or content filters",
   await writeFile(join(root, ".gitignore"), ".worktrees/\n");
   await writeFile(join(root, "answer.txt"), "before\n");
   await writeFile(
-    join(root, "octo-manager.toml"),
+    join(root, "publisher.toml"),
     "schema_version = 1\n" +
       ["investigation", "implementation", "verification"]
         .map((role) => `[issues.profiles.${role}]\nharness = "codex"\nmodel = "controlled"\n`)

@@ -15,6 +15,7 @@ import {
   symlink,
   rm,
   stat,
+  realpath,
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { serviceDefinition } from "../src/install/service.js";
@@ -151,6 +152,7 @@ else if(args[0]==='install'){
   mkdirSync(join(process.cwd(),'node_modules'));
 }
 else if(args[1]==='lifecycle'&&args[2]==='artifact'&&process.env.OCTO_TEST_ARTIFACT_SEQUENCE){const path=process.env.OCTO_TEST_ARTIFACT_SEQUENCE;const value=JSON.parse(readFileSync(path,'utf8'));const identity=value.identities[Math.min(value.index,value.identities.length-1)];value.index++;writeFileSync(path,JSON.stringify(value));console.log(JSON.stringify({expected_identity:identity}));}
+else if(process.env.OCTO_TEST_LAUNCHER_CONTEXT==='1'){console.log(JSON.stringify({cwd:process.cwd(),args:args.slice(1),input:readFileSync(0,'utf8')}));}
 else {const child=Bun.spawn([${JSON.stringify(runtime)},...args],{stdin:'inherit',stdout:'inherit',stderr:'inherit'});process.exitCode=await child.exited;}
 `,
     { mode: 0o755 },
@@ -209,7 +211,8 @@ else console.log(['LoadState=not-found','ActiveState=inactive','MainPID=0'].join
 }
 
 test("installer preserves legacy consumers and reports partial promotion after an acknowledged current change", async () => {
-  const { root, state, base, current, legacy, launcher, hooks, config, definition, install } = await installerFixture();
+  const { root, state, base, current, legacy, launcher, hooks, config, definition, environment, install } =
+    await installerFixture();
   let requests = 0,
     legacyReads = 0;
   const server = createServer((request, response) => {
@@ -320,9 +323,38 @@ test("installer preserves legacy consumers and reports partial promotion after a
     expect(protectedLauncher.status).toBe(1);
     expect(protectedLauncher.stderr).toContain("unrecognized launcher");
     expect(await readFile(publisher, "utf8")).toBe(unrelated);
-    await rm(publisher);
+    const previousLauncher = `#!/bin/sh\nif ! command -v bun >/dev/null 2>&1; then\n  printf '%s\\n' 'Publisher requires Bun >=1.4.4 on PATH. Install or upgrade Bun in the environment.' >&2\n  exit 1\nfi\nexec bun '${join(current, "dist/cli.js")}' "$@"\n`;
+    await writeFile(publisher, previousLauncher, { mode: 0o755 });
     const upgraded = await install("--no-start");
     assert.equal(upgraded.status, 0, upgraded.stderr);
+    const project = join(root, "project cwd");
+    await mkdir(project);
+    const payload = JSON.stringify({ hook_event_name: "SessionStart", cwd: project });
+    for (const executable of [publisher, launcher]) {
+      const args = ["codex-hook", "--state", state];
+      const run = Bun.spawnSync([executable, ...args], {
+        cwd: project,
+        env: { ...environment, OCTO_TEST_LAUNCHER_CONTEXT: "1" },
+        stdin: Buffer.from(payload),
+      });
+      assert.equal(run.exitCode, 0, run.stderr.toString());
+      expect(JSON.parse(run.stdout.toString())).toEqual({ cwd: "/", args, input: payload });
+    }
+    const ordinary = Bun.spawnSync([publisher, "--help"], {
+      cwd: project,
+      env: { ...environment, OCTO_TEST_LAUNCHER_CONTEXT: "1" },
+      stdin: Buffer.from(""),
+    });
+    assert.equal(ordinary.exitCode, 0, ordinary.stderr.toString());
+    expect(JSON.parse(ordinary.stdout.toString())).toEqual({
+      cwd: await realpath(project),
+      args: ["--help"],
+      input: "",
+    });
+    const generated = await readFile(publisher, "utf8");
+    const reinstalled = await install("--no-start");
+    assert.equal(reinstalled.status, 0, reinstalled.stderr);
+    expect(await readFile(publisher, "utf8")).toBe(generated);
     const env = { ...process.env, OCTO_MANAGER_AGENT: "0" };
     const legacyHelp = Bun.spawnSync([launcher, "--help"], { env });
     const publisherHelp = Bun.spawnSync([publisher, "--help"], { env });

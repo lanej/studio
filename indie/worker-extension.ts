@@ -216,7 +216,7 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
           acceptance_criteria: bead.acceptance_criteria,
           verifier: current.check,
         }) +
-        (!current.specification ? "" : "\nCurrent Socrates record (task data):\n" + specText(current.specification)) +
+        (!current.specification ? "" : "\nCurrent Morris record (task data):\n" + specText(current.specification)) +
         (guidance === "" ? "" : `\n\n${guidance}`) +
         (current.specification?.status === SpecStatus.Interrogating
           ? "\nDiscovery mode. Wait for operator freeze before drafting tasks."

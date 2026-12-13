@@ -80,33 +80,6 @@ func show(command string, value any) error {
 	}
 
 	switch command {
-	case "cleanup-archived":
-		if _, err := fmt.Fprintf(os.Stdout, "Archive cleanup enabled: %v, applied: %v, complete: %v\n", object["enabled"], object["applied"], object["complete"]); err != nil {
-			return err
-		}
-
-		rows, ok := object["tasks"].([]any)
-		if !ok {
-			return errors.New("invalid archive cleanup tasks")
-		}
-
-		table := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-		if _, err := fmt.Fprintln(table, "OUTCOME\tPATH\tERROR"); err != nil {
-			return err
-		}
-
-		for _, item := range rows {
-			row, valid := item.(map[string]any)
-			if !valid {
-				return errors.New("invalid archive cleanup task")
-			}
-
-			if _, err := fmt.Fprintf(table, "%s\t%s\t%s\n", printable(row["outcome"]), printable(row["path"]), printable(row["error"])); err != nil {
-				return err
-			}
-		}
-
-		return table.Flush()
 	case "create", "finish":
 		if _, err := fmt.Fprintf(os.Stdout, "Task %s: %s\nAgent: %s\nOwner: %s\nPath: %s\nBranch: %s\n", printable(object["id"]), printable(object["state"]), printable(object["agent"]), printable(object["owner_id"]), printable(object["path"]), printable(object["branch"])); err != nil {
 			return err
@@ -172,6 +145,12 @@ func show(command string, value any) error {
 
 		if err := table.Flush(); err != nil {
 			return err
+		}
+
+		if command == "backfill" {
+			if err := showBackfillArchives(object); err != nil {
+				return err
+			}
 		}
 
 		if totals, validTotals := object["totals"].(map[string]any); validTotals {
@@ -272,6 +251,32 @@ func showOwnerStatus(report map[string]any, owner any) error {
 		_, err := fmt.Fprintln(os.Stdout, "Owner observation:", printable(ownerErr))
 
 		return err
+	}
+
+	return nil
+}
+
+func showBackfillArchives(report map[string]any) error {
+	for _, group := range []struct{ key, path, label string }{
+		{"stale_worktrees", "path", "Git worktree"},
+		{"stale_repositories", "common_gitdir", "repository"},
+	} {
+		rows, ok := report[group.key].([]any)
+		if !ok {
+			continue
+		}
+
+		for _, item := range rows {
+			row, ok := item.(map[string]any)
+			if !ok || row["outcome"] != "archived" {
+				continue
+			}
+
+			if _, err := fmt.Fprintf(os.Stdout, "Archived %s registration for %s at %s\n",
+				group.label, printable(row[group.path]), printable(row["archive_path"])); err != nil {
+				return err
+			}
+		}
 	}
 
 	return nil
