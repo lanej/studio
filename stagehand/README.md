@@ -69,7 +69,7 @@ worktree backfill ~/src ~/.files
 worktree status --json
 ```
 
-Backfill scans only the roots you specify. It stops at each discovered repository, skips dependency/build directories, deduplicates common Git directories, and discovers every linked worktree through Git even when it lives outside those roots. It registers inventory without claiming task ownership, editing checkout files, or deleting unavailable records. There is no automatic home-directory scan, daemon, or scheduled pruning.
+Backfill scans only the roots you specify. It stops at each discovered repository, skips dependency/build directories, deduplicates common Git directories, and discovers every linked worktree through Git even when it lives outside those roots. It records inventory without claiming task ownership. Backfill archives eligible Git registrations for missing linked checkouts in the repositories it discovers. It also archives repository registry records when the common Git directory and every recorded checkout are verifiably gone and the nearest existing ancestor of each path was visited during discovery or is in the system temporary directory. It reports the recoverable archive paths. Existing checkouts, Git branches, locks, and ambiguous paths are preserved. There is no automatic home-directory scan or scheduled discovery.
 
 To observe future Git events, generate a separate configuration fragment:
 

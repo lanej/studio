@@ -15,6 +15,7 @@ type staleRepository struct {
 	common string
 	record string
 	info   os.FileInfo
+	scope  func(string) bool
 }
 
 func temporaryRegistryPath(path string) bool {
@@ -38,21 +39,25 @@ func missingPath(path string) bool {
 }
 
 func inspectStaleRepository(common string) (staleRepository, bool) {
-	if !temporaryRegistryPath(common) || !missingPath(common) {
-		return staleRepository{}, false
-	}
-
 	record, err := registryPath(common)
 	if err != nil {
 		return staleRepository{}, false
 	}
 
-	info, err := os.Lstat(record)
+	return inspectStaleRepositoryRecord(record, temporaryRegistryPath)
+}
+
+func inspectStaleRepositoryRecord(record string, scope func(string) bool) (staleRepository, bool) {
+	return inspectStaleRepositoryAt(record, record, scope)
+}
+
+func inspectStaleRepositoryAt(record, location string, scope func(string) bool) (staleRepository, bool) {
+	info, err := os.Lstat(location)
 	if err != nil || !info.Mode().IsRegular() {
 		return staleRepository{}, false
 	}
 	//nolint:gosec // rationale: Read only the exact hashed registry record.
-	data, err := os.ReadFile(record)
+	data, err := os.ReadFile(location)
 	if err != nil {
 		return staleRepository{}, false
 	}
@@ -67,20 +72,27 @@ func inspectStaleRepository(common string) (staleRepository, bool) {
 		} `json:"inventory"`
 	}
 
-	if err := json.Unmarshal(data, &stored); err != nil || string(stored.Common) != common ||
+	if decodeErr := json.Unmarshal(data, &stored); decodeErr != nil ||
 		stored.Inventory == nil || len(stored.Inventory.Worktrees) == 0 ||
 		stored.Inventory.LinkedCount != len(stored.Inventory.Worktrees)-1 {
 		return staleRepository{}, false
 	}
 
+	common := string(stored.Common)
+	expected, err := registryPath(common)
+
+	if err != nil || record != expected || !scope(common) || !missingPath(common) {
+		return staleRepository{}, false
+	}
+
 	for _, entry := range stored.Inventory.Worktrees {
 		path := string(entry.Path)
-		if !temporaryRegistryPath(path) || !missingPath(path) {
+		if !scope(path) || !missingPath(path) {
 			return staleRepository{}, false
 		}
 	}
 
-	return staleRepository{common: common, record: record, info: info}, true
+	return staleRepository{common: common, record: record, info: info, scope: scope}, true
 }
 
 // Use the same lock for registry publication and archival. Lock files live
@@ -112,14 +124,29 @@ func archiveStaleRepository(plan staleRepository, destination string) (archived 
 
 	defer func() { resultErr = errors.Join(resultErr, release()) }()
 
-	current, safe := inspectStaleRepository(plan.common)
-	if !safe || !os.SameFile(plan.info, current.info) || !plan.info.ModTime().Equal(current.info.ModTime()) {
+	current, safe := inspectStaleRepositoryRecord(plan.record, plan.scope)
+	if !safe || current.common != plan.common || !os.SameFile(plan.info, current.info) || !plan.info.ModTime().Equal(current.info.ModTime()) {
 		return false, nil
 	}
 
-	err = os.Rename(plan.record, destination)
+	if err = os.Rename(plan.record, destination); err != nil {
+		return false, err
+	}
 
-	return err == nil, err
+	// Repository restores do not take the Stagehand registry lock.
+	if _, safe := inspectStaleRepositoryAt(plan.record, destination, plan.scope); !safe {
+		if !missingPath(plan.record) {
+			return true, fmt.Errorf("registry was replaced while archiving; prior record saved at %q", destination)
+		}
+
+		if restoreErr := os.Rename(destination, plan.record); restoreErr != nil {
+			return true, fmt.Errorf("registry could not be restored from %q: %w", destination, restoreErr)
+		}
+
+		return false, nil
+	}
+
+	return true, nil
 }
 
 // Archive exact files outside the active registry so capacity checks ignore
