@@ -9,52 +9,49 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"unicode"
 )
 
-func (p *policy) discover(roots []string) ([]string, map[string]bool, []string) {
+func (p *policy) discover(roots []string) ([]string, map[string]bool, []string, error) {
 	seen := map[string]bool{}
 	repositories := []string{}
 	scanned := map[string]bool{}
 	problems := []string{}
-	register := func(path string) bool {
-		common, err := p.commonAt(path)
-		if err != nil {
-			return false
-		}
 
+	var scanErr error
+
+	register := func(common string) {
 		if !seen[common] {
 			seen[common] = true
 			repositories = append(repositories, common)
 		}
-
-		return true
 	}
 	excluded := map[string]bool{".git": true, "node_modules": true, ".venv": true, "target": true, ".worktrees": true, ".treehouse": true, "__pycache__": true}
 
 	for _, root := range roots {
 		resolved, err := canonical(root)
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("%s: %s", root, err))
+			scanErr = errors.Join(scanErr, fmt.Errorf("discover %s: %w", root, err))
 			continue
 		}
 
 		info, err := os.Stat(resolved)
-		if err != nil || !info.IsDir() {
-			problems = append(problems, fmt.Sprintf("%s: not an accessible directory", root))
+		if err != nil {
+			scanErr = errors.Join(scanErr, fmt.Errorf("discover %s: %w", root, err))
 			continue
 		}
 
-		if register(resolved) {
-			scanned[resolved] = true
-
+		if !info.IsDir() {
+			scanErr = errors.Join(scanErr, fmt.Errorf("discovery root is not a directory: %s", root))
 			continue
 		}
 
 		err = filepath.WalkDir(resolved, func(path string, entry fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				delete(scanned, path)
-				problems = append(problems, fmt.Sprintf("%s: %s", path, walkErr))
+
+				scanErr = errors.Join(scanErr, walkErr)
 
 				if entry != nil && entry.IsDir() {
 					return filepath.SkipDir
@@ -73,81 +70,114 @@ func (p *policy) discover(roots []string) ([]string, map[string]bool, []string) 
 
 			scanned[path] = true
 
-			if _, statErr := os.Lstat(filepath.Join(path, ".git")); statErr == nil {
-				if !register(path) {
-					problems = append(problems, "invalid repository: "+path)
+			marker := filepath.Join(path, ".git")
+			if _, statErr := os.Lstat(marker); statErr == nil {
+				common, gitErr := p.discoveryCommon(path, marker)
+				if gitErr == nil {
+					register(common)
+
+					return filepath.SkipDir
 				}
 
-				return filepath.SkipDir
+				delete(scanned, path)
+				problems = append(problems, fmt.Sprintf("invalid repository %s: %s", path, gitErr))
 			} else if !errors.Is(statErr, os.ErrNotExist) {
 				delete(scanned, path)
-				problems = append(problems, fmt.Sprintf("%s: %s", path, statErr))
+
+				scanErr = errors.Join(scanErr, statErr)
 
 				return filepath.SkipDir
+			} else if bareRepositoryCandidate(path) {
+				if common, gitErr := p.commonAt(path); gitErr == nil && common == path {
+					register(common)
+
+					return filepath.SkipDir
+				}
 			}
 
 			return nil
 		})
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("%s: %s", resolved, err))
+			scanErr = errors.Join(scanErr, err)
 		}
 	}
 
-	return repositories, scanned, problems
+	return repositories, scanned, problems, scanErr
 }
 
-func (p *policy) backfill(args []string) (int, error) {
-	args, machine := jsonFlag(args)
-	if len(args) == 0 {
-		return 2, errors.New("backfill requires explicit ROOT arguments; it never scans your home implicitly")
+func (p *policy) discoveryCommon(directory, marker string) (string, error) {
+	if _, err := p.workingGit(directory, "rev-parse", "--resolve-git-dir", marker); err != nil {
+		return "", err
 	}
 
-	repositories, scanned, problems := p.discover(args)
-	records := []map[string]any{}
-	staleWorktrees := []map[string]any{}
+	return p.commonAt(directory)
+}
+
+func bareRepositoryCandidate(path string) bool {
+	head, err := os.Lstat(filepath.Join(path, "HEAD"))
+	if err != nil || !head.Mode().IsRegular() {
+		return false
+	}
+
+	objects, err := os.Stat(filepath.Join(path, "objects"))
+
+	return err == nil && objects.IsDir()
+}
+
+type discoveryRefresh struct {
+	worktrees    []map[string]any
+	repositories []map[string]any
+	warnings     []string
+}
+
+func (p *policy) refreshDiscovery() (discoveryRefresh, error) {
+	result := discoveryRefresh{worktrees: []map[string]any{}}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return result, err
+	}
+
+	var roots []string
+
+	for _, name := range []string{"src", ".files"} {
+		root := filepath.Join(home, name)
+		if _, statErr := os.Lstat(root); !errors.Is(statErr, os.ErrNotExist) {
+			roots = append(roots, root)
+		}
+	}
+
+	repositories, scanned, problems, scanErr := p.discover(roots)
+	result.warnings = problems
 
 	for _, common := range repositories {
-		rows, staleErr := p.reconcileMissingWorktrees(common)
-		staleWorktrees = append(staleWorktrees, rows...)
+		rows, staleErr := p.reconcileMissingWorktrees(common, false)
+		result.worktrees = append(result.worktrees, rows...)
 
 		if staleErr != nil {
-			problems = append(problems, common+": "+staleErr.Error())
+			result.warnings = append(result.warnings, common+": "+staleErr.Error())
 		}
 
-		state, err := p.reconcile(common)
-
-		record := map[string]any{"common_gitdir": gitText(common), "available": err == nil}
-		if err != nil {
-			record["error"] = err.Error()
-			problems = append(problems, common+": "+err.Error())
-		} else {
-			record["inventory"] = state
+		record, recordErr := registryPath(common)
+		if recordErr != nil {
+			return result, recordErr
 		}
 
-		records = append(records, record)
+		if _, statErr := os.Lstat(record); errors.Is(statErr, os.ErrNotExist) {
+			if _, reconcileErr := p.reconcile(common); reconcileErr != nil {
+				return result, reconcileErr
+			}
+		} else if statErr != nil {
+			return result, statErr
+		}
 	}
 
-	staleRepositories, err := discoverStaleRepositories(scanned)
-	if err != nil {
-		problems = append(problems, err.Error())
-	}
+	result.repositories, err = discoverStaleRepositories(scanned)
 
-	code := 0
-	if len(problems) > 0 {
-		code = 1
-	}
-
-	return code, p.result("backfill", map[string]any{
-		"complete": code == 0, "repositories": records, "errors": problems,
-		"stale_worktrees": staleWorktrees, "stale_repositories": staleRepositories,
-	}, machine)
+	return result, errors.Join(scanErr, err)
 }
 
 func discoverStaleRepositories(scanned map[string]bool) ([]map[string]any, error) {
-	if len(scanned) == 0 {
-		return []map[string]any{}, nil
-	}
-
 	registry, err := registryDir()
 	if err != nil {
 		return nil, err
@@ -206,7 +236,7 @@ func discoverStaleRepositories(scanned map[string]bool) ([]map[string]any, error
 	return processStaleRepositories(plans, true)
 }
 
-func (p *policy) reconcileMissingWorktrees(common string) ([]map[string]any, error) {
+func (p *policy) reconcileMissingWorktrees(common string, lockHeld bool) ([]map[string]any, error) {
 	state, err := p.inventory(common)
 	if err != nil || state.LinkedCount == 0 {
 		return nil, err
@@ -233,7 +263,7 @@ func (p *policy) reconcileMissingWorktrees(common string) ([]map[string]any, err
 			continue
 		}
 
-		destination, err := p.archiveDiscoveredWorktree(common, string(primary), string(path), string(head))
+		destination, err := p.archiveDiscoveredWorktree(common, string(primary), string(path), string(head), lockHeld)
 		if destination != "" {
 			rows = append(rows, map[string]any{"path": path, "outcome": "archived", "archive_path": gitText(destination)})
 		}
@@ -246,13 +276,19 @@ func (p *policy) reconcileMissingWorktrees(common string) ([]map[string]any, err
 	return rows, failures
 }
 
-func (p *policy) archiveDiscoveredWorktree(common, primary, path, head string) (_ string, resultErr error) {
-	release, err := operationLock(common)
-	if err != nil {
-		return "", err
-	}
+func (p *policy) archiveDiscoveredWorktree(common, primary, path, head string, lockHeld bool) (_ string, resultErr error) {
+	if !lockHeld {
+		release, err := operationLock(common)
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return "", nil
+		}
 
-	defer func() { resultErr = errors.Join(resultErr, release()) }()
+		if err != nil {
+			return "", err
+		}
+
+		defer func() { resultErr = errors.Join(resultErr, release()) }()
+	}
 
 	current, err := p.commonAt(primary)
 	if err != nil {

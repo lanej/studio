@@ -693,12 +693,10 @@ func TestPruneArchivesMissingTemporaryRepository(t *testing.T) {
 	common := filepath.Join(gone, ".git")
 
 	f.call("limits", "--global", "--max-worktrees", "64")
-	f.fail(f.binary, "policy", "preflight")
 
 	preview := lifecycleRow(t, f.call("prune", "--all"), "stale_repositories", "common_gitdir", common)
 	lifecycleCheck(t, preview["action"] == "archive-registration" && preview["outcome"] == "eligible",
 		"missing temporary repository was not reported: %v", preview)
-	f.fail(f.binary, "policy", "preflight")
 
 	applied := lifecycleRow(t, f.call("prune", "--all", "--apply"), "stale_repositories", "common_gitdir", common)
 	lifecycleCheck(t, applied["outcome"] == "archived", "apply did not archive the registry record: %v", applied)
@@ -708,9 +706,10 @@ func TestPruneArchivesMissingTemporaryRepository(t *testing.T) {
 	f.run(f.binary, "policy", "preflight")
 }
 
-func TestBackfillReconcilesMissingRegistrations(t *testing.T) {
+func TestStatusReconcilesMissingRegistrations(t *testing.T) {
 	f := newFixture(t)
 	lifecycleInit(f)
+	policySymlink(t, f.repo, filepath.Join(f.home, "src"))
 
 	goneRepo := filepath.Join(f.root, "gone-repository")
 	f.project(goneRepo, "main")
@@ -743,7 +742,7 @@ func TestBackfillReconcilesMissingRegistrations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wrappers := filepath.Join(f.root, "backfill-tools")
+	wrappers := filepath.Join(f.root, "discovery-tools")
 	f.mkdir(wrappers)
 	lifecycleExecutable(f, filepath.Join(wrappers, "lsof"), "#!/bin/sh\nprintf '%s\\n' "+lifecycleQuote("n"+active+" (deleted)")+"\n")
 	f.env["PATH"] = wrappers + string(os.PathListSeparator) + f.env["PATH"]
@@ -753,10 +752,8 @@ func TestBackfillReconcilesMissingRegistrations(t *testing.T) {
 	f.write(filepath.Join(live, "local"), "local work")
 
 	f.call("limits", "--global", "--max-worktrees", "64")
-	f.fail(f.binary, "policy", "preflight")
 
-	report := f.call("backfill", f.repo)
-	lifecycleCheck(t, report["complete"] == true, "backfill incomplete: %v", report)
+	report := policyJSON(t, policyRun(f, f.repo, false, nil, "status", "--all").stdout)
 	repo := lifecycleRow(t, report, "stale_repositories", "common_gitdir", filepath.Join(goneRepo, ".git"))
 	tree := lifecycleRow(t, report, "stale_worktrees", "path", goneTree)
 	lifecycleCheck(t, f.exists(lifecycleString(t, repo, "archive_path")), "missing repository record backup: %v", repo)
@@ -766,10 +763,10 @@ func TestBackfillReconcilesMissingRegistrations(t *testing.T) {
 	inventory := f.git("worktree", "list", "--porcelain")
 	lifecycleCheck(t, !strings.Contains(inventory, "worktree "+goneTree) && strings.Contains(inventory, "worktree "+locked) && strings.Contains(inventory, "worktree "+active),
 		"missing registrations were reconciled incorrectly: %q", inventory)
-	lifecycleCheck(t, f.read(filepath.Join(live, "local")) == "local work", "backfill changed live checkout files")
+	lifecycleCheck(t, f.read(filepath.Join(live, "local")) == "local work", "discovery changed live checkout files")
 	f.run(f.binary, "policy", "preflight")
 
-	again := f.call("backfill", f.repo)
+	again := policyJSON(t, policyRun(f, f.repo, false, nil, "status", "--all").stdout)
 	lifecycleCheck(t, len(lifecycleRows(t, again["stale_repositories"])) == 0 && len(lifecycleRows(t, again["stale_worktrees"])) == 0,
-		"backfill reported archives a second time: %v", again)
+		"status reported archives a second time: %v", again)
 }
