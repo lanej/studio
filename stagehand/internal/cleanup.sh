@@ -1465,6 +1465,12 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
             errors=$(( errors + 1 ))
             continue
         fi
+        # A thread can reopen while activity and files are being inspected.
+        if ! check_task_protection "$path"; then
+            echo "Retaining $path: archive protection changed before unlock" >&2
+            errors=$(( errors + 1 ))
+            continue
+        fi
     fi
     if [[ -n "$managed_task" && "$CHECK_MANAGED_LOCK" -eq 1 ]]; then
         # Release the task lock only for the native removal command. One

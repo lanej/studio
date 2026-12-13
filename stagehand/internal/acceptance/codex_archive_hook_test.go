@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -160,6 +161,20 @@ func TestCodexArchiveHookPrunesOnlyIdleExactOwner(t *testing.T) {
 		}
 	}()
 
+	wrappers := filepath.Join(f.root, "prune-signal")
+	f.mkdir(wrappers)
+	pidFile := filepath.Join(f.root, "worker-pid")
+	f.env["PATH"] = wrappers + string(os.PathListSeparator) + f.env["PATH"]
+	f.env["WORKTREE_TEST_ARCHIVE_WORKER"] = pidFile
+	// Deliver SIGTERM after Git's task lock has been released and before it removes the checkout.
+	lifecycleExecutable(f, filepath.Join(wrappers, "git"), `#!/bin/sh
+if [ "$3 $4" = "worktree remove" ]; then
+  kill -TERM "$(cat "$WORKTREE_TEST_ARCHIVE_WORKER")" || exit 1
+  sleep 0.2
+fi
+exec `+lifecycleQuote(f.gitBinary)+` "$@"
+`)
+
 	//nolint:gosec // rationale: Run the fixture-built binary with a fixed internal hook command.
 	worker := exec.CommandContext(ctx, f.binary, "internal-codex-archive-hook")
 	worker.Dir = f.repo
@@ -177,6 +192,8 @@ func TestCodexArchiveHookPrunesOnlyIdleExactOwner(t *testing.T) {
 	if err = worker.Start(); err != nil {
 		t.Fatal(err)
 	}
+
+	f.write(pidFile, strconv.Itoa(worker.Process.Pid))
 
 	defer func() {
 		if signalErr := worker.Process.Signal(syscall.SIGTERM); signalErr != nil && !errors.Is(signalErr, os.ErrProcessDone) {

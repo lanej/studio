@@ -32,6 +32,7 @@ var codexHookPlist = template.Must(template.New("codex-archive").Funcs(template.
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
+  <key>ExitTimeOut</key><integer>90</integer>
   <key>ThrottleInterval</key><integer>15</integer>
 </dict>
 </plist>

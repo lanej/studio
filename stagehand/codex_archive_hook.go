@@ -210,8 +210,16 @@ func (p *policy) pruneCodexArchiveOwner(owner string) error {
 
 	request := *p
 	request.archiveHookOwner = owner
+	// Allow a started prune to finish removal or restore its Git lock on shutdown.
+	request.ctx = context.WithoutCancel(p.ctx)
 
 	for _, path := range slices.Compact(paths) {
+		select {
+		case <-p.ctx.Done():
+			return nil
+		default:
+		}
+
 		status, err := request.prune([]string{"--worktree", path, "--apply"})
 		if err != nil {
 			return fmt.Errorf("prune %q: %w", path, err)
