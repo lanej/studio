@@ -133,9 +133,10 @@ export const executionSchema = z.object({
   message: z.string(),
 });
 export type Execution = z.infer<typeof executionSchema>;
-export const latestDecision = (record: Execution): OperatorDecision | undefined => record.operatorDecisions?.at(-1);
+export const latestDecision = (record: Pick<Execution, "operatorDecisions">): OperatorDecision | undefined =>
+  record.operatorDecisions?.at(-1);
 
-export function pendingDecision(record: Execution): OperatorDecision | undefined {
+export function pendingDecision(record: Pick<Execution, "operatorDecisions">): OperatorDecision | undefined {
   const latest = latestDecision(record);
   return !latest?.answer ? latest : undefined;
 }

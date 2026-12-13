@@ -33,3 +33,52 @@ message GetRepositoryPolicyResponse {
   DomainRepositoryPolicy policy = 1;
   string template = 2;
 }
+
+// A daemon-independent request exchanged with the Publisher publication process.
+message PublicationRequest {
+  oneof operation {
+    PublishPullRequest publish = 1;
+    string receipt_id = 2;
+  }
+}
+
+// Publishes a caller-written draft from an exact branch and associates its Pi owner.
+message PublishPullRequest {
+  string request_id = 1;
+  string title = 2;
+  string body = 3;
+  string base = 4;
+  string branch = 5;
+  string expected_head = 6;
+  string pi_session_id = 7;
+}
+
+enum PublicationState {
+  PUBLICATION_STATE_UNSPECIFIED = 0;
+  PUBLICATION_STATE_PENDING = 1;
+  PUBLICATION_STATE_PUBLISHED = 2;
+  PUBLICATION_STATE_FAILED = 3;
+  PUBLICATION_STATE_UNCERTAIN = 4;
+}
+
+enum PublicationTracking {
+  PUBLICATION_TRACKING_UNSPECIFIED = 0;
+  PUBLICATION_TRACKING_PENDING = 1;
+  PUBLICATION_TRACKING_ACTIVE = 2;
+  PUBLICATION_TRACKING_UNAVAILABLE = 3;
+}
+
+// Reports the durable publication and tracking outcomes independently.
+message PublicationReceipt {
+  string id = 1;
+  PublicationState state = 2;
+  optional string url = 3;
+  PublicationTracking tracking = 4;
+  PublicationFailure failure = 5;
+}
+
+// Describes a retained publication failure or an unconfirmed effect.
+message PublicationFailure {
+  string code = 1;
+  string detail = 2;
+}

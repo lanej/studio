@@ -1,3 +1,5 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { toJson } from "@bufbuild/protobuf";
 import { isDeepStrictEqual } from "node:util";
 import { BeadsError } from "@lanej/task-runtime/beads";
 import { z } from "zod";
@@ -8,8 +10,15 @@ import { draftSchema } from "../planning/plan.ts";
 import { type Discovery, HandoffPhase } from "../discovery/model.ts";
 import { Discoveries } from "../discovery/store.ts";
 import { randomUUID } from "node:crypto";
-import { acceptanceAmendmentKey, inspectRuntimeBead } from "./status-beads.ts";
-import { ExecutionPhase, ExecutionStore, pendingDecision, type OperatorDecision } from "./store.ts";
+import { acceptanceAmendmentKey } from "./status-beads.ts";
+import { ExecutionPhase, operatorDecisionSchema, pendingDecision, type OperatorDecision } from "./store.ts";
+import { TaskDecisionAttemptSchema } from "../generated/producer/execution_pb.ts";
+import {
+  inspectProducerTask,
+  producerExecutionClient,
+  producerJsonObject,
+  taskRecordBodyFromProto,
+} from "../integrations/producer-api.ts";
 
 const markerSchema = z.object({
   attempt: z.uuid().optional(),
@@ -186,8 +195,13 @@ function amendmentGraph(record: Discovery) {
   return { handoff, graph, approved, tasks: record.leadPlan.draft?.tasks ?? [] };
 }
 
+async function inspectAmendmentTask(source: ConstructorParameters<typeof TaskBeads>[0], id: string) {
+  const task = await inspectProducerTask(source, id);
+  return { ...task, target: { project: source.projectId, id }, source };
+}
+
 function belongsToHandoff(
-  target: Awaited<ReturnType<typeof inspectRuntimeBead>>,
+  target: Awaited<ReturnType<typeof inspectAmendmentTask>>,
   binding: ReturnType<typeof amendmentGraph>,
 ) {
   return (
@@ -207,7 +221,7 @@ export async function correctQueuedBead(
   const binding = amendmentGraph(record);
   const task = binding.tasks.find(({ key }) => key !== "root" && binding.graph[key] === beadId);
   if (task === undefined) throw new Error("Choose a bead from this approved handoff");
-  const target = await inspectRuntimeBead({ project: binding.handoff.target.id, id: beadId });
+  const target = await inspectAmendmentTask(binding.handoff.target.source, beadId);
   if (target.blocked !== undefined) throw new Error(target.blocked);
   const { bead } = target;
   if (reviewedRevision !== undefined && bead.revision !== reviewedRevision)
@@ -254,27 +268,56 @@ export async function correctQueuedBead(
   return await service.correct(bead, approval);
 }
 
+const decisionAttempt = z.object({
+  id: z.uuid(),
+  taskId: z.string().min(1),
+  phase: z.enum(ExecutionPhase),
+  revision: z.string().optional(),
+  operatorDecisions: z.array(operatorDecisionSchema),
+  bead: beadSchema,
+});
+
+async function decisionAttempts(projectId: string, ids: Iterable<string | undefined>) {
+  const taskIds = [...new Set(Array.from(ids).filter((id) => id !== undefined))];
+  if (taskIds.length === 0) return [];
+  const producer = producerExecutionClient();
+  const attempts: z.infer<typeof decisionAttempt>[] = [];
+  const cursors = new Set<string>();
+  let afterAttemptId = "";
+  for (;;) {
+    const page = await producer.listTaskDecisions({ projectId, taskIds, afterAttemptId });
+    attempts.push(
+      ...page.attempts.map((attempt) => {
+        if (attempt.bead === undefined) throw new Error("Producer returned a decision without its task record");
+        return decisionAttempt.parse({
+          ...producerJsonObject.parse(toJson(TaskDecisionAttemptSchema, attempt)),
+          bead: taskRecordBodyFromProto(attempt.bead),
+        });
+      }),
+    );
+    if (page.nextAttemptId === "") return attempts;
+    if (cursors.has(page.nextAttemptId)) throw new Error("Producer's decision cursor did not advance");
+    cursors.add(page.nextAttemptId);
+    afterAttemptId = page.nextAttemptId;
+  }
+}
+
 export async function amendmentBeads(record: Discovery) {
   const binding = amendmentGraph(record);
   const { handoff, graph, tasks } = binding;
-  const store = new ExecutionStore(undefined, true);
-  let attempts: ReturnType<ExecutionStore["attempts"]>;
-  try {
-    attempts = store
-      .attempts()
-      .filter((row) => row.project === handoff.target.id && (row.operatorDecisions?.length ?? 0) > 0);
-  } finally {
-    store.close();
-  }
+  const attempts = await decisionAttempts(
+    handoff.target.id,
+    tasks.flatMap((task) => task.blockedBy.map((key) => graph[key])),
+  );
   const eligible: { id: string; title: string; held: boolean }[] = [];
   for (const task of tasks) {
     const id = graph[task.key];
     if (id === undefined || task.key === "root") continue;
     const prerequisites = new Set(task.blockedBy.map((key) => graph[key]));
-    const related = attempts.filter((row) => row.bead !== undefined && prerequisites.has(row.bead.id));
+    const related = attempts.filter((row) => prerequisites.has(row.taskId));
     if (related.length === 0) continue;
-    const target = await inspectRuntimeBead({ project: handoff.target.id, id }).catch((cause: unknown) => {
-      if (cause instanceof BeadsError && cause.status === 404) return undefined;
+    const target = await inspectAmendmentTask(handoff.target.source, id).catch((cause: unknown) => {
+      if (cause instanceof ConnectError && cause.code === Code.NotFound) return undefined;
       throw cause;
     });
     if (target === undefined) continue;
@@ -295,8 +338,7 @@ export async function amendmentBeads(record: Discovery) {
       status === TaskStatus.Deferred &&
       saved?.state === "held" &&
       related.some(
-        (row) =>
-          row.id === saved.attempt && row.operatorDecisions?.some((decision) => decision.id === saved.request) === true,
+        (row) => row.id === saved.attempt && row.operatorDecisions.some((decision) => decision.id === saved.request),
       );
     const queued =
       status === TaskStatus.Open &&
@@ -322,77 +364,74 @@ export async function openAmendment(
   const { handoff, graph, tasks } = binding;
   const draft = tasks.find((task) => task.key !== "root" && graph[task.key] === beadId);
   if (draft === undefined) throw new Error("Choose an implementation bead from this approved handoff");
-  const target = await inspectRuntimeBead({ project: handoff.target.id, id: beadId });
+  const target = await inspectAmendmentTask(handoff.target.source, beadId);
   if (!belongsToHandoff(target, binding))
     throw new Error("The bead no longer belongs to the selected approved handoff");
 
   const saved = acceptanceAmendment(target.bead);
-  const store = new ExecutionStore(undefined, true);
-  try {
-    const prerequisites = new Set(draft.blockedBy.map((key) => graph[key]));
-    const related = store
-      .attempts()
-      .filter((row) => row.project === handoff.target.id && row.bead !== undefined && prerequisites.has(row.bead.id));
-    const retained =
-      saved === undefined
-        ? undefined
-        : related
-            .find((row) => row.id === saved.attempt)
-            ?.operatorDecisions?.find((request) => request.id === saved.request);
-    const available = related.flatMap((row) => {
-      const decision = row.phase === ExecutionPhase.AwaitingDecision ? pendingDecision(row) : undefined;
-      return decision === undefined || decision.id === saved?.request ? [] : [{ row, decision }];
-    });
-    const pinned = saved?.state === "held" || saved?.state === "applied";
-    if (pinned && retained === undefined) throw new Error("The recorded amendment's worker decision is unavailable");
-    let request = pinned ? retained?.id : undefined;
-    if (request === undefined && available.length > 1) {
-      if (choose === undefined)
-        throw new Error("Several prerequisite decisions are pending. Choose which evidence to review.");
-      request = await choose(available.map(({ decision }) => decision));
-      if (request === undefined) return undefined;
-    } else if (request === undefined) {
-      request = available[0]?.decision.id ?? retained?.id;
+  const related = await decisionAttempts(
+    handoff.target.id,
+    draft.blockedBy.map((key) => graph[key]),
+  );
+  const retained =
+    saved === undefined
+      ? undefined
+      : related
+          .find((row) => row.id === saved.attempt)
+          ?.operatorDecisions.find((request) => request.id === saved.request);
+  const available = related.flatMap((row) => {
+    const decision = row.phase === ExecutionPhase.AwaitingDecision ? pendingDecision(row) : undefined;
+    return decision === undefined || decision.id === saved?.request ? [] : [{ row, decision }];
+  });
+  const pinned = saved?.state === "held" || saved?.state === "applied";
+  if (pinned && retained === undefined) throw new Error("The recorded amendment's worker decision is unavailable");
+  let request = pinned ? retained?.id : undefined;
+  if (request === undefined && available.length > 1) {
+    if (choose === undefined)
+      throw new Error("Several prerequisite decisions are pending. Choose which evidence to review.");
+    request = await choose(available.map(({ decision }) => decision));
+    if (request === undefined) return undefined;
+  } else if (request === undefined) {
+    request = available[0]?.decision.id ?? retained?.id;
+  }
+  const selected = available.find(({ decision }) => decision.id === request);
+  const decision = selected?.decision ?? (retained?.id === request ? retained : undefined);
+  const attemptId = selected?.row.id ?? saved?.attempt;
+  if (decision === undefined || attemptId === undefined)
+    throw new Error("No pending worker decision from a direct prerequisite in this approved handoff");
+  const service = new AmendmentBeads(target.source);
+  if (saved?.request === decision.id) {
+    if (saved.state === "applied") {
+      if (record.acceptanceAmendments?.some((approval) => matchesAmendmentApproval(target.bead, approval)) !== true)
+        throw new Error("The recorded amendment differs from its approval. Inspect the current bead.");
+      throw new Error("This amendment is already applied");
     }
-    const selected = available.find(({ decision }) => decision.id === request);
-    const decision = selected?.decision ?? (retained?.id === request ? retained : undefined);
-    const attemptId = selected?.row.id ?? saved?.attempt;
-    if (decision === undefined || attemptId === undefined)
-      throw new Error("No pending worker decision from a direct prerequisite in this approved handoff");
-    const service = new AmendmentBeads(target.source);
-    if (saved?.request === decision.id) {
-      if (saved.state === "applied") {
-        if (record.acceptanceAmendments?.some((approval) => matchesAmendmentApproval(target.bead, approval)) !== true)
-          throw new Error("The recorded amendment differs from its approval. Inspect the current bead.");
-        throw new Error("This amendment is already applied");
-      }
-      if (saved.state === "released") {
-        if (target.bead.acceptance_criteria !== saved.previous)
-          throw new Error("The bead changed after its amendment was released. Inspect the current bead.");
-        throw new Error("This amendment is already released");
-      }
-      if (target.blocked !== undefined) throw new Error(target.blocked);
-      if (!isDeepStrictEqual(draft, approvedTask(target.bead)))
-        throw new Error("The held bead differs from the originally approved task. Inspect the current bead.");
-      if (knownTaskStatus(target.bead.status) !== TaskStatus.Deferred)
-        throw new Error("The amendment hold changed in Beads");
-      return { bead: target.bead, evidence: decision.question, service, source: target.source, decision, attemptId };
+    if (saved.state === "released") {
+      if (target.bead.acceptance_criteria !== saved.previous)
+        throw new Error("The bead changed after its amendment was released. Inspect the current bead.");
+      throw new Error("This amendment is already released");
     }
     if (target.blocked !== undefined) throw new Error(target.blocked);
-    const current = store.attempt(attemptId);
-    if (
-      current.phase !== ExecutionPhase.AwaitingDecision ||
-      pendingDecision(current)?.id !== decision.id ||
-      current.bead?.id !== decision.binding.bead ||
-      current.revision !== decision.binding.revision
-    )
-      throw new Error("The selected worker decision changed. Reopen the amendment.");
-    await service.requireCurrent(current.bead, current.revision, attemptId);
     if (!isDeepStrictEqual(draft, approvedTask(target.bead)))
-      throw new Error("The bead differs from its original approved task. Reconcile it before amending.");
-    const bead = await service.hold(target.bead, { request: decision.id, attempt: attemptId });
-    return { bead, evidence: decision.question, service, source: target.source, decision, attemptId };
-  } finally {
-    store.close();
+      throw new Error("The held bead differs from the originally approved task. Inspect the current bead.");
+    if (knownTaskStatus(target.bead.status) !== TaskStatus.Deferred)
+      throw new Error("The amendment hold changed in Beads");
+    return { bead: target.bead, evidence: decision.question, service, source: target.source, decision, attemptId };
   }
+  if (target.blocked !== undefined) throw new Error(target.blocked);
+  const current = (await decisionAttempts(handoff.target.id, [decision.binding.bead])).find(
+    (row) => row.id === attemptId,
+  );
+  if (
+    current?.phase !== ExecutionPhase.AwaitingDecision ||
+    pendingDecision(current)?.id !== decision.id ||
+    current.taskId !== decision.binding.bead ||
+    current.revision !== decision.binding.revision
+  )
+    throw new Error("The selected worker decision changed. Reopen the amendment.");
+  await service.requireCurrent(current.bead, current.revision, attemptId);
+  if (!isDeepStrictEqual(draft, approvedTask(target.bead)))
+    throw new Error("The bead differs from its original approved task. Reconcile it before amending.");
+  const bead = await service.hold(target.bead, { request: decision.id, attempt: attemptId });
+  return { bead, evidence: decision.question, service, source: target.source, decision, attemptId };
 }

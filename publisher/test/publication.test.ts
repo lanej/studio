@@ -1,5 +1,13 @@
+import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
+import {
+  PublicationReceiptSchema,
+  PublicationRequestSchema,
+  PublicationState,
+  PublicationTracking,
+} from "../src/gen/octomanager/v2/submissions_pb.js";
 import { test, expect } from "bun:test";
 import { mkdtemp, rm, writeFile, readFile, mkdir, chmod } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { existsSync } from "node:fs";
@@ -366,6 +374,7 @@ test("real CLI validates offline and rejects invalid drafts before storing a rec
         env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" },
       });
       if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+      return result.stdout.toString().trim();
     };
     git("init", "-q", "-b", "feature/example");
     git("remote", "add", "origin", "https://github.com/owner/repo.git");
@@ -528,6 +537,57 @@ test("real CLI validates offline and rejects invalid drafts before storing a rec
       const until = Date.now() + 5000;
       while (h.store.get(item.id).state === "pending" && Date.now() < until) await Bun.sleep(20);
       expect(h.store.get(item.id).state).toBe("failed");
+    }
+    const typed = async (request: MessageInitShape<typeof PublicationRequestSchema>) => {
+      const input = toBinary(PublicationRequestSchema, create(PublicationRequestSchema, request));
+      const child = Bun.spawn(
+        [process.execPath, resolve("src/cli.ts"), "publication", "request", "--state", h.directory, "--cwd", h.root],
+        { cwd: h.root, env: { ...process.env, ...env }, stdin: input, stdout: "pipe", stderr: "pipe" },
+      );
+      const [code, stdout, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stdout).bytes(),
+        new Response(child.stderr).text(),
+      ]);
+      if (code !== 0) throw new Error(stderr === "" ? new TextDecoder().decode(stdout) : stderr);
+      return fromBinary(PublicationReceiptSchema, stdout);
+    };
+    const typedDraft = {
+      requestId: "fixture-typed-publication",
+      title: "feat: publish typed draft",
+      body: "Preserve Markdown whitespace.  \n\nSecond paragraph.\n",
+      base: "main",
+      branch: "feature/example",
+      expectedHead: git("rev-parse", "HEAD"),
+      piSessionId: "00000000-0000-4000-8000-000000000211",
+    };
+    const request = { operation: { case: "publish", value: typedDraft } } as const;
+    const typedAccepted = await typed(request);
+    expect(typedAccepted).toMatchObject({ state: PublicationState.PENDING, tracking: PublicationTracking.PENDING });
+    expect(h.store.get(typedAccepted.id).input.body).toEqual(typedDraft.body);
+    expect((await typed(request)).id).toBe(typedAccepted.id);
+    const typedDeadline = Date.now() + 5000;
+    while (h.store.get(typedAccepted.id).state === "pending" && Date.now() < typedDeadline) await Bun.sleep(20);
+    expect(await typed({ operation: { case: "receiptId", value: typedAccepted.id } })).toMatchObject({
+      id: typedAccepted.id,
+      state: PublicationState.FAILED,
+    });
+    const legacyId = "retained-fixture";
+    const legacyUrl = "https://github.com/owner/repo/pull/17";
+    const archive = new DatabaseSync(join(h.directory, "jobs.sqlite"));
+    try {
+      archive.exec("CREATE TABLE pr_submissions (id TEXT PRIMARY KEY, state TEXT, data TEXT)");
+      archive
+        .prepare("INSERT INTO pr_submissions VALUES (?, ?, ?)")
+        .run(legacyId, "uncertain", JSON.stringify({ prUrl: legacyUrl }));
+      expect(await typed({ operation: { case: "receiptId", value: legacyId } })).toMatchObject({
+        id: legacyId,
+        state: PublicationState.UNCERTAIN,
+        url: legacyUrl,
+      });
+    } finally {
+      archive.close();
+      await rm(join(h.directory, "jobs.sqlite"));
     }
     for (let i = 0; i < 12; i++)
       h.store.accept({

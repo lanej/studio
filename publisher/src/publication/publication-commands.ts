@@ -84,6 +84,12 @@ export const commands: CommandSpec[] = [
     options: ["--after <cursor>"],
   },
   {
+    path: "publication request",
+    route: "publication-request",
+    capability: "publication",
+    description: "Exchange a typed publication request and receipt over stdin and stdout",
+  },
+  {
     path: "publication show <id>",
     route: "submission",
     capability: "publication",

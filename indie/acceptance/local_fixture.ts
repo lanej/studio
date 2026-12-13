@@ -142,6 +142,7 @@ export class Fixture {
       PI_CODING_AGENT_DIR: this.agent,
       STUDIO_CONFIG: this.configuration,
       STUDIO_STATE_DIR: this.state,
+      OCTO_MANAGER_STATE: join(work, "pub"),
       PI_SKIP_VERSION_CHECK: "1",
       PI_TELEMETRY: "0",
       PASEO_HOME: join(work, "paseo-unavailable"),

@@ -11,6 +11,10 @@ Studio's Connect endpoints run on local Unix sockets. Use the service's installe
 
 Producer's execution API exposes typed scheduler snapshots, task records, operator-decision receipts, and approved graph submissions. Clients can request the typed `GetStatus` snapshot with `typed_dashboard: true`. When the daemon advertises `typed_payloads`, clients can submit a graph with a frozen specification through `SubmitApprovedTaskGraph`. Plan-only submissions still use `SubmitTaskGraph`.
 
+Indie reads PR inbox pages and acknowledges individual notices over Publisher’s control socket. It saves each displayed notice in the lead attempt before acknowledging it. Producer owns the retained task-decision query and the project merge-policy override, including its actor and reason.
+
+Publisher’s daemon-independent `publication request` command accepts one binary `PublicationRequest` on standard input and emits one binary `PublicationReceipt` on standard output. The caller supplies its verified head and a stable request ID. After a lost reply, repeat the same request while the branch and publication contract still match. Inspect a known receipt ID even if the branch has moved. Publication state and tracking state are separate. The command uses the same durable journal as `publisher pr publish`.
+
 ## Beads request bodies
 
 Producer’s `AccessTaskStore` has typed `update` and `apply` payloads in its `write` oneof. Omit the write for reads. Send `typed_response: true` to receive a typed result. Older clients can still send the original `body` defined by the pinned Beads OpenAPI schema and receive the original response. [Beads OpenAPI schema](https://github.com/lanej/studio/blob/main/indie/vendor/task-runtime/api/beads-1.3.4.yaml)

@@ -1,3 +1,10 @@
+import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
+import {
+  PublicationReceiptSchema,
+  PublicationRequestSchema,
+  PublicationState,
+  PublicationTracking,
+} from "../gen/octomanager/v2/submissions_pb.js";
 import { reviewPlan } from "./review-planning.js";
 import { checkReviewDescription } from "./review-description.js";
 import { workerModule } from "../package-root.js";
@@ -239,6 +246,134 @@ async function input(parsed: Parsed, root: string, value: Draft): Promise<Public
   return result;
 }
 
+async function acceptPublication(
+  store: PublicationStore,
+  state: string,
+  selected: PublicationInput,
+  requestId?: string,
+) {
+  const accepted = store.accept(selected, requestId);
+  try {
+    if (accepted.state === "pending") {
+      await launch(state, accepted);
+    }
+  } catch {
+    return { value: store.launchFailure(accepted.id), launchFailed: true };
+  }
+  return { value: accepted, launchFailed: false };
+}
+
+const publicationStates = {
+  pending: PublicationState.PENDING,
+  published: PublicationState.PUBLISHED,
+  failed: PublicationState.FAILED,
+  uncertain: PublicationState.UNCERTAIN,
+};
+
+type WirePublicationReceipt = MessageInitShape<typeof PublicationReceiptSchema>;
+
+function publicationReceipt(value: Publication): WirePublicationReceipt {
+  const { id, state, url, error } = value;
+  let tracking = PublicationTracking.UNSPECIFIED;
+  if (value.tracking === "active") tracking = PublicationTracking.ACTIVE;
+  else if (value.tracking === "unavailable") tracking = PublicationTracking.UNAVAILABLE;
+  else if (receipt(value)["tracking"] === "pending") tracking = PublicationTracking.PENDING;
+  return {
+    id,
+    state: publicationStates[state],
+    url,
+    tracking,
+    failure: error === undefined ? undefined : { code: error.code, detail: error.fix },
+  };
+}
+
+function readPublicationReceipt(store: PublicationStore, state: string, id: string): WirePublicationReceipt {
+  try {
+    return publicationReceipt(store.get(id));
+  } catch (failure) {
+    if (!(failure instanceof PublicationError) || failure.code !== "not_found") throw failure;
+    const old = legacy(state, id);
+    const oldState = old?.["state"];
+    if (oldState !== "pending" && oldState !== "published" && oldState !== "failed" && oldState !== "uncertain") {
+      throw failure;
+    }
+    const url = old?.["url"];
+    return { id, state: publicationStates[oldState], url: typeof url === "string" ? url : undefined };
+  }
+}
+
+async function typedPublication(parsed: Parsed, state: string): Promise<void> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of process.stdin) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+    size += bytes.byteLength;
+    if (size > 80 * 1024) {
+      throw new PublicationError("request_size", "Keep the publication request within 80 KiB.");
+    }
+    chunks.push(bytes);
+  }
+  const { operation } = fromBinary(PublicationRequestSchema, Buffer.concat(chunks));
+  if (operation.case === undefined) {
+    throw new PublicationError("publication_input", "Select a publish request or a receipt ID.");
+  }
+  const store = new PublicationStore(state);
+  try {
+    let result: WirePublicationReceipt;
+    if (operation.case === "receiptId") {
+      result = readPublicationReceipt(store, state, operation.value);
+    } else {
+      const { requestId, title, body, base, branch, expectedHead, piSessionId } = operation.value;
+      if (
+        requestId === "" ||
+        base === "" ||
+        branch === "" ||
+        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(expectedHead) ||
+        piSessionId === ""
+      ) {
+        throw new PublicationError(
+          "publication_input",
+          "Supply a request ID, base, branch, verified head, and Pi session.",
+        );
+      }
+      const root = await rootPath(parsed);
+      const supplied = { title, body };
+      const selected = await input(
+        {
+          ...parsed,
+          values: {
+            ...parsed.values,
+            base,
+            head: branch,
+            "expected-head": expectedHead,
+            track: true,
+            harness: TrackingHarness.Pi,
+            endpoint: "local",
+            "thread-id": piSessionId,
+          },
+        },
+        root,
+        supplied,
+      );
+      const findings = validateDraft(supplied, selected.contract);
+      if (findings.length > 0) {
+        throw new PublicationError("validation_failed", findings.map(({ fix }) => fix).join(" "));
+      }
+      const { value } = await acceptPublication(store, state, selected, requestId);
+      result = publicationReceipt(value);
+    }
+    const response = toBinary(PublicationReceiptSchema, create(PublicationReceiptSchema, result));
+    await new Promise<void>((done, rejected) => {
+      process.stdout.write(response, (error) => {
+        if (error) rejected(error);
+        else done();
+      });
+    });
+  } finally {
+    store.close();
+  }
+}
+
 export async function publicationCLI(parsed: Parsed): Promise<boolean> {
   const [command, argument] = parsed.positionals;
   const emit = (value: unknown, budget?: number): void => {
@@ -262,11 +397,18 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
   };
   if (command === "pr" && !["init", "refresh", "instructions", "validate", "plan"].includes(argument ?? ""))
     return false;
-  if (!["pr", "submit-pr", "submission", "submissions", "retry-submission"].includes(command ?? "")) return false;
+  if (
+    !["pr", "submit-pr", "submission", "submissions", "retry-submission", "publication-request"].includes(command ?? "")
+  )
+    return false;
   const state = resolve(
     parsed.values.state ?? process.env["OCTO_MANAGER_STATE"] ?? join(homedir(), ".local/state/octo-manager"),
   );
   try {
+    if (command === "publication-request") {
+      await typedPublication(parsed, state);
+      return true;
+    }
     if (command === "pr") {
       const root = await rootPath(parsed);
       if (argument === "plan") {
@@ -328,15 +470,9 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
       if (!check(root, value, selected.contract, parsed.output.agent)) return true;
       const store = new PublicationStore(state);
       try {
-        const accepted = store.accept(selected, parsed.values["request-id"]);
-        try {
-          if (accepted.state === "pending") await launch(state, accepted);
-        } catch {
-          const current = store.launchFailure(accepted.id);
-          emitLaunchResult(current);
-          return true;
-        }
-        emit(receipt(accepted));
+        const result = await acceptPublication(store, state, selected, parsed.values["request-id"]);
+        if (result.launchFailed) emitLaunchResult(result.value);
+        else emit(receipt(result.value));
       } finally {
         store.close();
       }
@@ -400,7 +536,7 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
       failure instanceof PublicationError
         ? failure.message
         : "Could not read the draft or repository. Check file paths, Git configuration, and the installed format contract.";
-    if (parsed.output.agent) {
+    if (parsed.output.agent || command === "publication-request") {
       process.exitCode = 1;
       printAgentError(message, code);
     } else error(code, message);

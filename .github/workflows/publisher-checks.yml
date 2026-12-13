@@ -34,6 +34,7 @@ on:
       - 'producer/review-api/**'
       - 'producer/execution-api/**'
       - 'indie/generated/producer/**'
+      - 'indie/generated/publisher/**'
       - 'producer/reviews/**'
       - 'scripts/generate-review-api.sh'
       - 'scripts/review-integration.test.ts'

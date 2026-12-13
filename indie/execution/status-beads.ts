@@ -13,6 +13,10 @@ import { retryWriterFence } from "./recovery.ts";
 import { ExecutionStore, pendingDecision, type Execution } from "./store.ts";
 import type { RuntimeProject } from "./target.ts";
 
+export function isMissingRuntimeBead(error: unknown): boolean {
+  return error instanceof BeadsError && error.status === 404;
+}
+
 export const beadEditSchema = z.strictObject({
   title: z
     .string()

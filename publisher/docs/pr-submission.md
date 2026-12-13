@@ -39,6 +39,10 @@ For a tracked submission, the receipt reports `tracking` as `pending`, `active`,
 
 Inspect the published title, rendered body, head/base, links, and any included images before reporting publication as verified. Creating a PR does not authorize merging it.
 
+## Programmatic publication
+
+`publisher publication request` reads one binary Protobuf request from standard input and writes one binary receipt to standard output. The [schema](../proto/octomanager/v2/submissions.proto) supports submitting an exact-head draft for a local Pi session and looking up an existing receipt. Run it in the publishing checkout. A retry uses the same request ID and identical draft while its branch and publication contract still match. A known receipt can be inspected after the branch moves. The standalone process shares Publisher’s existing publication journal and can accept or inspect a request without the coordinator. A receipt carries separate publication and tracking states. Requests rejected before receipt return a nonzero exit and a diagnostic on standard error.
+
 ## Hook integration
 
 The optional Codex submission hook translates supported standalone `gh pr create` commands to `publisher pr publish`, preserving the caller's completed title and body. It supplies actual session context for default tracking and never treats the draft as input to a separate writer. Unsupported flags and retired `gh-pr-create-from` calls return concise migration instructions.
