@@ -86,42 +86,6 @@ func (p *policy) common() (string, error) {
 	return p.git("", false, "rev-parse", "--path-format=absolute", "--git-common-dir")
 }
 
-func (p *policy) inventory(directory string) (inventory, error) {
-	output, err := p.command(directory, "worktree", "list", "--porcelain", "-z")
-	if err != nil {
-		return inventory{}, err
-	}
-
-	state := inventory{Worktrees: []map[string]any{}}
-	row := map[string]any{}
-
-	for _, field := range bytes.Split(output, []byte{0}) {
-		if len(field) == 0 {
-			if len(row) > 0 {
-				state.Worktrees = append(state.Worktrees, row)
-				row = map[string]any{}
-			}
-
-			continue
-		}
-
-		key, value, hasValue := bytes.Cut(field, []byte(" "))
-		if hasValue && len(value) > 0 {
-			row[string(key)] = gitText(value)
-		} else {
-			row[string(key)] = true
-		}
-	}
-
-	if len(row) > 0 {
-		state.Worktrees = append(state.Worktrees, row)
-	}
-
-	state.LinkedCount = max(0, len(state.Worktrees)-1)
-
-	return state, nil
-}
-
 func atomicJSON(path string, value any) (resultErr error) {
 	if mkdirAllErr := os.MkdirAll(filepath.Dir(path), 0o750); mkdirAllErr != nil {
 		return mkdirAllErr

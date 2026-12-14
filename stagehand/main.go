@@ -122,6 +122,8 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 		return p.codexArchiveHook(rest)
 	case "policy":
 		return p.run(rest)
+	case "internal-cleanup-inventory":
+		return p.cleanupInventory(rest)
 	case "internal-cleanup-json":
 		return 0, cleanupJSON(rest)
 	case "internal-stale-registration":

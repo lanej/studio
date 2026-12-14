@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	_ "embed"
 	"encoding/json"
@@ -657,4 +658,82 @@ func pruneArguments(args []string) ([]string, pruneOptions, error) {
 	}
 
 	return options, settings, nil
+}
+
+func cleanupInventoryCommon(path string) (string, error) {
+	directory, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+
+	directory, err = filepath.Abs(directory)
+	if err != nil {
+		return "", err
+	}
+
+	for {
+		marker := filepath.Join(directory, ".git")
+		if _, statErr := os.Lstat(marker); statErr == nil {
+			return inspectDiscoveryRepository(marker, false)
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return "", statErr
+		}
+
+		if bareRepositoryCandidate(directory) {
+			return inventoryCommonDirectory(directory)
+		}
+
+		parent := filepath.Dir(directory)
+		if directory == parent {
+			return "", fmt.Errorf("no Git repository at %s", path)
+		}
+
+		directory = parent
+	}
+}
+
+func (p *policy) cleanupInventory(args []string) (int, error) {
+	if len(args) != 2 || (args[0] != "identity" && args[0] != "list") {
+		return 2, errors.New("expected inventory operation and repository path")
+	}
+
+	common, err := cleanupInventoryCommon(args[1])
+	if err != nil {
+		return 1, err
+	}
+
+	state, err := p.inventory(common)
+	if err != nil {
+		return 1, err
+	}
+
+	out := bufio.NewWriter(os.Stdout)
+	if args[0] == "identity" {
+		if _, writeErr := fmt.Fprintf(out, "%s%c%s%c", common, 0, state.Worktrees[0]["worktree"], 0); writeErr != nil {
+			return 1, writeErr
+		}
+
+		return 0, out.Flush()
+	}
+
+	for _, row := range state.Worktrees {
+		for _, key := range []string{"worktree", "HEAD", "locked", "prunable"} {
+			if value, exists := row[key]; exists {
+				field := key
+				if text, ok := value.(gitText); ok {
+					field += " " + string(text)
+				}
+
+				if _, writeErr := fmt.Fprintf(out, "%s%c", field, 0); writeErr != nil {
+					return 1, writeErr
+				}
+			}
+		}
+
+		if writeErr := out.WriteByte(0); writeErr != nil {
+			return 1, writeErr
+		}
+	}
+
+	return 0, out.Flush()
 }

@@ -1273,24 +1273,22 @@ evaluate_stale() {
 
 add_repository() {
     local repo="$1" common known first
-    if ! common="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" \
-        || ! common="$(cd "$common" && pwd -P)"; then
+    if ! "$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory identity "$repo" > "$scratch/discovered-worktrees"; then
         add_row error "invalid repository" n/a "$repo" "$repo" "-"
+        errors=$(( errors + 1 ))
+        return 0
+    fi
+    if ! { IFS= read -r -d '' common && IFS= read -r -d '' first; } < "$scratch/discovered-worktrees" \
+        || [[ ! -d "$first" ]]; then
+        add_row error "primary checkout unavailable" n/a "$repo" "$repo" "-"
         errors=$(( errors + 1 ))
         return 0
     fi
     for known in ${repository_ids[@]+"${repository_ids[@]}"}; do
         [[ "$known" != "$common" ]] || return 0
     done
-    if ! git -C "$repo" worktree list --porcelain -z > "$scratch/discovered-worktrees" \
-        || ! IFS= read -r -d '' first < "$scratch/discovered-worktrees" \
-        || [[ "$first" != worktree\ * || ! -d "${first#worktree }" ]]; then
-        add_row error "primary checkout unavailable" n/a "$repo" "$repo" "-"
-        errors=$(( errors + 1 ))
-        return 0
-    fi
     repository_ids+=("$common")
-    repositories+=("${first#worktree }")
+    repositories+=("$first")
 }
 
 scan_repository() {
@@ -1315,7 +1313,7 @@ scan_repository() {
         fi
         BASE_BRANCH=""
     fi
-    if ! git -C "$REPOSITORY" worktree list --porcelain -z > "$scratch/worktrees"; then
+    if ! "$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory list "$REPOSITORY" > "$scratch/worktrees"; then
         add_row error "worktree listing failed" n/a "$REPOSITORY"
         errors=$(( errors + 1 ))
         return 0
