@@ -487,7 +487,7 @@ func (p *policy) create(args []string) (status int, resultErr error) {
 		return 1, err
 	}
 
-	state, err := p.reconcile(common)
+	state, err := p.reconcileAdmission(common, true)
 	if err != nil {
 		return 1, err
 	}

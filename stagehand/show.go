@@ -102,7 +102,7 @@ func show(command string, value any) error {
 		}
 
 		return nil
-	case "status", "backfill":
+	case "status":
 		if owner := object["owner_id"]; owner != nil {
 			return showOwnerStatus(object, owner)
 		}
@@ -133,10 +133,7 @@ func show(command string, value any) error {
 				status = "unavailable: " + printable(row["error"])
 			}
 
-			disk := "not measured"
-			if command == "status" {
-				disk = humanBytes(row["disk_bytes"])
-			}
+			disk := humanBytes(row["disk_bytes"])
 
 			if _, err := fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", printable(row["common_gitdir"]), count, disk, status); err != nil {
 				return err
@@ -147,10 +144,8 @@ func show(command string, value any) error {
 			return err
 		}
 
-		if command == "backfill" {
-			if err := showBackfillArchives(object); err != nil {
-				return err
-			}
+		if err := showDiscoveryArchives(object); err != nil {
+			return err
 		}
 
 		if totals, validTotals := object["totals"].(map[string]any); validTotals {
@@ -192,9 +187,9 @@ func show(command string, value any) error {
 			}
 		}
 
-		if problems, validProblems := object["errors"].([]any); validProblems {
+		if problems, validProblems := object["discovery_warnings"].([]any); validProblems {
 			for _, problem := range problems {
-				if _, err := fmt.Fprintln(os.Stdout, "Error:", printable(problem)); err != nil {
+				if _, err := fmt.Fprintln(os.Stdout, "Discovery warning:", printable(problem)); err != nil {
 					return err
 				}
 			}
@@ -256,7 +251,7 @@ func showOwnerStatus(report map[string]any, owner any) error {
 	return nil
 }
 
-func showBackfillArchives(report map[string]any) error {
+func showDiscoveryArchives(report map[string]any) error {
 	for _, group := range []struct{ key, path, label string }{
 		{"stale_worktrees", "path", "Git worktree"},
 		{"stale_repositories", "common_gitdir", "repository"},

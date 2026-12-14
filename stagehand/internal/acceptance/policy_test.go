@@ -292,6 +292,7 @@ func TestPolicyHooksBudgetsAndRegistry(t *testing.T) {
 	policyRequire(t, strings.Contains(run(false, "preflight").stderr, "repository allocated bytes"), "local byte budget did not veto")
 
 	movedBudget := filepath.Join(f.root, "temporarily moved tree")
+	f.git("worktree", "lock", budgetTree)
 	policyRename(t, budgetTree, movedBudget)
 
 	denied := run(false, "preflight")
@@ -302,6 +303,7 @@ func TestPolicyHooksBudgetsAndRegistry(t *testing.T) {
 	policyRequire(t, checkout.code == 0 && strings.Contains(strings.ToLower(checkout.stderr), "no such file"), "observation blocked ordinary checkout: %+v", checkout)
 	policyChmod(t, original, 0o755)
 	policyRename(t, movedBudget, budgetTree)
+	f.git("worktree", "unlock", budgetTree)
 
 	other := filepath.Join(f.root, "other repo")
 	f.git("init", "--initial-branch=main", other)
@@ -325,6 +327,8 @@ func TestPolicyHooksBudgetsAndRegistry(t *testing.T) {
 	policyRun(f, other, true, nil, "preflight")
 	missing := filepath.Join(f.root, "temporarily unavailable")
 	policyRename(t, other, missing)
+	f.write(filepath.Join(other, "retained"), "checkout path still exists")
+
 	report = policyJSON(t, run(false, "status", "--all").stdout)
 	policyRequire(t, report["complete"] == false, "missing repository reported complete")
 	absent := policyFindRepository(t, report, filepath.Join(other, ".git"))
@@ -343,6 +347,8 @@ func TestPolicyHooksBudgetsAndRegistry(t *testing.T) {
 	policyRequire(t, strings.Contains(run(false, "preflight").stderr, "cannot evaluate global budget"), "unknown global inventory did not fail closed")
 	policyRequire(t, f.exists(payload) && f.exists(outside), "budget checks removed files")
 	policyRun(f, missing, true, nil, "refresh")
+	policyRemove(t, filepath.Join(other, "retained"))
+	policyRemove(t, other)
 	policySymlink(t, missing, other)
 	redirected := policyJSON(t, run(false, "status", "--all").stdout)
 	historical := policyFindRepository(t, redirected, filepath.Join(other, ".git"))
@@ -621,4 +627,106 @@ func policyCheckGlobalActivation(t *testing.T, f *fixture) {
 	policyRequire(t, policyNumber(t, policyJSON(t, f.read(stored))["linked_count"]) == 1 && f.read(customLog) == "checkout\ncheckout\n", "disabled global observation interfered with custom hook")
 	refreshed := policyJSON(t, policyRun(f, observed, true, nil, "refresh").stdout)
 	policyRequire(t, policyNumber(t, refreshed["linked_count"]) == 2, "explicit refresh did not discover disabled observation")
+}
+
+func TestAdmissionDiscoversBareRepositoryAndArchivesFixture(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+
+	discovered := filepath.Join(f.home, "src", "group", "bare.git")
+	f.gitAt(f.home, "init", "--initial-branch=main")
+	f.mkdir(filepath.Dir(discovered))
+	f.git("clone", "--bare", f.repo, discovered)
+
+	linked := filepath.Join(f.root, "outside-roots")
+	f.gitAt(discovered, "worktree", "add", "--detach", linked, "HEAD")
+	config := filepath.Join(f.home, "protected-git-config")
+	f.git("config", "--file", config, "safe.bareRepository", "explicit")
+	f.env["GIT_CONFIG_GLOBAL"] = config
+
+	broken := filepath.Join(f.home, "src", "broken")
+	f.mkdir(filepath.Join(broken, ".git"))
+	f.write(filepath.Join(broken, "keep"), "checkout contents")
+
+	gone := filepath.Join(f.root, "deleted-fixture")
+	f.project(gone, "main")
+	policyRun(f, gone, true, nil, "refresh")
+
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+
+	f.call("limits", "--global", "--max-worktrees", "1")
+	result := policyRun(f, f.repo, false, nil, "preflight")
+	policyRequire(t, strings.Contains(result.stderr, "1 global linked worktrees"), "preflight missed the discovered bare repository or was blocked by invalid metadata: %+v", result)
+
+	f.call("limits", "--global", "--max-worktrees", "2")
+	created := f.call("create", "--branch", "admitted")
+	policyRequire(t, f.exists(fmt.Sprint(created["path"])) && f.exists(linked), "expected both worktrees to exist: %v", created)
+	policyRequire(t, f.read(filepath.Join(broken, "keep")) == "checkout contents", "discovery changed an invalid checkout")
+
+	report := policyJSON(t, policyRun(f, f.repo, true, nil, "status", "--all").stdout)
+	warnings := fmt.Sprint(report["discovery_warnings"])
+	policyRequire(t, strings.Contains(warnings, broken), "expected invalid checkout warning, got %s", warnings)
+}
+
+func TestAdmissionReconcilesOwnMissingWorktree(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+
+	wrappers := filepath.Join(f.root, "discovery-tools")
+	f.mkdir(wrappers)
+	lifecycleExecutable(f, filepath.Join(wrappers, "lsof"), "#!/bin/sh\nexit 0\n")
+	f.env["PATH"] = wrappers + string(os.PathListSeparator) + f.env["PATH"]
+	f.call("limits", "--max-worktrees", "1")
+
+	for _, command := range []string{"preflight", "create"} {
+		path := filepath.Join(f.root, command+"-missing")
+		f.git("worktree", "add", "-qb", command+"-missing", path)
+
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+
+		if command == "preflight" {
+			policyRun(f, f.repo, true, nil, "preflight")
+		} else {
+			f.call("create", "--branch", "replacement")
+		}
+
+		policyRequire(t, !strings.Contains(f.git("worktree", "list", "--porcelain"), "worktree "+path), "%s retained the missing checkout", command)
+		f.git("show-ref", "--verify", "refs/heads/"+command+"-missing")
+	}
+}
+
+func TestAdmissionRetainsUnreadableDiscoveredRepository(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read the permission-denied fixture")
+	}
+
+	f := newFixture(t)
+	lifecycleInit(f)
+
+	project := filepath.Join(f.home, "src", "unreadable")
+	f.project(project, "main")
+	admin := filepath.Join(project, ".git")
+
+	policyChmod(t, admin, 0)
+	defer policyChmod(t, admin, 0o755)
+
+	gone := filepath.Join(f.root, "deleted-before-incomplete-scan")
+	f.project(gone, "main")
+	policyRun(f, gone, true, nil, "refresh")
+
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+
+	f.call("limits", "--global", "--max-worktrees", "1")
+	denied := policyRun(f, f.repo, false, nil, "preflight")
+	policyRequire(t, strings.Contains(denied.stderr, project) && strings.Contains(strings.ToLower(denied.stderr), "permission denied"), "expected unreadable metadata to block admission: %+v", denied)
+	policyRun(f, f.repo, false, nil, "status", "--all")
+
+	archive := filepath.Join(f.env["XDG_STATE_HOME"], "git-worktree-policy", "archived-registrations")
+	policyRequire(t, !f.exists(archive), "incomplete discovery changed the stale repository registry")
 }

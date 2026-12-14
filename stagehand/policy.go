@@ -219,15 +219,6 @@ func (p *policy) reconcile(directory string) (_ inventory, resultErr error) {
 		return inventory{}, err
 	}
 
-	state, err := p.inventory(common)
-	if err != nil {
-		return inventory{}, err
-	}
-
-	if atomicJSONErr := atomicJSON(filepath.Join(common, "worktree-policy/inventory.json"), state); atomicJSONErr != nil {
-		return inventory{}, atomicJSONErr
-	}
-
 	record, err := registryPath(common)
 	if err != nil {
 		return inventory{}, err
@@ -239,6 +230,15 @@ func (p *policy) reconcile(directory string) (_ inventory, resultErr error) {
 	}
 
 	defer func() { resultErr = errors.Join(resultErr, release()) }()
+
+	state, err := p.inventory(common)
+	if err != nil {
+		return inventory{}, err
+	}
+
+	if atomicJSONErr := atomicJSON(filepath.Join(common, "worktree-policy/inventory.json"), state); atomicJSONErr != nil {
+		return inventory{}, atomicJSONErr
+	}
 
 	err = atomicJSON(record, map[string]any{"common_gitdir": gitText(common), "inventory": state})
 
@@ -467,9 +467,16 @@ func (p *policy) records() ([]map[string]any, error) {
 
 	for _, file := range files {
 		record := map[string]any{"registry_record": gitText(file)}
+		retired := false
 		loadErr := func() error {
 			//nolint:gosec // rationale: Registry entries are selected from this user-owned state directory.
 			data, err := os.ReadFile(file)
+			if errors.Is(err, os.ErrNotExist) && missingPath(file) {
+				retired = true
+
+				return nil
+			}
+
 			if err != nil {
 				return err
 			}
@@ -516,6 +523,10 @@ func (p *policy) records() ([]map[string]any, error) {
 			return nil
 		}()
 
+		if retired {
+			continue
+		}
+
 		record["available"] = loadErr == nil
 		if loadErr != nil {
 			record["error"] = loadErr.Error()
@@ -537,6 +548,11 @@ func asInventory(record map[string]any) (inventory, error) {
 }
 
 func (p *policy) status() (int, error) {
+	discovery, err := p.refreshDiscovery()
+	if err != nil {
+		return 1, err
+	}
+
 	records, err := p.records()
 	if err != nil {
 		return 1, err
@@ -619,7 +635,11 @@ func (p *policy) status() (int, error) {
 		return 1, err
 	}
 
-	err = json.NewEncoder(os.Stdout).Encode(map[string]any{"repositories": records, "global_limits": limits, "totals": totals, "complete": complete})
+	err = json.NewEncoder(os.Stdout).Encode(map[string]any{
+		"repositories": records, "global_limits": limits, "totals": totals, "complete": complete,
+		"stale_worktrees": discovery.worktrees, "stale_repositories": discovery.repositories,
+		"discovery_warnings": discovery.warnings,
+	})
 	if err != nil {
 		return 1, err
 	}
@@ -672,6 +692,10 @@ func (p *policy) capacityAt(directory string, state inventory, block bool) (int,
 	}
 
 	if len(limits) > 0 {
+		if _, refreshErr := p.refreshDiscovery(); refreshErr != nil {
+			return 1, refreshErr
+		}
+
 		records, err := p.records()
 		if err != nil {
 			return 1, err
@@ -732,6 +756,33 @@ func (p *policy) capacityAt(directory string, state inventory, block bool) (int,
 	return 0, nil
 }
 
+func (p *policy) reconcileAdmission(common string, lockHeld bool) (inventory, error) {
+	if common == "" {
+		resolved, err := p.common()
+		if err != nil {
+			return inventory{}, err
+		}
+
+		common = resolved
+	}
+
+	if _, staleErr := p.reconcileMissingWorktrees(common, lockHeld); staleErr != nil {
+		if _, err := fmt.Fprintf(os.Stderr, "git-worktree-policy: %s\n", staleErr); err != nil {
+			return inventory{}, err
+		}
+	}
+
+	return p.reconcile(common)
+}
+
+func (p *policy) reconcileForEvent(admission bool) (inventory, error) {
+	if admission {
+		return p.reconcileAdmission("", false)
+	}
+
+	return p.reconcile("")
+}
+
 func (p *policy) observe(name string, args []string) (int, error) {
 	if (name == "pre-worktree" || name == "post-worktree") && len(args) != 4 {
 		return 1, fmt.Errorf("%s expects event, id, old path, new path", name)
@@ -742,7 +793,7 @@ func (p *policy) observe(name string, args []string) (int, error) {
 		return 0, nil
 	}
 
-	state, err := p.reconcile("")
+	state, err := p.reconcileForEvent(block)
 
 	status := 0
 	if err == nil {
@@ -992,7 +1043,7 @@ func (p *policy) run(args []string) (int, error) {
 
 		return p.status()
 	case "refresh", "preflight":
-		state, err := p.reconcile("")
+		state, err := p.reconcileForEvent(command == "preflight")
 		if err != nil {
 			return 1, err
 		}

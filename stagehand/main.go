@@ -76,7 +76,6 @@ Usage: worktree COMMAND [OPTIONS]
   create [--agent SLUG] [--owner-id ID] [--branch NAME] [--base HEAD]
          [--path PATH] [--repo PATH] [--json] [--verbose]
   finish TASK_ID|PATH [--json] [--verbose]  Finish protection; never delete
-  backfill ROOT... [--json]          Discover existing repositories explicitly
   status [--owner-id ID] [--json]    Inspect all repositories or tasks by owner
   install-codex-hook [--print]       Install the local Codex archive event hook (macOS)
   prune [OPTIONS] [ROOT]             Preview; --apply/-y explicitly removes
@@ -177,8 +176,6 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 		return p.create(rest)
 	case "finish":
 		return p.finish(rest)
-	case "backfill":
-		return p.backfill(rest)
 	case "status":
 		return p.statusCommand(rest)
 	case "limits":

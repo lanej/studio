@@ -497,8 +497,6 @@ func TestLifecycleProtectionAndReconciliation(t *testing.T) {
 	lifecycleCheck(t, lifecycleObject(t, lifecycleJSON(t, denied.stdout)["error"])["code"] == "budget_full" && strings.Contains(denied.stderr, "full"), "budget denial changed: %+v", denied)
 	lifecycleCheck(t, f.execute(f.repo, f.gitBinary, "show-ref", "--verify", "refs/heads/blocked").code != 0, "budget denial created branch")
 	f.call("limits", "--max-worktrees", "off")
-	backfill := f.call("backfill", f.root)
-	lifecycleCheck(t, backfill["complete"] == true && len(lifecycleRows(t, backfill["repositories"])) == 1, "backfill did not deduplicate repository: %v", backfill)
 	lifecycleCheck(t, f.call("prune", f.repo)["outcome"] == "preview", "prune did not preview by default")
 	forced := filepath.Join(f.root, "force-receipt")
 	f.git("worktree", "add", "-b", "force-receipt", forced)

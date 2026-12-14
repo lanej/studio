@@ -65,11 +65,12 @@ If a hook fails after Git has created a checkout, creation can return nonzero wi
 ## Discover and track existing worktrees
 
 ```sh
-worktree backfill ~/src ~/.files
 worktree status --json
 ```
 
-Backfill scans only the roots you specify. It stops at each discovered repository, skips dependency/build directories, deduplicates common Git directories, and discovers every linked worktree through Git even when it lives outside those roots. It records inventory without claiming task ownership. Backfill archives eligible Git registrations for missing linked checkouts in the repositories it discovers. It also archives repository registry records when the common Git directory and every recorded checkout are verifiably gone and the nearest existing ancestor of each path was visited during discovery or is in the system temporary directory. It reports the recoverable archive paths. Existing checkouts, Git branches, locks, and ambiguous paths are preserved. There is no automatic home-directory scan or scheduled discovery.
+Global status and admission with global limits automatically discover repositories under `~/src` and `~/.files`. Discovery stops at each repository, skips dependency and build directories, and uses Git to find linked worktrees outside the scan roots. Git events and `worktree policy refresh` register repositories elsewhere.
+
+Discovery archives eligible Git registrations for missing linked checkouts. It also archives repository registry records when the common Git directory and every recorded checkout are confirmed absent beneath a scanned ancestor or in the system temporary directory. Global status reports archive paths and discovery warnings. Existing checkout files, branches, locks, and ambiguous registrations are preserved.
 
 To observe future Git events, generate a separate configuration fragment:
 

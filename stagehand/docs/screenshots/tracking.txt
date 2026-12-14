@@ -3,11 +3,6 @@ Task fcfc3f38bc2ca2dc4e579ed62bc7b0cb: active
 Path: /private/tmp/worktree-demo/search
 Branch: task/search
 
-$ worktree backfill /tmp/worktree-demo
-REPOSITORY                              LINKED  ALLOCATED     STATUS
-/private/tmp/worktree-demo/atlas/.git   1       not measured  available
-/private/tmp/worktree-demo/beacon/.git  0       not measured  available
-
 $ worktree status
 REPOSITORY                              LINKED  ALLOCATED  STATUS
 /private/tmp/worktree-demo/atlas/.git   1       8.0 KiB    available
