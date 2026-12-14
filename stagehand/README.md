@@ -70,6 +70,8 @@ worktree status --json
 
 Global status and admission with global limits automatically discover repositories under `~/src` and `~/.files`. Discovery stops at each repository, skips dependency and build directories, and uses Git to find linked worktrees outside the scan roots. Git events and `worktree policy refresh` register repositories elsewhere.
 
+Repository discovery and worktree inventory use go-git. Stagehand reads Git’s registration metadata for checkout paths, locks, and missing paths. Discovery reports unconfirmed repository ownership, conditional repository config includes, and unsupported metadata as unavailable before making changes. Native Git still runs checkout operations that deliver lifecycle hooks.
+
 Discovery archives eligible Git registrations for missing linked checkouts. It also archives repository registry records when the common Git directory and every recorded checkout are confirmed absent beneath a scanned ancestor or in the system temporary directory. Global status reports archive paths and discovery warnings. Existing checkout files, branches, locks, and ambiguous registrations are preserved.
 
 To observe future Git events, generate a separate configuration fragment:
