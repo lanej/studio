@@ -137,21 +137,26 @@ function headingText(node) {
   return node.children?.map(headingText).join("") ?? "";
 }
 
-function renderComponentLead(lead, source, route) {
-  const url = (value) => attribute(resolveUrl(source, route, value));
-  const links = lead.links.map(([label, href]) => `<a href="${url(href)}">${attribute(label)}</a>`);
+function renderComponentExample(lead, url) {
   const src = url(lead.image);
   const image = `<img src="${src}" alt="${attribute(lead.alt)}" />`;
   const picture = lead.narrowImage
     ? `<picture><source media="(max-width: 40em)" srcset="${url(lead.narrowImage)}" />${image}</picture>`
     : image;
+  const focus = lead.narrowFocus ? ` data-focus="${attribute(lead.narrowFocus)}"` : "";
+  return `<figure class="component-example">
+    <a href="${src}"><span class="component-example-frame"${focus}>${picture}</span><span class="component-example-label">Open full-size image</span></a>
+    <figcaption>${attribute(lead.caption)}</figcaption>
+  </figure>`;
+}
+
+function renderComponentLead(lead, source, route) {
+  const url = (value) => attribute(resolveUrl(source, route, value));
+  const links = lead.links.map(([label, href]) => `<a href="${url(href)}">${attribute(label)}</a>`);
+  const example = lead.image ? `\n  ${renderComponentExample(lead, url)}` : "";
   return `<div class="component-lead">
   <p>${attribute(lead.introduction)}</p>
-  <div class="component-links">${links.join(" ")}</div>
-  <figure class="component-example">
-    <a href="${src}">${picture}</a>
-    <figcaption>${attribute(lead.caption)}</figcaption>
-  </figure>
+  <div class="component-links">${links.join(" ")}</div>${example}
 </div>\n\n`;
 }
 
