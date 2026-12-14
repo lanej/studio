@@ -12,24 +12,33 @@ import (
 	"github.com/go-git/go-git/v6/config"
 )
 
-// The go-git config model does not distinguish an implicit boolean from an
-// empty value. Read the layout-critical setting with go-git's config parser.
-func inventoryIsBare(common string, cfg *config.Config) (bool, error) {
-	bare := false
-	if err := readInventoryBareConfig(filepath.Join(common, "config"), &bare, 0); err != nil {
+type inventoryLayoutConfig struct {
+	bare     *bool
+	worktree string
+}
+
+// Use go-git's config parser to distinguish an unset boolean, an
+// implicit true, and an empty value when inferring the repository layout.
+func inventoryIsBare(common string, cfg *config.Config, defaultBare bool) (bool, error) {
+	var layout inventoryLayoutConfig
+	if err := readInventoryLayoutConfig(filepath.Join(common, "config"), &layout, 0); err != nil {
 		return false, err
 	}
 
 	if cfg.Extensions.WorktreeConfig {
-		if err := readInventoryBareConfig(filepath.Join(common, "config.worktree"), &bare, 0); err != nil {
+		if err := readInventoryLayoutConfig(filepath.Join(common, "config.worktree"), &layout, 0); err != nil {
 			return false, err
 		}
 	}
 
-	return bare, nil
+	if layout.bare != nil {
+		return *layout.bare, nil
+	}
+
+	return defaultBare && layout.worktree == "", nil
 }
 
-func readInventoryBareConfig(path string, bare *bool, depth int) error {
+func readInventoryLayoutConfig(path string, layout *inventoryLayoutConfig, depth int) error {
 	const maxIncludeDepth = 10
 	if depth > maxIncludeDepth {
 		return fmt.Errorf("git config include depth exceeded at %s", path)
@@ -52,7 +61,7 @@ func readInventoryBareConfig(path string, bare *bool, depth int) error {
 		case section == "includeif" && key == "path":
 			return fmt.Errorf("cannot resolve conditional Git config include in %s", path)
 		case section == "include" && !entry.HasSubsection && key == "path":
-			return readInventoryInclude(path, entry.Value, bare, depth+1)
+			return readInventoryInclude(path, entry.Value, layout, depth+1)
 		case depth > 0 && (section == "extensions" || (section == "core" && key == "repositoryformatversion")) && key != "":
 			return fmt.Errorf("cannot resolve Git repository format from included config %s", path)
 		case section == "core" && !entry.HasSubsection && key == "bare":
@@ -61,14 +70,16 @@ func readInventoryBareConfig(path string, bare *bool, depth int) error {
 				return parseErr
 			}
 
-			*bare = value
+			layout.bare = &value
+		case section == "core" && !entry.HasSubsection && key == "worktree":
+			layout.worktree = entry.Value
 		}
 
 		return nil
 	}))
 }
 
-func readInventoryInclude(including, target string, bare *bool, depth int) error {
+func readInventoryInclude(including, target string, layout *inventoryLayoutConfig, depth int) error {
 	if suffix, ok := strings.CutPrefix(target, "~/"); ok {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -85,7 +96,7 @@ func readInventoryInclude(including, target string, bare *bool, depth int) error
 		return err
 	}
 
-	return readInventoryBareConfig(path, bare, depth)
+	return readInventoryLayoutConfig(path, layout, depth)
 }
 
 func parseInventoryBare(entry gcfg.Event) (bool, error) {

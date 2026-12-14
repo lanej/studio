@@ -208,7 +208,7 @@ func inspectDiscoveryRepository(marker string, requireBare bool) (_ string, resu
 			return "", cfgErr
 		}
 
-		if bare, bareErr := inventoryIsBare(common, cfg); bareErr != nil || !bare {
+		if bare, bareErr := inventoryIsBare(common, cfg, true); bareErr != nil || !bare {
 			return "", bareErr
 		}
 	}
@@ -292,7 +292,7 @@ func (p *policy) inventory(directory string) (_ inventory, resultErr error) {
 		return inventory{}, err
 	}
 
-	bare, err := inventoryIsBare(directory, cfg)
+	bare, err := inventoryIsBare(directory, cfg, filepath.Base(directory) != ".git")
 	if err != nil {
 		return inventory{}, err
 	}

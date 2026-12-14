@@ -69,6 +69,10 @@ func TestGoGitDiscoveryAndInventoryParity(t *testing.T) {
 	f.write(filepath.Join(bare, "bare-settings"), "[core]\n\tbare\n")
 	f.gitAt(bare, "config", "--local", "include.path", "bare-settings")
 
+	implicitBare := filepath.Join(filepath.Dir(bare), "implicit-bare.git")
+	f.git("clone", "--bare", f.repo, implicitBare)
+	f.gitAt(implicitBare, "config", "--unset", "core.bare")
+
 	help := f.execute(f.repo, f.gitBinary, "worktree", "add", "-h")
 	if strings.Contains(help.stdout+help.stderr, "--relative-paths") {
 		relative := filepath.Join(f.root, "relative checkout")
@@ -78,7 +82,11 @@ func TestGoGitDiscoveryAndInventoryParity(t *testing.T) {
 		policySymlink(t, "git-metadata", marker)
 	}
 
-	want := map[string][]any{f.repo: nativeInventory(f, f.repo), bare: nativeInventory(f, bare)}
+	want := map[string][]any{
+		f.repo:       nativeInventory(f, f.repo),
+		bare:         nativeInventory(f, bare),
+		implicitBare: nativeInventory(f, implicitBare),
+	}
 	wrappers := filepath.Join(f.root, "probe-tools")
 	f.mkdir(wrappers)
 	lifecycleExecutable(f, filepath.Join(wrappers, "git"), `#!/bin/sh
@@ -91,9 +99,11 @@ exec `+lifecycleQuote(f.gitBinary)+` "$@"
 
 	report := policyJSON(t, policyRun(f, f.repo, true, nil, "status", "--all").stdout)
 
-	discovered := policyFindRepository(t, report, bare)
-	if got := policyMap(t, discovered["inventory"])["worktrees"]; !reflect.DeepEqual(got, want[bare]) {
-		t.Fatalf("inventory discovered for %s differs from Git\ngot:  %#v\nwant: %#v", bare, got, want[bare])
+	for _, directory := range []string{bare, implicitBare} {
+		discovered := policyFindRepository(t, report, directory)
+		if got := policyMap(t, discovered["inventory"])["worktrees"]; !reflect.DeepEqual(got, want[directory]) {
+			t.Fatalf("inventory discovered for %s differs from Git\ngot:  %#v\nwant: %#v", directory, got, want[directory])
+		}
 	}
 
 	for directory, expected := range want {
