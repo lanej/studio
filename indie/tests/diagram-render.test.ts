@@ -315,3 +315,74 @@ await test("compact labels wrap before panning a three-column request path", () 
     assert.match(text, /▲/u);
   }
 });
+
+await test("a shared frame arrow pairs each caller with the right container in both densities", () => {
+  for (const label of ["Tracker", "Parcel tracking and notification service"]) {
+    const diagram: Diagram = {
+      title: "Two entry points",
+      systemId: "tracker",
+      nodes: [
+        { id: "tracker", kind: "system", label, detail: "Tracks parcels" },
+        { id: "merchant", kind: "person", label: "Merchant", detail: "Looks up status" },
+        { id: "partner", kind: "system", label: "Partner", detail: "Pushes events" },
+        { id: "api", kind: "container", label: "API", detail: "Returns status" },
+        { id: "events", kind: "container", label: "Events", detail: "Ingests scans" },
+      ],
+      edges: [
+        { from: "merchant", to: "api", label: "Reads status", technology: "HTTPS" },
+        { from: "partner", to: "events", label: "Sends scan", technology: "gRPC" },
+      ],
+    };
+    const { lines } = renderDiagramCanvas(diagram, monochrome, "container", "api", 150, { rows: 24, list: false });
+    // Each crossing terminates on the shared boundary. Its two endpoints need a matching marker.
+    const text = lines.join("\n");
+    assert.equal(text.match(/\[1\]/gu)?.length, 2, text);
+    assert.equal(text.match(/\[2\]/gu)?.length, 2, text);
+  }
+});
+
+await test("expanded transcripts retain full boundaries and container technologies in compact layouts", () => {
+  const boundary = "Parcel tracking and notification service";
+  const diagram: Diagram = {
+    ...scopedAccess,
+    nodes: scopedAccess.nodes.map((node) => {
+      if (node.id === scopedAccess.systemId) return { ...node, label: boundary };
+      if (node.kind === "container") return { ...node, technology: "TypeScript" };
+      return node;
+    }),
+  };
+  const expanded = renderDiagram(diagram, monochrome, true, "container").render(140).join("\n");
+  assert.ok(expanded.includes(boundary), expanded);
+  assert.match(expanded, /Container · TypeScript/u);
+  assert.match(expanded, /Signed identity\s+assertion/u);
+});
+
+await test("static transcripts prefer a taller complete path over a clipped horizontal path", () => {
+  const nodes: Diagram["nodes"] = Array.from({ length: 10 }, (_, i) => ({
+    id: `s${String(i)}`,
+    kind: "system",
+    label: `Service ${String(i)}`,
+    detail: "Processes requests",
+  }));
+  const diagram: Diagram = {
+    title: "Request chain",
+    systemId: "s0",
+    nodes,
+    edges: nodes.slice(1).map((node, i) => ({ from: `s${String(i)}`, to: node.id, label: "Invokes" })),
+  };
+  const expanded = renderDiagram(diagram, monochrome, true).render(140).map(stripTerminalSequences).join("\n");
+  assert.match(expanded, /│\s*Service 9\s*│/u);
+  assert.equal(expanded.match(/▼/gu)?.length, 9);
+  assert.doesNotMatch(expanded, /…/u);
+});
+
+await test("an abbreviated local action has no orphaned number in the inspector", () => {
+  const diagram: Diagram = {
+    ...scopedAccess,
+    edges: [{ from: "app", to: "service", label: "Calls the service with short-lived credentials" }],
+  };
+  const pane = renderDiagramCanvas(diagram, monochrome, "context", "app", 156, { rows: 24, list: false });
+  assert.doesNotMatch(pane.lines.join("\n"), /\[1\]/u);
+  const expanded = renderDiagram(diagram, monochrome, true).render(156).join("\n");
+  assert.match(expanded, /Client app → Status service\s+·\s+Calls the service with short-lived credentials/u);
+});

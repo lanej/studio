@@ -55,8 +55,8 @@ function relationshipMap(diagram: Diagram, view: DiagramView, density: "detailed
   const names = new Map(nodes.map((node) => [node.id, diagramNodeLabel(diagram, node)]));
   const keys = new Map(nodes.map((node, index) => [node.id, `N${String(index)}`]));
   const members = new Set(nodes.filter((node) => node.kind === "container").map((node) => node.id));
-  // A crossing edge lands on the subgraph frame. Its numbered port appears on
-  // the specific container behind that boundary as well as on the connector.
+  // The engine attaches boundary crossings to the frame, so a port
+  // must identify the container inside it and the corresponding caller.
   const ports = new Map<string, string[]>();
   const departures = new Map<string, string[]>();
   // A boundary crossing shares the outer diagram's destination port with
@@ -65,25 +65,22 @@ function relationshipMap(diagram: Diagram, view: DiagramView, density: "detailed
     return !members.has(edge.from) && members.has(edge.to) ? "#boundary" : edge.to;
   }
   const routes = edges.map((edge, i) => {
+    const joins = edges.some((other) => other !== edge && drawnTarget(other) === drawnTarget(edge));
     let port = "";
     if (members.has(edge.from) !== members.has(edge.to)) {
-      const owner = members.has(edge.from) ? edge.from : edge.to;
+      const [owner, peer] = members.has(edge.from) ? [edge.from, edge.to] : [edge.to, edge.from];
       port = `[${String(i + 1)}]`;
-      if (!compact) {
-        const endpoint = edge.technology === undefined ? port : `${port} ${edge.technology}`;
+      if (!compact || members.size > 1) {
+        const endpoint = compact || edge.technology === undefined ? port : `${port} ${edge.technology}`;
         ports.set(owner, [...(ports.get(owner) ?? []), endpoint]);
-      } else if (members.size > 1) {
-        // The engine routes a crossing to the frame. Pair its endpoints
-        // even when the connector itself has no room for an annotation.
-        for (const id of [edge.from, edge.to]) {
-          ports.set(id, [...(ports.get(id) ?? []), port]);
-        }
+        // A shared or unlabelled arrow cannot identify the peer. Put the
+        // same marker on both endpoints so the graph works without a legend.
+        if (compact || joins) ports.set(peer, [...(ports.get(peer) ?? []), port]);
       }
     }
     // Shared stems cannot carry a source-specific verb. Put the action on its
     // source when there's only one local destination, or spell out both ends.
     const local = port === "";
-    const joins = edges.some((other) => other !== edge && drawnTarget(other) === drawnTarget(edge));
     const atSource =
       !compact &&
       local &&
@@ -93,7 +90,7 @@ function relationshipMap(diagram: Diagram, view: DiagramView, density: "detailed
     const caption = local ? verb(edge) : `${port} ${edge.label}`;
     const abbreviated = visibleWidth(caption) + 1 > 28;
     // Reserve one column between the arrowhead and its caption.
-    const label = ` ${abbreviated ? `[${String(i + 1)}]` : caption}`;
+    const label = ` ${abbreviated ? port : caption}`;
     // Only fixed-width placeholders enter the diagram grammar. The renderer
     // replaces entire parsed spans, so punctuation in model text stays literal.
     const symbol = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".charAt(i);
@@ -102,7 +99,7 @@ function relationshipMap(diagram: Diagram, view: DiagramView, density: "detailed
       abbreviated,
       port,
       label,
-      neutral: joins || compact,
+      neutral: joins || compact || (local && abbreviated),
       atSource,
       token: symbol.repeat(Math.max(1, visibleWidth(label))),
     };
@@ -281,9 +278,9 @@ function paintArt(
   const legend: string[] = [];
   if (inline) {
     // A static transcript has no live inspector. Preserve every omitted caption.
-    for (const [i, route] of map.routes.entries()) {
+    for (const route of map.routes) {
       if (art.width > width || (!route.atSource && (route.abbreviated || !labeled.has(route.edge)))) {
-        const id = !map.compact && (route.abbreviated || route.port !== "") ? `[${String(i + 1)}] ` : "";
+        const id = !map.compact && route.port !== "" ? `${route.port} ` : "";
         legend.push(...wrap(theme.fg("text", id + edgeText(route.edge, map.names)), width));
       }
     }
@@ -382,6 +379,10 @@ export function renderDiagramCanvas(
   const rows = inspector?.rows ?? previewRows;
   const scale = (art: MermaidArt) => Math.max(1, art.width / width, art.plain.length / rows);
   const candidates = layouts.toSorted((a, b) => {
+    // A transcript can grow vertically on expansion but cannot pan sideways.
+    const aFits = a.art.width <= width;
+    const bFits = b.art.width <= width;
+    if (!inspector && aFits !== bFits) return aFits ? -1 : 1;
     const overflow = scale(a.art) - scale(b.art);
     if (overflow !== 0) return overflow;
     if (a.map.compact !== b.map.compact) return a.map.compact ? 1 : -1;
@@ -417,7 +418,11 @@ export function renderDiagram(
       if (width < 1) return [];
       const { nodes, edges, system } = diagramProjection(diagram, view);
       const heading = theme.bold(theme.fg("toolTitle", diagram.title));
-      const kind = theme.fg("muted", view === "context" ? "System context" : "Containers");
+      const level = view === "context" ? "System context" : "Containers";
+      const kind = theme.fg(
+        "muted",
+        expanded && view === "container" ? `${level} · ${diagramNodeLabel(diagram, system)}` : level,
+      );
       const canvas = renderDiagramCanvas(diagram, theme, view, selectedId, width);
       const lines = [...wrap(heading + "   " + kind, width), ""];
       if (!expanded && canvas.lines.length > previewRows) {
@@ -439,8 +444,11 @@ export function renderDiagram(
         }
       }
       if (expanded) {
-        for (const node of nodes)
-          lines.push("", ...wrap(theme.bold(diagramNodeLabel(diagram, node)), width), ...wrap(node.detail, width));
+        for (const node of nodes) {
+          const label = theme.bold(diagramNodeLabel(diagram, node));
+          const type = theme.fg("muted", kindLabel(node, system.id));
+          lines.push("", ...wrap(`${label}  ${type}`, width), ...wrap(node.detail, width));
+        }
       }
       const hints = [];
       if (!expanded) {
