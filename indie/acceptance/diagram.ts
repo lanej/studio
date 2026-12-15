@@ -5,6 +5,7 @@ import { copyFile, mkdir, readFile, readdir, realpath, rm, writeFile } from "nod
 import { extname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
+import { scopedAccess } from "../tests/fixtures/diagram.ts";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
 import {
   complete,
@@ -58,6 +59,7 @@ const question = "Which element should we inspect?";
 const mermaidPrompt = "Render a sequence diagram of webhook redelivery.";
 const mermaidSource = join(root, "docs/assets/webhook-redelivery.mmd");
 const responseText = {
+  scoped: "The client calls the service through the identity proxy.",
   overview: "The merchant can follow one parcel across carriers.",
   choose: "The event processor normalizes carrier scans.",
   dismiss: "We can leave that decision open.",
@@ -242,6 +244,9 @@ const server = Bun.serve({
         [...names].filter((item) => item.toLowerCase().replace("_", "") === "showdiagram"),
         [name],
       );
+      if (prompt === scopedAccess.title) {
+        return complete(tool(name, scopedAccess, "scoped"), request.model, "tool_calls");
+      }
       const call = prompt === overview ? "overview" : prompt === "Let me choose an element." ? "choose" : "dismiss";
       assert([overview, "Let me choose an element.", "Ask me again."].includes(prompt), prompt);
       return complete(
@@ -256,7 +261,7 @@ const server = Bun.serve({
         "tool_calls",
       );
     }
-    const call = z.enum(["overview", "choose", "dismiss"]).parse(last.tool_call_id);
+    const call = z.enum(["scoped", "overview", "choose", "dismiss"]).parse(last.tool_call_id);
     assert.equal(last.role, "tool");
     const result = messageText(last);
     if (call === "choose") assert(result.includes("Event processor") && result.includes("node ID: processor"), result);
@@ -347,6 +352,55 @@ try {
       await waitForTurn(terminal, "Model: claude-sonnet-4-6");
       await verifyMermaid(terminal, session, state, output);
     } else {
+      await terminal.resize(160, 40);
+      await submit(terminal, scopedAccess.title);
+      await waitForTurn(terminal, responseText.scoped);
+      await terminal.send("/diagram\r");
+      await terminal.inspectorContains("▸ System context");
+      for (const [columns, rows] of [
+        [160, 40],
+        [200, 50],
+        [80, 24],
+      ] as const) {
+        await terminal.resize(columns, rows);
+        for (const view of ["System context", "Containers"]) {
+          await terminal.inspectorContains(`▸ ${view}`);
+          const graph = terminal.inspectorLines().join("\n");
+          assert.match(graph, /▶│ Identity proxy ├─+▶/u);
+          assert.match(graph, /▲/u);
+          if (view === "Containers") {
+            assert.match(graph, /┌ Status service ─/u);
+            assert.match(graph, /│┃\s+Status API and\s+┃│/u);
+          } else {
+            assert.match(graph, /▶┃ Status service ┃/u);
+          }
+          const frame = terminal.findAttachedFrame(scopedAccess.title);
+          assert(frame);
+          await terminal.capture(view === "Containers" ? "scoped-containers" : "scoped-context", {
+            firstRow: frame[0],
+            lastRow: frame[1] + 1,
+          });
+          await terminal.send("\t");
+        }
+        await terminal.inspectorContains("▸ System context");
+      }
+      await terminal.send("\t");
+      await terminal.inspectorContains("▸ Containers");
+      await terminal.send("v");
+      await terminal.inspectorContains("v graph");
+      await terminal.inspectorContains("▸ Status API and application policy");
+      await terminal.send("v");
+      await terminal.inspectorContains("v list");
+      await terminal.send("\r");
+      await terminal.inspectorContains("← Provisioner · Configures grants · Service configuration provider");
+      await terminal.inspectorContains(
+        "← Identity proxy · Supplies the signed identity used to check application grants · Signed identity assertion",
+      );
+      await terminal.send("\x1b");
+      await terminal.inspectorContains("v list");
+      await terminal.send("\x1b");
+      await terminal.wait(() => !terminal.text().includes("Tab zoom"), "Inspector did not close");
+      await terminal.resize(100, 20);
       await submit(terminal, overview);
       await waitForTurn(terminal, responseText.overview);
       for (const text of [
@@ -375,7 +429,7 @@ try {
       await terminal.contains("▸ System context");
       await terminal.send("\x1b");
       await terminal.wait(() => !terminal.text().includes("Tab zoom"), "Inspector did not close");
-      assert.equal(requests, 2);
+      assert.equal(requests, 4);
 
       await submit(terminal, "Let me choose an element.");
       await waitForTurn(terminal, question);
@@ -454,10 +508,10 @@ try {
       await restored.send("\x1b");
       await restored.wait(() => !restored.text().includes("Tab zoom"), "Inspector did not close");
       await waitForTurn(restored, responseText.dismiss);
-      assert.equal(requests, 6);
+      assert.equal(requests, 8);
       await writeFile(
         config,
-        '[display.theme.colors]\nborderAccent = "#91C4F7"\n[display.theme.export]\npageBg = "#10243A"\n[display.theme.vars]\nfooterBg = "#29415D"\n[keybindings.diagram]\nzoom = "z"\n',
+        '[display.theme.colors]\nborderAccent = "#91C4F7"\n[display.theme.export]\npageBg = "#10243A"\n[display.theme.vars]\nfooterBg = "#29415D"\n[keybindings.diagram]\nzoom = "z"\nlist = "r"\n',
       );
       await reload();
       await restored.wait(
@@ -467,6 +521,11 @@ try {
       const offset = restored.raw.length;
       await restored.send("/diagram\r");
       await restored.contains("z zoom");
+      await restored.inspectorContains("r list");
+      await restored.send("r");
+      await restored.inspectorContains("r graph");
+      await restored.send("r");
+      await restored.inspectorContains("r list");
       await restored.wait(
         () => restored.raw.subarray(offset).includes("38;2;145;196;247m"),
         "TOML theme color did not reach the inspector",

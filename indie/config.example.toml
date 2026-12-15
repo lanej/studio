@@ -86,6 +86,7 @@ choose = "enter"
 back = ["escape", "left", "h"]
 close = ["escape", "ctrl+c"]
 zoom = ["tab", "shift+tab"]
+list = "v"
 first = "home"
 last = "end"
 
