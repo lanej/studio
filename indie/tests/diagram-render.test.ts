@@ -288,3 +288,30 @@ await test("a return edge crossing the title keeps the boundary in one piece", (
   assert.match(lines.join("\n"), /▼ │/u);
   assert.match(lines.join("\n"), /│ ▲/u);
 });
+
+await test("compact labels wrap before panning a three-column request path", () => {
+  const names = new Map([
+    ["service", "Notification service"],
+    ["infra", "Platform provisioning"],
+    ["auth", "Cloud identity gateway"],
+    ["app", "Consuming application"],
+    ["api", "Notification API and app policy"],
+  ]);
+  const diagram = {
+    ...scopedAccess,
+    nodes: scopedAccess.nodes.map((node) => ({ ...node, label: names.get(node.id) ?? node.label })),
+  };
+  for (const view of ["context", "container"] as const) {
+    const selected = view === "container" ? "api" : "service";
+    const { lines } = renderDiagramCanvas(diagram, monochrome, view, selected, 76, { rows: 12, list: false });
+    const text = lines.join("\n");
+    assert.ok(lines.length <= 12 && lines.every((line) => visibleWidth(line) <= 76));
+    assert.doesNotMatch(text, /…|▸/u);
+    assert.match(text, /Platform/u);
+    assert.match(text, /provisioning/u);
+    assert.match(text, /Cloud identity/u);
+    assert.match(text, /gateway/u);
+    assert.match(text, /Notification/u);
+    assert.match(text, /▲/u);
+  }
+});

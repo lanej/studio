@@ -48,8 +48,8 @@ const wrap = (text: string, width: number) =>
     visibleWidth(line) > width ? truncateToWidth(line, width, "…") : line.trimEnd(),
   );
 
-function relationshipMap(diagram: Diagram, view: DiagramView, density: "detailed" | "compact") {
-  const compact = density === "compact";
+function relationshipMap(diagram: Diagram, view: DiagramView, density: "detailed" | "compact" | "narrow") {
+  const compact = density !== "detailed";
   const projection = diagramProjection(diagram, view);
   const { nodes, system, edges } = projection;
   const names = new Map(nodes.map((node) => [node.id, diagramNodeLabel(diagram, node)]));
@@ -109,7 +109,12 @@ function relationshipMap(diagram: Diagram, view: DiagramView, density: "detailed
   });
   const boxes = nodes.map((node, index) => {
     const name = names.get(node.id) ?? node.label;
-    const nameLines = wrap(name, 24).map(stripTerminalSequences);
+    // At 18 text cells, three framed nodes and their connectors can fit
+    // across an 80-column terminal. Avoid introducing extra truncation.
+    let nameLines = wrap(name, density === "narrow" ? 18 : 24).map(stripTerminalSequences);
+    if (density === "narrow" && nameLines.length > 4) {
+      nameLines = wrap(name, 24).map(stripTerminalSequences);
+    }
     const meta = compact
       ? [(ports.get(node.id) ?? []).join(" ")]
       : [kindLabel(node, system.id), (ports.get(node.id) ?? []).join("   "), ...(departures.get(node.id) ?? [])];
@@ -193,6 +198,7 @@ function paintArt(
   const labeled = new Set<Edge>();
   let focusLine = 0;
   let focusColumn = 0;
+  let focusWidth = 0;
   const lines = art.styled.map((row, y) => {
     let column = 0;
     let boundaryPainted = false;
@@ -214,6 +220,7 @@ function paintArt(
               order.add(node.id);
               if (selected) {
                 focusLine = y;
+                focusWidth = span.text.length + 4;
                 focusColumn = column - Math.ceil(span.text.length / 2);
               }
             }
@@ -265,7 +272,7 @@ function paintArt(
     // clipped edge and preserve wide graphemes and terminal styling.
     const left = Math.max(0, Math.min(focusColumn - Math.floor((width - 2) / 2), art.width - width + 1));
     for (const [i, line] of lines.entries()) {
-      const marker = i === focusLine && selectedId !== undefined ? "▸" : "…";
+      const marker = i === focusLine && focusWidth > width - 2 ? "▸" : "…";
       const gutter = left > 0 ? theme.fg("muted", marker) : "";
       const tail = left > 0 ? sliceByColumn(line, left, art.width, true) : line;
       lines[i] = gutter + truncateToWidth(tail, width - visibleWidth(gutter), "…");
@@ -333,7 +340,11 @@ function groupedList(map: ArchitectureMap, theme: ThemeInk, selectedId: string |
 function prepare(diagram: Diagram, view: DiagramView) {
   const detailed = relationshipMap(diagram, view, "detailed");
   const compact = relationshipMap(diagram, view, "compact");
-  const layouts = [detailed, compact].flatMap((map) => {
+  const maps = [detailed, compact];
+  if (compact.boxes.some((box) => box.lines.slice(0, box.nameLines).some((line) => visibleWidth(line) > 18))) {
+    maps.push(relationshipMap(diagram, view, "narrow"));
+  }
+  const layouts = maps.flatMap((map) => {
     if (map.boxes.some((box) => box.lines.length > 4) || (view === "container" && visibleWidth(map.boundary) > 24)) {
       return [];
     }
