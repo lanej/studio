@@ -136,6 +136,10 @@ func TestNativeInstallation(t *testing.T) {
 	f.write(filepath.Join(hooks, "post-checkout"), custom)
 	f.write(filepath.Join(hooks, "pre-worktree.worktree-policy-original"), custom)
 
+	fragment := filepath.Join(f.home, ".config/stagehand/hooks.gitconfig")
+	f.mkdir(filepath.Dir(fragment))
+	f.git("config", "--file", fragment, "hook.worktree-manager-checkout.command", lifecycleQuote(legacy)+" policy observe post-checkout")
+
 	plist := filepath.Join(f.home, "Library/LaunchAgents/com.lanej.stagehand.codex-archive.plist")
 	f.write(plist, "<key>Label</key><string>com.lanej.stagehand.codex-archive</string>\n<array><string>"+
 		template.HTMLEscapeString(legacy)+"</string><string>internal-codex-archive-hook</string></array>\n")
@@ -146,6 +150,8 @@ func TestNativeInstallation(t *testing.T) {
 	lifecycleCheck(t, strings.Contains(f.read(filepath.Join(hooks, "post-worktree")), lifecycleQuote(destination)), "standalone policy hook was stranded")
 	lifecycleCheck(t, f.read(filepath.Join(hooks, "post-checkout")) == custom && f.read(filepath.Join(hooks, "pre-worktree.worktree-policy-original")) == custom, "installer changed user hooks")
 	lifecycleCheck(t, strings.Contains(f.read(plist), template.HTMLEscapeString(destination)), "existing LaunchAgent still names the retired executable")
+	lifecycleCheck(t, f.git("config", "--file", fragment, "--get", "hook.worktree-manager-checkout.command") == lifecycleQuote(destination)+" policy observe post-checkout",
+		"documented hook fragment still names the retired executable")
 	lifecycleCheck(t, !f.exists(legacy) && !f.exists(legacyReceipt), "managed Work Tree installation was retained")
 	lifecycleCheck(t, strings.TrimSpace(f.run(destination, "--version").stdout) == "stagehand "+version, "upgraded executable version mismatch")
 

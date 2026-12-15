@@ -118,9 +118,18 @@ func (p *policy) migrateWorktreeInstall(args []string) (int, error) {
 		config = filepath.Join(home, ".config")
 	}
 
-	fragment := filepath.Join(config, "worktree-manager", "hooks.gitconfig")
-	if err := p.upgradeConfiguredHooks(fragment, previous, executable); err != nil {
-		return 1, err
+	fragments := []string{
+		filepath.Join(config, "worktree-manager", "hooks.gitconfig"),
+		filepath.Join(config, "stagehand", "hooks.gitconfig"),
+	}
+	if config != filepath.Join(home, ".config") {
+		fragments = append(fragments, filepath.Join(home, ".config", "stagehand", "hooks.gitconfig"))
+	}
+
+	for _, fragment := range fragments {
+		if err := p.upgradeConfiguredHooks(fragment, previous, executable); err != nil {
+			return 1, err
+		}
 	}
 
 	plist := filepath.Join(home, "Library", "LaunchAgents", codexHookLabel+".plist")
