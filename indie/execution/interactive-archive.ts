@@ -81,7 +81,7 @@ async function removed(primary: string, checkout: string): Promise<boolean> {
 export async function archiveLead(bead: string): Promise<Attempt> {
   const config = await loadConfig();
   const managerExecutable = await requireIntegration(config, "worktrees");
-  const version = /^worktree (\d+)\.(\d+)\.(\d+)$/.exec((await run(managerExecutable, ["--version"])).trim());
+  const version = /^stagehand (\d+)\.(\d+)\.(\d+)$/.exec((await run(managerExecutable, ["--version"])).trim());
   if (version === null || (Number(version[1]) === 0 && Number(version[2]) < 3)) {
     throw new Error("Archiving requires Stagehand 0.3.0 or newer. Update the Studio collection before retrying");
   }

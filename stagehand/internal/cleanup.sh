@@ -25,9 +25,9 @@ SIZE_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/git-worktree-cleanup"
 
 usage() {
     cat <<'EOF'
-Usage: worktree prune [OPTIONS] [DIRECTORY]
-       worktree prune [OPTIONS] --worktree PATH
-       worktree prune --all [OPTIONS]
+Usage: stagehand prune [OPTIONS] [DIRECTORY]
+       stagehand prune [OPTIONS] --worktree PATH
+       stagehand prune --all [OPTIONS]
 
 Inside a repository, checks its registered worktrees wherever they live on disk.
 Otherwise, discovers repositories recursively below the current directory.
@@ -62,7 +62,7 @@ Each --accept-* flag relaxes only its named check:
 --accept-ignored discards ignored artifacts beyond disposable build caches.
 --accept-unmerged accepts HEAD retained by the checkout's named local branch.
 --accept-recent bypasses the age threshold, including with --wip-push.
---force accepts all four. With worktree prune --worktree PATH, it also accepts
+--force accepts all four. With stagehand prune --worktree PATH, it also accepts
 the exact managed task's protection and its own Git lock. Detached non-ancestor commits
 are retained. Primary checkouts, Treehouse pool slots, other locks, active processes,
 unresolved index conflicts,
@@ -114,15 +114,15 @@ Codex's local state database without modifying it; unavailable metadata is label
   -h         show this help
 
 Examples:
-  worktree prune --min-size 1GiB ~/src
-  worktree prune --min-size 1GiB -y ~/src
-  worktree prune --accept-dirty --worktree /path/to/checkout
-  worktree prune --accept-dirty -y --worktree /path/to/checkout
-  worktree prune --accept-unmerged --accept-recent ~/src
-  worktree prune --force --worktree /path/to/checkout
-  worktree prune --force -y --worktree /path/to/checkout
-  worktree prune --force ~/src
-  worktree prune --force -y ~/src
+  stagehand prune --min-size 1GiB ~/src
+  stagehand prune --min-size 1GiB -y ~/src
+  stagehand prune --accept-dirty --worktree /path/to/checkout
+  stagehand prune --accept-dirty -y --worktree /path/to/checkout
+  stagehand prune --accept-unmerged --accept-recent ~/src
+  stagehand prune --force --worktree /path/to/checkout
+  stagehand prune --force -y --worktree /path/to/checkout
+  stagehand prune --force ~/src
+  stagehand prune --force -y ~/src
 EOF
 }
 

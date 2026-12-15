@@ -79,7 +79,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: stagehand-${{ runner.os }}-${{ runner.arch }}
-          path: ${{ runner.temp }}/stagehand/worktree-*
+          path: ${{ runner.temp }}/stagehand/stagehand-*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-22.04'
+        with:
+          name: stagehand-installer
+          path: ${{ runner.temp }}/stagehand/install-stagehand*
           if-no-files-found: error
   publish:
     needs: [check, stagehand]
@@ -99,8 +105,8 @@ jobs:
       - name: Record Stagehand release artifacts
         working-directory: artifacts
         run: |
-          sha256sum --check worktree-*.sha256
-          sha256sum worktree-* | jq -Rn '[inputs | split("  ") | {name: .[1], sha256: .[0]}]' > checksums.json
+          sha256sum --check stagehand-*.sha256 install-stagehand.sha256
+          sha256sum stagehand-* install-stagehand* | jq -Rn '[inputs | split("  ") | {name: .[1], sha256: .[0]}]' > checksums.json
           jq --slurpfile staged checksums.json '
             .artifacts += $staged[0] |
             .components.stagehand.nativeArtifacts = ($staged[0] | map(.name))

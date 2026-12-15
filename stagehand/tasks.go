@@ -449,7 +449,7 @@ func (p *policy) create(command string, args []string) (status int, resultErr er
 
 	if command == "start" && f.NArg() > 0 {
 		if f.NArg() != 1 || *branch != "" || f.Arg(0) == "" {
-			return 2, errors.New("usage: worktree start [branch]")
+			return 2, errors.New("usage: stagehand start [branch]")
 		}
 
 		*branch = f.Arg(0)
@@ -602,7 +602,7 @@ func (p *policy) create(command string, args []string) (status int, resultErr er
 func (p *policy) finish(args []string) (int, error) {
 	args, machine, compact := finishOutputFlags(args)
 	if len(args) > 1 || (len(args) == 1 && (args[0] == "" || strings.HasPrefix(args[0], "-"))) {
-		return 2, errors.New("usage: worktree finish [path]")
+		return 2, errors.New("usage: stagehand finish [path]")
 	}
 
 	target := "."

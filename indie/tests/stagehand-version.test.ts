@@ -5,12 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { configSchema } from "../config.ts";
+
 const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
 
 test("archive rejects release-only managers before any archival effects", () => {
   const directory = mkdtempSync(join(tmpdir(), "stagehand-version-"));
   try {
-    const executable = join(directory, "worktree");
+    const executable = join(directory, "stagehand");
     const config = join(directory, "config.toml");
     const calls = join(directory, "calls");
     writeFileSync(config, `[integrations.worktrees]\nenabled = true\nexecutable = ${JSON.stringify(executable)}\n`);
@@ -18,7 +20,7 @@ test("archive rejects release-only managers before any archival effects", () => 
       writeFileSync(calls, "");
       writeFileSync(
         executable,
-        `#!/bin/sh\nprintf '%s\\n' "$*" >> '${calls}'\nprintf '%s\\n' 'worktree ${version}'\n`,
+        `#!/bin/sh\nprintf '%s\\n' "$*" >> '${calls}'\nprintf '%s\\n' 'stagehand ${version}'\n`,
         { mode: 0o755 },
       );
       const result = spawnSync(process.execPath, ["--no-install", cli, "archive", "example"], {
@@ -38,4 +40,11 @@ test("archive rejects release-only managers before any archival effects", () => 
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("worktree integration selects Stagehand and preserves an explicit executable path", () => {
+  expect(configSchema.parse({}).integrations.worktrees.executable).toBe("stagehand");
+  const withExecutable = (executable: string) => configSchema.parse({ integrations: { worktrees: { executable } } });
+  expect(withExecutable("worktree").integrations.worktrees.executable).toBe("stagehand");
+  expect(withExecutable("/opt/custom/stagehand").integrations.worktrees.executable).toBe("/opt/custom/stagehand");
 });

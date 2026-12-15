@@ -15,8 +15,8 @@ if [ -n "$package_binary" ]; then
     export WORKTREE_BINARY="$package_binary"
 else
     version=$(cat VERSION)
-    CGO_ENABLED=0 go build -trimpath -ldflags="-X main.version=$version" -o "$stage/worktree" .
-    export WORKTREE_BINARY="$stage/worktree"
+    CGO_ENABLED=0 go build -trimpath -ldflags="-X main.version=$version" -o "$stage/stagehand" .
+    export WORKTREE_BINARY="$stage/stagehand"
 fi
 export WORKTREE_CONFIG="$stage/config.json"
 export XDG_STATE_HOME="$stage/state"

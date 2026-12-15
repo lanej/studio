@@ -189,13 +189,13 @@ async function exercise(scenario: Scenario, fixture: string, role: DelegatedRole
     const command = (exe: string, args: string[]) => run(exe, args, { cwd: repo, env, timeout: 30_000 });
     let fixtureManager: string | undefined;
     if (allocationFailed) {
-      const manager = (await command("sh", ["-c", "command -v worktree"])).trim();
+      const manager = (await command("sh", ["-c", "command -v stagehand"])).trim();
       assert.ok(manager.startsWith("/"));
       fixtureManager = manager;
       const bin = join(fixture, "bin");
       await mkdir(bin);
       await writeFile(
-        join(bin, "worktree"),
+        join(bin, "stagehand"),
         `#!/usr/bin/env bun
 const { spawnSync } = require("node:child_process");
 const { existsSync, writeFileSync } = require("node:fs");

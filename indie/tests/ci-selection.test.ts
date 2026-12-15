@@ -79,7 +79,7 @@ test.skipIf(!existsSync(new URL("collection-release.yml", collectionWorkflows)))
       "indie/docs/assets/diagram-containers.png": ["check.yml", "documentation.yml"],
       "indie/docs/assets/webhook-redelivery.mmd": ["check.yml", "documentation.yml"],
       "stagehand/scripts/test.sh": ["stagehand-go-quality.yml", "stagehand-native.yml"],
-      "stagehand/scripts/install-worktree": [
+      "stagehand/scripts/install-stagehand": [
         "beads.yml",
         "check.yml",
         "stagehand-go-quality.yml",

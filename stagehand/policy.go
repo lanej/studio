@@ -709,7 +709,7 @@ func (p *policy) capacityAt(directory string, state inventory, block bool) (int,
 				suffix = "; refusing add"
 			}
 
-			if _, printErr := fmt.Fprintf(os.Stderr, "git-worktree-policy: %s %s; limit is %s%s\n", check.actual, check.description, check.maximum, suffix); printErr != nil {
+			if _, printErr := fmt.Fprintf(os.Stderr, "stagehand policy: %s %s; limit is %s%s\n", check.actual, check.description, check.maximum, suffix); printErr != nil {
 				return 1, printErr
 			}
 		}
@@ -733,7 +733,7 @@ func (p *policy) reconcileAdmission(common string, lockHeld bool) (inventory, er
 	}
 
 	if _, staleErr := p.reconcileMissingWorktrees(common, lockHeld); staleErr != nil {
-		if _, err := fmt.Fprintf(os.Stderr, "git-worktree-policy: %s\n", staleErr); err != nil {
+		if _, err := fmt.Fprintf(os.Stderr, "stagehand policy: %s\n", staleErr); err != nil {
 			return inventory{}, err
 		}
 	}
@@ -767,7 +767,7 @@ func (p *policy) observe(name string, args []string) (int, error) {
 	}
 
 	if err != nil {
-		if _, printErr := fmt.Fprintf(os.Stderr, "git-worktree-policy: %s\n", err); printErr != nil {
+		if _, printErr := fmt.Fprintf(os.Stderr, "stagehand policy: %s\n", err); printErr != nil {
 			return 1, printErr
 		}
 
@@ -895,6 +895,11 @@ func (p *policy) install() error {
 			}
 
 			if bytes.Contains(data, []byte(marker)) {
+				previous := filepath.Join(filepath.Dir(executable), "worktree")
+				if err := upgradePolicyDispatcher(target, name, previous, executable); err != nil {
+					return err
+				}
+
 				continue
 			}
 		}
@@ -919,9 +924,8 @@ func (p *policy) install() error {
 			}
 		}
 
-		content := "#!/bin/sh\n" + marker + "\nexec " + shellQuote(executable) + " policy hook " + plan.name + " \"$@\"\n"
 		//nolint:gosec // rationale: Git invokes these repository hook scripts as executables.
-		if writeFileErr := os.WriteFile(plan.target, []byte(content), 0o755); writeFileErr != nil {
+		if writeFileErr := os.WriteFile(plan.target, policyDispatcher(executable, plan.name), 0o755); writeFileErr != nil {
 			return writeFileErr
 		}
 	}
@@ -978,11 +982,11 @@ func (p *policy) hook(name string, args []string) (int, error) {
 func writeJSON(value any) error { return json.NewEncoder(os.Stdout).Encode(value) }
 func (p *policy) run(args []string) (int, error) {
 	if len(args) == 1 && args[0] == "--version" {
-		_, printErr := fmt.Println("git-worktree-policy " + version)
+		_, printErr := fmt.Println("stagehand " + version)
 		return 0, printErr
 	}
 
-	usage := "usage: git-worktree-policy {install,refresh,preflight,status,forget,configure,hook,observe}"
+	usage := "usage: stagehand policy {install,refresh,preflight,status,forget,configure,hook,observe}"
 	if len(args) == 1 && args[0] == "--help" {
 		_, printErr := fmt.Fprintln(os.Stdout, usage)
 		return 0, printErr

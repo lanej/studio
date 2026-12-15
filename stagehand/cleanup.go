@@ -31,7 +31,15 @@ var (
 )
 
 func readSettings() (settings, error) {
-	path := os.Getenv("WORKTREE_CONFIG")
+	path := os.Getenv("STAGEHAND_CONFIG")
+	if path == "" {
+		path = os.Getenv("WORKTREE_CONFIG")
+	}
+
+	explicitPath := path != ""
+
+	var previousPath string
+
 	if path == "" {
 		root := os.Getenv("XDG_CONFIG_HOME")
 		if root == "" {
@@ -43,12 +51,16 @@ func readSettings() (settings, error) {
 			root = filepath.Join(home, ".config")
 		}
 
-		path = filepath.Join(root, "worktree-manager", "config.json")
+		path = filepath.Join(root, "stagehand", "config.json")
+		previousPath = filepath.Join(root, "worktree-manager", "config.json")
 	}
 	//nolint:gosec // rationale: This is an explicit caller-owned configuration file.
 	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) && os.Getenv("WORKTREE_CONFIG") == "" {
-		return settings{}, nil
+	if errors.Is(err, os.ErrNotExist) && !explicitPath {
+		data, err = os.ReadFile(previousPath) //nolint:gosec // rationale: This is the previous user configuration path.
+		if errors.Is(err, os.ErrNotExist) {
+			return settings{}, nil
+		}
 	}
 
 	if err != nil {

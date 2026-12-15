@@ -306,7 +306,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         concurrency: 1,
         projects: [{ ...project, id: undefined }],
       },
-      integrations: { worktrees: { enabled: true, executable: "worktree" } },
+      integrations: { worktrees: { enabled: true, executable: "stagehand" } },
       profile: Object.fromEntries(
         Object.values(AgentRole).map((role) => [
           role,

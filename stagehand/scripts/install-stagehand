@@ -1,0 +1,102 @@
+#!/bin/sh
+set -eu
+version=${1:?Usage: install-stagehand VERSION}
+case "$version" in ''|*[!0-9.]*) printf '%s\n' 'Invalid Stagehand version' >&2; exit 1 ;; esac
+
+fail() { printf '%s\n' "$1" >&2; exit 1; }
+checksum() {
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
+    else shasum -a 256 "$1" | awk '{print $1}'; fi
+}
+exists() { [ -e "$1" ] || [ -L "$1" ]; }
+owned_digest() {
+    [ -f "$1" ] && [ ! -L "$1" ] && [ -f "$2" ] && [ ! -L "$2" ] || return 1
+    installed_version=$(sed -n '1p' "$2")
+    case "$installed_version" in ''|*[!0-9.]*) return 1 ;; esac
+    digest=$(sed -n '2p' "$2")
+    case "$digest" in ''|*[!a-fA-F0-9]*) return 1 ;; esac
+    [ "${#digest}" -eq 64 ] && [ "$(checksum "$1")" = "$digest" ] || return 1
+    printf '%s\n' "$digest"
+}
+validate() { [ "$("$1" --version)" = "stagehand $version" ]; }
+
+bin="${STUDIO_PREFIX:-$HOME/.local}/bin"
+destination="$bin/stagehand"
+receipt="${STUDIO_PREFIX:-$HOME/.local}/share/stagehand/install-receipt"
+legacy="$bin/worktree"
+legacy_receipt="${STUDIO_PREFIX:-$HOME/.local}/share/worktree-manager/install-receipt"
+legacy_digest=$(owned_digest "$legacy" "$legacy_receipt") || legacy_digest=
+legacy_policy="${STUDIO_PREFIX:-$HOME/.local}/libexec/git-worktree-policy"
+legacy_policy_receipt="${STUDIO_PREFIX:-$HOME/.local}/share/git-worktree-policy/install-receipt"
+policy_digest=$(owned_digest "$legacy_policy" "$legacy_policy_receipt") || policy_digest=
+prior_digest=
+migrate_alias=false
+if exists "$destination"; then
+    if [ -L "$destination" ] && [ "$(readlink "$destination")" = worktree ] && [ -n "$legacy_digest" ]; then
+        migrate_alias=true
+    else
+        prior_digest=$(owned_digest "$destination" "$receipt") ||
+            fail "Refusing to replace unmanaged or modified Stagehand executable: $destination"
+    fi
+fi
+if exists "$receipt" && { [ -L "$receipt" ] || [ ! -f "$receipt" ]; }; then
+    fail "Refusing to replace unmanaged Stagehand receipt: $receipt"
+fi
+
+remove_legacy() {
+    if [ -n "$legacy_digest$policy_digest" ]; then
+        "$destination" internal-migrate-worktree-install
+    fi
+    if [ -n "$legacy_digest" ] && [ "$(owned_digest "$legacy" "$legacy_receipt")" = "$legacy_digest" ]; then
+        rm -f "$legacy" "$legacy_receipt"
+    fi
+    if [ -n "$policy_digest" ] && [ "$(owned_digest "$legacy_policy" "$legacy_policy_receipt")" = "$policy_digest" ]; then
+        rm -f "$legacy_policy" "$legacy_policy_receipt"
+    fi
+}
+
+if [ -z "${STAGEHAND_INSTALL_BINARY:-}${STUDIO_RELEASE_TAG:-}" ] && [ -n "$prior_digest" ] && validate "$destination"; then
+    remove_legacy
+    printf 'Using installed Stagehand %s\n' "$version"
+    exit 0
+fi
+
+case $(uname -s) in Darwin) system=darwin ;; Linux) system=linux ;; *) fail 'Unsupported operating system' ;; esac
+case $(uname -m) in arm64|aarch64) architecture=arm64 ;; x86_64|amd64) architecture=amd64 ;; *) fail 'Unsupported architecture' ;; esac
+mkdir -p "$bin" "${receipt%/*}"
+stage=$(mktemp -d "$bin/.stagehand.XXXXXX")
+trap 'rm -rf "$stage"' EXIT HUP INT TERM
+name="stagehand-$system-$architecture"
+if [ -n "${STAGEHAND_INSTALL_BINARY:-}" ]; then
+    cp "$STAGEHAND_INSTALL_BINARY" "$stage/$name"
+    cp "$STAGEHAND_INSTALL_BINARY.sha256" "$stage/checksum"
+    expected_name=$(basename "$STAGEHAND_INSTALL_BINARY")
+else
+    printf '%s\n' "${STUDIO_RELEASE_TAG:-}" | grep -Eq '^studio-v[0-9]+\.[0-9]+\.[0-9]+$' ||
+        fail 'Select a Studio collection release with STUDIO_RELEASE_TAG or supply STAGEHAND_INSTALL_BINARY'
+    release="https://github.com/lanej/studio/releases/download/$STUDIO_RELEASE_TAG"
+    curl -fLsS "$release/$name" -o "$stage/$name"
+    curl -fLsS "$release/$name.sha256" -o "$stage/checksum"
+    expected_name=$name
+fi
+expected=$(awk -v name="$expected_name" '$2 == name { hash=$1; count++ } END { if (count==1) print hash }' "$stage/checksum")
+case "$expected" in ''|*[!a-fA-F0-9]*) fail 'Invalid Stagehand checksum' ;; esac
+[ "${#expected}" -eq 64 ] && [ "$(checksum "$stage/$name")" = "$expected" ] || fail 'Stagehand checksum mismatch'
+chmod 755 "$stage/$name"
+validate "$stage/$name" || fail 'Stagehand binary version or platform mismatch'
+
+if [ "$migrate_alias" = true ]; then
+    [ -L "$destination" ] && [ "$(readlink "$destination")" = worktree ] &&
+        [ "$(owned_digest "$legacy" "$legacy_receipt")" = "$legacy_digest" ] ||
+        fail "Refusing changed installation destination: $destination"
+elif [ -n "$prior_digest" ]; then
+    [ "$(owned_digest "$destination" "$receipt")" = "$prior_digest" ] ||
+        fail "Refusing changed installation destination: $destination"
+elif exists "$destination"; then
+    fail "Refusing changed installation destination: $destination"
+fi
+printf '%s\n%s\n' "$version" "$expected" > "$stage/receipt"
+mv -f "$stage/$name" "$destination"
+mv -f "$stage/receipt" "$receipt"
+remove_legacy
+printf 'Installed Stagehand %s\n' "$version"

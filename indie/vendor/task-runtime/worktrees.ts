@@ -80,7 +80,7 @@ const managedTask = z.object({
 });
 
 export class WorktreeManager implements Worktrees {
-  constructor(readonly executable = "worktree") {}
+  constructor(readonly executable = "stagehand") {}
   async requireAllocation(allocation: Allocation): Promise<void> {
     const inventory = await inspectTasks(allocation.primary, this.executable);
     const task = managedTask.parse(
@@ -189,7 +189,7 @@ export class WorktreeManager implements Worktrees {
     } else {
       if (reservation.attempted)
         throw new Error(
-          "Worktree acquisition outcome remains unknown; inspect worktree status before retrying. No second allocation was requested",
+          "Worktree acquisition outcome remains unknown; inspect stagehand status before retrying. No second allocation was requested",
         );
       await attempting();
       const response: unknown = JSON.parse(

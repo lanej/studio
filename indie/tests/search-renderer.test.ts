@@ -300,14 +300,14 @@ await test("combined shell searches keep a language only when each output row ca
 await test("mixed shell output highlights complete search records within the rg targets", async () => {
   await prepareShellSyntax();
   const command =
-    "bd version; dolt version; zellij --version; worktree --version; git status --short; ls -ld .aot; rg -n 'STUDIO_NATIVE_BD|BD_VERSION|beads-service' .github/workflows acceptance/beads-http-fixture.ts acceptance/beads-fixture.ts | head -50";
+    "bd version; dolt version; zellij --version; stagehand --version; git status --short; ls -ld .aot; rg -n 'STUDIO_NATIVE_BD|BD_VERSION|beads-service' .github/workflows acceptance/beads-http-fixture.ts acceptance/beads-fixture.ts | head -50";
   const source = [
     '            python3 "$RUNNER_TEMP/dotfiles/tools/beads/beads-service.py" install --no-start',
     '            manifest="$HOME/.local/share/beads-service/runtime.json"',
   ] as const;
   const rows = [
     "zellij 0.46.0",
-    "worktree 0.2.0",
+    "stagehand 0.4.0",
     "drwxr-xr-x@ 2 joshlane staff 64 Nov 30 12:12 .aot",
     `.github/workflows/beads.yml:158:${source[0]}`,
     `.github/workflows/beads.yml:163:${source[1]}`,
