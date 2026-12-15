@@ -7,7 +7,7 @@ import { LeadMode, deliveryOutcome, orderedTasks, planDigest, type LeadDraft } f
 import { taskWaves } from "../planning/graph.ts";
 import { TaskBeads } from "../tasks/service.ts";
 import { sameBrief, type NativeBead } from "../tasks/service-contracts.ts";
-import { propertyGaps, SpecStatus, type LeadSpecification } from "./spec.ts";
+import { propertyGaps, linkedRequirements, SpecStatus, type LeadSpecification } from "./spec.ts";
 
 type BeadsAuthority = NonNullable<StudioConfig["beadsService"]>;
 
@@ -55,6 +55,7 @@ type TextField = {
     | "Worker"
     | "Model"
     | "Requirements"
+    | "Proposed requirements"
     | "Depends on"
     | "Owns"
     | "Admission"
@@ -403,7 +404,15 @@ export function implementationPresentation(
       ...field("Worker", task.assignment?.capability),
       ...(!task.assignment ? [] : [{ label: "Reasoning", value: task.assignment.reasoning } as const]),
       ...field("Model", !worker ? undefined : `${worker.provider}/${worker.model}`),
-      ...field("Requirements", task.requirements.join(", ")),
+      ...field(
+        source.specification?.status === SpecStatus.Frozen ? "Requirements" : "Proposed requirements",
+        linkedRequirements(task.requirements, source.specification)
+          .flatMap(({ id, outcome, acceptance }) => [
+            `${id} · ${outcome.replace(/\s+/gu, " ").trim()}`,
+            ...(acceptance === undefined ? [] : [`Acceptance · ${acceptance.replace(/\s+/gu, " ").trim()}`]),
+          ])
+          .join("\n"),
+      ),
       ...field("Depends on", task.blockedBy.join(", ")),
       ...field("Owns", task.owns.length === 0 ? "Entire isolated checkout" : task.owns.join(", ")),
       ...field("Admission", task.hold === true ? "On hold" : undefined),

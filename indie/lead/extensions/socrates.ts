@@ -106,7 +106,7 @@ export function registerSocratesControls<T extends SocratesState>(
     }
     approvalPending(true);
     try {
-      await showTask(ctx, specificationPanel(record.specification, "full", record.revision));
+      await showTask(ctx, specificationPanel(record.specification, "full", record.revision), true);
     } finally {
       approvalPending(false);
     }
@@ -234,10 +234,7 @@ export function registerSocratesControls<T extends SocratesState>(
     await checkCurrent(record, spec.acceptedRevision, ctx);
     approvalPending(true);
     try {
-      presentation.setDecisionActive(true);
-      const answer = await askWithEvidence(ctx, exchange.prompt, signal).finally(() => {
-        presentation.setDecisionActive(false);
-      });
+      const answer = await askWithEvidence(ctx, exchange.prompt, signal, true);
       if (!answer) return undefined;
       await requireBinding(ctx);
       await checkCurrent(record, spec.acceptedRevision, ctx);
@@ -622,6 +619,7 @@ export function registerSocratesControls<T extends SocratesState>(
           specificationPanel(review.specification, "summary"),
           "freeze spec",
           specificationPanel(review.specification, "evidence"),
+          true,
         ))
       )
         return;

@@ -50,6 +50,18 @@ await test("terminal color replies and PNG pixels share the emulator palette", a
   assert.equal(screen.captureTheme().ansiPalette[42], "#00d787");
 });
 
+await test("terminal capture preserves a multibyte glyph split across PTY reads", async (ctx) => {
+  const screen = new TerminalScreen(20, 1);
+  ctx.after(() => {
+    screen.dispose();
+  });
+  const bytes = new TextEncoder().encode("• R1");
+  await screen.feed(bytes.subarray(0, 2));
+  await screen.feed(bytes.subarray(2));
+  assert.equal(screen.rowText(0).trimEnd(), "• R1");
+  assert.equal(screen.cell(0, 2).data, "R");
+});
+
 await test("rail geometry survives startup and footer Unicode on the same rows", async (ctx) => {
   const screen = new TerminalScreen(96, 12);
   ctx.after(() => {

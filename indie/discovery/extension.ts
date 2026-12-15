@@ -72,8 +72,9 @@ export function registerDiscovery(
   keybindings?: PaneKeybindings,
 ) {
   let pending = false;
+  let socratesReviews = 0;
   let runningDiscoveryCommand = false;
-  const discoveryBusy = () => pending || runningDiscoveryCommand;
+  const discoveryBusy = () => pending || socratesReviews > 0 || runningDiscoveryCommand;
   const documentActionBusy = () => discoveryBusy() || documents.pending();
   let selected: string | undefined;
   let run: DiscoveryTurn | undefined;
@@ -304,7 +305,7 @@ export function registerDiscovery(
     "selected",
     requireBinding,
     (active) => {
-      pending = active;
+      socratesReviews += active ? 1 : -1;
     },
     {
       discovery: true,

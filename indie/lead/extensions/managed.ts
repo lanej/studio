@@ -373,7 +373,16 @@ export function registerLeadControls(
       const specificationVersion = specification?.version;
       approvalPending(true);
       try {
-        if (!(await reviewPlan(ctx, `Approve the plan for ${record.bead.id}`, { draft }, "start implementation")))
+        if (
+          !(await reviewPlan(
+            ctx,
+            `Approve the plan for ${record.bead.id}`,
+            { draft },
+            "start implementation",
+            undefined,
+            specification !== undefined,
+          ))
+        )
           return;
         await beads.requireCurrent(record.bead, revision, id);
         db.change(id, (row) => {

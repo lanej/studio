@@ -4,6 +4,7 @@ import { selectorText } from "@lanej/pi-components";
 import { framePaneRows, reviewViewport } from "../components/floating-pane.ts";
 import { NavigationKey } from "../components/navigation.ts";
 import type { PanelContent } from "../components/panels.ts";
+import { showWorkspace } from "../components/workspace.ts";
 import { renderPlanReview, type PlanReview } from "./review.ts";
 
 type CustomContext = { ui: Pick<ExtensionContext["ui"], "custom"> };
@@ -62,7 +63,15 @@ export async function reviewPlan(
   details: string | PanelContent | PlanReview,
   action: string,
   evidence?: string | PanelContent,
+  workspace = false,
 ): Promise<boolean> {
+  if (workspace)
+    return showWorkspace(
+      ctx,
+      false,
+      (tui, theme, done, height) => createPlanApproval(tui, theme, done, heading, details, action, evidence, height),
+      { kind: "permission", message: heading },
+    );
   return ctx.ui.custom<boolean>(
     (tui, theme, _keys, done) => createPlanApproval(tui, theme, done, heading, details, action, evidence),
     {
@@ -80,6 +89,7 @@ export function createPlanApproval(
   details: string | PanelContent | PlanReview,
   action: string,
   evidence?: string | PanelContent,
+  height = () => tui.terminal.rows,
 ): Component & { dispose(): void } {
   const title = selectorText(heading).replace(/\s+/gu, " ");
   const fullScreen = typeof details === "object";
@@ -102,7 +112,7 @@ export function createPlanApproval(
       renderedOffset = undefined;
       if (width < 1) return [];
 
-      const rows = tui.terminal.rows;
+      const rows = height();
       if (rows < (fullScreen ? 4 : framed ? 7 : 5) || (framed && width < 5))
         return [truncateToWidth(theme.fg("warning", "Enlarge terminal to review · Esc cancel"), width)];
 

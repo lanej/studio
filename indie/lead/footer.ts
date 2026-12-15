@@ -13,13 +13,13 @@ import { run } from "../process.ts";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
 import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import sageSymbols from "../resources/sage-statusline.json" with { type: "json" };
-import { FooterStatus } from "../components/status.ts";
+import { AttendanceLabel, FooterStatus } from "../components/status.ts";
 import { isEntry, isMessageRole, PiEntryType, PiMessageRole } from "../integrations/pi-contract.ts";
 
 const clean = (value: string) => value.replace(/\p{Cc}/gu, " ").trim();
 const separator = " ";
 const tokenCount = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-const studioGlyph = "\u{F0104}";
+const indieGlyph = "✦";
 const thinkingTokenGlyph = "\u{F09D1}";
 const sageFooter = {
   background: parseColor(sage.vars.footerBg),
@@ -42,7 +42,8 @@ const defaultSymbols: typeof sageSymbols = {
   applying: "◐",
   implementing: "◆",
 };
-const primaryStatus = new Set<string>([FooterStatus.Bead, FooterStatus.Plan]);
+const primaryStatus = new Set<string>([FooterStatus.Bead, FooterStatus.Plan, FooterStatus.Morris]);
+const morrisPrimaryStatus = new Set<string>([...primaryStatus, FooterStatus.Attendance]);
 
 const modeGlyph = {
   [LeadMode.Planning]: ["planning", "warning"],
@@ -179,7 +180,7 @@ export function installFooter(
         const inner = width - 2;
         const isSage = usesThemeBase(theme.name, sage.name);
         const symbols = isSage ? sageSymbols : defaultSymbols;
-        const marker = git.linked === true ? `${studioGlyph} ${symbols.linkedWorktree}` : studioGlyph;
+        const marker = git.linked === true ? `${indieGlyph} ${symbols.linkedWorktree}` : indieGlyph;
         const truncatedPathOverhead = visibleWidth(marker) + 2;
         const pathWidth = visibleWidth(`${marker} ${directory}`);
         const minimumPath = Math.min(pathWidth, inner, Math.max(8, Math.floor(inner / 4)));
@@ -193,6 +194,10 @@ export function installFooter(
           return value;
         };
 
+        const morrisStatus = clean(statuses.get(FooterStatus.Morris) ?? "");
+        const attendance = statuses.get(FooterStatus.Attendance);
+        const unattended = morrisStatus !== "" && attendance === AttendanceLabel.Unattended ? fit(attendance) : "";
+        const morris = fit(morrisStatus);
         const context = fit(
           usage > 0 ? theme.fg("syntaxFunction", `${symbols.contextUsage}${Math.round(usage).toString()}%`) : "",
         );
@@ -238,10 +243,13 @@ export function installFooter(
                 .join(" "),
         );
         const branchLabel = fit(branch === "" ? "" : theme.fg("syntaxType", `${symbols.branch} ${branch}`));
+        const reservedStatus = morrisStatus === "" ? primaryStatus : morrisPrimaryStatus;
         const secondary = [...statuses].flatMap(([key, value]) =>
-          primaryStatus.has(key) || value.trim() === "" ? [] : [fit(value)],
+          reservedStatus.has(key) || value.trim() === "" ? [] : [fit(value)],
         );
-        const left = [task, branchLabel, changes, pr, ...secondary].filter((part) => part !== "").join(separator);
+        const left = [task, morris, unattended, branchLabel, changes, pr, ...secondary]
+          .filter((part) => part !== "")
+          .join(separator);
         const right = [theme.fg("accent", modelLabel), reasoningLevel, context, tokens, price]
           .filter((part) => part !== "")
           .join(separator);

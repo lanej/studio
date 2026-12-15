@@ -501,7 +501,7 @@ export function socratesProvider(beadsProject: string, guidance: string) {
     if (prompt.includes("recorded operator answer")) {
       assert(
         system.includes("Harmony") && system.includes(guidance),
-        "Native lead did not deliver the bundled Socrates and data-change guidance",
+        "Native lead did not deliver the bundled Morris and data-change guidance",
       );
       await answer.wait();
       return reply("The answer is recorded. The draft is unchanged.");

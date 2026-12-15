@@ -1,5 +1,6 @@
 import type { ExtensionAPI, ExtensionContext, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
+import { AttendanceLabel, FooterStatus } from "../components/status.ts";
 import { askTool } from "../decision/tool.ts";
 import { isEntry, PiEntryType } from "../integrations/pi-contract.ts";
 
@@ -7,7 +8,10 @@ const attendanceEntry = "studio:attendance";
 const modeSchema = z.enum(["attended", "unattended"]);
 type Mode = z.infer<typeof modeSchema>;
 
-const labels: Record<Mode, string> = { attended: "Attended", unattended: "Unattended" };
+const labels = {
+  attended: AttendanceLabel.Attended,
+  unattended: AttendanceLabel.Unattended,
+} satisfies Record<Mode, string>;
 const promptDenied = "Interactive prompts require Attended mode. Retain the blocker and pause.";
 const guidance: Record<Mode, string> = {
   attended: "Attendance is Attended. The operator is available for questions and guidance.",
@@ -60,7 +64,7 @@ export function registerAttendance(pi: ExtensionAPI): void {
       };
       wrapped.add(ui);
     }
-    ui.setStatus(attendanceEntry, labels[mode(ctx)]);
+    ui.setStatus(FooterStatus.Attendance, labels[mode(ctx)]);
   };
 
   pi.on("session_start", (_event, ctx) => {

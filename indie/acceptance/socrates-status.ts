@@ -225,7 +225,7 @@ async function checkStatus(
   };
   try {
     await terminal.wait(
-      () => terminal.screen.display.some((line) => line.includes("\u{F0104} ~/project") && line.includes("tiny")),
+      () => terminal.screen.display.some((line) => line.includes("✦ ~/project") && line.includes("tiny")),
       "Studio's native session did not finish initialization",
     );
     await terminal.contains(initialPrompt);
@@ -357,7 +357,7 @@ async function checkStatus(
     await terminal.contains("Specification");
     await terminal.send("\r");
     await terminal.inspectorContains("Toggling the sidebar preserves the complete unsent prompt.");
-    await terminal.contains("Requirements · R1");
+    await terminal.contains("Proposed requirements · R1");
     await terminal.contains("Depends on · assess");
     await terminal.capture("status-board-task-detail");
     await terminal.closeDetail();
@@ -484,13 +484,14 @@ async function checkStatus(
     const selectedTask = (title: string) =>
       terminal.wait(
         () =>
-          terminal
-            .inspectorLines()
-            .some(
-              (line) =>
-                line.trimStart().startsWith("› ") &&
-                (line.trimEnd().endsWith(`  ${title}`) || line.includes(`  ${title} · `)),
-            ),
+          terminal.inspectorLines().some((line) => {
+            const divider = line.lastIndexOf(" │ ");
+            const graph = divider < 0 ? line : line.slice(0, divider);
+            return (
+              graph.trimStart().startsWith("› ") &&
+              (graph.trimEnd().endsWith(`  ${title}`) || graph.includes(`  ${title} · `))
+            );
+          }),
         `The plan graph did not select ${title}`,
       );
     await selectedTask("Record property evidence");
@@ -499,6 +500,11 @@ async function checkStatus(
       await selectedTask(title);
     }
     assertMark(terminal, "Verify the handoff", "×", "status.error");
+    await terminal.inspectorContains("The selected bead matches the reviewed work.");
+    await terminal.inspectorContains("§ Requirements");
+    await terminal.inspectorContains("R1 · Show property assessments");
+    await terminal.inspectorContains("Acceptance · Inspect evidence while preserving question state");
+    await terminal.capture("morris-breakdown-with-details");
     const verify = provider.linked["bd-verify"];
     assert(verify !== undefined);
     verify.status = "open";
@@ -701,7 +707,8 @@ async function checkPublication(
   const leadTranscript = "The specification and the five beads are ready for handoff review.";
   const assertModal = () => {
     const { rows, columns } = terminal.screen;
-    assert.deepEqual(terminal.findAttachedFrame(title), [0, rows - 1, 0, columns - 1], terminal.text());
+    assert.deepEqual(terminal.findAttachedFrame(title), [0, rows - 2, 0, columns - 1], terminal.text());
+    assert(terminal.screen.rowText(rows - 1).includes("F6 hide to conversation"), terminal.text());
     assert(!terminal.text().includes(leadTranscript));
     terminal.assertStyledText(title, { fg: sage.colors.borderAccent, bold: true, lines: [0] });
     const bounds = terminal.screen.findText(0, title)[0];
@@ -736,6 +743,7 @@ async function checkPublication(
     assertAction("Enter to review specification", sage.colors.success);
     assertAction("Esc to cancel", sage.colors.error);
     const first = frame();
+    await terminal.capture("socrates-handoff");
     assert(
       first.some((line) => line.includes("Implementation") && line.includes("Delivery")),
       first.join("\n"),
@@ -763,10 +771,19 @@ async function checkPublication(
     assert.equal(
       delivery,
       "Delivery  2 PRs Implement the JSON exporter Also includes Define the event schema Document the export Also includes Define the event schema, Prepare a guide example Stays local Record exploratory notes Merge · Manual approval",
+      first.join("\n"),
     );
     terminal.assertStyledText("● 13 satisfied", { fg: sage.colors.success });
     terminal.assertStyledText("R1", { fg: sage.colors.accent });
-    await terminal.capture("socrates-handoff");
+    await terminal.send("\r");
+    await terminal.wait(() => frame().some((line) => line.includes("▸ Specification")), "Handoff did not advance");
+    const specification = frame();
+    await terminal.send("\x1b[17~");
+    await terminal.contains(leadTranscript);
+    assert.equal(frame().length, 0);
+    await terminal.send("\x1b[17~");
+    await terminal.wait(() => frame().some((line) => line.includes("▸ Specification")), "Handoff did not resume");
+    assert.deepEqual(frame(), specification);
     await cancel();
     await terminal.waitForRail();
     await terminal.contains(leadTranscript);

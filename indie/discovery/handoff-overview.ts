@@ -4,7 +4,7 @@ import { ConditionState, conditionMark, selectorText } from "@lanej/pi-component
 import { orderedTasks, type LeadDraft, publicationGroups } from "../planning/plan.ts";
 import { coverageBasisCurrent, coverageProperties } from "../socrates/assessment.ts";
 import { conditionStates } from "../socrates/columns.ts";
-import { type LeadSpecification, SpecStatus } from "../socrates/spec.ts";
+import { linkedRequirements, type LeadSpecification, SpecStatus } from "../socrates/spec.ts";
 
 type ReviewTheme = Pick<Theme, "fg" | "bold">;
 
@@ -55,18 +55,6 @@ function specificationRows(
   ];
 }
 
-export function requirementOutcomes(
-  ids: readonly string[],
-  specification: LeadSpecification | undefined,
-): { id: string; outcome: string }[] {
-  return ids.map((id) => ({
-    id,
-    outcome:
-      specification?.draft?.requirements.find((requirement) => requirement.id === id)?.outcome ??
-      "Definition unavailable in the saved specification",
-  }));
-}
-
 export function beadNames(draft: LeadDraft): ReadonlyMap<string, string> {
   const titles = draft.tasks.map(({ title }) => inline(title));
   return new Map(
@@ -110,7 +98,7 @@ function graphRows(
       "",
       ...wrap(theme.bold(inline(task.title)) + "  " + theme.fg("muted", inline(task.key))),
       ...wrap(task.hold === true ? theme.fg("warning", "On hold") + "  ·  " + order : order),
-      ...requirementOutcomes(task.requirements, spec).flatMap(({ id, outcome }) =>
+      ...linkedRequirements(task.requirements, spec).flatMap(({ id, outcome }) =>
         reviewBullet(theme, width, inline(outcome), id),
       ),
     );
