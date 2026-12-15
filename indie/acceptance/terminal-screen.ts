@@ -136,6 +136,7 @@ async function loadRenderer() {
 
 export class TerminalScreen {
   readonly #terminal: Terminal;
+  readonly #decoder = new TextDecoder();
   readonly #placed = new Map<number, Map<number, TerminalCell>>();
   #pending = Promise.resolve();
 
@@ -214,8 +215,10 @@ export class TerminalScreen {
   }
 
   feed(data: string | Uint8Array): Promise<void> {
+    const text =
+      typeof data === "string" ? this.#decoder.decode() + data : this.#decoder.decode(data, { stream: true });
     this.#pending = new Promise<void>((resolve) => {
-      this.#terminal.write(data, resolve);
+      this.#terminal.write(text, resolve);
     });
     return this.#pending;
   }
@@ -230,6 +233,7 @@ export class TerminalScreen {
   }
 
   reset(): void {
+    this.#decoder.decode();
     this.#placed.clear();
     this.#paletteOverrides.clear();
     this.#terminal.reset();

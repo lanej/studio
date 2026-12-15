@@ -593,7 +593,7 @@ async function exerciseTitles(
   design: string,
   discovery: string,
 ): Promise<void> {
-  await terminal.contains("\u{F0104} ~/design");
+  await terminal.contains("✦ ~/design");
   await terminal.send("/discoveries\r");
   await terminal.contains("No saved discoveries for this project.");
   assert.deepEqual(store.list(design), []);
@@ -686,6 +686,25 @@ async function exerciseDiscovery(
   if (columns === wide.columns) {
     await terminal.contains("When should work begin?");
     await capture(terminal, "discovery-question");
+    await terminal.contains("F6 hide to conversation");
+    await terminal.send("\x1b[17~");
+    await terminal.wait(() => !terminal.text().includes("F6 hide to conversation"), "Decision workspace did not hide");
+    await terminal.send("\x1b[17~");
+    await waitAll(terminal, "When should work begin?", "F6 hide to conversation");
+    await terminal.send("jj");
+    await terminal.contains("→ Type an answer");
+    await terminal.send("\r");
+    await terminal.contains("Your answer");
+    await terminal.send("unsent-decision-answer");
+    await terminal.contains("unsent-decision-answer");
+    await terminal.send("\x1b[17~");
+    await terminal.wait(() => !terminal.text().includes("F6 hide to conversation"), "Typed decision did not hide");
+    await terminal.send("\x1b[17~");
+    await waitAll(terminal, "unsent-decision-answer", "F6 hide to conversation");
+    await terminal.send(escapeKey);
+    await terminal.wait(() => !terminal.text().includes("F6 hide to conversation"), "Typed decision did not close");
+    await terminal.send("/morris\r");
+    await waitAll(terminal, "When should work begin?", "F6 hide to conversation");
     await terminal.send("\r");
   }
   await terminal.contains("Discovery resumed: Explore independently.");
@@ -703,14 +722,57 @@ async function exerciseDiscovery(
   );
   assert(!terminal.text().includes("Wave 2"), terminal.text());
   await capture(terminal, "discovery-breakdown");
-  await terminal.send("j\r");
+  await terminal.send("j");
+  if (columns === wide.columns) await waitAll(terminal, "Keep lead available", "Work starts after review");
+  else assert(!terminal.text().includes("Work starts after review"), terminal.text());
+  await terminal.send("\r");
   await waitAll(terminal, "Check the review flow", "Work starts after review");
+  await scrollTo(terminal, "Proposed requirements", 12);
+  await scrollTo(terminal, "R1 · Review proposed work", 12);
+  await scrollTo(terminal, "Acceptance · No tasks before approval", 12);
   await scrollTo(terminal, "Depends on  first", 12);
   await scrollTo(terminal, "Opens a PR", 12);
+  const leadFooter = () => terminal.screen.rowText(terminal.screen.rows - 1);
+  assert(leadFooter().includes("¶ Morris") && !leadFooter().includes("Attended"), terminal.text());
   await capture(terminal, "delivery-plan");
+  await terminal.contains("F6 hide to conversation");
+  const breakdown = terminal.findAttachedFrame("Explore independently");
+  assert(breakdown !== undefined, terminal.text());
+  const workspaceFooter = breakdown[1] + 1;
+  assert(breakdown[0] > 0 && workspaceFooter < terminal.screen.rows - 1, terminal.text());
+  assert(terminal.screen.rowText(workspaceFooter + 1).startsWith("─"), terminal.text());
+  assert.equal(terminal.screen.rowText(workspaceFooter).trim(), "F6 hide to conversation", terminal.text());
+  const leadFooterRow = terminal.screen.rows - 1;
+  const glyph = terminal.screen.findText(leadFooterRow, "¶ Morris")[0];
+  assert(glyph !== undefined, terminal.text());
+  assert.equal(terminal.screen.cell(leadFooterRow, glyph[0]).width, 1, terminal.text());
+  await terminal.send("\x1b[17~");
+  await terminal.wait(() => !terminal.text().includes("F6 hide to conversation"), "Breakdown workspace did not hide");
+  assert.equal(terminal.screen.findText(leadFooterRow, "¶ Morris").length, 1, terminal.text());
+  assert(leadFooter().includes("F6 reopen"), terminal.text());
+  await terminal.send("unsent-workspace-draft");
+  await terminal.contains("unsent-workspace-draft");
+  await terminal.send("\x1b[17~");
+  await waitAll(terminal, "Check the review flow", "Opens a PR", "F6 hide to conversation");
+  await terminal.contains("unsent-workspace-draft");
   await terminal.send(escapeKey);
   await terminal.contains("Enter details");
   await terminal.send(escapeKey);
+  await terminal.wait(() => !terminal.text().includes("F6 hide to conversation"), "Breakdown workspace did not close");
+  await terminal.contains("unsent-workspace-draft");
+  await terminal.send("\x15");
+  await terminal.send("/attendance unattended\r");
+  await terminal.wait(() => /¶ Morris.*Unattended/u.test(leadFooter()), "Morris did not report unattended mode");
+  await terminal.send("/attendance attended\r");
+  await terminal.wait(
+    () => leadFooter().includes("¶ Morris") && !leadFooter().includes("Unattended"),
+    "Morris did not restore its normal footer",
+  );
+  await terminal.send("/morris-end\r");
+  await terminal.wait(
+    () => !leadFooter().includes("¶ Morris") && leadFooter().includes("Attended"),
+    "Direct coding did not regain its attendance label",
+  );
 
   await terminal.send("/discoveries\r");
   await terminal.contains("Select a saved discovery");
@@ -718,7 +780,14 @@ async function exerciseDiscovery(
   await terminal.send("/morris\r");
   await terminal.contains("Specification");
   await terminal.send("/morris-status spec\r");
-  await waitAll(terminal, "Morris v1", "Keep the lead free for research");
+  await waitAll(terminal, "Morris v1", "Keep the lead free for research", "F6 hide to conversation");
+  await terminal.send("\x1b[17~");
+  await terminal.wait(
+    () => !terminal.text().includes("F6 hide to conversation"),
+    "Specification workspace did not hide",
+  );
+  await terminal.send("\x1b[17~");
+  await waitAll(terminal, "Morris v1", "Keep the lead free for research", "F6 hide to conversation");
   await terminal.send(escapeKey);
   await terminal.wait(() => !terminal.text().includes("Morris v1"), "Specification status did not close");
   if (columns === wide.columns) {

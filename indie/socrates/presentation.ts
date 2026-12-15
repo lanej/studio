@@ -2,7 +2,7 @@ import { defaultPaneKeybindings, type PaneKeybindings } from "../components/pane
 import { pickLeadPane } from "../components/floating-pane-picker.ts";
 import type { OpenTasks } from "../tasks/panel.ts";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, type TUI } from "@earendil-works/pi-tui";
+import { truncateToWidth, type Component, type TUI } from "@earendil-works/pi-tui";
 import {
   ActivityState,
   conditionCounts,
@@ -27,6 +27,8 @@ import { planGraphColor } from "../planning/graph-renderer.ts";
 import { focusTaskPane } from "../execution/interactive-launch.ts";
 import { WorkerPane } from "./worker-pane.ts";
 import { attachedPaneHeight, framePaneRows, paneMouse } from "../components/floating-pane.ts";
+import { showWorkspace, showWorkspaceDrawer } from "../components/workspace.ts";
+import { FooterStatus, morrisLabel } from "../components/status.ts";
 import { renderSocratesDock, renderStatusSidebar, type WorkerSidebarView } from "./sidebar.ts";
 import { renderWorkerDock } from "./worker-section.ts";
 import { createImplementationWatch } from "./implementation-watch.ts";
@@ -303,7 +305,8 @@ export function registerSocratesPresentation(
     layoutTui !== undefined &&
     typeof layoutTui.setRightColumn === "function" &&
     sidebarWidth(layoutTui.terminal.columns) > 0;
-  let inspecting = false;
+  let inspecting: "attached" | "workspace" | undefined;
+  let drawerVisible = false;
   const workerPane = new WorkerPane();
   let workerKey: string | undefined;
   let workers: WorkerSidebarView = { rows: [] };
@@ -339,6 +342,7 @@ export function registerSocratesPresentation(
   const watch = createImplementationWatch({ changed: project });
   const clear = (ctx: ExtensionContext) => {
     workerPane.reset();
+    if (binding?.specification) ctx.ui.setStatus(FooterStatus.Morris, undefined);
     binding = undefined;
     snapshot = undefined;
     watch.setSource(undefined);
@@ -360,6 +364,9 @@ export function registerSocratesPresentation(
       return;
     }
     live.tool = [...tools.values()].at(-1);
+    const hasSpecification = observation.specification !== undefined;
+    if (hasSpecification !== (binding?.specification !== undefined))
+      ctx.ui.setStatus(FooterStatus.Morris, hasSpecification ? morrisLabel : undefined);
     binding = observation;
     watch.setSource(observation);
     project();
@@ -387,7 +394,10 @@ export function registerSocratesPresentation(
               ).map((line) => surface(theme, line, width));
             },
           },
-          (width) => (sidebarOpen && snapshot && !decisionActive && !inspecting ? sidebarWidth(width) : 0),
+          (width) =>
+            sidebarOpen && snapshot && !decisionActive && !drawerVisible && inspecting !== "attached"
+              ? sidebarWidth(width)
+              : 0,
         );
         return {
           invalidate() {},
@@ -398,7 +408,7 @@ export function registerSocratesPresentation(
             renders.delete(repaint);
           },
           render(width) {
-            if (!snapshot || decisionActive || inspecting || usesSidebar()) return [];
+            if (!snapshot || decisionActive || drawerVisible || inspecting === "attached" || usesSidebar()) return [];
             const hasWorkers = workers.rows.length > 0 || workers.evidenceError !== undefined;
             const limit = (dockExpanded ? 8 : 3) + Number(hasWorkers);
             const maxRows = Math.max(1, Math.min(limit, Math.floor(tui.terminal.rows / 3)));
@@ -475,68 +485,96 @@ export function registerSocratesPresentation(
       );
       return;
     }
-    if (inspecting) return;
-    inspecting = true;
+    if (inspecting !== undefined) return;
+    inspecting = binding?.specification ? "workspace" : "attached";
     render();
-    try {
-      await ctx.ui.custom<undefined>((tui, theme, _keys, done) => {
-        const options = {
-          title: initial.title,
-          theme: statusTheme(theme),
-          height: () => Math.max(0, attachedPaneHeight(tui.terminal.rows) - 1),
-          requestRender: () => {
-            tui.requestRender();
-          },
-          onClose: () => {
-            done(undefined);
-          },
-        };
-        const panel =
-          column === "implementation"
-            ? createPlanInspector(initial.implementation, theme, { ...options, keybindings: keybindings.plan })
-            : createStatusBoard({
-                ...options,
-                columns: initial.columns,
-                initialColumnId: !binding?.specification ? "implementation" : "specification",
-              });
-        let shown = initial;
-        const repaint = () => {
-          if (!snapshot || snapshot.id !== initial.id || snapshot.title !== initial.title) {
-            renders.delete(repaint);
-            done(undefined);
-          } else if (snapshot !== shown) {
-            shown = snapshot;
-            if ("setPlan" in panel) panel.setPlan(snapshot.implementation);
-            else panel.setColumns(snapshot.columns);
-          }
-        };
-        renders.add(repaint);
-        return {
-          ...panel,
-          handleMouse(event) {
-            return paneMouse(event, (delta) => {
-              panel.handleInput(delta < 0 ? "k" : "j");
-            });
-          },
-          render(width) {
-            const [title, ...body] = panel.render(Math.max(0, width - 4));
-            return framePaneRows({
-              title,
-              body,
-              width,
-              border: (line) => theme.fg("border", line),
+    const create = (
+      tui: TUI,
+      theme: Theme,
+      done: (result: undefined) => void,
+      height: () => number,
+    ): Component & { dispose(): void } => {
+      const options = {
+        title: initial.title,
+        theme: statusTheme(theme),
+        height: () => Math.max(0, height() - 1),
+        requestRender: () => {
+          tui.requestRender();
+        },
+        onClose: () => {
+          done(undefined);
+        },
+      };
+      const panel =
+        column === "implementation"
+          ? createPlanInspector(initial.implementation, theme, {
+              ...options,
+              keybindings: keybindings.plan,
+              workspace: inspecting === "workspace",
             })
-              .slice(0, attachedPaneHeight(tui.terminal.rows))
-              .map((line) => surface(theme, line, width));
-          },
-          dispose() {
-            renders.delete(repaint);
-          },
-        };
-      });
-    } finally {
-      inspecting = false;
+          : createStatusBoard({
+              ...options,
+              columns: initial.columns,
+              initialColumnId: !binding?.specification ? "implementation" : "specification",
+            });
+      let shown = initial;
+      const repaint = () => {
+        if (!snapshot || snapshot.id !== initial.id || snapshot.title !== initial.title) {
+          renders.delete(repaint);
+          done(undefined);
+        } else if (snapshot !== shown) {
+          shown = snapshot;
+          if ("setPlan" in panel) panel.setPlan(snapshot.implementation);
+          else panel.setColumns(snapshot.columns);
+        }
+      };
+      renders.add(repaint);
+      return {
+        ...panel,
+        handleMouse(event) {
+          return paneMouse(event, (delta) => {
+            panel.handleInput(delta < 0 ? "k" : "j");
+          });
+        },
+        render(width) {
+          const [title, ...body] = panel.render(Math.max(0, width - 4));
+          return framePaneRows({
+            title,
+            body,
+            width,
+            border: (line) => theme.fg("border", line),
+          })
+            .slice(0, height())
+            .map((line) => surface(theme, line, width));
+        },
+        dispose() {
+          renders.delete(repaint);
+        },
+      };
+    };
+    const finish = () => {
+      inspecting = undefined;
       render();
+    };
+    if (inspecting === "workspace") {
+      const opened =
+        column === "implementation"
+          ? showWorkspaceDrawer(ctx.ui, create, (visible) => {
+              drawerVisible = visible;
+              render();
+            })
+          : showWorkspace(ctx, undefined, create);
+      void opened.finally(finish).catch((error: unknown) => {
+        ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
+      });
+      return;
+    }
+    try {
+      await ctx.ui.custom<undefined>((tui, theme, _keys, done) =>
+        create(tui, theme, done, () => attachedPaneHeight(tui.terminal.rows)),
+      );
+    } finally {
+      finish();
     }
   }
   const toggle = (ctx: ExtensionContext) => {
@@ -546,7 +584,7 @@ export function registerSocratesPresentation(
     resizeStatus();
   };
   const openWorkers = async (ctx: ExtensionContext) => {
-    if (!ctx.hasUI || inspecting) return;
+    if (!ctx.hasUI || inspecting !== undefined) return;
     refresh(ctx);
     const request = !binding ? undefined : implementationRead(binding);
     if (!request || request.key !== workerKey || !layoutTui) {
@@ -573,7 +611,7 @@ export function registerSocratesPresentation(
     handler: (_argument, ctx) => openWorkers(ctx),
   });
   const pickPane = async (ctx: ExtensionContext) => {
-    if (!ctx.hasUI || inspecting) return;
+    if (!ctx.hasUI || inspecting !== undefined) return;
     const choice = await pickLeadPane(
       ctx,
       !openTasks ? ["workers", "status"] : ["workers", "tasks", "status"],

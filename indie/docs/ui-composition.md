@@ -33,9 +33,9 @@ Prefer named roles from the active Pi theme. On Sage Midnight the selection/focu
 
 ## Choose a surface from the task
 
-There is **no modal-only or floating-window-first rule**. Use the lightest surface that preserves working context, evidence, and action clarity.
+Choose placement and input behavior based on the operator’s task. Preserve the working context, evidence, and actions the task depends on.
 
-| Task | Preferred presentation |
+| Task | Surfaces to consider |
 | --- | --- |
 | Small result, hint, progress, or passive status | Inline or persistent noninteractive status area |
 | One question or short edit, relevant to current work | Attached block or drawer adjacent to the composer |
@@ -44,9 +44,15 @@ There is **no modal-only or floating-window-first rule**. Use the lightest surfa
 | Material decision requiring complete evidence | Dedicated review workspace with anchored actions; full viewport when needed |
 | Brief interruption that truly blocks unsafe continuation | Transient overlay, with explicit escape and focus restoration |
 
-An overlay is a *behavioral choice* (interrupting input), not a visual identity. It is justified for explicit blocking consent, but long reading, browsing, and editing should not become modal solely because the host offers an overlay API. A floating window is appropriate for an ad hoc shell, transient preview, or a genuinely independent workspace; it is not the universal container for Studio features.
+Decide separately where the view appears and whether it captures input. Explicit blocking consent can require exclusive focus. Reading, browsing, and editing may need simultaneous access to the conversation or another document.
 
 For each new view, state the task, context that must remain visible, whether input must be blocked, available viewport, dismissal/return behavior, and why the surface is appropriate. Preserve drafts, selection, scroll position where useful, and focus on dismissal. Persistent status remains passive; global shortcuts remain opt-in.
+
+## Morris workspace
+
+Indie uses a dedicated workspace by default for Morris decisions, specifications, work breakdowns, and execution handoffs. Attach the work breakdown immediately above the lead input. Grow the drawer upward with its content and leave room for the input. Give decision, specification, and execution handoff screens the full lead viewport for reviewing evidence. F6 hides the workspace and returns focus to the conversation. F6 reopens the same screen at the selected task or reading position. Keep the native composer mounted so its unsent draft stays available.
+
+Walk through a decision that changes a requirement and splits a task with downstream dependencies. Check whether the operator can see what changed, trace the affected tasks back to their requirements and acceptance criteria, inspect dependencies and verification, and return to the same conversation and draft. Exercise both wide and narrow terminals, including a draft update while a task is selected. Include the transition into approval so the operator can identify the exact graph and delivery obligations being approved.
 
 ## Review composition contract
 

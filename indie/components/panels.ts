@@ -1,8 +1,9 @@
 import { getMarkdownTheme, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
-import { Markdown, matchesKey, Text, visibleWidth, type Component } from "@earendil-works/pi-tui";
+import { Markdown, matchesKey, Text, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { attachedPaneHeight, framePaneRows, paintPaneLine, paneMouse } from "./floating-pane.ts";
 import { NavigationKey } from "./navigation.ts";
+import { showWorkspace } from "./workspace.ts";
 
 type CustomContext = { ui: Pick<ExtensionContext["ui"], "custom"> };
 type PanelTheme = Pick<Theme, "fg" | "bold">;
@@ -59,8 +60,8 @@ export function markdownPanel(
     },
   };
 }
-export async function showTask(ctx: CustomContext, details: string | PanelContent): Promise<void> {
-  await ctx.ui.custom<undefined>((tui, theme, _keys, done) => {
+export async function showTask(ctx: CustomContext, details: string | PanelContent, workspace = false): Promise<void> {
+  const create = (tui: TUI, theme: Theme, done: (result: undefined) => void, height: () => number): Component => {
     const text = typeof details === "string" ? new Text(theme.fg("text", details), 0, 0) : details(theme);
     let offset = 0;
     let maximum = 0;
@@ -70,11 +71,11 @@ export async function showTask(ctx: CustomContext, details: string | PanelConten
       },
       render(width) {
         const lines = text.render(Math.max(1, width - 4));
-        const height = attachedPaneHeight(tui.terminal.rows) - 2;
-        maximum = Math.max(0, lines.length - height);
+        const page = Math.max(0, height() - 2);
+        maximum = Math.max(0, lines.length - page);
         offset = Math.min(offset, maximum);
         return framePaneRows({
-          body: lines.slice(offset, offset + height),
+          body: lines.slice(offset, offset + page),
           footer: theme.fg("muted", maximum > 0 ? "j/k scroll   Esc close" : "Esc close"),
           width,
           border: (line) => theme.fg("border", line),
@@ -99,5 +100,10 @@ export async function showTask(ctx: CustomContext, details: string | PanelConten
         tui.requestRender();
       },
     };
-  });
+  };
+  if (workspace) await showWorkspace(ctx, undefined, create);
+  else
+    await ctx.ui.custom<undefined>((tui, theme, _keys, done) =>
+      create(tui, theme, done, () => attachedPaneHeight(tui.terminal.rows)),
+    );
 }

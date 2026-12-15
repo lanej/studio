@@ -6,10 +6,11 @@ import { pathToFileURL } from "node:url";
 import { selectorText } from "@lanej/pi-components";
 import { ModelCapability, ReasoningLevel } from "../config.ts";
 import { paintPaneLine, reviewViewport } from "../components/floating-pane.ts";
+import { showWorkspace } from "../components/workspace.ts";
 import { orderedTasks, publicationGroups, TaskDelivery, type LeadDraft, type PlanWorkers } from "../planning/plan.ts";
 import { reviewContextValue } from "../planning/review.ts";
-import { specificationTextRows, type LeadSpecification } from "../socrates/spec.ts";
-import { beadNames, handoffOverview, requirementOutcomes, reviewBullet } from "./handoff-overview.ts";
+import { linkedRequirements, specificationTextRows, type LeadSpecification } from "../socrates/spec.ts";
+import { beadNames, handoffOverview, reviewBullet } from "./handoff-overview.ts";
 
 interface HandoffReview {
   title: string;
@@ -121,7 +122,7 @@ function beadDetails(
       ...(visibleWidth(title) <= width
         ? [title]
         : [...wrap(heading), ...(tags.length === 0 ? [] : wrap(tags.join(" ")))]),
-      ...requirementOutcomes(task.requirements, specification).flatMap(({ id, outcome }) =>
+      ...linkedRequirements(task.requirements, specification).flatMap(({ id, outcome }) =>
         reviewBullet(theme, width, outcome, id),
       ),
       ...wrap(selectorText(task.description)),
@@ -190,6 +191,7 @@ export function createHandoffReview(
   finish: (confirmed: boolean) => void,
   requestRender: () => void,
   keys = defaultPaneKeybindings.handoff,
+  workspace = false,
 ) {
   let section = 0;
   let offset = 0;
@@ -263,7 +265,9 @@ export function createHandoffReview(
       const moreFooter = reviewFooter(theme, inner, more, more, keys, section > 0);
       // Both footers share a page height so wrapping the final action cannot
       // move the last evidence row past the furthest reachable scroll offset.
-      page = rows - 4 - Math.max(finalFooter.length, moreFooter.length);
+      const spacer = workspace ? [] : [framed("")];
+      const chrome = 3 + spacer.length;
+      page = rows - chrome - Math.max(finalFooter.length, moreFooter.length);
       if (page < 1) return unavailable();
       maximum = Math.max(0, body.length - page);
       offset = Math.min(offset, maximum);
@@ -271,12 +275,12 @@ export function createHandoffReview(
       const viewport = body.slice(offset, offset + page);
       // Pi composites only the rows returned by the overlay. Paint all rows so
       // even the shortest page hides the transcript, editor and inactive cursor.
-      const fill = Array<string>(rows - 4 - viewport.length - footerLines.length).fill("");
+      const fill = Array<string>(rows - chrome - viewport.length - footerLines.length).fill("");
       displayed = true;
       return [
         paint(header),
         framed(progress),
-        framed(""),
+        ...spacer,
         ...[...viewport, ...fill, ...footerLines].map(framed),
         paint(frame("╰" + "─".repeat(width - 2) + "╯")),
       ];
@@ -315,6 +319,24 @@ export function reviewHandoff(
   input: HandoffReview,
   keys = defaultPaneKeybindings.handoff,
 ): Promise<boolean> {
+  if (input.specification !== undefined)
+    return showWorkspace(
+      ctx,
+      false,
+      (tui, theme, done, height) =>
+        createHandoffReview(
+          input,
+          theme,
+          height,
+          done,
+          () => {
+            tui.requestRender();
+          },
+          keys,
+          true,
+        ),
+      { kind: "permission", message: `Approve ${input.title}` },
+    );
   return ctx.ui.custom<boolean>(
     (tui, theme, _keys, done) =>
       createHandoffReview(

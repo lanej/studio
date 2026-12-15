@@ -448,3 +448,15 @@ export function preserveDecisions(previous: LeadSpecification["draft"], next: z.
       throw new Error(`Preserve settled decision ${entry.id} and link a successor if it changed`);
   }
 }
+
+export function linkedRequirements(
+  ids: readonly string[],
+  specification: LeadSpecification | undefined,
+): { id: string; outcome: string; acceptance?: string }[] {
+  return ids.map((id) => {
+    const requirement = specification?.draft?.requirements.find((entry) => entry.id === id);
+    return requirement === undefined
+      ? { id, outcome: "Definition unavailable in the saved specification" }
+      : requirement;
+  });
+}

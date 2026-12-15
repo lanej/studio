@@ -6,12 +6,16 @@ import { test, type TestContext } from "node:test";
 import {
   DefaultResourceLoader,
   ExtensionRunner,
+  initTheme,
   ModelRegistry,
   ModelRuntime,
   SessionManager,
   SettingsManager,
   type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
+import { ProcessTerminal, TuiAltScreen } from "@earendil-works/pi-tui";
+import { KeybindingsManager } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/keybindings.js";
+import { theme } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { existsSync } from "node:fs";
 import { registerProjectPolicy } from "../execution/policy.ts";
 import { registerDiscovery } from "../discovery/extension.ts";
@@ -1096,11 +1100,34 @@ await test("a recorded answer survives draft replays until its decision changes"
   const ask = runner.getToolDefinition("ask_user_question");
   assert.ok(ask !== undefined);
   const answer = "Keep production transcripts for seven days. Decide sandbox retention separately.";
+  initTheme("dark", false);
+  const terminal = new ProcessTerminal();
+  Object.defineProperties(terminal, { rows: { value: 24 }, columns: { value: 80 } });
+  terminal.hideCursor = () => {};
+  const tui = new TuiAltScreen(terminal);
   await runner.emitContext([]);
   await ask.execute("retention", { decisionId: decision.id, question, options: [] }, undefined, undefined, {
     ...toolContext,
     hasUI: true,
-    ui: { ...toolContext.ui, input: () => Promise.resolve(answer) },
+    ui: {
+      ...toolContext.ui,
+      custom(factory, options) {
+        return new Promise((resolve, reject) => {
+          Promise.resolve(factory(tui, theme, new KeybindingsManager(), resolve))
+            .then((component) => {
+              assert.equal(options?.overlay, true);
+              const handle = tui.showOverlay(component, { width: "100%" });
+              options.onHandle?.(handle);
+              component.render(80);
+              component.handleInput?.(`\x1b[200~${answer}\x1b[201~`);
+              component.handleInput?.("\r");
+              handle.hide();
+              component.dispose?.();
+            })
+            .catch(reject);
+        });
+      },
+    },
   });
   const answered = store.get(record.id).specification;
   assert.equal(answered?.exchange?.answer?.text, answer);

@@ -151,6 +151,7 @@
   "components/review-content.ts",
   "components/status.ts",
   "components/theme-identity.ts",
+  "components/workspace.ts",
   "config.example.toml",
   "config.ts",
   "config/paths.ts",

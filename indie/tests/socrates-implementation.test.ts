@@ -113,7 +113,10 @@ await test("a frozen specification and proposed breakdown never imply execution"
     display.rows.map(({ wave }) => wave),
     [1, 2],
   );
-  assert.match(display.rows[1]?.details ?? "", /Requirements · R1/u);
+  assert.match(
+    display.rows[1]?.details ?? "",
+    /Requirements · R1 · Definition unavailable in the saved specification/u,
+  );
   assert.match(display.rows[1]?.details ?? "", /Depends on · restore/u);
   assert.match(display.rows[0]?.details ?? "", /Worker · advanced\nReasoning · high/u);
 });

@@ -18,6 +18,6 @@ export async function socratesGuidance(): Promise<string> {
       .replaceAll("`/socrates`", "`/morris`");
     return [dialogue, dataChangePlanning, host].join("\n\n");
   } catch (cause) {
-    throw new Error("Cannot load the shared Socrates procedure from the installed driver package", { cause });
+    throw new Error("Cannot load the shared dialogue procedure for Morris from the installed Indie package", { cause });
   }
 }

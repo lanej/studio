@@ -40,4 +40,8 @@ These values are from [Sage Midnight](../../resources/sage-midnight.json); Indie
 2. **Secondary:** `✦ Indie` lockup for headings, README, app identity.
 3. **Tertiary:** director's chair with `✦` on the backrest for editorial contexts.
 
-At 16–20 px prefer the star alone; the chair needs larger rendering. The chair must not become a terminal glyph, replace the star in controls, or imply that Indie requires Producer. Preserve the existing Studio aperture as the collection identity. This branding change supplies assets and docs; replacing Studio's current runtime startup art and status glyph is a separate implementation requiring terminal verification.
+At 16–20 px prefer the star alone; the chair needs larger rendering. The chair must not become a terminal glyph, replace the star in controls, or imply that Indie requires Producer. Indie's lead status line uses the star. The Studio aperture identifies the collection and still appears in the startup art.
+
+## Morris
+
+[Morris](morris.md) has its own identity for discovery and specification work.

@@ -56,14 +56,14 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
     ctx.ui.notify(blocked, "error");
   };
   const lead = db.get(id);
-  let approvalPending = false;
+  let pendingApprovals = 0;
   let applyLeadTools: ((ctx: ExtensionContext) => void) | undefined;
   if (lead.leadPlan) {
     const keybindings = await loadLeadKeybindings();
     const openTasks = registerStudio(
       pi,
       {
-        approvalPending: () => approvalPending,
+        approvalPending: () => pendingApprovals > 0,
         activationBlocked: () =>
           submissions.size > 0 || ![Phase.Running, Phase.Verified, Phase.CheckFailed].includes(db.get(id).phase),
         trackedPullRequest: () => {
@@ -84,7 +84,7 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
         return record;
       },
       (active) => {
-        approvalPending = active;
+        pendingApprovals += active ? 1 : -1;
       },
       openTasks,
       keybindings,
@@ -93,7 +93,7 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
   registerActivation(
     pi,
     () =>
-      approvalPending ||
+      pendingApprovals > 0 ||
       submissions.size > 0 ||
       ![Phase.Running, Phase.Verified, Phase.CheckFailed].includes(db.get(id).phase),
   );

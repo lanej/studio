@@ -57,7 +57,7 @@ await test("a frozen specification from the previous driver still loads unchange
   assert.deepEqual(specRecord.parse(attempt), attempt);
 });
 
-await test("new Socrates authoring requires falsifiable obligations without rewriting legacy records", () => {
+await test("new Morris authoring requires falsifiable obligations without rewriting legacy records", () => {
   const historical = readySpecification("brief-v1");
   assert.deepEqual(specificationGaps(historical, "brief-v1"), []);
   const marked = { ...historical, authoringContract: "obligations-v1" as const };
@@ -565,7 +565,7 @@ await test("a recorded answer blocks readiness until it is incorporated in a sav
   assert.equal(coverageFresh(updated, "brief-v1"), true);
 });
 
-await test("Socrates readiness requires current evidence for every applicable property", () => {
+await test("Morris readiness requires current evidence for every applicable property", () => {
   const spec = readySpecification("brief-v1");
   assert.deepEqual(specificationGaps(spec, "brief-v1"), []);
   assert.ok(specificationGaps(spec, "new brief").length > 0);
