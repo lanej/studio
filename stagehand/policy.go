@@ -39,6 +39,7 @@ type policy struct {
 	reported         bool
 	localEnv         []string
 	ctx              context.Context
+	finishParent     int
 }
 
 func (p *policy) command(directory string, args ...string) ([]byte, error) {
@@ -87,6 +88,7 @@ func (p *policy) common() (string, error) {
 }
 
 func atomicJSON(path string, value any) (resultErr error) {
+	path = filepath.Clean(path)
 	if mkdirAllErr := os.MkdirAll(filepath.Dir(path), 0o750); mkdirAllErr != nil {
 		return mkdirAllErr
 	}

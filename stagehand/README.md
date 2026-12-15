@@ -15,12 +15,13 @@ STUDIO_RELEASE_TAG=$(git describe --tags --exact-match --match 'studio-v*') \
   sh stagehand/scripts/install-worktree "$(cat stagehand/VERSION)"
 ```
 
-Download the appropriate executable and adjacent SHA256 file from the versioned release, or use the installer:
+For a source checkout, build and install its matching executable:
 
 ```sh
-curl -fLsS https://github.com/lanej/worktree-manager/releases/download/v0.2.0/install-worktree -o /tmp/install-worktree
-sh /tmp/install-worktree 0.2.0
-worktree --version
+package_dir=$(mktemp -d)
+binary=$(sh stagehand/scripts/build-release.sh "$package_dir")
+WORKTREE_INSTALL_BINARY="$binary" sh stagehand/scripts/install-worktree "$(cat stagehand/VERSION)"
+stagehand --version
 ```
 
 The installer places the executable at `~/.local/bin/worktree`, verifies its checksum and version, and records an ownership receipt. The Studio installer also adds `stagehand` as a symlink to the same executable and preserves any existing command at that path. Repeated installations reuse a verified binary. Existing unmanaged executables, symlinks, modified binaries, and destinations changed during downloading are retained with an error. For an offline package, set `WORKTREE_INSTALL_BINARY=/absolute/path/to/worktree-PLATFORM-ARCH`; keep its adjacent `.sha256` file.
@@ -29,13 +30,12 @@ The installer places the executable at `~/.local/bin/worktree`, verifies its che
 
 ```sh
 # From an existing repository; the default .worktrees/ destination must be ignored.
-worktree create --json
-# Use the returned path and task ID. Each request creates a fresh named branch/checkout.
-worktree status
-worktree finish TASK_ID
-worktree prune --all                 # Preview only.
-worktree prune --all --apply         # Recheck and explicitly remove eligible candidates.
+stagehand start feature/example
+# Work in the printed checkout and commit your changes.
+stagehand finish             # From any directory inside the checkout.
 ```
+
+From outside the checkout, use `stagehand finish PATH` with its root. If your shell was inside the removed checkout, change back to an existing directory. Use `prune` separately for garbage collection.
 
 Creation defaults to local `HEAD` and never fetches or resets an existing branch. The default path is `<primary>/.worktrees/<agent>-<8-hex>`, for example `.worktrees/codex-a3f92c1e/`, even when called from a linked checkout. `--agent` accepts a lowercase letter/digit followed by up to 47 lowercase letters, digits or hyphens. The full random 128-bit allocation ID remains the durable identity. Generated path or branch collisions retry up to 16 identities without reusing existing work.
 
@@ -58,9 +58,9 @@ No task name is required: omit `--branch` to generate `worktree/<agent>-<8-hex>`
 
 Use `--base REF`, `--path PATH`, and `--repo PATH` to choose the source or destination. An explicit path is required for bare repositories. Default destinations must be ignored and cannot redirect through symlinks; there is no temporary-directory fallback. Explicit `--path` remains available for deliberate alternate locations, excluding Git's administrative directories. Agent launchers use the default placement. An existing directory is never reused.
 
-New tasks have a native Git lock and a durable task record. Finishing removes only the task's own lock and changes its lifecycle state; it does not delete the checkout. A manual Git unlock does not mark the task finished. Locks changed by another owner are preserved. Native Git remains authoritative: moving a checkout preserves its task identity, while a later checkout reusing its old path is a separate registration.
+Finish checks the active registration and owner before using the same guarded removal as prune. Launchers that supplied an owner at allocation must set the matching `WORKTREE_AGENT` and `WORKTREE_OWNER_ID` when finishing. No task ID is accepted. Recent and unmerged commits on a named branch are safe to keep. Dirty files, valuable ignored files, other locks, active processes and unfinished Git operations block removal. Only the invoking parent's working directory is exempt when finishing from inside. The manager verifies removal from Git and disk, records `removed` and leaves branches intact. Legacy `finished` records remain readable.
 
-If a hook fails after Git has created a checkout, creation can return nonzero with an active task and an existing path. If the result cannot be confirmed, the task remains uncertain and protects its associated repository until explicitly finished. Inspect the returned result and Git state before retrying. Do not assume that an error rolled back Git.
+If a hook fails after Git has created a checkout, creation can return nonzero with an active task and an existing path. If the result cannot be confirmed, the task remains uncertain and protects its associated repository until reconciled. Inspect the returned result and Git state before retrying. Do not assume that an error rolled back Git.
 
 ## Discover and track existing worktrees
 
@@ -122,7 +122,7 @@ Run `worktree prune --help` for the complete inherited cleanup contract. The fir
 
 All public data commands support `--json` with a `schema_version: 1`, `command`, and `result` envelope. Exact numeric values are decimal strings. Filesystem-byte surrogate escapes remain intact. Failures before a result use an `error` envelope with `code`, `outcome`, and `message`; stderr carries diagnostics. A nonzero exit with a result can describe a confirmed checkout plus a hook failure or an incomplete report.
 
-When the environment identifies a calling agent, `create` and `finish` return compact JSON automatically, including when `--json` is supplied. Their result contains only `id`, `path`, `branch`, `state`, `agent`, optional `owner_id`, and any `error`, retaining the full task ID, ownership verification fields, and failure evidence needed to act safely. Pass `--verbose` to either command for the full task record. Full records remain persisted and available through `status`. Detected agents also receive JSON automatically from `status`. Without a detected agent, these commands print human-readable output unless `--json` is supplied.
+`start` and `finish` use compact results by default. Detected agents receive JSON automatically for these commands, `create` and `status`. Compact output includes the path, branch, state, agent, optional owner and any error. Use `--verbose` for the full registration record. The lower-level `create` command retains full results for manual callers.
 
 Use `worktree status --owner-id ID` to look up a prior allocation by its recorded owner. This checks matching task records against Git without reconciling the global repository registry or measuring disk use. A complete empty result means the manager has no task record for that owner. An incomplete result exits nonzero and retains any task observations and errors. A creation that has yet to settle or a checkout with conflicting registration evidence remains incomplete.
 

@@ -67,9 +67,10 @@ func TestArchiveCleanup(t *testing.T) {
 	f.fail(f.binary, "internal-task-check", path)
 
 	// Older releases could finish a task before removing its checkout.
-	f.call("finish", id)
+	f.git("worktree", "unlock", path)
 	taskFile := filepath.Join(f.env["XDG_STATE_HOME"], "worktree-manager", "tasks", id+".json")
 	record := lifecycleJSON(t, f.read(taskFile))
+	record["state"] = "finished"
 	record["archive_retired"] = true
 
 	data, err := json.Marshal(record)
@@ -121,7 +122,7 @@ func TestArchiveCleanup(t *testing.T) {
 	f.run("sqlite3", database, fmt.Sprintf("INSERT INTO threads VALUES ('sibling',%s,0,NULL,%d);", sqlLiteral(path), now))
 	f.fail(f.binary, "internal-task-check", path)
 	moved := filepath.Join(f.repo, ".worktrees", "moved")
-	f.git("worktree", "move", path, moved)
+	f.git("worktree", "move", "--force", "--force", path, moved)
 	f.run("sqlite3", database, fmt.Sprintf("UPDATE threads SET cwd=%s WHERE id='sibling';", sqlLiteral(moved)))
 	f.fail(f.binary, "internal-task-check", moved)
 	// A replacement registration at the old path must never be authorized by this task.
@@ -133,7 +134,7 @@ func TestArchiveCleanup(t *testing.T) {
 	lifecycleCheck(t, movedRow["reason"] == "active task" && f.exists(moved) && f.exists(path),
 		"prune lost the retained task or affected the replacement checkout: %v", movedRow)
 	f.git("worktree", "remove", path)
-	f.git("worktree", "move", moved, path)
+	f.git("worktree", "move", "--force", "--force", moved, path)
 	f.run("sqlite3", database, "DELETE FROM threads WHERE id='sibling';")
 	lifecycleRemove(f, filepath.Join(path, "valuable"))
 	f.write(filepath.Join(f.repo, ".git", "info", "exclude"), "private\n")
@@ -156,8 +157,8 @@ func TestArchiveCleanup(t *testing.T) {
 
 	f.git("show-ref", "--verify", "refs/heads/"+branch)
 	lifecycleCheck(t, f.git("show", branch+":tracked") == "unmerged committed work", "unmerged commit lost")
-	finished := lifecycleObject(t, lifecycleJSON(t, f.run(f.binary, "finish", id, "--json").stdout)["result"])
-	lifecycleCheck(t, finished["state"] == "finished", "unexpected state: %v", finished)
+	finished := lifecycleRow(t, f.call("status"), "tasks", "id", id)
+	lifecycleCheck(t, finished["state"] == "finished", "unexpected legacy state: %v", finished)
 }
 
 func sqlLiteral(value string) string {
@@ -223,5 +224,22 @@ func TestPruneArchivedCodexOwner(t *testing.T) {
 	f.git("show-ref", "--verify", "refs/heads/"+branch)
 
 	finished := lifecycleRow(t, f.call("status"), "tasks", "id", id)
-	lifecycleCheck(t, finished["state"] == "finished", "successful prune did not finish the task: %v", finished)
+	lifecycleCheck(t, finished["state"] == "removed", "successful prune did not finish the task: %v", finished)
+}
+
+func TestFinishArchivedOwner(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	f.mkdir(f.env["CODEX_HOME"])
+	database := filepath.Join(f.env["CODEX_HOME"], "state_5.sqlite")
+	f.run("sqlite3", database, "CREATE TABLE threads (id TEXT, cwd TEXT, archived INTEGER, archived_at INTEGER, updated_at INTEGER);")
+	f.env["WORKTREE_AGENT"] = "codex"
+	f.env["WORKTREE_OWNER_ID"] = "archive-owner"
+	created := f.call("start")
+	path := lifecycleString(t, created, "path")
+	now := time.Now().Unix()
+	f.run("sqlite3", database, fmt.Sprintf("INSERT INTO threads VALUES ('archive-owner',%s,1,%d,%d);", sqlLiteral(f.repo), now, now))
+	f.write(f.env["WORKTREE_CONFIG"], `{"archive_cleanup":{"enabled":true,"grace_period":"0"}}`)
+	result := f.call("finish", path)
+	lifecycleCheck(t, result["state"] == "removed" && !f.exists(path), "explicit finish conflicted with archive eligibility: %v", result)
 }

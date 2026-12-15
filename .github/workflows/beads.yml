@@ -93,6 +93,9 @@ on:
       - 'stagehand/internal/**'
       - 'stagehand/go.mod'
       - 'stagehand/go.sum'
+      - 'stagehand/VERSION'
+      - 'stagehand/scripts/build-release.sh'
+      - 'stagehand/scripts/install-worktree'
       - 'indie/tsconfig.json'
   pull_request:
     paths: *paths
@@ -130,12 +133,15 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y bubblewrap fonts-dejavu-mono
-      - name: Install acceptance worktree manager
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: stagehand/go.mod
+          cache-dependency-path: stagehand/go.sum
+      - name: Build and install collection Stagehand
         run: |
-          mkdir -p "$RUNNER_TEMP/manager"
-          cd ../stagehand
-          go build -o "$RUNNER_TEMP/manager/worktree" .
-          echo "$RUNNER_TEMP/manager" >> "$GITHUB_PATH"
+          binary=$(sh ../stagehand/scripts/build-release.sh "$RUNNER_TEMP/stagehand")
+          HOME="$RUNNER_TEMP/manager" WORKTREE_INSTALL_BINARY="$binary" sh ../stagehand/scripts/install-worktree "$(cat ../stagehand/VERSION)"
+          echo "$RUNNER_TEMP/manager/.local/bin" >> "$GITHUB_PATH"
       - name: Install the pinned external Beads fixture
         id: fixture
         run: |

@@ -80,8 +80,8 @@ func show(command string, value any) error {
 	}
 
 	switch command {
-	case "create", "finish":
-		if _, err := fmt.Fprintf(os.Stdout, "Task %s: %s\nAgent: %s\nOwner: %s\nPath: %s\nBranch: %s\n", printable(object["id"]), printable(object["state"]), printable(object["agent"]), printable(object["owner_id"]), printable(object["path"]), printable(object["branch"])); err != nil {
+	case "start", "create", "finish":
+		if _, err := fmt.Fprintf(os.Stdout, "Worktree %s\nAgent: %s\nOwner: %s\nPath: %s\nBranch: %s\n", printable(object["state"]), printable(object["agent"]), printable(object["owner_id"]), printable(object["path"]), printable(object["branch"])); err != nil {
 			return err
 		}
 
@@ -155,7 +155,7 @@ func show(command string, value any) error {
 		}
 
 		if tasks, validTasks := object["tasks"].([]any); validTasks && len(tasks) > 0 {
-			if _, err := fmt.Fprintln(os.Stdout, "\nTASK                              STATE       AGENT  OWNER  OWNER STATUS  BRANCH  PATH"); err != nil {
+			if _, err := fmt.Fprintln(os.Stdout, "\nSTATE       AGENT  OWNER  OWNER STATUS  BRANCH  PATH"); err != nil {
 				return err
 			}
 
@@ -175,7 +175,7 @@ func show(command string, value any) error {
 					branch = task["observed_branch"]
 				}
 
-				if _, err := fmt.Fprintf(os.Stdout, "%s  %-10s  %s  %s  %s  %s  %s\n", printable(task["id"]), printable(task["state"]), printable(task["agent"]), printable(task["owner_id"]), printable(task["owner_status"]), printable(branch), printable(path)); err != nil {
+				if _, err := fmt.Fprintf(os.Stdout, "%-10s  %s  %s  %s  %s  %s\n", printable(task["state"]), printable(task["agent"]), printable(task["owner_id"]), printable(task["owner_status"]), printable(branch), printable(path)); err != nil {
 					return err
 				}
 			}
@@ -227,7 +227,7 @@ func showOwnerStatus(report map[string]any, owner any) error {
 			path = row["path"]
 		}
 
-		if _, err := fmt.Fprintf(os.Stdout, "Task %s (%s): %s at %s\n", printable(row["id"]), printable(row["state"]), printable(row["observation"]), printable(path)); err != nil {
+		if _, err := fmt.Fprintf(os.Stdout, "Worktree (%s): %s at %s\n", printable(row["state"]), printable(row["observation"]), printable(path)); err != nil {
 			return err
 		}
 

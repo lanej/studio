@@ -788,7 +788,7 @@ print_json() {
 
 load_activity() {
     activity_ok=0
-    if command -v lsof >/dev/null 2>&1 && lsof -nP -u "$(id -u)" -Fn > "$scratch/activity" 2>/dev/null; then
+    if command -v lsof >/dev/null 2>&1 && lsof -nP -u "$(id -u)" -Ffn > "$scratch/activity" 2>/dev/null; then
         activity_ok=1
     else
         stop_spinner
@@ -798,9 +798,17 @@ load_activity() {
 }
 
 inspect_activity() {
-    local path="$1" open_path
+    local path="$1" open_path activity_pid="" activity_fd=""
     [[ "$activity_ok" -eq 1 ]] || { CHECK_REASON="activity unavailable"; return 1; }
     while IFS= read -r open_path; do
+        case "$open_path" in
+            p*) activity_pid="${open_path#p}"; activity_fd=""; continue ;;
+            f*) activity_fd="${open_path#f}"; continue ;;
+        esac
+        # Only the invoking parent's cwd may follow finish into the checkout.
+        if [[ -n ${WORKTREE_MANAGER_FINISH_PARENT:-} && "$activity_pid" == "$WORKTREE_MANAGER_FINISH_PARENT" && "$activity_fd" == cwd ]]; then
+            continue
+        fi
         [[ "$open_path" == n/* ]] || continue
         open_path="${open_path#n}"
         case "$open_path" in
@@ -1228,6 +1236,14 @@ inspect_stale() {
     [[ "$RECHECK" -eq 0 ]] || load_activity
     [[ "$activity_ok" -eq 1 ]] || { CHECK_REASON="activity unavailable"; return 1; }
     while IFS= read -r open_path; do
+        case "$open_path" in
+            p*) activity_pid="${open_path#p}"; activity_fd=""; continue ;;
+            f*) activity_fd="${open_path#f}"; continue ;;
+        esac
+        # Only the invoking parent's cwd may follow finish into the checkout.
+        if [[ -n ${WORKTREE_MANAGER_FINISH_PARENT:-} && "$activity_pid" == "$WORKTREE_MANAGER_FINISH_PARENT" && "$activity_fd" == cwd ]]; then
+            continue
+        fi
         case "${open_path#n}" in
             "$path"|"$path (deleted)"|"$path"/*) CHECK_REASON="active process"; return 1 ;;
         esac

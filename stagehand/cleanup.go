@@ -146,6 +146,10 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 		filtered = append(filtered, "WORKTREE_MANAGER_ARCHIVE_HOOK_OWNER="+p.archiveHookOwner)
 	}
 
+	if p.finishParent > 0 {
+		filtered = append(filtered, fmt.Sprintf("WORKTREE_MANAGER_FINISH_PARENT=%d", p.finishParent))
+	}
+
 	filtered = append(filtered, "WORKTREE_MANAGER_EXECUTABLE="+executable, "TMPDIR="+stage)
 
 	for _, field := range []struct {
@@ -209,7 +213,8 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 	return result, err
 }
 
-func (p *policy) prune(args []string) (status int, resultErr error) {
+func (p *policy) prune(args []string) (int, error) { return p.pruneTarget(args, nil) }
+func (p *policy) pruneTarget(args []string, finishing *task) (status int, resultErr error) {
 	cleanArgs, options, parseErr := pruneArguments(args)
 	if parseErr != nil {
 		return 2, parseErr
@@ -229,7 +234,7 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 
 	var archived map[string]pruneArchiveCandidate
 
-	if !options.force && !contains(cleanArgs, "--wip-push") &&
+	if finishing == nil && !options.force && !contains(cleanArgs, "--wip-push") &&
 		!contains(cleanArgs, "--accept-dirty") && !contains(cleanArgs, "--accept-ignored") {
 		var archiveErr error
 
@@ -283,7 +288,9 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 
 	var forcedTask task
 
-	if options.force && options.target != "" {
+	if finishing != nil {
+		forcedTask = *finishing
+	} else if options.force && options.target != "" {
 		_, statErr := os.Lstat(options.target)
 		if !errors.Is(statErr, os.ErrNotExist) {
 			selected, err := p.selectForceTask(options.target)
@@ -433,14 +440,14 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 	}
 
 	if forcedTask.ID != "" && contains(applied.Removed, string(forcedTask.Path)) {
-		if finishErr := finishRemovedTask(forcedTask); finishErr != nil {
+		if finishErr := finishRemovedTask(&forcedTask); finishErr != nil {
 			lockProblems = append(lockProblems, "removed checkout; could not finish task "+forcedTask.ID+": "+finishErr.Error())
 		}
 	}
 
 	for _, path := range applied.Removed {
 		if candidate, ok := archived[path]; ok {
-			if finishErr := finishRemovedTask(candidate.task); finishErr != nil {
+			if finishErr := finishRemovedTask(&candidate.task); finishErr != nil {
 				lockProblems = append(lockProblems, "removed archived checkout; could not finish task "+candidate.task.ID+": "+finishErr.Error())
 			}
 		}
@@ -543,6 +550,34 @@ func (p *policy) prune(args []string) (status int, resultErr error) {
 			row["outcome"] = "unknown"
 			status = 1
 		}
+	}
+
+	if finishing != nil {
+		if len(lockProblems) > 0 {
+			return 1, errors.New(strings.Join(lockProblems, ", "))
+		}
+
+		for _, item := range rows {
+			row, valid := item.(map[string]any)
+			if !valid {
+				return 1, errors.New("invalid cleanup row")
+			}
+
+			if row["path"] != string(finishing.Path) {
+				continue
+			}
+
+			if row["outcome"] == "removed" && forcedTask.State == taskRemoved && status == 0 {
+				*finishing = forcedTask
+				return 0, nil
+			}
+
+			if !removalAction(fmt.Sprint(row["action"])) {
+				return 1, fmt.Errorf("checkout retained: %v", row["reason"])
+			}
+		}
+
+		return 1, errors.New("checkout removal could not be confirmed")
 	}
 
 	report["outcome"] = "applied"
