@@ -93,6 +93,9 @@ on:
       - 'stagehand/internal/**'
       - 'stagehand/go.mod'
       - 'stagehand/go.sum'
+      - 'stagehand/VERSION'
+      - 'stagehand/scripts/build-release.sh'
+      - 'stagehand/scripts/install-worktree'
       - 'indie/tsconfig.json'
   pull_request:
     paths: *paths

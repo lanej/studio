@@ -79,8 +79,14 @@ test.skipIf(!existsSync(new URL("collection-release.yml", collectionWorkflows)))
       "indie/docs/assets/diagram-containers.png": ["check.yml", "documentation.yml"],
       "indie/docs/assets/webhook-redelivery.mmd": ["check.yml", "documentation.yml"],
       "stagehand/scripts/test.sh": ["stagehand-go-quality.yml", "stagehand-native.yml"],
-      "stagehand/scripts/install-worktree": ["stagehand-go-quality.yml", "stagehand-native.yml"],
-      "stagehand/internal/cleanup.sh": ["beads.yml", "stagehand-go-quality.yml", "stagehand-native.yml"],
+      "stagehand/scripts/install-worktree": [
+        "beads.yml",
+        "check.yml",
+        "stagehand-go-quality.yml",
+        "stagehand-native.yml",
+      ],
+      "stagehand/internal/cleanup.sh": ["beads.yml", "check.yml", "stagehand-go-quality.yml", "stagehand-native.yml"],
+      "stagehand/main.go": ["beads.yml", "check.yml", "stagehand-go-quality.yml", "stagehand-native.yml"],
       "publisher/src/cli.ts": ["publisher-checks.yml", "publisher-typescript-quality.yml"],
       "publisher/proto/octomanager/v2/operations.proto": [
         "documentation.yml",

@@ -5,7 +5,13 @@ on:
     branches: [main]
     paths: &paths
       - '.github/workflows/check.yml'
-      - 'stagehand/**'
+      - 'stagehand/**/*.go'
+      - 'stagehand/internal/**'
+      - 'stagehand/go.mod'
+      - 'stagehand/go.sum'
+      - 'stagehand/VERSION'
+      - 'stagehand/scripts/build-release.sh'
+      - 'stagehand/scripts/install-worktree'
       - 'indie/.prettierrc.json'
       - 'indie/.typescript-quality.json'
       - 'indie/.typescript-quality/**'
