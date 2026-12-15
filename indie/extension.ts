@@ -18,6 +18,7 @@ import { installStartupPieces } from "./lead/startup-pieces.ts";
 import { registerMermaidPreview } from "./diagram/mermaid-preview.ts";
 import { registerMermaidTool } from "./diagram/mermaid-tool.ts";
 import { registerSearchRendering } from "./model-tools/search-renderer.ts";
+import { registerCodemodeRendering } from "./model-tools/codemode-renderer.ts";
 import { registerReadRendering } from "./model-tools/read-renderer.ts";
 import { installFooter } from "./lead/footer.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -149,6 +150,7 @@ export function registerStudio(
   registerMermaidPreview(pi);
   registerMermaidTool(pi);
   registerSearchRendering(pi);
+  registerCodemodeRendering(pi);
   registerReadRendering(pi, readDirectory);
   const release = () => {
     lifecycle++;
