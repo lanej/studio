@@ -217,7 +217,8 @@ export async function renderMermaidArtifact(
       let browserConfig: string | undefined;
       for (const format of missing) {
         const destination = join(drafts, `diagram.${format}`);
-        const args = ["-i", input, "-o", destination, "-c", config, "-t", theme, "-b", background];
+        // Older mmdc versions accept Sage Midnight's "base" theme in the config but reject it via -t.
+        const args = ["-i", input, "-o", destination, "-c", config, "-b", background];
         try {
           await runRenderer(
             options.executable ?? "mmdc",
