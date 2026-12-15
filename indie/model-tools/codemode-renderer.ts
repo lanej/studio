@@ -6,6 +6,7 @@ import {
   type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, Text, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { selectorText } from "@lanej/pi-components";
 import { tokenizer } from "acorn";
 import { z } from "zod";
 
@@ -143,6 +144,27 @@ function isDocument(value: string) {
   return value.includes("\n") && /^ {0,3}#{1,6}[ \t]+\S/mu.test(value) && !/[^\P{Cc}\n\r\t]/u.test(value);
 }
 
+// Only the last ten rows are visible while collapsed. Keep extra context
+// for wrapping and syntax, without highlighting the whole history per frame.
+function liveTail(parts: Part[]): Part[] {
+  let remaining = 4096;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const part = parts[i];
+    if (!part) continue;
+    const text = "code" in part ? part.code : part.markdown;
+    remaining -= text.length;
+    if (remaining >= 0) continue;
+    // Never cut away the opener of a Markdown code fence.
+    if ("markdown" in part && /^ {0,3}(?:`{3}|~{3})/mu.test(text)) return i === 0 ? parts : parts.slice(i);
+    const start = -remaining;
+    const line = text.lastIndexOf("\n", start - 1) + 1;
+    const tail = text.slice(Math.max(line, start - 512));
+    const first = "code" in part ? { code: tail } : { markdown: tail };
+    return [first, ...parts.slice(i + 1)];
+  }
+  return parts;
+}
+
 interface Preview {
   source: string;
   parts: Part[];
@@ -161,7 +183,7 @@ export function registerCodemodeRendering(pi: Pick<ExtensionAPI, "registerToolRe
         const parsed = script.safeParse(args);
         const native = (raw: unknown) => call(raw, theme, { ...context, lastComponent: undefined });
         if (!parsed.success) return native(args);
-        const source = parsed.data.code;
+        const source = selectorText(parsed.data.code.replaceAll("\r\n", "\n"));
         const streaming = !context.argsComplete && context.isPartial && !context.executionStarted;
         const state: unknown = context.state;
         if (typeof state !== "object" || state === null) return native(args);
@@ -184,7 +206,8 @@ export function registerCodemodeRendering(pi: Pick<ExtensionAPI, "registerToolRe
             },
           );
         }
-        const parts = preview.parts;
+        const parts = streaming && !context.expanded ? liveTail(preview.parts) : preview.parts;
+        const clipped = parts !== preview.parts;
         const body = new Container();
         body.addChild(native({ code: "" }));
         for (const [index, part] of parts.entries()) {
@@ -199,16 +222,17 @@ export function registerCodemodeRendering(pi: Pick<ExtensionAPI, "registerToolRe
           },
           render(width) {
             const rows = body.render(width);
-            if (rows.length <= 11) return rows;
+            if (!clipped && rows.length <= 11) return rows;
+            const count = clipped ? "" : `${String(rows.length - 11)} `;
             const hint = new Text(
               theme.fg(
                 "muted",
-                `… ${String(rows.length - 11)} ${streaming ? "earlier" : "more"} lines · ${keyHint("app.tools.expand", "to expand")}`,
+                `… ${count}${streaming ? "earlier" : "more"} lines · ${keyHint("app.tools.expand", "to expand")}`,
               ),
               0,
               0,
             );
-            if (streaming) return [...rows.slice(0, 1), ...hint.render(width), ...rows.slice(-10)];
+            if (streaming) return [...rows.slice(0, 1), ...hint.render(width), ...rows.slice(1).slice(-10)];
             return [...rows.slice(0, 11), ...hint.render(width)];
           },
         };

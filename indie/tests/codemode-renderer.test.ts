@@ -56,9 +56,12 @@ await test("Pi formats a streaming spec and surrounding calls without changing e
   row.setExpanded(false);
   assert.match(read(), /earlier lines/u);
   assert.match(read(), /const next/u);
-  row.setExpanded(true);
   const longSpec = "const spec=`# **Streaming**\n\n" + "Prose with semicolons; ".repeat(3000);
   row.updateArgs({ code: `${longSpec}still arriving` });
+  assert.match(read(), /earlier lines/u);
+  assert.match(read(), /still arriving/u);
+  row.setExpanded(true);
+  assert.match(read(), /Streaming/u);
   assert.doesNotMatch(read(), /\*\*Streaming/u);
   assert.match(read(), /still arriving/u);
   row.updateArgs(args);
