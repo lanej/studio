@@ -42,7 +42,12 @@ const defaultSymbols: typeof sageSymbols = {
   applying: "◐",
   implementing: "◆",
 };
-const primaryStatus = new Set<string>([FooterStatus.Bead, FooterStatus.Plan, FooterStatus.Morris]);
+const primaryStatus = new Set<string>([
+  FooterStatus.Bead,
+  FooterStatus.Plan,
+  FooterStatus.Morris,
+  FooterStatus.Workspace,
+]);
 const morrisPrimaryStatus = new Set<string>([...primaryStatus, FooterStatus.Attendance]);
 
 const modeGlyph = {
@@ -185,7 +190,15 @@ export function installFooter(
         const pathWidth = visibleWidth(`${marker} ${directory}`);
         const minimumPath = Math.min(pathWidth, inner, Math.max(8, Math.floor(inner / 4)));
         const modelBudget = Math.max(0, inner - minimumPath - 1);
-        const modelLabel = truncateToWidth(model, modelBudget);
+        const morrisStatus = clean(statuses.get(FooterStatus.Morris) ?? "");
+        const workspaceStatus = clean(statuses.get(FooterStatus.Workspace) ?? "");
+        const attendance = statuses.get(FooterStatus.Attendance);
+        const unattendedStatus = morrisStatus !== "" && attendance === AttendanceLabel.Unattended ? attendance : "";
+        const statusWidth = [workspaceStatus, unattendedStatus, morrisStatus].reduce(
+          (width, status) => width + (status === "" ? 0 : visibleWidth(status) + visibleWidth(separator)),
+          0,
+        );
+        const modelLabel = truncateToWidth(model, Math.max(0, modelBudget - statusWidth));
         let remaining = Math.max(0, modelBudget - visibleWidth(modelLabel));
         const fit = (value: string): string => {
           const cells = visibleWidth(value) + visibleWidth(separator);
@@ -194,9 +207,8 @@ export function installFooter(
           return value;
         };
 
-        const morrisStatus = clean(statuses.get(FooterStatus.Morris) ?? "");
-        const attendance = statuses.get(FooterStatus.Attendance);
-        const unattended = morrisStatus !== "" && attendance === AttendanceLabel.Unattended ? fit(attendance) : "";
+        const reopen = fit(workspaceStatus);
+        const unattended = fit(unattendedStatus);
         const morris = fit(morrisStatus);
         const context = fit(
           usage > 0 ? theme.fg("syntaxFunction", `${symbols.contextUsage}${Math.round(usage).toString()}%`) : "",
@@ -247,7 +259,7 @@ export function installFooter(
         const secondary = [...statuses].flatMap(([key, value]) =>
           reservedStatus.has(key) || value.trim() === "" ? [] : [fit(value)],
         );
-        const left = [task, morris, unattended, branchLabel, changes, pr, ...secondary]
+        const left = [task, morris, unattended, reopen, branchLabel, changes, pr, ...secondary]
           .filter((part) => part !== "")
           .join(separator);
         const right = [theme.fg("accent", modelLabel), reasoningLevel, context, tokens, price]

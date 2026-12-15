@@ -15,7 +15,7 @@ import {
   showAttachedWidget,
 } from "./floating-pane.ts";
 
-import { morrisLabel } from "./status.ts";
+import { FooterStatus, morrisLabel } from "./status.ts";
 
 type WorkspaceContext = { ui: Pick<ExtensionUIContext, "custom"> & Partial<Pick<ExtensionUIContext, "setStatus">> };
 type WorkspaceOptions = NonNullable<Parameters<ExtensionUIContext["custom"]>[1]>;
@@ -27,8 +27,27 @@ type WorkspaceFactory<T> = (
   height: () => number,
 ) => WorkspaceComponent;
 
-const activeWorkspaces = new WeakMap<TUI, () => void>();
-const workspaceStatus = "indie:socrates-workspace";
+type WorkspaceActivation = (active: boolean) => void;
+const workspaces = new WeakMap<TUI, WorkspaceActivation[]>();
+
+function activateWorkspace(tui: TUI, setActive: WorkspaceActivation, drawer = false): () => void {
+  const stack = workspaces.get(tui) ?? [];
+  workspaces.set(tui, stack);
+  if (drawer && stack.length > 0) {
+    stack.unshift(setActive);
+    setActive(false);
+  } else {
+    stack.at(-1)?.(false);
+    stack.push(setActive);
+    setActive(true);
+  }
+  return () => {
+    const wasActive = stack.at(-1) === setActive;
+    stack.splice(stack.indexOf(setActive), 1);
+    if (wasActive) stack.at(-1)?.(true);
+    if (stack.length === 0) workspaces.delete(tui);
+  };
+}
 
 export function showWorkspace<T>(
   ctx: WorkspaceContext,
@@ -37,18 +56,10 @@ export function showWorkspace<T>(
   blocked?: WorkspaceOptions["blocked"],
 ): Promise<T> {
   let handle: OverlayHandle | undefined;
+  let syncOnMount: (() => void) | undefined;
   let finishOnMount: (() => void) | undefined;
   return ctx.ui.custom<T>(
     (tui, theme, _keys, done) => {
-      const reopen = activeWorkspaces.get(tui);
-      if (reopen) {
-        reopen();
-        queueMicrotask(() => {
-          done(dismissed);
-        });
-        return { render: () => [], invalidate() {} };
-      }
-
       const height = () => Math.max(0, tui.terminal.rows - 1);
       const panel = create(
         tui,
@@ -63,18 +74,25 @@ export function showWorkspace<T>(
         height,
       );
       let displayed = false;
-      const setHidden = (hidden: boolean) => {
-        if (!handle || handle.isHidden() === hidden) return;
+      let hidden = false;
+      let active = false;
+      let returnFocus: Component | null = null;
+      const update = () => {
         displayed = false;
-        handle.setHidden(hidden);
-        ctx.ui.setStatus?.(workspaceStatus, hidden ? "F6 reopen" : undefined);
+        handle?.setHidden(!active || hidden);
+        if (active) ctx.ui.setStatus?.(FooterStatus.Workspace, hidden ? "F6 reopen" : undefined);
       };
-      activeWorkspaces.set(tui, () => {
-        setHidden(false);
+      const deactivate = activateWorkspace(tui, (next) => {
+        active = next;
+        if (active && !handle) returnFocus = currentPaneFocus(tui);
+        update();
       });
+      syncOnMount = update;
       const unsubscribe = tui.addInputListener((input) => {
-        if (!handle || !matchesKey(input, "f6")) return undefined;
-        setHidden(!handle.isHidden());
+        if (!active || !handle || !matchesKey(input, "f6")) return undefined;
+        if (hidden ? currentPaneFocus(tui) !== returnFocus : !handle.isFocused()) return undefined;
+        hidden = !hidden;
+        update();
         return { consume: true };
       });
 
@@ -110,8 +128,8 @@ export function showWorkspace<T>(
         },
         dispose() {
           unsubscribe();
-          activeWorkspaces.delete(tui);
-          ctx.ui.setStatus?.(workspaceStatus, undefined);
+          if (active) ctx.ui.setStatus?.(FooterStatus.Workspace, undefined);
+          deactivate();
           panel.dispose?.();
           done(dismissed);
         },
@@ -122,6 +140,7 @@ export function showWorkspace<T>(
       ...(blocked === undefined ? {} : { blocked }),
       onHandle(opened) {
         handle = opened;
+        syncOnMount?.();
         finishOnMount?.();
       },
     },
@@ -145,35 +164,29 @@ export function showWorkspaceDrawer(
 ): Promise<undefined> {
   return showAttachedWidget(
     ui,
-    workspaceStatus,
+    FooterStatus.Workspace,
     undefined,
     (tui, theme, done) => {
-      const reopen = activeWorkspaces.get(tui);
-      if (reopen) {
-        reopen();
-        queueMicrotask(() => {
-          done(undefined);
-        });
-        return { render: () => [], invalidate() {} };
-      }
-
       const previous = currentPaneFocus(tui);
       const height = () => attachedPaneHeight(tui.terminal.rows) - 1;
       const panel = create(tui, theme, done, height);
       let hidden = false;
+      let active = false;
       let displayed = false;
-      const setHidden = (next: boolean) => {
-        if (hidden === next) return;
-        hidden = next;
+      const update = () => {
+        const visible = active && !hidden;
         displayed = false;
-        tui.setFocus(hidden ? previous : drawer);
-        ui.setStatus(workspaceStatus, hidden ? "F6 reopen" : undefined);
-        visibilityChanged(!hidden);
+        if (visible) tui.setFocus(drawer);
+        else if (currentPaneFocus(tui) === drawer) tui.setFocus(previous);
+        if (active) ui.setStatus(FooterStatus.Workspace, hidden ? "F6 reopen" : undefined);
+        visibilityChanged(visible);
         tui.requestRender();
       };
       const unsubscribe = tui.addInputListener((input) => {
-        if (!matchesKey(input, "f6")) return undefined;
-        setHidden(!hidden);
+        if (!active || !matchesKey(input, "f6")) return undefined;
+        if (currentPaneFocus(tui) !== (hidden ? previous : drawer)) return undefined;
+        hidden = !hidden;
+        update();
         return { consume: true };
       });
       const drawer: WorkspaceComponent = {
@@ -184,8 +197,8 @@ export function showWorkspaceDrawer(
           panel.invalidate();
         },
         render(width) {
-          displayed = !hidden;
-          if (hidden) return [];
+          displayed = active && !hidden;
+          if (!displayed) return [];
           return [...panel.render(width).slice(0, height()), workspaceFooter(theme, width)];
         },
         handleInput(input) {
@@ -198,17 +211,16 @@ export function showWorkspaceDrawer(
         },
         dispose() {
           unsubscribe();
-          activeWorkspaces.delete(tui);
-          ui.setStatus(workspaceStatus, undefined);
+          if (active) ui.setStatus(FooterStatus.Workspace, undefined);
+          deactivate();
           panel.dispose?.();
           visibilityChanged(false);
         },
       };
-      activeWorkspaces.set(tui, () => {
-        setHidden(false);
+      const deactivate = activateWorkspace(tui, (next) => {
+        active = next;
+        update();
       });
-      visibilityChanged(true);
-      tui.setFocus(drawer);
       return drawer;
     },
     { focus: false },

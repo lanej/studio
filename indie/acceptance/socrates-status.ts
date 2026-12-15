@@ -738,6 +738,12 @@ async function checkPublication(
     await terminal.contains(leadTranscript);
     await terminal.waitForRail();
     await terminal.contains("local-review");
+    await terminal.send("/plan\r");
+    await terminal.contains("Enter details");
+    await terminal.send("j\r");
+    await terminal.contains("Esc back");
+    await terminal.send("\x1b[17~");
+    await terminal.contains("F6 reopen");
     await open();
     assertModal();
     assertAction("Enter to review specification", sage.colors.success);
@@ -785,6 +791,13 @@ async function checkPublication(
     await terminal.wait(() => frame().some((line) => line.includes("▸ Specification")), "Handoff did not resume");
     assert.deepEqual(frame(), specification);
     await cancel();
+    await terminal.contains("F6 reopen");
+    await terminal.send("\x1b[17~");
+    await terminal.contains("Esc back");
+    await terminal.send("\x1b");
+    await terminal.contains("Enter details");
+    await terminal.send("\x1b");
+    await terminal.wait(() => !terminal.text().includes("F6 hide to conversation"), "Breakdown did not close");
     await terminal.waitForRail();
     await terminal.contains(leadTranscript);
     await terminal.resize(60, 24);

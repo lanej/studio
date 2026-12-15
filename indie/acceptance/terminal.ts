@@ -749,7 +749,7 @@ async function exerciseDiscovery(
   await terminal.send("\x1b[17~");
   await terminal.wait(() => !terminal.text().includes("F6 hide to conversation"), "Breakdown workspace did not hide");
   assert.equal(terminal.screen.findText(leadFooterRow, "¶ Morris").length, 1, terminal.text());
-  if (columns === wide.columns) assert(leadFooter().includes("F6 reopen"), terminal.text());
+  assert(leadFooter().includes("F6 reopen"), terminal.text());
   await terminal.send("unsent-workspace-draft");
   await terminal.contains("unsent-workspace-draft");
   await terminal.send("\x1b[17~");

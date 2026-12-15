@@ -488,84 +488,93 @@ export function registerSocratesPresentation(
     if (inspecting !== undefined) return;
     inspecting = binding?.specification ? "workspace" : "attached";
     render();
-    try {
-      const create = (
-        tui: TUI,
-        theme: Theme,
-        done: (result: undefined) => void,
-        height: () => number,
-      ): Component & { dispose(): void } => {
-        const options = {
-          title: initial.title,
-          theme: statusTheme(theme),
-          height: () => Math.max(0, height() - 1),
-          requestRender: () => {
-            tui.requestRender();
-          },
-          onClose: () => {
-            done(undefined);
-          },
-        };
-        const panel =
-          column === "implementation"
-            ? createPlanInspector(initial.implementation, theme, {
-                ...options,
-                keybindings: keybindings.plan,
-                workspace: inspecting === "workspace",
-              })
-            : createStatusBoard({
-                ...options,
-                columns: initial.columns,
-                initialColumnId: !binding?.specification ? "implementation" : "specification",
-              });
-        let shown = initial;
-        const repaint = () => {
-          if (!snapshot || snapshot.id !== initial.id || snapshot.title !== initial.title) {
-            renders.delete(repaint);
-            done(undefined);
-          } else if (snapshot !== shown) {
-            shown = snapshot;
-            if ("setPlan" in panel) panel.setPlan(snapshot.implementation);
-            else panel.setColumns(snapshot.columns);
-          }
-        };
-        renders.add(repaint);
-        return {
-          ...panel,
-          handleMouse(event) {
-            return paneMouse(event, (delta) => {
-              panel.handleInput(delta < 0 ? "k" : "j");
-            });
-          },
-          render(width) {
-            const [title, ...body] = panel.render(Math.max(0, width - 4));
-            return framePaneRows({
-              title,
-              body,
-              width,
-              border: (line) => theme.fg("border", line),
-            })
-              .slice(0, height())
-              .map((line) => surface(theme, line, width));
-          },
-          dispose() {
-            renders.delete(repaint);
-          },
-        };
+    const create = (
+      tui: TUI,
+      theme: Theme,
+      done: (result: undefined) => void,
+      height: () => number,
+    ): Component & { dispose(): void } => {
+      const options = {
+        title: initial.title,
+        theme: statusTheme(theme),
+        height: () => Math.max(0, height() - 1),
+        requestRender: () => {
+          tui.requestRender();
+        },
+        onClose: () => {
+          done(undefined);
+        },
       };
-      if (inspecting === "workspace" && column === "implementation")
-        await showWorkspaceDrawer(ctx.ui, create, (visible) => {
-          drawerVisible = visible;
-          render();
-        });
-      else if (inspecting === "workspace") await showWorkspace(ctx, undefined, create);
-      else
-        await ctx.ui.custom<undefined>((tui, theme, _keys, done) =>
-          create(tui, theme, done, () => attachedPaneHeight(tui.terminal.rows)),
-        );
-    } finally {
+      const panel =
+        column === "implementation"
+          ? createPlanInspector(initial.implementation, theme, {
+              ...options,
+              keybindings: keybindings.plan,
+              workspace: inspecting === "workspace",
+            })
+          : createStatusBoard({
+              ...options,
+              columns: initial.columns,
+              initialColumnId: !binding?.specification ? "implementation" : "specification",
+            });
+      let shown = initial;
+      const repaint = () => {
+        if (!snapshot || snapshot.id !== initial.id || snapshot.title !== initial.title) {
+          renders.delete(repaint);
+          done(undefined);
+        } else if (snapshot !== shown) {
+          shown = snapshot;
+          if ("setPlan" in panel) panel.setPlan(snapshot.implementation);
+          else panel.setColumns(snapshot.columns);
+        }
+      };
+      renders.add(repaint);
+      return {
+        ...panel,
+        handleMouse(event) {
+          return paneMouse(event, (delta) => {
+            panel.handleInput(delta < 0 ? "k" : "j");
+          });
+        },
+        render(width) {
+          const [title, ...body] = panel.render(Math.max(0, width - 4));
+          return framePaneRows({
+            title,
+            body,
+            width,
+            border: (line) => theme.fg("border", line),
+          })
+            .slice(0, height())
+            .map((line) => surface(theme, line, width));
+        },
+        dispose() {
+          renders.delete(repaint);
+        },
+      };
+    };
+    const finish = () => {
       inspecting = undefined;
       render();
+    };
+    if (inspecting === "workspace") {
+      const opened =
+        column === "implementation"
+          ? showWorkspaceDrawer(ctx.ui, create, (visible) => {
+              drawerVisible = visible;
+              render();
+            })
+          : showWorkspace(ctx, undefined, create);
+      void opened.finally(finish).catch((error: unknown) => {
+        ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
+      });
+      return;
+    }
+    try {
+      await ctx.ui.custom<undefined>((tui, theme, _keys, done) =>
+        create(tui, theme, done, () => attachedPaneHeight(tui.terminal.rows)),
+      );
+    } finally {
+      finish();
     }
   }
   const toggle = (ctx: ExtensionContext) => {

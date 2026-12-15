@@ -44,4 +44,4 @@ At 16–20 px prefer the star alone; the chair needs larger rendering. The chair
 
 ## Morris
 
-The Morris glyph is `¶` (U+00B6, PILCROW SIGN). It marks the discovery workspace, where operators draft and revise specifications. Use the literal `¶ Morris` in the lead status line and in full-screen reviews. The breakdown drawer footer shows the F6 hint.
+[Morris](morris.md) has its own identity for discovery and specification work.

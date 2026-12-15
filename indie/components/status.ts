@@ -3,6 +3,7 @@ export enum FooterStatus {
   Plan = "pi-plan",
   Attendance = "studio:attendance",
   Morris = "indie:morris",
+  Workspace = "indie:morris-workspace",
 }
 
 export const AttendanceLabel = {
