@@ -26,7 +26,7 @@ import assert from "node:assert/strict";
 const args = process.argv.slice(2);
 const opt = flag => args[args.indexOf(flag) + 1];
 const dest = opt("-o");
-assert.equal(opt("-t"),${JSON.stringify(appearance.theme)});
+assert.ok(!args.includes("-t") && !args.includes("--theme"), "Pass the theme only through the Mermaid config");
 assert.equal(opt("-b"),${JSON.stringify(appearance.background)});
 const config = JSON.parse(await readFile(opt("-c"),"utf8"));
 assert.equal(config.theme,${JSON.stringify(appearance.theme)});
