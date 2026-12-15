@@ -159,8 +159,7 @@ func TestLifecycleAllocationRejections(t *testing.T) {
 	f.git("branch", "-d", "worktree")
 	manual := f.call("create")
 	lifecycleCheck(t, manual["agent"] == "manual" && manual["created_at"] != nil && manual["gitdir"] != nil, "manual response was compacted: %v", manual)
-	f.call("finish", lifecycleString(t, manual, "id"))
-	f.git("worktree", "remove", lifecycleString(t, manual, "path"))
+	f.call("finish", lifecycleString(t, manual, "path"))
 }
 
 func TestCallerResponses(t *testing.T) {
@@ -203,7 +202,7 @@ func TestCallerResponses(t *testing.T) {
 
 				lifecycleCheck(t, owner == test.owner, "owner mismatch: %v", agentTask)
 
-				compactKeys := []string{"id", "path", "branch", "state", "agent"}
+				compactKeys := []string{"path", "branch", "state", "agent"}
 				if test.owner != "" {
 					compactKeys = append(compactKeys, "owner_id")
 				}
@@ -216,29 +215,25 @@ func TestCallerResponses(t *testing.T) {
 					lifecycleKeys(t, agentTask, compactKeys...)
 				}
 
-				path, id := lifecycleString(t, agentTask, "path"), lifecycleString(t, agentTask, "id")
+				path := lifecycleString(t, agentTask, "path")
 				lifecycleCheck(t, f.exists(path) && agentTask["state"] == "active", "creation did not confirm checkout: %v", agentTask)
 
-				for range 2 {
-					finished := lifecycleObject(t, lifecycleJSON(t, f.run(f.binary, "finish", id).stdout)["result"])
-					lifecycleKeys(t, finished, compactKeys...)
-					lifecycleCheck(t, finished["id"] == id && finished["state"] == "finished", "finish was not idempotent: %v", finished)
-				}
-
-				verbose := lifecycleObject(t, lifecycleJSON(t, f.run(f.binary, "finish", id, "--verbose").stdout)["result"])
-				lifecycleCheck(t, verbose["finished_at"] != nil && verbose["gitdir"] != nil, "verbose finish missing full fields: %v", verbose)
-				f.git("worktree", "remove", path)
+				finished := f.call("finish", path)
+				lifecycleKeys(t, finished, compactKeys...)
+				lifecycleCheck(t, finished["state"] == "removed" && !f.exists(path), "checkout survived finish: %v", finished)
 			}
 
 			for _, explicit := range [][2]string{{"pi", "launcher-owner"}, {"codex", ""}} {
 				created := f.call("create", "--agent", explicit[0], "--owner-id", explicit[1])
 				owner, present := created["owner_id"].(string)
 				lifecycleCheck(t, created["agent"] == explicit[0] && owner == explicit[1] && present == (explicit[1] != ""), "explicit identity not retained: %v", created)
-				f.call("finish", lifecycleString(t, created, "id"))
-				f.git("worktree", "remove", lifecycleString(t, created, "path"))
+
+				if explicit[1] != "" {
+					f.fail(f.binary, "finish", lifecycleString(t, created, "path"))
+				}
 			}
 
-			for _, args := range [][]string{{"create", "--agent", "../escape"}, {"create", "--", "--verbose"}, {"finish", "--", "--verbose"}, {"finish"}} {
+			for _, args := range [][]string{{"create", "--agent", "../escape"}, {"create", "--", "--verbose"}, {"finish", "--", "--verbose"}, {"finish", "a", "b"}} {
 				failure := f.fail(append([]string{f.binary}, args...)...)
 				errorObject := lifecycleObject(t, lifecycleJSON(t, failure.stdout)["error"])
 				lifecycleCheck(t, errorObject["code"] == "invalid_arguments", "invalid input lost error envelope: %v", errorObject)
@@ -246,8 +241,7 @@ func TestCallerResponses(t *testing.T) {
 
 			opaque := f.call("create", "--owner-id", "--verbose")
 			lifecycleCheck(t, opaque["owner_id"] == "--verbose" && opaque["gitdir"] == nil, "opaque owner was parsed as flag: %v", opaque)
-			f.call("finish", lifecycleString(t, opaque, "id"))
-			f.git("worktree", "remove", lifecycleString(t, opaque, "path"))
+			f.fail(f.binary, "finish", lifecycleString(t, opaque, "path"))
 		})
 	}
 }
@@ -257,7 +251,7 @@ func TestAgentStatusAndOwnerLookup(t *testing.T) {
 	lifecycleInit(f)
 	f.env["PI_SESSION_ID"] = "lead-session"
 
-	created := f.call("create", "--owner-id", "allocation-owner")
+	created := f.call("create", "--owner-id", "allocation-owner", "--verbose")
 	status := f.decodeResult(f.run(f.binary, "status"))
 	lifecycleRow(t, status, "tasks", "id", created["id"])
 
@@ -307,8 +301,9 @@ func TestOwnerStatusDuringCreation(t *testing.T) {
 	id := lifecycleString(t, created, "id")
 	path := lifecycleString(t, created, "path")
 
-	f.call("finish", id)
-	f.git("worktree", "remove", path)
+	f.env["WORKTREE_AGENT"] = "manual"
+	f.env["WORKTREE_OWNER_ID"] = "pending-owner"
+	f.call("finish", path)
 
 	recordPath := filepath.Join(f.env["XDG_STATE_HOME"], "worktree-manager", "tasks", id+".json")
 	record := lifecycleJSON(t, f.read(recordPath))
@@ -334,8 +329,9 @@ func TestOwnerStatusPrefersDurableIdentity(t *testing.T) {
 	first := f.call("create", "--owner-id", "first-owner")
 	second := f.call("create", "--owner-id", "second-owner")
 	secondID := lifecycleString(t, second, "id")
-	f.call("finish", secondID)
-	f.git("worktree", "remove", lifecycleString(t, second, "path"))
+	f.env["WORKTREE_AGENT"] = "manual"
+	f.env["WORKTREE_OWNER_ID"] = "second-owner"
+	f.call("finish", lifecycleString(t, second, "path"))
 
 	firstPath := lifecycleString(t, first, "path")
 	f.git("worktree", "unlock", firstPath)
@@ -391,8 +387,9 @@ func TestCallerConflicts(t *testing.T) {
 
 		selected := f.call(args...)
 		lifecycleCheck(t, selected["agent"] == "claude" && selected["owner_id"] == "claude-owner", "selected caller borrowed owner: %v", selected)
-		f.call("finish", lifecycleString(t, selected, "id"))
-		f.git("worktree", "remove", lifecycleString(t, selected, "path"))
+
+		f.env["WORKTREE_AGENT"] = "claude"
+		f.call("finish", lifecycleString(t, selected, "path"))
 	}
 
 	f.env["WORKTREE_AGENT"] = "../escape"
@@ -417,10 +414,10 @@ func TestLifecycleProtectionAndReconciliation(t *testing.T) {
 	linked := lifecycleObject(t, lifecycleJSON(t, linkedResult.stdout)["result"])
 	linkedPath, linkedID := lifecycleString(t, linked, "path"), lifecycleString(t, linked, "id")
 	lifecycleCheck(t, filepath.Dir(linkedPath) == filepath.Join(f.repo, ".worktrees") && strings.HasPrefix(lifecycleString(t, linked, "branch"), "worktree/claude-"), "linked allocation used another root: %v", linked)
-	f.call("finish", linkedID)
-	f.git("worktree", "remove", linkedPath)
+	f.call("finish", linkedPath)
 	record := filepath.Join(f.env["XDG_STATE_HOME"], "worktree-manager", "tasks", linkedID+".json")
 	legacy := lifecycleJSON(t, f.read(record))
+	legacy["state"] = "finished"
 	delete(legacy, "agent")
 
 	legacyJSON, err := json.Marshal(legacy)
@@ -440,7 +437,7 @@ func TestLifecycleProtectionAndReconciliation(t *testing.T) {
 	displayFound := false
 
 	for _, line := range strings.Split(f.run(f.binary, "status").stdout, "\n") {
-		if strings.HasPrefix(line, id) {
+		if strings.Contains(line, path) {
 			displayFound = true
 
 			lifecycleCheck(t, !strings.Contains(line, lifecycleString(t, created, "branch")), "detached display shows original branch: %s", line)
@@ -479,14 +476,17 @@ func TestLifecycleProtectionAndReconciliation(t *testing.T) {
 	f.git("worktree", "unlock", path)
 	lifecycleCheck(t, lifecycleRow(t, f.call("prune", "--all", "--force"), "worktrees", "path", path)["reason"] == "active task", "manual unlock ended task protection")
 	f.git("worktree", "lock", "--reason", "external owner", path)
-	finished := f.call("finish", id)
+	f.env["CODEX_THREAD_ID"] = "full-launch-token"
+	f.fail(f.binary, "finish", path)
 	lifecycleCheck(t, strings.TrimSpace(f.read(filepath.Join(lifecycleString(t, created, "gitdir"), "locked"))) == "external owner", "finish changed another owner's lock")
 	f.git("worktree", "unlock", path)
-	lifecycleCheck(t, finished["state"] == "finished" && f.exists(path) && f.call("finish", id)["state"] == "finished", "finish removed checkout or was not idempotent")
 	f.write(filepath.Join(path, "unfinished"), "keep me")
-	lifecycleCheck(t, lifecycleRow(t, f.call("prune", "--all"), "worktrees", "path", path)["reason"] == "dirty", "finished dirty checkout was not retained")
+	f.fail(f.binary, "finish", path)
+	lifecycleCheck(t, lifecycleRow(t, f.call("status"), "tasks", "id", id)["state"] == "active", "lost dirty checkout protection")
 	lifecycleRemove(f, filepath.Join(path, "unfinished"))
-	lifecycleCheck(t, lifecycleRow(t, f.call("prune", "--all", "--apply"), "worktrees", "path", path)["outcome"] == "removed" && !f.exists(path), "eligible finished checkout not removed")
+	f.call("finish", path)
+	delete(f.env, "CODEX_THREAD_ID")
+	lifecycleCheck(t, !f.exists(path), "checkout survived finish")
 	f.git("show-ref", "--verify", "refs/heads/task/first")
 	f.git("worktree", "add", "-b", "replacement-registration", path)
 	historical := lifecycleRow(t, f.call("status"), "tasks", "id", id)
@@ -570,7 +570,7 @@ func TestTargetedForcePrunesManagedTask(t *testing.T) {
 	row = lifecycleRow(t, f.call("prune", "--worktree="+path, "--force", "--apply"), "worktrees", "path", path)
 	lifecycleCheck(t, row["outcome"] == "removed" && !f.exists(path), "targeted force did not remove managed checkout: %v", row)
 	after := lifecycleRow(t, f.call("status"), "tasks", "id", id)
-	lifecycleCheck(t, after["state"] == "finished" && after["observation"] == "missing", "removed task status: %v", after)
+	lifecycleCheck(t, after["state"] == "removed" && after["observation"] == "missing", "removed task status: %v", after)
 	f.git("show-ref", "--verify", "refs/heads/"+branch)
 }
 
@@ -601,7 +601,7 @@ func TestLifecycleEligibilityAndNestedProtection(t *testing.T) {
 		}
 
 		outer := filepath.Join(f.root, name)
-		parent := f.call("create", "--branch", name, "--path", outer)
+		f.call("create", "--branch", name, "--path", outer)
 		source := f.repo
 
 		initial := filepath.Join(outer, "nested")
@@ -613,7 +613,6 @@ func TestLifecycleEligibilityAndNestedProtection(t *testing.T) {
 
 		created := f.execute(source, f.binary, "create", "--branch", "task/"+name, "--path", initial, "--json")
 		lifecycleCheck(t, created.code == 0, "nested task allocation failed: %+v", created)
-		nestedTask := lifecycleObject(t, lifecycleJSON(t, created.stdout)["result"])
 
 		nested := filepath.Join(outer, "nested")
 		if movedOtherRepo {
@@ -627,11 +626,10 @@ func TestLifecycleEligibilityAndNestedProtection(t *testing.T) {
 		row = lifecycleRow(t, f.call("prune", "--worktree", outer, "--force", "--apply"), "worktrees", "path", outer)
 		lifecycleCheck(t, row["reason"] == "active task" && row["outcome"] == "not_attempted" && f.read(valuable) == "retain this active task's work\n", "ancestor prune lost nested task: %v", row)
 		f.env["PATH"] = previousPath
-		f.call("finish", lifecycleString(t, nestedTask, "id"))
+		f.fail(f.binary, "finish", nested)
 		lifecycleRemove(f, valuable)
-		f.gitAt(source, "worktree", "remove", nested)
-		f.call("finish", lifecycleString(t, parent, "id"))
-		f.git("worktree", "remove", outer)
+		f.call("finish", nested)
+		f.call("finish", outer)
 	}
 }
 
@@ -649,16 +647,71 @@ func TestLifecyclePartialOutcomes(t *testing.T) {
 	f.git("worktree", "move", "--force", "--force", afterMove, secondMove)
 	lifecycleCheck(t, lifecycleRow(t, f.call("status"), "tasks", "id", moved["id"])["observed_path"] == secondMove, "later move lost registration")
 	f.call("finish", secondMove)
-	f.git("worktree", "remove", secondMove)
+
 	vanished := filepath.Join(f.root, "vanished")
 	f.env["CODEX_THREAD_ID"] = "calling-agent-id"
 	lifecycleExecutable(f, hook, prefix+"git -C "+lifecycleQuote(f.repo)+" worktree remove --force --force "+lifecycleQuote(vanished)+"\n")
 	missing := f.callFail("create", "--branch", "vanished-task", "--path", vanished)
-	lifecycleKeys(t, missing, "id", "path", "branch", "state", "agent", "owner_id", "error")
+	lifecycleKeys(t, missing, "path", "branch", "state", "agent", "owner_id", "error")
 	lifecycleCheck(t, missing["state"] == "uncertain" && !f.exists(vanished), "vanished task was not uncertain: %v", missing)
-	f.call("finish", lifecycleString(t, missing, "id"))
+	f.env["CODEX_THREAD_ID"] = "different-owner"
+	f.fail(f.binary, "finish", vanished)
+	f.env["CODEX_THREAD_ID"] = "calling-agent-id"
+	lifecycleCheck(t, f.call("finish", vanished)["state"] == "removed", "absent allocation did not recover")
 	lifecycleExecutable(f, hook, "#!/bin/sh\nexit 7\n")
 	partial := f.callFail("create", "--branch", "hook-failure")
-	lifecycleKeys(t, partial, "id", "path", "branch", "state", "agent", "owner_id", "error")
+	lifecycleKeys(t, partial, "path", "branch", "state", "agent", "owner_id", "error")
 	lifecycleCheck(t, partial["state"] == "active" && f.exists(lifecycleString(t, partial, "path")) && strings.Contains(fmt.Sprint(partial["error"]), "exit status 7"), "hook failure lost surviving checkout evidence: %v", partial)
+	lifecycleRemove(f, hook)
+	f.call("finish", lifecycleString(t, partial, "path"))
+	next := f.call("create", "--verbose")
+	nextPath := lifecycleString(t, next, "path")
+	recordPath := filepath.Join(f.env["XDG_STATE_HOME"], "worktree-manager", "tasks", lifecycleString(t, next, "id")+".json")
+	next["state"] = "uncertain"
+
+	data, marshalErr := json.Marshal(next)
+	if marshalErr != nil {
+		t.Fatal(marshalErr)
+	}
+
+	f.write(recordPath, string(data))
+	lifecycleRemove(f, filepath.Join(lifecycleString(t, next, "gitdir"), "worktree-manager-task.json"))
+	f.call("finish", nextPath)
+	lifecycleCheck(t, !f.exists(nextPath), "uncertain registration did not recover")
+}
+
+func TestFinishFromSubdirectory(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	f.fail(f.binary, "finish")
+	f.env["CODEX_THREAD_ID"] = "owner"
+	path := lifecycleString(t, f.call("start", "topic"), "path")
+	sub := filepath.Join(path, "sub")
+	f.mkdir(sub)
+	f.gitAt(path, "commit", "--allow-empty", "-m", "preserve me")
+	head := f.gitAt(path, "rev-parse", "HEAD")
+	f.env["CODEX_THREAD_ID"] = "another"
+	f.fail(f.binary, "finish", path)
+	f.env["CODEX_THREAD_ID"] = "owner"
+	f.fail(f.binary, "finish", sub)
+	f.write(filepath.Join(path, "dirty"), "keep")
+	f.fail(f.binary, "finish", path)
+	lifecycleCheck(t, strings.Contains(f.git("worktree", "list", "--porcelain"), "locked worktree-manager:"), "failed finish lost lock")
+	lifecycleRemove(f, filepath.Join(path, "dirty"))
+	finished := f.execute(sub, f.binary, "finish")
+	lifecycleCheck(t, finished.code == 0 && !f.exists(path) && !strings.Contains(f.git("worktree", "list"), path) && f.git("rev-parse", "topic") == head, "finish failed: %+v", finished)
+}
+
+func TestFinishPrefersCurrentRegistration(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	original := f.call("create")
+	path := lifecycleString(t, original, "path")
+	moved := filepath.Join(f.root, "moved")
+	f.git("worktree", "move", "--force", "--force", path, moved)
+	replacement := f.call("create", "--path", path)
+	f.call("finish", path)
+	lifecycleCheck(t, !f.exists(path) && f.exists(moved), "finish confused reused checkout path")
+	f.git("show-ref", "--verify", "refs/heads/"+lifecycleString(t, replacement, "branch"))
+	f.call("finish", moved)
 }

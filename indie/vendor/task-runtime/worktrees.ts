@@ -203,6 +203,7 @@ export class WorktreeManager implements Worktrees {
           branch,
           "--base",
           baseCommit,
+          "--verbose",
           "--json",
         ]),
       );
@@ -216,7 +217,7 @@ export class WorktreeManager implements Worktrees {
           state: true,
         })
         .parse(z.object({ result: z.unknown() }).parse(response).result);
-      // Agent callers receive a compact receipt. Inventory supplies the creation record and confirms the protected checkout.
+      // Inventory confirms the protected checkout against the full allocation receipt.
       const inventory = await inspectTasks(primary, this.executable);
       const matching = inventory.filter((row) => row.owner_id === holder);
       if (matching.length !== 1)

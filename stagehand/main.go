@@ -73,9 +73,10 @@ func (p *policy) app(args []string) (int, error) {
 
 Usage: worktree COMMAND [OPTIONS]
 
+  start [BRANCH] [--json]           Create a managed checkout
   create [--agent SLUG] [--owner-id ID] [--branch NAME] [--base HEAD]
          [--path PATH] [--repo PATH] [--json] [--verbose]
-  finish TASK_ID|PATH [--json] [--verbose]  Finish protection; never delete
+  finish [PATH] [--json] [--verbose]  Remove the current or specified clean managed checkout
   status [--owner-id ID] [--json]    Inspect all repositories or tasks by owner
   install-codex-hook [--print]       Install the local Codex archive event hook (macOS)
   prune [OPTIONS] [ROOT]             Preview; --apply/-y explicitly removes
@@ -174,8 +175,8 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 		return 1, nil
 	case "prune":
 		return p.prune(rest)
-	case "create":
-		return p.create(rest)
+	case "start", "create":
+		return p.create(command, rest)
 	case "finish":
 		return p.finish(rest)
 	case "status":
@@ -436,7 +437,7 @@ func entry() int {
 	p := &policy{ctx: ctx, archiveSessions: codexSQLiteSessionRepository{}, codexOwners: codexAppServerOwnerObserver{}}
 
 	status, err := p.app(os.Args[1:])
-	machine := len(os.Args) > 1 && (contains(os.Args[2:], "--json") || (currentCaller().detected && contains([]string{"create", "finish", "status"}, os.Args[1])))
+	machine := len(os.Args) > 1 && (contains(os.Args[2:], "--json") || (currentCaller().detected && contains([]string{"create", "start", "finish", "status"}, os.Args[1])))
 
 	if err != nil && !p.reported && machine && os.Args[1] != "policy" && !strings.HasPrefix(os.Args[1], "internal-") {
 		code, outcome := "operation_failed", "unconfirmed"

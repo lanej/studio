@@ -40,11 +40,11 @@ const observation = z.object({
 });
 const manager = z.object({
   result: z.object({
-    id: z.string(),
+    agent: z.literal("pi"),
     owner_id: z.string(),
     path: z.string(),
     branch: z.string(),
-    state: z.literal("finished"),
+    state: z.literal("removed"),
   }),
 });
 const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -81,6 +81,10 @@ async function removed(primary: string, checkout: string): Promise<boolean> {
 export async function archiveLead(bead: string): Promise<Attempt> {
   const config = await loadConfig();
   const managerExecutable = await requireIntegration(config, "worktrees");
+  const version = /^worktree (\d+)\.(\d+)\.(\d+)$/.exec((await run(managerExecutable, ["--version"])).trim());
+  if (version === null || (Number(version[1]) === 0 && Number(version[2]) < 3)) {
+    throw new Error("Archiving requires Stagehand 0.3.0 or newer. Update the Studio collection before retrying");
+  }
   await requireIntegration(config, "publisher");
   if (!config.beadsService) throw new Error("Configure the Beads service");
   const db = new Attempts(stateDirectory());
@@ -196,40 +200,15 @@ export async function archiveLead(bead: string): Promise<Attempt> {
     if (!(await removed(primary, path))) {
       const finished = manager.parse(
         JSON.parse(
-          await run(managerExecutable, ["finish", checkout.task_id, "--json"], {
+          await run(managerExecutable, ["finish", path, "--json"], {
             cwd: primary,
+            env: { ...process.env, WORKTREE_AGENT: "pi", WORKTREE_OWNER_ID: checkout.owner_id },
+            timeout: 180_000,
           }),
         ),
       ).result;
-      if (
-        finished.id !== checkout.task_id ||
-        finished.owner_id !== checkout.owner_id ||
-        finished.path !== path ||
-        finished.branch !== checkout.branch
-      )
+      if (finished.owner_id !== checkout.owner_id || finished.path !== path || finished.branch !== checkout.branch)
         throw new Error("The worktree manager returned a different allocation");
-      const options = ["prune", "--worktree", path, "--integrated", "--accept-recent", "-b", entry.mergeCommit];
-      const preview = z
-        .object({
-          result: z.object({
-            worktrees: z.array(z.object({ path: z.string(), action: z.string() })),
-          }),
-        })
-        .parse(
-          JSON.parse(
-            await run(managerExecutable, [...options, "--json"], {
-              cwd: primary,
-              timeout: 180_000,
-            }),
-          ),
-        );
-      const candidate = preview.result.worktrees.find((row) => row.path === path);
-      if (candidate?.action !== "remove" && candidate?.action !== "force-remove")
-        throw new Error(`Worktree retained by the manager (${candidate?.action ?? "no removal candidate"})`);
-      await run(managerExecutable, [...options, "--apply", "--json"], {
-        cwd: primary,
-        timeout: 180_000,
-      });
     }
     if (!(await removed(primary, path))) throw new Error("The worktree manager has not confirmed removal");
     return db.change(record.id, (row) => {

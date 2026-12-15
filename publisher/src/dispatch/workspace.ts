@@ -18,7 +18,7 @@ export class ManagedIssueWorkspace implements IssueWorkspace {
     });
     const { stdout } = await exec(
       "worktree",
-      ["create", "--agent", "codex", "--owner-id", ownerId, "--base", branch, "--json"],
+      ["create", "--agent", "codex", "--owner-id", ownerId, "--base", branch, "--verbose", "--json"],
       { cwd: root, timeout: 30000, maxBuffer: 1048576 },
     );
     const response = checked(

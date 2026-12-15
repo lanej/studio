@@ -20,7 +20,8 @@ type taskState string
 const (
 	taskCreating  taskState = "creating"
 	taskActive    taskState = "active"
-	taskFinished  taskState = "finished"
+	taskFinished  taskState = "finished" // Legacy records may still have a checkout.
+	taskRemoved   taskState = "removed"
 	taskFailed    taskState = "failed"
 	taskUncertain taskState = "uncertain"
 )
@@ -46,7 +47,7 @@ func (t task) protected() (bool, error) {
 	switch t.State {
 	case taskCreating, taskActive, taskUncertain:
 		return true, nil
-	case taskFinished, taskFailed:
+	case taskFinished, taskRemoved, taskFailed:
 		return false, nil
 	default:
 		return false, fmt.Errorf("invalid task state %q for %s", t.State, t.ID)
@@ -161,6 +162,7 @@ func (p *policy) gitDirAt(directory string) (string, error) {
 }
 
 func operationLock(directory string) (func() error, error) {
+	directory = filepath.Clean(directory)
 	if info, err := os.Stat(directory); err != nil {
 		return nil, err
 	} else if !info.IsDir() {
@@ -408,7 +410,7 @@ func finishOutputFlags(args []string) (remaining []string, machine, compact bool
 
 	detected := currentCaller().detected
 
-	return remaining, machine || detected, detected && !verbose
+	return remaining, machine || detected, !verbose
 }
 
 func (p *policy) taskResult(command string, t task, machine, compact bool) error {
@@ -416,7 +418,7 @@ func (p *policy) taskResult(command string, t task, machine, compact bool) error
 		return p.result(command, t, machine)
 	}
 
-	result := map[string]any{"id": t.ID, "path": t.Path, "branch": t.Branch, "state": t.State, "agent": t.Agent}
+	result := map[string]any{"path": t.Path, "branch": t.Branch, "state": t.State, "agent": t.Agent}
 	if t.OwnerID != "" {
 		result["owner_id"] = t.OwnerID
 	}
@@ -428,11 +430,11 @@ func (p *policy) taskResult(command string, t task, machine, compact bool) error
 	return p.result(command, result, machine)
 }
 
-func (p *policy) create(args []string) (status int, resultErr error) {
+func (p *policy) create(command string, args []string) (status int, resultErr error) {
 	args, machine := jsonFlag(args)
 	caller := currentCaller()
 
-	f := flags("create")
+	f := flags(command)
 	branch := f.String("branch", "", "new branch name")
 	agent := f.String("agent", caller.agent, "agent slug used in the checkout name")
 	ownerID := f.String("owner-id", "", "full allocation or session owner identity")
@@ -445,12 +447,18 @@ func (p *policy) create(args []string) (status int, resultErr error) {
 		return 2, err
 	}
 
-	if f.NArg() != 0 {
+	if command == "start" && f.NArg() > 0 {
+		if f.NArg() != 1 || *branch != "" || f.Arg(0) == "" {
+			return 2, errors.New("usage: worktree start [branch]")
+		}
+
+		*branch = f.Arg(0)
+	} else if f.NArg() != 0 {
 		return 2, errors.New("create accepts no positional arguments")
 	}
 
 	machine = machine || caller.detected
-	compact := caller.detected && !*verbose
+	compact := (caller.detected || command == "start") && !*verbose
 	ownerProvided := false
 
 	f.Visit(func(option *flag.Flag) {
@@ -584,132 +592,208 @@ func (p *policy) create(args []string) (status int, resultErr error) {
 		return 1, errors.Join(combined, err)
 	}
 
-	if err = p.taskResult("create", t, machine, compact); err != nil {
+	if err = p.taskResult(command, t, machine, compact); err != nil {
 		return 1, errors.Join(combined, err)
 	}
 
 	return status, combined
 }
 
-func (p *policy) finish(args []string) (status int, resultErr error) {
+func (p *policy) finish(args []string) (int, error) {
 	args, machine, compact := finishOutputFlags(args)
-	if len(args) != 1 {
-		return 2, errors.New("finish requires a task ID or created checkout path")
+	if len(args) > 1 || (len(args) == 1 && (args[0] == "" || strings.HasPrefix(args[0], "-"))) {
+		return 2, errors.New("usage: worktree finish [path]")
 	}
 
-	tasks, err := loadTasks()
+	target := "."
+	if len(args) == 1 {
+		target = args[0]
+	}
+
+	path, err := canonical(target)
 	if err != nil {
 		return 1, err
 	}
 
-	path, pathErr := canonical(args[0])
+	if len(args) == 0 {
+		top, topErr := p.workingGit(target, "rev-parse", "--show-toplevel")
+		if topErr != nil {
+			return 1, topErr
+		}
 
-	requestedID := ""
-	if taskIDPattern.MatchString(args[0]) {
-		requestedID = args[0]
-	} else if pathErr == nil {
-		if dir, dirErr := p.gitDirAt(path); dirErr == nil {
-			owner, ownerErr := registrationOwner(dir)
-			if ownerErr == nil {
-				requestedID = owner
-			} else if !errors.Is(ownerErr, os.ErrNotExist) {
-				return 1, ownerErr
-			}
-
-			if requestedID == "" {
-				return 1, errors.New("checkout has no managed task identity; use a known task ID for historical or interrupted tasks")
-			}
+		path, err = canonical(strings.TrimSuffix(string(top), "\n"))
+		if err != nil {
+			return 1, err
 		}
 	}
 
-	var selected *task
-
-	for _, t := range tasks {
-		if (requestedID != "" && t.ID == requestedID) || (requestedID == "" && pathErr == nil && string(t.Path) == path) {
-			copyTask := t
-
-			if selected != nil {
-				return 1, errors.New("multiple historical tasks match this path; specify the task ID")
-			}
-
-			selected = &copyTask
-		}
-	}
-
-	if selected == nil {
-		return 1, errors.New("no managed task matches; finish does not adopt external checkouts")
-	}
-
-	t := *selected
-
-	unlock, err := operationLock(string(t.Common))
+	t, err := p.prepareFinish(path)
 	if err != nil {
 		return 1, err
 	}
 
-	defer func() { resultErr = errors.Join(resultErr, unlock()) }()
-	// rationale: Reload after acquiring the mutation lock so finish cannot overwrite a newer task state.
-	tasks, err = loadTasks()
-	if err != nil {
-		return 1, err
-	}
-
-	for _, latest := range tasks {
-		if latest.ID == t.ID {
-			t = latest
-			break
-		}
-	}
-
-	if t.State == taskFinished {
+	if t.State == taskRemoved {
 		return 0, p.taskResult("finish", t, machine, compact)
 	}
+	// Leave the checkout before inspecting activity and running Git after removal.
+	cwd, err := p.workingGit(".", "rev-parse", "--show-toplevel")
+	if err == nil && strings.TrimSuffix(string(cwd), "\n") == path {
+		p.finishParent = os.Getppid()
 
-	state, err := p.inventory(string(t.Common))
-	if err != nil {
-		return 1, err
-	}
-
-	for _, row := range state.Worktrees {
-		candidate, ok := row["worktree"].(gitText)
-		if !ok {
-			continue
-		}
-
-		dir, dirErr := p.gitDirAt(string(candidate))
-		if dirErr != nil {
-			continue
-		}
-
-		if t.GitDir != "" && dir != string(t.GitDir) {
-			continue
-		}
-		//nolint:gosec // rationale: Inspect only the selected worktree's native lock, preserving locks owned by other callers.
-		reason, readErr := os.ReadFile(filepath.Join(dir, "locked"))
-		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
-			return 1, readErr
-		}
-
-		if strings.TrimSpace(string(reason)) == "worktree-manager:"+t.ID {
-			if _, unlockErr := p.git(string(t.Common), false, "worktree", "unlock", string(candidate)); unlockErr != nil {
-				return 1, unlockErr
-			}
-
-			t.Path = candidate
-			t.GitDir = gitText(dir)
+		if err = os.Chdir(string(t.Common)); err != nil {
+			return 1, err
 		}
 	}
 
-	if err = finishTaskRecord(&t); err != nil {
-		return 1, err
+	status, err := p.pruneTarget([]string{"--worktree", path, "-b", "HEAD", "--accept-recent", "--accept-unmerged", "--apply", "--json"}, &t)
+	if err != nil || status != 0 {
+		return status, err
 	}
 
 	return 0, p.taskResult("finish", t, machine, compact)
 }
 
+// Recover interrupted allocation under the same lock used by creation and cleanup.
+func (p *policy) prepareFinish(path string) (selected task, resultErr error) {
+	path = filepath.Clean(path)
+
+	tasks, err := loadTasks()
+	if err != nil {
+		return selected, err
+	}
+
+	var pathMatches []task
+
+	for _, t := range tasks {
+		if t.State == taskRemoved || t.State == taskFailed {
+			continue
+		}
+
+		_, matches, identityErr := p.observeTaskIdentity(gitText(path), t.ID)
+		if identityErr != nil && !errors.Is(identityErr, os.ErrNotExist) {
+			return selected, identityErr
+		}
+
+		if matches {
+			selected = t
+			break
+		}
+
+		if t.Path == gitText(path) {
+			pathMatches = append(pathMatches, t)
+		}
+	}
+
+	if selected.ID == "" {
+		if len(pathMatches) != 1 {
+			return selected, errors.New("checkout path does not identify one managed task")
+		}
+
+		selected = pathMatches[0]
+	}
+
+	unlock, err := operationLock(string(selected.Common))
+	if err != nil {
+		return selected, err
+	}
+
+	defer func() { resultErr = errors.Join(resultErr, unlock()) }()
+
+	tasks, err = loadTasks()
+	if err != nil {
+		return selected, err
+	}
+
+	found := false
+
+	for _, t := range tasks {
+		if t.ID == selected.ID {
+			selected = t
+			found = true
+
+			break
+		}
+	}
+
+	if !found {
+		return selected, errors.New("task disappeared during finish")
+	}
+
+	caller := currentCaller()
+	if (caller.detected && caller.agent != selected.Agent) || (selected.OwnerID != "" && caller.owners[selected.Agent] != selected.OwnerID) {
+		return selected, errors.New("checkout belongs to another owner")
+	}
+	// Absence alone cannot distinguish a removed allocation from a moved checkout.
+	if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
+		if selected.Path != gitText(path) {
+			return selected, errors.New("checkout path changed")
+		}
+
+		state, inventoryErr := p.inventory(string(selected.Common))
+		if inventoryErr != nil {
+			return selected, inventoryErr
+		}
+
+		for _, row := range state.Worktrees {
+			candidate, ok := row["worktree"].(gitText)
+			if !ok {
+				return selected, errors.New("invalid worktree inventory")
+			}
+
+			if candidate == selected.Path || row["branch"] == gitText("refs/heads/"+string(selected.Branch)) {
+				return selected, errors.New("task still has a registered checkout")
+			}
+			// The primary checkout has no linked-worktree registration marker.
+			if row["bare"] == true || candidate == state.Worktrees[0]["worktree"] {
+				continue
+			}
+
+			dir, matches, identityErr := p.observeTaskIdentity(candidate, selected.ID)
+			if identityErr != nil {
+				return selected, identityErr
+			}
+
+			if matches || (selected.GitDir != "" && gitText(dir) == selected.GitDir) {
+				return selected, errors.New("task checkout moved; finish its current path")
+			}
+		}
+
+		selected.Error = ""
+
+		return selected, finishRemovedTask(&selected)
+	} else if statErr != nil {
+		return selected, statErr
+	}
+
+	dir, matches, err := p.observeTaskIdentity(gitText(path), selected.ID)
+	if err != nil {
+		return selected, err
+	}
+
+	common, commonErr := p.commonAt(path)
+	if !matches || commonErr != nil || common != string(selected.Common) || (selected.GitDir != "" && dir != string(selected.GitDir)) {
+		return selected, errors.New("managed checkout registration changed")
+	}
+
+	if selected.State == taskRemoved || selected.State == taskFailed {
+		return selected, errors.New("task is no longer active")
+	}
+
+	if err = pinRegistration(dir, selected.ID); err != nil {
+		return selected, err
+	}
+
+	selected.Path = gitText(path)
+	selected.GitDir = gitText(dir)
+	selected.State = taskActive
+	selected.Error = ""
+
+	return selected, saveTask(selected)
+}
+
 func (p *policy) observeTaskIdentity(path gitText, id string) (string, bool, error) {
 	// rationale: Without its own Git entry, a directory can resolve to an enclosing checkout's Git directory.
-	if _, err := os.Lstat(filepath.Join(string(path), ".git")); err != nil {
+	if _, err := os.Lstat(filepath.Join(filepath.Clean(string(path)), ".git")); err != nil {
 		return "", false, err
 	}
 
@@ -767,32 +851,13 @@ func verifyRegistrationBacklink(dir, checkout string) error {
 	return nil
 }
 
-func finishTaskRecord(t *task) error {
-	if t.State != taskFinished {
-		now := time.Now().UTC()
-		t.State = taskFinished
-		t.FinishedAt = &now
-	}
+func finishRemovedTask(removed *task) error {
+	now := time.Now().UTC()
+	removed.State = taskRemoved
+	removed.FinishedAt = &now
+	removed.ArchiveRetired = false
 
-	return saveTask(*t)
-}
-
-func finishRemovedTask(removed task) error {
-	tasks, err := loadTasks()
-	if err != nil {
-		return err
-	}
-
-	for _, latest := range tasks {
-		if latest.ID == removed.ID {
-			latest.ArchiveRetired = false
-			latest.Path = removed.Path
-
-			return finishTaskRecord(&latest)
-		}
-	}
-
-	return errors.New("removed task record missing")
+	return saveTask(*removed)
 }
 
 func (p *policy) taskReports(tasks []task) ([]map[string]any, error) {
@@ -841,7 +906,7 @@ func (p *policy) taskReports(tasks []task) ([]map[string]any, error) {
 			dir, matches, identityErr := p.observeTaskIdentity(path, t.ID)
 			if !matches {
 				managerLock := checkout["locked"] == gitText("worktree-manager:"+t.ID)
-				recordedCheckout := t.State != taskFinished && t.State != taskFailed &&
+				recordedCheckout := t.State != taskFinished && t.State != taskRemoved && t.State != taskFailed &&
 					(path == t.Path || (dir != "" && dir == string(t.GitDir)) || checkout["branch"] == gitText("refs/heads/"+string(t.Branch)))
 
 				if managerLock || recordedCheckout {

@@ -236,12 +236,15 @@ export class Fixture {
     await this.execute(["git", "branch", "-M", "main"]);
   }
 
-  async execute([command, ...args]: string[], options: { cwd?: string; check?: boolean } = {}) {
+  async execute(
+    [command, ...args]: string[],
+    options: { cwd?: string; check?: boolean; env?: NodeJS.ProcessEnv } = {},
+  ) {
     assert.ok(command !== undefined, "Missing fixture executable");
     try {
       const result = await exec(command, args, {
         cwd: options.cwd ?? this.options.repository,
-        env: this.env,
+        env: { ...this.env, ...options.env },
         timeout: 30000,
         maxBuffer: 4 * 1024 * 1024,
       });
@@ -308,7 +311,13 @@ export class Fixture {
     const {
       result: { tasks },
     } = z
-      .object({ result: z.object({ tasks: z.array(z.object({ id: z.string(), path: z.string() })) }) })
+      .object({
+        result: z.object({
+          tasks: z.array(
+            z.object({ id: z.string(), path: z.string(), agent: z.string(), owner_id: z.string().optional() }),
+          ),
+        }),
+      })
       .parse(JSON.parse(stdout));
     for (const task of tasks) {
       if (!known.has(task.id) && existsSync(task.path) && beneath(await realpath(task.path), base))
@@ -316,8 +325,8 @@ export class Fixture {
     }
     for (const allocation of this.allocations) {
       const { task_id, path } = allocation;
+      if (!existsSync(path)) continue;
       assert.ok(beneath(await realpath(path), base), `Refusing cleanup outside the fixture: ${path}`);
-      await this.execute([this.manager, "finish", task_id, "--json"]);
       assert.equal(
         (await this.execute(["git", "status", "--porcelain", "--untracked-files=all"], { cwd: path })).stdout,
         "",
@@ -327,9 +336,11 @@ export class Fixture {
         "",
       );
       if (this.options.scenario === "supervision") continue;
-      const prune = [this.manager, "prune", "--worktree", path, "--accept-recent"];
-      await this.execute(prune);
-      await this.execute([...prune, "-y"]);
+      const task = tasks.find((candidate) => candidate.id === task_id);
+      assert.ok(task, `Missing fixture task: ${task_id}`);
+      await this.execute([this.manager, "finish", path, "--json"], {
+        env: { WORKTREE_AGENT: task.agent, WORKTREE_OWNER_ID: task.owner_id ?? "" },
+      });
       assert.equal(existsSync(path), false, `Fixture worktree still exists: ${path}`);
     }
   }

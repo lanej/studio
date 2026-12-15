@@ -104,7 +104,7 @@ export async function allocate(
   try {
     const stdout = await run(
       executable,
-      ["create", "--agent", "pi", "--owner-id", attempt.id, "--base", attempt.source, "--json"],
+      ["create", "--agent", "pi", "--owner-id", attempt.id, "--base", attempt.source, "--verbose", "--json"],
       { cwd: attempt.repository, timeout: 90_000 },
     );
     attempt.allocationExited = true;

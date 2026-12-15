@@ -138,7 +138,7 @@ func TestCreateEnvironmentIdentity(t *testing.T) {
 			setCallerEnvironment(t, map[string]string{"CODEX_THREAD_ID": test.threadID, "CODEX_SESSION_ID": test.sessionID})
 
 			args := append([]string{"--repo", options.repo, "--json"}, test.args...)
-			if status, err := p.create(args); err != nil || status != 0 {
+			if status, err := p.create("create", args); err != nil || status != 0 {
 				t.Fatalf("create: status=%d err=%v", status, err)
 			}
 
