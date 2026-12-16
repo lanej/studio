@@ -18,7 +18,7 @@ import { highlightSearchOutput, registerSearchRendering, searchSourceRows } from
 
 const workflow = ".github/workflows/beads.yml";
 const command =
-  "bd version; dolt version; zellij --version; worktree --version; git status --short; ls -ld .aot; rg -n 'STUDIO_NATIVE_BD|BD_VERSION|beads-service' .github/workflows acceptance/beads-http-fixture.ts acceptance/beads-fixture.ts | head -50";
+  "bd version; dolt version; zellij --version; stagehand --version; git status --short; ls -ld .aot; rg -n 'STUDIO_NATIVE_BD|BD_VERSION|beads-service' .github/workflows acceptance/beads-http-fixture.ts acceptance/beads-fixture.ts | head -50";
 const script = [
   '          python3 "$RUNNER_TEMP/dotfiles/tools/beads/beads-service.py" install --no-start',
   '          manifest="$HOME/.local/share/beads-service/runtime.json"',
@@ -28,7 +28,7 @@ const source = ["jobs:", "  check:", "    runs-on: ubuntu-latest", "    steps:",
 );
 const output = [
   "zellij 0.46.0",
-  "worktree 0.2.0",
+  "stagehand 0.4.0",
   "drwxr-xr-x@ 2 joshlane staff 64 Nov 30 12:12 .aot",
   ...script.map((line, index) => `${workflow}:${String(index + 6)}:${line}`),
 ].join("\n");
@@ -73,7 +73,7 @@ await test("workflow search syntax requires the displayed line to match its sour
     );
     assert.ok(colored.includes(`${workflow}:6:[bash]${script[0] ?? ""}`));
     assert.ok(colored.includes(`${workflow}:7:[bash]${script[1] ?? ""}`));
-    assert.ok(colored.startsWith("zellij 0.46.0\nworktree 0.2.0\n"));
+    assert.ok(colored.startsWith("zellij 0.46.0\nstagehand 0.4.0\n"));
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

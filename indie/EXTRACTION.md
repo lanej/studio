@@ -34,15 +34,16 @@ The capture-only `acceptance/fixtures/identity-glyphs.ttf` adds the Studio apert
 
 The [Studio Cut identity assets](docs/brand/README.md) use original six-blade vector geometry derived from the approved aperture direction. The outlined wordmark uses unmodified Noto Sans Display Bold glyph shapes; retain `docs/brand/OFL-Noto.txt` with the assets. The SVGs require no icon font or webfont at runtime.
 
+`acceptance/native-pty.ts` provides a Bun PTY for Studio’s native acceptance scenarios. External native tools remain independently installed.
+
 The Morris dialogue and planning references follow [the shared Dotfiles procedure](https://github.com/lanej/dotfiles/tree/0a0a15191382602a4ef094516538ef9e71e201ac/ai/skills/socrates). The bundled `resources/socrates/references/data-change-planning.md` is the unmodified [data-change-planning 1.0.0 skill](https://github.com/lanej/dotfiles/blob/5036385fdef5fc1a72bc055e1e3306098745fd59/ai/skills/data-change-planning/SKILL.md). Refresh it together with the dialogue and planning references when syncing this guidance.
 
-`acceptance/install-worktree-manager` retains the checksum-verifying dotfiles installer for the CI fixture version. `acceptance/native-pty.ts` provides a Bun PTY for Studio’s native acceptance scenarios. External native tools remain independently installed.
 
 Studio owns its source, installation, and macOS/Linux acceptance. Dotfiles retains the shared resource authors and registers `~/src/studio` as `studio` in `config/project-updates.toml`. CI provisions Beads and Dolt from their upstream releases using the binaries and checksum pins from dotfiles revision `9b4ea91344ec854c1463569e84b37ce12b1248ea`. The generated Zellij protocol revision is pinned independently in `zellij-revision`.
 
 There is no pre-extraction application database to migrate. Existing Beads data and unrelated Pi sessions remain outside this extraction. Studio retains its normal persistent attempt and recovery records for future use.
 
-Optional integrations are disabled by default and are admitted only when configured and present. Core installation and standalone acceptance do not require Beads, Zellij, worktree manager, or Publisher; use `--with-integrations` for native delegation acceptance.
+Optional integrations are disabled by default and are admitted only when configured and present. Core installation and standalone acceptance do not require Beads, Zellij, Stagehand, or Publisher; use `--with-integrations` for native delegation acceptance.
 
 `vendor/pi-components` retains the shared selector, condition status and activity primitives, conditions panel, two-column status dock, and foldable inspector from [dotfiles commit b4163590](https://github.com/lanej/dotfiles/tree/b416359039587ca36d0ec9bc0f7509da0833b933/tools/pi-components). The original package owns generic presentation and interaction; Studio owns Morris properties, evidence, freshness, activity events, and persistence. Refresh the exported sources together and run both the component package's strict check and Studio's native `test:socrates-ui` check. The selector copies Pi’s readonly Markdown rows at its mutable row-composition boundary. Studio’s selector uses a wrapping option bar and renders the focused Markdown preview and comparison at full width. Source export and installation select Git-visible files; snapshots without Git use the explicit `source-files.json` generated at export. Ignored local files are outside that boundary.
 

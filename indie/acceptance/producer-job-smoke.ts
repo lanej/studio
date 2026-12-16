@@ -29,7 +29,7 @@ const { bd, dolt } = options;
 assert(bd !== undefined && dolt !== undefined, "Pass --bd and --dolt with the executable paths");
 const producer = await requireProducer();
 const indie = options.indie === undefined ? Bun.which("indie") : resolve(options.indie);
-const worktree = Bun.which("worktree");
+const worktree = Bun.which("stagehand");
 assert(indie !== null && worktree !== null, "Install Indie and the worktree manager, or pass --indie for a checkout");
 const live = options.live === true;
 const liveProfile = live ? requireProfile(await loadConfig()) : undefined;

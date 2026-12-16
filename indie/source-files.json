@@ -65,7 +65,6 @@
   "acceptance/idle-trim.ts",
   "acceptance/install-beads-fixture.ts",
   "acceptance/install-document-tools",
-  "acceptance/install-worktree-manager",
   "acceptance/interactive-supervisor.ts",
   "acceptance/local-run.md",
   "acceptance/local-run.ts",

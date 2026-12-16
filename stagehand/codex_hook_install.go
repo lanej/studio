@@ -58,7 +58,7 @@ func codexHookDefinition() (codexHookService, error) {
 
 	env := map[string]string{"HOME": home}
 
-	for _, name := range []string{"PATH", "CODEX_HOME", "WORKTREE_CONFIG", "XDG_CONFIG_HOME", "XDG_STATE_HOME"} {
+	for _, name := range []string{"PATH", "CODEX_HOME", "STAGEHAND_CONFIG", "WORKTREE_CONFIG", "XDG_CONFIG_HOME", "XDG_STATE_HOME"} {
 		if value := os.Getenv(name); value != "" {
 			env[name] = value
 		}

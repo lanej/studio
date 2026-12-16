@@ -65,7 +65,6 @@ on:
       - 'indie/acceptance/operator-decision.ts'
       - 'indie/acceptance/operator-decision-ui.ts'
       - 'indie/acceptance/verification-control.ts'
-      - 'indie/acceptance/install-worktree-manager'
       - 'indie/source-files.json'
       - 'indie/.gitattributes'
       - 'indie/.gitignore'
@@ -95,7 +94,7 @@ on:
       - 'stagehand/go.sum'
       - 'stagehand/VERSION'
       - 'stagehand/scripts/build-release.sh'
-      - 'stagehand/scripts/install-worktree'
+      - 'stagehand/scripts/install-stagehand'
       - 'indie/tsconfig.json'
   pull_request:
     paths: *paths
@@ -140,7 +139,7 @@ jobs:
       - name: Build and install collection Stagehand
         run: |
           binary=$(sh ../stagehand/scripts/build-release.sh "$RUNNER_TEMP/stagehand")
-          HOME="$RUNNER_TEMP/manager" WORKTREE_INSTALL_BINARY="$binary" sh ../stagehand/scripts/install-worktree "$(cat ../stagehand/VERSION)"
+          HOME="$RUNNER_TEMP/manager" STAGEHAND_INSTALL_BINARY="$binary" sh ../stagehand/scripts/install-stagehand "$(cat ../stagehand/VERSION)"
           echo "$RUNNER_TEMP/manager/.local/bin" >> "$GITHUB_PATH"
       - name: Install the pinned external Beads fixture
         id: fixture

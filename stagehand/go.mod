@@ -1,4 +1,4 @@
-module github.com/lanej/worktree-manager
+module github.com/lanej/studio/stagehand
 
 go 1.26.12
 

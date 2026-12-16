@@ -11,7 +11,7 @@ const themeSchema = z.object({ colors: z.record(z.string(), z.string()), vars: z
 const sage = themeSchema.parse(await readJson(theme));
 const colors = new Map(Object.entries({ ...sage.colors, searchPath: sage.vars.searchPath }));
 const command =
-  "bd version; dolt version; zellij --version; worktree --version; git status --short; ls -ld .aot; " +
+  "bd version; dolt version; zellij --version; stagehand --version; git status --short; ls -ld .aot; " +
   "rg -n 'STUDIO_NATIVE_BD|BD_VERSION|install-beads-fixture' .github/workflows acceptance/beads-http-fixture.ts acceptance/beads-fixture.ts | head -50";
 const install = '          bun --no-env-file "$STUDIO_SOURCE/acceptance/install-beads-fixture.ts" "$RUNNER_TEMP"';
 const manifestLine = '          manifest="$RUNNER_TEMP/fixtures/runtime.json"';
@@ -19,7 +19,7 @@ const outputLines = [
   "bd version 1.3.4",
   "dolt version 1.81.10",
   "zellij 0.46.0",
-  "worktree 0.2.0",
+  "stagehand 0.4.0",
   "drwxr-xr-x@ 2 joshlane  staff  64 Nov 30 12:12 .aot",
   `.github/workflows/beads.yml:158:${install}`,
   `.github/workflows/beads.yml:163:${manifestLine}`,

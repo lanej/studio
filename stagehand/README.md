@@ -2,7 +2,7 @@
 
 Stagehand manages fresh Git worktrees with global inventory, optional count/disk budgets, task protection, and explicit safe pruning. There is no reusable checkout pool.
 
-`worktree` is a standalone Go executable for macOS and Linux, on ARM64 and x86_64. Installed machines do not need Python or Go. Git is required; cleanup also uses the OS's Bash, `lsof`, and standard Unix utilities. Optional `sqlite3` adds read-only Codex session reporting.
+`stagehand` is a standalone Go executable for macOS and Linux, on ARM64 and x86_64. Installed machines do not need Python or Go. Git is required; cleanup also uses the OS's Bash, `lsof`, and standard Unix utilities. Optional `sqlite3` adds read-only Codex session reporting.
 
 [Stagehand brand sheet and assets](docs/brand/README.md)
 
@@ -12,7 +12,7 @@ To install from a checked-out Studio collection tag, pass the tag and Stagehand'
 
 ```sh
 STUDIO_RELEASE_TAG=$(git describe --tags --exact-match --match 'studio-v*') \
-  sh stagehand/scripts/install-worktree "$(cat stagehand/VERSION)"
+  sh stagehand/scripts/install-stagehand "$(cat stagehand/VERSION)"
 ```
 
 For a source checkout, build and install its matching executable:
@@ -20,11 +20,11 @@ For a source checkout, build and install its matching executable:
 ```sh
 package_dir=$(mktemp -d)
 binary=$(sh stagehand/scripts/build-release.sh "$package_dir")
-WORKTREE_INSTALL_BINARY="$binary" sh stagehand/scripts/install-worktree "$(cat stagehand/VERSION)"
+STAGEHAND_INSTALL_BINARY="$binary" sh stagehand/scripts/install-stagehand "$(cat stagehand/VERSION)"
 stagehand --version
 ```
 
-The installer places the executable at `~/.local/bin/worktree`, verifies its checksum and version, and records an ownership receipt. The Studio installer also adds `stagehand` as a symlink to the same executable and preserves any existing command at that path. Repeated installations reuse a verified binary. Existing unmanaged executables, symlinks, modified binaries, and destinations changed during downloading are retained with an error. For an offline package, set `WORKTREE_INSTALL_BINARY=/absolute/path/to/worktree-PLATFORM-ARCH`; keep its adjacent `.sha256` file.
+The installer places the executable at `~/.local/bin/stagehand`, verifies its checksum and version, and records an ownership receipt. Upgrades replace the previous managed alias and retire the old executable when its receipt verifies ownership. Repeated installations reuse a verified binary. If you generated Git hooks with the previous executable, regenerate the included fragment with `stagehand hooks --file PATH`. Existing unmanaged executables, symlinks, modified binaries, and destinations changed during downloading are retained with an error. For an offline package, set `STAGEHAND_INSTALL_BINARY=/absolute/path/to/stagehand-PLATFORM-ARCH`; keep its adjacent `.sha256` file.
 
 ## A task from creation to cleanup
 
@@ -65,10 +65,10 @@ If a hook fails after Git has created a checkout, creation can return nonzero wi
 ## Discover and track existing worktrees
 
 ```sh
-worktree status --json
+stagehand status --json
 ```
 
-Global status and admission with global limits automatically discover repositories under `~/src` and `~/.files`. Discovery stops at each repository, skips dependency and build directories, and uses Git to find linked worktrees outside the scan roots. Git events and `worktree policy refresh` register repositories elsewhere.
+Global status and admission with global limits automatically discover repositories under `~/src` and `~/.files`. Discovery stops at each repository, skips dependency and build directories, and uses Git to find linked worktrees outside the scan roots. Git events and `stagehand policy refresh` register repositories elsewhere.
 
 Repository discovery and worktree inventory use go-git. Stagehand reads Git’s registration metadata for checkout paths, locks, and missing paths. Discovery reports unconfirmed repository ownership, conditional repository config includes, and unsupported metadata as unavailable before making changes. Native Git still runs checkout operations that deliver lifecycle hooks.
 
@@ -77,28 +77,28 @@ Discovery archives eligible Git registrations for missing linked checkouts. It a
 To observe future Git events, generate a separate configuration fragment:
 
 ```sh
-worktree hooks --file ~/.config/worktree-manager/hooks.gitconfig
+worktree hooks --file ~/.config/stagehand/hooks.gitconfig
 ```
 
-Include that fragment from your own Git configuration. `worktree hooks` without `--file` prints the configuration. The command does not edit your main Git configuration, change `core.hooksPath`, or replace existing repository hook files.
+Include that fragment from your own Git configuration. `stagehand hooks` without `--file` prints the configuration. The command does not edit your main Git configuration, change `core.hooksPath`, or replace existing repository hook files.
 
-Configured hooks require Git 2.54 or later. Dedicated `pre-worktree` and `post-worktree` events require the [patched Git runtime](https://github.com/lanej/dotfiles/releases/tag/git-worktree-hooks-2.56.0.1); those hooks observe add/move/remove/prune, including `--no-checkout`, and deliver admission vetoes. Stock Git offers checkout observation. For older Git using default repository hooks, `worktree policy install` preserves existing originals through compatibility dispatchers; configured hooks managers can invoke `worktree policy observe EVENT ...` themselves. Existing `worktree policy hook` dispatchers chain saved originals; `observe` does not.
+Configured hooks require Git 2.54 or later. Dedicated `pre-worktree` and `post-worktree` events require the [patched Git runtime](https://github.com/lanej/dotfiles/releases/tag/git-worktree-hooks-2.56.0.1); those hooks observe add/move/remove/prune, including `--no-checkout`, and deliver admission vetoes. Stock Git offers checkout observation. For older Git using default repository hooks, `stagehand policy install` preserves existing originals through compatibility dispatchers; configured hooks managers can invoke `stagehand policy observe EVENT ...` themselves. Existing `stagehand policy hook` dispatchers chain saved originals; `observe` does not.
 
 ## Optional limits
 
 ```sh
-worktree limits --max-worktrees 4 --max-bytes 8GiB
-worktree limits --global --max-bytes 40GiB
-worktree limits --max-worktrees off
+stagehand limits --max-worktrees 4 --max-bytes 8GiB
+stagehand limits --global --max-bytes 40GiB
+stagehand limits --max-worktrees off
 ```
 
 Budgets are disabled by default and cover linked checkouts, excluding primary checkouts and shared Git objects. Local budgets retain the `worktree.limit` and `worktree.maxBytes` Git settings. Global budgets cover every registered repository. Admission refuses a new checkout once the registered linked count reaches the cap. A missing checkout still counts until its Git registration is removed. Allocated disk accounting includes ignored build outputs, skips symlinks, and deduplicates hardlinks; shared copy-on-write extents can conservatively overstate physical usage.
 
-`create` checks capacity with either stock or patched Git. Patched Git also checks external worktree additions; stock-Git callers can run `worktree policy preflight` first. Checks do not reserve space: concurrent creation, a new checkout's size, or subsequent build growth can exceed a budget. Subsequent admission sees actual usage and refuses more allocation. Limits never delete existing files. Unevaluable configured budgets block admission; event notifications warn without rejecting ordinary checkout.
+`create` checks capacity with either stock or patched Git. Patched Git also checks external worktree additions; stock-Git callers can run `stagehand policy preflight` first. Checks do not reserve space: concurrent creation, a new checkout's size, or subsequent build growth can exceed a budget. Subsequent admission sees actual usage and refuses more allocation. Limits never delete existing files. Unevaluable configured budgets block admission; event notifications warn without rejecting ordinary checkout.
 
 ## Full cleanup behavior
 
-`worktree prune` retains the existing dotfiles cleanup capabilities. It previews by default. `--apply` or `-y` explicitly applies, and only candidates from that invocation's preview can be removed. Every candidate is checked again immediately before removal. Branches are preserved.
+`stagehand prune` retains the existing dotfiles cleanup capabilities. It previews by default. `--apply` or `-y` explicitly applies, and only candidates from that invocation's preview can be removed. Every candidate is checked again immediately before removal. Branches are preserved.
 
 The default retains primary checkouts, active/uncertain tasks, native locks, active processes, dirty/unmerged work, unfinished Git operations, unresolved index conflicts, hidden index flags, valuable ignored artifacts, and recent HEAD commits. The age threshold defaults to 24 hours of **HEAD commit age**, not checkout creation time. Default base selection uses each repository's local `origin/HEAD`, then local `main` or `master`; no implicit fetch occurs. Treehouse pool paths remain reserved while the tools coexist.
 
@@ -106,17 +106,17 @@ Use `--worktree PATH` for one checkout, a positional root to discover repositori
 
 `--accept-dirty`, `--accept-ignored`, `--accept-unmerged`, and `--accept-recent` relax only their respective checks. `--force` selects those four exceptions. With `--worktree PATH`, `--force` also accepts the exact managed task’s protection and its manager-owned Git lock. Preview reports this as `managed-task`. Add `--apply` to remove the checkout and finish the task after Git confirms removal. Bulk force retains task protection. Other locks, protected nested tasks, process activity, unresolved conflicts, unfinished operations, missing safety evidence, and branch retention for detached unmerged history still apply. Run targeted force while other applications and direct Git commands are idle for that checkout. The manager serializes its own operations, and direct Git commands can change the lock or checkout between checks.
 
-`--wip-push` instead preserves dirty or unmerged work on a new recovery branch, pushes the exact snapshot, verifies the remote ref, and rechecks the checkout before removal. It excludes force/dirty/ignored/unmerged acceptance flags and allows `--accept-recent`. Recovery destinations are disabled unless explicitly approved in `~/.config/worktree-manager/config.json`:
+`--wip-push` instead preserves dirty or unmerged work on a new recovery branch, pushes the exact snapshot, verifies the remote ref, and rechecks the checkout before removal. It excludes force/dirty/ignored/unmerged acceptance flags and allows `--accept-recent`. Recovery destinations are disabled unless explicitly approved in `~/.config/stagehand/config.json`:
 
 ```json
 {"recovery_allowed_github_owners": ["easypost-sandbox"]}
 ```
 
-`WORKTREE_CONFIG` can select another configuration file. Effective push URLs and rewrites are checked; publication must remain on the approved GitHub owner. Failed or uncertain publication/verification retains the checkout and any already-created recovery branch.
+`STAGEHAND_CONFIG` can select another configuration file. Effective push URLs and rewrites are checked; publication must remain on the approved GitHub owner. Failed or uncertain publication/verification retains the checkout and any already-created recovery branch.
 
 When a linked checkout is already gone, prune can remove its stale Git registration. The preview labels this `remove-registration` and reports zero checkout bytes. Git must mark the registration prunable, the checkout's parent must still be available, and a surviving branch, remote-tracking ref, or tag must retain HEAD. Locks, active tasks, reserved pool slots, staged changes, in-progress Git operations, and unknown state keep the registration. From a surviving checkout of the same repository, use `--worktree PATH` to select one missing checkout. Apply rechecks the exact path and HEAD, then moves only its Git administrative directory into `worktree-policy/archived-worktree-registrations` under the common Git directory. The mutation log includes the archive path. The archive contains the administrative files, including the clean index. To recover the registration, verify its original slot is unused and move the archived directory back under `worktrees/` in the same common Git directory. With `--all`, prune also previews missing temporary repository registrations. Apply moves those records to `archived-registrations` next to the active registry, where they can be restored. The record and all of its recorded checkout paths must be absent beneath the system temporary directory. Missing durable repositories and inaccessible paths remain available for explicit reconciliation.
 
-Run `worktree prune --help` for the complete inherited cleanup contract. The first release embeds the existing Bash cleanup mechanism; Go provides task protection, orchestration, JSON reporting and confirmed removal receipts. No Python runs in the installed cleanup path.
+Run `stagehand prune --help` for the complete inherited cleanup contract. The first release embeds the existing Bash cleanup mechanism; Go provides task protection, orchestration, JSON reporting and confirmed removal receipts. No Python runs in the installed cleanup path.
 
 ## JSON, storage and integration
 
@@ -124,11 +124,11 @@ All public data commands support `--json` with a `schema_version: 1`, `command`,
 
 `start` and `finish` use compact results by default. Detected agents receive JSON automatically for these commands, `create` and `status`. Compact output includes the path, branch, state, agent, optional owner and any error. Use `--verbose` for the full registration record. The lower-level `create` command retains full results for manual callers.
 
-Use `worktree status --owner-id ID` to look up a prior allocation by its recorded owner. This checks matching task records against Git without reconciling the global repository registry or measuring disk use. A complete empty result means the manager has no task record for that owner. An incomplete result exits nonzero and retains any task observations and errors. A creation that has yet to settle or a checkout with conflicting registration evidence remains incomplete.
+Use `stagehand status --owner-id ID` to look up a prior allocation by its recorded owner. This checks matching task records against Git without reconciling the global repository registry or measuring disk use. A complete empty result means the manager has no task record for that owner. An incomplete result exits nonzero and retains any task observations and errors. A creation that has yet to settle or a checkout with conflicting registration evidence remains incomplete.
 
 Prune rows retain their preview `action` and reason; `outcome` distinguishes `not_attempted`, `retained`, `removed`, and `unknown`. `removed` requires a successful native removal receipt and reconciliation confirming that registration and directory are gone. Apply output includes mutation logs and diagnostics. Task reports distinguish recorded and observed paths and do not infer completion from absent processes or missing directories.
 
-The original canonical common-Git-directory identities and JSON files under `$XDG_STATE_HOME/git-worktree-policy` remain compatible, including arbitrary-size limits. New tasks live under `$XDG_STATE_HOME/worktree-manager/tasks`; a token in each owned Git registration prevents association with a replacement registration. The default state root is `~/.local/state`. `worktree policy` retains the old policy command interface and JSON output.
+The original canonical common-Git-directory identities and JSON files under `$XDG_STATE_HOME/git-worktree-policy` remain compatible, including arbitrary-size limits. New tasks live under `$XDG_STATE_HOME/worktree-manager/tasks`; a token in each owned Git registration prevents association with a replacement registration. The default state root is `~/.local/state`. `stagehand policy` retains the old policy command interface and JSON output.
 
 Octo Manager can consume task IDs and JSON through the CLI in a future adapter. This release does not change its job model or private repair repositories, migrate Treehouse leases, or change agent defaults.
 
@@ -153,13 +153,13 @@ Tracking and cleanup were initially extracted from [lanej/dotfiles](https://gith
 
 ## Agent-aware pruning
 
-`worktree prune` uses the existing opt-in `archive_cleanup` settings for protected Codex worktrees. It uses the exact recorded owner thread and the archive grace period, and shows the archive time on eligible rows. Use the existing `--worktree PATH` option to preview or apply to a single checkout. Ordinary merge, age, file, process, pool and Git lock rules still apply. When removal succeeds, Worktree finishes only the removed task. A dry run keeps its task and Git lock intact.
+`stagehand prune` uses the existing opt-in `archive_cleanup` settings for protected Codex worktrees. It uses the exact recorded owner thread and the archive grace period, and shows the archive time on eligible rows. Use the existing `--worktree PATH` option to preview or apply to a single checkout. Ordinary merge, age, file, process, pool and Git lock rules still apply. When removal succeeds, Worktree finishes only the removed task. A dry run keeps its task and Git lock intact.
 
 If the local Codex App Server is available under `${CODEX_HOME:-~/.codex}/app-server-control/`, prune checks the exact thread by ID and requires positive archival evidence with an idle or unloaded runtime. An active or unconfirmed thread keeps protection. The App Server has no archive timestamp, so SQLite supplies the time and detects stored threads sharing the checkout. If the socket is absent, prune uses SQLite; a failed or incompatible server lookup keeps the checkout. Worktree uses the [Zealbase Go client](https://github.com/Zealbase/codex-app-server-go/tree/c3195187679cc04654b7097e975f7b4110b73874) for the Unix socket and JSON-RPC. The exact-ID request follows the generated Codex 0.177.3 schema.
 
 ## Archived Codex tasks
 
-Archive cleanup is opt-in and applies only to manager-created Codex tasks with an exact `owner_id` match in the local Codex thread database. Add this object to `${XDG_CONFIG_HOME:-~/.config}/worktree-manager/config.json`, retaining any existing settings:
+Archive cleanup is opt-in and applies only to manager-created Codex tasks with an exact `owner_id` match in the local Codex thread database. Add this object to `${XDG_CONFIG_HOME:-~/.config}/stagehand/config.json`, retaining any existing settings. Stagehand reads an existing Work Tree configuration until you move it to this path:
 
 ```json
 {
@@ -170,11 +170,11 @@ Archive cleanup is opt-in and applies only to manager-created Codex tasks with a
 }
 ```
 
-`0` makes a task eligible on the first sweep after archival. Set a longer grace period such as `24h` or `7d` to delay eligibility. The clock starts at the later of archival and last thread activity; changing the setting affects the next sweep. Missing timestamps, unavailable SQLite metadata, an unarchived owner, or an unarchived thread working inside the checkout retain protection. An absent setting disables archive cleanup. `WORKTREE_CONFIG` can select another settings file, and `CODEX_HOME` selects the Codex state directory. The newest numeric `state_*.sqlite` database is read without modification; unsupported schemas retain worktrees.
+`0` makes a task eligible on the first sweep after archival. Set a longer grace period such as `24h` or `7d` to delay eligibility. The clock starts at the later of archival and last thread activity; changing the setting affects the next sweep. Missing timestamps, unavailable SQLite metadata, an unarchived owner, or an unarchived thread working inside the checkout retain protection. An absent setting disables archive cleanup. `STAGEHAND_CONFIG` can select another settings file, and `CODEX_HOME` selects the Codex state directory. The newest numeric `state_*.sqlite` database is read without modification; unsupported schemas retain worktrees.
 
 ```sh
-worktree prune --all --json                      # Preview cleanup across registered repositories
-worktree prune --worktree PATH --apply --json    # Recheck and prune a single checkout
+stagehand prune --all --json                      # Preview cleanup across registered repositories
+stagehand prune --worktree PATH --apply --json    # Recheck and prune a single checkout
 ```
 
 ### Automatic Codex archive cleanup on macOS
@@ -183,7 +183,7 @@ Run `stagehand install-codex-hook` from the installed binary to register a user 
 
 At the scheduled time, Stagehand runs ordinary targeted prune for the exact owner’s registered checkout. For hook-triggered cleanup, prune requires both saved archive state and a live App Server confirmation that the exact owner is archived and idle or unloaded. It also rechecks Git state, files, and process activity. A reopened thread, dirty checkout, or active process can keep its checkout. A hook event does not override any prune setting.
 
-Inspect the registered job with `launchctl print "gui/$(id -u)/com.lanej.stagehand.codex-archive"`. To remove it, run `launchctl bootout "gui/$(id -u)/com.lanej.stagehand.codex-archive"` and remove `~/Library/LaunchAgents/com.lanej.stagehand.codex-archive.plist`.
+The installer updates a generated LaunchAgent that points to the retired executable. If the job was already loaded, sign in again to load the updated definition. Inspect the registered job with `launchctl print "gui/$(id -u)/com.lanej.stagehand.codex-archive"`. To remove it, run `launchctl bootout "gui/$(id -u)/com.lanej.stagehand.codex-archive"` and remove `~/Library/LaunchAgents/com.lanej.stagehand.codex-archive.plist`.
 
 A retained checkout keeps its task protection. Stagehand finishes the task only after `prune` confirms removal. Earlier versions could mark an archived task finished while keeping its checkout. Stagehand still checks those saved task records so reopening the thread restores protection for the retained checkout.
 

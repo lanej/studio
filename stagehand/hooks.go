@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 )
 
+var stagehandHookEvents = []struct{ name, event string }{{"pre", "pre-worktree"}, {"post", "post-worktree"}, {"checkout", "post-checkout"}}
+
 func (p *policy) hooksConfig(args []string) (status int, resultErr error) {
 	f := flags("hooks")
 
@@ -48,7 +50,7 @@ func (p *policy) hooksConfig(args []string) (status int, resultErr error) {
 		return 1, err
 	}
 
-	for _, hook := range []struct{ name, event string }{{"pre", "pre-worktree"}, {"post", "post-worktree"}, {"checkout", "post-checkout"}} {
+	for _, hook := range stagehandHookEvents {
 		for _, entry := range []struct{ key, value string }{{"event", hook.event}, {"command", shellQuote(executable) + " policy observe " + hook.event}, {"enabled", "true"}} {
 			if _, err = p.command("", "config", "--file", path, "hook.worktree-manager-"+hook.name+"."+entry.key, entry.value); err != nil {
 				return 1, err

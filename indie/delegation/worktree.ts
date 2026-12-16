@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
@@ -48,9 +49,19 @@ export async function observeAllocation(
 ): Promise<z.infer<typeof allocation> | undefined> {
   const current = allocationAuthority(executable, attempt.repository);
   const original = attempt.allocationAuthority;
+  const prefix = process.env["STUDIO_PREFIX"];
+  const bin = resolve(
+    attempt.repository,
+    prefix === undefined || prefix === "" ? join(homedir(), ".local") : prefix,
+    "bin",
+  );
+  const retired = join(bin, "worktree");
+  const managedRename =
+    original?.executable === retired && current.executable === join(bin, "stagehand") && !existsSync(retired);
   if (
     original !== undefined &&
-    (original.executable !== current.executable || original.stateDirectory !== current.stateDirectory)
+    (original.stateDirectory !== current.stateDirectory ||
+      (original.executable !== current.executable && !managedRename))
   )
     throw new Error("The configured Worktree Manager or its state directory changed since allocation");
 

@@ -92,8 +92,8 @@ export class Fixture {
     private readonly signal: AbortSignal,
   ) {
     const binary = Bun.which("zellij");
-    const manager = Bun.which("worktree");
-    assert.ok(binary !== null && manager !== null, "Install native zellij and worktree before acceptance");
+    const manager = Bun.which("stagehand");
+    assert.ok(binary !== null && manager !== null, "Install native zellij and Stagehand before acceptance");
     this.binary = binary;
     this.manager = manager;
     const { work } = options;

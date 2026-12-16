@@ -719,7 +719,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       projects: [{ ...project, id: undefined }],
     },
     integrations: {
-      worktrees: { enabled: true, executable: "worktree" },
+      worktrees: { enabled: true, executable: "stagehand" },
       zellij: { enabled: options.terminalLauncher !== undefined },
     },
     profile: {
@@ -947,7 +947,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     runtimeConfig.integrations.worktrees.executable = join(fixture.directory, "missing-runtime-worktree");
     await saveConfig();
     await rejectedAdmission(`Install ${runtimeConfig.integrations.worktrees.executable}`);
-    runtimeConfig.integrations.worktrees.executable = "worktree";
+    runtimeConfig.integrations.worktrees.executable = "stagehand";
     await saveConfig();
     await Promise.race([
       workerStarted,

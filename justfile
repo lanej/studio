@@ -41,7 +41,7 @@ install-producer:
 install-publisher:
     cd publisher && bun install --frozen-lockfile --ignore-scripts && bun scripts/install-local.ts --no-start
 
-# Build and install the native worktree executable.
+# Build and install the native Stagehand executable.
 install-stagehand:
     #!/bin/sh
     set -eu
@@ -49,7 +49,7 @@ install-stagehand:
     trap 'rm -rf "$stage"' EXIT
     trap 'exit 1' HUP INT TERM
     binary=$(GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" sh stagehand/scripts/build-release.sh "$stage")
-    WORKTREE_INSTALL_BINARY="$binary" sh stagehand/scripts/install-worktree "$(cat stagehand/VERSION)"
+    STAGEHAND_INSTALL_BINARY="$binary" sh stagehand/scripts/install-stagehand "$(cat stagehand/VERSION)"
 
 # Build and install the optional OneSheet CLI under the Studio prefix.
 install-one-sheet:

@@ -74,7 +74,7 @@ Copydesk opens specifications and plans in Neovim beside the Indie conversation.
 
 Stagehand’s `worktree` command creates and tracks Git worktrees, protects active work, and supports explicit cleanup.
 
-[![Stagehand terminal help listing the worktree commands](stagehand/docs/screenshots/stagehand-help.png)](stagehand/docs/screenshots/stagehand-help.png)
+Use `stagehand --help` for inventory, task allocation, limits, and cleanup.
 
 [Stagehand guide](stagehand/README.md)
 

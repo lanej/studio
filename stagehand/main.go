@@ -71,7 +71,7 @@ func (p *policy) app(args []string) (int, error) {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
 		_, err := fmt.Fprintln(os.Stdout, helpTitle()+` — ordinary Git worktrees, tracked and protected
 
-Usage: worktree COMMAND [OPTIONS]
+Usage: stagehand COMMAND [OPTIONS]
 
   start [BRANCH] [--json]           Create a managed checkout
   create [--agent SLUG] [--owner-id ID] [--branch NAME] [--base HEAD]
@@ -90,7 +90,7 @@ Pruning includes --worktree PATH, -a HOURS, -b BASE, --refresh, --min-size SIZE,
 --accept-unmerged, --accept-recent and --force. With --worktree PATH, --force
 also accepts the selected task's protection and its manager-owned Git lock.
 Other locks, active processes and unfinished Git operations still prevent removal.
-Run worktree prune --help for the complete cleanup contract.
+Run stagehand prune --help for the complete cleanup contract.
 
 Create defaults to <primary>/.worktrees/<agent>-<8-hex> and a matching
 worktree/<agent>-<8-hex> branch. Codex, Claude, Pi, Gemini CLI and OpenCode
@@ -109,7 +109,7 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 	}
 
 	if args[0] == "--version" {
-		_, err := fmt.Fprintln(os.Stdout, "worktree "+version)
+		_, err := fmt.Fprintln(os.Stdout, "stagehand "+version)
 		return 0, err
 	}
 
@@ -119,6 +119,8 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 		return p.hooksConfig(rest)
 	case "install-codex-hook":
 		return p.installCodexHook(rest)
+	case "internal-migrate-worktree-install":
+		return p.migrateWorktreeInstall(rest)
 	case "internal-codex-archive-hook":
 		return p.codexArchiveHook(rest)
 	case "policy":
@@ -455,7 +457,7 @@ func entry() int {
 	}
 
 	if err != nil {
-		if _, printErr := fmt.Fprintln(os.Stderr, "worktree:", err); printErr != nil {
+		if _, printErr := fmt.Fprintln(os.Stderr, "stagehand:", err); printErr != nil {
 			return 1
 		}
 
