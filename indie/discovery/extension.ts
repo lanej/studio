@@ -784,7 +784,7 @@ export function registerDiscovery(
                     ? "Studio-owned Zellij worker session"
                     : "Headless (Zellij disabled)",
             },
-            config.keybindings.handoff,
+            config.keybindings,
           ))
         )
           return;

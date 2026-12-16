@@ -102,6 +102,10 @@ activate = "enter"
 back = "left"
 close = ["escape", "ctrl+c"]
 
+# Hide or reopen an active Morris workspace. Set [] to disable this shortcut.
+[keybindings.workspace]
+toggle = "alt+m"
+
 [keybindings.runtimeStatus]
 activate = "enter"
 switchColumn = ["tab", "shift+tab", "left", "right", "h", "l"]

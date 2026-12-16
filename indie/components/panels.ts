@@ -3,6 +3,7 @@ import { Markdown, matchesKey, Text, visibleWidth, type Component, type TUI } fr
 import { selectorText } from "@lanej/pi-components";
 import { attachedPaneHeight, framePaneRows, paintPaneLine, paneMouse } from "./floating-pane.ts";
 import { NavigationKey } from "./navigation.ts";
+import type { PaneKeybindings } from "./pane-keybindings.ts";
 import { showWorkspace } from "./workspace.ts";
 
 type CustomContext = { ui: Pick<ExtensionContext["ui"], "custom"> };
@@ -60,7 +61,11 @@ export function markdownPanel(
     },
   };
 }
-export async function showTask(ctx: CustomContext, details: string | PanelContent, workspace = false): Promise<void> {
+export async function showTask(
+  ctx: CustomContext,
+  details: string | PanelContent,
+  workspace?: PaneKeybindings["workspace"],
+): Promise<void> {
   const create = (tui: TUI, theme: Theme, done: (result: undefined) => void, height: () => number): Component => {
     const text = typeof details === "string" ? new Text(theme.fg("text", details), 0, 0) : details(theme);
     let offset = 0;
@@ -101,7 +106,7 @@ export async function showTask(ctx: CustomContext, details: string | PanelConten
       },
     };
   };
-  if (workspace) await showWorkspace(ctx, undefined, create);
+  if (workspace) await showWorkspace(ctx, undefined, create, workspace);
   else
     await ctx.ui.custom<undefined>((tui, theme, _keys, done) =>
       create(tui, theme, done, () => attachedPaneHeight(tui.terminal.rows)),

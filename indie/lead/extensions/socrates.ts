@@ -1,6 +1,6 @@
 import { DocumentKind } from "../../planning/model.ts";
 import { getPlanningDocumentHooks, type PlanningDocumentHooks } from "../../planning/document-hooks.ts";
-import type { PaneKeybindings } from "../../components/pane-keybindings.ts";
+import { defaultPaneKeybindings, type PaneKeybindings } from "../../components/pane-keybindings.ts";
 import type { OpenTasks } from "../../tasks/panel.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
@@ -98,6 +98,7 @@ export function registerSocratesControls<T extends SocratesState>(
     documents?: PlanningDocumentHooks;
   },
 ) {
+  const workspaceKeys = scope.keybindings?.workspace ?? defaultPaneKeybindings.workspace;
   async function viewSpecification(ctx: ExtensionContext) {
     const record = await requireBinding(ctx);
     if (!record.specification) {
@@ -106,7 +107,7 @@ export function registerSocratesControls<T extends SocratesState>(
     }
     approvalPending(true);
     try {
-      await showTask(ctx, specificationPanel(record.specification, "full", record.revision), true);
+      await showTask(ctx, specificationPanel(record.specification, "full", record.revision), workspaceKeys);
     } finally {
       approvalPending(false);
     }
@@ -234,7 +235,7 @@ export function registerSocratesControls<T extends SocratesState>(
     await checkCurrent(record, spec.acceptedRevision, ctx);
     approvalPending(true);
     try {
-      const answer = await askWithEvidence(ctx, exchange.prompt, signal, true);
+      const answer = await askWithEvidence(ctx, exchange.prompt, signal, workspaceKeys);
       if (!answer) return undefined;
       await requireBinding(ctx);
       await checkCurrent(record, spec.acceptedRevision, ctx);
@@ -619,7 +620,7 @@ export function registerSocratesControls<T extends SocratesState>(
           specificationPanel(review.specification, "summary"),
           "freeze spec",
           specificationPanel(review.specification, "evidence"),
-          true,
+          workspaceKeys,
         ))
       )
         return;

@@ -93,6 +93,18 @@ const navigation = {
   pageDown: binding("ctrl+d"),
 };
 const jump = { first: binding("home"), last: binding("end") };
+const defaultWorkspaceToggle = "alt+m";
+const ambiguousWorkspaceKeys = new Set<KeyId>([
+  "ctrl+h",
+  "ctrl+i",
+  "ctrl+j",
+  "ctrl+m",
+  "ctrl+[",
+  "ctrl+backspace",
+  "ctrl+alt+h",
+  "ctrl+alt+m",
+  "ctrl+alt+[",
+]);
 
 const paneGroups = z
   .strictObject({
@@ -160,6 +172,20 @@ const paneGroups = z
         close: exitBinding("escape", "ctrl+c"),
       })
       .prefault({}),
+    workspace: z
+      .strictObject({
+        toggle: keyList
+          .refine(
+            (keys) => keys.every((key) => /(?:^|\+)(?:(?:ctrl|alt|super)\+|f(?:[1-9]|1[0-2])$)/u.test(key)),
+            "Use a chord or function key to keep the conversation draft editable",
+          )
+          .refine(
+            (keys) => keys.every((key) => !ambiguousWorkspaceKeys.has(key)),
+            "Use a shortcut that legacy terminals can distinguish from Enter, Tab, Escape, and Backspace",
+          )
+          .optional(),
+      })
+      .prefault({}),
     runtimeStatus: z
       .strictObject({
         ...navigation,
@@ -216,10 +242,14 @@ const paneGroups = z
   })
   .prefault({})
   .transform((bindings) => {
-    const { pane, lead, picker, decision } = bindings;
+    const { pane, lead, picker, decision, workspace, plan, handoff } = bindings;
+    const workspaceToggleTaken = [lead, decision, plan, handoff].some((group) =>
+      Object.values(group).some((keys: KeyId[] | undefined) => keys?.includes(defaultWorkspaceToggle) === true),
+    );
     const { list, ...diagram } = bindings.diagram;
     return {
       ...bindings,
+      workspace: { toggle: workspace.toggle ?? (workspaceToggleTaken ? [] : [defaultWorkspaceToggle]) },
       // Keep existing shortcuts that already use the new list key.
       diagram: { ...diagram, list: list ?? (Object.values(diagram).flat().includes("v") ? [] : ["v" as const]) },
       pane: {
@@ -268,6 +298,7 @@ export const paneKeybindingsSchema = paneGroups.superRefine((bindings, ctx) => {
   }
 
   check("lead", lead);
+  check("workspace", bindings.workspace);
   claims.clear();
   check("pane", pane); // Worker inspector uses every shared action.
   claims.clear();
@@ -280,6 +311,7 @@ export const paneKeybindingsSchema = paneGroups.superRefine((bindings, ctx) => {
   check("tasks", tasks);
   claims.clear();
   check("decision", decision);
+  check("workspace", bindings.workspace);
   const { diagram, plan, handoff, runtimeStatus } = bindings;
   const { inspect, choose, back, close, ...diagramNavigation } = diagram;
   claims.clear();
@@ -295,10 +327,13 @@ export const paneKeybindingsSchema = paneGroups.superRefine((bindings, ctx) => {
   const { back: planBack, close: planClose, inspect: planInspect, ...planNavigation } = plan;
   claims.clear();
   check("plan", { ...planNavigation, inspect: planInspect, close: planClose });
+  check("workspace", bindings.workspace);
   claims.clear();
   check("plan", { ...planNavigation, back: planBack, close: planClose.filter((key) => !planBack.includes(key)) });
+  check("workspace", bindings.workspace);
   claims.clear();
   check("handoff", handoff);
+  check("workspace", bindings.workspace);
   const { back: runtimeBack, switchColumn, close: runtimeClose, ...runtimeNavigation } = runtimeStatus;
   claims.clear();
   check("runtimeStatus", { ...runtimeNavigation, switchColumn, close: runtimeClose });

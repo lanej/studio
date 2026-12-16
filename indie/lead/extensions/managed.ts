@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { DocumentKind, DocumentOwnerKind } from "../../planning/model.ts";
 import { requirePlanningDocumentHooks, documentReadTool, documentOutcomeTool } from "../../planning/document-hooks.ts";
-import type { PaneKeybindings } from "../../components/pane-keybindings.ts";
+import { defaultPaneKeybindings, type PaneKeybindings } from "../../components/pane-keybindings.ts";
 import type { OpenTasks } from "../../tasks/panel.ts";
 import { admittedDiagramAlias } from "../../model-tools/extension.ts";
 import { diagramTool } from "../../diagram/extension.ts";
@@ -380,7 +380,7 @@ export function registerLeadControls(
             { draft },
             "start implementation",
             undefined,
-            specification !== undefined,
+            specification ? (keybindings?.workspace ?? defaultPaneKeybindings.workspace) : undefined,
           ))
         )
           return;

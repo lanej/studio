@@ -42,7 +42,7 @@ The [daily lead history adapter](../lead/extensions/history.ts) records interact
 
 Morris is Indie’s integration of the Socrates specification method. Both leads expose `/morris` and `/morris-status`. The daily lead also offers `/discoveries` and `/morris-end` to select and detach saved discoveries.
 
-The [Morris workspace](ui-composition.md#morris-workspace) uses Pi overlays for focused reviews and an attached drawer above the lead input for the work breakdown. F6 toggles the live view so the same component retains its selection, scroll state, and pending interaction. Focus returns to the existing composer when the view hides. The workspace keeps the approval and question guards in their owning flows. Persistent status remains passive. [Workspace host](../components/workspace.ts)
+The [Morris workspace](ui-composition.md#morris-workspace) uses Pi overlays for focused reviews and an attached drawer above the lead input for the work breakdown. The workspace shortcut toggles the live view so the same component retains its selection, scroll state, and pending interaction. Focus returns to the existing composer when the view hides. The workspace keeps the approval and question guards in their owning flows. Persistent status remains passive. [Workspace host](../components/workspace.ts)
 
 Both leads call [`lead/extensions/socrates.ts`](../lead/extensions/socrates.ts). The daily adapter supplies discovery records, the selection command and document hooks. The managed adapter supplies the admitted attempt and Beads revision check. Both share the specification model and property assessments, with readiness checks selected for the current binding. [Discovery binding](../discovery/extension.ts), [managed binding](../lead/extensions/managed.ts)
 

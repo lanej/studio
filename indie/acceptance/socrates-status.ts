@@ -708,7 +708,7 @@ async function checkPublication(
   const assertModal = () => {
     const { rows, columns } = terminal.screen;
     assert.deepEqual(terminal.findAttachedFrame(title), [0, rows - 2, 0, columns - 1], terminal.text());
-    assert(terminal.screen.rowText(rows - 1).includes("F6 hide to conversation"), terminal.text());
+    assert(terminal.screen.rowText(rows - 1).includes("Alt+M hide to conversation"), terminal.text());
     assert(!terminal.text().includes(leadTranscript));
     terminal.assertStyledText(title, { fg: sage.colors.borderAccent, bold: true, lines: [0] });
     const bounds = terminal.screen.findText(0, title)[0];
@@ -742,8 +742,8 @@ async function checkPublication(
     await terminal.contains("Enter details");
     await terminal.send("j\r");
     await terminal.contains("Esc back");
-    await terminal.send("\x1b[17~");
-    await terminal.contains("F6 reopen");
+    await terminal.send("\x1bm");
+    await terminal.contains("Alt+M reopen");
     await open();
     assertModal();
     assertAction("Enter to review specification", sage.colors.success);
@@ -784,20 +784,20 @@ async function checkPublication(
     await terminal.send("\r");
     await terminal.wait(() => frame().some((line) => line.includes("▸ Specification")), "Handoff did not advance");
     const specification = frame();
-    await terminal.send("\x1b[17~");
+    await terminal.send("\x1b[109;3:1u\x1b[109;3:3u");
     await terminal.contains(leadTranscript);
     assert.equal(frame().length, 0);
-    await terminal.send("\x1b[17~");
+    await terminal.send("\x1b[109;3:1u\x1b[109;3:2u");
     await terminal.wait(() => frame().some((line) => line.includes("▸ Specification")), "Handoff did not resume");
     assert.deepEqual(frame(), specification);
     await cancel();
-    await terminal.contains("F6 reopen");
-    await terminal.send("\x1b[17~");
+    await terminal.contains("Alt+M reopen");
+    await terminal.send("\x1bm");
     await terminal.contains("Esc back");
     await terminal.send("\x1b");
     await terminal.contains("Enter details");
     await terminal.send("\x1b");
-    await terminal.wait(() => !terminal.text().includes("F6 hide to conversation"), "Breakdown did not close");
+    await terminal.wait(() => !terminal.text().includes("Alt+M hide to conversation"), "Breakdown did not close");
     await terminal.waitForRail();
     await terminal.contains(leadTranscript);
     await terminal.resize(60, 24);
