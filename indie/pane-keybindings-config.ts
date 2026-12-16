@@ -94,6 +94,17 @@ const navigation = {
 };
 const jump = { first: binding("home"), last: binding("end") };
 const defaultWorkspaceToggle = "alt+m";
+const ambiguousWorkspaceKeys = new Set<KeyId>([
+  "ctrl+h",
+  "ctrl+i",
+  "ctrl+j",
+  "ctrl+m",
+  "ctrl+[",
+  "ctrl+backspace",
+  "ctrl+alt+h",
+  "ctrl+alt+m",
+  "ctrl+alt+[",
+]);
 
 const paneGroups = z
   .strictObject({
@@ -167,6 +178,10 @@ const paneGroups = z
           .refine(
             (keys) => keys.every((key) => /(?:^|\+)(?:(?:ctrl|alt|super)\+|f(?:[1-9]|1[0-2])$)/u.test(key)),
             "Use a chord or function key to keep the conversation draft editable",
+          )
+          .refine(
+            (keys) => keys.every((key) => !ambiguousWorkspaceKeys.has(key)),
+            "Use a shortcut that legacy terminals can distinguish from Enter, Tab, Escape, and Backspace",
           )
           .optional(),
       })

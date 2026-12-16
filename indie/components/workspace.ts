@@ -1,5 +1,13 @@
 import type { ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, visibleWidth, type Component, type OverlayHandle, type TUI } from "@earendil-works/pi-tui";
+import {
+  isKeyRelease,
+  isKeyRepeat,
+  truncateToWidth,
+  visibleWidth,
+  type Component,
+  type OverlayHandle,
+  type TUI,
+} from "@earendil-works/pi-tui";
 import {
   attachedPaneHeight,
   currentPaneFocus,
@@ -87,8 +95,10 @@ export function showWorkspace<T>(
       const unsubscribe = tui.addInputListener((input) => {
         if (!active || !handle || !matchesPaneKey(input, keys.toggle)) return undefined;
         if (hidden ? currentPaneFocus(tui) !== returnFocus : !handle.isFocused()) return undefined;
-        hidden = !hidden;
-        update();
+        if (!isKeyRelease(input) && !isKeyRepeat(input)) {
+          hidden = !hidden;
+          update();
+        }
         return { consume: true };
       });
 
@@ -188,8 +198,10 @@ export function showWorkspaceDrawer(
       const unsubscribe = tui.addInputListener((input) => {
         if (!active || !matchesPaneKey(input, keys.toggle)) return undefined;
         if (currentPaneFocus(tui) !== (hidden ? previous : drawer)) return undefined;
-        hidden = !hidden;
-        update();
+        if (!isKeyRelease(input) && !isKeyRepeat(input)) {
+          hidden = !hidden;
+          update();
+        }
         return { consume: true };
       });
       const drawer: WorkspaceComponent = {

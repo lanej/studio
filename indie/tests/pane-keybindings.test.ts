@@ -120,6 +120,12 @@ await test("history and supervision bindings validate focus and query input", ()
   assert.deepEqual(settings.workspace.toggle, ["f7"]);
   assert.deepEqual(paneKeybindingsSchema.parse({ workspace: { toggle: [] } }).workspace.toggle, []);
   assert.equal(paneKeybindingsSchema.safeParse({ workspace: { toggle: "m" } }).success, false);
+  for (const toggle of ["ctrl+m", "ctrl+j", "ctrl+i", "ctrl+[", "ctrl+h", "ctrl+backspace", "ctrl+alt+m"]) {
+    assert.match(
+      String(paneKeybindingsSchema.safeParse({ workspace: { toggle } }).error),
+      /legacy terminals can distinguish/u,
+    );
+  }
   assert.deepEqual(paneKeybindingsSchema.parse({ plan: { up: "alt+m" } }).workspace.toggle, []);
   assert.equal(
     paneKeybindingsSchema.safeParse({ plan: { up: "alt+m" }, workspace: { toggle: "alt+m" } }).success,

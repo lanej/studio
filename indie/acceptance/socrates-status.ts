@@ -784,10 +784,11 @@ async function checkPublication(
     await terminal.send("\r");
     await terminal.wait(() => frame().some((line) => line.includes("▸ Specification")), "Handoff did not advance");
     const specification = frame();
-    await terminal.send("\x1bm");
+    const workspaceKeyCycle = "\x1b[109;3:1u\x1b[109;3:2u\x1b[109;3:3u";
+    await terminal.send(workspaceKeyCycle);
     await terminal.contains(leadTranscript);
     assert.equal(frame().length, 0);
-    await terminal.send("\x1bm");
+    await terminal.send(workspaceKeyCycle);
     await terminal.wait(() => frame().some((line) => line.includes("▸ Specification")), "Handoff did not resume");
     assert.deepEqual(frame(), specification);
     await cancel();
