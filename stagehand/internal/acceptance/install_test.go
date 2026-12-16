@@ -144,6 +144,12 @@ func TestNativeInstallation(t *testing.T) {
 	f.write(plist, "<key>Label</key><string>com.lanej.stagehand.codex-archive</string>\n<array><string>"+
 		template.HTMLEscapeString(legacy)+"</string><string>internal-codex-archive-hook</string></array>\n")
 
+	legacyLauncher := filepath.Join(f.home, ".local/bin/git-worktree-policy")
+	lifecycleExecutable(f, legacyLauncher, "#!/bin/sh\nexec "+lifecycleQuote(standalone)+" \"$@\"\n")
+	install(packagePath, true)
+	lifecycleCheck(t, f.run(legacyLauncher, "--version").stdout == "git-worktree-policy 0.1.1\n",
+		"existing global hook launcher lost its policy executable")
+	lifecycleRemove(f, legacyLauncher)
 	install(packagePath, true)
 	lifecycleCheck(t, !f.exists(standalone) && !f.exists(policyReceipt), "managed standalone policy installation was retained")
 	lifecycleCheck(t, strings.Contains(f.read(filepath.Join(hooks, "pre-worktree")), lifecycleQuote(destination)), "installed worktree hook was stranded")

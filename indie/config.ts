@@ -169,9 +169,11 @@ export const configSchema = z
       .object({
         zellij: optionalIntegration("zellij").prefault({}),
         neovim: optionalIntegration("nvim").prefault({}),
-        worktrees: optionalIntegration("stagehand").prefault({}).transform((integration) =>
-          integration.executable === "worktree" ? { ...integration, executable: "stagehand" } : integration,
-        ),
+        worktrees: optionalIntegration("stagehand")
+          .prefault({})
+          .transform((integration) =>
+            integration.executable === "worktree" ? { ...integration, executable: "stagehand" } : integration,
+          ),
         publisher: optionalIntegration("publisher").optional(),
         octo: optionalIntegration("publisher").optional(),
         oneSheet: optionalIntegration("one-sheet").prefault({}),

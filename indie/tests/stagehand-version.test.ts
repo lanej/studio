@@ -1,11 +1,14 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { configSchema } from "../config.ts";
+import { AgentRole, configSchema } from "../config.ts";
+import { State } from "../delegation/contracts.ts";
+import { allocationAuthority, observeAllocation } from "../delegation/worktree.ts";
 
 const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
 
@@ -47,4 +50,51 @@ test("worktree integration selects Stagehand and preserves an explicit executabl
   const withExecutable = (executable: string) => configSchema.parse({ integrations: { worktrees: { executable } } });
   expect(withExecutable("worktree").integrations.worktrees.executable).toBe("stagehand");
   expect(withExecutable("/opt/custom/stagehand").integrations.worktrees.executable).toBe("/opt/custom/stagehand");
+});
+
+test("saved delegation recovers through the managed Stagehand rename", async () => {
+  const prefix = mkdtempSync(join(tmpdir(), "stagehand-authority-"));
+  const originalPrefix = process.env["STUDIO_PREFIX"];
+  process.env["STUDIO_PREFIX"] = prefix;
+  try {
+    const bin = join(prefix, "bin");
+    mkdirSync(bin);
+    const stagehand = join(bin, "stagehand");
+    const id = randomUUID();
+    const status = JSON.stringify({
+      schema_version: 1,
+      command: "status",
+      result: { owner_id: id, complete: true, tasks: [] },
+    });
+    writeFileSync(stagehand, `#!/bin/sh\nprintf '%s\\n' '${status}'\n`, { mode: 0o755 });
+    const authority = allocationAuthority(join(bin, "worktree"), prefix);
+    const attempt = {
+      id,
+      parent: "lead",
+      role: AgentRole.Explorer,
+      repository: prefix,
+      source: "source",
+      model: "fixture",
+      reasoning: "off",
+      state: State.Uncertain,
+      allocationAuthority: authority,
+    };
+    await expect(observeAllocation(attempt, stagehand)).resolves.toBeUndefined();
+    await expect(observeAllocation(attempt, join(prefix, "other", "stagehand"))).rejects.toThrow(
+      "changed since allocation",
+    );
+    await expect(
+      observeAllocation(
+        {
+          ...attempt,
+          allocationAuthority: { ...authority, stateDirectory: join(prefix, "other-state") },
+        },
+        stagehand,
+      ),
+    ).rejects.toThrow("changed since allocation");
+  } finally {
+    if (originalPrefix === undefined) delete process.env["STUDIO_PREFIX"];
+    else process.env["STUDIO_PREFIX"] = originalPrefix;
+    rmSync(prefix, { recursive: true, force: true });
+  }
 });
