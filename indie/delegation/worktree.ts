@@ -49,7 +49,12 @@ export async function observeAllocation(
 ): Promise<z.infer<typeof allocation> | undefined> {
   const current = allocationAuthority(executable, attempt.repository);
   const original = attempt.allocationAuthority;
-  const bin = resolve(attempt.repository, process.env["STUDIO_PREFIX"] || join(homedir(), ".local"), "bin");
+  const prefix = process.env["STUDIO_PREFIX"];
+  const bin = resolve(
+    attempt.repository,
+    prefix === undefined || prefix === "" ? join(homedir(), ".local") : prefix,
+    "bin",
+  );
   const retired = join(bin, "worktree");
   const managedRename =
     original?.executable === retired && current.executable === join(bin, "stagehand") && !existsSync(retired);

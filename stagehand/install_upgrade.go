@@ -113,6 +113,10 @@ func (p *policy) migrateWorktreeInstall(args []string) (int, error) {
 		return 1, err
 	}
 
+	if hookErr := p.upgradeDotfilesHooks(home, executable); hookErr != nil {
+		return 1, hookErr
+	}
+
 	config := os.Getenv("XDG_CONFIG_HOME")
 	if config == "" {
 		config = filepath.Join(home, ".config")
@@ -246,6 +250,48 @@ func (p *policy) upgradeConfiguredHooks(path, previous, executable string) error
 				shellQuote(executable)+" policy observe "+hook.event, "^"+regexp.QuoteMeta(current)+"$"); err != nil {
 				return err
 			}
+		}
+	}
+
+	return nil
+}
+
+func (p *policy) upgradeDotfilesHooks(home, executable string) error {
+	provider, err := p.git("", true, "config", "--global", "--includes", "--get", "worktree.policyProvider")
+	if err != nil || provider != "worktree-manager" {
+		return err
+	}
+
+	path := filepath.Join(home, ".config", "dotfiles", "worktree-policy.gitconfig")
+
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("cannot migrate the configured Work Tree hooks through %s; configure dotfiles before retrying the install", path)
+	}
+
+	if ownerErr := verifyInventoryOwnership(path); ownerErr != nil {
+		return ownerErr
+	}
+
+	for _, hook := range stagehandHookEvents {
+		key := "hook.worktree-policy-" + hook.name + ".command"
+
+		current, err := p.git("", true, "config", "--global", "--includes", "--get", key)
+		if err != nil {
+			return err
+		}
+
+		legacy := "~/.local/bin/git-worktree-policy-hook " + hook.event
+		if current != legacy {
+			continue
+		}
+
+		if _, err := p.command("", "config", "--file", path, key, shellQuote(executable)+" policy observe "+hook.event); err != nil {
+			return err
 		}
 	}
 

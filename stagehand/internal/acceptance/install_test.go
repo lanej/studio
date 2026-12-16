@@ -144,11 +144,19 @@ func TestNativeInstallation(t *testing.T) {
 	f.write(plist, "<key>Label</key><string>com.lanej.stagehand.codex-archive</string>\n<array><string>"+
 		template.HTMLEscapeString(legacy)+"</string><string>internal-codex-archive-hook</string></array>\n")
 
+	dotfilesConfig := filepath.Join(f.home, ".config/dotfiles/worktree-policy.gitconfig")
+	f.write(dotfilesConfig, "[worktree]\n policyProvider = worktree-manager\n")
+	globalConfig := filepath.Join(f.home, ".gitconfig")
+	f.env["GIT_CONFIG_GLOBAL"] = globalConfig
+	f.write(globalConfig, "[hook \"worktree-policy-pre\"]\n command = ~/.local/bin/git-worktree-policy-hook pre-worktree\n[include]\n path = "+dotfilesConfig+"\n")
+
 	legacyLauncher := filepath.Join(f.home, ".local/bin/git-worktree-policy")
 	lifecycleExecutable(f, legacyLauncher, "#!/bin/sh\nexec "+lifecycleQuote(standalone)+" \"$@\"\n")
 	install(packagePath, true)
 	lifecycleCheck(t, f.run(legacyLauncher, "--version").stdout == "git-worktree-policy 0.1.1\n",
 		"existing global hook launcher lost its policy executable")
+	lifecycleCheck(t, f.git("config", "--global", "--includes", "--get", "hook.worktree-policy-pre.command") ==
+		lifecycleQuote(destination)+" policy observe pre-worktree", "old global hooks still invoke Work Tree")
 	lifecycleRemove(f, legacyLauncher)
 	install(packagePath, true)
 	lifecycleCheck(t, !f.exists(standalone) && !f.exists(policyReceipt), "managed standalone policy installation was retained")

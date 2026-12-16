@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -7,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { AgentRole, configSchema } from "../config.ts";
-import { State } from "../delegation/contracts.ts";
+import { type Attempt, State } from "../delegation/contracts.ts";
 import { allocationAuthority, observeAllocation } from "../delegation/worktree.ts";
 
 const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
@@ -68,7 +69,7 @@ test("saved delegation recovers through the managed Stagehand rename", async () 
     });
     writeFileSync(stagehand, `#!/bin/sh\nprintf '%s\\n' '${status}'\n`, { mode: 0o755 });
     const authority = allocationAuthority(join(bin, "worktree"), prefix);
-    const attempt = {
+    const attempt: Attempt = {
       id,
       parent: "lead",
       role: AgentRole.Explorer,
@@ -79,19 +80,15 @@ test("saved delegation recovers through the managed Stagehand rename", async () 
       state: State.Uncertain,
       allocationAuthority: authority,
     };
-    await expect(observeAllocation(attempt, stagehand)).resolves.toBeUndefined();
-    await expect(observeAllocation(attempt, join(prefix, "other", "stagehand"))).rejects.toThrow(
-      "changed since allocation",
-    );
-    await expect(
+    assert.equal(await observeAllocation(attempt, stagehand), undefined);
+    await assert.rejects(observeAllocation(attempt, join(prefix, "other", "stagehand")), /changed since allocation/u);
+    await assert.rejects(
       observeAllocation(
-        {
-          ...attempt,
-          allocationAuthority: { ...authority, stateDirectory: join(prefix, "other-state") },
-        },
+        { ...attempt, allocationAuthority: { ...authority, stateDirectory: join(prefix, "other-state") } },
         stagehand,
       ),
-    ).rejects.toThrow("changed since allocation");
+      /changed since allocation/u,
+    );
   } finally {
     if (originalPrefix === undefined) delete process.env["STUDIO_PREFIX"];
     else process.env["STUDIO_PREFIX"] = originalPrefix;
