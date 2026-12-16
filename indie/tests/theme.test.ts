@@ -386,7 +386,7 @@ await test("Sage assigns colors to native semantic roles without broad metadata 
     try {
       for (const [language, source, boundaries] of [
         ["python", 'raw = r"\\n"\nline = f"{{name}} {item.cost({1: 2})}\\n"', ["{", "}", "\\n"]],
-        ["typescript", 'const line = `\\${literal} ${item.cost({name: "}"})}\\n`;', ["\\$", "${", "}", "\\n"]],
+        ["typescript", `const line = \`\\\${literal} \${item.cost({name: "}"})}\\n\`;`, ["\\$", "${", "}", "\\n"]],
       ] as const) {
         const rendered = highlightCode(source, language).join("\n");
         assert.equal(stripTerminalSequences(rendered), source);

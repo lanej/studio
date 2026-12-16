@@ -178,7 +178,7 @@ empty: ~`,
     {
       language: "typescript",
       exits: ["return"],
-      source: "function send(p: Parcel) { return `cost ${p.cost()}\\n`; }",
+      source: `function send(p: Parcel) { return \`cost \${p.cost()}\\n\`; }`,
       checks: [
         { anchor: "p: Parcel", ink: "183;189;227", text: "Parcel" },
         { anchor: "p.cost()", ink: "140;197;204", text: "cost" },
