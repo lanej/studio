@@ -1,12 +1,5 @@
 import type { ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
-import {
-  matchesKey,
-  truncateToWidth,
-  visibleWidth,
-  type Component,
-  type OverlayHandle,
-  type TUI,
-} from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth, type Component, type OverlayHandle, type TUI } from "@earendil-works/pi-tui";
 import {
   attachedPaneHeight,
   currentPaneFocus,
@@ -16,6 +9,7 @@ import {
 } from "./floating-pane.ts";
 
 import { FooterStatus, morrisLabel } from "./status.ts";
+import { matchesPaneKey, paneKeyHint, type PaneKeybindings } from "./pane-keybindings.ts";
 
 type WorkspaceContext = { ui: Pick<ExtensionUIContext, "custom"> & Partial<Pick<ExtensionUIContext, "setStatus">> };
 type WorkspaceOptions = NonNullable<Parameters<ExtensionUIContext["custom"]>[1]>;
@@ -53,8 +47,10 @@ export function showWorkspace<T>(
   ctx: WorkspaceContext,
   dismissed: T,
   create: WorkspaceFactory<T>,
+  keys: PaneKeybindings["workspace"],
   blocked?: WorkspaceOptions["blocked"],
 ): Promise<T> {
+  const reopenHint = paneKeyHint(keys.toggle, "reopen");
   let handle: OverlayHandle | undefined;
   let syncOnMount: (() => void) | undefined;
   let finishOnMount: (() => void) | undefined;
@@ -80,7 +76,7 @@ export function showWorkspace<T>(
       const update = () => {
         displayed = false;
         handle?.setHidden(!active || hidden);
-        if (active) ctx.ui.setStatus?.(FooterStatus.Workspace, hidden ? "F6 reopen" : undefined);
+        if (active) ctx.ui.setStatus?.(FooterStatus.Workspace, hidden ? reopenHint : undefined);
       };
       const deactivate = activateWorkspace(tui, (next) => {
         active = next;
@@ -89,7 +85,7 @@ export function showWorkspace<T>(
       });
       syncOnMount = update;
       const unsubscribe = tui.addInputListener((input) => {
-        if (!active || !handle || !matchesKey(input, "f6")) return undefined;
+        if (!active || !handle || !matchesPaneKey(input, keys.toggle)) return undefined;
         if (hidden ? currentPaneFocus(tui) !== returnFocus : !handle.isFocused()) return undefined;
         hidden = !hidden;
         update();
@@ -115,7 +111,7 @@ export function showWorkspace<T>(
           displayed = true;
           return [
             ...Array.from({ length: rows }, (_, row) => paint(lines[row] ?? "")),
-            workspaceFooter(theme, width, morrisLabel),
+            workspaceFooter(theme, width, keys, morrisLabel),
           ];
         },
         handleInput(input) {
@@ -147,13 +143,18 @@ export function showWorkspace<T>(
   );
 }
 
-function workspaceFooter(theme: Theme, width: number, identity?: string): string {
-  const hint = " F6 hide to conversation";
-  const label = identity === undefined ? hint : ` ${identity}  ${hint}`;
+function workspaceFooter(theme: Theme, width: number, keys: PaneKeybindings["workspace"], identity = ""): string {
+  const hint = paneKeyHint(keys.toggle, "hide to conversation");
+  const label = [identity, hint].filter(Boolean).join("   ");
   return paintPaneLine(
     theme,
     "userMessageBg",
-    truncateToWidth(theme.fg("muted", width >= visibleWidth(label) ? label : hint), width, "", true),
+    truncateToWidth(
+      theme.fg("muted", ` ${width > visibleWidth(label) || hint === "" ? label : hint}`),
+      width,
+      "",
+      true,
+    ),
   );
 }
 
@@ -161,14 +162,16 @@ export function showWorkspaceDrawer(
   ui: Pick<ExtensionUIContext, "setStatus" | "setWidget">,
   create: WorkspaceFactory<undefined>,
   visibilityChanged: (visible: boolean) => void,
+  keys: PaneKeybindings["workspace"],
 ): Promise<undefined> {
+  const reopenHint = paneKeyHint(keys.toggle, "reopen");
   return showAttachedWidget(
     ui,
     FooterStatus.Workspace,
     undefined,
     (tui, theme, done) => {
       const previous = currentPaneFocus(tui);
-      const height = () => attachedPaneHeight(tui.terminal.rows) - 1;
+      const height = () => attachedPaneHeight(tui.terminal.rows) - (keys.toggle.length === 0 ? 0 : 1);
       const panel = create(tui, theme, done, height);
       let hidden = false;
       let active = false;
@@ -178,12 +181,12 @@ export function showWorkspaceDrawer(
         displayed = false;
         if (visible) tui.setFocus(drawer);
         else if (currentPaneFocus(tui) === drawer) tui.setFocus(previous);
-        if (active) ui.setStatus(FooterStatus.Workspace, hidden ? "F6 reopen" : undefined);
+        if (active) ui.setStatus(FooterStatus.Workspace, hidden ? reopenHint : undefined);
         visibilityChanged(visible);
         tui.requestRender();
       };
       const unsubscribe = tui.addInputListener((input) => {
-        if (!active || !matchesKey(input, "f6")) return undefined;
+        if (!active || !matchesPaneKey(input, keys.toggle)) return undefined;
         if (currentPaneFocus(tui) !== (hidden ? previous : drawer)) return undefined;
         hidden = !hidden;
         update();
@@ -199,7 +202,10 @@ export function showWorkspaceDrawer(
         render(width) {
           displayed = active && !hidden;
           if (!displayed) return [];
-          return [...panel.render(width).slice(0, height()), workspaceFooter(theme, width)];
+          return [
+            ...panel.render(width).slice(0, height()),
+            ...(keys.toggle.length === 0 ? [] : [workspaceFooter(theme, width, keys)]),
+          ];
         },
         handleInput(input) {
           if (displayed) panel.handleInput?.(input);

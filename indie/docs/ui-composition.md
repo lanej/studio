@@ -50,7 +50,7 @@ For each new view, state the task, context that must remain visible, whether inp
 
 ## Morris workspace
 
-Indie uses a dedicated workspace by default for Morris decisions, specifications, work breakdowns, and execution handoffs. Attach the work breakdown immediately above the lead input. Grow the drawer upward with its content and leave room for the input. Give decision, specification, and execution handoff screens the full lead viewport for reviewing evidence. F6 hides the workspace and returns focus to the conversation. F6 reopens the same screen at the selected task or reading position. Keep the native composer mounted so its unsent draft stays available.
+Indie uses a dedicated workspace by default for Morris decisions, specifications, work breakdowns, and execution handoffs. Attach the work breakdown immediately above the lead input. Grow the drawer upward with its content and leave room for the input. Give decision, specification, and execution handoff screens the full lead viewport for reviewing evidence. Alt+M hides the workspace and returns focus to the conversation. Alt+M reopens the same screen at the selected task or reading position. Keep the native composer mounted so its unsent draft stays available.
 
 Walk through a decision that changes a requirement and splits a task with downstream dependencies. Check whether the operator can see what changed, trace the affected tasks back to their requirements and acceptance criteria, inspect dependencies and verification, and return to the same conversation and draft. Exercise both wide and narrow terminals, including a draft update while a task is selected. Include the transition into approval so the operator can identify the exact graph and delivery obligations being approved.
 

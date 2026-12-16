@@ -559,11 +559,16 @@ export function registerSocratesPresentation(
     if (inspecting === "workspace") {
       const opened =
         column === "implementation"
-          ? showWorkspaceDrawer(ctx.ui, create, (visible) => {
-              drawerVisible = visible;
-              render();
-            })
-          : showWorkspace(ctx, undefined, create);
+          ? showWorkspaceDrawer(
+              ctx.ui,
+              create,
+              (visible) => {
+                drawerVisible = visible;
+                render();
+              },
+              keybindings.workspace,
+            )
+          : showWorkspace(ctx, undefined, create, keybindings.workspace);
       void opened.finally(finish).catch((error: unknown) => {
         ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
       });

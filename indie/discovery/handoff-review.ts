@@ -317,8 +317,9 @@ export function createHandoffReview(
 export function reviewHandoff(
   ctx: ExtensionContext,
   input: HandoffReview,
-  keys = defaultPaneKeybindings.handoff,
+  keybindings = defaultPaneKeybindings,
 ): Promise<boolean> {
+  const keys = keybindings.handoff;
   if (input.specification !== undefined)
     return showWorkspace(
       ctx,
@@ -335,6 +336,7 @@ export function reviewHandoff(
           keys,
           true,
         ),
+      keybindings.workspace,
       { kind: "permission", message: `Approve ${input.title}` },
     );
   return ctx.ui.custom<boolean>(

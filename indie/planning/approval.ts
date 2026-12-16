@@ -3,6 +3,7 @@ import { matchesKey, Text, truncateToWidth, visibleWidth, type Component } from 
 import { selectorText } from "@lanej/pi-components";
 import { framePaneRows, reviewViewport } from "../components/floating-pane.ts";
 import { NavigationKey } from "../components/navigation.ts";
+import type { PaneKeybindings } from "../components/pane-keybindings.ts";
 import type { PanelContent } from "../components/panels.ts";
 import { showWorkspace } from "../components/workspace.ts";
 import { renderPlanReview, type PlanReview } from "./review.ts";
@@ -63,13 +64,14 @@ export async function reviewPlan(
   details: string | PanelContent | PlanReview,
   action: string,
   evidence?: string | PanelContent,
-  workspace = false,
+  workspace?: PaneKeybindings["workspace"],
 ): Promise<boolean> {
   if (workspace)
     return showWorkspace(
       ctx,
       false,
       (tui, theme, done, height) => createPlanApproval(tui, theme, done, heading, details, action, evidence, height),
+      workspace,
       { kind: "permission", message: heading },
     );
   return ctx.ui.custom<boolean>(

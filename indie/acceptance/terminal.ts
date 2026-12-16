@@ -27,10 +27,20 @@ import {
 import { taskPanelSession } from "./task_panel_session.ts";
 
 const options = parseArgs({
-  options: { output: { type: "string" }, "task-review": { type: "boolean" }, "discovery-only": { type: "boolean" } },
+  options: {
+    output: { type: "string" },
+    "task-review": { type: "boolean" },
+    "discovery-only": { type: "boolean" },
+    "remap-workspace": { type: "boolean" },
+  },
 }).values;
 const reviewMode = options["task-review"] === true;
 const discoveryOnly = options["discovery-only"] === true;
+const remapWorkspace = options["remap-workspace"] === true;
+const workspaceKey = remapWorkspace ? "\x1bw" : "\x1bm";
+const workspaceLabel = remapWorkspace ? "Alt+W" : "Alt+M";
+const hideWorkspace = workspaceLabel + " hide to conversation";
+const reopenWorkspace = workspaceLabel + " reopen";
 assert(!(reviewMode && discoveryOnly), "Choose either --task-review or --discovery-only");
 const output = resolve(options.output ?? join(root, ".aot/terminal"));
 const wide = discoveryOnly ? { columns: 100, rows: 26 } : { columns: 80, rows: 24 };
@@ -686,25 +696,25 @@ async function exerciseDiscovery(
   if (columns === wide.columns) {
     await terminal.contains("When should work begin?");
     await capture(terminal, "discovery-question");
-    await terminal.contains("F6 hide to conversation");
-    await terminal.send("\x1b[17~");
-    await terminal.wait(() => !terminal.text().includes("F6 hide to conversation"), "Decision workspace did not hide");
-    await terminal.send("\x1b[17~");
-    await waitAll(terminal, "When should work begin?", "F6 hide to conversation");
+    await terminal.contains(hideWorkspace);
+    await terminal.send(workspaceKey);
+    await terminal.wait(() => !terminal.text().includes(hideWorkspace), "Decision workspace did not hide");
+    await terminal.send(workspaceKey);
+    await waitAll(terminal, "When should work begin?", hideWorkspace);
     await terminal.send("jj");
     await terminal.contains("→ Type an answer");
     await terminal.send("\r");
     await terminal.contains("Your answer");
     await terminal.send("unsent-decision-answer");
     await terminal.contains("unsent-decision-answer");
-    await terminal.send("\x1b[17~");
-    await terminal.wait(() => !terminal.text().includes("F6 hide to conversation"), "Typed decision did not hide");
-    await terminal.send("\x1b[17~");
-    await waitAll(terminal, "unsent-decision-answer", "F6 hide to conversation");
+    await terminal.send(workspaceKey);
+    await terminal.wait(() => !terminal.text().includes(hideWorkspace), "Typed decision did not hide");
+    await terminal.send(workspaceKey);
+    await waitAll(terminal, "unsent-decision-answer", hideWorkspace);
     await terminal.send(escapeKey);
-    await terminal.wait(() => !terminal.text().includes("F6 hide to conversation"), "Typed decision did not close");
+    await terminal.wait(() => !terminal.text().includes(hideWorkspace), "Typed decision did not close");
     await terminal.send("/morris\r");
-    await waitAll(terminal, "When should work begin?", "F6 hide to conversation");
+    await waitAll(terminal, "When should work begin?", hideWorkspace);
     await terminal.send("\r");
   }
   await terminal.contains("Discovery resumed: Explore independently.");
@@ -735,30 +745,33 @@ async function exerciseDiscovery(
   const leadFooter = () => terminal.screen.rowText(terminal.screen.rows - 1);
   assert(leadFooter().includes("¶ Morris") && !leadFooter().includes("Attended"), terminal.text());
   await capture(terminal, "delivery-plan");
-  await terminal.contains("F6 hide to conversation");
+  await terminal.contains(hideWorkspace);
   const breakdown = terminal.findAttachedFrame("Explore independently");
   assert(breakdown !== undefined, terminal.text());
   const workspaceFooter = breakdown[1] + 1;
   assert(breakdown[0] > 0 && workspaceFooter < terminal.screen.rows - 1, terminal.text());
   assert(terminal.screen.rowText(workspaceFooter + 1).startsWith("─"), terminal.text());
-  assert.equal(terminal.screen.rowText(workspaceFooter).trim(), "F6 hide to conversation", terminal.text());
+  assert.equal(terminal.screen.rowText(workspaceFooter).trim(), hideWorkspace, terminal.text());
   const leadFooterRow = terminal.screen.rows - 1;
   const glyph = terminal.screen.findText(leadFooterRow, "¶ Morris")[0];
   assert(glyph !== undefined, terminal.text());
   assert.equal(terminal.screen.cell(leadFooterRow, glyph[0]).width, 1, terminal.text());
   await terminal.send("\x1b[17~");
-  await terminal.wait(() => !terminal.text().includes("F6 hide to conversation"), "Breakdown workspace did not hide");
+  await terminal.pump(100);
+  assert.equal(terminal.screen.rowText(workspaceFooter).trim(), hideWorkspace, terminal.text());
+  await terminal.send(workspaceKey);
+  await terminal.wait(() => !terminal.text().includes(hideWorkspace), "Breakdown workspace did not hide");
   assert.equal(terminal.screen.findText(leadFooterRow, "¶ Morris").length, 1, terminal.text());
-  assert(leadFooter().includes("F6 reopen"), terminal.text());
+  assert(leadFooter().includes(reopenWorkspace), terminal.text());
   await terminal.send("unsent-workspace-draft");
   await terminal.contains("unsent-workspace-draft");
-  await terminal.send("\x1b[17~");
-  await waitAll(terminal, "Check the review flow", "Opens a PR", "F6 hide to conversation");
+  await terminal.send(workspaceKey);
+  await waitAll(terminal, "Check the review flow", "Opens a PR", hideWorkspace);
   await terminal.contains("unsent-workspace-draft");
   await terminal.send(escapeKey);
   await terminal.contains("Enter details");
   await terminal.send(escapeKey);
-  await terminal.wait(() => !terminal.text().includes("F6 hide to conversation"), "Breakdown workspace did not close");
+  await terminal.wait(() => !terminal.text().includes(hideWorkspace), "Breakdown workspace did not close");
   await terminal.contains("unsent-workspace-draft");
   await terminal.send("\x15");
   await terminal.send("/attendance unattended\r");
@@ -780,14 +793,11 @@ async function exerciseDiscovery(
   await terminal.send("/morris\r");
   await terminal.contains("Specification");
   await terminal.send("/morris-status spec\r");
-  await waitAll(terminal, "Morris v1", "Keep the lead free for research", "F6 hide to conversation");
-  await terminal.send("\x1b[17~");
-  await terminal.wait(
-    () => !terminal.text().includes("F6 hide to conversation"),
-    "Specification workspace did not hide",
-  );
-  await terminal.send("\x1b[17~");
-  await waitAll(terminal, "Morris v1", "Keep the lead free for research", "F6 hide to conversation");
+  await waitAll(terminal, "Morris v1", "Keep the lead free for research", hideWorkspace);
+  await terminal.send(workspaceKey);
+  await terminal.wait(() => !terminal.text().includes(hideWorkspace), "Specification workspace did not hide");
+  await terminal.send(workspaceKey);
+  await waitAll(terminal, "Morris v1", "Keep the lead free for research", hideWorkspace);
   await terminal.send(escapeKey);
   await terminal.wait(() => !terminal.text().includes("Morris v1"), "Specification status did not close");
   if (columns === wide.columns) {
@@ -938,7 +948,10 @@ else if (args.includes("show")) console.log(JSON.stringify(items.filter(({id}) =
         beadsService: { projectId: "11e82880-80f1-4f5a-8939-c29914929522", url: "http://127.0.0.1:1" },
         keybindings: { lead: { openTasks: "ctrl+," }, tasks: { refresh: "z" } },
       }
-    : { beads: { workspace, database: "fixture", branch: "main", executable: boundary } };
+    : {
+        beads: { workspace, database: "fixture", branch: "main", executable: boundary },
+        ...(remapWorkspace ? { keybindings: { workspace: { toggle: "alt+w" } } } : {}),
+      };
   const { agent, project, state, env } = await fixtureHome(home, {
     projectName,
     port,

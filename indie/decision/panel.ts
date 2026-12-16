@@ -3,6 +3,7 @@ import { createSelector, selectorLinks } from "@lanej/pi-components";
 import { Input, Markdown, matchesKey, type Component, type TUI } from "@earendil-works/pi-tui";
 import { framePaneRows, paintPaneLine } from "../components/floating-pane.ts";
 import { NavigationKey } from "../components/navigation.ts";
+import type { PaneKeybindings } from "../components/pane-keybindings.ts";
 import { showWorkspace } from "../components/workspace.ts";
 import type { DecisionPrompt } from "./model.ts";
 
@@ -22,7 +23,7 @@ export async function askDecision(
   ctx: ExtensionContext,
   prompt: DecisionPanelPrompt,
   signal?: AbortSignal,
-  workspace = false,
+  workspace?: PaneKeybindings["workspace"],
 ): Promise<DecisionAnswer | undefined> {
   const aborted = () => signal?.aborted === true;
   if (aborted()) return undefined;
@@ -38,7 +39,7 @@ export async function askDecision(
     ...(prompt.annotations ?? []).map(({ text }) => text),
   ].join("\n\n");
   const text = workspace
-    ? await typeWorkspaceAnswer(ctx, prompt, title, signal)
+    ? await typeWorkspaceAnswer(ctx, prompt, title, workspace, signal)
     : (await ctx.ui.input(title, undefined, signal === undefined ? undefined : { signal }))?.trim();
   if (text === undefined || text === "" || aborted()) return undefined;
   if (text.length > 2000) throw new Error("Use at most 2000 characters in a decision answer");
@@ -49,7 +50,7 @@ async function chooseOption(
   ctx: ExtensionContext,
   prompt: DecisionPanelPrompt,
   signal: AbortSignal | undefined,
-  workspace: boolean,
+  workspace: PaneKeybindings["workspace"] | undefined,
 ): Promise<number | undefined> {
   if (signal?.aborted === true) return undefined;
   const create = (
@@ -127,7 +128,7 @@ async function chooseOption(
       capturesViewportInput: true,
       render(width) {
         const height = available();
-        choicesVisible = height >= 5 && width >= 12 && (workspace || tui.terminal.rows >= 7);
+        choicesVisible = height >= 5 && width >= 12 && (workspace !== undefined || tui.terminal.rows >= 7);
         const inner = Math.max(1, width - 4);
         choiceHeight = height - 2;
         const body = choicesVisible ? selector.render(inner) : ["Resize · Esc cancel"];
@@ -154,7 +155,7 @@ async function chooseOption(
     };
   };
   const blocked = { kind: "permission", message: prompt.question } as const;
-  if (workspace) return showWorkspace<number | undefined>(ctx, undefined, create, blocked);
+  if (workspace) return showWorkspace<number | undefined>(ctx, undefined, create, workspace, blocked);
   return ctx.ui.custom<number | undefined>(
     (tui, theme, _keys, done) =>
       create(tui, theme, done, () =>
@@ -168,6 +169,7 @@ function typeWorkspaceAnswer(
   ctx: ExtensionContext,
   prompt: DecisionPanelPrompt,
   title: string,
+  workspace: PaneKeybindings["workspace"],
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   return showWorkspace<string | undefined>(
@@ -236,6 +238,7 @@ function typeWorkspaceAnswer(
         },
       };
     },
+    workspace,
     { kind: "permission", message: prompt.question },
   );
 }

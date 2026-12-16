@@ -30,6 +30,12 @@ await test("old configs and the CLI example leave all lead shortcuts available",
     status: ["s"],
   });
   assert.equal(matchesPaneKey("\x00", defaults.lead.openPicker), false);
+  const keys = Object.values(defaults).flatMap((group) => Object.values(group).flat());
+  assert.equal(
+    keys.some((key) => /(?:^|\+)f(?:[1-9]|1[0-2])$/u.test(key)),
+    false,
+  );
+  assert.deepEqual(defaults.workspace.toggle, ["alt+m"]);
 });
 
 await test("TOML and JSON resolve the same aliases, replacements, and disabled actions", async () => {
@@ -106,10 +112,19 @@ await test("history and supervision bindings validate focus and query input", ()
   const settings = paneKeybindingsSchema.parse({
     supervision: { refresh: "f6" },
     history: { togglePreview: "f4", scrollUp: [] },
+    workspace: { toggle: "f7" },
   });
   assert.deepEqual(settings.supervision.refresh, ["f6"]);
   assert.deepEqual(settings.history.togglePreview, ["f4"]);
   assert.deepEqual(settings.history.scrollUp, []);
+  assert.deepEqual(settings.workspace.toggle, ["f7"]);
+  assert.deepEqual(paneKeybindingsSchema.parse({ workspace: { toggle: [] } }).workspace.toggle, []);
+  assert.equal(paneKeybindingsSchema.safeParse({ workspace: { toggle: "m" } }).success, false);
+  assert.deepEqual(paneKeybindingsSchema.parse({ plan: { up: "alt+m" } }).workspace.toggle, []);
+  assert.equal(
+    paneKeybindingsSchema.safeParse({ plan: { up: "alt+m" }, workspace: { toggle: "alt+m" } }).success,
+    false,
+  );
   assert.equal(paneKeybindingsSchema.safeParse({ history: { togglePreview: "t" } }).success, false);
   assert.equal(paneKeybindingsSchema.safeParse({ supervision: { close: [] } }).success, false);
 });
