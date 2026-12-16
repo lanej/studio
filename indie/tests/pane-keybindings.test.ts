@@ -75,6 +75,9 @@ await test("new focused bindings allow contextual defaults and reject same-view 
     runtimeTask: { nextTab: "n" },
   });
   assert.deepEqual(customized.diagram.zoom, ["z"]);
+  assert.deepEqual(customized.diagram.list, ["v"]);
+  assert.deepEqual(paneKeybindingsSchema.parse({ diagram: { zoom: "v" } }).diagram.list, []);
+  assert.equal(paneKeybindingsSchema.safeParse({ diagram: { list: "j" } }).success, false);
   assert.deepEqual(customized.diagram.inspect, []);
   assert.deepEqual(customized.diagram.choose, ["enter"]);
   assert.deepEqual(customized.handoff.activate, ["f8"]);

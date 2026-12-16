@@ -32,6 +32,9 @@ function elementDetails(diagram: Diagram, projection: Projection, node: Node, th
   }
   return [
     ...wrapTextWithAnsi(theme.bold(label) + theme.fg("muted", "  " + kind), width),
+    ...(node.kind === "container"
+      ? wrapTextWithAnsi(theme.fg("muted", `Inside ${diagramNodeLabel(diagram, projection.system)}`), width)
+      : []),
     ...wrapTextWithAnsi(node.detail, width),
     ...(connections.length === 0 ? [] : ["", ...connections]),
   ];
@@ -63,6 +66,7 @@ export async function inspectDiagram(
   return ctx.ui.custom<string | undefined>(
     (tui, theme, _keys, done) => {
       let inspecting = false;
+      let list = false;
       let scroll = 0;
       let maximum = 0;
       let page = 1;
@@ -98,7 +102,7 @@ export async function inspectDiagram(
             scroll = Math.min(scroll, maximum);
             body = details.slice(scroll, scroll + page);
           } else {
-            const canvas = renderDiagramCanvas(diagram, theme, view, node.id, inner);
+            const canvas = renderDiagramCanvas(diagram, theme, view, node.id, inner, { rows: page, list });
             nodeOrder = canvas.nodeOrder;
             const graph = canvasWindow(canvas.lines, canvas.focusLine, page);
             // Give the canvas its full width first. A side pane is useful only
@@ -136,6 +140,7 @@ export async function inspectDiagram(
             inspecting ? "" : paneKeyHint(inspectKeys, "details"),
             moveHint === "" || inner < 60 ? moveHint : moveHint + (inspecting ? " scroll" : " browse"),
             firstContainer ? paneKeyHint(keys.zoom, "zoom") : "",
+            inspecting ? "" : paneKeyHint(keys.list, list ? "graph" : "list"),
             inspecting
               ? paneKeyHint(keys.back, "back")
               : paneKeyHint(keys.close, question === undefined ? "close" : "cancel"),
@@ -162,6 +167,8 @@ export async function inspectDiagram(
             projection = diagramProjection(diagram, view);
             nodeOrder = projection.nodes.map((item) => item.id);
             inspecting = false;
+          } else if (!inspecting && matchesPaneKey(input, keys.list)) {
+            list = !list;
           } else if (inspecting && matchesPaneKey(input, keys.back)) {
             inspecting = false;
           } else if (matchesPaneKey(input, inspectKeys)) {

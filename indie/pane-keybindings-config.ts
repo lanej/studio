@@ -140,6 +140,7 @@ const paneGroups = z
         back: binding("escape", "left", "h"),
         close: exitBinding("escape", "ctrl+c"),
         zoom: binding("tab", "shift+tab"),
+        list: keyList.optional(),
       })
       .prefault({}),
     plan: z
@@ -216,8 +217,11 @@ const paneGroups = z
   .prefault({})
   .transform((bindings) => {
     const { pane, lead, picker, decision } = bindings;
+    const { list, ...diagram } = bindings.diagram;
     return {
       ...bindings,
+      // Keep existing shortcuts that already use the new list key.
+      diagram: { ...diagram, list: list ?? (Object.values(diagram).flat().includes("v") ? [] : ["v" as const]) },
       pane: {
         ...pane,
         ...pageDefaults(pane, "ctrl+u", "ctrl+d", [
