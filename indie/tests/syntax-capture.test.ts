@@ -117,7 +117,7 @@ await test(
   },
 );
 
-await test("production components distinguish data syntax from literal counterexamples", async (t) => {
+await test("production components distinguish code and data syntax from literal counterexamples", async (t) => {
   const directory = await temporary(t);
   const sourcePath = join(directory, "input.txt");
   const fixtures = [
@@ -177,6 +177,32 @@ empty: ~`,
     },
     {
       language: "typescript",
+      exits: ["return"],
+      source: `function send(p: Parcel) { return \`cost \${p.cost()}\\n\`; }`,
+      checks: [
+        { anchor: "p: Parcel", ink: "183;189;227", text: "Parcel" },
+        { anchor: "p.cost()", ink: "140;197;204", text: "cost" },
+        { anchor: "p.cost()", ink: "232;200;139", text: "${" },
+        { anchor: "p.cost()", ink: "232;200;139", text: "}" },
+        { anchor: "p.cost()", ink: "232;200;139", text: "\\n" },
+      ],
+    },
+    {
+      language: "python",
+      exits: ["raise"],
+      source: '@cached(enabled=True)\ndef send(p: Parcel):\n    raise InvalidParcel(f"cost {p.cost()}\\n")',
+      checks: [
+        { anchor: "p: Parcel", ink: "183;189;227", text: "Parcel" },
+        { anchor: "p.cost()", ink: "140;197;204", text: "cost" },
+        { anchor: "@cached", ink: "140;197;204", text: "@cached" },
+        { anchor: "raise InvalidParcel", ink: "183;189;227", text: "InvalidParcel" },
+        { anchor: "p.cost()", ink: "232;200;139", text: "{" },
+        { anchor: "p.cost()", ink: "232;200;139", text: "}" },
+        { anchor: "p.cost()", ink: "232;200;139", text: "\\n" },
+      ],
+    },
+    {
+      language: "typescript",
       source: 'const labels = {return: "raise", name: "return"};',
       checks: [
         { anchor: 'const labels = {return: "raise"', ink: "143;185;168", text: "return" },
@@ -202,10 +228,13 @@ empty: ~`,
           `${fixture.language}/${surface}: ${check.text}`,
         );
       }
-      assert.ok(
-        !captured.ansi_rows.some((row) => row.includes("\x1b[38;2;221;167;131m")),
-        "Exit-word data must not acquire copper keyword ink",
+      const exits = captured.ansi_rows.flatMap((row) =>
+        row
+          .split("\x1b[38;2;221;167;131m")
+          .slice(1)
+          .map((span) => span.split("\x1b", 1)[0]),
       );
+      assert.deepEqual(exits, fixture.exits ?? [], fixture.language);
     }
   }
 });
