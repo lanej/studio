@@ -541,3 +541,275 @@ index 80e59449ccadaf68e3a5c1820703d4ec9951179e..240aa111af0a5873efb673cf525442a8
 +    contains: valueModes(false)
    };
  }
+diff --git a/lib/languages/python.js b/lib/languages/python.js
+index 20ce111a5bffe8e4eaed6c3bb5ce660e583dec79..c91a4850db470c43f0297f35f83fc749c4e09b49 100644
+--- a/lib/languages/python.js
++++ b/lib/languages/python.js
+@@ -188,98 +188,45 @@ function python(hljs) {
+   };
+
++  const MEMBER_CALL = {className: 'title', begin: /(?<=\.)[A-Za-z_]\w*(?=\s*\()/, relevance: 0};
++  const PARAM_TYPE = {className: 'type', begin: /(?<=[(,]\s*\*{0,2}[A-Za-z_]\w*\s*:\s*)(?!(?:True|False|None)\b)[A-Z]\w*/, relevance: 0};
++  const ESCAPE = {
++    className: 'char.escape',
++    begin: /\\(?:x[\da-fA-F]{2}|u[\da-fA-F]{4}|U[\da-fA-F]{8}|N\{[^}\n]+\}|[0-7]{1,3}|[abfnrtv\\'"])/,
++    relevance: 0
++  };
+   const SUBST = {
+-    className: 'subst',
++    className: 'punctuation.interpolation',
+     begin: /\{/,
+-    end: /\}/,
+-    keywords: KEYWORDS,
+-    illegal: /#/
+-  };
+-
+-  const LITERAL_BRACKET = {
+-    begin: /\{\{/,
+-    relevance: 0
++    starts: {
++      className: 'subst',
++      end: /\}/,
++      returnEnd: true,
++      keywords: KEYWORDS,
++      contains: [],
++      starts: {className: 'punctuation.interpolation', end: /\}/}
++    }
+   };
+
++  // Raw prefixes suppress escape ink but still protect escaped quotes.
++  // Doubled braces stay in the literal segment of a formatted string.
++  function quoted(prefix, quote, raw, formatted) {
++    const triple = quote.length === 3;
++    const contains = raw ? [{begin: /\\[\\'"]/}] : [ESCAPE, {begin: /\\(?![{}])./}];
++    if (triple) contains.push(PROMPT);
++    if (formatted) contains.push({begin: /\{\{|\}\}/, relevance: 0}, SUBST);
++    return {
++      begin: '(?:' + prefix + ')' + quote, end: quote, contains,
++      illegal: triple ? undefined : /\n/,
++      relevance: triple && !formatted ? 10 : 1
++    };
++  }
+   const STRING = {
+     className: 'string',
+-    contains: [ hljs.BACKSLASH_ESCAPE ],
+-    variants: [
+-      {
+-        begin: /([uU]|[bB]|[rR]|[bB][rR]|[rR][bB])?'''/,
+-        end: /'''/,
+-        contains: [
+-          hljs.BACKSLASH_ESCAPE,
+-          PROMPT
+-        ],
+-        relevance: 10
+-      },
+-      {
+-        begin: /([uU]|[bB]|[rR]|[bB][rR]|[rR][bB])?"""/,
+-        end: /"""/,
+-        contains: [
+-          hljs.BACKSLASH_ESCAPE,
+-          PROMPT
+-        ],
+-        relevance: 10
+-      },
+-      {
+-        begin: /([fF][rR]|[rR][fF]|[fF])'''/,
+-        end: /'''/,
+-        contains: [
+-          hljs.BACKSLASH_ESCAPE,
+-          PROMPT,
+-          LITERAL_BRACKET,
+-          SUBST
+-        ]
+-      },
+-      {
+-        begin: /([fF][rR]|[rR][fF]|[fF])"""/,
+-        end: /"""/,
+-        contains: [
+-          hljs.BACKSLASH_ESCAPE,
+-          PROMPT,
+-          LITERAL_BRACKET,
+-          SUBST
+-        ]
+-      },
+-      {
+-        begin: /([uU]|[rR])'/,
+-        end: /'/,
+-        relevance: 10
+-      },
+-      {
+-        begin: /([uU]|[rR])"/,
+-        end: /"/,
+-        relevance: 10
+-      },
+-      {
+-        begin: /([bB]|[bB][rR]|[rR][bB])'/,
+-        end: /'/
+-      },
+-      {
+-        begin: /([bB]|[bB][rR]|[rR][bB])"/,
+-        end: /"/
+-      },
+-      {
+-        begin: /([fF][rR]|[rR][fF]|[fF])'/,
+-        end: /'/,
+-        contains: [
+-          hljs.BACKSLASH_ESCAPE,
+-          LITERAL_BRACKET,
+-          SUBST
+-        ]
+-      },
+-      {
+-        begin: /([fF][rR]|[rR][fF]|[fF])"/,
+-        end: /"/,
+-        contains: [
+-          hljs.BACKSLASH_ESCAPE,
+-          LITERAL_BRACKET,
+-          SUBST
+-        ]
+-      },
+-      hljs.APOS_STRING_MODE,
+-      hljs.QUOTE_STRING_MODE
+-    ]
++    variants: ["'''", '"'.repeat(3), "'", '"'].flatMap(quote => [
++      quoted('[rR][fF]|[fF][rR]', quote, true, true),
++      quoted('[fF]', quote, false, true),
++      quoted('[bB]?[rR]|[rR][bB]', quote, true, false),
++      quoted('[uUbB]?', quote, false, false)
++    ])
+   };
+
+@@ -368,4 +315,6 @@ function python(hljs) {
+         contains: [
+           'self',
++          PARAM_TYPE,
++          MEMBER_CALL,
+           PROMPT,
+           NUMBER,
+@@ -376,9 +325,8 @@ function python(hljs) {
+     ]
+   };
+-  SUBST.contains = [
+-    STRING,
+-    NUMBER,
+-    PROMPT
+-  ];
++  const expression = [STRING, NUMBER, PROMPT, MEMBER_CALL];
++  SUBST.starts.contains = expression.concat({
++    begin: /\{/, end: /\}/, keywords: KEYWORDS, contains: ['self', ...expression]
++  });
+
+   return {
+@@ -405,4 +353,6 @@ function python(hljs) {
+       },
+       STRING,
++      MEMBER_CALL,
++      {className: 'type', begin: /(?<=\braise[ \t]+)[A-Z]\w*(?=\s*\()/, relevance: 0},
+       COMMENT_TYPE,
+       hljs.HASH_COMMENT_MODE,
+@@ -432,11 +382,6 @@ function python(hljs) {
+       {
+         className: 'meta',
+-        begin: /^[\t ]*@/,
+-        end: /(?=#)|$/,
+-        contains: [
+-          NUMBER,
+-          PARAMS,
+-          STRING
+-        ]
++        begin: /(?<=^[\t ]*)@[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*/,
++        starts: {end: /(?=#)|$/, contains: [NUMBER, PARAMS, STRING]}
+       }
+     ]
+diff --git a/lib/languages/typescript.js b/lib/languages/typescript.js
+index 242028140260015efd29b05e687f5f9b0201bb65..e47680a16cbde38d28271615a3b929fa441982d0 100644
+--- a/lib/languages/typescript.js
++++ b/lib/languages/typescript.js
+@@ -264,10 +264,27 @@ function javascript(hljs) {
+   };
+
++  const ESCAPE = {
++    className: 'char.escape',
++    begin: /\\(?:x[\da-fA-F]{2}|u\{[\da-fA-F]+\}|u[\da-fA-F]{4}|.)/,
++    relevance: 0
++  };
++  const SINGLE = hljs.inherit(hljs.APOS_STRING_MODE, {contains: [ESCAPE]});
++  const DOUBLE = hljs.inherit(hljs.QUOTE_STRING_MODE, {contains: [ESCAPE]});
++  const MEMBER_CALL = {
++    begin: /\.(?=[A-Za-z_$][\w$]*\s*\()/,
++    relevance: 0,
++    starts: {className: 'title', end: /[A-Za-z_$][\w$]*/, relevance: 0}
++  };
+   const SUBST = {
+-    className: 'subst',
+-    begin: '\\$\\{',
+-    end: '\\}',
+-    keywords: KEYWORDS$1,
+-    contains: [] // defined later
++    className: 'punctuation.interpolation',
++    begin: /\$\{/,
++    starts: {
++      className: 'subst',
++      end: /\}/,
++      returnEnd: true,
++      keywords: KEYWORDS$1,
++      contains: [],
++      starts: {className: 'punctuation.interpolation', end: /\}/}
++    }
+   };
+   const HTML_TEMPLATE = {
+@@ -302,5 +319,5 @@ function javascript(hljs) {
+     end: '`',
+     contains: [
+-      hljs.BACKSLASH_ESCAPE,
++      ESCAPE,
+       SUBST
+     ]
+@@ -348,6 +365,7 @@ function javascript(hljs) {
+   };
+   const SUBST_INTERNALS = [
+-    hljs.APOS_STRING_MODE,
+-    hljs.QUOTE_STRING_MODE,
++    MEMBER_CALL,
++    SINGLE,
++    DOUBLE,
+     HTML_TEMPLATE,
+     CSS_TEMPLATE,
+@@ -356,5 +374,5 @@ function javascript(hljs) {
+     hljs.REGEXP_MODE
+   ];
+-  SUBST.contains = SUBST_INTERNALS
++  SUBST.starts.contains = SUBST_INTERNALS
+     .concat({
+       // we need to pair up {} inside our subst to prevent
+@@ -367,5 +385,5 @@ function javascript(hljs) {
+       ].concat(SUBST_INTERNALS)
+     });
+-  const SUBST_AND_COMMENTS = [].concat(COMMENT, SUBST.contains);
++  const SUBST_AND_COMMENTS = [].concat(COMMENT, SUBST.starts.contains);
+   const PARAMS_CONTAINS = SUBST_AND_COMMENTS.concat([
+     // eat recursive parens in sub expressions
+@@ -406,6 +424,6 @@ function javascript(hljs) {
+         begin: /^\s*['"]use (strict|asm)['"]/
+       },
+-      hljs.APOS_STRING_MODE,
+-      hljs.QUOTE_STRING_MODE,
++      SINGLE,
++      DOUBLE,
+       HTML_TEMPLATE,
+       CSS_TEMPLATE,
+@@ -554,4 +572,5 @@ function javascript(hljs) {
+         ]
+       },
++      MEMBER_CALL,
+       // hack: prevents detection of keywords in some circumstances
+       // .keyword()
+@@ -672,5 +691,7 @@ function typescript(hljs) {
+   Object.assign(tsLanguage.keywords, KEYWORDS$1);
+
+-  tsLanguage.exports.PARAMS_CONTAINS.push(DECORATOR);
++  tsLanguage.exports.PARAMS_CONTAINS.push(DECORATOR, {
++    className: 'type', begin: /(?<=[(,]\s*[A-Za-z_$][\w$]*\??\s*:\s*)[A-Z][\w$]*/, relevance: 0
++  });
+   tsLanguage.contains = tsLanguage.contains.concat([
+     DECORATOR,

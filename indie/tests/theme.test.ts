@@ -288,7 +288,7 @@ await test("Sage assigns colors to native semantic roles without broad metadata 
       source:
         "@dataclass(frozen=True)\nclass Policy:\n    delay: int = 3\n    ready = False\n    empty = None\n    # True False None @dataclass\n    def describe(value): return value\n    print(ready)\n",
       expected: [
-        ["syntaxSpecial", "@dataclass("],
+        ["syntaxAnnotation", "@dataclass"],
         ["syntaxType", "Policy"],
         ["syntaxType", "int"],
         // The native built_in scope also includes callable built-ins.
@@ -384,6 +384,19 @@ await test("Sage assigns colors to native semantic roles without broad metadata 
     );
     setThemeInstance(native);
     try {
+      for (const [language, source, boundaries] of [
+        ["python", 'raw = r"\\n"\nline = f"{{name}} {item.cost({1: 2})}\\n"', ["{", "}", "\\n"]],
+        ["typescript", 'const line = `\\${literal} ${item.cost({name: "}"})}\\n`;', ["\\$", "${", "}", "\\n"]],
+      ] as const) {
+        const rendered = highlightCode(source, language).join("\n");
+        assert.equal(stripTerminalSequences(rendered), source);
+        assert.ok(rendered.includes(native.fg("syntaxFunction", "cost")));
+        const amber = rendered
+          .split(native.getFgAnsi("syntaxEscape"))
+          .slice(1)
+          .map((span) => span.split("\x1b", 1)[0]);
+        assert.deepEqual(amber, boundaries, language);
+      }
       for (const { language, source, expected } of fixtures) {
         const rendered = highlightCode(source, language).join("\n");
         assert.equal(stripTerminalSequences(rendered), source, language);

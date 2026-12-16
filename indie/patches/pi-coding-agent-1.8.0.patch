@@ -1734,9 +1734,9 @@ diff --git a/dist/modes/interactive/theme/theme.js b/dist/modes/interactive/them
 -        meta: (s) => t.fg("muted", s),
 -        function: (s) => t.fg("syntaxFunction", s),
 +        meta: (s) => {
-+            // TypeScript isolates @name. Python and Rust metadata spans also
++            // Python and TypeScript isolate @name. Rust metadata spans also
 +            // contain arguments and punctuation, so they keep the neutral role.
-+            const annotation = language === "TypeScript" && s.startsWith("@");
++            const annotation = (language === "TypeScript" || language === "Python") && s.startsWith("@");
 +            return t.fg(annotation ? "syntaxAnnotation" : "syntaxSpecial", s);
 +        },
 +        "meta-string": (s) => t.fg("syntaxString", s),

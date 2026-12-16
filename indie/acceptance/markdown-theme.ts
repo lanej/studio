@@ -28,6 +28,8 @@ const colors = {
   destination: "#A3B1A7",
   code: "#B7CB91",
   list: "#E8C88B",
+  interpolation: "#E8C88B",
+  escape: "#E8C88B",
   quote: "#9CAB9F",
   number: "#C4B2D9",
   surface: "#0D1513",
@@ -136,6 +138,7 @@ export async function captureSage(terminal: PiTerminal, output: string, name: st
 
 function cellChecker(terminal: PiTerminal, expected: Map<string, string>) {
   const checks: object[] = [];
+  const accents = new Set<number>();
   const check = (anchor: string, token = anchor, role?: Role, attrs: Attributes = {}) => {
     const rows = terminal.screen.display.flatMap((line, y) =>
       line.includes(anchor) ? [{ y, x: line.indexOf(anchor) }] : [],
@@ -149,6 +152,9 @@ function cellChecker(terminal: PiTerminal, expected: Map<string, string>) {
       }
     }
     const fg = role === undefined ? undefined : expected.get(role);
+    if (role === "interpolation" || role === "escape") {
+      for (const x of columns) accents.add(location.y * terminal.screen.columns + x);
+    }
     const desired = { ...attrs, ...(fg === undefined ? {} : { fg }) };
     const actual = columns.map((x) => {
       const cell = terminal.screen.cell(location.y, x);
@@ -163,7 +169,7 @@ function cellChecker(terminal: PiTerminal, expected: Map<string, string>) {
     for (const values of actual) assert.deepEqual(values, desired, `${anchor}: ${token}`);
     checks.push({ anchor, token, row: location.y, columns, expected: desired, actual, passed: true });
   };
-  return { checks, check };
+  return { checks, check, accents };
 }
 
 function auditMarkdown(terminal: PiTerminal, expected: Map<string, string>) {
@@ -205,7 +211,7 @@ function auditMarkdown(terminal: PiTerminal, expected: Map<string, string>) {
 }
 
 function auditCode(terminal: PiTerminal, expected: Map<string, string>) {
-  const { checks, check } = cellChecker(terminal, expected);
+  const { checks, check, accents } = cellChecker(terminal, expected);
   const tokens: [anchor: string, token: string, role: Role][] = [
     ["// The words return, throw, and raise", "// The words return, throw, and raise", "comment"],
     ["type Result<T>", "type", "keyword"],
@@ -218,6 +224,8 @@ function auditCode(terminal: PiTerminal, expected: Map<string, string>) {
     ["interface Policy", "Policy", "text"],
     ["attempt: number", "number", "type"],
     ["Promise<number>", "Promise", "type"],
+    ["p: Policy", "Policy", "type"],
+    ["p.delay(n)", "delay", "function"],
     ["decide(", "decide", "function"],
     ["decide(", "(", "text"],
     ["try { if (n < 0)", "try", "keyword"],
@@ -230,7 +238,9 @@ function auditCode(terminal: PiTerminal, expected: Map<string, string>) {
     ["const ms = await", "await", "keyword"],
     ["if (ms > 0) return", "return", "exit"],
     ["`retry in", "`retry in", "code"],
-    [`\${ms}`, `\${ms}`, "text"],
+    ["${ms}", "${", "interpolation"],
+    ["${ms}", "ms", "text"],
+    ["${ms}", "}", "interpolation"],
     ["ms`", "ms`", "code"],
     ["yield", "yield", "keyword"],
     ["break", "break", "keyword"],
@@ -240,7 +250,8 @@ function auditCode(terminal: PiTerminal, expected: Map<string, string>) {
     ['"raise"', '"raise"', "code"],
     ['"return"', '"return"', "code"],
     ["labels.throw", "throw", "text"],
-    ['"retry\\n"', '"retry\\n"', "code"],
+    ['"retry\\n"', '"retry', "code"],
+    ['"retry\\n"', "\\n", "escape"],
   ];
   for (const [anchor, token, role] of tokens)
     check(anchor, token, role, { bold: false, italic: false, underline: false });
@@ -251,7 +262,12 @@ function auditCode(terminal: PiTerminal, expected: Map<string, string>) {
   for (let row = first; row <= last; row++) {
     for (let col = 0; col < terminal.screen.columns; col++) {
       const cell = terminal.screen.cell(row, col);
-      assert(cell.fg !== expected.get("list") && !cell.bold && !cell.italic, JSON.stringify({ row, col, cell }));
+      assert.equal(
+        cell.fg === expected.get("escape"),
+        accents.has(row * terminal.screen.columns + col),
+        JSON.stringify({ row, col, cell }),
+      );
+      assert(!cell.bold && !cell.italic, JSON.stringify({ row, col, cell }));
     }
   }
   return checks;
@@ -333,7 +349,6 @@ console.log(s.getSessionFile());
     terminalDefaults: { foreground: colors.text, background: colors.surface },
     limitations: [
       `Pi ${version ?? "unknown"} uses body-colored bold; its theme has no independent strong foreground slot.`,
-      "Highlight.js 10.7.3's TypeScript grammar has no isolated escape or interpolation-boundary scope.",
       "Unscoped custom type names stay neutral; generic title scopes in return annotations retain native function coloring.",
     ],
   });
