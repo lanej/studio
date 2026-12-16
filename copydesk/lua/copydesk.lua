@@ -5,6 +5,7 @@ local update_namespace = vim.api.nvim_create_namespace("EditorDocumentUpdates")
 local boundary_namespace = vim.api.nvim_create_namespace("EditorDocumentBoundaries")
 local state = {
 	documents = {},
+	projection_conflicts = {},
 	buffers = {},
 	feedback = {},
 	requests = {},
@@ -445,6 +446,21 @@ local function save_document(document)
 	end)
 end
 
+local function projection_buffer(path)
+	local projection = uv.fs_stat(path)
+	for _, buffer in ipairs(vim.api.nvim_list_bufs()) do
+		local name = vim.api.nvim_buf_get_name(buffer)
+		if name == path then
+			return buffer
+		end
+		-- Neovim also rejects a second name for the same file (including hard links).
+		local file = name ~= "" and uv.fs_stat(name)
+		if projection and file and file.dev == projection.dev and file.ino == projection.ino then
+			return buffer
+		end
+	end
+end
+
 local function create_document(snapshot, projection_path)
 	local document_key = key(snapshot.ref)
 	local buffer = vim.api.nvim_create_buf(true, false)
@@ -455,10 +471,8 @@ local function create_document(snapshot, projection_path)
 		title = snapshot.title,
 		writable = snapshot.writable,
 	}
+	vim.api.nvim_buf_set_name(buffer, projection_path)
 	state.documents[document_key], state.buffers[buffer] = document, document
-	local path = assert(projection_path, "Missing issued projection path")
-	assert(vim.fn.bufnr(path) == -1, "Issued projection is already open outside this connection")
-	vim.api.nvim_buf_set_name(buffer, path)
 	vim.bo[buffer].buftype, vim.bo[buffer].bufhidden = "acwrite", "hide"
 	vim.bo[buffer].swapfile, vim.bo[buffer].modeline = false, false
 	vim.bo[buffer].filetype = "markdown"
@@ -571,20 +585,39 @@ function M.sync()
 			return
 		end
 		state.connected, state.last_error = true, nil
-		local seen = {}
+		local seen, conflicts = {}, {}
 		for _, view in ipairs(result.documents) do
 			local snapshot = view.document
 			if valid_snapshot(snapshot) then
 				local document_key = key(snapshot.ref)
 				seen[document_key] = true
 				local document = state.documents[document_key]
-				if not document or not vim.api.nvim_buf_is_valid(document.buffer) then
-					create_document(snapshot, view.projectionPath)
-				else
+				if document and vim.api.nvim_buf_is_valid(document.buffer) then
 					apply_snapshot(document, snapshot, false)
+				else
+					if document then
+						state.buffers[document.buffer], state.documents[document_key] = nil, nil
+					end
+					local path = assert(view.projectionPath, "Missing issued projection path")
+					local existing = projection_buffer(path)
+					if not existing then
+						create_document(snapshot, path)
+					else
+						conflicts[document_key] = existing
+						if state.projection_conflicts[document_key] ~= existing then
+							notify(
+								compact(snapshot.title, 80)
+									.. " is already open in buffer "
+									.. existing
+									.. "; Copydesk will retry when that buffer releases the path",
+								vim.log.levels.WARN
+							)
+						end
+					end
 				end
 			end
 		end
+		state.projection_conflicts = conflicts
 		update_feedback(result.feedback)
 		each_document(function(document)
 			document.detached = not seen[document.key]

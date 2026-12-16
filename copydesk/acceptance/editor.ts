@@ -227,6 +227,76 @@ try {
     ),
     true,
   );
+  const conflictingBuffer = await lua(
+    doc +
+      `
+      local path = vim.api.nvim_buf_get_name(d.buffer)
+      vim.api.nvim_buf_delete(d.buffer, { force = true })
+      local buf = vim.api.nvim_create_buf(true, false)
+      vim.api.nvim_buf_set_name(buf, path)
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "Unsaved text in an ordinary buffer." })
+      return buf
+    `,
+  );
+  assert.equal(typeof conflictingBuffer, "number");
+  await wait(
+    "reports the path collision without adopting the unrelated buffer",
+    async () =>
+      (await lua(
+        doc +
+          'return d == nil and vim.tbl_count(s.documents) == 1 and vim.g.editor_last_notice:find("already open", 1, true) ~= nil',
+      )) === true,
+  );
+  provider.seedDocument({
+    ...plan,
+    revision: "plan-during-collision",
+    text: "# Plan\n\nContinue during the collision.\n",
+  });
+  await wait(
+    "updates another document while the specification is blocked",
+    async () =>
+      (await lua(
+        state +
+          'for _, candidate in pairs(s.documents) do if candidate.ref.documentId == "plan" then return candidate.revision end end',
+      )) === "plan-during-collision",
+  );
+  const collision = `local buf = ${String(conflictingBuffer)}; `;
+  const preservesLocalText =
+    'return vim.bo[buf].modified and vim.bo[buf].buftype == "" and vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] == "Unsaved text in an ordinary buffer."';
+  assert.equal(await lua(collision + preservesLocalText), true);
+  await lua(
+    collision +
+      `
+      local path = vim.api.nvim_buf_get_name(buf)
+      vim.api.nvim_buf_set_name(buf, path .. ".local")
+      for _, candidate in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_get_name(candidate) == path then
+          vim.api.nvim_buf_delete(candidate, {})
+        end
+      end
+      assert(vim.uv.fs_link(path, vim.api.nvim_buf_get_name(buf)))
+      return true
+    `,
+  );
+  assert.equal(
+    await lua(
+      collision +
+        doc +
+        `require("copydesk").sync()
+        assert(vim.wait(4000, function() return not s.syncing end))
+        for _, candidate in pairs(s.documents) do if candidate.ref.documentId == "spec" then return false end end
+        return s.connected and vim.tbl_contains(vim.tbl_values(s.projection_conflicts), buf)`,
+    ),
+    true,
+  );
+  assert.equal(await lua(collision + preservesLocalText), true);
+  await lua(collision + "return assert(vim.uv.fs_unlink(vim.api.nvim_buf_get_name(buf)))");
+  await wait(
+    "attaches the original projection when the path is released",
+    async () => (await lua(doc + 'return d ~= nil and s.connected and vim.bo[d.buffer].buftype == "acwrite"')) === true,
+  );
+  assert.equal(await lua(collision + preservesLocalText), true);
+  assert.doesNotMatch(stderr, /vim\.schedule callback/u);
   await lua(doc + "vim.api.nvim_set_current_buf(d.buffer); return true");
   assert.equal(await lua(doc + "return vim.bo[d.buffer].filetype"), "markdown");
   const winbarIdentity = await lua(
