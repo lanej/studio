@@ -91,6 +91,45 @@ test("RPC rejects a stale readiness head with a refresh diagnostic and preserves
   }
 });
 
+test("RPC records manual owner readiness with more than 50 inferred checks", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "publisher-readiness-checks-"));
+  const current = snapshot();
+  const names = Array.from({ length: 58 }, (_, index) => `CI job ${String(index + 1)}`);
+  current.observation.checks = {
+    state: "complete",
+    value: names.map((name, index) => ({
+      id: `run:${String(index + 1)}`,
+      key: name,
+      name,
+      headSha: head,
+      status: "completed",
+      conclusion: "success",
+      at: 1000,
+      url,
+    })),
+  };
+  const coordinator = await createApplicationFixture(directory, {
+    trackingOptions: {
+      read: () => Promise.resolve(structuredClone(current.observation)),
+    },
+  });
+  try {
+    const pr = coordinator.store.tracking.track(url, owner);
+    coordinator.store.tracking.observe(pr.id, current.observation, coordinator.tracking.config);
+    await coordinator.start();
+    const request = { pr: url, actorId: pr.ownerAgentId, head };
+    const result = await schedulerClient(directory).setMergeReady(request);
+    expect(result.entry?.ready?.head).toBe(head);
+    expect([...(result.entry?.checks?.items ?? [])].sort()).toEqual([...names].sort());
+    expect(result.entry?.autoMerge).toBe(false);
+    expect([...coordinator.store.merging.entry(url).checks].sort()).toEqual([...names].sort());
+    expect(coordinator.store.merging.operations()).toHaveLength(0);
+  } finally {
+    await coordinator.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("queued merge reports inspection before the actual eligibility gate, then proceeds when that gate clears", async () => {
   const directory = await mkdtemp(join(tmpdir(), "octo-readiness-gate-"));
   const current = snapshot();

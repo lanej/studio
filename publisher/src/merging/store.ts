@@ -156,9 +156,7 @@ export class MergeStore {
       (rule) => !currentRules.has(substitutionKey(rule)) && rule.replace.some((name) => names.includes(name)),
     );
     const hosted = expired.flatMap((rule) => rule.replace.filter((name) => !rule.require.includes(name)));
-    const checks = [...new Set([...substituteDiscoveredChecks(names, rules), ...hosted])];
-    if (checks.length > 50) throw new Error("Declare explicit checks when inference exceeds 50 names");
-    return checks;
+    return [...new Set([...substituteDiscoveredChecks(names, rules), ...hosted])];
   }
 
   readinessCandidates(): Set<string> {

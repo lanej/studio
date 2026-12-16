@@ -150,7 +150,7 @@ export const EntrySchema = object({
   chainId: text(),
   prId: text(),
   method: Method,
-  checks: Type.Array(text(300), { maxItems: 50 }),
+  checks: Type.Array(text(300)),
   noCi: Type.Boolean(),
   state: Type.Enum(EntryState),
   detail: Type.String({ maxLength: 1000 }),
