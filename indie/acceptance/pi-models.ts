@@ -5,10 +5,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Type } from "typebox";
 import { z } from "zod";
+import { renderServersSection } from "../node_modules/@earendil-works/pi-coding-agent/dist/extensions/mcp/index.js";
 import { mantleModels } from "../integrations/pi-models.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -21,6 +23,25 @@ const received: {
   bearer: string | undefined;
   payload: unknown;
 }[] = [];
+
+function assertNeutralCodemode(payload: unknown, context: RegExp) {
+  const { input, tools } = z
+    .object({
+      input: z.array(z.object({ role: z.string().optional(), content: z.unknown() })),
+      tools: z.array(z.object({ name: z.string(), description: z.string() })),
+    })
+    .parse(payload);
+  const prompt = z.string().parse(input.find((message) => message.role === "developer")?.content);
+  assert.match(prompt, context);
+  assert.match(prompt, /Be concise in your responses/u);
+  assert.doesNotMatch(prompt, /Use codemode to batch|^- codemode:|from codemode scripts/imu);
+  assert.ok(tools.some((tool) => tool.name === "apply_patch"));
+  assert.match(tools.find((tool) => tool.name === "codemode")?.description ?? "", /Run JavaScript/u);
+  for (const tool of tools) {
+    if (tool.name !== "codemode") assert.doesNotMatch(tool.description, /Codemode:|tools\.\w+\(args\)/iu, tool.name);
+  }
+}
+
 const codemodeCallId = "call_codemode_read";
 let nextCodemodeScript: string | undefined;
 const server = createServer((request, response) => {
@@ -282,7 +303,13 @@ try {
   const settingsPath = join(agent, "settings.json");
   const configPath = join(temporary, "studio.toml");
   await writeFile(configPath, "");
-  const launchEnv = { ...env, HOME: temporary, STUDIO_CONFIG: configPath, PI_TELEMETRY: "0" };
+  const launchEnv = {
+    ...env,
+    HOME: temporary,
+    STUDIO_STATE_DIR: join(temporary, "state"),
+    STUDIO_CONFIG: configPath,
+    PI_TELEMETRY: "0",
+  };
   const offeredTools = async (launcher: "pi" | "indie", model: string, ...options: string[]): Promise<string[]> => {
     const first = received.length;
     const args = [
@@ -311,13 +338,45 @@ try {
   const gpt = cached.id;
   await writeFile(join(temporary, "receipt.txt"), "the parcel was scanned\n");
   nextCodemodeScript = 'text((await tools.read({ path: "receipt.txt" })).trim().toUpperCase());';
+  const leadStart = received.length;
   const gptTools = await offeredTools("indie", gpt);
+  assertNeutralCodemode(received[leadStart]?.payload, /coding agent in the current checkout/u);
   const result = z
     .object({ input: z.array(z.looseObject({ type: z.string().optional() })) })
     .parse(received.at(-1)?.payload)
     .input.find((item) => item.type === "function_call_output" && item["call_id"] === codemodeCallId);
   assert.match(z.string().parse(result?.["output"]), /THE PARCEL WAS SCANNED/u);
   for (const name of ["codemode", "rg", "apply_patch"]) assert.ok(gptTools.includes(name), `GPT lacks ${name}`);
+  // RPC keeps the lead alive through the model turn queued by /morris.
+  const morrisStart = received.length;
+  const rpc = execute(
+    join(root, "scripts/indie"),
+    ["lead", "--", "--offline", "--no-session", "--no-mcp", "--model", `bedrock-mantle/${gpt}`, "--mode", "rpc"],
+    { cwd: temporary, env: launchEnv, timeout: 30000 },
+  );
+  const { stdin, stdout } = rpc.child;
+  assert.ok(stdin && stdout);
+  createInterface({ input: stdout }).on("line", (line) => {
+    if (
+      line.includes('"agent_end"') &&
+      z.object({ type: z.literal("agent_end") }).safeParse(JSON.parse(line)).success
+    ) {
+      stdin.end();
+    }
+  });
+  stdin.write(`${JSON.stringify({ type: "prompt", message: "/morris Check prompt" })}\n`);
+  await rpc;
+  assertNeutralCodemode(received[morrisStart]?.payload, /Selected discovery · Check prompt/u);
+
+  const servers =
+    renderServersSection([
+      { entry: { name: "fixture", source: "fixture", config: { command: "fixture", exposure: "codemode" } } },
+      { entry: { name: "lookup", source: "fixture", config: { command: "lookup", exposure: "deferred" } } },
+    ]) ?? "";
+  assert.match(servers, /fixture/u);
+  assert.match(servers, /Load the tools of `tool_search`/u);
+  assert.doesNotMatch(servers, /from codemode scripts/u);
+
   const claudeTools = await offeredTools("indie", "anthropic.claude-opus-4-7");
   for (const name of ["codemode", "Grep", "Edit"]) assert.ok(claudeTools.includes(name), `Claude lacks ${name}`);
   const enabled = new Set(gptTools);
