@@ -1,9 +1,44 @@
 import { isDeepStrictEqual } from "node:util";
-import { LeadMode, planDigest, TaskDelivery, type LeadDraft } from "../planning/plan.ts";
+import { LeadMode, orderedTasks, planDigest, TaskDelivery, type LeadDraft } from "../planning/plan.ts";
 import { pendingCoverageReview, specificationToken } from "../socrates/assessment.ts";
 import { draftDeliveryPolicy, specificationGaps, SpecStatus, type DeliveryPolicy } from "../socrates/spec.ts";
 import { prepareSpecificationFreeze } from "../socrates/freeze.ts";
-import { HandoffPhase, type Discovery, type DiscoveryHandoff } from "./model.ts";
+import { HandoffPhase, type LocalTaskStatus, type Discovery, type DiscoveryHandoff } from "./model.ts";
+
+export function updateLocalProgress(row: Discovery, key: string, status: LocalTaskStatus): void {
+  if (row.specification || row.handoff || row.approved !== undefined || row.leadPlan.mode !== LeadMode.Planning) {
+    throw new Error("Only standalone local plans accept checklist updates.");
+  }
+  if (row.leadPlan.draft?.tasks.some((task) => task.key === key) !== true) {
+    throw new Error("Choose a task from the current local plan.");
+  }
+  row.localProgress ??= {};
+  row.localProgress[key] = status;
+}
+
+/** Keep reports for unchanged work, including through editor saves. A changed prerequisite invalidates its dependents. */
+export function reconcileLocalProgress(row: Discovery, previous: LeadDraft | null): void {
+  if (!row.localProgress) return;
+  const draft = row.leadPlan.draft;
+  if (
+    !draft ||
+    row.specification ||
+    row.handoff ||
+    row.approved !== undefined ||
+    row.leadPlan.mode !== LeadMode.Planning
+  ) {
+    delete row.localProgress;
+    return;
+  }
+  const before = new Map(previous?.tasks.map((task) => [task.key, task]));
+  const unchanged = new Set<string>();
+  for (const task of orderedTasks(draft)) {
+    if (isDeepStrictEqual(task, before.get(task.key)) && task.blockedBy.every((key) => unchanged.has(key))) {
+      unchanged.add(task.key);
+    }
+  }
+  row.localProgress = Object.fromEntries(Object.entries(row.localProgress).filter(([key]) => unchanged.has(key)));
+}
 
 /** Resolve each proposed bead against the same publication decision shown at freeze. */
 export function applyDeliveryPolicy(draft: LeadDraft, policy: DeliveryPolicy): LeadDraft {

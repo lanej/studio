@@ -2,7 +2,7 @@ import { readTaskEvidence } from "../tasks/evidence.ts";
 import { workerAssignments, type WorkerAssignment } from "../tasks/workers.ts";
 import type { ReasoningLevel, StudioConfig, TaskAssignment } from "../config.ts";
 import { TaskStatus, knownTaskStatus } from "../tasks/contracts.ts";
-import { HandoffPhase, type Discovery } from "../discovery/model.ts";
+import { HandoffPhase, LocalTaskStatus, type Discovery } from "../discovery/model.ts";
 import { LeadMode, deliveryOutcome, orderedTasks, planDigest, type LeadDraft } from "../planning/plan.ts";
 import { taskWaves } from "../planning/graph.ts";
 import { TaskBeads } from "../tasks/service.ts";
@@ -16,6 +16,7 @@ export interface ImplementationSource {
   revision: string | null;
   specification?: LeadSpecification | undefined;
   leadPlan?: Discovery["leadPlan"] | undefined;
+  localProgress?: Discovery["localProgress"];
   graph?: Readonly<Record<string, string>> | undefined;
   approved?: string | undefined;
   handoff?: Discovery["handoff"] | undefined;
@@ -40,6 +41,7 @@ export enum ImplementationState {
 
 export enum ImplementationPhase {
   NotPlanned = "not-planned",
+  Local = "local",
   Proposed = "proposed",
   HandoffPending = "handoff-pending",
   HandoffUncertain = "handoff-uncertain",
@@ -293,7 +295,14 @@ const taskStates = {
   [TaskStatus.Closed]: ImplementationState.Closed,
 } satisfies Record<TaskStatus, ImplementationState>;
 
-/** Beads reports task state; approval and Socrates assessments never imply it. */
+const localStates = {
+  [LocalTaskStatus.Pending]: ImplementationState.Open,
+  [LocalTaskStatus.InProgress]: ImplementationState.InProgress,
+  [LocalTaskStatus.Blocked]: ImplementationState.Blocked,
+  [LocalTaskStatus.Done]: ImplementationState.Closed,
+} satisfies Record<LocalTaskStatus, ImplementationState>;
+
+/** Local reports apply only to standalone plans. Beads owns the state of handed-off tasks. */
 export function implementationPresentation(
   source: ImplementationSource,
   observation?: ImplementationObservation,
@@ -318,10 +327,20 @@ export function implementationPresentation(
     phase = ImplementationPhase.HandoffPending;
     label = "Creating beads";
     detail = "Approval is recorded; task creation is not yet confirmed.";
+  } else if (
+    !source.specification &&
+    !source.bead &&
+    !source.handoff &&
+    source.approved === undefined &&
+    plan?.mode === LeadMode.Planning
+  ) {
+    phase = ImplementationPhase.Local;
+    label = "Local plan";
+    detail = "Local checklist";
   } else if (source.approved === undefined && !source.handoff && plan?.mode !== LeadMode.Implementing) {
     phase = ImplementationPhase.Proposed;
     if (!source.bead && source.specification?.status !== SpecStatus.Frozen) {
-      label = !source.specification ? "Local plan" : "Draft";
+      label = "Draft";
       detail = "Draft work breakdown";
     } else if (!source.bead && source.specification && propertyGaps(source.specification, source.revision).length > 0) {
       label = "Review properties";
@@ -382,7 +401,13 @@ export function implementationPresentation(
     const bead = beadId === undefined ? undefined : observed.get(beadId);
     let state = phase === ImplementationPhase.Proposed ? ImplementationState.Proposed : ImplementationState.Unknown;
     let issue: string | undefined;
-    if (phase === ImplementationPhase.Tracking && bead) {
+    if (phase === ImplementationPhase.Local) {
+      const status =
+        source.localProgress && Object.hasOwn(source.localProgress, task.key)
+          ? source.localProgress[task.key]
+          : undefined;
+      state = localStates[status ?? LocalTaskStatus.Pending];
+    } else if (phase === ImplementationPhase.Tracking && bead) {
       if (request?.matches(bead) !== true || duplicateIds.has(bead.id))
         issue = "The observed bead no longer identifies this approved task.";
       else {
@@ -392,7 +417,9 @@ export function implementationPresentation(
       }
     } else if (phase === ImplementationPhase.Tracking) issue = "No current observation for this bead.";
     const unassigned =
-      task.delivery === undefined && phase === ImplementationPhase.Proposed && source.bead === undefined;
+      task.delivery === undefined &&
+      (phase === ImplementationPhase.Proposed || phase === ImplementationPhase.Local) &&
+      source.bead === undefined;
     const delivery = unassigned
       ? "To be decided"
       : `${deliveryOutcome(task.delivery)}${task.delivery === undefined ? " (default)" : ""}`;

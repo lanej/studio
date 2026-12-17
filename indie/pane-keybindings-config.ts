@@ -160,6 +160,7 @@ const paneGroups = z
         ...navigation,
         ...jump,
         inspect: binding("enter"),
+        toggleDone: keyList.optional(),
         back: binding("escape", "left", "h"),
         close: exitBinding("escape", "ctrl+c"),
       })
@@ -247,11 +248,16 @@ const paneGroups = z
       Object.values(group).some((keys: KeyId[] | undefined) => keys?.includes(defaultWorkspaceToggle) === true),
     );
     const { list, ...diagram } = bindings.diagram;
+    const { toggleDone, ...planKeys } = plan;
     return {
       ...bindings,
       workspace: { toggle: workspace.toggle ?? (workspaceToggleTaken ? [] : [defaultWorkspaceToggle]) },
       // Keep existing shortcuts that already use the new list key.
       diagram: { ...diagram, list: list ?? (Object.values(diagram).flat().includes("v") ? [] : ["v" as const]) },
+      plan: {
+        ...planKeys,
+        toggleDone: toggleDone ?? (Object.values(planKeys).flat().includes("space") ? [] : ["space" as const]),
+      },
       pane: {
         ...pane,
         ...pageDefaults(pane, "ctrl+u", "ctrl+d", [

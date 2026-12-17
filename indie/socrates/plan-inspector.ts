@@ -16,8 +16,13 @@ import {
 } from "@lanej/pi-components";
 import { planGraph, planGraphColor, renderGraphPrefix } from "../planning/graph-renderer.ts";
 import { withTaskAssignment } from "../tasks/presentation.ts";
-import { implementationColumn, taskMarks } from "./columns.ts";
-import type { ImplementationField, ImplementationPresentation } from "./implementation.ts";
+import { implementationColumn, planTaskMark } from "./columns.ts";
+import {
+  ImplementationPhase,
+  ImplementationState,
+  type ImplementationField,
+  type ImplementationPresentation,
+} from "./implementation.ts";
 import { markdownGlyphTheme, markdownPanel } from "../components/panels.ts";
 
 const fieldMarks = {
@@ -59,6 +64,7 @@ export function createPlanInspector(
     onClose: () => void;
     keybindings?: PaneKeybindings["plan"];
     workspace?: boolean;
+    toggleDone?: ((key: string) => void) | undefined;
   },
 ) {
   const keys = options.keybindings ?? defaultPaneKeybindings.plan;
@@ -73,6 +79,7 @@ export function createPlanInspector(
   let maximum = 0;
   let page = 1;
   const color = planGraphColor(theme);
+  const canToggle = () => plan.phase === ImplementationPhase.Local && options.toggleDone !== undefined;
   const oneLine = (text: string) => selectorText(text).replace(/\s+/gu, " ").trim();
 
   function graphContext(width: number, height: number) {
@@ -104,7 +111,7 @@ export function createPlanInspector(
     let targetLine = 0;
     let footer: string;
     if (showDetail && task) {
-      const mark = taskMarks[task.state];
+      const mark = planTaskMark(plan, task.state);
       const glyph = statusPaint(options.theme, mark.tone)(mark.glyph);
       header = [...wrapTextWithAnsi(`${glyph} ${theme.bold(oneLine(task.label))}`, width)];
       const colors = new Map<string, ThemeColor>();
@@ -156,7 +163,7 @@ export function createPlanInspector(
       body = [];
       for (const [index, graph] of rows.entries()) {
         const item = graph.task;
-        const mark = taskMarks[item.state];
+        const mark = planTaskMark(plan, item.state);
         const prefix = renderGraphPrefix(graph.prefix, color, statusPaint(options.theme, mark.tone)(mark.glyph));
         const label = oneLine(item.label);
         const current = index === selected;
@@ -176,6 +183,9 @@ export function createPlanInspector(
         ...(rows.length === 0
           ? []
           : [moveHint === "" ? "" : `${moveHint} select`, paneKeyHint(keys.inspect, "details")]),
+        canToggle() && task
+          ? paneKeyHint(keys.toggleDone, task.state === ImplementationState.Closed ? "reopen" : "done")
+          : "",
         paneKeyHint(keys.close, "close"),
       ]
         .filter(Boolean)
@@ -252,6 +262,9 @@ export function createPlanInspector(
       }
       if (detail && matchesPaneKey(input, keys.back)) {
         detail = false;
+      } else if (!detail && canToggle() && matchesPaneKey(input, keys.toggleDone)) {
+        const task = rows[selected]?.task;
+        if (task) options.toggleDone?.(task.id);
       } else if (matchesPaneKey(input, keys.inspect) && !detail && rows[selected]) {
         detail = true;
       } else {

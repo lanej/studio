@@ -99,8 +99,16 @@ export const taskMarks = {
   [ImplementationState.Unknown]: mark("Unknown", "?", "?", "muted"),
 } satisfies Record<ImplementationState, StatusMark>;
 
+export function planTaskMark(impl: ImplementationPresentation, state: ImplementationState): StatusMark {
+  if (impl.phase === ImplementationPhase.Local && state === ImplementationState.Closed) {
+    return mark("Done", "✓", "+", "success");
+  }
+  return taskMarks[state];
+}
+
 const phaseMarks = {
   [ImplementationPhase.NotPlanned]: mark("", "–", "-", "muted"),
+  [ImplementationPhase.Local]: mark("", "◇", ":", "muted"),
   [ImplementationPhase.Proposed]: mark("", "◇", ":", "muted"),
   [ImplementationPhase.HandoffPending]: mark("", "◐", "*", "accent"),
   [ImplementationPhase.HandoffUncertain]: mark("", "!", "!", "error"),
@@ -129,7 +137,7 @@ export function implementationColumn(impl: ImplementationPresentation, watching 
     const item = {
       id: row.id,
       label: row.label,
-      status: taskMarks[row.state],
+      status: planTaskMark(impl, row.state),
       summary: row.requirements.join(", "),
       details: row.details,
     };
@@ -161,7 +169,7 @@ export function implementationColumn(impl: ImplementationPresentation, watching 
       ImplementationState.Unknown,
     ]
       .filter((state) => impl.counts[state] > 0)
-      .map((state) => count(taskMarks[state].label.toLowerCase(), impl.counts[state], taskMarks[state].tone)),
+      .map((state) => count(planTaskMark(impl, state).label.toLowerCase(), impl.counts[state], taskMarks[state].tone)),
     summary: needsExplanation ? impl.detail : impl.planSummary,
     groups: [...groups.entries()].map(([wave, items]) => ({
       id: `wave-${String(wave)}`,
@@ -174,19 +182,11 @@ export function implementationColumn(impl: ImplementationPresentation, watching 
 }
 
 export function specificationColumn(
-  spec: LeadSpecification | undefined,
+  spec: LeadSpecification,
   conditions: AssessedCondition[],
   activity: Activity,
   implementation: ImplementationPresentation,
 ): StatusColumn {
-  if (!spec)
-    return {
-      id: "specification",
-      title: "Specification",
-      status: mark("Not started", "–", "-", "muted"),
-      groups: [],
-      emptyMessage: "No Morris specification for this breakdown.",
-    };
   const c = conditionCounts(conditions);
   const counts = [
     propertyCount(c.stale, { stale: true }),

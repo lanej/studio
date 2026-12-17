@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { projectSchema } from "../execution/target.ts";
-import { leadPlanSchema, planWorkersSchema } from "../planning/plan.ts";
+import { leadPlanSchema, planWorkersSchema, taskKey } from "../planning/plan.ts";
 import { specRecord } from "../socrates/spec.ts";
 
 export enum HandoffPhase {
@@ -8,6 +8,13 @@ export enum HandoffPhase {
   Complete = "complete",
   Uncertain = "uncertain",
 }
+export enum LocalTaskStatus {
+  Pending = "pending",
+  InProgress = "in_progress",
+  Blocked = "blocked",
+  Done = "done",
+}
+
 export const discoverySchema = z.object({
   id: z.uuid(),
   title: z.string().min(1),
@@ -18,6 +25,8 @@ export const discoverySchema = z.object({
   specification: specRecord.optional(),
   history: z.array(specRecord).default([]),
   leadPlan: leadPlanSchema,
+  // Progress is local to the conversation's plan. It never changes the draft or its approval digest.
+  localProgress: z.record(taskKey, z.enum(LocalTaskStatus)).optional(),
   planSpecificationRevision: z.string().optional(),
   handoff: z
     .object({

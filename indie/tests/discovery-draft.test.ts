@@ -380,6 +380,51 @@ await test("a daily lead codes directly and can save and revise a private plan w
   assert.equal(discovery.runtimeHandoff(ctx), undefined);
 });
 
+await test("local checklist reports persist, respect revisions and reset only changed work and its dependents", async (t) => {
+  const { runner, toolContext, save, firstTask, draft, expectedRevision, store, project, prompt } =
+    await discoveryFixture(t);
+  const tool = runner.getToolDefinition("update_plan_progress");
+  assert.ok(tool);
+  const snapshot = () => expectedRevision(DocumentKind.Plan);
+  const report = (updates: { key: string; status: string }[], guard = snapshot()) =>
+    tool.execute("progress", { ...guard, updates }, undefined, undefined, toolContext);
+  const review = { ...firstTask, key: "review", title: "Review the change", blockedBy: ["change"] };
+  const docs = { ...firstTask, key: "docs", title: "Write the guide" };
+  await save({ ...draft, tasks: [firstTask, review, docs] });
+  const record = store.list(project)[0];
+  assert.ok(record);
+  const original = snapshot();
+  const result = await report([
+    { key: "change", status: "done" },
+    { key: "review", status: "in_progress" },
+    { key: "docs", status: "blocked" },
+  ]);
+  assert.match(JSON.stringify(result.content), /1\/3 done.*Review the change/u);
+  assert.deepEqual(snapshot(), original);
+  assert.deepEqual(store.get(record.id).localProgress, { change: "done", review: "in_progress", docs: "blocked" });
+  const resumed = await prompt();
+  assert.match(resumed, /update_plan_progress/u);
+  assert.match(resumed, /"review":"in_progress"/u);
+  await assert.rejects(
+    report([
+      { key: "review", status: "done" },
+      { key: "missing", status: "done" },
+    ]),
+    /current local plan/u,
+  );
+  assert.equal(store.get(record.id).localProgress?.["review"], "in_progress");
+  await save({ ...draft, tasks: [{ ...firstTask, acceptance: "Also check the new case" }, review, docs] });
+  assert.deepEqual(store.get(record.id).localProgress, { docs: "blocked" });
+  await assert.rejects(report([{ key: "change", status: "done" }], original), /document changed/u);
+  assert.equal(store.get(record.id).approved, undefined);
+  assert.equal(store.get(record.id).handoff, undefined);
+  store.change(record.id, (row) => {
+    row.specification = readySpecification(row.revision);
+  });
+  assert.equal(store.get(record.id).localProgress, undefined);
+  await assert.rejects(report([{ key: "docs", status: "done" }]), /standalone local plans/u);
+});
+
 await test("a daily lead can ask a standalone decision without creating a Morris draft", async (t) => {
   const { project, store, runner, toolContext, save } = await discoveryFixture(t);
   const ask = runner.getToolDefinition("ask_user_question");

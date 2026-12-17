@@ -3,7 +3,6 @@ import {
   renderStatusMark,
   conditionMark,
   renderStatusDock,
-  renderStatusCounts,
   selectorText,
   statusPaint,
   type StatusColumn,
@@ -13,11 +12,11 @@ import {
 import { planGraph, renderGraphPrefix } from "../planning/graph-renderer.ts";
 import { withTaskAssignment } from "../tasks/presentation.ts";
 import { renderBeadProgress } from "./bead-progress.ts";
-import { taskMarks } from "./columns.ts";
+import { planTaskMark } from "./columns.ts";
 import { renderWorkerCompact, type WorkerSidebarView } from "./worker-section.ts";
 
 export { renderWorkerCompact, type WorkerSidebarView } from "./worker-section.ts";
-import type { ImplementationPresentation } from "./implementation.ts";
+import { ImplementationPhase, ImplementationState, type ImplementationPresentation } from "./implementation.ts";
 
 type GraphTheme = StatusTheme & {
   lane: (lane: number, text: string) => string;
@@ -25,7 +24,8 @@ type GraphTheme = StatusTheme & {
 
 interface SidebarGraph {
   lines: string[];
-  nodeLines: number[];
+  nodeEnds: number[];
+  width: number;
 }
 
 /** The graph and the inspector use the same rails; live status belongs to its node. */
@@ -35,32 +35,50 @@ export function renderSidebarGraph(
   width: number,
 ): SidebarGraph {
   const lines: string[] = [];
-  const nodeLines: number[] = [];
+  const nodeEnds: number[] = [];
   const tasks = implementation.rows.map((task) => ({ ...task, key: task.id }));
   for (const row of planGraph(tasks)) {
-    const mark = taskMarks[row.task.state];
+    const mark = planTaskMark(implementation, row.task.state);
     const paint = statusPaint(theme, mark.tone);
     const prefix = renderGraphPrefix(row.prefix, theme.lane, paint(mark.glyph));
+    const titleWidth = width - visibleWidth(prefix) - 2;
     const title = inline(row.task.label);
-    const subject = `${prefix}  ${title}`;
-    nodeLines.push(lines.length);
-    lines.push(truncateToWidth(withTaskAssignment(subject, row.task.assignment, width, theme.muted), width, "…"));
-    for (const connector of row.connectors) lines.push(renderGraphPrefix(connector, theme.lane));
+    const parts = titleWidth < 2 ? [title] : wrapTextWithAnsi(title, titleWidth);
+    const [first = "", ...rest] = row.task.state === ImplementationState.InProgress ? parts.map(theme.bold) : parts;
+    const subject = `${prefix}  ${first}`;
+    const connectors = row.connectors.map((line) => renderGraphPrefix(line, theme.lane));
+    if (rest.length === 0) {
+      lines.push(truncateToWidth(withTaskAssignment(subject, row.task.assignment, width, theme.muted), width, "…"));
+    } else {
+      const rail = renderGraphPrefix(row.continuation, theme.lane);
+      lines.push(subject, ...rest.map((line) => `${rail}  ${line}`));
+      // The continuation already draws a straight connector. Keep forks and joins on their own rows.
+      if (rail.trim() !== "" && connectors[0] === rail) connectors.shift();
+    }
+    nodeEnds.push(lines.length);
+    for (const line of connectors) lines.push(truncateToWidth(line, width, "…"));
   }
-  return { lines, nodeLines };
+  return { lines, nodeEnds, width };
 }
 
 /** End a clipped preview on a task; a dangling join could imply a different dependency. */
 export function fitSidebarGraph(graph: SidebarGraph, height: number, theme: StatusTheme): string[] {
   if (height < 1) return [];
   if (graph.lines.length <= height) return graph.lines;
-  if (height === 1) return graph.lines.slice(0, 1);
-  const shown = graph.nodeLines.filter((line) => line < height - 1);
+  const footer = height > 1 && graph.nodeEnds.length > 1;
+  const room = height - Number(footer);
+  const shown = graph.nodeEnds.filter((end) => end <= room);
   const end = shown.at(-1);
-  return [
-    ...graph.lines.slice(0, end === undefined ? 0 : end + 1),
-    theme.muted(`+${String(graph.nodeLines.length - shown.length)} more · /plan`),
-  ];
+  const rows = graph.lines.slice(0, end ?? room);
+  if (end === undefined) {
+    // Even the first title needs more space than the preview has.
+    rows[room - 1] = `${truncateToWidth(rows[room - 1] ?? "", graph.width - 1, "")}…`;
+  }
+  if (footer) {
+    const omitted = graph.nodeEnds.length - Math.max(1, shown.length);
+    rows.push(theme.muted(`+${String(omitted)} more · /plan`));
+  }
+  return rows;
 }
 
 function inline(text: string): string {
@@ -197,6 +215,30 @@ function specificationRows(
   return rows;
 }
 
+function localProgress(plan: ImplementationPresentation, theme: StatusTheme, width: number, dock = false): string {
+  const done = plan.counts[ImplementationState.Closed];
+  const total = plan.rows.length;
+  const fraction = done / total;
+  const label = `${dock && width >= 32 ? "Local plan  " : ""}${String(done)}/${String(total)} done`;
+  const percent = `${String(Math.round(100 * fraction))}%`;
+  const cells = width - visibleWidth(label) - 8;
+  if (cells < 4) return truncateToWidth(`${label} · ${percent}`, width);
+  const filled = Math.round(cells * fraction);
+  const bar = theme.success("━".repeat(filled)) + theme.muted("─".repeat(cells - filled));
+  return `${theme.bold(label)}  ${bar}  ${theme.bold(percent.padStart(4))}`;
+}
+
+function localFocus(plan: ImplementationPresentation, theme: StatusTheme, width: number) {
+  if (plan.phase !== ImplementationPhase.Local) return undefined;
+  const task =
+    plan.rows.find((row) => row.state === ImplementationState.InProgress) ??
+    plan.rows.find((row) => row.state === ImplementationState.Blocked);
+  if (!task) return undefined;
+  const mark = planTaskMark(plan, task.state);
+  const label = statusPaint(theme, mark.tone)(`${mark.glyph} ${mark.label}`);
+  return { index: plan.rows.indexOf(task), lines: wrapTextWithAnsi(`${label}  ${inline(task.label)}`, width) };
+}
+
 function implementationRows(
   implementation: ImplementationPresentation,
   column: StatusColumn,
@@ -209,14 +251,35 @@ function implementationRows(
   if (height <= 0) return [];
   const rows = [sectionHeading(column, theme, width)];
   if (height === 1) return rows;
-  rows.push(...renderBeadProgress(implementation, theme, width, Math.min(3, height - rows.length)));
-  if (!preview) {
-    const context = wrapped(column.summary ?? (graph.lines.length === 0 ? column.emptyMessage : undefined), width);
-    const count = Math.min(2, Math.max(0, height - rows.length - Math.min(graph.lines.length, 2)));
-    rows.push(...excerpt(context, count, width).map(theme.muted));
+  if (implementation.phase === ImplementationPhase.Local && implementation.rows.length > 0) {
+    rows.push(localProgress(implementation, theme, width));
   }
-  rows.push(...fitSidebarGraph(graph, height - rows.length, theme));
-  return rows;
+  rows.push(...renderBeadProgress(implementation, theme, width, Math.min(3, height - rows.length)));
+  const room = height - rows.length;
+  if (room <= 0) return rows;
+  if (graph.lines.length > 0 && graph.lines.length <= room) {
+    const summary = excerpt(wrapped(column.summary, width), room - graph.lines.length, width);
+    return [...rows, ...summary.map(theme.muted), ...graph.lines];
+  }
+  const context = preview
+    ? []
+    : wrapped(column.summary ?? (graph.lines.length === 0 ? column.emptyMessage : undefined), width);
+  // Reserve a short summary, then give it any rows left after fitting whole tasks.
+  const reserved = Math.min(context.length, 2, Math.max(0, room - Math.min(graph.lines.length, 2)));
+  // Give the current task the summary's space before calling it out separately.
+  const focus = localFocus(implementation, theme, width);
+  const focusEnd = focus && graph.nodeEnds[focus.index];
+  if (focus && focusEnd !== undefined && focusEnd > room - reserved - 1) {
+    if (focus.index === 0 || focusEnd <= room - 1) {
+      return [...rows, ...fitSidebarGraph(graph, room, theme)];
+    }
+    const current = excerpt(focus.lines, Math.min(3, room), width);
+    const remaining = room - current.length;
+    if (remaining < 2) return [...rows, ...current];
+    return [...rows, ...current, ...fitSidebarGraph(graph, remaining, theme)];
+  }
+  const tasks = fitSidebarGraph(graph, room - reserved, theme);
+  return [...rows, ...excerpt(context, room - tasks.length, width).map(theme.muted), ...tasks];
 }
 
 /** Keep the plan in view during discovery, then give its dependency graph the available space. */
@@ -260,11 +323,9 @@ function renderPlanSections(
   const priority = snapshot.prioritizeSpecification;
   const gap = compact || height < 6 ? 0 : 1;
   const available = height - gap;
-  // Reserve a short preview while the spec is open. The graph gets every row
-  // the properties leave unused, even while the plan is still a draft.
-  const reservedForPlan = compact ? 1 : Math.min(5, 1 + graph.lines.length);
+  // Before the first task, reserve a line for the implementation phase.
   const specBudget = priority
-    ? available - Math.min(reservedForPlan, Math.floor(available / 3))
+    ? available - Number(available >= 3)
     : Math.min(8, Math.max(1, Math.floor(available / 3)));
   const rows = specificationRows(spec, theme, width, specBudget, priority);
   const planHeight = available - rows.length;
@@ -283,30 +344,16 @@ export function renderSocratesDock(
   height: number,
   expanded: boolean,
 ): string[] {
-  if (expanded && snapshot.prioritizeSpecification) return renderSocratesSections(snapshot, theme, width, height, true);
-  const spec = snapshot.dockColumns.find((column) => column.id === "specification");
-  const gridHeight = spec && snapshot.prioritizeSpecification ? height - 1 : height;
-  const grid = expanded ? [] : renderBeadProgress(snapshot.implementation, theme, width, gridHeight);
-  if (grid.length === 0)
-    return renderStatusDock({
-      columns: snapshot.dockColumns,
-      theme,
-      width,
-      expanded,
-      maxRows: height,
-    });
-  if (!spec || grid.length >= height) return grid;
-  const summary = [
-    theme.bold(spec.title),
-    !spec.status ? "" : renderStatusMark(spec.status, theme),
-    renderStatusCounts(spec.counts ?? [], theme),
-  ]
-    .filter(Boolean)
-    .join("  ");
-  const rows = [truncateToWidth(summary, width, "…"), ...grid];
-  if (rows.length < height && spec.summary !== undefined && spec.summary.trim().length > 0)
-    rows.push(truncateToWidth(theme.muted(inline(spec.summary)), width, "…"));
-  return rows;
+  const plan = snapshot.implementation;
+  if (height < 1 || width < 1) return [];
+  if (expanded) return renderSocratesSections(snapshot, theme, width, height, true);
+  if (plan.phase === ImplementationPhase.Local && plan.rows.length > 0) {
+    const current = localFocus(plan, theme, width);
+    return [localProgress(plan, theme, width, true), ...excerpt(current?.lines ?? [], height - 1, width)];
+  }
+  const grid = renderBeadProgress(plan, theme, width, height);
+  if (grid.length > 0) return grid;
+  return renderStatusDock({ columns: snapshot.dockColumns, theme, width, expanded, maxRows: height });
 }
 
 /** Passive companion to the lead. The editor retains keyboard focus. */

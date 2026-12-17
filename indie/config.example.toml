@@ -92,6 +92,8 @@ last = "end"
 
 [keybindings.plan]
 inspect = "enter"
+# Check off or reopen a task in a standalone local plan.
+toggleDone = "space"
 back = ["escape", "left", "h"]
 close = ["escape", "ctrl+c"]
 first = "home"

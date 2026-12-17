@@ -395,6 +395,8 @@ export class PiTerminal {
   railStart(): number | undefined {
     const firstColumn = Math.floor(this.screen.columns / 2);
     for (let row = 0; row < this.screen.rows; row++) {
+      const plan = this.screen.findText(row, "│ Implementation", firstColumn)[0]?.[0];
+      if (plan !== undefined) return plan + 2;
       const start = this.screen.findText(row, "Specification", firstColumn)[0]?.[0];
       if (start === undefined) continue;
       for (let below = row + 1; below < this.screen.rows; below++) {

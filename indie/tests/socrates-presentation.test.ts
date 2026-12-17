@@ -7,7 +7,7 @@ import { LeadMode, draftSchema } from "../planning/plan.ts";
 import { renderSocratesSections } from "../socrates/sidebar.ts";
 import { readySpecification } from "./fixtures/socrates.ts";
 import { coverageToken } from "../socrates/assessment.ts";
-import { socratesPresentation, type SocratesActivity } from "../socrates/presentation.ts";
+import { sidebarWidth, socratesPresentation, type SocratesActivity } from "../socrates/presentation.ts";
 import { SpecStatus, specRecord, type LeadSpecification } from "../socrates/spec.ts";
 
 const idle: SocratesActivity = { working: false, paused: false };
@@ -68,6 +68,15 @@ function present(spec: LeadSpecification, live = idle, revision: string | null =
     live,
   );
 }
+
+await test("sidebar scales with terminal cells and reserves enough space for the lead", () => {
+  assert.equal(sidebarWidth(103), 0);
+  assert.equal(sidebarWidth(104), 36);
+  assert.equal(sidebarWidth(128), 51);
+  assert.equal(sidebarWidth(144), 57);
+  assert.equal(sidebarWidth(180), 72);
+  assert.equal(sidebarWidth(260), 72);
+});
 
 await test("working through a property does not change its saved assessment", () => {
   const spec = specification();
@@ -291,7 +300,7 @@ await test("a missing publication decision remains visible after the properties 
   assert.deepEqual(after.conditions, before.conditions);
 });
 
-await test("the side panel wraps unresolved reasons and fills the remaining rows with the draft graph", () => {
+await test("the panel switches from property evidence to the active graph while the inspector retains both", () => {
   const plain = (text: string) => text;
   const theme = {
     accent: plain,
@@ -344,22 +353,25 @@ await test("the side panel wraps unresolved reasons and fills the remaining rows
     );
   const panel = observe(spec);
   assert.equal(panel.prioritizeSpecification, true);
-  const rows = renderSocratesSections(panel, theme, 33, 26);
+  assert.deepEqual(
+    panel.columns.map(({ id }) => id),
+    ["specification", "implementation"],
+  );
+  assert.deepEqual(
+    panel.dockColumns.map(({ id }) => id),
+    ["implementation"],
+  );
+  const rows = renderSocratesSections(present(spec, working), theme, 33, 26);
   const text = rows.join(" ").replace(/\s+/gu, " ");
   assert.ok(text.includes(reason), text);
   assert.ok(text.includes("Separation of policy and mechanism"), text);
   assert.ok(text.indexOf("Separation of policy and mechanism") < text.indexOf("Verification"));
   assert.match(rows[0] ?? "", /^Specification +◇ Draft · v1$/u);
-  const heading = rows.findIndex((line) => line.startsWith("Implementation"));
-  assert.match(rows[heading] ?? "", /^Implementation +◇ Draft$/u);
-  assert.match(text, /├─╮.*├─╯.*audit/u);
-  const shortGraph = renderSocratesSections(panel, theme, 33, 21);
-  assert.match(shortGraph.join(" "), /├─╮.*\+2 more · \/plan/u);
-  // With two more rows the preview could reach the next task and its branch.
-  assert.ok(21 - shortGraph.length < 2);
+  const shortGraph = renderSocratesSections(panel, theme, 33, 7);
+  assert.match(shortGraph.join(" "), /├─╮.*more · \/plan/u);
   const roomy = renderSocratesSections(panel, theme, 48, 34);
   const roomyText = roomy.join(" ").replace(/\s+/gu, " ");
-  assert.ok(roomyText.includes(reason), roomyText);
+  assert.doesNotMatch(roomyText, /Specification|Verification/u);
   assert.match(roomyText, /Implementation +◇ Draft.*schema.*├─╮.*load.*save.*├─╯.*audit/u);
   assert.doesNotMatch(roomyText, /more · \/plan|Proposed beads|\d proposed/u);
   for (const height of [1, 3, 8, 20]) {
@@ -378,7 +390,7 @@ await test("the side panel wraps unresolved reasons and fills the remaining rows
   const changedFrozen = present({ ...ready, status: SpecStatus.Frozen }, idle, "new-brief");
   assert.equal(changedFrozen.prioritizeSpecification, true);
   assert.match(renderSocratesSections(changedFrozen, theme, 33, 20).join(" "), /Brief changed.*↺/u);
-  const stale = observe({ ...ready, coverageRevision: undefined });
+  const stale = present({ ...ready, coverageRevision: undefined });
   assert.equal(stale.prioritizeSpecification, true);
   const short = renderSocratesSections(stale, theme, 33, 18).join(" ");
   assert.match(short, /↺.*Previous assessment/u);
@@ -401,7 +413,7 @@ await test("the side panel wraps unresolved reasons and fills the remaining rows
     }),
     focus: "verification",
   });
-  const groupedPanel = observe(grouped);
+  const groupedPanel = present(grouped, working);
   const groupedRows = renderSocratesSections(groupedPanel, theme, 70, 26);
   const groupedText = groupedRows.join(" ");
   assert.match(groupedText, /◐ Verification ◆ · ○ Risk: Compare recovered transcript bytes\./u);
@@ -410,7 +422,7 @@ await test("the side panel wraps unresolved reasons and fills the remaining rows
   const individual = groupedPanel.columns[0]?.groups.find(({ id }) => id === "attention")?.items;
   assert.match(individual?.find(({ id }) => id === "verification")?.details ?? "", /Reopening the archived copy/u);
   assert.match(individual?.find(({ id }) => id === "risk")?.details ?? "", /incomplete archive/u);
-  const staleRows = renderSocratesSections(observe({ ...grouped, coverageRevision: undefined }), theme, 70, 30);
+  const staleRows = renderSocratesSections(present({ ...grouped, coverageRevision: undefined }), theme, 70, 30);
   assert.doesNotMatch(staleRows.join(" "), /Compare recovered transcript bytes|Verification ◆? · ○ Risk/u);
   assert.ok(renderSocratesSections(groupedPanel, theme, 19, 8, true).every((line) => visibleWidth(line) <= 19));
 });
