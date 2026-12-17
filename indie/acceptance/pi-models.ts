@@ -348,11 +348,13 @@ try {
   assert.match(z.string().parse(result?.["output"]), /THE PARCEL WAS SCANNED/u);
   for (const name of ["codemode", "rg", "apply_patch"]) assert.ok(gptTools.includes(name), `GPT lacks ${name}`);
   // RPC keeps the lead alive through the model turn queued by /morris.
+  const project = join(temporary, "project");
+  await mkdir(project);
   const morrisStart = received.length;
   const rpc = execute(
     join(root, "scripts/indie"),
     ["lead", "--", "--offline", "--no-session", "--no-mcp", "--model", `bedrock-mantle/${gpt}`, "--mode", "rpc"],
-    { cwd: temporary, env: launchEnv, timeout: 30000 },
+    { cwd: project, env: launchEnv, timeout: 30000 },
   );
   const { stdin, stdout } = rpc.child;
   assert.ok(stdin && stdout);
@@ -366,7 +368,10 @@ try {
   });
   stdin.write(`${JSON.stringify({ type: "prompt", message: "/morris Check prompt" })}\n`);
   await rpc;
-  assertNeutralCodemode(received[morrisStart]?.payload, /Selected discovery · Check prompt/u);
+  assertNeutralCodemode(
+    received[morrisStart]?.payload,
+    /Selected discovery · Check prompt[\s\S]*private discovery directory:[^\n]+drafts\//u,
+  );
 
   const servers =
     renderServersSection([

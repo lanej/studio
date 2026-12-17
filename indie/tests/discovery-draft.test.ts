@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
+  createWriteTool,
+  createEditTool,
   DefaultResourceLoader,
   ExtensionRunner,
   initTheme,
@@ -1150,4 +1152,137 @@ await test("a recorded answer survives draft replays until its decision changes"
   assert.equal(saved?.exchange, undefined);
   assert.deepEqual(saved?.draft?.decisions.at(-1), partial);
   assert.deepEqual(saved.draft.blockingQuestions, [remaining]);
+});
+
+await test("Morris validates native Markdown edits and binds approval to the reviewed files without Code Mode", async (t) => {
+  const lead = await discoveryFixture(t);
+  const { runner, ctx, runtime, project, store, toolContext } = lead;
+  runtime.sendUserMessage = () => undefined;
+  const start = runner.getCommand("morris");
+  const tool = runner.getToolDefinition("validate_morris_documents");
+  const command = runner.getCommand("morris-validate");
+  assert.ok(start && tool && command);
+  await start.handler("Operator grants", ctx);
+  const record = store.list(project)[0];
+  assert.ok(record);
+  const directory = join(lead.state, "drafts", record.id);
+  const blocked = join(lead.state, "drafts");
+  await writeFile(blocked, "unavailable");
+  const warning = await lead.prompt();
+  assert.match(warning, /Selected discovery · Operator grants/u);
+  assert.match(warning, /Morris draft storage is unavailable/u);
+  await rm(blocked);
+  const guidance = await lead.prompt();
+  assert.ok(guidance.includes(directory));
+  assert.match(guidance, /validate_morris_documents/u);
+  const spec = join(directory, "spec.md");
+  const plan = join(directory, "plan.md");
+  const source = `# Carrier isolation
+
+Restrict changes to assigned carriers.
+
+## Scope
+
+- Local fixtures
+
+## Requirements
+
+### Reject unauthorized changes
+
+The application must reject requests outside the grant.
+
+**Acceptance**
+
+- An unassigned carrier returns 403.
+
+## Decisions
+
+### Stay local
+
+Run locally.
+
+**Why** Avoid live writes.
+
+**Pull requests** None
+
+**Uncertainty** Live credentials are untested.
+`;
+  const proposal = `# Local checks
+
+Check requests before dispatch.
+
+## Tasks
+
+### Enforce grants
+
+Use the current grant.
+
+**Covers** [Reject unauthorized changes](spec.md#reject-unauthorized-changes)
+
+**Owns** \`api\`
+
+**Done when** Denied requests never reach the worker.
+
+**Verify** Inspect the empty queue.
+`;
+  const validate = async () => {
+    await runner.emitContext([]);
+    const expected = lead.expectedRevision(DocumentKind.Specification);
+    const planRevision = lead.expectedRevision(DocumentKind.Plan).expectedRevision;
+    return tool.execute(
+      "validate",
+      { ...expected, ...(planRevision === undefined ? {} : { planRevision }) },
+      undefined,
+      undefined,
+      toolContext,
+    );
+  };
+  const write = createWriteTool(project);
+  await write.execute("spec", { path: spec, content: source });
+  await validate();
+  await write.execute("plan", { path: plan, content: proposal });
+  await validate();
+  const old = lead.expectedRevision(DocumentKind.Specification);
+  const changed = source.replace("returns 403", "returns 403 and queues nothing");
+  await createEditTool(project).execute("edit", {
+    path: spec,
+    edits: [{ oldText: "returns 403", newText: "returns 403 and queues nothing" }],
+  });
+  await validate();
+  const updated = store.get(record.id);
+  assert.equal(updated.specification?.markdown?.spec, changed);
+  assert.equal(await readFile(spec, "utf8"), changed);
+  assert.equal(updated.leadPlan.draft?.tasks[0]?.delivery, "local");
+  assert.throws(() => handoffDraft(updated, true));
+  await runner.emitContext([]);
+  await assert.rejects(tool.execute("stale", old, undefined, undefined, toolContext), /changed/u);
+  await writeFile(spec, changed.replace("**Acceptance**\n\n", ""));
+  await assert.rejects(validate(), /spec.md:11.*Reject unauthorized changes.*Acceptance/u);
+  await writeFile(spec, changed);
+  const broken = proposal.replace("**Owns**", "**After** [Missing](#missing)\n\n**Owns**");
+  await writeFile(plan, broken);
+  await assert.rejects(validate(), /plan.md:13.*Enforce grants.*#missing/u);
+  assert.equal(await readFile(plan, "utf8"), broken);
+  assert.deepEqual(store.get(record.id), updated);
+  await writeFile(plan, proposal);
+  await command.handler("", ctx);
+  assert.deepEqual(store.get(record.id), updated);
+  await lead.assess({ coverage: readySpecification(record.revision).draft.coverage });
+  const ready = store.get(record.id);
+  assert.equal(handoffDraft(ready, true).tasks[0]?.key, "enforce-grants");
+  const approve = () =>
+    store.beginHandoff(
+      ready,
+      { ...lead.target, id: lead.authority },
+      undefined,
+      false,
+      undefined,
+      new Date().toISOString(),
+    );
+  await writeFile(plan, proposal + "\n");
+  assert.throws(approve, /files changed/u);
+  await writeFile(plan, proposal);
+  const approved = approve();
+  await writeFile(plan, broken);
+  assert.deepEqual(handoffDraft(store.get(record.id)), approved.leadPlan.draft);
 });

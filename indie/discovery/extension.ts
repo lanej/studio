@@ -1,3 +1,4 @@
+import { assertCurrentFiles, draftDirectory, readDrafts, validateDrafts } from "./markdown.ts";
 import { DocumentKind, DocumentOwnerKind } from "../planning/model.ts";
 import { requirePlanningDocumentHooks } from "../planning/document-hooks.ts";
 import type { PaneKeybindings } from "../components/pane-keybindings.ts";
@@ -63,6 +64,18 @@ function discoveryStatus(record: Discovery): string {
   if (!spec) return "not started";
   if (spec.status === SpecStatus.Frozen || !spec.exchange) return spec.status;
   return !spec.exchange.answer ? "question open" : "answer saved";
+}
+
+function authoringGuidance(record: Discovery, markdown: boolean): string {
+  if (!markdown) {
+    return "Develop the specification and its proposed beads together. Keep the decomposition current as answers change task scope, dependencies, acceptance, or verification. Use draft_implementation_plan to persist it locally. Actual beads and worker dispatch require the operator's final handoff approval.";
+  }
+  // Pi drops this hook's entire prompt if preparing the private directory throws.
+  try {
+    return `Use ordinary file tools to write and edit spec.md and plan.md in this private discovery directory: ${draftDirectory(record)}. Read existing files before editing. Save with validate_morris_documents. Never modify the project for planning.`;
+  } catch (error) {
+    return `Morris draft storage is unavailable. Report this blocker without writing elsewhere. Check STUDIO_STATE_DIR outside the project. ${error instanceof Error ? error.message : String(error)}`;
+  }
 }
 
 export function registerDiscovery(
@@ -258,18 +271,21 @@ export function registerDiscovery(
             : [`Local proposal · ${record.title}`, describePlan(record.leadPlan.draft, "proposal")]),
         ].join("\n\n"),
       };
+    const markdown =
+      record.specification.markdown !== undefined ||
+      (record.specification.draft === null && record.leadPlan.draft === null);
     return {
       systemPrompt: [
         event.systemPrompt,
         `Selected discovery · ${record.title}`,
-        await socratesGuidance(),
+        await socratesGuidance(markdown),
         assignmentGuidance,
         ...(record.revises === undefined
           ? []
           : [
               `This revision follows Beads root ${record.revises.root}. Plan only work still needed after reconciling the existing beads.`,
             ]),
-        "Develop the specification and its proposed beads together. Keep the decomposition current as answers change task scope, dependencies, acceptance, or verification. Use draft_implementation_plan to persist it locally. Actual beads and worker dispatch require the operator's final handoff approval.",
+        authoringGuidance(record, markdown),
       ].join("\n\n"),
     };
   });
@@ -336,6 +352,58 @@ export function registerDiscovery(
       },
     },
   );
+  async function validateFiles(
+    record: Discovery,
+    ctx: ExtensionContext,
+    agent?: { expectedRevision?: string | undefined; planRevision?: string | undefined },
+  ) {
+    const reasoning = (await loadConfig()).profile?.worker.reasoning ?? ReasoningLevel.High;
+    if (locate(ctx) !== record.id) throw new Error("The selected discovery changed");
+    const source = readDrafts(record);
+    storage((db) =>
+      db.change(record.id, (row) => {
+        if (!isDeepStrictEqual(record, row)) throw new Error("The selected discovery changed. Read the files again.");
+        if (agent) {
+          socrates.checkReview?.(row, ctx);
+          documents.assertAgent(DocumentKind.Specification, row, ctx, agent.expectedRevision);
+          if (source.plan !== undefined) documents.assertAgent(DocumentKind.Plan, row, ctx, agent.planRevision);
+        }
+        validateDrafts(row, source, reasoning);
+      }),
+    );
+    documents.committed(DocumentKind.Specification, ctx);
+    if (source.plan !== undefined) documents.committed(DocumentKind.Plan, ctx);
+    socrates.refresh(ctx);
+    return (
+      "Validated " +
+      (source.plan === undefined ? "spec.md" : "spec.md and plan.md") +
+      ". Review coverage against the current revision before freeze. No execution approved."
+    );
+  }
+  pi.registerTool({
+    name: "validate_morris_documents",
+    label: "Validate Morris Markdown",
+    description:
+      "Validate spec.md and optional plan.md in the selected private Morris directory. For existing documents pass their current Studio revisions (expectedRevision for spec.md and planRevision for plan.md). Use read_studio_documents to refresh.",
+    parameters: Type.Object({
+      expectedRevision: Type.Optional(Type.String()),
+      planRevision: Type.Optional(Type.String()),
+    }),
+    executionMode: "sequential",
+    async execute(_id, params, _signal, _update, ctx) {
+      const record = await requireBinding(ctx);
+      return { content: [{ type: "text", text: await validateFiles(record, ctx, params) }], details: {} };
+    },
+  });
+  pi.registerCommand("morris-validate", {
+    description: "Validate the selected discovery’s spec.md and plan.md, or show the draft directory",
+    async handler(_arg, ctx) {
+      if (documentActionBusy() || !ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
+      const record = await requireBinding(ctx);
+      ctx.ui.notify(draftDirectory(record), "info");
+      ctx.ui.notify(await validateFiles(record, ctx), "info");
+    },
+  });
   pi.registerCommand("discoveries", {
     description: "Select a saved project discovery by title for /morris",
     async handler(_arg, ctx) {
@@ -697,6 +765,7 @@ export function registerDiscovery(
           if (row.approved !== undefined) throw new Error("This breakdown is already approved; create a new discovery");
           if (row.specification) socrates.checkReview?.(row, ctx);
           documents.assertAgent(DocumentKind.Plan, row, ctx, expectedRevision);
+          if (row.specification?.markdown) throw new Error("Edit plan.md and call validate_morris_documents");
           saveDiscoveryPlan(row, draft);
         }),
       );
@@ -733,6 +802,7 @@ export function registerDiscovery(
         db.change(record.id, (row) => {
           if (row.approved !== undefined || row.leadPlan.mode !== LeadMode.Planning || row.leadPlan.draft === null)
             throw new Error("No unapproved draft to revise");
+          if (row.specification?.markdown) throw new Error("Revise the delivery decision in spec.md");
           // Changing one delivery does not review the full plan against a newer specification.
           saveDiscoveryPlan(row, reviseDelivery(row.leadPlan.draft, argument), false);
         }),
@@ -749,6 +819,7 @@ export function registerDiscovery(
     if (record.handoff?.phase === HandoffPhase.Complete)
       throw new Error("This graph is already queued. Inspect /tasks or ask the lead to recover the existing work.");
     const includeSpecificationApproval = !record.handoff && record.specification?.status === SpecStatus.Interrogating;
+    if (!record.handoff) assertCurrentFiles(record);
     const draft = handoffDraft(record, includeSpecificationApproval);
     const digest = planDigest(draft);
     if (!alreadyReviewing && discoveryBusy()) throw new Error("Wait for the discovery command");

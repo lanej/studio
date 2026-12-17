@@ -500,7 +500,7 @@ export function registerSocratesControls<T extends SocratesState>(
       return new Text(theme.fg(context.isError ? "error" : "muted", selectorText(text.join("\n"))), 0, 0);
     },
     description:
-      "Save peer requirements and decisions with property evidence. Each new requirement is a falsifiable MUST/MUST NOT/bounded obligation, each decision a consequential choice with rationale (not 'the user selected'). Supply the complete specification fields when drafting or incorporating an answer. For a coverage-only review, supply just coverage. Start with all applicable assessments, then send only those affected by changes to the brief, decisions, evidence, or plan. The operator freezes the specification in /spec-freeze.",
+      "For Markdown discoveries supply only coverage and expectedRevision after validate_morris_documents. For legacy or managed drafts save peer requirements and decisions with property evidence. Each new requirement is a falsifiable MUST/MUST NOT/bounded obligation, each decision a consequential choice with rationale (not 'the user selected'). Supply the complete specification fields when drafting or incorporating an answer. For a coverage-only review, supply just coverage. Start with all applicable assessments, then send only those affected by changes to the brief, decisions, evidence, or plan. The operator freezes the specification in /spec-freeze.",
     executionMode: "sequential",
     parameters: specificationParameters,
     async execute(_call, params, _signal, _update, ctx) {
@@ -529,6 +529,9 @@ export function registerSocratesControls<T extends SocratesState>(
           throw new Error("The specification or work breakdown changed. Reassess the current draft before saving.");
         checkReview?.(row, ctx);
         documents?.assertAgent(DocumentKind.Specification, { ...row, id: scope.identity(row) }, ctx, expectedRevision);
+        if (specification.markdown && Object.keys(candidate).some((key) => key !== "coverage")) {
+          throw new Error("Edit spec.md directly and use validate_morris_documents. Submit only coverage here.");
+        }
         const draft = applyDraftUpdate(specification, specification.acceptedRevision, candidate);
         preserveDecisions(specification.draft, draft);
         const next = {
