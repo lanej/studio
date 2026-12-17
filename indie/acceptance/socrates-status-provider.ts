@@ -18,6 +18,7 @@ export const reviewSentence =
   "Changing one requirement should update the assessments that depend on it and preserve the evidence for the other properties.";
 export const linkedSentence =
   "The handoff check can start once the lead sidebar is complete and its linked dependency has closed.";
+export const breakdownPrompt = "Draft the four tasks while we settle the remaining questions.";
 export const resolvePrompt = "Check that revising R1 updates the affected evidence. Keep all four beads local.";
 export const reviewReady =
   "The specification is ready to freeze. Review the four beads and their dependencies before handoff.";
@@ -455,6 +456,30 @@ export function socratesProvider(beadsProject: string, guidance: string) {
       }
       if (call === "review-open-properties") assert(text.includes("Draft saved"), text);
     }
+    const graph = seed.graphDraft;
+    const proposeGraph = (creating: boolean) =>
+      candidate(
+        request,
+        "confirm-graph",
+        planTool,
+        {
+          ...graph,
+          tasks: graph.tasks.map((task) => ({
+            ...task,
+            assignment: { capability: "standard", reasoning: "off" },
+          })),
+        },
+        creating,
+      );
+    if (prompt.includes(breakdownPrompt)) {
+      if (last.role === "user") return proposeGraph(true);
+      if (call === "confirm-graph") {
+        assert(text.includes("Reassess the affected properties in Morris"), text);
+        return candidate(request, "assess-draft-graph", draftTool, { coverage: { domains: [], assessments: [] } });
+      }
+      assert(call === "assess-draft-graph" && text.includes("Draft saved"), text);
+      return reply("The draft breakdown is ready.");
+    }
     if (prompt.includes(resolvePrompt)) {
       if (last.role === "user") {
         const draft = seed.readyDraft;
@@ -470,13 +495,7 @@ export function socratesProvider(beadsProject: string, guidance: string) {
       }
       if (call === "close-properties") {
         assert(text.includes("Properties satisfied"), text);
-        return candidate(request, "confirm-graph", planTool, {
-          ...seed.graphDraft,
-          tasks: seed.graphDraft.tasks.map((task) => ({
-            ...task,
-            assignment: { capability: "standard", reasoning: "off" },
-          })),
-        });
+        return proposeGraph(false);
       }
       if (call === "confirm-graph") {
         assert(text.includes("Reassess the affected properties in Morris"), text);

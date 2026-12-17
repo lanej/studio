@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { documentRevision, READ_TOOL } from "./socrates_fixture.ts";
 import {
   complete,
   completionSchema,
@@ -11,12 +12,15 @@ import {
   messageText,
   outputArgument,
   PiTerminal,
+  readJson,
   seedSession,
   temporary,
   tool,
+  writeJson,
 } from "./pi-terminal-fixture.ts";
 
 const codingRequest = "Write the word ready to greeting.txt in this checkout and run a shell check on the result.";
+const progressRequest = "Mark the implementation done and start reviewing the result.";
 const planRequest =
   "Please prepare a work plan for the requested change. Save the draft for my review; do not execute it.";
 const proposal = {
@@ -60,6 +64,28 @@ const server = Bun.serve({
       const names = new Set(request.tools?.map((item) => item.function.name));
       const useTool = (name: string, input: unknown, id: string) =>
         complete(tool(name, input, id), request.model, "tool_calls");
+      if (messageText(user).includes(progressRequest)) {
+        assert(names.has("update_plan_progress"));
+        if (last.role === "user") return useTool(READ_TOOL, {}, "read-plan");
+        if (last.tool_call_id === "read-plan") {
+          const expectedRevision = documentRevision(messageText(last), "plan");
+          assert(typeof expectedRevision === "string" && expectedRevision.length > 0);
+          return useTool(
+            "update_plan_progress",
+            {
+              expectedRevision,
+              updates: [
+                { key: "change", status: "done" },
+                { key: "review", status: "in_progress" },
+              ],
+            },
+            "progress",
+          );
+        }
+        assert.equal(last.tool_call_id, "progress");
+        assert.match(messageText(last), /1\/2 done/u);
+        return complete({ role: "assistant", content: "Review is underway." });
+      }
       if (messageText(user).includes(codingRequest)) {
         assert(
           ["read", "write", "edit", "bash"].every((name) => names.has(name)),
@@ -174,8 +200,23 @@ console.log(session.getSessionFile());
     assert.equal(markers.length, 1);
     assert.equal(z.object({ id: z.string() }).parse(markers[0]?.data).id, record.id);
     assert.equal(record.conversation, entries[0]?.id);
+    await terminal.waitForRail();
+    assert(!terminal.railText().includes("Specification"));
+    assert(terminal.railText().includes("0/2 done"));
+    await terminal.send(`${progressRequest}\r`);
+    await terminal.contains("Review is underway.");
+    const rail = terminal.railText();
+    assert.match(rail, /1\/2 done.*50%/u);
+    assert(rail.includes("✓  Implement the requested change"));
+    assert(rail.includes("◐  Review the completed change"));
+    await terminal.capture("conversation-plan-progress");
     await terminal.send("/plan\r");
     await terminal.contains("Enter details");
+    await terminal.contains("Space reopen");
+    await terminal.send(" ");
+    await terminal.contains("Space done");
+    await terminal.send(" ");
+    await terminal.contains("Space reopen");
     await terminal.wait(
       () =>
         terminal
@@ -214,6 +255,8 @@ console.log(session.getSessionFile());
     await terminal.send("\x1b");
     await terminal.wait(() => !terminal.text().includes("Enter details"), "Escape did not close the plan inspector");
     await terminal.resize(128, 34);
+    await terminal.waitForRail();
+    assert.match(terminal.railText(), /1\/2 done.*50%/u);
     await terminal.send("/plan-approve\r");
     await terminal.contains("Start /morris and review");
     await terminal.send("/tasks\r");
@@ -225,16 +268,31 @@ console.log(session.getSessionFile());
     }
     assert.deepEqual(
       requests,
-      Array.from({ length: 5 }, () => "/v1/chat/completions"),
+      Array.from({ length: 8 }, () => "/v1/chat/completions"),
     );
     assert.deepEqual(errors, []);
   } finally {
     await terminal.close();
   }
+  const configPath = join(home, "config.json");
+  const config = z.looseObject({}).parse(await readJson(configPath));
+  await writeJson(configPath, { ...config, keybindings: { plan: { toggleDone: "x" } } });
+  const resumed = new PiTerminal({ project, env, output, session });
+  try {
+    await resumed.waitForRail();
+    assert.match(resumed.railText(), /1\/2 done.*50%/u);
+    await resumed.send("/plan\r");
+    await resumed.contains("x reopen");
+    await resumed.send("x");
+    await resumed.contains("x done");
+    await resumed.send("\x1b");
+    await resumed.waitForRail();
+    assert.match(resumed.railText(), /0\/2 done.* 0%/u);
+  } finally {
+    await resumed.close();
+  }
 } finally {
   await server.stop(true);
   await rm(home, { recursive: true, force: true });
 }
-console.log(
-  "Native Studio wrote and checked a file, then saved and inspected a private plan without contacting Beads or starting workers.",
-);
+console.log("Native Studio saved, updated and resumed a local checklist without contacting Beads or starting workers.");

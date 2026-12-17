@@ -66,18 +66,16 @@ export function socratesPresentation(
   const revision = assessmentRevision(observation);
   const implementation = implementationPresentation(observation, beadObservation);
   if (!spec) {
-    const activity = { state: ActivityState.Idle, label: "No specification" };
-    const column = specificationColumn(undefined, [], activity, implementation);
     return {
       id: observation.id,
       title: label,
       conditions: [],
       prioritizeSpecification: false,
-      activity,
+      activity: { state: ActivityState.Idle, label: implementation.label },
       summary: "",
       implementation,
-      columns: [column, implementationColumn(implementation)],
-      dockColumns: [column, implementationColumn(implementation, true)],
+      columns: [implementationColumn(implementation)],
+      dockColumns: [implementationColumn(implementation, true)],
     };
   }
   const basisCurrent = coverageBasisCurrent(spec, revision);
@@ -194,6 +192,7 @@ export function socratesPresentation(
   };
   const currentActivity = activity();
   const column = specificationColumn(spec, conditions, currentActivity, implementation);
+  const plan = implementationColumn(implementation, true);
   const currentActions = new Map(
     conditions.flatMap(({ id, stale, nextAction }) =>
       stale === true || nextAction === undefined ? [] : [[id, nextAction] as const],
@@ -233,19 +232,23 @@ export function socratesPresentation(
       },
       implementationColumn(implementation),
     ],
-    dockColumns: [
-      {
-        ...column,
-        groups: column.groups
-          .filter((group) => group.id !== "requirements")
-          .map((group) => ({
-            ...group,
-            showStatusLabels: false,
-            items: group.items.map((item) => ({ ...item, summary: currentActions.get(item.id) })),
-          })),
-      },
-      implementationColumn(implementation, true),
-    ],
+    // Keep both columns in the inspector. A task list owns the passive surfaces as soon as it exists.
+    dockColumns:
+      implementation.rows.length > 0
+        ? [plan]
+        : [
+            {
+              ...column,
+              groups: column.groups
+                .filter((group) => group.id !== "requirements")
+                .map((group) => ({
+                  ...group,
+                  showStatusLabels: false,
+                  items: group.items.map((item) => ({ ...item, summary: currentActions.get(item.id) })),
+                })),
+            },
+            plan,
+          ],
   };
 }
 
@@ -278,8 +281,13 @@ function surface(theme: Theme, line: string, width: number): string {
 
 const widgetKey = "studio:socrates";
 
-function sidebarWidth(columns: number): number {
-  return columns >= 104 ? Math.min(56, columns - 68, Math.floor(columns * 0.4)) : 0;
+export function sidebarWidth(columns: number): number {
+  // Terminal layouts are measured in cells. Fall back to the dock before squeezing the editor.
+  const minLead = 68;
+  const minSidebar = 36;
+  const maxSidebar = 72;
+  const room = columns - minLead;
+  return room < minSidebar ? 0 : Math.min(maxSidebar, room, Math.floor(columns * 0.4));
 }
 
 /** UI state is session-local; no timer or saved focus can establish agent activity. */
@@ -475,7 +483,7 @@ export function registerSocratesPresentation(
   pi.on("session_compact", (_event, ctx) => {
     refresh(ctx);
   });
-  async function inspect(ctx: ExtensionContext, column?: "implementation") {
+  async function inspect(ctx: ExtensionContext, column?: "implementation", toggleDone?: (key: string) => void) {
     refresh(ctx);
     const initial = snapshot;
     if (!initial) {
@@ -510,6 +518,7 @@ export function registerSocratesPresentation(
           ? createPlanInspector(initial.implementation, theme, {
               ...options,
               keybindings: keybindings.plan,
+              toggleDone,
               workspace: inspecting === "workspace",
             })
           : createStatusBoard({

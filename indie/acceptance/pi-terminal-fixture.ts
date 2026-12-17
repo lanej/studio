@@ -392,17 +392,20 @@ export class PiTerminal {
     );
   }
 
-  railStart(): number | undefined {
+  private railDivider(): number | undefined {
     const firstColumn = Math.floor(this.screen.columns / 2);
     for (let row = 0; row < this.screen.rows; row++) {
-      const start = this.screen.findText(row, "Specification", firstColumn)[0]?.[0];
-      if (start === undefined) continue;
-      for (let below = row + 1; below < this.screen.rows; below++) {
-        const implementation = this.screen.findText(below, "Implementation", firstColumn)[0]?.[0];
-        if (implementation !== undefined && Math.abs(implementation - start) <= 1) return start;
+      for (const heading of ["│ Implementation", "│ Specification"]) {
+        const divider = this.screen.findText(row, heading, firstColumn)[0]?.[0];
+        if (divider !== undefined) return divider;
       }
     }
     return undefined;
+  }
+
+  railStart(): number | undefined {
+    const divider = this.railDivider();
+    return divider === undefined ? undefined : divider + 2;
   }
 
   railText(): string {
@@ -417,15 +420,7 @@ export class PiTerminal {
   }
 
   workerFrame(title: string): { rows: string[]; header: number; footer: number } {
-    const rail = this.railStart();
-    let width = this.screen.columns;
-    if (rail !== undefined) {
-      for (let row = 0; row < this.screen.rows; row++) {
-        if (!this.screen.rowText(row, rail).startsWith("Specification")) continue;
-        width = this.screen.findText(row, "│", 0, rail).at(-1)?.[0] ?? this.screen.columns;
-        break;
-      }
-    }
+    const width = this.railDivider() ?? this.screen.columns;
     const rows = Array.from({ length: this.screen.rows }, (_, row) => this.screen.rowText(row, 0, width));
     const header = rows.findIndex((row) => row.includes(title) && row.startsWith("╭") && row.endsWith("╮"));
     assert(header >= 0, this.text());

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { HandoffPhase } from "../discovery/model.ts";
+import { visibleWidth } from "@earendil-works/pi-tui";
+import { HandoffPhase, LocalTaskStatus } from "../discovery/model.ts";
 import { DefaultProvider, ReasoningLevel, runtimeProjectSchema } from "../config.ts";
 import { LeadMode, draftSchema, planDigest } from "../planning/plan.ts";
 import { beadSchema } from "../tasks/service-contracts.ts";
@@ -21,6 +22,7 @@ import {
 import { fitSidebarGraph, renderSidebarGraph, renderSocratesDock, renderStatusSidebar } from "../socrates/sidebar.ts";
 import { renderBeadProgress } from "../socrates/bead-progress.ts";
 import { implementationColumn } from "../socrates/columns.ts";
+import { socratesPresentation } from "../socrates/presentation.ts";
 import { createImplementationWatch } from "../socrates/implementation-watch.ts";
 
 const revision = randomUUID();
@@ -121,18 +123,113 @@ await test("a frozen specification and proposed breakdown never imply execution"
   assert.match(display.rows[0]?.details ?? "", /Worker · advanced\nReasoning · high/u);
 });
 
-await test("sidebar draws dependency forks and joins, clipping at task boundaries", () => {
-  const plain = (value: string) => value;
-  const theme = {
-    accent: plain,
-    bold: plain,
-    muted: plain,
-    success: plain,
-    error: plain,
-    warning: plain,
-    selected: plain,
-    lane: (_lane: number, value: string) => value,
+const plain = (value: string) => value;
+const sidebarTheme = {
+  accent: plain,
+  bold: plain,
+  muted: plain,
+  success: plain,
+  error: plain,
+  warning: plain,
+  selected: plain,
+  lane: (_lane: number, value: string) => value,
+};
+
+await test("local progress replaces the empty specification and keeps the current task visible when clipped", () => {
+  const view = (verify: LocalTaskStatus, plan = draft) =>
+    socratesPresentation(
+      {
+        id: "local",
+        label: draft.summary,
+        revision,
+        leadPlan: { mode: LeadMode.Planning, draft: plan },
+        localProgress: { restore: LocalTaskStatus.Done, verify },
+      },
+      { working: false, paused: false },
+    );
+  const snapshot = view(LocalTaskStatus.InProgress);
+  for (const columns of [snapshot.columns, snapshot.dockColumns]) {
+    assert.deepEqual(
+      columns.map((column) => column.id),
+      ["implementation"],
+    );
+  }
+  const text = renderStatusSidebar(snapshot, sidebarTheme, 44, 8).join("\n");
+  assert.match(text, /1\/2 done.*50%/u);
+  assert.ok(text.includes("✓  Restore transcripts"));
+  assert.ok(text.includes("◐  Verify recovery"));
+  assert.doesNotMatch(text, /Specification/u);
+  assert.ok(renderStatusSidebar(snapshot, sidebarTheme, 44, 4).join("\n").includes("In progress  Verify recovery"));
+  const longer = view(LocalTaskStatus.InProgress, {
+    ...draft,
+    tasks: [
+      ...draft.tasks,
+      ...draft.tasks.map((task) => ({
+        ...task,
+        key: `later-${task.key}`,
+        title: "Publish after review",
+        blockedBy: ["verify"],
+      })),
+    ],
+  });
+  for (let height = 3; height <= 12; height++) {
+    const lines = renderStatusSidebar(longer, sidebarTheme, 44, height);
+    assert.equal(lines.filter((line) => line.includes("Verify recovery")).length, 1);
+  }
+  const blocked = renderSocratesDock(view(LocalTaskStatus.Blocked), sidebarTheme, 40, 2, false);
+  assert.match(blocked.join("\n"), /Local plan.*1\/2 done.*50%\n× Blocked {2}Verify recovery/u);
+  const complete = renderSocratesDock(view(LocalTaskStatus.Done), sidebarTheme, 40, 2, false);
+  assert.match(complete.join("\n"), /2\/2 done.*100%/u);
+  assert.equal(complete.length, 1);
+  assert.equal(
+    implementationPresentation({ ...proposed, localProgress: { restore: LocalTaskStatus.Done } }).counts[
+      ImplementationState.Closed
+    ],
+    0,
+  );
+});
+
+await test("the local plan sidebar uses spare rows for the full summary and task titles", () => {
+  const summary =
+    "Add read-only Jira Service Management Cloud Assets to the existing command line client and verify the compiled binary.";
+  const titles = [
+    "Pin the supported Assets wire contract and credentials",
+    "Resolve the Cloud site and workspace with an Assets client",
+  ];
+  const implementation = implementationPresentation({
+    revision,
+    leadPlan: {
+      mode: LeadMode.Planning,
+      draft: { ...draft, summary, tasks: draft.tasks.map((task, i) => ({ ...task, title: titles[i] ?? task.title })) },
+    },
+  });
+  const snapshot = {
+    implementation,
+    dockColumns: [implementationColumn(implementation)],
+    prioritizeSpecification: false,
   };
+  for (const width of [56, 36]) {
+    const rows = renderStatusSidebar(snapshot, sidebarTheme, width, 18);
+    assert.ok(rows.every((line) => visibleWidth(line) === width));
+    const text = rows
+      .slice(2)
+      .map((line) => line.slice(2).replace(/^[│○]/u, "").trim())
+      .join(" ")
+      .trim();
+    assert.equal(text, [summary, ...titles].join(" "));
+  }
+  const graph = renderSidebarGraph(implementation, sidebarTheme, 20);
+  const short = fitSidebarGraph(graph, 3, sidebarTheme);
+  assert.equal(short.length, 3);
+  assert.match(short[1] ?? "", /…$/u);
+  assert.equal(short[2], "+1 more · /plan");
+  assert.ok(short.every((line) => visibleWidth(line) <= 20));
+  const single = renderSidebarGraph({ ...implementation, rows: implementation.rows.slice(0, 1) }, sidebarTheme, 20);
+  assert.match(fitSidebarGraph(single, 2, sidebarTheme).at(-1) ?? "", /…$/u);
+});
+
+await test("sidebar draws dependency forks and joins, clipping at task boundaries", () => {
+  const theme = sidebarTheme;
   const tasks = [
     { key: "merge", title: "Verify together", blockedBy: ["mac", "linux"] },
     { key: "setup", title: "Prepare", blockedBy: [] },
@@ -153,9 +250,9 @@ await test("sidebar draws dependency forks and joins, clipping at task boundarie
   const graph = renderSidebarGraph(implementation, theme, 35);
   assert.deepEqual(
     graph.lines.map((line) => line.trimEnd()),
-    ["◇    Prepare", "├─╮", "◇ │  Run on macOS", "│ │", "│ ◇  Run on Linux", "├─╯", "◇    Verify together"],
+    ["○    Prepare", "├─╮", "○ │  Run on macOS", "│ │", "│ ○  Run on Linux", "├─╯", "○    Verify together"],
   );
-  assert.deepEqual(graph.nodeLines, [0, 2, 4, 6]);
+  assert.deepEqual(graph.nodeEnds, [1, 3, 5, 7]);
   // If the next task cannot fit with its connector and overflow count,
   // stop at the previous task. At seven rows the whole graph fits exactly.
   for (const [height, expected] of [
@@ -181,10 +278,28 @@ await test("sidebar draws dependency forks and joins, clipping at task boundarie
   assert.doesNotMatch(sidebar, /Wave|Local integration/u);
   for (const row of implementation.rows) row.state = ImplementationState.Closed;
   const live = renderSidebarGraph(implementation, theme, 35);
-  assert.equal(live.lines[2], "● │  Run on macOS");
-  assert.equal(renderSidebarGraph(implementation, theme, 17).lines[2], "● │  Run on macOS");
+  assert.equal(live.lines[2], "✓ │  Run on macOS");
+  assert.equal(renderSidebarGraph(implementation, theme, 17).lines[2], "✓ │  Run on macOS");
   assert.equal(live.lines[1], graph.lines[1]);
   assert.equal(live.lines[5], graph.lines[5]);
+  const narrow = renderSidebarGraph(implementation, theme, 15);
+  assert.deepEqual(
+    narrow.lines.map((line) => line.trimEnd()),
+    [
+      "✓    Prepare",
+      "├─╮",
+      "✓ │  Run on",
+      "│ │  macOS",
+      "│ ✓  Run on",
+      "│ │  Linux",
+      "├─╯",
+      "✓    Verify",
+      "     together",
+    ],
+  );
+  assert.deepEqual(fitSidebarGraph(narrow, 4, theme), ["✓    Prepare", "+3 more · /plan"]);
+  assert.deepEqual(fitSidebarGraph(narrow, 5, theme), [...narrow.lines.slice(0, 4), "+2 more · /plan"]);
+  assert.deepEqual(fitSidebarGraph(narrow, 8, theme), [...narrow.lines.slice(0, 6), "+1 more · /plan"]);
 });
 
 await test("linked native bead states remain independent of approval and dependencies", () => {
@@ -260,23 +375,16 @@ await test("linked beads wrap in plan order within the available columns and row
   };
   assert.deepEqual(renderSocratesDock(snapshot, theme, 48, 1, false), renderBeadProgress(eleven, theme, 48, 1));
   assert.match(renderStatusSidebar(snapshot, theme, 45, 14).join("\n"), /Beads {2}●◐○○○○○○○○/u);
-  const spec = {
-    id: "specification",
-    title: "Specification",
-    groups: [],
-    summary: "Awaiting operator input",
-  };
-  const priority = {
-    ...snapshot,
-    dockColumns: [spec, implementationColumn(eleven)],
-    prioritizeSpecification: true,
-  };
-  assert.deepEqual(renderSocratesDock(priority, theme, 57, 2, false), ["Specification", "Beads  ●◐○○○○○○○○ +1"]);
-  assert.deepEqual(renderSocratesDock({ ...priority, implementation: impl }, theme, 57, 3, false), [
-    "Specification",
-    "Beads  ●◐",
-    "Awaiting operator input",
-  ]);
+  const linked = socratesPresentation(
+    { ...approved, id: "linked", label: "Restore transcripts" },
+    { working: true, paused: false },
+    { key: request.key, state: "current", tasks: [observed("restore", "closed"), observed("verify", "in_progress")] },
+  );
+  assert.deepEqual(renderSocratesDock(linked, theme, 57, 3, false), ["Beads  ●◐"]);
+  for (const rows of [renderStatusSidebar(linked, theme, 57, 12), renderSocratesDock(linked, theme, 57, 8, true)]) {
+    assert.doesNotMatch(rows.join(" "), /Specification/u);
+    assert.match(rows.join(" "), /Implementation.*Restore transcripts.*Verify recovery/u);
+  }
   const partial = implementationPresentation(approved, {
     key: request.key,
     state: "current",

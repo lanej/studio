@@ -38,6 +38,13 @@ await test("old configs and the CLI example leave all lead shortcuts available",
   assert.deepEqual(defaults.workspace.toggle, ["alt+m"]);
 });
 
+await test("local completion respects custom keys and existing uses of Space", () => {
+  assert.deepEqual(defaultPaneKeybindings.plan.toggleDone, ["space"]);
+  assert.deepEqual(paneKeybindingsSchema.parse({ plan: { toggleDone: "x" } }).plan.toggleDone, ["x"]);
+  assert.deepEqual(paneKeybindingsSchema.parse({ plan: { inspect: "space" } }).plan.toggleDone, []);
+  assert.deepEqual(paneKeybindingsSchema.parse({ plan: { toggleDone: [] } }).plan.toggleDone, []);
+});
+
 await test("TOML and JSON resolve the same aliases, replacements, and disabled actions", async () => {
   const directory = await mkdtemp(join(tmpdir(), "studio-pane-keys-"));
   try {

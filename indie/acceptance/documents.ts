@@ -394,7 +394,8 @@ async function journey(
   assert.equal(await initMarker(), "configuration preserved");
   assert.ok((await lines()).includes("Explicit operator instruction"), "Full specification was truncated");
   assert.ok((await documentBuffer("## Summary")) !== 0, "Full plan buffer missing");
-  await terminal.until("rendered Studio draft summary", async () => await studioShows("Specification"));
+  await terminal.until("rendered active task in Studio", async () => await studioShows("Connect the editor"));
+  assert.equal(await studioShows("Specification"), false, "The specification belongs in the editor beside the plan");
   await terminal.until("rendered full specification", async () => await editorShows("Objective"));
   await capture.save("normal");
   console.log(

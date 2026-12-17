@@ -21,6 +21,7 @@ export interface PlanGraphRow<T extends GraphTask> {
   task: T;
   key: string;
   prefix: PlanGraphLine;
+  continuation: PlanGraphLine;
   connectors: PlanGraphLine[];
 }
 
@@ -58,7 +59,7 @@ function freeLane(lanes: Lanes): number {
   return free < 0 ? lanes.length : free;
 }
 
-function nodeLine(lanes: Lanes, current: number): GraphCell[] {
+function nodeLine(lanes: Lanes, current?: number): GraphCell[] {
   return lanes.flatMap((key, lane) => [
     { glyph: lane === current ? node : key === undefined ? " " : "│", lane },
     { glyph: " ", lane },
@@ -139,7 +140,9 @@ export function planGraph<T extends GraphTask>(tasks: readonly T[]): PlanGraphRo
       if (lanes.some((key) => key !== undefined)) connectors.push(connectorLine(lanes, lanes, source, []));
       else if (tasks.some((item) => item.blockedBy.length > 0)) connectors.push([]); // Separate the next disconnected component.
     }
-    return { key: task.key, task, prefix, connectors };
+    // A wrapped title precedes its forks and joins. A leaf's own rail ends at its marker.
+    const continuation = nodeLine(children.length === 0 ? lanes : before);
+    return { key: task.key, task, prefix, continuation, connectors };
   });
 
   const cells = Math.max(0, lanes.length * 2 - 1);
@@ -154,6 +157,7 @@ export function planGraph<T extends GraphTask>(tasks: readonly T[]): PlanGraphRo
   return rows.map((row) => ({
     ...row,
     prefix: pad(row.prefix),
+    continuation: pad(row.continuation),
     connectors: row.connectors.map(pad),
   }));
 }

@@ -13,7 +13,7 @@ import {
 } from "../planning/operation-witness.ts";
 import { LeadMode, type PlanWorkers } from "../planning/plan.ts";
 import { discoverySchema, HandoffPhase, type Discovery, type DiscoveryHandoff } from "./model.ts";
-import { bindHandoffApproval, prepareHandoff } from "./plan.ts";
+import { bindHandoffApproval, prepareHandoff, reconcileLocalProgress } from "./plan.ts";
 import { freezeReviewedSpecification, prepareSpecificationFreeze } from "../socrates/freeze.ts";
 import { SpecStatus } from "../socrates/spec.ts";
 
@@ -169,6 +169,7 @@ export class Discoveries {
     const status = previous?.status;
     const source = previous?.markdown;
     const coverage = previous?.coverageRevision;
+    const previousDraft = record.localProgress ? structuredClone(record.leadPlan.draft) : record.leadPlan.draft;
     update(record);
     if (
       !retained &&
@@ -182,6 +183,7 @@ export class Discoveries {
       assertCurrentFiles(record, this.directory);
     }
     const checked = discoverySchema.parse(record);
+    reconcileLocalProgress(checked, previousDraft);
     this.db.query("UPDATE discoveries SET record=? WHERE id=?").run(JSON.stringify(checked), id);
     return checked;
   }

@@ -5,6 +5,7 @@ import type { PaneKeybindings } from "../components/pane-keybindings.ts";
 import type { OpenTasks } from "../tasks/panel.ts";
 import { renderPlanCall } from "../planning/renderer.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
@@ -29,15 +30,17 @@ import { isUnattended } from "../sessions/attendance.ts";
 import { reviewHandoff } from "./handoff-review.ts";
 import { markdownPanel } from "../components/panels.ts";
 import { reviewPlan } from "../planning/approval.ts";
-import { saveDiscoveryPlan, handoffDraft, handoffBlocker } from "./plan.ts";
+import { saveDiscoveryPlan, handoffDraft, handoffBlocker, updateLocalProgress } from "./plan.ts";
 import { Discoveries } from "./store.ts";
-import { HandoffPhase, type Discovery } from "./model.ts";
+import { HandoffPhase, LocalTaskStatus, type Discovery } from "./model.ts";
 import { stateDirectory } from "../config/state.ts";
 import { registerSupervision } from "./supervision.ts";
 import { researchWorkspace } from "./research-workspace.ts";
 
 const selectionType = "studio:discovery";
 const continuationType = "studio:socrates-continue";
+const progressGuidance =
+  "When implementing this local plan, call update_plan_progress as work happens. Mark a task in_progress when starting, blocked when stuck, and done only after checking its acceptance criteria. Report the next start with the previous completion. Reopen work with pending when needed. Planning alone leaves tasks pending.";
 const markerSchema = z.object({
   id: z.uuid().nullable(),
   project: z.string(),
@@ -268,7 +271,12 @@ export function registerDiscovery(
           assignmentGuidance,
           ...(record.leadPlan.draft === null
             ? []
-            : [`Local proposal · ${record.title}`, describePlan(record.leadPlan.draft, "proposal")]),
+            : [
+                `Local proposal · ${record.title}`,
+                describePlan(record.leadPlan.draft, "proposal"),
+                progressGuidance,
+                `Reported task states (other tasks are pending): ${JSON.stringify(record.localProgress ?? {})}`,
+              ]),
         ].join("\n\n"),
       };
     const markdown =
@@ -787,11 +795,66 @@ export function registerDiscovery(
       };
     },
   });
+  pi.registerTool({
+    name: "update_plan_progress",
+    label: "Update local plan",
+    description: `Report progress on existing standalone local tasks. Use the current plan snapshot revision and task keys. ${progressGuidance}`,
+    parameters: Type.Object({
+      expectedRevision: Type.String({ description: "The exact revision from the current Studio plan snapshot." }),
+      updates: Type.Array(Type.Object({ key: Type.String(), status: Type.Enum(LocalTaskStatus) }), {
+        minItems: 1,
+        maxItems: 12,
+      }),
+    }),
+    renderCall(_args, theme) {
+      return new Text(theme.fg("toolTitle", theme.bold("Local plan progress")), 0, 0);
+    },
+    async execute(_call, params, signal, _update, ctx) {
+      const record = await requireBinding(ctx);
+      signal?.throwIfAborted();
+      if (documentActionBusy() || locate(ctx) !== record.id) throw new Error("The selected plan is changing.");
+      const saved = storage((db) =>
+        db.change(record.id, (row) => {
+          documents.assertAgent(DocumentKind.Plan, row, ctx, params.expectedRevision);
+          for (const { key, status } of params.updates) updateLocalProgress(row, key, status);
+        }),
+      );
+      socrates.refresh(ctx);
+      const tasks = saved.leadPlan.draft?.tasks ?? [];
+      const done = tasks.filter((task) => saved.localProgress?.[task.key] === LocalTaskStatus.Done).length;
+      const summary = [`${String(done)}/${String(tasks.length)} done`];
+      for (const task of tasks) {
+        const status = saved.localProgress?.[task.key];
+        if (status === LocalTaskStatus.InProgress) summary.push(`In progress · ${selectorText(task.title)}`);
+        if (status === LocalTaskStatus.Blocked) summary.push(`Blocked · ${selectorText(task.title)}`);
+      }
+      return { content: [{ type: "text", text: summary.join("  ·  ") }], details: { progress: saved.localProgress } };
+    },
+  });
   pi.registerCommand("plan", {
     description: "Inspect the selected work breakdown",
     async handler(_arg, ctx) {
-      await requireBinding(ctx);
-      await socrates.inspect(ctx, "implementation");
+      let displayed = await requireBinding(ctx);
+      await socrates.inspect(ctx, "implementation", (key) => {
+        try {
+          if (locate(ctx) !== displayed.id) throw new Error("The selected plan changed.");
+          displayed = storage((db) =>
+            db.change(displayed.id, (row) => {
+              if (
+                !isDeepStrictEqual(row.leadPlan, displayed.leadPlan) ||
+                row.localProgress?.[key] !== displayed.localProgress?.[key]
+              ) {
+                throw new Error("This task changed. Reopen /plan to review it.");
+              }
+              const done = row.localProgress?.[key] === LocalTaskStatus.Done;
+              updateLocalProgress(row, key, done ? LocalTaskStatus.Pending : LocalTaskStatus.Done);
+            }),
+          );
+        } catch (error) {
+          ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
+        }
+        socrates.refresh(ctx);
+      });
     },
   });
   pi.registerCommand("plan-delivery", {

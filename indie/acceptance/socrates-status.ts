@@ -27,6 +27,7 @@ import {
   verificationGap,
 } from "./socrates-status-fixture.ts";
 import {
+  breakdownPrompt,
   linkedSentence,
   ownershipAnswer,
   ownershipCriterion,
@@ -137,25 +138,8 @@ async function checkProperties(terminal: PiTerminal): Promise<void> {
     assertMark(terminal, "Verification", "◐", "status.warning", true);
     terminal.assertStyledText("Satisfied 9", { fg: "status.success" });
     terminal.assertStyledText("Question and resume are", { fg: "text.muted" });
-    await checkGraph(terminal);
   }
-  const [specification = "", plan = ""] = terminal.railText().split("Implementation");
-  assert(
-    specification.split("\n").length > plan.split("\n").filter((line) => line.trim() !== "").length,
-    terminal.railText(),
-  );
-  assert(!plan.includes("Proposed beads") && plan.split("\n")[0]?.includes("Draft") === true, plan);
-  if (terminal.screen.columns === wideColumns) assert(!plan.includes("/plan"), plan);
-  else {
-    assert(
-      plan
-        .split("\n")
-        .slice(-2)
-        .some((line) => line.trimEnd().endsWith("/plan")),
-      plan,
-    );
-    assert(!plan.includes("Review changes in the dock"), plan);
-  }
+  assert(terminal.railText().includes("Not planned"), terminal.railText());
   terminal.assertStyledText("Specification", { bg: "surface.raised" });
   terminal.assertStyledText("Verification", { bg: "surface.raised" });
 }
@@ -319,6 +303,10 @@ async function checkStatus(
     await terminal.waitForRail();
     await terminal.contains("What would cover the handoff?");
     await terminal.send("\x15");
+    await terminal.send(`${breakdownPrompt}\r`);
+    await terminal.contains("The draft breakdown is ready.");
+    await checkGraph(terminal);
+    assert(!terminal.railText().includes("Specification"), terminal.railText());
     await terminal.send("/morris-status inspect\r");
     await terminal.contains("Needs attention");
     terminal.attachedInspector("Status inspection");
@@ -446,6 +434,7 @@ async function checkStatus(
           .some((line) => line.includes("×") && line.includes("Verify the handoff")),
       "The linked Beads statuses did not load",
     );
+    assert(!terminal.railText().includes("Specification"), terminal.railText());
     await terminal.send("Explain the progress of the linked work.\r");
     await checkLeadWrap(terminal, linkedSentence);
     const states = [
@@ -858,7 +847,7 @@ async function checkPublication(
       assert(evidence.includes(field), evidence);
     assert(!/The guide reproduces the example output\.|Controller check|Worker standard/u.test(evidence), evidence);
     await cancel();
-    await terminal.contains("Specification");
+    await terminal.contains("Implementation");
     assert.deepEqual(provider.reads, before);
     const current = saved(state, "SELECT record FROM discoveries WHERE id=?", record.id);
     assert(!("handoff" in current) && !("approved" in current));
