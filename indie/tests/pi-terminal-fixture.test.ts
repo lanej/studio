@@ -97,7 +97,7 @@ await test("rail geometry survives startup and footer Unicode on the same rows",
   }
 });
 
-await test("rail detection requires physically aligned headings in the right half", async (ctx) => {
+await test("rail detection requires a divider and heading in the right half", async (ctx) => {
   const screen = new TerminalScreen(96, 5);
   ctx.after(() => {
     screen.dispose();
@@ -105,14 +105,14 @@ await test("rail detection requires physically aligned headings in the right hal
   const terminal = view(screen);
   await screen.feed(
     at(0, 0, aperture.repeat(8)) +
-      at(0, 47, "Specification") +
+      at(0, 47, "│ Specification") +
       at(2, 0, aperture.repeat(8)) +
-      at(2, 47, "Implementation"),
+      at(2, 47, "│ Implementation"),
   );
   assert.equal(terminal.railStart(), undefined, "UTF-16 offsets must not move left-hand content into the rail");
   screen.reset();
   await screen.feed(at(0, 0, aperture) + at(0, 60, "Specification") + at(2, 63, "Implementation"));
-  assert.equal(terminal.railStart(), undefined, "misaligned headings must not form a rail");
+  assert.equal(terminal.railStart(), undefined, "headings without a divider must not form a rail");
 });
 
 await test("attached and worker frames use physical borders around Unicode content", async (ctx) => {
@@ -150,6 +150,10 @@ await test("attached and worker frames use physical borders around Unicode conte
   assert.equal(worker.footer, 6);
   assert.match(worker.rows[4] ?? "", /^│.*│$/u);
   assert.equal(worker.rows[4]?.includes(content), true);
+
+  await screen.feed(at(0, 58, "│ Implementation") + at(1, 58, "│ Beads  ●◐○     ") + at(4, 58, "│ ◐  Restore"));
+  assert.equal(terminal.railStart(), 60);
+  assert.deepEqual(terminal.workerFrame(title), worker);
 
   await screen.feed(at(4, 57, " "));
   assert.throws(() => terminal.attachedInspector(title), /AssertionError/u);
