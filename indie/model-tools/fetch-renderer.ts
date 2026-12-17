@@ -134,7 +134,7 @@ export function registerFetchRendering(pi: Pick<ExtensionAPI, "registerToolRende
           return render(result, options, theme, {
             ...context,
             formatCodemodeArgs(tool, args) {
-              if (tool !== "fetch_content") return undefined;
+              if (tool !== "fetch_content") return context.formatCodemodeArgs?.(tool, args);
               try {
                 return fetchArgs(JSON.parse(args), theme);
               } catch {

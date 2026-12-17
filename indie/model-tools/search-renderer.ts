@@ -1,5 +1,11 @@
 import { configuredThemeVariables, usesThemeBase } from "../components/theme-identity.ts";
-import { ShellCommandHeader, shellElapsed, shellOutputPreview } from "./shell-preview.ts";
+import {
+  highlightShellCommand,
+  isBunCall,
+  ShellCommandHeader,
+  shellElapsed,
+  shellOutputPreview,
+} from "./shell-preview.ts";
 import { parseArgs } from "node:util";
 import { posix, resolve } from "node:path";
 import { shellStyleRows } from "./shell-styles.ts";
@@ -18,9 +24,7 @@ import {
   Spacer,
   Text,
   parseColor,
-  sliceByColumn,
   truncateToWidth,
-  visibleWidth,
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { z } from "zod";
@@ -39,50 +43,65 @@ const grepSourceArgs = z.object({
 });
 
 type ShellRenderContext = Omit<Parameters<NonNullable<ToolRenderers["renderCall"]>>[2], "state"> & {
-  state: { shellHeader?: ShellCommandHeader | undefined };
+  state: {
+    shellHeader?: ShellCommandHeader | undefined;
+    bunPreview?: { command: string; scripts: Map<number, string> };
+  };
 };
 
-function highlightHeredocLines(lines: string[], heredocs: ShellHeredocs): string[] {
-  // Keep the shell grammar from interpreting quotes or comments in another language.
-  const shell = [...lines];
-  for (const { startRow, endRow } of heredocs.documents) shell.fill("", startRow, endRow);
-  const highlighted = highlightLanguage(shell.join("\n"), "bash");
-  for (const { startRow, endRow, language } of heredocs.documents) {
-    if (startRow === endRow) continue;
-    const body = lines.slice(startRow, endRow).join("\n");
-    highlighted.splice(startRow, endRow - startRow, ...highlightLanguage(body, language));
-  }
-  return highlighted;
+// The compact view can lay out a dense program like Code Mode. Keep the
+// source on screen until formatting succeeds and always show it on expand.
+function bunPreview(command: string, context: ShellRenderContext): Map<number, string> | undefined {
+  if (
+    context.expanded ||
+    !command.includes("bun") ||
+    (!context.argsComplete && !context.executionStarted && context.isPartial)
+  )
+    return;
+  const cached = context.state.bunPreview;
+  if (cached?.command === command) return cached.scripts;
+  const scripts = analyzeShell(command)?.styles.filter((style) => style.role === "bunScript" && style.raw.length > 88);
+  if (!scripts || scripts.length === 0 || scripts.length > 8) return;
+  const preview = { command, scripts: new Map<number, string>() };
+  context.state.bunPreview = preview;
+  Promise.allSettled(
+    scripts.map(async ({ start, raw }) => {
+      const quote = command[start - 1];
+      const { format } = await import("prettier");
+      const source = (
+        await format(raw, {
+          parser: "babel-ts",
+          embeddedLanguageFormatting: "off",
+          printWidth: 88,
+          singleQuote: quote === '"',
+        })
+      ).trimEnd();
+      if (!source.includes("\n") || source.includes(quote ?? "") || source.split("\n").length > 32) return;
+      preview.scripts.set(start, source);
+    }),
+  )
+    .then(() => {
+      if (context.state.bunPreview === preview && preview.scripts.size > 0) context.invalidate();
+    })
+    .catch(() => {
+      // A failed refresh leaves the original command on screen.
+    });
+  return preview.scripts;
 }
 
-function highlightShellCommand(command: string, theme: Theme, heredocs?: ShellHeredocs): string {
-  const lines = command.split("\n");
-  const highlighted = heredocs ? highlightHeredocLines(lines, heredocs) : highlightLanguage(command, "bash");
-  const styles = analyzeShell(command)?.styles;
-  if (!styles || styles.length > 256) return highlighted.join("\n");
-  let offset = 0;
-  let index = 0;
-  // Slice the full Bash rendering so substitutions retain their surrounding quote colors.
-  return lines
-    .map((line, row) => {
-      const syntax = highlighted[row] ?? line;
-      let rendered = "";
-      let end = 0;
-      while (index < styles.length) {
-        const style = styles[index];
-        if (!style || style.start >= offset + line.length) break;
-        const start = style.start - offset;
-        const column = visibleWidth(line.slice(0, end));
-        rendered += sliceByColumn(syntax, column, visibleWidth(line.slice(0, start)) - column);
-        rendered += theme.fg(style.role, style.role === "syntaxFunction" ? theme.bold(style.raw) : style.raw);
-        end = start + style.raw.length;
-        index++;
-      }
-      rendered += sliceByColumn(syntax, visibleWidth(line.slice(0, end)), Infinity);
-      offset += line.length + 1;
-      return rendered;
-    })
-    .join("\n");
+// Pi retains a bounded JSON preview for each tool invoked by Code Mode.
+function nestedBunCall(tool: string, args: string, theme: Theme): string | undefined {
+  if (!args.includes("bun")) return;
+  try {
+    const input = commandArgs.loose().parse(JSON.parse(args));
+    const { command, ...options } = input;
+    if (/[^\P{Cc}\n\t]/u.test(command) || !isBunCall(tool, command)) return;
+    const suffix = Object.keys(options).length === 0 ? "" : theme.fg("muted", ` ${JSON.stringify(options)}`);
+    return highlightShellCommand(command, theme) + suffix;
+  } catch {
+    // Truncated JSON or unknown arguments keep Pi's original preview.
+    return undefined;
+  }
 }
 
 type Highlighter = (text: string, language: string) => string[];
@@ -547,9 +566,21 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
   const painted = new WeakSet<Component>();
   registerCodingRenderer(pi, (name, next) => {
     const base = next();
-    if (name !== "bash" && name !== "grep") return base;
     const render = base?.renderResult;
     if (!render) return base;
+    if (name === "codemode") {
+      return {
+        ...base,
+        renderResult(result, options, theme, context) {
+          return render(result, options, theme, {
+            ...context,
+            formatCodemodeArgs: (tool, args) =>
+              nestedBunCall(tool, args, theme) ?? context.formatCodemodeArgs?.(tool, args),
+          });
+        },
+      };
+    }
+    if (name !== "bash" && name !== "grep") return base;
     const renderCall = base.renderCall;
     return {
       ...base,
@@ -586,7 +617,12 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
               // command line, preserving its spaces and any blank lines inside the script.
               const terminalNewline = shown.indexOf("\n", shown.trimEnd().length);
               const source = terminalNewline < 0 ? shown : shown.slice(0, terminalNewline).replace(/\r$/u, "");
-              const syntax = highlightShellCommand(source, theme, context.expanded ? heredocs : undefined);
+              const syntax = highlightShellCommand(
+                source,
+                theme,
+                context.expanded ? heredocs : undefined,
+                bunPreview(source, context),
+              );
               const suffix =
                 timeout !== undefined && timeout !== 0 ? theme.fg("muted", ` (timeout ${timeout.toString()}s)`) : "";
               component.setText(`${prompt} ${syntax}${suffix}`);

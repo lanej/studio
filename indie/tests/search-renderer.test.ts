@@ -29,11 +29,46 @@ import {
   searchSourceRows,
   type SearchSyntax,
 } from "../model-tools/search-renderer.ts";
-import { prepareShellSyntax } from "../code-intelligence/shell-syntax.ts";
+import { registerCodemodeRendering } from "../model-tools/codemode-renderer.ts";
+import { registerFetchRendering } from "../model-tools/fetch-renderer.ts";
+import { codemodeRenderers } from "../node_modules/@earendil-works/pi-coding-agent/dist/extensions/codemode/renderer.js";
+import { analyzeShell, prepareShellSyntax } from "../code-intelligence/shell-syntax.ts";
 import {
   loadThemeFromPath,
   setThemeInstance,
 } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
+
+await test("Bun eval and print require a literal program in an option position", async () => {
+  await prepareShellSyntax();
+  const source = "const value: number = 42; value";
+  for (const invocation of [
+    "bun -e ",
+    "bun -p ",
+    "bun --eval ",
+    "bun --print=",
+    "/bin/bun --no-env-file --eval=",
+    "bun -e",
+  ]) {
+    const command = `printf '🔥' | ${invocation}'${source}' -- tail`;
+    const script = analyzeShell(command)?.styles.find((style) => style.role === "bunScript");
+    assert.deepEqual(script, { raw: source, start: command.indexOf(source), role: "bunScript" }, command);
+  }
+  for (const command of [
+    `echo "bun -e '${source}'"`,
+    `bun run app -e '${source}'`,
+    `bun file.ts --print '${source}'`,
+    `bun -- -p '${source}'`,
+    `bun --preload -e '${source}'`,
+    'bun -e "log($USER)"',
+    'bun -e "$(cat source)"',
+    "bun -e 'log('arg')'",
+    "bun -e 'unfinished",
+    "bun -e '$ok'\\" + "\nmore",
+    "bun -e 'x'\"$tail\"",
+  ]) {
+    assert.ok(analyzeShell(command)?.styles.some((style) => style.role === "bunScript") !== true, command);
+  }
+});
 
 await test("registered Bash renderer styles compound command positions without changing native layout or output detection", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "studio-shell-render-"));
@@ -47,7 +82,7 @@ await test("registered Bash renderer styles compound command positions without c
       noPromptTemplates: true,
       noThemes: true,
       noContextFiles: true,
-      extensionFactories: [registerSearchRendering],
+      extensionFactories: [registerSearchRendering, registerCodemodeRendering, registerFetchRendering],
     },
   });
   const { session } = await createAgentSessionFromServices({
@@ -92,6 +127,72 @@ await test("registered Bash renderer styles compound command positions without c
       assert.match(output, /failure detail/u);
       assert.match(output, /Command exited with code 2/u);
     });
+    await t.test("Bun previews format only the script and retain the original on expand and replay", async () => {
+      const source =
+        "const r=await Bun.stdin.json();const x=r.result??r.data??r;console.log(JSON.stringify({keys:Object.keys(x),title:x.properties?.title??x.title,sheets:x.sheets?.map(s=>({title:s.title,id:s.sheetId}))}));";
+      const command = `set -o pipefail\nprintf '界' | bun -e '${source}' | head -2`;
+      const args = Object.freeze({ command, timeout: 25 });
+      const terminal = new TuiMainScreen(new ProcessTerminal());
+      const updated = Promise.withResolvers<boolean>();
+      terminal.requestRender = () => {};
+      const row = new ToolExecutionComponent("bash", "bun", args, {}, renderer, terminal, directory);
+      const plain = () =>
+        row
+          .render(500)
+          .map((line) => stripTerminalSequences(line).trim())
+          .join("\n");
+      assert.ok(plain().includes(command));
+      terminal.requestRender = () => {
+        updated.resolve(true);
+      };
+      row.updateResult({ content: [{ type: "text", text: "unchanged" }], isError: false, durationMs: 2300 });
+      await updated.promise;
+      const preview = plain();
+      assert.match(preview, /bun -e '\s+const r = await Bun.stdin.json\(\);\s+const x = r.result \?\? r.data/u);
+      assert.match(preview, /' \| head -2 \(timeout 25s\).*tokens.*2.3s\s+unchanged/u);
+      for (const width of [100, 42, 100]) {
+        assert.ok(row.render(width).every((line) => visibleWidth(line) <= width));
+      }
+      row.setExpanded(true);
+      assert.ok(plain().includes(command));
+      const ansi = row.render(500).join("\n");
+      assert.ok(ansi.includes(theme.fg("syntaxKeyword", "const")));
+      assert.ok(ansi.includes(theme.fg("syntaxFunction", theme.bold("head"))));
+      row.setExpanded(false);
+      assert.equal(plain(), preview);
+      assert.equal(args.command, command);
+    });
+    await t.test(
+      "Code Mode highlights retained shell arguments alongside fetches and keeps truncated previews",
+      async () => {
+        const terminal = new TuiMainScreen(new ProcessTerminal());
+        terminal.requestRender = () => {};
+        const mode = runner.resolveToolRenderers("codemode", () => codemodeRenderers);
+        const command = "bun -p 'const n=3; n+1'";
+        const code = `await tools.shell_command({command: "${command}", workdir:"src"});`;
+        const row = new ToolExecutionComponent("codemode", "nested", { code }, {}, mode, terminal, directory);
+        const updated = Promise.withResolvers<boolean>();
+        terminal.requestRender = () => {
+          updated.resolve(true);
+        };
+        const url = "https://example.org/file.json";
+        const clipped = `{"command":"bun -e 'const ...`;
+        const calls = [
+          { name: "shell_command", args: JSON.stringify({ command, workdir: "src" }), status: "ok" },
+          { name: "fetch_content", args: JSON.stringify({ url }), status: "ok" },
+          { name: "bash", args: clipped, status: "ok" },
+        ];
+        row.updateResult({ content: [{ type: "text", text: "4" }], details: { calls }, isError: false });
+        await updated.promise;
+        const ansi = row.render(120).join("\n");
+        const plain = stripTerminalSequences(ansi);
+        assert.ok(plain.includes(`shell_command ${command} {"workdir":"src"}`));
+        assert.ok(plain.includes(`fetch_content ${url}`));
+        assert.ok(plain.includes(clipped));
+        assert.equal(plain.split(command).length - 1, 2);
+        assert.equal(ansi.split(theme.fg("syntaxKeyword", "const")).length - 1, 2);
+      },
+    );
     const cases: {
       command: string;
       commands: string[];
@@ -173,6 +274,11 @@ await test("registered Bash renderer styles compound command positions without c
         commands: ["echo", "gh"],
         flags: ["--help"],
         plainCommands: ["subtotal"],
+      },
+      {
+        command: "bun --eval '\nconst a = 1;\nconsole.log(a)\n' | bun -p \"const x = 3; x\"; echo done",
+        commands: ["bun", "echo"],
+        flags: ["--eval", "-p"],
       },
     ];
     for (const { command, commands, flags, plainCommands = [] } of cases) {
