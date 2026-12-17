@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { slug } from "github-slugger";
 import { z } from "zod";
 import type { ReasoningLevel } from "../config.ts";
 import { Lexer, type Token } from "marked";
@@ -19,6 +21,7 @@ function document(file: string, source: string, sections: string[]) {
   let group: Block[] = [];
   let line = 1;
   let title = false;
+  const headings = new Set<string>();
   const text = source.replaceAll(/\r\n?/gu, "\n");
   let offset = 0;
   for (const token of Lexer.lex(text)) {
@@ -28,6 +31,13 @@ function document(file: string, source: string, sections: string[]) {
     offset = Math.max(offset, start) + token.raw.length;
     line += token.raw.split("\n").length - 1;
     if (token.type === "space") continue;
+    if (token.type === "heading") {
+      const fragment = slug(String(token.text));
+      if (fragment === "" || headings.has(fragment)) {
+        fail(where, `Use a distinct heading. The link #${fragment} is empty or ambiguous`);
+      }
+      headings.add(fragment);
+    }
     if (!title) {
       if (token.type !== "heading" || token.depth !== 1) fail(where, "Start with a # title");
       title = true;
@@ -66,21 +76,18 @@ function bullets(blocks: Block[], where: string) {
     .map(({ text }) => (text.trim() === "" ? fail(where, "Empty list item") : text.trim()));
 }
 
-function entries(blocks: Block[], pattern: RegExp, labels: string[]) {
-  const seen = new Set<string>();
+function entries(blocks: Block[], labels: string[]) {
   const result = [];
   for (let i = 0; i < blocks.length; ) {
     const heading = blocks[i++];
     if (!heading) break;
-    const match = /^### +(.+?) +<a id="([a-z0-9-]+)"><\/a>$/u.exec(heading.token.raw.trim());
-    const key = match?.[2];
-    const title = match?.[1];
-    if (heading.token.type !== "heading" || title === undefined || key === undefined || !pattern.test(key)) {
-      return fail(heading.where, 'Expected ### Title <a id="…"></a> with a valid ID');
+    if (heading.token.type !== "heading" || heading.token.depth !== 3) {
+      return fail(heading.where, "Start each entry with ### and a descriptive title");
     }
+    const title = String(heading.token.text);
+    if (/[<>]/u.test(title)) fail(heading.where, "Use a plain heading without HTML tags");
+    const key = slug(title);
     const where = `${heading.where} · ${title}`;
-    if (seen.has(key)) fail(where, `Duplicate anchor #${key}`);
-    seen.add(key);
     const prose: string[] = [];
     const fields = new Map<string, Block>();
     let acceptance: string[] = [];
@@ -142,18 +149,27 @@ function entries(blocks: Block[], pattern: RegExp, labels: string[]) {
   return result;
 }
 
+// Runtime keys have a narrower alphabet and a 32-character limit. Links always use the full heading.
+function taskKey(fragment: string) {
+  if (/^[a-z][a-z0-9-]{0,31}$/u.test(fragment) && fragment !== "root") return fragment;
+  return `task-${createHash("sha256").update(fragment).digest("hex").slice(0, 24)}`;
+}
+
 export function parseMorrisSpec(source: string) {
   const doc = document("spec.md", source, ["Scope", "Requirements", "Decisions", "Blocking questions"]);
-  const requirements = entries(doc.required("Requirements"), /^r[1-9]\d*$/u, ["Acceptance"]).map((entry) => {
+  const requirementIds = new Map<string, string>();
+  const requirements = entries(doc.required("Requirements"), ["Acceptance"]).map((entry, index) => {
+    const id = `R${String(index + 1)}`;
+    requirementIds.set(entry.key, id);
     entry.field("Acceptance");
     return {
-      id: entry.key.toUpperCase(),
+      id,
       outcome: entry.body,
       acceptance:
         entry.acceptance.length === 1 ? entry.acceptance[0] : entry.acceptance.map((item) => "- " + item).join("\n"),
     };
   });
-  const choices = entries(doc.groups.get("Decisions") ?? [], /^d[1-9]\d*$/u, [
+  const choices = entries(doc.groups.get("Decisions") ?? [], [
     "Why",
     "Uncertainty",
     "Basis",
@@ -163,15 +179,22 @@ export function parseMorrisSpec(source: string) {
     "Merge",
     "Publish",
   ]);
-  const decisions = choices.map((entry) => ({
-    id: entry.key.toUpperCase(),
-    decision: entry.body,
-    evidence: entry.value("Why"),
-    uncertainty: entry.value("Uncertainty"),
-    basis: entry.fields.has("Basis") ? entry.value("Basis") : "decided",
-    disposition: entry.fields.has("Status") ? entry.value("Status") : "resolved",
-    ...(entry.fields.has("Supersedes") ? { supersedes: entry.value("Supersedes").toUpperCase() } : {}),
-  }));
+  const decisionIds = new Map(choices.map((entry, index) => [entry.key, `D${String(index + 1)}`]));
+  const decisions = choices.map((entry) => {
+    const prior = entry.fields.has("Supersedes") ? entry.values("Supersedes", "#") : [];
+    const supersedes = prior[0] === undefined ? undefined : decisionIds.get(prior[0]);
+    if (prior.length > 1 || (prior.length === 1 && supersedes === undefined))
+      fail(entry.where, "Supersedes must link to one earlier decision");
+    return {
+      id: decisionIds.get(entry.key),
+      decision: entry.body,
+      evidence: entry.value("Why"),
+      uncertainty: entry.value("Uncertainty"),
+      basis: entry.fields.has("Basis") ? entry.value("Basis") : "decided",
+      disposition: entry.fields.has("Status") ? entry.value("Status") : "resolved",
+      ...(supersedes === undefined ? {} : { supersedes }),
+    };
+  });
   const policies = choices.filter((entry) => entry.fields.has("Pull requests"));
   const policy = policies[0];
   if (
@@ -181,6 +204,7 @@ export function parseMorrisSpec(source: string) {
     fail("spec.md · Decisions", "Keep delivery fields only on the current delivery decision");
   }
   const questions = doc.groups.get("Blocking questions");
+  const publish = policy?.fields.has("Publish") ? policy.values("Publish", "plan.md#") : undefined;
   const draft = specDraft.parse({
     objective: doc.intro,
     scope: bullets(doc.required("Scope"), "spec.md · Scope"),
@@ -190,9 +214,9 @@ export function parseMorrisSpec(source: string) {
     ...(policy
       ? {
           deliveryPolicy: {
-            decisionId: policy.key.toUpperCase(),
+            decisionId: decisionIds.get(policy.key),
             pullRequests: policy.value("Pull requests").toLowerCase(),
-            ...(policy.fields.has("Publish") ? { publish: policy.values("Publish", "plan.md#") } : {}),
+            ...(publish ? { publish: publish.map(taskKey) } : {}),
             ...(policy.fields.has("Merge") ? { merge: policy.value("Merge") } : {}),
           },
         }
@@ -200,35 +224,30 @@ export function parseMorrisSpec(source: string) {
   });
   const gaps = authoringGaps(draft);
   if (gaps.length > 0) fail("spec.md", gaps.join("\n"));
-  return draft;
+  return { draft, requirementIds, publish };
 }
 
 export function parseMorrisPlan(
   source: string,
-  requirements: readonly { id: string }[],
+  spec: ReturnType<typeof parseMorrisSpec>,
   defaultReasoning: ReasoningLevel,
 ) {
   const doc = document("plan.md", source, ["Tasks"]);
-  const tasks = entries(doc.required("Tasks"), /^[a-z][a-z0-9-]{0,31}$/u, [
-    "Covers",
-    "After",
-    "Owns",
-    "Done when",
-    "Verify",
-    "Worker",
-    "Hold",
-  ]);
+  const tasks = entries(doc.required("Tasks"), ["Covers", "After", "Owns", "Done when", "Verify", "Worker", "Hold"]);
   const keys = new Set(tasks.map((t) => t.key));
-  const ids = new Set(requirements.map((r) => r.id.toLowerCase()));
+  for (const target of spec.publish ?? []) {
+    if (!keys.has(target)) fail("spec.md · Publish", `No task matches plan.md#${target}`);
+  }
   return draftSchema.parse({
     summary: doc.intro,
     tasks: tasks.map((t) => {
       const covers = t.values("Covers", "spec.md#");
       const after = t.fields.has("After") ? t.values("After", "#") : [];
-      for (const id of covers) {
-        if (!ids.has(id))
-          fail(t.field("Covers").where, `${t.title} · Link Covers to an existing requirement instead of spec.md#${id}`);
-      }
+      const requirements = covers.map(
+        (id) =>
+          spec.requirementIds.get(id) ??
+          fail(t.field("Covers").where, `${t.title} · Link Covers to an existing requirement instead of spec.md#${id}`),
+      );
       for (const key of after) {
         if (!keys.has(key))
           fail(t.field("After").where, `${t.title} · Link After to an existing task instead of #${key}`);
@@ -238,12 +257,12 @@ export function parseMorrisPlan(
       if (extra.length > 0) fail(t.where, "Specify worker capability and reasoning");
       if (t.fields.has("Hold") && t.value("Hold") !== "Yes") fail(t.where, "Use **Hold** Yes or omit it");
       return {
-        key: t.key,
+        key: taskKey(t.key),
         title: t.title,
         description: t.body + "\n\n**Verify** " + t.value("Verify"),
         acceptance: t.value("Done when"),
-        requirements: covers.map((id) => id.toUpperCase()),
-        blockedBy: after,
+        requirements,
+        blockedBy: after.map(taskKey),
         owns: t.values("Owns"),
         assignment: { capability, reasoning },
         ...(t.fields.has("Hold") ? { hold: true } : {}),

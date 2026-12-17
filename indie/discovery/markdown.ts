@@ -74,8 +74,9 @@ export function validateDrafts(row: Discovery, source: Source, defaultReasoning:
   if (spec.exchange && !spec.exchange.answer) throw new Error("Answer the pending Morris question before editing");
   if (spec.status === SpecStatus.Frozen && source.spec !== spec.markdown?.spec)
     throw new Error("Use /spec-reopen before changing spec.md");
+  const parsed = parseMorrisSpec(source.spec);
+  const { draft } = parsed;
   if (spec.markdown?.spec !== source.spec) {
-    const draft = parseMorrisSpec(source.spec);
     preserveDecisions(spec.draft, draft);
     requireAnswerInDraft(spec, draft);
     spec.draft = draft;
@@ -84,11 +85,11 @@ export function validateDrafts(row: Discovery, source: Source, defaultReasoning:
   }
   if (!spec.draft) throw new Error("Write spec.md first");
   if (source.plan !== undefined) {
-    const plan = parseMorrisPlan(source.plan, spec.draft.requirements, defaultReasoning);
+    const plan = parseMorrisPlan(source.plan, parsed, defaultReasoning);
     if (!row.revises) {
-      for (const req of spec.draft.requirements) {
-        if (!plan.tasks.some((task) => task.requirements.includes(req.id))) {
-          throw new Error(`plan.md · Tasks — Add a task covering ${req.outcome} (spec.md#${req.id.toLowerCase()})`);
+      for (const [fragment, id] of parsed.requirementIds) {
+        if (!plan.tasks.some((task) => task.requirements.includes(id))) {
+          throw new Error(`plan.md · Tasks — Add a task covering spec.md#${fragment}`);
         }
       }
     }

@@ -82,7 +82,7 @@ Restrict changes to assigned carriers.
 
 ## Requirements
 
-### Reject unauthorized changes <a id="r1"></a>
+### Reject unauthorized changes
 
 The application must reject changes outside the current grant.
 
@@ -92,7 +92,7 @@ The application must reject changes outside the current grant.
 
 ## Decisions
 
-### Keep verification local <a id="d1"></a>
+### Keep verification local
 
 Exercise the local fixture only.
 
@@ -112,11 +112,11 @@ Check grants at the application boundary.
 
 ## Tasks
 
-### Enforce grants <a id="grant"></a>
+### Enforce grants
 
 Check the current grant before enqueueing.
 
-**Covers** [Reject unauthorized changes](spec.md#r1)
+**Covers** [Reject unauthorized changes](spec.md#reject-unauthorized-changes)
 
 **Owns** `internal/api`
 
@@ -125,9 +125,9 @@ Check the current grant before enqueueing.
 **Verify** Request a FedEx change as a UPS operator and inspect the response and queue.
 ```
 
-Keep anchors stable when renaming headings. Separate fields with blank lines. Use comma-separated Markdown links for multiple requirements and prerequisites, for example `**After** [Enforce grants](#grant)` in a later task. List owned paths in inline code without trailing slashes. Verification is prose. Use `**Hold** Yes` to defer work. An optional `**Worker** advanced high` overrides the standard worker and configured reasoning level (high if no profile is configured). Studio resolves delivery from the decision.
+Use unique plain-text level-three headings. Links use GitHub heading fragments. Update incoming links when renaming a heading. Studio assigns requirement and decision IDs in document order. Append new decisions to preserve the existing decision history. Separate fields with blank lines. Use comma-separated Markdown links for multiple requirements and prerequisites, for example `**After** [Enforce grants](#enforce-grants)` in a later task. List owned paths in inline code without trailing slashes. Verification is prose. Use `**Hold** Yes` to defer work. An optional `**Worker** advanced high` overrides the standard worker and configured reasoning level (high if no profile is configured). Studio resolves delivery from the decision.
 
-A decision defaults to `decided` and `resolved`. Use `**Basis** observed` or `assumed` to record another basis. Use `**Status** open` with the exact question in a bullet under `## Blocking questions`, or `accepted-uncertainty` to record an accepted risk. Preserve settled decisions. Mark a replaced decision `superseded` and put `**Supersedes** D1` on its successor. Only the current delivery decision carries publication settings. Use `**Pull requests** per-bead` for all tasks or `selected` with `**Publish** [Enforce grants](plan.md#grant)` for specific tasks. Both require `**Merge** manual` or `project-policy`.
+A decision defaults to `decided` and `resolved`. Use `**Basis** observed` or `assumed` to record another basis. Use `**Status** open` with the exact question in a bullet under `## Blocking questions`, or `accepted-uncertainty` to record an accepted risk. Preserve settled decisions. Mark a replaced decision `superseded` and put `**Supersedes** [Keep verification local](#keep-verification-local)` on its successor. Only the current delivery decision carries publication settings. Use `**Pull requests** per-bead` for all tasks or `selected` with `**Publish** [Enforce grants](plan.md#enforce-grants)` for specific tasks. Both require `**Merge** manual` or `project-policy`.
 
 Validation stores the source and projection together. Invalid files remain on disk. Copydesk shows the last validated snapshot read-only for these discoveries. Edit the files directly. Existing structured drafts and managed attempts keep their original editor. A changed specification needs a fresh property assessment. Review and approval compare the validated source with the working files. Reopen a frozen specification with `/spec-reopen` before revising it. An approved handoff retains its snapshot even if the files change later.
 

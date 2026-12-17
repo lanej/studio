@@ -1181,7 +1181,7 @@ Restrict changes to assigned carriers.
 
 ## Requirements
 
-### Reject unauthorized changes <a id="r1"></a>
+### Reject unauthorized changes
 
 The application must reject requests outside the grant.
 
@@ -1191,7 +1191,7 @@ The application must reject requests outside the grant.
 
 ## Decisions
 
-### Stay local <a id="d1"></a>
+### Stay local
 
 Run locally.
 
@@ -1207,11 +1207,11 @@ Check requests before dispatch.
 
 ## Tasks
 
-### Enforce grants <a id="grant"></a>
+### Enforce grants
 
 Use the current grant.
 
-**Covers** [Reject unauthorized changes](spec.md#r1)
+**Covers** [Reject unauthorized changes](spec.md#reject-unauthorized-changes)
 
 **Owns** \`api\`
 
@@ -1263,7 +1263,7 @@ Use the current grant.
   assert.deepEqual(store.get(record.id), updated);
   await lead.assess({ coverage: readySpecification(record.revision).draft.coverage });
   const ready = store.get(record.id);
-  assert.equal(handoffDraft(ready, true).tasks[0]?.key, "grant");
+  assert.equal(handoffDraft(ready, true).tasks[0]?.key, "enforce-grants");
   const approve = () =>
     store.beginHandoff(
       ready,
