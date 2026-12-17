@@ -249,7 +249,7 @@ diff --git a/dist/core/extensions/types.d.ts b/dist/core/extensions/types.d.ts
      /** Set the terminal window/tab title. */
      setTitle(title: string): void;
      /** Show a custom component with keyboard focus. */
-@@ -370,6 +375,14 @@
+@@ -370,6 +375,18 @@
  }
  /** Context passed to tool renderers. */
  export interface ToolRenderContext<TState = any, TArgs = any> extends KeybindingHints {
@@ -259,12 +259,16 @@ diff --git a/dist/core/extensions/types.d.ts b/dist/core/extensions/types.d.ts
 +    renderEditHeading?: (pathLabel: string) => string;
 +    /** Pass a reported nonzero exit code to renderShellOutput separately from process output. */
 +    separateShellExit?: boolean;
++    /** Optional styling before Code Mode applies its native preview, status and timing. */
++    formatCodemodeArgs?: (name: string, args: string) => string | undefined;
++    /** Receives sanitized script output without the execution header. */
++    formatCodemodeOutput?: (output: string) => string | undefined;
 +    /** Render sanitized shell output and its native timer. Truncation warnings stay with the shell renderer. */
 +    renderShellOutput?: (output: string, timerText: string | undefined, exitCode?: string) => Component;
      /** Current tool call arguments. Shared across call/result renders for the same tool call. */
      args: TArgs;
      /** Unique id for this tool execution. Stable across call/result renders for the same tool call. */
-@@ -392,6 +405,8 @@
+@@ -392,6 +409,8 @@
      expanded: boolean;
      /** Whether inline images are currently shown in the TUI. */
      showImages: boolean;
@@ -273,7 +277,7 @@ diff --git a/dist/core/extensions/types.d.ts b/dist/core/extensions/types.d.ts
      /** Whether the current result is an error. */
      isError: boolean;
      /**
-@@ -503,6 +518,8 @@
+@@ -503,6 +522,8 @@
       * How the model reaches the tool. Default: `"direct"`. See {@link ToolExposure}.
       */
      exposure?: ToolExposure;
@@ -282,7 +286,7 @@ diff --git a/dist/core/extensions/types.d.ts b/dist/core/extensions/types.d.ts
      /** Group the tool belongs to, for example its MCP server. */
      namespace?: ToolNamespace;
      /**
-@@ -1635,7 +1652,7 @@
+@@ -1635,7 +1656,7 @@
  export type GetSessionNameHandler = () => string | undefined;
  export type GetActiveToolsHandler = () => string[];
  /** Tool info with name, description, parameter schema, prompt guidelines, and source metadata. */
@@ -291,7 +295,7 @@ diff --git a/dist/core/extensions/types.d.ts b/dist/core/extensions/types.d.ts
      exposure: ToolExposure;
      namespace?: ToolNamespace;
      annotations?: ToolAnnotations;
-@@ -1739,7 +1756,7 @@
+@@ -1739,7 +1760,7 @@
      getSystemPrompt: () => string;
      getSystemPromptOptions?: () => BuildSystemPromptOptions;
      /** Backs `ExtensionToolContext.executeTool()`. Without it, nested calls fail. */
@@ -2876,6 +2880,44 @@ diff --git a/dist/core/package-manager.js b/dist/core/package-manager.js
          }
          if (cleaned) {
              rmSync(markerPath, { force: true });
+diff --git a/dist/extensions/codemode/renderer.js b/dist/extensions/codemode/renderer.js
+--- a/dist/extensions/codemode/renderer.js
++++ b/dist/extensions/codemode/renderer.js
+@@ -40,14 +40,14 @@
+             return theme.fg("muted", "⊘");
+     }
+ }
+-function formatCall(call, theme, expanded) {
++function formatCall(call, theme, expanded, formatArgs) {
+     const args = !expanded && call.args.length > COLLAPSED_ARGS_CHARS
+         ? `${call.args.slice(0, COLLAPSED_ARGS_CHARS - 3)}...`
+         : call.args;
+     const duration = formatDuration(call.durationMs);
+     let line = `${statusIcon(call, theme)} ${theme.fg("toolTitle", call.name)}`;
+     if (args)
+-        line += ` ${theme.fg("muted", args)}`;
++        line += ` ${formatArgs?.(call.name, call.args) ?? theme.fg("muted", args)}`;
+     if (duration)
+         line += ` ${theme.fg("dim", duration)}`;
+     if (call.cost)
+@@ -93,7 +93,7 @@
+         const calls = result.details?.calls ?? [];
+         if (calls.length > 0) {
+             const shown = options.expanded ? calls : calls.slice(-CALL_PREVIEW_COUNT);
+-            const lines = shown.map((call) => formatCall(call, theme, options.expanded));
++            const lines = shown.map((call) => formatCall(call, theme, options.expanded, context.formatCodemodeArgs));
+             if (shown.length < calls.length) {
+                 lines.unshift(`${theme.fg("muted", `... (${calls.length - shown.length} earlier calls,`)} ${keyHint("app.tools.expand", "to expand")}${theme.fg("muted", ")")}`);
+             }
+@@ -115,7 +115,7 @@
+             : getTextOutput({ ...result, content: hasHeader ? rest : result.content }, context.showImages).trim();
+         if (output) {
+             const color = context.isError ? "error" : "toolOutput";
+-            const styled = replaceTabs(output)
++            const styled = context.formatCodemodeOutput?.(output) ?? replaceTabs(output)
+                 .split("\n")
+                 .map((line) => theme.fg(color, line))
+                 .join("\n");
 diff --git a/dist/extensions/codemode/tool.js b/dist/extensions/codemode/tool.js
 --- a/dist/extensions/codemode/tool.js
 +++ b/dist/extensions/codemode/tool.js
