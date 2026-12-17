@@ -22,3 +22,17 @@ export function highlightLanguage(source: string, id: string): string[] {
   if (grammar === undefined && languageDefinition(id) === undefined) return source.split("\n");
   return highlightCode(source, grammar);
 }
+
+// Bare scalars are also ordinary terminal output. Validate the entire document,
+// then color the original text so duplicate keys and large integers survive.
+export function isJsonDocument(text: string): boolean {
+  if (text.length > 50_000) return false;
+  const first = text.trimStart()[0];
+  if ((first !== "{" && first !== "[") || Buffer.byteLength(text) > 50_000) return false;
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}

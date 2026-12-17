@@ -38,6 +38,26 @@ import {
   setThemeInstance,
 } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 
+await test("shell JSON detection leaves scalar, mixed, malformed and oversized output alone", () => {
+  const args = { command: "bun -p 'value'" };
+  for (const output of [
+    "957",
+    "true",
+    "null",
+    '"note"',
+    "[INFO] ok",
+    '{"x":1,}',
+    '{"x":1}\nlog',
+    '{"x":1}\n{"y":2}',
+    `["${"界".repeat(17000)}"]`,
+  ]) {
+    assert.equal(
+      highlightSearchOutput("bash", args, output, () => assert.fail("Unexpected syntax highlighting")),
+      output,
+    );
+  }
+});
+
 await test("Bun eval and print require a literal program in an option position", async () => {
   await prepareShellSyntax();
   const source = "const value: number = 42; value";
@@ -127,6 +147,44 @@ await test("registered Bash renderer styles compound command positions without c
       assert.match(output, /failure detail/u);
       assert.match(output, /Command exited with code 2/u);
     });
+    await t.test(
+      "shell output detects whole JSON documents independently of the command and preserves native styles",
+      () => {
+        const terminal = new TuiMainScreen(new ProcessTerminal());
+        terminal.requestRender = () => {};
+        const json = String.raw`{"rows":9007199254740993,"rows":1.00,"name":"a\\b","ok":true}`;
+        const key = theme.fg("syntaxMember", '"rows"');
+        for (const command of ["cat input | bun -e 'console.log(await Bun.stdin.text())'", "report --summary"]) {
+          const row = new ToolExecutionComponent("bash", "json", { command }, {}, renderer, terminal, directory);
+          const render = () => row.render(160).join("\n");
+          for (const text of [json, `[\n  ${json}\n]`]) {
+            const result = { content: [{ type: "text", text }], isError: false };
+            row.updateResult(result);
+            for (const expanded of [false, true]) {
+              row.setExpanded(expanded);
+              const ansi = render();
+              assert.ok(ansi.includes(key));
+              assert.ok(ansi.includes(theme.fg("syntaxNumber", "9007199254740993")));
+              assert.ok(stripTerminalSequences(ansi).includes(json));
+            }
+            assert.equal(result.content[0]?.text, text);
+          }
+          const result = { content: [{ type: "text", text: json }], isError: false };
+          row.updateResult(result, true);
+          assert.ok(!render().includes(key));
+          for (const change of [
+            { isError: true },
+            { details: { truncation: { truncated: true } } },
+            { details: { fullOutputPath: "output.log" } },
+            { details: { shellStyles: [[0, json.length, 0, 2, -1]] } },
+          ]) {
+            row.updateResult({ ...result, ...change });
+            assert.ok(!render().includes(key));
+            assert.ok(stripTerminalSequences(render()).includes(json));
+          }
+        }
+      },
+    );
     await t.test("Bun previews format only the script and retain the original on expand and replay", async () => {
       const source =
         "const r=await Bun.stdin.json();const x=r.result??r.data??r;console.log(JSON.stringify({keys:Object.keys(x),title:x.properties?.title??x.title,sheets:x.sheets?.map(s=>({title:s.title,id:s.sheetId}))}));";

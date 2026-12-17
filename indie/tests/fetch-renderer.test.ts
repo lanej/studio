@@ -104,6 +104,36 @@ await test("Code Mode formats numbered fetch results without changing native tim
   assert.deepEqual(result, copy);
 });
 
+await test("Code Mode colors complete JSON even without a fetch and retains the original layout", (t) => {
+  const theme = loadThemeFromPath(
+    fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)),
+    "truecolor",
+  );
+  setThemeInstance(theme);
+  t.after(() => {
+    initTheme("dark", false);
+  });
+  const card = row(true);
+  const text = '[{"rows":957,"active":true,"note":null}]';
+  const key = theme.fg("syntaxMember", '"rows"');
+  for (const calls of [[], [{ ...call, name: "bash", args: '{"command":"report"}' }]]) {
+    const result = { content: [block(header), block(text)], details: { calls }, isError: false };
+    card.updateResult(result);
+    const ansi = card.render(100).join("\n");
+    assert.ok(ansi.includes(key));
+    assert.ok(ansi.includes(theme.fg("syntaxNumber", "957")));
+    assert.ok(stripTerminalSequences(ansi).includes(text));
+    for (const change of [
+      { isError: true },
+      { details: { calls, fullOutputPath: "spill.txt" } },
+      { content: [block(header), block(text + "\nnotice")] },
+    ]) {
+      card.updateResult({ ...result, ...change });
+      assert.ok(!card.render(100).join("\n").includes(key));
+    }
+  }
+});
+
 await test("Code Mode retains mixed output, failures, clipped arguments and unrelated tools", () => {
   initTheme("dark", false);
   const card = row(true);
