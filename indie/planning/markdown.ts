@@ -204,7 +204,7 @@ export function parseMorrisSpec(source: string) {
     fail("spec.md · Decisions", "Keep delivery fields only on the current delivery decision");
   }
   const questions = doc.groups.get("Blocking questions");
-  const publish = policy?.fields.has("Publish") ? policy.values("Publish", "plan.md#") : undefined;
+  const publish = policy?.fields.has("Publish") === true ? policy.values("Publish", "plan.md#") : undefined;
   const draft = specDraft.parse({
     objective: doc.intro,
     scope: bullets(doc.required("Scope"), "spec.md · Scope"),

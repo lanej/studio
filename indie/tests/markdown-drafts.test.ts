@@ -138,7 +138,7 @@ Use fixtures only.
 **Pull requests** none`,
     )
     .split("**Publish**")[0];
-  assert.ok(revised);
+  assert.ok(revised !== undefined);
   const result = parseMorrisSpec(revised);
   assert.equal(result.draft.decisions[1]?.supersedes, "D1");
   assert.equal(result.draft.deliveryPolicy?.decisionId, "D2");
