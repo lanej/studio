@@ -115,6 +115,7 @@ function protectedReason(record: DocumentState, kind: DocumentKind, ownerKind: D
     return "Reconcile the pending Studio handoff before editing";
   if (record.approved !== undefined || record.leadPlan?.mode !== LeadMode.Planning)
     return "This plan is protected; use Studio's existing reopen controls";
+  if (record.specification?.markdown) return "Edit the discovery files directly and run /morris-validate";
   if (kind === DocumentKind.Specification) {
     if (record.specification?.draft != null && !specDraft.safeParse(record.specification.draft).success)
       return "This legacy specification is read-only; ask Studio to redraft it with current decision metadata before editing";
@@ -146,8 +147,10 @@ export function snapshotFor(
   const reason = protectedReason(record, kind, owner.kind);
   const draft = kind === DocumentKind.Specification ? record.specification?.draft : record.leadPlan?.draft;
   if (draft === undefined || draft === null) return undefined;
+  const source = record.specification?.markdown;
   const markdown =
-    kind === DocumentKind.Specification
+    (kind === DocumentKind.Specification ? source?.spec : source?.plan) ??
+    (kind === DocumentKind.Specification
       ? renderSpecification(
           record.specification?.draft ??
             (() => {
@@ -159,7 +162,7 @@ export function snapshotFor(
             (() => {
               throw new Error("Missing plan");
             })(),
-        );
+        ));
   return {
     ref,
     revision: revisionFor(ref, record),

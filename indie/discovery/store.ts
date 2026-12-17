@@ -1,3 +1,4 @@
+import { assertCurrentFiles, seedRevision } from "./markdown.ts";
 import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
@@ -19,7 +20,7 @@ import { SpecStatus } from "../socrates/spec.ts";
 /** Discovery is private conversational state, not another task backlog. */
 export class Discoveries {
   private readonly db: Database;
-  constructor(directory = stateDirectory()) {
+  constructor(private readonly directory = stateDirectory()) {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     this.db = new Database(join(directory, "discoveries.sqlite"), {
       create: true,
@@ -143,6 +144,7 @@ export class Discoveries {
   }
   private insert(record: Discovery): Discovery {
     const checked = discoverySchema.parse(record);
+    seedRevision(checked, this.directory);
     this.db.query("INSERT INTO discoveries VALUES (?,?,?)").run(checked.id, checked.project, JSON.stringify(checked));
     return checked;
   }
@@ -162,7 +164,23 @@ export class Discoveries {
     const record = this.get(id);
     if (!handoff && record.handoff && record.handoff.phase !== HandoffPhase.Complete)
       throw new Error("The approved handoff is pending or uncertain; reconcile it before editing this discovery");
+    const retained = record.handoff !== undefined || record.approved !== undefined;
+    const previous = record.specification;
+    const status = previous?.status;
+    const source = previous?.markdown;
+    const coverage = previous?.coverageRevision;
     update(record);
+    if (
+      !retained &&
+      record.specification?.markdown &&
+      (record.handoff ||
+        record.approved !== undefined ||
+        (record.specification.status === SpecStatus.Frozen && status !== SpecStatus.Frozen) ||
+        record.specification.markdown !== source ||
+        record.specification.coverageRevision !== coverage)
+    ) {
+      assertCurrentFiles(record, this.directory);
+    }
     const checked = discoverySchema.parse(record);
     this.db.query("UPDATE discoveries SET record=? WHERE id=?").run(JSON.stringify(checked), id);
     return checked;

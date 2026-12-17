@@ -65,6 +65,72 @@ The Dotfiles design system authors shared semantic roles and native mappings. In
 
 Studio validates operator settings in [the shared config loader](../config.ts). The Pi extension resolves terminal theme overrides against a file-backed theme and applies the generated Pi theme to the interactive session. The Mermaid renderer receives its own appearance settings and includes them in custom artifact identities. Studio’s installer supplies the configured release limit to its guarded release-pruning operation. The supervised verifier and its controlling worker read the command deadline from the enrolled project. The controller allows additional time for fencing, sandbox setup, and cleanup.
 
+#### Authoring a discovery in Markdown
+
+Start a new discovery with `/morris TITLE`. Morris writes `spec.md` and `plan.md` with ordinary file tools in the private Studio state directory under `drafts/<discovery-id>/`. Run `/morris-validate` to see the directory and validate the files after editing them in your editor. Morris calls `validate_morris_documents` with the snapshot revisions for any existing documents. The specification can stand alone until the plan exists. The same parser processes both authors’ edits.
+
+For example, write this in `spec.md`.
+
+```markdown
+# Carrier isolation
+
+Restrict changes to assigned carriers.
+
+## Scope
+
+- Requests against the local queue
+
+## Requirements
+
+### Reject unauthorized changes <a id="r1"></a>
+
+The application must reject changes outside the current grant.
+
+**Acceptance**
+
+- A UPS operator requesting a FedEx change receives 403 and queues nothing.
+
+## Decisions
+
+### Keep verification local <a id="d1"></a>
+
+Exercise the local fixture only.
+
+**Why** Live changes would notify subscribers.
+
+**Pull requests** None
+
+**Uncertainty** Provider permissions remain unverified.
+```
+
+Link the requirement from `plan.md`.
+
+```markdown
+# Local checks
+
+Check grants at the application boundary.
+
+## Tasks
+
+### Enforce grants <a id="grant"></a>
+
+Check the current grant before enqueueing.
+
+**Covers** [Reject unauthorized changes](spec.md#r1)
+
+**Owns** `internal/api`
+
+**Done when** Denied requests leave the queue empty.
+
+**Verify** Request a FedEx change as a UPS operator and inspect the response and queue.
+```
+
+Keep anchors stable when renaming headings. Separate fields with blank lines. Use comma-separated Markdown links for multiple requirements and prerequisites, for example `**After** [Enforce grants](#grant)` in a later task. List owned paths in inline code without trailing slashes. Verification is prose. Use `**Hold** Yes` to defer work. An optional `**Worker** advanced high` overrides the standard worker and configured reasoning level (high if no profile is configured). Studio resolves delivery from the decision.
+
+A decision defaults to `decided` and `resolved`. Use `**Basis** observed` or `assumed` to record another basis. Use `**Status** open` with the exact question in a bullet under `## Blocking questions`, or `accepted-uncertainty` to record an accepted risk. Preserve settled decisions. Mark a replaced decision `superseded` and put `**Supersedes** D1` on its successor. Only the current delivery decision carries publication settings. Use `**Pull requests** per-bead` for all tasks or `selected` with `**Publish** [Enforce grants](plan.md#grant)` for specific tasks. Both require `**Merge** manual` or `project-policy`.
+
+Validation stores the source and projection together. Invalid files remain on disk. Copydesk shows the last validated snapshot read-only for these discoveries. Edit the files directly. Existing structured drafts and managed attempts keep their original editor. A changed specification needs a fresh property assessment. Review and approval compare the validated source with the working files. Reopen a frozen specification with `/spec-reopen` before revising it. An approved handoff retains its snapshot even if the files change later.
+
 ## Core workflow contracts
 
 Shell search previews classify each filename-prefixed source row independently when a command also prints status or other ordinary output. For GitHub Actions workflow matches, the result hook reads bounded source context and verifies the reported line before retaining its declared run language in tool-result details. The renderer consumes those retained hints without reading the current file or changing model-visible output. Missing, changed, ambiguous, or unsupported context keeps the file's ordinary syntax treatment. [Search rendering](../model-tools/search-renderer.ts), [source capture](../model-tools/search-syntax.ts), [workflow syntax](../code-intelligence/workflow-syntax.ts)

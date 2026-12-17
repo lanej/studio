@@ -22,6 +22,7 @@
         "fzf": "0.5.2",
         "highlight.js": "10.7.3",
         "lovely-mermaid": "0.3.3",
+        "marked": "18.0.11",
         "pi-codex-tools": "0.4.2",
         "pi-git-diff": "0.1.1",
         "pi-hermes-memory": "0.11.0",

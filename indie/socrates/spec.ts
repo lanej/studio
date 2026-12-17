@@ -163,6 +163,21 @@ export function applyDraftUpdate(
     const gaps = authoringGaps(draft);
     if (gaps.length > 0) throw new Error(`Correct requirement/decision authoring: ${gaps.join("; ")}`);
   }
+  requireAnswerInDraft(spec, draft);
+  const baseline = coverageBasisCurrent(spec, revision) ? spec.draft : null;
+  const previous = draftCoverage(baseline);
+  const coverage = mergeCoverage(baseline, draft);
+  if (
+    review.success &&
+    coverage.focus === undefined &&
+    previous?.focus !== undefined &&
+    coverage.assessments.some(({ propertyId }) => propertyId === previous.focus)
+  )
+    coverage.focus = previous.focus;
+  return { ...draft, coverage };
+}
+
+export function requireAnswerInDraft(spec: LeadSpecification, draft: z.infer<typeof specDraft>): void {
   if (spec.exchange?.answer) {
     const id = spec.exchange.prompt.decisionId;
     const prior = trackedDecision(spec.draft, id);
@@ -177,17 +192,6 @@ export function applyDraftUpdate(
         `Incorporate the recorded answer in decision ${id}'s evidence, uncertainty, or disposition before saving`,
       );
   }
-  const baseline = coverageBasisCurrent(spec, revision) ? spec.draft : null;
-  const previous = draftCoverage(baseline);
-  const coverage = mergeCoverage(baseline, draft);
-  if (
-    review.success &&
-    coverage.focus === undefined &&
-    previous?.focus !== undefined &&
-    coverage.assessments.some(({ propertyId }) => propertyId === previous.focus)
-  )
-    coverage.focus = previous.focus;
-  return { ...draft, coverage };
 }
 
 export const decisionWithEvidence = z
@@ -220,6 +224,7 @@ export const reviewInput = z.object({
 export type ReviewInput = z.infer<typeof reviewInput>;
 
 export const specRecord = z.strictObject({
+  markdown: z.strictObject({ spec: z.string(), plan: z.string().optional() }).optional(),
   status: z.enum(SpecStatus),
   authoringContract: z.literal(authoringContract).optional(),
   version: z.number().int().positive(),

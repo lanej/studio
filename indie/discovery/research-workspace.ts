@@ -10,6 +10,15 @@ function isWithin(parent: string, child: string): boolean {
 }
 
 export function researchWorkspace(discoveryId: string, stateRoot = stateDirectory(), projectRoot?: string): string {
+  return privateWorkspace("research", discoveryId, stateRoot, projectRoot);
+}
+
+export function privateWorkspace(
+  area: "research" | "drafts",
+  discoveryId: string,
+  stateRoot: string,
+  projectRoot?: string,
+) {
   const id = z.uuid().parse(discoveryId);
   const root = resolve(stateRoot);
   const project = projectRoot === undefined ? undefined : realpathSync(projectRoot);
@@ -22,7 +31,7 @@ export function researchWorkspace(discoveryId: string, stateRoot = stateDirector
     throw new Error("Morris research must be outside the project checkout");
 
   let directory = root;
-  for (const name of ["research", id]) {
+  for (const name of [area, id]) {
     directory = join(directory, name);
     try {
       mkdirSync(directory, { mode: 0o700 });
