@@ -1166,6 +1166,12 @@ await test("Morris validates native Markdown edits and binds approval to the rev
   const record = store.list(project)[0];
   assert.ok(record);
   const directory = join(lead.state, "drafts", record.id);
+  const blocked = join(lead.state, "drafts");
+  await writeFile(blocked, "unavailable");
+  const warning = await lead.prompt();
+  assert.match(warning, /Selected discovery · Operator grants/u);
+  assert.match(warning, /Morris draft storage is unavailable/u);
+  await rm(blocked);
   const guidance = await lead.prompt();
   assert.ok(guidance.includes(directory));
   assert.match(guidance, /validate_morris_documents/u);

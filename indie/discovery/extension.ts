@@ -66,6 +66,18 @@ function discoveryStatus(record: Discovery): string {
   return !spec.exchange.answer ? "question open" : "answer saved";
 }
 
+function authoringGuidance(record: Discovery, markdown: boolean): string {
+  if (!markdown) {
+    return "Develop the specification and its proposed beads together. Keep the decomposition current as answers change task scope, dependencies, acceptance, or verification. Use draft_implementation_plan to persist it locally. Actual beads and worker dispatch require the operator's final handoff approval.";
+  }
+  // Pi drops this hook's entire prompt if preparing the private directory throws.
+  try {
+    return `Use ordinary file tools to write and edit spec.md and plan.md in this private discovery directory: ${draftDirectory(record)}. Read existing files before editing. Save with validate_morris_documents. Never modify the project for planning.`;
+  } catch (error) {
+    return `Morris draft storage is unavailable. Report this blocker without writing elsewhere. Check STUDIO_STATE_DIR outside the project. ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
 export function registerDiscovery(
   pi: ExtensionAPI,
   onSelectionChange?: () => void,
@@ -273,9 +285,7 @@ export function registerDiscovery(
           : [
               `This revision follows Beads root ${record.revises.root}. Plan only work still needed after reconciling the existing beads.`,
             ]),
-        markdown
-          ? `Use ordinary write and edit tools for spec.md and plan.md in this private discovery directory: ${draftDirectory(record)}. Read existing files before editing. Save with validate_morris_documents. Never modify the project for planning.`
-          : "Develop the specification and its proposed beads together. Keep the decomposition current as answers change task scope, dependencies, acceptance, or verification. Use draft_implementation_plan to persist it locally. Actual beads and worker dispatch require the operator's final handoff approval.",
+        authoringGuidance(record, markdown),
       ].join("\n\n"),
     };
   });
