@@ -115,8 +115,8 @@ await test("shell presentation streams safe text to model, structured result and
   assert.partialDeepStrictEqual(programmatic.structuredContent, { output: raw });
   assert.equal(programmatic.details?.shellStyles, undefined);
 
-  const large = "before\n".repeat(2100) + "after\n";
-  packets.splice(0, packets.length, Buffer.from("\x1b[31m" + large + "\x1b[m"));
+  const large = `${"before\n".repeat(2100)}after\n`;
+  packets.splice(0, packets.length, Buffer.from(`\x1b[31m${large}\x1b[m`));
   const spill = await execute();
   assert.ok(spill.details?.truncation?.truncated === true);
   assert.equal(spill.details.shellStyles, undefined);

@@ -125,8 +125,8 @@ process.stdin.on("data", (data) => console.log("child-ack:" + Buffer.from(data.t
     await waitFor(restored, "owned PTY ready");
     await owned.close();
     const input = "restored-terminal-input";
-    const acknowledgment = "child-ack:" + Buffer.from(input).toString("hex");
-    restored.send(input + "\r");
+    const acknowledgment = `child-ack:${Buffer.from(input).toString("hex")}`;
+    restored.send(`${input}\r`);
     await waitFor(restored, acknowledgment);
   } finally {
     try {

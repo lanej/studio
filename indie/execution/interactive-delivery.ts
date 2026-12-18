@@ -25,7 +25,6 @@ function publicationState(state: PublicationState): string {
       return "failed";
     case PublicationState.UNCERTAIN:
       return "uncertain";
-    case PublicationState.UNSPECIFIED:
     default:
       throw new Error("Publisher returned an unknown publication state");
   }

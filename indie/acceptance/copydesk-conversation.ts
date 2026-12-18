@@ -13,7 +13,9 @@ const output = process.env["COPYDESK_SCREENSHOTS"] ?? join(project, "screenshots
 await mkdir(output, { recursive: true });
 const submissionPath = join(project, "submitted.json");
 await mkdir(join(project, "src"));
-await writeFile(join(project, "src/rates.ts"), `// Normalize candidate carrier rates before scoring.
+await writeFile(
+  join(project, "src/rates.ts"),
+  `// Normalize candidate carrier rates before scoring.
 export function rankRates(rates: Rate[]): Rate[] {
   return rates
     .filter(rate => rate.available)
@@ -25,14 +27,18 @@ export interface Rate {
   price: number;
   available: boolean;
 }
-`);
-await writeFile(join(project, "src/decision.ts"), `import { rankRates } from "./rates";
+`,
+);
+await writeFile(
+  join(project, "src/decision.ts"),
+  `import { rankRates } from "./rates";
 
 export function chooseRate(rates: Rate[]) {
   const [best] = rankRates(rates);
   return best;
 }
-`);
+`,
+);
 const longMessage = [
   "",
   "## Acceptance criteria",
@@ -63,14 +69,34 @@ const init = Bun.spawnSync(["git", "init", "-q", project]);
 assert(init.success);
 let pty: NativePty;
 const screen = new TerminalScreen(110, 30, sageCaptureTheme, (value) => pty.send(value));
-pty = new NativePty([process.env["COPYDESK_NVIM"] ?? "nvim", "-u", join(root, "indie/acceptance/fixtures/copydesk-conversation.lua"),
-  "-i", "NONE", "src/rates.ts"], {
-  cwd: project, columns: 110, rows: 30,
-  env: { ...process.env, NO_COLOR: "", TERM: "xterm-256color", COLORTERM: "truecolor", COPYDESK_RUNTIME: join(root, "copydesk"),
-    COPYDESK_CAPTURE_SUBMISSION: submissionPath,
-    ZELLIJ_SESSION_NAME: process.env["COPYDESK_FZF_LUA"] ? "shipping" : "", ZELLIJ_PANE_ID: process.env["COPYDESK_FZF_LUA"] ? "8" : "" },
-  onData: (data) => { void screen.feed(data); },
-});
+pty = new NativePty(
+  [
+    process.env["COPYDESK_NVIM"] ?? "nvim",
+    "-u",
+    join(root, "indie/acceptance/fixtures/copydesk-conversation.lua"),
+    "-i",
+    "NONE",
+    "src/rates.ts",
+  ],
+  {
+    cwd: project,
+    columns: 110,
+    rows: 30,
+    env: {
+      ...process.env,
+      NO_COLOR: "",
+      TERM: "xterm-256color",
+      COLORTERM: "truecolor",
+      COPYDESK_RUNTIME: join(root, "copydesk"),
+      COPYDESK_CAPTURE_SUBMISSION: submissionPath,
+      ZELLIJ_SESSION_NAME: process.env["COPYDESK_FZF_LUA"] ? "shipping" : "",
+      ZELLIJ_PANE_ID: process.env["COPYDESK_FZF_LUA"] ? "8" : "",
+    },
+    onData: (data) => {
+      void screen.feed(data);
+    },
+  },
+);
 const wait = async (needle: string) => {
   for (let i = 0; i < 100; i++) {
     await pty.pump(50);
@@ -91,16 +117,21 @@ const send = (value: string) => pty.send(value);
 const capture = async (name: string) => {
   await pty.pump(100);
   await screen.settled();
-  await writeFile(join(output, name + ".png"), await screen.png({ cellWidth: 9, cellHeight: 20 }));
+  await writeFile(join(output, `${name}.png`), await screen.png({ cellWidth: 9, cellHeight: 20 }));
 };
 const readNativePreview = async (filetype: string) => {
   for (let i = 0; i < 100; i++) {
     try {
-      const value = JSON.parse(await readFile(submissionPath + ".preview", "utf8")) as {
-        filetype: string; lines: string[]; highlighted: Record<string, boolean>; title?: string;
+      const value = JSON.parse(await readFile(`${submissionPath}.preview`, "utf8")) as {
+        filetype: string;
+        lines: string[];
+        highlighted: Record<string, boolean>;
+        title?: string;
       };
       if (value.filetype === filetype) return value;
-    } catch { /* The preview is debounced until the picker settles. */ }
+    } catch {
+      /* The preview is debounced until the picker settles. */
+    }
     await pty.pump(50);
   }
   throw new Error(`Native ${filetype} preview did not attach syntax`);
@@ -186,7 +217,10 @@ try {
     await wait("unsaved review note");
     await capture("conversation-batch");
     const short = await readNativePreview("typescript");
-    assert(!short.lines.join("\n").includes("Keep unavailable rates out of scoring."), "short message duplicated in preview");
+    assert(
+      !short.lines.join("\n").includes("Keep unavailable rates out of scoring."),
+      "short message duplicated in preview",
+    );
     assert(short.lines.some((line) => line.includes("unsaved review note")));
     assert(short.highlighted["unsaved review note"], "native TypeScript source syntax missing");
     // Capture both responsive layouts.
@@ -216,7 +250,7 @@ try {
     await capture("conversation-edit");
     send("A Keep the original reference.");
     await pty.pump(100);
-    send("\x1b[200~\n" + longMessage + "\x1b[201~");
+    send(`\x1b[200~\n${longMessage}\x1b[201~`);
     await pty.pump(100);
     send("\x1b");
     await pty.pump(100);
@@ -375,7 +409,7 @@ try {
   // The native message area can request acknowledgement for a long error.
   send("\r");
   await wait("1 pending · rejected");
-  const rejectedAttempts = Number(await readFile(submissionPath + ".attempts", "utf8"));
+  const rejectedAttempts = Number(await readFile(`${submissionPath}.attempts`, "utf8"));
   send("\r:CopydeskDiscard\r");
   await wait("Discard the Copydesk draft");
   send("d");
@@ -388,7 +422,7 @@ try {
   await wait("1 unconfirmed");
   send("\r:CopydeskSendAll\r");
   await wait("Reconcile the pending submission");
-  assert.equal(Number(await readFile(submissionPath + ".attempts", "utf8")), rejectedAttempts + 1);
+  assert.equal(Number(await readFile(`${submissionPath}.attempts`, "utf8")), rejectedAttempts + 1);
   send("\r:CopydeskLog\r");
   // The additional connection scenarios can make the native message log
   // paginate. Jump to the latest entries, where both failures are recorded.
@@ -407,10 +441,14 @@ try {
   await wait("Fixture rejected the input");
   await wait("Fixture lost the receipt");
   await capture("conversation-log");
-  console.log("PASS smoke scenarios: sending progress, rejected input retained, uncertain delivery cannot replay, both errors logged");
-  console.log("PASS native Neovim composer: zero/single/multiple target discovery, lazy connection, draft lock, captured unsaved reference, " +
-    (process.env["COPYDESK_FZF_LUA"] ? "FZF-Lua edit/delete and picker send-all, " : "") +
-    "multi-buffer quick send-all (fixture transport)");
+  console.log(
+    "PASS smoke scenarios: sending progress, rejected input retained, uncertain delivery cannot replay, both errors logged",
+  );
+  console.log(
+    "PASS native Neovim composer: zero/single/multiple target discovery, lazy connection, draft lock, captured unsaved reference, " +
+      (process.env["COPYDESK_FZF_LUA"] ? "FZF-Lua edit/delete and picker send-all, " : "") +
+      "multi-buffer quick send-all (fixture transport)",
+  );
 } finally {
   await pty.close();
   await rm(project, { recursive: true, force: true });

@@ -260,7 +260,7 @@ export function statusLine(value: string): string {
 
 function excerpt(text: string, limit: number): string {
   const characters = Array.from(statusLine(text));
-  return characters.length > limit ? characters.slice(0, limit - 1).join("") + "…" : characters.join("");
+  return characters.length > limit ? `${characters.slice(0, limit - 1).join("")}…` : characters.join("");
 }
 
 export function formatRuntimeSummary(snapshot: RuntimeStatus): string {

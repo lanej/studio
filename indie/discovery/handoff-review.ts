@@ -233,7 +233,7 @@ export function createHandoffReview(
       const titleHighlight = theme.inverse(theme.fg("borderAccent", theme.bold(title)));
       const header = frame("╭─ ") + titleHighlight + frame(` ${"─".repeat(width - 5 - visibleWidth(title))}╮`);
       const steps = sections
-        .map((name, i) => (i === section ? theme.bold("▸ " + name) : theme.fg("muted", name)))
+        .map((name, i) => (i === section ? theme.bold(`▸ ${name}`) : theme.fg("muted", name)))
         .join("   ");
       const sectionName = sections[section] ?? "Overview";
       if (content?.width !== inner || content.section !== sectionName) {
@@ -282,7 +282,7 @@ export function createHandoffReview(
         framed(progress),
         ...spacer,
         ...[...viewport, ...fill, ...footerLines].map(framed),
-        paint(frame("╰" + "─".repeat(width - 2) + "╯")),
+        paint(frame(`╰${"─".repeat(width - 2)}╯`)),
       ];
     },
     handleInput(input: string) {

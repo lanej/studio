@@ -295,7 +295,7 @@ await test(
       assert.ok(narrow.ansi_rows.every((row) => visibleWidth(row) <= 24));
       assert.ok(!narrow.ansi_rows.some((row) => stripTerminalSequences(row).includes(source.trimEnd())));
     }
-    await writeFile(sourcePath, source + "const enabled = false;\n");
+    await writeFile(sourcePath, `${source}const enabled = false;\n`);
     const changedSource = run(command(sourcePath, "typescript", "codeblock"));
     assert.equal(changedSource.source.sha256, sha256(await readFile(sourcePath)));
     assert.ok(changedSource.ansi_rows.some((row) => stripTerminalSequences(row).includes("const enabled = false;")));

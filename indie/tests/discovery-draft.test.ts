@@ -1324,7 +1324,7 @@ Use the current grant.
       undefined,
       new Date().toISOString(),
     );
-  await writeFile(plan, proposal + "\n");
+  await writeFile(plan, `${proposal}\n`);
   assert.throws(approve, /files changed/u);
   await writeFile(plan, proposal);
   const approved = approve();

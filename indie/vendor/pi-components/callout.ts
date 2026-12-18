@@ -32,7 +32,7 @@ export function createCallout(
     },
     render(width) {
       if (width <= 0) return [];
-      const rule = width >= 4 ? theme.accent("▎") + " " : "";
+      const rule = width >= 4 ? `${theme.accent("▎")} ` : "";
       const inner = width - visibleWidth(rule);
       const withSymbol = symbol === "" ? heading : `${symbol} ${heading}`;
       const title = visibleWidth(withSymbol) <= inner ? withSymbol : heading;

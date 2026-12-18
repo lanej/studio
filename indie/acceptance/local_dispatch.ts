@@ -188,7 +188,6 @@ function discoveryResponse(request: CompletionRequest): Delta {
       return revise("assess-updated-plan", "draft_socrates_specification", dispatchSpec(true, true));
     case "relink-frozen-plan":
       return textDelta("The frozen plan is ready for approval.");
-    case undefined:
     default:
       throw new Error(`Unexpected fixture tool receipt: ${JSON.stringify(last)}`);
   }

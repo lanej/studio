@@ -36,15 +36,23 @@ export function registerConversationApi(pi: ExtensionAPI, blocked: (ctx: Extensi
   let timer: ReturnType<typeof setInterval> | undefined;
   const records = new Map<string, Pending>();
 
-  const idle = () => ctx !== undefined && ctx.isIdle() && !ctx.hasPendingMessages() && dialogs === 0 &&
-    !blocked(ctx) && ctx.ui.getEditorText().trim() === "";
+  const idle = () =>
+    ctx?.isIdle() &&
+    !ctx.hasPendingMessages() &&
+    dialogs === 0 &&
+    !blocked(ctx) &&
+    ctx.ui.getEditorText().trim() === "";
   const uncertain = (row: Pending, reason: string) => {
     row.receipt.state = SubmissionState.UNCERTAIN;
     row.receipt.reason = reason;
   };
   const pump = () => {
     if (active || !ctx || !target) return;
-    try { if (!idle()) return; } catch { return; }
+    try {
+      if (!idle()) return;
+    } catch {
+      return;
+    }
     const row = [...records.values()].find(({ receipt }) => receipt.state === SubmissionState.QUEUED);
     if (!row) return;
     // Set the active guard before invoking Pi; its before_agent_start hook may fire immediately.
@@ -87,11 +95,14 @@ export function registerConversationApi(pi: ExtensionAPI, blocked: (ctx: Extensi
     await close();
     const generation = epoch;
     try {
-      if (!(await loadConfig()).integrations.conversationApi.enabled || context.mode !== "tui" || generation !== epoch) return;
+      if (!(await loadConfig()).integrations.conversationApi.enabled || context.mode !== "tui" || generation !== epoch)
+        return;
       ctx = context;
       const identity = create(SessionIdentitySchema, {
-        provider: "indie", project: realpathSync(context.cwd),
-        conversationId: context.sessionManager.getSessionId(), generation: randomUUID(),
+        provider: "indie",
+        project: realpathSync(context.cwd),
+        conversationId: context.sessionManager.getSessionId(),
+        generation: randomUUID(),
       });
       target = identity;
       // The receiving process reports its own terminal context. It is a hint,
@@ -100,29 +111,38 @@ export function registerConversationApi(pi: ExtensionAPI, blocked: (ctx: Extensi
       const zellijPane = /^(?:terminal_)?(\d+)$/u.exec(process.env["ZELLIJ_PANE_ID"] ?? "")?.[1] ?? "";
       const zellij = zellijSession ? { session: zellijSession, pane: zellijPane } : undefined;
       const candidate = await serveConversation({
-        describe: () => create(SessionDescriptionSchema, {
-          identity,
-          title: context.sessionManager.getSessionName() ?? "",
-          available: target === identity && ctx !== undefined,
-          ...(zellij ? { zellij } : {}),
-        }),
+        describe: () =>
+          create(SessionDescriptionSchema, {
+            identity,
+            title: context.sessionManager.getSessionName() ?? "",
+            available: target === identity && ctx !== undefined,
+            ...(zellij ? { zellij } : {}),
+          }),
         submit: (submission) => {
-          if (target !== identity || epoch !== generation) throw new ConnectError("Conversation activation ended", Code.FailedPrecondition);
+          if (target !== identity || epoch !== generation)
+            throw new ConnectError("Conversation activation ended", Code.FailedPrecondition);
           const existing = records.get(submission.requestId);
           if (existing) {
             if (!equals(ConversationSubmissionSchema, existing.submission, submission))
               throw new ConnectError("Request ID reused with different input", Code.AlreadyExists);
             return clone(SubmissionReceiptSchema, existing.receipt);
           }
-          if (records.size >= 256) throw new ConnectError("Conversation receipt capacity reached", Code.ResourceExhausted);
+          if (records.size >= 256)
+            throw new ConnectError("Conversation receipt capacity reached", Code.ResourceExhausted);
           const retained = clone(ConversationSubmissionSchema, submission);
           const receipt = receiptFor(retained, SubmissionState.QUEUED, "Waiting for the conversation to accept input");
-          records.set(retained.requestId, { submission: retained, receipt, prompt: renderSubmission(retained), observed: false });
+          records.set(retained.requestId, {
+            submission: retained,
+            receipt,
+            prompt: renderSubmission(retained),
+            observed: false,
+          });
           queueMicrotask(pump);
           return clone(SubmissionReceiptSchema, receipt);
         },
         receipt: (requestId) => {
-          if (target !== identity || epoch !== generation) throw new ConnectError("Conversation activation ended", Code.FailedPrecondition);
+          if (target !== identity || epoch !== generation)
+            throw new ConnectError("Conversation activation ended", Code.FailedPrecondition);
           const row = records.get(requestId);
           if (!row) throw new ConnectError("No receipt for this request in this activation", Code.NotFound);
           return clone(SubmissionReceiptSchema, row.receipt);
@@ -136,26 +156,37 @@ export function registerConversationApi(pi: ExtensionAPI, blocked: (ctx: Extensi
       timer = setInterval(pump, 500);
       timer.unref();
     } catch (error) {
-      context.ui.notify(`Conversation API unavailable: ${error instanceof Error ? error.message : String(error)}`, "warning");
+      context.ui.notify(
+        `Conversation API unavailable: ${error instanceof Error ? error.message : String(error)}`,
+        "warning",
+      );
     }
   };
 
   pi.on("session_start", (_event, context) => initialize(context));
   pi.on("session_tree", (_event, context) => initialize(context));
   pi.on("session_shutdown", close);
-  pi.on("ui_prompt_start", () => { dialogs++; });
-  pi.on("ui_prompt_end", () => { dialogs = Math.max(0, dialogs - 1); });
-  pi.on("session_before_switch", () => active ? { cancel: true } : undefined);
-  pi.on("session_before_fork", () => active ? { cancel: true } : undefined);
-  pi.on("session_before_tree", () => active ? { cancel: true } : undefined);
+  pi.on("ui_prompt_start", () => {
+    dialogs++;
+  });
+  pi.on("ui_prompt_end", () => {
+    dialogs = Math.max(0, dialogs - 1);
+  });
+  pi.on("session_before_switch", () => (active ? { cancel: true } : undefined));
+  pi.on("session_before_fork", () => (active ? { cancel: true } : undefined));
+  pi.on("session_before_tree", () => (active ? { cancel: true } : undefined));
   pi.on("before_agent_start", (event, context) => {
     if (event.messageType !== "user" || !event.prompt.startsWith("Copydesk submission ")) return;
     if (!active || event.prompt !== active.prompt) {
       context.abort();
       return;
     }
-    if (ctx?.sessionManager.getSessionId() !== context.sessionManager.getSessionId() || !target ||
-        target.conversationId !== context.sessionManager.getSessionId() || dialogs > 0) {
+    if (
+      ctx?.sessionManager.getSessionId() !== context.sessionManager.getSessionId() ||
+      !target ||
+      target.conversationId !== context.sessionManager.getSessionId() ||
+      dialogs > 0
+    ) {
       uncertain(active, "Native admission no longer matches the authorized activation");
       active = undefined;
       context.abort();
@@ -167,7 +198,7 @@ export function registerConversationApi(pi: ExtensionAPI, blocked: (ctx: Extensi
   });
   pi.on("agent_settled", (event, context) => {
     const row = active;
-    if (!row || !row.observed) return;
+    if (!row?.observed) return;
     active = undefined;
     // Require a matching native user entry and a later, successful assistant entry in the same run.
     const branch = context.sessionManager.getBranch();
@@ -178,13 +209,19 @@ export function registerConversationApi(pi: ExtensionAPI, blocked: (ctx: Extensi
       for (const entry of branch.slice(start)) {
         if (!isEntry(entry, PiEntryType.Message)) continue;
         if (isMessageRole(entry.message, PiMessageRole.User)) {
-          const text = typeof entry.message.content === "string" ? entry.message.content :
-            entry.message.content.map((part) => part.type === "text" ? part.text : "").join("");
+          const text =
+            typeof entry.message.content === "string"
+              ? entry.message.content
+              : entry.message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
           if (text !== row.prompt) break;
           observed = true;
         }
-        if (observed && isMessageRole(entry.message, PiMessageRole.Assistant) &&
-            entry.message.stopReason === "stop" && entry.message.content.some((part) => part.type === "text" && part.text.trim())) {
+        if (
+          observed &&
+          isMessageRole(entry.message, PiMessageRole.Assistant) &&
+          entry.message.stopReason === "stop" &&
+          entry.message.content.some((part) => part.type === "text" && part.text.trim())
+        ) {
           answer = entry.id;
         }
       }

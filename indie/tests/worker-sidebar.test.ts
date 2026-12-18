@@ -117,9 +117,9 @@ await test("the passive worker dock fits its counts and question inside a compac
   };
   const rows = dock(assignments, 48, 3);
   assert.match(rows[0] ?? "", /^╭─ Workers ─+ 1 active · 1 needs you ─╮$/u);
-  assert.equal(rows[1]?.startsWith("│ " + question), true);
+  assert.equal(rows[1]?.startsWith(`│ ${question}`), true);
   assert.equal(rows[1].endsWith(" │"), true);
-  assert.equal(rows[2], "╰" + "─".repeat(46) + "╯");
+  assert.equal(rows[2], `╰${"─".repeat(46)}╯`);
   assert.ok(rows.every((line) => visibleWidth(line) === 48));
   assert.deepEqual(dock({ rows: [] }, 48, 3), []);
   const unavailable = dock({ rows: [], evidenceError: "invalid record" }, 48, 3);
@@ -127,7 +127,7 @@ await test("the passive worker dock fits its counts and question inside a compac
   assert.match(unavailable[0] ?? "", /Worker status unavailable/u);
   const short = dock(assignments, 48, 2, true);
   assert.equal(short.length, 2);
-  assert.equal(short[1]?.startsWith("╰─ " + question), true);
+  assert.equal(short[1]?.startsWith(`╰─ ${question}`), true);
   assert.equal(visibleWidth(short[1]), 48);
   const clipped = dock(assignments, 30, 3);
   assert.match(clipped[0] ?? "", /1 needs you/u);

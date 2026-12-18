@@ -121,7 +121,7 @@ await test("Code Mode retains mixed output, failures, clipped arguments and unre
     isError: false,
   });
   assert.match(display(card), /"fetched": true\s+\}\s+<console_output>\s+source log/u);
-  for (const value of ['{"missing":', "[".repeat(30) + "0" + "]".repeat(30)]) {
+  for (const value of ['{"missing":', `${"[".repeat(30)}0${"]".repeat(30)}`]) {
     card.updateResult({ content: [block(header), block(value)], details: { calls: [call] }, isError: false });
     assert.ok(display(card).includes(value));
   }
