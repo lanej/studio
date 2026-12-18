@@ -104,7 +104,10 @@ export function registerStudio(
   registerDocumentWorkspace(pi);
   const documentPending = () => getPlanningDocuments(pi)?.pending() === true;
   if (managed === undefined) {
-    registerConversationApi(pi, (ctx) => documentPending() || activationAdmissionBlocked() || discovery?.blocksConversationInput(ctx) === true);
+    registerConversationApi(
+      pi,
+      (ctx) => documentPending() || activationAdmissionBlocked() || discovery?.blocksConversationInput(ctx) === true,
+    );
   }
   pi.on("session_before_switch", () => (documentPending() ? { cancel: true } : undefined));
   pi.on("session_before_fork", () => (documentPending() ? { cancel: true } : undefined));

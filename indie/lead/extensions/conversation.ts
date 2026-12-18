@@ -37,7 +37,7 @@ export function registerConversationApi(pi: ExtensionAPI, blocked: (ctx: Extensi
   const records = new Map<string, Pending>();
 
   const idle = () =>
-    ctx?.isIdle() &&
+    ctx?.isIdle() === true &&
     !ctx.hasPendingMessages() &&
     dialogs === 0 &&
     !blocked(ctx) &&
@@ -109,7 +109,8 @@ export function registerConversationApi(pi: ExtensionAPI, blocked: (ctx: Extensi
       // not a destination address or a requirement for the Connect endpoint.
       const zellijSession = process.env["ZELLIJ_SESSION_NAME"];
       const zellijPane = /^(?:terminal_)?(\d+)$/u.exec(process.env["ZELLIJ_PANE_ID"] ?? "")?.[1] ?? "";
-      const zellij = zellijSession ? { session: zellijSession, pane: zellijPane } : undefined;
+      const zellij =
+        zellijSession !== undefined && zellijSession !== "" ? { session: zellijSession, pane: zellijPane } : undefined;
       const candidate = await serveConversation({
         describe: () =>
           create(SessionDescriptionSchema, {
@@ -198,7 +199,7 @@ export function registerConversationApi(pi: ExtensionAPI, blocked: (ctx: Extensi
   });
   pi.on("agent_settled", (event, context) => {
     const row = active;
-    if (!row?.observed) return;
+    if (row?.observed !== true) return;
     active = undefined;
     // Require a matching native user entry and a later, successful assistant entry in the same run.
     const branch = context.sessionManager.getBranch();
@@ -220,13 +221,13 @@ export function registerConversationApi(pi: ExtensionAPI, blocked: (ctx: Extensi
           observed &&
           isMessageRole(entry.message, PiMessageRole.Assistant) &&
           entry.message.stopReason === "stop" &&
-          entry.message.content.some((part) => part.type === "text" && part.text.trim())
+          entry.message.content.some((part) => part.type === "text" && part.text.trim() !== "")
         ) {
           answer = entry.id;
         }
       }
     }
-    if (event.aborted || !answer) {
+    if (event.aborted || answer === undefined || answer === "") {
       uncertain(row, "Conversation settled without a correlated final answer");
     } else {
       row.receipt.state = SubmissionState.ANSWERED;

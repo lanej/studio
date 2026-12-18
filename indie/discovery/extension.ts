@@ -1174,7 +1174,7 @@ export function registerDiscovery(
     pending: documentActionBusy,
     blocksConversationInput(ctx: ExtensionContext): boolean {
       const exchange = selectedRecord(ctx)?.specification?.exchange;
-      return documentActionBusy() || (exchange !== undefined && exchange !== null && !exchange.answer);
+      return documentActionBusy() || (exchange !== undefined && !exchange.answer);
     },
     selectedId: locate,
     supervisionActive: supervision.active,

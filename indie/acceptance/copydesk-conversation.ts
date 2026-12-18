@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { fromJsonString } from "@bufbuild/protobuf";
+import { ConversationSubmissionSchema } from "@lanej/copydesk/conversation-protocol";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -67,9 +69,12 @@ const longMessage = [
 ].join("\n");
 const init = Bun.spawnSync(["git", "init", "-q", project]);
 assert(init.success);
-let pty: NativePty;
-const screen = new TerminalScreen(110, 30, sageCaptureTheme, (value) => pty.send(value));
-pty = new NativePty(
+const hasPicker = (process.env["COPYDESK_FZF_LUA"] ?? "") !== "";
+let feedError: unknown;
+const screen = new TerminalScreen(110, 30, sageCaptureTheme, (value) => {
+  pty.send(value);
+});
+const pty = new NativePty(
   [
     process.env["COPYDESK_NVIM"] ?? "nvim",
     "-u",
@@ -89,11 +94,13 @@ pty = new NativePty(
       COLORTERM: "truecolor",
       COPYDESK_RUNTIME: join(root, "copydesk"),
       COPYDESK_CAPTURE_SUBMISSION: submissionPath,
-      ZELLIJ_SESSION_NAME: process.env["COPYDESK_FZF_LUA"] ? "shipping" : "",
-      ZELLIJ_PANE_ID: process.env["COPYDESK_FZF_LUA"] ? "8" : "",
+      ZELLIJ_SESSION_NAME: hasPicker ? "shipping" : "",
+      ZELLIJ_PANE_ID: hasPicker ? "8" : "",
     },
     onData: (data) => {
-      void screen.feed(data);
+      screen.feed(data).catch((error: unknown) => {
+        feedError = error;
+      });
     },
   },
 );
@@ -101,6 +108,7 @@ const wait = async (needle: string) => {
   for (let i = 0; i < 100; i++) {
     await pty.pump(50);
     await screen.settled();
+    if (feedError !== undefined) throw new Error("Terminal feed failed", { cause: feedError });
     if (screen.display.join("\n").includes(needle)) return;
   }
   throw new Error(`Missing ${needle}:\n${screen.display.join("\n")}`);
@@ -109,26 +117,37 @@ const waitAbsent = async (needle: string) => {
   for (let i = 0; i < 100; i++) {
     await pty.pump(50);
     await screen.settled();
+    if (feedError !== undefined) throw new Error("Terminal feed failed", { cause: feedError });
     if (!screen.display.join("\n").includes(needle)) return;
   }
   throw new Error(`Still showing ${needle}:\n${screen.display.join("\n")}`);
 };
-const send = (value: string) => pty.send(value);
+const send = (value: string) => {
+  pty.send(value);
+};
 const capture = async (name: string) => {
   await pty.pump(100);
   await screen.settled();
+  if (feedError !== undefined) throw new Error("Terminal feed failed", { cause: feedError });
   await writeFile(join(output, `${name}.png`), await screen.png({ cellWidth: 9, cellHeight: 20 }));
 };
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+const readSubmission = async () => fromJsonString(ConversationSubmissionSchema, await readFile(submissionPath, "utf8"));
 const readNativePreview = async (filetype: string) => {
   for (let i = 0; i < 100; i++) {
     try {
-      const value = JSON.parse(await readFile(`${submissionPath}.preview`, "utf8")) as {
-        filetype: string;
-        lines: string[];
-        highlighted: Record<string, boolean>;
-        title?: string;
-      };
-      if (value.filetype === filetype) return value;
+      const value: unknown = JSON.parse(await readFile(`${submissionPath}.preview`, "utf8"));
+      if (
+        isRecord(value) &&
+        value["filetype"] === filetype &&
+        Array.isArray(value["lines"]) &&
+        value["lines"].every((line: unknown) => typeof line === "string") &&
+        isRecord(value["highlighted"])
+      ) {
+        return { lines: value["lines"], highlighted: value["highlighted"] };
+      }
     } catch {
       /* The preview is debounced until the picker settles. */
     }
@@ -161,7 +180,7 @@ try {
   await wait("Disconnected");
   await waitAbsent("● ✦ Shipping API review");
   send("\r:let g:copydesk_fixture_discovery = 'multiple' | CopydeskSession\r");
-  if (process.env["COPYDESK_FZF_LUA"]) {
+  if (hasPicker) {
     await wait("Session❯");
     await wait("✦ Shipping API review");
     await wait(" Carrier rate changes");
@@ -199,7 +218,7 @@ try {
   send("\r");
   // Trying to switch to a different conversation must not retarget a queued draft.
   send(":CopydeskSession\r");
-  if (process.env["COPYDESK_FZF_LUA"]) {
+  if (hasPicker) {
     await wait("Session❯");
     send("Carrier rate changes\r");
   } else {
@@ -210,7 +229,7 @@ try {
   await pty.pump(150);
   send("\r");
   await wait("● ✦ Shipping API review · shipping:4 · 2 pending");
-  if (process.env["COPYDESK_FZF_LUA"]) {
+  if (hasPicker) {
     send(":CopydeskPending\r");
     await wait("Pending❯");
     await wait("Handle an empty rate list explicitly.");
@@ -222,7 +241,7 @@ try {
       "short message duplicated in preview",
     );
     assert(short.lines.some((line) => line.includes("unsaved review note")));
-    assert(short.highlighted["unsaved review note"], "native TypeScript source syntax missing");
+    assert(short.highlighted["unsaved review note"] === true, "native TypeScript source syntax missing");
     // Capture both responsive layouts.
     send("\x1b");
     await waitAbsent("Pending❯");
@@ -262,7 +281,7 @@ try {
     await capture("conversation-long-preview");
     const long = await readNativePreview("markdown");
     for (const snippet of ["Acceptance criteria", "const enabled", "unsaved review note"]) {
-      assert(long.highlighted[snippet], `native preview syntax highlighting missing for ${snippet}`);
+      assert(long.highlighted[snippet] === true, `native preview syntax highlighting missing for ${snippet}`);
     }
     assert(long.lines.some((line) => line.includes("End of long message.")));
     // FZF-Lua's existing Shift-Down preview scroll reaches content beyond the viewport.
@@ -274,6 +293,7 @@ try {
       send("\x1b[1;2B");
       await pty.pump(200);
       await screen.settled();
+      if (feedError !== undefined) throw new Error("Terminal feed failed", { cause: feedError });
     }
     await wait("src/rates.ts:3-5");
     await capture("conversation-long-preview-bottom");
@@ -326,17 +346,26 @@ try {
   await capture("conversation-sending");
   await wait("↑ ▰▰▰▰  ↓ ▱▱▱▱");
   await capture("conversation-admitted");
-  const submitted = JSON.parse(await readFile(submissionPath, "utf8"));
+  const submitted = await readSubmission();
+  assert.ok(submitted.target);
   assert.equal(submitted.target.provider, "indie");
   assert.equal(submitted.target.conversationId, "ship-a-001");
+  // Decoding the generated submission schema also rejects presentation-only routing fields.
   assert(!("zellij" in submitted.target), "presentation hint must not become routing authority");
   assert.equal(submitted.messages.length, 2);
-  assert.equal(submitted.messages[0].references[0].path, "src/rates.ts");
-  assert(submitted.messages[0].references[0].capturedText.includes("unsaved review note"));
-  assert.equal(submitted.messages[1].references[0].path, "src/decision.ts");
-  assert(submitted.messages[0].text.includes("Keep the original reference."));
-  if (process.env["COPYDESK_FZF_LUA"]) {
-    assert(submitted.messages[0].text.includes(longMessage.trim()), "long Markdown payload was changed or truncated");
+  const [first, second] = submitted.messages;
+  assert.ok(first);
+  assert.ok(second);
+  const firstReference = first.references[0];
+  const secondReference = second.references[0];
+  assert.ok(firstReference);
+  assert.ok(secondReference);
+  assert.equal(firstReference.path, "src/rates.ts");
+  assert(firstReference.capturedText.includes("unsaved review note"));
+  assert.equal(secondReference.path, "src/decision.ts");
+  assert(first.text.includes("Keep the original reference."));
+  if (hasPicker) {
+    assert(first.text.includes(longMessage.trim()), "long Markdown payload was changed or truncated");
   }
   // An admission receipt does not imply an answer. Explicitly reconcile the
   // only submitted batch and observe the second rail fill from the correlated receipt.
@@ -347,7 +376,7 @@ try {
   send("\r");
   await capture("conversation-answered");
   console.log("Direct send-all and answered receipt verified");
-  if (process.env["COPYDESK_FZF_LUA"]) {
+  if (hasPicker) {
     assert(!submitted.messages.some((message: { text: string }) => message.text.includes("Discard this duplicate")));
     send("\r:CopydeskQueue Send from picker.\r");
     await wait("1 message pending");
@@ -360,28 +389,30 @@ try {
     send("\x13");
     console.log("Requested picker send-all");
     await waitAbsent("Pending❯");
-    let viaPicker = JSON.parse(await readFile(submissionPath, "utf8"));
+    let viaPicker = await readSubmission();
     for (let i = 0; i < 100 && viaPicker.requestId === submitted.requestId; i++) {
       await pty.pump(50);
-      viaPicker = JSON.parse(await readFile(submissionPath, "utf8"));
+      viaPicker = await readSubmission();
     }
     assert.notEqual(viaPicker.requestId, submitted.requestId, "picker send-all did not submit");
     assert.equal(viaPicker.messages.length, 2);
-    assert.equal(viaPicker.messages[0].text, "Send from picker.");
-    assert.equal(viaPicker.messages[1].text, "Another message, not selected.");
+    assert.equal(viaPicker.messages[0]?.text, "Send from picker.");
+    assert.equal(viaPicker.messages[1]?.text, "Another message, not selected.");
     await wait("↑ ▰▰▰▰  ↓ ▱▱▱▱");
   }
   // One-off from the ordinary source buffer also gets a native receipt.
   send("\r:3,5CopydeskSend One-off source comment.\r");
   await wait("↑ ▰▱▱▱  ↓ ▱▱▱▱");
   await wait("↑ ▰▰▰▰  ↓ ▱▱▱▱");
-  const oneOff = JSON.parse(await readFile(submissionPath, "utf8"));
+  const oneOff = await readSubmission();
   assert.equal(oneOff.messages.length, 1);
-  assert.equal(oneOff.messages[0].text, "One-off source comment.");
-  assert.equal(oneOff.messages[0].references[0].range.startLine, 3);
+  const oneOffMessage = oneOff.messages[0];
+  assert.ok(oneOffMessage);
+  assert.equal(oneOffMessage.text, "One-off source comment.");
+  assert.equal(oneOffMessage.references[0]?.range?.startLine, 3);
   // After delivery, deliberately select an unrelated Codex session and send.
   send("\r:CopydeskSession\r");
-  if (process.env["COPYDESK_FZF_LUA"]) {
+  if (hasPicker) {
     await wait("Session❯");
     send("Carrier rate changes\r");
   } else {
@@ -396,8 +427,8 @@ try {
   send("\r:CopydeskSend Send to the new target.\r");
   await wait("↑ ▰▱▱▱  ↓ ▱▱▱▱");
   await wait("↑ ▰▰▰▰  ↓ ▱▱▱▱");
-  const switched = JSON.parse(await readFile(submissionPath, "utf8"));
-  assert.equal(switched.target.conversationId, "codex-fixture");
+  const switched = await readSubmission();
+  assert.equal(switched.target?.conversationId, "codex-fixture");
   // Smoke the actual Neovim lifecycle with controlled transport outcomes:
   // definitive failure leaves the draft editable; uncertainty prevents replay.
   send("\r:CopydeskQueue Reject this message.\r");
@@ -429,6 +460,7 @@ try {
   for (let i = 0; i < 100; i++) {
     await pty.pump(50);
     await screen.settled();
+    if (feedError !== undefined) throw new Error("Terminal feed failed", { cause: feedError });
     const display = screen.display.join("\n");
     if (display.includes("Fixture rejected the input") && display.includes("Fixture lost the receipt")) {
       break;
@@ -446,7 +478,7 @@ try {
   );
   console.log(
     "PASS native Neovim composer: zero/single/multiple target discovery, lazy connection, draft lock, captured unsaved reference, " +
-      (process.env["COPYDESK_FZF_LUA"] ? "FZF-Lua edit/delete and picker send-all, " : "") +
+      (hasPicker ? "FZF-Lua edit/delete and picker send-all, " : "") +
       "multi-buffer quick send-all (fixture transport)",
   );
 } finally {

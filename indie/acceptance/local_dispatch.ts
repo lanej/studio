@@ -168,6 +168,7 @@ function discoveryResponse(request: CompletionRequest): Delta {
     return textDelta("The dependency is recorded in the plan.");
   }
   assert.match(result, /Draft saved/u);
+  if (last.tool_call_id === undefined) throw new Error(`Unexpected fixture tool receipt: ${JSON.stringify(last)}`);
   switch (last.tool_call_id) {
     case "open-spec":
       return toolDelta("provisional-plan", "draft_implementation_plan", dispatchPlan(false));
