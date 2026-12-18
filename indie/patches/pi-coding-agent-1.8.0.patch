@@ -55,7 +55,7 @@ diff --git a/dist/main.js b/dist/main.js
 +        if (isInitialRuntime && process.argv[2] === "--studio-lead" && !parsed.help && parsed.listModels === undefined) {
 +            const { validateLaunch } = await import(new URL("../../../../sessions/validate-launch.ts", import.meta.url).href);
 +            try {
-+                await validateLaunch(modelRuntime, parsed.noSession === true);
++                await validateLaunch(modelRuntime, parsed);
 +            }
 +            catch (error) {
 +                console.error(error instanceof Error ? error.message : String(error));

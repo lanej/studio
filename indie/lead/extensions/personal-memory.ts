@@ -9,7 +9,7 @@ import {
 import { existsSync } from "node:fs";
 import { lstat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { loadConfig, type ModelSelection } from "../../config.ts";
+import { loadConfig, type ModelSelection, personalMemoryEligible } from "../../config.ts";
 import { resolveLaunchModel } from "../../execution/profile.ts";
 import { loadHermesMemory, type MemoryHistory } from "./personal-memory-hermes.ts";
 import { memoryRenderers } from "./personal-memory-rendering.ts";
@@ -331,7 +331,7 @@ async function registerSharedMemory(
 }
 
 export async function registerPersonalMemory(pi: ExtensionAPI): Promise<void> {
-  if (process.env["STUDIO_ATTEMPT"] !== undefined || process.argv.includes("--no-session")) return;
+  if (!personalMemoryEligible()) return;
   const config = await loadConfig().catch(() => undefined);
   if (config?.personalMemory.enabled !== true) return;
 

@@ -625,6 +625,21 @@ export default function (pi) {
       resolve();
     });
   });
+  const restoreConfig = join(temporary, "restore-config.json");
+  const fixtureModel = { provider: "fixture", model: "tiny", reasoning: "off" };
+  await writeFile(
+    restoreConfig,
+    JSON.stringify({
+      personalMemory: { enabled: true },
+      profile: {
+        lead: fixtureModel,
+        worker: fixtureModel,
+        reviewer: fixtureModel,
+        explorer: fixtureModel,
+        memory: { ...fixtureModel, model: "missing-at-restore" },
+      },
+    }),
+  );
   resumed = new Host(
     join(replacement.installed_release, "scripts/pi"),
     [
@@ -635,7 +650,7 @@ export default function (pi) {
       retained.session.transcript_path,
       "/studio-activation-restore",
     ],
-    { ...env, STUDIO_ACTIVATION_CHECKPOINT: retainedPath },
+    { ...env, STUDIO_CONFIG: restoreConfig, STUDIO_ACTIVATION_CHECKPOINT: retainedPath },
   );
   if (resumed.child.pid === undefined) throw new Error("Restored native Pi host did not start");
   const newRecord = await record(resumed.child.pid);
@@ -669,6 +684,10 @@ export default function (pi) {
   console.log(
     "Native Pi cancellation, immutable bundle and mapped shared-host identity, exact transcript/branch restoration, changed-process and active-subprocess refusal, and no replay passed.",
   );
+} catch (error) {
+  const diagnostics = [first?.errors, background?.errors, resumed?.errors].filter((message) => message);
+  if (diagnostics.length > 0) console.error(diagnostics.join("\n"));
+  throw error;
 } finally {
   await background?.stop();
   await resumed?.stop();
