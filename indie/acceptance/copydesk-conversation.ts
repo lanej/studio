@@ -235,6 +235,12 @@ try {
     send("\x1b[1;2B");
     await pty.pump(150);
     await wait("End of long message.");
+    // Wrapped paragraphs may require more than one preview page to expose the reference.
+    for (let page = 0; page < 4 && !screen.display.join("\n").includes("src/rates.ts:3-5"); page++) {
+      send("\x1b[1;2B");
+      await pty.pump(200);
+      await screen.settled();
+    }
     await wait("src/rates.ts:3-5");
     await capture("conversation-long-preview-bottom");
     send("\x1b");

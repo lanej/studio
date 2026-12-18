@@ -21,6 +21,8 @@ on:
       - 'indie/acceptance/native-pty.ts'
       - 'indie/acceptance/terminal-screen.ts'
       - 'indie/acceptance/capture-theme.ts'
+      - 'indie/acceptance/fixtures/identity-glyphs.ttf'
+      - 'indie/acceptance/fixtures/symbols.ttf'
       - 'indie/resources/sage-terminal-ui.json'
       - 'indie/package.json'
       - 'indie/bun.lock'
@@ -89,6 +91,11 @@ jobs:
           tar -xzf "$RUNNER_TEMP/copydesk-picker/fzf-lua.tar.gz" -C "$RUNNER_TEMP/copydesk-picker"
           curl --fail --location --retry 3 https://github.com/nvim-lualine/lualine.nvim/archive/221ce6b2d999187044529f49da6554a92f740a96.tar.gz -o "$RUNNER_TEMP/copydesk-picker/lualine.tar.gz"
           tar -xzf "$RUNNER_TEMP/copydesk-picker/lualine.tar.gz" -C "$RUNNER_TEMP/copydesk-picker"
+          # v3.5.0 adds the Codex/OpenAI glyph already used by the dotfiles.
+          curl --fail --location --retry 3 https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.0/Hack.tar.xz -o "$RUNNER_TEMP/copydesk-picker/Hack.tar.xz"
+          echo "49a620c7d33c49dad17717a26de9d9ad40562329395faab0532f1545318a4714  $RUNNER_TEMP/copydesk-picker/Hack.tar.xz" | sha256sum -c -
+          mkdir -p "$HOME/.local/share/fonts"
+          tar -xJf "$RUNNER_TEMP/copydesk-picker/Hack.tar.xz" -C "$HOME/.local/share/fonts" HackNerdFontMono-Regular.ttf HackNerdFontMono-Bold.ttf
           echo "$RUNNER_TEMP/copydesk-picker" >> "$GITHUB_PATH"
           echo "COPYDESK_LUALINE=$RUNNER_TEMP/copydesk-picker/lualine.nvim-221ce6b2d999187044529f49da6554a92f740a96" >> "$GITHUB_ENV"
       - name: Smoke conversation without FZF-Lua

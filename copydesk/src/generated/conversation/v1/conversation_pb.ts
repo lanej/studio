@@ -14,6 +14,8 @@ export const file_conversation_v1_conversation: GenFile = /*@__PURE__*/
   fileDesc("CiJjb252ZXJzYXRpb24vdjEvY29udmVyc2F0aW9uLnByb3RvEg9jb252ZXJzYXRpb24udjEihQEKD1Nlc3Npb25JZGVudGl0eRIZCghwcm92aWRlchgBIAEoCUIHukgEcgIQARIYCgdwcm9qZWN0GAIgASgJQge6SARyAhABEiAKD2NvbnZlcnNhdGlvbl9pZBgDIAEoCUIHukgEcgIQARIbCgpnZW5lcmF0aW9uGAQgASgJQge6SARyAhABIrMBChJTZXNzaW9uRGVzY3JpcHRpb24SOgoIaWRlbnRpdHkYASABKAsyIC5jb252ZXJzYXRpb24udjEuU2Vzc2lvbklkZW50aXR5Qga6SAPIAQESDQoFdGl0bGUYAiABKAkSEQoJYXZhaWxhYmxlGAMgASgIEg4KBnJlYXNvbhgEIAEoCRIvCgZ6ZWxsaWoYBSABKAsyHy5jb252ZXJzYXRpb24udjEuWmVsbGlqTG9jYXRpb24iLwoOWmVsbGlqTG9jYXRpb24SDwoHc2Vzc2lvbhgBIAEoCRIMCgRwYW5lGAIgASgJIkgKDlJlZmVyZW5jZVJhbmdlEhsKCnN0YXJ0X2xpbmUYASABKA1CB7pIBCoCIAASGQoIZW5kX2xpbmUYAiABKA1CB7pIBCoCIAAipwEKEENvbnRleHRSZWZlcmVuY2USGAoEcGF0aBgBIAEoCUIKukgHcgUQARiAIBIuCgVyYW5nZRgCIAEoCzIfLmNvbnZlcnNhdGlvbi52MS5SZWZlcmVuY2VSYW5nZRIgCg1jYXB0dXJlZF90ZXh0GAMgASgJQgm6SAZyBBigjQYSGAoGZGlnZXN0GAQgASgJQgi6SAVyA5gBQBINCgVkaXJ0eRgFIAEoCCJxChNDb252ZXJzYXRpb25NZXNzYWdlEhkKBHRleHQYASABKAlCC7pICHIGEAEYoJwBEj8KCnJlZmVyZW5jZXMYAiADKAsyIS5jb252ZXJzYXRpb24udjEuQ29udGV4dFJlZmVyZW5jZUIIukgFkgECECAitgEKFkNvbnZlcnNhdGlvblN1Ym1pc3Npb24SOAoGdGFyZ2V0GAEgASgLMiAuY29udmVyc2F0aW9uLnYxLlNlc3Npb25JZGVudGl0eUIGukgDyAEBEh4KCnJlcXVlc3RfaWQYAiABKAlCCrpIB3IFEAEYyAESQgoIbWVzc2FnZXMYAyADKAsyJC5jb252ZXJzYXRpb24udjEuQ29udmVyc2F0aW9uTWVzc2FnZUIKukgHkgEECAEQICLMAQoRU3VibWlzc2lvblJlY2VpcHQSGwoKcmVxdWVzdF9pZBgBIAEoCUIHukgEcgIQARI4CgZ0YXJnZXQYAiABKAsyIC5jb252ZXJzYXRpb24udjEuU2Vzc2lvbklkZW50aXR5Qga6SAPIAQESOwoFc3RhdGUYAyABKA4yIC5jb252ZXJzYXRpb24udjEuU3VibWlzc2lvblN0YXRlQgq6SAeCAQQQASAAEg4KBnJlYXNvbhgEIAEoCRITCgtyZXNwb25zZV9pZBgFIAEoCSITChFHZXRTZXNzaW9uUmVxdWVzdCJSChJHZXRTZXNzaW9uUmVzcG9uc2USPAoHc2Vzc2lvbhgBIAEoCzIjLmNvbnZlcnNhdGlvbi52MS5TZXNzaW9uRGVzY3JpcHRpb25CBrpIA8gBASJcChVTdWJtaXRNZXNzYWdlc1JlcXVlc3QSQwoKc3VibWlzc2lvbhgBIAEoCzInLmNvbnZlcnNhdGlvbi52MS5Db252ZXJzYXRpb25TdWJtaXNzaW9uQga6SAPIAQEiVQoWU3VibWl0TWVzc2FnZXNSZXNwb25zZRI7CgdyZWNlaXB0GAEgASgLMiIuY29udmVyc2F0aW9uLnYxLlN1Ym1pc3Npb25SZWNlaXB0Qga6SAPIAQEicAoUR2V0U3VibWlzc2lvblJlcXVlc3QSOAoGdGFyZ2V0GAEgASgLMiAuY29udmVyc2F0aW9uLnYxLlNlc3Npb25JZGVudGl0eUIGukgDyAEBEh4KCnJlcXVlc3RfaWQYAiABKAlCCrpIB3IFEAEYyAEiVAoVR2V0U3VibWlzc2lvblJlc3BvbnNlEjsKB3JlY2VpcHQYASABKAsyIi5jb252ZXJzYXRpb24udjEuU3VibWlzc2lvblJlY2VpcHRCBrpIA8gBASrNAQoPU3VibWlzc2lvblN0YXRlEiAKHFNVQk1JU1NJT05fU1RBVEVfVU5TUEVDSUZJRUQQABIbChdTVUJNSVNTSU9OX1NUQVRFX1FVRVVFRBABEh0KGVNVQk1JU1NJT05fU1RBVEVfQVdBSVRJTkcQAhIdChlTVUJNSVNTSU9OX1NUQVRFX0FOU1dFUkVEEAMSHQoZU1VCTUlTU0lPTl9TVEFURV9SRUpFQ1RFRBAEEh4KGlNVQk1JU1NJT05fU1RBVEVfVU5DRVJUQUlOEAUyrwIKE0NvbnZlcnNhdGlvblNlcnZpY2USVQoKR2V0U2Vzc2lvbhIiLmNvbnZlcnNhdGlvbi52MS5HZXRTZXNzaW9uUmVxdWVzdBojLmNvbnZlcnNhdGlvbi52MS5HZXRTZXNzaW9uUmVzcG9uc2USYQoOU3VibWl0TWVzc2FnZXMSJi5jb252ZXJzYXRpb24udjEuU3VibWl0TWVzc2FnZXNSZXF1ZXN0GicuY29udmVyc2F0aW9uLnYxLlN1Ym1pdE1lc3NhZ2VzUmVzcG9uc2USXgoNR2V0U3VibWlzc2lvbhIlLmNvbnZlcnNhdGlvbi52MS5HZXRTdWJtaXNzaW9uUmVxdWVzdBomLmNvbnZlcnNhdGlvbi52MS5HZXRTdWJtaXNzaW9uUmVzcG9uc2ViBnByb3RvMw", [file_buf_validate_validate]);
 
 /**
+ * Immutable routing identity, including the provider generation.
+ *
  * @generated from message conversation.v1.SessionIdentity
  */
 export type SessionIdentity = Message<"conversation.v1.SessionIdentity"> & {
@@ -46,6 +48,8 @@ export const SessionIdentitySchema: GenMessage<SessionIdentity> = /*@__PURE__*/
   messageDesc(file_conversation_v1_conversation, 0);
 
 /**
+ * Discoverable recipient metadata and availability.
+ *
  * @generated from message conversation.v1.SessionDescription
  */
 export type SessionDescription = Message<"conversation.v1.SessionDescription"> & {
@@ -85,6 +89,8 @@ export const SessionDescriptionSchema: GenMessage<SessionDescription> = /*@__PUR
   messageDesc(file_conversation_v1_conversation, 1);
 
 /**
+ * Optional terminal context for ranking and displaying recipients.
+ *
  * @generated from message conversation.v1.ZellijLocation
  */
 export type ZellijLocation = Message<"conversation.v1.ZellijLocation"> & {
@@ -107,6 +113,8 @@ export const ZellijLocationSchema: GenMessage<ZellijLocation> = /*@__PURE__*/
   messageDesc(file_conversation_v1_conversation, 2);
 
 /**
+ * Inclusive one-based line range from the editor snapshot.
+ *
  * @generated from message conversation.v1.ReferenceRange
  */
 export type ReferenceRange = Message<"conversation.v1.ReferenceRange"> & {
@@ -129,6 +137,8 @@ export const ReferenceRangeSchema: GenMessage<ReferenceRange> = /*@__PURE__*/
   messageDesc(file_conversation_v1_conversation, 3);
 
 /**
+ * Captured source context associated with a message.
+ *
  * @generated from message conversation.v1.ContextReference
  */
 export type ContextReference = Message<"conversation.v1.ContextReference"> & {
@@ -168,6 +178,8 @@ export const ContextReferenceSchema: GenMessage<ContextReference> = /*@__PURE__*
   messageDesc(file_conversation_v1_conversation, 4);
 
 /**
+ * A user-authored message with optional source references.
+ *
  * @generated from message conversation.v1.ConversationMessage
  */
 export type ConversationMessage = Message<"conversation.v1.ConversationMessage"> & {
@@ -190,6 +202,8 @@ export const ConversationMessageSchema: GenMessage<ConversationMessage> = /*@__P
   messageDesc(file_conversation_v1_conversation, 5);
 
 /**
+ * A bounded, idempotent batch directed at one recipient.
+ *
  * @generated from message conversation.v1.ConversationSubmission
  */
 export type ConversationSubmission = Message<"conversation.v1.ConversationSubmission"> & {
@@ -217,6 +231,8 @@ export const ConversationSubmissionSchema: GenMessage<ConversationSubmission> = 
   messageDesc(file_conversation_v1_conversation, 6);
 
 /**
+ * Latest known state of one request for a fixed recipient.
+ *
  * @generated from message conversation.v1.SubmissionReceipt
  */
 export type SubmissionReceipt = Message<"conversation.v1.SubmissionReceipt"> & {
@@ -254,6 +270,8 @@ export const SubmissionReceiptSchema: GenMessage<SubmissionReceipt> = /*@__PURE_
   messageDesc(file_conversation_v1_conversation, 7);
 
 /**
+ * Request the endpoint’s current recipient.
+ *
  * @generated from message conversation.v1.GetSessionRequest
  */
 export type GetSessionRequest = Message<"conversation.v1.GetSessionRequest"> & {
@@ -267,6 +285,8 @@ export const GetSessionRequestSchema: GenMessage<GetSessionRequest> = /*@__PURE_
   messageDesc(file_conversation_v1_conversation, 8);
 
 /**
+ * Return the current recipient and availability.
+ *
  * @generated from message conversation.v1.GetSessionResponse
  */
 export type GetSessionResponse = Message<"conversation.v1.GetSessionResponse"> & {
@@ -284,6 +304,8 @@ export const GetSessionResponseSchema: GenMessage<GetSessionResponse> = /*@__PUR
   messageDesc(file_conversation_v1_conversation, 9);
 
 /**
+ * Submit a new batch using its client request ID.
+ *
  * @generated from message conversation.v1.SubmitMessagesRequest
  */
 export type SubmitMessagesRequest = Message<"conversation.v1.SubmitMessagesRequest"> & {
@@ -301,6 +323,8 @@ export const SubmitMessagesRequestSchema: GenMessage<SubmitMessagesRequest> = /*
   messageDesc(file_conversation_v1_conversation, 10);
 
 /**
+ * Return the admission receipt for the batch.
+ *
  * @generated from message conversation.v1.SubmitMessagesResponse
  */
 export type SubmitMessagesResponse = Message<"conversation.v1.SubmitMessagesResponse"> & {
@@ -318,6 +342,8 @@ export const SubmitMessagesResponseSchema: GenMessage<SubmitMessagesResponse> = 
   messageDesc(file_conversation_v1_conversation, 11);
 
 /**
+ * Look up a prior submission by recipient and request ID.
+ *
  * @generated from message conversation.v1.GetSubmissionRequest
  */
 export type GetSubmissionRequest = Message<"conversation.v1.GetSubmissionRequest"> & {
@@ -340,6 +366,8 @@ export const GetSubmissionRequestSchema: GenMessage<GetSubmissionRequest> = /*@_
   messageDesc(file_conversation_v1_conversation, 12);
 
 /**
+ * Return the most recent receipt without replaying the batch.
+ *
  * @generated from message conversation.v1.GetSubmissionResponse
  */
 export type GetSubmissionResponse = Message<"conversation.v1.GetSubmissionResponse"> & {
@@ -357,6 +385,8 @@ export const GetSubmissionResponseSchema: GenMessage<GetSubmissionResponse> = /*
   messageDesc(file_conversation_v1_conversation, 13);
 
 /**
+ * Admission and response lifecycle, including ambiguous delivery.
+ *
  * @generated from enum conversation.v1.SubmissionState
  */
 export enum SubmissionState {
@@ -404,6 +434,8 @@ export const SubmissionStateSchema: GenEnum<SubmissionState> = /*@__PURE__*/
  */
 export const ConversationService: GenService<{
   /**
+   * Describe the current recipient and its availability.
+   *
    * @generated from rpc conversation.v1.ConversationService.GetSession
    */
   getSession: {
@@ -412,6 +444,8 @@ export const ConversationService: GenService<{
     output: typeof GetSessionResponseSchema;
   },
   /**
+   * Admit a batch atomically to the identified conversation.
+   *
    * @generated from rpc conversation.v1.ConversationService.SubmitMessages
    */
   submitMessages: {
@@ -420,6 +454,8 @@ export const ConversationService: GenService<{
     output: typeof SubmitMessagesResponseSchema;
   },
   /**
+   * Reconcile an existing request without submitting it again.
+   *
    * @generated from rpc conversation.v1.ConversationService.GetSubmission
    */
   getSubmission: {
