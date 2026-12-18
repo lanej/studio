@@ -87,20 +87,34 @@ A Visual selection followed by `:CopydeskQueue` opens an inline comment prompt w
 
 The FZF-Lua preview adapts between stacked and side-by-side layouts and shows captured source context without repeating a short message already visible in the list. Longer or multiline messages show their full, wrapped, scrollable Markdown and immutable captures, with source paths, ranges, and unsaved/stale indicators. FZF-Lua’s native Neovim previewer attaches the active colorscheme via Tree-sitter or the installed Vim syntax definitions; unknown languages remain plain text. Use the existing FZF-Lua preview scroll bindings to read long messages. When editing a pending message, Copydesk opens a regular Markdown edit split. Use `:wq` to save and close, or `:q!` to abandon unsaved edits. Writing updates only the local message, not the source references or host conversation. Without FZF-Lua, the pending-message selector uses `vim.ui.select`; send-all still works directly.
 
-Bind optional global shortcuts in your Neovim config (choose keys that do not conflict with your mappings):
+Bind optional global shortcuts in your Neovim config. These extend Copydesk's existing `<localleader>s` document namespace without overriding document-buffer bindings. Normal mode sends or queues a message; Visual mode captures the selected line range.
 
 ```lua
-vim.keymap.set("n", "<localleader>st", "<cmd>CopydeskSession<cr>", { desc = "Copydesk destination" })
-vim.keymap.set("n", "<localleader>sq", "<cmd>CopydeskPending<cr>", { desc = "Copydesk pending messages" })
-vim.keymap.set("n", "<localleader>sa", "<cmd>CopydeskSendAll<cr>", { desc = "Copydesk send all pending messages" })
+local bindings = {
+  t = "Session", i = "Send", b = "Queue", f = "Reference",
+  q = "Pending", a = "SendAll", h = "Receipts", o = "Log",
+  u = "Disconnect", w = "Discard",
+}
+for key, command in pairs(bindings) do
+  vim.keymap.set("n", "<localleader>s" .. key, "<cmd>Copydesk" .. command .. "<cr>")
+  if command == "Send" or command == "Queue" or command == "Reference" then
+    vim.keymap.set("x", "<localleader>s" .. key, ":Copydesk" .. command .. "<cr>")
+  end
+end
 ```
 
-Noice receives the standard Neovim notifications with info, warning, and error severity. Optionally add this component to an existing Lualine section for a persistent destination and pending count, two segmented delivery rails capped at four display cells each regardless of batch size and rejected/unconfirmed states:
+Noice receives the standard Neovim notifications with info, warning, and error severity. Add this component to an existing Lualine section for a colored connection indicator, provider glyph and session title, pending count, and two four-cell delivery rails. The indicator is hidden until a conversation is selected; it signals the selected destination, not a persistent socket heartbeat. Reading the statusline does not load Copydesk.
 
 ```lua
 {
-  function() return require("copydesk_conversation").statusline() end,
-  color = function() return require("copydesk_conversation").statusline_color() end,
+  function()
+    local conversation = package.loaded["copydesk_conversation"]
+    return conversation and (conversation.statusline():gsub("%%", "%%%%")) or ""
+  end,
+  color = function()
+    local conversation = package.loaded["copydesk_conversation"]
+    return conversation and conversation.statusline_color() or "DiagnosticInfo"
+  end,
 }
 ```
 

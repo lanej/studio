@@ -120,7 +120,7 @@ function M.statusline()
 	local pending = state.pending_draft
 	local target = pending and pending.target or state.target
 	if not target then return "" end
-	local label = destination(target)
+	local label = "● " .. destination(target)
 	local activity = pending or state.activity
 	if pending and not pending.in_flight then
 		return label .. " · " .. #state.draft .. " unconfirmed · " .. delivery_activity(pending)
@@ -142,7 +142,8 @@ function M.statusline_color()
 	if #state.draft > 0 then return state.rejected and "DiagnosticError" or "DiagnosticInfo" end
 	local receipt = state.activity and state.activity.target == state.target and state.activity.receipt
 	if receipt and receipt.state == "SUBMISSION_STATE_UNCERTAIN" then return "DiagnosticWarn" end
-	return (state.rejected or (receipt and receipt.state == "SUBMISSION_STATE_REJECTED")) and "DiagnosticError" or "DiagnosticInfo"
+	if state.rejected or (receipt and receipt.state == "SUBMISSION_STATE_REJECTED") then return "DiagnosticError" end
+	return state.target and "DiagnosticOk" or "DiagnosticInfo"
 end
 
 function M.log()

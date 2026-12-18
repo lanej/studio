@@ -111,11 +111,12 @@ try {
   send(":let g:copydesk_fixture_discovery = 'none' | CopydeskSession\r");
   await wait("No reachable agent conversations");
   send("\r:let g:copydesk_fixture_discovery = 'single' | CopydeskSession\r");
-  await wait("✦ Shipping API review · shipping:4");
+  await wait("● ✦ Shipping API review · shipping:4");
   await waitAbsent("Session❯");
   await capture("conversation-auto-connect");
   send("\r:CopydeskDisconnect\r");
   await wait("Disconnected");
+  await waitAbsent("● ✦ Shipping API review");
   // First use lazily discovers the unique endpoint and preserves the source.
   send("\r:3,5CopydeskQueue First message without a connection.\r");
   await wait("1 message pending");
@@ -127,6 +128,7 @@ try {
   await wait("0 messages pending");
   send("\r:CopydeskDisconnect\r");
   await wait("Disconnected");
+  await waitAbsent("● ✦ Shipping API review");
   send("\r:let g:copydesk_fixture_discovery = 'multiple' | CopydeskSession\r");
   if (process.env["COPYDESK_FZF_LUA"]) {
     await wait("Session❯");
@@ -143,7 +145,7 @@ try {
     send("2\r");
   }
   await waitAbsent("Session❯");
-  await wait("✦ Shipping API review · shipping:4");
+  await wait("● ✦ Shipping API review · shipping:4");
   send("\r");
   send("4G0");
   send("A // unsaved review note\x1b");
@@ -174,7 +176,7 @@ try {
   await waitAbsent("Session❯");
   await pty.pump(150);
   send("\r");
-  await wait("✦ Shipping API review · shipping:4 · 2 pending");
+  await wait("● ✦ Shipping API review · shipping:4 · 2 pending");
   if (process.env["COPYDESK_FZF_LUA"]) {
     send(":CopydeskPending\r");
     await wait("Pending❯");
@@ -337,7 +339,7 @@ try {
     send("1\r");
   }
   await waitAbsent("Session❯");
-  await wait(" Carrier rate changes · codex-fi");
+  await wait("●  Carrier rate changes · codex-fi");
   await capture("conversation-codex-target");
   send("\r:CopydeskSend Send to the new target.\r");
   await wait("↑ ▰▱▱▱  ↓ ▱▱▱▱");

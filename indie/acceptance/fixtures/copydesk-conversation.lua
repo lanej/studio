@@ -92,7 +92,7 @@ require("copydesk").setup({})
 local conversation = require("copydesk_conversation")
 _G.CopydeskStatus = function()
 	local text = conversation.statusline()
-	return text ~= "" and ("%#" .. conversation.statusline_color() .. "#" .. text .. "%*") or ""
+	return text ~= "" and ("%#" .. conversation.statusline_color() .. "#" .. text:gsub("%%", "%%%%") .. "%*") or ""
 end
 _G.CopydeskFixtureStatusline = function()
 	if vim.bo.filetype == "fzf" then return "%= %{%v:lua.CopydeskStatus()%} " end
