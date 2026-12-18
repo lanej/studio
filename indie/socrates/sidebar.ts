@@ -219,7 +219,7 @@ function localProgress(plan: ImplementationPresentation, theme: StatusTheme, wid
   const done = plan.counts[ImplementationState.Closed];
   const total = plan.rows.length;
   const fraction = done / total;
-  const label = `${dock && width >= 32 ? "Local plan  " : ""}${String(done)}/${String(total)} done`;
+  const label = `${dock && width >= 32 ? (plan.native ? "OpenSpec  " : "Local plan  ") : ""}${String(done)}/${String(total)} done`;
   const percent = `${String(Math.round(100 * fraction))}%`;
   const cells = width - visibleWidth(label) - 8;
   if (cells < 4) return truncateToWidth(`${label} · ${percent}`, width);

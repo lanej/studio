@@ -88,7 +88,7 @@ export class Discoveries {
     if (!record) throw new Error(`Unknown discovery: ${id}`);
     return record;
   }
-  create(project: string, conversation: string, title: string): Discovery {
+  create(project: string, conversation: string, title: string, openSpec?: Discovery["openSpec"]): Discovery {
     const record: Discovery = {
       id: randomUUID(),
       title,
@@ -96,6 +96,7 @@ export class Discoveries {
       conversation,
       revision: randomUUID(),
       history: [],
+      ...(openSpec === undefined ? {} : { openSpec }),
       leadPlan: { mode: LeadMode.Planning, draft: null },
     };
     return this.insert(record);
@@ -164,6 +165,7 @@ export class Discoveries {
     const record = this.get(id);
     if (!handoff && record.handoff && record.handoff.phase !== HandoffPhase.Complete)
       throw new Error("The approved handoff is pending or uncertain; reconcile it before editing this discovery");
+    const native = record.openSpec;
     const retained = record.handoff !== undefined || record.approved !== undefined;
     const previous = record.specification;
     const status = previous?.status;
@@ -183,6 +185,13 @@ export class Discoveries {
       assertCurrentFiles(record, this.directory);
     }
     const checked = discoverySchema.parse(record);
+    if (native && !checked.openSpec) throw new Error("Native discovery binding cannot be silently removed");
+    if (checked.openSpec &&
+      (checked.specification || checked.leadPlan.draft !== null || checked.localProgress ||
+        checked.approved !== undefined || checked.handoff || checked.graph ||
+        checked.openSpec.project !== checked.project)) {
+      throw new Error("Native OpenSpec discoveries cannot maintain a parallel Studio plan or handoff");
+    }
     reconcileLocalProgress(checked, previousDraft);
     this.db.query("UPDATE discoveries SET record=? WHERE id=?").run(JSON.stringify(checked), id);
     return checked;
