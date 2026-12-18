@@ -687,7 +687,9 @@ export default function (pi) {
     "Native Pi cancellation, immutable bundle and mapped shared-host identity, exact transcript/branch restoration, changed-process and active-subprocess refusal, and no replay passed.",
   );
 } catch (error) {
-  const diagnostics = [first?.errors, background?.errors, resumed?.errors].filter((message) => message);
+  const diagnostics = [first?.errors, background?.errors, resumed?.errors].filter(
+    (message) => (message?.length ?? 0) > 0,
+  );
   if (diagnostics.length > 0) console.error(diagnostics.join("\n"));
   throw error;
 } finally {
