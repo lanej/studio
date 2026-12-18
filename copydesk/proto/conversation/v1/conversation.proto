@@ -42,7 +42,7 @@ message ContextReference {
   ReferenceRange range = 2;
   // Snapshot of the editor text, not a request to read or write a file.
   string captured_text = 3 [(buf.validate.field).string.max_len = 100000];
-  string digest = 4 [(buf.validate.field).string = {min_len: 64, max_len: 64}];
+  string digest = 4 [(buf.validate.field).string.len = 64];
   bool dirty = 5;
 }
 

@@ -1620,8 +1620,7 @@
         "optional": false,
         "rules": {
           "string": {
-            "minLen": "64",
-            "maxLen": "64"
+            "len": "64"
           }
         }
       },
