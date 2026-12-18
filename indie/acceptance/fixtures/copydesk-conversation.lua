@@ -96,12 +96,16 @@ _G.CopydeskFixtureStatusline = function()
 	return " %f %m %= %{%v:lua.CopydeskStatus()%}  %{&filetype}  %l:%c "
 end
 local root = vim.uv.fs_realpath(vim.uv.cwd())
-local function target(provider, title, id)
+local function target(provider, title, id, zellij)
 	return { codex = true, session = { identity = { provider = provider, project = root, conversationId = id, generation = "fixture" },
-		title = title, available = true, reason = "" } }
+		title = title, available = true, reason = "", zellij = zellij } }
 end
 conversation.codex_sessions = function(callback)
-	callback({ target("indie", "Shipping API review", "indie-fixture"), target("codex", "Carrier rate changes", "codex-fixture") })
+	callback({
+		target("indie", "Shipping API review", "ship-b-002", { session = "research", pane = "3" }),
+		target("codex", "Carrier rate changes", "codex-fixture"),
+		target("indie", "Shipping API review", "ship-a-001", { session = "shipping", pane = "4" }),
+	})
 end
 local retained
 local attempts = 0
@@ -121,7 +125,7 @@ conversation.codex_call = function(_, method, value, callback)
 				callback({ receipt = { requestId = retained.requestId, target = retained.target,
 					state = "SUBMISSION_STATE_QUEUED", reason = "", responseId = "" } })
 			end
-		end, 1400)
+		end, 2000)
 	else
 		assert(retained)
 		callback({ receipt = { requestId = retained.requestId, target = retained.target,

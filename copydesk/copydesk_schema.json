@@ -1512,6 +1512,36 @@
         "scalar": 9,
         "optional": false,
         "rules": {}
+      },
+      {
+        "name": "zellij",
+        "jsonName": "zellij",
+        "kind": "message",
+        "message": "ZellijLocation",
+        "optional": false,
+        "rules": {}
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
+  },
+  "ZellijLocation": {
+    "fields": [
+      {
+        "name": "session",
+        "jsonName": "session",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {}
+      },
+      {
+        "name": "pane",
+        "jsonName": "pane",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {}
       }
     ],
     "oneofs": [],

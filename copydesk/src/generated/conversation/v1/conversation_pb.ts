@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file conversation/v1/conversation.proto.
  */
 export const file_conversation_v1_conversation: GenFile = /*@__PURE__*/
-  fileDesc("CiJjb252ZXJzYXRpb24vdjEvY29udmVyc2F0aW9uLnByb3RvEg9jb252ZXJzYXRpb24udjEihQEKD1Nlc3Npb25JZGVudGl0eRIZCghwcm92aWRlchgBIAEoCUIHukgEcgIQARIYCgdwcm9qZWN0GAIgASgJQge6SARyAhABEiAKD2NvbnZlcnNhdGlvbl9pZBgDIAEoCUIHukgEcgIQARIbCgpnZW5lcmF0aW9uGAQgASgJQge6SARyAhABIoIBChJTZXNzaW9uRGVzY3JpcHRpb24SOgoIaWRlbnRpdHkYASABKAsyIC5jb252ZXJzYXRpb24udjEuU2Vzc2lvbklkZW50aXR5Qga6SAPIAQESDQoFdGl0bGUYAiABKAkSEQoJYXZhaWxhYmxlGAMgASgIEg4KBnJlYXNvbhgEIAEoCSJICg5SZWZlcmVuY2VSYW5nZRIbCgpzdGFydF9saW5lGAEgASgNQge6SAQqAiAAEhkKCGVuZF9saW5lGAIgASgNQge6SAQqAiAAIqgBChBDb250ZXh0UmVmZXJlbmNlEhgKBHBhdGgYASABKAlCCrpIB3IFEAEYgCASLgoFcmFuZ2UYAiABKAsyHy5jb252ZXJzYXRpb24udjEuUmVmZXJlbmNlUmFuZ2USIAoNY2FwdHVyZWRfdGV4dBgDIAEoCUIJukgGcgQYoI0GEhkKBmRpZ2VzdBgEIAEoCUIJukgGcgQQQBhAEg0KBWRpcnR5GAUgASgIInEKE0NvbnZlcnNhdGlvbk1lc3NhZ2USGQoEdGV4dBgBIAEoCUILukgIcgYQARignAESPwoKcmVmZXJlbmNlcxgCIAMoCzIhLmNvbnZlcnNhdGlvbi52MS5Db250ZXh0UmVmZXJlbmNlQgi6SAWSAQIQICK2AQoWQ29udmVyc2F0aW9uU3VibWlzc2lvbhI4CgZ0YXJnZXQYASABKAsyIC5jb252ZXJzYXRpb24udjEuU2Vzc2lvbklkZW50aXR5Qga6SAPIAQESHgoKcmVxdWVzdF9pZBgCIAEoCUIKukgHcgUQARjIARJCCghtZXNzYWdlcxgDIAMoCzIkLmNvbnZlcnNhdGlvbi52MS5Db252ZXJzYXRpb25NZXNzYWdlQgq6SAeSAQQIARAgIswBChFTdWJtaXNzaW9uUmVjZWlwdBIbCgpyZXF1ZXN0X2lkGAEgASgJQge6SARyAhABEjgKBnRhcmdldBgCIAEoCzIgLmNvbnZlcnNhdGlvbi52MS5TZXNzaW9uSWRlbnRpdHlCBrpIA8gBARI7CgVzdGF0ZRgDIAEoDjIgLmNvbnZlcnNhdGlvbi52MS5TdWJtaXNzaW9uU3RhdGVCCrpIB4IBBBABIAASDgoGcmVhc29uGAQgASgJEhMKC3Jlc3BvbnNlX2lkGAUgASgJIhMKEUdldFNlc3Npb25SZXF1ZXN0IlIKEkdldFNlc3Npb25SZXNwb25zZRI8CgdzZXNzaW9uGAEgASgLMiMuY29udmVyc2F0aW9uLnYxLlNlc3Npb25EZXNjcmlwdGlvbkIGukgDyAEBIlwKFVN1Ym1pdE1lc3NhZ2VzUmVxdWVzdBJDCgpzdWJtaXNzaW9uGAEgASgLMicuY29udmVyc2F0aW9uLnYxLkNvbnZlcnNhdGlvblN1Ym1pc3Npb25CBrpIA8gBASJVChZTdWJtaXRNZXNzYWdlc1Jlc3BvbnNlEjsKB3JlY2VpcHQYASABKAsyIi5jb252ZXJzYXRpb24udjEuU3VibWlzc2lvblJlY2VpcHRCBrpIA8gBASJwChRHZXRTdWJtaXNzaW9uUmVxdWVzdBI4CgZ0YXJnZXQYASABKAsyIC5jb252ZXJzYXRpb24udjEuU2Vzc2lvbklkZW50aXR5Qga6SAPIAQESHgoKcmVxdWVzdF9pZBgCIAEoCUIKukgHcgUQARjIASJUChVHZXRTdWJtaXNzaW9uUmVzcG9uc2USOwoHcmVjZWlwdBgBIAEoCzIiLmNvbnZlcnNhdGlvbi52MS5TdWJtaXNzaW9uUmVjZWlwdEIGukgDyAEBKs0BCg9TdWJtaXNzaW9uU3RhdGUSIAocU1VCTUlTU0lPTl9TVEFURV9VTlNQRUNJRklFRBAAEhsKF1NVQk1JU1NJT05fU1RBVEVfUVVFVUVEEAESHQoZU1VCTUlTU0lPTl9TVEFURV9BV0FJVElORxACEh0KGVNVQk1JU1NJT05fU1RBVEVfQU5TV0VSRUQQAxIdChlTVUJNSVNTSU9OX1NUQVRFX1JFSkVDVEVEEAQSHgoaU1VCTUlTU0lPTl9TVEFURV9VTkNFUlRBSU4QBTKvAgoTQ29udmVyc2F0aW9uU2VydmljZRJVCgpHZXRTZXNzaW9uEiIuY29udmVyc2F0aW9uLnYxLkdldFNlc3Npb25SZXF1ZXN0GiMuY29udmVyc2F0aW9uLnYxLkdldFNlc3Npb25SZXNwb25zZRJhCg5TdWJtaXRNZXNzYWdlcxImLmNvbnZlcnNhdGlvbi52MS5TdWJtaXRNZXNzYWdlc1JlcXVlc3QaJy5jb252ZXJzYXRpb24udjEuU3VibWl0TWVzc2FnZXNSZXNwb25zZRJeCg1HZXRTdWJtaXNzaW9uEiUuY29udmVyc2F0aW9uLnYxLkdldFN1Ym1pc3Npb25SZXF1ZXN0GiYuY29udmVyc2F0aW9uLnYxLkdldFN1Ym1pc3Npb25SZXNwb25zZWIGcHJvdG8z", [file_buf_validate_validate]);
+  fileDesc("CiJjb252ZXJzYXRpb24vdjEvY29udmVyc2F0aW9uLnByb3RvEg9jb252ZXJzYXRpb24udjEihQEKD1Nlc3Npb25JZGVudGl0eRIZCghwcm92aWRlchgBIAEoCUIHukgEcgIQARIYCgdwcm9qZWN0GAIgASgJQge6SARyAhABEiAKD2NvbnZlcnNhdGlvbl9pZBgDIAEoCUIHukgEcgIQARIbCgpnZW5lcmF0aW9uGAQgASgJQge6SARyAhABIrMBChJTZXNzaW9uRGVzY3JpcHRpb24SOgoIaWRlbnRpdHkYASABKAsyIC5jb252ZXJzYXRpb24udjEuU2Vzc2lvbklkZW50aXR5Qga6SAPIAQESDQoFdGl0bGUYAiABKAkSEQoJYXZhaWxhYmxlGAMgASgIEg4KBnJlYXNvbhgEIAEoCRIvCgZ6ZWxsaWoYBSABKAsyHy5jb252ZXJzYXRpb24udjEuWmVsbGlqTG9jYXRpb24iLwoOWmVsbGlqTG9jYXRpb24SDwoHc2Vzc2lvbhgBIAEoCRIMCgRwYW5lGAIgASgJIkgKDlJlZmVyZW5jZVJhbmdlEhsKCnN0YXJ0X2xpbmUYASABKA1CB7pIBCoCIAASGQoIZW5kX2xpbmUYAiABKA1CB7pIBCoCIAAiqAEKEENvbnRleHRSZWZlcmVuY2USGAoEcGF0aBgBIAEoCUIKukgHcgUQARiAIBIuCgVyYW5nZRgCIAEoCzIfLmNvbnZlcnNhdGlvbi52MS5SZWZlcmVuY2VSYW5nZRIgCg1jYXB0dXJlZF90ZXh0GAMgASgJQgm6SAZyBBigjQYSGQoGZGlnZXN0GAQgASgJQgm6SAZyBBBAGEASDQoFZGlydHkYBSABKAgicQoTQ29udmVyc2F0aW9uTWVzc2FnZRIZCgR0ZXh0GAEgASgJQgu6SAhyBhABGKCcARI/CgpyZWZlcmVuY2VzGAIgAygLMiEuY29udmVyc2F0aW9uLnYxLkNvbnRleHRSZWZlcmVuY2VCCLpIBZIBAhAgIrYBChZDb252ZXJzYXRpb25TdWJtaXNzaW9uEjgKBnRhcmdldBgBIAEoCzIgLmNvbnZlcnNhdGlvbi52MS5TZXNzaW9uSWRlbnRpdHlCBrpIA8gBARIeCgpyZXF1ZXN0X2lkGAIgASgJQgq6SAdyBRABGMgBEkIKCG1lc3NhZ2VzGAMgAygLMiQuY29udmVyc2F0aW9uLnYxLkNvbnZlcnNhdGlvbk1lc3NhZ2VCCrpIB5IBBAgBECAizAEKEVN1Ym1pc3Npb25SZWNlaXB0EhsKCnJlcXVlc3RfaWQYASABKAlCB7pIBHICEAESOAoGdGFyZ2V0GAIgASgLMiAuY29udmVyc2F0aW9uLnYxLlNlc3Npb25JZGVudGl0eUIGukgDyAEBEjsKBXN0YXRlGAMgASgOMiAuY29udmVyc2F0aW9uLnYxLlN1Ym1pc3Npb25TdGF0ZUIKukgHggEEEAEgABIOCgZyZWFzb24YBCABKAkSEwoLcmVzcG9uc2VfaWQYBSABKAkiEwoRR2V0U2Vzc2lvblJlcXVlc3QiUgoSR2V0U2Vzc2lvblJlc3BvbnNlEjwKB3Nlc3Npb24YASABKAsyIy5jb252ZXJzYXRpb24udjEuU2Vzc2lvbkRlc2NyaXB0aW9uQga6SAPIAQEiXAoVU3VibWl0TWVzc2FnZXNSZXF1ZXN0EkMKCnN1Ym1pc3Npb24YASABKAsyJy5jb252ZXJzYXRpb24udjEuQ29udmVyc2F0aW9uU3VibWlzc2lvbkIGukgDyAEBIlUKFlN1Ym1pdE1lc3NhZ2VzUmVzcG9uc2USOwoHcmVjZWlwdBgBIAEoCzIiLmNvbnZlcnNhdGlvbi52MS5TdWJtaXNzaW9uUmVjZWlwdEIGukgDyAEBInAKFEdldFN1Ym1pc3Npb25SZXF1ZXN0EjgKBnRhcmdldBgBIAEoCzIgLmNvbnZlcnNhdGlvbi52MS5TZXNzaW9uSWRlbnRpdHlCBrpIA8gBARIeCgpyZXF1ZXN0X2lkGAIgASgJQgq6SAdyBRABGMgBIlQKFUdldFN1Ym1pc3Npb25SZXNwb25zZRI7CgdyZWNlaXB0GAEgASgLMiIuY29udmVyc2F0aW9uLnYxLlN1Ym1pc3Npb25SZWNlaXB0Qga6SAPIAQEqzQEKD1N1Ym1pc3Npb25TdGF0ZRIgChxTVUJNSVNTSU9OX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXU1VCTUlTU0lPTl9TVEFURV9RVUVVRUQQARIdChlTVUJNSVNTSU9OX1NUQVRFX0FXQUlUSU5HEAISHQoZU1VCTUlTU0lPTl9TVEFURV9BTlNXRVJFRBADEh0KGVNVQk1JU1NJT05fU1RBVEVfUkVKRUNURUQQBBIeChpTVUJNSVNTSU9OX1NUQVRFX1VOQ0VSVEFJThAFMq8CChNDb252ZXJzYXRpb25TZXJ2aWNlElUKCkdldFNlc3Npb24SIi5jb252ZXJzYXRpb24udjEuR2V0U2Vzc2lvblJlcXVlc3QaIy5jb252ZXJzYXRpb24udjEuR2V0U2Vzc2lvblJlc3BvbnNlEmEKDlN1Ym1pdE1lc3NhZ2VzEiYuY29udmVyc2F0aW9uLnYxLlN1Ym1pdE1lc3NhZ2VzUmVxdWVzdBonLmNvbnZlcnNhdGlvbi52MS5TdWJtaXRNZXNzYWdlc1Jlc3BvbnNlEl4KDUdldFN1Ym1pc3Npb24SJS5jb252ZXJzYXRpb24udjEuR2V0U3VibWlzc2lvblJlcXVlc3QaJi5jb252ZXJzYXRpb24udjEuR2V0U3VibWlzc2lvblJlc3BvbnNlYgZwcm90bzM", [file_buf_validate_validate]);
 
 /**
  * @generated from message conversation.v1.SessionIdentity
@@ -68,6 +68,13 @@ export type SessionDescription = Message<"conversation.v1.SessionDescription"> &
    * @generated from field: string reason = 4;
    */
   reason: string;
+
+  /**
+   * Optional presentation context, never part of the routing identity.
+   *
+   * @generated from field: conversation.v1.ZellijLocation zellij = 5;
+   */
+  zellij?: ZellijLocation | undefined;
 };
 
 /**
@@ -76,6 +83,28 @@ export type SessionDescription = Message<"conversation.v1.SessionDescription"> &
  */
 export const SessionDescriptionSchema: GenMessage<SessionDescription> = /*@__PURE__*/
   messageDesc(file_conversation_v1_conversation, 1);
+
+/**
+ * @generated from message conversation.v1.ZellijLocation
+ */
+export type ZellijLocation = Message<"conversation.v1.ZellijLocation"> & {
+  /**
+   * @generated from field: string session = 1;
+   */
+  session: string;
+
+  /**
+   * @generated from field: string pane = 2;
+   */
+  pane: string;
+};
+
+/**
+ * Describes the message conversation.v1.ZellijLocation.
+ * Use `create(ZellijLocationSchema)` to create a new message.
+ */
+export const ZellijLocationSchema: GenMessage<ZellijLocation> = /*@__PURE__*/
+  messageDesc(file_conversation_v1_conversation, 2);
 
 /**
  * @generated from message conversation.v1.ReferenceRange
@@ -97,7 +126,7 @@ export type ReferenceRange = Message<"conversation.v1.ReferenceRange"> & {
  * Use `create(ReferenceRangeSchema)` to create a new message.
  */
 export const ReferenceRangeSchema: GenMessage<ReferenceRange> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_conversation, 2);
+  messageDesc(file_conversation_v1_conversation, 3);
 
 /**
  * @generated from message conversation.v1.ContextReference
@@ -136,7 +165,7 @@ export type ContextReference = Message<"conversation.v1.ContextReference"> & {
  * Use `create(ContextReferenceSchema)` to create a new message.
  */
 export const ContextReferenceSchema: GenMessage<ContextReference> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_conversation, 3);
+  messageDesc(file_conversation_v1_conversation, 4);
 
 /**
  * @generated from message conversation.v1.ConversationMessage
@@ -158,7 +187,7 @@ export type ConversationMessage = Message<"conversation.v1.ConversationMessage">
  * Use `create(ConversationMessageSchema)` to create a new message.
  */
 export const ConversationMessageSchema: GenMessage<ConversationMessage> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_conversation, 4);
+  messageDesc(file_conversation_v1_conversation, 5);
 
 /**
  * @generated from message conversation.v1.ConversationSubmission
@@ -185,7 +214,7 @@ export type ConversationSubmission = Message<"conversation.v1.ConversationSubmis
  * Use `create(ConversationSubmissionSchema)` to create a new message.
  */
 export const ConversationSubmissionSchema: GenMessage<ConversationSubmission> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_conversation, 5);
+  messageDesc(file_conversation_v1_conversation, 6);
 
 /**
  * @generated from message conversation.v1.SubmissionReceipt
@@ -222,7 +251,7 @@ export type SubmissionReceipt = Message<"conversation.v1.SubmissionReceipt"> & {
  * Use `create(SubmissionReceiptSchema)` to create a new message.
  */
 export const SubmissionReceiptSchema: GenMessage<SubmissionReceipt> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_conversation, 6);
+  messageDesc(file_conversation_v1_conversation, 7);
 
 /**
  * @generated from message conversation.v1.GetSessionRequest
@@ -235,7 +264,7 @@ export type GetSessionRequest = Message<"conversation.v1.GetSessionRequest"> & {
  * Use `create(GetSessionRequestSchema)` to create a new message.
  */
 export const GetSessionRequestSchema: GenMessage<GetSessionRequest> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_conversation, 7);
+  messageDesc(file_conversation_v1_conversation, 8);
 
 /**
  * @generated from message conversation.v1.GetSessionResponse
@@ -252,7 +281,7 @@ export type GetSessionResponse = Message<"conversation.v1.GetSessionResponse"> &
  * Use `create(GetSessionResponseSchema)` to create a new message.
  */
 export const GetSessionResponseSchema: GenMessage<GetSessionResponse> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_conversation, 8);
+  messageDesc(file_conversation_v1_conversation, 9);
 
 /**
  * @generated from message conversation.v1.SubmitMessagesRequest
@@ -269,7 +298,7 @@ export type SubmitMessagesRequest = Message<"conversation.v1.SubmitMessagesReque
  * Use `create(SubmitMessagesRequestSchema)` to create a new message.
  */
 export const SubmitMessagesRequestSchema: GenMessage<SubmitMessagesRequest> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_conversation, 9);
+  messageDesc(file_conversation_v1_conversation, 10);
 
 /**
  * @generated from message conversation.v1.SubmitMessagesResponse
@@ -286,7 +315,7 @@ export type SubmitMessagesResponse = Message<"conversation.v1.SubmitMessagesResp
  * Use `create(SubmitMessagesResponseSchema)` to create a new message.
  */
 export const SubmitMessagesResponseSchema: GenMessage<SubmitMessagesResponse> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_conversation, 10);
+  messageDesc(file_conversation_v1_conversation, 11);
 
 /**
  * @generated from message conversation.v1.GetSubmissionRequest
@@ -308,7 +337,7 @@ export type GetSubmissionRequest = Message<"conversation.v1.GetSubmissionRequest
  * Use `create(GetSubmissionRequestSchema)` to create a new message.
  */
 export const GetSubmissionRequestSchema: GenMessage<GetSubmissionRequest> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_conversation, 11);
+  messageDesc(file_conversation_v1_conversation, 12);
 
 /**
  * @generated from message conversation.v1.GetSubmissionResponse
@@ -325,7 +354,7 @@ export type GetSubmissionResponse = Message<"conversation.v1.GetSubmissionRespon
  * Use `create(GetSubmissionResponseSchema)` to create a new message.
  */
 export const GetSubmissionResponseSchema: GenMessage<GetSubmissionResponse> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_conversation, 12);
+  messageDesc(file_conversation_v1_conversation, 13);
 
 /**
  * @generated from enum conversation.v1.SubmissionState

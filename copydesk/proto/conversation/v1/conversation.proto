@@ -23,6 +23,13 @@ message SessionDescription {
   string title = 2;
   bool available = 3;
   string reason = 4;
+  // Optional presentation context, never part of the routing identity.
+  ZellijLocation zellij = 5;
+}
+
+message ZellijLocation {
+  string session = 1;
+  string pane = 2;
 }
 
 message ReferenceRange {

@@ -69,11 +69,11 @@ Use Neovim's `:write` to submit a revision-checked edit. Clean buffers follow ch
 
 ## Send messages from ordinary files
 
-This workflow does not need a specification, plan, Morris, Beads, or a document pane. Run `:CopydeskConnect` and select an existing Indie or compatible Codex conversation. Indie advertises its private Connect RPC endpoint by default (`integrations.conversationApi.enabled = false` opts out); Codex discovery requires an existing native app-server control socket with queue support. The Codex helper also requires Bun and Copydesk's installed dependencies (`bun install --frozen-lockfile` in this package). It never launches or resumes a conversation.
+This workflow does not need a specification, plan, Morris, Beads, or a document pane. Run `:CopydeskSession` (or `:CopydeskConnect`) and select an existing Indie or compatible Codex conversation. The FZF-Lua selector shows the exact conversation, checkout and, when advertised by Indie, its Zellij session and terminal pane. It ranks the current checkout first, then the current Zellij session within that checkout; explicit selection is always required. Zellij is optional and never serves as the routing identity. Codex threads without verified terminal context remain selectable by native ID. A queued draft or captured references cannot be retargeted by switching sessions. Indie advertises its private Connect RPC endpoint by default (`integrations.conversationApi.enabled = false` opts out); Codex discovery requires an existing native app-server control socket with queue support. The Codex helper also requires Bun and Copydesk's installed dependencies (`bun install --frozen-lockfile` in this package). It never launches or resumes a conversation.
 
 | Command | Action |
 | --- | --- |
-| `:CopydeskConnect` | Choose the exact existing conversation and checkout. |
+| `:CopydeskSession` / `:CopydeskConnect` | Choose the exact existing conversation and checkout. |
 | `:CopydeskSend [message]` | Send one message, optionally with an Ex/Visual line range. |
 | `:CopydeskReference` | Capture a named file or selected lines for the next message. |
 | `:CopydeskQueue [message]` | Add a message and references to the local batch. |
@@ -83,18 +83,19 @@ This workflow does not need a specification, plan, Morris, Beads, or a document 
 | `:CopydeskLog` | Inspect the latest local activity, including sending, receipt and error events. |
 | `:CopydeskDiscard` / `:CopydeskDisconnect` | Explicitly abandon local drafts or disconnect. |
 
-A Visual selection followed by `:CopydeskQueue` opens an inline comment prompt. Queueing shows a lightweight `vim.notify` count, which Noice can render through its usual notification routing. References retain exact captured text, including unsaved changes; they do not save files. A batch is one native user input with its messages in insertion order. No mandatory review is needed. The host distinguishes queued input from an observed answer; the full response stays in the owning conversation. An uncertain delivery must not be automatically retried.
+A Visual selection followed by `:CopydeskQueue` opens an inline comment prompt with the destination. Queueing shows a lightweight `vim.notify` count and destination, which Noice can render through its usual notification routing. References retain exact captured text, including unsaved changes; they do not save files. A batch is one native user input with its messages in insertion order. No mandatory review is needed. The host distinguishes queued input from an observed answer; the full response stays in the owning conversation. An uncertain delivery must not be automatically retried.
 
 The FZF-Lua preview adapts between stacked and side-by-side layouts and shows the full, wrapped, scrollable message plus immutable captured source, including line numbers and unsaved/stale indicators. Markdown, fenced code, and source references use the active Neovim colorscheme via Tree-sitter or the installed Vim syntax definitions; unknown languages remain plain text. Use the existing FZF-Lua preview scroll bindings to read long messages. When editing a pending message, Copydesk opens a regular Markdown edit split. Use `:wq` to save and close, or `:q!` to abandon unsaved edits. Writing updates only the local message, not the source references or host conversation. Without FZF-Lua, the pending-message selector uses `vim.ui.select`; send-all still works directly.
 
-Bind the two optional global shortcuts in your Neovim config (choose keys that do not conflict with your mappings):
+Bind optional global shortcuts in your Neovim config (choose keys that do not conflict with your mappings):
 
 ```lua
+vim.keymap.set("n", "<localleader>st", "<cmd>CopydeskSession<cr>", { desc = "Copydesk destination" })
 vim.keymap.set("n", "<localleader>sq", "<cmd>CopydeskPending<cr>", { desc = "Copydesk pending messages" })
 vim.keymap.set("n", "<localleader>sa", "<cmd>CopydeskSendAll<cr>", { desc = "Copydesk send all pending messages" })
 ```
 
-Noice receives the standard Neovim notifications with info, warning, and error severity. Optionally add this component to an existing Lualine section for a persistent pending count, an indeterminate spinner while waiting for admission, and rejected/unconfirmed states:
+Noice receives the standard Neovim notifications with info, warning, and error severity. Optionally add this component to an existing Lualine section for a persistent destination and pending count, an indeterminate spinner while waiting for admission, and rejected/unconfirmed states:
 
 ```lua
 {

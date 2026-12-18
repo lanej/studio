@@ -94,11 +94,17 @@ export function registerConversationApi(pi: ExtensionAPI, blocked: (ctx: Extensi
         conversationId: context.sessionManager.getSessionId(), generation: randomUUID(),
       });
       target = identity;
+      // The receiving process reports its own terminal context. It is a hint,
+      // not a destination address or a requirement for the Connect endpoint.
+      const zellijSession = process.env["ZELLIJ_SESSION_NAME"];
+      const zellijPane = /^(?:terminal_)?(\d+)$/u.exec(process.env["ZELLIJ_PANE_ID"] ?? "")?.[1] ?? "";
+      const zellij = zellijSession ? { session: zellijSession, pane: zellijPane } : undefined;
       const candidate = await serveConversation({
         describe: () => create(SessionDescriptionSchema, {
           identity,
           title: context.sessionManager.getSessionName() ?? "Indie conversation",
           available: target === identity && ctx !== undefined,
+          ...(zellij ? { zellij } : {}),
         }),
         submit: (submission) => {
           if (target !== identity || epoch !== generation) throw new ConnectError("Conversation activation ended", Code.FailedPrecondition);

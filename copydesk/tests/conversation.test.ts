@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { create, clone } from "@bufbuild/protobuf";
+import { create, clone, fromJson, toJson } from "@bufbuild/protobuf";
 import { createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import { createHash, randomUUID } from "node:crypto";
 import { serveConversation, receiptFor, renderSubmission, validateSubmission } from "../src/conversation.js";
 import {
-  ConversationService, ConversationSubmissionSchema, SessionIdentitySchema, SubmissionState,
+  ConversationService, ConversationSubmissionSchema, SessionDescriptionSchema, SessionIdentitySchema, SubmissionState,
   type ConversationSubmission, type SubmissionReceipt,
 } from "../src/generated/conversation/v1/conversation_pb.js";
 
@@ -66,4 +66,19 @@ test("immutable ordered message snapshots validate without transport", () => {
   assert.throws(() => validateSubmission(invalid));
   invalid.messages = [];
   assert.throws(() => validateSubmission(invalid));
+});
+
+test("optional Zellij location is display context, not routing identity", () => {
+  const identity = create(SessionIdentitySchema, {
+    provider: "indie", project: "/tmp/worktree", conversationId: "thread", generation: "activation",
+  });
+  const session = create(SessionDescriptionSchema, {
+    identity, title: "Review", available: true, zellij: { session: "shipping", pane: "4" },
+  });
+  const roundtrip = fromJson(SessionDescriptionSchema, toJson(SessionDescriptionSchema, session));
+  assert.deepEqual(roundtrip.identity, identity);
+  assert.equal(roundtrip.zellij?.session, "shipping");
+  assert.equal(roundtrip.zellij?.pane, "4");
+  const standalone = create(SessionDescriptionSchema, { identity, title: "Standalone", available: true });
+  assert.equal(fromJson(SessionDescriptionSchema, toJson(SessionDescriptionSchema, standalone)).zellij, undefined);
 });

@@ -25,6 +25,13 @@ local function placement(source, buffer, first, last, footer)
 	local available = api.nvim_win_get_width(source)
 	local width = math.max(1, math.min(58, available - 2))
 	local col = math.max(0, math.min(starting.col - origin[2], available - width - 2))
+	-- The conversation caller supplies a destination, not keyboard instructions.
+	if type(footer) == "string" and vim.fn.strdisplaywidth(footer) > width then
+		while vim.fn.strdisplaywidth(footer) > width - 1 do
+			footer = vim.fn.strcharpart(footer, 0, vim.fn.strchars(footer) - 1)
+		end
+		footer = footer .. "…"
+	end
 	local bottom = vim.o.lines - vim.o.cmdheight
 	local above = ending.row + 3 > bottom and starting.row > 3
 	local top = origin[1] + ((vim.wo[source].winbar ~= "" or vim.go.winbar ~= "") and 1 or 0)

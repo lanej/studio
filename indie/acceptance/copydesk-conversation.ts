@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -67,7 +67,8 @@ pty = new NativePty([process.env["COPYDESK_NVIM"] ?? "nvim", "-u", join(root, "i
   "-i", "NONE", "src/rates.ts"], {
   cwd: project, columns: 110, rows: 30,
   env: { ...process.env, NO_COLOR: "", TERM: "xterm-256color", COLORTERM: "truecolor", COPYDESK_RUNTIME: join(root, "copydesk"),
-    COPYDESK_CAPTURE_SUBMISSION: submissionPath },
+    COPYDESK_CAPTURE_SUBMISSION: submissionPath,
+    ZELLIJ_SESSION_NAME: process.env["COPYDESK_FZF_LUA"] ? "shipping" : "", ZELLIJ_PANE_ID: process.env["COPYDESK_FZF_LUA"] ? "8" : "" },
   onData: (data) => { void screen.feed(data); },
 });
 const wait = async (needle: string) => {
@@ -94,17 +95,27 @@ const capture = async (name: string) => {
 };
 try {
   await wait("rankRates");
-  send(":CopydeskConnect\r");
-  await wait("Connect to an existing conversation");
-  await capture("conversation-picker");
-  // Alphabetical label order places Codex before Indie; select Indie explicitly.
-  send("2\r");
-  await wait("Connected to indie");
+  send(":CopydeskSession\r");
+  if (process.env["COPYDESK_FZF_LUA"]) {
+    await wait("Session❯");
+    await wait("Zellij  shipping:4");
+    await wait("current session");
+    await capture("conversation-picker");
+    // Same checkout and current Zellij session ranks ahead of the duplicate title.
+    send("\r");
+  } else {
+    // No Zellij context and no FZF-Lua: all targets remain explicitly selectable.
+    await wait("Session");
+    send("2\r");
+  }
+  await waitAbsent("Session❯");
+  await wait("indie / Shipping API review · shipping:4");
   send("\r");
   send("4G0");
   send("A // unsaved review note\x1b");
   send(":3,5CopydeskQueue\r");
   await wait(" › ");
+  await wait("→ indie / Shipping API review");
   send("Keep unavailable rates out of scoring.");
   await capture("conversation-comment");
   send("\r");
@@ -117,6 +128,19 @@ try {
   await wait("2 messages pending");
   await capture("conversation-pending-notice");
   send("\r");
+  // Trying to switch to a different conversation must not retarget a queued draft.
+  send(":CopydeskSession\r");
+  if (process.env["COPYDESK_FZF_LUA"]) {
+    await wait("Session❯");
+    send("Carrier rate changes\r");
+  } else {
+    await wait("Session");
+    send("1\r");
+  }
+  await waitAbsent("Session❯");
+  await pty.pump(150);
+  send("\r");
+  await wait("indie / Shipping API review · shipping:4 · 2 pending");
   if (process.env["COPYDESK_FZF_LUA"]) {
     send(":CopydeskPending\r");
     await wait("Pending❯");
@@ -163,7 +187,9 @@ try {
     await capture("conversation-long-preview");
     if (process.env["COPYDESK_FZF_NO_RPC"] === "1") {
       // The fixture renders the same production callback into private preview files.
-      const rendered = await readFile(join(project, ".copydesk-fixture-preview-4", "1"), "utf8");
+      const dirs = (await readdir(project)).filter((name) => name.startsWith(".copydesk-fixture-preview-"));
+      const latest = dirs.sort((a, b) => Number(b.split("-").at(-1)) - Number(a.split("-").at(-1)))[0]!;
+      const rendered = await readFile(join(project, latest, "1"), "utf8");
       for (const snippet of ["Acceptance criteria", "const enabled", "unsaved review note"]) {
         const line = rendered.split("\n").find((value) => value.replace(/\x1b\[[0-9;]+m/g, "").includes(snippet));
         assert(line?.includes("\x1b["), `preview syntax highlighting missing for ${snippet}`);
@@ -208,7 +234,7 @@ try {
     console.log("Picker edit and delete completed");
   } else {
     send(":CopydeskPending\r");
-    await wait("Copydesk · 2 messages pending");
+    await wait("2 messages pending");
     send("1\r");
     await wait("Pending message");
     send("1\r");
@@ -225,6 +251,8 @@ try {
   await wait("Submission queued");
   const submitted = JSON.parse(await readFile(submissionPath, "utf8"));
   assert.equal(submitted.target.provider, "indie");
+  assert.equal(submitted.target.conversationId, "ship-a-001");
+  assert(!("zellij" in submitted.target), "presentation hint must not become routing authority");
   assert.equal(submitted.messages.length, 2);
   assert.equal(submitted.messages[0].references[0].path, "src/rates.ts");
   assert(submitted.messages[0].references[0].capturedText.includes("unsaved review note"));
@@ -266,6 +294,23 @@ try {
   assert.equal(oneOff.messages.length, 1);
   assert.equal(oneOff.messages[0].text, "One-off source comment.");
   assert.equal(oneOff.messages[0].references[0].range.startLine, 3);
+  // After delivery, deliberately select an unrelated Codex session and send.
+  send("\r:CopydeskSession\r");
+  if (process.env["COPYDESK_FZF_LUA"]) {
+    await wait("Session❯");
+    send("Carrier rate changes\r");
+  } else {
+    await wait("Session");
+    send("1\r");
+  }
+  await waitAbsent("Session❯");
+  await wait("codex / Carrier rate changes · codex-fi");
+  await capture("conversation-codex-target");
+  send("\r:CopydeskSend Send to the new target.\r");
+  await wait("Sending 1");
+  await wait("Submission queued");
+  const switched = JSON.parse(await readFile(submissionPath, "utf8"));
+  assert.equal(switched.target.conversationId, "codex-fixture");
   // Smoke the actual Neovim lifecycle with controlled transport outcomes:
   // definitive failure leaves the draft editable; uncertainty prevents replay.
   send("\r:CopydeskQueue Reject this message.\r");
@@ -273,8 +318,10 @@ try {
   send("\r:CopydeskSendAll\r");
   await wait("Sending 1");
   await wait("Fixture rejected the input");
-  await wait("1 pending · rejected");
   await capture("conversation-error");
+  // The native message area can request acknowledgement for a long error.
+  send("\r");
+  await wait("1 pending · rejected");
   const rejectedAttempts = Number(await readFile(submissionPath + ".attempts", "utf8"));
   send("\r:CopydeskDiscard\r");
   await wait("Discard the Copydesk draft");
@@ -284,6 +331,7 @@ try {
   await wait("1 message pending");
   send("\r:CopydeskSendAll\r");
   await wait("Fixture lost the receipt");
+  send("\r");
   await wait("1 unconfirmed");
   send("\r:CopydeskSendAll\r");
   await wait("Reconcile the pending submission");

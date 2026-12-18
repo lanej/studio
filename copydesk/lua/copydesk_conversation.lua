@@ -25,6 +25,38 @@ local function notify(value, level)
 	refresh_status()
 end
 
+-- Human-readable destination context, independent of the routing identity.
+local function safe_text(value)
+	return vim.fn.strtrans(value or "")
+end
+
+local function zellij_label(target)
+	local zellij = target.session.zellij
+	if not zellij or zellij.session == "" then return nil end
+	return safe_text(zellij.session) .. (zellij.pane ~= "" and ":" .. safe_text(zellij.pane) or "")
+end
+
+local function fit(text, width)
+	if vim.fn.strdisplaywidth(text) <= width then return text end
+	local result = vim.fn.strcharpart(text, 0, width - 1)
+	while vim.fn.strdisplaywidth(result) > width - 1 do
+		result = vim.fn.strcharpart(result, 0, vim.fn.strchars(result) - 1)
+	end
+	return result .. "…"
+end
+
+local function destination(target)
+	local session = target.session
+	local identity = session.identity
+	local title = session.title ~= "" and safe_text(session.title) or identity.conversationId:sub(1, 8)
+	local context = zellij_label(target) or safe_text(identity.conversationId:sub(1, 8))
+	return safe_text(identity.provider) .. " / " .. fit(title, 32) .. " · " .. fit(context, 24)
+end
+
+local function addressed(value, target)
+	return target and (value .. " → " .. destination(target)) or value
+end
+
 local function count_label(count)
 	return count .. (count == 1 and " message" or " messages")
 end
@@ -35,7 +67,7 @@ end
 
 local function notify_pending()
 	if #state.draft == 0 then state.rejected = false end
-	notify(pending_label())
+	notify(addressed(pending_label(), state.target))
 end
 
 -- Honest, indeterminate progress until a native admission receipt arrives.
@@ -44,15 +76,18 @@ local spinner = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇",
 
 function M.statusline()
 	local pending = state.pending_draft
+	local target = pending and pending.target or state.target
+	if not target then return "" end
+	local label = destination(target)
 	if pending and pending.in_flight then
 		local frame = math.floor((uv.hrtime() - pending.started) / 125000000) % #spinner + 1
-		return spinner[frame] .. " Sending " .. #pending.request.messages
+		return label .. " · " .. spinner[frame] .. " Sending " .. #pending.request.messages
 	end
-	if pending then return #state.draft .. " unconfirmed" end
+	if pending then return label .. " · " .. #state.draft .. " unconfirmed" end
 	if #state.draft > 0 then
-		return #state.draft .. " pending" .. (state.rejected and " · rejected" or "")
+		return label .. " · " .. #state.draft .. " pending" .. (state.rejected and " · rejected" or "")
 	end
-	return ""
+	return label
 end
 
 function M.statusline_color()
@@ -111,10 +146,6 @@ local function call(target, method, request, callback)
 	http.call(target, method, request, callback, service)
 end
 
-local function label(target)
-	local session = target.session
-	return session.identity.provider .. " · " .. session.title .. " · " .. session.identity.project
-end
 
 local function current_root()
 	local path = api.nvim_buf_get_name(0)
@@ -128,33 +159,101 @@ local function choose_session(targets)
 		return
 	end
 	local root = current_root()
+	local function in_checkout(target) return target.session.identity.project == root end
+	local function in_zellij(target)
+		return vim.env.ZELLIJ_SESSION_NAME and target.session.zellij
+			and target.session.zellij.session == vim.env.ZELLIJ_SESSION_NAME
+	end
+	local function score(target)
+		-- The checkout takes precedence; the current Zellij session breaks ties.
+		return (in_checkout(target) and 2 or 0) + (in_zellij(target) and 1 or 0)
+	end
+	local function row_label(target)
+		local session, identity = target.session, target.session.identity
+		return safe_text(identity.provider) .. " / " .. safe_text(session.title ~= "" and session.title or "Untitled")
+			.. " · " .. safe_text(identity.conversationId:sub(1, 8))
+			.. (zellij_label(target) and (" · " .. zellij_label(target)) or "")
+			.. (not in_checkout(target) and (" · " .. safe_text(vim.fs.basename(identity.project))) or "")
+	end
 	table.sort(targets, function(a, b)
-		local aa, bb = a.session.identity.project == root, b.session.identity.project == root
-		if aa ~= bb then
-			return aa
-		end
-		return label(a) < label(b)
+		local aa, bb = score(a), score(b)
+		if aa ~= bb then return aa > bb end
+		return row_label(a) < row_label(b)
 	end)
-	vim.ui.select(targets, {
-		prompt = "Copydesk · Connect to an existing conversation",
-		format_item = function(item)
-			return (item.session.identity.project == root and "● " or "  ") .. label(item)
-		end,
-	}, function(target)
-		if not target then
-			return
-		end
+	local function select_target(target)
+		if not target or not mutable() then return end
 		if state.target and (#state.draft > 0 or #state.references > 0) and
 			not vim.deep_equal(state.target.session.identity, target.session.identity) then
-			notify("Draft belongs to the connected session; send or discard it before switching", vim.log.levels.WARN)
+			notify("Draft belongs to " .. destination(state.target) .. "; send or discard it before switching", vim.log.levels.WARN)
 			return
 		end
 		state.target = target
-		notify("Connected to " .. label(target))
-	end)
+		notify("Connected to " .. destination(target))
+	end
+	local ok, fzf = pcall(require, "fzf-lua")
+	if ok and type(fzf.fzf_exec) == "function" then
+		local entries, by_entry = {}, {}
+		for index, target in ipairs(targets) do
+			local current = state.target and vim.deep_equal(state.target.session.identity, target.session.identity)
+			local row = index .. "\t" .. (current and "● " or "  ") .. row_label(target)
+			table.insert(entries, row)
+			by_entry[row] = target
+		end
+		local preview = require("copydesk_preview")
+		fzf.fzf_exec(entries, {
+			prompt = "Session❯ ",
+			winopts = {
+				height = math.min(math.max(8, math.floor(vim.o.lines * 0.82)), math.max(12, #entries + 12)),
+				preview = { layout = "flex", vertical = "down:50%", horizontal = "right:50%",
+					flip_columns = 160, wrap = true, hidden = false, border = "border-line" },
+			},
+			previewer = false,
+			preview = { type = "data", fn = function(selected)
+				local item = selected and by_entry[selected[1]]
+				if not item then return {} end
+				local session, identity = item.session, item.session.identity
+				local lines = {
+					preview.label("Title", session.title ~= "" and session.title or "Untitled"),
+					preview.label("Comment", identity.provider .. " · " .. identity.conversationId),
+					"",
+					preview.label("Directory", identity.project) .. (in_checkout(item) and "  (current checkout)" or ""),
+				}
+				local terminal = zellij_label(item)
+				if terminal then
+					table.insert(lines, preview.label("Identifier", "Zellij  " .. terminal)
+						.. (in_zellij(item) and "  (current session)" or ""))
+				end
+				if session.reason ~= "" then
+					table.insert(lines, "")
+					table.insert(lines, preview.label("Comment", session.reason))
+				end
+				return lines
+			end },
+			fzf_colors = {
+				true,
+				["bg+"] = { "bg", "FzfLuaFzfNormal" },
+				["fg+"] = { "fg", "FzfLuaFzfNormal", "regular" },
+				["hl+"] = { "fg", "FzfLuaFzfMatch", "regular" },
+			},
+			no_resume = true,
+			fzf_opts = { ["--no-sort"] = true, ["--no-multi"] = true, ["--select-1"] = false,
+				["--exit-0"] = false, ["--delimiter"] = "\t", ["--with-nth"] = "2.." },
+			headers = false,
+			actions = { ["enter"] = function(selected)
+				local target = selected and by_entry[selected[1]]
+				vim.schedule(function() select_target(target) end)
+			end },
+		})
+		return
+	end
+	vim.ui.select(targets, {
+		prompt = "Session",
+		format_item = function(target) return row_label(target) .. " · " .. safe_text(target.session.identity.project) end,
+	}, select_target)
 end
 
 function M.connect()
+	if not mutable() then return end
 	local root = directory()
 	local targets, paths = {}, {}
 	if private(root, "directory") then
@@ -190,7 +289,7 @@ end
 
 local function connected()
 	if not state.target then
-		notify("Use :CopydeskConnect first", vim.log.levels.WARN)
+		notify("Choose a destination with :CopydeskSession", vim.log.levels.WARN)
 	end
 	return state.target
 end
@@ -232,7 +331,7 @@ function M.add_reference(first, last)
 	local ok, ref = pcall(reference, target, first, last)
 	if not ok then notify(tostring(ref), vim.log.levels.WARN); return end
 	table.insert(state.references, ref)
-	notify("Reference added: " .. ref.path .. (ref.range and ":" .. ref.range.startLine .. "-" .. ref.range.endLine or ""))
+	notify(addressed("Reference added: " .. ref.path .. (ref.range and ":" .. ref.range.startLine .. "-" .. ref.range.endLine or ""), target))
 end
 
 local function request_id()
@@ -255,7 +354,7 @@ local function submit(target, messages, from_draft)
 	state.receipts[request.requestId] = record
 	if from_draft then state.pending_draft = record end
 	state.rejected = false
-	notify("Sending " .. count_label(#messages))
+	notify(addressed("Sending " .. count_label(#messages), target))
 	local progress = vim.fn.timer_start(125, refresh_status, { ["repeat"] = -1 })
 	local function acknowledge(value, err)
 		vim.fn.timer_stop(progress)
@@ -280,7 +379,7 @@ local function submit(target, messages, from_draft)
 		local status = record.receipt.state
 		local level = status == "SUBMISSION_STATE_REJECTED" and vim.log.levels.ERROR
 			or status == "SUBMISSION_STATE_UNCERTAIN" and vim.log.levels.WARN or vim.log.levels.INFO
-		notify("Submission " .. receipt_text(record), level)
+		notify(addressed("Submission " .. receipt_text(record), record.target), level)
 	end
 	record.acknowledge = acknowledge
 	local ok, failure = pcall(call, target, "SubmitMessages", { submission = request }, acknowledge)
@@ -318,9 +417,9 @@ local function compose(batch, first, last, text)
 	if text and text ~= "" then
 		accept(text)
 	elseif first then
-		prompt.open(buffer, first, last, accept, false)
+		prompt.open(buffer, first, last, accept, " → " .. destination(target) .. " ")
 	else
-		vim.ui.input({ prompt = batch and "Add message: " or "Send message: " }, accept)
+		vim.ui.input({ prompt = (batch and "Queue to " or "Send to ") .. destination(target) .. ": " }, accept)
 	end
 end
 
@@ -453,7 +552,7 @@ function M.pending()
 		fzf.fzf_exec(entries, {
 			prompt = "Pending❯ ",
 			winopts = {
-				title = " " .. target.session.identity.provider .. " / " .. target.session.title:gsub("[%c]", " ") .. " ",
+				title = " " .. fit(destination(target), math.max(16, math.floor(vim.o.columns * 0.8))) .. " ",
 				title_pos = "center",
 				height = math.min(math.max(8, math.floor(vim.o.lines * 0.82)),
 					math.max(12, #entries + max_preview_lines + 6)),
@@ -501,7 +600,7 @@ function M.pending()
 	end
 
 	-- Standalone Copydesk remains usable with no picker plugin.
-	vim.ui.select(entries, { prompt = "Copydesk · " .. pending_label(),
+	vim.ui.select(entries, { prompt = destination(target) .. " · " .. pending_label(),
 		format_item = function(entry) return entry:match("^%d+\t(.*)$") or entry end }, function(entry)
 		local item = entry and selected_item({ entry })
 		if not item then return end
@@ -529,11 +628,11 @@ end
 function M.receipts()
 	local records = vim.tbl_values(state.receipts)
 	vim.ui.select(records, { prompt = "Copydesk · Receipts", format_item = function(record)
-		return record.request.requestId:sub(1, 8) .. " · " .. receipt_text(record) .. " · " .. record.request.messages[1].text
+		return record.request.requestId:sub(1, 8) .. " · " .. destination(record.target) .. " · " .. receipt_text(record) .. " · " .. record.request.messages[1].text
 	end }, function(record)
 		if not record or record.in_flight then return end
 		call(record.target, "GetSubmission", record.target.codex and { submission = record.request } or { target = record.request.target, requestId = record.request.requestId }, function(value, err)
-			if not value then notify((err and err.message or "Receipt unavailable") .. "; original submission retained", vim.log.levels.ERROR); return end
+			if not value then notify(addressed((err and err.message or "Receipt unavailable") .. "; original submission retained", record.target), vim.log.levels.ERROR); return end
 			record.acknowledge(value)
 		end)
 	end)
@@ -579,6 +678,7 @@ end
 function M.setup()
 	local function command(name, action) api.nvim_create_user_command("Copydesk" .. name, action, { force = true }) end
 	command("Connect", M.connect)
+	command("Session", M.connect)
 	command("Disconnect", M.disconnect)
 	command("Pending", M.pending)
 	command("Draft", M.pending)
