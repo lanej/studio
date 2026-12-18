@@ -64,12 +64,14 @@ const workspace = join(temporary, "work");
 const env: NodeJS.ProcessEnv = {
   ...process.env,
   HOME: temporary,
+  XDG_CONFIG_HOME: join(temporary, "config"),
   STUDIO_PREFIX: prefix,
   STUDIO_STATE_DIR: state,
   PI_CODING_AGENT_DIR: agent,
   PI_SKIP_VERSION_CHECK: "1",
   PI_TELEMETRY: "0",
 };
+delete env["STUDIO_CONFIG"];
 delete env["ZELLIJ"];
 delete env["ZELLIJ_SESSION_NAME"];
 delete env["ZELLIJ_PANE_ID"];
@@ -625,6 +627,21 @@ export default function (pi) {
       resolve();
     });
   });
+  const restoreConfig = join(temporary, "restore-config.json");
+  const fixtureModel = { provider: "fixture", model: "tiny", reasoning: "off" };
+  await writeFile(
+    restoreConfig,
+    JSON.stringify({
+      personalMemory: { enabled: true },
+      profile: {
+        lead: fixtureModel,
+        worker: fixtureModel,
+        reviewer: fixtureModel,
+        explorer: fixtureModel,
+        memory: { ...fixtureModel, model: "missing-at-restore" },
+      },
+    }),
+  );
   resumed = new Host(
     join(replacement.installed_release, "scripts/pi"),
     [
@@ -635,7 +652,7 @@ export default function (pi) {
       retained.session.transcript_path,
       "/studio-activation-restore",
     ],
-    { ...env, STUDIO_ACTIVATION_CHECKPOINT: retainedPath },
+    { ...env, STUDIO_CONFIG: restoreConfig, STUDIO_ACTIVATION_CHECKPOINT: retainedPath },
   );
   if (resumed.child.pid === undefined) throw new Error("Restored native Pi host did not start");
   const newRecord = await record(resumed.child.pid);
@@ -669,6 +686,12 @@ export default function (pi) {
   console.log(
     "Native Pi cancellation, immutable bundle and mapped shared-host identity, exact transcript/branch restoration, changed-process and active-subprocess refusal, and no replay passed.",
   );
+} catch (error) {
+  const diagnostics = [first?.errors, background?.errors, resumed?.errors].filter(
+    (message) => (message?.length ?? 0) > 0,
+  );
+  if (diagnostics.length > 0) console.error(diagnostics.join("\n"));
+  throw error;
 } finally {
   await background?.stop();
   await resumed?.stop();

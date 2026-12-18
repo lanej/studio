@@ -568,6 +568,7 @@
   "sessions/launcher.ts",
   "sessions/prompt-history.ts",
   "sessions/store.ts",
+  "sessions/validate-launch.ts",
   "socrates/assessment.ts",
   "socrates/bead-progress.ts",
   "socrates/columns.ts",

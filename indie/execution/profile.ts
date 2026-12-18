@@ -1,4 +1,4 @@
-import { getAgentDir, ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, ModelRuntime, type ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -22,6 +22,44 @@ export function runtimeModelAllowed(
   if (profile === StudioProfile.Work || provider === DefaultProvider.BedrockMantle)
     return /^https:\/\/bedrock-mantle\.[a-z0-9-]+\.api\.aws(?:\/|$)/u.test(model.baseUrl);
   return true;
+}
+
+export function resolveLaunchModel(
+  registry: Pick<ModelRegistry, "find" | "getAll">,
+  role: "lead" | "memory",
+  selection: ModelSelection,
+) {
+  const { provider, model: id, reasoning } = selection;
+  const reference = `${provider}/${id}`;
+  const model = registry.find(provider, id);
+  if (!model || model.provider !== provider || model.id !== id || (role === "memory" && model.api === "pi-virtual")) {
+    const matches = registry
+      .getAll()
+      .filter(
+        (candidate) =>
+          candidate.provider === provider &&
+          candidate.id.endsWith(`.${id}`) &&
+          (role !== "memory" || candidate.api !== "pi-virtual"),
+      );
+    const [match] = matches;
+    const suggestion = matches.length === 1 && match ? ` Did you mean "${match.id}"?` : "";
+    return {
+      setting: "model",
+      message: `${reference} is unavailable. Check the Pi model registry.${suggestion}`,
+    } as const;
+  }
+  if (role === "memory" && !runtimeModelAllowed(undefined, model))
+    return {
+      setting: "provider",
+      message: `${reference} has an unsupported provider endpoint. Check its Pi model configuration.`,
+    } as const;
+  const supported = getSupportedThinkingLevels(model);
+  if (!supported.includes(reasoning))
+    return {
+      setting: "reasoning",
+      message: `${reference} does not support ${reasoning} reasoning. Supported levels: ${supported.join(", ")}.`,
+    } as const;
+  return { model } as const;
 }
 
 export function profileDigest(config: StudioConfig): string | undefined {

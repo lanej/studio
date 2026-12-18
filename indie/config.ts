@@ -285,6 +285,10 @@ export function workerForTask(roles: z.infer<typeof profile>, assignment?: TaskA
   return { ...model, reasoning: assignment.reasoning };
 }
 
+export function personalMemoryEligible(): boolean {
+  return process.env["STUDIO_ATTEMPT"] === undefined && !process.argv.includes("--no-session");
+}
+
 export function configPath(): string {
   const explicit = process.env["STUDIO_CONFIG"];
   if (explicit !== undefined) return explicit;
