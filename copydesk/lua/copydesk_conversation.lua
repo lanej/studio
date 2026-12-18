@@ -84,25 +84,32 @@ end
 
 -- Two rails: native admission and the observed answer. A moving cell is
 -- indeterminate, not a fabricated percentage; a queued receipt is not an answer.
-local empty, full = "▱▱▱▱", "▰▰▰▰"
-local frames = { "▰▱▱▱", "▱▰▱▱", "▱▱▰▱", "▱▱▱▰" }
-
 local function delivery_activity(record)
+	-- Block elements share a rectangular cell. Fall back on ambiguous-width
+	-- terminals rather than letting the statusline expand or jump.
+	local filled, blank = "█", "░"
+	if vim.fn.strdisplaywidth(filled) ~= 1 or vim.fn.strdisplaywidth(blank) ~= 1 then
+		filled, blank = "#", "."
+	end
+	local empty, full = blank:rep(4), filled:rep(4)
+	local function frame(index)
+		return blank:rep(index - 1) .. filled .. blank:rep(4 - index)
+	end
 	local status = record.receipt and record.receipt.state
 	local admission, answer = empty, empty
 	if record.in_flight then
-		local frame = math.floor((uv.hrtime() - record.started) / 125000000) % #frames + 1
-		admission = frames[frame]
+		local index = math.floor((uv.hrtime() - record.started) / 125000000) % 4 + 1
+		admission = frame(index)
 	elseif status == "SUBMISSION_STATE_QUEUED" then
 		admission = full
 	elseif status == "SUBMISSION_STATE_AWAITING" then
-		admission, answer = full, frames[2]
+		admission, answer = full, frame(2)
 	elseif status == "SUBMISSION_STATE_ANSWERED" then
 		admission, answer = full, full
 	elseif status == "SUBMISSION_STATE_REJECTED" then
-		admission = "!"
+		admission = "!" .. blank:rep(3)
 	elseif status == "SUBMISSION_STATE_UNCERTAIN" then
-		admission = "?"
+		admission = "?" .. blank:rep(3)
 	end
 	return "↑ " .. admission .. "  ↓ " .. answer
 end

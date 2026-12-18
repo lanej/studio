@@ -278,9 +278,9 @@ try {
   }
   send(":CopydeskSendAll\r");
   console.log("Requested direct send-all");
-  await wait("↑ ▰▱▱▱  ↓ ▱▱▱▱");
+  await wait("↑ █░░░  ↓ ░░░░");
   await capture("conversation-sending");
-  await wait("↑ ▰▰▰▰  ↓ ▱▱▱▱");
+  await wait("↑ ████  ↓ ░░░░");
   await capture("conversation-admitted");
   const submitted = JSON.parse(await readFile(submissionPath, "utf8"));
   assert.equal(submitted.target.provider, "indie");
@@ -317,12 +317,12 @@ try {
     assert.equal(viaPicker.messages.length, 2);
     assert.equal(viaPicker.messages[0].text, "Send from picker.");
     assert.equal(viaPicker.messages[1].text, "Another message, not selected.");
-    await wait("↑ ▰▰▰▰  ↓ ▱▱▱▱");
+    await wait("↑ ████  ↓ ░░░░");
   }
   // One-off from the ordinary source buffer also gets a native receipt.
   send("\r:3,5CopydeskSend One-off source comment.\r");
-  await wait("↑ ▰▱▱▱  ↓ ▱▱▱▱");
-  await wait("↑ ▰▰▰▰  ↓ ▱▱▱▱");
+  await wait("↑ █░░░  ↓ ░░░░");
+  await wait("↑ ████  ↓ ░░░░");
   const oneOff = JSON.parse(await readFile(submissionPath, "utf8"));
   assert.equal(oneOff.messages.length, 1);
   assert.equal(oneOff.messages[0].text, "One-off source comment.");
@@ -340,8 +340,8 @@ try {
   await wait(" Carrier rate changes · codex-fi");
   await capture("conversation-codex-target");
   send("\r:CopydeskSend Send to the new target.\r");
-  await wait("↑ ▰▱▱▱  ↓ ▱▱▱▱");
-  await wait("↑ ▰▰▰▰  ↓ ▱▱▱▱");
+  await wait("↑ █░░░  ↓ ░░░░");
+  await wait("↑ ████  ↓ ░░░░");
   const switched = JSON.parse(await readFile(submissionPath, "utf8"));
   assert.equal(switched.target.conversationId, "codex-fixture");
   // Smoke the actual Neovim lifecycle with controlled transport outcomes:
@@ -349,7 +349,7 @@ try {
   send("\r:CopydeskQueue Reject this message.\r");
   await wait("1 message pending");
   send("\r:CopydeskSendAll\r");
-  await wait("↑ ▰▱▱▱  ↓ ▱▱▱▱");
+  await wait("↑ █░░░  ↓ ░░░░");
   await wait("Fixture rejected the input");
   await capture("conversation-error");
   // The native message area can request acknowledgement for a long error.
