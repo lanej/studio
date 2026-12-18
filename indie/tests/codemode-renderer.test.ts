@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { initTheme, ToolExecutionComponent, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { ProcessTerminal, stripTerminalSequences, TuiMainScreen, visibleWidth } from "@earendil-works/pi-tui";
 import { codemodeRenderers } from "../node_modules/@earendil-works/pi-coding-agent/dist/extensions/codemode/renderer.js";
+import { prepareShellSyntax } from "../code-intelligence/shell-syntax.ts";
 import { formatScript, registerCodemodeRendering } from "../model-tools/codemode-renderer.ts";
 
 await test("codemode only previews static Markdown and leaves expressions visible", async () => {
@@ -11,6 +12,23 @@ await test("codemode only previews static Markdown and leaves expressions visibl
   assert.equal(parts.length, 1);
   assert.match(JSON.stringify(parts), /danger\(\)/u);
   await assert.rejects(formatScript("const broken = ["));
+});
+
+await test("only verbatim shell arguments get Bash offsets within a formatted Code Mode script", async () => {
+  await prepareShellSyntax();
+  const parts = await formatScript(
+    [
+      "const doc = `# Heading\nbody`;",
+      "await tools.bash({command: `bun -p '1 + 2'`});",
+      `await tools.bash({command: \`bun -p '\${variable}'\`});`,
+      "await tools.bash({command: \"bun -p '1 + 2'\\n\"});",
+      "await tools.read({command: \"bun -p '1 + 2'\"});",
+    ].join("\n"),
+  );
+  const last = parts.at(-1);
+  assert.ok(last && "code" in last);
+  const raw = "bun -p '1 + 2'";
+  assert.deepEqual(last.shells, [{ start: last.code.indexOf(raw), raw }]);
 });
 
 await test("Pi formats a streaming spec and surrounding calls without changing execution or results", async () => {

@@ -2,7 +2,7 @@ import { getMarkdownTheme, type ExtensionAPI, type Theme } from "@earendil-works
 import { Container, Markdown, Text, truncateToWidth, type Component } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
-import { highlightLanguage } from "../code-intelligence/languages/highlight.ts";
+import { highlightLanguage, isJsonDocument } from "../code-intelligence/languages/highlight.ts";
 import { languageFromPath } from "../code-intelligence/languages/resolve.ts";
 
 const maxHighlightBytes = 50_000;
@@ -19,7 +19,11 @@ const fetchDetails = z.object({
   truncated: z.boolean().optional(),
   error: z.undefined().optional(),
 });
-const scriptDetails = z.object({ calls: z.array(z.object({ name: z.string() })) });
+const scriptDetails = z.object({
+  calls: z.array(z.object({ name: z.string() })).optional(),
+  fullOutputPath: z.string().optional(),
+  truncated: z.boolean().optional(),
+});
 
 function fetchArgs(args: unknown, theme: Theme): string | undefined {
   const input = singleUrl.safeParse(args).data;
@@ -32,12 +36,7 @@ function fetchArgs(args: unknown, theme: Theme): string | undefined {
 // object could round large IDs, reorder numeric keys or discard repeated members.
 function jsonPreview(text: string): string | undefined {
   const source = text.trim();
-  if (!source.startsWith("{") && !source.startsWith("[")) return undefined;
-  try {
-    JSON.parse(source);
-  } catch {
-    return undefined;
-  }
+  if (!isJsonDocument(source)) return undefined;
   const tokens = source.matchAll(/"(?:[^"\\]|\\.)*"|[^\s]/gu);
   function group(depth: number): string | undefined {
     if (depth > 24) return undefined;
@@ -128,13 +127,11 @@ export function registerFetchRendering(pi: Pick<ExtensionAPI, "registerToolRende
         ...base,
         renderResult(result, options, theme, context) {
           const details = scriptDetails.safeParse(result.details).data;
-          if (details?.calls.some((call) => call.name === "fetch_content") !== true) {
-            return render(result, options, theme, context);
-          }
+          const fetched = details?.calls?.some((call) => call.name === "fetch_content") === true;
           return render(result, options, theme, {
             ...context,
             formatCodemodeArgs(tool, args) {
-              if (tool !== "fetch_content") return undefined;
+              if (tool !== "fetch_content") return context.formatCodemodeArgs?.(tool, args);
               try {
                 return fetchArgs(JSON.parse(args), theme);
               } catch {
@@ -143,10 +140,19 @@ export function registerFetchRendering(pi: Pick<ExtensionAPI, "registerToolRende
               }
             },
             formatCodemodeOutput(output) {
-              if (context.isError || result.isError === true || result.content.some((block) => block.type !== "text")) {
+              if (
+                options.isPartial ||
+                context.isError ||
+                result.isError === true ||
+                details?.fullOutputPath !== undefined ||
+                details?.truncated === true ||
+                result.content.some((block) => block.type !== "text")
+              ) {
                 return undefined;
               }
-              return scriptOutput(output, theme);
+              if (fetched) return scriptOutput(output, theme);
+              if (isJsonDocument(output)) return highlightLanguage(output, "json").join("\n");
+              return context.formatCodemodeOutput?.(output);
             },
           });
         },
