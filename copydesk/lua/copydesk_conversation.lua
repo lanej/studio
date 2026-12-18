@@ -4,20 +4,74 @@ local uv, api = vim.uv, vim.api
 local http = require("copydesk_http")
 local prompt = require("copydesk_prompt")
 local wire = require("copydesk_wire")
-local state = { target = nil, draft = {}, references = {}, receipts = {}, serial = 0 }
+local state = { target = nil, draft = {}, references = {}, receipts = {}, history = {}, serial = 0 }
 local service = "conversation.v1.ConversationService"
 
+local function refresh_status()
+	vim.schedule(function()
+		local lualine = package.loaded["lualine"]
+		if type(lualine) == "table" and type(lualine.refresh) == "function" then
+			pcall(lualine.refresh, { place = { "statusline" } })
+		end
+		vim.cmd.redrawstatus()
+	end)
+end
+
 local function notify(value, level)
-	vim.notify("Copydesk: " .. value, level or vim.log.levels.INFO)
+	level = level or vim.log.levels.INFO
+	table.insert(state.history, { time = os.date("%H:%M:%S"), text = value, level = level })
+	if #state.history > 100 then table.remove(state.history, 1) end
+	vim.notify("Copydesk: " .. value, level)
+	refresh_status()
+end
+
+local function count_label(count)
+	return count .. (count == 1 and " message" or " messages")
 end
 
 local function pending_label()
-	local count = #state.draft
-	return count .. (count == 1 and " message pending" or " messages pending")
+	return count_label(#state.draft) .. " pending"
 end
 
 local function notify_pending()
+	if #state.draft == 0 then state.rejected = false end
 	notify(pending_label())
+end
+
+-- Honest, indeterminate progress until a native admission receipt arrives.
+-- Neovim and Lualine both use the same state; no estimated delivery percentage.
+local spinner = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
+
+function M.statusline()
+	local pending = state.pending_draft
+	if pending and pending.in_flight then
+		local frame = math.floor((uv.hrtime() - pending.started) / 125000000) % #spinner + 1
+		return spinner[frame] .. " Sending " .. #pending.request.messages
+	end
+	if pending then return #state.draft .. " unconfirmed" end
+	if #state.draft > 0 then
+		return #state.draft .. " pending" .. (state.rejected and " · rejected" or "")
+	end
+	return ""
+end
+
+function M.statusline_color()
+	if state.pending_draft then
+		return state.pending_draft.in_flight and "DiagnosticInfo" or "DiagnosticWarn"
+	end
+	return state.rejected and "DiagnosticError" or "DiagnosticInfo"
+end
+
+function M.log()
+	if #state.history == 0 then notify("No activity"); return end
+	local lines = {}
+	for _, entry in ipairs(state.history) do
+		local group = entry.level == vim.log.levels.ERROR and "DiagnosticError"
+			or entry.level == vim.log.levels.WARN and "DiagnosticWarn" or "Normal"
+		table.insert(lines, { entry.time .. "  ", "Comment" })
+		table.insert(lines, { entry.text .. "\n", group })
+	end
+	api.nvim_echo(lines, false, {})
 end
 
 local function mutable()
@@ -195,14 +249,18 @@ end
 local function submit(target, messages, from_draft)
 	local request = { target = vim.deepcopy(target.session.identity), requestId = request_id(), messages = vim.deepcopy(messages) }
 	local valid, failure = pcall(wire.encode, "SubmitMessagesRequest", { submission = request })
-	if not valid then notify(tostring(failure), vim.log.levels.WARN); return end
-	if #failure > 1024 * 1024 then notify("Submission exceeds 1 MiB", vim.log.levels.WARN); return end
-	local record = { target = target, request = request, in_flight = true, from_draft = from_draft }
+	if not valid then notify(tostring(failure), vim.log.levels.ERROR); return end
+	if #failure > 1024 * 1024 then notify("Submission exceeds 1 MiB", vim.log.levels.ERROR); return end
+	local record = { target = target, request = request, in_flight = true, from_draft = from_draft, started = uv.hrtime() }
 	state.receipts[request.requestId] = record
 	if from_draft then state.pending_draft = record end
+	state.rejected = false
+	notify("Sending " .. count_label(#messages))
+	local progress = vim.fn.timer_start(125, refresh_status, { ["repeat"] = -1 })
 	local function acknowledge(value, err)
+		vim.fn.timer_stop(progress)
 		record.in_flight = false
-		if value and value.receipt.requestId == request.requestId and vim.deep_equal(value.receipt.target, request.target) then
+		if value and value.receipt and value.receipt.requestId == request.requestId and vim.deep_equal(value.receipt.target, request.target) then
 			record.receipt = value.receipt
 		else
 			record.error = err and err.message or "Receipt identity mismatch"
@@ -213,12 +271,20 @@ local function submit(target, messages, from_draft)
 		end
 		if state.pending_draft == record and record.receipt.state ~= "SUBMISSION_STATE_UNCERTAIN" then
 			state.pending_draft = nil
-			if record.receipt.state ~= "SUBMISSION_STATE_REJECTED" then state.draft = {} end
+			if record.receipt.state ~= "SUBMISSION_STATE_REJECTED" then
+				state.draft = {}
+			else
+				state.rejected = true
+			end
 		end
-		notify("Submission " .. receipt_text(record), record.receipt.state == "SUBMISSION_STATE_UNCERTAIN" and vim.log.levels.WARN or nil)
+		local status = record.receipt.state
+		local level = status == "SUBMISSION_STATE_REJECTED" and vim.log.levels.ERROR
+			or status == "SUBMISSION_STATE_UNCERTAIN" and vim.log.levels.WARN or vim.log.levels.INFO
+		notify("Submission " .. receipt_text(record), level)
 	end
 	record.acknowledge = acknowledge
-	call(target, "SubmitMessages", { submission = request }, acknowledge)
+	local ok, failure = pcall(call, target, "SubmitMessages", { submission = request }, acknowledge)
+	if not ok and record.in_flight then acknowledge(nil, { code = "uncertain", message = tostring(failure) }) end
 end
 
 local function compose(batch, first, last, text)
@@ -252,7 +318,7 @@ local function compose(batch, first, last, text)
 	if text and text ~= "" then
 		accept(text)
 	elseif first then
-		prompt.open(buffer, first, last, accept, batch and " Enter add  ·  Esc cancel " or nil)
+		prompt.open(buffer, first, last, accept, false)
 	else
 		vim.ui.input({ prompt = batch and "Add message: " or "Send message: " }, accept)
 	end
@@ -322,17 +388,31 @@ local function edit_message(item)
 		end,
 	})
 	vim.cmd("belowright split")
-	local win = api.nvim_get_current_win()
-	local previous_winbar = vim.wo[win].winbar
-	api.nvim_win_set_buf(win, buffer)
-	vim.wo[win].winbar = " Copydesk · Edit pending message · :wq save/close · :q! cancel "
-	api.nvim_create_autocmd("BufWinLeave", {
-		buffer = buffer,
-		once = true,
-		callback = function()
-			if api.nvim_win_is_valid(win) then vim.wo[win].winbar = previous_winbar end
-		end,
-	})
+	api.nvim_win_set_buf(0, buffer)
+end
+
+-- Build the preview from the captured payload, never by rereading the source file.
+local function message_preview(item)
+	local ansi = require("fzf-lua.utils").ansi_from_hl
+	local lines = {}
+	local function append(text)
+		for _, line in ipairs(vim.split(text, "\n", { plain = true })) do
+			table.insert(lines, vim.fn.strtrans((line:gsub("\t", "    "))))
+		end
+	end
+	append(item.text)
+	for _, ref in ipairs(item.references) do
+		table.insert(lines, "")
+		table.insert(lines, (ansi("Directory", vim.fn.strtrans(ref_label(ref)))))
+		local first = ref.range and ref.range.startLine or 1
+		local code = vim.split(ref.capturedText, "\n", { plain = true })
+		local width = #tostring(first + #code - 1)
+		for offset, line in ipairs(code) do
+			local number = string.format("%" .. width .. "d", first + offset - 1)
+			table.insert(lines, ansi("LineNr", number) .. "  " .. vim.fn.strtrans((line:gsub("\t", "    "))))
+		end
+	end
+	return lines
 end
 
 local function delete_message(item)
@@ -349,15 +429,17 @@ function M.pending()
 	if not target or not mutable() then return end
 	if #state.draft == 0 then notify("No pending messages"); return end
 
-	local entries, items = {}, {}
+	local entries, items, max_preview_lines = {}, {}, 1
 	for index, item in ipairs(state.draft) do
-		local refs = {}
-		for _, ref in ipairs(item.references) do table.insert(refs, ref_label(ref)) end
-		local text = item.text:gsub("[%c]", " ")
-		local entry = index .. ". " .. text .. (#refs > 0 and ("  ·  " .. table.concat(refs, ", ")) or "")
-		entry = entry:gsub("[%c]", " ")
+		local first_line = item.text:match("[^\r\n]+") or item.text
+		local entry = index .. "\t" .. vim.fn.strtrans(first_line)
 		table.insert(entries, entry)
 		items[entry] = item
+		local lines = 1 + select(2, item.text:gsub("\n", ""))
+		for _, ref in ipairs(item.references) do
+			lines = lines + 3 + select(2, ref.capturedText:gsub("\n", ""))
+		end
+		max_preview_lines = math.max(max_preview_lines, lines)
 	end
 
 	local function selected_item(selected)
@@ -369,11 +451,21 @@ function M.pending()
 		fzf.fzf_exec(entries, {
 			prompt = "Pending❯ ",
 			winopts = {
-				title = " Copydesk · " .. pending_label() .. " · " .. target.session.identity.provider
-					.. " / " .. target.session.title:gsub("[%c]", " ") .. " ",
+				title = " " .. target.session.identity.provider .. " / " .. target.session.title:gsub("[%c]", " ") .. " ",
 				title_pos = "center",
+				height = math.min(math.max(8, math.floor(vim.o.lines * 0.82)),
+					math.max(12, #entries + max_preview_lines + 6)),
+				preview = { layout = "flex", vertical = "down:60%", horizontal = "right:55%",
+					flip_columns = 180, wrap = true, hidden = false, border = "border-line" },
 			},
 			previewer = false,
+			preview = {
+				type = "data",
+				fn = function(selected)
+					local item = selected_item(selected)
+					return item and message_preview(item) or {}
+				end,
+			},
 			fzf_colors = {
 				true,
 				["bg+"] = { "bg", "FzfLuaFzfNormal" },
@@ -381,8 +473,9 @@ function M.pending()
 				["hl+"] = { "fg", "FzfLuaFzfMatch", "regular" },
 			},
 			no_resume = true,
-			fzf_opts = { ["--no-sort"] = true, ["--no-multi"] = true, ["--select-1"] = false, ["--exit-0"] = false },
-			header = "Enter edit  ·  Ctrl-X delete  ·  Ctrl-S send all",
+			fzf_opts = { ["--no-sort"] = true, ["--no-multi"] = true, ["--select-1"] = false,
+				["--exit-0"] = false, ["--delimiter"] = "\t", ["--with-nth"] = "2.." },
+			headers = false,
 			actions = {
 				["enter"] = function(selected)
 					local item = selected_item(selected)
@@ -403,7 +496,8 @@ function M.pending()
 	end
 
 	-- Standalone Copydesk remains usable with no picker plugin.
-	vim.ui.select(entries, { prompt = "Copydesk · " .. pending_label() }, function(entry)
+	vim.ui.select(entries, { prompt = "Copydesk · " .. pending_label(),
+		format_item = function(entry) return entry:match("^%d+\t(.*)$") or entry end }, function(entry)
 		local item = entry and selected_item({ entry })
 		if not item then return end
 		vim.ui.select({ "Edit", "Delete" }, { prompt = "Pending message" }, function(action)
@@ -434,7 +528,7 @@ function M.receipts()
 	end }, function(record)
 		if not record or record.in_flight then return end
 		call(record.target, "GetSubmission", record.target.codex and { submission = record.request } or { target = record.request.target, requestId = record.request.requestId }, function(value, err)
-			if not value then notify(err.message .. "; original submission retained", vim.log.levels.WARN); return end
+			if not value then notify((err and err.message or "Receipt unavailable") .. "; original submission retained", vim.log.levels.ERROR); return end
 			record.acknowledge(value)
 		end)
 	end)
@@ -458,7 +552,8 @@ end
 function M.codex_sessions(callback)
 	local socket = vim.fs.joinpath(vim.env.CODEX_HOME or (uv.os_homedir() .. "/.codex"), "app-server-control", "app-server-control.sock")
 	if not uv.fs_stat(socket) then callback({}); return end
-	codex("list", nil, function(value)
+	codex("list", nil, function(value, err)
+		if err then notify("Codex discovery: " .. err.message, vim.log.levels.WARN) end
 		local targets = {}
 		for _, session in ipairs(value or {}) do
 			local valid, normalized = pcall(wire.validate, "SessionDescription", session)
@@ -485,6 +580,7 @@ function M.setup()
 	command("SendAll", M.send_all)
 	command("Discard", M.discard)
 	command("Receipts", M.receipts)
+	command("Log", M.log)
 	for name, fn in pairs({ Send = M.send, Queue = M.queue, Reference = M.add_reference }) do
 		api.nvim_create_user_command("Copydesk" .. name, function(opts)
 			fn(opts.range > 0 and opts.line1 or nil, opts.range > 0 and opts.line2 or nil, opts.args)

@@ -80,11 +80,12 @@ This workflow does not need a specification, plan, Morris, Beads, or a document 
 | `:CopydeskPending` | Open the optional FZF-Lua message queue; Enter edit, Ctrl-X delete, Ctrl-S send all. |
 | `:CopydeskSendAll` | Send every pending message directly, without opening a selector. |
 | `:CopydeskReceipts` | Reconcile a submission without replaying it. |
+| `:CopydeskLog` | Inspect the latest local activity, including sending, receipt and error events. |
 | `:CopydeskDiscard` / `:CopydeskDisconnect` | Explicitly abandon local drafts or disconnect. |
 
 A Visual selection followed by `:CopydeskQueue` opens an inline comment prompt. Queueing shows a lightweight `vim.notify` count, which Noice can render through its usual notification routing. References retain exact captured text, including unsaved changes; they do not save files. A batch is one native user input with its messages in insertion order. No mandatory review is needed. The host distinguishes queued input from an observed answer; the full response stays in the owning conversation. An uncertain delivery must not be automatically retried.
 
-When editing a pending message, Copydesk opens a regular Markdown edit split. Use `:wq` to save and close, or `:q!` to abandon unsaved edits. Writing updates only the local message, not the source references or host conversation. Without FZF-Lua, the pending-message selector uses `vim.ui.select`; send-all still works directly.
+The FZF-Lua preview adapts between stacked and side-by-side layouts and shows full message text plus the immutable captured source, including line numbers and unsaved/stale indicators. When editing a pending message, Copydesk opens a regular Markdown edit split. Use `:wq` to save and close, or `:q!` to abandon unsaved edits. Writing updates only the local message, not the source references or host conversation. Without FZF-Lua, the pending-message selector uses `vim.ui.select`; send-all still works directly.
 
 Bind the two optional global shortcuts in your Neovim config (choose keys that do not conflict with your mappings):
 
@@ -93,7 +94,16 @@ vim.keymap.set("n", "<localleader>sq", "<cmd>CopydeskPending<cr>", { desc = "Cop
 vim.keymap.set("n", "<localleader>sa", "<cmd>CopydeskSendAll<cr>", { desc = "Copydesk send all pending messages" })
 ```
 
-Statusline integrations can use `require("copydesk_conversation").pending_count()`. If your plugin manager lazy-loads Copydesk, load it on the commands above or call `require("copydesk").setup({})` at startup. The existing document flow is unchanged.
+Noice receives the standard Neovim notifications with info, warning, and error severity. Optionally add this component to an existing Lualine section for a persistent pending count, an indeterminate spinner while waiting for admission, and rejected/unconfirmed states:
+
+```lua
+{
+  function() return require("copydesk_conversation").statusline() end,
+  color = function() return require("copydesk_conversation").statusline_color() end,
+}
+```
+
+The statusline never infers percentage completion or claims a queued message was answered. `:CopydeskLog` keeps the latest 100 events in memory for the current editor; the host retains the conversation. If your plugin manager lazy-loads Copydesk, load it on the commands above or call `require("copydesk").setup({})` at startup. The existing document flow is unchanged.
 
 ## Integrate another host
 

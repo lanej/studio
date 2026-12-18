@@ -38,8 +38,8 @@ local function placement(source, buffer, first, last, footer)
 		width = width,
 		height = 1,
 		border = "rounded",
-		footer = width >= 26 and (footer or " Enter send  ·  Esc cancel ") or nil,
-		footer_pos = "right",
+		footer = footer ~= false and width >= 26 and (footer or " Enter send  ·  Esc cancel ") or nil,
+		footer_pos = footer ~= false and width >= 26 and "right" or nil,
 		noautocmd = true,
 		style = "minimal",
 	}

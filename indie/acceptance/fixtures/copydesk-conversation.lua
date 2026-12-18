@@ -3,10 +3,10 @@
 vim.opt.runtimepath:prepend(assert(vim.env.COPYDESK_RUNTIME))
 vim.opt.termguicolors = true
 vim.opt.number = true
-vim.opt.laststatus = 2
+vim.opt.laststatus = 3
 vim.opt.showmode = false
 vim.opt.swapfile = false
-vim.opt.statusline = " %f %m %= %{&filetype}  %l:%c "
+vim.opt.statusline = "%!v:lua.CopydeskFixtureStatusline()"
 vim.cmd.syntax("enable")
 vim.cmd.filetype("on")
 local colors = {
@@ -23,6 +23,10 @@ local colors = {
 	String = { fg = "#B7CB91" },
 	StatusLine = { fg = "#ACC8B7", bg = "#17231E" },
 	NonText = { fg = "#3C4D44" },
+	Directory = { fg = "#8CC5CC" },
+	DiagnosticInfo = { fg = "#8CC5CC" },
+	DiagnosticWarn = { fg = "#DDA783" },
+	DiagnosticError = { fg = "#DF9A9A" },
 }
 for group, value in pairs(colors) do vim.api.nvim_set_hl(0, group, value) end
 -- The optional FZF-Lua integration uses its actual window, process, and actions.
@@ -45,11 +49,39 @@ if vim.env.COPYDESK_FZF_LUA then
 	require("fzf-lua").setup({
 		fzf_bin = vim.env.COPYDESK_FZF_BIN or "fzf",
 		fzf_colors = true,
-		winopts = { border = "single", height = 0.48, width = 0.92, treesitter = { enabled = false } },
+		winopts = { border = "single", height = 0.82, width = 0.92, treesitter = { enabled = false } },
 	})
+	-- In the no-socket sandbox, run the exact production preview callback on
+	-- fixture rows and feed its output to the real fzf native preview pane.
+	-- The ordinary path exercises FZF-Lua's actual RPC data preview instead.
+	if vim.env.COPYDESK_FZF_NO_RPC == "1" then
+		local fzf = require("fzf-lua")
+		local original = fzf.fzf_exec
+		local sequence = 0
+		fzf.fzf_exec = function(rows, opts)
+			if type(opts.preview) == "table" and opts.preview.type == "data" then
+				sequence = sequence + 1
+				local dir = vim.fn.getcwd() .. "/.copydesk-fixture-preview-" .. sequence
+				vim.fn.mkdir(dir, "p", 448)
+				for index, row in ipairs(rows) do
+					vim.fn.writefile(opts.preview.fn({ row }), dir .. "/" .. index)
+				end
+				opts.preview = "cat -- " .. vim.fn.shellescape(dir .. "/") .. "{1}"
+			end
+			return original(rows, opts)
+		end
+	end
 end
 require("copydesk").setup({})
 local conversation = require("copydesk_conversation")
+_G.CopydeskStatus = function()
+	local text = conversation.statusline()
+	return text ~= "" and ("%#" .. conversation.statusline_color() .. "#" .. text .. "%*") or ""
+end
+_G.CopydeskFixtureStatusline = function()
+	if vim.bo.filetype == "fzf" then return "%= %{%v:lua.CopydeskStatus()%} " end
+	return " %f %m %= %{%v:lua.CopydeskStatus()%}  %{&filetype}  %l:%c "
+end
 local root = vim.uv.fs_realpath(vim.uv.cwd())
 local function target(provider, title, id)
 	return { codex = true, session = { identity = { provider = provider, project = root, conversationId = id, generation = "fixture" },
@@ -59,13 +91,27 @@ conversation.codex_sessions = function(callback)
 	callback({ target("indie", "Shipping API review", "indie-fixture"), target("codex", "Carrier rate changes", "codex-fixture") })
 end
 local retained
+local attempts = 0
 conversation.codex_call = function(_, method, value, callback)
 	if method == "SubmitMessages" then
 		retained = vim.deepcopy(value.submission)
+		attempts = attempts + 1
 		vim.fn.writefile({ vim.json.encode(retained) }, assert(vim.env.COPYDESK_CAPTURE_SUBMISSION))
+		vim.fn.writefile({ tostring(attempts) }, vim.env.COPYDESK_CAPTURE_SUBMISSION .. ".attempts")
+		local text = retained.messages[1].text
+		vim.defer_fn(function()
+			if text == "Reject this message." then
+				callback(nil, { code = "invalid_argument", message = "Fixture rejected the input" })
+			elseif text == "Lose this receipt." then
+				callback(nil, { code = "unavailable", message = "Fixture lost the receipt" })
+			else
+				callback({ receipt = { requestId = retained.requestId, target = retained.target,
+					state = "SUBMISSION_STATE_QUEUED", reason = "", responseId = "" } })
+			end
+		end, 1400)
+	else
+		assert(retained)
+		callback({ receipt = { requestId = retained.requestId, target = retained.target,
+			state = "SUBMISSION_STATE_ANSWERED", reason = "", responseId = "fixture-response" } })
 	end
-	assert(retained)
-	callback({ receipt = { requestId = retained.requestId, target = retained.target,
-		state = method == "SubmitMessages" and "SUBMISSION_STATE_QUEUED" or "SUBMISSION_STATE_ANSWERED",
-		reason = "", responseId = method == "SubmitMessages" and "" or "fixture-response" } })
 end

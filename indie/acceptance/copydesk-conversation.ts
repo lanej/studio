@@ -78,7 +78,7 @@ try {
   send("4G0");
   send("A // unsaved review note\x1b");
   send(":3,5CopydeskQueue\r");
-  await wait("Enter add");
+  await wait(" › ");
   send("Keep unavailable rates out of scoring.");
   await capture("conversation-comment");
   send("\r");
@@ -93,12 +93,35 @@ try {
   send("\r");
   if (process.env["COPYDESK_FZF_LUA"]) {
     send(":CopydeskPending\r");
-    await wait("Ctrl-X delete");
+    await wait("Pending❯");
     await wait("Handle an empty rate list explicitly.");
+    await wait("unsaved review note");
     await capture("conversation-batch");
+    // Capture the real picker at both widths. Reopen after each resize:
+    // sandbox fixture mode bypasses native FZF-Lua resize RPC as well as preview RPC.
+    send("\x1b");
+    await waitAbsent("Pending❯");
+    screen.resize(220, 34);
+    pty.resize(220, 34);
+    await pty.pump(300);
+    send(":echo &columns\r");
+    await wait("220");
+    send("\r:CopydeskPending\r");
+    await wait("Pending❯");
+    await wait("src/rates.ts:3-5");
+    await capture("conversation-batch-wide");
+    send("\x1b");
+    await waitAbsent("Pending❯");
+    screen.resize(110, 30);
+    pty.resize(110, 30);
+    await pty.pump(300);
+    send(":echo &columns\r");
+    await wait("110");
+    send("\r:CopydeskPending\r");
+    await wait("Pending❯");
     // Use fuzzy filtering to select the first message; Enter edits rather than sends.
     send("Keep unavailable\r");
-    await wait(":wq save/close");
+    await wait("copydesk://pending-message/1");
     await capture("conversation-edit");
     send("A Keep the original reference.\x1b");
     send(":wq\r");
@@ -106,15 +129,15 @@ try {
     send("\r:CopydeskQueue Discard this duplicate.\r");
     await wait("3 messages pending");
     send("\r:CopydeskPending\r");
-    await wait("Ctrl-X delete");
+    await wait("Pending❯");
     send("Discard this duplicate");
     await wait("Discard this duplicate.");
     send("\x18");
     await wait("2 messages pending");
     // Deleting refreshes the selector; Escape closes without sending.
-    await wait("Ctrl-X delete");
+    await wait("Pending❯");
     send("\x1b");
-    await waitAbsent("Ctrl-X delete");
+    await waitAbsent("Pending❯");
     console.log("Picker edit and delete completed");
   } else {
     send(":CopydeskPending\r");
@@ -122,7 +145,7 @@ try {
     send("1\r");
     await wait("Pending message");
     send("1\r");
-    await wait(":wq save/close");
+    await wait("copydesk://pending-message/1");
     send("A Keep the original reference.\x1b");
     send(":wq\r");
     await wait("2 messages pending");
@@ -130,6 +153,8 @@ try {
   }
   send(":CopydeskSendAll\r");
   console.log("Requested direct send-all");
+  await wait("Sending 2");
+  await capture("conversation-sending");
   await wait("Submission queued");
   const submitted = JSON.parse(await readFile(submissionPath, "utf8"));
   assert.equal(submitted.target.provider, "indie");
@@ -146,12 +171,12 @@ try {
     send("\r:CopydeskQueue Another message, not selected.\r");
     await wait("2 messages pending");
     send("\r:CopydeskPending\r");
-    await wait("Ctrl-S send all");
+    await wait("Pending❯");
     send("Send from picker");
     await waitAbsent("Another message, not selected.");
     send("\x13");
     console.log("Requested picker send-all");
-    await waitAbsent("Ctrl-S send all");
+    await waitAbsent("Pending❯");
     let viaPicker = JSON.parse(await readFile(submissionPath, "utf8"));
     for (let i = 0; i < 100 && viaPicker.requestId === submitted.requestId; i++) {
       await pty.pump(50);
@@ -161,7 +186,43 @@ try {
     assert.equal(viaPicker.messages.length, 2);
     assert.equal(viaPicker.messages[0].text, "Send from picker.");
     assert.equal(viaPicker.messages[1].text, "Another message, not selected.");
+    await wait("Submission queued");
   }
+  // One-off from the ordinary source buffer also gets a native receipt.
+  send("\r:3,5CopydeskSend One-off source comment.\r");
+  await wait("Sending 1");
+  await wait("Submission queued");
+  const oneOff = JSON.parse(await readFile(submissionPath, "utf8"));
+  assert.equal(oneOff.messages.length, 1);
+  assert.equal(oneOff.messages[0].text, "One-off source comment.");
+  assert.equal(oneOff.messages[0].references[0].range.startLine, 3);
+  // Smoke the actual Neovim lifecycle with controlled transport outcomes:
+  // definitive failure leaves the draft editable; uncertainty prevents replay.
+  send("\r:CopydeskQueue Reject this message.\r");
+  await wait("1 message pending");
+  send("\r:CopydeskSendAll\r");
+  await wait("Sending 1");
+  await wait("Fixture rejected the input");
+  await wait("1 pending · rejected");
+  await capture("conversation-error");
+  const rejectedAttempts = Number(await readFile(submissionPath + ".attempts", "utf8"));
+  send("\r:CopydeskDiscard\r");
+  await wait("Discard the Copydesk draft");
+  send("d");
+  await wait("0 messages pending");
+  send("\r:CopydeskQueue Lose this receipt.\r");
+  await wait("1 message pending");
+  send("\r:CopydeskSendAll\r");
+  await wait("Fixture lost the receipt");
+  await wait("1 unconfirmed");
+  send("\r:CopydeskSendAll\r");
+  await wait("Reconcile the pending submission");
+  assert.equal(Number(await readFile(submissionPath + ".attempts", "utf8")), rejectedAttempts + 1);
+  send("\r:CopydeskLog\r");
+  await wait("Fixture rejected the input");
+  await wait("Fixture lost the receipt");
+  await capture("conversation-log");
+  console.log("PASS smoke scenarios: sending progress, rejected input retained, uncertain delivery cannot replay, both errors logged");
   console.log("PASS native Neovim composer: selected target, captured unsaved reference, " +
     (process.env["COPYDESK_FZF_LUA"] ? "FZF-Lua edit/delete and picker send-all, " : "") +
     "multi-buffer quick send-all (fixture transport)");
