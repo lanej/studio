@@ -11,6 +11,32 @@ local function notify(value, level)
 	vim.notify("Copydesk: " .. value, level or vim.log.levels.INFO)
 end
 
+local function pending_label()
+	local count = #state.draft
+	return count .. (count == 1 and " message pending" or " messages pending")
+end
+
+local function notify_pending()
+	notify(pending_label())
+end
+
+local function mutable()
+	if state.pending_draft then
+		notify("Reconcile the pending submission through :CopydeskReceipts", vim.log.levels.WARN)
+		return false
+	end
+	if state.editor then
+		notify("Save or close the message edit buffer first", vim.log.levels.WARN)
+		return false
+	end
+	return true
+end
+
+-- Suitable for a statusline component as well as Neovim/Noice notifications.
+function M.pending_count()
+	return #state.draft
+end
+
 local function private(path, kind)
 	local stat = uv.fs_lstat(path)
 	return stat and stat.type == kind and stat.uid == uv.getuid() and bit.band(stat.mode, 63) == 0
@@ -148,7 +174,7 @@ end
 
 function M.add_reference(first, last)
 	local target = connected()
-	if not target then return end
+	if not target or not mutable() then return end
 	local ok, ref = pcall(reference, target, first, last)
 	if not ok then notify(tostring(ref), vim.log.levels.WARN); return end
 	table.insert(state.references, ref)
@@ -197,10 +223,7 @@ end
 
 local function compose(batch, first, last, text)
 	local target = connected()
-	if not target or state.pending_draft then
-		if state.pending_draft then notify("Reconcile the pending draft through :CopydeskReceipts", vim.log.levels.WARN) end
-		return
-	end
+	if not target or not mutable() then return end
 	if not batch and #state.draft > 0 then
 		notify("Send or discard the existing batch first", vim.log.levels.WARN)
 		return
@@ -214,11 +237,12 @@ local function compose(batch, first, last, text)
 	local function accept(value)
 		if not value or value:match("^%s*$") then return end
 		if state.target ~= target then notify("The target changed; message not sent", vim.log.levels.WARN); return end
+		if not mutable() then return end
 		local message = { text = value, references = refs }
 		state.references = {}
 		if batch then
 			table.insert(state.draft, message)
-			notify("Draft: " .. #state.draft .. " message(s)")
+			notify_pending()
 		else
 			-- Retain an immediate message as a draft until the receipt establishes admission.
 			state.draft = { message }
@@ -246,74 +270,151 @@ local function ref_label(ref)
 		local lines = api.nvim_buf_get_lines(buffer, ref.range and ref.range.startLine - 1 or 0, ref.range and ref.range.endLine or -1, false)
 		stale = vim.fn.sha256(table.concat(lines, "\n")) ~= ref.digest
 	end
-	return "    " .. path .. range .. (ref.dirty and "  [unsaved]" or "") .. (stale and "  [changed since capture]" or "")
+	return path .. range .. (ref.dirty and " [unsaved]" or "") .. (stale and " [changed since capture]" or "")
 end
 
-function M.draft()
-	if not connected() then return end
-	if #state.draft == 0 then notify("No drafted messages"); return end
+local function draft_index(item)
+	for index, message in ipairs(state.draft) do
+		if message == item then return index end
+	end
+end
+
+function M.send_all()
+	local target = connected()
+	if not target or not mutable() then return end
+	if #state.draft == 0 then notify("No pending messages"); return end
+	submit(target, state.draft, true)
+end
+
+-- A real edit buffer: :write saves only the message text into the local queue.
+-- References remain immutable, and no host input is issued by writing.
+local function edit_message(item)
+	if not mutable() or not draft_index(item) then return end
+	local target = state.target
 	local buffer = api.nvim_create_buf(false, true)
-	local width = math.max(1, math.min(88, vim.o.columns - 6))
-	local win, rows
-	local function redraw(index)
-		local lines = { label(state.target), "", tostring(#state.draft) .. " messages · review before sending", "" }
-		rows = {}
-		for i, item in ipairs(state.draft) do
-			table.insert(lines, i .. ". " .. item.text:gsub("\n", " "))
-			rows[#lines] = i
-			for _, ref in ipairs(item.references) do table.insert(lines, ref_label(ref)); rows[#lines] = i end
-			table.insert(lines, "")
-		end
-		vim.bo[buffer].modifiable = true
-		api.nvim_buf_set_lines(buffer, 0, -1, false, lines)
-		vim.bo[buffer].modifiable = false
-		if win then
-			for line, item in pairs(rows) do
-				if item == index then api.nvim_win_set_cursor(win, { line, 0 }); break end
-			end
-		end
-	end
-	redraw(1)
-	local height = math.max(1, math.min(api.nvim_buf_line_count(buffer), vim.o.lines - 6))
-	win = api.nvim_open_win(buffer, true, { relative = "editor", row = math.floor((vim.o.lines - height) / 2),
-		col = math.floor((vim.o.columns - width) / 2), width = width, height = height,
-		style = "minimal", border = "rounded", title = " Copydesk · Draft ", title_pos = "center",
-		footer = " Enter send  e edit  J/K move  d remove  q close ", footer_pos = "center" })
+	state.editor = buffer
+	api.nvim_buf_set_name(buffer, "copydesk://pending-message/" .. tostring(draft_index(item)))
+	vim.bo[buffer].buftype = "acwrite"
 	vim.bo[buffer].bufhidden = "wipe"
-	vim.wo[win].wrap = false
-	local function selected() return rows[api.nvim_win_get_cursor(win)[1]] end
-	local function change(fn)
-		if state.pending_draft then notify("Reconcile the pending submission first", vim.log.levels.WARN); return end
-		local i = selected()
-		if i then fn(i) end
+	vim.bo[buffer].swapfile = false
+	vim.bo[buffer].undofile = false
+	api.nvim_buf_set_lines(buffer, 0, -1, false, vim.split(item.text, "\n", { plain = true }))
+	vim.bo[buffer].filetype = "markdown"
+	vim.bo[buffer].modified = false
+	api.nvim_create_autocmd("BufWriteCmd", {
+		buffer = buffer,
+		callback = function()
+			if state.target ~= target or not draft_index(item) or state.pending_draft then
+				error("The pending message is no longer editable")
+			end
+			local text = table.concat(api.nvim_buf_get_lines(buffer, 0, -1, false), "\n")
+			if not text:match("%S") then error("A pending message cannot be empty") end
+			item.text = text
+			vim.bo[buffer].modified = false
+			notify_pending()
+		end,
+	})
+	api.nvim_create_autocmd("BufWipeout", {
+		buffer = buffer,
+		once = true,
+		callback = function()
+			if state.editor == buffer then state.editor = nil end
+		end,
+	})
+	vim.cmd("belowright split")
+	local win = api.nvim_get_current_win()
+	local previous_winbar = vim.wo[win].winbar
+	api.nvim_win_set_buf(win, buffer)
+	vim.wo[win].winbar = " Copydesk · Edit pending message · :wq save/close · :q! cancel "
+	api.nvim_create_autocmd("BufWinLeave", {
+		buffer = buffer,
+		once = true,
+		callback = function()
+			if api.nvim_win_is_valid(win) then vim.wo[win].winbar = previous_winbar end
+		end,
+	})
+end
+
+local function delete_message(item)
+	if not mutable() then return false end
+	local index = draft_index(item)
+	if not index then return false end
+	table.remove(state.draft, index)
+	notify_pending()
+	return true
+end
+
+function M.pending()
+	local target = connected()
+	if not target or not mutable() then return end
+	if #state.draft == 0 then notify("No pending messages"); return end
+
+	local entries, items = {}, {}
+	for index, item in ipairs(state.draft) do
+		local refs = {}
+		for _, ref in ipairs(item.references) do table.insert(refs, ref_label(ref)) end
+		local text = item.text:gsub("[%c]", " ")
+		local entry = index .. ". " .. text .. (#refs > 0 and ("  ·  " .. table.concat(refs, ", ")) or "")
+		entry = entry:gsub("[%c]", " ")
+		table.insert(entries, entry)
+		items[entry] = item
 	end
-	local function map(key, fn) vim.keymap.set("n", key, fn, { buffer = buffer, nowait = true }) end
-	map("q", function() api.nvim_win_close(win, true) end)
-	map("<Esc>", function() api.nvim_win_close(win, true) end)
-	map("<CR>", function()
-		if state.pending_draft then notify("Reconcile the pending submission first"); return end
-		api.nvim_win_close(win, true)
-		submit(state.target, state.draft, true)
-	end)
-	map("e", function() change(function(i)
-		vim.ui.input({ prompt = "Edit message: ", default = state.draft[i].text }, function(text)
-			if text and text:match("%S") and api.nvim_win_is_valid(win) then state.draft[i].text = text; redraw(i) end
+
+	local function selected_item(selected)
+		if state.target ~= target or not selected then return nil end
+		return items[selected[1]]
+	end
+	local ok, fzf = pcall(require, "fzf-lua")
+	if ok and type(fzf.fzf_exec) == "function" then
+		fzf.fzf_exec(entries, {
+			prompt = "Pending❯ ",
+			winopts = {
+				title = " Copydesk · " .. pending_label() .. " · " .. target.session.identity.provider
+					.. " / " .. target.session.title:gsub("[%c]", " ") .. " ",
+				title_pos = "center",
+			},
+			previewer = false,
+			fzf_colors = {
+				true,
+				["bg+"] = { "bg", "FzfLuaFzfNormal" },
+				["fg+"] = { "fg", "FzfLuaFzfNormal", "regular" },
+				["hl+"] = { "fg", "FzfLuaFzfMatch", "regular" },
+			},
+			no_resume = true,
+			fzf_opts = { ["--no-sort"] = true, ["--no-multi"] = true, ["--select-1"] = false, ["--exit-0"] = false },
+			header = "Enter edit  ·  Ctrl-X delete  ·  Ctrl-S send all",
+			actions = {
+				["enter"] = function(selected)
+					local item = selected_item(selected)
+					if item then edit_message(item) end
+				end,
+				["ctrl-x"] = function(selected)
+					local item = selected_item(selected)
+					if item and delete_message(item) and #state.draft > 0 then
+						vim.schedule(M.pending)
+					end
+				end,
+				["ctrl-s"] = function()
+					if state.target == target then M.send_all() end
+				end,
+			},
+		})
+		return
+	end
+
+	-- Standalone Copydesk remains usable with no picker plugin.
+	vim.ui.select(entries, { prompt = "Copydesk · " .. pending_label() }, function(entry)
+		local item = entry and selected_item({ entry })
+		if not item then return end
+		vim.ui.select({ "Edit", "Delete" }, { prompt = "Pending message" }, function(action)
+			if action == "Edit" then edit_message(item)
+			elseif action == "Delete" then delete_message(item) end
 		end)
-	end) end)
-	map("d", function() change(function(i)
-		table.remove(state.draft, i)
-		if #state.draft == 0 then api.nvim_win_close(win, true) else redraw(math.min(i, #state.draft)) end
-	end) end)
-	for _, move in ipairs({ { "J", 1 }, { "K", -1 } }) do
-		map(move[1], function() change(function(i)
-			local to = i + move[2]
-			if state.draft[to] then state.draft[i], state.draft[to] = state.draft[to], state.draft[i]; redraw(to) end
-		end) end)
-	end
-	redraw(1)
+	end)
 end
 
 function M.discard()
+	if state.editor then notify("Close the message edit buffer first", vim.log.levels.WARN); return end
 	if state.pending_draft and state.pending_draft.in_flight then
 		notify("Wait for the pending delivery receipt", vim.log.levels.WARN); return
 	end
@@ -322,6 +423,7 @@ function M.discard()
 	if vim.fn.confirm(question, "&Cancel\n&Discard", 1) == 2 then
 		state.pending_draft = nil
 		state.draft, state.references = {}, {}
+		notify_pending()
 	end
 end
 
@@ -378,7 +480,9 @@ function M.setup()
 	local function command(name, action) api.nvim_create_user_command("Copydesk" .. name, action, { force = true }) end
 	command("Connect", M.connect)
 	command("Disconnect", M.disconnect)
-	command("Draft", M.draft)
+	command("Pending", M.pending)
+	command("Draft", M.pending)
+	command("SendAll", M.send_all)
 	command("Discard", M.discard)
 	command("Receipts", M.receipts)
 	for name, fn in pairs({ Send = M.send, Queue = M.queue, Reference = M.add_reference }) do

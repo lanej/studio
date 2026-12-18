@@ -25,6 +25,29 @@ local colors = {
 	NonText = { fg = "#3C4D44" },
 }
 for group, value in pairs(colors) do vim.api.nvim_set_hl(0, group, value) end
+-- The optional FZF-Lua integration uses its actual window, process, and actions.
+-- Restricted screenshot environments can replace only static input serialization:
+-- no live RPC is needed for this picker, and fixture text is harmless.
+if vim.env.COPYDESK_FZF_LUA then
+	vim.opt.runtimepath:prepend(vim.env.COPYDESK_FZF_LUA)
+	if vim.env.COPYDESK_FZF_NO_RPC == "1" then
+		vim.g.fzf_lua_server = "copydesk-fixture-no-rpc"
+		local shell = require("fzf-lua.shell")
+		local original = shell.stringify_mt
+		shell.stringify_mt = function(contents, opts)
+			if type(contents) == "table" then
+				local escaped = vim.tbl_map(vim.fn.shellescape, contents)
+				return "printf '%s\\n' " .. table.concat(escaped, " ")
+			end
+			return original(contents, opts)
+		end
+	end
+	require("fzf-lua").setup({
+		fzf_bin = vim.env.COPYDESK_FZF_BIN or "fzf",
+		fzf_colors = true,
+		winopts = { border = "single", height = 0.48, width = 0.92, treesitter = { enabled = false } },
+	})
+end
 require("copydesk").setup({})
 local conversation = require("copydesk_conversation")
 local root = vim.uv.fs_realpath(vim.uv.cwd())

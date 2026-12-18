@@ -77,13 +77,23 @@ This workflow does not need a specification, plan, Morris, Beads, or a document 
 | `:CopydeskSend [message]` | Send one message, optionally with an Ex/Visual line range. |
 | `:CopydeskReference` | Capture a named file or selected lines for the next message. |
 | `:CopydeskQueue [message]` | Add a message and references to the local batch. |
-| `:CopydeskDraft` | Review, edit, reorder, remove, and explicitly send the batch. |
+| `:CopydeskPending` | Open the optional FZF-Lua message queue; Enter edit, Ctrl-X delete, Ctrl-S send all. |
+| `:CopydeskSendAll` | Send every pending message directly, without opening a selector. |
 | `:CopydeskReceipts` | Reconcile a submission without replaying it. |
 | `:CopydeskDiscard` / `:CopydeskDisconnect` | Explicitly abandon local drafts or disconnect. |
 
-A Visual selection followed by `:CopydeskQueue` opens an inline comment prompt. References retain exact captured text, including unsaved changes; they do not save files. A batch is one native user input with its messages in order. The host distinguishes queued input from an observed answer; the full response stays in the owning conversation. An uncertain delivery must not be automatically retried.
+A Visual selection followed by `:CopydeskQueue` opens an inline comment prompt. Queueing shows a lightweight `vim.notify` count, which Noice can render through its usual notification routing. References retain exact captured text, including unsaved changes; they do not save files. A batch is one native user input with its messages in insertion order. No mandatory review is needed. The host distinguishes queued input from an observed answer; the full response stays in the owning conversation. An uncertain delivery must not be automatically retried.
 
-If your plugin manager lazy-loads Copydesk, load it on the commands above or call `require("copydesk").setup({})` at startup. The existing document flow is unchanged.
+When editing a pending message, Copydesk opens a regular Markdown edit split. Use `:wq` to save and close, or `:q!` to abandon unsaved edits. Writing updates only the local message, not the source references or host conversation. Without FZF-Lua, the pending-message selector uses `vim.ui.select`; send-all still works directly.
+
+Bind the two optional global shortcuts in your Neovim config (choose keys that do not conflict with your mappings):
+
+```lua
+vim.keymap.set("n", "<localleader>sq", "<cmd>CopydeskPending<cr>", { desc = "Copydesk pending messages" })
+vim.keymap.set("n", "<localleader>sa", "<cmd>CopydeskSendAll<cr>", { desc = "Copydesk send all pending messages" })
+```
+
+Statusline integrations can use `require("copydesk_conversation").pending_count()`. If your plugin manager lazy-loads Copydesk, load it on the commands above or call `require("copydesk").setup({})` at startup. The existing document flow is unchanged.
 
 ## Integrate another host
 

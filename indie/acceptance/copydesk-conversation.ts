@@ -52,6 +52,14 @@ const wait = async (needle: string) => {
   }
   throw new Error(`Missing ${needle}:\n${screen.display.join("\n")}`);
 };
+const waitAbsent = async (needle: string) => {
+  for (let i = 0; i < 100; i++) {
+    await pty.pump(50);
+    await screen.settled();
+    if (!screen.display.join("\n").includes(needle)) return;
+  }
+  throw new Error(`Still showing ${needle}:\n${screen.display.join("\n")}`);
+};
 const send = (value: string) => pty.send(value);
 const capture = async (name: string) => {
   await pty.pump(100);
@@ -74,17 +82,54 @@ try {
   send("Keep unavailable rates out of scoring.");
   await capture("conversation-comment");
   send("\r");
-  await wait("Draft: 1 message");
+  await wait("1 message pending");
   send("\r");
   // Preserve the modified source buffer while adding a second reference.
   send(":split src/decision.ts\r");
   await wait("chooseRate");
   send(":3,5CopydeskQueue Handle an empty rate list explicitly.\r");
-  await wait("Draft: 2 message");
-  send("\r:CopydeskDraft\r");
-  await wait("review before sending");
-  await capture("conversation-batch");
+  await wait("2 messages pending");
+  await capture("conversation-pending-notice");
   send("\r");
+  if (process.env["COPYDESK_FZF_LUA"]) {
+    send(":CopydeskPending\r");
+    await wait("Ctrl-X delete");
+    await wait("Handle an empty rate list explicitly.");
+    await capture("conversation-batch");
+    // Use fuzzy filtering to select the first message; Enter edits rather than sends.
+    send("Keep unavailable\r");
+    await wait(":wq save/close");
+    await capture("conversation-edit");
+    send("A Keep the original reference.\x1b");
+    send(":wq\r");
+    await wait("2 messages pending");
+    send("\r:CopydeskQueue Discard this duplicate.\r");
+    await wait("3 messages pending");
+    send("\r:CopydeskPending\r");
+    await wait("Ctrl-X delete");
+    send("Discard this duplicate");
+    await wait("Discard this duplicate.");
+    send("\x18");
+    await wait("2 messages pending");
+    // Deleting refreshes the selector; Escape closes without sending.
+    await wait("Ctrl-X delete");
+    send("\x1b");
+    await waitAbsent("Ctrl-X delete");
+    console.log("Picker edit and delete completed");
+  } else {
+    send(":CopydeskPending\r");
+    await wait("Copydesk · 2 messages pending");
+    send("1\r");
+    await wait("Pending message");
+    send("1\r");
+    await wait(":wq save/close");
+    send("A Keep the original reference.\x1b");
+    send(":wq\r");
+    await wait("2 messages pending");
+    send("\r");
+  }
+  send(":CopydeskSendAll\r");
+  console.log("Requested direct send-all");
   await wait("Submission queued");
   const submitted = JSON.parse(await readFile(submissionPath, "utf8"));
   assert.equal(submitted.target.provider, "indie");
@@ -92,7 +137,34 @@ try {
   assert.equal(submitted.messages[0].references[0].path, "src/rates.ts");
   assert(submitted.messages[0].references[0].capturedText.includes("unsaved review note"));
   assert.equal(submitted.messages[1].references[0].path, "src/decision.ts");
-  console.log("PASS native Neovim composer: selected target, captured unsaved reference, multi-buffer batch, single submission (fixture transport)");
+  assert(submitted.messages[0].text.includes("Keep the original reference."));
+  console.log("Direct send-all receipt verified");
+  if (process.env["COPYDESK_FZF_LUA"]) {
+    assert(!submitted.messages.some((message: { text: string }) => message.text.includes("Discard this duplicate")));
+    send("\r:CopydeskQueue Send from picker.\r");
+    await wait("1 message pending");
+    send("\r:CopydeskQueue Another message, not selected.\r");
+    await wait("2 messages pending");
+    send("\r:CopydeskPending\r");
+    await wait("Ctrl-S send all");
+    send("Send from picker");
+    await waitAbsent("Another message, not selected.");
+    send("\x13");
+    console.log("Requested picker send-all");
+    await waitAbsent("Ctrl-S send all");
+    let viaPicker = JSON.parse(await readFile(submissionPath, "utf8"));
+    for (let i = 0; i < 100 && viaPicker.requestId === submitted.requestId; i++) {
+      await pty.pump(50);
+      viaPicker = JSON.parse(await readFile(submissionPath, "utf8"));
+    }
+    assert.notEqual(viaPicker.requestId, submitted.requestId, "picker send-all did not submit");
+    assert.equal(viaPicker.messages.length, 2);
+    assert.equal(viaPicker.messages[0].text, "Send from picker.");
+    assert.equal(viaPicker.messages[1].text, "Another message, not selected.");
+  }
+  console.log("PASS native Neovim composer: selected target, captured unsaved reference, " +
+    (process.env["COPYDESK_FZF_LUA"] ? "FZF-Lua edit/delete and picker send-all, " : "") +
+    "multi-buffer quick send-all (fixture transport)");
 } finally {
   await pty.close();
   await rm(project, { recursive: true, force: true });
