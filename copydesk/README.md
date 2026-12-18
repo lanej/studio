@@ -67,6 +67,24 @@ The Lua actions remain available for custom integrations. `User CopydeskAttach` 
 
 Use Neovim's `:write` to submit a revision-checked edit. Clean buffers follow changes from Studio. If a revision conflicts with unsaved text, compare it, merge locally, resolve it, then write again. Freezing and approval remain explicit Studio actions. The comment prompt sends the exact text, including unsaved edits, to the owning conversation. Enter sends and Escape cancels. The full response stays in Studio chat. [Recovery behavior](docs/architecture.md)
 
+## Send messages from ordinary files
+
+This workflow does not need a specification, plan, Morris, Beads, or a document pane. Run `:CopydeskConnect` and select an existing Indie or compatible Codex conversation. Indie advertises its private Connect RPC endpoint by default (`integrations.conversationApi.enabled = false` opts out); Codex discovery requires an existing native app-server control socket with queue support. The Codex helper also requires Bun and Copydesk's installed dependencies (`bun install --frozen-lockfile` in this package). It never launches or resumes a conversation.
+
+| Command | Action |
+| --- | --- |
+| `:CopydeskConnect` | Choose the exact existing conversation and checkout. |
+| `:CopydeskSend [message]` | Send one message, optionally with an Ex/Visual line range. |
+| `:CopydeskReference` | Capture a named file or selected lines for the next message. |
+| `:CopydeskQueue [message]` | Add a message and references to the local batch. |
+| `:CopydeskDraft` | Review, edit, reorder, remove, and explicitly send the batch. |
+| `:CopydeskReceipts` | Reconcile a submission without replaying it. |
+| `:CopydeskDiscard` / `:CopydeskDisconnect` | Explicitly abandon local drafts or disconnect. |
+
+A Visual selection followed by `:CopydeskQueue` opens an inline comment prompt. References retain exact captured text, including unsaved changes; they do not save files. A batch is one native user input with its messages in order. The host distinguishes queued input from an observed answer; the full response stays in the owning conversation. An uncertain delivery must not be automatically retried.
+
+If your plugin manager lazy-loads Copydesk, load it on the commands above or call `require("copydesk").setup({})` at startup. The existing document flow is unchanged.
+
 ## Integrate another host
 
 Copydesk is a private, source-pinned Bun package. Install from a full Copydesk commit SHA. Bun 1.4.5 or newer is required. Native acceptance uses Neovim 0.12.6 on Linux and macOS.

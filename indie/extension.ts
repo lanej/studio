@@ -32,6 +32,7 @@ import { dispatchGate } from "./execution/capabilities.ts";
 import { type StudioConfig, defaultDisplayRefresh, loadConfig, requireProfile } from "./config.ts";
 import { IdleSession, type IdleSessionHost } from "./sessions/idle.ts";
 import { isEntry, PiEntryType, PiEvent, PiMode, piModeSchema } from "./integrations/pi-contract.ts";
+import { registerConversationApi } from "./lead/extensions/conversation.ts";
 import { registerDocumentWorkspace } from "./documents/workspace.ts";
 import { loadTerminalTheme } from "./lead/terminal-theme.ts";
 import { registerPlanningDocuments, getPlanningDocuments } from "./planning/documents.ts";
@@ -102,6 +103,9 @@ export function registerStudio(
   }
   registerDocumentWorkspace(pi);
   const documentPending = () => getPlanningDocuments(pi)?.pending() === true;
+  if (managed === undefined) {
+    registerConversationApi(pi, (ctx) => documentPending() || activationAdmissionBlocked() || discovery?.blocksConversationInput(ctx) === true);
+  }
   pi.on("session_before_switch", () => (documentPending() ? { cancel: true } : undefined));
   pi.on("session_before_fork", () => (documentPending() ? { cancel: true } : undefined));
   pi.on("session_before_tree", () => (documentPending() ? { cancel: true } : undefined));

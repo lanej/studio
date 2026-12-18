@@ -9,7 +9,7 @@ function M.cancel()
 	end
 end
 
-local function placement(source, buffer, first, last)
+local function placement(source, buffer, first, last, footer)
 	local cursor = api.nvim_win_get_cursor(source)
 	local origin = vim.fn.win_screenpos(source)
 	local tail = api.nvim_buf_get_lines(buffer, last - 1, last, false)[1] or ""
@@ -38,14 +38,14 @@ local function placement(source, buffer, first, last)
 		width = width,
 		height = 1,
 		border = "rounded",
-		footer = width >= 26 and " Enter send  ·  Esc cancel " or nil,
+		footer = width >= 26 and (footer or " Enter send  ·  Esc cancel ") or nil,
 		footer_pos = "right",
 		noautocmd = true,
 		style = "minimal",
 	}
 end
 
-function M.open(buffer, first, last, submit)
+function M.open(buffer, first, last, submit, footer)
 	if cancel_active then
 		return
 	end
@@ -89,7 +89,7 @@ function M.open(buffer, first, last, submit)
 
 	local opened, failure = pcall(function()
 		vim.cmd.redraw()
-		prompt = api.nvim_open_win(input, true, placement(source, buffer, first, last))
+		prompt = api.nvim_open_win(input, true, placement(source, buffer, first, last, footer))
 		vim.wo[prompt].wrap, vim.wo[prompt].sidescrolloff = false, 0
 		api.nvim_set_hl(0, "EditorCommentBorder", { default = true, fg = "#b48ead", ctermfg = 5 })
 		vim.wo[prompt].winhighlight = "FloatBorder:EditorCommentBorder,FloatFooter:EditorCommentBorder"

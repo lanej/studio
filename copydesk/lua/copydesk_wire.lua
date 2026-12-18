@@ -317,6 +317,9 @@ function M.validate(name, value)
 					assert(element ~= vim.NIL, "Null list element")
 					table.insert(normalized, M.validate(field.message, element))
 				end
+				local bounds = field.rules.repeated or {}
+				assert(not bounds.minItems or #normalized >= tonumber(bounds.minItems), "Too few list items")
+				assert(not bounds.maxItems or #normalized <= tonumber(bounds.maxItems), "Too many list items")
 			else
 				normalized = scalar(field, input)
 			end

@@ -1,0 +1,391 @@
+-- Conversation messages are independent of the host-owned document buffers.
+local M = {}
+local uv, api = vim.uv, vim.api
+local http = require("copydesk_http")
+local prompt = require("copydesk_prompt")
+local wire = require("copydesk_wire")
+local state = { target = nil, draft = {}, references = {}, receipts = {}, serial = 0 }
+local service = "conversation.v1.ConversationService"
+
+local function notify(value, level)
+	vim.notify("Copydesk: " .. value, level or vim.log.levels.INFO)
+end
+
+local function private(path, kind)
+	local stat = uv.fs_lstat(path)
+	return stat and stat.type == kind and stat.uid == uv.getuid() and bit.band(stat.mode, 63) == 0
+end
+
+local function directory()
+	return vim.fs.joinpath(uv.os_tmpdir(), "copydesk-" .. uv.getuid())
+end
+
+local function call(target, method, request, callback)
+	if target.codex then
+		return M.codex_call(target, method, request, callback)
+	end
+	if not private(target.socketPath, "socket") or not private(vim.fs.dirname(target.socketPath), "directory") then
+		callback(nil, { code = "uncertain", message = "The selected private conversation endpoint is unavailable" })
+		return
+	end
+	http.call(target, method, request, callback, service)
+end
+
+local function label(target)
+	local session = target.session
+	return session.identity.provider .. " · " .. session.title .. " · " .. session.identity.project
+end
+
+local function current_root()
+	local path = api.nvim_buf_get_name(0)
+	local root = vim.fs.root(path ~= "" and path or uv.cwd(), ".git")
+	return uv.fs_realpath(root or uv.cwd())
+end
+
+local function choose_session(targets)
+	if #targets == 0 then
+		notify("No reachable agent conversations", vim.log.levels.WARN)
+		return
+	end
+	local root = current_root()
+	table.sort(targets, function(a, b)
+		local aa, bb = a.session.identity.project == root, b.session.identity.project == root
+		if aa ~= bb then
+			return aa
+		end
+		return label(a) < label(b)
+	end)
+	vim.ui.select(targets, {
+		prompt = "Copydesk · Connect to an existing conversation",
+		format_item = function(item)
+			return (item.session.identity.project == root and "● " or "  ") .. label(item)
+		end,
+	}, function(target)
+		if not target then
+			return
+		end
+		if state.target and (#state.draft > 0 or #state.references > 0) and
+			not vim.deep_equal(state.target.session.identity, target.session.identity) then
+			notify("Draft belongs to the connected session; send or discard it before switching", vim.log.levels.WARN)
+			return
+		end
+		state.target = target
+		notify("Connected to " .. label(target))
+	end)
+end
+
+function M.connect()
+	local root = directory()
+	local targets, paths = {}, {}
+	if private(root, "directory") then
+		for name, kind in vim.fs.dir(root) do
+			local path = vim.fs.joinpath(root, name)
+			if kind == "socket" and private(path, "socket") then
+				table.insert(paths, path)
+			end
+		end
+	end
+	local pending = #paths + 1
+	local function finished()
+		pending = pending - 1
+		if pending == 0 then
+			choose_session(targets)
+		end
+	end
+	for _, path in ipairs(paths) do
+		local target = { socketPath = path }
+		call(target, "GetSession", {}, function(value)
+			if value and value.session.available then
+				target.session = value.session
+				table.insert(targets, target)
+			end
+			finished()
+		end)
+	end
+	M.codex_sessions(function(items)
+		vim.list_extend(targets, items)
+		finished()
+	end)
+end
+
+local function connected()
+	if not state.target then
+		notify("Use :CopydeskConnect first", vim.log.levels.WARN)
+	end
+	return state.target
+end
+
+function M.disconnect()
+	if #state.draft > 0 or #state.references > 0 then
+		notify("Send or discard the draft before disconnecting", vim.log.levels.WARN)
+		return
+	end
+	state.target = nil
+	notify("Disconnected")
+end
+
+local function reference(target, first, last)
+	local buffer = api.nvim_get_current_buf()
+	local path = api.nvim_buf_get_name(buffer)
+	assert(vim.bo[buffer].buftype == "" and path ~= "", "Select a named, ordinary file buffer")
+	local root = target.session.identity.project
+	local canonical = uv.fs_realpath(path)
+	if not canonical then
+		local parent = uv.fs_realpath(vim.fs.dirname(path))
+		assert(parent, "Reference needs an existing parent directory")
+		canonical = vim.fs.joinpath(parent, vim.fs.basename(path))
+	end
+	assert(canonical:sub(1, #root + 1) == root .. "/", "Buffer is outside the target checkout")
+	local selected = table.concat(api.nvim_buf_get_lines(buffer, first and first - 1 or 0, last or -1, false), "\n")
+	return {
+		path = canonical:sub(#root + 2),
+		range = first and { startLine = first, endLine = last } or nil,
+		capturedText = selected,
+		digest = vim.fn.sha256(selected),
+		dirty = vim.bo[buffer].modified,
+	}, buffer
+end
+
+function M.add_reference(first, last)
+	local target = connected()
+	if not target then return end
+	local ok, ref = pcall(reference, target, first, last)
+	if not ok then notify(tostring(ref), vim.log.levels.WARN); return end
+	table.insert(state.references, ref)
+	notify("Reference added: " .. ref.path .. (ref.range and ":" .. ref.range.startLine .. "-" .. ref.range.endLine or ""))
+end
+
+local function request_id()
+	state.serial = state.serial + 1
+	return vim.fn.sha256(tostring(uv.hrtime()) .. ":" .. vim.fn.getpid() .. ":" .. state.serial)
+end
+
+local function receipt_text(record)
+	local receipt = record.receipt
+	local status = receipt and receipt.state:gsub("SUBMISSION_STATE_", ""):lower() or "uncertain"
+	return status .. (receipt and receipt.reason ~= "" and (": " .. receipt.reason) or "")
+end
+
+local function submit(target, messages, from_draft)
+	local request = { target = vim.deepcopy(target.session.identity), requestId = request_id(), messages = vim.deepcopy(messages) }
+	local valid, failure = pcall(wire.encode, "SubmitMessagesRequest", { submission = request })
+	if not valid then notify(tostring(failure), vim.log.levels.WARN); return end
+	if #failure > 1024 * 1024 then notify("Submission exceeds 1 MiB", vim.log.levels.WARN); return end
+	local record = { target = target, request = request, in_flight = true, from_draft = from_draft }
+	state.receipts[request.requestId] = record
+	if from_draft then state.pending_draft = record end
+	local function acknowledge(value, err)
+		record.in_flight = false
+		if value and value.receipt.requestId == request.requestId and vim.deep_equal(value.receipt.target, request.target) then
+			record.receipt = value.receipt
+		else
+			record.error = err and err.message or "Receipt identity mismatch"
+			-- Only a confirmed pre-effect error is safe to retry via a fresh draft.
+			local rejected = err and (err.code == "invalid_argument" or err.code == "failed_precondition"
+				or err.code == "unauthenticated" or err.code == "resource_exhausted" or err.code == "already_exists")
+			record.receipt = { state = rejected and "SUBMISSION_STATE_REJECTED" or "SUBMISSION_STATE_UNCERTAIN", reason = record.error }
+		end
+		if state.pending_draft == record and record.receipt.state ~= "SUBMISSION_STATE_UNCERTAIN" then
+			state.pending_draft = nil
+			if record.receipt.state ~= "SUBMISSION_STATE_REJECTED" then state.draft = {} end
+		end
+		notify("Submission " .. receipt_text(record), record.receipt.state == "SUBMISSION_STATE_UNCERTAIN" and vim.log.levels.WARN or nil)
+	end
+	record.acknowledge = acknowledge
+	call(target, "SubmitMessages", { submission = request }, acknowledge)
+end
+
+local function compose(batch, first, last, text)
+	local target = connected()
+	if not target or state.pending_draft then
+		if state.pending_draft then notify("Reconcile the pending draft through :CopydeskReceipts", vim.log.levels.WARN) end
+		return
+	end
+	if not batch and #state.draft > 0 then
+		notify("Send or discard the existing batch first", vim.log.levels.WARN)
+		return
+	end
+	local refs, buffer = vim.deepcopy(state.references), api.nvim_get_current_buf()
+	if first then
+		local ok, ref = pcall(reference, target, first, last)
+		if not ok then notify(tostring(ref), vim.log.levels.WARN); return end
+		table.insert(refs, ref)
+	end
+	local function accept(value)
+		if not value or value:match("^%s*$") then return end
+		if state.target ~= target then notify("The target changed; message not sent", vim.log.levels.WARN); return end
+		local message = { text = value, references = refs }
+		state.references = {}
+		if batch then
+			table.insert(state.draft, message)
+			notify("Draft: " .. #state.draft .. " message(s)")
+		else
+			-- Retain an immediate message as a draft until the receipt establishes admission.
+			state.draft = { message }
+			submit(target, state.draft, true)
+		end
+	end
+	if text and text ~= "" then
+		accept(text)
+	elseif first then
+		prompt.open(buffer, first, last, accept, batch and " Enter add  ·  Esc cancel " or nil)
+	else
+		vim.ui.input({ prompt = batch and "Add message: " or "Send message: " }, accept)
+	end
+end
+
+function M.send(first, last, text) compose(false, first, last, text) end
+function M.queue(first, last, text) compose(true, first, last, text) end
+
+local function ref_label(ref)
+	local range = ref.range and (":" .. ref.range.startLine .. "-" .. ref.range.endLine) or ""
+	local path = ref.path
+	local buffer = vim.fn.bufnr(state.target.session.identity.project .. "/" .. path)
+	local stale = false
+	if buffer > 0 and api.nvim_buf_is_loaded(buffer) then
+		local lines = api.nvim_buf_get_lines(buffer, ref.range and ref.range.startLine - 1 or 0, ref.range and ref.range.endLine or -1, false)
+		stale = vim.fn.sha256(table.concat(lines, "\n")) ~= ref.digest
+	end
+	return "    " .. path .. range .. (ref.dirty and "  [unsaved]" or "") .. (stale and "  [changed since capture]" or "")
+end
+
+function M.draft()
+	if not connected() then return end
+	if #state.draft == 0 then notify("No drafted messages"); return end
+	local buffer = api.nvim_create_buf(false, true)
+	local width = math.max(1, math.min(88, vim.o.columns - 6))
+	local win, rows
+	local function redraw(index)
+		local lines = { label(state.target), "", tostring(#state.draft) .. " messages · review before sending", "" }
+		rows = {}
+		for i, item in ipairs(state.draft) do
+			table.insert(lines, i .. ". " .. item.text:gsub("\n", " "))
+			rows[#lines] = i
+			for _, ref in ipairs(item.references) do table.insert(lines, ref_label(ref)); rows[#lines] = i end
+			table.insert(lines, "")
+		end
+		vim.bo[buffer].modifiable = true
+		api.nvim_buf_set_lines(buffer, 0, -1, false, lines)
+		vim.bo[buffer].modifiable = false
+		if win then
+			for line, item in pairs(rows) do
+				if item == index then api.nvim_win_set_cursor(win, { line, 0 }); break end
+			end
+		end
+	end
+	redraw(1)
+	local height = math.max(1, math.min(api.nvim_buf_line_count(buffer), vim.o.lines - 6))
+	win = api.nvim_open_win(buffer, true, { relative = "editor", row = math.floor((vim.o.lines - height) / 2),
+		col = math.floor((vim.o.columns - width) / 2), width = width, height = height,
+		style = "minimal", border = "rounded", title = " Copydesk · Draft ", title_pos = "center",
+		footer = " Enter send  e edit  J/K move  d remove  q close ", footer_pos = "center" })
+	vim.bo[buffer].bufhidden = "wipe"
+	vim.wo[win].wrap = false
+	local function selected() return rows[api.nvim_win_get_cursor(win)[1]] end
+	local function change(fn)
+		if state.pending_draft then notify("Reconcile the pending submission first", vim.log.levels.WARN); return end
+		local i = selected()
+		if i then fn(i) end
+	end
+	local function map(key, fn) vim.keymap.set("n", key, fn, { buffer = buffer, nowait = true }) end
+	map("q", function() api.nvim_win_close(win, true) end)
+	map("<Esc>", function() api.nvim_win_close(win, true) end)
+	map("<CR>", function()
+		if state.pending_draft then notify("Reconcile the pending submission first"); return end
+		api.nvim_win_close(win, true)
+		submit(state.target, state.draft, true)
+	end)
+	map("e", function() change(function(i)
+		vim.ui.input({ prompt = "Edit message: ", default = state.draft[i].text }, function(text)
+			if text and text:match("%S") and api.nvim_win_is_valid(win) then state.draft[i].text = text; redraw(i) end
+		end)
+	end) end)
+	map("d", function() change(function(i)
+		table.remove(state.draft, i)
+		if #state.draft == 0 then api.nvim_win_close(win, true) else redraw(math.min(i, #state.draft)) end
+	end) end)
+	for _, move in ipairs({ { "J", 1 }, { "K", -1 } }) do
+		map(move[1], function() change(function(i)
+			local to = i + move[2]
+			if state.draft[to] then state.draft[i], state.draft[to] = state.draft[to], state.draft[i]; redraw(to) end
+		end) end)
+	end
+	redraw(1)
+end
+
+function M.discard()
+	if state.pending_draft and state.pending_draft.in_flight then
+		notify("Wait for the pending delivery receipt", vim.log.levels.WARN); return
+	end
+	local question = state.pending_draft and "Delivery is uncertain. Abandon this local draft without replaying it? The receipt is retained."
+		or "Discard the Copydesk draft and references?"
+	if vim.fn.confirm(question, "&Cancel\n&Discard", 1) == 2 then
+		state.pending_draft = nil
+		state.draft, state.references = {}, {}
+	end
+end
+
+function M.receipts()
+	local records = vim.tbl_values(state.receipts)
+	vim.ui.select(records, { prompt = "Copydesk · Receipts", format_item = function(record)
+		return record.request.requestId:sub(1, 8) .. " · " .. receipt_text(record) .. " · " .. record.request.messages[1].text
+	end }, function(record)
+		if not record or record.in_flight then return end
+		call(record.target, "GetSubmission", record.target.codex and { submission = record.request } or { target = record.request.target, requestId = record.request.requestId }, function(value, err)
+			if not value then notify(err.message .. "; original submission retained", vim.log.levels.WARN); return end
+			record.acknowledge(value)
+		end)
+	end)
+end
+
+-- Native Codex RPC is handled by the small packaged Bun client, not by terminal input.
+local codex_cli = vim.fs.joinpath(vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))), "src", "codex-cli.ts")
+local function codex(action, input, callback)
+	if vim.fn.executable("bun") == 0 then
+		callback(nil, { code = "uncertain", message = "Bun is unavailable for the native Codex client" })
+		return
+	end
+	vim.system({ "bun", codex_cli, action }, { stdin = input, text = true, timeout = 12000 }, function(result)
+		vim.schedule(function()
+			local ok, value = pcall(vim.json.decode, result.stdout or "")
+			if result.code == 0 and ok then callback(value)
+			else callback(nil, { code = "uncertain", message = (result.stderr or "Codex endpoint unavailable"):gsub("%s+$", "") }) end
+		end)
+	end)
+end
+function M.codex_sessions(callback)
+	local socket = vim.fs.joinpath(vim.env.CODEX_HOME or (uv.os_homedir() .. "/.codex"), "app-server-control", "app-server-control.sock")
+	if not uv.fs_stat(socket) then callback({}); return end
+	codex("list", nil, function(value)
+		local targets = {}
+		for _, session in ipairs(value or {}) do
+			local valid, normalized = pcall(wire.validate, "SessionDescription", session)
+			if valid and normalized.available then table.insert(targets, { codex = true, session = normalized }) end
+		end
+		callback(targets)
+	end)
+end
+function M.codex_call(_, method, request, callback)
+	codex(method == "SubmitMessages" and "submit" or "receipt",
+		wire.encode("ConversationSubmission", request.submission), function(value, err)
+		if not value then callback(nil, err); return end
+		local ok, normalized = pcall(wire.validate, method .. "Response", value)
+		if ok then callback(normalized) else callback(nil, { code = "uncertain", message = "Invalid native Codex receipt" }) end
+	end)
+end
+
+function M.setup()
+	local function command(name, action) api.nvim_create_user_command("Copydesk" .. name, action, { force = true }) end
+	command("Connect", M.connect)
+	command("Disconnect", M.disconnect)
+	command("Draft", M.draft)
+	command("Discard", M.discard)
+	command("Receipts", M.receipts)
+	for name, fn in pairs({ Send = M.send, Queue = M.queue, Reference = M.add_reference }) do
+		api.nvim_create_user_command("Copydesk" .. name, function(opts)
+			fn(opts.range > 0 and opts.line1 or nil, opts.range > 0 and opts.line2 or nil, opts.args)
+		end, { range = true, nargs = name == "Reference" and 0 or "*", force = true })
+	end
+end
+
+return M

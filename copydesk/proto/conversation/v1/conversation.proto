@@ -1,0 +1,86 @@
+syntax = "proto3";
+
+package conversation.v1;
+
+import "buf/validate/validate.proto";
+
+// Independent of the document interoperability service.
+service ConversationService {
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
+  rpc SubmitMessages(SubmitMessagesRequest) returns (SubmitMessagesResponse);
+  rpc GetSubmission(GetSubmissionRequest) returns (GetSubmissionResponse);
+}
+
+message SessionIdentity {
+  string provider = 1 [(buf.validate.field).string.min_len = 1];
+  string project = 2 [(buf.validate.field).string.min_len = 1];
+  string conversation_id = 3 [(buf.validate.field).string.min_len = 1];
+  string generation = 4 [(buf.validate.field).string.min_len = 1];
+}
+
+message SessionDescription {
+  SessionIdentity identity = 1 [(buf.validate.field).required = true];
+  string title = 2;
+  bool available = 3;
+  string reason = 4;
+}
+
+message ReferenceRange {
+  uint32 start_line = 1 [(buf.validate.field).uint32.gt = 0];
+  uint32 end_line = 2 [(buf.validate.field).uint32.gt = 0];
+}
+
+message ContextReference {
+  string path = 1 [(buf.validate.field).string = {min_len: 1, max_len: 4096}];
+  ReferenceRange range = 2;
+  // Snapshot of the editor text, not a request to read or write a file.
+  string captured_text = 3 [(buf.validate.field).string.max_len = 100000];
+  string digest = 4 [(buf.validate.field).string = {min_len: 64, max_len: 64}];
+  bool dirty = 5;
+}
+
+message ConversationMessage {
+  string text = 1 [(buf.validate.field).string = {min_len: 1, max_len: 20000}];
+  repeated ContextReference references = 2 [(buf.validate.field).repeated.max_items = 32];
+}
+
+message ConversationSubmission {
+  SessionIdentity target = 1 [(buf.validate.field).required = true];
+  string request_id = 2 [(buf.validate.field).string = {min_len: 1, max_len: 200}];
+  repeated ConversationMessage messages = 3 [(buf.validate.field).repeated = {min_items: 1, max_items: 32}];
+}
+
+enum SubmissionState {
+  SUBMISSION_STATE_UNSPECIFIED = 0;
+  SUBMISSION_STATE_QUEUED = 1;
+  SUBMISSION_STATE_AWAITING = 2;
+  SUBMISSION_STATE_ANSWERED = 3;
+  SUBMISSION_STATE_REJECTED = 4;
+  SUBMISSION_STATE_UNCERTAIN = 5;
+}
+
+message SubmissionReceipt {
+  string request_id = 1 [(buf.validate.field).string.min_len = 1];
+  SessionIdentity target = 2 [(buf.validate.field).required = true];
+  SubmissionState state = 3 [(buf.validate.field).enum = {defined_only: true, not_in: [0]}];
+  string reason = 4;
+  string response_id = 5;
+}
+
+message GetSessionRequest {}
+message GetSessionResponse {
+  SessionDescription session = 1 [(buf.validate.field).required = true];
+}
+message SubmitMessagesRequest {
+  ConversationSubmission submission = 1 [(buf.validate.field).required = true];
+}
+message SubmitMessagesResponse {
+  SubmissionReceipt receipt = 1 [(buf.validate.field).required = true];
+}
+message GetSubmissionRequest {
+  SessionIdentity target = 1 [(buf.validate.field).required = true];
+  string request_id = 2 [(buf.validate.field).string = {min_len: 1, max_len: 200}];
+}
+message GetSubmissionResponse {
+  SubmissionReceipt receipt = 1 [(buf.validate.field).required = true];
+}

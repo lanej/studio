@@ -162,6 +162,10 @@ enabled = true
 # Set a quoted provider/model key only when Pi does not provide a lifetime.
 # cacheTtlMsByRoute = { "your-provider/your-model" = 300000 }
 
+[integrations.conversationApi]
+# Allow same-user local clients to attach to existing direct Indie conversations.
+enabled = true
+
 # Open specification and plan documents beside Studio when both integrations are enabled.
 [integrations.neovim]
 enabled = false
