@@ -102,7 +102,7 @@ export function registerConversationApi(pi: ExtensionAPI, blocked: (ctx: Extensi
       const candidate = await serveConversation({
         describe: () => create(SessionDescriptionSchema, {
           identity,
-          title: context.sessionManager.getSessionName() ?? "Indie conversation",
+          title: context.sessionManager.getSessionName() ?? "",
           available: target === identity && ctx !== undefined,
           ...(zellij ? { zellij } : {}),
         }),

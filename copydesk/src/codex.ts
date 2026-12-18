@@ -96,7 +96,7 @@ async function describe(thread: Record<string, unknown>, generation: string): Pr
   const id = text(thread["id"]);
   return create(SessionDescriptionSchema, {
     identity: { provider: "codex", project, conversationId: id, generation },
-    title: typeof thread["name"] === "string" && thread["name"] ? thread["name"] : `Codex ${id.slice(0, 8)}`,
+    title: typeof thread["name"] === "string" ? thread["name"] : "",
     available: status === "active" || status === "idle",
     reason: status === "idle" ? "Native queue may require the owning UI to start the turn" : "",
   });

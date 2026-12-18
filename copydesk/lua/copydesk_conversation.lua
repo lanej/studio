@@ -30,6 +30,18 @@ local function safe_text(value)
 	return vim.fn.strtrans(value or "")
 end
 
+-- One provider mark for every destination surface; the underlying provider
+-- name remains part of the native routing identity.
+local function provider_mark(provider)
+	if provider == "indie" then return "✦", "Title" end
+	if provider == "codex" then return "", "Type" end
+	return "◇ " .. safe_text(provider), "Identifier"
+end
+
+local function session_title(session)
+	return session.title ~= "" and safe_text(session.title) or "Untitled"
+end
+
 local function zellij_label(target)
 	local zellij = target.session.zellij
 	if not zellij or zellij.session == "" then return nil end
@@ -48,9 +60,9 @@ end
 local function destination(target)
 	local session = target.session
 	local identity = session.identity
-	local title = session.title ~= "" and safe_text(session.title) or identity.conversationId:sub(1, 8)
+	local title = session_title(session)
 	local context = zellij_label(target) or safe_text(identity.conversationId:sub(1, 8))
-	return safe_text(identity.provider) .. " / " .. fit(title, 32) .. " · " .. fit(context, 24)
+	return provider_mark(identity.provider) .. " " .. fit(title, 32) .. " · " .. fit(context, 24)
 end
 
 local function addressed(value, target)
@@ -169,19 +181,15 @@ local function choose_session(targets, on_connected)
 		return (in_checkout(target) and 2 or 0) + (in_zellij(target) and 1 or 0)
 	end
 	-- Use the existing Studio/terminal glyphs and semantic Neovim highlights.
-	-- Plain provider names remain searchable without a Nerd Font.
 	local preview = require("copydesk_preview")
 	local function provider_label(target, paint)
-		local provider = target.session.identity.provider
-		local icon, group = "◇", "Identifier"
-		if provider == "indie" then icon, group = "✦", "Title"
-		elseif provider == "codex" then icon, group = "", "Type" end
-		return paint(group, icon .. " " .. provider)
+		local icon, group = provider_mark(target.session.identity.provider)
+		return paint(group, icon)
 	end
 	local function row_label(target, paint)
 		local session, identity = target.session, target.session.identity
 		local terminal = zellij_label(target)
-		return provider_label(target, paint) .. "  " .. safe_text(session.title ~= "" and session.title or "Untitled")
+		return provider_label(target, paint) .. " " .. session_title(session)
 			.. "  " .. paint("Comment", identity.conversationId:sub(1, 8))
 			.. "  " .. paint(in_checkout(target) and "Directory" or "Comment", " " .. (in_checkout(target) and "." or vim.fs.basename(identity.project)))
 			.. (terminal and ("  " .. paint(in_zellij(target) and "DiagnosticInfo" or "Comment", " " .. terminal)) or "")
@@ -237,7 +245,7 @@ local function choose_session(targets, on_connected)
 				if not item then return {} end
 				local session, identity = item.session, item.session.identity
 				local lines = {
-					provider_label(item, preview.label) .. "  " .. preview.label("Title", session.title ~= "" and session.title or "Untitled"),
+					provider_label(item, preview.label) .. " " .. preview.label("Title", session_title(session)),
 					preview.label("Comment", identity.conversationId),
 					"",
 					preview.label(in_checkout(item) and "Directory" or "Comment", " " .. identity.project)
@@ -711,7 +719,7 @@ function M.codex_sessions(callback)
 	local socket = vim.fs.joinpath(vim.env.CODEX_HOME or (uv.os_homedir() .. "/.codex"), "app-server-control", "app-server-control.sock")
 	if not uv.fs_stat(socket) then callback({}); return end
 	codex("list", nil, function(value, err)
-		if err then notify("Codex discovery: " .. err.message, vim.log.levels.WARN) end
+		if err then notify(provider_mark("codex") .. " Discovery: " .. err.message, vim.log.levels.WARN) end
 		local targets = {}
 		for _, session in ipairs(value or {}) do
 			local valid, normalized = pcall(wire.validate, "SessionDescription", session)

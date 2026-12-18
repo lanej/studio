@@ -99,7 +99,7 @@ try {
   send(":let g:copydesk_fixture_discovery = 'none' | CopydeskSession\r");
   await wait("No reachable agent conversations");
   send("\r:let g:copydesk_fixture_discovery = 'single' | CopydeskSession\r");
-  await wait("indie / Shipping API review · shipping:4");
+  await wait("✦ Shipping API review · shipping:4");
   await waitAbsent("Session❯");
   await capture("conversation-auto-connect");
   send("\r:CopydeskDisconnect\r");
@@ -108,7 +108,7 @@ try {
   send("\r:3,5CopydeskQueue First message without a connection.\r");
   await wait("1 message pending");
   send("\r:let g:copydesk_fixture_discovery = 'other' | CopydeskSession\r");
-  await wait("Draft belongs to indie / Shipping API review");
+  await wait("Draft belongs to ✦ Shipping API review");
   send("\r:CopydeskDiscard\r");
   await wait("Discard the Copydesk draft");
   send("d");
@@ -118,8 +118,8 @@ try {
   send("\r:let g:copydesk_fixture_discovery = 'multiple' | CopydeskSession\r");
   if (process.env["COPYDESK_FZF_LUA"]) {
     await wait("Session❯");
-    await wait("✦ indie");
-    await wait(" codex");
+    await wait("✦ Shipping API review");
+    await wait(" Carrier rate changes");
     await wait("Zellij  shipping:4");
     await wait("current session");
     await capture("conversation-picker");
@@ -131,13 +131,13 @@ try {
     send("2\r");
   }
   await waitAbsent("Session❯");
-  await wait("indie / Shipping API review · shipping:4");
+  await wait("✦ Shipping API review · shipping:4");
   send("\r");
   send("4G0");
   send("A // unsaved review note\x1b");
   send(":3,5CopydeskQueue\r");
   await wait(" › ");
-  await wait("→ indie / Shipping API review");
+  await wait("→ ✦ Shipping API review");
   send("Keep unavailable rates out of scoring.");
   await capture("conversation-comment");
   send("\r");
@@ -162,7 +162,7 @@ try {
   await waitAbsent("Session❯");
   await pty.pump(150);
   send("\r");
-  await wait("indie / Shipping API review · shipping:4 · 2 pending");
+  await wait("✦ Shipping API review · shipping:4 · 2 pending");
   if (process.env["COPYDESK_FZF_LUA"]) {
     send(":CopydeskPending\r");
     await wait("Pending❯");
@@ -326,7 +326,7 @@ try {
     send("1\r");
   }
   await waitAbsent("Session❯");
-  await wait("codex / Carrier rate changes · codex-fi");
+  await wait(" Carrier rate changes · codex-fi");
   await capture("conversation-codex-target");
   send("\r:CopydeskSend Send to the new target.\r");
   await wait("Sending 1");
