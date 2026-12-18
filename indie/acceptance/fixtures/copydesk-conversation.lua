@@ -25,6 +25,7 @@ local colors = {
 	NonText = { fg = "#3C4D44" },
 	Directory = { fg = "#8CC5CC" },
 	DiagnosticInfo = { fg = "#8CC5CC" },
+	DiagnosticOk = { fg = "#A6CD82" },
 	DiagnosticWarn = { fg = "#DDA783" },
 	DiagnosticError = { fg = "#DF9A9A" },
 	Title = { fg = "#ACC8B7", bold = true },
@@ -101,11 +102,14 @@ local function target(provider, title, id, zellij)
 		title = title, available = true, reason = "", zellij = zellij } }
 end
 conversation.codex_sessions = function(callback)
-	callback({
-		target("indie", "Shipping API review", "ship-b-002", { session = "research", pane = "3" }),
-		target("codex", "Carrier rate changes", "codex-fixture"),
-		target("indie", "Shipping API review", "ship-a-001", { session = "shipping", pane = "4" }),
-	})
+	local codex = target("codex", "Carrier rate changes", "codex-fixture")
+	local indie = target("indie", "Shipping API review", "ship-a-001", { session = "shipping", pane = "4" })
+	local other = target("indie", "Shipping API review", "ship-b-002", { session = "research", pane = "3" })
+	local scenario = vim.g.copydesk_fixture_discovery
+	if scenario == "none" then callback({})
+	elseif scenario == "single" then callback({ indie })
+	elseif scenario == "other" then callback({ codex })
+	else callback({ other, codex, indie }) end
 end
 local retained
 local attempts = 0

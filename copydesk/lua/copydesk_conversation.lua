@@ -153,7 +153,7 @@ local function current_root()
 	return uv.fs_realpath(root or uv.cwd())
 end
 
-local function choose_session(targets)
+local function choose_session(targets, on_connected)
 	if #targets == 0 then
 		notify("No reachable agent conversations", vim.log.levels.WARN)
 		return
@@ -168,17 +168,33 @@ local function choose_session(targets)
 		-- The checkout takes precedence; the current Zellij session breaks ties.
 		return (in_checkout(target) and 2 or 0) + (in_zellij(target) and 1 or 0)
 	end
-	local function row_label(target)
+	-- Use the existing Studio/terminal glyphs and semantic Neovim highlights.
+	-- Plain provider names remain searchable without a Nerd Font.
+	local preview = require("copydesk_preview")
+	local function provider_label(target, paint)
+		local provider = target.session.identity.provider
+		local icon, group = "◇", "Identifier"
+		if provider == "indie" then icon, group = "✦", "Title"
+		elseif provider == "codex" then icon, group = "", "Type" end
+		return paint(group, icon .. " " .. provider)
+	end
+	local function row_label(target, paint)
 		local session, identity = target.session, target.session.identity
-		return safe_text(identity.provider) .. " / " .. safe_text(session.title ~= "" and session.title or "Untitled")
-			.. " · " .. safe_text(identity.conversationId:sub(1, 8))
-			.. (zellij_label(target) and (" · " .. zellij_label(target)) or "")
-			.. (not in_checkout(target) and (" · " .. safe_text(vim.fs.basename(identity.project))) or "")
+		local terminal = zellij_label(target)
+		return provider_label(target, paint) .. "  " .. safe_text(session.title ~= "" and session.title or "Untitled")
+			.. "  " .. paint("Comment", identity.conversationId:sub(1, 8))
+			.. "  " .. paint(in_checkout(target) and "Directory" or "Comment", " " .. (in_checkout(target) and "." or vim.fs.basename(identity.project)))
+			.. (terminal and ("  " .. paint(in_zellij(target) and "DiagnosticInfo" or "Comment", " " .. terminal)) or "")
+	end
+	local function plain(_, value) return safe_text(value) end
+	local function sort_key(target)
+		local session, identity = target.session, target.session.identity
+		return identity.provider .. "\t" .. session.title .. "\t" .. identity.conversationId
 	end
 	table.sort(targets, function(a, b)
 		local aa, bb = score(a), score(b)
 		if aa ~= bb then return aa > bb end
-		return row_label(a) < row_label(b)
+		return sort_key(a) < sort_key(b)
 	end)
 	local function select_target(target)
 		if not target or not mutable() then return end
@@ -189,17 +205,25 @@ local function choose_session(targets)
 		end
 		state.target = target
 		notify("Connected to " .. destination(target))
+		if on_connected then on_connected(target) end
 	end
+	-- With a single eligible conversation, selection is unambiguous. Use the
+	-- very same draft/receipt guard as the explicit selector.
+	if #targets == 1 then select_target(targets[1]); return end
 	local ok, fzf = pcall(require, "fzf-lua")
 	if ok and type(fzf.fzf_exec) == "function" then
-		local entries, by_entry = {}, {}
+		local entries = {}
 		for index, target in ipairs(targets) do
 			local current = state.target and vim.deep_equal(state.target.session.identity, target.session.identity)
-			local row = index .. "\t" .. (current and "● " or "  ") .. row_label(target)
-			table.insert(entries, row)
-			by_entry[row] = target
+			local marker = current and preview.label("DiagnosticOk", "● ") or "  "
+			table.insert(entries, index .. "\t" .. marker .. row_label(target, preview.label))
 		end
-		local preview = require("copydesk_preview")
+		-- fzf may strip ANSI sequences when returning rows. Resolve the immutable
+		-- numeric field instead of comparing the rendered presentation string.
+		local function selected_target(selected)
+			local index = selected and selected[1] and selected[1]:match("^(%d+)\t")
+			return index and targets[tonumber(index)] or nil
+		end
 		fzf.fzf_exec(entries, {
 			prompt = "Session❯ ",
 			winopts = {
@@ -209,18 +233,19 @@ local function choose_session(targets)
 			},
 			previewer = false,
 			preview = { type = "data", fn = function(selected)
-				local item = selected and by_entry[selected[1]]
+				local item = selected_target(selected)
 				if not item then return {} end
 				local session, identity = item.session, item.session.identity
 				local lines = {
-					preview.label("Title", session.title ~= "" and session.title or "Untitled"),
-					preview.label("Comment", identity.provider .. " · " .. identity.conversationId),
+					provider_label(item, preview.label) .. "  " .. preview.label("Title", session.title ~= "" and session.title or "Untitled"),
+					preview.label("Comment", identity.conversationId),
 					"",
-					preview.label("Directory", identity.project) .. (in_checkout(item) and "  (current checkout)" or ""),
+					preview.label(in_checkout(item) and "Directory" or "Comment", " " .. identity.project)
+						.. (in_checkout(item) and "  (current checkout)" or ""),
 				}
 				local terminal = zellij_label(item)
 				if terminal then
-					table.insert(lines, preview.label("Identifier", "Zellij  " .. terminal)
+					table.insert(lines, preview.label(in_zellij(item) and "DiagnosticInfo" or "Comment", " Zellij  " .. terminal)
 						.. (in_zellij(item) and "  (current session)" or ""))
 				end
 				if session.reason ~= "" then
@@ -236,11 +261,11 @@ local function choose_session(targets)
 				["hl+"] = { "fg", "FzfLuaFzfMatch", "regular" },
 			},
 			no_resume = true,
-			fzf_opts = { ["--no-sort"] = true, ["--no-multi"] = true, ["--select-1"] = false,
+			fzf_opts = { ["--ansi"] = true, ["--no-sort"] = true, ["--no-multi"] = true, ["--select-1"] = false,
 				["--exit-0"] = false, ["--delimiter"] = "\t", ["--with-nth"] = "2.." },
 			headers = false,
 			actions = { ["enter"] = function(selected)
-				local target = selected and by_entry[selected[1]]
+				local target = selected_target(selected)
 				vim.schedule(function() select_target(target) end)
 			end },
 		})
@@ -248,12 +273,18 @@ local function choose_session(targets)
 	end
 	vim.ui.select(targets, {
 		prompt = "Session",
-		format_item = function(target) return row_label(target) .. " · " .. safe_text(target.session.identity.project) end,
+		format_item = function(target) return row_label(target, plain) .. " · " .. safe_text(target.session.identity.project) end,
 	}, select_target)
 end
 
-function M.connect()
+function M.connect(on_connected)
 	if not mutable() then return end
+	if state.discovery then notify("Discovering conversations"); return end
+	local discovery = {}
+	state.discovery = discovery
+	-- User commands receive an options table; only internal callers can supply
+	-- a continuation.
+	if type(on_connected) ~= "function" then on_connected = nil end
 	local root = directory()
 	local targets, paths = {}, {}
 	if private(root, "directory") then
@@ -267,8 +298,9 @@ function M.connect()
 	local pending = #paths + 1
 	local function finished()
 		pending = pending - 1
-		if pending == 0 then
-			choose_session(targets)
+		if pending == 0 and state.discovery == discovery then
+			state.discovery = nil
+			choose_session(targets, on_connected)
 		end
 	end
 	for _, path in ipairs(paths) do
@@ -299,8 +331,26 @@ function M.disconnect()
 		notify("Send or discard the draft before disconnecting", vim.log.levels.WARN)
 		return
 	end
+	state.discovery = nil
 	state.target = nil
 	notify("Disconnected")
+end
+
+-- Discover lazily on a first message/reference; never apply a saved line range
+-- to a different buffer or revision after an asynchronous selector.
+local function with_session(action)
+	if not mutable() then return end
+	if state.target then action(state.target); return end
+	local buffer = api.nvim_get_current_buf()
+	local tick, path = api.nvim_buf_get_changedtick(buffer), api.nvim_buf_get_name(buffer)
+	M.connect(function(target)
+		if api.nvim_get_current_buf() ~= buffer or not api.nvim_buf_is_valid(buffer)
+			or api.nvim_buf_get_changedtick(buffer) ~= tick or api.nvim_buf_get_name(buffer) ~= path then
+			notify("Source changed while choosing a session; retry the message", vim.log.levels.WARN)
+			return
+		end
+		action(target)
+	end)
 end
 
 local function reference(target, first, last)
@@ -326,12 +376,12 @@ local function reference(target, first, last)
 end
 
 function M.add_reference(first, last)
-	local target = connected()
-	if not target or not mutable() then return end
-	local ok, ref = pcall(reference, target, first, last)
-	if not ok then notify(tostring(ref), vim.log.levels.WARN); return end
-	table.insert(state.references, ref)
-	notify(addressed("Reference added: " .. ref.path .. (ref.range and ":" .. ref.range.startLine .. "-" .. ref.range.endLine or ""), target))
+	with_session(function(target)
+		local ok, ref = pcall(reference, target, first, last)
+		if not ok then notify(tostring(ref), vim.log.levels.WARN); return end
+		table.insert(state.references, ref)
+		notify(addressed("Reference added: " .. ref.path .. (ref.range and ":" .. ref.range.startLine .. "-" .. ref.range.endLine or ""), target))
+	end)
 end
 
 local function request_id()
@@ -387,8 +437,12 @@ local function submit(target, messages, from_draft)
 end
 
 local function compose(batch, first, last, text)
-	local target = connected()
-	if not target or not mutable() then return end
+	if not state.target then
+		with_session(function() compose(batch, first, last, text) end)
+		return
+	end
+	local target = state.target
+	if not mutable() then return end
 	if not batch and #state.draft > 0 then
 		notify("Send or discard the existing batch first", vim.log.levels.WARN)
 		return

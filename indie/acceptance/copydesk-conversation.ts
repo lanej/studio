@@ -95,9 +95,31 @@ const capture = async (name: string) => {
 };
 try {
   await wait("rankRates");
-  send(":CopydeskSession\r");
+  // Zero results must never connect; one result bypasses either selector.
+  send(":let g:copydesk_fixture_discovery = 'none' | CopydeskSession\r");
+  await wait("No reachable agent conversations");
+  send("\r:let g:copydesk_fixture_discovery = 'single' | CopydeskSession\r");
+  await wait("indie / Shipping API review · shipping:4");
+  await waitAbsent("Session❯");
+  await capture("conversation-auto-connect");
+  send("\r:CopydeskDisconnect\r");
+  await wait("Disconnected");
+  // First use lazily discovers the unique endpoint and preserves the source.
+  send("\r:3,5CopydeskQueue First message without a connection.\r");
+  await wait("1 message pending");
+  send("\r:let g:copydesk_fixture_discovery = 'other' | CopydeskSession\r");
+  await wait("Draft belongs to indie / Shipping API review");
+  send("\r:CopydeskDiscard\r");
+  await wait("Discard the Copydesk draft");
+  send("d");
+  await wait("0 messages pending");
+  send("\r:CopydeskDisconnect\r");
+  await wait("Disconnected");
+  send("\r:let g:copydesk_fixture_discovery = 'multiple' | CopydeskSession\r");
   if (process.env["COPYDESK_FZF_LUA"]) {
     await wait("Session❯");
+    await wait("✦ indie");
+    await wait(" codex");
     await wait("Zellij  shipping:4");
     await wait("current session");
     await capture("conversation-picker");
@@ -337,11 +359,25 @@ try {
   await wait("Reconcile the pending submission");
   assert.equal(Number(await readFile(submissionPath + ".attempts", "utf8")), rejectedAttempts + 1);
   send("\r:CopydeskLog\r");
+  // The additional connection scenarios can make the native message log
+  // paginate. Jump to the latest entries, where both failures are recorded.
+  for (let i = 0; i < 100; i++) {
+    await pty.pump(50);
+    await screen.settled();
+    const display = screen.display.join("\n");
+    if (display.includes("Fixture rejected the input") && display.includes("Fixture lost the receipt")) {
+      break;
+    }
+    if (display.includes("-- More --")) {
+      send("G");
+      break;
+    }
+  }
   await wait("Fixture rejected the input");
   await wait("Fixture lost the receipt");
   await capture("conversation-log");
   console.log("PASS smoke scenarios: sending progress, rejected input retained, uncertain delivery cannot replay, both errors logged");
-  console.log("PASS native Neovim composer: selected target, captured unsaved reference, " +
+  console.log("PASS native Neovim composer: zero/single/multiple target discovery, lazy connection, draft lock, captured unsaved reference, " +
     (process.env["COPYDESK_FZF_LUA"] ? "FZF-Lua edit/delete and picker send-all, " : "") +
     "multi-buffer quick send-all (fixture transport)");
 } finally {
