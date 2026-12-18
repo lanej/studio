@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { lstat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { loadConfig, type ModelSelection } from "../../config.ts";
-import { runtimeModelAllowed } from "../../execution/profile.ts";
+import { resolveLaunchModel } from "../../execution/profile.ts";
 import { loadHermesMemory, type MemoryHistory } from "./personal-memory-hermes.ts";
 import { memoryRenderers } from "./personal-memory-rendering.ts";
 import { hasReportedUsage, PersonalMemoryUsage } from "./personal-memory-usage.ts";
@@ -76,24 +76,11 @@ function createModelSelector(extractionId: string | undefined, assignment: Model
     let source: string;
     if (assignment) {
       const reference = `${assignment.provider}/${assignment.model}`;
-      const configured = modelRegistry.find(assignment.provider, assignment.model);
-      if (
-        !configured ||
-        configured.provider !== assignment.provider ||
-        configured.id !== assignment.model ||
-        configured.api === "pi-virtual"
-      )
-        return paused(`${reference} is unavailable. Check profile.memory and the Pi model registry.`);
-      if (!runtimeModelAllowed(undefined, configured))
-        return paused(`${reference} has an unsupported provider endpoint. Check its Pi model configuration.`);
-      if (!modelRegistry.hasConfiguredAuth(configured))
+      const resolved = resolveLaunchModel(modelRegistry, "memory", assignment);
+      if (resolved.setting !== undefined) return paused(resolved.message);
+      if (!modelRegistry.hasConfiguredAuth(resolved.model))
         return paused(`${reference} has no configured credentials. Authenticate the profile.memory provider.`);
-      const supported = getSupportedThinkingLevels(configured);
-      if (!supported.includes(assignment.reasoning))
-        return paused(
-          `${reference} does not support ${assignment.reasoning} reasoning. Set profile.memory.reasoning to one of: ${supported.join(", ")}.`,
-        );
-      model = configured;
+      model = resolved.model;
       thinking = assignment.reasoning;
       source = "profile.memory";
     } else {

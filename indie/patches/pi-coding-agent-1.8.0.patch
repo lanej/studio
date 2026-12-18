@@ -45,6 +45,26 @@ index fc54807..4e9a868 100644
  export const CONFIG_DIR_NAME = pkg.piConfig?.configDir || ".pi";
  export const VERSION = pkg.version || "0.0.0";
  // e.g., PI_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
+diff --git a/dist/main.js b/dist/main.js
+--- a/dist/main.js
++++ b/dist/main.js
+@@ -718,6 +718,16 @@
+             },
+         });
+         const { settingsManager, modelRuntime, resourceLoader } = services;
++        if (isInitialRuntime && process.argv[2] === "--studio-lead" && !parsed.help && parsed.listModels === undefined) {
++            const { validateLaunch } = await import(new URL("../../../../sessions/validate-launch.ts", import.meta.url).href);
++            try {
++                await validateLaunch(modelRuntime, parsed.noSession === true);
++            }
++            catch (error) {
++                console.error(error instanceof Error ? error.message : String(error));
++                process.exit(1);
++            }
++        }
+         const diagnostics = [
+             ...projectTrustDiagnostics,
+             ...services.diagnostics,
 diff --git a/dist/core/agent-session-runtime.js b/dist/core/agent-session-runtime.js
 --- a/dist/core/agent-session-runtime.js
 +++ b/dist/core/agent-session-runtime.js

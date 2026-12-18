@@ -10,7 +10,7 @@ export const relatedSituation = "The team approved the change direction. Is it t
 export const updated = "INDIGOPERSONAL";
 export const terra = "gpt-6.1-terra";
 export const inherited = "inherited-reasoning";
-export const assigned = "assigned-extractor";
+export const assigned = "openai.assigned-extractor";
 export const privatePreference = "JASPERPRIVATE";
 export const oneoff = "COPPERTASK";
 

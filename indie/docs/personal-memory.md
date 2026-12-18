@@ -26,7 +26,7 @@ model = "gpt-6.1-terra"
 reasoning = "low"
 ```
 
-This assignment uses its own registered provider, API, endpoint and credentials and remains unchanged when you switch the lead model. Studio checks that the exact model is available, credentials are configured, and the requested reasoning level is supported before sending a request. An invalid selection pauses extraction with a warning; foreground work continues. Studio never substitutes another model or provider. Set `reasoning = "off"` for a nonreasoning model. Extraction uses direct requests and does not allocate a worker or start an interactive agent session.
+This assignment uses its own registered provider, API, endpoint and credentials and remains unchanged when you switch the lead model. With personal memory enabled, a saved Indie lead refuses to start if the assigned model is missing from Pi’s model registry or the assignment uses an unsupported endpoint or reasoning level. The error names the config file and setting. Use Indie’s config command or Pi’s model listing to repair the assignment. A missing credential pauses extraction with a warning so you can still sign in through Pi. Studio never substitutes another model or provider. Set `reasoning = "off"` for a nonreasoning model. Extraction uses direct requests and does not allocate a worker or start an interactive agent session.
 
 Without `profile.memory`, extraction uses the lead's active model and Pi’s low reasoning level, clamped to a level the model supports and translated through the provider’s model mapping. Nonreasoning models keep reasoning off. Extraction ignores the selected model’s sampling overrides so they cannot replace its model or reasoning choice; foreground requests retain their existing settings.
 
