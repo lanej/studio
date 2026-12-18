@@ -23,6 +23,7 @@
     "format": "bun scripts/check-typescript.mjs fmt",
     "check": "bun scripts/check-typescript.mjs all",
     "lint": "bun scripts/check-typescript.mjs lint",
+    "test:copydesk-conversation": "bun acceptance/copydesk-conversation.ts",
     "typecheck": "bun scripts/check-typescript.mjs typecheck",
     "quality:tools": "bun scripts/check-typescript.mjs tools",
     "audit": "bun scripts/check-typescript.mjs audit",

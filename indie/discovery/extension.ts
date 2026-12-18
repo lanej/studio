@@ -1172,6 +1172,10 @@ export function registerDiscovery(
   pi.on("session_before_fork", () => (documentActionBusy() ? { cancel: true } : undefined));
   return {
     pending: documentActionBusy,
+    blocksConversationInput(ctx: ExtensionContext): boolean {
+      const exchange = selectedRecord(ctx)?.specification?.exchange;
+      return documentActionBusy() || (exchange !== undefined && !exchange.answer);
+    },
     selectedId: locate,
     supervisionActive: supervision.active,
     runtimeHandoff(ctx: ExtensionContext): Discovery["handoff"] {

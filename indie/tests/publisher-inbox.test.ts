@@ -205,11 +205,11 @@ if (args[0] === "pr" && args[1] === "publish") {
     const ledger = await readFile(accepted, "utf8");
     assert.equal(
       ledger,
-      JSON.stringify({
+      `${JSON.stringify({
         requestId: request.value.requestId,
         head: request.value.expectedHead,
         body: request.value.body,
-      }) + "\n",
+      })}\n`,
     );
     await writeFile(executable, fakePublisher("Publication reply was lost"));
     await assert.rejects(publicationRequest(root, request), /reply was lost/u);

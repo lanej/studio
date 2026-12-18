@@ -21,7 +21,7 @@ const maxEncodedCharacters = Math.ceil(maxFileBytes / 3) * 4;
 
 function inside(root: string, path: string) {
   const from = relative(root, path);
-  return from !== ".." && !from.startsWith(".." + sep) && !isAbsolute(from);
+  return from !== ".." && !from.startsWith(`..${sep}`) && !isAbsolute(from);
 }
 
 async function documentLocation(path: string, cwd: string) {

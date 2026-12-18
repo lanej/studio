@@ -1422,5 +1422,455 @@
     ],
     "oneofs": [],
     "rules": {}
+  },
+  "SessionIdentity": {
+    "fields": [
+      {
+        "name": "provider",
+        "jsonName": "provider",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {
+          "string": {
+            "minLen": "1"
+          }
+        }
+      },
+      {
+        "name": "project",
+        "jsonName": "project",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {
+          "string": {
+            "minLen": "1"
+          }
+        }
+      },
+      {
+        "name": "conversation_id",
+        "jsonName": "conversationId",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {
+          "string": {
+            "minLen": "1"
+          }
+        }
+      },
+      {
+        "name": "generation",
+        "jsonName": "generation",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {
+          "string": {
+            "minLen": "1"
+          }
+        }
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
+  },
+  "SessionDescription": {
+    "fields": [
+      {
+        "name": "identity",
+        "jsonName": "identity",
+        "kind": "message",
+        "message": "SessionIdentity",
+        "optional": false,
+        "rules": {
+          "required": true
+        }
+      },
+      {
+        "name": "title",
+        "jsonName": "title",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {}
+      },
+      {
+        "name": "available",
+        "jsonName": "available",
+        "kind": "scalar",
+        "scalar": 8,
+        "optional": false,
+        "rules": {}
+      },
+      {
+        "name": "reason",
+        "jsonName": "reason",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {}
+      },
+      {
+        "name": "zellij",
+        "jsonName": "zellij",
+        "kind": "message",
+        "message": "ZellijLocation",
+        "optional": false,
+        "rules": {}
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
+  },
+  "ZellijLocation": {
+    "fields": [
+      {
+        "name": "session",
+        "jsonName": "session",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {}
+      },
+      {
+        "name": "pane",
+        "jsonName": "pane",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {}
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
+  },
+  "ReferenceRange": {
+    "fields": [
+      {
+        "name": "start_line",
+        "jsonName": "startLine",
+        "kind": "scalar",
+        "scalar": 13,
+        "optional": false,
+        "rules": {
+          "uint32": {
+            "gt": 0
+          }
+        }
+      },
+      {
+        "name": "end_line",
+        "jsonName": "endLine",
+        "kind": "scalar",
+        "scalar": 13,
+        "optional": false,
+        "rules": {
+          "uint32": {
+            "gt": 0
+          }
+        }
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
+  },
+  "ContextReference": {
+    "fields": [
+      {
+        "name": "path",
+        "jsonName": "path",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {
+          "string": {
+            "minLen": "1",
+            "maxLen": "4096"
+          }
+        }
+      },
+      {
+        "name": "range",
+        "jsonName": "range",
+        "kind": "message",
+        "message": "ReferenceRange",
+        "optional": false,
+        "rules": {}
+      },
+      {
+        "name": "captured_text",
+        "jsonName": "capturedText",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {
+          "string": {
+            "maxLen": "100000"
+          }
+        }
+      },
+      {
+        "name": "digest",
+        "jsonName": "digest",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {
+          "string": {
+            "len": "64"
+          }
+        }
+      },
+      {
+        "name": "dirty",
+        "jsonName": "dirty",
+        "kind": "scalar",
+        "scalar": 8,
+        "optional": false,
+        "rules": {}
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
+  },
+  "ConversationMessage": {
+    "fields": [
+      {
+        "name": "text",
+        "jsonName": "text",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {
+          "string": {
+            "minLen": "1",
+            "maxLen": "20000"
+          }
+        }
+      },
+      {
+        "name": "references",
+        "jsonName": "references",
+        "kind": "list",
+        "message": "ContextReference",
+        "optional": false,
+        "rules": {
+          "repeated": {
+            "maxItems": "32"
+          }
+        }
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
+  },
+  "ConversationSubmission": {
+    "fields": [
+      {
+        "name": "target",
+        "jsonName": "target",
+        "kind": "message",
+        "message": "SessionIdentity",
+        "optional": false,
+        "rules": {
+          "required": true
+        }
+      },
+      {
+        "name": "request_id",
+        "jsonName": "requestId",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {
+          "string": {
+            "minLen": "1",
+            "maxLen": "200"
+          }
+        }
+      },
+      {
+        "name": "messages",
+        "jsonName": "messages",
+        "kind": "list",
+        "message": "ConversationMessage",
+        "optional": false,
+        "rules": {
+          "repeated": {
+            "minItems": "1",
+            "maxItems": "32"
+          }
+        }
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
+  },
+  "SubmissionReceipt": {
+    "fields": [
+      {
+        "name": "request_id",
+        "jsonName": "requestId",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {
+          "string": {
+            "minLen": "1"
+          }
+        }
+      },
+      {
+        "name": "target",
+        "jsonName": "target",
+        "kind": "message",
+        "message": "SessionIdentity",
+        "optional": false,
+        "rules": {
+          "required": true
+        }
+      },
+      {
+        "name": "state",
+        "jsonName": "state",
+        "kind": "enum",
+        "values": {
+          "SUBMISSION_STATE_UNSPECIFIED": 0,
+          "SUBMISSION_STATE_QUEUED": 1,
+          "SUBMISSION_STATE_AWAITING": 2,
+          "SUBMISSION_STATE_ANSWERED": 3,
+          "SUBMISSION_STATE_REJECTED": 4,
+          "SUBMISSION_STATE_UNCERTAIN": 5
+        },
+        "optional": false,
+        "rules": {
+          "enum": {
+            "definedOnly": true,
+            "notIn": [
+              0
+            ]
+          }
+        }
+      },
+      {
+        "name": "reason",
+        "jsonName": "reason",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {}
+      },
+      {
+        "name": "response_id",
+        "jsonName": "responseId",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {}
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
+  },
+  "GetSessionRequest": {
+    "fields": [],
+    "oneofs": [],
+    "rules": {}
+  },
+  "GetSessionResponse": {
+    "fields": [
+      {
+        "name": "session",
+        "jsonName": "session",
+        "kind": "message",
+        "message": "SessionDescription",
+        "optional": false,
+        "rules": {
+          "required": true
+        }
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
+  },
+  "SubmitMessagesRequest": {
+    "fields": [
+      {
+        "name": "submission",
+        "jsonName": "submission",
+        "kind": "message",
+        "message": "ConversationSubmission",
+        "optional": false,
+        "rules": {
+          "required": true
+        }
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
+  },
+  "SubmitMessagesResponse": {
+    "fields": [
+      {
+        "name": "receipt",
+        "jsonName": "receipt",
+        "kind": "message",
+        "message": "SubmissionReceipt",
+        "optional": false,
+        "rules": {
+          "required": true
+        }
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
+  },
+  "GetSubmissionRequest": {
+    "fields": [
+      {
+        "name": "target",
+        "jsonName": "target",
+        "kind": "message",
+        "message": "SessionIdentity",
+        "optional": false,
+        "rules": {
+          "required": true
+        }
+      },
+      {
+        "name": "request_id",
+        "jsonName": "requestId",
+        "kind": "scalar",
+        "scalar": 9,
+        "optional": false,
+        "rules": {
+          "string": {
+            "minLen": "1",
+            "maxLen": "200"
+          }
+        }
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
+  },
+  "GetSubmissionResponse": {
+    "fields": [
+      {
+        "name": "receipt",
+        "jsonName": "receipt",
+        "kind": "message",
+        "message": "SubmissionReceipt",
+        "optional": false,
+        "rules": {
+          "required": true
+        }
+      }
+    ],
+    "oneofs": [],
+    "rules": {}
   }
 }

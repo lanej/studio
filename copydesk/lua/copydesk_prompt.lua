@@ -9,7 +9,7 @@ function M.cancel()
 	end
 end
 
-local function placement(source, buffer, first, last)
+local function placement(source, buffer, first, last, footer)
 	local cursor = api.nvim_win_get_cursor(source)
 	local origin = vim.fn.win_screenpos(source)
 	local tail = api.nvim_buf_get_lines(buffer, last - 1, last, false)[1] or ""
@@ -25,6 +25,13 @@ local function placement(source, buffer, first, last)
 	local available = api.nvim_win_get_width(source)
 	local width = math.max(1, math.min(58, available - 2))
 	local col = math.max(0, math.min(starting.col - origin[2], available - width - 2))
+	-- The conversation caller supplies a destination, not keyboard instructions.
+	if type(footer) == "string" and vim.fn.strdisplaywidth(footer) > width then
+		while vim.fn.strdisplaywidth(footer) > width - 1 do
+			footer = vim.fn.strcharpart(footer, 0, vim.fn.strchars(footer) - 1)
+		end
+		footer = footer .. "…"
+	end
 	local bottom = vim.o.lines - vim.o.cmdheight
 	local above = ending.row + 3 > bottom and starting.row > 3
 	local top = origin[1] + ((vim.wo[source].winbar ~= "" or vim.go.winbar ~= "") and 1 or 0)
@@ -38,14 +45,14 @@ local function placement(source, buffer, first, last)
 		width = width,
 		height = 1,
 		border = "rounded",
-		footer = width >= 26 and " Enter send  ·  Esc cancel " or nil,
-		footer_pos = "right",
+		footer = footer ~= false and width >= 26 and (footer or " Enter send  ·  Esc cancel ") or nil,
+		footer_pos = footer ~= false and width >= 26 and "right" or nil,
 		noautocmd = true,
 		style = "minimal",
 	}
 end
 
-function M.open(buffer, first, last, submit)
+function M.open(buffer, first, last, submit, footer)
 	if cancel_active then
 		return
 	end
@@ -89,7 +96,7 @@ function M.open(buffer, first, last, submit)
 
 	local opened, failure = pcall(function()
 		vim.cmd.redraw()
-		prompt = api.nvim_open_win(input, true, placement(source, buffer, first, last))
+		prompt = api.nvim_open_win(input, true, placement(source, buffer, first, last, footer))
 		vim.wo[prompt].wrap, vim.wo[prompt].sidescrolloff = false, 0
 		api.nvim_set_hl(0, "EditorCommentBorder", { default = true, fg = "#b48ead", ctermfg = 5 })
 		vim.wo[prompt].winhighlight = "FloatBorder:EditorCommentBorder,FloatFooter:EditorCommentBorder"

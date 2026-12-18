@@ -3,7 +3,8 @@ import { access, stat } from "node:fs/promises";
 import { delimiter, isAbsolute, join } from "node:path";
 import { configPath, type StudioConfig } from "../config.ts";
 
-export type Integration = keyof StudioConfig["integrations"];
+// Only integrations backed by an executable participate in PATH discovery.
+export type Integration = Exclude<keyof StudioConfig["integrations"], "conversationApi">;
 
 export async function integrationStatus(config: StudioConfig, name: Integration) {
   const { enabled, executable } = config.integrations[name];

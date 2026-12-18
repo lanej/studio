@@ -13,7 +13,7 @@ function inline(text: string): string {
 }
 
 function heading(theme: ReviewTheme, title: string, context: string): string {
-  return theme.fg("text", theme.bold(title)) + "  " + theme.fg("muted", context);
+  return `${theme.fg("text", theme.bold(title))}  ${theme.fg("muted", context)}`;
 }
 
 function specificationRows(
@@ -96,8 +96,8 @@ function graphRows(
         : theme.fg("accent", "After  ") + task.blockedBy.map((key) => names.get(key) ?? inline(key)).join(" · ");
     rows.push(
       "",
-      ...wrap(theme.bold(inline(task.title)) + "  " + theme.fg("muted", inline(task.key))),
-      ...wrap(task.hold === true ? theme.fg("warning", "On hold") + "  ·  " + order : order),
+      ...wrap(`${theme.bold(inline(task.title))}  ${theme.fg("muted", inline(task.key))}`),
+      ...wrap(task.hold === true ? `${theme.fg("warning", "On hold")}  ·  ${order}` : order),
       ...linkedRequirements(task.requirements, spec).flatMap(({ id, outcome }) =>
         reviewBullet(theme, width, inline(outcome), id),
       ),

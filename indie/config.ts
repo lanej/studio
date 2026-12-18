@@ -169,6 +169,7 @@ export const configSchema = z
       .object({
         zellij: optionalIntegration("zellij").prefault({}),
         neovim: optionalIntegration("nvim").prefault({}),
+        conversationApi: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}),
         worktrees: optionalIntegration("stagehand")
           .prefault({})
           .transform((integration) =>
@@ -368,6 +369,7 @@ export const exampleConfig = {
   integrations: {
     zellij: { enabled: true, executable: "zellij" },
     neovim: { enabled: false, executable: "nvim" },
+    conversationApi: { enabled: true },
     worktrees: { enabled: true, executable: "stagehand" },
     publisher: { enabled: true, executable: "publisher" },
     oneSheet: { enabled: false, executable: "one-sheet" },

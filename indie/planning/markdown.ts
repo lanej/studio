@@ -55,7 +55,7 @@ function document(file: string, source: string, sections: string[]) {
   }
   function required(name: string) {
     const blocks = groups.get(name);
-    if (!blocks || blocks.length === 0) return fail(file, `Add ${name === "" ? "introductory prose" : "## " + name}`);
+    if (!blocks || blocks.length === 0) return fail(file, `Add ${name === "" ? "introductory prose" : `## ${name}`}`);
     return blocks;
   }
   return {
@@ -108,9 +108,9 @@ function entries(blocks: Block[], labels: string[]) {
       fields.set(label, block);
       if (label === "Acceptance") {
         if (raw !== "**Acceptance**") fail(block.where, "List acceptance cases below **Acceptance**");
-        acceptance = bullets(blocks.slice(i, i + 1), where + " · Acceptance");
+        acceptance = bullets(blocks.slice(i, i + 1), `${where} · Acceptance`);
         i++;
-      } else if (raw === "**" + label + "**") fail(block.where, `Empty ${label}`);
+      } else if (raw === `**${label}**`) fail(block.where, `Empty ${label}`);
     }
     if (prose.length === 0) fail(where, "Add a description before the fields");
     const field = (name: string) => fields.get(name) ?? fail(where, `Add **${name}**`);
@@ -137,7 +137,7 @@ function entries(blocks: Block[], labels: string[]) {
         } else
           fail(
             block.where,
-            `${where} · Use ${prefix === undefined ? "inline code" : "links to " + prefix} for ${name}`,
+            `${where} · Use ${prefix === undefined ? "inline code" : `links to ${prefix}`} for ${name}`,
           );
       }
       if (items.length === 0 || new Set(items).size !== items.length)
@@ -166,7 +166,7 @@ export function parseMorrisSpec(source: string) {
       id,
       outcome: entry.body,
       acceptance:
-        entry.acceptance.length === 1 ? entry.acceptance[0] : entry.acceptance.map((item) => "- " + item).join("\n"),
+        entry.acceptance.length === 1 ? entry.acceptance[0] : entry.acceptance.map((item) => `- ${item}`).join("\n"),
     };
   });
   const choices = entries(doc.groups.get("Decisions") ?? [], [
@@ -259,7 +259,7 @@ export function parseMorrisPlan(
       return {
         key: taskKey(t.key),
         title: t.title,
-        description: t.body + "\n\n**Verify** " + t.value("Verify"),
+        description: `${t.body}\n\n**Verify** ${t.value("Verify")}`,
         acceptance: t.value("Done when"),
         requirements,
         blockedBy: after.map(taskKey),

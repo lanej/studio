@@ -362,7 +362,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
             const flag = finding === undefined ? "flag" : "accepted";
             updatedContent = `export function consume(prerequisite: string, ${flag}: boolean) {\n  return ${flag} ? "consumed " + prerequisite : prerequisite;\n}\n`;
             if (finding === integrationFinding)
-              updatedContent = "// Prefix the whole prerequisite once, even when it spans lines.\n" + updatedContent;
+              updatedContent = `// Prefix the whole prerequisite once, even when it spans lines.\n${updatedContent}`;
           }
           call = {
             name: "write",
@@ -985,7 +985,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
           review: finished.review,
           events: transcript.map(({ role, kind, text }) => ({ role, kind, text })),
         };
-        await writeFile(join(options.terminalOutput, "retained-run.json"), JSON.stringify(receipt, null, 2) + "\n");
+        await writeFile(join(options.terminalOutput, "retained-run.json"), `${JSON.stringify(receipt, null, 2)}\n`);
       }
       return;
     }

@@ -53,7 +53,7 @@ await test("all declared aliases and file selectors resolve without collisions",
       assert.equal(result.state, "resolved", explicit);
       assert.equal(result.language.id, entry.id, explicit);
     }
-    for (const path of [...(entry.basenames ?? []), ...(entry.extensions ?? []).map((suffix) => "fixture" + suffix)]) {
+    for (const path of [...(entry.basenames ?? []), ...(entry.extensions ?? []).map((suffix) => `fixture${suffix}`)]) {
       const result = resolveLanguage({ path });
       assert.equal(result.state, "resolved", path);
       assert.equal(result.language.id, entry.id, path);

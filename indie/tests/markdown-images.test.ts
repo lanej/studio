@@ -107,7 +107,7 @@ await test("Markdown reads resolve local inline and reference images relative to
     const png = await readFile(asset);
     await writeFile(join(dir, "preview.png"), png);
     await writeFile(join(dir, "guide.md"), document);
-    const { card, result } = await readCard(cwd, folder + "/guide.md", renderer);
+    const { card, result } = await readCard(cwd, `${folder}/guide.md`, renderer);
     const original = structuredClone(result);
     assert.deepEqual(result.content, [{ type: "text", text: document }]);
     assert.ok(!card.render(100).join("\n").includes("\x1b]1337;File="));

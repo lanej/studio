@@ -19,7 +19,7 @@ export function queryPaneGraphics(
     const unsubscribe = listen((data) => {
       if (!data.startsWith(prefix) || !data.endsWith("\x1b\\")) return undefined;
       clearTimeout(timer);
-      resolve(data === prefix + "OK\x1b\\");
+      resolve(data === `${prefix}OK\x1b\\`);
       unsubscribe();
       return { consume: true };
     });

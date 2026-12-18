@@ -37,7 +37,7 @@ export function framePaneRows({
   const edge = (left: string, right: string, label: string | undefined) => {
     if (label === undefined || label.length === 0 || width < 7) return border(left + "─".repeat(width - 2) + right);
     const text = truncateToWidth(label, width - 6, "…");
-    return border(left + "─ ") + text + border(" " + "─".repeat(width - 5 - visibleWidth(text)) + right);
+    return border(`${left}─ `) + text + border(` ${"─".repeat(width - 5 - visibleWidth(text))}${right}`);
   };
   return [
     edge("╭", "╮", title),

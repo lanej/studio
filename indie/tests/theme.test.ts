@@ -717,7 +717,7 @@ await test("shell command and expansion scopes stay inside their syntactic conte
     for (const language of ["bash", "zsh"]) {
       const unfinished = "cat <<EOF\nbody $unfinished\n\n";
       const partial = highlightCode(unfinished, language).join("\n");
-      assert.ok(partial.includes(native.getFgAnsi("syntaxReference") + "$unfinished"));
+      assert.ok(partial.includes(`${native.getFgAnsi("syntaxReference")}$unfinished`));
       for (const lines of [
         ["cat <<EOF", "prefix \\", "EOF", "return 9", "EOF"],
         ["cat <<EOF", "E\\", "OF"],
@@ -729,7 +729,7 @@ await test("shell command and expansion scopes stay inside their syntactic conte
         const example = [...lines, "return 0"].join("\n");
         const highlighted = highlightCode(example, language);
         assert.equal(stripTerminalSequences(highlighted.join("\n")), example);
-        const exits = highlighted.filter((line) => line.includes(native.getFgAnsi("syntaxExit") + "return"));
+        const exits = highlighted.filter((line) => line.includes(`${native.getFgAnsi("syntaxExit")}return`));
         assert.deepEqual(exits.map(stripTerminalSequences), ["return 0"], example);
       }
       const rendered = highlightCode(source, language).join("\n");

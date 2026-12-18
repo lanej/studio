@@ -137,7 +137,7 @@ try {
   await writeFile(join(project, "ordinary.txt"), ordinary);
   await writeFile(
     join(project, "large/SKILL.md"),
-    "\n".repeat(1999) + "# Retained heading\n" + "Omitted section\n".repeat(200),
+    `${"\n".repeat(1999)}# Retained heading\n${"Omitted section\n".repeat(200)}`,
   );
   await writeJson(join(agent, "models.json"), {
     providers: {
