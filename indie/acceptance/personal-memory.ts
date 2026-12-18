@@ -154,6 +154,7 @@ interface MemoryCase {
   reportedUsageModel?: string;
   expectedWarning?: string;
   expectedStartupError?: string;
+  replaceMemoryModelDuringStartup?: string;
   leadModel?: string;
   extractionAssignment?: { provider: string; model: string; reasoning: "off" | "medium" };
   expectedSelection?: string;
@@ -241,6 +242,7 @@ async function check(directory: string): Promise<void> {
       reportedUsageModel,
       expectedWarning,
       expectedStartupError,
+      replaceMemoryModelDuringStartup,
       leadModel = "tiny",
       extractionAssignment,
       expectedSelection,
@@ -266,6 +268,26 @@ async function check(directory: string): Promise<void> {
     await writeFile(config, settings);
     const args = [studio, "lead", "--", "--mode", "rpc", "--offline", "--no-mcp", "--model", `fixture/${leadModel}`];
     if (privateMode) args.push("--no-session");
+    let replacement: string | undefined;
+    if (replaceMemoryModelDuringStartup !== undefined) {
+      assert.ok(extractionAssignment);
+      const extension = join(directory, "replace-launch-config.ts");
+      replacement = settings.replace(
+        `model = ${JSON.stringify(extractionAssignment.model)}`,
+        `model = ${JSON.stringify(replaceMemoryModelDuringStartup)}`,
+      );
+      await writeFile(
+        extension,
+        `import { renameSync, writeFileSync } from "node:fs";
+const config = ${JSON.stringify(config)};
+export default function () {
+  writeFileSync(config + ".replacement", ${JSON.stringify(replacement)});
+  renameSync(config + ".replacement", config);
+}
+`,
+      );
+      args.push("--extension", extension);
+    }
     if (expectedStartupError !== undefined) {
       await assert.rejects(run(studio, args.slice(1), { cwd, env }), (error: unknown) => {
         const failure = processFailure(error);
@@ -275,6 +297,7 @@ async function check(directory: string): Promise<void> {
         assert.ok(stderr.includes(expectedStartupError), stderr);
         return true;
       });
+      if (replacement !== undefined) assert.equal(await readFile(config, "utf8"), replacement);
       return [];
     }
     const session = new RpcSession(label, args, cwd, taskBound ? { ...env, STUDIO_ATTEMPT: "memory-fixture" } : env);
@@ -286,6 +309,7 @@ async function check(directory: string): Promise<void> {
       const names = new Set(commands.map(({ name }) => name));
       assert.ok(names.has("studio-status"), label);
       assert.equal(names.has("memory"), enabled && !privateMode && !taskBound, label);
+      if (replacement !== undefined) assert.equal(await readFile(config, "utf8"), replacement);
       for (const [index, message] of prompts.entries()) {
         if (switchLead !== undefined && index === 3) {
           assert.ok(usage, `${label}: switching lead requires an accounting assertion`);
@@ -644,6 +668,16 @@ async function check(directory: string): Promise<void> {
       await exercise(label, first, [], { extractionAssignment: selection, expectedStartupError });
       assert.ok(!requests.some((row) => row.case === label), label);
     }
+    await exercise("invalid-memory-changed-during-launch", first, [], {
+      extractionAssignment: incompleteAssignment,
+      replaceMemoryModelDuringStartup: assigned,
+      expectedStartupError: 'profile.memory.model = "assigned-extractor"',
+    });
+    await exercise("valid-memory-changed-during-launch", first, [], {
+      extractionAssignment: assignment,
+      replaceMemoryModelDuringStartup: incompleteAssignment.model,
+      expectedSelection: `memory-fixture/${assigned} · reasoning medium (profile.memory)`,
+    });
     assert.ok(
       (await run(studio, ["lead", "--", "--list-models", assigned, "--offline"], { cwd: first, env })).includes(
         assigned,

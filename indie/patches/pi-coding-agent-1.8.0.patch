@@ -48,20 +48,35 @@ index fc54807..4e9a868 100644
 diff --git a/dist/main.js b/dist/main.js
 --- a/dist/main.js
 +++ b/dist/main.js
-@@ -718,6 +718,16 @@
+@@ -673,7 +673,7 @@
+             ? false
+             : (cachedProjectTrust ?? parsed.projectTrustOverride ?? trustStore.get(cwd) ?? !hasTrustRequiringResources);
+         const runtimeSettingsManager = SettingsManager.create(cwd, agentDir, { projectTrusted });
+-        const services = await createAgentSessionServices({
++        const createServices = () => createAgentSessionServices({
+             cwd,
+             agentDir,
+             settingsManager: runtimeSettingsManager,
+@@ -718,6 +718,22 @@
              },
          });
-         const { settingsManager, modelRuntime, resourceLoader } = services;
-+        if (isInitialRuntime && process.argv[2] === "--studio-lead" && !parsed.help && parsed.listModels === undefined) {
-+            const { validateLaunch } = await import(new URL("../../../../sessions/validate-launch.ts", import.meta.url).href);
++        let services;
++        // A fenced activation host must restore its checkpoint before taking new work.
++        if (isInitialRuntime && process.argv[2] === "--studio-lead" && !parsed.help && parsed.listModels === undefined
++            && process.env.STUDIO_ACTIVATION_CHECKPOINT === undefined) {
 +            try {
-+                await validateLaunch(modelRuntime, parsed);
++                const { createValidatedLeadServices } = await import(new URL("../../../../sessions/validate-launch.ts", import.meta.url).href);
++                services = await createValidatedLeadServices(createServices, parsed);
 +            }
 +            catch (error) {
 +                console.error(error instanceof Error ? error.message : String(error));
 +                process.exit(1);
 +            }
 +        }
++        else {
++            services = await createServices();
++        }
+         const { settingsManager, modelRuntime, resourceLoader } = services;
          const diagnostics = [
              ...projectTrustDiagnostics,
              ...services.diagnostics,

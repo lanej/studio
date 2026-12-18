@@ -64,12 +64,14 @@ const workspace = join(temporary, "work");
 const env: NodeJS.ProcessEnv = {
   ...process.env,
   HOME: temporary,
+  XDG_CONFIG_HOME: join(temporary, "config"),
   STUDIO_PREFIX: prefix,
   STUDIO_STATE_DIR: state,
   PI_CODING_AGENT_DIR: agent,
   PI_SKIP_VERSION_CHECK: "1",
   PI_TELEMETRY: "0",
 };
+delete env["STUDIO_CONFIG"];
 delete env["ZELLIJ"];
 delete env["ZELLIJ_SESSION_NAME"];
 delete env["ZELLIJ_PANE_ID"];
