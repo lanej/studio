@@ -4,7 +4,19 @@ import { create, clone, fromJson, toJson } from "@bufbuild/protobuf";
 import { createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import { createHash, randomUUID } from "node:crypto";
-import { serveConversation, receiptFor, renderSubmission, validateSubmission } from "../src/conversation.js";
+import { createServer } from "node:http";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { WebSocketServer } from "ws";
+import { codexSubmission, listCodexSessions } from "../src/codex.js";
+import {
+  conversationDirectory,
+  serveConversation,
+  receiptFor,
+  renderSubmission,
+  validateSubmission,
+} from "../src/conversation.js";
 import {
   ConversationService,
   ConversationSubmissionSchema,
@@ -165,4 +177,124 @@ await test("optional Zellij location is display context, not routing identity", 
   assert.equal(roundtrip.zellij.pane, "4");
   const standalone = create(SessionDescriptionSchema, { identity, title: "Standalone", available: true });
   assert.equal(fromJson(SessionDescriptionSchema, toJson(SessionDescriptionSchema, standalone)).zellij, undefined);
+});
+
+await test("native Codex WebSocket queue admission and receipt reconciliation never replay input", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "copydesk-codex-"));
+  const project = await realpath(directory);
+  const socket = join(directory, "control.sock");
+  const requestId = randomUUID();
+  const journal = join(
+    conversationDirectory(),
+    "codex-" + createHash("sha256").update(requestId).digest("hex") + ".json",
+  );
+  const http = createServer();
+  const ws = new WebSocketServer({ server: http });
+  const thread = { id: "codex-thread", cwd: project, name: "Fixture", status: { type: "idle" }, archived: false };
+  let queued: Record<string, unknown> | undefined;
+  let answered = false;
+  let adds = 0;
+  ws.on("connection", (connection) => {
+    connection.on("message", (data) => {
+      const bytes = Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
+      const message: unknown = JSON.parse(bytes.toString("utf8"));
+      const req = isRecord(message) ? message : {};
+      if (typeof req["id"] !== "number") return;
+      const params = isRecord(req["params"]) ? req["params"] : {};
+      let result: unknown;
+      switch (req["method"]) {
+        case "initialize":
+          result = {};
+          break;
+        case "thread/list":
+          result = { data: [thread], nextCursor: null };
+          break;
+        case "thread/read":
+          result = { thread };
+          break;
+        case "thread/queue/list":
+          result = { data: queued && !answered ? [queued] : [] };
+          break;
+        case "thread/queue/add":
+          adds++;
+          queued = { clientUserMessageId: params["clientUserMessageId"], input: params["input"] };
+          result = { queuedSubmission: queued };
+          break;
+        case "thread/turns/list":
+          result = {
+            data:
+              answered && queued
+                ? [
+                    {
+                      status: "completed",
+                      items: [
+                        { type: "userMessage", clientId: queued["clientUserMessageId"], content: queued["input"] },
+                        { type: "agentMessage", id: "response", text: "Acknowledged." },
+                      ],
+                    },
+                  ]
+                : [],
+          };
+          break;
+        default:
+          connection.send(JSON.stringify({ id: req["id"], error: { code: -32601, message: "Unknown method" } }));
+          return;
+      }
+      connection.send(JSON.stringify({ id: req["id"], result }));
+    });
+  });
+  function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  }
+  try {
+    await new Promise<void>((resolve, reject) => {
+      http.once("error", reject);
+      http.listen(socket, () => {
+        http.off("error", reject);
+        resolve();
+      });
+    });
+    const [session] = await listCodexSessions(socket);
+    assert.ok(session?.identity);
+    assert.equal(session.identity.project, project);
+    assert.equal(session.identity.conversationId, thread.id);
+    const submission = create(ConversationSubmissionSchema, {
+      target: session.identity,
+      requestId,
+      messages: [
+        { text: "First", references: [] },
+        { text: "Second", references: [] },
+      ],
+    });
+    assert.equal((await codexSubmission(submission, true, socket)).state, SubmissionState.QUEUED);
+    assert.equal(adds, 1);
+    assert.ok(queued);
+    assert.deepEqual(queued["input"], [{ type: "text", text: renderSubmission(submission), text_elements: [] }]);
+    assert.equal((await codexSubmission(submission, true, socket)).state, SubmissionState.QUEUED);
+    assert.equal(adds, 1);
+    answered = true;
+    const receipt = await codexSubmission(submission, false, socket);
+    assert.equal(receipt.state, SubmissionState.ANSWERED);
+    assert.equal(receipt.responseId, "response");
+    assert.equal(adds, 1);
+    await assert.rejects(
+      codexSubmission({ ...submission, target: { ...session.identity, generation: "stale" } }, true, socket),
+    );
+    assert.equal(adds, 1);
+  } finally {
+    for (const client of ws.clients) client.terminate();
+    await new Promise<void>((resolve) => {
+      ws.close(() => {
+        resolve();
+      });
+    });
+    if (http.listening)
+      await new Promise<void>((resolve) => {
+        http.close(() => {
+          resolve();
+        });
+      });
+    await rm(directory, { recursive: true, force: true });
+    await rm(journal, { force: true });
+  }
 });

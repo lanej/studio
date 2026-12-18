@@ -304,7 +304,15 @@ try {
   if (process.env["COPYDESK_FZF_LUA"]) {
     assert(submitted.messages[0].text.includes(longMessage.trim()), "long Markdown payload was changed or truncated");
   }
-  console.log("Direct send-all receipt verified");
+  // An admission receipt does not imply an answer. Explicitly reconcile the
+  // only submitted batch and observe the second rail fill from the correlated receipt.
+  send("\r:CopydeskReceipts\r");
+  await wait("Copydesk · Receipts");
+  send("1\r");
+  await wait("↑ ▰▰▰▰  ↓ ▰▰▰▰");
+  send("\r");
+  await capture("conversation-answered");
+  console.log("Direct send-all and answered receipt verified");
   if (process.env["COPYDESK_FZF_LUA"]) {
     assert(!submitted.messages.some((message: { text: string }) => message.text.includes("Discard this duplicate")));
     send("\r:CopydeskQueue Send from picker.\r");
