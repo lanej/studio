@@ -95,7 +95,7 @@ vim.keymap.set("n", "<localleader>sq", "<cmd>CopydeskPending<cr>", { desc = "Cop
 vim.keymap.set("n", "<localleader>sa", "<cmd>CopydeskSendAll<cr>", { desc = "Copydesk send all pending messages" })
 ```
 
-Noice receives the standard Neovim notifications with info, warning, and error severity. Optionally add this component to an existing Lualine section for a persistent destination and pending count, two fixed-width, four-cell delivery rails and rejected/unconfirmed states:
+Noice receives the standard Neovim notifications with info, warning, and error severity. Optionally add this component to an existing Lualine section for a persistent destination and pending count, two segmented delivery rails capped at four display cells each regardless of batch size and rejected/unconfirmed states:
 
 ```lua
 {

@@ -84,21 +84,23 @@ end
 
 -- Two rails: native admission and the observed answer. A moving cell is
 -- indeterminate, not a fabricated percentage; a queued receipt is not an answer.
+local rail_width = 4 -- Fixed display-cell cap, independent of batch size.
+
 local function delivery_activity(record)
-	-- Block elements share a rectangular cell. Fall back on ambiguous-width
-	-- terminals rather than letting the statusline expand or jump.
-	local filled, blank = "█", "░"
+	-- Keep the segmented bar; on ambiguous-width terminals fall back to
+	-- single-width cells rather than expanding the rail.
+	local filled, blank = "▰", "▱"
 	if vim.fn.strdisplaywidth(filled) ~= 1 or vim.fn.strdisplaywidth(blank) ~= 1 then
 		filled, blank = "#", "."
 	end
-	local empty, full = blank:rep(4), filled:rep(4)
+	local empty, full = blank:rep(rail_width), filled:rep(rail_width)
 	local function frame(index)
-		return blank:rep(index - 1) .. filled .. blank:rep(4 - index)
+		return blank:rep(index - 1) .. filled .. blank:rep(rail_width - index)
 	end
 	local status = record.receipt and record.receipt.state
 	local admission, answer = empty, empty
 	if record.in_flight then
-		local index = math.floor((uv.hrtime() - record.started) / 125000000) % 4 + 1
+		local index = math.floor((uv.hrtime() - record.started) / 125000000) % rail_width + 1
 		admission = frame(index)
 	elseif status == "SUBMISSION_STATE_QUEUED" then
 		admission = full
@@ -107,9 +109,9 @@ local function delivery_activity(record)
 	elseif status == "SUBMISSION_STATE_ANSWERED" then
 		admission, answer = full, full
 	elseif status == "SUBMISSION_STATE_REJECTED" then
-		admission = "!" .. blank:rep(3)
+		admission = "!" .. blank:rep(rail_width - 1)
 	elseif status == "SUBMISSION_STATE_UNCERTAIN" then
-		admission = "?" .. blank:rep(3)
+		admission = "?" .. blank:rep(rail_width - 1)
 	end
 	return "↑ " .. admission .. "  ↓ " .. answer
 end
