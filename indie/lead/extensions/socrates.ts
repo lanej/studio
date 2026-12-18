@@ -1,3 +1,4 @@
+import { inspectOpenSpec } from "../../openspec/cli.ts";
 import { DocumentKind } from "../../planning/model.ts";
 import { getPlanningDocumentHooks, type PlanningDocumentHooks } from "../../planning/document-hooks.ts";
 import { defaultPaneKeybindings, type PaneKeybindings } from "../../components/pane-keybindings.ts";
@@ -101,6 +102,15 @@ export function registerSocratesControls<T extends SocratesState>(
   const workspaceKeys = scope.keybindings?.workspace ?? defaultPaneKeybindings.workspace;
   async function viewSpecification(ctx: ExtensionContext) {
     const record = await requireBinding(ctx);
+    if (record.openSpec?.change) {
+      approvalPending(true);
+      try {
+        await showTask(ctx, await inspectOpenSpec(record.openSpec), workspaceKeys);
+      } finally {
+        approvalPending(false);
+      }
+      return;
+    }
     if (!record.specification) {
       ctx.ui.notify("No Morris specification selected.", "info");
       return;
@@ -124,7 +134,7 @@ export function registerSocratesControls<T extends SocratesState>(
     pi,
     (ctx) => {
       const record = !scope.snapshot ? db.get(id) : scope.snapshot(ctx);
-      return record === undefined || (!record.specification && record.leadPlan?.draft == null)
+      return record === undefined || (!record.openSpec && !record.specification && record.leadPlan?.draft == null)
         ? undefined
         : {
             ...record,
@@ -348,6 +358,7 @@ export function registerSocratesControls<T extends SocratesState>(
       if (!ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
       await scope.select?.(_argument, ctx);
       const record = await requireBinding(ctx);
+      if (record.openSpec) throw new Error("Resume the native discovery with /socrates");
       const spec = record.specification;
       if (spec) presentation.open(ctx);
       if (spec?.status === SpecStatus.Interrogating) {

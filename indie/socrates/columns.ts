@@ -173,7 +173,7 @@ export function implementationColumn(impl: ImplementationPresentation, watching 
     summary: needsExplanation ? impl.detail : impl.planSummary,
     groups: [...groups.entries()].map(([wave, items]) => ({
       id: `wave-${String(wave)}`,
-      label: byStatus ? "Linked beads" : `Wave ${String(wave)}`,
+      label: impl.native ? "Native tasks" : byStatus ? "Linked beads" : `Wave ${String(wave)}`,
       items,
       showStatusLabels: !watching && phase !== ImplementationPhase.Proposed,
     })),
