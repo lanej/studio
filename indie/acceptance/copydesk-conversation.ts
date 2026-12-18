@@ -33,6 +33,32 @@ export function chooseRate(rates: Rate[]) {
   return best;
 }
 `);
+const longMessage = [
+  "",
+  "## Acceptance criteria",
+  "",
+  "- **Exclude** unavailable candidates before comparing prices.",
+  "- Preserve the captured `rate.available` constraint.",
+  "- Keep the resulting sort stable for equally priced carriers.",
+  "",
+  "Some carriers return rates for services that cannot actually be purchased. Exclude those candidates before ranking " +
+    "by price, but preserve the relative ordering of eligible rates so that the downstream caller receives a stable result. " +
+    "If every candidate is unavailable, return the existing empty-result representation rather than inventing a fallback.",
+  "",
+  "```typescript",
+  "const available = rates.filter(rate => rate.available);",
+  "const enabled = true;",
+  'const fallback = "No rate available";',
+  "```",
+  "",
+  "## Verification",
+  "",
+  "1. Rank candidates with mixed availability.",
+  "2. Exercise an empty candidate list.",
+  "3. Verify the original unsaved source snapshot.",
+  "",
+  "End of long message.",
+].join("\n");
 const init = Bun.spawnSync(["git", "init", "-q", project]);
 assert(init.success);
 let pty: NativePty;
@@ -40,7 +66,7 @@ const screen = new TerminalScreen(110, 30, sageCaptureTheme, (value) => pty.send
 pty = new NativePty([process.env["COPYDESK_NVIM"] ?? "nvim", "-u", join(root, "indie/acceptance/fixtures/copydesk-conversation.lua"),
   "-i", "NONE", "src/rates.ts"], {
   cwd: project, columns: 110, rows: 30,
-  env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor", COPYDESK_RUNTIME: join(root, "copydesk"),
+  env: { ...process.env, NO_COLOR: "", TERM: "xterm-256color", COLORTERM: "truecolor", COPYDESK_RUNTIME: join(root, "copydesk"),
     COPYDESK_CAPTURE_SUBMISSION: submissionPath },
   onData: (data) => { void screen.feed(data); },
 });
@@ -123,9 +149,50 @@ try {
     send("Keep unavailable\r");
     await wait("copydesk://pending-message/1");
     await capture("conversation-edit");
-    send("A Keep the original reference.\x1b");
+    send("A Keep the original reference.");
+    await pty.pump(100);
+    send("\x1b[200~\n" + longMessage + "\x1b[201~");
+    await pty.pump(100);
+    send("\x1b");
+    await pty.pump(100);
     send(":wq\r");
     await wait("2 messages pending");
+    send("\r:CopydeskPending\r");
+    await wait("Pending❯");
+    await wait("Acceptance criteria");
+    await capture("conversation-long-preview");
+    if (process.env["COPYDESK_FZF_NO_RPC"] === "1") {
+      // The fixture renders the same production callback into private preview files.
+      const rendered = await readFile(join(project, ".copydesk-fixture-preview-4", "1"), "utf8");
+      for (const snippet of ["Acceptance criteria", "const enabled", "unsaved review note"]) {
+        const line = rendered.split("\n").find((value) => value.replace(/\x1b\[[0-9;]+m/g, "").includes(snippet));
+        assert(line?.includes("\x1b["), `preview syntax highlighting missing for ${snippet}`);
+      }
+    }
+    // FZF-Lua's existing Shift-Down preview scroll reaches content beyond the viewport.
+    send("\x1b[1;2B");
+    await pty.pump(150);
+    await wait("End of long message.");
+    await wait("src/rates.ts:3-5");
+    await capture("conversation-long-preview-bottom");
+    send("\x1b");
+    await waitAbsent("Pending❯");
+    screen.resize(220, 42);
+    pty.resize(220, 42);
+    await pty.pump(300);
+    send(":echo &columns\r");
+    await wait("220");
+    send("\r:CopydeskPending\r");
+    await wait("Pending❯");
+    await wait("const enabled = true;");
+    await capture("conversation-long-preview-wide");
+    send("\x1b");
+    await waitAbsent("Pending❯");
+    screen.resize(110, 30);
+    pty.resize(110, 30);
+    await pty.pump(300);
+    send(":echo &columns\r");
+    await wait("110");
     send("\r:CopydeskQueue Discard this duplicate.\r");
     await wait("3 messages pending");
     send("\r:CopydeskPending\r");
@@ -163,6 +230,9 @@ try {
   assert(submitted.messages[0].references[0].capturedText.includes("unsaved review note"));
   assert.equal(submitted.messages[1].references[0].path, "src/decision.ts");
   assert(submitted.messages[0].text.includes("Keep the original reference."));
+  if (process.env["COPYDESK_FZF_LUA"]) {
+    assert(submitted.messages[0].text.includes(longMessage.trim()), "long Markdown payload was changed or truncated");
+  }
   console.log("Direct send-all receipt verified");
   if (process.env["COPYDESK_FZF_LUA"]) {
     assert(!submitted.messages.some((message: { text: string }) => message.text.includes("Discard this duplicate")));

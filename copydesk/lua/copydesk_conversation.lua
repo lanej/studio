@@ -393,23 +393,17 @@ end
 
 -- Build the preview from the captured payload, never by rereading the source file.
 local function message_preview(item)
-	local ansi = require("fzf-lua.utils").ansi_from_hl
-	local lines = {}
-	local function append(text)
-		for _, line in ipairs(vim.split(text, "\n", { plain = true })) do
-			table.insert(lines, vim.fn.strtrans((line:gsub("\t", "    "))))
-		end
-	end
-	append(item.text)
+	local preview = require("copydesk_preview")
+	local lines = preview.message(item.text)
 	for _, ref in ipairs(item.references) do
 		table.insert(lines, "")
-		table.insert(lines, (ansi("Directory", vim.fn.strtrans(ref_label(ref)))))
+		table.insert(lines, preview.label("Directory", ref_label(ref)))
 		local first = ref.range and ref.range.startLine or 1
-		local code = vim.split(ref.capturedText, "\n", { plain = true })
+		local code = preview.source(ref.capturedText, ref.path)
 		local width = #tostring(first + #code - 1)
 		for offset, line in ipairs(code) do
 			local number = string.format("%" .. width .. "d", first + offset - 1)
-			table.insert(lines, ansi("LineNr", number) .. "  " .. vim.fn.strtrans((line:gsub("\t", "    "))))
+			table.insert(lines, preview.label("LineNr", number) .. "  " .. line)
 		end
 	end
 	return lines
@@ -429,15 +423,23 @@ function M.pending()
 	if not target or not mutable() then return end
 	if #state.draft == 0 then notify("No pending messages"); return end
 
-	local entries, items, max_preview_lines = {}, {}, 1
+	local entries, items, rendered, max_preview_lines = {}, {}, {}, 1
+	local preview_cols = math.max(15, math.floor(vim.o.columns * (vim.o.columns > 180 and 0.45 or 0.8)))
+	local function wrapped_lines(text)
+		local count = 0
+		for _, line in ipairs(vim.split(text, "\n", { plain = true })) do
+			count = count + math.max(1, math.ceil(vim.fn.strdisplaywidth(line) / preview_cols))
+		end
+		return count
+	end
 	for index, item in ipairs(state.draft) do
 		local first_line = item.text:match("[^\r\n]+") or item.text
 		local entry = index .. "\t" .. vim.fn.strtrans(first_line)
 		table.insert(entries, entry)
 		items[entry] = item
-		local lines = 1 + select(2, item.text:gsub("\n", ""))
+		local lines = wrapped_lines(item.text)
 		for _, ref in ipairs(item.references) do
-			lines = lines + 3 + select(2, ref.capturedText:gsub("\n", ""))
+			lines = lines + 2 + wrapped_lines(ref.capturedText)
 		end
 		max_preview_lines = math.max(max_preview_lines, lines)
 	end
@@ -455,7 +457,8 @@ function M.pending()
 				title_pos = "center",
 				height = math.min(math.max(8, math.floor(vim.o.lines * 0.82)),
 					math.max(12, #entries + max_preview_lines + 6)),
-				preview = { layout = "flex", vertical = "down:60%", horizontal = "right:55%",
+				preview = { layout = "flex", vertical = max_preview_lines > 12 and #entries <= 4 and "down:75%" or "down:60%",
+					horizontal = "right:55%",
 					flip_columns = 180, wrap = true, hidden = false, border = "border-line" },
 			},
 			previewer = false,
@@ -463,7 +466,9 @@ function M.pending()
 				type = "data",
 				fn = function(selected)
 					local item = selected_item(selected)
-					return item and message_preview(item) or {}
+					if not item then return {} end
+					if not rendered[item] then rendered[item] = message_preview(item) end
+					return rendered[item]
 				end,
 			},
 			fzf_colors = {

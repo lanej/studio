@@ -27,6 +27,19 @@ local colors = {
 	DiagnosticInfo = { fg = "#8CC5CC" },
 	DiagnosticWarn = { fg = "#DDA783" },
 	DiagnosticError = { fg = "#DF9A9A" },
+	Title = { fg = "#ACC8B7", bold = true },
+	Keyword = { fg = "#ACC8B7" },
+	Function = { fg = "#8CC5CC" },
+	Type = { fg = "#B7BDE3" },
+	Boolean = { fg = "#C4B2D9" },
+	Number = { fg = "#52B096" },
+	Constant = { fg = "#6FA3DC" },
+	["@markup.heading"] = { fg = "#ACC8B7", bold = true },
+	["@markup.raw"] = { fg = "#B7CB91" },
+	["@markup.link"] = { fg = "#95B5D3", underline = true },
+	["@markup.link.url"] = { fg = "#A3B1A7" },
+	["@markup.list"] = { fg = "#E8C88B" },
+	["@markup.strong"] = { fg = "#D89DAE", bold = true },
 }
 for group, value in pairs(colors) do vim.api.nvim_set_hl(0, group, value) end
 -- The optional FZF-Lua integration uses its actual window, process, and actions.
