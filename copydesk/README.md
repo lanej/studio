@@ -85,7 +85,7 @@ This workflow does not need a specification, plan, Morris, Beads, or a document 
 
 A Visual selection followed by `:CopydeskQueue` opens an inline comment prompt with the destination. Queueing shows a lightweight `vim.notify` count and destination, which Noice can render through its usual notification routing. References retain exact captured text, including unsaved changes; they do not save files. A batch is one native user input with its messages in insertion order. No mandatory review is needed. The host distinguishes queued input from an observed answer; the full response stays in the owning conversation. An uncertain delivery must not be automatically retried.
 
-The FZF-Lua preview adapts between stacked and side-by-side layouts and shows the full, wrapped, scrollable message plus immutable captured source, including line numbers and unsaved/stale indicators. Markdown, fenced code, and source references use the active Neovim colorscheme via Tree-sitter or the installed Vim syntax definitions; unknown languages remain plain text. Use the existing FZF-Lua preview scroll bindings to read long messages. When editing a pending message, Copydesk opens a regular Markdown edit split. Use `:wq` to save and close, or `:q!` to abandon unsaved edits. Writing updates only the local message, not the source references or host conversation. Without FZF-Lua, the pending-message selector uses `vim.ui.select`; send-all still works directly.
+The FZF-Lua preview adapts between stacked and side-by-side layouts and shows captured source context without repeating a short message already visible in the list. Longer or multiline messages show their full, wrapped, scrollable Markdown and immutable captures, with source paths, ranges, and unsaved/stale indicators. FZF-Lua’s native Neovim previewer attaches the active colorscheme via Tree-sitter or the installed Vim syntax definitions; unknown languages remain plain text. Use the existing FZF-Lua preview scroll bindings to read long messages. When editing a pending message, Copydesk opens a regular Markdown edit split. Use `:wq` to save and close, or `:q!` to abandon unsaved edits. Writing updates only the local message, not the source references or host conversation. Without FZF-Lua, the pending-message selector uses `vim.ui.select`; send-all still works directly.
 
 Bind optional global shortcuts in your Neovim config (choose keys that do not conflict with your mappings):
 
@@ -95,7 +95,7 @@ vim.keymap.set("n", "<localleader>sq", "<cmd>CopydeskPending<cr>", { desc = "Cop
 vim.keymap.set("n", "<localleader>sa", "<cmd>CopydeskSendAll<cr>", { desc = "Copydesk send all pending messages" })
 ```
 
-Noice receives the standard Neovim notifications with info, warning, and error severity. Optionally add this component to an existing Lualine section for a persistent destination and pending count, an indeterminate spinner while waiting for admission, and rejected/unconfirmed states:
+Noice receives the standard Neovim notifications with info, warning, and error severity. Optionally add this component to an existing Lualine section for a persistent destination and pending count, two compact delivery rails and rejected/unconfirmed states:
 
 ```lua
 {
@@ -104,7 +104,7 @@ Noice receives the standard Neovim notifications with info, warning, and error s
 }
 ```
 
-The statusline never infers percentage completion or claims a queued message was answered. `:CopydeskLog` keeps the latest 100 events in memory for the current editor; the host retains the conversation. If your plugin manager lazy-loads Copydesk, load it on the commands above or call `require("copydesk").setup({})` at startup. The existing document flow is unchanged.
+The ↑ rail shows native admission (moving cell until a receipt, full when accepted); the ↓ rail reflects the last observed response state. An empty answer rail after admission means no answer has been observed. Receipt reconciliation updates these rails without replaying the message. The statusline never infers percentage completion or claims a queued message was answered. `:CopydeskLog` keeps the latest 100 events in memory for the current editor; the host retains the conversation. If your plugin manager lazy-loads Copydesk, load it on the commands above or call `require("copydesk").setup({})` at startup. The existing document flow is unchanged.
 
 ## Integrate another host
 

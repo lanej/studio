@@ -43,47 +43,49 @@ local colors = {
 	["@markup.strong"] = { fg = "#D89DAE", bold = true },
 }
 for group, value in pairs(colors) do vim.api.nvim_set_hl(0, group, value) end
--- The optional FZF-Lua integration uses its actual window, process, and actions.
--- Restricted screenshot environments can replace only static input serialization:
--- no live RPC is needed for this picker, and fixture text is harmless.
+-- Exercise the real FZF-Lua Neovim preview window. Do not substitute an
+-- ANSI command preview in restricted environments: that cannot prove syntax.
 if vim.env.COPYDESK_FZF_LUA then
+	assert(vim.env.COPYDESK_FZF_NO_RPC ~= "1", "Native preview smoke requires FZF-Lua RPC")
 	vim.opt.runtimepath:prepend(vim.env.COPYDESK_FZF_LUA)
-	if vim.env.COPYDESK_FZF_NO_RPC == "1" then
-		vim.g.fzf_lua_server = "copydesk-fixture-no-rpc"
-		local shell = require("fzf-lua.shell")
-		local original = shell.stringify_mt
-		shell.stringify_mt = function(contents, opts)
-			if type(contents) == "table" then
-				local escaped = vim.tbl_map(vim.fn.shellescape, contents)
-				return "printf '%s\\n' " .. table.concat(escaped, " ")
-			end
-			return original(contents, opts)
-		end
-	end
-	require("fzf-lua").setup({
+	local fzf = require("fzf-lua")
+	fzf.setup({
 		fzf_bin = vim.env.COPYDESK_FZF_BIN or "fzf",
 		fzf_colors = true,
 		winopts = { border = "single", height = 0.82, width = 0.92, treesitter = { enabled = false } },
+		keymap = { builtin = { ["<S-down>"] = "preview-page-down" } },
 	})
-	-- In the no-socket sandbox, run the exact production preview callback on
-	-- fixture rows and feed its output to the real fzf native preview pane.
-	-- The ordinary path exercises FZF-Lua's actual RPC data preview instead.
-	if vim.env.COPYDESK_FZF_NO_RPC == "1" then
-		local fzf = require("fzf-lua")
-		local original = fzf.fzf_exec
-		local sequence = 0
-		fzf.fzf_exec = function(rows, opts)
-			if type(opts.preview) == "table" and opts.preview.type == "data" then
-				sequence = sequence + 1
-				local dir = vim.fn.getcwd() .. "/.copydesk-fixture-preview-" .. sequence
-				vim.fn.mkdir(dir, "p", 448)
-				for index, row in ipairs(rows) do
-					vim.fn.writefile(opts.preview.fn({ row }), dir .. "/" .. index)
+	-- Observe the actual native preview buffer after FZF-Lua attaches syntax.
+	-- This is a test observer, not a replacement renderer.
+	local original = fzf.fzf_exec
+	fzf.fzf_exec = function(rows, opts)
+		if type(opts.previewer) == "table" and opts.previewer._ctor then
+			local ctor = opts.previewer._ctor
+			opts.previewer._ctor = function()
+				local renderer = ctor()
+				local syntax = renderer.do_syntax
+				function renderer:do_syntax(entry)
+					syntax(self, entry)
+					local buf = self.preview_bufnr
+					if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
+					local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+					local highlighted = {}
+					for row, line in ipairs(lines) do
+						for _, token in ipairs({ "Acceptance criteria", "const enabled", "unsaved review note" }) do
+							local col = line:find(token, 1, true)
+							if col then
+								local info = vim.inspect_pos(buf, row - 1, col - 1)
+								highlighted[token] = #(info.syntax or {}) + #(info.treesitter or {}) > 0
+							end
+						end
+					end
+					vim.fn.writefile({ vim.json.encode({ lines = lines, filetype = vim.b[buf]._ft,
+						title = entry.title, highlighted = highlighted }) }, vim.env.COPYDESK_CAPTURE_SUBMISSION .. ".preview")
 				end
-				opts.preview = "cat -- " .. vim.fn.shellescape(dir .. "/") .. "{1}"
+				return renderer
 			end
-			return original(rows, opts)
 		end
+		return original(rows, opts)
 	end
 end
 require("copydesk").setup({})

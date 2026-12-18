@@ -17,11 +17,11 @@ local function refresh_status()
 	end)
 end
 
-local function notify(value, level)
+local function notify(value, level, display)
 	level = level or vim.log.levels.INFO
 	table.insert(state.history, { time = os.date("%H:%M:%S"), text = value, level = level })
 	if #state.history > 100 then table.remove(state.history, 1) end
-	vim.notify("Copydesk: " .. value, level)
+	vim.notify("Copydesk: " .. (display or value), level)
 	refresh_status()
 end
 
@@ -82,23 +82,47 @@ local function notify_pending()
 	notify(addressed(pending_label(), state.target))
 end
 
--- Honest, indeterminate progress until a native admission receipt arrives.
--- Neovim and Lualine both use the same state; no estimated delivery percentage.
-local spinner = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
+-- Two rails: native admission and the observed answer. A moving cell is
+-- indeterminate, not a fabricated percentage; a queued receipt is not an answer.
+local empty, full = "▱▱▱▱", "▰▰▰▰"
+local frames = { "▰▱▱▱", "▱▰▱▱", "▱▱▰▱", "▱▱▱▰" }
+
+local function delivery_activity(record)
+	local status = record.receipt and record.receipt.state
+	local admission, answer = empty, empty
+	if record.in_flight then
+		local frame = math.floor((uv.hrtime() - record.started) / 125000000) % #frames + 1
+		admission = frames[frame]
+	elseif status == "SUBMISSION_STATE_QUEUED" then
+		admission = full
+	elseif status == "SUBMISSION_STATE_AWAITING" then
+		admission, answer = full, frames[2]
+	elseif status == "SUBMISSION_STATE_ANSWERED" then
+		admission, answer = full, full
+	elseif status == "SUBMISSION_STATE_REJECTED" then
+		admission = "!"
+	elseif status == "SUBMISSION_STATE_UNCERTAIN" then
+		admission = "?"
+	end
+	return "↑ " .. admission .. "  ↓ " .. answer
+end
 
 function M.statusline()
 	local pending = state.pending_draft
 	local target = pending and pending.target or state.target
 	if not target then return "" end
 	local label = destination(target)
-	if pending and pending.in_flight then
-		local frame = math.floor((uv.hrtime() - pending.started) / 125000000) % #spinner + 1
-		return label .. " · " .. spinner[frame] .. " Sending " .. #pending.request.messages
+	local activity = pending or state.activity
+	if pending and not pending.in_flight then
+		return label .. " · " .. #state.draft .. " unconfirmed · " .. delivery_activity(pending)
 	end
-	if pending then return label .. " · " .. #state.draft .. " unconfirmed" end
+	if activity and activity.target == target and activity.in_flight then
+		return label .. " · " .. delivery_activity(activity)
+	end
 	if #state.draft > 0 then
 		return label .. " · " .. #state.draft .. " pending" .. (state.rejected and " · rejected" or "")
 	end
+	if activity and activity.target == target then return label .. " · " .. delivery_activity(activity) end
 	return label
 end
 
@@ -106,7 +130,10 @@ function M.statusline_color()
 	if state.pending_draft then
 		return state.pending_draft.in_flight and "DiagnosticInfo" or "DiagnosticWarn"
 	end
-	return state.rejected and "DiagnosticError" or "DiagnosticInfo"
+	if #state.draft > 0 then return state.rejected and "DiagnosticError" or "DiagnosticInfo" end
+	local receipt = state.activity and state.activity.target == state.target and state.activity.receipt
+	if receipt and receipt.state == "SUBMISSION_STATE_UNCERTAIN" then return "DiagnosticWarn" end
+	return (state.rejected or (receipt and receipt.state == "SUBMISSION_STATE_REJECTED")) and "DiagnosticError" or "DiagnosticInfo"
 end
 
 function M.log()
@@ -341,6 +368,7 @@ function M.disconnect()
 	end
 	state.discovery = nil
 	state.target = nil
+	state.activity = nil
 	notify("Disconnected")
 end
 
@@ -410,9 +438,11 @@ local function submit(target, messages, from_draft)
 	if #failure > 1024 * 1024 then notify("Submission exceeds 1 MiB", vim.log.levels.ERROR); return end
 	local record = { target = target, request = request, in_flight = true, from_draft = from_draft, started = uv.hrtime() }
 	state.receipts[request.requestId] = record
+	state.activity = record
 	if from_draft then state.pending_draft = record end
 	state.rejected = false
-	notify(addressed("Sending " .. count_label(#messages), target))
+	notify(addressed("Sending " .. count_label(#messages), target), nil,
+		destination(target) .. " · " .. delivery_activity(record))
 	local progress = vim.fn.timer_start(125, refresh_status, { ["repeat"] = -1 })
 	local function acknowledge(value, err)
 		vim.fn.timer_stop(progress)
@@ -437,7 +467,9 @@ local function submit(target, messages, from_draft)
 		local status = record.receipt.state
 		local level = status == "SUBMISSION_STATE_REJECTED" and vim.log.levels.ERROR
 			or status == "SUBMISSION_STATE_UNCERTAIN" and vim.log.levels.WARN or vim.log.levels.INFO
-		notify(addressed("Submission " .. receipt_text(record), record.target), level)
+		local display = destination(record.target) .. " · " .. delivery_activity(record)
+		if level ~= vim.log.levels.INFO then display = display .. " · " .. receipt_text(record) end
+		notify(addressed("Submission " .. receipt_text(record), record.target), level, display)
 	end
 	record.acknowledge = acknowledge
 	local ok, failure = pcall(call, target, "SubmitMessages", { submission = request }, acknowledge)
@@ -552,22 +584,36 @@ local function edit_message(item)
 	api.nvim_win_set_buf(0, buffer)
 end
 
--- Build the preview from the captured payload, never by rereading the source file.
-local function message_preview(item)
+-- Keep the selector summary and the native scratch preview complementary.
+-- A short message is already readable in the list; show its context only.
+local function message_preview(item, show_body)
 	local preview = require("copydesk_preview")
-	local lines = preview.message(item.text)
-	for _, ref in ipairs(item.references) do
-		table.insert(lines, "")
-		table.insert(lines, preview.label("Directory", ref_label(ref)))
-		local first = ref.range and ref.range.startLine or 1
-		local code = preview.source(ref.capturedText, ref.path)
-		local width = #tostring(first + #code - 1)
-		for offset, line in ipairs(code) do
-			local number = string.format("%" .. width .. "d", first + offset - 1)
-			table.insert(lines, preview.label("LineNr", number) .. "  " .. line)
-		end
+	if not show_body and #item.references == 1 then
+		local ref = item.references[1]
+		return { content = vim.split(ref.capturedText, "\n", { plain = true }),
+			filetype = preview.filetype(ref.path) or "text", title = safe_text(ref_label(ref)) }
 	end
-	return lines
+	local lines = show_body and vim.split(item.text, "\n", { plain = true }) or {}
+	-- Close an unclosed Markdown fence before adding references, so pasted
+	-- code cannot accidentally consume the separately captured context.
+	local fence, languages = preview.fences(show_body and lines or {})
+	if fence and #item.references > 0 then table.insert(lines, fence) end
+	for _, ref in ipairs(item.references) do
+		if #lines > 0 then table.insert(lines, "") end
+		table.insert(lines, safe_text(ref_label(ref)))
+		local ft = preview.filetype(ref.path) or ""
+		if ft ~= "" then languages[ft] = ft end
+		local marker = "```"
+		for run in ref.capturedText:gmatch("`+") do
+			if #run >= #marker then marker = ("`"):rep(#run + 1) end
+		end
+		table.insert(lines, marker .. ft)
+		for _, line in ipairs(vim.split(ref.capturedText, "\n", { plain = true })) do
+			table.insert(lines, line)
+		end
+		table.insert(lines, marker)
+	end
+	return { content = lines, filetype = "markdown", languages = languages }
 end
 
 local function delete_message(item)
@@ -584,7 +630,8 @@ function M.pending()
 	if not target or not mutable() then return end
 	if #state.draft == 0 then notify("No pending messages"); return end
 
-	local entries, items, rendered, max_preview_lines = {}, {}, {}, 1
+	local entries, items, rendered, max_preview_lines = {}, {}, {}, 0
+	local summary_width = math.min(56, math.max(12, math.floor(vim.o.columns * (vim.o.columns > 180 and 0.33 or 0.75))))
 	local preview_cols = math.max(15, math.floor(vim.o.columns * (vim.o.columns > 180 and 0.45 or 0.8)))
 	local function wrapped_lines(text)
 		local count = 0
@@ -594,15 +641,16 @@ function M.pending()
 		return count
 	end
 	for index, item in ipairs(state.draft) do
-		local first_line = item.text:match("[^\r\n]+") or item.text
-		local entry = index .. "\t" .. vim.fn.strtrans(first_line)
+		local first_line = item.text:match("^[^\r\n]*") or ""
+		local summary = fit(safe_text(first_line), summary_width)
+		local show_body = first_line ~= item.text or summary ~= safe_text(first_line)
+		local entry = index .. "\t" .. summary
 		table.insert(entries, entry)
 		items[entry] = item
-		local lines = wrapped_lines(item.text)
-		for _, ref in ipairs(item.references) do
-			lines = lines + 2 + wrapped_lines(ref.capturedText)
-		end
-		max_preview_lines = math.max(max_preview_lines, lines)
+		local rendered_entry = message_preview(item, show_body)
+		rendered[entry] = rendered_entry
+		local lines = wrapped_lines(table.concat(rendered_entry.content, "\n"))
+		if #rendered_entry.content > 0 then max_preview_lines = math.max(max_preview_lines, lines) end
 	end
 
 	local function selected_item(selected)
@@ -620,17 +668,24 @@ function M.pending()
 					math.max(12, #entries + max_preview_lines + 6)),
 				preview = { layout = "flex", vertical = max_preview_lines > 12 and #entries <= 4 and "down:75%" or "down:60%",
 					horizontal = "right:55%",
-					flip_columns = 180, wrap = true, hidden = false, border = "border-line" },
+					flip_columns = 180, wrap = true, hidden = max_preview_lines == 0, border = "border-line" },
 			},
-			previewer = false,
-			preview = {
-				type = "data",
-				fn = function(selected)
-					local item = selected_item(selected)
-					if not item then return {} end
-					if not rendered[item] then rendered[item] = message_preview(item) end
-					return rendered[item]
+			previewer = {
+				_ctor = function()
+					local native = require("fzf-lua.previewer.builtin").buffer_or_file
+					local renderer = native:extend()
+					function renderer:parse_entry(row)
+						return rendered[row] and vim.deepcopy(rendered[row]) or { content = {}, filetype = "text" }
+					end
+					function renderer:do_syntax(entry)
+						require("copydesk_preview").native_syntax(native, self, entry)
+					end
+					return renderer
 				end,
+				title = true,
+				syntax = true,
+				treesitter = { enabled = true },
+				render_markdown = { enabled = false },
 			},
 			fzf_colors = {
 				true,

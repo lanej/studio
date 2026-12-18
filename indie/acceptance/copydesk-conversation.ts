@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -93,6 +93,18 @@ const capture = async (name: string) => {
   await screen.settled();
   await writeFile(join(output, name + ".png"), await screen.png({ cellWidth: 9, cellHeight: 20 }));
 };
+const readNativePreview = async (filetype: string) => {
+  for (let i = 0; i < 100; i++) {
+    try {
+      const value = JSON.parse(await readFile(submissionPath + ".preview", "utf8")) as {
+        filetype: string; lines: string[]; highlighted: Record<string, boolean>; title?: string;
+      };
+      if (value.filetype === filetype) return value;
+    } catch { /* The preview is debounced until the picker settles. */ }
+    await pty.pump(50);
+  }
+  throw new Error(`Native ${filetype} preview did not attach syntax`);
+};
 try {
   await wait("rankRates");
   // Zero results must never connect; one result bypasses either selector.
@@ -169,8 +181,11 @@ try {
     await wait("Handle an empty rate list explicitly.");
     await wait("unsaved review note");
     await capture("conversation-batch");
-    // Capture the real picker at both widths. Reopen after each resize:
-    // sandbox fixture mode bypasses native FZF-Lua resize RPC as well as preview RPC.
+    const short = await readNativePreview("typescript");
+    assert(!short.lines.join("\n").includes("Keep unavailable rates out of scoring."), "short message duplicated in preview");
+    assert(short.lines.some((line) => line.includes("unsaved review note")));
+    assert(short.highlighted["unsaved review note"], "native TypeScript source syntax missing");
+    // Capture both responsive layouts.
     send("\x1b");
     await waitAbsent("Pending❯");
     screen.resize(220, 34);
@@ -207,16 +222,11 @@ try {
     await wait("Pending❯");
     await wait("Acceptance criteria");
     await capture("conversation-long-preview");
-    if (process.env["COPYDESK_FZF_NO_RPC"] === "1") {
-      // The fixture renders the same production callback into private preview files.
-      const dirs = (await readdir(project)).filter((name) => name.startsWith(".copydesk-fixture-preview-"));
-      const latest = dirs.sort((a, b) => Number(b.split("-").at(-1)) - Number(a.split("-").at(-1)))[0]!;
-      const rendered = await readFile(join(project, latest, "1"), "utf8");
-      for (const snippet of ["Acceptance criteria", "const enabled", "unsaved review note"]) {
-        const line = rendered.split("\n").find((value) => value.replace(/\x1b\[[0-9;]+m/g, "").includes(snippet));
-        assert(line?.includes("\x1b["), `preview syntax highlighting missing for ${snippet}`);
-      }
+    const long = await readNativePreview("markdown");
+    for (const snippet of ["Acceptance criteria", "const enabled", "unsaved review note"]) {
+      assert(long.highlighted[snippet], `native preview syntax highlighting missing for ${snippet}`);
     }
+    assert(long.lines.some((line) => line.includes("End of long message.")));
     // FZF-Lua's existing Shift-Down preview scroll reaches content beyond the viewport.
     send("\x1b[1;2B");
     await pty.pump(150);
@@ -268,9 +278,10 @@ try {
   }
   send(":CopydeskSendAll\r");
   console.log("Requested direct send-all");
-  await wait("Sending 2");
+  await wait("↑ ▰▱▱▱  ↓ ▱▱▱▱");
   await capture("conversation-sending");
-  await wait("Submission queued");
+  await wait("↑ ▰▰▰▰  ↓ ▱▱▱▱");
+  await capture("conversation-admitted");
   const submitted = JSON.parse(await readFile(submissionPath, "utf8"));
   assert.equal(submitted.target.provider, "indie");
   assert.equal(submitted.target.conversationId, "ship-a-001");
@@ -306,12 +317,12 @@ try {
     assert.equal(viaPicker.messages.length, 2);
     assert.equal(viaPicker.messages[0].text, "Send from picker.");
     assert.equal(viaPicker.messages[1].text, "Another message, not selected.");
-    await wait("Submission queued");
+    await wait("↑ ▰▰▰▰  ↓ ▱▱▱▱");
   }
   // One-off from the ordinary source buffer also gets a native receipt.
   send("\r:3,5CopydeskSend One-off source comment.\r");
-  await wait("Sending 1");
-  await wait("Submission queued");
+  await wait("↑ ▰▱▱▱  ↓ ▱▱▱▱");
+  await wait("↑ ▰▰▰▰  ↓ ▱▱▱▱");
   const oneOff = JSON.parse(await readFile(submissionPath, "utf8"));
   assert.equal(oneOff.messages.length, 1);
   assert.equal(oneOff.messages[0].text, "One-off source comment.");
@@ -329,8 +340,8 @@ try {
   await wait(" Carrier rate changes · codex-fi");
   await capture("conversation-codex-target");
   send("\r:CopydeskSend Send to the new target.\r");
-  await wait("Sending 1");
-  await wait("Submission queued");
+  await wait("↑ ▰▱▱▱  ↓ ▱▱▱▱");
+  await wait("↑ ▰▰▰▰  ↓ ▱▱▱▱");
   const switched = JSON.parse(await readFile(submissionPath, "utf8"));
   assert.equal(switched.target.conversationId, "codex-fixture");
   // Smoke the actual Neovim lifecycle with controlled transport outcomes:
@@ -338,7 +349,7 @@ try {
   send("\r:CopydeskQueue Reject this message.\r");
   await wait("1 message pending");
   send("\r:CopydeskSendAll\r");
-  await wait("Sending 1");
+  await wait("↑ ▰▱▱▱  ↓ ▱▱▱▱");
   await wait("Fixture rejected the input");
   await capture("conversation-error");
   // The native message area can request acknowledgement for a long error.
