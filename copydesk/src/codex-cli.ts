@@ -11,7 +11,9 @@ async function main() {
   const receipt = await codexSubmission(submission, action === "submit");
   return { receipt: toJson(SubmissionReceiptSchema, receipt) };
 }
-void main().then((value) => process.stdout.write(JSON.stringify(value))).catch((error: unknown) => {
-  process.stderr.write(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+void main()
+  .then((value) => process.stdout.write(JSON.stringify(value)))
+  .catch((error: unknown) => {
+    process.stderr.write(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });

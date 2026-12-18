@@ -98,6 +98,28 @@ _G.CopydeskFixtureStatusline = function()
 	if vim.bo.filetype == "fzf" then return "%= %{%v:lua.CopydeskStatus()%} " end
 	return " %f %m %= %{%v:lua.CopydeskStatus()%}  %{&filetype}  %l:%c "
 end
+-- Use the real Lualine component when its pinned runtime is present.
+if vim.env.COPYDESK_LUALINE then
+	vim.opt.runtimepath:prepend(vim.env.COPYDESK_LUALINE)
+	local status = {
+		a = { fg = "#0D1513", bg = "#ACC8B7", gui = "bold" },
+		b = { fg = "#ACC8B7", bg = "#26352D" },
+		c = { fg = "#D7DFD9", bg = "#17231E" },
+	}
+	require("lualine").setup({
+		options = { globalstatus = true, theme = { normal = status, inactive = status },
+			component_separators = "", section_separators = "" },
+		sections = {
+			lualine_a = { "mode" }, lualine_b = {},
+			lualine_c = { { "filename", path = 1, cond = function() return vim.bo.filetype ~= "fzf" end } },
+			lualine_x = { {
+				function() return (conversation.statusline():gsub("%%", "%%%%")) end,
+				color = conversation.statusline_color,
+			} },
+			lualine_y = {}, lualine_z = {},
+		},
+	})
+end
 local root = vim.uv.fs_realpath(vim.uv.cwd())
 local function target(provider, title, id, zellij)
 	return { codex = true, session = { identity = { provider = provider, project = root, conversationId = id, generation = "fixture" },

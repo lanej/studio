@@ -17,9 +17,12 @@ import {
   type SubmissionReceipt,
 } from "./generated/conversation/v1/conversation_pb.js";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 const object = (value: unknown): Record<string, unknown> => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid native Codex response");
-  return value as Record<string, unknown>;
+  if (!isRecord(value)) throw new Error("Invalid native Codex response");
+  return value;
 };
 const items = (value: unknown): unknown[] => {
   if (!Array.isArray(value)) throw new Error("Invalid native Codex list");
@@ -36,7 +39,7 @@ function socketPath() {
 async function socketIdentity(path: string) {
   const stat = await lstat(path);
   if (!stat.isSocket() || stat.uid !== process.getuid?.()) throw new Error("Codex endpoint not owned by this user");
-  return `${stat.dev}:${stat.ino}:${stat.birthtimeMs}`;
+  return `${String(stat.dev)}:${String(stat.ino)}:${String(stat.birthtimeMs)}`;
 }
 
 /** Native app-server JSON-RPC over its existing Unix WebSocket. No start/resume or approvals. */
@@ -46,25 +49,42 @@ export class CodexSocket {
   private readonly ready: Promise<void>;
   private readonly pending = new Map<number, (value: unknown, error?: Error) => void>();
   constructor(path: string) {
-    this.ws = new WebSocket("ws://localhost", { createConnection: () => connect({ path }),
-      maxPayload: 4 * 1024 * 1024, handshakeTimeout: 3000, perMessageDeflate: false });
+    this.ws = new WebSocket("ws://localhost", {
+      createConnection: () => connect({ path }),
+      maxPayload: 4 * 1024 * 1024,
+      handshakeTimeout: 3000,
+      perMessageDeflate: false,
+    });
     this.ws.on("message", (data) => {
       try {
-        const reply = object(JSON.parse(data.toString()));
+        const bytes = Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
+        const reply = object(JSON.parse(bytes.toString("utf8")));
         if (typeof reply["id"] !== "number") return;
         const handler = this.pending.get(reply["id"]);
-        if (handler) handler(reply["result"], reply["error"] ? new Error("Codex rejected the native request") : undefined);
-      } catch { /* Malformed messages cannot establish admission. */ }
+        if (handler)
+          handler(
+            reply["result"],
+            reply["error"] !== undefined && reply["error"] !== null
+              ? new Error("Codex rejected the native request")
+              : undefined,
+          );
+      } catch {
+        /* Malformed messages cannot establish admission. */
+      }
     });
-    const fail = () => { for (const done of this.pending.values()) done(undefined, new Error("Codex connection lost")); };
+    const fail = () => {
+      for (const done of this.pending.values()) done(undefined, new Error("Codex connection lost"));
+    };
     this.ws.on("error", fail);
     this.ws.on("close", fail);
     this.ready = new Promise<void>((resolve, reject) => {
       this.ws.once("open", resolve);
       this.ws.once("error", reject);
     }).then(async () => {
-      await this.call("initialize", { clientInfo: { name: "copydesk", title: "Copydesk", version: "0.1.0" },
-        capabilities: { experimentalApi: true, requestAttestation: false } });
+      await this.call("initialize", {
+        clientInfo: { name: "copydesk", title: "Copydesk", version: "0.1.0" },
+        capabilities: { experimentalApi: true, requestAttestation: false },
+      });
       this.ws.send(JSON.stringify({ method: "initialized" }));
     });
     void this.ready.catch(() => {});
@@ -76,18 +96,25 @@ export class CodexSocket {
       const done = (result: unknown, error?: Error) => {
         clearTimeout(timer);
         this.pending.delete(id);
-        if (error) reject(error); else resolve(result);
+        if (error) reject(error);
+        else resolve(result);
       };
-      const timer = setTimeout(() => done(undefined, new Error("Codex native request timed out")), 3000);
+      const timer = setTimeout(() => {
+        done(undefined, new Error("Codex native request timed out"));
+      }, 3000);
       this.pending.set(id, done);
-      this.ws.send(JSON.stringify({ id, method, params }), (error) => { if (error) done(undefined, error); });
+      this.ws.send(JSON.stringify({ id, method, params }), (error) => {
+        if (error) done(undefined, error);
+      });
     });
   }
   async request(method: string, params: object): Promise<unknown> {
     await this.ready;
     return this.call(method, params);
   }
-  close() { this.ws.terminate(); }
+  close() {
+    this.ws.terminate();
+  }
 }
 
 async function describe(thread: Record<string, unknown>, generation: string): Promise<SessionDescription> {
@@ -109,8 +136,14 @@ export async function listCodexSessions(path = socketPath()): Promise<SessionDes
     const sessions: SessionDescription[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < 4; page++) {
-      const result = object(await conn.request("thread/list", { archived: false, limit: 100, ...(cursor ? { cursor } : {}),
-        sourceKinds: ["cli", "vscode", "appServer", "unknown"] }));
+      const result = object(
+        await conn.request("thread/list", {
+          archived: false,
+          limit: 100,
+          ...(cursor !== undefined && cursor !== "" ? { cursor } : {}),
+          sourceKinds: ["cli", "vscode", "appServer", "unknown"],
+        }),
+      );
       for (const candidate of items(result["data"])) {
         try {
           const session = await describe(object(candidate), generation);
@@ -118,29 +151,43 @@ export async function listCodexSessions(path = socketPath()): Promise<SessionDes
           // Native queue support is mandatory for this adapter.
           await conn.request("thread/queue/list", { threadId: session.identity.conversationId, limit: 1 });
           sessions.push(session);
-        } catch { /* Unsupported or no longer loaded threads are not selectable. */ }
+        } catch {
+          /* Unsupported or no longer loaded threads are not selectable. */
+        }
       }
-      if (!result["nextCursor"]) break;
+      if (result["nextCursor"] === undefined || result["nextCursor"] === null || result["nextCursor"] === "") break;
       cursor = text(result["nextCursor"]);
     }
     return sessions;
-  } finally { conn.close(); }
+  } finally {
+    conn.close();
+  }
 }
 
 async function guard(conn: CodexSocket, path: string, target: SessionIdentity) {
-  if (target.provider !== "codex" || await socketIdentity(path) !== target.generation) throw new Error("Codex endpoint generation changed");
-  const thread = object(object(await conn.request("thread/read", { threadId: target.conversationId, includeTurns: false }))["thread"]);
+  if (target.provider !== "codex" || (await socketIdentity(path)) !== target.generation)
+    throw new Error("Codex endpoint generation changed");
+  const thread = object(
+    object(await conn.request("thread/read", { threadId: target.conversationId, includeTurns: false }))["thread"],
+  );
   const description = await describe(thread, target.generation);
-  if (thread["archived"] === true || !description.available || !description.identity ||
-      !equals(SessionIdentitySchema, description.identity, target)) throw new Error("Codex target changed or is unloaded");
+  if (
+    thread["archived"] === true ||
+    !description.available ||
+    !description.identity ||
+    !equals(SessionIdentitySchema, description.identity, target)
+  )
+    throw new Error("Codex target changed or is unloaded");
 }
 
 function inputText(value: unknown): string {
-  return items(value).map((part) => {
-    const entry = object(part);
-    if (entry["type"] !== "text") throw new Error("Expected text input");
-    return text(entry["text"]);
-  }).join("");
+  return items(value)
+    .map((part) => {
+      const entry = object(part);
+      if (entry["type"] !== "text") throw new Error("Expected text input");
+      return text(entry["text"]);
+    })
+    .join("");
 }
 
 async function lookup(conn: CodexSocket, submission: ConversationSubmission): Promise<SubmissionReceipt> {
@@ -152,25 +199,43 @@ async function lookup(conn: CodexSocket, submission: ConversationSubmission): Pr
   for (const item of items(queue["data"])) {
     const row = object(item);
     if (row["clientUserMessageId"] === id && inputText(row["input"]) === body)
-      return receiptFor(submission, SubmissionState.QUEUED, "Accepted by native Codex queue; consumption is not yet confirmed");
+      return receiptFor(
+        submission,
+        SubmissionState.QUEUED,
+        "Accepted by native Codex queue; consumption is not yet confirmed",
+      );
   }
-  const history = object(await conn.request("thread/turns/list", { threadId, limit: 50, sortDirection: "desc", itemsView: "summary" }));
+  const history = object(
+    await conn.request("thread/turns/list", { threadId, limit: 50, sortDirection: "desc", itemsView: "summary" }),
+  );
   for (const item of items(history["data"])) {
     const turn = object(item);
     const entries = items(turn["items"]).map(object);
-    const admitted = entries.findIndex((entry) => entry["type"] === "userMessage" &&
-      entry["clientId"] === id && inputText(entry["content"]) === body);
+    const admitted = entries.findIndex(
+      (entry) => entry["type"] === "userMessage" && entry["clientId"] === id && inputText(entry["content"]) === body,
+    );
     if (admitted < 0) continue;
-    const response = entries.slice(admitted + 1).findLast((entry) => entry["type"] === "agentMessage" &&
-      typeof entry["text"] === "string" && entry["text"].trim() && typeof entry["id"] === "string");
+    const response = entries
+      .slice(admitted + 1)
+      .findLast(
+        (entry) =>
+          entry["type"] === "agentMessage" &&
+          typeof entry["text"] === "string" &&
+          entry["text"].trim() !== "" &&
+          typeof entry["id"] === "string",
+      );
     const result = receiptFor(submission, SubmissionState.AWAITING);
-    if (turn["status"] === "completed" && response) {
+    if (turn["status"] === "completed" && response !== undefined) {
       result.state = SubmissionState.ANSWERED;
       result.responseId = text(response["id"]);
     }
     return result;
   }
-  return receiptFor(submission, SubmissionState.UNCERTAIN, "No positive native queue or transcript evidence; do not replay");
+  return receiptFor(
+    submission,
+    SubmissionState.UNCERTAIN,
+    "No positive native queue or transcript evidence; do not replay",
+  );
 }
 
 async function journalPath(id: string): Promise<string> {
@@ -184,7 +249,11 @@ async function journalPath(id: string): Promise<string> {
   return join(path, "codex-" + createHash("sha256").update(id).digest("hex") + ".json");
 }
 
-export async function codexSubmission(submission: ConversationSubmission, send: boolean, path = socketPath()): Promise<SubmissionReceipt> {
+export async function codexSubmission(
+  submission: ConversationSubmission,
+  send: boolean,
+  path = socketPath(),
+): Promise<SubmissionReceipt> {
   validateSubmission(submission);
   if (!submission.target) throw new Error("Missing Codex target");
   const conn = new CodexSocket(path);
@@ -193,28 +262,48 @@ export async function codexSubmission(submission: ConversationSubmission, send: 
     const journal = await journalPath(submission.requestId);
     const frozen = toJsonString(ConversationSubmissionSchema, submission);
     if (!send) {
-      if (await readFile(journal, "utf8") !== frozen) throw new Error("Submission identity differs from retained input");
+      if ((await readFile(journal, "utf8")) !== frozen)
+        throw new Error("Submission identity differs from retained input");
       return await lookup(conn, submission);
     }
     // Retain the exact input before an effect; a duplicate can only reconcile, never resend.
-    try { await writeFile(journal, frozen, { mode: 0o600, flag: "wx" }); }
-    catch (error) {
+    try {
+      await writeFile(journal, frozen, { mode: 0o600, flag: "wx" });
+    } catch (error) {
       if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
-      if (await readFile(journal, "utf8") !== frozen) throw new Error("Request ID reused with different input");
+      if ((await readFile(journal, "utf8")) !== frozen) throw new Error("Request ID reused with different input");
       return await lookup(conn, submission);
     }
     try {
       await guard(conn, path, submission.target);
-      const result = object(await conn.request("thread/queue/add", { threadId: submission.target.conversationId,
-        clientUserMessageId: submission.requestId, input: [{ type: "text", text: renderSubmission(submission), text_elements: [] }] }));
+      const result = object(
+        await conn.request("thread/queue/add", {
+          threadId: submission.target.conversationId,
+          clientUserMessageId: submission.requestId,
+          input: [{ type: "text", text: renderSubmission(submission), text_elements: [] }],
+        }),
+      );
       const queued = object(result["queuedSubmission"]);
-      if (queued["clientUserMessageId"] !== submission.requestId || inputText(queued["input"]) !== renderSubmission(submission))
+      if (
+        queued["clientUserMessageId"] !== submission.requestId ||
+        inputText(queued["input"]) !== renderSubmission(submission)
+      )
         throw new Error("Native queue receipt does not match the intended input");
-      return receiptFor(submission, SubmissionState.QUEUED, "Accepted by native Codex queue; consumption is not yet confirmed");
+      return receiptFor(
+        submission,
+        SubmissionState.QUEUED,
+        "Accepted by native Codex queue; consumption is not yet confirmed",
+      );
     } catch {
-      return receiptFor(submission, SubmissionState.UNCERTAIN, "Codex admission is uncertain; inspect the owning thread before retrying");
+      return receiptFor(
+        submission,
+        SubmissionState.UNCERTAIN,
+        "Codex admission is uncertain; inspect the owning thread before retrying",
+      );
     }
-  } finally { conn.close(); }
+  } finally {
+    conn.close();
+  }
 }
 
 export function decodeCodexSubmission(value: string): ConversationSubmission {

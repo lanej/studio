@@ -143,6 +143,8 @@ try {
     // No Zellij context and no FZF-Lua: all targets remain explicitly selectable.
     await wait("Session");
     send("2\r");
+    await wait("Connected to ✦ Shipping API review · shipping:4");
+    send("\r"); // Dismiss the fallback menu’s hit-enter prompt.
   }
   await waitAbsent("Session❯");
   await wait("● ✦ Shipping API review · shipping:4");
@@ -337,6 +339,8 @@ try {
   } else {
     await wait("Session");
     send("1\r");
+    await wait("Connected to  Carrier rate changes");
+    send("\r");
   }
   await waitAbsent("Session❯");
   await wait("●  Carrier rate changes · codex-fi");

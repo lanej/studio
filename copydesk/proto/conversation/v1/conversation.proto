@@ -38,7 +38,10 @@ message ReferenceRange {
 }
 
 message ContextReference {
-  string path = 1 [(buf.validate.field).string = {min_len: 1, max_len: 4096}];
+  string path = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 4096
+  }];
   ReferenceRange range = 2;
   // Snapshot of the editor text, not a request to read or write a file.
   string captured_text = 3 [(buf.validate.field).string.max_len = 100000];
@@ -47,14 +50,23 @@ message ContextReference {
 }
 
 message ConversationMessage {
-  string text = 1 [(buf.validate.field).string = {min_len: 1, max_len: 20000}];
+  string text = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 20000
+  }];
   repeated ContextReference references = 2 [(buf.validate.field).repeated.max_items = 32];
 }
 
 message ConversationSubmission {
   SessionIdentity target = 1 [(buf.validate.field).required = true];
-  string request_id = 2 [(buf.validate.field).string = {min_len: 1, max_len: 200}];
-  repeated ConversationMessage messages = 3 [(buf.validate.field).repeated = {min_items: 1, max_items: 32}];
+  string request_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  repeated ConversationMessage messages = 3 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 32
+  }];
 }
 
 enum SubmissionState {
@@ -69,7 +81,10 @@ enum SubmissionState {
 message SubmissionReceipt {
   string request_id = 1 [(buf.validate.field).string.min_len = 1];
   SessionIdentity target = 2 [(buf.validate.field).required = true];
-  SubmissionState state = 3 [(buf.validate.field).enum = {defined_only: true, not_in: [0]}];
+  SubmissionState state = 3 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
   string reason = 4;
   string response_id = 5;
 }
@@ -86,7 +101,10 @@ message SubmitMessagesResponse {
 }
 message GetSubmissionRequest {
   SessionIdentity target = 1 [(buf.validate.field).required = true];
-  string request_id = 2 [(buf.validate.field).string = {min_len: 1, max_len: 200}];
+  string request_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
 }
 message GetSubmissionResponse {
   SubmissionReceipt receipt = 1 [(buf.validate.field).required = true];

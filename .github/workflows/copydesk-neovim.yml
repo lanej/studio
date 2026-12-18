@@ -16,6 +16,14 @@ on:
       - 'copydesk/tests/fixtures/**'
       - 'copydesk/acceptance/**'
       - 'copydesk/scripts/install-test-neovim'
+      - 'indie/acceptance/copydesk-conversation.ts'
+      - 'indie/acceptance/fixtures/copydesk-conversation.lua'
+      - 'indie/acceptance/native-pty.ts'
+      - 'indie/acceptance/terminal-screen.ts'
+      - 'indie/acceptance/capture-theme.ts'
+      - 'indie/resources/sage-terminal-ui.json'
+      - 'indie/package.json'
+      - 'indie/bun.lock'
   pull_request:
     paths: *paths
 permissions:
@@ -54,3 +62,50 @@ jobs:
         with:
           name: editor-evidence-${{ matrix.os }}
           path: copydesk/artifacts/editor
+  conversation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Install conversation acceptance dependencies
+        working-directory: indie
+        run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/interop-neovim
+          key: interop-neovim-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('copydesk/scripts/install-test-neovim') }}
+      - name: Install pinned Neovim, FZF, and native preview plugins
+        run: |
+          bash scripts/install-test-neovim "$RUNNER_TEMP/interop-neovim"
+          echo "$RUNNER_TEMP/interop-neovim/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/copydesk-picker"
+          curl --fail --location --retry 3 https://github.com/junegunn/fzf/releases/download/v0.67.0/fzf-0.67.0-linux_amd64.tar.gz -o "$RUNNER_TEMP/copydesk-picker/fzf.tar.gz"
+          echo "4be08018ca37b32518c608741933ea335a406de3558242b60619e98f25be2be1  $RUNNER_TEMP/copydesk-picker/fzf.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/copydesk-picker/fzf.tar.gz" -C "$RUNNER_TEMP/copydesk-picker"
+          curl --fail --location --retry 3 https://github.com/ibhagwan/fzf-lua/archive/a3b5e6bebcc604d0286fffa1c4eb05b066a2a198.tar.gz -o "$RUNNER_TEMP/copydesk-picker/fzf-lua.tar.gz"
+          tar -xzf "$RUNNER_TEMP/copydesk-picker/fzf-lua.tar.gz" -C "$RUNNER_TEMP/copydesk-picker"
+          curl --fail --location --retry 3 https://github.com/nvim-lualine/lualine.nvim/archive/221ce6b2d999187044529f49da6554a92f740a96.tar.gz -o "$RUNNER_TEMP/copydesk-picker/lualine.tar.gz"
+          tar -xzf "$RUNNER_TEMP/copydesk-picker/lualine.tar.gz" -C "$RUNNER_TEMP/copydesk-picker"
+          echo "$RUNNER_TEMP/copydesk-picker" >> "$GITHUB_PATH"
+          echo "COPYDESK_LUALINE=$RUNNER_TEMP/copydesk-picker/lualine.nvim-221ce6b2d999187044529f49da6554a92f740a96" >> "$GITHUB_ENV"
+      - name: Smoke conversation without FZF-Lua
+        working-directory: indie
+        env:
+          COPYDESK_SCREENSHOTS: ${{ github.workspace }}/indie/artifacts/copydesk-conversation/fallback
+        run: bun run test:copydesk-conversation
+      - name: Smoke native FZF-Lua preview and delivery
+        if: ${{ !cancelled() }}
+        working-directory: indie
+        env:
+          COPYDESK_FZF_LUA: ${{ runner.temp }}/copydesk-picker/fzf-lua-a3b5e6bebcc604d0286fffa1c4eb05b066a2a198
+          COPYDESK_FZF_BIN: ${{ runner.temp }}/copydesk-picker/fzf
+          COPYDESK_SCREENSHOTS: ${{ github.workspace }}/indie/artifacts/copydesk-conversation/native
+        run: bun run test:copydesk-conversation
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: copydesk-conversation-evidence
+          path: indie/artifacts/copydesk-conversation
