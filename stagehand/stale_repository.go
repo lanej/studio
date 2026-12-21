@@ -33,6 +33,7 @@ func temporaryRegistryPath(path string) bool {
 }
 
 func missingPath(path string) bool {
+	//nolint:gosec // rationale: Test existence of the exact Git path without following symlinks.
 	_, err := os.Lstat(path)
 
 	return errors.Is(err, os.ErrNotExist)

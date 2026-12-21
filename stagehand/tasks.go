@@ -268,7 +268,11 @@ func (p *policy) activeAt(path, forceTaskID string) (bool, error) {
 		return false, err
 	}
 
-	path, err = canonical(path)
+	return p.activeAmong(tasks, path, forceTaskID, p.observedTaskPath)
+}
+
+func (p *policy) activeAmong(tasks []task, path, forceTaskID string, taskPath func(task) (string, error)) (bool, error) {
+	path, err := canonical(path)
 	if err != nil {
 		return false, err
 	}
@@ -332,10 +336,13 @@ func (p *policy) activeAt(path, forceTaskID string) (bool, error) {
 			(t.GitDir == "" && common == string(t.Common)) ||
 			(owner == "" && t.GitDir != "" && gitdir == string(t.GitDir))
 		if !related {
-			related, err = p.taskDescendantOf(t, path)
-			if err != nil {
-				return false, err
+			nested, pathErr := taskPath(t)
+			if pathErr != nil {
+				return false, pathErr
 			}
+
+			// Removing an ancestor would also discard every nested checkout.
+			related = nested != path && within(nested, path)
 		}
 
 		if !related {
@@ -362,29 +369,22 @@ func (p *policy) activeAt(path, forceTaskID string) (bool, error) {
 	return false, nil
 }
 
-func (p *policy) taskDescendantOf(t task, path string) (bool, error) {
+func (p *policy) observedTaskPath(t task) (string, error) {
 	reports, err := p.taskReports([]task{t})
 	if err != nil {
-		return false, err
+		return "", err
 	}
 
+	// Keep the recorded location when observation cannot establish a move.
+	candidate := t.Path
+
 	for _, report := range reports {
-		candidate := t.Path
 		if observed, valid := report["observed_path"].(gitText); valid {
 			candidate = observed
 		}
-
-		nested, pathErr := canonical(string(candidate))
-		if pathErr != nil {
-			return false, pathErr
-		}
-		// An ancestor removal deletes descendants too; unresolved tasks retain their recorded location conservatively.
-		if nested != path && within(nested, path) {
-			return true, nil
-		}
 	}
 
-	return false, nil
+	return canonical(string(candidate))
 }
 
 func within(path, root string) bool {

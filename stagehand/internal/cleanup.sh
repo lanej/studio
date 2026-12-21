@@ -289,7 +289,7 @@ fi
 
 to_remove=() removal_repos=() removal_bases=() removal_primaries=()
 removal_urls=() removal_branches=() removal_stale_heads=()
-repositories=() repository_ids=() primary_only=()
+repositories=() repository_ids=() scan_bases=() scan_ids=() scan_listings=()
 repositories_checked=0 errors=0
 row_status=() row_reason=() row_size=() row_path=()
 row_action=() row_accepted_conditions=()
@@ -312,6 +312,7 @@ if [[ -t 1 && -z "${NO_COLOR+x}" && "${TERM:-dumb}" != dumb ]]; then
 fi
 
 cache_ready=0
+stat_args=(-c '%d:%i:%W')
 if [[ ! -L "$SIZE_CACHE_DIR" ]] \
     && (umask 077; mkdir -p "$SIZE_CACHE_DIR" 2>/dev/null) \
     && [[ -O "$SIZE_CACHE_DIR" && -w "$SIZE_CACHE_DIR" ]]; then
@@ -449,6 +450,10 @@ size_cache_file() {
     local key
     CACHE_FILE=""
     [[ "$cache_ready" -eq 1 ]] || return 0
+    if [[ "$APPLY" == 0 && "$1" == "${path:-}" && "${scan_size_key:-}" =~ ^[0-9a-f]{40}$ ]]; then
+        CACHE_FILE="$SIZE_CACHE_DIR/$scan_size_key"
+        return 0
+    fi
     if key="$(printf '%s' "$1" | git hash-object --stdin 2>/dev/null)" \
         && [[ "$key" =~ ^[0-9a-f]{40,64}$ ]]; then
         CACHE_FILE="$SIZE_CACHE_DIR/$key"
@@ -464,9 +469,13 @@ measure_size() {
         [[ -z "$CACHE_FILE" ]] || rm -f -- "$CACHE_FILE" 2>/dev/null || true
         return 0
     fi
-    # GNU and BSD stat both follow links, so aliases share the canonical entry.
-    if ! identity="$(stat -L -c '%d:%i:%W' "$canonical" 2>/dev/null)"; then
-        identity="$(stat -L -f '%d:%i:%B' "$canonical" 2>/dev/null)" || identity=""
+    # Probe the installed stat, since macOS can have GNU tools first on PATH.
+    if ! identity="$(stat -L "${stat_args[@]}" "$canonical" 2>/dev/null)"; then
+        if identity="$(stat -L -f '%d:%i:%B' "$canonical" 2>/dev/null)"; then
+            stat_args=(-f '%d:%i:%B')
+        else
+            identity=""
+        fi
     fi
     when="$(date +%s)"
     if [[ "$REFRESH" -eq 0 && "$fresh" -eq 0 && -n "$identity" && -n "$CACHE_FILE" \
@@ -507,9 +516,12 @@ add_row() {
     local age_seconds="${10:-}" age="-"
     local accepted="${11:-}" status="$1"
     [[ -z "$accepted" ]] || status+=" ($accepted)"
-    local codex
-    match_codex_sessions "$4" "${#row_status[@]}"
-    codex="$CODEX_SESSION"
+    local codex="-"
+    if [[ "$codex_metadata" == available ]]; then
+        printf '%s\0' "$4" >> "$scratch/session-paths"
+    elif [[ "$codex_metadata" == unavailable ]]; then
+        codex="unavailable"
+    fi
     [[ -z "$age_seconds" ]] || age="$(human_age "$age_seconds")"
     [[ "$repo" != "$ROOT"/* ]] || repo="${repo#"$ROOT"/}"
     if [[ "$size" == - ]]; then
@@ -544,10 +556,7 @@ add_row() {
 
 load_codex_sessions() {
     local directory="${CODEX_HOME:-$HOME/.codex}" database="" file version newest=-1
-    local cwd title id updated archived normalized decoded i found
-    local seen_cwds=() canonical_keys=()
     codex_metadata="absent"
-    : > "$scratch/codex-sessions"
     for file in "$directory"/state_*.sqlite; do
         [[ -f "$file" ]] || continue
         version="${file##*/state_}" version="${version%.sqlite}"
@@ -574,87 +583,18 @@ load_codex_sessions() {
             return 0
         fi
     fi
-    while IFS=$'\t' read -r cwd title id updated archived; do
-        found=-1
-        for (( i=0; i<${#seen_cwds[@]}; i++ )); do
-            [[ "${seen_cwds[i]}" != "$cwd" ]] || { found="$i"; break; }
-        done
-        if [[ "$found" -lt 0 ]]; then
-            decode_hex "$cwd" || continue
-            decoded="$DECODED_HEX"
-            normalized="$(canonical_codex_path "$decoded")"
-            normalized="$(encode_hex "$normalized")"
-            seen_cwds+=("$cwd") canonical_keys+=("$normalized")
-        else
-            normalized="${canonical_keys[found]}"
-        fi
-        printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$cwd" "$normalized" "$title" "$id" \
-            "$updated" "$archived" >> "$scratch/codex-sessions"
-    done < "$scratch/codex-raw"
     codex_metadata="available"
 }
 
-encode_hex() {
-    printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n' | tr 'a-f' 'A-F'
-}
-
-decode_hex() {
-    local encoded="$1" escapes=""
-    [[ "$encoded" =~ ^([0-9A-Fa-f]{2})*$ ]] || return 1
-    while [[ -n "$encoded" ]]; do
-        escapes+="\\x${encoded:0:2}"
-        encoded="${encoded:2}"
-    done
-    printf -v DECODED_HEX '%b' "$escapes"
-}
-
-canonical_codex_path() {
-    local original="$1" path="$1" suffix="" physical
-    [[ "$path" == /* ]] || { printf '%s' "$original"; return 0; }
-    # Resolve the closest existing parent for archived or removed worktrees.
-    while [[ ! -d "$path" && "$path" != / ]]; do
-        suffix="/${path##*/}$suffix"
-        path="${path%/*}"
-        [[ -n "$path" ]] || path="/"
-    done
-    if ! physical="$(cd "$path" 2>/dev/null && pwd -P)"; then
-        printf '%s' "$original"
-    elif [[ -n "$suffix" ]]; then
-        printf '%s%s' "${physical%/}" "$suffix"
-    else
-        printf '%s' "$physical"
-    fi
-}
-
-match_codex_sessions() {
-    local path="$1" index="$2" canonical key canonical_key cwd normalized title id updated archived count=0 display
-    CODEX_SESSION="-"
-    [[ "$codex_metadata" != unavailable ]] || CODEX_SESSION="unavailable"
-    [[ "$codex_metadata" == available ]] || return 0
-    canonical="$(canonical_codex_path "$path")"
-    key="$(encode_hex "${path%/}")"
-    canonical_key="$(encode_hex "${canonical%/}")"
-    : > "$scratch/codex-$index.data"
-    while IFS=$'\t' read -r cwd normalized title id updated archived; do
-        # Require a whole path boundary, never a similar directory/branch name.
-        [[ "$cwd" == "$key" || "$cwd" == "$key"2F* \
-            || "$normalized" == "$canonical_key" || "$normalized" == "$canonical_key"2F* ]] || continue
-        decode_hex "$title" || continue
-        title="$DECODED_HEX"
-        decode_hex "$id" || continue
-        id="$DECODED_HEX"
-        [[ "$updated" =~ ^[0-9]+$ && "$archived" =~ ^[01]$ ]] || continue
-        [[ -n "$title" ]] || continue
-        printf '%s\0' "$id" "$title" "$updated" "$archived" >> "$scratch/codex-$index.data"
-        if [[ "$count" -eq 0 ]]; then
-            display="$(printf '%s' "$title" | LC_ALL=C tr '\t\r\n' '   ' | LC_ALL=C tr -d '\000-\010\013-\037\177')"
-            [[ ${#display} -le 48 ]] || display="${display:0:45}..."
-            CODEX_SESSION="$display"
-        fi
-        count=$(( count + 1 ))
-    done < "$scratch/codex-sessions"
-    (( count <= 1 )) || CODEX_SESSION+=" (+$(( count - 1 )) more)"
-    return 0
+load_session_titles() {
+    local i=0 title
+    [[ "$codex_metadata" == available && ${#row_path[@]} -gt 0 ]] || return 0
+    "$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-sessions "$scratch" > "$scratch/titles"
+    while IFS= read -r -d '' title; do
+        row_codex[i]="$title"
+        (( ${#title} <= codex_width )) || codex_width=${#title}
+        i=$(( i + 1 ))
+    done < "$scratch/titles"
 }
 
 conflict_stats() {
@@ -1052,7 +992,11 @@ inspect_worktree() {
     CHECK_ACCEPTED_TASK=0
     local task_status=0
     find_archive_candidate "$path"
-    check_task_protection "$path" || task_status=$?
+    if [[ "$APPLY" == 0 && -n "${scan_task:-}" && -z "$CHECK_ARCHIVE_TASK" && -z ${WORKTREE_MANAGER_FORCE_TASK:-} ]]; then
+        [[ "$scan_task" == clear ]] || task_status=1
+    else
+        check_task_protection "$path" || task_status=$?
+    fi
     case "$task_status" in
         0) [[ -z ${WORKTREE_MANAGER_FORCE_TASK:-} ]] || CHECK_ACCEPTED_TASK=1 ;;
         1) CHECK_REASON="active task"; return 1 ;;
@@ -1069,12 +1013,16 @@ inspect_worktree() {
         CHECK_REASON="unsupported activity path"; return 1
     fi
     [[ -d "$path" ]] || { CHECK_REASON="missing directory"; return 1; }
-    if ! top="$(git -C "$path" rev-parse --show-toplevel 2>/dev/null)" || [[ "$top" != "$path" ]]; then
-        CHECK_REASON="checkout check failed"; return 1
+    if [[ "${scan_verified:-0}" == 1 && "$APPLY" == 0 ]]; then
+        head="$scan_head"
+    else
+        if ! top="$(git -C "$path" rev-parse --show-toplevel 2>/dev/null)" || [[ "$top" != "$path" ]]; then
+            CHECK_REASON="checkout check failed"; return 1
+        fi
+        inspect_git_state "$path" || return 1
+        head="$CHECK_HEAD"
+        inspect_index_flags "$path" || return 1
     fi
-    inspect_git_state "$path" || return 1
-    head="$CHECK_HEAD"
-    inspect_index_flags "$path" || return 1
     if [[ -n "$saved_head" && "$head" != "$saved_head" ]]; then
         CHECK_REASON="HEAD changed after snapshot"; return 1
     fi
@@ -1088,7 +1036,9 @@ inspect_worktree() {
         CHECK_WIP_BRANCH="wip/cleanup/${slug:0:24}-${scratch##*.}-${key:0:8}"
     else
 
-        git -C "$REPOSITORY" merge-base --is-ancestor "$head" "$BASE_BRANCH" 2>/dev/null || merge_status=$?
+        if [[ "$APPLY" == 1 || "$head" != "${scan_base_id:-}" ]]; then
+            git -C "$REPOSITORY" merge-base --is-ancestor "$head" "$BASE_BRANCH" 2>/dev/null || merge_status=$?
+        fi
         if [[ "$merge_status" -ne 0 ]]; then
             [[ "$merge_status" -eq 1 ]] || { CHECK_REASON="merge check failed"; return 1; }
             if [[ "$ACCEPT_UNMERGED" -eq 1 ]]; then
@@ -1136,7 +1086,9 @@ inspect_worktree() {
         fi
     fi
 
-    if ! commit_ts="$(git -C "$REPOSITORY" log -1 --format=%ct "$head" 2>/dev/null)" \
+    if [[ "$APPLY" == 0 && "$head" == "${scan_head:-}" && -n "${scan_commit_time:-}" ]]; then
+        commit_ts="$scan_commit_time"
+    elif ! commit_ts="$(git -C "$REPOSITORY" log -1 --format=%ct "$head" 2>/dev/null)" \
         || [[ ! "$commit_ts" =~ ^[0-9]+$ ]]; then
         CHECK_REASON="history check failed"; return 1
     fi
@@ -1240,7 +1192,9 @@ describe_accepted_conditions() {
 
 evaluate() {
     local path="$1" locked="$2" head="${3:-}" commit_ts age_seconds="" size
-    if [[ -n "$head" ]] \
+    if [[ -n "${scan_commit_time:-}" ]]; then
+        age_seconds=$(( NOW - scan_commit_time ))
+    elif [[ -n "$head" ]] \
         && commit_ts="$(git -C "$REPOSITORY" log -1 --format=%ct "$head" 2>/dev/null)" \
         && [[ "$commit_ts" =~ ^[0-9]+$ ]]; then
         age_seconds=$(( NOW - commit_ts ))
@@ -1375,7 +1329,9 @@ record_repository() {
     done
     repository_ids+=("$1")
     repositories+=("$2")
-    primary_only+=("$3")
+    scan_bases+=("${3:-}")
+    scan_ids+=("${4:-}")
+    scan_listings+=("${5:-}")
 }
 
 # A new registration or changed layout needs a fresh inventory.
@@ -1386,8 +1342,8 @@ still_primary_only() {
 
 add_repository() {
     local repo="$1" common first operation=identity
-    if [[ -n "$2" ]] && still_primary_only "$repo"; then
-        record_repository "$repo" "$2" 1
+    if [[ -n "$2" && -d "$repo" && ! -L "$repo" ]] && { [[ -n "$5" ]] || still_primary_only "$repo"; }; then
+        record_repository "$@"
         return 0
     fi
     [[ -z ${WORKTREE_MANAGER_MISSING:-} ]] || operation=registered
@@ -1407,20 +1363,16 @@ add_repository() {
         errors=$(( errors + 1 ))
         return 0
     fi
-    record_repository "$common" "$first" 0
+    record_repository "$common" "$first"
 }
 
 scan_repository() {
     local REPOSITORY="$1" BASE_BRANCH="$REQUESTED_BASE" PRIMARY_WORKTREE="" candidate path="" head="" locked=0 prunable=0 line
     local common="${repository_ids[repositories_checked]}"
-    # Verify the common local default in one call. Leave base selection for
-    # every linked checkout, override and unusual layout to the normal scan.
-    if [[ "${primary_only[repositories_checked]}" == 1 && -z "$BASE_BRANCH" && -f "$common/refs/heads/main" &&
-        ! -e "$common/refs/remotes/origin/HEAD" && ! -L "$common/refs/remotes/origin/HEAD" &&
-        ! -e "$common/reftable" ]] &&
-        git -C "$REPOSITORY" rev-parse --verify 'refs/heads/main^{commit}' >/dev/null 2>&1 &&
-        still_primary_only "$common"; then
-        return 0
+    local listing="${scan_listings[repositories_checked]}" scan_base_id="${scan_ids[repositories_checked]}"
+    local scan_head="" scan_commit_time="" scan_verified=0 scan_size_key="" scan_task=""
+    if [[ -n "$scan_base_id" ]]; then
+        BASE_BRANCH="${scan_bases[repositories_checked]}"
     fi
     if [[ -z "$BASE_BRANCH" ]]; then
         BASE_BRANCH="$(git -C "$REPOSITORY" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
@@ -1433,25 +1385,29 @@ scan_repository() {
             done
         fi
     fi
-    if [[ -z "$BASE_BRANCH" ]] || ! git -C "$REPOSITORY" rev-parse --verify "$BASE_BRANCH^{commit}" >/dev/null 2>&1; then
+    if [[ -z "$scan_base_id" ]] && { [[ -z "$BASE_BRANCH" ]] || ! git -C "$REPOSITORY" rev-parse --verify "$BASE_BRANCH^{commit}" >/dev/null 2>&1; }; then
         if [[ "$WIP_PUSH" -eq 0 && ( -z "$TARGET_WORKTREE" || -e "$TARGET_WORKTREE" ) ]]; then
             add_row error "no base ref; use -b" n/a "$REPOSITORY"
             errors=$(( errors + 1 ))
         fi
         BASE_BRANCH=""
     fi
-    if [[ "${primary_only[repositories_checked]}" == 1 ]] && still_primary_only "$common"; then
-        return 0
-    fi
-    if ! read_inventory list "$REPOSITORY" > "$scratch/worktrees"; then
-        add_row error "worktree listing failed" n/a "$REPOSITORY"
-        errors=$(( errors + 1 ))
-        return 0
+    if [[ -z "$listing" ]]; then
+        if [[ -n "$scan_base_id" && "$common" == "$REPOSITORY/.git" ]] && still_primary_only "$common"; then
+            return 0
+        fi
+        listing="$scratch/worktrees"
+        if ! read_inventory list "$REPOSITORY" > "$listing"; then
+            add_row error "worktree listing failed" n/a "$REPOSITORY"
+            errors=$(( errors + 1 ))
+            return 0
+        fi
     fi
     while IFS= read -r -d '' line; do
         if [[ -z "$line" ]]; then
             [[ -z "$path" ]] || check_worktree "$path" "$locked" "$head" "$prunable"
             path="" head="" locked=0 prunable=0
+            scan_head="" scan_commit_time="" scan_verified=0 scan_size_key="" scan_task=""
             continue
         fi
         case "$line" in
@@ -1461,9 +1417,16 @@ scan_repository() {
                 ;;
             locked*) locked=1 ;;
             prunable*) prunable=1 ;;
-            HEAD\ *) head="${line#HEAD }" ;;
+            HEAD\ *) head="${line#HEAD }"; scan_head="$head" ;;
+            commitTime\ *)
+                scan_commit_time="${line#commitTime }"
+                [[ "$scan_commit_time" =~ ^(0|[1-9][0-9]*)$ ]] || scan_commit_time=""
+                ;;
+            sizeKey\ *) scan_size_key="${line#sizeKey }" ;;
+            verified) scan_verified=1 ;;
+            task\ *) scan_task="${line#task }" ;;
         esac
-    done < "$scratch/worktrees"
+    done < "$listing"
     [[ -z "$path" ]] || check_worktree "$path" "$locked" "$head" "$prunable"
 }
 
@@ -1471,7 +1434,7 @@ load_codex_sessions
 show_progress "Checking activity..."
 load_activity
 discovery_file=""
-discovery_paths=() discovery_primary=()
+discovery_paths=()
 if [[ -n ${WORKTREE_MANAGER_REGISTERED:-} ]]; then
     discovery_file="$WORKTREE_MANAGER_REGISTERED"
 elif [[ -n ${WORKTREE_MANAGER_REPOSITORIES:-} ]]; then
@@ -1496,19 +1459,28 @@ fi
 if [[ -n ${discovery_file:-} ]]; then
     while IFS= read -r -d '' repo; do
         discovery_paths+=("$repo")
-        if [[ -n ${WORKTREE_MANAGER_REGISTERED:-} ]]; then
-            IFS= read -r -d '' primary
-            discovery_primary+=("$primary")
-        fi
     done < "$discovery_file"
 fi
 discovered=0
 repository_progress Discovering 0 "${#discovery_paths[@]}"
+if [[ -n ${WORKTREE_MANAGER_REGISTERED:-} ]]; then
+    exec 4< <("$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory scan "$REQUESTED_BASE")
+fi
 for repo in ${discovery_paths[@]+"${discovery_paths[@]}"}; do
-    add_repository "$repo" "${discovery_primary[discovered]:-}"
+    primary="" base="" base_id="" inventory_file=""
+    if [[ -n ${WORKTREE_MANAGER_REGISTERED:-} ]]; then
+        if ! { IFS= read -r -d '' primary && IFS= read -r -d '' base &&
+            IFS= read -r -d '' base_id && IFS= read -r -d '' inventory_file; } <&4; then
+            clear_progress
+            echo "error: incomplete repository scan" >&2
+            exit 1
+        fi
+    fi
+    add_repository "$repo" "$primary" "$base" "$base_id" "$inventory_file"
     discovered=$(( discovered + 1 ))
     repository_progress Discovering "$discovered" "${#discovery_paths[@]}"
 done
+[[ -z ${WORKTREE_MANAGER_REGISTERED:-} ]] || exec 4<&-
 repository_progress Scanning 0 "${#repositories[@]}"
 for repo in ${repositories[@]+"${repositories[@]}"}; do
     scan_repository "$repo"
@@ -1524,6 +1496,7 @@ if [[ "$JSON" -eq 1 ]]; then
     print_json
     exit $(( errors > 0 ))
 fi
+load_session_titles
 print_rows
 echo
 echo "Repositories checked: $repositories_checked"

@@ -106,7 +106,7 @@ func recoveryAllowed(raw string) (bool, error) {
 type cleanupRequest struct {
 	Args         []string
 	Capture      bool
-	Registered   []string // Preview pairs: common Git directory and optional sole checkout.
+	Registered   []string // Common Git directories for the initial --all scan.
 	Repositories []string
 	ForceTaskID  string
 	Candidates   []string
@@ -183,7 +183,12 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 		path := filepath.Join(stage, field.name)
 
 		data := []byte{}
+
 		for _, item := range field.paths {
+			if strings.IndexByte(item, 0) >= 0 {
+				return result, fmt.Errorf("invalid NUL in cleanup %s", field.name)
+			}
+
 			data = append(data, []byte(item)...)
 			data = append(data, 0)
 		}
@@ -258,22 +263,6 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 	return result, err
 }
 
-// Only trust a fresh reconciliation, never the registry's stored inventory.
-// Leave bare repositories and nonstandard layouts to normal discovery.
-func soleCheckout(record map[string]any, common string) string {
-	state, err := asInventory(record)
-	if err != nil || state.LinkedCount != 0 || len(state.Worktrees) != 1 || state.Worktrees[0]["bare"] == true {
-		return ""
-	}
-
-	primary, ok := state.Worktrees[0]["worktree"].(gitText)
-	if !ok || filepath.Join(string(primary), ".git") != common || verifyInventoryOwnership(string(primary)) != nil {
-		return ""
-	}
-
-	return string(primary)
-}
-
 func (p *policy) prune(args []string) (int, error) { return p.pruneTarget(args, nil) }
 func (p *policy) pruneTarget(args []string, finishing *task) (status int, resultErr error) {
 	cleanArgs, options, parseErr := pruneArguments(args)
@@ -325,7 +314,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	if all {
 		registered = []string{}
 
-		records, err := p.records()
+		records, err := p.registryRecords(false)
 		if err != nil {
 			return 1, err
 		}
@@ -340,7 +329,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 					}
 				}
 
-				registered = append(registered, string(common), soleCheckout(record, string(common)))
+				registered = append(registered, string(common))
 			} else {
 				return 1, errors.New("registry contains an unidentified repository; inspect policy status --all")
 			}
@@ -793,6 +782,10 @@ func cleanupInventoryCommon(path string) (string, error) {
 }
 
 func (p *policy) cleanupInventory(args []string) (int, error) {
+	if len(args) == 2 && args[0] == "scan" {
+		return 0, p.scanRegistered(args[1])
+	}
+
 	if len(args) != 2 || (args[0] != "identity" && args[0] != "registered" && args[0] != "list") {
 		return 2, errors.New("expected inventory operation and repository path")
 	}
@@ -824,24 +817,34 @@ func (p *policy) cleanupInventory(args []string) (int, error) {
 		return 0, out.Flush()
 	}
 
+	return 0, writeCleanupInventory(out, state)
+}
+
+func writeCleanupInventory(out *bufio.Writer, state inventory) error {
 	for _, row := range state.Worktrees {
-		for _, key := range []string{"worktree", "HEAD", "locked", "prunable"} {
+		for _, key := range []string{"worktree", "HEAD", "locked", "prunable", "commitTime", "sizeKey", "verified", "task"} {
 			if value, exists := row[key]; exists {
 				field := key
+
 				if text, ok := value.(gitText); ok {
+					// A malformed lock reason or backlink must not create new fields.
+					if strings.IndexByte(string(text), 0) >= 0 {
+						return fmt.Errorf("invalid NUL in worktree %s", key)
+					}
+
 					field += " " + string(text)
 				}
 
 				if _, writeErr := fmt.Fprintf(out, "%s%c", field, 0); writeErr != nil {
-					return 1, writeErr
+					return writeErr
 				}
 			}
 		}
 
 		if writeErr := out.WriteByte(0); writeErr != nil {
-			return 1, writeErr
+			return writeErr
 		}
 	}
 
-	return 0, out.Flush()
+	return out.Flush()
 }

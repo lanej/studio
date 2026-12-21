@@ -702,8 +702,8 @@ exec `+lifecycleQuote(f.gitBinary)+` "$@"
 	cleanupRequire(t, reflect.DeepEqual(report["repositories"], []any{f.repo}) && len(lifecycleRows(t, report["worktrees"])) == 0,
 		"sole checkout missing from scan: %v", report)
 
-	if got := f.read(probes); got != "rev-parse\n" {
-		t.Fatalf("expected one Git base verification for sole checkout, got %q", got)
+	if f.exists(probes) {
+		t.Fatalf("expected in-process base verification for sole checkout, got %q", f.read(probes))
 	}
 
 	badBase := f.callFail("prune", "--all", "-b", "missing-base")
@@ -721,12 +721,128 @@ exec `+lifecycleQuote(f.gitBinary)+` "$@"
 	f.git("tag", "-d", "refs/heads/main")
 	f.git("branch", "-m", "main")
 
-	// Introduce a registration after Go reconciles the registry, before Bash scans it.
+	// Introduce a registration after loading the registry, before the parallel scan.
 	linked := filepath.Join(f.root, "late checkout")
 	lifecycleExecutable(f, filepath.Join(wrappers, "lsof"), "#!/bin/sh\n"+
 		lifecycleQuote(f.gitBinary)+" -C "+lifecycleQuote(f.repo)+" worktree add -q --detach "+lifecycleQuote(linked)+"\n")
 	row := lifecycleRow(t, f.call("prune", "--all"), "worktrees", "path", linked)
 	cleanupRequire(t, row["repository"] == f.repo, "new registration missed: %v", row)
+}
+
+func TestPruneAllCachesDisplayOnly(t *testing.T) {
+	f := newFixture(t)
+	f.project(f.repo, "main")
+	linked := filepath.Join(f.root, "linked checkout")
+	f.git("worktree", "add", "--detach", linked)
+	f.run(f.binary, "policy", "refresh")
+
+	other := filepath.Join(f.root, "other")
+	f.project(other, "master")
+	otherTree := filepath.Join(f.root, "other checkout")
+	f.gitAt(other, "worktree", "add", "--detach", otherTree)
+	f.gitAt(other, "worktree", "lock", otherTree)
+
+	registered := f.execute(other, f.binary, "policy", "refresh")
+	cleanupRequire(t, registered.code == 0, "register second repository: %+v", registered)
+
+	inventory := filepath.Join(f.repo, ".git", "worktree-policy", "inventory.json")
+
+	before, err := os.Stat(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cold := f.call("prune", "--all")
+	first := cleanupRows(t, cold)
+	cleanupRequire(t, first[linked]["action"] == "remove" && first[linked]["base"] == "origin/main" &&
+		first[linked]["size_age"] == "fresh" && first[otherTree]["reason"] == "locked", "unexpected cold scan: %v", cold)
+
+	f.write(filepath.Join(linked, "untracked"), "retain")
+	f.gitAt(other, "worktree", "unlock", otherTree)
+	f.gitAt(otherTree, "update-index", "--assume-unchanged", ".gitignore")
+
+	warm := f.call("prune", "--all")
+	second := cleanupRows(t, warm)
+	cleanupRequire(t, reflect.DeepEqual(cold["repositories"], warm["repositories"]) &&
+		second[linked]["reason"] == "dirty" && strings.HasPrefix(lifecycleString(t, second[linked], "size_age"), "cached ") &&
+		second[otherTree]["reason"] == "hidden index flags", "cached display hid live changes: %v", warm)
+
+	after, err := os.Stat(inventory)
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatalf("unchanged inventory was replaced: %v", err)
+	}
+
+	refreshed := cleanupRows(t, f.call("prune", "--all", "--refresh"))
+	cleanupRequire(t, refreshed[linked]["size_age"] == "fresh", "refresh reused old display: %v", refreshed)
+}
+
+func TestPruneAllRespectsReplacementCommit(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	linked := filepath.Join(f.root, "linked")
+	f.git("worktree", "add", "--detach", linked)
+	f.run(f.binary, "policy", "refresh")
+
+	delete(f.env, "GIT_COMMITTER_DATE")
+	recent := f.git("commit-tree", "HEAD^{tree}", "-m", "recent replacement")
+	f.git("replace", "HEAD", recent)
+	f.git("pack-refs", "--all")
+
+	row := cleanupRows(t, f.call("prune", "--all"))[linked]
+	cleanupRequire(t, row["reason"] == "too new", "ignored Git replacement: %v", row)
+}
+
+func TestPruneAllRejectsMalformedMetadata(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	linked := filepath.Join(f.root, "linked")
+	f.git("worktree", "add", "--detach", linked)
+	f.run(f.binary, "policy", "refresh")
+
+	admin := f.gitAt(linked, "rev-parse", "--absolute-git-dir")
+	f.write(filepath.Join(admin, "locked"), "invalid\x00reason")
+	report := f.callFail("prune", "--all")
+	cleanupRequire(t, report["errors"] == "1" && report["complete"] == false, "malformed metadata accepted: %v", report)
+}
+
+func TestPruneAllDetectsStatFormat(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	linked := filepath.Join(f.root, "linked")
+	f.git("worktree", "add", "--detach", linked)
+	f.run(f.binary, "policy", "refresh")
+
+	// macOS can have either BSD stat or Homebrew GNU stat first on PATH.
+	wrappers := filepath.Join(f.root, "tools")
+	f.env["PATH"] = wrappers + string(os.PathListSeparator) + f.env["PATH"]
+	f.env["OSTYPE"] = "darwin"
+
+	for _, flag := range []string{"-c", "-f"} {
+		lifecycleExecutable(f, filepath.Join(wrappers, "stat"), "#!/bin/sh\n"+
+			"[ \"$2\" = "+flag+" ] || exit 1\necho 1:2:3\n")
+		f.call("prune", "--all", "--refresh")
+		row := cleanupRows(t, f.call("prune", "--all"))[linked]
+		cleanupRequire(t, strings.HasPrefix(lifecycleString(t, row, "size_age"), "cached "), "stat %s cache miss: %v", flag, row)
+	}
+}
+
+func TestPruneAllRechecksUnderLock(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	linked := filepath.Join(f.root, "checkout")
+	f.git("worktree", "add", "--detach", linked)
+	f.run(f.binary, "policy", "refresh")
+
+	wrappers := filepath.Join(f.root, "tools")
+	marker := filepath.Join(f.root, "preview")
+	// Add a lock between the parallel preview and the locked apply scan.
+	lifecycleExecutable(f, filepath.Join(wrappers, "lsof"), "#!/bin/sh\n"+
+		"if [ -e "+lifecycleQuote(marker)+" ]; then "+lifecycleQuote(f.gitBinary)+" -C "+lifecycleQuote(f.repo)+" worktree lock "+lifecycleQuote(linked)+"; else touch "+lifecycleQuote(marker)+"; fi\n")
+	f.env["PATH"] = wrappers + string(os.PathListSeparator) + f.env["PATH"]
+
+	row := lifecycleRow(t, f.call("prune", "--all", "--apply"), "worktrees", "path", linked)
+	cleanupRequire(t, row["action"] == "remove" && row["outcome"] == "retained" && f.exists(linked),
+		"apply reused a preview after lock change: %v", row)
 }
 
 func TestPruneMissingRepositoryProgress(t *testing.T) {
