@@ -106,6 +106,7 @@ func recoveryAllowed(raw string) (bool, error) {
 type cleanupRequest struct {
 	Args         []string
 	Capture      bool
+	Registered   []string // Preview pairs: common Git directory and optional sole checkout.
 	Repositories []string
 	ForceTaskID  string
 	Candidates   []string
@@ -168,7 +169,13 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 	for _, field := range []struct {
 		name  string
 		paths []string
-	}{{"REPOSITORIES", request.Repositories}, {"CANDIDATES", request.Candidates}, {"STALE_CANDIDATES", request.Stale}, {"PRUNE_ARCHIVED", request.Archived}} {
+	}{
+		{"REGISTERED", request.Registered},
+		{"REPOSITORIES", request.Repositories},
+		{"CANDIDATES", request.Candidates},
+		{"STALE_CANDIDATES", request.Stale},
+		{"PRUNE_ARCHIVED", request.Archived},
+	} {
 		if field.paths == nil {
 			continue
 		}
@@ -197,7 +204,7 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 
 	// Only the initial --all inventory may skip vanished registrations.
 	// A checkout lost during the locked apply pass still fails its recheck.
-	registered := request.Repositories != nil && request.Candidates == nil
+	registered := request.Registered != nil
 
 	missing := filepath.Join(stage, "missing")
 	if registered {
@@ -251,6 +258,22 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 	return result, err
 }
 
+// Only trust a fresh reconciliation, never the registry's stored inventory.
+// Leave bare repositories and nonstandard layouts to normal discovery.
+func soleCheckout(record map[string]any, common string) string {
+	state, err := asInventory(record)
+	if err != nil || state.LinkedCount != 0 || len(state.Worktrees) != 1 || state.Worktrees[0]["bare"] == true {
+		return ""
+	}
+
+	primary, ok := state.Worktrees[0]["worktree"].(gitText)
+	if !ok || filepath.Join(string(primary), ".git") != common || verifyInventoryOwnership(string(primary)) != nil {
+		return ""
+	}
+
+	return string(primary)
+}
+
 func (p *policy) prune(args []string) (int, error) { return p.pruneTarget(args, nil) }
 func (p *policy) pruneTarget(args []string, finishing *task) (status int, resultErr error) {
 	cleanArgs, options, parseErr := pruneArguments(args)
@@ -295,12 +318,12 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 
 	archiveFields := archiveCandidateFields(archived)
 
-	var repositories []string
+	var registered []string
 
 	var staleRepositories []staleRepository
 
 	if all {
-		repositories = []string{}
+		registered = []string{}
 
 		records, err := p.records()
 		if err != nil {
@@ -317,7 +340,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 					}
 				}
 
-				repositories = append(repositories, string(common))
+				registered = append(registered, string(common), soleCheckout(record, string(common)))
 			} else {
 				return 1, errors.New("registry contains an unidentified repository; inspect policy status --all")
 			}
@@ -341,7 +364,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	}
 
 	if !apply && !machine {
-		result, err := p.runCleanup(cleanupRequest{Args: cleanArgs, Repositories: repositories, ForceTaskID: forcedTask.ID, Archived: archiveFields})
+		result, err := p.runCleanup(cleanupRequest{Args: cleanArgs, Registered: registered, ForceTaskID: forcedTask.ID, Archived: archiveFields})
 		staleRows, staleErr := processStaleRepositories(staleRepositories, false)
 
 		return result.Status, errors.Join(err, staleErr, showStaleRepositories(staleRows, len(result.Missing)))
@@ -349,7 +372,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 
 	previewArgs := append([]string{"--json"}, cleanArgs...)
 
-	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Capture: true, Repositories: repositories, ForceTaskID: forcedTask.ID, Archived: archiveFields})
+	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Capture: true, Registered: registered, ForceTaskID: forcedTask.ID, Archived: archiveFields})
 	data, code := preview.Output, preview.Status
 
 	if err != nil {
