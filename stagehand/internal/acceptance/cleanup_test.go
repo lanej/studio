@@ -776,6 +776,56 @@ func TestPruneAllCachesDisplayOnly(t *testing.T) {
 	cleanupRequire(t, refreshed[linked]["size_age"] == "fresh", "refresh reused old display: %v", refreshed)
 }
 
+func TestPruneAllRespectsReplacementCommit(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	linked := filepath.Join(f.root, "linked")
+	f.git("worktree", "add", "--detach", linked)
+	f.run(f.binary, "policy", "refresh")
+
+	delete(f.env, "GIT_COMMITTER_DATE")
+	recent := f.git("commit-tree", "HEAD^{tree}", "-m", "recent replacement")
+	f.git("replace", "HEAD", recent)
+	f.git("pack-refs", "--all")
+
+	row := cleanupRows(t, f.call("prune", "--all"))[linked]
+	cleanupRequire(t, row["reason"] == "too new", "ignored Git replacement: %v", row)
+}
+
+func TestPruneAllRejectsMalformedMetadata(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	linked := filepath.Join(f.root, "linked")
+	f.git("worktree", "add", "--detach", linked)
+	f.run(f.binary, "policy", "refresh")
+
+	admin := f.gitAt(linked, "rev-parse", "--absolute-git-dir")
+	f.write(filepath.Join(admin, "locked"), "invalid\x00reason")
+	report := f.callFail("prune", "--all")
+	cleanupRequire(t, report["errors"] == "1" && report["complete"] == false, "malformed metadata accepted: %v", report)
+}
+
+func TestPruneAllDetectsStatFormat(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	linked := filepath.Join(f.root, "linked")
+	f.git("worktree", "add", "--detach", linked)
+	f.run(f.binary, "policy", "refresh")
+
+	// macOS can have either BSD stat or Homebrew GNU stat first on PATH.
+	wrappers := filepath.Join(f.root, "tools")
+	f.env["PATH"] = wrappers + string(os.PathListSeparator) + f.env["PATH"]
+	f.env["OSTYPE"] = "darwin"
+
+	for _, flag := range []string{"-c", "-f"} {
+		lifecycleExecutable(f, filepath.Join(wrappers, "stat"), "#!/bin/sh\n"+
+			"[ \"$2\" = "+flag+" ] || exit 1\necho 1:2:3\n")
+		f.call("prune", "--all", "--refresh")
+		row := cleanupRows(t, f.call("prune", "--all"))[linked]
+		cleanupRequire(t, strings.HasPrefix(lifecycleString(t, row, "size_age"), "cached "), "stat %s cache miss: %v", flag, row)
+	}
+}
+
 func TestPruneAllRechecksUnderLock(t *testing.T) {
 	f := newFixture(t)
 	lifecycleInit(f)

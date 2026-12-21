@@ -312,6 +312,7 @@ if [[ -t 1 && -z "${NO_COLOR+x}" && "${TERM:-dumb}" != dumb ]]; then
 fi
 
 cache_ready=0
+stat_args=(-c '%d:%i:%W')
 if [[ ! -L "$SIZE_CACHE_DIR" ]] \
     && (umask 077; mkdir -p "$SIZE_CACHE_DIR" 2>/dev/null) \
     && [[ -O "$SIZE_CACHE_DIR" && -w "$SIZE_CACHE_DIR" ]]; then
@@ -449,7 +450,7 @@ size_cache_file() {
     local key
     CACHE_FILE=""
     [[ "$cache_ready" -eq 1 ]] || return 0
-    if [[ "$APPLY" == 0 && "$1" == "${path:-}" && -n "${scan_size_key:-}" ]]; then
+    if [[ "$APPLY" == 0 && "$1" == "${path:-}" && "${scan_size_key:-}" =~ ^[0-9a-f]{40}$ ]]; then
         CACHE_FILE="$SIZE_CACHE_DIR/$scan_size_key"
         return 0
     fi
@@ -468,9 +469,13 @@ measure_size() {
         [[ -z "$CACHE_FILE" ]] || rm -f -- "$CACHE_FILE" 2>/dev/null || true
         return 0
     fi
-    # GNU and BSD stat both follow links, so aliases share the canonical entry.
-    if [[ "$OSTYPE" == darwin* ]] || ! identity="$(stat -L -c '%d:%i:%W' "$canonical" 2>/dev/null)"; then
-        identity="$(stat -L -f '%d:%i:%B' "$canonical" 2>/dev/null)" || identity=""
+    # Probe the installed stat, since macOS can have GNU tools first on PATH.
+    if ! identity="$(stat -L "${stat_args[@]}" "$canonical" 2>/dev/null)"; then
+        if identity="$(stat -L -f '%d:%i:%B' "$canonical" 2>/dev/null)"; then
+            stat_args=(-f '%d:%i:%B')
+        else
+            identity=""
+        fi
     fi
     when="$(date +%s)"
     if [[ "$REFRESH" -eq 0 && "$fresh" -eq 0 && -n "$identity" && -n "$CACHE_FILE" \
@@ -1413,7 +1418,10 @@ scan_repository() {
             locked*) locked=1 ;;
             prunable*) prunable=1 ;;
             HEAD\ *) head="${line#HEAD }"; scan_head="$head" ;;
-            commitTime\ *) scan_commit_time="${line#commitTime }" ;;
+            commitTime\ *)
+                scan_commit_time="${line#commitTime }"
+                [[ "$scan_commit_time" =~ ^(0|[1-9][0-9]*)$ ]] || scan_commit_time=""
+                ;;
             sizeKey\ *) scan_size_key="${line#sizeKey }" ;;
             verified) scan_verified=1 ;;
             task\ *) scan_task="${line#task }" ;;

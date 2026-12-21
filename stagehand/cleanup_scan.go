@@ -173,6 +173,10 @@ func defaultScanBase(repo *git.Repository) (string, string) {
 		return "", ""
 	}
 
+	if name.Validate() != nil {
+		return "", ""
+	}
+
 	short := name.Short()
 	for _, prefix := range []string{"refs/", "refs/tags/", "refs/heads/"} {
 		other := plumbing.ReferenceName(prefix + short)
@@ -188,11 +192,29 @@ func defaultScanBase(repo *git.Repository) (string, string) {
 		return "", ""
 	}
 
-	if _, err := repo.CommitObject(base.Hash()); err != nil {
+	if _, ok := originalCommitTime(repo, base.Hash()); !ok {
 		return "", ""
 	}
 
 	return short, base.Hash().String()
+}
+
+// Git honors replacement objects, including packed refs. Leave both base
+// verification and commit age to Git when the raw commit may differ.
+func originalCommitTime(repo *git.Repository, id plumbing.ObjectID) (int64, bool) {
+	replacement := plumbing.ReferenceName("refs/replace/" + id.String())
+	if _, err := repo.Reference(replacement, false); !errors.Is(err, plumbing.ErrReferenceNotFound) {
+		return 0, false
+	}
+
+	commit, err := repo.CommitObject(id)
+	if err != nil || commit.Committer.When.IsZero() {
+		return 0, false
+	}
+
+	ts := commit.Committer.When.Unix()
+
+	return ts, ts >= 0
 }
 
 func (p *policy) scanCheckout(repo *git.Repository, row map[string]any, taskCheck func(string) (bool, error)) {
@@ -204,8 +226,8 @@ func (p *policy) scanCheckout(repo *git.Repository, row map[string]any, taskChec
 	}
 
 	if id, ok := plumbing.FromHex(string(head)); ok {
-		if commit, err := repo.CommitObject(id); err == nil {
-			row["commitTime"] = gitText(strconv.FormatInt(commit.Committer.When.Unix(), 10))
+		if ts, original := originalCommitTime(repo, id); original {
+			row["commitTime"] = gitText(strconv.FormatInt(ts, 10))
 		}
 	}
 

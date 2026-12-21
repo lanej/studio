@@ -183,7 +183,12 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 		path := filepath.Join(stage, field.name)
 
 		data := []byte{}
+
 		for _, item := range field.paths {
+			if strings.IndexByte(item, 0) >= 0 {
+				return result, fmt.Errorf("invalid NUL in cleanup %s", field.name)
+			}
+
 			data = append(data, []byte(item)...)
 			data = append(data, 0)
 		}
@@ -820,7 +825,13 @@ func writeCleanupInventory(out *bufio.Writer, state inventory) error {
 		for _, key := range []string{"worktree", "HEAD", "locked", "prunable", "commitTime", "sizeKey", "verified", "task"} {
 			if value, exists := row[key]; exists {
 				field := key
+
 				if text, ok := value.(gitText); ok {
+					// A malformed lock reason or backlink must not create new fields.
+					if strings.IndexByte(string(text), 0) >= 0 {
+						return fmt.Errorf("invalid NUL in worktree %s", key)
+					}
+
 					field += " " + string(text)
 				}
 
