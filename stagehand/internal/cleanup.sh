@@ -289,7 +289,7 @@ fi
 
 to_remove=() removal_repos=() removal_bases=() removal_primaries=()
 removal_urls=() removal_branches=() removal_stale_heads=()
-repositories=() repository_ids=()
+repositories=() repository_ids=() primary_only=()
 repositories_checked=0 errors=0
 row_status=() row_reason=() row_size=() row_path=()
 row_action=() row_accepted_conditions=()
@@ -931,17 +931,40 @@ inspect_lock() {
 }
 
 inspect_git_state() {
-    local path="$1" marker marker_path status
+    local path="$1" marker marker_path status paths
+    local markers=(MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_START rebase-merge rebase-apply sequencer index.lock)
+    local args=() resolved=()
     inspect_lock "$path" || return 1
     if ! CHECK_HEAD="$(git -C "$path" rev-parse --verify HEAD 2>/dev/null)" \
         || ! status="$(git -C "$path" ls-files --unmerged 2>/dev/null)"; then
         CHECK_REASON="index check failed"; return 1
     fi
     [[ -z "$status" ]] || { CHECK_REASON="unresolved conflicts"; return 1; }
-    for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_START rebase-merge rebase-apply sequencer index.lock; do
-        if ! marker_path="$(git -C "$path" rev-parse --path-format=absolute --git-path "$marker" 2>/dev/null)"; then
-            CHECK_REASON="operation check failed"; return 1
-        fi
+    for marker in "${markers[@]}"; do
+        args+=(--git-path "$marker")
+    done
+    if ! paths="$(git -C "$path" rev-parse --path-format=absolute "${args[@]}" 2>/dev/null)"; then
+        CHECK_REASON="operation check failed"; return 1
+    fi
+    while IFS= read -r marker_path; do
+        resolved+=("$marker_path")
+    done <<< "$paths"
+    # Git separates paths with newlines. Resolve individually if the Git
+    # directory itself contains one, and never trust an incomplete list.
+    if (( ${#resolved[@]} > ${#markers[@]} )); then
+        resolved=()
+        for marker in "${markers[@]}"; do
+            if ! marker_path="$(git -C "$path" rev-parse --path-format=absolute --git-path "$marker" 2>/dev/null)"; then
+                CHECK_REASON="operation check failed"; return 1
+            fi
+            resolved+=("$marker_path")
+        done
+    fi
+    if (( ${#resolved[@]} != ${#markers[@]} )); then
+        CHECK_REASON="operation check failed"; return 1
+    fi
+    for marker_path in "${resolved[@]}"; do
+        [[ "$marker_path" == /* ]] || { CHECK_REASON="operation check failed"; return 1; }
         [[ ! -e "$marker_path" && ! -L "$marker_path" ]] || { CHECK_REASON="Git operation in progress"; return 1; }
     done
 }
@@ -1345,8 +1368,28 @@ read_inventory() {
     return "$status"
 }
 
+record_repository() {
+    local known
+    for known in ${repository_ids[@]+"${repository_ids[@]}"}; do
+        [[ "$known" != "$1" ]] || return 0
+    done
+    repository_ids+=("$1")
+    repositories+=("$2")
+    primary_only+=("$3")
+}
+
+# A new registration or changed layout needs a fresh inventory.
+still_primary_only() {
+    [[ -d "$1" && ! -L "$1" && -f "$1/HEAD" && -d "$1/objects" && -d "$1/refs" &&
+        ! -e "$1/commondir" && ! -L "$1/commondir" && ! -e "$1/worktrees" && ! -L "$1/worktrees" ]]
+}
+
 add_repository() {
-    local repo="$1" common known first operation=identity
+    local repo="$1" common first operation=identity
+    if [[ -n "$2" ]] && still_primary_only "$repo"; then
+        record_repository "$repo" "$2" 1
+        return 0
+    fi
     [[ -z ${WORKTREE_MANAGER_MISSING:-} ]] || operation=registered
     read_inventory "$operation" "$repo" > "$scratch/discovered-worktrees" || {
         if [[ $? -eq 3 && "$operation" == registered ]]; then
@@ -1364,15 +1407,21 @@ add_repository() {
         errors=$(( errors + 1 ))
         return 0
     fi
-    for known in ${repository_ids[@]+"${repository_ids[@]}"}; do
-        [[ "$known" != "$common" ]] || return 0
-    done
-    repository_ids+=("$common")
-    repositories+=("$first")
+    record_repository "$common" "$first" 0
 }
 
 scan_repository() {
     local REPOSITORY="$1" BASE_BRANCH="$REQUESTED_BASE" PRIMARY_WORKTREE="" candidate path="" head="" locked=0 prunable=0 line
+    local common="${repository_ids[repositories_checked]}"
+    # Verify the common local default in one call. Leave base selection for
+    # every linked checkout, override and unusual layout to the normal scan.
+    if [[ "${primary_only[repositories_checked]}" == 1 && -z "$BASE_BRANCH" && -f "$common/refs/heads/main" &&
+        ! -e "$common/refs/remotes/origin/HEAD" && ! -L "$common/refs/remotes/origin/HEAD" &&
+        ! -e "$common/reftable" ]] &&
+        git -C "$REPOSITORY" rev-parse --verify 'refs/heads/main^{commit}' >/dev/null 2>&1 &&
+        still_primary_only "$common"; then
+        return 0
+    fi
     if [[ -z "$BASE_BRANCH" ]]; then
         BASE_BRANCH="$(git -C "$REPOSITORY" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
         if [[ -z "$BASE_BRANCH" ]]; then
@@ -1390,6 +1439,9 @@ scan_repository() {
             errors=$(( errors + 1 ))
         fi
         BASE_BRANCH=""
+    fi
+    if [[ "${primary_only[repositories_checked]}" == 1 ]] && still_primary_only "$common"; then
+        return 0
     fi
     if ! read_inventory list "$REPOSITORY" > "$scratch/worktrees"; then
         add_row error "worktree listing failed" n/a "$REPOSITORY"
@@ -1419,8 +1471,10 @@ load_codex_sessions
 show_progress "Checking activity..."
 load_activity
 discovery_file=""
-discovery_paths=()
-if [[ -n ${WORKTREE_MANAGER_REPOSITORIES:-} ]]; then
+discovery_paths=() discovery_primary=()
+if [[ -n ${WORKTREE_MANAGER_REGISTERED:-} ]]; then
+    discovery_file="$WORKTREE_MANAGER_REGISTERED"
+elif [[ -n ${WORKTREE_MANAGER_REPOSITORIES:-} ]]; then
     discovery_file="$WORKTREE_MANAGER_REPOSITORIES"
 elif [[ "$SCAN_TREE" -eq 0 ]]; then
     discovery_paths+=("$ROOT")
@@ -1442,12 +1496,16 @@ fi
 if [[ -n ${discovery_file:-} ]]; then
     while IFS= read -r -d '' repo; do
         discovery_paths+=("$repo")
+        if [[ -n ${WORKTREE_MANAGER_REGISTERED:-} ]]; then
+            IFS= read -r -d '' primary
+            discovery_primary+=("$primary")
+        fi
     done < "$discovery_file"
 fi
 discovered=0
 repository_progress Discovering 0 "${#discovery_paths[@]}"
 for repo in ${discovery_paths[@]+"${discovery_paths[@]}"}; do
-    add_repository "$repo"
+    add_repository "$repo" "${discovery_primary[discovered]:-}"
     discovered=$(( discovered + 1 ))
     repository_progress Discovering "$discovered" "${#discovery_paths[@]}"
 done

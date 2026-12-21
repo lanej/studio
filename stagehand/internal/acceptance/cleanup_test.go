@@ -683,6 +683,52 @@ func TestPruneStaleRegistrationRetainsReappearingCheckout(t *testing.T) {
 		"a stale preview was reused to remove a returned checkout: %v", row)
 }
 
+func TestPruneAllReusesFreshPrimaryInventory(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	f.run(f.binary, "policy", "refresh")
+
+	wrappers := filepath.Join(f.root, "probe-tools")
+	probes := filepath.Join(f.root, "base-probes")
+	lifecycleExecutable(f, filepath.Join(wrappers, "git"), `#!/bin/sh
+if [ "$1" = -C ] && [ "$2" = `+lifecycleQuote(f.repo)+` ]; then
+    printf '%s\n' "$3" >> `+lifecycleQuote(probes)+`
+fi
+exec `+lifecycleQuote(f.gitBinary)+` "$@"
+`)
+	f.env["PATH"] = wrappers + string(os.PathListSeparator) + f.env["PATH"]
+
+	report := f.call("prune", "--all")
+	cleanupRequire(t, reflect.DeepEqual(report["repositories"], []any{f.repo}) && len(lifecycleRows(t, report["worktrees"])) == 0,
+		"sole checkout missing from scan: %v", report)
+
+	if got := f.read(probes); got != "rev-parse\n" {
+		t.Fatalf("expected one Git base verification for sole checkout, got %q", got)
+	}
+
+	badBase := f.callFail("prune", "--all", "-b", "missing-base")
+	cleanupRequire(t, badBase["errors"] == "1", "invalid base ref ignored: %v", badBase)
+	f.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/gone")
+	badRemote := f.callFail("prune", "--all")
+	cleanupRequire(t, badRemote["errors"] == "1", "broken origin HEAD masked by local main: %v", badRemote)
+	f.git("symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+
+	// rev-parse alone also resolves a tag literally named refs/heads/main.
+	f.git("branch", "-m", "topic")
+	f.git("tag", "refs/heads/main")
+	noBranch := f.callFail("prune", "--all")
+	cleanupRequire(t, noBranch["errors"] == "1", "tag mistaken for local main: %v", noBranch)
+	f.git("tag", "-d", "refs/heads/main")
+	f.git("branch", "-m", "main")
+
+	// Introduce a registration after Go reconciles the registry, before Bash scans it.
+	linked := filepath.Join(f.root, "late checkout")
+	lifecycleExecutable(f, filepath.Join(wrappers, "lsof"), "#!/bin/sh\n"+
+		lifecycleQuote(f.gitBinary)+" -C "+lifecycleQuote(f.repo)+" worktree add -q --detach "+lifecycleQuote(linked)+"\n")
+	row := lifecycleRow(t, f.call("prune", "--all"), "worktrees", "path", linked)
+	cleanupRequire(t, row["repository"] == f.repo, "new registration missed: %v", row)
+}
+
 func TestPruneMissingRepositoryProgress(t *testing.T) {
 	f := newFixture(t)
 	lifecycleInit(f)
