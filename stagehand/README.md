@@ -100,6 +100,10 @@ Budgets are disabled by default and cover linked checkouts, excluding primary ch
 
 `stagehand prune` retains the existing dotfiles cleanup capabilities. It previews by default. `--apply` or `-y` explicitly applies, and only candidates from that invocation's preview can be removed. Every candidate is checked again immediately before removal. Branches are preserved.
 
+On a terminal, discovery and scanning share one progress line on stderr. Discovery counts candidate paths and marks missing directories in yellow. Scanning counts unique repositories and shows how many worktrees have been checked. Set `NO_COLOR` to keep the bar and counts without color.
+
+`stagehand prune --all` skips missing registered directories and reports a single count. Use `--json` to see their Git directory paths in `missing_repositories`. Permission failures, damaged repositories and failed removal rechecks still report errors.
+
 The default retains primary checkouts, active/uncertain tasks, native locks, active processes, dirty/unmerged work, unfinished Git operations, unresolved index conflicts, hidden index flags, valuable ignored artifacts, and recent HEAD commits. The age threshold defaults to 24 hours of **HEAD commit age**, not checkout creation time. Default base selection uses each repository's local `origin/HEAD`, then local `main` or `master`; no implicit fetch occurs. Treehouse pool paths remain reserved while the tools coexist.
 
 Use `--worktree PATH` for one checkout, a positional root to discover repositories beneath it, or `--all` for the known registry. `--integrated` accepts identical file trees only when a named branch retains the original HEAD. `--min-size`, `--refresh`, and `--conflict-files` control filtering and reporting. Sizes are cached for 15 minutes for display, while minimum-size admission uses fresh measurements. Reports include retained reasons, conflict details, allocated sizes, cache freshness, and optional Codex session matches. Missing activity inspection retains candidates; unavailable Codex metadata is labeled rather than treated as evidence of inactivity.

@@ -117,6 +117,7 @@ type cleanupResult struct {
 	Output      []byte
 	Status      int
 	Removed     []string
+	Missing     []gitText
 }
 
 func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resultErr error) {
@@ -193,6 +194,20 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 	}
 
 	filtered = append(filtered, "WORKTREE_MANAGER_RECEIPTS="+receipts)
+
+	// Only the initial --all inventory may skip vanished registrations.
+	// A checkout lost during the locked apply pass still fails its recheck.
+	registered := request.Repositories != nil && request.Candidates == nil
+
+	missing := filepath.Join(stage, "missing")
+	if registered {
+		if err = os.WriteFile(missing, nil, 0o600); err != nil {
+			return result, err
+		}
+
+		filtered = append(filtered, "WORKTREE_MANAGER_MISSING="+missing)
+	}
+
 	//nolint:gosec // rationale: Execute only embedded shell source with caller input in separate argv entries.
 	child := exec.CommandContext(p.ctx, "/bin/bash", append([]string{script}, request.Args...)...)
 	child.Env = filtered
@@ -218,6 +233,17 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 		result.Status = max(1, exited.ExitCode())
 	} else if runErr != nil {
 		return result, runErr
+	}
+
+	if registered {
+		paths, readErr := nulFields(missing)
+		if readErr != nil {
+			return result, readErr
+		}
+
+		for _, path := range paths {
+			result.Missing = append(result.Missing, gitText(path))
+		}
 	}
 
 	result.Removed, err = nulFields(receipts)
@@ -318,7 +344,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 		result, err := p.runCleanup(cleanupRequest{Args: cleanArgs, Repositories: repositories, ForceTaskID: forcedTask.ID, Archived: archiveFields})
 		staleRows, staleErr := processStaleRepositories(staleRepositories, false)
 
-		return result.Status, errors.Join(err, staleErr, showStaleRepositories(staleRows))
+		return result.Status, errors.Join(err, staleErr, showStaleRepositories(staleRows, len(result.Missing)))
 	}
 
 	previewArgs := append([]string{"--json"}, cleanArgs...)
@@ -338,6 +364,10 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	report, validReport := decoded.(map[string]any)
 	if !validReport {
 		return 1, errors.New("invalid cleanup report")
+	}
+
+	if len(preview.Missing) > 0 {
+		report["missing_repositories"] = preview.Missing
 	}
 
 	if !apply {
@@ -486,7 +516,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	}
 
 	if !machine {
-		if err := showStaleRepositories(staleRows); err != nil {
+		if err := showStaleRepositories(staleRows, len(preview.Missing)); err != nil {
 			return 1, err
 		}
 
@@ -740,12 +770,20 @@ func cleanupInventoryCommon(path string) (string, error) {
 }
 
 func (p *policy) cleanupInventory(args []string) (int, error) {
-	if len(args) != 2 || (args[0] != "identity" && args[0] != "list") {
+	if len(args) != 2 || (args[0] != "identity" && args[0] != "registered" && args[0] != "list") {
 		return 2, errors.New("expected inventory operation and repository path")
 	}
 
 	common, err := cleanupInventoryCommon(args[1])
 	if err != nil {
+		// Exit 3 distinguishes a vanished registry path from missing files
+		// inside a repository or a broken symlink to a different location.
+		pathErr, ok := errors.AsType[*os.PathError](err)
+		if args[0] == "registered" && ok && pathErr.Op == "lstat" && errors.Is(pathErr, os.ErrNotExist) &&
+			filepath.IsAbs(args[1]) && filepath.Clean(args[1]) == args[1] && within(args[1], pathErr.Path) {
+			return 3, nil
+		}
+
 		return 1, err
 	}
 
@@ -755,7 +793,7 @@ func (p *policy) cleanupInventory(args []string) (int, error) {
 	}
 
 	out := bufio.NewWriter(os.Stdout)
-	if args[0] == "identity" {
+	if args[0] != "list" {
 		if _, writeErr := fmt.Fprintf(out, "%s%c%s%c", common, 0, state.Worktrees[0]["worktree"], 0); writeErr != nil {
 			return 1, writeErr
 		}

@@ -83,7 +83,10 @@ SIZE AGE shows disk-estimate freshness.
 Size filtering uses fresh measurements, including before removal; unknown
 sizes are retained. This filter also applies with --force and --wip-push.
 Directory identity changes invalidate cached sizes. Eligibility is never cached.
-Terminal progress is shown on stderr; colors respect NO_COLOR.
+Terminal progress on stderr shows completed and missing repositories.
+NO_COLOR disables color. With --all, skipped paths appear in --json
+under missing_repositories. Missing registrations remain in the registry
+unless eligible for temporary repository archival.
 Checks for unresolved index conflicts and whether unmerged HEADs conflict
 with the base branch, without changing working files (requires Git 2.38+).
 Below the table, merge conflicts list the top five files by combined changed
@@ -315,44 +318,89 @@ if [[ ! -L "$SIZE_CACHE_DIR" ]] \
     cache_ready=1
 fi
 
-spinner_pid=""
 checked_worktrees=0
+missing_repositories=0
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/worktree-cleanup.XXXXXX")"
 
-stop_spinner() {
-    if [[ -n "$spinner_pid" ]]; then
-        kill "$spinner_pid" 2>/dev/null || true
-        wait "$spinner_pid" 2>/dev/null || true
-        spinner_pid=""
+progress_columns=0
+progress_active=0
+progress_fill="" progress_missing="" progress_reset=""
+if [[ -t 2 && "${TERM:-dumb}" != dumb && "$JSON" -eq 0 ]]; then
+    read -r _ progress_columns < <(stty size <&2 2>/dev/null) || progress_columns=80
+    [[ "$progress_columns" =~ ^[1-9][0-9]*$ ]] || progress_columns=80
+    if [[ -z "${NO_COLOR+x}" ]]; then
+        progress_fill=$'\033[36m' progress_missing=$'\033[33m' progress_reset=$'\033[0m'
+    fi
+fi
+
+clear_progress() {
+    if (( progress_active )); then
         printf '\r\033[K' >&2
+        progress_active=0
     fi
 }
+
+show_progress() {
+    (( progress_columns )) || return 0
+    printf '\r\033[K%s%s' "${1:0:progress_columns-1}" "${2:-}" >&2
+    progress_active=1
+}
+
+repository_progress() {
+    (( progress_columns && $3 )) || return 0
+    local phase="$1" done_count="$2" total="$3" label count
+    local detail="" missing="" skipped=0 width filled complete absent pending
+    printf -v count '%*s/%s' "${#total}" "$done_count" "$total"
+    label="$phase repositories $count"
+    if [[ "$phase" == Scanning ]]; then
+        detail="  $checked_worktrees worktrees"
+        (( checked_worktrees != 1 )) || detail="  1 worktree"
+    fi
+    if (( missing_repositories )); then
+        missing="  $missing_repositories missing"
+    fi
+
+    # Keep the bar on one line. Counts stay readable even without color.
+    width=$(( progress_columns - ${#label} - ${#detail} - ${#missing} - 4 ))
+    if (( width < 6 )); then
+        if [[ "$phase" == Scanning ]]; then
+            label="Scan $count"
+            detail="  $checked_worktrees wt"
+        else
+            label="Find $count"
+        fi
+        width=$(( progress_columns - ${#label} - ${#detail} - ${#missing} - 4 ))
+    fi
+    if (( width < 6 )); then
+        detail="" missing=""
+        width=$(( progress_columns - ${#label} - 4 ))
+    fi
+    if (( width < 1 )); then
+        show_progress "$label"
+        return
+    fi
+    (( width <= 24 )) || width=24
+    filled=$(( done_count * width / total ))
+    if [[ "$phase" == Discovering ]] && (( missing_repositories )); then
+        skipped=$(( (missing_repositories * width + total - 1) / total ))
+        (( skipped <= filled )) || skipped=$filled
+    fi
+    printf -v complete '%*s' "$(( filled - skipped ))" ''
+    printf -v absent '%*s' "$skipped" ''
+    printf -v pending '%*s' "$(( width - filled ))" ''
+    local bar="${progress_fill}${complete// /█}${progress_missing}${absent// /▒}${progress_reset}${pending// /░}"
+    show_progress "$label" " [$bar]$detail${progress_missing}$missing${progress_reset}"
+}
+
 # Invoked by the EXIT trap.
 # shellcheck disable=SC2329
 cleanup() {
-    stop_spinner
+    clear_progress
     rm -r -- "$scratch"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-
-start_spinner() {
-    [[ -t 2 && "${TERM:-dumb}" != dumb ]] || return 0
-    stop_spinner
-    local progress="$*"
-    printf '\r\033[K%s' "$*" >&2
-    (
-        frames=( '|' '/' '-' $'\\' )
-        i=0
-        while :; do
-            printf '\r\033[K%s%s%s %s' "$CYAN" "${frames[i%4]}" "$RESET" "$progress" >&2
-            i=$(( i + 1 ))
-            sleep 0.2
-        done
-    ) &
-    spinner_pid=$!
-}
 
 check_worktree() {
     if [[ -n "$TARGET_WORKTREE" ]]; then
@@ -361,7 +409,7 @@ check_worktree() {
     fi
     [[ "$1" == "$PRIMARY_WORKTREE" ]] && return 0
     checked_worktrees=$(( checked_worktrees + 1 ))
-    start_spinner "Scanning repositories $repositories_checked/${#repositories[@]}; worktrees checked: $checked_worktrees..."
+    repository_progress Scanning "$repositories_checked" "${#repositories[@]}"
     if [[ ! -e "$1" && ! -L "$1" ]]; then
         evaluate_stale "$@"
     elif [[ -n "$BASE_BRANCH" || "$WIP_PUSH" -eq 1 ]]; then
@@ -791,7 +839,7 @@ load_activity() {
     if command -v lsof >/dev/null 2>&1 && lsof -nP -u "$(id -u)" -Ffn > "$scratch/activity" 2>/dev/null; then
         activity_ok=1
     else
-        stop_spinner
+        clear_progress
         echo "error: lsof activity check unavailable; eligible worktrees will be retained" >&2
         errors=$(( errors + 1 ))
     fi
@@ -1287,13 +1335,29 @@ evaluate_stale() {
     removal_primaries+=("$PRIMARY_WORKTREE") removal_urls+=("") removal_branches+=("") removal_stale_heads+=("$head")
 }
 
+read_inventory() {
+    local status=0
+    "$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory "$@" 2>"$scratch/inventory-error" || status=$?
+    if [[ -s "$scratch/inventory-error" ]]; then
+        clear_progress
+        cat "$scratch/inventory-error" >&2
+    fi
+    return "$status"
+}
+
 add_repository() {
-    local repo="$1" common known first
-    if ! "$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory identity "$repo" > "$scratch/discovered-worktrees"; then
+    local repo="$1" common known first operation=identity
+    [[ -z ${WORKTREE_MANAGER_MISSING:-} ]] || operation=registered
+    read_inventory "$operation" "$repo" > "$scratch/discovered-worktrees" || {
+        if [[ $? -eq 3 && "$operation" == registered ]]; then
+            printf '%s\0' "$repo" >> "$WORKTREE_MANAGER_MISSING"
+            missing_repositories=$(( missing_repositories + 1 ))
+            return 0
+        fi
         add_row error "invalid repository" n/a "$repo" "$repo" "-"
         errors=$(( errors + 1 ))
         return 0
-    fi
+    }
     if ! { IFS= read -r -d '' common && IFS= read -r -d '' first; } < "$scratch/discovered-worktrees" \
         || [[ ! -d "$first" ]]; then
         add_row error "primary checkout unavailable" n/a "$repo" "$repo" "-"
@@ -1309,8 +1373,6 @@ add_repository() {
 
 scan_repository() {
     local REPOSITORY="$1" BASE_BRANCH="$REQUESTED_BASE" PRIMARY_WORKTREE="" candidate path="" head="" locked=0 prunable=0 line
-    repositories_checked=$(( repositories_checked + 1 ))
-    start_spinner "Scanning repositories $repositories_checked/${#repositories[@]}; worktrees checked: $checked_worktrees..."
     if [[ -z "$BASE_BRANCH" ]]; then
         BASE_BRANCH="$(git -C "$REPOSITORY" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
         if [[ -z "$BASE_BRANCH" ]]; then
@@ -1329,7 +1391,7 @@ scan_repository() {
         fi
         BASE_BRANCH=""
     fi
-    if ! "$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory list "$REPOSITORY" > "$scratch/worktrees"; then
+    if ! read_inventory list "$REPOSITORY" > "$scratch/worktrees"; then
         add_row error "worktree listing failed" n/a "$REPOSITORY"
         errors=$(( errors + 1 ))
         return 0
@@ -1354,40 +1416,52 @@ scan_repository() {
 }
 
 load_codex_sessions
-start_spinner "Checking process activity..."
+show_progress "Checking activity..."
 load_activity
-start_spinner "Discovering repositories..."
+discovery_file=""
+discovery_paths=()
 if [[ -n ${WORKTREE_MANAGER_REPOSITORIES:-} ]]; then
-    while IFS= read -r -d '' repo; do
-        add_repository "$repo"
-    done < "$WORKTREE_MANAGER_REPOSITORIES"
+    discovery_file="$WORKTREE_MANAGER_REPOSITORIES"
 elif [[ "$SCAN_TREE" -eq 0 ]]; then
-    add_repository "$ROOT"
+    discovery_paths+=("$ROOT")
 else
+    show_progress "Discovering repositories..."
+    discovery_file="$scratch/repositories"
     if ! find "$ROOT" \
         -type d \( -name node_modules -o -name .venv -o -name venv \
         -o -name target -o -name dist -o -name build -o -name .next \
         -o -name .worktrees -o -name .claude -o -name .codex \
         -o -name .cache -o -name __pycache__ \) -prune \
         -o -type d -exec test -e '{}/.git' \; -print0 -prune \
-        > "$scratch/repositories"; then
-        stop_spinner
+        > "$discovery_file"; then
+        clear_progress
         echo "error: some directories could not be scanned under $ROOT" >&2
         errors=$(( errors + 1 ))
     fi
-    while IFS= read -r -d '' repo; do
-        start_spinner "Discovering repositories: ${#repositories[@]} found..."
-        add_repository "$repo"
-    done < "$scratch/repositories"
 fi
+if [[ -n ${discovery_file:-} ]]; then
+    while IFS= read -r -d '' repo; do
+        discovery_paths+=("$repo")
+    done < "$discovery_file"
+fi
+discovered=0
+repository_progress Discovering 0 "${#discovery_paths[@]}"
+for repo in ${discovery_paths[@]+"${discovery_paths[@]}"}; do
+    add_repository "$repo"
+    discovered=$(( discovered + 1 ))
+    repository_progress Discovering "$discovered" "${#discovery_paths[@]}"
+done
+repository_progress Scanning 0 "${#repositories[@]}"
 for repo in ${repositories[@]+"${repositories[@]}"}; do
     scan_repository "$repo"
+    repositories_checked=$(( repositories_checked + 1 ))
+    repository_progress Scanning "$repositories_checked" "${#repositories[@]}"
 done
 if [[ -n "$TARGET_WORKTREE" && "$target_seen" -eq 0 ]]; then
     add_row error "not a registered worktree" n/a "$TARGET_WORKTREE"
     errors=$(( errors + 1 ))
 fi
-stop_spinner
+clear_progress
 if [[ "$JSON" -eq 1 ]]; then
     print_json
     exit $(( errors > 0 ))
@@ -1421,30 +1495,30 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
     BASE_BRANCH="${removal_bases[i]}"
     PRIMARY_WORKTREE="${removal_primaries[i]}"
     NOW=$(date +%s)
-    start_spinner "Rechecking removal $(( i + 1 ))/${#to_remove[@]}..."
+    show_progress "Rechecking removal $(( i + 1 ))/${#to_remove[@]}..."
     if [[ -n "${removal_stale_heads[i]}" ]]; then
         if inspect_stale "$path" "${removal_stale_heads[i]}" \
             && "$WORKTREE_MANAGER_EXECUTABLE" internal-stale-registration remove "$REPOSITORY" "$path" "${removal_stale_heads[i]}"; then
-            stop_spinner
+            clear_progress
             echo "Removed stale Git registration for $path"
             removed=$(( removed + 1 ))
             if [[ -n ${WORKTREE_MANAGER_RECEIPTS:-} ]]; then
                 printf '%s\0' "$path" >> "$WORKTREE_MANAGER_RECEIPTS"
             fi
         else
-            stop_spinner
+            clear_progress
             echo "Retaining $path: ${CHECK_REASON:-registration removal refused}" >&2
             errors=$(( errors + 1 ))
         fi
         continue
     fi
     if ! inspect_worktree "$path" 0; then
-        stop_spinner
+        clear_progress
         echo "Retaining $path: $CHECK_REASON"
         case "$CHECK_REASON" in *failed|*unavailable) errors=$(( errors + 1 )) ;; esac
         continue
     fi
-    stop_spinner
+    clear_progress
     if [[ "$WIP_PUSH" -eq 1 ]] \
         && ! save_wip_worktree "$path" "${removal_urls[i]}" "${removal_branches[i]}"; then
         echo "Retaining $path: $CHECK_REASON" >&2
