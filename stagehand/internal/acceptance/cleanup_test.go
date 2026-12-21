@@ -62,6 +62,24 @@ func cleanupStatus(t *testing.T, output, path string) string {
 	return strings.TrimSpace(line[start:end])
 }
 
+func cleanupTerminal(f *fixture, root, name, command string) result {
+	f.t.Helper()
+
+	script, err := exec.LookPath("script")
+	if err != nil {
+		f.t.Fatal("native script utility required for terminal acceptance: ", err)
+	}
+
+	logPath := filepath.Join(f.root, name+".log")
+	terminalArgs := []string{script, "-q", logPath, "/bin/sh", "-c", command}
+
+	if runtime.GOOS == "linux" {
+		terminalArgs = []string{script, "-q", "-e", "-c", command, logPath}
+	}
+
+	return f.execute(root, terminalArgs...)
+}
+
 func TestCleanupSweep(t *testing.T) {
 	f := newFixture(t)
 	root := filepath.Join(f.root, "src")
@@ -182,8 +200,8 @@ func TestCleanupSweep(t *testing.T) {
 			sql += "INSERT INTO threads VALUES (" + strings.Join(values, ",") + ");"
 		}
 
-		result := f.execute(f.root, sqlite, database, sql)
-		cleanupRequire(t, result.code == 0, "sqlite fixture: %s", result.stderr)
+		setup := f.execute(f.root, sqlite, database, sql)
+		cleanupRequire(t, setup.code == 0, "sqlite fixture: %s", setup.stderr)
 
 		databaseBefore = f.read(database)
 	} else {
@@ -246,11 +264,6 @@ exec sleep 600`)
 		return cleanupRun(f, cwd, 0, args...)
 	}
 
-	script, err := exec.LookPath("script")
-	if err != nil {
-		t.Fatal("native script utility required for terminal acceptance: ", err)
-	}
-
 	previewEnv := cleanupCopyEnv(baseEnv)
 	previewEnv["TERM"] = "xterm"
 	delete(previewEnv, "NO_COLOR")
@@ -259,14 +272,7 @@ exec sleep 600`)
 		f.env = previewEnv
 		defer func() { f.env = baseEnv }()
 
-		logPath := filepath.Join(f.root, name+".log")
-		terminalArgs := []string{script, "-q", logPath, "/bin/sh", "-c", command}
-
-		if runtime.GOOS == "linux" {
-			terminalArgs = []string{script, "-q", "-e", "-c", command, logPath}
-		}
-
-		return f.execute(root, terminalArgs...)
+		return cleanupTerminal(f, root, name, command)
 	}
 
 	// rationale: Opposing redirections keep each tested stream on a PTY while making crossed output observable separately.
@@ -285,7 +291,7 @@ exec sleep 600`)
 	plainTable := f.read(plainTablePath)
 
 	cleanupRequire(t, progressTerminal.code == 0 && progressTerminal.stderr == "", "progress terminal status=%d: %s%s", progressTerminal.code, progressTerminal.stdout, progressTerminal.stderr)
-	cleanupContains(t, progress, "Discovering repositories", "Scanning repositories 2/2")
+	cleanupContains(t, progress, "Discovering repositories 0/", "Scanning repositories 0/2 [", "Scanning repositories 1/2 [", "Scanning repositories 2/2 [", "\x1b[36m█", "░", "worktrees")
 	cleanupContains(t, plainTable, "REPOSITORY", "DISK USAGE", "Repositories checked: 2")
 	cleanupRequire(t, !strings.Contains(progress, "REPOSITORY") && !strings.Contains(progress, "Repositories checked:"), "table leaked to terminal stderr: %s", progress)
 	cleanupRequire(t, !strings.Contains(plainTable, "Discovering repositories") && !strings.Contains(plainTable, "Scanning repositories") && !strings.Contains(plainTable, "\x1b["), "progress or color leaked to redirected stdout: %s", plainTable)
@@ -675,6 +681,64 @@ func TestPruneStaleRegistrationRetainsReappearingCheckout(t *testing.T) {
 	row := lifecycleRow(t, f.call("prune", "-a", "0", "--apply"), "worktrees", "path", path)
 	lifecycleCheck(t, row["action"] == "remove-registration" && row["outcome"] == "retained" && f.exists(path),
 		"a stale preview was reused to remove a returned checkout: %v", row)
+}
+
+func TestPruneMissingRepositoryProgress(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	f.run(f.binary, "policy", "refresh")
+
+	// A surviving checkout keeps this registry entry out of temporary archival.
+	gone := filepath.Join(f.root, "gone project")
+	linked := filepath.Join(f.root, "surviving checkout")
+	f.project(gone, "main")
+	f.gitAt(gone, "worktree", "add", "--detach", linked)
+	f.env["discovery_file"] = filepath.Join(f.root, "unrelated-list")
+	f.write(f.env["discovery_file"], gone+"\x00")
+	single := f.call("prune")
+	cleanupRequire(t, reflect.DeepEqual(single["repositories"], []any{f.repo}), "inherited environment expanded prune scope: %v", single)
+
+	fresh := f.execute(gone, f.binary, "policy", "refresh")
+	cleanupRequire(t, fresh.code == 0, "register second repository: %v", fresh)
+	cleanupRemove(t, gone)
+
+	preview := f.run(f.binary, "prune", "--all")
+	cleanupContains(t, preview.stdout, "Repositories checked: 1", "Missing repositories skipped: 1")
+	cleanupRequire(t, preview.stderr == "" && !strings.Contains(preview.stdout, gone), "missing repository leaked into diagnostics or table: %+v", preview)
+
+	f.env["TERM"] = "xterm"
+	delete(f.env, "NO_COLOR")
+
+	const command = `exec "$WORKTREE_BINARY" prune --all >/dev/null`
+
+	colored := cleanupTerminal(f, f.repo, "discovery", command)
+	cleanupRequire(t, colored.code == 0 && colored.stderr == "", "terminal discovery failed: %+v", colored)
+	cleanupContains(t, colored.stdout, "Discovering repositories 2/2 [", "\x1b[36m█", "\x1b[33m▒", "1 missing", "Scanning repositories 1/1 [")
+	cleanupRequire(t, !strings.Contains(colored.stdout, "stagehand:"), "unexpected inventory diagnostic: %q", colored.stdout)
+
+	f.env["NO_COLOR"] = "1"
+	plain := cleanupTerminal(f, f.repo, "plain-discovery", command)
+	cleanupContains(t, plain.stdout, "█▒", "1 missing", "0 worktrees")
+	cleanupRequire(t, !strings.Contains(plain.stdout, "\x1b[3"), "NO_COLOR ignored: %q", plain.stdout)
+
+	narrow := cleanupTerminal(f, f.repo, "narrow", "stty cols 24 rows 10 && "+command)
+	cleanupContains(t, narrow.stdout, "Scan 1/1 [█", "Find 2/2 [█")
+
+	common := filepath.Join(gone, ".git")
+
+	for _, args := range [][]string{{"prune", "--all"}, {"prune", "--all", "--apply"}} {
+		report := f.call(args...)
+		cleanupRequire(t, report["complete"] == true && report["errors"] == "0" &&
+			reflect.DeepEqual(report["missing_repositories"], []any{common}) &&
+			reflect.DeepEqual(report["repositories"], []any{f.repo}) && len(lifecycleRows(t, report["worktrees"])) == 0,
+			"%v lost a missing path or counted it as an error: %v", args, report)
+	}
+
+	f.mkdir(common)
+	broken := f.fail(f.binary, "prune", "--all")
+	cleanupContains(t, broken.stdout, "invalid repository")
+	cleanupContains(t, broken.stderr, "stagehand:")
+	cleanupRequire(t, f.exists(linked) && !strings.Contains(broken.stdout, "Missing repositories skipped"), "damaged repository treated as missing: %+v", broken)
 }
 
 func TestPruneArchivesMissingTemporaryRepository(t *testing.T) {
