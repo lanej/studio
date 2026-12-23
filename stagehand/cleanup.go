@@ -218,8 +218,12 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	machine, all, apply := options.machine, options.all, options.apply
 
 	if contains(cleanArgs, "-h") || contains(cleanArgs, "--help") {
-		result, err := p.runCleanup(cleanupRequest{Args: []string{"-h"}})
-		return result.Status, err
+		result, err := p.runCleanup(cleanupRequest{Args: []string{"-h"}, Capture: true})
+		if err != nil || result.Status != 0 {
+			return result.Status, err
+		}
+
+		return 0, printPruneHelp(result.Output)
 	}
 
 	config, configErr := readSettings()

@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -68,66 +69,31 @@ func (p *policy) result(command string, value any, machine bool) error {
 var errBudgetFull = errors.New("configured worktree budget is full")
 
 func (p *policy) app(args []string) (int, error) {
-	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
-		_, err := fmt.Fprintln(os.Stdout, helpTitle()+` — ordinary Git worktrees, tracked and protected
-
-Usage: stagehand COMMAND [OPTIONS]
-
-  start [BRANCH] [--json]           Create a managed checkout
-  create [--agent SLUG] [--owner-id ID] [--branch NAME] [--base HEAD]
-         [--path PATH] [--repo PATH] [--json] [--verbose]
-  finish [PATH] [--json] [--verbose]  Remove the current or specified clean managed checkout
-  status [--owner-id ID] [--json]    Inspect all repositories or tasks by owner
-  config [OPTIONS] [--json]         Show settings or change archive cleanup and recovery
-  install-codex-hook [--print]       Install the local Codex archive event hook (macOS)
-  prune [OPTIONS] [ROOT]             Preview; --apply/-y explicitly removes
-  prune --all [OPTIONS]              Inspect all known repositories
-  limits [--global] [--max-worktrees N|off] [--max-bytes SIZE|off]
-  hooks [--file PATH]               Print or write a Git hook configuration fragment
-  policy COMMAND                    Manage inventory, capacity, and Git hooks
-
-Pruning includes --worktree PATH, -a HOURS, -b BASE, --refresh, --min-size SIZE,
---integrated, --conflict-files N, --wip-push, --accept-dirty, --accept-ignored,
---accept-unmerged, --accept-recent and --force. With --worktree PATH, --force
-also accepts the selected task's protection and its manager-owned Git lock.
-Other locks, active processes and unfinished Git operations still prevent removal.
-Run stagehand config --help for settings and stagehand prune --help for cleanup rules.
-
-Create defaults to <primary>/.worktrees/<agent>-<8-hex> and a matching
-worktree/<agent>-<8-hex> branch. Codex, Claude, Pi, Gemini CLI and OpenCode
-are detected from their process/session variables. Custom launchers can set
-WORKTREE_AGENT and optional WORKTREE_OWNER_ID; AI_AGENT also identifies callers.
-Explicit flags override inference. Conflicting clients require an explicit agent;
-without signals the agent is manual. See README for the signals and owner rules.
-The destination must be ignored; linked checkouts use the same primary repository.
-Detected callers receive JSON for create, finish, and status. Create and finish
-return compact task records by default. Use --verbose for the full task record.
-
-Installed runtime: Git; cleanup also needs Bash, lsof and standard Unix tools.
-Codex session reporting and archive cleanup require sqlite3. No Python or Go installation needed.`)
-
-		return 0, err
+	if len(args) == 0 {
+		return p.publicCLI(args)
 	}
 
-	if args[0] == "--version" {
+	if args[0] == "--version" || args[0] == "-v" {
 		_, err := fmt.Fprintln(os.Stdout, "stagehand "+version)
 		return 0, err
 	}
 
+	// Cobra skips empty arguments and flags when searching for a
+	// mutating command. Stagehand requires the command to come first.
+	if args[0] == "--help" || args[0] == "-h" {
+		return p.publicCLI(args[:1])
+	}
+
+	if args[0] == "" || strings.HasPrefix(args[0], "-") {
+		return 2, fmt.Errorf("expected a command, got %q", args[0])
+	}
+
 	command, rest := args[0], args[1:]
 	switch command {
-	case "config":
-		return p.configCommand(rest)
-	case "hooks":
-		return p.hooksConfig(rest)
-	case "install-codex-hook":
-		return p.installCodexHook(rest)
 	case "internal-migrate-worktree-install":
 		return p.migrateWorktreeInstall(rest)
 	case "internal-codex-archive-hook":
 		return p.codexArchiveHook(rest)
-	case "policy":
-		return p.run(rest)
 	case "internal-cleanup-inventory":
 		return p.cleanupInventory(rest)
 	case "internal-cleanup-sessions":
@@ -180,18 +146,8 @@ Codex session reporting and archive cleanup require sqlite3. No Python or Go ins
 		}
 
 		return 1, nil
-	case "prune":
-		return p.prune(rest)
-	case "start", "create":
-		return p.create(command, rest)
-	case "finish":
-		return p.finish(rest)
-	case "status":
-		return p.statusCommand(rest)
-	case "limits":
-		return p.limits(rest)
 	default:
-		return 2, fmt.Errorf("unknown command: %s", command)
+		return p.publicCLI(args)
 	}
 }
 
@@ -437,6 +393,32 @@ func (p *policy) limits(args []string) (int, error) {
 	return 0, p.result("limits", map[string]any{"repository": gitText(common), "max_worktrees": countLimit, "max_bytes": byteLimit}, machine)
 }
 
+// Parse errors can occur before Cobra reaches the output flag. Keep their
+// envelope consistent with the requested mode regardless of argument order.
+func machineOutput(command string, args []string) bool {
+	if command != "config" {
+		return contains(args, "--json") || (currentCaller().detected && contains([]string{"create", "start", "finish", "status"}, command))
+	}
+
+	machine := false
+
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+
+		if arg == "--json" {
+			machine = true
+		} else if value, ok := strings.CutPrefix(arg, "--json="); ok {
+			if parsed, err := strconv.ParseBool(value); err == nil {
+				machine = parsed
+			}
+		}
+	}
+
+	return machine
+}
+
 func entry() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -444,7 +426,7 @@ func entry() int {
 	p := &policy{ctx: ctx, archiveSessions: codexSQLiteSessionRepository{}, codexOwners: codexAppServerOwnerObserver{}}
 
 	status, err := p.app(os.Args[1:])
-	machine := len(os.Args) > 1 && (contains(os.Args[2:], "--json") || (currentCaller().detected && contains([]string{"create", "start", "finish", "status"}, os.Args[1])))
+	machine := len(os.Args) > 1 && machineOutput(os.Args[1], os.Args[2:])
 
 	if err != nil && !p.reported && machine && os.Args[1] != "policy" && !strings.HasPrefix(os.Args[1], "internal-") {
 		code, outcome := "operation_failed", "unconfirmed"

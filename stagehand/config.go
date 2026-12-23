@@ -2,14 +2,18 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/lanej/charmed/theme"
+	"github.com/spf13/cobra"
 )
 
 type settingsFile struct {
@@ -114,32 +118,41 @@ func readSettings() (settings, error) {
 	return file.settings, nil
 }
 
-const configHelp = `Usage: stagehand config [--archive-cleanup on|off] [--grace-period DURATION]
-                        [--recovery-owners OWNER,OWNER|none] [--json]
+func (p *policy) configCommand(status *int) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "config",
+		Short:   "Show or change cleanup and recovery settings",
+		GroupID: "settings",
+		Long: `Inspect the active settings without writing. Set one or more flags to update that file together.
 
-With no settings flags, show the effective configuration and file without writing.
-Settings flags update that file together. STAGEHAND_CONFIG takes precedence over
-WORKTREE_CONFIG, then the Stagehand and legacy worktree-manager config.json files
-under XDG_CONFIG_HOME (default ~/.config). New files use stagehand/config.json.
+STAGEHAND_CONFIG takes precedence over WORKTREE_CONFIG, then the Stagehand and legacy worktree-manager config.json files under XDG_CONFIG_HOME (default ~/.config). The first edit creates stagehand/config.json when no file is selected.
 
-  stagehand config --archive-cleanup on    Allow exact archived Codex owners
-  stagehand config --grace-period 7d       Wait after archive or later activity
-  stagehand config --grace-period 0        No additional wait (default)
-  stagehand config --archive-cleanup off   Protect archived tasks (standalone default)
-  stagehand config --recovery-owners none  Clear the GitHub recovery push allowlist
+Archive cleanup requires sqlite3 and an exact archived Codex owner. The same switch controls an installed macOS listener. Normal prune checks still apply.`,
+		Example: `stagehand config
+stagehand config --archive-cleanup on --grace-period 24h
+stagehand config --archive-cleanup off
+stagehand config --recovery-owners none
+stagehand prune --all`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if err := cobra.NoArgs(cmd, args); err != nil {
+				*status = 2
+				return err
+			}
 
---recovery-owners replaces the whole allowlist for --wip-push. Archive cleanup
-needs sqlite3 and also affects an installed macOS listener. Normal prune checks
-still apply. Use stagehand status for owners and stagehand prune --all to preview.`
+			return nil
+		},
+	}
+	f := cmd.Flags()
+	machine := f.Bool("json", false, "Report effective settings as JSON")
 
-func (p *policy) configCommand(args []string) (int, error) {
-	args, machine := jsonFlag(args)
-	f := flags("config")
-	f.Usage = func() {}
+	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		*status = 2
+		return fmt.Errorf("%w; run stagehand config --help", err)
+	})
 
 	var enabled, grace, owners string
 
-	f.Func("archive-cleanup", "on or off", func(value string) error {
+	f.Func("archive-cleanup", "Allow cleanup of archived tasks (`on|off`, standalone default off)", func(value string) error {
 		if value != "on" && value != "off" {
 			return errors.New("use on or off")
 		}
@@ -148,7 +161,7 @@ func (p *policy) configCommand(args []string) (int, error) {
 
 		return nil
 	})
-	f.Func("grace-period", "0 or a nonnegative duration", func(value string) error {
+	f.Func("grace-period", "Wait `DURATION` after archive or later activity (0, 24h, 7d)", func(value string) error {
 		if value == "" {
 			return errors.New("use 0 or a duration such as 24h or 7d")
 		}
@@ -158,48 +171,50 @@ func (p *policy) configCommand(args []string) (int, error) {
 
 		return err
 	})
-	f.Func("recovery-owners", "comma-separated GitHub owners or none", func(value string) error {
+	f.Func("recovery-owners", "Replace the --wip-push allowlist with `OWNERS` separated by commas, or none", func(value string) error {
 		owners = value
 
 		return settings{RecoveryAllowedGitHubOwners: strings.Split(value, ",")}.validate()
 	})
 
-	if err := f.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			_, writeErr := fmt.Fprintln(os.Stdout, configHelp)
+	cmd.RunE = func(_ *cobra.Command, _ []string) error {
+		*status = 1
 
-			return 0, writeErr
+		if err := p.configure(enabled, grace, owners, *machine); err != nil {
+			return err
 		}
 
-		return 2, fmt.Errorf("%w; run stagehand config --help", err)
+		*status = 0
+
+		return nil
 	}
 
-	if f.NArg() != 0 {
-		return 2, errors.New("unexpected config arguments; run stagehand config --help")
-	}
+	return cmd
+}
 
+func (p *policy) configure(enabled, grace, owners string, machine bool) error {
 	file, err := selectSettings()
 	if err != nil {
-		return 1, err
+		return err
 	}
 
-	if f.NFlag() == 0 {
-		err = file.load(false)
-	} else {
+	edit := enabled != "" || grace != "" || owners != ""
+	if edit {
 		err = file.update(enabled, grace, owners)
+	} else {
+		err = file.load(false)
 	}
 
 	if err != nil {
-		return 1, err
+		return err
 	}
 
 	if machine {
 		file.applyDefaults()
-
-		return 0, p.result("config", file, true)
+		return p.result("config", file, true)
 	}
 
-	return 0, file.show(f.NFlag() != 0)
+	return file.show(edit)
 }
 
 func (file *settingsFile) applyDefaults() {
@@ -294,19 +309,47 @@ func (file *settingsFile) show(saved bool) error {
 		heading = "Saved settings"
 	}
 
-	_, err := fmt.Fprintf(os.Stdout, `%-18s%s (%s)
-Archive cleanup   %s
-Grace period      %s
-Recovery owners   %s
+	out, width := terminalOutput()
+	palette := theme.New(theme.Dark)
 
-Archive cleanup needs sqlite3 and affects any installed macOS archive listener.
+	color := cmp.Or(palette.ConfigOff, palette.Muted)
+	if file.ArchiveCleanup.isEnabled() {
+		color = cmp.Or(palette.ConfigOn, palette.Success)
+	}
 
-  stagehand config --archive-cleanup on    Enable archive cleanup
-  stagehand config --archive-cleanup off   Keep archived tasks protected
-  stagehand config --grace-period 24h      Wait a day after archive or activity
-  stagehand config --help                  See all settings
-  stagehand prune --all                    Preview eligible worktrees
-`, heading, printable(file.Path), source, state, printable(file.ArchiveCleanup.GracePeriod), owners)
+	label := palette.Text().Bold(true)
+	command := palette.Text().Foreground(palette.Markup.Code)
+
+	lines := []string{
+		palette.Heading().Render(heading) + "  " + palette.Subtle().Render("("+source+")"),
+		"  " + palette.Text().Foreground(palette.Info).Render(printable(file.Path)),
+		"",
+		"  " + label.Render("Archive cleanup") + "   " + palette.Text().Foreground(color).Bold(true).Render(state),
+		"  " + label.Render("Grace period") + "      " + palette.Text().Render(printable(file.ArchiveCleanup.GracePeriod)),
+		"  " + label.Render("Recovery owners") + "   " + palette.Text().Render(owners),
+		"",
+		palette.Subtle().Render("Archive cleanup needs sqlite3 and affects any installed macOS archive listener."),
+		"",
+		palette.Heading().Render("Next steps"),
+	}
+	for _, hint := range []struct{ example, detail string }{
+		{"stagehand config --archive-cleanup on", "Enable archive cleanup"},
+		{"stagehand config --archive-cleanup off", "Protect archived tasks"},
+		{"stagehand config --grace-period 24h", "Wait a day after archive or activity"},
+		{"stagehand config --help", "See all settings"},
+		{"stagehand prune --all", "Preview eligible worktrees"},
+	} {
+		line := "  " + command.Render(hint.example)
+		if width == 0 || width >= 80 {
+			line += strings.Repeat(" ", 40-len(hint.example))
+		} else {
+			line += "\n    "
+		}
+
+		lines = append(lines, line+palette.Subtle().Render(hint.detail))
+	}
+
+	_, err := fmt.Fprintln(out, fitOutput(ansi.Wrap(strings.Join(lines, "\n"), width, ""), width))
 
 	return err
 }

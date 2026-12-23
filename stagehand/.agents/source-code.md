@@ -5,7 +5,7 @@ Policy version: **1.1.0**. Schema version: **1**.
 
 Project kind: **tool**. Kind selects usage guidance, not architecture or additional generated test commands.
 
-Authority: **owned**. Tool adoption: **hold**. Preserve authored project requirements and the task's authority.
+Authority: **owned**. Tool adoption: **backfill**. Preserve authored project requirements and the task's authority.
 
 Paths in this policy are relative to the repository root. Before applying this policy, read the repository's `AGENTS.md` if it exists. Preserve its requirements and all more-specific repository instructions. This override adds project policy; it does not waive existing gates.
 

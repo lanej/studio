@@ -100,6 +100,8 @@ Budgets are disabled by default and cover linked checkouts, excluding primary ch
 
 Run `stagehand config` to see the selected file, effective settings and commands to change them. Inspection is read-only. Use `stagehand config --json` in scripts.
 
+Help and settings use Charmed’s Sage Midnight colors in a terminal. Set `NO_COLOR` for plain text. Pipes, `TERM=dumb`, and JSON output omit terminal styling.
+
 ![Stagehand showing archive cleanup enabled, zero grace period and commands to change the settings](docs/screenshots/config.png)
 
 ```sh
@@ -149,6 +151,8 @@ The original canonical common-Git-directory identities and JSON files under `$XD
 Octo Manager can consume task IDs and JSON through the CLI in a future adapter. This release does not change its job model or private repair repositories, migrate Treehouse leases, or change agent defaults.
 
 ## Development
+
+Stagehand uses the `backfill` adoption policy. Use Cobra for commands and flags and [Charmed](https://github.com/lanej/charmed) for terminal output. Migrate existing commands within the agreed scope and preserve their script interfaces. Prune still delegates option parsing to the embedded cleanup engine.
 
 The authored `source-code.toml` selects beta assurance for this tool, with strict Go checks and Codex project guidance. `.source-code.json` records the policy and `.agents/skills/source-code-lifecycle/references/stages.json` selects the native Go/shell command plan. Check runners and copied guidance are project-owned adaptations; review source-code setup or upgrade proposals before applying them, since upstream templates can introduce different dependencies. CI checks the explicit PR head.
 
