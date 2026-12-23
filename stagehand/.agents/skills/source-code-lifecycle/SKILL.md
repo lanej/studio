@@ -17,9 +17,9 @@ The project controls tools for its owned surfaces, subject to the selected adopt
 
 Apply authority and adoption together. Authority is independent of lifecycle stage, project kind, and public visibility; it does not grant publication or migration authority beyond the task.
 
-## Tool adoption: hold
+## Tool adoption: backfill
 
-Preserve the established stack, including extensions to existing surfaces. Do not use the application tool catalog to introduce a competing stack. For an unestablished capability, obtain a project choice before selecting a stack. Do not load the catalog merely to perform ordinary work on the retained stack.
+Apply the application tool catalog to new independent surfaces within the project’s authority and record the direction for migrating existing implementations. Read [the catalog](references/tool-catalog.md) when choosing tools for that work. Execute migration only within an explicitly agreed task scope, including compatibility and validation; ordinary feature work does not authorize a rewrite.
 
 Apply authority and adoption together. Adoption does not establish project agreement or waive repository requirements.
 

@@ -53,7 +53,7 @@ func TestArchiveRepositoryFailure(t *testing.T) {
 
 	p := &policy{ctx: t.Context(), archiveSessions: unavailableArchiveSessionRepository{err: unavailable}}
 
-	candidates, err := p.pruneArchivedCandidates(archiveSettings{Enabled: true})
+	candidates, err := p.pruneArchivedCandidates(archiveSettings{Enabled: new(true)})
 	if len(candidates) != 0 || !errors.Is(err, unavailable) {
 		t.Fatalf("repository failure produced candidates or lost diagnostics: %v, %v", candidates, err)
 	}

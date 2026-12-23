@@ -44,6 +44,9 @@ Requires lsof to check for processes using a worktree. Dry-run by default;
 eligibility is checked again before removal. Branches are never deleted.
 When archive cleanup is enabled, an exact Codex owner archived past the grace
 period can qualify under the ordinary prune checks.
+Run stagehand config to see the selected file and settings. Use
+stagehand config --archive-cleanup on or stagehand config --archive-cleanup off
+to change protection. Session titles match paths; stagehand status shows owners.
 Missing linked checkouts can appear as remove-registration when Git marks them
 prunable and a branch or tag preserves HEAD. Run a missing --worktree target
 from a surviving checkout of its repository. Worktree rechecks before apply.
@@ -721,7 +724,7 @@ print_rows() {
     [[ "$WIP_PUSH" -eq 0 ]] || printf '%-*s  ' "$push_width" "PUSH TO"
     printf '%-*s  ' "$codex_width" "CODEX SESSION"
     printf '%s%s\n' PATH "$RESET"
-    local i color status_color unknown _unknown _kib
+    local i color status_color unknown _unknown _kib protected=0
     # Sort numeric KiB rather than rounded display strings, preserving discovery
     # order for ties. Only reporting order changes; removal plans stay intact.
     for (( i=0; i<${#row_status[@]}; i++ )); do
@@ -732,6 +735,7 @@ print_rows() {
     LC_ALL=C sort -t $'\t' -k1,1n -k2,2n -k3,3n "$scratch/row-order" > "$scratch/sorted-rows"
     while IFS=$'\t' read -r _unknown _kib i; do
         case "${row_reason[i]}" in
+            "active task") color="$GRAY"; protected=1 ;;
             merged,*) color="$GREEN" ;;
             dirty) color="$YELLOW" ;;
             "not merged") color="$MAGENTA" ;;
@@ -749,6 +753,14 @@ print_rows() {
         printf '%-*s  ' "$codex_width" "${row_codex[i]}"
         printf '%s\n' "${row_path[i]}"
     done < "$scratch/sorted-rows"
+    if (( protected )) && [[ "$codex_metadata" != absent ]]; then
+        printf '\nCheck task owners with stagehand status. Codex session titles match paths only.\n'
+        if [[ -n ${WORKTREE_MANAGER_ARCHIVE_DISABLED:-} ]]; then
+            printf 'Codex archive cleanup is off. Run stagehand config --archive-cleanup on to enable it.\n'
+        else
+            printf 'Run stagehand config to check archive cleanup and its grace period.\n'
+        fi
+    fi
     while IFS=$'\t' read -r _unknown _kib i; do
         [[ ! -f "$scratch/conflicts-$i.txt" ]] || cat "$scratch/conflicts-$i.txt"
     done < "$scratch/sorted-rows"

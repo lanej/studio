@@ -2,7 +2,7 @@
 
 Stagehand manages fresh Git worktrees with global inventory, optional count/disk budgets, task protection, and explicit safe pruning. There is no reusable checkout pool.
 
-`stagehand` is a standalone Go executable for macOS and Linux, on ARM64 and x86_64. Installed machines do not need Python or Go. Git is required; cleanup also uses the OS's Bash, `lsof`, and standard Unix utilities. Optional `sqlite3` adds read-only Codex session reporting.
+`stagehand` is a standalone Go executable for macOS and Linux, on ARM64 and x86_64. Installed machines do not need Python or Go. Git is required. Cleanup also uses the OS's Bash, `lsof`, and standard Unix utilities. Codex session reporting and archive cleanup require `sqlite3`.
 
 [Stagehand brand sheet and assets](docs/brand/README.md)
 
@@ -96,6 +96,24 @@ Budgets are disabled by default and cover linked checkouts, excluding primary ch
 
 `create` checks capacity with either stock or patched Git. Patched Git also checks external worktree additions; stock-Git callers can run `stagehand policy preflight` first. Checks do not reserve space: concurrent creation, a new checkout's size, or subsequent build growth can exceed a budget. Subsequent admission sees actual usage and refuses more allocation. Limits never delete existing files. Unevaluable configured budgets block admission; event notifications warn without rejecting ordinary checkout.
 
+## Configuration
+
+Run `stagehand config` to see the selected file, effective settings and commands to change them. Inspection is read-only. Use `stagehand config --json` in scripts.
+
+Help and settings use Charmed’s Sage Midnight colors in a terminal. Set `NO_COLOR` for plain text. Pipes, `TERM=dumb`, and JSON output omit terminal styling.
+
+![Stagehand showing archive cleanup enabled, zero grace period and commands to change the settings](docs/screenshots/config.png)
+
+```sh
+stagehand config --archive-cleanup on --grace-period 24h
+stagehand status                    # Check the owner ID and owner status
+stagehand prune --all               # Preview eligible worktrees
+```
+
+Use `stagehand config --archive-cleanup off` to keep archived tasks protected. Changing the switch preserves the grace period and recovery owners. The switch also controls an installed macOS archive listener. The configuration command itself never prunes a checkout or installs a listener.
+
+Stagehand checks `STAGEHAND_CONFIG`, then `WORKTREE_CONFIG`, then `stagehand/config.json` and the legacy `worktree-manager/config.json` under `${XDG_CONFIG_HOME:-~/.config}`. Edits update the selected file. With no override or existing file, the first edit creates `stagehand/config.json`. Stagehand refuses to replace linked files or overwrite settings it cannot parse. Run `stagehand config --help` for all options.
+
 ## Full cleanup behavior
 
 `stagehand prune` retains the existing dotfiles cleanup capabilities. It previews by default. `--apply` or `-y` explicitly applies, and only candidates from that invocation's preview can be removed. Every candidate is checked again immediately before removal. Branches are preserved.
@@ -112,13 +130,7 @@ Use `--worktree PATH` for one checkout, a positional root to discover repositori
 
 `--accept-dirty`, `--accept-ignored`, `--accept-unmerged`, and `--accept-recent` relax only their respective checks. `--force` selects those four exceptions. With `--worktree PATH`, `--force` also accepts the exact managed task’s protection and its manager-owned Git lock. Preview reports this as `managed-task`. Add `--apply` to remove the checkout and finish the task after Git confirms removal. Bulk force retains task protection. Other locks, protected nested tasks, process activity, unresolved conflicts, unfinished operations, missing safety evidence, and branch retention for detached unmerged history still apply. Run targeted force while other applications and direct Git commands are idle for that checkout. The manager serializes its own operations, and direct Git commands can change the lock or checkout between checks.
 
-`--wip-push` instead preserves dirty or unmerged work on a new recovery branch, pushes the exact snapshot, verifies the remote ref, and rechecks the checkout before removal. It excludes force/dirty/ignored/unmerged acceptance flags and allows `--accept-recent`. Recovery destinations are disabled unless explicitly approved in `~/.config/stagehand/config.json`:
-
-```json
-{"recovery_allowed_github_owners": ["easypost-sandbox"]}
-```
-
-`STAGEHAND_CONFIG` can select another configuration file. Effective push URLs and rewrites are checked; publication must remain on the approved GitHub owner. Failed or uncertain publication/verification retains the checkout and any already-created recovery branch.
+`--wip-push` preserves dirty or unmerged work on a new recovery branch, pushes the exact snapshot, verifies the remote ref, and rechecks the checkout before removal. It excludes force/dirty/ignored/unmerged acceptance flags and allows `--accept-recent`. Recovery destinations are disabled unless explicitly approved. Use `stagehand config --recovery-owners owner-a,owner-b` to replace the entire GitHub allowlist or `stagehand config --recovery-owners none` to clear it. Stagehand checks effective push URLs and rewrites against the approved owners. Failed or uncertain publication or verification retains the checkout and any already-created recovery branch.
 
 When a linked checkout is already gone, prune can remove its stale Git registration. The preview labels this `remove-registration` and reports zero checkout bytes. Git must mark the registration prunable, the checkout's parent must still be available, and a surviving branch, remote-tracking ref, or tag must retain HEAD. Locks, active tasks, reserved pool slots, staged changes, in-progress Git operations, and unknown state keep the registration. From a surviving checkout of the same repository, use `--worktree PATH` to select one missing checkout. Apply rechecks the exact path and HEAD, then moves only its Git administrative directory into `worktree-policy/archived-worktree-registrations` under the common Git directory. The mutation log includes the archive path. The archive contains the administrative files, including the clean index. To recover the registration, verify its original slot is unused and move the archived directory back under `worktrees/` in the same common Git directory. With `--all`, prune also previews missing temporary repository registrations. Apply moves those records to `archived-registrations` next to the active registry, where they can be restored. The record and all of its recorded checkout paths must be absent beneath the system temporary directory. Missing durable repositories and inaccessible paths remain available for explicit reconciliation.
 
@@ -139,6 +151,8 @@ The original canonical common-Git-directory identities and JSON files under `$XD
 Octo Manager can consume task IDs and JSON through the CLI in a future adapter. This release does not change its job model or private repair repositories, migrate Treehouse leases, or change agent defaults.
 
 ## Development
+
+Stagehand uses the `backfill` adoption policy. Use Cobra for commands and flags and [Charmed](https://github.com/lanej/charmed) for terminal output. Migrate existing commands within the agreed scope and preserve their script interfaces. Prune still delegates option parsing to the embedded cleanup engine.
 
 The authored `source-code.toml` selects beta assurance for this tool, with strict Go checks and Codex project guidance. `.source-code.json` records the policy and `.agents/skills/source-code-lifecycle/references/stages.json` selects the native Go/shell command plan. Check runners and copied guidance are project-owned adaptations; review source-code setup or upgrade proposals before applying them, since upstream templates can introduce different dependencies. CI checks the explicit PR head.
 
@@ -165,18 +179,9 @@ If the local Codex App Server is available under `${CODEX_HOME:-~/.codex}/app-se
 
 ## Archived Codex tasks
 
-Archive cleanup is opt-in and applies only to manager-created Codex tasks with an exact `owner_id` match in the local Codex thread database. Add this object to `${XDG_CONFIG_HOME:-~/.config}/stagehand/config.json`, retaining any existing settings. Stagehand reads an existing Work Tree configuration until you move it to this path:
+Run `stagehand config --archive-cleanup on` to enable the archive check. Standalone Stagehand keeps it off when `archive_cleanup.enabled` is absent. If a preview still says `active task`, check the owner with `stagehand status`. The session title in the preview comes from a path match. Cleanup requires the recorded `owner_id` to match an archived Codex thread exactly. A launcher ID can show `not_found` even when a thread from that directory was archived.
 
-```json
-{
-  "archive_cleanup": {
-    "enabled": true,
-    "grace_period": "0"
-  }
-}
-```
-
-`0` makes a task eligible on the first sweep after archival. Set a longer grace period such as `24h` or `7d` to delay eligibility. The clock starts at the later of archival and last thread activity; changing the setting affects the next sweep. Missing timestamps, unavailable SQLite metadata, an unarchived owner, or an unarchived thread working inside the checkout retain protection. An absent setting disables archive cleanup. `STAGEHAND_CONFIG` can select another settings file, and `CODEX_HOME` selects the Codex state directory. The newest numeric `state_*.sqlite` database is read without modification; unsupported schemas retain worktrees.
+The default grace period of `0` adds no wait after archival. The separate HEAD age check still applies. Use `stagehand config --grace-period 7d` to wait a week from the later of archival and last thread activity. Missing timestamps, unavailable SQLite metadata, an unarchived owner, or an unarchived thread working inside the checkout retain protection. Stagehand reads the newest numeric `state_*.sqlite` database in `${CODEX_HOME:-~/.codex}` without modifying it. Unsupported schemas retain worktrees.
 
 ```sh
 stagehand prune --all --json                      # Preview cleanup across registered repositories

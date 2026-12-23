@@ -138,7 +138,7 @@ func (p *policy) codexArchiveSchedule(owner string) (map[string]time.Time, error
 	pending := make(map[string]time.Time)
 
 	config, err := readSettings()
-	if err != nil || !config.ArchiveCleanup.Enabled {
+	if err != nil || !config.ArchiveCleanup.isEnabled() {
 		return pending, err
 	}
 
