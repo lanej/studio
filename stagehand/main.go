@@ -78,6 +78,7 @@ Usage: stagehand COMMAND [OPTIONS]
          [--path PATH] [--repo PATH] [--json] [--verbose]
   finish [PATH] [--json] [--verbose]  Remove the current or specified clean managed checkout
   status [--owner-id ID] [--json]    Inspect all repositories or tasks by owner
+  config [OPTIONS] [--json]         Show settings or change archive cleanup and recovery
   install-codex-hook [--print]       Install the local Codex archive event hook (macOS)
   prune [OPTIONS] [ROOT]             Preview; --apply/-y explicitly removes
   prune --all [OPTIONS]              Inspect all known repositories
@@ -90,7 +91,7 @@ Pruning includes --worktree PATH, -a HOURS, -b BASE, --refresh, --min-size SIZE,
 --accept-unmerged, --accept-recent and --force. With --worktree PATH, --force
 also accepts the selected task's protection and its manager-owned Git lock.
 Other locks, active processes and unfinished Git operations still prevent removal.
-Run stagehand prune --help for the complete cleanup contract.
+Run stagehand config --help for settings and stagehand prune --help for cleanup rules.
 
 Create defaults to <primary>/.worktrees/<agent>-<8-hex> and a matching
 worktree/<agent>-<8-hex> branch. Codex, Claude, Pi, Gemini CLI and OpenCode
@@ -103,7 +104,7 @@ Detected callers receive JSON for create, finish, and status. Create and finish
 return compact task records by default. Use --verbose for the full task record.
 
 Installed runtime: Git; cleanup also needs Bash, lsof and standard Unix tools.
-Codex session reporting uses optional sqlite3. No Python or Go installation needed.`)
+Codex session reporting and archive cleanup require sqlite3. No Python or Go installation needed.`)
 
 		return 0, err
 	}
@@ -115,6 +116,8 @@ Codex session reporting uses optional sqlite3. No Python or Go installation need
 
 	command, rest := args[0], args[1:]
 	switch command {
+	case "config":
+		return p.configCommand(rest)
 	case "hooks":
 		return p.hooksConfig(rest)
 	case "install-codex-hook":

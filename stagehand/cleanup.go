@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,73 +20,14 @@ import (
 var cleanupEngine []byte
 
 type settings struct {
-	ArchiveCleanup              archiveSettings `json:"archive_cleanup"`
-	RecoveryAllowedGitHubOwners []string        `json:"recovery_allowed_github_owners"`
+	ArchiveCleanup              archiveSettings `json:"archive_cleanup,omitzero"`
+	RecoveryAllowedGitHubOwners []string        `json:"recovery_allowed_github_owners,omitzero"`
 }
 
 var (
 	ownerPattern       = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 	recoveryURLPattern = regexp.MustCompile(`^(?:https://github[.]com/|git@github[.]com:|ssh://git@github[.]com(?::22)?/)([a-z0-9][a-z0-9-]*)/[a-z0-9][a-z0-9._-]*$`)
 )
-
-func readSettings() (settings, error) {
-	path := os.Getenv("STAGEHAND_CONFIG")
-	if path == "" {
-		path = os.Getenv("WORKTREE_CONFIG")
-	}
-
-	explicitPath := path != ""
-
-	var previousPath string
-
-	if path == "" {
-		root := os.Getenv("XDG_CONFIG_HOME")
-		if root == "" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return settings{}, err
-			}
-
-			root = filepath.Join(home, ".config")
-		}
-
-		path = filepath.Join(root, "stagehand", "config.json")
-		previousPath = filepath.Join(root, "worktree-manager", "config.json")
-	}
-	//nolint:gosec // rationale: This is an explicit caller-owned configuration file.
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) && !explicitPath {
-		data, err = os.ReadFile(previousPath) //nolint:gosec // rationale: This is the previous user configuration path.
-		if errors.Is(err, os.ErrNotExist) {
-			return settings{}, nil
-		}
-	}
-
-	if err != nil {
-		return settings{}, err
-	}
-
-	var config settings
-
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-
-	if err = decoder.Decode(&config); err != nil {
-		return settings{}, err
-	}
-
-	for _, owner := range config.RecoveryAllowedGitHubOwners {
-		if !ownerPattern.MatchString(owner) {
-			return settings{}, fmt.Errorf("invalid approved GitHub owner: %q", owner)
-		}
-	}
-
-	if _, err := archiveGrace(config.ArchiveCleanup); err != nil {
-		return settings{}, err
-	}
-
-	return config, nil
-}
 
 func recoveryAllowed(raw string) (bool, error) {
 	config, err := readSettings()
@@ -104,14 +44,15 @@ func recoveryAllowed(raw string) (bool, error) {
 }
 
 type cleanupRequest struct {
-	Args         []string
-	Capture      bool
-	Registered   []string // Common Git directories for the initial --all scan.
-	Repositories []string
-	ForceTaskID  string
-	Candidates   []string
-	Stale        []string
-	Archived     []string
+	Args            []string
+	Capture         bool
+	Registered      []string // Common Git directories for the initial --all scan.
+	Repositories    []string
+	ForceTaskID     string
+	ArchiveDisabled bool
+	Candidates      []string
+	Stale           []string
+	Archived        []string
 }
 type cleanupResult struct {
 	Diagnostics []byte
@@ -150,6 +91,10 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 		if !strings.HasPrefix(key, "WORKTREE_MANAGER_") && key != "TMPDIR" {
 			filtered = append(filtered, value)
 		}
+	}
+
+	if request.ArchiveDisabled {
+		filtered = append(filtered, "WORKTREE_MANAGER_ARCHIVE_DISABLED=1")
 	}
 
 	if request.ForceTaskID != "" {
@@ -353,7 +298,10 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	}
 
 	if !apply && !machine {
-		result, err := p.runCleanup(cleanupRequest{Args: cleanArgs, Registered: registered, ForceTaskID: forcedTask.ID, Archived: archiveFields})
+		result, err := p.runCleanup(cleanupRequest{
+			Args: cleanArgs, Registered: registered, ForceTaskID: forcedTask.ID, Archived: archiveFields,
+			ArchiveDisabled: !config.ArchiveCleanup.isEnabled(),
+		})
 		staleRows, staleErr := processStaleRepositories(staleRepositories, false)
 
 		return result.Status, errors.Join(err, staleErr, showStaleRepositories(staleRows, len(result.Missing)))
