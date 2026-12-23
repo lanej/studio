@@ -3,6 +3,7 @@
 package acceptance
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -39,6 +40,12 @@ func TestCharmedCLI(t *testing.T) {
 	}
 
 	data := cleanupTerminal(f, f.repo, "json", `exec "$WORKTREE_BINARY" config --json`)
+	// macOS script echoes EOF and two backspaces when its stdin is closed.
+	// Remove only that prefix so any styling from Stagehand still fails JSON decoding.
+	if runtime.GOOS == "darwin" {
+		data.stdout = strings.TrimPrefix(data.stdout, "^D\b\b")
+	}
+
 	lifecycleCheck(t, data.code == 0 && lifecycleJSON(t, data.stdout)["command"] == "config", "terminal JSON invalid: %v", data)
 
 	f.env["TERM"] = "dumb"
