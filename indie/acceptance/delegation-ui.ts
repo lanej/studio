@@ -18,7 +18,11 @@ import {
   writeJson,
 } from "./pi-terminal-fixture.ts";
 
+const codex = "gpt-5-lead";
+const claude = "claude-lead";
+const steer = "Confirm the retry limit and cite the path.";
 const home = await temporary("indie-delegation-ui-");
+const reading = Promise.withResolvers<undefined>();
 const explorer = Promise.withResolvers<undefined>();
 const reviewer = Promise.withResolvers<undefined>();
 const held = Promise.withResolvers<undefined>();
@@ -38,7 +42,7 @@ const server = Bun.serve({
     const text = messageText(last);
     const model = request.model;
     assert(model !== undefined);
-    if (model !== "lead") {
+    if (model !== "lead" && model !== codex && model !== claude) {
       const history = request.messages.map(messageText).join("\n");
       if (!request.tools || request.tools.length === 0) {
         assert.equal(model, "reviewer");
@@ -86,6 +90,11 @@ const server = Bun.serve({
         assert.match(history, /Summary of the retry review/u);
         return complete({ role: "assistant", content: "Idle summary verified." }, model);
       }
+      if (text === steer) {
+        assert.equal(model, "explorer");
+        assert.match(history, /maxAttempts = 3/u);
+        return complete({ role: "assistant", content: "Three attempts in queue.ts." }, model);
+      }
       const followups = new Map([
         [
           "What happens if all clients retry together?",
@@ -117,11 +126,12 @@ const server = Bun.serve({
         await held.promise;
       }
       seen.add(model);
+      if (model === "explorer") reading.resolve(undefined);
       await (model === "explorer" ? explorer : reviewer).promise;
       return complete(
         {
           role: "assistant",
-          content: model === "explorer" ? "Three attempts in queue.ts." : "No delay between retries.",
+          content: model === "explorer" ? "I checked the queue." : "No delay between retries.",
         },
         model,
       );
@@ -139,11 +149,49 @@ const server = Bun.serve({
         model,
       );
     }
+    const tools = request.tools.map((entry) => entry.function.name);
+    const instructions = request.messages
+      .filter((entry) => ["system", "developer"].includes(entry.role))
+      .map(messageText)
+      .join("\n");
+    if (model === codex) {
+      for (const name of ["spawn_agent", "send_message", "followup_task"]) assert.ok(tools.includes(name));
+      assert.ok(!tools.some((name) => ["Agent", "SendMessage", "resume_agent"].includes(name)));
+      assert.match(instructions, /Use followup_task/u);
+    }
+    if (model === claude) {
+      assert.ok(tools.includes("Agent") && tools.includes("SendMessage"));
+      assert.ok(!tools.some((name) => ["spawn_agent", "send_message", "followup_task", "resume_agent"].includes(name)));
+      assert.match(instructions, /Use SendMessage/u);
+    }
+    if (text === "Try messaging the idle analyst") {
+      return complete(
+        tool("send_message", { target: "retry_analyst", message: "Do not start another turn." }, "idle"),
+        model,
+        "tool_calls",
+      );
+    }
+    if (last.tool_call_id === "idle") {
+      assert.match(text, /idle.*followup_task/u);
+      return complete(
+        tool(
+          "followup_task",
+          { target: "/root/retry_analyst", message: "Summarize the review for the lead", wait: true },
+          "continue",
+        ),
+        model,
+        "tool_calls",
+      );
+    }
+    if (last.tool_call_id === "continue") {
+      assert.match(text, /Add jitter in the caller/u);
+      return complete({ role: "assistant", content: "Codex follow-up confirmed." }, model);
+    }
     if (text === "Ask the retry analyst to summarize") {
       return complete(
         tool(
-          "resume_agent",
-          { name: "retry_analyst", message: "Summarize the review for the lead", wait: true },
+          "SendMessage",
+          { to: "retry_analyst", summary: "Review findings", message: "Summarize the review for the lead", wait: true },
           "resume",
         ),
         model,
@@ -155,19 +203,33 @@ const server = Bun.serve({
       return complete({ role: "assistant", content: "The retry analyst resumed with context." }, model);
     }
     if (text === "Check the foreground setting") {
+      assert.equal(model, claude);
       return complete(
-        tool("spawn_agent", { role: "explorer", brief: "Read queue.ts" }, "foreground"),
+        tool(
+          "Agent",
+          {
+            description: "Read the queue",
+            prompt: "Read queue.ts",
+            subagent_type: "Explore",
+            run_in_background: false,
+          },
+          "foreground",
+        ),
         model,
         "tool_calls",
       );
     }
     if (last.tool_call_id === "foreground") {
-      assert.match(text, /Three attempts in queue.ts/u);
+      assert.match(text, /I checked the queue/u);
       return complete({ role: "assistant", content: "Foreground report confirmed." }, model);
     }
     if (text === "Override the setting") {
       return complete(
-        tool("spawn_agent", { role: "explorer", wait: false, brief: "Hold for cancellation" }, "cancel"),
+        tool(
+          "Agent",
+          { description: "Test cancellation", prompt: "Hold for cancellation", run_in_background: true },
+          "cancel",
+        ),
         model,
         "tool_calls",
       );
@@ -176,21 +238,38 @@ const server = Bun.serve({
       const id = /^Started explorer ([a-f0-9]{8})/u.exec(text)?.[1];
       assert(id !== undefined);
       cancelId = id;
+      return complete(
+        tool("SendMessage", { to: id, message: "Keep waiting for cancellation." }, "live"),
+        model,
+        "tool_calls",
+      );
+    }
+    if (last.tool_call_id === "live") {
+      assert.match(text, /Queued a message/u);
       return complete({ role: "assistant", content: "Waiting for cancellation." }, model);
     }
     if (text.startsWith("Inspect the retry")) {
-      return complete(tool("spawn_agent", { role: "explorer", brief: assignments[0] }, "inspect"), model, "tool_calls");
+      return complete(
+        tool("spawn_agent", { task_name: "queue_explorer", message: assignments[0] }, "inspect"),
+        model,
+        "tool_calls",
+      );
     }
     if (last.tool_call_id === "inspect") {
-      assert.match(text, /Started explorer .* named explorer on /u);
+      assert.match(text, /Started explorer .* named queue_explorer on /u);
       return complete(
-        tool("spawn_agent", { role: "reviewer", name: "retry_analyst", brief: assignments[1] }, "review"),
+        tool("spawn_agent", { agent_type: "reviewer", task_name: "retry_analyst", message: assignments[1] }, "review"),
         model,
         "tool_calls",
       );
     }
     if (last.tool_call_id === "review") {
       assert.match(text, /Started reviewer .* named retry_analyst on /u);
+      await reading.promise;
+      return complete(tool("send_message", { target: "queue_explorer", message: steer }, "steer"), model, "tool_calls");
+    }
+    if (last.tool_call_id === "steer") {
+      assert.match(text, /Queued a message for queue_explorer/u);
       return complete(
         { role: "assistant", content: "I’ll check the caller while both agents inspect the queue." },
         model,
@@ -205,16 +284,22 @@ const server = Bun.serve({
 try {
   assert(server.port !== undefined);
   const roles = Object.values(AgentRole);
-  const config = {
-    profile: Object.fromEntries(roles.map((model) => [model, { provider: "fixture", model, reasoning: "off" }])),
+  const configuration = (lead: string) => ({
+    profile: Object.fromEntries(
+      roles.map((role) => [
+        role,
+        { provider: "fixture", model: role === AgentRole.Lead ? lead : role, reasoning: "off" },
+      ]),
+    ),
     integrations: { worktrees: { enabled: true } },
     keybindings: { lead: { openAgents: "ctrl+;" } },
-  };
+  });
+  const config = configuration(claude);
   const { project, env } = await fixtureHome(home, {
     port: server.port,
     projectName: "queue",
-    config,
-    models: roles.map((id) => ({ id, contextWindow: 400000, maxTokens: 4096 })),
+    config: configuration(codex),
+    models: [...roles, codex, claude].map((id) => ({ id, contextWindow: 400000, maxTokens: 4096 })),
   });
   env["XDG_STATE_HOME"] = join(home, "state");
   const git = (...args: string[]) => run("git", args, { cwd: project, env, timeout: 15_000 });
@@ -226,17 +311,17 @@ try {
   await writeFile(join(project, "reference.txt"), reference);
   await git("add", "queue.ts", ".gitignore", "reference.txt");
   await git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "Add retry policy");
-  const launch = (session = join(home, "lead.jsonl")) =>
+  const launch = (lead: string, session = join(home, "lead.jsonl")) =>
     new PiTerminal({
       project,
       env,
       session,
-      model: "fixture/lead",
+      model: "fixture/" + lead,
       output: outputArgument(),
       columns: 100,
       rows: 27,
     });
-  let term = launch();
+  let term = launch(codex);
   try {
     await term.wait(() => term.text().includes("~/queue") && term.text().includes("lead"), "Indie startup", 30_000);
     const footer = () => term.screen.display.at(-1) ?? "";
@@ -261,8 +346,8 @@ try {
     const draft = "Also check the timeout path.";
     await term.send(draft);
     await term.keys(["\x1b[59;5u"]);
-    await term.contains("↳ explorer");
-    assert.ok(footer().includes("↳ explorer"));
+    await term.contains("↳ queue_explorer");
+    assert.ok(footer().includes("↳ queue_explorer"));
     await term.contains("read queue.ts");
     assert.ok(!term.text().includes("maxAttempts = 3"));
     await term.send("\x0f");
@@ -298,7 +383,7 @@ try {
     assert.ok(footer().includes("✧ 1") && !footer().includes("↳"));
     await term.resize(100, 27);
     await term.send("\x15");
-    await term.keys(["/agents explorer", "\r"]);
+    await term.keys(["/agents queue_explorer", "\r"]);
     await term.contains("Keep looking at the caller.");
     await term.contains("Check **timeouts** too.");
     await term.send("\x1b");
@@ -312,7 +397,14 @@ try {
     await term.contains("Reviewer ✓ complete");
     await term.contains("Explorer ✓ complete");
     await term.capture("finished");
+    await term.keys(["Try messaging the idle analyst", "\r"]);
+    await term.contains("Codex follow-up confirmed.");
     await writeJson(join(home, "config.json"), { ...config, delegation: { background: false } });
+    await term.keys(["/studio-profile", "\r"]);
+    await term.wait(
+      async () => (await readFile(join(home, "lead.jsonl"), "utf8")).includes(claude),
+      "Switch the lead to Claude",
+    );
     await term.keys(["Check the foreground setting", "\r"]);
     await term.contains("Foreground report confirmed.");
     await term.keys(["Override the setting", "\r"]);
@@ -321,6 +413,7 @@ try {
       "A per-call override should start a background job",
       15_000,
     );
+    await term.contains("Waiting for cancellation.");
     await term.keys(["/agents " + cancelId, "\r"]);
     await term.contains("Hold for cancellation");
     await term.keys(["Try again later", "\r"]);
@@ -355,7 +448,7 @@ try {
       "-am",
       "Change reference",
     );
-    term = launch();
+    term = launch(claude);
     await term.contains("~/queue");
     await term.keys(["/agents RETRY_ANALYST", "\r"]);
     await term.contains("↳ retry_analyst");
@@ -366,6 +459,7 @@ try {
     await term.send("\x1b");
     await term.keys(["Ask the retry analyst to summarize", "\r"]);
     await term.contains("The retry analyst resumed with context.");
+    await captureFrom("claude", "Ask the retry analyst to summarize");
     const after = await savedAnalyst();
     assert.equal(after.sessionFile, before.sessionFile);
     assert.equal(after.session, before.session);
@@ -416,11 +510,11 @@ try {
     await term.close();
     term.screen.dispose();
     await writeJson(join(home, "config.json"), {
-      ...config,
+      ...configuration("lead"),
       idleCompaction: { idleMs: 7000, minimumContextPercent: 10 },
       idleTrim: { cacheTtlMsByRoute: { "fixture/lead": 2000 } },
     });
-    term = launch(seedLead(project));
+    term = launch("lead", seedLead(project));
     await term.contains("Compact in");
     await term.contains("Trim next turn");
     await term.capture("lead-idle");

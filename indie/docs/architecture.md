@@ -34,7 +34,11 @@ Standalone plans store task reports in `localProgress` alongside the draft. The 
 
 ### Interactive delegation
 
+The [delegation adapter](../model-tools/dialects/delegation.ts) selects the model family’s tool names and schemas when the lead starts or changes profile. Codex uses `spawn_agent`, `send_message` and `followup_task`. Claude uses `Agent` and `SendMessage`. Other models keep `spawn_agent` and `resume_agent`. Each maps to the same specialist records. The host checks registration source and schema identity before admitting a tool. The configured profiles retain control of model selection and read-only access.
+
 The [lead adapter](../lead/extensions/delegation.ts) validates the profile, reserves one of two slots, captures HEAD and persists the attempt before returning a background receipt. [Child execution](../delegation/execute.ts) serializes Stagehand checkout creation within the host because the manager rejects overlapping mutations. The children inspect their snapshots concurrently. The original allocation, uncertainty and archive guards apply through settlement. Morris research and non-TUI tools return the final receipt inline.
+
+A lead message to an active specialist rechecks the profile and queues literal text through Pi steering. During allocation, the turn buffers messages until the child starts. The specialist view records a message when Pi delivers it. `send_message` leaves idle specialists asleep. `followup_task` and `SendMessage` can start another turn on the original session. Morris research only accepts a follow-up after settlement.
 
 The [agent view](../lead/extensions/agents.ts) publishes the active count to the [shared footer](../lead/footer.ts). Each [specialist conversation](../delegation/view.ts) uses Pi’s user and assistant messages, tool renderers and Markdown editor. The footer identifies the selected specialist and pinned revision. Each conversation owns its draft while the lead session stays live. Renderers receive public text and snapshot results. The specialist retains its original read-only tools. The lead receives reports for its own tool calls. Direct operator follow-ups share the same specialist history and leave the lead idle. One pending follow-up can run after successful settlement. Cancellation restores it to the draft. Shutdown and branch navigation suppress late reports.
 

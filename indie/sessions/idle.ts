@@ -22,6 +22,10 @@ export interface IdleSessionHost extends Omit<IdleHost, "snapshot"> {
   snapshot(): Omit<IdleSnapshot, "dialogs" | "children">;
 }
 
+export function couldStartChild(name: string): boolean {
+  return /subagent|delegate|spawn_agent|resume_agent|^Agent$|^SendMessage$|^followup_task$/u.test(name);
+}
+
 /** Unknown child work outlives controller replacement during tree navigation and compaction. */
 export class IdleSession {
   private controller: IdleCompactor | undefined;
@@ -93,7 +97,7 @@ export class IdleSession {
 
   toolStart(name: string): void {
     // Unknown third-party tools have no reliable completion signal. Only a new session clears this guard.
-    if (/subagent|delegate|spawn_agent|resume_agent/.test(name)) this.childWork = true;
+    if (couldStartChild(name)) this.childWork = true;
     this.activity();
   }
 

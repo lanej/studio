@@ -11,11 +11,16 @@ export function specialistName(attempt: Attempt): string {
   return attempt.name ?? "Agent-" + attempt.id.slice(0, 8);
 }
 
-export function chooseName(records: readonly Attempt[], role: Attempt["role"], requested?: string): string {
+export function chooseName(
+  records: readonly Attempt[],
+  role: Attempt["role"],
+  requested?: string,
+  followup = "resume_agent",
+): string {
   const taken = new Set(records.map((record) => specialistName(record).toLowerCase()));
   if (requested !== undefined) {
     const name = nameSchema.parse(requested);
-    if (taken.has(name.toLowerCase())) throw new Error(name + " already exists. Use resume_agent to continue.");
+    if (taken.has(name.toLowerCase())) throw new Error(`${name} already exists. Use ${followup} to continue.`);
     return name;
   }
   if (!taken.has(role)) return role;

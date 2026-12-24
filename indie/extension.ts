@@ -26,8 +26,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { z } from "zod";
 import { registerArchives } from "./lead/extensions/archives.ts";
 import { registerDirectory } from "./lead/extensions/directory.ts";
-import { delegateTool, resumeTool } from "./delegation/contracts.ts";
-import { registerDelegation } from "./lead/extensions/delegation.ts";
+import { admittedDelegation, registerDelegation } from "./lead/extensions/delegation.ts";
 import { dispatchGate } from "./execution/capabilities.ts";
 import { type StudioConfig, defaultDisplayRefresh, loadConfig, requireProfile } from "./config.ts";
 import { contextSize, idleLabels, type IdleStatus } from "./sessions/idle-status.ts";
@@ -152,7 +151,7 @@ export function registerStudio(
       documentPending() ||
       discovery?.pending() === true ||
       delegation.blocks(ctx.sessionManager.getSessionId()),
-    [delegateTool, resumeTool],
+    (name, ctx) => admittedDelegation(pi, name, ctx.model?.id),
   );
   registerArchives(pi);
   const readDirectory = registerDirectory(
@@ -322,8 +321,8 @@ export function registerStudio(
   pi.on(PiEvent.PromptEnd, () => {
     idle.promptEnd();
   });
-  pi.on(PiEvent.ToolStart, (event) => {
-    if (event.toolName === delegateTool || event.toolName === resumeTool) idle.activity();
+  pi.on(PiEvent.ToolStart, (event, ctx) => {
+    if (admittedDelegation(pi, event.toolName, ctx.model?.id)) idle.activity();
     else idle.toolStart(event.toolName);
   });
 

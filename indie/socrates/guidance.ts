@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 export const frozenDiscoveryTurn = "studio:socrates-frozen";
 
-export async function socratesGuidance(markdown = false): Promise<string> {
+export async function socratesGuidance(markdown = false, researchCall?: string): Promise<string> {
   try {
     const skill = new URL("../resources/socrates/", import.meta.url);
     const [entrypoint, procedure, dataChangePlanning, host] = await Promise.all([
@@ -24,7 +24,18 @@ export async function socratesGuidance(markdown = false): Promise<string> {
         "\n\n" +
         markdownGuide
       : host;
-    return [dialogue, dataChangePlanning, instructions].join("\n\n");
+    const guidance = [dialogue, dataChangePlanning, instructions].join("\n\n");
+    if (researchCall === undefined) return guidance;
+    // The shared skill and the host each include a generic delegation example.
+    return guidance
+      .replace(
+        'call `spawn_agent` with `role: "explorer"`, `purpose: "research"`, and one self-contained `brief`',
+        researchCall,
+      )
+      .replace(
+        'call `spawn_agent` with `{role:"explorer",purpose:"research",brief:"one self-contained question"}`',
+        researchCall,
+      );
   } catch (cause) {
     throw new Error("Cannot load the shared dialogue procedure for Morris from the installed Indie package", { cause });
   }

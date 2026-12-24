@@ -800,6 +800,77 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   assert.ok(governedClaude.includes("grep"));
   assert.ok(!governedClaude.includes("Grep"));
 
+  // Inspect the native Responses and Messages wire schemas. Only Indie-specific
+  // controls may be extra. Neither model should have to supply the legacy brief or role.
+  const previousConfig = process.env["STUDIO_CONFIG"];
+  const configPath = join(cwd, "delegation.json");
+  process.env["STUDIO_CONFIG"] = configPath;
+  t.after(() => {
+    if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
+    else process.env["STUDIO_CONFIG"] = previousConfig;
+  });
+  for (const model of [codex, claude]) {
+    const selection = { provider: model.provider, model: model.id, reasoning: "off" };
+    await writeFile(
+      configPath,
+      JSON.stringify({
+        profile: { lead: selection, explorer: selection, reviewer: selection, worker: selection },
+        integrations: { worktrees: { enabled: true, executable: process.execPath } },
+      }),
+    );
+    const setup = await createAgentSessionServices({
+      cwd,
+      agentDir: cwd,
+      modelRuntime,
+      settingsManager: services.settingsManager,
+      resourceLoaderOptions: {
+        noExtensions: true,
+        noSkills: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        extensionFactories: [
+          (pi) => {
+            registerModelTools(pi);
+            registerDelegation(pi, () => undefined);
+          },
+        ],
+      },
+    });
+    const runtime = await createAgentSessionFromServices({
+      services: setup,
+      model,
+      sessionManager: SessionManager.create(cwd, join(cwd, "delegation-sessions")),
+    });
+    try {
+      await runtime.session.bindExtensions({ mode: "rpc" });
+      requests.length = 0;
+      replies.push(model === codex ? responsesReply() : messagesReply());
+      await runtime.session.prompt("Inspect the delegation contracts");
+      const tools = payload.parse(requests[0]).tools;
+      const check = (name: string, required: string[], optional: string[] = []) => {
+        const tool = tools.find((entry) => entry.name === name);
+        assert.ok(tool, name);
+        const shape = schema.parse(tool[model === codex ? "parameters" : "input_schema"]);
+        assert.deepEqual(shape.required.toSorted(), required.toSorted(), name);
+        for (const key of [...required, ...optional]) assert.ok(key in shape.properties, name + "." + key);
+      };
+      if (model === codex) {
+        check("spawn_agent", ["task_name", "message"], ["agent_type", "wait", "purpose"]);
+        check("followup_task", ["target", "message"]);
+        check("send_message", ["target", "message"]);
+        assert.ok(!tools.some((item) => ["Agent", "SendMessage", "resume_agent"].includes(item.name)));
+      } else {
+        check("Agent", ["description", "prompt"], ["name", "subagent_type", "run_in_background", "purpose"]);
+        check("SendMessage", ["to", "message"], ["summary"]);
+        assert.ok(
+          !tools.some((item) => ["spawn_agent", "resume_agent", "followup_task", "send_message"].includes(item.name)),
+        );
+      }
+    } finally {
+      runtime.session.dispose();
+    }
+  }
+
   // Exercise the actual task-bound planning gate with a real Pi registry.
   const attempts = new Attempts(join(cwd, "attempts"));
   t.after(() => {
@@ -904,7 +975,9 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
     );
     assert.ok(!managedTools.some((name) => socratesTools.includes(name)));
     assert.ok(managedTools.includes("read"));
-    assert.ok(!managedTools.includes(delegateTool));
+    assert.ok(
+      !managedTools.includes(delegateTool) && !managedTools.includes("Agent") && !managedTools.includes("SendMessage"),
+    );
     assert.ok(!managedTools.some((name) => ["Read", "Bash", "Edit", "Write", "write", "edit", "bash"].includes(name)));
     const alias = lastClaudeToolResult(requests[1], "toolu_RenderMermaid");
     const canonical = lastClaudeToolResult(requests[2], "toolu_render_mermaid");

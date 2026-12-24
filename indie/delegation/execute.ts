@@ -54,6 +54,13 @@ export async function executeChild(
 ): Promise<string> {
   const { attempt: record, brief } = agent;
   const { id, source, role, purpose } = record;
+  // A background receipt can arrive before Stagehand has allocated the checkout.
+  // Buffer directions until this turn starts. Keep them separate from the operator's draft.
+  const pending: string[] = [];
+  agent.steer = (message) => {
+    abort.throwIfAborted();
+    pending.push(message);
+  };
   let child: AgentSession | undefined;
   let unsubscribe: (() => void) | undefined;
   try {
@@ -110,7 +117,24 @@ export async function executeChild(
           if ("resumeSessionFile" in launch) {
             await prepareResume(session, agent, launch.message, launch.config, abort);
           }
+          const directions = new WeakMap<object, string>();
+          const queue = (text: string) => {
+            abort.throwIfAborted();
+            // Deliver literal text without expanding slash commands or prompt templates.
+            const message = { role: "user" as const, content: text, timestamp: Date.now() };
+            directions.set(message, text);
+            session.agent.steer(message);
+          };
           unsubscribe = session.subscribe((event) => {
+            if (event.type === "agent_start") {
+              agent.steer = queue;
+              for (const text of pending.splice(0)) queue(text);
+            }
+            if (event.type === "agent_end") agent.steer = undefined;
+            if (event.type === "message_end" && event.message.role === "user") {
+              const direction = directions.get(event.message);
+              if (direction !== undefined) agent.steeringDelivered(direction);
+            }
             agent.observe(event);
             if (event.type === "message_end" && event.message.role === "assistant") {
               agent.totals = sessionTotals(session.sessionManager.getEntries());
@@ -148,6 +172,7 @@ export async function executeChild(
     agent.finish(reason);
     throw error;
   } finally {
+    agent.steer = undefined;
     unsubscribe?.();
     child?.dispose();
   }

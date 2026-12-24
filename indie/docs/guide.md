@@ -465,7 +465,7 @@ Run `bun acceptance/terminal.ts` to exercise discovery, task navigation and deta
 
 ## Delegation and archives
 
-An interactive lead can run two specialists at once. The status line shows the active count beside the model, for example `✧ 2`. Each specialist has a name, a role and a conversation. The lead is encouraged to choose a name that describes the work, such as `retry_analyst`. You can also specify a name. If the lead omits it, Indie uses the role and adds a number when needed, such as `reviewer` or `reviewer_2`. Use `/agents retry_analyst` to continue that conversation, including after reopening the same lead session. Names are case insensitive. A unique ID prefix of at least four characters also works.
+An interactive lead can run two specialists at once. The status line shows the active count beside the model, for example `✧ 2`. Each specialist has a name, a role and a conversation. The lead is encouraged to choose a name that describes the work, such as `retry_analyst`. You can also specify a name. For tools that allow an unnamed assignment, Indie falls back to the role and adds a number when needed, such as `reviewer` or `reviewer_2`. Use `/agents retry_analyst` to continue that conversation, including after reopening the same lead session. Names are case insensitive. A unique ID prefix of at least four characters also works.
 
 Specialists use the same messages, tool output, Markdown editor and status line as the lead. Look for `↳ retry_analyst` in the status line to see who will receive your message. The count beside the model still covers all running specialists.
 
@@ -483,9 +483,21 @@ Specialists use the same messages, tool output, Markdown editor and status line 
 
 Direct replies stay in the specialist conversation and do not start a lead turn. The specialist can use that history if the lead asks it for another report. The screen displays recent public messages and tool excerpts. The saved Pi conversation retains the full history. Resume checks the original lead, branch, model profile, session file and Stagehand checkout. The specialist keeps its original committed snapshot even when the lead moves to a newer commit. Start another specialist for a new revision or if the original checkout was pruned.
 
-Delegation requires a persistent lead session, the configured global lead model and an enabled, installed worktree manager. Use `/studio-profile` to apply the profile if needed. Set `delegation.enabled = false` to opt out. The lead uses `spawn_agent` with an optional `name` and `resume_agent` with `name` and `message`. Interactive calls return a receipt and deliver the report to the lead automatically. Set `delegation.background = false` for synchronous calls. Indie reads this setting on each assignment. An explicit `wait: true` or `wait: false` overrides it for that call. Morris research stays bound to its original discovery. Research and non-TUI tool calls always wait for the final report.
+Delegation requires a persistent lead session, the configured global lead model and an enabled, installed worktree manager. Use `/studio-profile` to apply the profile if needed. Set `delegation.enabled = false` to opt out.
 
-Give an Explorer a self-contained question. Give a Reviewer the capability, intended base and available verification evidence so it can trace a representative case independently. Both receive a fresh context with read-only snapshot tools in an isolated checkout at the current commit. They cannot see the lead conversation or uncommitted files. During Morris discovery, `{role:"explorer",purpose:"research",brief:"<factual question>"}` returns bounded findings tied to the selected discovery and commit. Use the private Morris research workspace for writable experiments. Configure the provider and model catalog through Pi. Unload standalone subagent packages for managed sessions.
+The lead sees the tools for its model family. A question mark marks an optional parameter.
+
+| Lead | Start a specialist | Contact a specialist |
+| --- | --- | --- |
+| Codex | `spawn_agent(task_name, message, agent_type?)` | `send_message(target, message)` while running. `followup_task(target, message)` while running or idle. |
+| Claude Code | `Agent(description, prompt, name?, subagent_type?, run_in_background?)` | `SendMessage(to, message, summary?)` while running or idle. |
+| Other models | `spawn_agent(role, brief, name?)` | `resume_agent(name, message)` when idle. |
+
+Use a short descriptive `task_name` or `name`. The assignment defines the specialty. The type selects a configured read-only profile. Codex and Claude default to Explorer and accept `reviewer` for independent review. A message to a running specialist queues guidance for its next model request. An idle specialist resumes on the original snapshot. Changing the lead model with `/studio-profile` changes the available tools and preserves specialist history.
+
+Interactive assignments return a receipt and deliver the report to the lead automatically. Set `delegation.background = false` for synchronous calls. Indie reads this setting on each assignment. An optional `wait` on a new or resumed turn overrides it. Claude also accepts `run_in_background`, which must agree with `wait` if both are supplied. Morris research and non-TUI calls always wait for the report.
+
+Give an Explorer a self-contained question. Give a Reviewer the capability, intended base and available verification evidence so it can trace a representative case independently. Both receive a fresh context with read-only snapshot tools in an isolated checkout at the current commit. They cannot see the lead conversation or uncommitted files. During Morris discovery, use the Explorer profile with `purpose: "research"` and a factual question to get findings tied to the selected discovery and commit. Use the private Morris research workspace for writable experiments. Configure the provider and model catalog through Pi. Unload standalone subagent packages for managed sessions.
 
 Studio loads the pinned tintinweb runner through a small adapter. The configuration command prepares that runner after the package install. Attempts, checkout receipts and child sessions are retained privately under `${XDG_STATE_HOME:-~/.local/state}/studio`. An uncertain attempt blocks further delegation and idle compaction for its lead session. Inspect its recorded manager owner and native session before recovery. Use the native manager to finish and prune eligible read-only checkouts after reviewing their retained state.
 

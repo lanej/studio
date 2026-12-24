@@ -45,6 +45,7 @@ export class DelegateActivity {
   draft = "";
   opening = false;
   queued: string | undefined;
+  steer: ((message: string) => void) | undefined;
   notice = "";
   activity = "Allocating checkout";
   calls = 0;
@@ -110,6 +111,10 @@ export class DelegateActivity {
   get state(): State | "running" {
     if (this.ended === undefined && this.attempt.session !== undefined) return "running";
     return this.attempt.state;
+  }
+
+  steeringDelivered(message: string) {
+    this.append("user", message);
   }
 
   observe(event: AgentSessionEvent): void {
