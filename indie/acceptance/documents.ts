@@ -589,37 +589,63 @@ async function journey(
     assert.equal((await terminal.terminals()).length, 1, "Routine refresh reopened a deliberately closed editor");
   }
   await capture.resize(144);
+  const configFile = join(home, "config.json");
+  const config = z
+    .looseObject({
+      integrations: z.looseObject({
+        neovim: z.looseObject({ enabled: z.boolean() }),
+        zellij: z.looseObject({ promptPane: z.string().optional() }),
+      }),
+    })
+    .parse(JSON.parse(await readFile(configFile, "utf8")));
+  const openPrompt = async (layout: "tiled" | "floating") => {
+    await keys(studio, "\x07");
+    const pane = await terminal.until(`focused ${layout} prompt editor`, async () =>
+      (await terminal.terminals()).find((item) => item.id !== studio && item.is_focused),
+    );
+    assert.ok(pane);
+    assert.equal(pane.is_floating, layout === "floating");
+    await terminal.until("Markdown draft in Neovim", async () =>
+      (await terminal.capture(pane.id)).includes("Check **compatibility**"),
+    );
+    return pane.id;
+  };
   const requests = provider.requests.length;
   await keys(studio, "## Review the plan");
   await keys(studio, "\x1b[13;5u");
   await keys(studio, "- Check **compatibility** before merging.");
   await terminal.until("multiline draft in Studio", async () => await studioShows("Check **compatibility**"));
-  await keys(studio, "\x07");
-  const prompt = await terminal.until("focused floating prompt editor", async () =>
-    (await terminal.terminals()).find((pane) => pane.id !== studio && pane.is_floating && pane.is_focused),
-  );
-  assert.ok(prompt);
-  await terminal.until("Markdown draft in Neovim", async () =>
-    (await terminal.capture(prompt.id)).includes("Check **compatibility**"),
-  );
+  assert.equal(config.integrations.zellij.promptPane, undefined);
+  const prompt = await openPrompt("tiled");
   assert.deepEqual(await lines(), ["## Review the plan", "- Check **compatibility** before merging."]);
   const path = await lua("vim.api.nvim_buf_get_name(0)", z.string());
   assert.ok(path.endsWith("/prompt.md"), path);
-  await keys(prompt.id, "\x1b:call append('$', '- Run the tests.')\r");
-  await terminal.until("extra line in Neovim", async () =>
-    (await terminal.capture(prompt.id)).includes("Run the tests."),
-  );
-  await capture.save("prompt");
-  await keys(prompt.id, "\x1b:wq\r");
+  await keys(prompt, "\x1b:call append('$', '- Run the tests.')\r");
+  await terminal.until("extra line in Neovim", async () => (await terminal.capture(prompt)).includes("Run the tests."));
+  await capture.save("prompt-tiled");
+  await keys(prompt, "\x1b:wq\r");
   await terminal.until(
     "edited prompt returned to Studio",
     async () => (await terminal.terminals()).length === 1 && (await studioShows("Run the tests.")) && !existsSync(path),
   );
+  assert.equal((await terminal.terminals())[0]?.is_focused, true);
+  config.integrations.zellij.promptPane = "floating";
+  await saveJson(configFile, config);
+  const floating = await openPrompt("floating");
+  assert.deepEqual(await lines(), [
+    "## Review the plan",
+    "- Check **compatibility** before merging.",
+    "- Run the tests.",
+  ]);
+  await capture.save("prompt-floating");
+  await keys(floating, "\x1b:qa!\r");
+  await terminal.until("floating editor closed", async () => (await terminal.terminals()).length === 1);
+  assert.ok(await studioShows("Run the tests."));
   assert.equal(provider.requests.length, requests, "Closing the editor submitted the draft");
   assert.equal((await terminal.terminals())[0]?.is_focused, true);
   await keys(studio, "\x03");
   await terminal.until("draft cleared", async () => !(await studioShows("Run the tests.")));
-  console.log("PASS Ctrl+Enter and Ctrl+G round-trip a Markdown draft through floating Neovim without submitting");
+  console.log("PASS Ctrl+G opens tiled Neovim by default and honors a floating override on the next edit");
   [lead] = await terminal.terminals();
   assert.ok(lead);
   await keys(studio, "/documents\r");
@@ -642,14 +668,6 @@ async function journey(
   await ex(String.raw`%s/Deliver the reviewed document editing loop\./Local plan survives Studio disconnect./`);
   assert.ok(await modified());
   await terminal.focus(studio);
-  const configFile = join(home, "config.json");
-  const config = z
-    .looseObject({
-      integrations: z.looseObject({
-        neovim: z.looseObject({ enabled: z.boolean() }),
-      }),
-    })
-    .parse(JSON.parse(await readFile(configFile, "utf8")));
   config.integrations.neovim.enabled = false;
   await saveJson(configFile, config);
   await keys(studio, "/reload\r");
