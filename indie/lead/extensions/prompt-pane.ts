@@ -7,12 +7,18 @@ import {
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadConfig } from "../../config.ts";
+import { loadConfig, type StudioConfig } from "../../config.ts";
 import { integrationStatus, requireIntegration } from "../../integrations/availability.ts";
 import { processFailure, run } from "../../process.ts";
 
 /** Wait for the editor to close without suspending the lead terminal or timing out a long edit. */
-async function editPromptInPane(zellij: string, editor: string[], cwd: string, text: string): Promise<string> {
+async function editPromptInPane(
+  zellij: string,
+  layout: StudioConfig["integrations"]["zellij"]["promptPane"],
+  editor: string[],
+  cwd: string,
+  text: string,
+): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), "indie-prompt-"));
   try {
     const path = join(directory, "prompt.md");
@@ -23,7 +29,7 @@ async function editPromptInPane(zellij: string, editor: string[], cwd: string, t
       [
         "action",
         "new-pane",
-        "--floating",
+        ...(layout === "floating" ? ["--floating"] : []),
         "--name",
         "Indie prompt",
         "--blocking",
@@ -77,7 +83,13 @@ export function bindPromptPane(ctx: ExtensionContext, prompt: CustomEditor, curr
             .trim()
             .split(/\s+/u);
       if (!current()) return;
-      const edited = await editPromptInPane(zellij.executable, command, ctx.cwd, original);
+      const edited = await editPromptInPane(
+        zellij.executable,
+        config.integrations.zellij.promptPane,
+        command,
+        ctx.cwd,
+        original,
+      );
       if (!current() || edited === original) return;
       const draft = ctx.ui.getEditorText();
       if (draft !== original) {

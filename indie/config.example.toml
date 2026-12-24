@@ -184,10 +184,11 @@ enabled = true
 enabled = false
 executable = "nvim"
 
-# Also opens Ctrl+G prompt edits in a floating pane when running inside Zellij.
 [integrations.zellij]
 enabled = false
 executable = "zellij"
+# Ctrl+G and /edit-prompt open a regular split. Set to "floating" for an overlay.
+promptPane = "tiled"
 
 # Enable Publisher for PR publication, review feedback, and guarded merges.
 [integrations.publisher]
