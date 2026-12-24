@@ -6,6 +6,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { defaultPaneKeybindings } from "../../components/pane-keybindings.ts";
 import { DelegateActivity, inBackground, inline, plain } from "../../delegation/activity.ts";
+import { agentLabel } from "../../delegation/view.ts";
 import { executeChild } from "../../delegation/execute.ts";
 import { registerAgentView } from "./agents.ts";
 import { Type } from "typebox";
@@ -74,7 +75,7 @@ export function registerDelegation(
       ? `Use ${delegateTool} for independent repository inspection, review, or Morris research. A started receipt means the child is still working. Continue independent work and use the automatically delivered report before drawing conclusions. Do not poll or duplicate the assignment. Prefer background work. Use wait=true only for a requested synchronous handoff. For a researchable Morris question, use role explorer, purpose research, and a self-contained question: the child has a fresh context and sees only the committed snapshot.`
       : "Managed delegation is unavailable in this session. If asked to delegate, tell the operator.";
     return {
-      systemPrompt: `${event.systemPrompt}\n\n${guidance} Do not launch Codex or Claude Code from the shell as a substitute for a Studio subagent.`,
+      systemPrompt: `${event.systemPrompt}\n\n${guidance} Do not launch Codex or Claude Code from the shell as a substitute for an Indie sub-agent.`,
     };
   });
   pi.on("session_shutdown", () => {
@@ -114,7 +115,7 @@ export function registerDelegation(
 
   pi.registerTool({
     name: delegateTool,
-    label: "Delegate repository inspection",
+    label: "Spawn agent",
     defaultActive: false,
     description:
       "Ask an isolated Explorer or Reviewer to inspect a committed snapshot. During Morris, use purpose research with Explorer for an independent, evidence-backed answer to one factual question.",
@@ -139,9 +140,8 @@ export function registerDelegation(
       { additionalProperties: false },
     ),
     renderCall(args, theme, context) {
-      const role = typeof args.role === "string" ? inline(args.role) : "agent";
       const brief = typeof args.brief === "string" ? inline(args.brief) : "";
-      const title = theme.fg("toolTitle", theme.bold("Delegate · " + role)) + "  " + theme.fg("muted", brief);
+      const title = theme.fg("toolTitle", theme.bold(agentLabel(args.role))) + "  " + theme.fg("muted", brief);
       if (context.expanded) return new Text(title, 0, 0);
       return { invalidate() {}, render: (width) => [truncateToWidth(title, width)] };
     },

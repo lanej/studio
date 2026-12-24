@@ -21,7 +21,7 @@ Requirements and decisions are peer records, not nested phases. Requirements des
 
 ## Fresh-context research delegation
 
-For independent questions about committed repository facts, call `studio_delegate` with `role: "explorer"`, `purpose: "research"`, and one self-contained `brief`. The child has a new isolated context and only read-only snapshot tools. Use returned paths and line evidence to advance the decision frontier; treat its conclusions as evidence to check, not new operator decisions. Use the private research workspace for experiments requiring code writes. Continue the same interrogation after the finding.
+For independent questions about committed repository facts, call `spawn_agent` with `role: "explorer"`, `purpose: "research"`, and one self-contained `brief`. Research calls wait for the Explorer’s report. The Explorer has a fresh context and read-only snapshot tools. Use returned paths and line evidence to advance the decision frontier; treat its conclusions as evidence to check, not new operator decisions. Use the private research workspace for experiments requiring code writes. Continue the same interrogation after the finding.
 
 ## Disposable research writes
 

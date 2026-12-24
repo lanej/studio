@@ -2,7 +2,7 @@ import { isAbsolute } from "node:path";
 import { z } from "zod";
 import { AgentRole } from "../config.ts";
 
-export const delegateTool = "studio_delegate";
+export const delegateTool = "spawn_agent";
 const roles = [AgentRole.Explorer, AgentRole.Reviewer] as const;
 export const roleSchema = z.enum(roles);
 export const allocation = z.object({

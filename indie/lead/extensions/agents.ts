@@ -4,7 +4,7 @@ import { showAttachedWidget } from "../../components/floating-pane.ts";
 import { FooterStatus } from "../../components/status.ts";
 import type { PaneKeybindings } from "../../components/pane-keybindings.ts";
 import { plain, type DelegateActivity } from "../../delegation/activity.ts";
-import { inspector, stateLabel } from "../../delegation/view.ts";
+import { agentLabel, inspector, stateLabel } from "../../delegation/view.ts";
 import { State, type Attempt } from "../../delegation/contracts.ts";
 
 const panel = "studio-agent-inspector";
@@ -94,7 +94,10 @@ export function registerAgentView(pi: ExtensionAPI, keys: PaneKeybindings, cance
     const body = new Container();
     body.addChild(
       new Text(
-        theme.bold(role) + "  " + stateLabel(theme, state) + theme.fg("muted", "  /agents " + id.slice(0, 8)),
+        theme.bold(agentLabel(role)) +
+          "  " +
+          stateLabel(theme, state) +
+          theme.fg("muted", "  /agents " + id.slice(0, 8)),
         0,
         0,
       ),

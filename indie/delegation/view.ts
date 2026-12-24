@@ -3,7 +3,14 @@ import { Markdown, Text, truncateToWidth, type Component, type TUI } from "@eare
 import { attachedPaneHeight, framePaneRows, paneMouse } from "../components/floating-pane.ts";
 import { matchesPaneKey, paneKeyHint, paneKeyPair, type PaneKeybindings } from "../components/pane-keybindings.ts";
 import { inline, plain, type DelegateActivity } from "./activity.ts";
+import { AgentRole } from "../config.ts";
 import { State } from "./contracts.ts";
+
+export function agentLabel(role: unknown): string {
+  if (role === AgentRole.Explorer) return "Explorer";
+  if (role === AgentRole.Reviewer) return "Reviewer";
+  return "Agent";
+}
 
 export function stateLabel(theme: Theme, state: State | "running"): string {
   if (state === State.Complete) return theme.fg("success", "✓ complete");
@@ -17,7 +24,7 @@ function describe(agent: DelegateActivity, theme: Theme, width: number, selected
   const seconds = Math.floor(((agent.ended ?? Date.now()) - agent.started) / 1000);
   const elapsed =
     seconds < 60 ? `${String(seconds)}s` : `${String(Math.floor(seconds / 60))}m ${String(seconds % 60)}s`;
-  const title = theme.bold(role) + (width >= 46 ? theme.fg("muted", " " + id.slice(0, 8)) : "");
+  const title = theme.bold(agentLabel(role)) + (width >= 46 ? theme.fg("muted", " " + id.slice(0, 8)) : "");
   const assignment = inline(agent.brief);
   const activity = agent.activity === "" ? assignment : agent.activity;
   const brief = !selected && width >= 78 && activity !== assignment ? theme.fg("muted", "  ·  " + assignment) : "";

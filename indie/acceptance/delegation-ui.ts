@@ -54,7 +54,7 @@ const server = Bun.serve({
     }
     if (text === "Check the foreground setting") {
       return complete(
-        tool("studio_delegate", { role: "explorer", brief: "Read queue.ts" }, "foreground"),
+        tool("spawn_agent", { role: "explorer", brief: "Read queue.ts" }, "foreground"),
         model,
         "tool_calls",
       );
@@ -65,7 +65,7 @@ const server = Bun.serve({
     }
     if (text === "Override the setting") {
       return complete(
-        tool("studio_delegate", { role: "explorer", wait: false, brief: "Hold for cancellation" }, "cancel"),
+        tool("spawn_agent", { role: "explorer", wait: false, brief: "Hold for cancellation" }, "cancel"),
         model,
         "tool_calls",
       );
@@ -77,19 +77,11 @@ const server = Bun.serve({
       return complete({ role: "assistant", content: "Waiting for cancellation." }, model);
     }
     if (text.startsWith("Inspect the retry")) {
-      return complete(
-        tool("studio_delegate", { role: "explorer", brief: assignments[0] }, "inspect"),
-        model,
-        "tool_calls",
-      );
+      return complete(tool("spawn_agent", { role: "explorer", brief: assignments[0] }, "inspect"), model, "tool_calls");
     }
     if (last.tool_call_id === "inspect") {
       assert.match(text, /Started explorer/u);
-      return complete(
-        tool("studio_delegate", { role: "reviewer", brief: assignments[1] }, "review"),
-        model,
-        "tool_calls",
-      );
+      return complete(tool("spawn_agent", { role: "reviewer", brief: assignments[1] }, "review"), model, "tool_calls");
     }
     if (last.tool_call_id === "review") {
       assert.match(text, /Started reviewer/u);
@@ -146,6 +138,8 @@ try {
       "Lead should advance while two children are held",
       30_000,
     );
+    await term.contains("Explorer Trace the retry limit in queue.ts");
+    await term.contains("Reviewer Review the retry policy in queue.ts");
     assert.ok(!term.text().includes("Sub-agents"));
     assert.ok(!term.text().includes("read queue.ts"));
     assert.equal(term.text().split("✧ 2").length, 2);
@@ -160,11 +154,11 @@ try {
     await term.keys(["\x1b[59;5u"]);
     await term.contains("read only");
     await term.inspectorContains("maxAttempts = 3");
-    await term.inspectorContains("› explorer");
-    await term.inspectorContains("reviewer");
+    await term.inspectorContains("› Explorer");
+    await term.inspectorContains("Reviewer");
     await term.inspectorContains("Trace the retry limit");
     await term.send("\t");
-    await term.inspectorContains("› reviewer");
+    await term.inspectorContains("› Reviewer");
     await term.inspectorContains("fixture/reviewer");
     await term.inspectorContains("Review the retry policy");
     await captureFrom("reviewer", "I’ll check the caller");
@@ -194,6 +188,8 @@ try {
       15_000,
     );
     assert.deepEqual(reports, ["reviewer", "explorer"]);
+    await term.contains("Reviewer ✓ complete");
+    await term.contains("Explorer ✓ complete");
     await term.capture("finished");
     await writeJson(join(home, "config.json"), { ...config, delegation: { background: false } });
     await term.keys(["Check the foreground setting", "\r"]);
