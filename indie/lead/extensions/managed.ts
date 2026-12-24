@@ -18,7 +18,7 @@ import { z } from "zod";
 import { type Attempts, type Attempt, Phase } from "../../execution/interactive-attempts.ts";
 import { readDeliveryInbox } from "../../execution/interactive-delivery.ts";
 import { appendPublisherEvents } from "../../execution/transcript.ts";
-import { delegateTool } from "../../delegation/contracts.ts";
+import { admittedDelegation } from "./delegation.ts";
 import { draftSchema, LeadMode, planDigest, reviseDelivery, TaskDelivery } from "../../planning/plan.ts";
 import { SpecStatus } from "../../socrates/spec.ts";
 import { userApprovalTool } from "./user-approval.ts";
@@ -110,7 +110,7 @@ export function registerLeadControls(
   const socrates = registerSocrates(pi, db, id, requireBinding, approvalPending, openTasks, keybindings);
   const permits = (name: string, ctx: ExtensionContext) => {
     const tool = admittedDiagramAlias(pi, name, ctx.model?.id) ?? name;
-    if (tool === delegateTool) return pi.getActiveTools().includes(delegateTool);
+    if (admittedDelegation(pi, tool, ctx.model?.id)) return true;
     const spec = db.get(id).specification;
     if (tool === specTool || tool === askTool) {
       return mode() === LeadMode.Planning && spec?.status === SpecStatus.Interrogating;

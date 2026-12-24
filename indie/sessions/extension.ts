@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { processStart } from "../process.ts";
 import { activationAdmissionBlocked } from "../activation/extension.ts";
 import { isEntry, PiEntryType } from "../integrations/pi-contract.ts";
+import { couldStartChild } from "./idle.ts";
 import { PromptLoop } from "./controller.ts";
 import { LoopStore, type LoopRecord } from "./store.ts";
 import { z } from "zod";
@@ -67,7 +68,11 @@ export function hasUncertainChildWork(ctx: ExtensionContext): boolean {
   });
 }
 
-export function registerPromptLoops(pi: ExtensionAPI, blocked: (ctx: ExtensionContext) => boolean): void {
+export function registerPromptLoops(
+  pi: ExtensionAPI,
+  blocked: (ctx: ExtensionContext) => boolean,
+  tracked?: (name: string, ctx: ExtensionContext) => boolean,
+): void {
   let removeTerminalInput: (() => void) | undefined;
   let controller: PromptLoop | undefined;
   let store: LoopStore | undefined;
@@ -246,7 +251,13 @@ export function registerPromptLoops(pi: ExtensionAPI, blocked: (ctx: ExtensionCo
     context = ctx;
   });
   pi.on("tool_execution_start", (event, ctx) => {
-    if (/subagent|delegate|spawn_agent/u.test(event.toolName)) {
+    // The host already blocks on tracked attempts through settlement. A permanent
+    // uncertainty marker here would also disable lead cache trimming forever.
+    if (tracked?.(event.toolName, ctx) === true) {
+      controller?.pause("Managed delegation started");
+      return;
+    }
+    if (couldStartChild(event.toolName)) {
       // Bind uncertainty before the tool effect to its origin, even when the
       // operator later switches sessions or navigates before this marker.
       if (!hasUncertainChildWork(ctx))

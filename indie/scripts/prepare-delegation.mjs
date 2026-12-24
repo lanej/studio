@@ -13,4 +13,6 @@ replace("    tools: sessionTools,\n    customTools: [...nestedTools, ...structur
   "    tools: options.driverTools?.map(tool => tool.name) ?? sessionTools,\n    customTools: options.driverTools ?? [...nestedTools, ...structuredTools],");
 replace("resolveConfiguredSessionDir(agentConfig?.sessionDir, effectiveCwd)",
   "options.sessionDir ?? resolveConfiguredSessionDir(agentConfig?.sessionDir, effectiveCwd)");
+// Finish optional idle compaction before the runner observes the new turn or submits its prompt.
+replace("  options.onSessionCreated?.(session);", "  await options.onSessionCreated?.(session);");
 writeFileSync(new URL("src/studio-runner.ts", root), source);

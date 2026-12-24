@@ -26,10 +26,10 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { z } from "zod";
 import { registerArchives } from "./lead/extensions/archives.ts";
 import { registerDirectory } from "./lead/extensions/directory.ts";
-import { delegateTool } from "./delegation/contracts.ts";
-import { registerDelegation } from "./lead/extensions/delegation.ts";
+import { admittedDelegation, admittedDelegationEffect, registerDelegation } from "./lead/extensions/delegation.ts";
 import { dispatchGate } from "./execution/capabilities.ts";
 import { type StudioConfig, defaultDisplayRefresh, loadConfig, requireProfile } from "./config.ts";
+import { contextSize, idleLabels, type IdleStatus } from "./sessions/idle-status.ts";
 import { IdleSession, type IdleSessionHost } from "./sessions/idle.ts";
 import { isEntry, PiEntryType, PiEvent, PiMode, piModeSchema } from "./integrations/pi-contract.ts";
 import { registerConversationApi } from "./lead/extensions/conversation.ts";
@@ -120,18 +120,20 @@ export function registerStudio(
     keybindings,
     discovery?.selectedId,
   );
-  if (!managed) {
-    registerIdleTrim(
-      pi,
-      () => trimConfig,
-      (ctx) =>
-        activationAdmissionBlocked() ||
-        documentPending() ||
-        discovery?.pending() === true ||
-        delegation.blocks(ctx.sessionManager.getSessionId()) ||
-        hasUncertainChildWork(ctx),
-    );
-  }
+  const idleStatus: IdleStatus = {};
+  const trimDeadline = managed
+    ? undefined
+    : registerIdleTrim(
+        pi,
+        () => trimConfig,
+        (ctx) =>
+          activationAdmissionBlocked() ||
+          documentPending() ||
+          discovery?.pending() === true ||
+          delegation.blocks(ctx.sessionManager.getSessionId()) ||
+          hasUncertainChildWork(ctx),
+        idleStatus,
+      );
   registerActivation(
     pi,
     (ctx) =>
@@ -149,6 +151,7 @@ export function registerStudio(
       documentPending() ||
       discovery?.pending() === true ||
       delegation.blocks(ctx.sessionManager.getSessionId()),
+    (name, ctx) => admittedDelegationEffect(pi, name, ctx.model?.id),
   );
   registerArchives(pi);
   const readDirectory = registerDirectory(
@@ -193,7 +196,13 @@ export function registerStudio(
             ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
           }
         }
-        installFooter(ctx, () => pi.getThinkingLevel(), managed?.trackedPullRequest, displayRefresh.git_footer_ms);
+        installFooter(
+          ctx,
+          () => pi.getThinkingLevel(),
+          managed?.trackedPullRequest,
+          displayRefresh.git_footer_ms,
+          () => idleLabels({ ...idleStatus, compactAt: idle.compactAt, trimAt: trimDeadline?.(ctx) }, false),
+        );
       }
       if (!config.idleCompaction.enabled || mode !== PiMode.Tui) return;
       const entries = () => ctx.sessionManager.getBranch();
@@ -215,10 +224,19 @@ export function registerStudio(
           percent: ctx.getContextUsage()?.percent ?? null,
         }),
         compact: (callbacks) => {
+          const session = ctx.sessionManager.getSessionId();
+          const before = contextSize(ctx.sessionManager.buildSessionProjection().messages);
           ctx.compact({
             customInstructions:
               "Preserve task and workspace identity, accepted scope and criteria, worktree and source references, delegated findings, outstanding decisions, and pending or uncertain external effects. Keep observed task text distinct from accepted authorization.",
             onComplete: () => {
+              if (ctx.sessionManager.getSessionId() === session) {
+                idleStatus.compacted = {
+                  before,
+                  after: contextSize(ctx.sessionManager.buildSessionProjection().messages),
+                  at: Date.now(),
+                };
+              }
               callbacks.complete();
             },
             onError: (error) => {
@@ -271,6 +289,7 @@ export function registerStudio(
 
   pi.on(PiEvent.SessionStart, async (_event, ctx) => {
     tasks.close();
+    idleStatus.compacted = undefined;
     idle.newSession();
     await initialize(ctx);
   });
@@ -279,6 +298,7 @@ export function registerStudio(
     release();
   });
   pi.on(PiEvent.SessionTree, async (_event, ctx) => {
+    idleStatus.compacted = undefined;
     tasks.close();
     await initialize(ctx);
   });
@@ -301,8 +321,8 @@ export function registerStudio(
   pi.on(PiEvent.PromptEnd, () => {
     idle.promptEnd();
   });
-  pi.on(PiEvent.ToolStart, (event) => {
-    if (event.toolName === delegateTool) idle.activity();
+  pi.on(PiEvent.ToolStart, (event, ctx) => {
+    if (admittedDelegation(pi, event.toolName, ctx.model?.id)) idle.activity();
     else idle.toolStart(event.toolName);
   });
 
