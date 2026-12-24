@@ -465,9 +465,9 @@ Run `bun acceptance/terminal.ts` to exercise discovery, task navigation and deta
 
 ## Delegation and archives
 
-An interactive lead can run two specialists at once. The status line shows the active count beside the model, for example `✧ 2`. Each specialist has a name, a role and a conversation. Ask the lead to name a reviewer Vega or let Indie pick a free name. Use `/agents Vega` to talk to Vega directly, including after reopening the same lead session. Names are case insensitive. A unique ID prefix of at least four characters also works.
+An interactive lead can run two specialists at once. The status line shows the active count beside the model, for example `✧ 2`. Each specialist has a name, a role and a conversation. The lead is encouraged to choose a name that describes the work, such as `retry_analyst`. You can also specify a name. If the lead omits it, Indie uses the role and adds a number when needed, such as `reviewer` or `reviewer_2`. Use `/agents retry_analyst` to continue that conversation, including after reopening the same lead session. Names are case insensitive. A unique ID prefix of at least four characters also works.
 
-Specialists use the same messages, tool output, Markdown editor and status line as the lead. Look for `↳ Vega` in the status line to see who will receive your message. The count beside the model still covers all running specialists.
+Specialists use the same messages, tool output, Markdown editor and status line as the lead. Look for `↳ retry_analyst` in the status line to see who will receive your message. The count beside the model still covers all running specialists.
 
 | In a specialist conversation | Default controls |
 | --- | --- |
@@ -479,7 +479,7 @@ Specialists use the same messages, tool output, Markdown editor and status line 
 | Jump to the start or follow new output with an empty draft | Home and End |
 | Return to the lead draft | Esc |
 
-`/agents` reopens the last specialist you visited or selects an active one. To switch while drafting, bind `openAgents` under `[keybindings.lead]` and run `/reload`. Change the focused controls under `[keybindings.agents]`. You can cycle through recent specialists and open older ones by name. Each conversation keeps a separate draft while the lead stays open. Switching leaves active work running. Use `/agents stop Vega` to cancel a turn. If it stops, Indie returns a queued message to the draft. Shutdown and branch navigation stop active work and discard unsent input.
+`/agents` reopens the last specialist you visited or selects an active one. To switch while drafting, bind `openAgents` under `[keybindings.lead]` and run `/reload`. Change the focused controls under `[keybindings.agents]`. You can cycle through recent specialists and open older ones by name. Each conversation keeps a separate draft while the lead stays open. Switching leaves active work running. Use `/agents stop retry_analyst` to cancel a turn. If it stops, Indie returns a queued message to the draft. Shutdown and branch navigation stop active work and discard unsent input.
 
 Direct replies stay in the specialist conversation and do not start a lead turn. The specialist can use that history if the lead asks it for another report. The screen displays recent public messages and tool excerpts. The saved Pi conversation retains the full history. Resume checks the original lead, branch, model profile, session file and Stagehand checkout. The specialist keeps its original committed snapshot even when the lead moves to a newer commit. Start another specialist for a new revision or if the original checkout was pruned.
 

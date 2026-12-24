@@ -399,6 +399,7 @@ process.exit(result.status ?? 1);
         )
         .join("\n");
       assert.match(instructions, /Use spawn_agent/u);
+      assert.match(instructions, /Prefer a short name.*retry_analyst/u);
       if (scenario === Scenario.Research) {
         assert.match(instructions, /call `spawn_agent` with `role: "explorer"`/u);
         assert.match(instructions, /call `spawn_agent` with `\{role:"explorer",purpose:"research"/u);

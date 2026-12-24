@@ -139,16 +139,20 @@ const server = Bun.serve({
         model,
       );
     }
-    if (text === "Ask Vega to summarize") {
+    if (text === "Ask the retry analyst to summarize") {
       return complete(
-        tool("resume_agent", { name: "Vega", message: "Summarize the review for the lead", wait: true }, "resume"),
+        tool(
+          "resume_agent",
+          { name: "retry_analyst", message: "Summarize the review for the lead", wait: true },
+          "resume",
+        ),
         model,
         "tool_calls",
       );
     }
     if (last.tool_call_id === "resume") {
       assert.match(text, /Add jitter in the caller/u);
-      return complete({ role: "assistant", content: "Vega resumed with context." }, model);
+      return complete({ role: "assistant", content: "The retry analyst resumed with context." }, model);
     }
     if (text === "Check the foreground setting") {
       return complete(
@@ -178,15 +182,15 @@ const server = Bun.serve({
       return complete(tool("spawn_agent", { role: "explorer", brief: assignments[0] }, "inspect"), model, "tool_calls");
     }
     if (last.tool_call_id === "inspect") {
-      assert.match(text, /Started explorer/u);
+      assert.match(text, /Started explorer .* named explorer on /u);
       return complete(
-        tool("spawn_agent", { role: "reviewer", name: "Vega", brief: assignments[1] }, "review"),
+        tool("spawn_agent", { role: "reviewer", name: "retry_analyst", brief: assignments[1] }, "review"),
         model,
         "tool_calls",
       );
     }
     if (last.tool_call_id === "review") {
-      assert.match(text, /Started reviewer/u);
+      assert.match(text, /Started reviewer .* named retry_analyst on /u);
       return complete(
         { role: "assistant", content: "I’ll check the caller while both agents inspect the queue." },
         model,
@@ -257,8 +261,8 @@ try {
     const draft = "Also check the timeout path.";
     await term.send(draft);
     await term.keys(["\x1b[59;5u"]);
-    await term.contains("↳ Atlas");
-    assert.ok(footer().includes("↳ Atlas"));
+    await term.contains("↳ explorer");
+    assert.ok(footer().includes("↳ explorer"));
     await term.contains("read queue.ts");
     assert.ok(!term.text().includes("maxAttempts = 3"));
     await term.send("\x0f");
@@ -267,7 +271,7 @@ try {
     await term.keys(["Keep looking at the caller.", "\x1b[13;5u", "Check **timeouts** too."]);
     await term.contains("Check **timeouts** too.");
     await term.send("\t");
-    await term.contains("↳ Vega");
+    await term.contains("↳ retry_analyst");
     await term.contains("Review the retry policy");
     assert.ok(!term.text().includes("Keep looking"));
     await term.keys(["What happens if all clients retry together?", "\r"]);
@@ -275,7 +279,7 @@ try {
     reviewer.resolve(undefined);
     await term.contains("They retry in lockstep.");
     await term.send("Where would you add jitter?");
-    assert.ok(footer().includes("↳ Vega"));
+    assert.ok(footer().includes("↳ retry_analyst"));
     assert.ok(!term.text().includes("Tab switch") && !term.text().includes("Assignment"));
     await term.capture("specialist");
     await term.send("\x1b[Z");
@@ -286,15 +290,15 @@ try {
     await term.send("\r");
     await term.contains("before scheduling the next attempt.");
     await term.resize(48, 22);
-    await term.contains("↳ Vega");
-    assert.ok(footer().includes("↳ Vega") && footer().includes("✧ 1"));
+    await term.contains("↳ retry_analyst");
+    assert.ok(footer().includes("↳ retry_analyst") && footer().includes("✧ 1"));
     await term.capture("narrow");
     await term.send("\x1b");
     await term.contains(draft);
     assert.ok(footer().includes("✧ 1") && !footer().includes("↳"));
     await term.resize(100, 27);
     await term.send("\x15");
-    await term.keys(["/agents Atlas", "\r"]);
+    await term.keys(["/agents explorer", "\r"]);
     await term.contains("Keep looking at the caller.");
     await term.contains("Check **timeouts** too.");
     await term.send("\x1b");
@@ -332,15 +336,15 @@ try {
     await term.close();
     term.screen.dispose();
     const attempts = join(home, "state/studio/attempts");
-    const vega = async () => {
+    const savedAnalyst = async () => {
       for (const file of await readdir(attempts)) {
         if (!file.endsWith(".json")) continue;
         const attempt = recordSchema.parse(JSON.parse(await readFile(join(attempts, file), "utf8")));
-        if (attempt.name === "Vega") return attempt;
+        if (attempt.name === "retry_analyst") return attempt;
       }
       throw new Error("Missing named agent");
     };
-    const before = await vega();
+    const before = await savedAnalyst();
     await writeFile(join(project, "reference.txt"), "newer revision");
     await git(
       "-c",
@@ -353,16 +357,16 @@ try {
     );
     term = launch();
     await term.contains("~/queue");
-    await term.keys(["/agents vega", "\r"]);
-    await term.contains("↳ Vega");
+    await term.keys(["/agents RETRY_ANALYST", "\r"]);
+    await term.contains("↳ retry_analyst");
     await term.contains("before scheduling the next attempt.");
     await term.keys(["Do you still have the retry context?", "\r"]);
     await term.contains("We discussed jitter in the caller.");
     await term.capture("resumed");
     await term.send("\x1b");
-    await term.keys(["Ask Vega to summarize", "\r"]);
-    await term.contains("Vega resumed with context.");
-    const after = await vega();
+    await term.keys(["Ask the retry analyst to summarize", "\r"]);
+    await term.contains("The retry analyst resumed with context.");
+    const after = await savedAnalyst();
     assert.equal(after.sessionFile, before.sessionFile);
     assert.equal(after.session, before.session);
     assert.deepEqual(after.worktree, before.worktree);
@@ -371,8 +375,8 @@ try {
       idleTrim: { cacheTtlMsByRoute: { "fixture/reviewer": ttlMs } },
     });
     await writeJson(join(home, "config.json"), cachePolicy(2000));
-    await term.keys(["/agents Vega", "\r"]);
-    await term.contains("↳ Vega");
+    await term.keys(["/agents retry_analyst", "\r"]);
+    await term.contains("↳ retry_analyst");
     const follow = async (prompt: string, answer: string) => {
       await term.keys([prompt, "\r"]);
       await term.contains(answer);

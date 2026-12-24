@@ -109,15 +109,19 @@ await test("specialist names survive lookup, collisions and legacy receipts", ()
     source: "b".repeat(40),
     state: State.Complete,
     repository: "/project",
-    name: chooseName([]),
+    name: chooseName([], AgentRole.Reviewer),
   };
-  assert.equal(attempt.name, "Atlas");
-  assert.equal(chooseName([attempt]), "Vega");
-  assert.equal(chooseName([attempt], "Retry-review"), "Retry-review");
-  assert.throws(() => chooseName([attempt], "ATLAS"), /resume_agent/u);
+  assert.equal(attempt.name, "reviewer");
+  const second = chooseName([attempt], AgentRole.Reviewer);
+  assert.equal(second, "reviewer_2");
+  assert.equal(chooseName([attempt, { ...attempt, name: "REVIEWER_2" }], AgentRole.Reviewer), "reviewer_3");
+  assert.equal(chooseName([attempt], AgentRole.Explorer), "explorer");
+  assert.equal(chooseName([attempt], AgentRole.Reviewer, "retry_analyst"), "retry_analyst");
+  assert.equal(chooseName([attempt], AgentRole.Explorer, "My-Agent"), "My-Agent");
+  assert.throws(() => chooseName([attempt], AgentRole.Explorer, "REVIEWER"), /resume_agent/u);
   for (const invalid of ["stop", "Stop", "bad name", "123", "x".repeat(33)])
-    assert.throws(() => chooseName([], invalid));
-  assert.ok(matchesSpecialist(attempt, "aTlAs"));
+    assert.throws(() => chooseName([], AgentRole.Reviewer, invalid));
+  assert.ok(matchesSpecialist({ ...attempt, name: "Atlas" }, "aTlAs"));
   assert.ok(matchesSpecialist(attempt, attempt.id.slice(0, 4)));
   assert.ok(!matchesSpecialist(attempt, attempt.id.slice(0, 3)));
   assert.equal(specialistName({ ...attempt, name: undefined }), "Agent-" + attempt.id.slice(0, 8));

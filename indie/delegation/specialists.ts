@@ -7,22 +7,21 @@ import { stateHome } from "./store.ts";
 import { observeAllocation } from "./worktree.ts";
 import { run } from "../process.ts";
 
-const names = ["Atlas", "Vega", "Lyra", "Orion", "Iris", "Nova", "Sage", "Luna"];
 export function specialistName(attempt: Attempt): string {
   return attempt.name ?? "Agent-" + attempt.id.slice(0, 8);
 }
 
-export function chooseName(records: readonly Attempt[], requested?: string): string {
+export function chooseName(records: readonly Attempt[], role: Attempt["role"], requested?: string): string {
   const taken = new Set(records.map((record) => specialistName(record).toLowerCase()));
   if (requested !== undefined) {
     const name = nameSchema.parse(requested);
     if (taken.has(name.toLowerCase())) throw new Error(name + " already exists. Use resume_agent to continue.");
     return name;
   }
-  for (let i = 0; ; i++) {
-    const suffix = i < names.length ? "" : "-" + String(Math.floor(i / names.length) + 1);
-    const name = (names[i % names.length] ?? "Agent") + suffix;
-    if (!taken.has(name.toLowerCase())) return name;
+  if (!taken.has(role)) return role;
+  for (let i = 2; ; i++) {
+    const name = `${role}_${String(i)}`;
+    if (!taken.has(name)) return name;
   }
 }
 

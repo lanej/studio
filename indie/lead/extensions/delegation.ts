@@ -94,7 +94,7 @@ export function registerDelegation(
   pi.on("before_agent_start", (event, ctx) => {
     const available = pi.getActiveTools().includes(delegateTool) && syncTool(ctx);
     const guidance = available
-      ? `Use ${delegateTool} for independent repository inspection, review, or Morris research. Each specialist has a stable name and a pinned revision. Use resume_agent with its name and a follow-up message to continue a finished specialist on the same snapshot. A started receipt means the child is still working. Continue independent work and use the automatically delivered report before drawing conclusions. Do not poll or duplicate the assignment. Prefer background work. Use wait=true only for a requested synchronous handoff. For a researchable Morris question, use role explorer, purpose research, and a self-contained question: the child has a fresh context and sees only the committed snapshot.`
+      ? `Use ${delegateTool} for independent repository inspection, review, or Morris research. Prefer a short name describing the specialist’s job and subject, such as retry_analyst or api_reviewer. Honor a name the operator requests. Each name stays with its conversation and pinned revision. Use resume_agent with its name and a follow-up message to continue a finished specialist on the same snapshot. A started receipt means the child is still working. Continue independent work and use the automatically delivered report before drawing conclusions. Do not poll or duplicate the assignment. Prefer background work. Use wait=true only for a requested synchronous handoff. For a researchable Morris question, use role explorer, purpose research, and a self-contained question: the child has a fresh context and sees only the committed snapshot.`
       : "Managed delegation is unavailable in this session. If asked to delegate, tell the operator.";
     return {
       systemPrompt: `${event.systemPrompt}\n\n${guidance} Do not launch Codex or Claude Code from the shell as a substitute for an Indie sub-agent.`,
@@ -276,7 +276,8 @@ export function registerDelegation(
       {
         name: Type.Optional(
           Type.String({
-            description: "Optional unique specialist name. Indie assigns a name if omitted.",
+            description:
+              "Prefer a unique, descriptive name such as retry_analyst. Use lowercase words separated by underscores unless the operator supplies a name. Defaults to the role with a number if needed.",
             pattern: "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
           }),
         ),
@@ -383,6 +384,7 @@ export function registerDelegation(
           id,
           name: chooseName(
             existing().filter((item) => belongsToLead(item, ctx)),
+            role,
             name,
           ),
           ...(origin !== null ? { origin } : {}),

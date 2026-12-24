@@ -252,7 +252,12 @@ export function renderSessionFooter(width: number, theme: Theme, session: Sessio
   const unattendedStatus = morrisStatus !== "" && attendance === AttendanceLabel.Unattended ? attendance : "";
   const agentCount = clean(statuses.get(FooterStatus.Agents) ?? "");
   const agentStatus = agentCount === "" ? "" : theme.fg("syntaxType", `${agentGlyph} ${agentCount}`);
-  const role = specialist && model.toLowerCase() !== specialist.role.toLowerCase() ? " " + specialist.role : "";
+  const role =
+    specialist &&
+    model.toLowerCase() !== specialist.role.toLowerCase() &&
+    !specialist.name.toLowerCase().split(/[_-]/u).includes(specialist.role.toLowerCase())
+      ? " " + specialist.role
+      : "";
   const identity = specialist
     ? theme.fg(
         "syntaxType",
