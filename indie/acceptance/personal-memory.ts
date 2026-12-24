@@ -440,7 +440,7 @@ export default function () {
       await terminal.capture(phase, { firstRow: Math.max(0, firstRow - 1), lastRow: terminal.screen.rows });
     };
     const inspect = async (terminal: PiTerminal, phase: string) => {
-      await terminal.contains("↑1.2M ↓86.4K");
+      await terminal.contains("↑ 1.2M ↓ 86.4K");
       await terminal.send("/session\r");
       await terminal.wait(
         () => /Session usage.+Total tokens Input Output 1\.3M 1\.2M 86\.4K Activity/u.test(flat(terminal.text())),
@@ -460,7 +460,7 @@ export default function () {
       await initial.contains(seeded);
       for (const [index, prompt] of ["One quick check.", "A second check.", "A third check."].entries()) {
         await initial.send(`${prompt}\r`);
-        if (index < 2) await initial.contains(`↑${String((index + 1) * 10)} ↓${String((index + 1) * 5)}`);
+        if (index < 2) await initial.contains(`↑ ${String((index + 1) * 10)} ↓ ${String((index + 1) * 5)}`);
       }
       await inspect(initial, "origin-session");
     } finally {
