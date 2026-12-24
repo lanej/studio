@@ -30,6 +30,7 @@ import { paintPaneLine, showAttachedWidget } from "../../components/floating-pan
 import sageUI from "../../resources/sage-terminal-ui.json" with { type: "json" };
 import { processFailure } from "../../process.ts";
 import { promptMarkdown } from "../prompt-markdown.ts";
+import { bindPromptPane } from "./prompt-pane.ts";
 import {
   createPromptSearch,
   historyQueryLimit,
@@ -408,7 +409,8 @@ function pickPrompt(
 export function registerPromptEditor(pi: ExtensionAPI, bindings: PaneKeybindings["history"] | undefined): void {
   const path = join(getAgentDir(), "studio-prompt-history.sqlite");
   let factory: EditorFactory | undefined;
-  let activeEditor: HistoryEditor | undefined;
+  let activeEditor: CustomEditor | undefined;
+  let editPrompt: ReturnType<typeof bindPromptPane> | undefined;
   const enabled = (ctx: ExtensionContext) =>
     bindings !== undefined && ctx.mode === "tui" && ctx.sessionManager.getSessionFile() !== undefined;
   const report = (ctx: ExtensionContext, action: "read" | "save" | "open", error: unknown) => {
@@ -425,7 +427,7 @@ export function registerPromptEditor(pi: ExtensionAPI, bindings: PaneKeybindings
       return;
     }
     const editor = ctx.ui.getEditorComponent() === factory ? activeEditor : undefined;
-    await pickPrompt(ctx, prompts, query, editor, bindings);
+    await pickPrompt(ctx, prompts, query, editor instanceof HistoryEditor ? editor : undefined, bindings);
   };
 
   if (bindings !== undefined) {
@@ -440,6 +442,20 @@ export function registerPromptEditor(pi: ExtensionAPI, bindings: PaneKeybindings
       },
     });
   }
+  pi.registerCommand("edit-prompt", {
+    description: "Open a Markdown draft in the external editor",
+    async handler(args, ctx) {
+      if (ctx.mode !== "tui" || editPrompt === undefined || ctx.ui.getEditorComponent() !== factory) {
+        ctx.ui.notify("Use the interactive Indie prompt to edit a draft.", "info");
+        return;
+      }
+      await editPrompt(args);
+    },
+  });
+  pi.on("session_shutdown", () => {
+    activeEditor = undefined;
+    editPrompt = undefined;
+  });
   pi.on("session_start", (event, ctx) => {
     if (ctx.mode !== "tui") return;
     const editor = ctx.ui.getEditorComponent();
@@ -481,10 +497,19 @@ export function registerPromptEditor(pi: ExtensionAPI, bindings: PaneKeybindings
           );
         }
       }
-      activeEditor = prompt instanceof HistoryEditor ? prompt : undefined;
+      activeEditor = prompt;
       return prompt;
     };
     ctx.ui.setEditorComponent(factory);
+    // Pi installs its action handlers after the editor factory returns.
+    const prompt = activeEditor;
+    if (prompt !== undefined) {
+      editPrompt = bindPromptPane(
+        ctx,
+        prompt,
+        () => activeEditor === prompt && ctx.ui.getEditorComponent() === factory,
+      );
+    }
   });
   pi.on("input", (event, ctx) => {
     if (event.source !== "interactive" || !enabled(ctx)) return;

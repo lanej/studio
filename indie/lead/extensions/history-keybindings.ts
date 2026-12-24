@@ -21,13 +21,14 @@ export class HistoryBindings {
     const source = this.manager.getUserBindings();
     if (isDeepStrictEqual(source, this.applied)) return;
     const applied = { ...source };
+    const claims = new Set(Object.values(source).flat());
     for (const [action, key] of Object.entries(historyDefaults)) {
-      const claimed = Object.values(source).some((binding) =>
-        Array.isArray(binding) ? binding.includes(key) : binding === key,
-      );
       // An explicit empty array disables an action. Any authored claim on the
       // proposed key also wins, even when it belongs to another action.
-      if (source[action] === undefined && !claimed) applied[action] = key;
+      if (source[action] === undefined && !claims.has(key)) applied[action] = key;
+    }
+    if (source["tui.input.newLine"] === undefined) {
+      applied["tui.input.newLine"] = (["ctrl+enter", "ctrl+j"] as const).filter((key) => !claims.has(key));
     }
     this.applied = applied;
     this.manager.setUserBindings(applied);

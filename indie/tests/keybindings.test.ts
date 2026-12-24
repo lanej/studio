@@ -62,9 +62,19 @@ await test("Pi's actual CustomEditor uses native history actions before model cy
     assert.deepEqual(manager.getKeys("tui.editor.historyPrevious"), ["ctrl+p"]);
     assert.deepEqual(manager.getKeys("tui.editor.historyNext"), ["ctrl+n"]);
     assert.deepEqual(manager.getUserBindings(), {
+      "tui.input.newLine": ["ctrl+enter", "ctrl+j"],
       "tui.editor.historyPrevious": "ctrl+p",
       "tui.editor.historyNext": "ctrl+n",
     });
+    editor.handleInput("first");
+    editor.handleInput("\x1b[13;2u");
+    assert.equal(editor.getText(), "first");
+    editor.handleInput("\x1b[13;5u");
+    editor.handleInput("second");
+    editor.handleInput("\x1b[27;5;13~");
+    editor.handleInput("third");
+    editor.handleInput("\n");
+    assert.equal(editor.getText(), "first\nsecond\nthird\n");
   } finally {
     setKeybindings(original);
   }
@@ -78,6 +88,7 @@ await test("authored reloads, empty actions and explicit conflicting claims rema
     const layer = new HistoryBindings(manager);
     layer.apply();
     const authored = {
+      "tui.input.newLine": "shift+enter",
       "tui.editor.historyPrevious": ["ctrl+p"],
       "tui.editor.historyNext": [],
       "app.model.cycleForward": ["ctrl+p"],
@@ -104,17 +115,18 @@ await test("authored reloads, empty actions and explicit conflicting claims rema
     );
 
     const conflicting = {
+      "app.message.followUp": "ctrl+enter",
       "app.model.cycleForward": "ctrl+p",
       "app.tools.expand": "ctrl+n",
     };
     writeFileSync(path, JSON.stringify(conflicting));
     manager.reload();
     layer.apply();
-    assert.deepEqual(manager.getUserBindings(), conflicting);
+    assert.deepEqual(manager.getUserBindings(), { ...conflicting, "tui.input.newLine": ["ctrl+j"] });
     assert.deepEqual(manager.getKeys("tui.editor.historyPrevious"), []);
     assert.deepEqual(manager.getKeys("tui.editor.historyNext"), []);
     layer.apply();
-    assert.deepEqual(manager.getUserBindings(), conflicting);
+    assert.deepEqual(manager.getUserBindings(), { ...conflicting, "tui.input.newLine": ["ctrl+j"] });
     assert.equal(readFileSync(path, "utf8"), JSON.stringify(conflicting));
   } finally {
     rmSync(directory, { recursive: true, force: true });

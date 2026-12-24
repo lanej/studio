@@ -311,7 +311,8 @@ try {
       15_000,
     );
     assert.equal((await observed()).text, "");
-    assert.deepEqual((await observed()).bindings, empty);
+    const newline = { "tui.input.newLine": ["ctrl+enter", "ctrl+j"] };
+    assert.deepEqual((await observed()).bindings, { ...empty, ...newline });
     await unchanged(before);
 
     const conflicts = { "app.model.cycleForward": "ctrl+p", "app.tools.expand": "ctrl+n", "app.session.new": "f5" };
@@ -324,10 +325,11 @@ try {
     );
     await send("\x0e");
     assert.equal((await observed()).text, "");
-    assert.deepEqual((await observed()).bindings, conflicts);
+    assert.deepEqual((await observed()).bindings, { ...conflicts, ...newline });
     await unchanged(before);
 
     const explicit = {
+      "tui.input.newLine": "shift+enter",
       "tui.editor.historyPrevious": ["ctrl+p"],
       "tui.editor.historyNext": [],
       "app.model.cycleForward": ["ctrl+p"],
@@ -344,6 +346,7 @@ try {
     before = await reload();
     await recall("\x10", prompt, "history-b");
     assert.deepEqual((await observed()).bindings, {
+      ...newline,
       "tui.editor.historyPrevious": "ctrl+p",
       "tui.editor.historyNext": "ctrl+n",
     });
@@ -594,7 +597,7 @@ try {
     const previous = requested.length;
     for (const input of [
       "## Private draft",
-      "\x1b[13;2u",
+      "\x1b[13;5u",
       "\n",
       "\x1b[200~- **Check** `config.ts`\n- Run tests\x1b[201~",
     ]) {

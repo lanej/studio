@@ -588,6 +588,38 @@ async function journey(
     await pty.pty.pump(150);
     assert.equal((await terminal.terminals()).length, 1, "Routine refresh reopened a deliberately closed editor");
   }
+  await capture.resize(144);
+  const requests = provider.requests.length;
+  await keys(studio, "## Review the plan");
+  await keys(studio, "\x1b[13;5u");
+  await keys(studio, "- Check **compatibility** before merging.");
+  await terminal.until("multiline draft in Studio", async () => await studioShows("Check **compatibility**"));
+  await keys(studio, "\x07");
+  const prompt = await terminal.until("focused floating prompt editor", async () =>
+    (await terminal.terminals()).find((pane) => pane.id !== studio && pane.is_floating && pane.is_focused),
+  );
+  assert.ok(prompt);
+  await terminal.until("Markdown draft in Neovim", async () =>
+    (await terminal.capture(prompt.id)).includes("Check **compatibility**"),
+  );
+  assert.deepEqual(await lines(), ["## Review the plan", "- Check **compatibility** before merging."]);
+  const path = await lua("vim.api.nvim_buf_get_name(0)", z.string());
+  assert.ok(path.endsWith("/prompt.md"), path);
+  await keys(prompt.id, "\x1b:call append('$', '- Run the tests.')\r");
+  await terminal.until("extra line in Neovim", async () =>
+    (await terminal.capture(prompt.id)).includes("Run the tests."),
+  );
+  await capture.save("prompt");
+  await keys(prompt.id, "\x1b:wq\r");
+  await terminal.until(
+    "edited prompt returned to Studio",
+    async () => (await terminal.terminals()).length === 1 && (await studioShows("Run the tests.")) && !existsSync(path),
+  );
+  assert.equal(provider.requests.length, requests, "Closing the editor submitted the draft");
+  assert.equal((await terminal.terminals())[0]?.is_focused, true);
+  await keys(studio, "\x03");
+  await terminal.until("draft cleared", async () => !(await studioShows("Run the tests.")));
+  console.log("PASS Ctrl+Enter and Ctrl+G round-trip a Markdown draft through floating Neovim without submitting");
   [lead] = await terminal.terminals();
   assert.ok(lead);
   await keys(studio, "/documents\r");
