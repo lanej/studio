@@ -32,6 +32,11 @@ interface HermesDatabase {
 
 type MemoryContext = Pick<ExtensionContext, "cwd"> & Partial<Pick<ExtensionContext, "sessionManager">>;
 export type MemoryHistory = ReturnType<ExtensionContext["sessionManager"]["getBranch"]>;
+export interface MemoryChange {
+  target: "user" | "memory" | "failure";
+  removed: string[];
+  added: string[];
+}
 type FilterMessages = (entries: MemoryHistory) => MemoryHistory;
 type EnsureReady = (ctx: MemoryContext, signal?: AbortSignal) => Promise<void>;
 type DirectContext = Pick<ExtensionContext, "model" | "modelRegistry" | "sessionManager"> &
@@ -64,7 +69,11 @@ type HermesModules = {
       options: {
         dbManager: HermesDatabase;
         ensureMemoryReady: EnsureReady;
-        deps: { runDirectReview: RunDirect; filterMessages: FilterMessages };
+        deps: {
+          runDirectReview: RunDirect;
+          filterMessages: FilterMessages;
+          notifyChanges(ctx: ExtensionContext, changes: MemoryChange[]): void;
+        };
       },
     ): void;
   };

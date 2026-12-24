@@ -201,6 +201,42 @@ export type DiffDisplay = Pick<
   "min_split_columns" | "inline_diagnostics" | "added_background" | "removed_background"
 >;
 
+type DiffBackgrounds = Pick<DiffDisplay, "added_background" | "removed_background">;
+
+function diffToken(
+  theme: DiffTheme,
+  text: string,
+  tone: "toolDiffAdded" | "toolDiffRemoved",
+  display: DiffBackgrounds,
+) {
+  const { tint } = studioWordColors[tone];
+  const ink = theme.colors[tone];
+  const surface = theme.colors.toolSuccessBg;
+  const override = tone === "toolDiffRemoved" ? display.removed_background : display.added_background;
+  const bg =
+    override !== undefined
+      ? parseColor(override)
+      : theme.appearance === "dark"
+        ? tint
+        : mixColors(surface, ink, 0.12, "srgb");
+  // Preserve the original diff ink whenever it is as legible as on the tool surface.
+  const minimumContrast = Math.min(4.5, contrast(ink, surface));
+  return theme.style(text, { bg, fg: readableInk(bg, ink, minimumContrast) });
+}
+
+export function inlineReplacement(
+  theme: DiffTheme,
+  original: string,
+  updated: string,
+  display: DiffBackgrounds = {},
+): string {
+  return (
+    diffToken(theme, original, "toolDiffRemoved", display) +
+    theme.fg("dim", " → ") +
+    diffToken(theme, updated, "toolDiffAdded", display)
+  );
+}
+
 export function syntaxDiffRows(
   diff: string,
   path: string,
@@ -295,21 +331,6 @@ export function syntaxDiffRows(
     );
   };
   const tokens = changedTokens(lines, details.replacements);
-  const token = (text: string, tone: "toolDiffAdded" | "toolDiffRemoved") => {
-    const { tint } = studioWordColors[tone];
-    const ink = theme.colors[tone];
-    const surface = theme.colors.toolSuccessBg;
-    const override = tone === "toolDiffRemoved" ? display.removed_background : display.added_background;
-    const bg =
-      override !== undefined
-        ? parseColor(override)
-        : theme.appearance === "dark"
-          ? tint
-          : mixColors(surface, ink, 0.12, "srgb");
-    // Preserve the original diff ink whenever it is as legible as on the tool surface.
-    const minimumContrast = Math.min(4.5, contrast(ink, surface));
-    return theme.style(text, { bg, fg: readableInk(bg, ink, minimumContrast) });
-  };
   const markedCode = (line: DiffLine, compact: boolean) => {
     const removed = line.prefix === "-";
     const code = (removed ? line.before : line.after) ?? line.code;
@@ -317,8 +338,8 @@ export function syntaxDiffRows(
     if (!change) return code;
     const text = removed ? change.original : change.updated;
     const fill = compact
-      ? token(change.original, "toolDiffRemoved") + theme.fg("dim", " → ") + token(change.updated, "toolDiffAdded")
-      : token(text, removed ? "toolDiffRemoved" : "toolDiffAdded");
+      ? inlineReplacement(theme, change.original, change.updated, display)
+      : diffToken(theme, text, removed ? "toolDiffRemoved" : "toolDiffAdded", display);
     // Restore the file card after the token, or let the configured row tint take over.
     const painted = compact ? fill.replaceAll("\x1b[49m", restoreBackground) : fill;
     return (
