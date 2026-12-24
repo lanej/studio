@@ -24,7 +24,6 @@ async function editPromptInPane(zellij: string, editor: string[], cwd: string, t
         "action",
         "new-pane",
         "--floating",
-        "--near-current-pane",
         "--name",
         "Indie prompt",
         "--blocking",
