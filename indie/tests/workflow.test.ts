@@ -387,12 +387,14 @@ await test("opt-in registration preserves local settings and is idempotent", asy
       .object({
         theme: z.string(),
         quietStartup: z.boolean(),
+        editorPaddingX: z.number(),
         defaultModel: z.string(),
         packages: z.array(z.string()),
       })
       .parse(JSON.parse(await readFile(join(agent, "settings.json"), "utf8")));
     assert.equal(settings.theme, "dark");
     assert.equal(settings.quietStartup, true);
+    assert.equal(settings.editorPaddingX, 1);
     await assert.rejects(readlink(join(agent, "themes/dotfiles.json")), { code: "ENOENT" });
     assert.equal(settings.defaultModel, "keep-model");
     assert.deepEqual(settings.packages, ["keep-package", root.replace(/\/$/, "")]);
@@ -404,7 +406,7 @@ await test("opt-in registration preserves local settings and is idempotent", asy
     await assert.rejects(install(), /Preserving linked Pi settings/);
     assert.equal(await readFile(linked, "utf8"), saved);
     await rm(join(agent, "settings.json"));
-    const custom = { ...settings, theme: "dotfiles" };
+    const custom = { ...settings, theme: "dotfiles", editorPaddingX: 0 };
     await writeFile(join(agent, "settings.json"), JSON.stringify(custom));
     const theme = join(agent, "themes/dotfiles.json");
     await mkdir(join(agent, "themes"), { recursive: true });
@@ -461,6 +463,7 @@ await test("opt-in registration preserves local settings and is idempotent", asy
       theme: "sage-midnight",
       packages: ["keep-package", root.replace(/\/$/, "")],
       quietStartup: true,
+      editorPaddingX: 1,
     });
     assert.equal((await stat(join(upgradeAgent, "settings.json"))).mode & 0o777, 0o600);
     assert.equal(await readFile(join(previous, "resources/theme.json"), "utf8"), "{}");

@@ -216,7 +216,7 @@ export function installFooter(
         const morris = fit(morrisStatus);
         const agents = fit(agentStatus);
         const context = fit(
-          usage > 0 ? theme.fg("syntaxFunction", `${symbols.contextUsage}${Math.round(usage).toString()}%`) : "",
+          usage > 0 ? theme.fg("syntaxFunction", `${symbols.contextUsage} ${Math.round(usage).toString()}%`) : "",
         );
         const pr = fit(
           git.pullRequest === undefined
@@ -230,8 +230,8 @@ export function installFooter(
             ? ""
             : fit(
                 [
-                  theme.fg("syntaxType", `↑${tokenCount.format(input)}`),
-                  theme.fg("success", `↓${tokenCount.format(output)}`),
+                  theme.fg("syntaxType", `↑ ${tokenCount.format(input)}`),
+                  theme.fg("success", `↓ ${tokenCount.format(output)}`),
                   effortColor(`(${thinkingTokenGlyph} ${thinkingCount})`),
                 ].join(separator),
               );
@@ -240,11 +240,11 @@ export function installFooter(
         const stats = !counts
           ? ""
           : [
-              counts.files > 0 ? theme.fg("accent", `${symbols.changedFiles}${counts.files.toString()}`) : "",
-              counts.added > 0 ? theme.fg("success", `${symbols.addedLines}${counts.added.toString()}`) : "",
-              counts.removed > 0 ? theme.fg("error", `${symbols.removedLines}${counts.removed.toString()}`) : "",
+              counts.files > 0 ? theme.fg("accent", `${symbols.changedFiles} ${counts.files.toString()}`) : "",
+              counts.added > 0 ? theme.fg("success", `${symbols.addedLines} ${counts.added.toString()}`) : "",
+              counts.removed > 0 ? theme.fg("error", `${symbols.removedLines} ${counts.removed.toString()}`) : "",
               counts.untracked > 0
-                ? theme.fg("warning", `${symbols.untrackedFiles}${counts.untracked.toString()}`)
+                ? theme.fg("warning", `${symbols.untrackedFiles} ${counts.untracked.toString()}`)
                 : "",
             ]
               .filter((part) => part !== "")

@@ -3,7 +3,7 @@ import { hasUncertainChildWork, registerSessionForks, registerPromptLoops } from
 import { registerUserApproval } from "./lead/extensions/user-approval.ts";
 import { registerModelTools } from "./model-tools/extension.ts";
 import { registerHistoryBindings } from "./lead/extensions/history-keybindings.ts";
-import { registerPromptHistory } from "./lead/extensions/history.ts";
+import { registerPromptEditor } from "./lead/extensions/history.ts";
 import { TaskPanel, type OpenTasks } from "./tasks/panel.ts";
 import { createTaskPanelSource } from "./tasks/source.ts";
 import { isDeepStrictEqual } from "node:util";
@@ -74,7 +74,7 @@ export function registerStudio(
   registerAttendance(pi);
   registerHistoryBindings(pi);
   registerUserApproval(pi);
-  if (managed === undefined) registerPromptHistory(pi, keybindings.history);
+  registerPromptEditor(pi, managed === undefined ? keybindings.history : undefined);
   registerActivationAdmission(pi);
   registerSessionForks(pi);
   const intelligence = registerCodeIntelligence(pi);

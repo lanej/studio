@@ -461,7 +461,7 @@ export class PiTerminal {
       bold: true,
       lines: [header],
     });
-    for (const hint of ["Enter submit", "Shift+Enter newline", "Esc cancel"])
+    for (const hint of ["Enter submit", "Ctrl+Enter newline", "Esc cancel"])
       this.assertStyledText(hint, { fg: "muted", bg: "surface.raised", lines: [footer] });
   }
 
