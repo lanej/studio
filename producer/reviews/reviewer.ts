@@ -9,6 +9,7 @@ import { AgentRole, loadConfig, requireProfile } from "@lanej/indie/config.ts";
 import { snapshotTools } from "@lanej/indie/delegation/snapshot-tools.ts";
 import { runtimeModelAllowed } from "@lanej/indie/execution/profile.ts";
 import { run } from "@lanej/indie/process.ts";
+import type { DraftGuidanceReceipt } from "./repository.ts";
 import { resolver } from "../runtime/guidance/resolve.ts";
 import { guidanceSession } from "../runtime/guidance/session.ts";
 import { snapshot as guidanceSnapshot, type Git } from "../runtime/guidance/snapshot.ts";
@@ -114,14 +115,23 @@ export async function resolveReviewRevision(
   return { targetSha, headSha, diffBase };
 }
 
-export async function draftGuidance(git: Git, targetSha: string, diffBase: string, headSha: string) {
+export async function draftGuidance(
+  git: Git,
+  targetSha: string,
+  diffBase: string,
+  headSha: string,
+  record?: (receipt: DraftGuidanceReceipt) => void,
+) {
+  const session = crypto.randomUUID();
   const paths = (
     await git(["diff", "--no-ext-diff", "--no-textconv", "--name-only", "--no-renames", "-z", diffBase, headSha, "--"])
   )
     .split("\0")
     .filter(Boolean);
   const catalog = resolver(await guidanceSnapshot(git, targetSha), { mode: "enforce", rules: [] });
-  return guidanceSession(catalog, "reviewer", paths, false, () => {});
+  return guidanceSession(catalog, "reviewer", paths, false, (entries) =>
+    record?.({ session, role: "reviewer", targetSha, diffBase, headSha, entries }),
+  );
 }
 
 export async function reviewPullRequest(
@@ -131,6 +141,7 @@ export async function reviewPullRequest(
   serverSignal: AbortSignal,
   snapshot?: ReviewSnapshot,
   managed: ReadonlySet<string> = new Set(),
+  record?: (receipt: DraftGuidanceReceipt) => void,
 ) {
   const signal = AbortSignal.any([serverSignal, AbortSignal.timeout(180_000)]);
   const target = githubPullRequest(url);
@@ -194,7 +205,7 @@ export async function reviewPullRequest(
           });
 
     const guidance = managed.has(target.repository)
-      ? await draftGuidance(git, targetSha, diffBase, headSha).catch(() => {
+      ? await draftGuidance(git, targetSha, diffBase, headSha, record).catch(() => {
           throw new ReviewFailure(ReviewFailureReason.GUIDANCE_UNAVAILABLE, "Cannot read the pinned target guidance.");
         })
       : undefined;

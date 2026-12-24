@@ -274,7 +274,15 @@ test("draft reviews select deleted and added paths from the target even when the
   await git(["checkout", "-q", "--detach", base]);
   await write("old/AGENTS.md", "target policy");
   const target = await commit();
-  const result = await draftGuidance(git, target, base, head);
+  const recorded: string[] = [];
+  const result = await draftGuidance(git, target, base, head, (receipt) => {
+    assert.equal(receipt.targetSha, target);
+    assert.equal(receipt.diffBase, base);
+    assert.equal(receipt.headSha, head);
+    assert.doesNotMatch(JSON.stringify(receipt), /target policy|head policy/u);
+    recorded.push(...receipt.entries.map((item) => item.path));
+  });
+  assert.deepEqual(recorded.sort(), ["new/AGENTS.md", "old/AGENTS.md"]);
   assert.match(result?.prompt ?? "", /target policy/u);
   assert.match(result?.prompt ?? "", /new scope/u);
   assert.doesNotMatch(result?.prompt ?? "", /old scope|head policy/u);

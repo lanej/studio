@@ -190,6 +190,14 @@ export async function approveHandoff(
   if (draft === null) throw new Error("No breakdown to approve");
   const digest = planDigest(draft);
   try {
+    if (guidance !== undefined) {
+      const refreshed = await previewProjectGuidance(project, record.revision, draft);
+      if (!isDeepStrictEqual(guidance, refreshed?.binding)) {
+        throw new Error(
+          `Guidance changed after preview (${guidance.commit.slice(0, 12)} → ${refreshed?.binding.commit.slice(0, 12) ?? "disabled"}). Review the plan again.`,
+        );
+      }
+    }
     const specification = locked.specification;
     const frozenSpecification =
       specification?.status === SpecStatus.Frozen &&

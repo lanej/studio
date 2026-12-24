@@ -103,7 +103,7 @@ export async function bindGraph(
   checkGuidance(project, binding, digest);
   if (approved && !isDeepStrictEqual(approved, binding)) {
     throw new Error(
-      `Guidance changed after preview (${approved.commit.slice(0, 10)} → ${binding.commit.slice(0, 10)}). Review the plan again.`,
+      `Guidance changed after preview (${approved.commit.slice(0, 10)} → ${binding.commit.slice(0, 10)}). Save a new plan revision and review it again.`,
     );
   }
   if (!retained) {

@@ -11,7 +11,7 @@ import {
   type ReviewCompletedSchema,
   type ReviewSnapshot,
 } from "../review-api/review_pb.ts";
-import { openReviewRepository, type ReviewOutcome } from "./repository.ts";
+import { openReviewRepository, type DraftGuidanceReceipt, type ReviewOutcome } from "./repository.ts";
 import { githubPullRequest } from "./target.ts";
 import { clearStaleSocket, lockSocket, prepareDirectory } from "../private-socket.ts";
 
@@ -20,7 +20,8 @@ type Reviewer = (
   url: string,
   signal: AbortSignal,
   directory: string,
-  snapshot?: ReviewSnapshot,
+  snapshot: ReviewSnapshot | undefined,
+  record: (receipt: DraftGuidanceReceipt) => void,
 ) => Promise<ReviewResult>;
 
 export class ReviewFailure extends Error {
@@ -79,7 +80,9 @@ export async function startReviewService(
         reviews.start(request);
         let result: ReviewOutcome;
         try {
-          const value = await runReview(request.url, controller.signal, directory, request.snapshot);
+          const value = await runReview(request.url, controller.signal, directory, request.snapshot, (receipt) =>
+            reviews.recordGuidance(request.id, receipt),
+          );
           controller.signal.throwIfAborted();
           result = { case: "completed", value };
         } catch (error) {
