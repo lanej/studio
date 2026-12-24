@@ -80,9 +80,16 @@ const claudeMessage = {
   parameters: Type.Object({ to: target, message, summary: Type.Optional(Type.String()), wait }, strict),
 };
 
+const list = {
+  name: "list_agents",
+  parameters: Type.Object({ path_prefix: Type.Optional(Type.String()) }, strict),
+};
+const claudeList = { name: "ListAgents", parameters: Type.Object({}, strict) };
+
 const families = {
   codex: {
     spawn: codexSpawn,
+    list,
     followup,
     send,
     research:
@@ -91,6 +98,7 @@ const families = {
   },
   claude: {
     spawn: claudeSpawn,
+    list: claudeList,
     followup: claudeMessage,
     send: undefined,
     research:
@@ -99,6 +107,7 @@ const families = {
   },
   generic: {
     spawn,
+    list,
     followup: resume,
     send: undefined,
     research: undefined,
@@ -144,4 +153,10 @@ export function contactInput(tool: Contact, input: unknown) {
   else address = "to" in input ? input.to : input.name;
   if (address.trim() === "" || input.message.trim() === "") throw new Error("A specialist and a message are required.");
   return { name: address, message: input.message, wait: "wait" in input ? input.wait : undefined };
+}
+
+export function listPrefix(tool: Family["list"], input: unknown): string {
+  Assert(tool.parameters, input);
+  const path = "path_prefix" in input ? input.path_prefix : undefined;
+  return typeof path === "string" ? path.trim() : "";
 }

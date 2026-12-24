@@ -6,11 +6,17 @@ import type { ExtensionAPI, ExtensionContext, ToolInfo } from "@earendil-works/p
 import { Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { defaultPaneKeybindings } from "../../components/pane-keybindings.ts";
 import { DelegateActivity, inBackground, inline, plain } from "../../delegation/activity.ts";
-import { belongsToLead, chooseName, specialistName, verifyResume } from "../../delegation/specialists.ts";
+import {
+  belongsToLead,
+  chooseName,
+  filterSpecialistPaths,
+  specialistName,
+  verifyResume,
+} from "../../delegation/specialists.ts";
 import { agentLabel } from "../../delegation/view.ts";
 import { executeChild } from "../../delegation/execute.ts";
 import { registerAgentView } from "./agents.ts";
-import { contactInput, delegationTools, spawnInput } from "../../model-tools/dialects/delegation.ts";
+import { contactInput, delegationTools, listPrefix, spawnInput } from "../../model-tools/dialects/delegation.ts";
 import { z } from "zod";
 import { AgentRole, type ModelSelection, loadConfig } from "../../config.ts";
 import { processFailure, run } from "../../process.ts";
@@ -33,11 +39,15 @@ export function admittedDelegation(pi: ExtensionAPI, name: string, modelId: stri
   const owned = registrations.get(pi);
   if (owned === undefined || !owned.has(name) || !pi.getActiveTools().includes(name)) return false;
   const family = delegationTools(modelId);
-  const entry = [family.spawn, family.followup, family.send].find((item) => item?.name === name);
+  const entry = [family.spawn, family.followup, family.send, family.list].find((item) => item?.name === name);
   return (
     entry !== undefined &&
     pi.getAllTools().some((tool) => tool.name === name && tool.parameters === entry.parameters && owns(owned, tool))
   );
+}
+
+export function admittedDelegationEffect(pi: ExtensionAPI, name: string, modelId: string | undefined): boolean {
+  return name !== delegationTools(modelId).list.name && admittedDelegation(pi, name, modelId);
 }
 
 const displayInput = z.object({
@@ -73,15 +83,15 @@ export function registerDelegation(
   // replace our own spawn_agent schema, but never another extension's tool.
   const owned = new Map<string, ToolInfo>();
   registrations.set(pi, owned);
-  const track = (definition: Family["spawn"] | NonNullable<Family["followup"] | Family["send"]>) => {
+  const track = (definition: Family["spawn"] | Family["list"] | NonNullable<Family["followup"] | Family["send"]>) => {
     const info = pi.getAllTools().find((tool) => tool.name === definition.name);
     if (info?.parameters === definition.parameters && info.exposure === "model-only") owned.set(info.name, info);
   };
   const current = () => delegationTools(leadModel?.model);
   const sessionBlocker = (ctx: ExtensionContext): string | undefined => {
     if (ctx.sessionManager.getSessionFile() === undefined) return "Delegation requires a persistent lead session";
-    const { spawn, followup, send } = current();
-    const names = new Set(["Agent", "subagent", "SubagentWorkflow", spawn.name, followup.name, send?.name]);
+    const { spawn, followup, send, list } = current();
+    const names = new Set(["Agent", "subagent", "SubagentWorkflow", spawn.name, followup.name, send?.name, list.name]);
     if (pi.getAllTools().some((tool) => names.has(tool.name) && !owns(owned, tool)))
       return "Unload the conflicting subagent extension before using managed delegation";
     return undefined;
@@ -93,8 +103,8 @@ export function registerDelegation(
       ctx.model?.provider === leadModel.provider &&
       ctx.model.id === leadModel.model &&
       sessionBlocker(ctx) === undefined;
-    const { spawn, followup, send } = current();
-    const selected = new Set(available ? [spawn.name, followup.name, ...(send ? [send.name] : [])] : []);
+    const { spawn, followup, send, list } = current();
+    const selected = new Set(available ? [spawn.name, followup.name, list.name, ...(send ? [send.name] : [])] : []);
     const next = new Set(tools);
     for (const tool of pi.getAllTools()) {
       if (!owns(owned, tool)) continue;
@@ -121,6 +131,10 @@ export function registerDelegation(
         registerSpawn(family.spawn);
         track(family.spawn);
       }
+      if (!owned.has(family.list.name)) {
+        registerList(family.list);
+        track(family.list);
+      }
       for (const tool of [family.followup, family.send]) {
         if (tool && !owned.has(tool.name)) {
           registerContact(tool);
@@ -133,10 +147,10 @@ export function registerDelegation(
   pi.on("session_start", async (_event, ctx) => refresh(ctx));
   pi.on("before_agent_start", (event, ctx) => {
     const available = syncTool(ctx);
-    const { spawn, followup, send, background } = current();
+    const { spawn, followup, send, list, background } = current();
     const running = send ? ` Use ${send.name} to steer a running specialist without starting a new turn.` : "";
     const guidance = available
-      ? `Use ${spawn.name} for independent repository inspection, review, or Morris research. Prefer a short name describing the specialist’s job and subject, such as retry_analyst or api_reviewer. Honor a name the operator requests. Each name stays with its conversation and pinned revision. Use ${followup.name} with its name and a follow-up message to continue a finished specialist on the same snapshot.${running} A started receipt means the child is still working. Continue independent work and use the automatically delivered report before drawing conclusions. Do not poll or duplicate the assignment. Prefer background work. ${background} For a researchable Morris question, use the Explorer profile, purpose research, a unique name and a self-contained question. The child has a fresh context and sees only the committed snapshot.`
+      ? `Use ${spawn.name} for independent repository inspection, review, or Morris research. Use ${list.name} to find existing specialists if their identities or states are unclear, especially after restart or compaction. Reuse a suitable specialist on the right revision when possible. Prefer a short name describing the specialist’s job and subject, such as retry_analyst or api_reviewer. Honor a name the operator requests. Each name stays with its conversation and pinned revision. Use ${followup.name} with its name and a follow-up message to continue a finished specialist on the same snapshot.${running} A started receipt means the child is still working. Continue independent work and use the automatically delivered report before drawing conclusions. Do not poll or duplicate the assignment. Prefer background work. ${background} For a researchable Morris question, use the Explorer profile, purpose research, a unique name and a self-contained question. The child has a fresh context and sees only the committed snapshot.`
       : "Managed delegation is unavailable in this session. If asked to delegate, tell the operator.";
     return {
       systemPrompt: `${event.systemPrompt}\n\n${guidance} Do not launch Codex or Claude Code from the shell as a substitute for an Indie sub-agent.`,
@@ -273,6 +287,49 @@ export function registerDelegation(
       .catch((error: unknown) => {
         ctx.ui.notify(processFailure(error).message, "error");
       });
+  }
+
+  function registerList(tool: Family["list"]) {
+    pi.registerTool({
+      name: tool.name,
+      label: "List agents",
+      description:
+        "List running and retained specialists belonging to this lead branch, with assignments, states and saved-session availability. Actual resume revalidates the profile and checkout.",
+      parameters: tool.parameters,
+      defaultActive: false,
+      exposure: "model-only",
+      renderResult(result, options, theme, context) {
+        const agents = z
+          .object({ agents: z.array(z.object({ name: z.string(), agent_status: z.string() })) })
+          .safeParse(result.details).data?.agents;
+        if (context.isError || options.expanded || agents === undefined) {
+          const content = result.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+          return new Text(theme.fg(context.isError ? "error" : "text", plain(content)), 0, 0);
+        }
+        const summary = agents
+          .slice(0, 5)
+          .map((agent) => agent.name + " · " + agent.agent_status)
+          .join("  |  ");
+        const count = agents.length === 1 ? "1 specialist" : String(agents.length) + " specialists";
+        const line = theme.fg("muted", summary === "" ? count : count + "  ·  " + summary);
+        return { invalidate() {}, render: (width) => [truncateToWidth(line, width)] };
+      },
+      async execute(_call, params, signal, _update, ctx) {
+        if (!admittedDelegation(pi, tool.name, ctx.model?.id))
+          throw new Error("This delegation tool is unavailable for the current model.");
+        const config = await loadConfig();
+        if (
+          !config.delegation.enabled ||
+          sessionBlocker(ctx) !== undefined ||
+          config.profile?.lead.provider !== ctx.model?.provider ||
+          config.profile?.lead.model !== ctx.model?.id
+        )
+          throw new Error("Use the configured lead model with delegation enabled.");
+        signal?.throwIfAborted();
+        const agents = filterSpecialistPaths(view.roster(ctx), listPrefix(tool, params));
+        return { ...textResult(JSON.stringify({ agents })), details: { agents } };
+      },
+    });
   }
 
   function registerContact(tool: NonNullable<Family["followup"] | Family["send"]>) {
@@ -437,6 +494,7 @@ export function registerDelegation(
             ),
             ...(origin !== null ? { origin } : {}),
             parent,
+            assignment: brief,
             role,
             ...(purpose === "research" ? { purpose, discovery: discoveryId } : {}),
             source,

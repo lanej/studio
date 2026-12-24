@@ -4,7 +4,15 @@ import { randomUUID } from "node:crypto";
 import { AgentRole, configSchema } from "../config.ts";
 import { DelegateActivity, inBackground } from "../delegation/activity.ts";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { belongsToLead, chooseName, matchesSpecialist, specialistName } from "../delegation/specialists.ts";
+import {
+  belongsToLead,
+  chooseName,
+  matchesSpecialist,
+  specialistName,
+  specialistRoster,
+  filterSpecialists,
+  filterSpecialistPaths,
+} from "../delegation/specialists.ts";
 import { State, type Attempt } from "../delegation/contracts.ts";
 
 await test("background delivery applies to ordinary TUI assignments only", () => {
@@ -132,6 +140,23 @@ await test("specialist names survive lookup, collisions and legacy receipts", ()
   attempt.origin = parent.appendMessage({ role: "user", content: "Review the queue", timestamp: Date.now() });
   assert.ok(belongsToLead(attempt, ctx));
   assert.ok(!belongsToLead(attempt, { ...ctx, cwd: "/another" }));
+  const running = new DelegateActivity({ ...attempt, state: State.Allocating }, "Review the timeout");
+  const secondRecord = { ...attempt, id: randomUUID(), name: "timeout_analyst", assignment: "Investigate caller" };
+  const records = [
+    attempt,
+    secondRecord,
+    { ...attempt, id: randomUUID(), parent: "another" },
+    { ...attempt, id: randomUUID(), repository: "/another" },
+  ];
+  const rows = specialistRoster(records, ctx, [running]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0]?.running, true);
+  assert.equal(rows[1]?.resumable, false);
+  assert.equal(rows[0].assignment, "Review the timeout");
+  assert.equal(filterSpecialists(rows, "TIMEOUT analyst")[0]?.name, "timeout_analyst");
+  assert.equal(filterSpecialistPaths(rows, "/root/reviewer").length, 1);
+  assert.equal(filterSpecialistPaths(rows, "/root/review").length, 0);
   parent.resetLeaf();
   assert.ok(!belongsToLead(attempt, ctx));
+  assert.equal(specialistRoster(records, ctx, [running]).length, 0);
 });

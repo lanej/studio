@@ -1,12 +1,24 @@
-import { getMarkdownTheme, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Container, Markdown, Text } from "@earendil-works/pi-tui";
+import {
+  getMarkdownTheme,
+  getSelectListTheme,
+  type ExtensionAPI,
+  type ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
+import { Container, Input, Markdown, matchesKey, SelectList, Text } from "@earendil-works/pi-tui";
 import { reviewViewport } from "../../components/floating-pane.ts";
 import { FooterStatus } from "../../components/status.ts";
-import type { PaneKeybindings } from "../../components/pane-keybindings.ts";
+import { matchesPaneKey, paneKeyHint, type PaneKeybindings } from "../../components/pane-keybindings.ts";
 import { plain, type DelegateActivity } from "../../delegation/activity.ts";
 import { agentLabel, conversation, stateLabel } from "../../delegation/view.ts";
 import { State, type Attempt } from "../../delegation/contracts.ts";
-import { belongsToLead, matchesSpecialist, restoreSpecialist, specialistName } from "../../delegation/specialists.ts";
+import {
+  belongsToLead,
+  filterSpecialists,
+  matchesSpecialist,
+  restoreSpecialist,
+  specialistName,
+  specialistRoster,
+} from "../../delegation/specialists.ts";
 import { existing, unresolved } from "../../delegation/store.ts";
 import { processFailure } from "../../process.ts";
 
@@ -56,6 +68,103 @@ export function registerAgentView(
       if (oldest >= 0) agents.splice(oldest, 1);
     }
     agents.push(agent);
+  }
+
+  const roster = (ctx: ExtensionContext) => specialistRoster(existing(), ctx, agents);
+
+  async function pick(ctx: ExtensionContext) {
+    return ctx.ui.custom<string | undefined>((tui, theme, _bindings, done) => {
+      const input = new Input({ placeholder: "Search specialists" });
+      const title = new Text(theme.fg("accent", "Agents"), 0, 0);
+      const controls = keys.agents;
+      const hint = new Text(
+        theme.fg(
+          "muted",
+          [
+            paneKeyHint(controls.up, "up"),
+            paneKeyHint(controls.down, "down"),
+            "Enter switch",
+            paneKeyHint(controls.close, "close"),
+          ]
+            .filter(Boolean)
+            .join("  ·  "),
+        ),
+        0,
+        0,
+      );
+      const rows = () => filterSpecialists(roster(ctx), input.getValue());
+      let items = rows();
+      const makeList = (selected?: string) => {
+        const list = new SelectList(
+          items.map((row) => ({
+            value: row.id,
+            label: row.name + "  " + row.agent_status + (row.available ? "" : "  (unavailable)"),
+            description: [row.assignment === "" ? row.role : row.assignment, row.activity]
+              .filter((value) => value !== "")
+              .join(" · "),
+          })),
+          Math.max(2, Math.min(tui.terminal.rows - 8, 12)),
+          getSelectListTheme(),
+        );
+        const index = items.findIndex((row) => row.id === selected);
+        if (index >= 0) list.setSelectedIndex(index);
+        list.onSelect = (item) => {
+          done(item.value);
+        };
+        return list;
+      };
+      let list = makeList(last?.attempt.id);
+      const update = () => {
+        const next = rows();
+        if (JSON.stringify(next) === JSON.stringify(items)) return;
+        const selected = list.getSelectedItem()?.value;
+        items = next;
+        list = makeList(selected);
+      };
+      const timer = setInterval(() => {
+        tui.requestRender();
+      }, 1000);
+      return {
+        focused: false,
+        invalidate() {
+          title.invalidate();
+          input.invalidate();
+          list.invalidate();
+          hint.invalidate();
+        },
+        dispose() {
+          clearInterval(timer);
+        },
+        render(width) {
+          update();
+          return [
+            ...title.render(width),
+            ...input.render(width),
+            "",
+            ...(items.length === 0 ? [theme.fg("muted", "No matching specialists")] : list.render(width)),
+            "",
+            ...hint.render(width),
+          ];
+        },
+        handleInput(data) {
+          if (matchesPaneKey(data, controls.close)) done(undefined);
+          else if (matchesKey(data, "enter")) {
+            const row = items.find((item) => item.id === list.getSelectedItem()?.value);
+            if (row !== undefined) done(row.id);
+          } else if (matchesPaneKey(data, controls.up) || matchesPaneKey(data, controls.down)) {
+            const index = items.findIndex((row) => row.id === list.getSelectedItem()?.value);
+            if (items.length > 0)
+              list.setSelectedIndex(
+                (index + (matchesPaneKey(data, controls.up) ? -1 : 1) + items.length) % items.length,
+              );
+          } else {
+            input.handleInput(data);
+            update();
+          }
+          tui.requestRender();
+        },
+      };
+    });
   }
 
   function find(ctx: ExtensionContext, query: string, roster = false) {
@@ -113,7 +222,16 @@ export function registerAgentView(
     if (close) return;
     const input = argument.trim();
     const stop = input.startsWith("stop ");
-    const selected = find(ctx, stop ? input.slice(5).trim() : input, !stop);
+    const rows = input === "" ? roster(ctx) : [];
+    let query = stop ? input.slice(5).trim() : input;
+    if (input === "" && rows.length > 1) {
+      const chosen = await pick(ctx);
+      if (chosen === undefined) return;
+      query = chosen;
+    } else if (input === "" && rows.length === 1) {
+      query = rows[0]?.id ?? "";
+    }
+    const selected = find(ctx, query, !stop);
     if (!selected) {
       ctx.ui.notify("No specialists in this conversation.", "info");
       return;
@@ -148,7 +266,8 @@ export function registerAgentView(
       });
     }, reviewViewport);
   }
-  const description = "Switch to a specialist with /agents [name or ID], or cancel with /agents stop <name or ID>";
+  const description =
+    "Search specialists with /agents, switch directly with /agents <name or ID>, or cancel with /agents stop <name or ID>";
   pi.registerCommand("agents", { description, handler: (argument, ctx) => open(ctx, argument) });
   for (const key of keys.lead.openAgents) pi.registerShortcut(key, { description, handler: (ctx) => open(ctx) });
 
@@ -179,6 +298,7 @@ export function registerAgentView(
     },
     owns: (agent: DelegateActivity) => agents.includes(agent),
     find,
+    roster,
     refresh,
     settled(ctx: ExtensionContext, agent: DelegateActivity) {
       if (!agents.includes(agent)) return;

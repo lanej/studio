@@ -1,9 +1,9 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseSessionEntries, SessionManager, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { DelegateActivity } from "./activity.ts";
+import { DelegateActivity, inline } from "./activity.ts";
 import { commit, nameSchema, type Attempt } from "./contracts.ts";
-import { stateHome } from "./store.ts";
+import { stateHome, unresolved } from "./store.ts";
 import { observeAllocation } from "./worktree.ts";
 import { run } from "../process.ts";
 
@@ -41,6 +41,58 @@ export function belongsToLead(record: Attempt, ctx: Owner): boolean {
     record.repository === ctx.cwd &&
     (record.origin === undefined || ctx.sessionManager.getBranch().some((entry) => entry.id === record.origin))
   );
+}
+
+/** Read-only inventory. Never opens child transcripts or allocates worktrees. */
+export function specialistRoster(records: readonly Attempt[], ctx: Owner, live: readonly DelegateActivity[]) {
+  return records
+    .filter((record) => belongsToLead(record, ctx))
+    .map((record) => {
+      const agent = live.find((item) => item.attempt.id === record.id);
+      const running = agent !== undefined && agent.ended === undefined;
+      const name = specialistName(record);
+      const saved = record.sessionFile !== undefined && existsSync(record.sessionFile);
+      const checkout = record.worktree !== undefined && existsSync(join(record.worktree.path, ".git"));
+      const resumable = !running && !unresolved(record) && saved && checkout;
+      return {
+        id: record.id,
+        name,
+        agent_name: "/root/" + name,
+        agent_status: running ? agent.state : record.state,
+        running,
+        assignment: inline(record.assignment ?? agent?.brief ?? "").slice(0, 240),
+        role: record.role,
+        activity: running ? inline(agent.activity).slice(0, 120) : "",
+        source: record.source,
+        updatedAt: running ? agent.started : (record.updatedAt ?? null),
+        resumable,
+        available: running || (saved && !unresolved(record)),
+      };
+    })
+    .sort((a, b) => {
+      const active = Number(b.running) - Number(a.running);
+      if (active !== 0) return active;
+      const recent = (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+      return recent !== 0 ? recent : a.name.localeCompare(b.name);
+    });
+}
+
+export type SpecialistRow = ReturnType<typeof specialistRoster>[number];
+
+export function filterSpecialists(rows: readonly SpecialistRow[], query: string) {
+  const terms = query.trim().toLowerCase().split(/\s+/u);
+  return rows.filter((row) => {
+    const searchable = [row.name, row.id, row.assignment, row.role, row.agent_status, row.activity, row.source]
+      .join(" ")
+      .toLowerCase();
+    return terms.every((term) => searchable.includes(term));
+  });
+}
+
+export function filterSpecialistPaths(rows: readonly SpecialistRow[], prefix: string) {
+  if (prefix === "" || prefix === "/root") return rows;
+  const path = prefix.startsWith("/") ? prefix : "/root/" + prefix;
+  return rows.filter((row) => row.agent_name === path || row.agent_name.startsWith(path + "/"));
 }
 
 export function matchesSpecialist(record: Attempt, query: string): boolean {

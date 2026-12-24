@@ -26,7 +26,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { z } from "zod";
 import { registerArchives } from "./lead/extensions/archives.ts";
 import { registerDirectory } from "./lead/extensions/directory.ts";
-import { admittedDelegation, registerDelegation } from "./lead/extensions/delegation.ts";
+import { admittedDelegation, admittedDelegationEffect, registerDelegation } from "./lead/extensions/delegation.ts";
 import { dispatchGate } from "./execution/capabilities.ts";
 import { type StudioConfig, defaultDisplayRefresh, loadConfig, requireProfile } from "./config.ts";
 import { contextSize, idleLabels, type IdleStatus } from "./sessions/idle-status.ts";
@@ -151,7 +151,7 @@ export function registerStudio(
       documentPending() ||
       discovery?.pending() === true ||
       delegation.blocks(ctx.sessionManager.getSessionId()),
-    (name, ctx) => admittedDelegation(pi, name, ctx.model?.id),
+    (name, ctx) => admittedDelegationEffect(pi, name, ctx.model?.id),
   );
   registerArchives(pi);
   const readDirectory = registerDirectory(

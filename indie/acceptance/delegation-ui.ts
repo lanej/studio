@@ -155,13 +155,18 @@ const server = Bun.serve({
       .map(messageText)
       .join("\n");
     if (model === codex) {
-      for (const name of ["spawn_agent", "send_message", "followup_task"]) assert.ok(tools.includes(name));
-      assert.ok(!tools.some((name) => ["Agent", "SendMessage", "resume_agent"].includes(name)));
+      for (const name of ["spawn_agent", "send_message", "followup_task", "list_agents"])
+        assert.ok(tools.includes(name));
+      assert.ok(!tools.some((name) => ["Agent", "SendMessage", "ListAgents", "resume_agent"].includes(name)));
       assert.match(instructions, /Use followup_task/u);
     }
     if (model === claude) {
-      assert.ok(tools.includes("Agent") && tools.includes("SendMessage"));
-      assert.ok(!tools.some((name) => ["spawn_agent", "send_message", "followup_task", "resume_agent"].includes(name)));
+      assert.ok(tools.includes("Agent") && tools.includes("SendMessage") && tools.includes("ListAgents"));
+      assert.ok(
+        !tools.some((name) =>
+          ["spawn_agent", "send_message", "followup_task", "resume_agent", "list_agents"].includes(name),
+        ),
+      );
       assert.match(instructions, /Use SendMessage/u);
     }
     if (text === "Try messaging the idle analyst") {
@@ -188,6 +193,13 @@ const server = Bun.serve({
       return complete({ role: "assistant", content: "Codex follow-up confirmed." }, model);
     }
     if (text === "Ask the retry analyst to summarize") {
+      return complete(tool("ListAgents", {}, "retained"), model, "tool_calls");
+    }
+    if (last.tool_call_id === "retained") {
+      assert.match(text, /"name":"retry_analyst"/u);
+      assert.match(text, /"assignment":"Review the retry policy in queue.ts"/u);
+      assert.match(text, /"agent_status":"complete"/u);
+      assert.match(text, /"resumable":true/u);
       return complete(
         tool(
           "SendMessage",
@@ -266,6 +278,13 @@ const server = Bun.serve({
     if (last.tool_call_id === "review") {
       assert.match(text, /Started reviewer .* named retry_analyst on /u);
       await reading.promise;
+      return complete(tool("list_agents", { path_prefix: "/root/queue_explorer" }, "roster"), model, "tool_calls");
+    }
+    if (last.tool_call_id === "roster") {
+      assert.match(text, /"agent_name":"\/root\/queue_explorer"/u);
+      assert.match(text, /"agent_status":"running"/u);
+      assert.match(text, /"assignment":"Trace the retry limit in queue.ts"/u);
+      assert.doesNotMatch(text, /retry_analyst/u);
       return complete(tool("send_message", { target: "queue_explorer", message: steer }, "steer"), model, "tool_calls");
     }
     if (last.tool_call_id === "steer") {
@@ -319,7 +338,7 @@ try {
       model: "fixture/" + lead,
       output: outputArgument(),
       columns: 100,
-      rows: 27,
+      rows: 32,
     });
   let term = launch(codex);
   try {
@@ -346,7 +365,19 @@ try {
     const draft = "Also check the timeout path.";
     await term.send(draft);
     await term.keys(["\x1b[59;5u"]);
+    await term.contains("Search specialists");
+    await term.contains("queue_explorer");
+    await term.contains("retry_analyst");
+    await term.capture("agents-picker");
+    await term.send("missing");
+    await term.contains("No matching specialists");
+    await term.send("\x1b");
+    await term.contains(draft);
+    await term.keys(["\x1b[59;5u"]);
+    await term.contains("Search specialists");
+    await term.keys(["queue_explorer", "\r"]);
     await term.contains("↳ queue_explorer");
+    await term.resize(100, 27);
     assert.ok(footer().includes("↳ queue_explorer"));
     await term.contains("read queue.ts");
     assert.ok(!term.text().includes("maxAttempts = 3"));
@@ -450,7 +481,18 @@ try {
     );
     term = launch(claude);
     await term.contains("~/queue");
-    await term.keys(["/agents RETRY_ANALYST", "\r"]);
+    await term.keys(["/agents", "\r"]);
+    await term.contains("Search specialists");
+    await term.contains("retry_analyst");
+    await term.resize(48, 22);
+    await term.send("RETRY_ANALYST");
+    await term.wait(
+      () => term.text().includes("RETRY_ANALYST") && !term.text().includes("queue_explorer"),
+      "Filter retained specialists at narrow width",
+    );
+    await term.capture("agents-picker-narrow");
+    await term.send("\r");
+    await term.resize(100, 27);
     await term.contains("↳ retry_analyst");
     await term.contains("before scheduling the next attempt.");
     await term.keys(["Do you still have the retry context?", "\r"]);

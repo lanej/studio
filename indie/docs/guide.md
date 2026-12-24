@@ -479,7 +479,7 @@ Specialists use the same messages, tool output, Markdown editor and status line 
 | Jump to the start or follow new output with an empty draft | Home and End |
 | Return to the lead draft | Esc |
 
-`/agents` reopens the last specialist you visited or selects an active one. To switch while drafting, bind `openAgents` under `[keybindings.lead]` and run `/reload`. Change the focused controls under `[keybindings.agents]`. You can cycle through recent specialists and open older ones by name. Each conversation keeps a separate draft while the lead stays open. Switching leaves active work running. Use `/agents stop retry_analyst` to cancel a turn. If it stops, Indie returns a queued message to the draft. Shutdown and branch navigation stop active work and discard unsent input.
+`/agents` opens a searchable picker when there is more than one specialist. It lists active and retained specialists on the current lead branch, including their names, states and assignments. Search by name, assignment, role, state, ID or revision. Use the arrow keys and Enter to switch, or Esc to return to the lead draft. With one specialist, the command opens it directly. To switch while drafting, bind `openAgents` under `[keybindings.lead]` and run `/reload`. Change the focused controls under `[keybindings.agents]`. You can cycle through recent specialists and open older ones by name. Each conversation keeps a separate draft while the lead stays open. Switching leaves active work running. Use `/agents stop retry_analyst` to cancel a turn. If it stops, Indie returns a queued message to the draft. Shutdown and branch navigation stop active work and discard unsent input.
 
 Direct replies stay in the specialist conversation and do not start a lead turn. The specialist can use that history if the lead asks it for another report. The screen displays recent public messages and tool excerpts. The saved Pi conversation retains the full history. Resume checks the original lead, branch, model profile, session file and Stagehand checkout. The specialist keeps its original committed snapshot even when the lead moves to a newer commit. Start another specialist for a new revision or if the original checkout was pruned.
 
@@ -487,11 +487,13 @@ Delegation requires a persistent lead session, the configured global lead model 
 
 The lead sees the tools for its model family. A question mark marks an optional parameter.
 
-| Lead | Start a specialist | Contact a specialist |
-| --- | --- | --- |
-| Codex | `spawn_agent(task_name, message, agent_type?)` | `send_message(target, message)` while running. `followup_task(target, message)` while running or idle. |
-| Claude Code | `Agent(description, prompt, name?, subagent_type?, run_in_background?)` | `SendMessage(to, message, summary?)` while running or idle. |
-| Other models | `spawn_agent(role, brief, name?)` | `resume_agent(name, message)` when idle. |
+| Lead | Start a specialist | List specialists | Contact a specialist |
+| --- | --- | --- | --- |
+| Codex | `spawn_agent(task_name, message, agent_type?)` | `list_agents(path_prefix?)` | `send_message(target, message)` while running. `followup_task(target, message)` while running or idle. |
+| Claude Code | `Agent(description, prompt, name?, subagent_type?, run_in_background?)` | `ListAgents()` | `SendMessage(to, message, summary?)` while running or idle. |
+| Other models | `spawn_agent(role, brief, name?)` | `list_agents(path_prefix?)` | `resume_agent(name, message)` when idle. |
+
+The list tools return active and retained records belonging to the current lead branch, including the original assignment when available, state, pinned revision, last recorded time and saved-session availability. The Codex path prefix selects a task path such as `/root/retry_analyst`. A retained session with its checkout is a resume candidate; the normal profile and ownership checks still apply. The lead can look up existing specialists after restart or compaction without adding a changing roster to its system prompt.
 
 Use a short descriptive `task_name` or `name`. The assignment defines the specialty. The type selects a configured read-only profile. Codex and Claude default to Explorer and accept `reviewer` for independent review. A message to a running specialist queues guidance for its next model request. An idle specialist resumes on the original snapshot. Changing the lead model with `/studio-profile` changes the available tools and preserves specialist history.
 

@@ -34,6 +34,7 @@ export const recordSchema = z.object({
   id: z.uuid(),
   parent: z.string(),
   name: nameSchema.optional(),
+  assignment: z.string().max(8000).optional(),
   origin: z.string().optional(),
   updatedAt: z.number().optional(),
   contextPercent: z.number().optional(),

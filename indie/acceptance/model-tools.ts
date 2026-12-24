@@ -399,7 +399,7 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   assert.ok(codexTools.some(({ name }) => name === "shell_command"));
   const schema = z.object({
     properties: z.record(z.string(), z.unknown()),
-    required: z.array(z.string()),
+    required: z.array(z.string()).default([]),
   });
   const searchDeclaration = codexTools.find(({ name }) => name === "rg");
   const codexSearch = schema.parse(searchDeclaration?.["parameters"]);
@@ -858,12 +858,16 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
         check("spawn_agent", ["task_name", "message"], ["agent_type", "wait", "purpose"]);
         check("followup_task", ["target", "message"]);
         check("send_message", ["target", "message"]);
-        assert.ok(!tools.some((item) => ["Agent", "SendMessage", "resume_agent"].includes(item.name)));
+        check("list_agents", [], ["path_prefix"]);
+        assert.ok(!tools.some((item) => ["Agent", "SendMessage", "ListAgents", "resume_agent"].includes(item.name)));
       } else {
         check("Agent", ["description", "prompt"], ["name", "subagent_type", "run_in_background", "purpose"]);
         check("SendMessage", ["to", "message"], ["summary"]);
+        check("ListAgents", []);
         assert.ok(
-          !tools.some((item) => ["spawn_agent", "resume_agent", "followup_task", "send_message"].includes(item.name)),
+          !tools.some((item) =>
+            ["spawn_agent", "resume_agent", "followup_task", "send_message", "list_agents"].includes(item.name),
+          ),
         );
       }
     } finally {

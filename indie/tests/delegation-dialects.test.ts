@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AgentRole } from "../config.ts";
-import { contactInput, delegationTools, spawnInput } from "../model-tools/dialects/delegation.ts";
+import { contactInput, delegationTools, listPrefix, spawnInput } from "../model-tools/dialects/delegation.ts";
 import { socratesGuidance } from "../socrates/guidance.ts";
 
 const codex = delegationTools("openai.gpt-6.1-sol");
@@ -50,4 +50,13 @@ await test("both Morris examples follow the selected lead dialect", async () => 
     assert.doesNotMatch(prompt, /role: ?"explorer"|self-contained `brief`/u);
     if (family === claude) assert.doesNotMatch(prompt, /spawn_agent/u);
   }
+});
+
+await test("list tools expose native names and filter parameters", () => {
+  assert.equal(codex.list.name, "list_agents");
+  assert.equal(claude.list.name, "ListAgents");
+  assert.equal(listPrefix(codex.list, {}), "");
+  assert.equal(listPrefix(codex.list, { path_prefix: "/root/retry_analyst" }), "/root/retry_analyst");
+  assert.equal(listPrefix(claude.list, {}), "");
+  assert.throws(() => listPrefix(claude.list, { path_prefix: "/root" }));
 });
