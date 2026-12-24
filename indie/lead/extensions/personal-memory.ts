@@ -9,7 +9,7 @@ import {
 import { existsSync } from "node:fs";
 import { lstat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { type ModelSelection, personalMemoryEligible } from "../../config.ts";
+import { type ModelSelection, type StudioConfig, personalMemoryEligible } from "../../config.ts";
 import { resolveLaunchModel } from "../../execution/profile.ts";
 import { loadPersonalMemoryConfig } from "../../sessions/validate-launch.ts";
 import { loadHermesMemory, type MemoryHistory } from "./personal-memory-hermes.ts";
@@ -182,6 +182,7 @@ async function registerSharedMemory(
   pi: ExtensionAPI,
   extractionId: string | undefined,
   assignment: ModelSelection | undefined,
+  display: StudioConfig["display"],
 ): Promise<void> {
   const hermes = await loadHermesMemory();
   const agentDirectory = hermes.AGENT_ROOT;
@@ -322,7 +323,7 @@ async function registerSharedMemory(
         const lines = reviewLines(changes);
         if (lines.length === 0) return;
         lastReview = lines;
-        ctx.ui.notify(reviewNotice(lines, ctx.mode === "tui" ? ctx.ui.theme : undefined), "info");
+        ctx.ui.notify(reviewNotice(lines, ctx.mode === "tui" ? ctx.ui.theme : undefined, false, display), "info");
       },
     },
   });
@@ -351,7 +352,7 @@ export async function registerPersonalMemory(pi: ExtensionAPI): Promise<void> {
   if (config?.personalMemory.enabled !== true) return;
 
   try {
-    await registerSharedMemory(pi, config.personalMemory.model, config.profile?.memory);
+    await registerSharedMemory(pi, config.personalMemory.model, config.profile?.memory, config.display);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     pi.on("session_start", (_event, ctx) => {

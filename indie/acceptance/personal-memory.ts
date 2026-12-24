@@ -483,7 +483,8 @@ export default function () {
       }
       await initial.contains("Memory updated");
       const review = flat(initial.text()).split("Memory updated").at(-1) ?? "";
-      assert.ok(review.includes("- User Use 12-hour time in schedules. + User Use 24-hour time in schedules."), review);
+      assert.ok(review.includes("~ User Use 12-hour → 24-hour time in schedules."), review);
+      assert.equal(review.split("time in schedules.").length, 2, review);
       assert.ok(review.includes("- User Send a daily email digest."), review);
       assert.ok(review.includes("+ Memory Confirm delivery times in the recipient's time zone."), review);
       assert.ok(!review.includes(lesson) && !review.includes("No such note"), review);
@@ -491,7 +492,7 @@ export default function () {
         initial.screen.rowText(row).includes("Memory updated"),
       );
       assert.ok(start !== undefined);
-      await initial.capture("memory-changes", { firstRow: start - 1, lastRow: start + 6 });
+      await initial.capture("memory-changes", { firstRow: start - 1, lastRow: start + 5 });
       await inspect(initial, "origin-session");
     } finally {
       await initial.close();

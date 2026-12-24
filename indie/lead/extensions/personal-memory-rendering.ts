@@ -1,7 +1,17 @@
 import { getMarkdownTheme, type Theme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { Container, Markdown, Spacer, Text, truncateToWidth, type Component } from "@earendil-works/pi-tui";
+import {
+  Container,
+  Markdown,
+  Spacer,
+  Text,
+  sliceByColumn,
+  truncateToWidth,
+  visibleWidth,
+  type Component,
+} from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
+import { inlineReplacement, type DiffDisplay } from "../../code-intelligence/diff.ts";
 import type { MemoryChange } from "./personal-memory-hermes.ts";
 
 const targetNames = { user: "User", memory: "Memory", failure: "Failure" };
@@ -9,29 +19,62 @@ interface ReviewLine {
   target: MemoryChange["target"];
   sign: "-" | "+";
   text: string;
+  pair: number | undefined;
 }
 
 // A review can rewrite the same note several times. Cancel intermediate text
 // within its own target so the notice shows just what the review changed.
 export function reviewLines(changes: MemoryChange[]): ReviewLine[] {
   const lines = new Map<string, ReviewLine>();
-  function record(target: ReviewLine["target"], sign: ReviewLine["sign"], text: string) {
+  function record(target: ReviewLine["target"], sign: ReviewLine["sign"], text: string, pair: number | undefined) {
     const key = `${target}:${text}`;
     const previous = lines.get(key);
     if (previous !== undefined && previous.sign !== sign) {
       lines.delete(key);
       return;
     }
-    lines.set(key, { target, sign, text: selectorText(text) });
+    lines.set(key, { target, sign, text: selectorText(text), pair });
   }
-  for (const { target, removed, added } of changes) {
-    for (const text of removed) record(target, "-", text);
-    for (const text of added) record(target, "+", text);
+  for (const [index, { target, removed, added }] of changes.entries()) {
+    // Adjacent remove and add operations can describe unrelated notes.
+    const pair = removed.length === 1 && added.length === 1 ? index : undefined;
+    for (const text of removed) record(target, "-", text, pair);
+    for (const text of added) record(target, "+", text, pair);
   }
   return [...lines.values()];
 }
 
-export function reviewNotice(lines: ReviewLine[], theme: Theme | undefined, expanded = false): string {
+const previewWidth = 80;
+
+// Preserve whitespace and whole words (including hyphens) on either side of one substitution.
+function compactNote(before: string, after: string, theme: Theme, display: DiffDisplay | undefined) {
+  if (before.includes("\n") || after.includes("\n")) return undefined;
+  const old = before.split(/(\s+)/u);
+  const next = after.split(/(\s+)/u);
+  if (old.length !== next.length) return undefined;
+  const index = old.findIndex((part, i) => part !== next[i]);
+  const original = old[index];
+  const updated = next[index];
+  if (original === undefined || updated === undefined || index % 2 !== 0) return undefined;
+  if (original === "" || updated === "") return undefined;
+  const suffix = next.slice(index + 1).join("");
+  if (suffix !== old.slice(index + 1).join("")) return undefined;
+  const change = inlineReplacement(theme, original, updated, display);
+  const room = previewWidth - visibleWidth(change);
+  if (room < 2) return undefined;
+  const prefix = next.slice(0, index).join("");
+  const width = visibleWidth(prefix);
+  // Keep the actual edit in view even at the end of a long note.
+  const start = width >= room ? "…" + sliceByColumn(prefix, width - room + 2, room - 2, true) : prefix;
+  return truncateToWidth(start + change + suffix, previewWidth);
+}
+
+export function reviewNotice(
+  lines: ReviewLine[],
+  theme: Theme | undefined,
+  expanded = false,
+  display?: DiffDisplay,
+): string {
   if (lines.length === 0) return "No automatic memory changes in this session.";
   const title = "Memory updated";
   const hint = "/memory changes";
@@ -39,17 +82,31 @@ export function reviewNotice(lines: ReviewLine[], theme: Theme | undefined, expa
   if (!theme && !expanded) return `${title}  ·  ${hint}`;
   const heading = theme?.bold(theme.fg("accent", title)) ?? title;
   const rows = [expanded ? heading : `${heading}  ·  ${hint}`];
-  const visible = expanded ? lines : lines.slice(0, 4);
-  for (const { target, sign, text } of visible) {
+  const edits: string[] = [];
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    if (!line) continue;
+    const { target, sign, text, pair } = line;
+    const next = lines[index + 1];
+    if (theme && !expanded && pair !== undefined && next?.pair === pair) {
+      const compact = compactNote(text, next.text, theme, display);
+      if (compact !== undefined) {
+        edits.push(
+          `  ${theme.fg("warning", theme.bold("~"))}  ${theme.fg("toolDiffContext", targetNames[target].padEnd(7))}  ${compact}`,
+        );
+        index++;
+        continue;
+      }
+    }
     const prefix = `  ${sign}  ${targetNames[target].padEnd(7)}  `;
     const content = expanded
       ? text.replaceAll("\n", `\n${" ".repeat(prefix.length)}`)
-      : truncateToWidth(text.replace(/\s+/gu, " "), 80);
+      : truncateToWidth(text.replace(/\s+/gu, " "), previewWidth);
     const row = prefix + content;
-    rows.push(theme?.fg(sign === "+" ? "toolDiffAdded" : "toolDiffRemoved", row) ?? row);
+    edits.push(theme?.fg(sign === "+" ? "toolDiffAdded" : "toolDiffRemoved", row) ?? row);
   }
-  if (lines.length > visible.length) rows.push(`  … ${String(lines.length - visible.length)} more`);
-  return rows.join("\n");
+  if (!expanded && edits.length > 4) edits.splice(4, edits.length, `  … ${String(edits.length - 4)} more`);
+  return rows.concat(edits).join("\n");
 }
 
 const displayText = z.string().transform(selectorText);

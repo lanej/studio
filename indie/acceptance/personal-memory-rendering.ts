@@ -44,6 +44,21 @@ export async function checkMemoryRendering(directory: string): Promise<void> {
       initTheme("dark", false);
       const runner = session.extensionRunner;
       const theme = runner.getUIContext().theme;
+      const shared = "Use this preference for every schedule in the project. ".repeat(3);
+      const lateEdit = reviewLines([{ target: "user", removed: [shared + "12-hour"], added: [shared + "24-hour"] }]);
+      const compactEdit = stripTerminalSequences(reviewNotice(lateEdit, theme));
+      assert.match(compactEdit, /~\s+User\s+….*12-hour → 24-hour/u);
+      const expandedEdit = stripTerminalSequences(reviewNotice(lateEdit, theme, true));
+      assert.ok(expandedEdit.includes(shared + "12-hour") && expandedEdit.includes(shared + "24-hour"));
+      const separate = reviewLines([
+        { target: "user", removed: ["Use metric units"], added: [] },
+        { target: "user", removed: [], added: ["Use imperial units"] },
+        { target: "memory", removed: ["Start before lunch"], added: ["Finish after lunch"] },
+      ]);
+      const split = stripTerminalSequences(reviewNotice(separate, theme));
+      assert.doesNotMatch(split, /→/u);
+      assert.match(split, /-\s+User\s+Use metric units\n\s*\+\s+User\s+Use imperial units/u);
+      assert.match(split, /Start before lunch.*\n.*Finish after lunch/u);
       const longNote = "A long note. ".repeat(10) + "\nKeep the second line.";
       const changes = reviewLines([
         { target: "user", removed: ["Original"], added: ["Temporary"] },
