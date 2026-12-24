@@ -23,6 +23,7 @@ interface HandoffReview {
   sourceId: string;
   profile: string;
   execution: string;
+  guidance?: string[] | undefined;
   workers?: PlanWorkers | undefined;
 }
 
@@ -144,6 +145,9 @@ function sectionLines(sectionName: ReviewSection, input: HandoffReview, theme: R
     case "Overview":
       return [
         ...handoffOverview(theme, inner, input.draft, input.specification),
+        ...(input.guidance ?? []).flatMap((line, i) =>
+          wrapTextWithAnsi(theme.fg("muted", i === 0 ? "Guidance  " : "  ") + reviewContextValue(line), inner),
+        ),
         ...(input.publishSpecification === true
           ? wrapTextWithAnsi(
               "This approval records the specification on the root bead and queues the proposed work.",

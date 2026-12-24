@@ -76,7 +76,11 @@ program
     }
     if (options.example === true) {
       if (options.json === true) output(exampleConfig);
-      else process.stdout.write(stringify(exampleConfig));
+      else
+        process.stdout.write(
+          stringify(exampleConfig) +
+            '\n# Optional per-project guidance under [[runtime.projects]]\n# [runtime.projects.guidance]\n# mode = "shadow"\n# rules = [{ match = "**/*.go", required = ["go"] }]\n',
+        );
       return;
     }
     const path = configPath();

@@ -888,12 +888,18 @@ export function registerDiscovery(
     if (!alreadyReviewing && discoveryBusy()) throw new Error("Wait for the discovery command");
     pending = true;
     try {
-      const { handoffTarget, handoffWorkers, approveHandoff, handoffPlacement, HandoffPlacementChanged } = await import(
-        "../execution/handoff.ts"
-      );
+      const {
+        handoffTarget,
+        handoffWorkers,
+        approveHandoff,
+        handoffPlacement,
+        HandoffPlacementChanged,
+        previewProjectGuidance,
+      } = await import("../execution/handoff.ts");
       for (;;) {
         const config = await loadConfig();
         const target = handoffTarget(config, record);
+        const guidance = await previewProjectGuidance(target, record.revision, draft);
         const workers = handoffWorkers(config, draft);
         const { lead, worker, reviewer } = requireProfile(config);
         const placement = handoffPlacement(config, record);
@@ -909,6 +915,10 @@ export function registerDiscovery(
               publishSpecification: record.handoff === undefined && record.specification !== undefined,
               project: target.root,
               sourceId: target.id,
+              guidance: guidance && [
+                `${target.guidance?.mode ?? ""} · ${guidance.binding.commit.slice(0, 12)}`,
+                ...guidance.summary,
+              ],
               profile: `global · lead ${lead.provider}/${lead.model} · worker ${worker.provider}/${worker.model} · reviewer ${reviewer.provider}/${reviewer.model}`,
               workers,
               execution:
@@ -944,6 +954,7 @@ export function registerDiscovery(
             workers,
             includeSpecificationApproval ? new Date().toISOString() : undefined,
             ctx.sessionManager.getSessionId(),
+            guidance?.binding,
           );
           ctx.ui.notify("Approved work is queued in Beads. Studio is supervising the handoff.", "info");
           return;

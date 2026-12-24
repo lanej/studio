@@ -402,6 +402,7 @@
   "execution/decisions.ts",
   "execution/delivery-record.ts",
   "execution/git.ts",
+  "execution/guidance.ts",
   "execution/handoff-model.ts",
   "execution/handoff.ts",
   "execution/interactive-archive.ts",
