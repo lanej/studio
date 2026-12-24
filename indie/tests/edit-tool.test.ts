@@ -157,6 +157,23 @@ await test("worker edit rejects a missing or blank reason before checking its le
   await writeFile(file, "original");
   const change = { path: "sample.ts", oldText: "original", newText: "changed" };
   const context = session.extensionRunner.createToolContext("worker-fixture", undefined);
+  const guarded = writableTools(
+    project,
+    attempt,
+    () => Promise.resolve(),
+    (path) => Promise.resolve(`Review guidance for ${path}`),
+  );
+  for (const tool of guarded.filter((item) => item.name === "write" || item.name === "edit")) {
+    const result = await tool.execute(
+      "gate",
+      { ...change, reason: "Test the guidance boundary", content: "overwritten" },
+      undefined,
+      undefined,
+      context,
+    );
+    assert.match(JSON.stringify(result.content), /Review guidance for sample\.ts/u);
+    assert.equal(await readFile(file, "utf8"), "original");
+  }
   for (const args of [change, ...["", " \t\n", false].map((reason) => ({ ...change, reason }))]) {
     assert.throws(() => prepareArguments(args), /reason/u);
     await assert.rejects(edit.execute("invalid", args, undefined, undefined, context), /reason/u);

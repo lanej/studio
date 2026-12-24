@@ -88,7 +88,7 @@ const specification = specRecord.parse({
 });
 specification.coverageRevision = coverageToken(specification);
 
-function review(height: number, project = "/work/handbook") {
+function review(height: number, project = "/work/handbook", guidance?: string[]) {
   const decisions: boolean[] = [];
   const component = createHandoffReview(
     {
@@ -99,6 +99,7 @@ function review(height: number, project = "/work/handbook") {
       sourceId: "handbook-source",
       profile: "personal",
       execution: "background",
+      guidance,
       workers: planWorkersSchema.parse({ terms: { provider: "openai-codex", model: "reviewer", reasoning: "high" } }),
     },
     theme,
@@ -110,6 +111,16 @@ function review(height: number, project = "/work/handbook") {
   );
   return { component, decisions };
 }
+
+await test("handoff preview shows the pinned guidance scope before confirmation", () => {
+  const { component } = review(40, "/work/handbook", [
+    "enforce · 0123456789ab",
+    "guide · AGENTS.md, .agents/skills/testing",
+  ]);
+  const plain = component.render(122).map(stripTerminalSequences).join("\n");
+  assert.match(plain, /Guidance +enforce · 0123456789ab/u);
+  assert.match(plain, /guide · AGENTS\.md, \.agents\/skills\/testing/u);
+});
 
 await test("the handoff opens on the dependency graph and PR contents in the Studio palette", () => {
   const { component } = review(35);

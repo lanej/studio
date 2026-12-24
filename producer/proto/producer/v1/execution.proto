@@ -9,6 +9,8 @@ service ExecutionService {
   rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
   rpc ListAttempts(ListAttemptsRequest) returns (ListAttemptsResponse);
   rpc GetAttempt(GetAttemptRequest) returns (GetAttemptResponse);
+  // Preview the configured target without creating tasks or exposing file contents.
+  rpc PreviewGuidance(PreviewGuidanceRequest) returns (PreviewGuidanceResponse);
   rpc SubmitJob(SubmitJobRequest) returns (SubmitJobResponse);
   rpc SubmitTaskGraph(SubmitTaskGraphRequest) returns (SubmitTaskGraphResponse);
   // Submits an approved graph with a typed frozen specification.
@@ -101,6 +103,7 @@ message GetStatusResponse {
   DashboardSnapshot snapshot = 7;
   // Indicates support for typed task writes and frozen handoff specifications.
   bool typed_payloads = 8;
+  bool pinned_guidance = 9;
 }
 
 message DashboardSnapshot {
@@ -221,6 +224,7 @@ message DashboardAttempt {
   optional string merged = 53;
   double heartbeat_at = 54;
   string message = 55;
+  GuidanceBinding guidance = 56;
 }
 
 message DashboardProcess {
@@ -379,6 +383,31 @@ message TaskAssignment {
   string reasoning = 2;
 }
 
+message GuidanceBinding {
+  uint32 version = 1;
+  string project_id = 2;
+  string commit = 3;
+  string policy_digest = 4;
+  string draft_digest = 5;
+}
+
+message PreviewGuidanceRequest {
+  string project_id = 1;
+  string revision = 2;
+  string draft_digest = 3;
+  repeated GuidanceScope scopes = 4;
+}
+
+message GuidanceScope {
+  string key = 1;
+  repeated string owns = 2;
+}
+
+message PreviewGuidanceResponse {
+  GuidanceBinding binding = 1;
+  repeated string summary = 2;
+}
+
 message SubmitJobRequest {
   string request_id = 1;
   string project_id = 2;
@@ -408,6 +437,7 @@ message ApprovedHandoff {
   google.protobuf.Struct specification = 5 [deprecated = true];
   InteractivePlacement interactive = 6;
   FrozenSpecification frozen_specification = 7;
+  GuidanceBinding guidance = 8;
 }
 
 // A reviewed Socrates artifact eligible for unattended handoff.

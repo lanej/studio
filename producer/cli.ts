@@ -38,12 +38,21 @@ review
   .description("Serve the review API on a private Unix socket")
   .requiredOption("--socket <path>", "Path in a private directory for the socket and retained review database")
   .option("--guidelines <owner/repo=path...>", "Read a committed guideline file for a configured GitHub repository")
-  .action(async (options: { socket: string; guidelines?: string[] }) => {
+  .option("--project-guidance <owner/repo...>", "Use target-side project instructions and installed language skills")
+  .action(async (options: { socket: string; guidelines?: string[]; projectGuidance?: string[] }) => {
     const { resolve } = await import("node:path");
     const { startReviewService } = await import("./reviews/service.ts");
     const { configuredGuidelines, reviewPullRequest } = await import("./reviews/reviewer.ts");
     const socket = resolve(options.socket);
     const guidelines = configuredGuidelines(options.guidelines ?? []);
+    const { githubPullRequest } = await import("./reviews/target.ts");
+    const managed = new Set(
+      (options.projectGuidance ?? []).map((repo) => {
+        const target = githubPullRequest(`https://github.com/${repo}/pull/1`);
+        if (!target) throw new Error("Use --project-guidance OWNER/REPO");
+        return target.repository;
+      }),
+    );
     const signal = new AbortController();
     let failure: unknown;
     const stop = () => {
@@ -54,7 +63,7 @@ review
     try {
       const close = await startReviewService(
         socket,
-        (url, abort, directory, snapshot) => reviewPullRequest(url, directory, guidelines, abort, snapshot),
+        (url, abort, directory, snapshot) => reviewPullRequest(url, directory, guidelines, abort, snapshot, managed),
         (error) => {
           failure = error;
           stop();

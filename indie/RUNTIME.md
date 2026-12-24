@@ -100,11 +100,36 @@ Concurrency defaults to two active inference hosts and can be configured from on
 
 If a Lead delegation loses its worktree receipt, retry the delegation in the same session to look up the original allocation by owner. Studio reports the attempt ID and returns an error when the Worktree Manager lookup fails, when the attempt has a retained checkout or child, or when the original create process might still be running. Studio admits a fresh delegation only after a complete lookup shows no surviving checkout and the original create process is known to have exited. Recovery requires Worktree Manager support for `status --owner-id`.
 
+## Pinned project guidance
+
+Managed workers and reviewers start with project guidance disabled. Add this table to an enrolled `[[runtime.projects]]` entry to preview selection on the next new handoff. The lead keeps its ordinary interactive context. Run `indie config --example` for the setting.
+
+```toml
+[runtime.projects.guidance]
+mode = "shadow"
+rules = [
+  { match = "stagehand/cli.go", required = ["cli", "testing"] },
+  { match = "stagehand/**", role = "reviewer", optional = ["architecture"] },
+]
+```
+
+In `shadow` mode Producer validates the inputs and records its selection without changing the managed prompts or adding a tool. Missing required files or excessive input still block admission. Review the revision, scopes and skills on the approval overview. Let outstanding tasks settle before changing the project to `mode = "enforce"`. Omit the table to disable guidance for new work. A changed policy requires a new approval. Restore the prior configuration to finish an existing graph.
+
+Producer resolves the configured `base` to a commit and checks it again when accepting an Indie approval. If it changed, inspect the new preview before approving. Direct submissions bind on acceptance. Standalone tasks bind at claim. Producer retains the selection policy digest and commit with the approved work and keeps the Git objects reachable under `refs/studio/guidance/`. A worker changing its own instructions cannot replace the binding during repair, integration or review.
+
+For each owned path Producer walks from the repository root to the applicable directory, selecting the first match at each level in the order `AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD`. A generated Source Code override also selects the authored instructions, installed policy, lifecycle and applicable installed language skill. The first write or edit under a newly applicable scope returns the extra guidance without changing the file. Retry the operation after reviewing it. Each reviewer gets a fresh selection from all changed paths, including deleted paths. The worker report stays behind the independent reviewer's initial inspection.
+
+Rules match repository-relative paths using Bun globs. The default role is `both`. Select `worker` or `reviewer` to narrow it. The nearest installed skill wins, with `.agents/skills` before `.pi/skills` at the same depth. Required text is supplied up front. Use `read_guidance` with a listed session ID for optional skills and their package's Markdown references. Optional omissions are reported. Producer rejects links, invalid text, inputs over 16 KiB per file and deliveries over 48 KiB per session including framing. Commands described by a skill cannot run through this tool or change the approved verifier.
+
+For a shared fallback, add `[runtime.projects.guidance.shared]` with a local Git `root`, exact 40-character `commit`, and arrays of permitted skill names for `worker` and `reviewer`. Also select those names in the applicable rules. Producer imports approved `ai/skills` Markdown into private project-specific state, up to 128 documents and 1 MiB. The source must include `ai/skills/project-only.json`. Project-only and unsupported platform packages are excluded. No managed role scans a home directory or runs a setup script.
+
+The private `runtime.sqlite` journal records the selection, blob, session, role and delivery state under `guidance`. These receipts show what Producer supplied. Only the approved checks and independent review establish acceptance. Private transcripts can include guidance text.
+
 ## Worker and verifier boundaries
 
 The controller snapshots the accepted task revision, profile, role models, reasoning, checkout identity, and source base. Each assigned Beads task carries its approved worker capability, model, and reasoning. Admission checks the selection against the global profile and retains it for recovery. A changed capability mapping, unavailable model or authentication, or unsupported reasoning blocks the assignment with a diagnostic. Restore the approved mapping and model access to let admission resume or to reconcile an uncertain handoff. Existing tasks without an assignment use the profile's worker defaults. Independent reviewers use the profile's reviewer selection.
 
-Workers receive only bounded checkout read/write/edit and immutable snapshot inspection tools. Reviewers inspect the exact committed revision through read-only snapshot tools. Neither receives shell, nested delegation, policy changes, or GitHub authority.
+Workers receive bounded checkout read/write/edit and immutable snapshot inspection tools. With enforcement enabled both roles also receive the read-only guidance tool. Reviewers inspect the exact committed revision through read-only snapshot tools. Neither receives shell, nested delegation, policy changes, or GitHub authority.
 
 Every admitted write rechecks the Beads revision/owner and local launch token. Checkout tools reject external paths, `.git`, symbolic links, and files outside accepted ownership. Controller Git operations bind to the registered worktree metadata and disable hooks, filters, external diffs, and merge drivers before processing worker-controlled data. Authorized network Git operations run from the trusted enrolled source.
 

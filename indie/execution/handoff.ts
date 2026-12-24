@@ -1,3 +1,4 @@
+import { guidanceBinding, type GuidanceBinding } from "./guidance.ts";
 import { assertVerificationIsolation } from "./sandbox.ts";
 import { isDeepStrictEqual } from "node:util";
 import { create, fromJson, toBinary } from "@bufbuild/protobuf";
@@ -102,6 +103,17 @@ async function verifyHandoff(
   await assertVerificationIsolation(enrolled.root, enrolled.verificationReadPaths);
 }
 
+export async function previewProjectGuidance(project: RuntimeProject, revision: string, draft: LeadDraft) {
+  if (!project.guidance) return;
+  const response = await producerExecutionClient().previewGuidance({
+    projectId: project.id,
+    revision,
+    draftDigest: planDigest(draft),
+    scopes: draft.tasks.map(({ key, owns }) => ({ key, owns })),
+  });
+  return { binding: guidanceBinding.parse(response.binding), summary: response.summary };
+}
+
 export async function approveHandoff(
   record: Discovery,
   target: RuntimeProject,
@@ -109,11 +121,15 @@ export async function approveHandoff(
   workers?: PlanWorkers,
   specificationApprovalAt?: string,
   supervisionSession?: string,
+  guidance?: GuidanceBinding,
 ): Promise<void> {
   const producer = await requireProducer();
   const client = producerExecutionClient();
   const status = await client.getStatus({ includeDashboard: false });
   const interactive = placement.kind === "retained" ? placement.target : undefined;
+  if (target.guidance && (!status.pinnedGuidance || !guidance)) {
+    throw new Error("Review pinned guidance using a compatible Producer before approval");
+  }
   const discoveries = new Discoveries();
   let locked: Discovery;
   try {
@@ -213,6 +229,7 @@ export async function approveHandoff(
         revision: record.revision,
         digest,
         projectFingerprint: projectFingerprint(project),
+        guidance,
         revisesRoot: locked.revises?.root,
         interactive,
         frozenSpecification: useTyped ? frozenSpecification : undefined,

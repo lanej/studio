@@ -200,6 +200,20 @@ pollMs = 5000
 # beadsDatabase = "project_database"
 # verificationReadPaths = []
 # verificationTimeoutMs = 120000
+# Optional. Omit this table to disable managed guidance. Use "shadow" to preview before enforcing.
+# [runtime.projects.guidance]
+# mode = "enforce"
+# rules = [
+#   { match = "stagehand/**/*.go", required = ["go", "testing"] },
+#   { match = "stagehand/cli.go", required = ["cli"], optional = ["code-comments"] },
+#   { match = "stagehand/**", role = "reviewer", optional = ["architecture"] },
+#   { match = "terminal/**", optional = ["zellij"] },
+# ]
+# [runtime.projects.guidance.shared]
+# root = "/absolute/path/to/dotfiles"
+# commit = "0123456789abcdef0123456789abcdef01234567"
+# worker = ["zellij"]
+# reviewer = ["zellij"]
 # [runtime.projects.source]
 # url = "http://127.0.0.1:8080"
 # projectId = "00000000-0000-4000-8000-000000000001"

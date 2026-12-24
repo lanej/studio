@@ -1,3 +1,4 @@
+import { guidanceBinding } from "./guidance.ts";
 import { Database } from "bun:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
@@ -52,6 +53,7 @@ export const operatorDecisionSchema = z.object({
 });
 export type OperatorDecision = z.infer<typeof operatorDecisionSchema>;
 export const executionSchema = z.object({
+  guidance: guidanceBinding.optional(),
   id: z.uuid(),
   project: z.uuid(),
   ...executionProfileFields,
@@ -440,6 +442,26 @@ export class ExecutionStore {
       );
       if (!override) this.db.query("DELETE FROM records WHERE kind='merge' AND id=?").run(project);
       else this.save("merge", project, mergeOverrideSchema.parse(override));
+    });
+  }
+  guidanceImport(key: string): unknown {
+    return this.read("guidance-import", key);
+  }
+  saveGuidanceImport(key: string, documents: unknown): void {
+    this.save("guidance-import", key, documents);
+  }
+  recordGuidance(id: string, receipt: unknown): void {
+    this.db.query("INSERT INTO journal(kind,id,record) VALUES ('guidance',?,?)").run(id, JSON.stringify(receipt));
+  }
+  guidance(id: string) {
+    return guidanceBinding.optional().parse(this.read("guidance", id));
+  }
+  saveGuidance(id: string, binding: NonNullable<Execution["guidance"]>): void {
+    this.transaction(() => {
+      const prior = this.guidance(id);
+      if (prior && !isDeepStrictEqual(prior, binding))
+        throw new Error("This work already has a different guidance binding");
+      this.save("guidance", id, binding);
     });
   }
   intent(id: string): HandoffIntent | undefined {

@@ -70,6 +70,10 @@ Producer owns Beads connections, credentials, and task operations, including the
 
 Run `bun run check:build` and `bun run check:ui` after binding Indie. The UI check exercises the Indie composer and the standalone Producer dashboard.
 
+## Project guidance
+
+To preview or enforce repository instructions for managed work, configure [pinned project guidance](../indie/RUNTIME.md#pinned-project-guidance) on the enrolled project. It is disabled by default. Scheduled workers, retained interactive workers and their independent reviewers use the same approved commit. Producer resolves each role's paths and skills separately. A skill can supply engineering criteria but cannot grant tools, change ownership or replace verification.
+
 ## Review a GitHub draft PR
 
 Create a private control directory and run Producer's review service. Publisher uses the matching socket path to submit the PR URL and recover the findings. Reviews use Indie's configured reviewer model and Pi authentication. The service accepts open public GitHub draft PRs and reads the exact GitHub snapshots it resolves. It retains review requests and results in a SQLite file beside the socket.
@@ -80,3 +84,5 @@ producer review serve --socket ~/.local/state/producer/review/control.sock
 ```
 
 Add `--guidelines OWNER/REPO=PATH` to read a repository's committed review guidance on the PR target side. Omit the option to use the built-in guidance. The reviewer receives read-only snapshot tools and sends the structured result to Publisher. If the service exits during an active review, after restart its review ID reports an interruption and a new request can retry it.
+
+Add `--project-guidance OWNER/REPO` to opt a repository into scoped instructions and installed Source Code skills. This works alongside `--guidelines`. Producer takes the paths from the merge-base diff and the instructions from the PR target commit. The review result identifies that target in the guidance version. Draft reviews never import workstation skills.

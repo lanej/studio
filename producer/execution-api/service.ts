@@ -21,6 +21,7 @@ import { ensureRuntime } from "../runtime/supervisor.ts";
 import { ExecutionService, SubmitTaskGraphRequestSchema, TaskRecordSchema } from "./execution_pb.ts";
 import { attemptSummary, executionStatus, protobufStruct } from "./status.ts";
 import { projectMergePolicy, taskDecisions } from "./project-state.ts";
+import { previewGuidance } from "./guidance.ts";
 import { submissionQueue } from "./queue.ts";
 import { accessTaskStore, taskRecordJson, validateTaskId } from "./task-store.ts";
 
@@ -113,6 +114,7 @@ export async function startExecutionService(path: string, stopControl?: () => vo
         routes(router) {
           router.service(ExecutionService, {
             accessTaskStore,
+            previewGuidance,
             listTaskDecisions(request) {
               if (request.taskIds.length === 0) return {};
               return attempts((store) => taskDecisions(store, request));
