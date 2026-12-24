@@ -10,6 +10,7 @@ import {
   ToolExecutionComponent,
 } from "@earendil-works/pi-coding-agent";
 import { ProcessTerminal, stripTerminalSequences, TuiMainScreen } from "@earendil-works/pi-tui";
+import { reviewLines, reviewNotice } from "../lead/extensions/personal-memory-rendering.ts";
 import { registerPersonalMemory } from "../lead/extensions/personal-memory.ts";
 
 export async function checkMemoryRendering(directory: string): Promise<void> {
@@ -43,6 +44,21 @@ export async function checkMemoryRendering(directory: string): Promise<void> {
       initTheme("dark", false);
       const runner = session.extensionRunner;
       const theme = runner.getUIContext().theme;
+      const longNote = "A long note. ".repeat(10) + "\nKeep the second line.";
+      const changes = reviewLines([
+        { target: "user", removed: ["Original"], added: ["Temporary"] },
+        { target: "user", removed: ["Temporary"], added: ["Original"] },
+        { target: "memory", removed: [], added: [longNote, "Second", "Third", "Fourth"] },
+        { target: "failure", removed: ["\x1b[31mOld lesson\x1b[0m"], added: [] },
+      ]);
+      const preview = stripTerminalSequences(reviewNotice(changes, theme));
+      assert.match(preview, /… 1 more/u);
+      assert.doesNotMatch(preview, /second line|Old lesson/u);
+      const full = reviewNotice(changes, undefined, true);
+      assert.match(full, /Keep the second line\./u);
+      assert.match(full, /-\s+Failure\s+Old lesson/u);
+      assert.doesNotMatch(full, /Original|Temporary/u);
+      assert.equal(stripTerminalSequences(full), full);
       const ui = new (class extends TuiMainScreen {
         override requestRender(): void {} // The test renders each state synchronously.
       })(new ProcessTerminal());

@@ -2,6 +2,55 @@ import { getMarkdownTheme, type Theme, type ToolRenderers } from "@earendil-work
 import { Container, Markdown, Spacer, Text, truncateToWidth, type Component } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
+import type { MemoryChange } from "./personal-memory-hermes.ts";
+
+const targetNames = { user: "User", memory: "Memory", failure: "Failure" };
+interface ReviewLine {
+  target: MemoryChange["target"];
+  sign: "-" | "+";
+  text: string;
+}
+
+// A review can rewrite the same note several times. Cancel intermediate text
+// within its own target so the notice shows just what the review changed.
+export function reviewLines(changes: MemoryChange[]): ReviewLine[] {
+  const lines = new Map<string, ReviewLine>();
+  function record(target: ReviewLine["target"], sign: ReviewLine["sign"], text: string) {
+    const key = `${target}:${text}`;
+    const previous = lines.get(key);
+    if (previous !== undefined && previous.sign !== sign) {
+      lines.delete(key);
+      return;
+    }
+    lines.set(key, { target, sign, text: selectorText(text) });
+  }
+  for (const { target, removed, added } of changes) {
+    for (const text of removed) record(target, "-", text);
+    for (const text of added) record(target, "+", text);
+  }
+  return [...lines.values()];
+}
+
+export function reviewNotice(lines: ReviewLine[], theme: Theme | undefined, expanded = false): string {
+  if (lines.length === 0) return "No automatic memory changes in this session.";
+  const title = "Memory updated";
+  const hint = "/memory changes";
+  // RPC consumers only receive note contents on an explicit request.
+  if (!theme && !expanded) return `${title}  ·  ${hint}`;
+  const heading = theme?.bold(theme.fg("accent", title)) ?? title;
+  const rows = [expanded ? heading : `${heading}  ·  ${hint}`];
+  const visible = expanded ? lines : lines.slice(0, 4);
+  for (const { target, sign, text } of visible) {
+    const prefix = `  ${sign}  ${targetNames[target].padEnd(7)}  `;
+    const content = expanded
+      ? text.replaceAll("\n", `\n${" ".repeat(prefix.length)}`)
+      : truncateToWidth(text.replace(/\s+/gu, " "), 80);
+    const row = prefix + content;
+    rows.push(theme?.fg(sign === "+" ? "toolDiffAdded" : "toolDiffRemoved", row) ?? row);
+  }
+  if (lines.length > visible.length) rows.push(`  … ${String(lines.length - visible.length)} more`);
+  return rows.join("\n");
+}
 
 const displayText = z.string().transform(selectorText);
 const memoryArgs = z.object({

@@ -13,7 +13,7 @@ import { type ModelSelection, personalMemoryEligible } from "../../config.ts";
 import { resolveLaunchModel } from "../../execution/profile.ts";
 import { loadPersonalMemoryConfig } from "../../sessions/validate-launch.ts";
 import { loadHermesMemory, type MemoryHistory } from "./personal-memory-hermes.ts";
-import { memoryRenderers } from "./personal-memory-rendering.ts";
+import { memoryRenderers, reviewLines, reviewNotice } from "./personal-memory-rendering.ts";
 import { hasReportedUsage, PersonalMemoryUsage } from "./personal-memory-usage.ts";
 
 const LEARNING_GUIDANCE =
@@ -209,6 +209,7 @@ async function registerSharedMemory(
   });
   const selectModel = createModelSelector(extractionId, assignment);
   let lastFailure: string | undefined;
+  let lastReview: ReturnType<typeof reviewLines> = [];
   const store = new hermes.MemoryStore(config);
   const database = new hermes.DatabaseManager(directory);
   let closed = false;
@@ -244,8 +245,12 @@ async function registerSharedMemory(
   hermes.registerMemoryTool(memoryPi, store, null, database);
   hermes.registerMemorySearchTool(memoryPi, database, { usageTrackingEnabled: config.usageHitTrackingEnabled ?? true });
   memoryPi.registerCommand("memory", {
-    description: "Show personal memory, extraction settings, and background token usage",
-    handler(_args, ctx) {
+    description: "Show personal memory and usage, or /memory changes for the latest automatic edits",
+    handler(args, ctx) {
+      if (args.trim() === "changes") {
+        ctx.ui.notify(reviewNotice(lastReview, ctx.mode === "tui" ? ctx.ui.theme : undefined, true), "info");
+        return Promise.resolve();
+      }
       const entries = [...store.getUserEntries(), ...store.getMemoryEntries(), ...store.getAllFailureEntries()];
       const notes = entries.length === 0 ? "No saved personal memory." : entries.join("\n");
       let summary: string;
@@ -310,7 +315,16 @@ async function registerSharedMemory(
   hermes.setupBackgroundReview(pi, store, null, config, {
     dbManager: database,
     ensureMemoryReady,
-    deps: { runDirectReview: runDirect, filterMessages: filterConversation },
+    deps: {
+      runDirectReview: runDirect,
+      filterMessages: filterConversation,
+      notifyChanges(ctx, changes) {
+        const lines = reviewLines(changes);
+        if (lines.length === 0) return;
+        lastReview = lines;
+        ctx.ui.notify(reviewNotice(lines, ctx.mode === "tui" ? ctx.ui.theme : undefined), "info");
+      },
+    },
   });
   hermes.setupSessionFlush(pi, store, null, config, database, null, {
     ensureMemoryReady,
