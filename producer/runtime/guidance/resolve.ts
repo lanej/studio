@@ -16,10 +16,19 @@ export interface Selection {
 }
 
 const candidates = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"];
-const delivery = new Set(["ship", "pull-request", "publisher", "octo-manager", "gh-pr-stack"]);
+const delivery = new Set([
+  "ship",
+  "pull-request",
+  "publisher",
+  "pr-writer",
+  "pr-description",
+  "octo-manager",
+  "gh-pr-stack",
+]);
 const installed = z.object({
   installed: z.object({
     version: z.literal(1),
+    skill_storage: z.enum(["copied", "linked"]).optional(),
     skills: z.array(z.string().regex(/^[a-z0-9-]+$/u)).max(64),
     skill_versions: z.record(z.string(), z.string().min(1)),
   }),
@@ -137,6 +146,11 @@ export function resolver(tree: Snapshot, policy: GuidancePolicy, shared?: Snapsh
         profile = installed.parse(Bun.TOML.parse(config.text)).installed;
       } catch {
         throw new Error(`Invalid installed profile at ${config.path}`);
+      }
+      if (profile.skill_storage === "linked") {
+        throw new Error(
+          `Linked Source Code skills at ${scope || "."} require a live checkout. Commit a copied profile before enabling managed guidance.`,
+        );
       }
       const names = new Set(profile.skills);
       if (

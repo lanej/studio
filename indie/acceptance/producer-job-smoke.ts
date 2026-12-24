@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, ProjectTrustStore } from "@earendil-works/pi-coding-agent";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -224,6 +224,8 @@ await withBeadsHttp(resolve(bd), resolve(dolt), async (fixture, source) => {
     }
     await invoke("git", ["add", ".gitignore", "AGENTS.md", ".agents"]);
     await invoke("git", ["commit", "-qm", "Initialize the disposable smoke project"]);
+    // The synthetic skills require a trust decision. Keep it in this disposable Pi home.
+    new ProjectTrustStore(agent).set(fixture.workspace, true);
     const base = (await invoke("git", ["rev-parse", "HEAD"])).trim();
     const context = await fixture.command(["context", "--json"]);
     assert.equal(context.code, 0, context.stderr);
