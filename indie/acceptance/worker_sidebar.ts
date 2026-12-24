@@ -353,7 +353,7 @@ export async function checkWorkerSidebar(
     const preserved = `${draft} Still here.`;
     const first = "Use the parent when it is still visible.";
     const second = "Otherwise select the first remaining bead.";
-    await ui.keys([first, "\x1b[13;2u", second]);
+    await ui.keys([first, "\x1b[13;5u", second]);
     let replyRow = -1;
     let drawerBottom = -1;
     for (const [columns, rows] of [
