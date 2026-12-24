@@ -332,9 +332,7 @@ export default function () {
             throw error;
           }
         });
-        await waitFor(`${label}: no automatic review notice`, () =>
-          session.notices().some((message) => message.includes("/memory changes")),
-        );
+        await waitFor(`${label}: no automatic review notice`, () => session.notices().includes("💾 Memory updated"));
         assert.ok(!session.notices().some((message) => message.includes(expectedNote)), "RPC notices stay private");
         session.send({ id: "changes", type: "prompt", message: "/memory changes" });
         const review = await session.until(
@@ -343,11 +341,11 @@ export default function () {
         );
         const diff = flat(review.message ?? "");
         if (label === "capture") {
-          assert.equal(diff, `Memory updated + Memory ${lesson} + User ${personal} is a personal preference`);
+          assert.equal(diff, `💾 Memory updated + Memory ${lesson} + User ${personal} is a personal preference`);
         } else if (label === "correct") {
           assert.equal(
             diff,
-            `Memory updated - User ${personal} is a personal preference + User ${updated} is the preferred workflow`,
+            `💾 Memory updated - User ${personal} is a personal preference + User ${updated} is the preferred workflow`,
           );
         }
       }
@@ -481,15 +479,15 @@ export default function () {
         await initial.send(`${prompt}\r`);
         if (index < 2) await initial.contains(`↑${String((index + 1) * 10)} ↓${String((index + 1) * 5)}`);
       }
-      await initial.contains("Memory updated");
-      const review = flat(initial.text()).split("Memory updated").at(-1) ?? "";
+      await initial.contains("💾 Memory updated");
+      const review = flat(initial.text()).split("💾 Memory updated").at(-1) ?? "";
       assert.ok(review.includes("~ User Use 12-hour → 24-hour time in schedules."), review);
       assert.equal(review.split("time in schedules.").length, 2, review);
       assert.ok(review.includes("- User Send a daily email digest."), review);
       assert.ok(review.includes("+ Memory Confirm delivery times in the recipient's time zone."), review);
       assert.ok(!review.includes(lesson) && !review.includes("No such note"), review);
-      const start = Array.from({ length: initial.screen.rows }, (_, row) => row).find((row) =>
-        initial.screen.rowText(row).includes("Memory updated"),
+      const start = Array.from({ length: initial.screen.rows }, (_, row) => row).find(
+        (row) => initial.screen.rowText(row).trim() === "💾 Memory updated",
       );
       assert.ok(start !== undefined);
       await initial.capture("memory-changes", { firstRow: start - 1, lastRow: start + 5 });

@@ -76,12 +76,10 @@ export function reviewNotice(
   display?: DiffDisplay,
 ): string {
   if (lines.length === 0) return "No automatic memory changes in this session.";
-  const title = "Memory updated";
-  const hint = "/memory changes";
+  const title = "💾 Memory updated";
   // RPC consumers only receive note contents on an explicit request.
-  if (!theme && !expanded) return `${title}  ·  ${hint}`;
+  if (!theme && !expanded) return title;
   const heading = theme?.bold(theme.fg("accent", title)) ?? title;
-  const rows = [expanded ? heading : `${heading}  ·  ${hint}`];
   const edits: string[] = [];
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
@@ -106,7 +104,7 @@ export function reviewNotice(
     edits.push(theme?.fg(sign === "+" ? "toolDiffAdded" : "toolDiffRemoved", row) ?? row);
   }
   if (!expanded && edits.length > 4) edits.splice(4, edits.length, `  … ${String(edits.length - 4)} more`);
-  return rows.concat(edits).join("\n");
+  return [heading, ...edits].join("\n");
 }
 
 const displayText = z.string().transform(selectorText);
