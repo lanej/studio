@@ -125,7 +125,7 @@ export function registerAgentView(
       refresh(ctx);
       return;
     }
-    await ctx.ui.custom<undefined>((tui, theme, _bindings, done) => {
+    await ctx.ui.custom<undefined>((tui, theme, bindings, done) => {
       close = () => {
         done(undefined);
       };
@@ -133,7 +133,7 @@ export function registerAgentView(
         tui.requestRender();
       };
       const timer = setInterval(redraw, 1000);
-      return conversation(agents, selected, tui, theme, keys.agents, {
+      return conversation(agents, selected, tui, theme, keys.agents, bindings, ctx.ui.getToolsExpanded(), {
         select(agent) {
           last = agent;
         },

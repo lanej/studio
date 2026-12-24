@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { AgentSession, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { ReasoningLevel, type StudioConfig } from "../config.ts";
+import { sessionTotals } from "../lead/footer.ts";
 import { processFailure } from "../process.ts";
 import type { DelegateActivity } from "./activity.ts";
 import { State, type Attempt } from "./contracts.ts";
@@ -111,6 +112,10 @@ export async function executeChild(
           }
           unsubscribe = session.subscribe((event) => {
             agent.observe(event);
+            if (event.type === "message_end" && event.message.role === "assistant") {
+              agent.totals = sessionTotals(session.sessionManager.getEntries());
+              record.contextPercent = session.getContextUsage()?.percent ?? undefined;
+            }
             redraw();
           });
         },

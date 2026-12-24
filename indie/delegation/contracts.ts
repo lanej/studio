@@ -36,6 +36,7 @@ export const recordSchema = z.object({
   name: nameSchema.optional(),
   origin: z.string().optional(),
   updatedAt: z.number().optional(),
+  contextPercent: z.number().optional(),
   omittedReads: z.array(z.string()).optional(),
   cache: z.object({ timestamp: z.number(), ttlMs: z.number() }).optional(),
   idle: idleStatusSchema.optional(),

@@ -303,7 +303,7 @@ Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integra
 
 ## Idle compaction
 
-Both idle policies and their indicators are on by default. The lead status line shows a countdown when compaction is scheduled. A specialist shows its own status above the key hints. After compaction, the estimate shows context tokens before and after. After trimming, it shows how many older reads were omitted and the estimated tokens saved. Results stay visible for one minute. These are context estimates, not provider billing measurements.
+Both idle policies and their indicators are on by default. The status line shows upcoming work and recent results for the conversation you are in. Longer updates appear just above it. After compaction, the estimate shows context tokens before and after. After trimming, it shows how many older reads were omitted and the estimated tokens saved. Results stay visible for one minute. These are context estimates, not provider billing measurements.
 
 Compaction requires five settled idle minutes **and** at least 60% context-window usage. Configure `idleCompaction.idleMs` and `idleCompaction.minimumContextPercent`; set `enabled` to `false` to disable this extension's policy. Pi's normal near-limit compaction remains unchanged.
 
@@ -467,10 +467,13 @@ Run `bun acceptance/terminal.ts` to exercise discovery, task navigation and deta
 
 An interactive lead can run two specialists at once. The status line shows the active count beside the model, for example `✧ 2`. Each specialist has a name, a role and a conversation. Ask the lead to name a reviewer Vega or let Indie pick a free name. Use `/agents Vega` to talk to Vega directly, including after reopening the same lead session. Names are case insensitive. A unique ID prefix of at least four characters also works.
 
+Specialists use the same messages, tool output, Markdown editor and status line as the lead. Look for `↳ Vega` in the status line to see who will receive your message. The count beside the model still covers all running specialists.
+
 | In a specialist conversation | Default controls |
 | --- | --- |
 | Send a message or queue one while the specialist works | Enter |
 | Add a line in the Markdown draft | Ctrl+Enter |
+| Expand or collapse tool output | Ctrl+O |
 | Switch specialists | Tab and Shift+Tab |
 | Scroll the conversation | Page Up, Page Down or mouse wheel |
 | Jump to the start or follow new output with an empty draft | Home and End |

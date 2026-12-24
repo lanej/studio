@@ -1,17 +1,27 @@
-import { getMarkdownTheme, getSelectListTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import {
-  Editor,
-  getKeybindings,
-  Markdown,
-  Text,
-  truncateToWidth,
-  type Component,
-  type TUI,
-} from "@earendil-works/pi-tui";
-import { paintPaneLine, paneMouse } from "../components/floating-pane.ts";
-import { matchesPaneKey, paneKeyHint, type PaneKeybindings } from "../components/pane-keybindings.ts";
-import { inline, plain, type DelegateActivity } from "./activity.ts";
-import { AgentRole } from "../config.ts";
+  AssistantMessageComponent,
+  UserMessageComponent,
+  getSelectListTheme,
+  CustomEditor,
+  ToolExecutionComponent,
+  createFindToolDefinition,
+  createGrepToolDefinition,
+  createLsToolDefinition,
+  createReadToolDefinition,
+  defineTool,
+  type Theme,
+  type KeybindingsManager,
+  type ToolRenderers,
+} from "@earendil-works/pi-coding-agent";
+import { Text, truncateToWidth, type Component, type TUI } from "@earendil-works/pi-tui";
+import { z } from "zod";
+import { paneMouse } from "../components/floating-pane.ts";
+import { FooterStatus } from "../components/status.ts";
+import { footerDirectory, renderSessionFooter } from "../lead/footer.ts";
+import { readRenderers } from "../model-tools/read-renderer.ts";
+import { matchesPaneKey, type PaneKeybindings } from "../components/pane-keybindings.ts";
+import { inline, plain, type Activity, type SnapshotCall, type DelegateActivity } from "./activity.ts";
+import { AgentRole, ReasoningLevel } from "../config.ts";
 import { State } from "./contracts.ts";
 import { promptMarkdown } from "../lead/prompt-markdown.ts";
 import { idleLabels } from "../sessions/idle-status.ts";
@@ -30,25 +40,92 @@ export function stateLabel(theme: Theme, state: State | "running"): string {
   return theme.fg("accent", "● " + state);
 }
 
-function transcript(agent: DelegateActivity, theme: Theme, width: number): string[] {
-  const name = specialistName(agent.attempt);
-  const lines: string[] = [];
-  const label = (value: string) => theme.fg("accent", theme.bold(value));
-  const text = (value: string) => new Text(value, 1, 0).render(width);
-  lines.push(...text(label("Assignment")), ...text(plain(agent.brief)));
-  for (const entry of agent.entries) {
-    const content = plain(entry.text);
-    if (entry.kind === "message") {
-      lines.push("", ...text(label(name)), ...new Markdown(content, 1, 0, getMarkdownTheme()).render(width));
-    } else if (entry.kind === "user") {
-      lines.push("", ...text(theme.fg("syntaxType", theme.bold("You"))), ...text(content));
-    } else if (entry.kind === "call") {
-      lines.push("", ...text(theme.fg("accent", "› " + content)));
-    } else {
-      lines.push(...text(theme.fg(entry.kind === "error" ? "error" : "muted", content)));
-    }
+// Only Pi's renderers cross this boundary. The specialist still executes the
+// four read-only snapshot tools in its own session.
+function snapshotCard(call: SnapshotCall, tui: TUI, cwd: string) {
+  let renderer: ToolRenderers | undefined;
+  let args: object = call.args;
+  switch (call.name) {
+    case "read":
+      renderer = readRenderers(defineTool(createReadToolDefinition(cwd)));
+      break;
+    case "ls":
+      renderer = defineTool(createLsToolDefinition(cwd));
+      break;
+    case "find":
+      renderer = defineTool(createFindToolDefinition(cwd));
+      args = { pattern: call.args.query };
+      break;
+    case "grep":
+      renderer = defineTool(createGrepToolDefinition(cwd));
+      args = { pattern: call.args.query, path: call.args.path, literal: true };
+      break;
+    default:
+      break;
   }
-  return lines;
+  const card = new ToolExecutionComponent(call.name, call.id, args, { showImages: false }, renderer, tui, cwd);
+  card.setArgsComplete();
+  card.markExecutionStarted();
+  if (call.result)
+    card.updateResult({ content: [{ type: "text", text: call.result.text }], isError: call.result.isError });
+  return card;
+}
+
+function transcript(tui: TUI, theme: Theme) {
+  const briefs = new WeakMap<DelegateActivity, UserMessageComponent>();
+  const cache = new WeakMap<Activity, { revision: unknown; component: Component; expanded: boolean }>();
+  return (agent: DelegateActivity, width: number, expanded: boolean) => {
+    const first = briefs.get(agent) ?? new UserMessageComponent(plain(agent.brief));
+    briefs.set(agent, first);
+    const lines = [...first.render(width)];
+    for (const entry of agent.entries) {
+      const revision = entry.assistant ?? entry.tool?.result ?? entry.text;
+      const stored = cache.get(entry);
+      let component: Component;
+      if (stored && stored.revision === revision) {
+        component = stored.component;
+        if (component instanceof ToolExecutionComponent && stored.expanded !== expanded)
+          component.setExpanded(expanded);
+        stored.expanded = expanded;
+      } else {
+        if (entry.assistant) component = new AssistantMessageComponent(entry.assistant, true);
+        else if (entry.tool)
+          component = snapshotCard(entry.tool, tui, agent.attempt.worktree?.path ?? agent.attempt.repository);
+        else if (entry.kind === "user") component = new UserMessageComponent(plain(entry.text));
+        else component = new Text(theme.fg(entry.kind === "error" ? "error" : "text", plain(entry.text)), 1, 0);
+        if (component instanceof ToolExecutionComponent && expanded) component.setExpanded(true);
+        cache.set(entry, { revision, component, expanded });
+      }
+      if (entry.kind === "user" || entry.kind === "error") lines.push("");
+      for (const line of component.render(width)) lines.push(line);
+    }
+    return lines;
+  };
+}
+
+function sessionStatus(agents: readonly DelegateActivity[], selected: DelegateActivity, width: number, theme: Theme) {
+  const { model, source, role, reasoning, repository, idle } = selected.attempt;
+  const running = selected.ended === undefined;
+  const count = agents.filter((agent) => agent.ended === undefined).length;
+  const statuses = new Map<string, string>();
+  if (count > 0) statuses.set(FooterStatus.Agents, String(count));
+  const status = running ? { trimmed: idle?.trimmed, compacted: idle?.compacted } : idle;
+  let activity = "";
+  if (running) activity = "● " + inline(selected.activity);
+  else if (selected.state !== State.Complete) activity = stateLabel(theme, selected.state);
+  return renderSessionFooter(width, theme, {
+    directory: footerDirectory(repository).label,
+    git: { linked: true },
+    branch: source.slice(0, 8),
+    statuses,
+    model: model.slice(model.indexOf("/") + 1),
+    reasoning,
+    hasReasoning: reasoning !== "off",
+    percent: selected.attempt.contextPercent ?? 0,
+    labels: status ? idleLabels(status, true) : [],
+    totals: selected.totals,
+    specialist: { name: specialistName(selected.attempt), role: agentLabel(role), activity },
+  });
 }
 
 interface Actions {
@@ -66,6 +143,8 @@ export function conversation(
   tui: TUI,
   theme: Theme,
   keys: PaneKeybindings["agents"],
+  bindings: KeybindingsManager,
+  expanded: boolean,
   actions: Actions,
 ): Component & { focused: boolean; dispose(): void } {
   let selected = initial;
@@ -75,19 +154,35 @@ export function conversation(
   let page = 1;
   let focused = false;
   let editorTop = 0;
-  const editors = new Map<DelegateActivity, Editor>();
+  let renderTranscript = transcript(tui, theme);
+  const editors = new Map<DelegateActivity, CustomEditor>();
   const inputFor = (agent: DelegateActivity) => {
     const existing = editors.get(agent);
     if (existing) return existing;
-    const editor = new Editor(
+    const level = z.enum(ReasoningLevel).catch(ReasoningLevel.Off).parse(agent.attempt.reasoning);
+    const editor = new CustomEditor(
       tui,
       {
-        borderColor: (line) => theme.fg("borderAccent", line),
+        borderColor: theme.getThinkingBorderColor(level),
+        ...(level === ReasoningLevel.Off
+          ? { borderLineColor: (line: string) => theme.fg("frameIdleBorder", line) }
+          : {}),
         selectList: getSelectListTheme(),
         styleText: promptMarkdown(theme),
       },
-      { paddingX: 1 },
+      bindings,
+      { paddingX: 1, embedWorkingStatus: true },
     );
+    editor.onAction("app.tools.expand", () => {
+      expanded = !expanded;
+    });
+    editor.onAction("app.message.dequeue", () => {
+      if (agent.queued === undefined) return;
+      editor.setText([agent.queued, agent.draft].filter(Boolean).join("\n\n"));
+      agent.queued = undefined;
+    });
+    editor.addToHistory(agent.brief);
+    for (const entry of agent.entries) if (entry.kind === "user") editor.addToHistory(entry.text);
     editor.setText(agent.draft);
     editor.onChange = () => {
       agent.draft = editor.getExpandedText();
@@ -121,66 +216,29 @@ export function conversation(
       actions.dispose();
     },
     invalidate() {
-      editor.invalidate();
+      renderTranscript = transcript(tui, theme);
+      for (const input of editors.values()) input.invalidate();
     },
     render(width) {
       const height = tui.terminal.rows;
       if (width < 6 || height < 7) return [truncateToWidth("Resize to chat", width)];
-      const { role, source, model } = selected.attempt;
-      const name = specialistName(selected.attempt);
-      const running = selected.ended === undefined;
-      const state = selected.state === State.Complete ? theme.fg("muted", "○ idle") : stateLabel(theme, selected.state);
-      const header =
-        theme.fg("accent", " ✦ Lead  /  ") +
-        theme.bold(name) +
-        theme.fg("muted", "  " + agentLabel(role)) +
-        "  " +
-        state;
-      const metadata = width < 68 ? "" : theme.fg("muted", "   ·   " + inline(model));
-      const count = agents.filter((item) => item.ended === undefined).length;
-      const elapsed = String(Math.floor((Date.now() - selected.started) / 1000)) + "s";
-      const activity = running ? elapsed + "  " + inline(selected.activity) : "Snapshot " + source.slice(0, 8);
-      const other = agents
-        .filter((item) => item !== selected)
-        .map((item) => (item.ended === undefined ? "● " : "○ ") + specialistName(item.attempt))
-        .join("   ");
-      const scope = theme.fg("muted", " " + activity + (other !== "" ? "    ·    " + other : ""));
+      const rows = renderTranscript(selected, width, expanded);
       const line = (value: string) => truncateToWidth(value, width, "…", true);
-      const raised = (value: string) => paintPaneLine(theme, "userMessageBg", line(value));
-      const top = [
-        raised(header + metadata + (count > 0 ? theme.fg("accent", "   ✧ " + String(count)) : "")),
-        line(scope),
-        "",
-      ];
-      const rows = transcript(selected, theme, width);
-      const submit = getKeybindings().getKeys("tui.input.submit");
-      const hints = [
-        paneKeyHint(keys.close, "lead"),
-        paneKeyHint(keys.next, "switch"),
-        paneKeyHint(submit, running ? "queue" : "send"),
-      ];
-      if (width >= 84) hints.push(paneKeyHint(getKeybindings().getKeys("tui.input.newLine"), "newline"));
-      if (width >= 65) hints.push(paneKeyHint(keys.pageUp, "scroll"));
       if (editor.getExpandedText() !== selected.draft) editor.setText(selected.draft);
       editor.disableSubmit = selected.queued !== undefined || selected.opening;
       const input = editor.render(width);
-      const bottom = [raised(theme.fg("muted", " " + hints.filter(Boolean).join("   ")))];
-      const status = selected.attempt.idle;
-      if (status) {
-        const labels = idleLabels(running ? { trimmed: status.trimmed, compacted: status.compacted } : status, true);
-        for (const label of labels.reverse()) bottom.unshift(line(theme.fg("syntaxType", " " + label)));
-      }
-      if (selected.queued !== undefined)
-        bottom.unshift(line(theme.fg("accent", " Queued · " + inline(selected.queued))));
-      else if (selected.opening) bottom.unshift(line(theme.fg("muted", " Opening saved session…")));
-      else if (selected.notice !== "") bottom.unshift(line(theme.fg("warning", " " + inline(selected.notice))));
-      else if (offset !== undefined) bottom.unshift(line(theme.fg("muted", " " + paneKeyHint(keys.last, "follow"))));
-      editorTop = height - bottom.length - input.length;
-      page = Math.max(1, editorTop - top.length);
+      const footer = sessionStatus(agents, selected, width, theme);
+      const pending: string[] = [];
+      if (selected.queued !== undefined) pending.push(line(theme.fg("dim", " Follow-up: " + inline(selected.queued))));
+      else if (selected.opening) pending.push(line(theme.fg("muted", " Opening saved session…")));
+      else if (selected.notice !== "") pending.push(line(theme.fg("warning", " " + inline(selected.notice))));
+      editorTop = height - footer.length - input.length;
+      page = Math.max(1, editorTop - pending.length - 1);
       maximum = Math.max(0, rows.length - page);
       const start = Math.min(offset ?? maximum, maximum);
-      const body = Array.from({ length: page }, (_, i) => line(rows[start + i] ?? ""));
-      return [...top, ...body, ...input, ...bottom].slice(-height);
+      const body = rows.slice(start, start + page).map(line);
+      const padding = Array<string>(page - body.length).fill(line(""));
+      return [...padding, ...body, line(""), ...pending, ...input, ...footer].slice(-height);
     },
     handleInput(input) {
       const match = (action: keyof typeof keys) => matchesPaneKey(input, keys[action]);

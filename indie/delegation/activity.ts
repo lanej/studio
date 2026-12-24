@@ -1,3 +1,5 @@
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import { sessionTotals } from "../lead/footer.ts";
 import type { AgentSessionEvent, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
@@ -13,15 +15,31 @@ export function inBackground(tui: boolean, research: boolean, background: boolea
   return wait === undefined ? background : !wait;
 }
 
+export interface SnapshotCall {
+  id: string;
+  name: string;
+  args: z.infer<typeof argumentsSchema>;
+  result?: { text: string; isError: boolean };
+}
+
 export interface Activity {
   kind: "user" | "call" | "output" | "error" | "message";
   text: string;
+  assistant?: AssistantMessage;
+  tool?: SnapshotCall;
+}
+
+// Retain only public text and the native renderer's message metadata.
+function publicReply(message: AssistantMessage, text: string): AssistantMessage {
+  const { role, api, provider, model, usage, stopReason, timestamp } = message;
+  return { role, api, provider, model, usage, stopReason, timestamp, content: [{ type: "text", text: plain(text) }] };
 }
 
 // Only public text and snapshot-tool observations enter this bounded, session-local preview.
 // Pi retains the full child transcript independently of the view.
 export class DelegateActivity {
   readonly entries: Activity[] = [];
+  totals = sessionTotals([]);
   started = Date.now();
   ended: number | undefined;
   draft = "";
@@ -51,6 +69,7 @@ export class DelegateActivity {
   }
 
   replay(entries: readonly SessionEntry[]) {
+    this.totals = sessionTotals(entries);
     for (const entry of entries) {
       if (entry.type !== "message") continue;
       const message = entry.message;
@@ -63,7 +82,10 @@ export class DelegateActivity {
         else this.append("user", text);
       } else if (message.role === "assistant") {
         for (const part of message.content) {
-          if (part.type === "text") this.append("message", part.text.slice(-16_000));
+          if (part.type === "text") {
+            const entry = this.append("message", plain(part.text.slice(-16_000)));
+            entry.assistant = publicReply(message, entry.text);
+          }
           if (part.type === "toolCall") {
             this.observe({
               type: "tool_execution_start",
@@ -98,13 +120,34 @@ export class DelegateActivity {
     if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
       if (!this.streaming) this.streaming = this.append("message", "");
       this.streaming.text = (this.streaming.text + event.assistantMessageEvent.delta).slice(-16_000);
+      if (event.message.role === "assistant")
+        this.streaming.assistant = publicReply(event.message, this.streaming.text);
       this.activity = "Writing";
+    }
+    if (event.type === "message_end" && event.message.role === "assistant") {
+      // Some providers only deliver the final message, without text deltas.
+      const text = event.message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+      if (text !== "") {
+        const reply = this.streaming ?? this.append("message", "");
+        reply.text = plain(text.slice(-16_000));
+        reply.assistant = publicReply(event.message, reply.text);
+      }
+      this.streaming = undefined;
     }
     if (event.type === "tool_execution_start") {
       const args = argumentsSchema.safeParse(event.args).data;
       this.activity = inline([event.toolName, args?.path, args?.query].filter(Boolean).join(" ")).slice(0, 500);
       this.calls++;
-      this.tools.set(event.toolCallId, this.append("call", this.activity));
+      const call = this.append("call", this.activity);
+      call.tool = {
+        id: event.toolCallId,
+        name: inline(event.toolName),
+        args: {
+          path: args?.path === undefined ? undefined : inline(args.path),
+          query: args?.query === undefined ? undefined : inline(args.query),
+        },
+      };
+      this.tools.set(event.toolCallId, call);
     }
     if (event.type === "tool_execution_end") {
       const call = this.tools.get(event.toolCallId);
@@ -113,14 +156,11 @@ export class DelegateActivity {
       this.activity = Array.from(this.tools.values()).at(-1)?.text ?? last;
       const result = outputSchema.safeParse(event.result).data;
       const text = result?.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n") ?? "";
-      const sample = plain(text.slice(0, 1500)).trimEnd().split("\n");
-      const truncated = text.length > 1500 || sample.length > 6;
-      const output = sample.slice(0, 6).join("\n") + (truncated ? "\n…" : "");
-      // Parallel tool results can arrive in a different order than their calls.
-      const index = call ? this.entries.indexOf(call) : -1;
-      const kind = event.isError ? "error" : "output";
-      if (index < 0) this.append(kind, output);
-      else this.append(kind, output, index + 1);
+      // Pi collapses tool results by default. Retain the bounded snapshot
+      // response on its call so expansion works even for parallel reads.
+      const output = plain(text.slice(0, 256 * 1024)).trimEnd();
+      if (call?.tool) call.tool.result = { text: output, isError: event.isError };
+      else this.append(event.isError ? "error" : "output", output);
     }
   }
 
@@ -133,9 +173,9 @@ export class DelegateActivity {
     }
   }
 
-  private append(kind: Activity["kind"], text: string, index = this.entries.length): Activity {
+  private append(kind: Activity["kind"], text: string): Activity {
     const entry = { kind, text };
-    this.entries.splice(index, 0, entry);
+    this.entries.push(entry);
     if (this.entries.length > 48) this.entries.shift();
     return entry;
   }

@@ -17,7 +17,7 @@ await test("background delivery applies to ordinary TUI assignments only", () =>
   assert.equal(inBackground(false, false, true, false), false);
 });
 
-await test("parallel tool output stays with its call and only safe, bounded text reaches the inspector", () => {
+await test("parallel tool output stays with its call and only safe, bounded text reaches the native tool renderer", () => {
   const agent = new DelegateActivity(
     {
       id: randomUUID(),
@@ -57,15 +57,42 @@ await test("parallel tool output stays with its call and only safe, bounded text
   assert.equal(agent.activity, "read first.ts");
   finish("first", "first output");
   assert.deepEqual(
-    agent.entries.map((entry) => entry.text),
+    agent.entries.flatMap((entry) => [entry.text, entry.tool?.result?.text]),
     ["read first.ts", "first output", "read second.ts", "second output"],
   );
-  for (let i = 0; i < 30; i++) {
+  agent.observe({
+    type: "message_end",
+    message: {
+      role: "assistant",
+      content: [
+        { type: "thinking", thinking: "private" },
+        { type: "text", text: "**Check** the timeout." },
+      ],
+      api: "openai-completions",
+      model: "fixture",
+      provider: "fixture",
+      stopReason: "stop",
+      timestamp: 0,
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+    },
+  });
+  assert.deepEqual(agent.entries.at(-1)?.assistant?.content, [{ type: "text", text: "**Check** the timeout." }]);
+  for (let i = 0; i < 50; i++) {
     start("more");
     finish("more", "line\n".repeat(100));
   }
   assert.equal(agent.entries.length, 48);
-  assert.equal(agent.entries.at(-1)?.text, "line\n".repeat(6) + "…");
+  assert.equal(agent.entries.at(-1)?.tool?.result?.text, "line\n".repeat(100).trimEnd());
+  start("huge");
+  finish("huge", "x".repeat(300000));
+  assert.equal(agent.entries.at(-1)?.tool?.result?.text.length, 256 * 1024);
   agent.attempt.state = State.Uncertain;
   agent.finish("Missing receipt");
   assert.equal(agent.state, State.Uncertain);
