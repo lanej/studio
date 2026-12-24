@@ -1,3 +1,4 @@
+import { readOpenSpec, type NativeObservation } from "../openspec/cli.ts";
 import { readTaskEvidence } from "../tasks/evidence.ts";
 import { workerAssignments, type WorkerAssignment } from "../tasks/workers.ts";
 import type { ReasoningLevel, StudioConfig, TaskAssignment } from "../config.ts";
@@ -14,6 +15,7 @@ type BeadsAuthority = NonNullable<StudioConfig["beadsService"]>;
 /** Shared by a private discovery and an existing task-bound lead. */
 export interface ImplementationSource {
   revision: string | null;
+  openSpec?: Discovery["openSpec"];
   specification?: LeadSpecification | undefined;
   leadPlan?: Discovery["leadPlan"] | undefined;
   localProgress?: Discovery["localProgress"];
@@ -26,7 +28,7 @@ export interface ImplementationSource {
 
 export type SocratesState = Pick<
   ImplementationSource,
-  "revision" | "approved" | "handoff" | "specification" | "leadPlan"
+  "revision" | "approved" | "handoff" | "specification" | "leadPlan" | "openSpec"
 >;
 
 export enum ImplementationState {
@@ -85,6 +87,7 @@ export interface ImplementationRow {
   fields: readonly ImplementationField[];
   issue?: string | undefined;
   details: string;
+  toggleToken?: string | undefined;
 }
 
 export interface ImplementationRead {
@@ -96,6 +99,7 @@ export interface ImplementationRead {
 }
 
 export type ImplementationObservation =
+  | { key: string; state: "native"; native: NativeObservation }
   | { key: string; state: "loading" }
   | { key: string; state: "unavailable"; message?: string | undefined }
   | {
@@ -108,6 +112,7 @@ export type ImplementationObservation =
 
 export interface ImplementationPresentation {
   phase: ImplementationPhase;
+  native?: boolean;
   label: string;
   detail: string;
   planSummary?: string | undefined;
@@ -228,8 +233,24 @@ export function implementationRead(source: ImplementationSource): Implementation
   };
 }
 
+export function implementationObservationKey(source: ImplementationSource): string | undefined {
+  if (source.openSpec?.change) {
+    return JSON.stringify(["openspec", source.revision, source.openSpec.project, source.openSpec.change]);
+  }
+  return implementationRead(source)?.key;
+}
+
 /** No claims, graph mutations, or runtime changes are made while observing. */
 export async function readImplementation(source: ImplementationSource): Promise<ImplementationObservation | undefined> {
+  if (source.openSpec?.change) {
+    const key = implementationObservationKey(source);
+    if (key === undefined) return undefined;
+    try {
+      return { key, state: "native", native: await readOpenSpec(source.openSpec) };
+    } catch (error) {
+      return { key, state: "unavailable", message: error instanceof Error ? error.message : String(error) };
+    }
+  }
   const request = implementationRead(source);
   if (!request) return undefined;
   try {
@@ -302,11 +323,56 @@ const localStates = {
   [LocalTaskStatus.Done]: ImplementationState.Closed,
 } satisfies Record<LocalTaskStatus, ImplementationState>;
 
+function nativePresentation(source: ImplementationSource, observation?: ImplementationObservation): ImplementationPresentation {
+  const key = implementationObservationKey(source);
+  const current = key !== undefined && observation?.key === key ? observation : undefined;
+  const counts: Record<ImplementationState, number> = {
+    [ImplementationState.Proposed]: 0,
+    [ImplementationState.Unknown]: 0,
+    [ImplementationState.Open]: 0,
+    [ImplementationState.InProgress]: 0,
+    [ImplementationState.Blocked]: 0,
+    [ImplementationState.Deferred]: 0,
+    [ImplementationState.Closed]: 0,
+  };
+  if (current?.state !== "native") {
+    return {
+      native: true,
+      phase: !source.openSpec?.change ? ImplementationPhase.NotPlanned :
+        current?.state === "unavailable" ? ImplementationPhase.Unavailable : ImplementationPhase.Loading,
+      label: !source.openSpec?.change ? "Socrates inquiry" : "OpenSpec",
+      detail: current?.state === "unavailable" ? current.message ?? "OpenSpec unavailable" :
+        !source.openSpec?.change ? "No native change selected" : "Reading native tasks",
+      rows: [], counts,
+    };
+  }
+  const { apply, tokens } = current.native;
+  const rows = apply.tasks.map((task): ImplementationRow => {
+    const state = task.done ? ImplementationState.Closed : ImplementationState.Open;
+    counts[state]++;
+    return {
+      id: task.id, label: task.description, state, status: task.done ? "Done" : "Open", wave: 1,
+      requirements: [], blockedBy: [], description: task.description, fields: [],
+      details: [task.description, task.sourcePath, task.line ? "Line " + String(task.line) : undefined].filter(Boolean).join("\n"),
+      toggleToken: tokens[task.id],
+    };
+  });
+  return {
+    native: true,
+    phase: ImplementationPhase.Local,
+    label: "OpenSpec",
+    detail: apply.instruction,
+    planSummary: apply.state === "blocked" ? apply.instruction : apply.changeName,
+    rows, counts,
+  };
+}
+
 /** Local reports apply only to standalone plans. Beads owns the state of handed-off tasks. */
 export function implementationPresentation(
   source: ImplementationSource,
   observation?: ImplementationObservation,
 ): ImplementationPresentation {
+  if (source.openSpec) return nativePresentation(source, observation);
   const plan = source.leadPlan;
   const draft = plan?.draft;
   const link = approvedLink(source);

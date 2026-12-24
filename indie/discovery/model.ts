@@ -22,6 +22,11 @@ export const discoverySchema = z.object({
   conversation: z.string(),
   revision: z.string(),
   revises: z.object({ discovery: z.uuid(), root: z.string().min(1) }).optional(),
+  openSpec: z.object({
+    project: z.string(),
+    change: z.string().optional(),
+    approval: z.object({ digest: z.string(), at: z.string(), session: z.string() }).optional(),
+  }).optional(),
   specification: specRecord.optional(),
   history: z.array(specRecord).default([]),
   leadPlan: leadPlanSchema,

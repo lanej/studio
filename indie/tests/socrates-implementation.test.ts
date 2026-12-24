@@ -14,6 +14,7 @@ import {
   ImplementationState,
   assessmentRevision,
   implementationPresentation,
+  implementationObservationKey,
   implementationRead,
   readImplementation,
   type ImplementationSource,
@@ -654,4 +655,31 @@ await test("the worker roster distinguishes an empty plan from partial and faile
   assert.ok(recovered?.state === "current");
   assert.equal(recovered.workerEvidenceError, undefined);
   assert.deepEqual(recovered.workers ?? [], []);
+});
+
+await test("native tasks use the existing presentation without inventing dependencies", () => {
+  const source: ImplementationSource = { revision, openSpec: { project: "/project", change: "native-example" } };
+  const key = implementationObservationKey(source);
+  assert(key);
+  const observation: ImplementationObservation = {
+    key, state: "native",
+    native: {
+      apply: {
+        changeName: "native-example", changeDir: "/project/openspec/changes/native-example",
+        contextFiles: {}, progress: { total: 2, complete: 1, remaining: 1 },
+        tasks: [{ id: "1", description: "Verified behavior", done: true }, { id: "2", description: "Remaining work", done: false }],
+        state: "ready", instruction: "Continue the work",
+      },
+      tokens: { "1": "first", "2": "second" },
+    },
+  };
+  const plan = implementationPresentation(source, observation);
+  assert.equal(plan.phase, ImplementationPhase.Local);
+  assert.equal(plan.native, true);
+  assert.deepEqual(plan.rows.map((row) => row.state), [ImplementationState.Closed, ImplementationState.Open]);
+  assert(plan.rows.every((row) => row.blockedBy.length === 0));
+  assert.equal(plan.counts[ImplementationState.Closed], 1);
+  assert.equal(plan.rows[0]?.toggleToken, "first");
+  const other = { ...source, openSpec: { project: "/project", change: "another" } };
+  assert.equal(implementationPresentation(other, observation).phase, ImplementationPhase.Loading);
 });

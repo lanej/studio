@@ -64,7 +64,7 @@ export function createPlanInspector(
     onClose: () => void;
     keybindings?: PaneKeybindings["plan"];
     workspace?: boolean;
-    toggleDone?: ((key: string) => void) | undefined;
+    toggleDone?: ((key: string, token?: string) => void) | undefined;
   },
 ) {
   const keys = options.keybindings ?? defaultPaneKeybindings.plan;
@@ -78,8 +78,10 @@ export function createPlanInspector(
   let detailOffset = 0;
   let maximum = 0;
   let page = 1;
+  let renderedToken: string | undefined;
   const color = planGraphColor(theme);
-  const canToggle = () => plan.phase === ImplementationPhase.Local && options.toggleDone !== undefined;
+  const canToggle = () => plan.phase === ImplementationPhase.Local && options.toggleDone !== undefined &&
+    (!plan.native || rows[selected]?.task.toggleToken !== undefined);
   const oneLine = (text: string) => selectorText(text).replace(/\s+/gu, " ").trim();
 
   function graphContext(width: number, height: number) {
@@ -219,7 +221,9 @@ export function createPlanInspector(
     },
     render(width: number) {
       const height = options.height();
+      renderedToken = undefined;
       if (width < 1 || height < 1) return [];
+      renderedToken = rows[selected]?.task.toggleToken;
       const heading = theme.bold(oneLine(options.title));
       const isSplit = options.workspace === true && width >= 96 && height >= 7 && rows.length > 0;
       if (!isSplit) {
@@ -264,7 +268,9 @@ export function createPlanInspector(
         detail = false;
       } else if (!detail && canToggle() && matchesPaneKey(input, keys.toggleDone)) {
         const task = rows[selected]?.task;
-        if (task) options.toggleDone?.(task.id);
+        if (task && (!plan.native || task.toggleToken === renderedToken)) {
+          options.toggleDone?.(task.id, task.toggleToken);
+        }
       } else if (matchesPaneKey(input, keys.inspect) && !detail && rows[selected]) {
         detail = true;
       } else {

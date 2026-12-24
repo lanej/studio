@@ -1,5 +1,5 @@
 import {
-  implementationRead,
+  implementationObservationKey,
   readImplementation,
   type ImplementationObservation,
   type ImplementationSource,
@@ -45,7 +45,7 @@ export function createImplementationWatch(options: ImplementationWatchOptions) {
       result = {
         key: expectedKey,
         state: "unavailable",
-        message: error instanceof Error ? error.message : "Beads could not be read.",
+        message: error instanceof Error ? error.message : "Plan progress could not be read.",
       };
     } finally {
       if (pending.get(expectedKey) === operation) pending.delete(expectedKey);
@@ -57,7 +57,7 @@ export function createImplementationWatch(options: ImplementationWatchOptions) {
         : {
             key: expectedKey,
             state: "unavailable",
-            message: "No current Beads observation.",
+            message: "No current plan observation.",
           };
     options.changed();
     if (!active(expectedKey, epoch)) return;
@@ -77,16 +77,23 @@ export function createImplementationWatch(options: ImplementationWatchOptions) {
   return {
     setSource(source: ImplementationSource | undefined): void {
       if (disposed) return;
-      const next = !source ? undefined : implementationRead(source);
+      const next = !source ? undefined : implementationObservationKey(source);
       current = source;
-      if (next?.key === key) return;
+      if (next === key) return;
       generation++;
       const epoch = generation;
       cancelTimer();
-      key = next?.key;
-      observed = !next ? undefined : { key: next.key, state: "loading" };
+      key = next;
+      observed = !next ? undefined : { key: next, state: "loading" };
       options.changed();
-      if (source && next) request(source, next.key, epoch);
+      if (source && next) request(source, next, epoch);
+    },
+    refresh(): void {
+      if (disposed || !current || key === undefined) return;
+      generation++;
+      cancelTimer();
+      // Keep the visible rows until the exact replacement observation arrives.
+      request(current, key, generation);
     },
     observation(): ImplementationObservation | undefined {
       return observed;
