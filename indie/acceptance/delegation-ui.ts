@@ -138,13 +138,17 @@ try {
   });
   try {
     await term.wait(() => term.text().includes("~/queue") && term.text().includes("lead"), "Indie startup", 30_000);
+    const footer = () => term.screen.display.at(-1) ?? "";
+    assert.ok(!footer().includes("✧"));
     await term.keys(["Inspect the retry limit and review the policy independently.", "\r"]);
     await term.wait(
-      () => seen.size === 2 && term.text().includes("both agents") && term.text().includes("2 active"),
+      () => seen.size === 2 && term.text().includes("both agents") && footer().includes("✧ 2"),
       "Lead should advance while two children are held",
       30_000,
     );
-    await term.contains("read queue.ts");
+    assert.ok(!term.text().includes("Sub-agents"));
+    assert.ok(!term.text().includes("read queue.ts"));
+    assert.equal(term.text().split("✧ 2").length, 2);
     const captureFrom = async (name: string, prefix: string) => {
       const first = term.screen.display.findIndex((row) => row.includes(prefix));
       assert(first >= 0);
@@ -156,23 +160,28 @@ try {
     await term.keys(["\x1b[59;5u"]);
     await term.contains("read only");
     await term.inspectorContains("maxAttempts = 3");
+    await term.inspectorContains("› explorer");
+    await term.inspectorContains("reviewer");
     await term.inspectorContains("Trace the retry limit");
     await term.send("\t");
+    await term.inspectorContains("› reviewer");
+    await term.inspectorContains("fixture/reviewer");
     await term.inspectorContains("Review the retry policy");
     await captureFrom("reviewer", "I’ll check the caller");
     await term.resize(48, 22);
     await term.inspectorContains("maxAttempts = 3");
+    assert.ok(footer().includes("✧ 2"));
     await term.capture("narrow");
     reviewer.resolve(undefined);
     await term.wait(
-      () => reports.includes("reviewer") && term.text().includes("complete"),
+      () => reports.includes("reviewer") && term.text().includes("complete") && footer().includes("✧ 1"),
       "Reviewer should finish while being inspected",
       15_000,
     );
     await term.inspectorContains("No delay between retries.");
     await term.send("\x1b");
     await term.contains(draft);
-    await term.contains("1 active");
+    assert.ok(footer().includes("✧ 1"));
     await term.resize(100, 27);
     await term.send("\x15");
     await term.keys(["/agents", "\r"]);
@@ -180,7 +189,7 @@ try {
     await term.send("\x1b");
     explorer.resolve(undefined);
     await term.wait(
-      () => reports.includes("explorer") && !term.text().includes("1 active"),
+      () => reports.includes("explorer") && !footer().includes("✧"),
       "Explorer report was not delivered",
       15_000,
     );
@@ -191,17 +200,17 @@ try {
     await term.contains("Foreground report confirmed.");
     await term.keys(["Override the setting", "\r"]);
     await term.wait(
-      () => seen.has("held") && cancelId !== "",
+      () => seen.has("held") && cancelId !== "" && footer().includes("✧ 1"),
       "A per-call override should start a background job",
       15_000,
     );
     await term.keys(["/agents stop " + cancelId, "\r"]);
-    await term.wait(() => term.text().includes("cancelled") && !term.text().includes("1 active"), "Agent did not stop");
+    await term.wait(() => term.text().includes("cancelled") && !footer().includes("✧"), "Agent did not stop");
     await term.keys(["/agents " + cancelId, "\r"]);
     await term.inspectorContains("Child cancelled");
     await term.send("\x1b");
     console.log(
-      "Concurrent delegation, navigation, draft restoration, delivery, configuration and cancellation verified.",
+      "Concurrent delegation, footer counts, navigation, draft restoration, delivery, configuration and cancellation verified.",
     );
   } finally {
     await term.close();

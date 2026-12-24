@@ -457,7 +457,7 @@ Run `bun acceptance/terminal.ts` to exercise discovery, task navigation and deta
 
 ## Delegation and archives
 
-An interactive lead can delegate up to two assignments and keep working while the children run. Indie shows each active agent above the composer with its role, short ID, state, elapsed time and activity. Open `/agents` to follow the first active child or the latest result. Use `/agents <id>` for a specific child. A unique prefix of at least four characters works. To inspect while drafting, bind `openAgents` under `[keybindings.lead]` and run `/reload`.
+An interactive lead can delegate up to two assignments and keep working while the children run. The status line shows the active count next to the model, for example `✧ 2`. It disappears when the last agent finishes. Open `/agents` to see each active agent’s role, state, elapsed time and latest activity. The view follows the first active child or the latest result. Use `/agents <id>` for a specific child. A unique prefix of at least four characters works. To inspect while drafting, bind `openAgents` under `[keybindings.lead]` and run `/reload`.
 
 | In the read-only view | Default controls |
 | --- | --- |

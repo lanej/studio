@@ -1,49 +1,25 @@
 import { getMarkdownTheme, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, Text } from "@earendil-works/pi-tui";
 import { showAttachedWidget } from "../../components/floating-pane.ts";
-import { paneKeyLabel, type PaneKeybindings } from "../../components/pane-keybindings.ts";
+import { FooterStatus } from "../../components/status.ts";
+import type { PaneKeybindings } from "../../components/pane-keybindings.ts";
 import { plain, type DelegateActivity } from "../../delegation/activity.ts";
-import { inspector, stateLabel, statusRows } from "../../delegation/view.ts";
+import { inspector, stateLabel } from "../../delegation/view.ts";
 import { State, type Attempt } from "../../delegation/contracts.ts";
 
-const status = "studio-agents";
 const panel = "studio-agent-inspector";
 const completion = "studio:delegate-result";
 
 export function registerAgentView(pi: ExtensionAPI, keys: PaneKeybindings, cancel: (id: string) => void) {
   const agents: DelegateActivity[] = [];
   let inspecting = false;
-  let mounted = false;
   let redraw: (() => void) | undefined;
 
   const refresh = (ctx: ExtensionContext) => {
     if (ctx.mode !== "tui") return;
-    const needed = !inspecting && agents.some((agent) => agent.ended === undefined);
-    if (needed === mounted) {
-      redraw?.();
-      return;
-    }
-    mounted = needed;
-    if (!needed) {
-      ctx.ui.setWidget(status, undefined);
-      return;
-    }
-    ctx.ui.setWidget(status, (tui, theme) => {
-      const tick = setInterval(() => {
-        tui.requestRender();
-      }, 1000);
-      redraw = () => {
-        tui.requestRender();
-      };
-      return {
-        render: (width) => statusRows(agents, theme, width, paneKeyLabel(keys.lead.openAgents)),
-        invalidate() {},
-        dispose() {
-          clearInterval(tick);
-          redraw = undefined;
-        },
-      };
-    });
+    const count = agents.filter((agent) => agent.ended === undefined).length;
+    ctx.ui.setStatus(FooterStatus.Agents, count === 0 ? undefined : String(count));
+    redraw?.();
   };
 
   function reset(ctx: ExtensionContext) {
@@ -52,9 +28,9 @@ export function registerAgentView(pi: ExtensionAPI, keys: PaneKeybindings, cance
     }
     agents.length = 0;
     if (inspecting) ctx.ui.setWidget(panel, undefined);
-    if (mounted) ctx.ui.setWidget(status, undefined);
-    inspecting = mounted = false;
+    inspecting = false;
     redraw = undefined;
+    refresh(ctx);
   }
   pi.on("session_shutdown", (_event, ctx) => {
     reset(ctx);
@@ -85,11 +61,9 @@ export function registerAgentView(pi: ExtensionAPI, keys: PaneKeybindings, cance
       if (selected.ended !== undefined) throw new Error("That agent already settled");
       selected.activity = "Stopping";
       cancel(selected.attempt.id);
-      refresh(ctx);
       return;
     }
     inspecting = true;
-    refresh(ctx);
     try {
       await showAttachedWidget(ctx.ui, panel, undefined, (tui, theme, close) => {
         redraw = () => {
@@ -108,7 +82,6 @@ export function registerAgentView(pi: ExtensionAPI, keys: PaneKeybindings, cance
     } finally {
       inspecting = false;
       redraw = undefined;
-      refresh(ctx);
     }
   }
   const description = "Inspect live sub-agents and recent results with /agents [id], or cancel with /agents stop <id>";

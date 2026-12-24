@@ -12,7 +12,7 @@ export function stateLabel(theme: Theme, state: State | "running"): string {
   return theme.fg("accent", "● " + state);
 }
 
-function describe(agent: DelegateActivity, theme: Theme, width: number, showBrief = true) {
+function describe(agent: DelegateActivity, theme: Theme, width: number, selected: boolean) {
   const { role, id } = agent.attempt;
   const seconds = Math.floor(((agent.ended ?? Date.now()) - agent.started) / 1000);
   const elapsed =
@@ -20,24 +20,11 @@ function describe(agent: DelegateActivity, theme: Theme, width: number, showBrie
   const title = theme.bold(role) + (width >= 46 ? theme.fg("muted", " " + id.slice(0, 8)) : "");
   const assignment = inline(agent.brief);
   const activity = agent.activity === "" ? assignment : agent.activity;
-  const brief = showBrief && width >= 78 && activity !== assignment ? theme.fg("muted", "  ·  " + assignment) : "";
+  const brief = !selected && width >= 78 && activity !== assignment ? theme.fg("muted", "  ·  " + assignment) : "";
   return truncateToWidth(
     [title, stateLabel(theme, agent.state), theme.fg("muted", elapsed), activity + brief].join("  "),
     width,
   );
-}
-
-export function statusRows(agents: readonly DelegateActivity[], theme: Theme, width: number, shortcut: string) {
-  if (width < 2) return [];
-  const active = agents.filter((agent) => agent.ended === undefined);
-  if (active.length === 0) return [];
-  const heading =
-    theme.fg("accent", theme.bold(` Sub-agents  ·  ${String(active.length)} active`)) +
-    theme.fg("muted", "  /agents" + (shortcut === "" ? "" : "  ·  " + shortcut));
-  return [
-    truncateToWidth(heading, width),
-    ...active.map((agent) => truncateToWidth(" " + describe(agent, theme, width - 1), width)),
-  ];
 }
 
 function transcript(agent: DelegateActivity, theme: Theme, width: number): string[] {
@@ -77,7 +64,11 @@ export function inspector(
     render(width) {
       const inner = Math.max(1, width - 4);
       const index = Math.max(0, agents.indexOf(selected));
-      const roster = [describe(selected, theme, inner, false)];
+      const visible = agents.filter((agent) => agent === selected || agent.ended === undefined);
+      const roster = visible.map((agent) => {
+        const marker = agent === selected ? theme.fg("accent", "› ") : "  ";
+        return marker + describe(agent, theme, Math.max(1, inner - 2), agent === selected);
+      });
       const { source, model, reasoning } = selected.attempt;
       const calls = selected.calls === 1 ? "1 tool call" : `${String(selected.calls)} tool calls`;
       const metadata = inner < 55 ? [source.slice(0, 8), calls] : [source.slice(0, 8), inline(model), reasoning, calls];
