@@ -117,6 +117,7 @@ export function registerStudio(
     () => {
       idle.terminalInput();
     },
+    keybindings,
     discovery?.selectedId,
   );
   if (!managed) {

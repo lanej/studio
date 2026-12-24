@@ -55,7 +55,7 @@ Export standalone source with `bun scripts/export.ts /path/to/empty-destination`
 
 After a Morris handoff, or in a managed lead, `/tasks` opens a task browser in the command area with keyboard focus. Use `/tasks ID` to inspect a bead directly. At wider sizes the tree and inspector sit side by side. Narrow terminals show one at a time. By default, use **j/k** or the arrows to move, **Enter** to inspect, **Tab/Shift+Tab** to select links or disclosures, and **Left** to return to the tree. **Esc** or **q** closes the browser and returns to the lead draft. The browser refreshes every five seconds, preserves your place, and retains the last observation with an error if the refresh fails. Press **r** to refresh immediately. Briefs, acceptance criteria, reviewer findings, dependencies, and execution receipts are available in the inspector. **Right** focuses the managed Pi pane for a live interactive attempt.
 
-Use `/panes` to open the pane picker. Its default keys are **w** for Workers, **t** for Tasks, and **s** to toggle status. Studio leaves the global pane-opening and status shortcuts unbound, including **Ctrl+Space**. To open a pane during a draft, bind a free key to `openPicker`, `openWorkers`, `openTasks`, or `toggleStatus` under `[keybindings.lead]` in your Studio config. Run `/reload` to apply changes. A binding accepts one key, a list of aliases, or `[]` to disable it. The [example configuration](../config.example.toml) lists the pane controls and defaults.
+Use `/panes` to open the pane picker. Its default keys are **w** for Workers, **t** for Tasks, and **s** to toggle status. Studio leaves the global pane-opening and status shortcuts unbound, including **Ctrl+Space**. To open a pane during a draft, bind a free key to `openPicker`, `openWorkers`, `openAgents`, `openTasks`, or `toggleStatus` under `[keybindings.lead]` in your Studio config. Run `/reload` to apply changes. A binding accepts one key, a list of aliases, or `[]` to disable it. The [example configuration](../config.example.toml) lists the pane controls and defaults.
 
 ![Centered task browser over a lead with an unsent draft](assets/task-status-panel.png)
 
@@ -457,13 +457,27 @@ Run `bun acceptance/terminal.ts` to exercise discovery, task navigation and deta
 
 ## Delegation and archives
 
-Managed delegation is enabled by default. Delegation needs the global Studio lead model and an enabled, installed worktree manager. Set `delegation.enabled = false` to opt out. In a standalone persistent session, use `/studio-profile` to apply the configured lead model if needed. Pi offers `studio_delegate` for Explorer and Reviewer assignments. During discovery with Morris, `{role:"explorer",purpose:"research",brief:"<factual question>"}` launches the same isolated Explorer with a self-contained research contract, bounded source-referenced findings and an explicit commit SHA. The child has no parent conversation or write tools; writable experiments belong in the private Morris research workspace. Findings are input to interrogation, not accepted design decisions. Each assignment inspects the current committed revision in a native manager-owned checkout. For a Reviewer, give the capability, intended base, and available verification evidence. Let the Reviewer trace a representative case and locate a plausible rule change before sharing the author's explanation. The child receives a fresh context with only snapshot inspection tools, and its result returns to the lead. Configure the provider and model catalog through Pi. Unload standalone subagent packages for managed sessions.
+An interactive lead can delegate up to two assignments and keep working while the children run. The status line shows the active count next to the model, for example `✧ 2`. It disappears when the last agent finishes. Open `/agents` to see each active agent’s role, state, elapsed time and latest activity. The view follows the first active child or the latest result. Use `/agents <id>` for a specific child. A unique prefix of at least four characters works. To inspect while drafting, bind `openAgents` under `[keybindings.lead]` and run `/reload`.
+
+| In the read-only view | Default controls |
+| --- | --- |
+| Switch agents | Tab and Shift+Tab or the right and left arrows |
+| Scroll | Up and down arrows, k and j, or the mouse wheel |
+| Page through output | Ctrl+U and Ctrl+D |
+| Jump to the start or follow new output | Home and End |
+| Return to the lead draft | Esc |
+
+The view shows the assignment, source revision, tool calls, output excerpts and response text. The current session keeps up to 16 recent agents in the view. Change the controls under `[keybindings.agents]`. Closing the view leaves the child running. Use `/agents stop <id>` to cancel an individual assignment. On session shutdown or a move to another conversation branch, Indie stops the children and clears the view. A saved result can still be expanded in the lead transcript.
+
+Delegation requires a persistent lead session, the configured global lead model and an enabled, installed worktree manager. Use `/studio-profile` to apply the profile if needed. Set `delegation.enabled = false` to opt out. In the terminal, `spawn_agent` returns the assignment ID and committed revision as soon as Indie records the attempt. The report reaches the lead automatically and can start a follow-up turn. Set `delegation.background = false` for synchronous calls. Indie reads this setting on each assignment. An explicit `wait: true` or `wait: false` overrides it for that call. Morris research and non-TUI sessions always wait for the final report.
+
+Give an Explorer a self-contained question. Give a Reviewer the capability, intended base and available verification evidence so it can trace a representative case independently. Both receive a fresh context with read-only snapshot tools in an isolated checkout at the current commit. They cannot see the lead conversation or uncommitted files. During Morris discovery, `{role:"explorer",purpose:"research",brief:"<factual question>"}` returns bounded findings tied to the selected discovery and commit. Use the private Morris research workspace for writable experiments. Configure the provider and model catalog through Pi. Unload standalone subagent packages for managed sessions.
 
 Studio loads the pinned tintinweb runner through a small adapter. The configuration command prepares that runner after the package install. Attempts, checkout receipts and child sessions are retained privately under `${XDG_STATE_HOME:-~/.local/state}/studio`. An uncertain attempt blocks further delegation and idle compaction for its lead session. Inspect its recorded manager owner and native session before recovery. Use the native manager to finish and prune eligible read-only checkouts after reviewing their retained state.
 
 Run `/archives` to search and preview archived lead sessions alongside existing Session Snap archives. The default database is `~/.pi/agent/session-archive.db`. Set `archives.database` to an absolute alternate path when needed. The picker shows up to the latest 1,000 archived sessions and opens a local, bounded preview. It opens the database read-only and does not modify transcript history.
 
-Verify real delegation with `bun run test:delegation-native` and an installed native worktree manager. The terminal acceptance script also exercises archive search and preview at 60 and 80 columns.
+With Stagehand installed, run `bun run test:delegation-native` for the RPC path and `bun acceptance/delegation-ui.ts` for the interactive path. The terminal acceptance script also exercises archive search and preview at 60 and 80 columns.
 
 ## Standalone acceptance
 

@@ -174,6 +174,7 @@ try {
       ["--cancel"],
     ])
       run([bun, "run", "test:delegation-native", ...args]);
+    run([bun, "acceptance/delegation-ui.ts"]);
     for (const name of optionalTools) deny(name);
   }
 

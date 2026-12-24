@@ -190,7 +190,7 @@ await test("actual SDK commands preserve live loop ownership, activation gates, 
     await third.runner.emit({
       type: "tool_execution_start",
       toolCallId: "delegated-child",
-      toolName: "studio_delegate",
+      toolName: "spawn_agent",
       args: {},
     });
     await assert.rejects(third.command("configure 0.01 Original stays fenced"), /ordinary foreground/u);

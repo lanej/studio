@@ -20,6 +20,7 @@ const clean = (value: string) => value.replace(/\p{Cc}/gu, " ").trim();
 const separator = " ";
 const tokenCount = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const indieGlyph = "✦";
+const agentGlyph = "✧";
 const thinkingTokenGlyph = "\u{F09D1}";
 const sageFooter = {
   background: parseColor(sage.vars.footerBg),
@@ -43,6 +44,7 @@ const defaultSymbols: typeof sageSymbols = {
   implementing: "◆",
 };
 const primaryStatus = new Set<string>([
+  FooterStatus.Agents,
   FooterStatus.Bead,
   FooterStatus.Plan,
   FooterStatus.Morris,
@@ -194,7 +196,9 @@ export function installFooter(
         const workspaceStatus = clean(statuses.get(FooterStatus.Workspace) ?? "");
         const attendance = statuses.get(FooterStatus.Attendance);
         const unattendedStatus = morrisStatus !== "" && attendance === AttendanceLabel.Unattended ? attendance : "";
-        const statusWidth = [workspaceStatus, unattendedStatus, morrisStatus].reduce(
+        const agentCount = clean(statuses.get(FooterStatus.Agents) ?? "");
+        const agentStatus = agentCount === "" ? "" : theme.fg("syntaxType", `${agentGlyph} ${agentCount}`);
+        const statusWidth = [workspaceStatus, unattendedStatus, morrisStatus, agentStatus].reduce(
           (width, status) => width + (status === "" ? 0 : visibleWidth(status) + visibleWidth(separator)),
           0,
         );
@@ -210,6 +214,7 @@ export function installFooter(
         const reopen = fit(workspaceStatus);
         const unattended = fit(unattendedStatus);
         const morris = fit(morrisStatus);
+        const agents = fit(agentStatus);
         const context = fit(
           usage > 0 ? theme.fg("syntaxFunction", `${symbols.contextUsage}${Math.round(usage).toString()}%`) : "",
         );
@@ -262,7 +267,7 @@ export function installFooter(
         const left = [task, morris, unattended, reopen, branchLabel, changes, pr, ...secondary]
           .filter((part) => part !== "")
           .join(separator);
-        const right = [theme.fg("accent", modelLabel), reasoningLevel, context, tokens, price]
+        const right = [agents, theme.fg("accent", modelLabel), reasoningLevel, context, tokens, price]
           .filter((part) => part !== "")
           .join(separator);
         const pathRoom = Math.min(pathWidth, minimumPath + remaining);

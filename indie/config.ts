@@ -219,7 +219,7 @@ export const configSchema = z
       .strict()
       .default({ enabled: true }),
     delegation: z
-      .object({ enabled: z.boolean().default(true) })
+      .object({ enabled: z.boolean().default(true), background: z.boolean().default(true) })
       .strict()
       .prefault({}),
     personalMemory: z
@@ -378,7 +378,7 @@ export const exampleConfig = {
     publisher: { enabled: true, executable: "publisher" },
     oneSheet: { enabled: false, executable: "one-sheet" },
   },
-  delegation: { enabled: true },
+  delegation: { enabled: true, background: true },
   personalMemory: { enabled: false },
   idleCompaction: { enabled: true, idleMs: 300_000, minimumContextPercent: 60 },
   idleTrim: { enabled: true },

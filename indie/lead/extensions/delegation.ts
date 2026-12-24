@@ -1,22 +1,27 @@
 import { runtimeModelAllowed } from "../../execution/profile.ts";
 import { integrationStatus, requireIntegration } from "../../integrations/availability.ts";
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
-import type { AgentSession, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { isAbsolute } from "node:path";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { Text, truncateToWidth } from "@earendil-works/pi-tui";
+import { defaultPaneKeybindings } from "../../components/pane-keybindings.ts";
+import { DelegateActivity, inBackground, inline, plain } from "../../delegation/activity.ts";
+import { agentLabel } from "../../delegation/view.ts";
+import { executeChild } from "../../delegation/execute.ts";
+import { registerAgentView } from "./agents.ts";
 import { Type } from "typebox";
 import { z } from "zod";
-import { AgentRole, type ModelSelection, loadConfig, ReasoningLevel } from "../../config.ts";
+import { AgentRole, type ModelSelection, loadConfig } from "../../config.ts";
 import { processFailure, run } from "../../process.ts";
 import { commit, delegateTool, roleSchema, State, textResult, type Attempt } from "../../delegation/contracts.ts";
-import { existing, save, stateHome, unresolved } from "../../delegation/store.ts";
-import { allocate, allocationAuthority, observeAllocation } from "../../delegation/worktree.ts";
-import { snapshotTools } from "../../delegation/snapshot-tools.ts";
-import { researchAssignment, researchResponse, requireResearchDiscovery } from "../../delegation/research.ts";
+import { existing, save, unresolved } from "../../delegation/store.ts";
+import { allocationAuthority, observeAllocation } from "../../delegation/worktree.ts";
+import { researchResponse, requireResearchDiscovery } from "../../delegation/research.ts";
 
 const delegateInput = z
   .object({
     role: roleSchema,
+    wait: z.boolean().optional(),
     brief: z.string().trim().min(1).max(8000),
     purpose: z.literal("research").optional(),
   })
@@ -25,9 +30,11 @@ const delegateInput = z
 export function registerDelegation(
   pi: ExtensionAPI,
   onChange: () => void,
+  keys = defaultPaneKeybindings,
   selectedDiscovery?: (ctx: ExtensionContext) => string | undefined,
 ) {
   const active = new Map<string, AbortController>();
+  const view = registerAgentView(pi, keys, (id) => active.get(id)?.abort());
   const reconciling = new Set<string>();
   let leadModel: ModelSelection | undefined;
 
@@ -65,10 +72,10 @@ export function registerDelegation(
   pi.on("before_agent_start", (event, ctx) => {
     const available = pi.getActiveTools().includes(delegateTool) && syncTool(ctx);
     const guidance = available
-      ? `Use ${delegateTool} for independent repository inspection, review, or Morris research. For a researchable Morris question, use role explorer, purpose research, and a self-contained question: the child has a fresh context and sees only the committed snapshot.`
+      ? `Use ${delegateTool} for independent repository inspection, review, or Morris research. A started receipt means the child is still working. Continue independent work and use the automatically delivered report before drawing conclusions. Do not poll or duplicate the assignment. Prefer background work. Use wait=true only for a requested synchronous handoff. For a researchable Morris question, use role explorer, purpose research, and a self-contained question: the child has a fresh context and sees only the committed snapshot.`
       : "Managed delegation is unavailable in this session. If asked to delegate, tell the operator.";
     return {
-      systemPrompt: `${event.systemPrompt}\n\n${guidance} Do not launch Codex or Claude Code from the shell as a substitute for a Studio subagent.`,
+      systemPrompt: `${event.systemPrompt}\n\n${guidance} Do not launch Codex or Claude Code from the shell as a substitute for an Indie sub-agent.`,
     };
   });
   pi.on("session_shutdown", () => {
@@ -108,7 +115,7 @@ export function registerDelegation(
 
   pi.registerTool({
     name: delegateTool,
-    label: "Delegate repository inspection",
+    label: "Spawn agent",
     defaultActive: false,
     description:
       "Ask an isolated Explorer or Reviewer to inspect a committed snapshot. During Morris, use purpose research with Explorer for an independent, evidence-backed answer to one factual question.",
@@ -116,6 +123,12 @@ export function registerDelegation(
     parameters: Type.Object(
       {
         role: Type.Union([Type.Literal(AgentRole.Explorer), Type.Literal(AgentRole.Reviewer)]),
+        wait: Type.Optional(
+          Type.Boolean({
+            description:
+              "Wait for the report in this call. By default interactive leads receive it asynchronously. Morris research and non-interactive calls always wait.",
+          }),
+        ),
         purpose: Type.Optional(Type.Literal("research")),
         brief: Type.String({
           description:
@@ -126,8 +139,30 @@ export function registerDelegation(
       },
       { additionalProperties: false },
     ),
+    renderCall(args, theme, context) {
+      const brief = typeof args.brief === "string" ? inline(args.brief) : "";
+      const title = theme.fg("toolTitle", theme.bold(agentLabel(args.role))) + "  " + theme.fg("muted", brief);
+      if (context.expanded) return new Text(title, 0, 0);
+      return { invalidate() {}, render: (width) => [truncateToWidth(title, width)] };
+    },
+    renderResult(result, options, theme, context) {
+      const resultText = result.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+      const receipt = z.object({ id: z.uuid(), state: z.enum(State) }).safeParse(result.details).data;
+      if (context.isError || options.expanded || !receipt) {
+        return new Text(theme.fg(context.isError ? "error" : "text", plain(resultText)), 0, 0);
+      }
+      const label = receipt.state === State.Allocating ? "Started" : receipt.state;
+      return new Text(
+        theme.fg(
+          "muted",
+          label + "  ·  /agents " + receipt.id.slice(0, 8) + "  ·  " + context.keyHint("app.tools.expand", "expand"),
+        ),
+        0,
+        0,
+      );
+    },
     async execute(_call, params, signal, _update, ctx) {
-      const { role, brief, purpose } = delegateInput.parse(params);
+      const { role, brief, purpose, wait } = delegateInput.parse(params);
       const discoveryId = requireResearchDiscovery(role, purpose, selectedDiscovery?.(ctx));
       const config = await loadConfig();
       const parent = ctx.sessionManager.getSessionId();
@@ -179,12 +214,15 @@ export function registerDelegation(
       const controller = new AbortController();
       active.set(id, controller);
       onChange();
-      let attempt: Attempt | undefined;
-      let child: AgentSession | undefined;
+      const abort = !signal ? controller.signal : AbortSignal.any([signal, controller.signal]);
+      const release = () => {
+        active.delete(id);
+        onChange();
+      };
+      let primary: string;
+      let record: Attempt;
       try {
-        const abort = !signal ? controller.signal : AbortSignal.any([signal, controller.signal]);
         abort.throwIfAborted();
-        const runner = await import("../../delegation/runner.mjs");
         const [head, listing] = await Promise.all([
           run("git", ["rev-parse", "--verify", "HEAD"], { cwd: ctx.cwd }),
           run("git", ["worktree", "list", "--porcelain", "-z"], {
@@ -192,11 +230,12 @@ export function registerDelegation(
           }),
           run(managerExecutable, ["--version"], { cwd: ctx.cwd }),
         ]);
-        const primary = listing.split("\0")[0]?.replace(/^worktree /, "");
-        if (primary === undefined || !isAbsolute(primary)) throw new Error("Cannot identify the primary checkout");
+        const checkout = listing.split("\0")[0]?.replace(/^worktree /, "");
+        if (checkout === undefined || !isAbsolute(checkout)) throw new Error("Cannot identify the primary checkout");
+        primary = checkout;
         const source = commit.parse(head.trim());
         abort.throwIfAborted();
-        attempt = {
+        record = {
           id,
           parent,
           role,
@@ -208,52 +247,52 @@ export function registerDelegation(
           state: State.Allocating,
           allocationAuthority: allocationAuthority(managerExecutable, ctx.cwd),
         };
-        save(attempt);
-        const worktree = await allocate(attempt, primary, managerExecutable);
-        const record = attempt;
-        record.state = State.Ready;
         save(record);
-        const driverTools = await snapshotTools(worktree.path, source);
-        abort.throwIfAborted();
-        record.state = State.Launching;
-        save(record);
-        const sessionDir = join(stateHome(), "sessions", id);
-        mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-        const result = await runner.runChild(
-          ctx,
-          role,
-          purpose === "research" ? researchAssignment(brief, source) : brief,
-          {
-            pi,
-            cwd: worktree.path,
-            configCwd: ctx.cwd,
-            model,
-            thinkingLevel: settings.reasoning,
-            maxTurns: 8,
-            signal: abort,
-            agentId: id,
-            sessionDir,
-            driverTools,
-            onSessionCreated(session) {
-              child = session;
-              if (
-                session.model?.provider !== model.provider ||
-                session.model.id !== model.id ||
-                z.enum(ReasoningLevel).safeParse(session.thinkingLevel).data !== settings.reasoning
-              )
-                throw new Error("The child runtime changed the requested model or reasoning level");
-              record.session = session.sessionManager.getSessionId();
-              const file = session.sessionManager.getSessionFile();
-              if (file !== undefined) record.sessionFile = file;
-              save(record);
+      } catch (error) {
+        release();
+        throw new Error(`Delegation ${id}: ${processFailure(error).message}`, { cause: error });
+      }
+
+      const { source } = record;
+      const agent = new DelegateActivity(record, brief);
+      view.start(ctx, agent);
+      const work = executeChild(
+        pi,
+        ctx,
+        agent,
+        primary,
+        managerExecutable,
+        model,
+        settings.reasoning,
+        abort,
+        view.redraw,
+      ).finally(() => {
+        release();
+        view.refresh(ctx);
+      });
+
+      if (inBackground(ctx.mode === "tui", purpose === "research", config.delegation.background, wait)) {
+        work
+          .then(
+            (summary) => {
+              view.deliver(ctx, agent, summary.slice(0, 16_000));
             },
-          },
-        );
-        const cancelled = abort.aborted || result.aborted;
-        const failure = result.failure;
-        record.state = cancelled ? State.Cancelled : failure === undefined ? State.Complete : State.Failed;
-        save(record);
-        const summary = cancelled ? "Child cancelled" : (failure ?? result.responseText);
+            (error: unknown) => {
+              view.deliver(ctx, agent, processFailure(error).message);
+            },
+          )
+          .catch((error: unknown) => {
+            ctx.ui.notify(processFailure(error).message, "error");
+          });
+        return {
+          ...textResult(
+            `Started ${role} ${id} on ${source}. Continue independent work. The report will arrive automatically.`,
+          ),
+          details: { id, source, state: State.Allocating },
+        };
+      }
+      try {
+        const summary = await work;
         const bindingChanged = purpose === "research" && selectedDiscovery?.(ctx) !== discoveryId;
         const response =
           purpose === "research" && record.state === State.Complete
@@ -264,22 +303,14 @@ export function registerDelegation(
           details: {
             id,
             source,
-            worktree: worktree.id,
+            worktree: record.worktree?.id,
             session: record.session,
             state: record.state,
             ...(purpose === "research" ? { purpose, discovery: discoveryId, bindingChanged } : {}),
           },
         };
       } catch (error) {
-        if (attempt && unresolved(attempt)) {
-          attempt.state = attempt.state === State.Ready ? State.Failed : State.Uncertain;
-          save(attempt);
-        }
-        throw new Error(`Delegation ${id}: ${processFailure(error).message}`);
-      } finally {
-        child?.dispose();
-        active.delete(id);
-        onChange();
+        throw new Error(`Delegation ${id}: ${processFailure(error).message}`, { cause: error });
       }
     },
   });

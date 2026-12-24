@@ -103,7 +103,7 @@ function fixtureProvider(scenario: Scenario, role: DelegatedRole) {
       ? undefined
       : request.model === AgentRole.Lead
         ? {
-            name: "studio_delegate",
+            name: "spawn_agent",
             arguments: JSON.stringify({
               role,
               ...(scenario === Scenario.Research ? { purpose: "research" } : {}),
@@ -390,7 +390,7 @@ process.exit(result.status ?? 1);
       }
       const [lead] = provider.requests;
       assert.ok(lead !== undefined);
-      assert.ok(toolNames(lead).includes("studio_delegate"));
+      assert.ok(toolNames(lead).includes("spawn_agent"));
       const instructions = lead.messages
         .flatMap((message) =>
           (message.role === "system" || message.role === "developer") && typeof message.content === "string"
@@ -398,7 +398,11 @@ process.exit(result.status ?? 1);
             : [],
         )
         .join("\n");
-      assert.match(instructions, /Use studio_delegate/u);
+      assert.match(instructions, /Use spawn_agent/u);
+      if (scenario === Scenario.Research) {
+        assert.match(instructions, /call `spawn_agent` with `role: "explorer"`/u);
+        assert.match(instructions, /call `spawn_agent` with `\{role:"explorer",purpose:"research"/u);
+      }
       assert.match(instructions, /Do not launch.*Codex.*Claude/iu);
       assert.ok(!toolNames(lead).some((name) => ["Agent", "SubagentWorkflow", "subagent"].includes(name)));
       if (allocationFailed) {

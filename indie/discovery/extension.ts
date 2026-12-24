@@ -16,6 +16,7 @@ import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { morrisCommand, registerSocratesControls } from "../lead/extensions/socrates.ts";
+import { delegateTool } from "../delegation/contracts.ts";
 import { acceptedResearchReceipt, continueDiscovery, interrogationContinuation } from "./interrogation-continuation.ts";
 import { specificationGaps, SpecStatus } from "../socrates/spec.ts";
 import { specificationToken } from "../socrates/assessment.ts";
@@ -1060,7 +1061,7 @@ export function registerDiscovery(
   pi.on("tool_result", (event, ctx) => {
     if (
       run !== undefined &&
-      event.toolName === "studio_delegate" &&
+      event.toolName === delegateTool &&
       !event.isError &&
       run.session === ctx.sessionManager.getSessionId() &&
       acceptedResearchReceipt(event.details, run.record.id)
