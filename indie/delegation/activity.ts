@@ -1,4 +1,4 @@
-import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import type { AgentSessionEvent, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
 import { State, type Attempt } from "./contracts.ts";
@@ -14,7 +14,7 @@ export function inBackground(tui: boolean, research: boolean, background: boolea
 }
 
 export interface Activity {
-  kind: "call" | "output" | "error" | "message";
+  kind: "user" | "call" | "output" | "error" | "message";
   text: string;
 }
 
@@ -22,8 +22,12 @@ export interface Activity {
 // Pi retains the full child transcript independently of the view.
 export class DelegateActivity {
   readonly entries: Activity[] = [];
-  readonly started = Date.now();
-  ended?: number;
+  started = Date.now();
+  ended: number | undefined;
+  draft = "";
+  opening = false;
+  queued: string | undefined;
+  notice = "";
   activity = "Allocating checkout";
   calls = 0;
   private streaming: Activity | undefined;
@@ -31,8 +35,55 @@ export class DelegateActivity {
 
   constructor(
     readonly attempt: Attempt,
-    readonly brief: string,
+    public brief: string,
   ) {}
+
+  begin(message: string) {
+    this.opening = false;
+    this.started = Date.now();
+    this.ended = undefined;
+    this.streaming = undefined;
+    this.tools.clear();
+    this.calls = 0;
+    this.notice = "";
+    this.activity = "Resuming";
+    this.append("user", message);
+  }
+
+  replay(entries: readonly SessionEntry[]) {
+    for (const entry of entries) {
+      if (entry.type !== "message") continue;
+      const message = entry.message;
+      if (message.role === "user") {
+        const text =
+          typeof message.content === "string"
+            ? message.content
+            : message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+        if (this.brief === "") this.brief = text;
+        else this.append("user", text);
+      } else if (message.role === "assistant") {
+        for (const part of message.content) {
+          if (part.type === "text") this.append("message", part.text.slice(-16_000));
+          if (part.type === "toolCall") {
+            this.observe({
+              type: "tool_execution_start",
+              toolCallId: part.id,
+              toolName: part.name,
+              args: part.arguments,
+            });
+          }
+        }
+      } else if (message.role === "toolResult") {
+        this.observe({
+          type: "tool_execution_end",
+          toolCallId: message.toolCallId,
+          toolName: message.toolName,
+          result: message,
+          isError: message.isError,
+        });
+      }
+    }
+  }
 
   get state(): State | "running" {
     if (this.ended === undefined && this.attempt.session !== undefined) return "running";
@@ -77,7 +128,7 @@ export class DelegateActivity {
     this.ended = Date.now();
     this.activity = "";
     if (this.attempt.state !== State.Complete) this.append("error", plain(result.slice(0, 2000)));
-    else if (!this.entries.some((entry) => entry.kind === "message")) {
+    else if (this.entries.at(-1)?.kind !== "message") {
       this.append("message", plain(result.slice(0, 16_000)));
     }
   }

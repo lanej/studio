@@ -67,7 +67,11 @@ export function hasUncertainChildWork(ctx: ExtensionContext): boolean {
   });
 }
 
-export function registerPromptLoops(pi: ExtensionAPI, blocked: (ctx: ExtensionContext) => boolean): void {
+export function registerPromptLoops(
+  pi: ExtensionAPI,
+  blocked: (ctx: ExtensionContext) => boolean,
+  tracked: readonly string[] = [],
+): void {
   let removeTerminalInput: (() => void) | undefined;
   let controller: PromptLoop | undefined;
   let store: LoopStore | undefined;
@@ -246,7 +250,13 @@ export function registerPromptLoops(pi: ExtensionAPI, blocked: (ctx: ExtensionCo
     context = ctx;
   });
   pi.on("tool_execution_start", (event, ctx) => {
-    if (/subagent|delegate|spawn_agent/u.test(event.toolName)) {
+    // The host already blocks on tracked attempts through settlement. A permanent
+    // uncertainty marker here would also disable lead cache trimming forever.
+    if (tracked.includes(event.toolName)) {
+      controller?.pause("Managed delegation started");
+      return;
+    }
+    if (/subagent|delegate|spawn_agent|resume_agent/u.test(event.toolName)) {
       // Bind uncertainty before the tool effect to its origin, even when the
       // operator later switches sessions or navigates before this marker.
       if (!hasUncertainChildWork(ctx))

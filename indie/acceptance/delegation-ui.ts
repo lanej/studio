@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
-import { rm, writeFile } from "node:fs/promises";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import { readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { recordSchema } from "../delegation/contracts.ts";
 import { AgentRole } from "../config.ts";
 import { run } from "../process.ts";
 import {
@@ -22,6 +25,8 @@ const held = Promise.withResolvers<undefined>();
 let cancelId = "";
 const seen = new Set<string>();
 const reports: string[] = [];
+const reference = "attempt  elapsed_ms  outcome\n" + "      3        1540  timeout\n".repeat(8900);
+let summaryRequests = 0;
 const assignments = ["Trace the retry limit in queue.ts", "Review the retry policy in queue.ts"];
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -34,6 +39,75 @@ const server = Bun.serve({
     const model = request.model;
     assert(model !== undefined);
     if (model !== "lead") {
+      const history = request.messages.map(messageText).join("\n");
+      if (!request.tools || request.tools.length === 0) {
+        assert.equal(model, "reviewer");
+        summaryRequests++;
+        return complete(
+          { role: "assistant", content: "Summary of the retry review. Preserve jitter in the caller." },
+          model,
+        );
+      }
+      if (text === "Read the reference" || text === "Repeat the read") {
+        return complete(
+          tool("read", { path: "reference.txt" }, text === "Read the reference" ? "reference" : "repeat"),
+          model,
+          "tool_calls",
+        );
+      }
+      if (last.tool_call_id === "reference" || last.tool_call_id === "repeat") {
+        assert.equal(text, reference);
+        return complete(
+          {
+            role: "assistant",
+            content: last.tool_call_id === "reference" ? "Reference loaded." : "Exact read recovered.",
+          },
+          model,
+        );
+      }
+      if (text === "Keep first note" || text === "Keep second note") {
+        assert.ok(history.includes(reference));
+        return complete(
+          { role: "assistant", content: text === "Keep first note" ? "First saved." : "Second saved." },
+          model,
+        );
+      }
+      if (text === "Check after expiry" || text === "Check the warm prefix") {
+        assert.ok(!history.includes(reference));
+        assert.match(history, /Older file read omitted/u);
+        assert.match(history, /First saved/u);
+        return complete(
+          { role: "assistant", content: text === "Check after expiry" ? "Expired read trimmed." : "Stable prefix." },
+          model,
+        );
+      }
+      if (text === "Check after idle") {
+        assert.ok(summaryRequests > 0);
+        assert.match(history, /Summary of the retry review/u);
+        return complete({ role: "assistant", content: "Idle summary verified." }, model);
+      }
+      const followups = new Map([
+        [
+          "What happens if all clients retry together?",
+          "They retry in lockstep. Add jitter to spread the next attempt.",
+        ],
+        ["Where would you add jitter?", "Add it in the caller, before scheduling the next attempt."],
+        ["Do you still have the retry context?", "Yes. We discussed jitter in the caller."],
+        ["Summarize the review for the lead", "The limit is three. Add jitter in the caller."],
+      ]);
+      const answer = followups.get(text);
+      if (answer !== undefined) {
+        assert.equal(model, "reviewer");
+        assert.deepEqual(
+          new Set(request.tools.map(({ function: fn }) => fn.name)),
+          new Set(["read", "ls", "find", "grep"]),
+        );
+        assert.match(history, /maxAttempts = 3/u);
+        assert.match(history, /No delay between retries/u);
+        assert.doesNotMatch(history, /Also check the timeout path/u);
+        if (text.startsWith("Do you still")) assert.match(history, /before scheduling the next attempt/u);
+        return complete({ role: "assistant", content: answer }, model);
+      }
       if (last.role !== "tool") {
         return complete(tool("read", { path: "queue.ts" }, "read_" + model), model, "tool_calls");
       }
@@ -51,6 +125,30 @@ const server = Bun.serve({
         },
         model,
       );
+    }
+    assert.doesNotMatch(request.messages.map(messageText).join("\n"), /Do you still have the retry context/u);
+    if (text === "Which limit should we keep?") {
+      const history = request.messages.map(messageText).join("\n");
+      assert.match(history, /Older file read omitted/u);
+      assert.ok(!history.includes(reference));
+      return complete({ role: "assistant", content: "Keep the three-attempt limit and add jitter." }, model);
+    }
+    if (!request.tools || request.tools.length === 0) {
+      return complete(
+        { role: "assistant", content: "The review confirmed a three-attempt limit. Add jitter before retrying." },
+        model,
+      );
+    }
+    if (text === "Ask Vega to summarize") {
+      return complete(
+        tool("resume_agent", { name: "Vega", message: "Summarize the review for the lead", wait: true }, "resume"),
+        model,
+        "tool_calls",
+      );
+    }
+    if (last.tool_call_id === "resume") {
+      assert.match(text, /Add jitter in the caller/u);
+      return complete({ role: "assistant", content: "Vega resumed with context." }, model);
     }
     if (text === "Check the foreground setting") {
       return complete(
@@ -81,7 +179,11 @@ const server = Bun.serve({
     }
     if (last.tool_call_id === "inspect") {
       assert.match(text, /Started explorer/u);
-      return complete(tool("spawn_agent", { role: "reviewer", brief: assignments[1] }, "review"), model, "tool_calls");
+      return complete(
+        tool("spawn_agent", { role: "reviewer", name: "Vega", brief: assignments[1] }, "review"),
+        model,
+        "tool_calls",
+      );
     }
     if (last.tool_call_id === "review") {
       assert.match(text, /Started reviewer/u);
@@ -108,7 +210,7 @@ try {
     port: server.port,
     projectName: "queue",
     config,
-    models: roles.map((id) => ({ id })),
+    models: roles.map((id) => ({ id, contextWindow: 400000, maxTokens: 4096 })),
   });
   env["XDG_STATE_HOME"] = join(home, "state");
   const git = (...args: string[]) => run("git", args, { cwd: project, env, timeout: 15_000 });
@@ -117,17 +219,20 @@ try {
     "const maxAttempts = 3;\n\nexport function retry(attempt: number) {\n  return attempt < maxAttempts;\n}\n",
   );
   await writeFile(join(project, ".gitignore"), ".worktrees/\n");
-  await git("add", "queue.ts", ".gitignore");
+  await writeFile(join(project, "reference.txt"), reference);
+  await git("add", "queue.ts", ".gitignore", "reference.txt");
   await git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "Add retry policy");
-  const term = new PiTerminal({
-    project,
-    env,
-    session: join(home, "lead.jsonl"),
-    model: "fixture/lead",
-    output: outputArgument(),
-    columns: 100,
-    rows: 27,
-  });
+  const launch = (session = join(home, "lead.jsonl")) =>
+    new PiTerminal({
+      project,
+      env,
+      session,
+      model: "fixture/lead",
+      output: outputArgument(),
+      columns: 100,
+      rows: 27,
+    });
+  let term = launch();
   try {
     await term.wait(() => term.text().includes("~/queue") && term.text().includes("lead"), "Indie startup", 30_000);
     const footer = () => term.screen.display.at(-1) ?? "";
@@ -152,34 +257,38 @@ try {
     const draft = "Also check the timeout path.";
     await term.send(draft);
     await term.keys(["\x1b[59;5u"]);
-    await term.contains("read only");
-    await term.inspectorContains("maxAttempts = 3");
-    await term.inspectorContains("› Explorer");
-    await term.inspectorContains("Reviewer");
-    await term.inspectorContains("Trace the retry limit");
+    await term.contains("Atlas Explorer");
+    await term.contains("maxAttempts = 3");
+    await term.keys(["Keep looking at the caller.", "\x1b[13;5u", "Check **timeouts** too."]);
+    await term.contains("Check **timeouts** too.");
     await term.send("\t");
-    await term.inspectorContains("› Reviewer");
-    await term.inspectorContains("fixture/reviewer");
-    await term.inspectorContains("Review the retry policy");
-    await captureFrom("reviewer", "I’ll check the caller");
-    await term.resize(48, 22);
-    await term.inspectorContains("maxAttempts = 3");
-    assert.ok(footer().includes("✧ 2"));
-    await term.capture("narrow");
+    await term.contains("Vega Reviewer");
+    await term.contains("Review the retry policy");
+    assert.ok(!term.text().includes("Keep looking"));
+    await term.keys(["What happens if all clients retry together?", "\r"]);
+    await term.contains("Queued");
     reviewer.resolve(undefined);
-    await term.wait(
-      () => reports.includes("reviewer") && term.text().includes("complete") && footer().includes("✧ 1"),
-      "Reviewer should finish while being inspected",
-      15_000,
-    );
-    await term.inspectorContains("No delay between retries.");
+    await term.contains("They retry in lockstep.");
+    await term.send("Where would you add jitter?");
+    await term.capture("specialist");
+    await term.send("\x1b[Z");
+    await term.contains("Keep looking at the caller.");
+    await term.contains("Check **timeouts** too.");
+    await term.send("\t");
+    await term.contains("Where would you add jitter?");
+    await term.send("\r");
+    await term.contains("before scheduling the next attempt.");
+    await term.resize(48, 22);
+    await term.contains("Vega Reviewer");
+    await term.capture("narrow");
     await term.send("\x1b");
     await term.contains(draft);
     assert.ok(footer().includes("✧ 1"));
     await term.resize(100, 27);
     await term.send("\x15");
-    await term.keys(["/agents", "\r"]);
-    await term.inspectorContains("Trace the retry limit");
+    await term.keys(["/agents Atlas", "\r"]);
+    await term.contains("Keep looking at the caller.");
+    await term.contains("Check **timeouts** too.");
     await term.send("\x1b");
     explorer.resolve(undefined);
     await term.wait(
@@ -200,13 +309,121 @@ try {
       "A per-call override should start a background job",
       15_000,
     );
+    await term.keys(["/agents " + cancelId, "\r"]);
+    await term.contains("Hold for cancellation");
+    await term.keys(["Try again later", "\r"]);
+    await term.contains("Queued");
+    await term.send("\x1b");
     await term.keys(["/agents stop " + cancelId, "\r"]);
     await term.wait(() => term.text().includes("cancelled") && !footer().includes("✧"), "Agent did not stop");
     await term.keys(["/agents " + cancelId, "\r"]);
-    await term.inspectorContains("Child cancelled");
+    await term.contains("Child cancelled");
+    await term.contains("Try again later");
+    await term.contains("Follow-up not sent");
     await term.send("\x1b");
+    await term.close();
+    term.screen.dispose();
+    const attempts = join(home, "state/studio/attempts");
+    const vega = async () => {
+      for (const file of await readdir(attempts)) {
+        if (!file.endsWith(".json")) continue;
+        const attempt = recordSchema.parse(JSON.parse(await readFile(join(attempts, file), "utf8")));
+        if (attempt.name === "Vega") return attempt;
+      }
+      throw new Error("Missing named agent");
+    };
+    const before = await vega();
+    await writeFile(join(project, "reference.txt"), "newer revision");
+    await git(
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "commit",
+      "-am",
+      "Change reference",
+    );
+    term = launch();
+    await term.contains("~/queue");
+    await term.keys(["/agents vega", "\r"]);
+    await term.contains("Vega Reviewer");
+    await term.contains("before scheduling the next attempt.");
+    await term.keys(["Do you still have the retry context?", "\r"]);
+    await term.contains("We discussed jitter in the caller.");
+    await term.capture("resumed");
+    await term.send("\x1b");
+    await term.keys(["Ask Vega to summarize", "\r"]);
+    await term.contains("Vega resumed with context.");
+    const after = await vega();
+    assert.equal(after.sessionFile, before.sessionFile);
+    assert.equal(after.session, before.session);
+    assert.deepEqual(after.worktree, before.worktree);
+    const cachePolicy = (ttlMs: number) => ({
+      ...config,
+      idleTrim: { cacheTtlMsByRoute: { "fixture/reviewer": ttlMs } },
+    });
+    await writeJson(join(home, "config.json"), cachePolicy(2000));
+    await term.keys(["/agents Vega", "\r"]);
+    await term.contains("Vega Reviewer");
+    const follow = async (prompt: string, answer: string) => {
+      await term.keys([prompt, "\r"]);
+      await term.contains(answer);
+      await term.contains("○ idle");
+    };
+    await follow("Read the reference", "Reference loaded.");
+    await follow("Keep first note", "First saved.");
+    await follow("Keep second note", "Second saved.");
+    await term.contains("Trim eligible in");
+    await term.contains("Trim next turn");
+    await writeJson(join(home, "config.json"), cachePolicy(60000));
+    await follow("Check after expiry", "Expired read trimmed.");
+    await term.contains("Trimmed 1 read");
+    await term.capture("trimmed");
+    await follow("Check the warm prefix", "Stable prefix.");
+
+    await writeJson(join(home, "config.json"), {
+      ...cachePolicy(60000),
+      idleCompaction: { idleMs: 2000, minimumContextPercent: 1 },
+    });
+    await follow("Repeat the read", "Exact read recovered.");
+    await term.contains("Compact eligible in");
+    await term.contains("Compact on resume");
+    assert.equal(summaryRequests, 0);
+    await follow("Check after idle", "Idle summary verified.");
+    await term.contains("Compacted ~");
+    await term.capture("compacted");
+    assert.ok(after.worktree && after.sessionFile !== undefined);
+    const saved = await readFile(after.sessionFile, "utf8");
+    assert.ok(saved.includes(JSON.stringify(reference)));
+    assert.equal(saved.split('"type":"compaction"').length, 2);
+    await rename(after.worktree.path, join(home, "retired-checkout"));
+    await term.keys(["Recover this draft", "\r"]);
+    await term.contains("original checkout is unavailable");
+    await term.contains("Recover this draft");
+    assert.equal((await readdir(attempts)).length, 4);
+    await term.close();
+    term.screen.dispose();
+    await writeJson(join(home, "config.json"), {
+      ...config,
+      idleCompaction: { idleMs: 7000, minimumContextPercent: 10 },
+      idleTrim: { cacheTtlMsByRoute: { "fixture/lead": 2000 } },
+    });
+    term = launch(seedLead(project));
+    await term.contains("Compact in");
+    await term.contains("Trim next turn");
+    await term.capture("lead-idle");
+    await term.keys(["Which limit should we keep?", "\r"]);
+    await term.contains("Keep the three-attempt limit and add jitter.");
+    await term.contains("Trimmed 1 read");
+    await term.capture("lead-trim");
+    await term.wait(
+      () => term.text().includes("Compacted ~"),
+      "Lead idle compaction should report estimated context size",
+      20000,
+    );
+    await term.capture("lead-compact");
     console.log(
-      "Concurrent delegation, footer counts, navigation, draft restoration, delivery, configuration and cancellation verified.",
+      "Named specialists, cancellation, restart, pinned reads, warm reuse and idle policies in both sessions verified.",
     );
   } finally {
     await term.close();
@@ -218,4 +435,48 @@ try {
   held.resolve(undefined);
   await server.stop(true);
   await rm(home, { recursive: true, force: true });
+}
+
+// Seed a saved daily session large enough for both policies. Run the actual
+// resume, model request, idle timer and summary through the terminal.
+function seedLead(cwd: string): string {
+  const session = SessionManager.create(cwd, home);
+  const timestamp = Date.now() - 5000;
+  const ask = (content: string) => session.appendMessage({ role: "user", content, timestamp });
+  const reply = (content: AssistantMessage["content"]) =>
+    session.appendMessage({
+      role: "assistant",
+      content,
+      provider: "fixture",
+      model: "lead",
+      api: "openai-completions",
+      timestamp,
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      stopReason: content[0]?.type === "toolCall" ? "toolUse" : "stop",
+    });
+  ask("Check the retry logs.");
+  reply([{ type: "toolCall", name: "read", id: "read_log", arguments: { path: "reference.txt" } }]);
+  session.appendMessage({
+    role: "toolResult",
+    toolName: "read",
+    toolCallId: "read_log",
+    content: [{ type: "text", text: reference }],
+    isError: false,
+    timestamp,
+  });
+  reply([{ type: "text", text: "Every timeout occurred on the third attempt." }]);
+  ask("Does the retry policy have a delay?");
+  reply([{ type: "text", text: "No. All clients retry immediately." }]);
+  ask("How can we avoid that?");
+  reply([{ type: "text", text: "Add jitter before scheduling the next attempt." }]);
+  const path = session.getSessionFile();
+  assert.ok(path !== undefined);
+  return path;
 }

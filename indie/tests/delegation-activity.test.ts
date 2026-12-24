@@ -3,7 +3,9 @@ import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { AgentRole, configSchema } from "../config.ts";
 import { DelegateActivity, inBackground } from "../delegation/activity.ts";
-import { State } from "../delegation/contracts.ts";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { belongsToLead, chooseName, matchesSpecialist, specialistName } from "../delegation/specialists.ts";
+import { State, type Attempt } from "../delegation/contracts.ts";
 
 await test("background delivery applies to ordinary TUI assignments only", () => {
   const defaults = configSchema.parse({}).delegation;
@@ -68,4 +70,37 @@ await test("parallel tool output stays with its call and only safe, bounded text
   agent.finish("Missing receipt");
   assert.equal(agent.state, State.Uncertain);
   assert.equal(agent.entries.at(-1)?.kind, "error");
+});
+
+await test("specialist names survive lookup, collisions and legacy receipts", () => {
+  const attempt: Attempt = {
+    id: randomUUID(),
+    parent: randomUUID(),
+    role: AgentRole.Reviewer,
+    model: "fixture/reviewer",
+    reasoning: "off",
+    source: "b".repeat(40),
+    state: State.Complete,
+    repository: "/project",
+    name: chooseName([]),
+  };
+  assert.equal(attempt.name, "Atlas");
+  assert.equal(chooseName([attempt]), "Vega");
+  assert.equal(chooseName([attempt], "Retry-review"), "Retry-review");
+  assert.throws(() => chooseName([attempt], "ATLAS"), /resume_agent/u);
+  for (const invalid of ["stop", "Stop", "bad name", "123", "x".repeat(33)])
+    assert.throws(() => chooseName([], invalid));
+  assert.ok(matchesSpecialist(attempt, "aTlAs"));
+  assert.ok(matchesSpecialist(attempt, attempt.id.slice(0, 4)));
+  assert.ok(!matchesSpecialist(attempt, attempt.id.slice(0, 3)));
+  assert.equal(specialistName({ ...attempt, name: undefined }), "Agent-" + attempt.id.slice(0, 8));
+  const parent = SessionManager.inMemory(attempt.repository);
+  const ctx = { sessionManager: parent, cwd: attempt.repository };
+  assert.ok(!belongsToLead(attempt, ctx));
+  attempt.parent = parent.getSessionId();
+  attempt.origin = parent.appendMessage({ role: "user", content: "Review the queue", timestamp: Date.now() });
+  assert.ok(belongsToLead(attempt, ctx));
+  assert.ok(!belongsToLead(attempt, { ...ctx, cwd: "/another" }));
+  parent.resetLeaf();
+  assert.ok(!belongsToLead(attempt, ctx));
 });

@@ -1,5 +1,6 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { trimEffect, type IdleStatus } from "../../sessions/idle-status.ts";
 import { Type } from "typebox";
 import type { StudioConfig } from "../../config.ts";
 import { claudeDialect } from "../../model-tools/dialects/claude.ts";
@@ -7,6 +8,7 @@ import { operationAvailable } from "../../model-tools/policy.ts";
 import {
   applyOmissions,
   cacheExpired,
+  cacheExpiresAt,
   recoverOutput,
   recoveryTool,
   requestLifetime,
@@ -28,7 +30,9 @@ export function registerIdleTrim(
   pi: ExtensionAPI,
   configuration: () => StudioConfig["idleTrim"] | undefined,
   blocked: (ctx: ExtensionContext) => boolean,
-): void {
+  status: IdleStatus,
+) {
+  let preview: { leaf: string | null; route: string; at: number | undefined } | undefined;
   let omissions: Omissions = new Map();
   let input: InputObservation | undefined;
   let interactiveRequest = false;
@@ -38,6 +42,7 @@ export function registerIdleTrim(
   let persistentLead = false;
 
   const reset = () => {
+    preview = undefined;
     omissions = new Map();
     input = undefined;
     interactiveRequest = false;
@@ -84,13 +89,17 @@ export function registerIdleTrim(
 
   pi.on("session_start", (_event, ctx) => {
     reset();
+    status.trimmed = undefined;
     persistentLead = ctx.mode === "tui" && ctx.sessionManager.getSessionFile() !== undefined;
   });
   pi.on("session_shutdown", () => {
     reset();
     persistentLead = false;
   });
-  pi.on("session_tree", reset);
+  pi.on("session_tree", () => {
+    status.trimmed = undefined;
+    reset();
+  });
   pi.on("session_compact", reset);
   pi.on("input", (event, ctx) => {
     // Only Pi's accepted starting prompt can use this observation. A queued input or a preflight
@@ -143,22 +152,66 @@ export function registerIdleTrim(
     observeEdits(branch);
     if (eligible && !ctx.hasPendingMessages() && !blocked(ctx)) {
       if (cacheExpired(branch, model, config, observed, Date.now())) {
-        const tools = pi.getAllTools();
-        const reads = new Set<string>();
-        if (operationAvailable("read", active, tools)) {
-          reads.add("read");
-          if (
-            readAlias &&
-            tools.some((tool) => tool.name === readAlias.name && tool.parameters === readAlias.parameters)
-          ) {
-            reads.add(readAlias.name);
-          }
-        }
+        const reads = readTools(active);
         if (reads.size > 0) {
-          omissions = selectOmissions(event.messages, branch, ctx.sessionManager.getCwd(), reads, omissions);
+          const next = selectOmissions(event.messages, branch, ctx.sessionManager.getCwd(), reads, omissions);
+          status.trimmed =
+            trimEffect(next, new Set(Array.from(omissions.values(), (item) => item.entryId))) ?? status.trimmed;
+          omissions = next;
+          preview = undefined;
         }
       }
     }
     return omissions.size > 0 ? { messages: applyOmissions(event.messages, omissions) } : undefined;
   });
+
+  function readTools(active: Set<string>) {
+    const tools = pi.getAllTools();
+    const reads = new Set<string>();
+    if (operationAvailable("read", active, tools)) {
+      reads.add("read");
+      if (readAlias && tools.some((tool) => tool.name === readAlias.name && tool.parameters === readAlias.parameters)) {
+        reads.add(readAlias.name);
+      }
+    }
+    return reads;
+  }
+
+  // Compute once per settled branch. The real request rechecks tool authority,
+  // edits, cache warming and the size of the accepted prompt.
+  return (ctx: ExtensionContext) => {
+    const config = configuration();
+    const model = ctx.model;
+    const api: unknown = model?.api;
+    if (
+      !persistentLead ||
+      config?.enabled !== true ||
+      !model ||
+      typeof api !== "string" ||
+      !ctx.isIdle() ||
+      ctx.hasPendingMessages()
+    )
+      return undefined;
+    const leaf = ctx.sessionManager.getLeafId();
+    const route = model.provider + "/" + model.id;
+    if (preview?.leaf !== leaf || preview.route !== route) {
+      const branch = ctx.sessionManager.getBranch();
+      observeEdits(branch);
+      const expiry = cacheExpiresAt(branch, { ...model, api }, config, observed);
+      const active = new Set(pi.getActiveTools());
+      preview = { leaf, route, at: undefined };
+      if (expiry !== undefined && active.has(recoveryTool)) {
+        const messages = ctx.sessionManager.buildSessionProjection().messages;
+        const candidates = selectOmissions(
+          [...messages, { role: "user", content: "", timestamp: Date.now() }],
+          branch,
+          ctx.sessionManager.getCwd(),
+          readTools(active),
+          omissions,
+        );
+        if (candidates.size > omissions.size) preview.at = expiry;
+      }
+    }
+    return preview.at !== undefined && !blocked(ctx) ? preview.at : undefined;
+  };
 }

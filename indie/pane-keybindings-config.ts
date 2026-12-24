@@ -190,10 +190,13 @@ const paneGroups = z
       .prefault({}),
     agents: z
       .strictObject({
-        ...navigation,
+        up: binding("up"),
+        down: binding("down"),
+        pageUp: binding("pageUp"),
+        pageDown: binding("pageDown"),
         ...jump,
-        next: binding("tab", "right"),
-        previous: binding("shift+tab", "left"),
+        next: binding("tab"),
+        previous: binding("shift+tab"),
         close: exitBinding("escape", "ctrl+c"),
       })
       .prefault({}),

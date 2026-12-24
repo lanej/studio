@@ -1,3 +1,5 @@
+import { configSchema } from "../config.ts";
+import { idleLabels } from "../sessions/idle-status.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { IdleCompactor, type IdleSnapshot } from "../sessions/idle.ts";
@@ -148,4 +150,30 @@ await test("replacement, branch changes, restore and failed requests do not repl
   f.controller.stop();
   f.advance(300_000);
   assert.equal(f.requests, 1);
+});
+
+await test("default idle policies show scheduled work, eligibility and temporary results separately", () => {
+  const defaults = configSchema.parse({});
+  assert.equal(defaults.idleTrim.enabled, true);
+  assert.equal(defaults.idleCompaction.enabled, true);
+  const f = fixture();
+  f.controller.settled();
+  assert.ok(f.controller.compactAt !== undefined);
+  f.controller.activity();
+  assert.equal(f.controller.compactAt, undefined);
+  f.snapshot.pendingInput = true;
+  f.controller.settled();
+  assert.equal(f.controller.compactAt, undefined);
+  const pending = { compactAt: 8000, trimAt: 5000 };
+  assert.deepEqual(idleLabels(pending, false, 1000), ["Compact in 7s", "Trim eligible in 4s"]);
+  assert.deepEqual(idleLabels(pending, true, 8000), ["Compact on resume", "Trim next turn"]);
+  const result = {
+    trimmed: { count: 2, saved: 12000, at: 1000 },
+    compacted: { before: 90000, after: 14000, at: 2000 },
+  };
+  assert.deepEqual(idleLabels(result, true, 3000), [
+    "Trimmed 2 reads · ~12K tokens saved",
+    "Compacted ~90K → 14K tokens",
+  ]);
+  assert.deepEqual(idleLabels(result, false, 62000), []);
 });

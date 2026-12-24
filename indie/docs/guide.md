@@ -303,15 +303,19 @@ Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integra
 
 ## Idle compaction
 
+Both idle policies and their indicators are on by default. The lead status line shows a countdown when compaction is scheduled. A specialist shows its own status above the key hints. After compaction, the estimate shows context tokens before and after. After trimming, it shows how many older reads were omitted and the estimated tokens saved. Results stay visible for one minute. These are context estimates, not provider billing measurements.
+
 Compaction requires five settled idle minutes **and** at least 60% context-window usage. Configure `idleCompaction.idleMs` and `idleCompaction.minimumContextPercent`; set `enabled` to `false` to disable this extension's policy. Pi's normal near-limit compaction remains unchanged.
 
 The timer resets on terminal activity, input, tool execution, and blocking dialogs. Unknown context usage, active execution, pending input, editor drafts, and dialogs prevent compaction. Attempt markers are native session entries outside model context, scoped to the active branch. One new stretch of conversation history gets one idle attempt; failures remain visible and can be retried manually with `/compact`. Native/manual compaction also satisfies the current history. Reload, tree navigation, and session replacement discard old timers.
 
 Managed Explorer and Reviewer children suspend idle compaction while their work remains active or uncertain. If a third-party tool with a subagent/delegation name executes, idle compaction is conservatively suspended for that runtime because that tool supplies no verified active-child count. Tree navigation and manual/native compaction preserve this guard; session startup clears it. Reload after independently confirming its work is settled. This does not establish compatibility with arbitrary background-agent extensions.
 
+Parked specialists make no model requests. Their countdown shows when compaction becomes eligible. On resume, Indie checks the elapsed time and current settings, considers eligible read omissions first and requests a summary only if the remaining context still reaches the threshold. Compaction can add latency to that turn. The configured limits apply independently to each specialist.
+
 ## Trim after prompt-cache expiry
 
-Studio can trim older successful file-read results from the first interactive model request after the estimated prompt-cache expiry in a saved daily lead conversation. It requires at least 64,000 estimated tokens and 8,000 estimated tokens of savings. The full transcript stays in Pi, and the model can retrieve omitted text even if the source files change. The projected prefix stays stable through tool calls and warm follow-ups.
+The lead and each specialist track cache lifetime separately. When eligible reads would save enough context, `Trim eligible in` counts down to the estimated cache expiry. `Trim next turn` means the next eligible request can omit those reads. The timer itself sends no request. Studio rechecks eligibility when it builds the prompt. It requires at least 64,000 estimated tokens and 8,000 estimated tokens of savings. The full transcript stays in Pi. The lead can recover omitted text from its transcript. Specialists can repeat the original read against their pinned commit. The latest three user turns, instruction files and failed reads are protected. The projected prefix stays stable through tool calls and warm follow-ups.
 
 Studio uses the lifetime Pi reports for the model and accounts for successful Pi cache warming. When Pi has no lifetime metadata, set a lifetime in milliseconds under `idleTrim.cacheTtlMsByRoute` with a quoted `provider/model` key. Unknown lifetimes and prompts rewritten before Pi accepts them bypass trim admission. Set `idleTrim.enabled = false` in Studio's [configuration](../config.example.toml) to opt out independently of idle compaction.
 
@@ -461,19 +465,22 @@ Run `bun acceptance/terminal.ts` to exercise discovery, task navigation and deta
 
 ## Delegation and archives
 
-An interactive lead can delegate up to two assignments and keep working while the children run. The status line shows the active count next to the model, for example `✧ 2`. It disappears when the last agent finishes. Open `/agents` to see each active agent’s role, state, elapsed time and latest activity. The view follows the first active child or the latest result. Use `/agents <id>` for a specific child. A unique prefix of at least four characters works. To inspect while drafting, bind `openAgents` under `[keybindings.lead]` and run `/reload`.
+An interactive lead can run two specialists at once. The status line shows the active count beside the model, for example `✧ 2`. Each specialist has a name, a role and a conversation. Ask the lead to name a reviewer Vega or let Indie pick a free name. Use `/agents Vega` to talk to Vega directly, including after reopening the same lead session. Names are case insensitive. A unique ID prefix of at least four characters also works.
 
-| In the read-only view | Default controls |
+| In a specialist conversation | Default controls |
 | --- | --- |
-| Switch agents | Tab and Shift+Tab or the right and left arrows |
-| Scroll | Up and down arrows, k and j, or the mouse wheel |
-| Page through output | Ctrl+U and Ctrl+D |
-| Jump to the start or follow new output | Home and End |
+| Send a message or queue one while the specialist works | Enter |
+| Add a line in the Markdown draft | Ctrl+Enter |
+| Switch specialists | Tab and Shift+Tab |
+| Scroll the conversation | Page Up, Page Down or mouse wheel |
+| Jump to the start or follow new output with an empty draft | Home and End |
 | Return to the lead draft | Esc |
 
-The view shows the assignment, source revision, tool calls, output excerpts and response text. The current session keeps up to 16 recent agents in the view. Change the controls under `[keybindings.agents]`. Closing the view leaves the child running. Use `/agents stop <id>` to cancel an individual assignment. On session shutdown or a move to another conversation branch, Indie stops the children and clears the view. A saved result can still be expanded in the lead transcript.
+`/agents` reopens the last specialist you visited or selects an active one. To switch while drafting, bind `openAgents` under `[keybindings.lead]` and run `/reload`. Change the focused controls under `[keybindings.agents]`. You can cycle through recent specialists and open older ones by name. Each conversation keeps a separate draft while the lead stays open. Switching leaves active work running. Use `/agents stop Vega` to cancel a turn. If it stops, Indie returns a queued message to the draft. Shutdown and branch navigation stop active work and discard unsent input.
 
-Delegation requires a persistent lead session, the configured global lead model and an enabled, installed worktree manager. Use `/studio-profile` to apply the profile if needed. Set `delegation.enabled = false` to opt out. In the terminal, `spawn_agent` returns the assignment ID and committed revision as soon as Indie records the attempt. The report reaches the lead automatically and can start a follow-up turn. Set `delegation.background = false` for synchronous calls. Indie reads this setting on each assignment. An explicit `wait: true` or `wait: false` overrides it for that call. Morris research and non-TUI sessions always wait for the final report.
+Direct replies stay in the specialist conversation and do not start a lead turn. The specialist can use that history if the lead asks it for another report. The screen displays recent public messages and tool excerpts. The saved Pi conversation retains the full history. Resume checks the original lead, branch, model profile, session file and Stagehand checkout. The specialist keeps its original committed snapshot even when the lead moves to a newer commit. Start another specialist for a new revision or if the original checkout was pruned.
+
+Delegation requires a persistent lead session, the configured global lead model and an enabled, installed worktree manager. Use `/studio-profile` to apply the profile if needed. Set `delegation.enabled = false` to opt out. The lead uses `spawn_agent` with an optional `name` and `resume_agent` with `name` and `message`. Interactive calls return a receipt and deliver the report to the lead automatically. Set `delegation.background = false` for synchronous calls. Indie reads this setting on each assignment. An explicit `wait: true` or `wait: false` overrides it for that call. Morris research stays bound to its original discovery. Research and non-TUI tool calls always wait for the final report.
 
 Give an Explorer a self-contained question. Give a Reviewer the capability, intended base and available verification evidence so it can trace a representative case independently. Both receive a fresh context with read-only snapshot tools in an isolated checkout at the current commit. They cannot see the lead conversation or uncommitted files. During Morris discovery, `{role:"explorer",purpose:"research",brief:"<factual question>"}` returns bounded findings tied to the selected discovery and commit. Use the private Morris research workspace for writable experiments. Configure the provider and model catalog through Pi. Unload standalone subagent packages for managed sessions.
 

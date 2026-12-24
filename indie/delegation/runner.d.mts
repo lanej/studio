@@ -14,7 +14,8 @@ export function runChild(
     signal: AbortSignal;
     agentId: string;
     sessionDir: string;
+    resumeSessionFile?: string;
     driverTools: ToolDefinition[];
-    onSessionCreated(session: AgentSession): void;
+    onSessionCreated(session: AgentSession): void | Promise<void>;
   },
 ): Promise<{ responseText: string; aborted: boolean; failure?: string }>;

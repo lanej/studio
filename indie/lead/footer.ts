@@ -109,6 +109,7 @@ export function installFooter(
   reasoning: () => string,
   trackedPullRequest: (() => string | undefined) | undefined,
   refreshMs: number,
+  idle: () => string[] = () => [],
 ): void {
   ctx.ui.setFooter((tui, theme, data) => {
     const cwd = ctx.cwd;
@@ -118,6 +119,7 @@ export function installFooter(
     const prefix = underHome ? "~/" : "";
     let directory = clean(underHome ? (local === "" ? "~" : prefix + local) : cwd);
     let disposed = false;
+    let tick: ReturnType<typeof setTimeout> | undefined;
     if (local !== "" || !underHome)
       void run("shortpath", ["--null", "--", underHome ? local : cwd], {
         cwd: home,
@@ -148,6 +150,7 @@ export function installFooter(
     return {
       dispose() {
         disposed = true;
+        clearTimeout(tick);
         stop();
         stopGit();
       },
@@ -218,6 +221,20 @@ export function installFooter(
         const context = fit(
           usage > 0 ? theme.fg("syntaxFunction", `${symbols.contextUsage} ${Math.round(usage).toString()}%`) : "",
         );
+        const labels = idle();
+        if (labels.length > 0 && tick === undefined) {
+          tick = setTimeout(() => {
+            tick = undefined;
+            if (!disposed) tui.requestRender();
+          }, 1000);
+          tick.unref();
+        }
+        const idleText = labels.join("   ");
+        const status = idleText === "" ? "" : fit(theme.fg("syntaxType", idleText));
+        const overflow =
+          status !== ""
+            ? []
+            : labels.map((text) => theme.fg("syntaxType", truncateToWidth(" " + text, width, "…", true)));
         const pr = fit(
           git.pullRequest === undefined
             ? ""
@@ -267,7 +284,7 @@ export function installFooter(
         const left = [task, morris, unattended, reopen, branchLabel, changes, pr, ...secondary]
           .filter((part) => part !== "")
           .join(separator);
-        const right = [agents, theme.fg("accent", modelLabel), reasoningLevel, context, tokens, price]
+        const right = [status, agents, theme.fg("accent", modelLabel), reasoningLevel, context, tokens, price]
           .filter((part) => part !== "")
           .join(separator);
         const pathRoom = Math.min(pathWidth, minimumPath + remaining);
@@ -281,7 +298,7 @@ export function installFooter(
         const path = theme.fg("accent", visibleMarker) + theme.fg("text", pathLabel.slice(visibleMarker.length));
         const metadata = left === "" ? "" : separator + left;
         const gap = " ".repeat(Math.max(0, inner - visibleWidth(path + metadata + right)));
-        if (!isSage) return [theme.bg("userMessageBg", ` ${path}${metadata}${gap}${right} `)];
+        if (!isSage) return [...overflow, theme.bg("userMessageBg", ` ${path}${metadata}${gap}${right} `)];
         const variables = configuredThemeVariables(theme);
         const footer =
           variables === undefined
@@ -310,7 +327,7 @@ export function installFooter(
         const modelStatus = theme.style(`${right} `, {
           bg: hasModel ? footer.modelBackground : footer.background,
         });
-        return [directoryStatus + directoryDivider + metadataStatus + modelDivider + modelStatus];
+        return [...overflow, directoryStatus + directoryDivider + metadataStatus + modelDivider + modelStatus];
       },
     };
   });

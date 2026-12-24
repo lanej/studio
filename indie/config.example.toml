@@ -54,14 +54,14 @@ openTasks = []
 toggleStatus = []
 
 [keybindings.agents]
-up = ["up", "k"]
-down = ["down", "j"]
-pageUp = "ctrl+u"
-pageDown = "ctrl+d"
+up = "up"
+down = "down"
+pageUp = "pageUp"
+pageDown = "pageDown"
 first = "home"
 last = "end"
-next = ["tab", "right"]
-previous = ["shift+tab", "left"]
+next = "tab"
+previous = "shift+tab"
 close = ["escape", "ctrl+c"]
 
 [keybindings.picker]
@@ -169,7 +169,14 @@ background = true
 [personalMemory]
 enabled = false
 
-# Trim older recoverable file reads after the estimated prompt-cache expiry.
+# Idle policies show their countdown and estimated effect in the active session.
+# The lead compacts on its timer. Parked specialists check on resume.
+[idleCompaction]
+enabled = true
+idleMs = 300000
+minimumContextPercent = 60
+
+# Trim eligible older reads on the next turn after estimated prompt-cache expiry.
 [idleTrim]
 enabled = true
 # Set a quoted provider/model key only when Pi does not provide a lifetime.
