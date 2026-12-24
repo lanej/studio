@@ -590,8 +590,27 @@ try {
     );
     delete env["STUDIO_HISTORY_SHORTCUT_FIXTURE"];
     await restart(other, "--no-session");
-    await submit("Private session prompt");
-    await recall("\x10", "Private session prompt", "history-a");
+    const draft = "## Private draft\n\n- **Check** `config.ts`\n- Run tests";
+    const previous = requested.length;
+    for (const input of [
+      "## Private draft",
+      "\x1b[13;2u",
+      "\n",
+      "\x1b[200~- **Check** `config.ts`\n- Run tests\x1b[201~",
+    ]) {
+      await send(input);
+    }
+    await terminal.wait(async () => (await observed()).text === draft, "Line breaks or paste changed the draft");
+    assert.equal(requested.length, previous, "A newline submitted the draft");
+    const heading = terminal.screen.display.findIndex((line) => line.trim() === "## Private draft");
+    assert(heading >= 0 && terminal.screen.cell(heading, 1).bold, terminal.text());
+    assert(terminal.screen.cell(heading + 2, 5).bold, terminal.text());
+    await capture("multiline-markdown");
+    const { settled } = await observed();
+    await send("\r");
+    await terminal.wait(async () => (await observed()).settled > settled, "Enter did not submit the draft");
+    assert.equal(requested.length, previous + 1);
+    await recall("\x10", draft, "history-a");
     using database = new Database(join(agent, "studio-prompt-history.sqlite"), { readonly: true });
     const recorded = database
       .query<{ prompt: string }, []>("SELECT prompt FROM prompts ORDER BY id DESC")

@@ -1,4 +1,4 @@
-import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../../components/pane-keybindings.ts";
+import { matchesPaneKey, paneKeyHint, paneKeyPair, type PaneKeybindings } from "../../components/pane-keybindings.ts";
 import { usesThemeBase } from "../../components/theme-identity.ts";
 import {
   CustomEditor,
@@ -29,6 +29,7 @@ import { join } from "node:path";
 import { paintPaneLine, showAttachedWidget } from "../../components/floating-pane.ts";
 import sageUI from "../../resources/sage-terminal-ui.json" with { type: "json" };
 import { processFailure } from "../../process.ts";
+import { promptMarkdown } from "../prompt-markdown.ts";
 import {
   createPromptSearch,
   historyQueryLimit,
@@ -150,7 +151,7 @@ function pickPrompt(
   prompts: string[],
   query: string,
   editor: HistoryEditor | undefined,
-  configured: typeof defaultPaneKeybindings.history,
+  configured: PaneKeybindings["history"],
 ): Promise<void> {
   const create = (tui: TUI, theme: Theme, done: (value: undefined) => void) => {
     const keys = getKeybindings();
@@ -404,16 +405,17 @@ function pickPrompt(
   return showAttachedWidget(ctx.ui, "studio:prompt-history", undefined, create, { focus: editor === undefined });
 }
 
-export function registerPromptHistory(pi: ExtensionAPI, bindings = defaultPaneKeybindings.history): void {
+export function registerPromptEditor(pi: ExtensionAPI, bindings: PaneKeybindings["history"] | undefined): void {
   const path = join(getAgentDir(), "studio-prompt-history.sqlite");
   let factory: EditorFactory | undefined;
   let activeEditor: HistoryEditor | undefined;
-  const enabled = (ctx: ExtensionContext) => ctx.mode === "tui" && ctx.sessionManager.getSessionFile() !== undefined;
+  const enabled = (ctx: ExtensionContext) =>
+    bindings !== undefined && ctx.mode === "tui" && ctx.sessionManager.getSessionFile() !== undefined;
   const report = (ctx: ExtensionContext, action: "read" | "save" | "open", error: unknown) => {
     ctx.ui.notify(`Could not ${action} prompt history: ${processFailure(error).message}`, "warning");
   };
   const search = async (ctx: ExtensionContext, query: string) => {
-    if (!enabled(ctx)) {
+    if (bindings === undefined || !enabled(ctx)) {
       ctx.ui.notify("Global prompt history requires a saved interactive session.", "info");
       return;
     }
@@ -426,48 +428,50 @@ export function registerPromptHistory(pi: ExtensionAPI, bindings = defaultPaneKe
     await pickPrompt(ctx, prompts, query, editor, bindings);
   };
 
-  pi.registerCommand("history", {
-    description: "Fuzzy search prompts from all Studio projects",
-    async handler(query, ctx) {
-      try {
-        await search(ctx, query);
-      } catch (error) {
-        report(ctx, "open", error);
-      }
-    },
-  });
+  if (bindings !== undefined) {
+    pi.registerCommand("history", {
+      description: "Fuzzy search prompts from all Studio projects",
+      async handler(query, ctx) {
+        try {
+          await search(ctx, query);
+        } catch (error) {
+          report(ctx, "open", error);
+        }
+      },
+    });
+  }
   pi.on("session_start", (event, ctx) => {
+    if (ctx.mode !== "tui") return;
     const editor = ctx.ui.getEditorComponent();
     if (editor !== undefined && editor !== factory) return;
-    if (!enabled(ctx)) {
-      if (editor !== undefined) ctx.ui.setEditorComponent(undefined);
-      return;
-    }
     factory = (tui, theme, keys) => {
-      const historyEditor = new HistoryEditor(
-        tui,
-        theme,
-        keys,
-        () => {
-          try {
-            return recentPrompts(path);
-          } catch (error) {
-            report(ctx, "read", error);
-            return [];
-          }
-        },
-        () => {
-          search(ctx, "").catch((error: unknown) => {
-            report(ctx, "open", error);
-          });
-        },
-      );
+      const styled = { ...theme, styleText: promptMarkdown(ctx.ui.theme) };
+      const prompt = enabled(ctx)
+        ? new HistoryEditor(
+            tui,
+            styled,
+            keys,
+            () => {
+              try {
+                return recentPrompts(path);
+              } catch (error) {
+                report(ctx, "read", error);
+                return [];
+              }
+            },
+            () => {
+              search(ctx, "").catch((error: unknown) => {
+                report(ctx, "open", error);
+              });
+            },
+          )
+        : new CustomEditor(tui, styled, keys, { embedWorkingStatus: true });
       // Pi populates arrow history after startup, but renders before binding the replacement editor on session changes.
       if (event.reason !== "startup") {
         for (const entry of ctx.sessionManager.buildContextEntries()) {
           if (entry.type !== "message" || entry.message.role !== "user") continue;
           const { content } = entry.message;
-          historyEditor.addToHistory(
+          prompt.addToHistory(
             typeof content === "string"
               ? content
               : content
@@ -477,8 +481,8 @@ export function registerPromptHistory(pi: ExtensionAPI, bindings = defaultPaneKe
           );
         }
       }
-      activeEditor = historyEditor;
-      return historyEditor;
+      activeEditor = prompt instanceof HistoryEditor ? prompt : undefined;
+      return prompt;
     };
     ctx.ui.setEditorComponent(factory);
   });

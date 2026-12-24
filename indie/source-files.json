@@ -473,6 +473,7 @@
   "lead/extensions/user-approval.ts",
   "lead/footer-git.ts",
   "lead/footer.ts",
+  "lead/prompt-markdown.ts",
   "lead/startup-pieces.ts",
   "lead/startup.ts",
   "lead/terminal-theme.ts",
