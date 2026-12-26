@@ -26,7 +26,7 @@ Run `bun scripts/render-studio-startup.mjs` after editing the transparent lockup
 
 ## Color and size
 
-Read the blades clockwise from the left edge. The flat fills come from [Studio’s Sage Midnight theme](../../resources/sage-midnight.json).
+Read the blades clockwise from the left edge. The flat fills come from [Studio’s Headland theme](../../resources/sage-midnight.json).
 
 | Blade position | Color |
 | --- | --- |
@@ -47,6 +47,6 @@ The outlined wordmark uses Noto Sans Display Bold by Google under the [SIL Open 
 
 ## Producer
 
-Producer is [Studio’s execution runtime](../../RUNTIME.md). Its [open clapperboard](producer-mark.svg) uses the outline of `nf-md-movie_open` (`U+F0FCE`) from Hack Nerd Font Mono v3.4.0. The slate is Sage Midnight blue (`#95B5D3`). From hinge to tip, the raised arm alternates blue, off-white (`#EEF1EE`), blue, and off-white. The terminal uses the same silhouette in a single blue cell. The [Midnight lockup](producer-lockup-midnight.svg) pairs the mark with the Noto Sans Display Bold wordmark on an opaque background for GitHub.
+Producer is [Studio’s execution runtime](../../RUNTIME.md). Its [open clapperboard](producer-mark.svg) uses the outline of `nf-md-movie_open` (`U+F0FCE`) from Hack Nerd Font Mono v3.4.0. The slate is Headland blue (`#95B5D3`). From hinge to tip, the raised arm alternates blue, off-white (`#EEF1EE`), blue, and off-white. The terminal uses the same silhouette in a single blue cell. The [Midnight lockup](producer-lockup-midnight.svg) pairs the mark with the Noto Sans Display Bold wordmark on an opaque background for GitHub.
 
 ![Producer brand sheet with the blue clapperboard, off-white stripes, terminal glyph, and display sizes](producer-brand-sheet.png)
