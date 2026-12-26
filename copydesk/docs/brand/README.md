@@ -10,6 +10,6 @@ Copydesk uses a copper pen nib. The fine sage-gray line follows the inside of th
 | Website and diagrams | [Transparent mark](copydesk-mark.svg) | Use the mark on a dark surface beside the site's own heading. |
 | Neovim document winbar | `nf-fa-pen_nib` · `U+EE75` | One copper cell beside the Copydesk document status. |
 
-The Sage Midnight colors are copper `#DDA783` for the nib, ink black `#070C0A` for the collar, sage gray `#6B8575` for the inset edge, off-white `#EEF1EE` for the wordmark, and Midnight `#0D1513` for the background.
+The Headland colors are copper `#DDA783` for the nib, ink black `#070C0A` for the collar, sage gray `#6B8575` for the inset edge, off-white `#EEF1EE` for the wordmark, and Midnight `#0D1513` for the background.
 
 The mark adapts the Font Awesome Free pen nib by Fonticons, Inc., from Hack Nerd Font Mono v3.4.0. The README wordmark uses outlined Noto Sans Display Bold. Each SVG includes its source and license notices.

@@ -1,8 +1,8 @@
 # Indie identity
 
-**Canonical glyph: `✦` (U+2726, BLACK FOUR POINTED STAR).** The star is Indie's identity; the director's chair is a secondary illustration. Both use Sage Midnight. Indie is the creative lead, usable independently from Producer, Publisher, Copydesk, and Stagehand.
+**Canonical glyph: `✦` (U+2726, BLACK FOUR POINTED STAR).** The star is Indie's identity; the director's chair is a secondary illustration. Both use Headland. Indie is the creative lead, usable independently from Producer, Publisher, Copydesk, and Stagehand.
 
-![Indie brand sheet showing the four-pointed star, chair illustration, typography, Sage Midnight swatches, terminal usage, and size specimens](indie-brand-sheet.svg)
+![Indie brand sheet showing the four-pointed star, chair illustration, typography, Headland swatches, terminal usage, and size specimens](indie-brand-sheet.svg)
 
 [Editable brand sheet (SVG)](indie-brand-sheet.svg)
 
@@ -32,7 +32,7 @@ The vector star is a geometric rendition of U+2726, not a separate symbolic lang
 | Surface | `#17231E` | UI panels |
 | Muted | `#A3B1A7` | Supporting copy |
 
-These values are from [Sage Midnight](../../resources/sage-midnight.json); Indie does not introduce a second theme. The illustrated wordmark uses a serif treatment to match the approved sheet; interface text and terminal output retain the existing UI/monospace typography. SVG wordmarks use system font fallbacks and should be converted to paths before font-independent distribution.
+These values are from [Headland](../../resources/sage-midnight.json); Indie does not introduce a second theme. The illustrated wordmark uses a serif treatment to match the approved sheet; interface text and terminal output retain the existing UI/monospace typography. SVG wordmarks use system font fallbacks and should be converted to paths before font-independent distribution.
 
 ## Hierarchy and constraints
 
