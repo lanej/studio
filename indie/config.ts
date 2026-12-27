@@ -128,11 +128,42 @@ export const serviceSchema = z
     tokenFile: z.string().refine(isAbsolute).optional(),
   })
   .strict();
+const skillName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/u);
+const names = z.array(skillName).max(32);
+export const guidancePolicy = z.strictObject({
+  mode: z.enum(["shadow", "enforce"]),
+  rules: z
+    .array(
+      z.strictObject({
+        match: z
+          .string()
+          .min(1)
+          .max(256)
+          .refine((pattern) => !isAbsolute(pattern) && !pattern.split("/").includes("..")),
+        role: z.enum(["worker", "reviewer", "both"]).default("both"),
+        required: names.default([]),
+        optional: names.default([]),
+      }),
+    )
+    .max(64)
+    .default([]),
+  shared: z
+    .strictObject({
+      root: z.string().refine(isAbsolute),
+      commit: z.string().regex(/^[a-f0-9]{40}$/u),
+      worker: names.default([]),
+      reviewer: names.default([]),
+    })
+    .optional(),
+});
+export type GuidancePolicy = z.infer<typeof guidancePolicy>;
+
 export const runtimeProjectSchema = z
   .object({
     root: z.string().refine(isAbsolute),
     source: serviceSchema,
     base: z.string().min(1),
+    guidance: guidancePolicy.optional(),
     merge: z.boolean().default(false),
     beadsWorkspace: z.string().refine(isAbsolute),
     beadsExecutable: z.string().min(1).default("bd"),

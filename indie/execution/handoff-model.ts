@@ -1,3 +1,4 @@
+import { guidanceBinding } from "./guidance.ts";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { draftSchema, planWorkersSchema, type LeadDraft } from "../planning/plan.ts";
@@ -6,6 +7,7 @@ import { interactiveTargetSchema, projectSchema, storedProjectSchema } from "./t
 
 export const handoffIntentSchema = z.object({
   digest: z.string(),
+  guidance: guidanceBinding.optional(),
   ids: z.record(z.string(), z.string()),
   interactive: interactiveTargetSchema.optional(),
   project: z.uuid().optional(),
@@ -25,6 +27,7 @@ export type RetainedHandoffIntent = HandoffIntent & { id: string };
  */
 export const storedHandoffIntentSchema = z.object({
   digest: z.string(),
+  guidance: guidanceBinding.optional(),
   ids: z.record(z.string(), z.string()),
   interactive: interactiveTargetSchema.optional(),
   project: z.uuid().optional(),

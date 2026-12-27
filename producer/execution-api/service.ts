@@ -21,6 +21,7 @@ import { ensureRuntime } from "../runtime/supervisor.ts";
 import { ExecutionService, SubmitTaskGraphRequestSchema, TaskRecordSchema } from "./execution_pb.ts";
 import { attemptSummary, executionStatus, protobufStruct } from "./status.ts";
 import { projectMergePolicy, taskDecisions } from "./project-state.ts";
+import { previewGuidance } from "./guidance.ts";
 import { submissionQueue } from "./queue.ts";
 import { accessTaskStore, taskRecordJson, validateTaskId } from "./task-store.ts";
 
@@ -113,6 +114,7 @@ export async function startExecutionService(path: string, stopControl?: () => vo
         routes(router) {
           router.service(ExecutionService, {
             accessTaskStore,
+            previewGuidance,
             listTaskDecisions(request) {
               if (request.taskIds.length === 0) return {};
               return attempts((store) => taskDecisions(store, request));
@@ -256,19 +258,27 @@ export async function startExecutionService(path: string, stopControl?: () => vo
         },
       }),
     );
-    await new Promise<void>((ready, reject) => {
-      server.once("error", reject);
-      server.listen(socket, () => {
-        server.off("error", reject);
-        try {
-          ownedSocket = lstatSync(socket);
-          chmodSync(socket, 0o600);
-          ready();
-        } catch (error) {
-          server.close(() => reject(error instanceof Error ? error : new Error(String(error))));
-        }
+    // The startup probe may see the socket before the listen callback sets mode 0600.
+    // Restrict creation as well, then restore the host mask before accepting work.
+    const mask = process.umask();
+    process.umask(mask | 0o077);
+    try {
+      await new Promise<void>((ready, reject) => {
+        server.once("error", reject);
+        server.listen(socket, () => {
+          server.off("error", reject);
+          try {
+            ownedSocket = lstatSync(socket);
+            chmodSync(socket, 0o600);
+            ready();
+          } catch (error) {
+            server.close(() => reject(error instanceof Error ? error : new Error(String(error))));
+          }
+        });
       });
-    });
+    } finally {
+      process.umask(mask);
+    }
     submissions.resume((error) => console.error("Unable to resume Producer submission", error));
     return {
       socket,
