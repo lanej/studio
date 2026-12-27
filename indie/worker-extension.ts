@@ -7,6 +7,7 @@ import { Attempts, Phase, type Attempt } from "./execution/interactive-attempts.
 import { stateDirectory } from "./config/state.ts";
 import { loadLeadKeybindings, registerStudio } from "./extension.ts";
 import { registerLeadControls } from "./lead/extensions/managed.ts";
+import { delegationTools } from "./model-tools/dialects/delegation.ts";
 import { socratesGuidance } from "./socrates/guidance.ts";
 import { SpecStatus, specText } from "./socrates/spec.ts";
 import { LeadMode } from "./planning/plan.ts";
@@ -198,7 +199,7 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
     let guidance = "";
     if (current.specification?.status === SpecStatus.Interrogating) {
       try {
-        guidance = await socratesGuidance();
+        guidance = await socratesGuidance(false, delegationTools(ctx.model?.id).research);
       } catch (cause) {
         ctx.abort();
         ctx.ui.notify(cause instanceof Error ? cause.message : String(cause), "error");

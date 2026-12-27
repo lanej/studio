@@ -332,6 +332,22 @@ export default function () {
             throw error;
           }
         });
+        await waitFor(`${label}: no automatic review notice`, () => session.notices().includes("💾 Memory updated"));
+        assert.ok(!session.notices().some((message) => message.includes(expectedNote)), "RPC notices stay private");
+        session.send({ id: "changes", type: "prompt", message: "/memory changes" });
+        const review = await session.until(
+          "missing automatic review diff",
+          ({ method, message }) => method === "notify" && message?.includes(expectedNote) === true,
+        );
+        const diff = flat(review.message ?? "");
+        if (label === "capture") {
+          assert.equal(diff, `💾 Memory updated + Memory ${lesson} + User ${personal} is a personal preference`);
+        } else if (label === "correct") {
+          assert.equal(
+            diff,
+            `💾 Memory updated - User ${personal} is a personal preference + User ${updated} is the preferred workflow`,
+          );
+        }
       }
       if (usage !== undefined)
         await waitForReportedUsage(label, usage, switchLead === undefined ? "initial" : "switched");
@@ -409,6 +425,7 @@ export default function () {
     const sessionDir = join(directory, "usage-sessions");
     await mkdir(sessionDir);
     await writeFile(config, "[personalMemory]\nenabled = true\n");
+    await writeFile(join(memory, "USER.md"), "Use 12-hour time in schedules.\n§\nSend a daily email digest.");
     model.select(sessionUsageCase);
     const seeded = "Saved lead session fixture.";
     const manager = SessionManager.create(first, sessionDir);
@@ -440,7 +457,7 @@ export default function () {
       await terminal.capture(phase, { firstRow: Math.max(0, firstRow - 1), lastRow: terminal.screen.rows });
     };
     const inspect = async (terminal: PiTerminal, phase: string) => {
-      await terminal.contains("↑1.2M ↓86.4K");
+      await terminal.contains("↑ 1.2M ↓ 86.4K");
       await terminal.send("/session\r");
       await terminal.wait(
         () => /Session usage.+Total tokens Input Output 1\.3M 1\.2M 86\.4K Activity/u.test(flat(terminal.text())),
@@ -460,8 +477,20 @@ export default function () {
       await initial.contains(seeded);
       for (const [index, prompt] of ["One quick check.", "A second check.", "A third check."].entries()) {
         await initial.send(`${prompt}\r`);
-        if (index < 2) await initial.contains(`↑${String((index + 1) * 10)} ↓${String((index + 1) * 5)}`);
+        if (index < 2) await initial.contains(`↑ ${String((index + 1) * 10)} ↓ ${String((index + 1) * 5)}`);
       }
+      await initial.contains("💾 Memory updated");
+      const review = flat(initial.text()).split("💾 Memory updated").at(-1) ?? "";
+      assert.ok(review.includes("~ User Use 12-hour → 24-hour time in schedules."), review);
+      assert.equal(review.split("time in schedules.").length, 2, review);
+      assert.ok(review.includes("- User Send a daily email digest."), review);
+      assert.ok(review.includes("+ Memory Confirm delivery times in the recipient's time zone."), review);
+      assert.ok(!review.includes(lesson) && !review.includes("No such note"), review);
+      const start = Array.from({ length: initial.screen.rows }, (_, row) => row).find(
+        (row) => initial.screen.rowText(row).trim() === "💾 Memory updated",
+      );
+      assert.ok(start !== undefined);
+      await initial.capture("memory-changes", { firstRow: start - 1, lastRow: start + 5 });
       await inspect(initial, "origin-session");
     } finally {
       await initial.close();
@@ -469,6 +498,8 @@ export default function () {
     const resumed = new PiTerminal(terminalOptions);
     try {
       await resumed.contains(seeded);
+      await resumed.send("/memory changes\r");
+      await resumed.contains("No automatic memory changes in this session.");
       await inspect(resumed, "resumed-session");
       await resumed.resize(38, 48);
       await resumed.wait(

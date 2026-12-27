@@ -662,13 +662,18 @@ async function exerciseDiscovery(
 ): Promise<void> {
   const columns = terminal.screen.columns;
   const { changedFiles, addedLines, removedLines, untrackedFiles, branch } = statusSymbols;
-  await terminal.contains(`${changedFiles}1 ${addedLines}2 ${removedLines}1 ${untrackedFiles}1`);
+  const counts = `${changedFiles} 1 ${addedLines} 2 ${removedLines} 1 ${untrackedFiles} 1`;
+  await terminal.contains(counts);
   const footer = terminal.screen.display.find((line) => line.includes("tiny") && line.includes("dotfiles"));
   assert(
-    footer !== undefined && visibleWidth(footer) === columns && footer.includes(`${branch} main`),
+    footer !== undefined && visibleWidth(footer) === columns && footer.includes(`${branch} main ${counts}`),
     terminal.text(),
   );
   await capture(terminal, "daily-driver");
+  const fullLine = "x".repeat(columns - 2);
+  await terminal.send(`${fullLine}end`);
+  await terminal.wait(() => terminal.text().includes(` ${fullLine} \n end`), "Expected one cell around wrapped input");
+  await terminal.send("\x15");
   await terminal.send("/panes\r");
   await terminal.contains("Studio panes");
   await terminal.send(escapeKey);

@@ -1,6 +1,6 @@
 # Indie
 
-![Indie: the lavender four-pointed star and wordmark on Sage Midnight](docs/brand/indie-lockup-midnight.svg)
+![Indie: the lavender four-pointed star and wordmark on Headland](docs/brand/indie-lockup-midnight.svg)
 
 **A workshop for coding agents.**
 
@@ -45,7 +45,7 @@ Try a first prompt:
 
 Ordinary coding works without Producer, Beads, Zellij, or the worktree manager. For managed task execution, install [Producer](../producer/) and configure the [runtime integrations](RUNTIME.md#independent-ownership).
 
-[Sage Midnight](https://lanej.io/sage-midnight/) is Indie’s bundled theme. On upgrade, Indie migrates the retired bundled `dotfiles` theme and preserves independently installed Pi themes.
+[Headland](https://lanej.io/headland/) (formerly Sage Midnight) is Indie’s bundled theme. Its native identifier remains `sage-midnight`. On upgrade, Indie migrates the retired bundled `dotfiles` theme and preserves independently installed Pi themes.
 
 Already using [dotfiles](https://github.com/lanej/dotfiles)? Run `make studio-install` there. See the [installation guide](docs/guide.md#install) for configuration, alternate paths, and updates.
 
@@ -62,7 +62,7 @@ Run `/morris` to start [Morris](docs/brand/morris.md), Indie’s integration of 
   </picture>
 </a>
 
-*The specification and implementation stay visible together. A native terminal capture in Sage Midnight; on phones, the image focuses on the sidebar. Select it for the full view.*
+*The specification and implementation stay visible together. A native terminal capture in Headland; on phones, the image focuses on the sidebar. Select it for the full view.*
 
 ### Review the work before it runs
 
@@ -91,7 +91,7 @@ Choose how closely you want to follow a task. [Producer](RUNTIME.md) runs approv
 
 [![Unattended Studio task in independent review, with expanded tool output and previously accepted guidance still visible](docs/assets/runtime-worker-review.png)](docs/assets/runtime-worker-review.png)
 
-*Follow the result into independent review, with the transcript and prior guidance still available. Both screenshots are native Sage Midnight captures from a controlled fixture.*
+*Follow the result into independent review, with the transcript and prior guidance still available. Both screenshots are native Headland captures from a controlled fixture.*
 
 In the Studio conversation, use `/attendance unattended TASK` to run a task in the current session, and `/attendance attended` to take part again. For delegated work, open `producer status`, select an attempt, and press **v**. Press **a** to change attendance, then **s** to send guidance in Attended mode. Delegated work starts Unattended.
 

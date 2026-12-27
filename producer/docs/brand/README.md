@@ -1,8 +1,8 @@
 # Producer identity
 
-Producer uses an open clapperboard. The slate and hinge are Sage Midnight blue. From the hinge to the tip, the raised arm alternates blue, off-white, blue, and off-white.
+Producer uses an open clapperboard. The slate and hinge are Headland blue. From the hinge to the tip, the raised arm alternates blue, off-white, blue, and off-white.
 
-![Producer clapperboard and wordmark, Sage Midnight palette, small-size marks, and terminal glyph](producer-brand-sheet.png)
+![Producer clapperboard and wordmark, Headland palette, small-size marks, and terminal glyph](producer-brand-sheet.png)
 
 [Editable brand sheet (SVG)](producer-brand-sheet.svg) · [Brand sheet (PNG)](producer-brand-sheet.png)
 

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CustomEditor } from "@earendil-works/pi-coding-agent";
 import {
+  CURSOR_MARKER,
   Editor,
   ProcessTerminal,
   TuiMainScreen,
@@ -23,6 +24,7 @@ import {
   setThemeInstance,
 } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { planGraphColor } from "../planning/graph-renderer.ts";
+import { promptMarkdown } from "../lead/prompt-markdown.ts";
 import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 
 class TestTerminal extends ProcessTerminal {
@@ -34,6 +36,62 @@ class TestTerminal extends ProcessTerminal {
 class TestTui extends TuiMainScreen {
   override requestRender(): void {}
 }
+
+await test("prompt Markdown leaves native wrapping, cursor markers and submitted source intact", () => {
+  const tui = new TestTui(new TestTerminal());
+  const original = getKeybindings();
+  const keys = new KeybindingsManager();
+  setKeybindings(keys);
+  const theme = loadThemeFromPath(
+    fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)),
+    "truecolor",
+  );
+  setThemeInstance(theme);
+  try {
+    const plain = new CustomEditor(tui, getEditorTheme(), keys, { paddingX: 1 });
+    const styled = new CustomEditor(tui, { ...getEditorTheme(), styleText: promptMarkdown(theme) }, keys, {
+      paddingX: 1,
+    });
+    plain.focused = true;
+    styled.focused = true;
+    const draft =
+      "# Review\n- **Check** `config.ts` and *tests*\n> [docs](./guide.md)\nCafe\u0301 **界🧑‍💻 wrapped text**";
+    const submitted: string[] = [];
+    styled.onSubmit = (text) => submitted.push(text);
+    for (const editor of [plain, styled]) editor.setText(draft);
+    const rows = styled.render(80);
+    assert.equal(foregroundAt(rows[1] ?? "", "# Review"), theme.getFgAnsi("mdHeading"));
+    assert.equal(foregroundAt(rows[2] ?? "", "- "), theme.getFgAnsi("mdListBullet"));
+    assert.equal(foregroundAt(rows[2] ?? "", "`config.ts`"), theme.getFgAnsi("mdCode"));
+    assert.equal(foregroundAt(rows[3] ?? "", "[docs]"), theme.getFgAnsi("mdLink"));
+    assert.ok((rows[2] ?? "").includes(theme.bold("**Check**")));
+    assert.ok((rows[2] ?? "").includes(theme.italic("*tests*")));
+    // Preserve the cursor position when comparing plain and styled rows.
+    const withoutInk = (row: string) => stripTerminalSequences(row.replaceAll(CURSOR_MARKER, "<cursor>"));
+    const right = Array.from({ length: 12 }, () => "\x1b[C");
+    for (const width of [80, 16, 11, 40]) {
+      for (const key of ["\x01", ...right, "\x05"]) {
+        for (const editor of [plain, styled]) editor.handleInput(key);
+        assert.deepEqual(styled.render(width).map(withoutInk), plain.render(width).map(withoutInk));
+      }
+    }
+    assert.equal(styled.getText(), draft);
+    styled.handleInput("\r");
+    assert.deepEqual(submitted, [draft]);
+    styled.setText("```ts\nconst x = 42;");
+    assert.equal(foregroundAt(styled.render(50)[2] ?? "", "42"), theme.getFgAnsi("syntaxNumber"));
+    styled.setText("```ts\nconst x = 42;\n```\n# Next");
+    assert.equal(foregroundAt(styled.render(50)[4] ?? "", "# Next"), theme.getFgAnsi("mdHeading"));
+    for (const command of ["/history **exact**", "!echo *"]) {
+      styled.setText(command);
+      plain.setText(command);
+      assert.deepEqual(styled.render(30), plain.render(30));
+    }
+  } finally {
+    setKeybindings(original);
+    initTheme("dark", false);
+  }
+});
 
 function foregroundAt(row: string, label: string): string {
   const index = row.indexOf(label);

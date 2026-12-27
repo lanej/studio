@@ -729,16 +729,18 @@ index c2f5954..50124ca 100644
 diff --git a/dist/components/editor.d.ts b/dist/components/editor.d.ts
 --- a/dist/components/editor.d.ts
 +++ b/dist/components/editor.d.ts
-@@ -24,6 +24,8 @@
+@@ -24,6 +24,10 @@
  export declare function wordWrapLine(line: string, maxWidth: number, preSegmented?: Intl.SegmentData[]): TextChunk[];
  export interface EditorTheme {
      borderColor: (str: string) => string;
 +    /** Optional ink for horizontal strokes; overflow labels keep borderColor. */
 +    borderLineColor?: (str: string) => string;
++    /** Style visible source fragments after wrapping. Offsets are UTF-16 indices in the logical line. */
++    styleText?: (lines: readonly string[]) => ((line: number, offset: number, text: string) => string) | undefined;
      selectList: SelectListTheme;
  }
  export interface EditorOptions {
-@@ -43,7 +45,10 @@
+@@ -43,7 +47,10 @@
      private renderedVisibleLineCount;
      private renderedAutocompleteHeight;
      private scrollOffset;
@@ -750,7 +752,7 @@ diff --git a/dist/components/editor.d.ts b/dist/components/editor.d.ts
      private autocompleteProvider?;
      private autocompleteTriggerCharacters;
      private autocompleteTriggerPattern;
-@@ -63,6 +68,8 @@
+@@ -63,6 +70,8 @@
      private isInPaste;
      private history;
      private historyIndex;
@@ -759,7 +761,7 @@ diff --git a/dist/components/editor.d.ts b/dist/components/editor.d.ts
      private historyDraft;
      private killRing;
      private lastAction;
-@@ -88,6 +95,8 @@
+@@ -88,6 +97,8 @@
       * A prompt already in history moves to the most recent position instead of being added twice.
       */
      addToHistory(text: string): void;
@@ -768,7 +770,7 @@ diff --git a/dist/components/editor.d.ts b/dist/components/editor.d.ts
      private isEditorEmpty;
      private isOnFirstVisualLine;
      private isOnLastVisualLine;
-@@ -96,6 +105,7 @@
+@@ -96,6 +107,7 @@
      /** Internal setText that doesn't reset history state - used by navigateHistory */
      private setTextInternal;
      invalidate(): void;
@@ -885,7 +887,44 @@ diff --git a/dist/components/editor.js b/dist/components/editor.js
      }
      render(width) {
          const maxPadding = Math.max(0, Math.floor((width - 1) / 2));
-@@ -670,7 +700,7 @@
+@@ -436,7 +466,10 @@
+         // hardware cursor for IME candidate-window placement even while
+         // autocomplete (e.g. slash-command menu) is visible.
+         const emitCursorMarker = this.focused;
++        const styleText = this.theme.styleText?.(this.state.lines);
+         for (const layoutLine of visibleLines) {
++            // Keep ANSI out of layout, grapheme boundaries and both cursor markers.
++            const paint = (text, offset = 0) => styleText?.(layoutLine.line, layoutLine.start + offset, text) ?? text;
+             let displayText = layoutLine.text;
+             let lineVisibleWidth = visibleWidth(layoutLine.text);
+             let cursorInPadding = false;
+@@ -453,13 +486,13 @@
+                     const firstGrapheme = afterGraphemes[0]?.segment || "";
+                     const restAfter = after.slice(firstGrapheme.length);
+                     const cursor = renderFakeCursor(firstGrapheme);
+-                    displayText = before + marker + cursor + restAfter;
++                    displayText = paint(before) + marker + cursor + paint(restAfter, before.length + firstGrapheme.length);
+                     // lineVisibleWidth stays the same - we're replacing, not adding
+                 }
+                 else {
+                     // Cursor is at the end - add highlighted space
+                     const cursor = renderFakeCursor(" ");
+-                    displayText = before + marker + cursor;
++                    displayText = paint(before) + marker + cursor;
+                     lineVisibleWidth = lineVisibleWidth + 1;
+                     // If cursor overflows content width into the padding, flag it
+                     if (lineVisibleWidth > contentWidth && paddingX > 0) {
+@@ -467,6 +500,9 @@
+                     }
+                 }
+             }
++            else if (styleText) {
++                displayText = paint(displayText);
++            }
+             // Calculate padding based on actual visible width
+             const padding = " ".repeat(Math.max(0, contentWidth - lineVisibleWidth));
+             const lineRightPadding = cursorInPadding ? rightPadding.slice(1) : rightPadding;
+@@ -670,7 +706,7 @@
          // Dedicated history actions always browse entries instead of moving the cursor.
          if (kb.matches(data, "tui.editor.historyPrevious")) {
              this.cancelAutocomplete();
@@ -894,3 +933,46 @@ diff --git a/dist/components/editor.js b/dist/components/editor.js
              return;
          }
          if (kb.matches(data, "tui.editor.historyNext")) {
+@@ -799,7 +835,7 @@
+         if (this.state.lines.length === 0 || (this.state.lines.length === 1 && this.state.lines[0] === "")) {
+             // Empty editor
+             layoutLines.push({
+-                text: "",
++                text: "", line: 0, start: 0,
+                 hasCursor: true,
+                 cursorPos: 0,
+             });
+@@ -814,14 +850,14 @@
+                 // Line fits in one layout line
+                 if (isCurrentLine) {
+                     layoutLines.push({
+-                        text: line,
++                        text: line, line: i, start: 0,
+                         hasCursor: true,
+                         cursorPos: this.state.cursorCol,
+                     });
+                 }
+                 else {
+                     layoutLines.push({
+-                        text: line,
++                        text: line, line: i, start: 0,
+                         hasCursor: false,
+                     });
+                 }
+@@ -861,14 +897,14 @@
+                     }
+                     if (hasCursorInChunk) {
+                         layoutLines.push({
+-                            text: chunk.text,
++                            text: chunk.text, line: i, start: chunk.startIndex,
+                             hasCursor: true,
+                             cursorPos: adjustedCursorPos,
+                         });
+                     }
+                     else {
+                         layoutLines.push({
+-                            text: chunk.text,
++                            text: chunk.text, line: i, start: chunk.startIndex,
+                             hasCursor: false,
+                         });
+                     }

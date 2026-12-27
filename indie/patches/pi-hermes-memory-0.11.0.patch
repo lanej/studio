@@ -1,15 +1,25 @@
 diff --git a/src/handlers/background-review.ts b/src/handlers/background-review.ts
 --- a/src/handlers/background-review.ts
 +++ b/src/handlers/background-review.ts
-@@ -32,6 +32,7 @@
+@@ -13,7 +13,7 @@
+   COMBINED_REVIEW_PROMPT,
+   DIRECT_REVIEW_SYSTEM_PROMPT,
+ } from "../constants.js";
+-import { MemoryStore } from "../store/memory-store.js";
++import { MemoryStore, type MemoryChange } from "../store/memory-store.js";
+ import { DatabaseManager } from "../store/db.js";
+ import type { MemoryConfig } from "../types.js";
+ import type { EnsureMemoryReady } from "../memory-initialization.js";
+@@ -32,6 +32,8 @@
  export interface BackgroundReviewDeps {
    runDirectReview?: typeof runDirectMemoryCompletion;
    execChildPrompt?: typeof execChildPrompt;
++  notifyChanges?: (ctx: ExtensionContext, changes: MemoryChange[]) => void;
 +  filterMessages?: (entries: ReturnType<ExtensionContext["sessionManager"]["getBranch"]>) => unknown[];
    /** Test-only hook: called once runReview() has fully settled (after the
     * fire-and-forget review work completes and activeReview clears),
     * since production callers never await runReview() directly. */
-@@ -250,7 +251,7 @@
+@@ -250,7 +252,7 @@
        let allParts: string[] = [];
        try {
          const entries = ctx.sessionManager.getBranch();
@@ -18,7 +28,35 @@ diff --git a/src/handlers/background-review.ts b/src/handlers/background-review.
        } catch {
          return;
        }
-@@ -315,6 +316,17 @@
+@@ -274,7 +276,8 @@
+
+       if (usesDirectTransport(config)) {
+         try {
+-          const directResult = await runDirectReview(
++          const changes: MemoryChange[] = [];
++          const directResult = await store.reviewChanges.run(changes, () => runDirectReview(
+             ctx,
+             store,
+             activeProjectStore,
+@@ -291,12 +294,15 @@
+             },
+             dbManager,
+             activeProjectName,
+-          );
++          ));
+
+           if (sessionCancelled()) return;
+
++          if (options.deps?.notifyChanges && changes.length) {
++            options.deps.notifyChanges(ctx, changes);
++          }
+           if (directResult.ok) {
+-            notifyIfSaved(shouldNotifyDirect(directResult));
++            if (!options.deps?.notifyChanges) notifyIfSaved(shouldNotifyDirect(directResult));
+             return;
+           }
+
+@@ -315,6 +321,17 @@
 
        if (sessionCancelled()) return;
 
@@ -108,6 +146,135 @@ diff --git a/src/handlers/session-flush.ts b/src/handlers/session-flush.ts
          }
 
          const handoff = resolveFlushHandoff(Boolean(signal?.aborted), timeoutMs, now() - started);
+diff --git a/src/store/memory-store.ts b/src/store/memory-store.ts
+--- a/src/store/memory-store.ts
++++ b/src/store/memory-store.ts
+@@ -11,6 +11,7 @@
+  * - Content scanning before any write
+  */
+
++import { AsyncLocalStorage } from "node:async_hooks";
+ import { createHash, randomUUID } from "node:crypto";
+ import * as fs from "node:fs/promises";
+ import * as path from "node:path";
+@@ -58,7 +59,18 @@
+
+ class ExternalMemoryWriteConflict extends Error {}
+
++export interface MemoryChange {
++  target: "memory" | "user" | "failure";
++  removed: string[];
++  added: string[];
++}
++
++type MarkMutation = (removed?: string[], added?: string[]) => void;
++
+ export class MemoryStore {
++  // Only the current background review collects changes. Foreground tools,
++  // concurrent reviews and session flushes cannot contribute to its notice.
++  readonly reviewChanges = new AsyncLocalStorage<MemoryChange[]>();
+   private memoryEntries: string[] = [];
+   private userEntries: string[] = [];
+   private failureEntries: string[] = [];
+@@ -248,7 +260,7 @@
+     signal: AbortSignal | undefined,
+     addedMessage: string,
+     project: string | undefined,
+-    markMutation: () => void,
++    markMutation: MarkMutation,
+   ): Promise<MemoryResult> {
+     content = content.trim();
+     if (!content) return { success: false, error: "Content cannot be empty." };
+@@ -282,7 +294,7 @@
+
+       if (strategy === "fifo-evict") {
+         const result = await this.fifoEvictAndAdd(target, entries, encoded, content.length, limit);
+-        if (result.success) markMutation();
++        if (result.success) markMutation(result.evicted_entries, [content]);
+         return result;
+       }
+
+@@ -292,7 +304,7 @@
+     entries.push(encoded);
+     this.setEntries(target, entries);
+     await this.saveToDisk(target);
+-    markMutation();
++    markMutation([], [content]);
+
+     return this.successResponse(target, addedMessage);
+   }
+@@ -511,7 +523,7 @@
+     target: "memory" | "user" | "failure",
+     oldText: string,
+     newContent: string,
+-    markMutation: () => void,
++    markMutation: MarkMutation,
+   ): Promise<MemoryResult> {
+     oldText = normalizeMemoryLookupText(oldText);
+     newContent = newContent.trim();
+@@ -558,7 +570,7 @@
+
+     this.setEntries(target, testEntries);
+     await this.saveToDisk(target);
+-    markMutation();
++    markMutation(matches.map((entry) => this.stripMetadata(entry)), [newContent]);
+
+     return this.successResponse(target, "Entry replaced.");
+   }
+@@ -574,7 +586,7 @@
+   private async removeUnlocked(
+     target: "memory" | "user" | "failure",
+     oldText: string,
+-    markMutation: () => void,
++    markMutation: MarkMutation,
+   ): Promise<MemoryResult> {
+     oldText = normalizeMemoryLookupText(oldText);
+     if (!oldText) return { success: false, error: "old_text cannot be empty." };
+@@ -595,7 +607,7 @@
+     const matchedEntries = new Set(matches);
+     this.setEntries(target, entries.filter((entry) => !matchedEntries.has(entry)));
+     await this.saveToDisk(target);
+-    markMutation();
++    markMutation(matches.map((entry) => this.stripMetadata(entry)), []);
+
+     return this.successResponse(target, "Entry removed.");
+   }
+@@ -912,7 +924,7 @@
+
+   private async runTargetMutation(
+     target: "memory" | "user" | "failure",
+-    mutation: (markMutation: () => void) => Promise<MemoryResult>,
++    mutation: (markMutation: MarkMutation) => Promise<MemoryResult>,
+     signal?: AbortSignal,
+   ): Promise<MemoryResult> {
+     const storagePath = await this.resolveStoragePath(target);
+@@ -921,10 +933,10 @@
+         if (signal?.aborted) {
+           return { success: false, error: "Memory mutation cancelled." };
+         }
+-        let mutated = false;
++        let change: MemoryChange | undefined;
+         try {
+-          const result = await mutation(() => {
+-            mutated = true;
++          const result = await mutation((removed = [], added = []) => {
++            change = { target, removed, added };
+           });
+           if (result.success) {
+             // saveToDisk stamps fileFingerprints on success. If an editor
+@@ -940,8 +952,10 @@
+               }
+             }
+           }
+-          if (result.success && mutated) this.clearOverflow(target);
+-          return await this.finalizeTargetMutation(target, storagePath, result);
++          if (result.success && change) this.clearOverflow(target);
++          const finalized = await this.finalizeTargetMutation(target, storagePath, result);
++          if (finalized.success && change) this.reviewChanges.getStore()?.push(change);
++          return finalized;
+         } catch (error) {
+           delete this.fileFingerprints[storagePath];
+           const state = await this.readFileState(storagePath);
 diff --git a/src/types.ts b/src/types.ts
 --- a/src/types.ts
 +++ b/src/types.ts

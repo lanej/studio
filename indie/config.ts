@@ -198,7 +198,9 @@ export const configSchema = z
       .default({ enabled: false, concurrency: 2, pollMs: 5000, projects: [] }),
     integrations: z
       .object({
-        zellij: optionalIntegration("zellij").prefault({}),
+        zellij: optionalIntegration("zellij")
+          .extend({ promptPane: z.enum(["tiled", "floating"]).default("tiled") })
+          .prefault({}),
         neovim: optionalIntegration("nvim").prefault({}),
         conversationApi: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}),
         worktrees: optionalIntegration("stagehand")
@@ -250,7 +252,7 @@ export const configSchema = z
       .strict()
       .default({ enabled: true }),
     delegation: z
-      .object({ enabled: z.boolean().default(true) })
+      .object({ enabled: z.boolean().default(true), background: z.boolean().default(true) })
       .strict()
       .prefault({}),
     personalMemory: z
@@ -402,14 +404,14 @@ export const exampleConfig = {
   },
   lsp: { enabled: true },
   integrations: {
-    zellij: { enabled: true, executable: "zellij" },
+    zellij: { enabled: true, executable: "zellij", promptPane: "tiled" },
     neovim: { enabled: false, executable: "nvim" },
     conversationApi: { enabled: true },
     worktrees: { enabled: true, executable: "stagehand" },
     publisher: { enabled: true, executable: "publisher" },
     oneSheet: { enabled: false, executable: "one-sheet" },
   },
-  delegation: { enabled: true },
+  delegation: { enabled: true, background: true },
   personalMemory: { enabled: false },
   idleCompaction: { enabled: true, idleMs: 300_000, minimumContextPercent: 60 },
   idleTrim: { enabled: true },

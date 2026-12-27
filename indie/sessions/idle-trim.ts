@@ -29,16 +29,15 @@ export function sameRoute(model: Model<Api>, message: AssistantMessage): boolean
   return message.provider === model.provider && message.api === model.api && message.model === model.id;
 }
 
-export function cacheExpired(
+export function cacheExpiresAt(
   branch: readonly SessionEntry[],
   model: Model<Api>,
   config: StudioConfig["idleTrim"],
   observed: CacheRequest | undefined,
-  now: number,
-): boolean {
+): number | undefined {
   const previous = branch.findLast((entry) => entry.type === "message" && entry.message.role === "assistant");
   const message = previous?.type === "message" ? previous.message : undefined;
-  if (message?.role !== "assistant" || !sameRoute(model, message)) return false;
+  if (message?.role !== "assistant" || !sameRoute(model, message)) return undefined;
   // A refresh during streaming can be saved before the response even though it happened after the request started.
   const warming = branch.findLast(
     (entry) =>
@@ -53,10 +52,23 @@ export function cacheExpired(
   const short = getPromptCacheTtlMs(model, { cacheRetention: "short" }) ?? fallback ?? 0;
   const long = getPromptCacheTtlMs(model, { cacheRetention: "long" }) ?? fallback ?? 0;
   const ttlMs = observedRequest ? observed.ttlMs : Math.max(short, long);
-  return ttlMs !== undefined && ttlMs > 0 && message.timestamp > 0 && anchor + ttlMs <= now;
+  return ttlMs !== undefined && ttlMs > 0 && message.timestamp > 0 && Number.isFinite(anchor)
+    ? anchor + ttlMs
+    : undefined;
 }
 
-interface Omission {
+export function cacheExpired(
+  branch: readonly SessionEntry[],
+  model: Model<Api>,
+  config: StudioConfig["idleTrim"],
+  observed: CacheRequest | undefined,
+  now: number,
+): boolean {
+  const deadline = cacheExpiresAt(branch, model, config, observed);
+  return deadline !== undefined && deadline <= now;
+}
+
+export interface Omission {
   readonly entryId: string;
   readonly original: Result;
   readonly text: string;

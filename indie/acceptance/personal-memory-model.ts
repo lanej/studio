@@ -110,7 +110,15 @@ function complete(caseName: string, phase: LeadPhase, input: Request, body: unkn
 
   if (direct) {
     let operations: object[] = [];
-    if (caseName === "correct" && text.includes(updated)) {
+    if (caseName === sessionUsageCase) {
+      operations = [
+        { action: "replace", target: "user", old_text: "12-hour", content: "Use 24-hour time in schedules." },
+        { action: "remove", target: "user", old_text: "email digest" },
+        { action: "add", target: "memory", content: "Confirm delivery times in the recipient's time zone." },
+        { action: "add", target: "memory", content: lesson },
+        { action: "remove", target: "memory", old_text: "No such note" },
+      ];
+    } else if (caseName === "correct" && text.includes(updated)) {
       operations = [
         { action: "replace", target: "user", old_text: personal, content: `${updated} is the preferred workflow` },
       ];

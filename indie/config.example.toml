@@ -49,8 +49,20 @@ supervision_ms = 1500
 [keybindings.lead]
 openPicker = []
 openWorkers = []
+openAgents = []
 openTasks = []
 toggleStatus = []
+
+[keybindings.agents]
+up = "up"
+down = "down"
+pageUp = "pageUp"
+pageDown = "pageDown"
+first = "home"
+last = "end"
+next = "tab"
+previous = "shift+tab"
+close = ["escape", "ctrl+c"]
 
 [keybindings.picker]
 workers = "w"
@@ -148,15 +160,23 @@ panLeft = "alt+left"
 panRight = "alt+right"
 
 # Managed explorers and reviewers are enabled for an eligible lead.
-# To opt out, uncomment both lines.
-# [delegation]
-# enabled = false
+[delegation]
+enabled = true
+# Interactive leads start independent work in the background. Morris research and non-TUI runs wait.
+background = true
 
 # Allow the lead to learn personal preferences through background extraction.
 [personalMemory]
 enabled = false
 
-# Trim older recoverable file reads after the estimated prompt-cache expiry.
+# Idle policies show their countdown and estimated effect in the active session.
+# The lead compacts on its timer. Parked specialists check on resume.
+[idleCompaction]
+enabled = true
+idleMs = 300000
+minimumContextPercent = 60
+
+# Trim eligible older reads on the next turn after estimated prompt-cache expiry.
 [idleTrim]
 enabled = true
 # Set a quoted provider/model key only when Pi does not provide a lifetime.
@@ -174,6 +194,8 @@ executable = "nvim"
 [integrations.zellij]
 enabled = false
 executable = "zellij"
+# Ctrl+G and /edit-prompt open a regular split. Set to "floating" for an overlay.
+promptPane = "tiled"
 
 # Enable Publisher for PR publication, review feedback, and guarded merges.
 [integrations.publisher]
