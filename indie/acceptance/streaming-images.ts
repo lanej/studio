@@ -19,7 +19,7 @@ async function renderPreview() {
   let frame = 0;
   ui.addInputListener((key) => {
     if (key !== "x") return undefined;
-    lines.push(`stream-${++frame}`);
+    lines.push(`stream-${String(++frame)}`);
     ui.renderNow();
     return { consume: true };
   });
@@ -30,12 +30,18 @@ async function renderPreview() {
 async function verifyScrolling(pty: ZellijPty) {
   await pty.until("Kitty graphics query", () => pty.output.includes("\x1b_Ga=q,i=31,"));
   await pty.send("\x1b[4;640;1200t\x1b[6;20;10t\x1b_Gi=31;OK\x1b\\\x1b_Gi=32;OK\x1b\\\x1b[?62;4c");
-  await pty.until("shell prompt", () => pty.output.includes("preview-ready>"));
+  await pty.until(
+    "shell prompt or welcome",
+    () => pty.output.includes("preview-ready>") || pty.output.includes("Welcome to Zellij"),
+  );
+  // The first-run wizard can take focus just after the shell prints its prompt.
+  await pty.pty.pump(500);
+  if (pty.output.includes("Welcome to Zellij")) await pty.send("\x03");
   const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
   await pty.send(`exec ${quote(process.execPath)} ${quote(import.meta.path)} --pane\r`);
   const placement = (offset: number) => {
     const output = pty.output.subarray(offset).toString();
-    const match = /\x1b_Ga=p,q=2,i=(\d+),p=(\d+),x=0,y=(\d+),w=(\d+),h=(\d+),/u.exec(output);
+    const match = /_Ga=p,q=2,i=(\d+),p=(\d+),x=0,y=(\d+),w=(\d+),h=(\d+),/u.exec(output);
     if (!match) return undefined;
     return {
       image: match[1],
@@ -51,12 +57,12 @@ async function verifyScrolling(pty: ZellijPty) {
     const offset = pty.output.length;
     await pty.send("x");
     const current = await pty.until(
-      `stream-${frame} and placement`,
-      () => pty.output.subarray(offset).includes(`stream-${frame}`) && placement(offset),
+      `stream-${String(frame)} and placement`,
+      () => pty.output.subarray(offset).includes(`stream-${String(frame)}`) && placement(offset),
     );
     const clipped = Math.max(0, frame - 2) * 20;
     assert.deepEqual(current, { ...first, y: clipped, height: first.height - clipped });
-    assert.doesNotMatch(pty.output.subarray(offset).toString(), /\x1b_Ga=[dtT],/u);
+    assert.doesNotMatch(pty.output.subarray(offset).toString(), /_Ga=[dtT],/u);
   }
   console.log("Live Zellij kept one Kitty placement through 10 updates and clipped 160 pixels without reuploading.");
 }
