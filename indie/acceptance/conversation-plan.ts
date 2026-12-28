@@ -23,8 +23,9 @@ const codingRequest = "Write the word ready to greeting.txt in this checkout and
 const progressRequest = "Mark the implementation done and start reviewing the result.";
 const planRequest =
   "Please prepare a work plan for the requested change. Save the draft for my review; do not execute it.";
+const planTitle = "Prepare the requested change";
 const proposal = {
-  summary: "Prepare the requested change",
+  summary: "**Prepare** the requested change\n\n- Preserve `greeting.txt`.\n- Verify its contents.",
   tasks: [
     {
       key: "change",
@@ -125,6 +126,16 @@ try {
   const { project, env, state } = await fixtureHome(home, {
     port: server.port,
     config: {
+      profile: {
+        lead: { provider: "fixture", model: "tiny", reasoning: "off" },
+        worker: { provider: "fixture", model: "gpt-6.1-sol", reasoning: "medium" },
+        reviewer: { provider: "fixture", model: "tiny", reasoning: "off" },
+        explorer: { provider: "fixture", model: "tiny", reasoning: "off" },
+        workerModels: {
+          fast: { provider: "fixture", model: "gpt-6.1-luna" },
+          advanced: { provider: "fixture", model: "gpt-6.1-astra" },
+        },
+      },
       beadsService: {
         url: `http://127.0.0.1:${String(server.port)}`,
         projectId: "a937016c-0f84-46a8-b579-333cbf926866",
@@ -165,7 +176,7 @@ console.log(session.getSessionFile());
     }
     await terminal.send(`${planRequest}\r`);
     await terminal.contains("The work plan is saved for your review");
-    await terminal.contains("Implement the requested change · standard · off");
+    await terminal.contains("Implement the requested change · ⊛ 6.1 \uE30D");
     assert.deepEqual(errors, []);
     using db = new Database(database, { readonly: true });
     const records = db.query<{ record: string }, []>("SELECT record FROM discoveries").all();
@@ -209,6 +220,10 @@ console.log(session.getSessionFile());
     assert.match(rail, /1\/2 done.*50%/u);
     assert(rail.includes("✓  Implement the requested change"));
     assert(rail.includes("◐  Review the completed change"));
+    assert.match(rail, /Implement the requested change +⊛ 6\.1 \uE30D *\n/u);
+    assert.match(rail, /Review the completed change +⊛ 6\.1 \uF005 ▆\s+Summary\s+Prepare the requested change/u);
+    assert.match(rail, /- Preserve greeting\.txt\.\s+- Verify its contents\./u);
+    assert.doesNotMatch(rail, /standard · off|advanced · high|\*\*|`greeting/u);
     await terminal.capture("conversation-plan-progress");
     await terminal.send("/plan\r");
     await terminal.contains("Enter details");
@@ -221,13 +236,16 @@ console.log(session.getSessionFile());
       () =>
         terminal
           .inspectorLines()
-          .some((line) => line.includes("› ") && line.includes("Implement the requested change  ·  standard · off")),
+          .some((line) => line.includes("› ") && line.includes("Implement the requested change  ·  ⊛ 6.1 \uE30D")),
       "The selected plan row did not show its worker assignment",
     );
-    terminal.attachedInspector(proposal.summary, "Enter details");
+    const inspector = terminal.attachedInspector(planTitle, "Enter details").join("\n");
+    assert.equal(inspector.split(planTitle).length, 2);
+    assert.match(inspector, /- Preserve greeting\.txt\./u);
+    assert.doesNotMatch(inspector, /\*\*|`greeting/u);
     await terminal.capture("conversation-plan-inspect");
     await terminal.send("\r");
-    for (const text of ["The native acceptance check passes.", "Capability Standard", "Reasoning Off"])
+    for (const text of ["The native acceptance check passes.", "Model fixture/gpt-6.1-sol", "Reasoning Off"])
       await terminal.contains(text);
     assert(
       terminal.screen.display.some((line) => line.includes("Make the bounded change") && line.includes("Assignment")),
@@ -235,19 +253,19 @@ console.log(session.getSessionFile());
     );
     await terminal.capture("conversation-plan-task");
     await terminal.resize(60, 24);
-    await terminal.contains("Capability Standard");
+    await terminal.contains("Model fixture/gpt-6.1-sol");
     await terminal.contains("Reasoning Off");
-    terminal.attachedInspector(proposal.summary, "Esc back");
+    terminal.attachedInspector(planTitle, "Esc back");
     await terminal.send("jjjj");
     await terminal.contains("Owned paths Entire isolated checkout");
     await terminal.contains("Delivery Choose a delivery policy");
-    terminal.attachedInspector(proposal.summary, "Esc back");
+    terminal.attachedInspector(planTitle, "Esc back");
     assert(!terminal.inspectorLines().some((line) => line.includes("( Proposed )")), terminal.text());
     await terminal.capture("conversation-plan-task");
     await terminal.send("\x1b");
     await terminal.contains("Enter details");
     await terminal.send("j\r");
-    await terminal.contains("Capability Advanced");
+    await terminal.contains("Model fixture/gpt-6.1-astra");
     await terminal.contains("Reasoning High");
     await terminal.capture("conversation-plan-reasoning-on");
     await terminal.send("\x1b");
@@ -281,6 +299,7 @@ console.log(session.getSessionFile());
   try {
     await resumed.waitForRail();
     assert.match(resumed.railText(), /1\/2 done.*50%/u);
+    assert.match(resumed.railText(), /⊛ 6\.1 \uF005 ▆/u);
     await resumed.send("/plan\r");
     await resumed.contains("x reopen");
     await resumed.send("x");

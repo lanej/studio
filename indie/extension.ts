@@ -52,16 +52,21 @@ interface ManagedLead {
 
 // Pi collects extension shortcuts during loading. Invalid configuration is reported
 // by session initialization; a managed lead must still install its other controls.
-export async function loadLeadKeybindings(): Promise<PaneKeybindings> {
+async function loadStartupConfig(): Promise<StudioConfig | undefined> {
   try {
-    return (await loadConfig()).keybindings;
+    return await loadConfig();
   } catch {
-    return defaultPaneKeybindings;
+    return undefined;
   }
 }
 
+export async function loadLeadKeybindings(): Promise<PaneKeybindings> {
+  return (await loadStartupConfig())?.keybindings ?? defaultPaneKeybindings;
+}
+
 export default async function studioExtension(pi: ExtensionAPI, managed?: ManagedLead): Promise<void> {
-  registerStudio(pi, managed, await loadLeadKeybindings());
+  const config = await loadStartupConfig();
+  registerStudio(pi, managed, config?.keybindings ?? defaultPaneKeybindings, config?.profile);
   if (managed === undefined) await registerPersonalMemory(pi);
 }
 
@@ -69,6 +74,7 @@ export function registerStudio(
   pi: ExtensionAPI,
   managed: ManagedLead | undefined,
   keybindings: PaneKeybindings,
+  startupProfile?: StudioConfig["profile"],
 ): OpenTasks {
   registerPlanningDocuments(pi);
   registerAttendance(pi);
@@ -96,6 +102,8 @@ export function registerStudio(
         keybindings,
       )
     : undefined;
+  // A resumed plan can paint before the session initialization hook runs.
+  discovery?.setWorkerProfile(startupProfile);
   if (discovery) registerProjectPolicy(pi, (ctx) => discovery.runtimeHandoff(ctx)?.target);
   const webPackage = process.env["STUDIO_LEAD_WEB_PACKAGE"] ?? "";
   if (discovery && webPackage !== "" && process.env["STUDIO_ATTEMPT"] === undefined) {
@@ -180,6 +188,7 @@ export function registerStudio(
       ctx.ui.setStatus("studio", undefined);
       const config = await loadConfig();
       if (generation !== lifecycle) return;
+      discovery?.setWorkerProfile(config.profile);
       trimConfig = config.idleTrim;
       const mode = piModeSchema.parse(ctx.mode);
       displayRefresh = config.display.refresh;
@@ -394,12 +403,14 @@ export function registerStudio(
         return;
       }
       try {
-        const { lead } = requireProfile(await loadConfig());
+        const profile = requireProfile(await loadConfig());
+        const { lead } = profile;
         const model = ctx.modelRegistry.find(lead.provider, lead.model);
         if (!model || !runtimeModelAllowed(undefined, model) || !(await pi.setModel(model)))
           throw new Error(
             `Cannot apply ${lead.provider}/${lead.model}. Check its Pi registry entry and authentication; the current model is still active.`,
           );
+        discovery?.setWorkerProfile(profile);
         pi.setThinkingLevel(lead.reasoning);
         await delegation.refresh(ctx);
       } catch (error) {

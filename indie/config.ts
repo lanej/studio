@@ -310,12 +310,23 @@ export function requireProfile(config: StudioConfig): NonNullable<StudioConfig["
   return config.profile;
 }
 
-export function workerForTask(roles: z.infer<typeof profile>, assignment?: TaskAssignment): ModelSelection {
-  if (!assignment) return roles.worker;
+/** A missing optional tier can be displayed while a draft is still being edited. */
+export function configuredWorker(
+  profile: StudioConfig["profile"],
+  assignment?: TaskAssignment,
+): ModelSelection | undefined {
+  if (!profile || !assignment) return profile?.worker;
   const model =
-    assignment.capability === ModelCapability.Standard ? roles.worker : roles.workerModels[assignment.capability];
-  if (!model) throw new Error(`Configure the ${assignment.capability} worker model first`);
-  return { ...model, reasoning: assignment.reasoning };
+    assignment.capability === ModelCapability.Standard ? profile.worker : profile.workerModels[assignment.capability];
+  return model && { ...model, reasoning: assignment.reasoning };
+}
+
+export function workerForTask(roles: z.infer<typeof profile>, assignment?: TaskAssignment): ModelSelection {
+  const worker = configuredWorker(roles, assignment);
+  if (!worker) {
+    throw new Error(`Configure the ${assignment?.capability ?? ModelCapability.Standard} worker model first`);
+  }
+  return worker;
 }
 
 export function personalMemoryEligible(): boolean {

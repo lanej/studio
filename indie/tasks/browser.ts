@@ -355,11 +355,13 @@ export class TaskBrowser {
         : taskStatusGlyph(row.task.status, this.theme);
       const branch = taskTreeConnectors(row.branch ?? "", selected, this.theme);
       const label = `${branch}${glyph} ${plain(row.task.title)}${row.warning === undefined ? "" : ` ${sageUI.symbols["diagnostic.warning"]}`}`;
+      const recorded = taskWorkerAssignment(row.task);
       const content = withTaskAssignment(
         label,
-        taskWorkerAssignment(row.task)?.assignment,
+        recorded?.assignment,
         treeOrigin + contentWidth,
         (text) => this.theme.fg("muted", text),
+        recorded?.worker,
       );
       const visible = truncateToWidth(
         sliceByColumn(content, treeOrigin, visibleWidth(content), true),

@@ -1,3 +1,4 @@
+import { renderPlanSummary } from "../planning/summary.ts";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { ConditionState, conditionMark, selectorText } from "@lanej/pi-components";
@@ -48,11 +49,12 @@ function specificationRows(
   const status = !spec
     ? "No saved specification"
     : `${spec.status === SpecStatus.Frozen ? "◆ Frozen" : "◇ Draft"} · v${String(spec.version)}`;
-  const objective = inline(spec?.draft?.objective ?? draft.summary);
-  return [
-    ...wrapTextWithAnsi([heading(theme, "Specification", status), ...badges].join("   "), width),
-    ...wrapTextWithAnsi(theme.fg("text", objective), width),
-  ];
+  const objective = spec?.draft?.objective;
+  const lines =
+    objective === undefined
+      ? renderPlanSummary(draft.summary, width)
+      : wrapTextWithAnsi(theme.fg("text", inline(objective)), width);
+  return [...wrapTextWithAnsi([heading(theme, "Specification", status), ...badges].join("   "), width), ...lines];
 }
 
 export function beadNames(draft: LeadDraft): ReadonlyMap<string, string> {

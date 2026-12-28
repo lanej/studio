@@ -303,6 +303,7 @@ export function registerSocratesPresentation(
   const renders = new Set<() => void>();
   let snapshot: SocratesPresentation | undefined;
   let binding: SocratesObservation | undefined;
+  let workerProfile: ImplementationSource["workerProfile"];
   let mounted = false;
   // Remember each layout independently when a terminal or Zellij pane is resized.
   let sidebarOpen = true;
@@ -344,7 +345,7 @@ export function registerSocratesPresentation(
               observed?.state === "unavailable" ? (observed.message ?? "Beads could not be read.") : undefined,
           };
     workerPane.setRows(workers.rows, workers.evidenceError, observed?.state === "loading");
-    snapshot = !binding ? undefined : socratesPresentation(binding, live, observed);
+    snapshot = !binding ? undefined : socratesPresentation({ ...binding, workerProfile }, live, observed);
     render();
   }
   const watch = createImplementationWatch({ changed: project });
@@ -687,6 +688,11 @@ export function registerSocratesPresentation(
     if (snapshot) resizeStatus(true);
   }
   return {
+    workerProfile: () => workerProfile,
+    setWorkerProfile: (profile: ImplementationSource["workerProfile"]) => {
+      workerProfile = profile;
+      if (binding) project();
+    },
     refresh,
     inspect,
     open,

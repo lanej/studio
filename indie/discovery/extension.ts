@@ -4,6 +4,7 @@ import { requirePlanningDocumentHooks } from "../planning/document-hooks.ts";
 import type { PaneKeybindings } from "../components/pane-keybindings.ts";
 import type { OpenTasks } from "../tasks/panel.ts";
 import { renderPlanCall } from "../planning/renderer.ts";
+import { planSummaryGuidance, planSummaryTitle } from "../planning/summary.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { randomUUID } from "node:crypto";
@@ -250,6 +251,7 @@ export function registerDiscovery(
       };
     const config = await loadConfig();
     const roles = config.profile;
+    socrates.setWorkerProfile(roles);
     const capabilities = Object.values(ModelCapability)
       .filter((tier) => tier === ModelCapability.Standard || roles?.workerModels[tier] !== undefined)
       .map((capability) => {
@@ -723,7 +725,7 @@ export function registerDiscovery(
   });
   pi.registerTool({
     name: "draft_implementation_plan",
-    renderCall: renderPlanCall,
+    renderCall: (args, theme, context) => renderPlanCall(args, theme, context, socrates.workerProfile),
     label: "Draft work breakdown",
     description:
       "Save proposed beads with scope, requirements, dependencies, acceptance, verification, and a worker capability and reasoning level per task. Standard uses the profile's worker model. During Morris discovery, revise the breakdown when an answer affects the work. Use draft_socrates_specification to reassess the affected properties. Outside discovery, use only for an explicitly requested local plan.",
@@ -734,11 +736,11 @@ export function registerDiscovery(
             "Required when replacing an existing plan. Use the exact revision from the document snapshot used to prepare this candidate.",
         }),
       ),
-      summary: Type.String(),
+      summary: Type.String({ description: planSummaryGuidance }),
       tasks: Type.Array(
         Type.Object({
           key: Type.String(),
-          title: Type.String(),
+          title: Type.String({ description: "One short action in plain text. Omit Markdown and status markers." }),
           description: Type.String(),
           acceptance: Type.String(),
           blockedBy: Type.Optional(Type.Array(Type.String())),
@@ -766,7 +768,7 @@ export function registerDiscovery(
       if (draft.tasks.some((task) => task.assignment === undefined))
         throw new Error("Specify worker capability and reasoning for every task");
       if (locate(ctx) === undefined) {
-        create(ctx, draft.summary);
+        create(ctx, planSummaryTitle(draft.summary));
         documents.capture(ctx);
       }
       const record = await requireBinding(ctx);
@@ -1185,6 +1187,7 @@ export function registerDiscovery(
   pi.on("session_before_switch", () => (documentActionBusy() ? { cancel: true } : undefined));
   pi.on("session_before_fork", () => (documentActionBusy() ? { cancel: true } : undefined));
   return {
+    setWorkerProfile: socrates.setWorkerProfile,
     pending: documentActionBusy,
     blocksConversationInput(ctx: ExtensionContext): boolean {
       const exchange = selectedRecord(ctx)?.specification?.exchange;

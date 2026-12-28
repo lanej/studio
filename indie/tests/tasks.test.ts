@@ -686,9 +686,9 @@ await test("compact task browser keeps titles, hides identity, follows dependenc
     () => {},
   );
   const render = () => browser.render(60).map(stripAnsi).join("\n");
-  assert.match(render(), / Reject the unsafe result +· +fast · low/u);
+  assert.match(render(), / Reject the unsafe result +· +fixture-fast ▂/u);
   assert.match(browser.render(34).map(stripAnsi).join("\n"), / Reject the unsafe result/u);
-  assert.doesNotMatch(browser.render(34).map(stripAnsi).join("\n"), /fast · low/u);
+  assert.doesNotMatch(browser.render(34).map(stripAnsi).join("\n"), /fixture-fast ▂/u);
   assert.doesNotMatch(render(), /canonical-long|in_progress|Status:/u);
   browser.handleInput("j");
   render();

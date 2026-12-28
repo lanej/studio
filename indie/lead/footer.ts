@@ -1,7 +1,6 @@
 import { configuredThemeVariables, usesThemeBase } from "../components/theme-identity.ts";
 import { homedir } from "node:os";
 import { isAbsolute, relative, sep } from "node:path";
-import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ExtensionContext, SessionEntry, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { parseColor, sliceByColumn, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { z } from "zod";
@@ -11,16 +10,14 @@ import { githubLink } from "../components/github-links.ts";
 import { LeadMode } from "../planning/plan.ts";
 import { run } from "../process.ts";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
-import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import sageSymbols from "../resources/sage-statusline.json" with { type: "json" };
-import { AttendanceLabel, FooterStatus } from "../components/status.ts";
+import { agentGlyph, AttendanceLabel, compactModelLabel, FooterStatus, reasoningGlyph } from "../components/status.ts";
 import { isEntry, isMessageRole, PiEntryType, PiMessageRole } from "../integrations/pi-contract.ts";
 
 const clean = (value: string) => value.replace(/\p{Cc}/gu, " ").trim();
 const separator = " ";
 const tokenCount = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const indieGlyph = "✦";
-const agentGlyph = "✧";
 const thinkingTokenGlyph = "\u{F09D1}";
 const sageFooter = {
   background: parseColor(sage.vars.footerBg),
@@ -58,35 +55,9 @@ const modeGlyph = {
   [LeadMode.Implementing]: ["implementing", "accent"],
 } satisfies Record<LeadMode, [keyof typeof sageSymbols, ThemeColor]>;
 
-const reasoningGlyph = {
-  [ReasoningLevel.Off]: sageUI.symbols["model.reasoning.off"],
-  [ReasoningLevel.Minimal]: sageUI.symbols["model.reasoning.minimal"],
-  [ReasoningLevel.Low]: sageUI.symbols["model.reasoning.low"],
-  [ReasoningLevel.Medium]: sageUI.symbols["model.reasoning.medium"],
-  [ReasoningLevel.High]: sageUI.symbols["model.reasoning.high"],
-  [ReasoningLevel.ExtraHigh]: sageUI.symbols["model.reasoning.extra_high"],
-  max: sageUI.symbols["model.reasoning.extra_high"],
-} satisfies Record<ModelThinkingLevel, string>;
 const reasoningLevelSchema = z.enum([...Object.values(ReasoningLevel), "max"]);
 
-const modelVariantGlyph = new Map([
-  ["sol", "\uE30D"],
-  ["luna", "\uF186"],
-  ["terra", "\uF0AC"],
-  ["astra", "\uF005"],
-]);
-
-export function footerModelLabel(id: string): string {
-  const [, gpt, reasoning, variant] =
-    /^(?:openai\.)?(?:gpt-(\d+(?:\.\d+)?o?)|(o\d+))(?:-([a-z0-9][a-z0-9-]*))?$/u.exec(id) ?? [];
-  const version = gpt ?? reasoning;
-  if (version === undefined) return id;
-  const name =
-    variant === undefined
-      ? ""
-      : (modelVariantGlyph.get(variant) ?? `${variant.charAt(0).toUpperCase()}${variant.slice(1)}`);
-  return name === "" ? `⊛ ${version}` : `⊛ ${version} ${name}`;
-}
+export { compactModelLabel as footerModelLabel } from "../components/status.ts";
 
 function entryUsage(entry: SessionEntry) {
   if (isEntry(entry, PiEntryType.Message)) {
@@ -230,7 +201,7 @@ export function renderSessionFooter(width: number, theme: Theme, session: Sessio
   const plan = z.enum(LeadMode).safeParse(statuses.get(FooterStatus.Plan));
   const mode = plan.success ? modeGlyph[plan.data] : undefined;
 
-  const model = footerModelLabel(clean(session.model));
+  const model = compactModelLabel(clean(session.model));
   const usage = session.percent;
   const level = reasoningLevelSchema.safeParse(session.reasoning);
   const activeEffort = session.hasReasoning && level.success ? level.data : undefined;
