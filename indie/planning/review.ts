@@ -1,3 +1,4 @@
+import { renderPlanSummary } from "./summary.ts";
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
@@ -78,7 +79,7 @@ export function renderPlanReview(
   if (publications.length > 0)
     overview.push("", ...section("PR publication", overviewWidth), ...renderFields(publications, theme, overviewWidth));
 
-  overview.push("", ...section("Plan summary", overviewWidth), ...wrap(draft.summary, overviewWidth));
+  overview.push("", ...section("Plan summary", overviewWidth), ...renderPlanSummary(draft.summary, overviewWidth));
   if (draft.pullRequestMerge !== undefined)
     overview.push(...renderFields([{ label: "PR merge", value: draft.pullRequestMerge }], theme, overviewWidth));
   overview.push(

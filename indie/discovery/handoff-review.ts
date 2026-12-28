@@ -1,3 +1,4 @@
+import { renderPlanSummary } from "../planning/summary.ts";
 import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyLabel } from "../components/pane-keybindings.ts";
 import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { hyperlink, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
@@ -135,7 +136,7 @@ function beadDetails(
         : field("After", task.blockedBy.map((key) => names.get(key) ?? selectorText(key)).join(" · "))),
     ];
   });
-  return tasks.length === 0 ? wrap(selectorText(draft.summary)) : tasks.slice(1);
+  return tasks.length === 0 ? renderPlanSummary(draft.summary, width) : tasks.slice(1);
 }
 
 type ReviewSection = (typeof sections)[number];

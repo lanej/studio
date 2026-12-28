@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { HandoffPhase, LocalTaskStatus } from "../discovery/model.ts";
-import { DefaultProvider, ReasoningLevel, runtimeProjectSchema } from "../config.ts";
+import {
+  configSchema,
+  exampleConfig,
+  DefaultProvider,
+  ModelCapability,
+  ReasoningLevel,
+  runtimeProjectSchema,
+  workerForTask,
+} from "../config.ts";
 import { LeadMode, draftSchema, planDigest } from "../planning/plan.ts";
 import { beadSchema } from "../tasks/service-contracts.ts";
 import { TaskBeads } from "../tasks/service.ts";
@@ -211,12 +219,25 @@ await test("the local plan sidebar uses spare rows for the full summary and task
   for (const width of [56, 36]) {
     const rows = renderStatusSidebar(snapshot, sidebarTheme, width, 18);
     assert.ok(rows.every((line) => visibleWidth(line) === width));
-    const text = rows
-      .slice(2)
-      .map((line) => line.slice(2).replace(/^[│○]/u, "").trim())
-      .join(" ")
-      .trim();
-    assert.equal(text, [summary, ...titles].join(" "));
+    const content = rows.map((line) => line.slice(2).trimEnd());
+    assert.equal(content[2], "");
+    const heading = content.indexOf("Summary");
+    assert.ok(heading > 3);
+    assert.equal(content[heading - 1], "");
+    const tasks = content.slice(3, heading - 1).map((line) =>
+      line
+        .replace(/^[│○]/u, "")
+        .replace(/✧ A ▆$/u, "")
+        .trim(),
+    );
+    assert.equal(tasks.filter(Boolean).join(" "), titles.join(" "));
+    assert.equal(
+      content
+        .slice(heading + 1)
+        .filter(Boolean)
+        .join(" "),
+      summary,
+    );
   }
   const graph = renderSidebarGraph(implementation, sidebarTheme, 20);
   const short = fitSidebarGraph(graph, 3, sidebarTheme);
@@ -226,6 +247,134 @@ await test("the local plan sidebar uses spare rows for the full summary and task
   assert.ok(short.every((line) => visibleWidth(line) <= 20));
   const single = renderSidebarGraph({ ...implementation, rows: implementation.rows.slice(0, 1) }, sidebarTheme, 20);
   assert.match(fitSidebarGraph(single, 2, sidebarTheme).at(-1) ?? "", /…$/u);
+});
+
+await test("local plans prioritize whole tasks and separate long context from the checklist", () => {
+  const summary =
+    "Restore saved transcripts without dropping evidence. Keep a copy of each archive before restoring it. Verify the result against the original.";
+  const implementation = implementationPresentation({
+    revision,
+    leadPlan: { mode: LeadMode.Planning, draft: { ...draft, summary } },
+  });
+  const view = (width: number, height: number, text = summary) => {
+    const snapshot = {
+      implementation,
+      dockColumns: [{ ...implementationColumn(implementation), summary: text }],
+      prioritizeSpecification: false,
+    };
+    const rows = renderStatusSidebar(snapshot, sidebarTheme, width, height);
+    assert.equal(rows.length, height);
+    assert.ok(rows.every((line) => visibleWidth(line) === width));
+    return rows.map((line) => line.slice(2).trimEnd());
+  };
+  const wide = view(76, 18);
+  assert.equal(wide[2], "");
+  assert.match(wide[3] ?? "", /^○ {2}Restore transcripts +✧ A ▆$/u);
+  assert.deepEqual(wide.slice(4, 8), ["│", "○  Verify recovery", "", "Summary"]);
+  assert.doesNotMatch(wide.join("\n"), /advanced|high/u);
+  const points = view(44, 18).slice(8).filter(Boolean);
+  assert.equal(points.map((line) => line.slice(2)).join(" "), summary);
+  assert.equal(points.filter((line) => line.startsWith("• ")).length, 3);
+  assert.equal(points[1]?.startsWith("  "), true);
+  assert.deepEqual(view(44, 12, "First line\nSecond line").slice(8, 10), ["First line", "Second line"]);
+  const clipped = view(44, 9).at(-1);
+  assert.match(clipped ?? "", /^• .*…$/u);
+  for (let height = 5; height <= 8; height++) {
+    const tight = view(76, height).join("\n");
+    assert.match(tight, /Restore transcripts +✧ A ▆\n│\n○ {2}Verify recovery/u);
+    assert.doesNotMatch(tight, /Summary|advanced/u);
+  }
+  assert.ok(view(76, 4).includes("+1 more · /plan"));
+  assert.match(
+    renderSidebarGraph(implementationPresentation(proposed), sidebarTheme, 76).lines[0] ?? "",
+    /advanced · high/u,
+  );
+});
+
+await test("local worker settings stay aligned when task titles wrap", () => {
+  const tasks = [
+    { capability: "fast", reasoning: "minimal", title: "Inspect archived data" },
+    { capability: "standard", reasoning: "medium", title: "Restore all archived records including 東京 shipments" },
+    { capability: "advanced", reasoning: "high", title: "Verify all rows" },
+    { capability: "standard", reasoning: "off", title: "Write the report" },
+  ].map(({ capability, reasoning, title }, i) => ({
+    key: `task${String(i)}`,
+    title,
+    description: title,
+    acceptance: title,
+    assignment: { capability, reasoning },
+    blockedBy: i === 0 ? [] : [`task${String(i - 1)}`],
+  }));
+  const implementation = implementationPresentation({
+    revision,
+    leadPlan: { mode: LeadMode.Planning, draft: draftSchema.parse({ summary: "Restore archives", tasks }) },
+  });
+  const narrow = renderSidebarGraph(implementation, sidebarTheme, 24);
+  assert.match(fitSidebarGraph(narrow, 2, sidebarTheme)[0] ?? "", /… +✧ F ▁$/u);
+  for (const width of [33, 40, 69]) {
+    const graph = renderSidebarGraph(implementation, sidebarTheme, width);
+    assert.ok(graph.lines.every((line) => visibleWidth(line) <= width));
+    const labels = graph.lines.filter((line) => line.includes("✧"));
+    assert.deepEqual(
+      labels.map((line) => line.slice(-5)),
+      ["✧ F ▁", "✧ S ▄", "✧ A ▆", "✧ S  "],
+    );
+    assert.ok(labels.every((line) => visibleWidth(line) === width));
+    const text = graph.lines
+      .map((line) => line.replace(/✧.*$/u, "").slice(3).trim())
+      .filter(Boolean)
+      .join(" ");
+    assert.equal(text, tasks.map((task) => task.title).join(" "));
+  }
+});
+
+await test("draft labels follow worker configuration while approved models stay pinned", () => {
+  const profile = configSchema.parse({
+    profile: {
+      ...exampleConfig.profile,
+      worker: { provider: "fixture", model: "openai.gpt-6.1-sol", reasoning: "off" },
+      workerModels: { advanced: { provider: "fixture", model: "gpt-6.1-astra" } },
+    },
+  }).profile;
+  assert.ok(profile);
+  const source: ImplementationSource = {
+    revision,
+    leadPlan: { mode: LeadMode.Planning, draft },
+    workerProfile: profile,
+  };
+  const plan = implementationPresentation(source);
+  assert.deepEqual(plan.rows[0]?.worker, workerForTask(profile, draft.tasks[0]?.assignment));
+  assert.deepEqual(plan.rows[1]?.worker, profile.worker);
+  assert.match(plan.rows[0].details, /Model · fixture\/gpt-6.1-astra/u);
+  const lines = renderSidebarGraph(plan, sidebarTheme, 50).lines;
+  assert.match(lines[0] ?? "", /⊛ 6\.1 \uF005 ▆$/u);
+  assert.match(lines[2] ?? "", /⊛ 6\.1 \uE30D *$/u);
+  const pinned = implementationPresentation({ ...approved, workerProfile: profile });
+  assert.equal(pinned.rows[0]?.worker?.model, "fixture-advanced");
+  assert.equal(pinned.rows[1]?.worker, undefined);
+  assert.match(renderSidebarGraph(pinned, sidebarTheme, 50).lines[0] ?? "", /fixture-advanced ▆$/u);
+  const unresolved = implementationPresentation({ ...source, workerProfile: { ...profile, workerModels: {} } });
+  assert.equal(unresolved.rows[0]?.worker, undefined);
+  assert.match(renderSidebarGraph(unresolved, sidebarTheme, 50).lines[0] ?? "", /✧ A ▆$/u);
+  assert.throws(
+    () => workerForTask(profile, { capability: ModelCapability.Fast, reasoning: ReasoningLevel.Low }),
+    /Configure the fast worker/u,
+  );
+});
+
+await test("long custom worker names leave space for wrapped titles and reasoning", () => {
+  const model = "team/very-long-configured-model-name-v3";
+  const workerProfile = configSchema.parse({
+    profile: {
+      ...exampleConfig.profile,
+      workerModels: { advanced: { provider: "fixture", model } },
+    },
+  }).profile;
+  const plan = implementationPresentation({ revision, leadPlan: { mode: LeadMode.Planning, draft }, workerProfile });
+  const graph = renderSidebarGraph(plan, sidebarTheme, 33);
+  assert.ok(graph.lines.every((line) => visibleWidth(line) <= 33));
+  assert.match(stripTerminalSequences(graph.lines[0] ?? ""), /team\/.*… ▆$/u);
+  assert.ok(plan.rows[0]?.details.includes(model) === true);
 });
 
 await test("sidebar draws dependency forks and joins, clipping at task boundaries", () => {

@@ -4,7 +4,8 @@ import sage from "../resources/sage-midnight.json" with { type: "json" };
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { parseColor, visibleWidth } from "@earendil-works/pi-tui";
 import { knownTaskStatus, TaskStatus } from "./contracts.ts";
-import type { TaskAssignment } from "../config.ts";
+import { compactModelLabel, reasoningGlyph } from "../components/status.ts";
+import type { ModelSelection, TaskAssignment } from "../config.ts";
 
 const statusTones = {
   [TaskStatus.Open]: { glyph: sageUI.symbols["task.open"], tone: "muted" },
@@ -34,12 +35,21 @@ export function taskTreeConnectors(
   return theme.style(connectors, { fg: parseColor(sageUI.roles[role]) });
 }
 
+export function workerModelLabel(worker: ModelSelection): string {
+  return compactModelLabel(worker.model.replace(/\p{Cc}/gu, " ").trim());
+}
+
 export function withTaskAssignment(
   row: string,
   assignment: TaskAssignment | undefined,
   width: number,
   muted: (text: string) => string,
+  worker?: ModelSelection,
 ): string {
+  if (worker) {
+    const suffix = `  ·  ${workerModelLabel(worker)} ${reasoningGlyph[worker.reasoning]}`.trimEnd();
+    return visibleWidth(row) + visibleWidth(suffix) <= width ? row + muted(suffix) : row;
+  }
   if (!assignment) return row;
   const suffix = `  ·  ${assignment.capability} · ${assignment.reasoning}`;
   return visibleWidth(row) + visibleWidth(suffix) <= width ? row + muted(suffix) : row;

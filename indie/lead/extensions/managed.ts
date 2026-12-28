@@ -7,6 +7,7 @@ import { admittedDiagramAlias } from "../../model-tools/extension.ts";
 import { diagramTool } from "../../diagram/extension.ts";
 import { mermaidTool } from "../../diagram/mermaid-tool.ts";
 import { renderPlanCall } from "../../planning/renderer.ts";
+import { planSummaryGuidance } from "../../planning/summary.ts";
 import { lspTool, renameTool } from "../../code-intelligence/extension.ts";
 import { githubLink, renderReferences } from "../../components/github-links.ts";
 import { FooterStatus } from "../../components/status.ts";
@@ -195,11 +196,11 @@ export function registerLeadControls(
             "Required when replacing an existing plan. Use the exact revision from the document snapshot used to prepare this candidate.",
         }),
       ),
-      summary: Type.String(),
+      summary: Type.String({ description: planSummaryGuidance }),
       tasks: Type.Array(
         Type.Object({
           key: Type.String(),
-          title: Type.String(),
+          title: Type.String({ description: "One short action in plain text. Omit Markdown and status markers." }),
           description: Type.String(),
           acceptance: Type.String(),
           blockedBy: Type.Optional(Type.Array(Type.String())),

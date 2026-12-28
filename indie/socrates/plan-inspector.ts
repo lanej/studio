@@ -14,6 +14,7 @@ import {
   statusPaint,
   type StatusTheme,
 } from "@lanej/pi-components";
+import { renderPlanSummary } from "../planning/summary.ts";
 import { planGraph, planGraphColor, renderGraphPrefix } from "../planning/graph-renderer.ts";
 import { withTaskAssignment } from "../tasks/presentation.ts";
 import { implementationColumn, planTaskMark } from "./columns.ts";
@@ -87,17 +88,13 @@ export function createPlanInspector(
     const counts = renderStatusCounts(column.counts ?? [], options.theme);
     const header = [[status, counts].filter(Boolean).join("   ")];
     if (column.summary !== undefined) {
-      const summary = wrapTextWithAnsi(oneLine(column.summary), width);
       const limit = Math.min(3, Math.max(1, height - 6));
       header.push(
-        ...summary
-          .slice(0, limit)
-          .map((line, i) =>
-            theme.fg(
-              "muted",
-              i === limit - 1 && summary.length > limit ? `${truncateToWidth(line.trimEnd(), width - 1, "")}…` : line,
-            ),
-          ),
+        ...renderPlanSummary(column.summary, width, {
+          height: limit,
+          color: options.theme.muted,
+          title: options.title,
+        }),
       );
     }
     header.push("");
@@ -169,8 +166,12 @@ export function createPlanInspector(
         const current = index === selected;
         const pointer = current ? theme.fg("accent", "› ") : "  ";
         const row = truncateToWidth(
-          withTaskAssignment(`${pointer}${prefix}  ${label}`, item.assignment, width, (text) =>
-            theme.fg("muted", text),
+          withTaskAssignment(
+            `${pointer}${prefix}  ${label}`,
+            item.assignment,
+            width,
+            (text) => theme.fg("muted", text),
+            item.worker,
           ),
           width,
         );
