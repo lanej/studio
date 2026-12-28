@@ -9,7 +9,9 @@ import { IdleSession, type IdleSessionHost } from "../sessions/idle.ts";
 
 await test("menu persistence preserves comments, explicit overrides, and a symlinked configuration", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "studio-policy-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
   const target = join(dir, "shared.toml");
   const path = join(dir, "studio.toml");
   const original =
@@ -30,7 +32,9 @@ await test("menu persistence preserves comments, explicit overrides, and a symli
 
 await test("first write and JSON compatibility preserve other policies and refuse malformed configuration", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "studio-policy-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
   const toml = join(dir, "new.toml");
   assert.equal(persistIdlePolicy(toml, "idleTrim", false).idleTrim.enabled, false);
   assert.equal((await loadConfig(toml)).idleCompaction.enabled, true);
@@ -79,10 +83,11 @@ await test("idle compaction toggle cancels pending work and preserves history an
   assert.equal(idle.compactAt, undefined);
   idle.setEnabled(true);
   assert.ok(idle.compactAt);
-  const stale = callback;
+  const stale = pending();
+  assert.ok(stale);
   idle.setEnabled(false);
   assert.equal(pending(), undefined);
-  stale?.();
+  stale();
   assert.equal(requests, 0);
   idle.setEnabled(true);
   pending()?.();

@@ -308,7 +308,9 @@ export function registerStudio(
           label: "Idle compaction",
           description: "Compact after the configured idle time and context threshold",
           get: () => config.idleCompaction.enabled,
-          set: (enabled) => change("idleCompaction", enabled),
+          set: (enabled) => {
+            change("idleCompaction", enabled);
+          },
         },
         ...(trim
           ? [
@@ -317,7 +319,9 @@ export function registerStudio(
                 label: "Auto-trim",
                 description: "Omit recoverable older reads after prompt-cache expiry",
                 get: () => config.idleTrim.enabled,
-                set: (enabled: boolean) => change("idleTrim", enabled),
+                set: (enabled: boolean) => {
+                  change("idleTrim", enabled);
+                },
               },
             ]
           : []),
