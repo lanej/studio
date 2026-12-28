@@ -10,6 +10,7 @@ import { link, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "no
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { selectorText } from "@lanej/pi-components";
 import { processFailure, signalProcessGroup } from "../process.ts";
+import { diagramBounds, diagramRasterScale } from "./mermaid-layout.ts";
 import { mermaidTheme } from "./mermaid-theme.ts";
 import { findMermaidBrowser, missingMermaidBrowser } from "./mermaid-browser.ts";
 
@@ -168,7 +169,7 @@ export async function renderMermaidArtifact(
   const digest = createHash("sha256").update(source, "utf8").digest("hex");
   const directory = resolve(root, digest);
   const renderDirectory = `rendered-${createHash("sha256")
-    .update(JSON.stringify({ config: siteConfig, background: background.toUpperCase() }))
+    .update(JSON.stringify({ config: siteConfig, background: background.toUpperCase(), rasterPolicy: 1 }))
     .digest("hex")}`;
   await mkdir(directory, { recursive: true, mode: 0o700 });
   if (!(await lstat(directory)).isDirectory()) throw new Error("Mermaid artifact path is not a directory");
@@ -219,6 +220,11 @@ export async function renderMermaidArtifact(
         const destination = join(drafts, `diagram.${format}`);
         // Older mmdc versions accept Sage Midnight's "base" theme in the config but reject it via -t.
         const args = ["-i", input, "-o", destination, "-c", config, "-b", background];
+        if (format === "png") {
+          const svg = await readFile(join(missing.includes("svg") ? drafts : output, "diagram.svg"), "utf8");
+          const scale = diagramRasterScale(diagramBounds(svg));
+          if (scale > 1) args.push("-s", String(scale));
+        }
         try {
           await runRenderer(
             options.executable ?? "mmdc",

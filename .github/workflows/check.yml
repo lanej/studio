@@ -231,6 +231,16 @@ jobs:
           echo "$RUNNER_TEMP/studio-terminal-tools/bin" >> "$GITHUB_PATH"
       - name: Verify scrolling images in live Zellij
         run: bun acceptance/streaming-images.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install Mermaid CLI for viewport acceptance
+        run: |
+          PUPPETEER_SKIP_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/mermaid-cli" --no-audit --no-fund @mermaid-js/mermaid-cli@12.2.0
+          echo "PUPPETEER_EXECUTABLE_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/mermaid-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Verify Mermaid layout across live Zellij viewport sizes
+        run: bun acceptance/mermaid-viewport.ts
       - name: Verify the native document workflow
         run: |
           bun run test:documents-native -- --output "$RUNNER_TEMP/document-evidence"
