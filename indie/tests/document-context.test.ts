@@ -43,6 +43,7 @@ test("unchanged content is not reinjected; deltas require a visible exact base",
   const first = baseline(documentUpdates([], [initial]));
   assert.equal(documentUpdates([first], [initial]), undefined);
   const change = documentUpdates([first], [revised]);
+  assert.ok(change);
   assert.ok(change?.includes("Verified changed result 3"));
   assert.ok(change?.includes("baseRevision"));
   assert.ok(change.length < initial.markdown.length / 3);
