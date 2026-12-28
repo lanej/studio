@@ -30,6 +30,7 @@ export function couldStartChild(name: string): boolean {
 export class IdleSession {
   private controller: IdleCompactor | undefined;
   private settled = false;
+  private enabled = true;
   private dialogs = 0;
   private childWork = false;
 
@@ -42,8 +43,15 @@ export class IdleSession {
     this.childWork = false;
   }
 
-  initialize(host: IdleSessionHost, idleMs: number, minimumPercent: number, restoredHistory: string | null): void {
+  initialize(
+    host: IdleSessionHost,
+    idleMs: number,
+    minimumPercent: number,
+    restoredHistory: string | null,
+    enabled = true,
+  ): void {
     this.stop();
+    this.enabled = enabled;
     this.settled = host.snapshot().settled;
     this.dialogs = 0;
     this.controller = new IdleCompactor(
@@ -63,7 +71,18 @@ export class IdleSession {
       minimumPercent,
     );
     this.controller.restore(restoredHistory);
-    if (this.settled) this.controller.settled();
+    this.arm();
+  }
+
+  setEnabled(enabled: boolean): void {
+    if (this.enabled === enabled) return;
+    this.enabled = enabled;
+    this.activity();
+    this.arm();
+  }
+
+  private arm(): void {
+    if (this.enabled && this.settled) this.controller?.settled();
   }
 
   activity(): void {
@@ -72,7 +91,7 @@ export class IdleSession {
 
   terminalInput(): void {
     this.activity();
-    if (this.settled) this.controller?.settled();
+    this.arm();
   }
 
   agentStart(): void {
@@ -82,7 +101,7 @@ export class IdleSession {
 
   agentSettled(): void {
     this.settled = true;
-    this.controller?.settled();
+    this.arm();
   }
 
   promptStart(): void {
@@ -92,7 +111,7 @@ export class IdleSession {
 
   promptEnd(): void {
     this.dialogs = Math.max(0, this.dialogs - 1);
-    if (this.settled) this.controller?.settled();
+    this.arm();
   }
 
   toolStart(name: string): void {
