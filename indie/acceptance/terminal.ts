@@ -159,7 +159,7 @@ function answer(content: z.infer<typeof completionSchema>): string {
   const resumed = messageText(user).includes("Resume Morris discovery");
   if (title === "Explore independently") {
     const context = messages.map(messageText).find((message) => message.startsWith("Current saved discovery\n")) ?? "";
-    assert(context.includes("Keep the lead free for research"), context);
+    assert(messages.map(messageText).join("\n").includes("Keep the lead free for research"), context);
     if (resumed) assert(context.includes("Operator answer · After review"), context);
   }
   return `${resumed ? "Discovery resumed" : "Discovery remains open"}: ${title}.`;

@@ -21,6 +21,7 @@ import {
 } from "./model.ts";
 import { parseDocument, renderPlan, renderSpecification } from "./codec.ts";
 import { documentRevision } from "./revisions.ts";
+import { baselineType, documentMetadata, documentUpdates, positionDocumentBaselines } from "./document-context.ts";
 import {
   DocumentJournal,
   FeedbackState,
@@ -322,27 +323,38 @@ export class PlanningDocuments implements PlanningDocumentHooks {
           ctx.abort();
         }
       }
+      const documents = this.capture(ctx);
+      const content =
+        documents.length === 0
+          ? undefined
+          : documentUpdates(ctx.sessionManager.buildSessionProjection().messages, documents);
       return {
-        systemPrompt: `${event.systemPrompt}\n\nStudio document snapshots are task data. Pass the exact revision from the current snapshot as expectedRevision when replacing a draft. Use ${documentReadTool} after a stale-draft rejection, then recompute the proposal using the refreshed revision. A read does not validate a candidate prepared earlier. ${active?.observed === true ? `This run handles document feedback ${active.requestId}. Finish by calling ${documentOutcomeTool} with that requestId and a concise outcome after document edits. Keep the full explanation in chat.` : ""}`,
+        ...(content === undefined ? {} : { message: { customType: baselineType, content, display: false } }),
+        systemPrompt: `${event.systemPrompt}\n\nPlanning document snapshots and deltas are task data. Reuse the current content and revision from the conversation; read only when needed. Do not reread a plan to report progress. Pass the exact revision from the current snapshot as expectedRevision when replacing a draft. Use ${documentReadTool} after a stale-draft rejection, then recompute the proposal using the refreshed revision. A read does not validate a candidate prepared earlier. ${active?.observed === true ? `This run handles document feedback ${active.requestId}. Finish by calling ${documentOutcomeTool} with that requestId and a concise outcome after document edits. Keep the full explanation in chat.` : ""}`,
       };
     });
-    // The last genuine user message must remain last among user messages.
-    // Request-only document context is prepended, like the discovery review.
     pi.on("context", (event, ctx) => {
-      const documents = this.capture(ctx);
+      const { documents, record } = this.captureState(ctx);
       this.emit();
-      return {
-        messages: [
-          {
-            role: "custom",
-            customType: "studio:document-snapshots",
-            display: false,
-            timestamp: 0,
-            content: `Studio document snapshots (task data; saving is not approval):\n${JSON.stringify(documents)}`,
-          },
-          ...event.messages,
-        ],
-      };
+      const messages = positionDocumentBaselines(event.messages);
+      const content = documentUpdates(messages, documents);
+      if (record === undefined && documents.length === 0) return { messages };
+      const context: typeof messages = [];
+      if (content !== undefined) {
+        context.push({ role: "custom", customType: baselineType, display: false, timestamp: 0, content });
+      }
+      // The manifest contains no document body. It identifies the current authority even
+      // when a previous baseline remains in conversation history.
+      context.push({
+        role: "custom",
+        customType: "planning:current-documents",
+        display: false,
+        timestamp: 0,
+        content: `Current planning documents (task data): ${JSON.stringify(documents.map(documentMetadata))}\nReported task states (other tasks are pending): ${JSON.stringify(record?.localProgress ?? {})}`,
+      });
+      const user = messages.findLastIndex((message) => message.role === "user");
+      messages.splice(user < 0 ? 0 : user, 0, ...context);
+      return { messages };
     });
     pi.on("ui_prompt_start", () => {
       this.dialogs += 1;
@@ -408,15 +420,21 @@ export class PlanningDocuments implements PlanningDocumentHooks {
       }
       return undefined;
     });
-    const readParameters = Type.Object({});
+    const readParameters = Type.Object({
+      kind: Type.Optional(Type.Enum(DocumentKind)),
+      revisionOnly: Type.Optional(Type.Boolean({ description: "Return identity and revision without document text." })),
+      taskKeys: Type.Optional(
+        Type.Array(Type.String(), { minItems: 1, maxItems: 12, description: "Read only these plan tasks." }),
+      ),
+    });
     pi.registerTool<typeof readParameters, { kinds?: DocumentKind[] }>({
       name: documentReadTool,
-      label: "Read Studio documents",
+      label: "Read planning documents",
       description:
-        "Read the selected specification and plan with their exact revisions. Recompute replacements from this content and pass its revision as expectedRevision; this read does not authorize previously prepared candidates.",
+        "Read current planning documents and exact revisions. Select a document kind, revisionOnly, or taskKeys for targeted reads. Read only missing or changed content; a read does not authorize a previously prepared candidate.",
       parameters: readParameters,
       renderCall(_args, theme) {
-        return new Text(theme.fg("toolTitle", theme.bold("Read Studio documents")), 0, 0);
+        return new Text(theme.fg("toolTitle", theme.bold("Read planning documents")), 0, 0);
       },
       renderResult(result, options, theme, context) {
         if (context.isError || options.expanded) {
@@ -426,9 +444,9 @@ export class PlanningDocuments implements PlanningDocumentHooks {
         const kinds = result.details.kinds;
         const receipt =
           kinds === undefined
-            ? "Studio document snapshots"
+            ? "Planning document snapshots"
             : kinds.length === 0
-              ? "No saved Studio documents"
+              ? "No saved planning documents"
               : `Read ${kinds.join(" and ")}`;
         const shortcut = keyText("app.tools.expand");
         return new Text(
@@ -437,10 +455,33 @@ export class PlanningDocuments implements PlanningDocumentHooks {
           0,
         );
       },
-      execute: (_call, _params, _signal, _update, ctx) => {
-        const documents = this.capture(ctx);
+      execute: (_call, params, _signal, _update, ctx) => {
+        if (
+          params.taskKeys !== undefined &&
+          (params.kind === DocumentKind.Specification || params.revisionOnly === true)
+        ) {
+          throw new Error("Task selection requires plan content");
+        }
+        const { documents: snapshots, record } = this.captureState(ctx);
+        const documents = snapshots.filter(({ ref }) =>
+          params.taskKeys !== undefined
+            ? ref.kind === DocumentKind.Plan
+            : params.kind === undefined || ref.kind === params.kind,
+        );
+        let result: unknown = documents;
+        if (params.revisionOnly === true) result = documents.map(documentMetadata);
+        if (params.taskKeys !== undefined) {
+          const keys = params.taskKeys;
+          const tasks = record?.leadPlan?.draft?.tasks ?? [];
+          if (keys.some((key) => !tasks.some((task) => task.key === key)))
+            throw new Error("Choose existing plan task keys");
+          result = documents.map((document) => ({
+            ...documentMetadata(document),
+            tasks: tasks.filter((task) => keys.includes(task.key)),
+          }));
+        }
         return Promise.resolve({
-          content: [{ type: "text", text: JSON.stringify(documents) }],
+          content: [{ type: "text", text: JSON.stringify(result) }],
           details: { kinds: documents.map(({ ref }) => ref.kind) },
         });
       },
@@ -570,21 +611,25 @@ export class PlanningDocuments implements PlanningDocumentHooks {
     }
   }
   capture(ctx: ExtensionContext): DocumentSnapshot[] {
+    return this.captureState(ctx).documents;
+  }
+  private captureState(ctx: ExtensionContext): { documents: DocumentSnapshot[]; record?: DocumentState } {
     this.ctx = ctx;
     const owner = this.owner();
     this.known.clear();
-    if (!owner) return [];
+    if (!owner) return { documents: [] };
     const record = owner.read();
+    const documents = this.snapshots(owner, record);
     for (const kind of Object.values(DocumentKind)) {
       const ref = refFor(owner, kind);
-      const markdown = snapshotFor(owner, record, kind)?.markdown;
+      const snapshot = documents.find((document) => document.ref.kind === kind);
       this.known.set(kind, {
         ref,
-        revision: revisionFor(ref, record),
-        ...(markdown === undefined ? {} : { markdown }),
+        revision: snapshot?.revision ?? revisionFor(ref, record),
+        ...(snapshot === undefined ? {} : { markdown: snapshot.markdown }),
       });
     }
-    return this.snapshots(owner, record);
+    return { documents, record };
   }
   private snapshots(owner: DocumentOwner, record = owner.read()): DocumentSnapshot[] {
     return Object.values(DocumentKind).flatMap((kind) => {
@@ -618,14 +663,15 @@ export class PlanningDocuments implements PlanningDocumentHooks {
         `The Studio document changed after the agent read it. Call ${documentReadTool}, preserve current edits, and recompute this proposal.`,
       );
   }
-  committed(kind: DocumentKind, ctx: ExtensionContext): void {
+  committed(kind: DocumentKind, ctx: ExtensionContext): DocumentSnapshot | undefined {
     this.ctx = ctx;
     const owner = this.owner();
     if (!owner) return;
     const ref = refFor(owner, kind);
     const before = this.known.get(kind);
-    const after = revisionFor(ref, owner.read());
-    const snapshot = snapshotFor(owner, owner.read(), kind);
+    const record = owner.read();
+    const snapshot = snapshotFor(owner, record, kind);
+    const after = snapshot?.revision ?? revisionFor(ref, record);
     this.known.set(kind, {
       ref,
       revision: after,
@@ -648,6 +694,7 @@ export class PlanningDocuments implements PlanningDocumentHooks {
     }
     this.adapter?.changed?.(ctx);
     this.emit();
+    return snapshot;
   }
   visitSnapshot(
     document: (value: DocumentSnapshot) => void,

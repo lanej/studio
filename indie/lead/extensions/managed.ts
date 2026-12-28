@@ -1,3 +1,4 @@
+import { planSaveReceipt } from "../../planning/document-context.ts";
 import { realpathSync } from "node:fs";
 import { DocumentKind, DocumentOwnerKind } from "../../planning/model.ts";
 import { requirePlanningDocumentHooks, documentReadTool, documentOutcomeTool } from "../../planning/document-hooks.ts";
@@ -239,12 +240,14 @@ export function registerLeadControls(
         documents.assertAgent(DocumentKind.Plan, row, ctx, expectedRevision);
         row.leadPlan = { ...row.leadPlan, draft };
       });
-      documents.committed(DocumentKind.Plan, ctx);
+      const receipt = planSaveReceipt(documents.committed(DocumentKind.Plan, ctx));
       return {
         content: [
           {
             type: "text",
-            text: "Draft saved. /plan to inspect · /plan-delivery <task-key> <local|pull-request> to change delivery · /plan-approve to review",
+            text:
+              "Draft saved. /plan to inspect · /plan-delivery <task-key> <local|pull-request> to change delivery · /plan-approve to review" +
+              receipt,
           },
         ],
         details: {},

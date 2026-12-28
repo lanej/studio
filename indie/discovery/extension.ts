@@ -1,6 +1,6 @@
 import { assertCurrentFiles, draftDirectory, readDrafts, validateDrafts } from "./markdown.ts";
 import { DocumentKind, DocumentOwnerKind } from "../planning/model.ts";
-import { requirePlanningDocumentHooks } from "../planning/document-hooks.ts";
+import { documentReadTool, requirePlanningDocumentHooks } from "../planning/document-hooks.ts";
 import type { PaneKeybindings } from "../components/pane-keybindings.ts";
 import type { OpenTasks } from "../tasks/panel.ts";
 import { renderPlanCall } from "../planning/renderer.ts";
@@ -25,7 +25,7 @@ import { specificationToken } from "../socrates/assessment.ts";
 import { prepareSpecificationFreeze } from "../socrates/freeze.ts";
 import { loadConfig, ModelCapability, ReasoningLevel, requireProfile, workerForTask } from "../config.ts";
 import { frozenDiscoveryTurn, socratesGuidance } from "../socrates/guidance.ts";
-import { LeadMode, TaskDelivery, describePlan, draftSchema, planDigest, reviseDelivery } from "../planning/plan.ts";
+import { LeadMode, TaskDelivery, draftSchema, planDigest, reviseDelivery } from "../planning/plan.ts";
 import { isEntry, PiEntryType } from "../integrations/pi-contract.ts";
 import { producerOnPath } from "../integrations/producer.ts";
 import { inspectProducerTask } from "../integrations/producer-api.ts";
@@ -37,6 +37,7 @@ import { saveDiscoveryPlan, handoffDraft, handoffBlocker, updateLocalProgress } 
 import { Discoveries } from "./store.ts";
 import { HandoffPhase, LocalTaskStatus, type Discovery } from "./model.ts";
 import { stateDirectory } from "../config/state.ts";
+import { planSaveReceipt } from "../planning/document-context.ts";
 import { registerSupervision } from "./supervision.ts";
 import { researchWorkspace } from "./research-workspace.ts";
 
@@ -273,14 +274,7 @@ export function registerDiscovery(
           event.systemPrompt,
           directCoding,
           assignmentGuidance,
-          ...(record.leadPlan.draft === null
-            ? []
-            : [
-                `Local proposal · ${record.title}`,
-                describePlan(record.leadPlan.draft, "proposal"),
-                progressGuidance,
-                `Reported task states (other tasks are pending): ${JSON.stringify(record.localProgress ?? {})}`,
-              ]),
+          ...(record.leadPlan.draft === null ? [] : [`Local proposal · ${record.title}`, progressGuidance]),
         ].join("\n\n"),
       };
     const markdown =
@@ -395,8 +389,7 @@ export function registerDiscovery(
   pi.registerTool({
     name: "validate_morris_documents",
     label: "Validate Morris Markdown",
-    description:
-      "Validate spec.md and optional plan.md in the selected private Morris directory. For existing documents pass their current Studio revisions (expectedRevision for spec.md and planRevision for plan.md). Use read_studio_documents to refresh.",
+    description: `Validate spec.md and optional plan.md in the selected private Morris directory. For existing documents pass their current revisions (expectedRevision for spec.md and planRevision for plan.md). Use ${documentReadTool} to refresh when needed.`,
     parameters: Type.Object({
       expectedRevision: Type.Optional(Type.String()),
       planRevision: Type.Optional(Type.String()),
@@ -781,18 +774,18 @@ export function registerDiscovery(
           saveDiscoveryPlan(row, draft);
         }),
       );
-      documents.committed(DocumentKind.Plan, ctx);
+      const receipt = planSaveReceipt(documents.committed(DocumentKind.Plan, ctx));
       const saved = get().specification;
       return {
         content: [
           {
             type: "text",
             text:
-              saved && (saved.pendingReview || saved.coverageRevision === undefined)
+              (saved && (saved.pendingReview || saved.coverageRevision === undefined)
                 ? "Draft saved. Reassess the affected properties in Morris before the next question, freeze, or handoff."
                 : saved?.status === SpecStatus.Frozen
                   ? "Draft saved. Studio can offer execution review when the frozen plan is ready."
-                  : "Draft saved. /plan to inspect the proposed work.",
+                  : "Draft saved. /plan to inspect the proposed work.") + receipt,
           },
         ],
         details: {},
@@ -832,7 +825,15 @@ export function registerDiscovery(
         if (status === LocalTaskStatus.InProgress) summary.push(`In progress · ${selectorText(task.title)}`);
         if (status === LocalTaskStatus.Blocked) summary.push(`Blocked · ${selectorText(task.title)}`);
       }
-      return { content: [{ type: "text", text: summary.join("  ·  ") }], details: { progress: saved.localProgress } };
+      return {
+        content: [
+          {
+            type: "text",
+            text: `${summary.join("  ·  ")}\nPlan revision: ${params.expectedRevision}\nUpdated tasks: ${JSON.stringify(params.updates)}`,
+          },
+        ],
+        details: { progress: saved.localProgress },
+      };
     },
   });
   pi.registerCommand("plan", {

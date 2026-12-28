@@ -46,6 +46,8 @@ const proposal = {
 };
 
 const requests: string[] = [];
+const requestBytes: number[] = [];
+const snapshotBytes: number[] = [];
 const errors: unknown[] = [];
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -58,7 +60,15 @@ const server = Bun.serve({
         http.method === "POST" && path === "/v1/chat/completions",
         `Unexpected fixture request ${http.method} ${path}`,
       );
-      const request = completionSchema.parse(await http.json());
+      const payload: unknown = await http.json();
+      const request = completionSchema.parse(payload);
+      requestBytes.push(Buffer.byteLength(JSON.stringify(payload)));
+      snapshotBytes.push(
+        request.messages
+          .map(messageText)
+          .filter((text) => text.includes("Planning document snapshots (task data; saving is not approval):"))
+          .reduce((sum, text) => sum + Buffer.byteLength(text), 0),
+      );
       const last = request.messages.at(-1);
       const user = request.messages.findLast((message) => message.role === "user");
       assert(last !== undefined && user !== undefined);
@@ -67,9 +77,28 @@ const server = Bun.serve({
         complete(tool(name, input, id), request.model, "tool_calls");
       if (messageText(user).includes(progressRequest)) {
         assert(names.has("update_plan_progress"));
-        if (last.role === "user") return useTool(READ_TOOL, {}, "read-plan");
-        if (last.tool_call_id === "read-plan") {
-          const expectedRevision = documentRevision(messageText(last), "plan");
+        assert(names.has(READ_TOOL) && !names.has("read_studio_documents"));
+        if (last.role === "user") {
+          const prefix = "Current planning documents (task data): ";
+          const manifest = request.messages
+            .map(messageText)
+            .flatMap((text) => text.split("\n"))
+            .findLast((line) => line.startsWith(prefix));
+          assert.ok(manifest);
+          const expectedRevision = documentRevision(manifest.slice(prefix.length), "plan");
+          assert(
+            !request.messages
+              .filter((message) => message.role === "system")
+              .map(messageText)
+              .join("\n")
+              .includes(proposal.summary),
+          );
+          assert(
+            !request.messages
+              .map(messageText)
+              .some((text) => text.includes("Planning document snapshots (task data; saving is not approval):")),
+            "authored plan remains visible via its accepted tool call",
+          );
           assert(typeof expectedRevision === "string" && expectedRevision.length > 0);
           return useTool(
             "update_plan_progress",
@@ -286,9 +315,15 @@ console.log(session.getSessionFile());
     }
     assert.deepEqual(
       requests,
-      Array.from({ length: 8 }, () => "/v1/chat/completions"),
+      Array.from({ length: 7 }, () => "/v1/chat/completions"),
     );
     assert.deepEqual(errors, []);
+    assert.equal(
+      snapshotBytes.reduce((sum, bytes) => sum + bytes, 0),
+      0,
+      "authored plan is not copied into request context",
+    );
+    console.log(JSON.stringify({ providerRequests: requests.length, requestBytes, snapshotBytes }));
   } finally {
     await terminal.close();
   }
