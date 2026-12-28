@@ -79,10 +79,11 @@ await test("idle compaction toggle cancels pending work and preserves history an
     },
   };
   const idle = new IdleSession();
+  const deadline = () => idle.compactAt;
   idle.initialize(host, 1000, 60, null, false);
-  assert.equal(idle.compactAt, undefined);
+  assert.equal(deadline(), undefined);
   idle.setEnabled(true);
-  assert.ok(idle.compactAt);
+  assert.notEqual(deadline(), undefined);
   const stale = pending();
   assert.ok(stale);
   idle.setEnabled(false);
@@ -94,11 +95,11 @@ await test("idle compaction toggle cancels pending work and preserves history an
   assert.equal(requests, 1);
   idle.setEnabled(false);
   idle.setEnabled(true);
-  assert.equal(idle.compactAt, undefined);
+  assert.equal(deadline(), undefined);
   snapshot.historyId = "next";
   idle.toolStart("delegate");
   idle.setEnabled(false);
   idle.setEnabled(true);
-  assert.equal(idle.compactAt, undefined);
+  assert.equal(deadline(), undefined);
   idle.stop();
 });
