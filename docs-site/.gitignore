@@ -1,8 +1,0 @@
-/.astro/
-/dist/
-/node_modules/
-/src/content/docs/reference/
-/src/content/docs/guides/
-/public/favicon.svg
-/public/studio-assets/
-/.guide-export-*/
