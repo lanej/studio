@@ -73,7 +73,7 @@ async function pane(path: string) {
   const terminal = new ProcessTerminal();
   const ui = new TuiAltScreen(terminal);
   setThemeInstance(
-    loadThemeFromPath(fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)), "dark"),
+    loadThemeFromPath(fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)), "256color"),
   );
   setCapabilities({ ...getCapabilities(), images: "kitty", hyperlinks: true });
   setCellDimensions({ widthPx: 10, heightPx: 20 });
