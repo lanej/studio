@@ -74,7 +74,7 @@ export class MermaidResultView {
   render(width: number): readonly string[] {
     const cell = getCellDimensions();
     const available = Math.max(1, Math.min(width - 2, this.widthCells === "auto" ? Infinity : this.widthCells));
-    const rows = Math.max(1, (process.stdout.isTTY === true ? process.stdout.rows : 32) - 6);
+    const rows = Math.max(1, (process.stdout.isTTY ? process.stdout.rows : 32) - 6);
     const selected =
       this.showImages && getCapabilities().images !== null && this.receipt.previews
         ? chooseDiagram(this.receipt.previews, {
