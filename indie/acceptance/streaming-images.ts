@@ -69,7 +69,7 @@ async function verifyScrolling(pty: ZellijPty) {
 
 async function run() {
   const binary = Bun.which("zellij");
-  assert.ok(binary);
+  assert.ok(binary !== null, "Install Zellij before running native image acceptance");
   const home = await mkdtemp(join(tmpdir(), "st-img-"));
   try {
     await mkdir(join(home, ".config/zellij"), { recursive: true });
