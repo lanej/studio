@@ -264,7 +264,7 @@ await test("Pi continuation notices are distinct from source across file types a
     ["notes.unknown", "source one\nsource two", `\n${notice}`],
     ["NOTICE", "source one\nsource two", `\n${notice}`],
   ] as const) {
-    await writeFile(join(cwd, path), source + "\n" + remainder);
+    await writeFile(join(cwd, path), `${source}\n${remainder}`);
     const args = { path, limit: 2 };
     const result = { ...(await read.execute("read", args)), isError: false };
     const before = structuredClone(result);
@@ -288,8 +288,8 @@ await test("Pi continuation notices are distinct from source across file types a
   }
 
   for (const [cap, content] of [
-    ["lines", "# Retained heading\n" + "row\n".repeat(DEFAULT_MAX_LINES)],
-    ["bytes", "# Retained heading\n" + "x".repeat(DEFAULT_MAX_BYTES)],
+    ["lines", `# Retained heading\n${"row\n".repeat(DEFAULT_MAX_LINES)}`],
+    ["bytes", `# Retained heading\n${"x".repeat(DEFAULT_MAX_BYTES)}`],
   ] as const) {
     for (const extension of ["log", "md"]) {
       const args = { path: `${cap}.${extension}` };

@@ -171,7 +171,6 @@ func TestPruneArchivedCodexOwner(t *testing.T) {
 	f.mkdir(f.env["CODEX_HOME"])
 	database := filepath.Join(f.env["CODEX_HOME"], "state_5.sqlite")
 	f.run("sqlite3", database, "CREATE TABLE threads (id TEXT, cwd TEXT, archived INTEGER, archived_at INTEGER, updated_at INTEGER);")
-	f.write(f.env["WORKTREE_CONFIG"], `{"archive_cleanup":{"enabled":true,"grace_period":"24h"}}`)
 	created := lifecycleObject(t, lifecycleJSON(t, f.run(f.binary, "create", "--agent", "codex", "--owner-id", "prune-owner", "--json").stdout)["result"])
 	path := lifecycleString(t, created, "path")
 	id := lifecycleString(t, created, "id")
@@ -182,6 +181,10 @@ func TestPruneArchivedCodexOwner(t *testing.T) {
 	f.run("sqlite3", database, fmt.Sprintf("INSERT INTO threads VALUES ('prune-owner',%s,1,%d,%d);", sqlLiteral(f.repo), now, now))
 
 	args := []string{"prune", "--worktree", path, "-a", "0"}
+	preview := f.run(f.binary, "prune", "--all").stdout
+	lifecycleCheck(t, strings.Contains(preview, "stagehand config --archive-cleanup on"), "missing guidance for a protected task: %s", preview)
+
+	f.run(f.binary, "config", "--archive-cleanup", "on", "--grace-period", "24h")
 	row := lifecycleRow(t, f.call(args...), "worktrees", "path", path)
 	lifecycleCheck(t, row["reason"] == "active task", "grace period did not protect checkout: %v", row)
 

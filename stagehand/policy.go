@@ -121,6 +121,28 @@ func atomicJSON(path string, value any) (resultErr error) {
 	return os.Rename(name, path)
 }
 
+// The registry lock is held. Reuse an unchanged private file without a
+// temporary file and rename, while still reading live Git state on every scan.
+func publishInventory(path string, value any) error {
+	//nolint:gosec // rationale: Inspect the selected inventory without following symlinks.
+	info, err := os.Lstat(path)
+	if err == nil && info.Mode().IsRegular() && info.Mode().Perm() == 0o600 && verifyInventoryOwnership(path) == nil {
+		expected, encodeErr := json.MarshalIndent(value, "", "  ")
+		if encodeErr != nil {
+			return encodeErr
+		}
+
+		if info.Size() == int64(len(expected)+1) {
+			//nolint:gosec // rationale: Compare the owned inventory under the registry lock.
+			if data, readErr := os.ReadFile(path); readErr == nil && bytes.Equal(data, append(expected, '\n')) {
+				return nil
+			}
+		}
+	}
+
+	return atomicJSON(path, value)
+}
+
 func registryDir() (string, error) {
 	root := os.Getenv("XDG_STATE_HOME")
 	if root == "" {
@@ -202,11 +224,11 @@ func (p *policy) reconcile(directory string) (_ inventory, resultErr error) {
 		return inventory{}, err
 	}
 
-	if atomicJSONErr := atomicJSON(filepath.Join(common, "worktree-policy/inventory.json"), state); atomicJSONErr != nil {
+	if atomicJSONErr := publishInventory(filepath.Join(common, "worktree-policy/inventory.json"), state); atomicJSONErr != nil {
 		return inventory{}, atomicJSONErr
 	}
 
-	err = atomicJSON(record, map[string]any{"common_gitdir": gitText(common), "inventory": state})
+	err = publishInventory(record, map[string]any{"common_gitdir": gitText(common), "inventory": state})
 
 	return state, err
 }
@@ -405,6 +427,11 @@ func allocated(paths []string) (*big.Int, error) {
 }
 
 func (p *policy) records() ([]map[string]any, error) {
+	return p.registryRecords(true)
+}
+
+// Prune refreshes the inventory in parallel after the activity snapshot.
+func (p *policy) registryRecords(refresh bool) ([]map[string]any, error) {
 	root, err := registryDir()
 	if err != nil {
 		return nil, err
@@ -477,6 +504,10 @@ func (p *policy) records() ([]map[string]any, error) {
 
 			if resolved != common {
 				return errors.New("registered path now resolves elsewhere; register the new location and forget this historical path")
+			}
+
+			if !refresh {
+				return nil
 			}
 
 			state, err := p.reconcile(common)

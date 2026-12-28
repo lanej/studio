@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { Code } from "@connectrpc/connect";
@@ -706,6 +706,25 @@ try {
       if (Date.now() >= stopDeadline) throw new Error("Scheduler did not stop");
       await Bun.sleep(25);
     }
+    const preview = {
+      projectId,
+      revision: randomUUID(),
+      draftDigest: "1".repeat(64),
+      scopes: [{ key: "first", owns: ["file.ts"] }],
+    };
+    expect((await ready()).pinnedGuidance).toBe(true);
+    await expect(client().previewGuidance(preview)).rejects.toThrow();
+    const settings = JSON.parse(await readFile(config, "utf8"));
+    settings.runtime.projects[0].guidance = { mode: "shadow" };
+    await writeFile(config, JSON.stringify(settings));
+    await writeFile(join(repository, "AGENTS.md"), "Private source text");
+    git(["add", "AGENTS.md"]);
+    git(["commit", "-m", "New instructions"]);
+    const shown = await client().previewGuidance(preview);
+    expect(shown.binding).toMatchObject({ version: 1, projectId, draftDigest: preview.draftDigest });
+    expect(shown.summary).toEqual(["first · AGENTS.md"]);
+    expect(JSON.stringify(shown)).not.toContain("Private source text");
+    expect(writes).toBe(4);
   } finally {
     if (service.exitCode === null) {
       try {

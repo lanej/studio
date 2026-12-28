@@ -27,7 +27,7 @@ function paint(text: string, [, , attrs, fg, bg]: Range, theme: Theme, backgroun
     colorAnsi(theme, bg, true);
   const styled = prefix + text + (attrs !== 0 ? "\x1b[22;23;24;27;29m" : "");
   // Restore the tool's surface after an explicit background inside the card.
-  return (fg < 0 ? theme.fg("toolOutput", styled) : styled + "\x1b[39m") + (bg < 0 ? "" : theme.getBgAnsi(background));
+  return (fg < 0 ? theme.fg("toolOutput", styled) : `${styled}\x1b[39m`) + (bg < 0 ? "" : theme.getBgAnsi(background));
 }
 
 export function shellStyleRows(

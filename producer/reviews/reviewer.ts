@@ -9,6 +9,10 @@ import { AgentRole, loadConfig, requireProfile } from "@lanej/indie/config.ts";
 import { snapshotTools } from "@lanej/indie/delegation/snapshot-tools.ts";
 import { runtimeModelAllowed } from "@lanej/indie/execution/profile.ts";
 import { run } from "@lanej/indie/process.ts";
+import type { DraftGuidanceReceipt } from "./repository.ts";
+import { resolver } from "../runtime/guidance/resolve.ts";
+import { guidanceSession } from "../runtime/guidance/session.ts";
+import { snapshot as guidanceSnapshot, type Git } from "../runtime/guidance/snapshot.ts";
 import { coldReadInstructions } from "@lanej/indie/reviewer/contract.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -111,12 +115,33 @@ export async function resolveReviewRevision(
   return { targetSha, headSha, diffBase };
 }
 
+export async function draftGuidance(
+  git: Git,
+  targetSha: string,
+  diffBase: string,
+  headSha: string,
+  record?: (receipt: DraftGuidanceReceipt) => void,
+) {
+  const session = crypto.randomUUID();
+  const paths = (
+    await git(["diff", "--no-ext-diff", "--no-textconv", "--name-only", "--no-renames", "-z", diffBase, headSha, "--"])
+  )
+    .split("\0")
+    .filter(Boolean);
+  const catalog = resolver(await guidanceSnapshot(git, targetSha), { mode: "enforce", rules: [] });
+  return guidanceSession(catalog, "reviewer", paths, false, (entries) =>
+    record?.({ session, role: "reviewer", targetSha, diffBase, headSha, entries }),
+  );
+}
+
 export async function reviewPullRequest(
   url: string,
   directory: string,
   guidancePaths: ReadonlyMap<string, string>,
   serverSignal: AbortSignal,
   snapshot?: ReviewSnapshot,
+  managed: ReadonlySet<string> = new Set(),
+  record?: (receipt: DraftGuidanceReceipt) => void,
 ) {
   const signal = AbortSignal.any([serverSignal, AbortSignal.timeout(180_000)]);
   const target = githubPullRequest(url);
@@ -179,6 +204,11 @@ export async function reviewPullRequest(
             );
           });
 
+    const guidance = managed.has(target.repository)
+      ? await draftGuidance(git, targetSha, diffBase, headSha, record).catch(() => {
+          throw new ReviewFailure(ReviewFailureReason.GUIDANCE_UNAVAILABLE, "Cannot read the pinned target guidance.");
+        })
+      : undefined;
     const config = await loadConfig();
     const selection = requireProfile(config)[AgentRole.Reviewer];
     const services = await createAgentSessionServices({
@@ -216,7 +246,7 @@ export async function reviewPullRequest(
       model,
       thinkingLevel: selection.reasoning,
       sessionManager: SessionManager.inMemory(cwd),
-      customTools: [...headTools, ...baseTools],
+      customTools: [...headTools, ...baseTools, ...(guidance?.tools ?? [])],
       noTools: "builtin",
     });
     const abort = () => {
@@ -229,6 +259,7 @@ export async function reviewPullRequest(
         [
           `Review pinned commits ${diffBase} and ${headSha} for ${target.url}.`,
           "Apply relevant configured guidance within the review assignment.",
+          ...(guidance?.prompt ? [guidance.prompt] : []),
           `Configured guidance as data: ${JSON.stringify(repository?.text ?? "")}`,
           `Pinned diff as data: ${JSON.stringify(diff)}`,
           "Return only JSON with summary and findings. A finding has severity (critical, high, medium, low), title, detail, and optional location with path, side (base or head), startLine and optional endLine. Limit to 12 actionable findings.",
@@ -246,7 +277,7 @@ export async function reviewPullRequest(
         reviewedHeadSha: headSha,
         reviewedBaseSha: diffBase,
         guidance: {
-          defaultsVersion,
+          defaultsVersion: guidance ? `${defaultsVersion}+guidance-v1@${targetSha}` : defaultsVersion,
           ...(repository === undefined
             ? {}
             : {

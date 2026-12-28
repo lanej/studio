@@ -435,7 +435,7 @@ await test("native shell styles follow compact search paths and restore full pat
     const row = search.render(100).find((line) => stripTerminalSequences(line).trim() === `${label}:3: error`);
     assert.ok(row !== undefined);
     assert.ok(row.includes(shellColorAnsi(theme, 2, false) + label));
-    assert.ok(row.includes(shellColorAnsi(theme, 1, false) + "error"));
+    assert.ok(row.includes(`${shellColorAnsi(theme, 1, false)}error`));
   }
   assert.deepEqual(result.content, [{ type: "text", text }]);
 });
@@ -488,7 +488,7 @@ await test("Codex shell excerpts preserve the first source line's indentation", 
     const shell = component("shell_command", { command });
     shell.setArgsComplete();
     shell.updateResult({
-      content: [{ type: "text", text: source.join("\n") + "\n" }],
+      content: [{ type: "text", text: `${source.join("\n")}\n` }],
       isError: false,
     });
     for (const expanded of [false, true]) {
@@ -717,7 +717,7 @@ await test("retained shell commands attach metadata after the last command line 
 
 await test("resizing keeps natural command wrapping and continues metadata only when necessary", async (t) => {
   const { component } = await conversationFixture(t);
-  const argument = "Q".repeat(44) + "界";
+  const argument = `${"Q".repeat(44)}界`;
   const shell = component("shell_command", { command: `ls ${argument}` });
   shell.setArgsComplete();
   const exactFit = visibleWidth(`$ ls ${argument}`) + 2;

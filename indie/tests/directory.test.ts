@@ -280,13 +280,16 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
       await command.handler("", runner.createCommandContext());
     };
     assert.ok(runtime.session.getActiveToolNames().includes(delegateTool));
+    assert.ok(runtime.session.getActiveToolNames().includes("list_agents"));
     const other = driver.createCommandContext().modelRegistry.find("fixture", "other");
     assert.ok(other !== undefined);
     await runtime.session.setModel(other);
     assert.ok(!runtime.session.getActiveToolNames().includes(delegateTool));
+    assert.ok(!runtime.session.getActiveToolNames().includes("list_agents"));
     await applyProfile(runtime.session);
     assert.ok(runtime.session.getActiveToolNames().includes(delegateTool));
-    for (const tool of [undefined, "Agent", "subagent", "SubagentWorkflow"]) {
+    assert.ok(runtime.session.getActiveToolNames().includes("list_agents"));
+    for (const tool of [undefined, "Agent", "subagent", "SubagentWorkflow", "list_agents"]) {
       standaloneTool = tool;
       const sessionManager =
         tool === undefined
@@ -311,13 +314,16 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
     runtime.session.setThinkingLevel("high");
     await cd(target);
     assert.ok(runtime.session.getActiveToolNames().includes(delegateTool));
+    assert.ok(runtime.session.getActiveToolNames().includes("list_agents"));
     assert.equal(runtime.session.thinkingLevel, "high");
     await writeFile(configFile, JSON.stringify({ ...config, delegation: { enabled: false } }));
     await cd(source);
     assert.ok(!runtime.session.getActiveToolNames().includes(delegateTool));
+    assert.ok(!runtime.session.getActiveToolNames().includes("list_agents"));
     await writeFile(configFile, JSON.stringify({ ...config, integrations: {} }));
     await cd(target);
     assert.ok(!runtime.session.getActiveToolNames().includes(delegateTool));
+    assert.ok(!runtime.session.getActiveToolNames().includes("list_agents"));
     await writeFile(configFile, JSON.stringify({ ...config, profile: undefined }));
     await cd(source);
     assert.equal(runtime.session.getActiveToolNames().includes(delegateTool), false);

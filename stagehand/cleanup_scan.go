@@ -1,0 +1,300 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+
+	git "github.com/go-git/go-git/v6"
+	"github.com/go-git/go-git/v6/plumbing"
+	formatconfig "github.com/go-git/go-git/v6/plumbing/format/config"
+)
+
+// Only the preview uses these observations. The locked apply pass inventories
+// again and performs its own checks immediately before removing a checkout.
+type repositoryScan struct {
+	primary, base, baseID, listing string
+}
+
+func (p *policy) scanRegistered(requestedBase string) error {
+	paths, err := nulFields(os.Getenv("WORKTREE_MANAGER_REGISTERED"))
+	if err != nil {
+		return err
+	}
+
+	// Initialize the Git environment once before sharing it with workers.
+	if _, err := p.repositoryEnvironment(); err != nil {
+		return err
+	}
+
+	taskCheck := p.previewTaskCheck()
+	results := make([]chan repositoryScan, len(paths))
+	jobs := make(chan int, len(paths))
+
+	for i := range paths {
+		results[i] = make(chan repositoryScan, 1)
+		jobs <- i
+	}
+
+	close(jobs)
+
+	// Bound open pack files and concurrent Git processes even on large hosts.
+	var workers sync.WaitGroup
+	for range min(8, runtime.GOMAXPROCS(0), len(paths)) {
+		workers.Go(func() {
+			for i := range jobs {
+				if p.ctx.Err() != nil {
+					return
+				}
+
+				results[i] <- p.scanRepository(paths[i], requestedBase, taskCheck)
+			}
+		})
+	}
+
+	defer workers.Wait()
+
+	// Keep registry order and stable sort ties, regardless of completion order.
+	for _, done := range results {
+		select {
+		case <-p.ctx.Done():
+			return p.ctx.Err()
+		case r := <-done:
+			if _, err := fmt.Fprintf(os.Stdout, "%s\x00%s\x00%s\x00%s\x00", r.primary, r.base, r.baseID, r.listing); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+// Resolve each managed task location at most once per preview, including
+// when checking for protected descendants in unrelated repositories.
+func (p *policy) previewTaskCheck() func(string) (bool, error) {
+	tasks, err := loadTasks()
+	if err != nil {
+		return nil
+	}
+
+	locations := make(map[string]func() (string, error), len(tasks))
+	for _, t := range tasks {
+		locations[t.ID] = sync.OnceValues(func() (string, error) {
+			return p.observedTaskPath(t)
+		})
+	}
+
+	return func(path string) (bool, error) {
+		return p.activeAmong(tasks, path, "", func(t task) (string, error) {
+			return locations[t.ID]()
+		})
+	}
+}
+
+func (p *policy) scanRepository(common, requestedBase string, taskCheck func(string) (bool, error)) repositoryScan {
+	resolved, err := filepath.EvalSymlinks(common)
+	if err != nil || !filepath.IsAbs(common) || resolved != common {
+		return repositoryScan{}
+	}
+
+	state, err := p.reconcile(common)
+	if err != nil || len(state.Worktrees) == 0 || state.Worktrees[0]["bare"] == true {
+		return repositoryScan{}
+	}
+
+	primary, ok := state.Worktrees[0]["worktree"].(gitText)
+	if !ok || filepath.Join(string(primary), ".git") != common || verifyInventoryOwnership(string(primary)) != nil ||
+		!missingPath(filepath.Join(common, "commondir")) {
+		return repositoryScan{}
+	}
+
+	result := repositoryScan{primary: string(primary)}
+
+	repo, openErr := openInventoryRepository(common, common)
+	if openErr == nil {
+		if requestedBase == "" {
+			result.base, result.baseID = defaultScanBase(repo)
+		}
+
+		for _, row := range state.Worktrees[1:] {
+			p.scanCheckout(repo, row, taskCheck)
+		}
+
+		if closeErr := repo.Close(); closeErr != nil {
+			return repositoryScan{}
+		}
+	}
+
+	if state.LinkedCount == 0 {
+		return result
+	}
+
+	// TMPDIR is the private staging directory owned by runCleanup.
+	file, err := os.CreateTemp("", "scan-")
+	if err != nil {
+		return repositoryScan{}
+	}
+
+	writeErr := writeCleanupInventory(bufio.NewWriter(file), state)
+	if closeErr := file.Close(); writeErr != nil || closeErr != nil {
+		return repositoryScan{}
+	}
+
+	result.listing = file.Name()
+
+	return result
+}
+
+// Handle conventional, unambiguous refs in process. Let Git resolve unusual
+// symbolic refs, tags, invalid objects and explicit -b overrides as before.
+func defaultScanBase(repo *git.Repository) (string, string) {
+	const remote = "refs/remotes/origin/HEAD"
+
+	ref, err := repo.Reference(remote, false)
+
+	var name plumbing.ReferenceName
+
+	switch {
+	case err == nil && ref.Type() == plumbing.SymbolicReference && strings.HasPrefix(string(ref.Target()), "refs/remotes/origin/"):
+		name = ref.Target()
+	case errors.Is(err, plumbing.ErrReferenceNotFound):
+		name = "refs/heads/main"
+		if _, mainErr := repo.Reference(name, false); errors.Is(mainErr, plumbing.ErrReferenceNotFound) {
+			name = "refs/heads/master"
+		}
+	default:
+		return "", ""
+	}
+
+	if name.Validate() != nil {
+		return "", ""
+	}
+
+	short := name.Short()
+	for _, prefix := range []string{"refs/", "refs/tags/", "refs/heads/"} {
+		other := plumbing.ReferenceName(prefix + short)
+		if other != name {
+			if _, otherErr := repo.Reference(other, false); !errors.Is(otherErr, plumbing.ErrReferenceNotFound) {
+				return "", ""
+			}
+		}
+	}
+
+	base, err := repo.Reference(name, false)
+	if err != nil || base.Type() != plumbing.HashReference {
+		return "", ""
+	}
+
+	if _, ok := originalCommitTime(repo, base.Hash()); !ok {
+		return "", ""
+	}
+
+	return short, base.Hash().String()
+}
+
+// Git honors replacement objects, including packed refs. Leave both base
+// verification and commit age to Git when the raw commit may differ.
+func originalCommitTime(repo *git.Repository, id plumbing.ObjectID) (int64, bool) {
+	replacement := plumbing.ReferenceName("refs/replace/" + id.String())
+	if _, err := repo.Reference(replacement, false); !errors.Is(err, plumbing.ErrReferenceNotFound) {
+		return 0, false
+	}
+
+	commit, err := repo.CommitObject(id)
+	if err != nil || commit.Committer.When.IsZero() {
+		return 0, false
+	}
+
+	ts := commit.Committer.When.Unix()
+
+	return ts, ts >= 0
+}
+
+func (p *policy) scanCheckout(repo *git.Repository, row map[string]any, taskCheck func(string) (bool, error)) {
+	path, pathOK := row["worktree"].(gitText)
+
+	head, headOK := row["HEAD"].(gitText)
+	if !pathOK || !headOK || row["prunable"] != nil {
+		return
+	}
+
+	if id, ok := plumbing.FromHex(string(head)); ok {
+		if ts, original := originalCommitTime(repo, id); original {
+			row["commitTime"] = gitText(strconv.FormatInt(ts, 10))
+		}
+	}
+
+	// Preserve the existing git hash-object cache key without forking Git.
+	hasher := plumbing.NewHasher(formatconfig.SHA1, plumbing.BlobObject, int64(len(path)))
+	if _, err := hasher.Write([]byte(path)); err == nil {
+		row["sizeKey"] = gitText(hasher.Sum().String())
+	}
+
+	if taskCheck != nil {
+		if active, err := taskCheck(string(path)); err == nil {
+			row["task"] = gitText("clear")
+			if active {
+				row["task"] = gitText("active")
+
+				return
+			}
+		}
+	}
+
+	if row["locked"] == nil && p.cleanCheckoutMetadata(string(path), string(head)) {
+		row["verified"] = true
+	}
+}
+
+// Batch native Git's layout and index probes. Any unexpected output, lock,
+// hidden entry or conflict falls through to the detailed per-check diagnostics.
+func (p *policy) cleanCheckoutMetadata(path, head string) bool {
+	markers := []string{"locked", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_START", "rebase-merge", "rebase-apply", "sequencer", "index.lock"}
+	args := []string{"rev-parse", "--path-format=absolute", "--show-toplevel"}
+
+	for _, marker := range markers {
+		args = append(args, "--git-path", marker)
+	}
+
+	data, err := p.workingGit(path, append(args, "HEAD")...)
+	if err != nil {
+		return false
+	}
+
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if len(lines) != len(markers)+2 || lines[0] != path || lines[len(lines)-1] != head {
+		return false
+	}
+
+	for i, marker := range markers {
+		name := lines[i+1]
+		if !filepath.IsAbs(name) || filepath.Base(name) != marker || !missingPath(name) {
+			return false
+		}
+	}
+
+	index, err := p.workingGit(path, "ls-files", "-v", "--stage", "-z")
+	if err != nil {
+		return false
+	}
+
+	for len(index) > 0 {
+		entry, rest, complete := bytes.Cut(index, []byte{0})
+
+		meta, _, tab := bytes.Cut(entry, []byte{'\t'})
+		if !complete || !tab || !bytes.HasPrefix(meta, []byte("H ")) || !bytes.HasSuffix(meta, []byte(" 0")) {
+			return false
+		}
+
+		index = rest
+	}
+
+	return true
+}

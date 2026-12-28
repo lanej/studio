@@ -327,9 +327,9 @@ function groupedList(map: ArchitectureMap, theme: ThemeInk, selectedId: string |
   const containers = nodes.filter((n) => n.kind === "container");
   if (containers.length > 0) {
     lines.push(...wrap(theme.bold(theme.fg("accent", map.boundary)), width));
-    if (width >= 8) lines.push(theme.fg("accent", "┌" + "─".repeat(width - 2) + "┐"));
+    if (width >= 8) lines.push(theme.fg("accent", `┌${"─".repeat(width - 2)}┐`));
     for (const node of containers) append(node, true);
-    if (width >= 8) lines.push(theme.fg("accent", "└" + "─".repeat(width - 2) + "┘"));
+    if (width >= 8) lines.push(theme.fg("accent", `└${"─".repeat(width - 2)}┘`));
   }
   return { lines, focusLine, nodeOrder };
 }
@@ -424,7 +424,7 @@ export function renderDiagram(
         expanded && view === "container" ? `${level} · ${diagramNodeLabel(diagram, system)}` : level,
       );
       const canvas = renderDiagramCanvas(diagram, theme, view, selectedId, width);
-      const lines = [...wrap(heading + "   " + kind, width), ""];
+      const lines = [...wrap(`${heading}   ${kind}`, width), ""];
       if (!expanded && canvas.lines.length > previewRows) {
         const names = new Map(nodes.map((node) => [node.id, diagramNodeLabel(diagram, node)]));
         lines.push(

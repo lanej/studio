@@ -49,8 +49,20 @@ supervision_ms = 1500
 [keybindings.lead]
 openPicker = []
 openWorkers = []
+openAgents = []
 openTasks = []
 toggleStatus = []
+
+[keybindings.agents]
+up = "up"
+down = "down"
+pageUp = "pageUp"
+pageDown = "pageDown"
+first = "home"
+last = "end"
+next = "tab"
+previous = "shift+tab"
+close = ["escape", "ctrl+c"]
 
 [keybindings.picker]
 workers = "w"
@@ -148,19 +160,31 @@ panLeft = "alt+left"
 panRight = "alt+right"
 
 # Managed explorers and reviewers are enabled for an eligible lead.
-# To opt out, uncomment both lines.
-# [delegation]
-# enabled = false
+[delegation]
+enabled = true
+# Interactive leads start independent work in the background. Morris research and non-TUI runs wait.
+background = true
 
 # Allow the lead to learn personal preferences through background extraction.
 [personalMemory]
 enabled = false
 
-# Trim older recoverable file reads after the estimated prompt-cache expiry.
+# Idle policies show their countdown and estimated effect in the active session.
+# The lead compacts on its timer. Parked specialists check on resume.
+[idleCompaction]
+enabled = true
+idleMs = 300000
+minimumContextPercent = 60
+
+# Trim eligible older reads on the next turn after estimated prompt-cache expiry.
 [idleTrim]
 enabled = true
 # Set a quoted provider/model key only when Pi does not provide a lifetime.
 # cacheTtlMsByRoute = { "your-provider/your-model" = 300000 }
+
+[integrations.conversationApi]
+# Allow same-user local clients to attach to existing direct Indie conversations.
+enabled = true
 
 # Open specification and plan documents beside Studio when both integrations are enabled.
 [integrations.neovim]
@@ -170,6 +194,8 @@ executable = "nvim"
 [integrations.zellij]
 enabled = false
 executable = "zellij"
+# Ctrl+G and /edit-prompt open a regular split. Set to "floating" for an overlay.
+promptPane = "tiled"
 
 # Enable Publisher for PR publication, review feedback, and guarded merges.
 [integrations.publisher]
@@ -196,6 +222,20 @@ pollMs = 5000
 # beadsDatabase = "project_database"
 # verificationReadPaths = []
 # verificationTimeoutMs = 120000
+# Optional. Omit this table to disable managed guidance. Use "shadow" to preview before enforcing.
+# [runtime.projects.guidance]
+# mode = "enforce"
+# rules = [
+#   { match = "stagehand/**/*.go", required = ["go", "testing"] },
+#   { match = "stagehand/cli.go", required = ["cli"], optional = ["code-comments"] },
+#   { match = "stagehand/**", role = "reviewer", optional = ["architecture"] },
+#   { match = "terminal/**", optional = ["zellij"] },
+# ]
+# [runtime.projects.guidance.shared]
+# root = "/absolute/path/to/dotfiles"
+# commit = "0123456789abcdef0123456789abcdef01234567"
+# worker = ["zellij"]
+# reviewer = ["zellij"]
 # [runtime.projects.source]
 # url = "http://127.0.0.1:8080"
 # projectId = "00000000-0000-4000-8000-000000000001"

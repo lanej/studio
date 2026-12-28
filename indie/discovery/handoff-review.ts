@@ -1,3 +1,4 @@
+import { renderPlanSummary } from "../planning/summary.ts";
 import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyLabel } from "../components/pane-keybindings.ts";
 import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { hyperlink, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
@@ -23,6 +24,7 @@ interface HandoffReview {
   sourceId: string;
   profile: string;
   execution: string;
+  guidance?: string[] | undefined;
   workers?: PlanWorkers | undefined;
 }
 
@@ -134,7 +136,7 @@ function beadDetails(
         : field("After", task.blockedBy.map((key) => names.get(key) ?? selectorText(key)).join(" · "))),
     ];
   });
-  return tasks.length === 0 ? wrap(selectorText(draft.summary)) : tasks.slice(1);
+  return tasks.length === 0 ? renderPlanSummary(draft.summary, width) : tasks.slice(1);
 }
 
 type ReviewSection = (typeof sections)[number];
@@ -144,6 +146,9 @@ function sectionLines(sectionName: ReviewSection, input: HandoffReview, theme: R
     case "Overview":
       return [
         ...handoffOverview(theme, inner, input.draft, input.specification),
+        ...(input.guidance ?? []).flatMap((line, i) =>
+          wrapTextWithAnsi(theme.fg("muted", i === 0 ? "Guidance  " : "  ") + reviewContextValue(line), inner),
+        ),
         ...(input.publishSpecification === true
           ? wrapTextWithAnsi(
               "This approval records the specification on the root bead and queues the proposed work.",
@@ -233,7 +238,7 @@ export function createHandoffReview(
       const titleHighlight = theme.inverse(theme.fg("borderAccent", theme.bold(title)));
       const header = frame("╭─ ") + titleHighlight + frame(` ${"─".repeat(width - 5 - visibleWidth(title))}╮`);
       const steps = sections
-        .map((name, i) => (i === section ? theme.bold("▸ " + name) : theme.fg("muted", name)))
+        .map((name, i) => (i === section ? theme.bold(`▸ ${name}`) : theme.fg("muted", name)))
         .join("   ");
       const sectionName = sections[section] ?? "Overview";
       if (content?.width !== inner || content.section !== sectionName) {
@@ -282,7 +287,7 @@ export function createHandoffReview(
         framed(progress),
         ...spacer,
         ...[...viewport, ...fill, ...footerLines].map(framed),
-        paint(frame("╰" + "─".repeat(width - 2) + "╯")),
+        paint(frame(`╰${"─".repeat(width - 2)}╯`)),
       ];
     },
     handleInput(input: string) {

@@ -1,6 +1,7 @@
-import type { Theme } from "@earendil-works/pi-coding-agent";
+import { initTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { expect, test } from "bun:test";
+import { planSummaryTitle, renderPlanSummary } from "../planning/summary.ts";
 import { draftSchema } from "../planning/plan.ts";
 import { renderPlanReview, type PlanReview } from "../planning/review.ts";
 import { createPlanApproval } from "../planning/approval.ts";
@@ -232,4 +233,24 @@ test("wide review waits for the longer overview when all details already fit", (
   expect(result.decision).toBeUndefined();
   component.handleInput?.("\r");
   expect(result.decision).toBe(true);
+});
+
+test("plan summaries preserve Markdown structure and wrap inside the review width", () => {
+  initTheme("dark", false);
+  const summary =
+    "### **Inspect** `GetClaim`\n\n- Keep one card per photo even when it shows two types of damage.\n- Keep [order evidence](https://example.org) available.";
+  expect(planSummaryTitle(summary)).toBe("Inspect GetClaim");
+  const lines = renderPlanSummary(summary, 32);
+  expect(lines.every((line) => visibleWidth(line) <= 32)).toBe(true);
+  const text = lines.map(stripTerminalSequences);
+  expect(text.join("\n")).not.toMatch(/\*\*|`GetClaim`|\[order evidence\]/u);
+  expect(text[1]).toBe("");
+  expect(text[2]).toMatch(/^- Keep one card/u);
+  expect(text[3]).toMatch(/^ {2}\S/u);
+  const clipped = renderPlanSummary(summary, 32, { height: 2 }).map(stripTerminalSequences);
+  expect(clipped).toHaveLength(2);
+  expect(clipped[1]).toMatch(/^- Keep .*…$/u);
+  const reviewLines = stacked({ ...review, draft: { ...review.draft, summary } }, 80).map(stripTerminalSequences);
+  expect(reviewLines.join("\n")).toContain("Inspect GetClaim");
+  expect(reviewLines.join("\n")).not.toContain("**Inspect**");
 });

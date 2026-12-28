@@ -26,7 +26,7 @@ await test("long questions scroll independently of multiline answers, and Escape
   }
   const tui = new TestTui(new ProcessTerminal());
   const results: (string | undefined)[] = [];
-  const question = "Question begins " + "Which contract should be kept? ".repeat(56) + "Final option?";
+  const question = `Question begins ${"Which contract should be kept? ".repeat(56)}Final option?`;
   const editor = new DecisionEditor(tui, theme, question, (answer) => {
     results.push(answer);
   });
@@ -58,19 +58,19 @@ await test("long questions scroll independently of multiline answers, and Escape
   for (let index = 0; index < 20; index++) editor.handleInput("\x1b[100;7u");
   assert.match(render(), /Final option/u);
   const first = "Keep this requirement. ".repeat(20);
-  editor.handleInput("\x1b[200~" + first + "\x1b[201~");
+  editor.handleInput(`\x1b[200~${first}\x1b[201~`);
   editor.handleInput("\x1b[13;2u");
   editor.handleInput("Second line");
   assert.match(render(), /Second line/u);
   assert.ok(editor.render(36).every((line) => visibleWidth(line) === 36));
   editor.handleInput("\r");
-  assert.deepEqual([...results], [first + "\nSecond line"]);
+  assert.deepEqual([...results], [`${first}\nSecond line`]);
   const cancelled = new DecisionEditor(tui, theme, question, (answer) => {
     results.push(answer);
   });
   cancelled.handleInput("Unsubmitted answer");
   cancelled.handleInput("\x1b");
-  assert.deepEqual(results, [first + "\nSecond line", undefined]);
+  assert.deepEqual(results, [`${first}\nSecond line`, undefined]);
 });
 
 await test("the reply cursor stays inside the drawer when the terminal shrinks", () => {
@@ -125,7 +125,7 @@ await test("the answer editor follows Pi text bindings and keeps pane mnemonics 
     new DecisionEditor(
       tui,
       theme,
-      "First option? " + "Which contract should we keep? ".repeat(100) + "Last option?",
+      `First option? ${"Which contract should we keep? ".repeat(100)}Last option?`,
       (answer) => {
         results.push(answer);
       },
@@ -170,7 +170,7 @@ await test("explicit Studio scroll bindings retain precedence over Pi editor def
   const editor = new DecisionEditor(
     new TestTui(new ProcessTerminal()),
     theme,
-    "First option " + "Question context ".repeat(100),
+    `First option ${"Question context ".repeat(100)}`,
     () => {},
     paneKeybindingsSchema.parse({ decision: { pageUp: "pageUp", pageDown: "pageDown" } }),
   );

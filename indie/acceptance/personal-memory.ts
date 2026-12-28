@@ -153,6 +153,8 @@ interface MemoryCase {
   extractionModel?: string;
   reportedUsageModel?: string;
   expectedWarning?: string;
+  expectedStartupError?: string;
+  replaceMemoryModelDuringStartup?: string;
   leadModel?: string;
   extractionAssignment?: { provider: string; model: string; reasoning: "off" | "medium" };
   expectedSelection?: string;
@@ -239,6 +241,8 @@ async function check(directory: string): Promise<void> {
       extractionModel,
       reportedUsageModel,
       expectedWarning,
+      expectedStartupError,
+      replaceMemoryModelDuringStartup,
       leadModel = "tiny",
       extractionAssignment,
       expectedSelection,
@@ -264,6 +268,38 @@ async function check(directory: string): Promise<void> {
     await writeFile(config, settings);
     const args = [studio, "lead", "--", "--mode", "rpc", "--offline", "--no-mcp", "--model", `fixture/${leadModel}`];
     if (privateMode) args.push("--no-session");
+    let replacement: string | undefined;
+    if (replaceMemoryModelDuringStartup !== undefined) {
+      assert.ok(extractionAssignment);
+      const extension = join(directory, "replace-launch-config.ts");
+      replacement = settings.replace(
+        `model = ${JSON.stringify(extractionAssignment.model)}`,
+        `model = ${JSON.stringify(replaceMemoryModelDuringStartup)}`,
+      );
+      await writeFile(
+        extension,
+        `import { renameSync, writeFileSync } from "node:fs";
+const config = ${JSON.stringify(config)};
+export default function () {
+  writeFileSync(config + ".replacement", ${JSON.stringify(replacement)});
+  renameSync(config + ".replacement", config);
+}
+`,
+      );
+      args.push("--extension", extension);
+    }
+    if (expectedStartupError !== undefined) {
+      await assert.rejects(run(studio, args.slice(1), { cwd, env }), (error: unknown) => {
+        const failure = processFailure(error);
+        assert.equal(failure.code, 1, failure.message);
+        const stderr = failure.stderr ?? "";
+        assert.ok(stderr.includes(config), stderr);
+        assert.ok(stderr.includes(expectedStartupError), stderr);
+        return true;
+      });
+      if (replacement !== undefined) assert.equal(await readFile(config, "utf8"), replacement);
+      return [];
+    }
     const session = new RpcSession(label, args, cwd, taskBound ? { ...env, STUDIO_ATTEMPT: "memory-fixture" } : env);
     let primary: unknown;
     try {
@@ -273,6 +309,7 @@ async function check(directory: string): Promise<void> {
       const names = new Set(commands.map(({ name }) => name));
       assert.ok(names.has("studio-status"), label);
       assert.equal(names.has("memory"), enabled && !privateMode && !taskBound, label);
+      if (replacement !== undefined) assert.equal(await readFile(config, "utf8"), replacement);
       for (const [index, message] of prompts.entries()) {
         if (switchLead !== undefined && index === 3) {
           assert.ok(usage, `${label}: switching lead requires an accounting assertion`);
@@ -295,6 +332,22 @@ async function check(directory: string): Promise<void> {
             throw error;
           }
         });
+        await waitFor(`${label}: no automatic review notice`, () => session.notices().includes("💾 Memory updated"));
+        assert.ok(!session.notices().some((message) => message.includes(expectedNote)), "RPC notices stay private");
+        session.send({ id: "changes", type: "prompt", message: "/memory changes" });
+        const review = await session.until(
+          "missing automatic review diff",
+          ({ method, message }) => method === "notify" && message?.includes(expectedNote) === true,
+        );
+        const diff = flat(review.message ?? "");
+        if (label === "capture") {
+          assert.equal(diff, `💾 Memory updated + Memory ${lesson} + User ${personal} is a personal preference`);
+        } else if (label === "correct") {
+          assert.equal(
+            diff,
+            `💾 Memory updated - User ${personal} is a personal preference + User ${updated} is the preferred workflow`,
+          );
+        }
       }
       if (usage !== undefined)
         await waitForReportedUsage(label, usage, switchLead === undefined ? "initial" : "switched");
@@ -372,6 +425,7 @@ async function check(directory: string): Promise<void> {
     const sessionDir = join(directory, "usage-sessions");
     await mkdir(sessionDir);
     await writeFile(config, "[personalMemory]\nenabled = true\n");
+    await writeFile(join(memory, "USER.md"), "Use 12-hour time in schedules.\n§\nSend a daily email digest.");
     model.select(sessionUsageCase);
     const seeded = "Saved lead session fixture.";
     const manager = SessionManager.create(first, sessionDir);
@@ -403,7 +457,7 @@ async function check(directory: string): Promise<void> {
       await terminal.capture(phase, { firstRow: Math.max(0, firstRow - 1), lastRow: terminal.screen.rows });
     };
     const inspect = async (terminal: PiTerminal, phase: string) => {
-      await terminal.contains("↑1.2M ↓86.4K");
+      await terminal.contains("↑ 1.2M ↓ 86.4K");
       await terminal.send("/session\r");
       await terminal.wait(
         () => /Session usage.+Total tokens Input Output 1\.3M 1\.2M 86\.4K Activity/u.test(flat(terminal.text())),
@@ -423,8 +477,20 @@ async function check(directory: string): Promise<void> {
       await initial.contains(seeded);
       for (const [index, prompt] of ["One quick check.", "A second check.", "A third check."].entries()) {
         await initial.send(`${prompt}\r`);
-        if (index < 2) await initial.contains(`↑${String((index + 1) * 10)} ↓${String((index + 1) * 5)}`);
+        if (index < 2) await initial.contains(`↑ ${String((index + 1) * 10)} ↓ ${String((index + 1) * 5)}`);
       }
+      await initial.contains("💾 Memory updated");
+      const review = flat(initial.text()).split("💾 Memory updated").at(-1) ?? "";
+      assert.ok(review.includes("~ User Use 12-hour → 24-hour time in schedules."), review);
+      assert.equal(review.split("time in schedules.").length, 2, review);
+      assert.ok(review.includes("- User Send a daily email digest."), review);
+      assert.ok(review.includes("+ Memory Confirm delivery times in the recipient's time zone."), review);
+      assert.ok(!review.includes(lesson) && !review.includes("No such note"), review);
+      const start = Array.from({ length: initial.screen.rows }, (_, row) => row).find(
+        (row) => initial.screen.rowText(row).trim() === "💾 Memory updated",
+      );
+      assert.ok(start !== undefined);
+      await initial.capture("memory-changes", { firstRow: start - 1, lastRow: start + 5 });
       await inspect(initial, "origin-session");
     } finally {
       await initial.close();
@@ -432,6 +498,8 @@ async function check(directory: string): Promise<void> {
     const resumed = new PiTerminal(terminalOptions);
     try {
       await resumed.contains(seeded);
+      await resumed.send("/memory changes\r");
+      await resumed.contains("No automatic memory changes in this session.");
       await inspect(resumed, "resumed-session");
       await resumed.resize(38, 48);
       await resumed.wait(
@@ -609,32 +677,77 @@ async function check(directory: string): Promise<void> {
         "/unexpected/v1/chat/completions",
       ],
     );
+    const incompleteAssignment = { ...assignment, model: "assigned-extractor" };
     const rejectedAssignments = [
       [
         "unsupported-reasoning",
         { ...assignment, reasoning: "off" },
-        `memory-fixture/${assigned} does not support off reasoning.`,
-      ],
-      ["unavailable-assignment", { ...assignment, model: "missing" }, "memory-fixture/missing is unavailable."],
-      [
-        "unauthenticated-assignment",
-        { ...assignment, provider: "unauthenticated" },
-        `unauthenticated/${assigned} has no configured credentials.`,
+        `profile.memory.reasoning = "off". memory-fixture/${assigned} does not support off reasoning.`,
       ],
       [
         "disallowed-endpoint",
         { ...assignment, provider: "bedrock-mantle" },
-        `bedrock-mantle/${assigned} has an unsupported provider endpoint.`,
+        `profile.memory.provider = "bedrock-mantle". bedrock-mantle/${assigned} has an unsupported provider endpoint.`,
+      ],
+      [
+        "unavailable-assignment",
+        incompleteAssignment,
+        `profile.memory.model = "assigned-extractor". memory-fixture/assigned-extractor is unavailable. Check the Pi model registry. Did you mean "${assigned}"?`,
       ],
     ] as const;
-    for (const [label, selection, warning] of rejectedAssignments) {
-      await exercise(label, first, transient, {
-        extractionAssignment: selection,
-        expectedWarning: warning,
-        expectedSelection: warning,
-      });
-      assert.ok(!requests.some((row) => row.case === label && row.direct), label);
+    for (const [label, selection, expectedStartupError] of rejectedAssignments) {
+      await exercise(label, first, [], { extractionAssignment: selection, expectedStartupError });
+      assert.ok(!requests.some((row) => row.case === label), label);
     }
+    await exercise("invalid-memory-changed-during-launch", first, [], {
+      extractionAssignment: incompleteAssignment,
+      replaceMemoryModelDuringStartup: assigned,
+      expectedStartupError: 'profile.memory.model = "assigned-extractor"',
+    });
+    await exercise("valid-memory-changed-during-launch", first, [], {
+      extractionAssignment: assignment,
+      replaceMemoryModelDuringStartup: incompleteAssignment.model,
+      expectedSelection: `memory-fixture/${assigned} · reasoning medium (profile.memory)`,
+    });
+    assert.ok(
+      (await run(studio, ["lead", "--", "--list-models", assigned, "--offline"], { cwd: first, env })).includes(
+        assigned,
+      ),
+      "Model listing must work with an invalid Studio memory assignment",
+    );
+
+    await exercise("invalid-disabled-memory", first, [], {
+      extractionAssignment: incompleteAssignment,
+      enabled: false,
+    });
+    await exercise("invalid-private-memory", first, [], {
+      extractionAssignment: incompleteAssignment,
+      privateMode: true,
+    });
+    await exercise("invalid-task-bound-memory", first, [], {
+      extractionAssignment: incompleteAssignment,
+      taskBound: true,
+    });
+
+    const settings = await readFile(config, "utf8");
+    await writeFile(
+      config,
+      settings.replace(
+        '[profile.lead]\nprovider = "fixture"\nmodel = "tiny"',
+        '[profile.lead]\nprovider = "fixture"\nmodel = "missing"',
+      ),
+    );
+    await assert.rejects(
+      run(studio, [], { cwd: first, env }),
+      /profile\.lead\.model = "missing". fixture\/missing is unavailable/u,
+    );
+    const unauthenticated = `unauthenticated/${assigned} has no configured credentials.`;
+    await exercise("unauthenticated-assignment", first, transient, {
+      extractionAssignment: { ...assignment, provider: "unauthenticated" },
+      expectedWarning: unauthenticated,
+      expectedSelection: unauthenticated,
+    });
+    assert.ok(!requests.some((row) => row.case === "unauthenticated-assignment" && row.direct));
 
     assert.ok(
       requests

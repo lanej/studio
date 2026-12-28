@@ -5,6 +5,7 @@ import { requirePlanningDocumentHooks } from "../planning/document-hooks.ts";
 import type { PaneKeybindings } from "../components/pane-keybindings.ts";
 import type { OpenTasks } from "../tasks/panel.ts";
 import { renderPlanCall } from "../planning/renderer.ts";
+import { planSummaryGuidance, planSummaryTitle } from "../planning/summary.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { randomUUID } from "node:crypto";
@@ -17,6 +18,8 @@ import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { morrisCommand, registerSocratesControls } from "../lead/extensions/socrates.ts";
+import { admittedDelegation } from "../lead/extensions/delegation.ts";
+import { delegationTools } from "../model-tools/dialects/delegation.ts";
 import { acceptedResearchReceipt, continueDiscovery, interrogationContinuation } from "./interrogation-continuation.ts";
 import { specificationGaps, SpecStatus } from "../socrates/spec.ts";
 import { specificationToken } from "../socrates/assessment.ts";
@@ -285,6 +288,7 @@ export function registerDiscovery(
       };
     const config = await loadConfig();
     const roles = config.profile;
+    socrates.setWorkerProfile(roles);
     const capabilities = Object.values(ModelCapability)
       .filter((tier) => tier === ModelCapability.Standard || roles?.workerModels[tier] !== undefined)
       .map((capability) => {
@@ -323,7 +327,7 @@ export function registerDiscovery(
       systemPrompt: [
         event.systemPrompt,
         `Selected discovery · ${record.title}`,
-        await socratesGuidance(markdown),
+        await socratesGuidance(markdown, delegationTools(ctx.model?.id).research),
         assignmentGuidance,
         ...(record.revises === undefined
           ? []
@@ -833,7 +837,7 @@ export function registerDiscovery(
   });
   pi.registerTool({
     name: "draft_implementation_plan",
-    renderCall: renderPlanCall,
+    renderCall: (args, theme, context) => renderPlanCall(args, theme, context, socrates.workerProfile),
     label: "Draft work breakdown",
     description:
       "Save proposed beads with scope, requirements, dependencies, acceptance, verification, and a worker capability and reasoning level per task. Standard uses the profile's worker model. During Morris discovery, revise the breakdown when an answer affects the work. Use draft_socrates_specification to reassess the affected properties. Outside discovery, use only for an explicitly requested local plan.",
@@ -844,11 +848,11 @@ export function registerDiscovery(
             "Required when replacing an existing plan. Use the exact revision from the document snapshot used to prepare this candidate.",
         }),
       ),
-      summary: Type.String(),
+      summary: Type.String({ description: planSummaryGuidance }),
       tasks: Type.Array(
         Type.Object({
           key: Type.String(),
-          title: Type.String(),
+          title: Type.String({ description: "One short action in plain text. Omit Markdown and status markers." }),
           description: Type.String(),
           acceptance: Type.String(),
           blockedBy: Type.Optional(Type.Array(Type.String())),
@@ -876,7 +880,7 @@ export function registerDiscovery(
       if (draft.tasks.some((task) => task.assignment === undefined))
         throw new Error("Specify worker capability and reasoning for every task");
       if (locate(ctx) === undefined) {
-        create(ctx, draft.summary);
+        create(ctx, planSummaryTitle(draft.summary));
         documents.capture(ctx);
       }
       const record = await requireBinding(ctx);
@@ -1048,12 +1052,18 @@ export function registerDiscovery(
     if (!alreadyReviewing && discoveryBusy()) throw new Error("Wait for the discovery command");
     pending = true;
     try {
-      const { handoffTarget, handoffWorkers, approveHandoff, handoffPlacement, HandoffPlacementChanged } = await import(
-        "../execution/handoff.ts"
-      );
+      const {
+        handoffTarget,
+        handoffWorkers,
+        approveHandoff,
+        handoffPlacement,
+        HandoffPlacementChanged,
+        previewProjectGuidance,
+      } = await import("../execution/handoff.ts");
       for (;;) {
         const config = await loadConfig();
         const target = handoffTarget(config, record);
+        const guidance = await previewProjectGuidance(target, record.revision, draft);
         const workers = handoffWorkers(config, draft);
         const { lead, worker, reviewer } = requireProfile(config);
         const placement = handoffPlacement(config, record);
@@ -1069,6 +1079,10 @@ export function registerDiscovery(
               publishSpecification: record.handoff === undefined && record.specification !== undefined,
               project: target.root,
               sourceId: target.id,
+              guidance: guidance && [
+                `${target.guidance?.mode ?? ""} · ${guidance.binding.commit.slice(0, 12)}`,
+                ...guidance.summary,
+              ],
               profile: `global · lead ${lead.provider}/${lead.model} · worker ${worker.provider}/${worker.model} · reviewer ${reviewer.provider}/${reviewer.model}`,
               workers,
               execution:
@@ -1104,6 +1118,7 @@ export function registerDiscovery(
             workers,
             includeSpecificationApproval ? new Date().toISOString() : undefined,
             ctx.sessionManager.getSessionId(),
+            guidance?.binding,
           );
           ctx.ui.notify("Approved work is queued in Beads. Studio is supervising the handoff.", "info");
           return;
@@ -1220,7 +1235,8 @@ export function registerDiscovery(
   pi.on("tool_result", (event, ctx) => {
     if (
       run !== undefined &&
-      event.toolName === "studio_delegate" &&
+      event.toolName === delegationTools(ctx.model?.id).spawn.name &&
+      admittedDelegation(pi, event.toolName, ctx.model?.id) &&
       !event.isError &&
       run.session === ctx.sessionManager.getSessionId() &&
       acceptedResearchReceipt(event.details, run.record.id)
@@ -1331,7 +1347,12 @@ export function registerDiscovery(
   pi.on("session_before_switch", () => (documentActionBusy() ? { cancel: true } : undefined));
   pi.on("session_before_fork", () => (documentActionBusy() ? { cancel: true } : undefined));
   return {
+    setWorkerProfile: socrates.setWorkerProfile,
     pending: documentActionBusy,
+    blocksConversationInput(ctx: ExtensionContext): boolean {
+      const exchange = selectedRecord(ctx)?.specification?.exchange;
+      return documentActionBusy() || (exchange !== undefined && !exchange.answer);
+    },
     selectedId: locate,
     supervisionActive: supervision.active,
     runtimeHandoff(ctx: ExtensionContext): Discovery["handoff"] {

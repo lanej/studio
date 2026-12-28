@@ -33,6 +33,7 @@ export async function executionStatus(includeDashboard: boolean, pendingSubmissi
     activeAttemptIds: snapshot.activeAttemptIds,
     pendingSubmissions,
     typedPayloads: true,
+    pinnedGuidance: true,
   });
   if (snapshot.dashboard === undefined) return response;
   const dashboard = protobufStruct(snapshot.dashboard);

@@ -1,3 +1,4 @@
+import { renderPlanSummary } from "../planning/summary.ts";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { ConditionState, conditionMark, selectorText } from "@lanej/pi-components";
@@ -13,7 +14,7 @@ function inline(text: string): string {
 }
 
 function heading(theme: ReviewTheme, title: string, context: string): string {
-  return theme.fg("text", theme.bold(title)) + "  " + theme.fg("muted", context);
+  return `${theme.fg("text", theme.bold(title))}  ${theme.fg("muted", context)}`;
 }
 
 function specificationRows(
@@ -48,11 +49,12 @@ function specificationRows(
   const status = !spec
     ? "No saved specification"
     : `${spec.status === SpecStatus.Frozen ? "◆ Frozen" : "◇ Draft"} · v${String(spec.version)}`;
-  const objective = inline(spec?.draft?.objective ?? draft.summary);
-  return [
-    ...wrapTextWithAnsi([heading(theme, "Specification", status), ...badges].join("   "), width),
-    ...wrapTextWithAnsi(theme.fg("text", objective), width),
-  ];
+  const objective = spec?.draft?.objective;
+  const lines =
+    objective === undefined
+      ? renderPlanSummary(draft.summary, width)
+      : wrapTextWithAnsi(theme.fg("text", inline(objective)), width);
+  return [...wrapTextWithAnsi([heading(theme, "Specification", status), ...badges].join("   "), width), ...lines];
 }
 
 export function beadNames(draft: LeadDraft): ReadonlyMap<string, string> {
@@ -96,8 +98,8 @@ function graphRows(
         : theme.fg("accent", "After  ") + task.blockedBy.map((key) => names.get(key) ?? inline(key)).join(" · ");
     rows.push(
       "",
-      ...wrap(theme.bold(inline(task.title)) + "  " + theme.fg("muted", inline(task.key))),
-      ...wrap(task.hold === true ? theme.fg("warning", "On hold") + "  ·  " + order : order),
+      ...wrap(`${theme.bold(inline(task.title))}  ${theme.fg("muted", inline(task.key))}`),
+      ...wrap(task.hold === true ? `${theme.fg("warning", "On hold")}  ·  ${order}` : order),
       ...linkedRequirements(task.requirements, spec).flatMap(({ id, outcome }) =>
         reviewBullet(theme, width, inline(outcome), id),
       ),

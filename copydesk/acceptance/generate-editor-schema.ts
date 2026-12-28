@@ -10,10 +10,12 @@ import {
 } from "../src/generated/buf/validate/validate_pb.ts";
 import { file_editorinterop_v1_editor_interop as protocol } from "../src/generated/editorinterop/v1/editor_interop_pb.ts";
 
+import { file_conversation_v1_conversation as conversation } from "../src/generated/conversation/v1/conversation_pb.ts";
+
 // The thin Lua edge consumes these descriptors; its CEL equivalents are explicit
 // and reject unimplemented rule IDs rather than silently skipping constraints.
 const schema = Object.fromEntries(
-  protocol.messages.map((type) => [
+  [...protocol.messages, ...conversation.messages].map((type) => [
     type.name,
     {
       fields: type.fields.map((item) => ({

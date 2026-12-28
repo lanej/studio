@@ -9,10 +9,11 @@ import {
 import { existsSync } from "node:fs";
 import { lstat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { loadConfig, type ModelSelection } from "../../config.ts";
-import { runtimeModelAllowed } from "../../execution/profile.ts";
+import { type ModelSelection, type StudioConfig, personalMemoryEligible } from "../../config.ts";
+import { resolveLaunchModel } from "../../execution/profile.ts";
+import { loadPersonalMemoryConfig } from "../../sessions/validate-launch.ts";
 import { loadHermesMemory, type MemoryHistory } from "./personal-memory-hermes.ts";
-import { memoryRenderers } from "./personal-memory-rendering.ts";
+import { memoryRenderers, reviewLines, reviewNotice } from "./personal-memory-rendering.ts";
 import { hasReportedUsage, PersonalMemoryUsage } from "./personal-memory-usage.ts";
 
 const LEARNING_GUIDANCE =
@@ -76,24 +77,11 @@ function createModelSelector(extractionId: string | undefined, assignment: Model
     let source: string;
     if (assignment) {
       const reference = `${assignment.provider}/${assignment.model}`;
-      const configured = modelRegistry.find(assignment.provider, assignment.model);
-      if (
-        !configured ||
-        configured.provider !== assignment.provider ||
-        configured.id !== assignment.model ||
-        configured.api === "pi-virtual"
-      )
-        return paused(`${reference} is unavailable. Check profile.memory and the Pi model registry.`);
-      if (!runtimeModelAllowed(undefined, configured))
-        return paused(`${reference} has an unsupported provider endpoint. Check its Pi model configuration.`);
-      if (!modelRegistry.hasConfiguredAuth(configured))
+      const resolved = resolveLaunchModel(modelRegistry, "memory", assignment);
+      if (resolved.setting !== undefined) return paused(resolved.message);
+      if (!modelRegistry.hasConfiguredAuth(resolved.model))
         return paused(`${reference} has no configured credentials. Authenticate the profile.memory provider.`);
-      const supported = getSupportedThinkingLevels(configured);
-      if (!supported.includes(assignment.reasoning))
-        return paused(
-          `${reference} does not support ${assignment.reasoning} reasoning. Set profile.memory.reasoning to one of: ${supported.join(", ")}.`,
-        );
-      model = configured;
+      model = resolved.model;
       thinking = assignment.reasoning;
       source = "profile.memory";
     } else {
@@ -194,6 +182,7 @@ async function registerSharedMemory(
   pi: ExtensionAPI,
   extractionId: string | undefined,
   assignment: ModelSelection | undefined,
+  display: StudioConfig["display"],
 ): Promise<void> {
   const hermes = await loadHermesMemory();
   const agentDirectory = hermes.AGENT_ROOT;
@@ -221,6 +210,7 @@ async function registerSharedMemory(
   });
   const selectModel = createModelSelector(extractionId, assignment);
   let lastFailure: string | undefined;
+  let lastReview: ReturnType<typeof reviewLines> = [];
   const store = new hermes.MemoryStore(config);
   const database = new hermes.DatabaseManager(directory);
   let closed = false;
@@ -256,8 +246,12 @@ async function registerSharedMemory(
   hermes.registerMemoryTool(memoryPi, store, null, database);
   hermes.registerMemorySearchTool(memoryPi, database, { usageTrackingEnabled: config.usageHitTrackingEnabled ?? true });
   memoryPi.registerCommand("memory", {
-    description: "Show personal memory, extraction settings, and background token usage",
-    handler(_args, ctx) {
+    description: "Show personal memory and usage, or /memory changes for the latest automatic edits",
+    handler(args, ctx) {
+      if (args.trim() === "changes") {
+        ctx.ui.notify(reviewNotice(lastReview, ctx.mode === "tui" ? ctx.ui.theme : undefined, true), "info");
+        return Promise.resolve();
+      }
       const entries = [...store.getUserEntries(), ...store.getMemoryEntries(), ...store.getAllFailureEntries()];
       const notes = entries.length === 0 ? "No saved personal memory." : entries.join("\n");
       let summary: string;
@@ -322,7 +316,16 @@ async function registerSharedMemory(
   hermes.setupBackgroundReview(pi, store, null, config, {
     dbManager: database,
     ensureMemoryReady,
-    deps: { runDirectReview: runDirect, filterMessages: filterConversation },
+    deps: {
+      runDirectReview: runDirect,
+      filterMessages: filterConversation,
+      notifyChanges(ctx, changes) {
+        const lines = reviewLines(changes);
+        if (lines.length === 0) return;
+        lastReview = lines;
+        ctx.ui.notify(reviewNotice(lines, ctx.mode === "tui" ? ctx.ui.theme : undefined, false, display), "info");
+      },
+    },
   });
   hermes.setupSessionFlush(pi, store, null, config, database, null, {
     ensureMemoryReady,
@@ -344,12 +347,12 @@ async function registerSharedMemory(
 }
 
 export async function registerPersonalMemory(pi: ExtensionAPI): Promise<void> {
-  if (process.env["STUDIO_ATTEMPT"] !== undefined || process.argv.includes("--no-session")) return;
-  const config = await loadConfig().catch(() => undefined);
+  if (!personalMemoryEligible()) return;
+  const config = await loadPersonalMemoryConfig().catch(() => undefined);
   if (config?.personalMemory.enabled !== true) return;
 
   try {
-    await registerSharedMemory(pi, config.personalMemory.model, config.profile?.memory);
+    await registerSharedMemory(pi, config.personalMemory.model, config.profile?.memory, config.display);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     pi.on("session_start", (_event, ctx) => {

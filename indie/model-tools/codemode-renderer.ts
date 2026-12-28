@@ -9,9 +9,12 @@ import { Container, Markdown, Text, wrapTextWithAnsi } from "@earendil-works/pi-
 import { selectorText } from "@lanej/pi-components";
 import { tokenizer } from "acorn";
 import { z } from "zod";
+import { highlightShellCommand, highlightSpans, isBunCall } from "./shell-preview.ts";
 
 const script = z.object({ code: z.string().min(1) });
-type Part = { code: string } | { markdown: string };
+type ShellLiteral = { start: number; raw: string };
+type CodePart = { code: string; shells?: ShellLiteral[] };
+type Part = CodePart | { markdown: string };
 
 // Only static, untagged templates have a known value without running user code.
 export async function formatScript(source: string): Promise<Part[]> {
@@ -26,25 +29,72 @@ export async function formatScript(source: string): Promise<Part[]> {
   const tree = acorn.parse(code, { ecmaVersion: "latest", sourceType: "module", allowReturnOutsideFunction: true });
   const parts: Part[] = [];
   let start = 0;
+  let shells: ShellLiteral[] = [];
+  function addCode(end: number) {
+    const text = code.slice(start, end);
+    parts.push(shells.length > 0 ? { code: text, shells } : { code: text });
+    shells = [];
+  }
   walk.ancestor(tree, {
+    Property(node, _, parents) {
+      const call = parents.at(-3);
+      if (
+        call?.type !== "CallExpression" ||
+        call.arguments[0] !== parents.at(-2) ||
+        node.computed ||
+        node.key.type !== "Identifier" ||
+        node.key.name !== "command"
+      )
+        return;
+      const target = call.callee;
+      if (
+        target.type !== "MemberExpression" ||
+        target.computed ||
+        target.object.type !== "Identifier" ||
+        target.object.name !== "tools" ||
+        target.property.type !== "Identifier"
+      )
+        return;
+      // Only replace a verbatim literal. An escape or interpolation would put
+      // Bash offsets in the decoded command instead of the visible JavaScript.
+      const value = node.value;
+      let command: unknown;
+      if (value.type === "Literal") command = value.value;
+      if (value.type === "TemplateLiteral" && value.expressions.length === 0) command = value.quasis[0]?.value.cooked;
+      if (
+        typeof command !== "string" ||
+        value.start < start ||
+        command !== code.slice(value.start + 1, value.end - 1) ||
+        !isBunCall(target.property.name, command)
+      )
+        return;
+      shells.push({ start: value.start + 1 - start, raw: command });
+    },
     TemplateLiteral(node, _, parents) {
       if (node.expressions.length > 0 || parents.at(-2)?.type === "TaggedTemplateExpression") return;
       const value = node.quasis[0]?.value.cooked;
       if (value == null || !isDocument(value)) return;
-      parts.push({ code: code.slice(start, node.start) }, { markdown: value.trim() });
+      addCode(node.start);
+      parts.push({ markdown: value.trim() });
       start = node.end;
     },
   });
-  parts.push({ code: code.slice(start) });
+  addCode(code.length);
   return parts;
 }
 
 // Keep template delimiters outside the highlighter so a closing backtick
 // cannot turn the rest of the script into a string.
-function codeBlock(code: string, theme: Theme, closing: boolean, opening: boolean) {
+function codeBlock({ code, shells }: CodePart, theme: Theme, closing: boolean, opening: boolean) {
   const tick = theme.fg("syntaxString", "`");
-  const lines = highlightCode(code.replaceAll("\t", "  "), "javascript");
-  const text = (closing ? tick : "") + lines.join("\n") + (opening ? tick : "");
+  const lines = highlightCode(shells ? code : code.replaceAll("\t", "  "), "javascript");
+  const syntax = shells
+    ? highlightSpans(code.split("\n"), lines, shells, ({ raw }) => highlightShellCommand(raw, theme)).replaceAll(
+        "\t",
+        "  ",
+      )
+    : lines.join("\n");
+  const text = (closing ? tick : "") + syntax + (opening ? tick : "");
   const rows = text.split("\n");
   const indents = code.split("\n").map((line) => /^ */u.exec(line)?.[0] ?? "");
   let cached: { width: number; lines: string[] } | undefined;
@@ -212,7 +262,7 @@ export function registerCodemodeRendering(pi: Pick<ExtensionAPI, "registerToolRe
         body.addChild(native({ code: "" }));
         for (const [index, part] of parts.entries()) {
           if ("markdown" in part) body.addChild(new Markdown(part.markdown, 2, 0, getMarkdownTheme()));
-          else body.addChild(codeBlock(part.code, theme, index > 0, index < parts.length - 1));
+          else body.addChild(codeBlock(part, theme, index > 0, index < parts.length - 1));
         }
 
         if (context.expanded) return body;

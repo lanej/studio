@@ -1,4 +1,7 @@
 import type { AgentSession, ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { checkGuidance } from "@lanej/indie/execution/guidance.ts";
+import { projectResolver } from "./guidance/project.ts";
+import { guidanceSession } from "./guidance/session.ts";
 import { isDeepStrictEqual } from "node:util";
 import { mkdirSync, realpathSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
@@ -233,6 +236,14 @@ export async function executeAssignment(
       throw new Error("The admitted role/model snapshot is unavailable");
     if (ctx.model?.provider !== attempt.controller.provider || ctx.model.id !== attempt.controller.model)
       throw new Error("The control host did not retain its admitted model");
+    const binding = attempt.guidance;
+    if (project.guidance && !binding) throw new Error("Missing guidance approval for this attempt");
+    if (binding) {
+      checkGuidance(project, binding, handoff?.digest ?? binding.draftDigest);
+      if (!isDeepStrictEqual(binding, handoff?.guidance ?? store.guidance(id)))
+        throw new Error("The retained guidance differs from admission");
+    }
+    const catalog = binding ? await projectResolver(project, binding.commit, store.directory) : undefined;
     const runner = await import("@lanej/indie/delegation/runner.mjs");
     let round = 0;
     const child = async (
@@ -240,6 +251,7 @@ export async function executeAssignment(
       prompt: string,
       head: string,
       reviewTools: ToolDefinition[] = [],
+      reviewPaths?: string[],
     ) => {
       await check();
       const selection = selections[role];
@@ -252,11 +264,36 @@ export async function executeAssignment(
       let session: AgentSession | undefined;
       let stopObservation: (() => Promise<void>) | undefined;
       const tools = await snapshotTools(checkout.path, head, git);
+      const receiptSession = crypto.randomUUID();
+      const guidance = catalog
+        ? await guidanceSession(
+            catalog,
+            role,
+            reviewPaths ?? attempt.owns,
+            project.guidance?.mode === "shadow",
+            (entries) =>
+              store.recordGuidance(id, {
+                binding,
+                role,
+                session: receiptSession,
+                base: attempt.base,
+                head,
+                verifiedTree: role === AgentRole.Reviewer ? store.attempt(id).verification?.gitState : undefined,
+                entries,
+              }),
+          )
+        : undefined;
+      const guidanceTools = guidance?.tools ?? [];
       const workerTools =
         role === AgentRole.Worker
-          ? [...tools.filter((tool) => tool.name !== "read"), ...writableTools(project, store.attempt(id), check)]
+          ? [
+              ...tools.filter((tool) => tool.name !== "read"),
+              ...writableTools(project, store.attempt(id), check, guidance?.beforeWrite),
+              ...guidanceTools,
+            ]
           : undefined;
       const attendance = role === AgentRole.Worker ? store.attempt(id).attendance : undefined;
+      if (guidance?.prompt) prompt = guidance.prompt + "\n\n" + prompt;
       const rolePrompt = role === AgentRole.Worker ? `${prompt}\n${workerAttendance(attendance)}` : prompt;
       if (workerTools && interactiveWorker) {
         const result = await interactiveWorker({
@@ -287,6 +324,7 @@ export async function executeAssignment(
           driverTools: workerTools ?? [
             ...tools,
             ...reviewTools,
+            ...guidanceTools,
             ...(await snapshotTools(checkout.path, attempt.base ?? head, git).then((items) =>
               items.map((tool) => ({
                 ...tool,
@@ -360,6 +398,7 @@ export async function executeAssignment(
       if (reviewedTree !== verification.gitState)
         throw new Error("Verification evidence belongs to a different tree than the revision under review");
       const paths = await git(["diff", "--name-only", "--no-renames", "-z", attempt.base, revision]);
+      const changedPaths = paths.split("\0").filter(Boolean);
       await setWorkerPaneRole(current, token, "Review");
       try {
         const verdict = await reviewRevision(
@@ -367,12 +406,12 @@ export async function executeAssignment(
             task: brief(attempt),
             base: attempt.base,
             head: revision,
-            changedPaths: paths.split("\0").filter(Boolean),
+            changedPaths,
             verification,
             workerReport: result,
             feedback,
           },
-          async (prompt, tool) => parseResult(await child(AgentRole.Reviewer, prompt, revision, [tool])),
+          async (prompt, tool) => parseResult(await child(AgentRole.Reviewer, prompt, revision, [tool], changedPaths)),
         );
         observation?.note(
           `Independent review ${verdict.approved ? "approved" : "requested changes"}: ${verdict.summary}`,

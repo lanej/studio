@@ -1,3 +1,5 @@
+import { checkGuidance, guidanceCandidate, retainGuidance } from "./guidance.ts";
+import { projectFingerprint } from "../integrations/producer-api.ts";
 import { processGroupExists, processMatchesStart, run } from "../process.ts";
 import { isDeepStrictEqual } from "node:util";
 import { approvedHandoffTask } from "./publication-graph.ts";
@@ -107,10 +109,23 @@ export async function retainClaim(
     (!interactive || intent.project !== admission.project || bound.metadata["studio.interactive"] !== true)
   )
     throw new Error("Interactive approval cannot be confirmed for this task; retain its claim");
+  const project = store.project(admission.project);
+  let guidance = admission.guidance ?? intent?.guidance ?? store.guidance(id);
+  if (project.guidance || guidance) {
+    const digest = intent?.digest ?? projectFingerprint({ id: bound.id, revision: bound.revision });
+    if (!guidance) {
+      if (intent) throw new Error("Graph has no pinned guidance. Review a new revision before admitting this task.");
+      guidance = await guidanceCandidate(project, digest);
+      store.saveGuidance(id, guidance);
+    }
+    checkGuidance(project, guidance, digest);
+    if (!intent) await retainGuidance(project, id, guidance);
+  }
   store.change(id, (row) => {
     row.bead = bound;
     row.revision = bound.revision;
     row.profile = profile;
+    row.guidance = guidance;
     row.controller = roles[AgentRole.Lead];
     row.worker = worker;
     row.reviewer = roles[AgentRole.Reviewer];

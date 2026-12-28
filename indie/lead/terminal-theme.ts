@@ -46,7 +46,7 @@ export async function loadTerminalTheme(
   };
   const digest = createHash("sha256").update(JSON.stringify(definition)).digest("hex");
   const name = configuredThemeName(base, digest);
-  const contents = JSON.stringify({ ...definition, name }) + "\n";
+  const contents = `${JSON.stringify({ ...definition, name })}\n`;
   const directory = join(getAgentDir(), "themes");
   const path = join(directory, `${name}.json`);
   const stage = join(directory, `.${randomUUID()}.stage`);

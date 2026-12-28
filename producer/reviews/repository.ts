@@ -1,7 +1,17 @@
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
+import type { Receipt } from "../runtime/guidance/session.ts";
 import { Database } from "bun:sqlite";
 import { closeSync, constants, lstatSync, openSync } from "node:fs";
 import { ReviewSchema, type ReviewFailedSchema, type ReviewSnapshot } from "../review-api/review_pb.ts";
+
+export interface DraftGuidanceReceipt {
+  session: string;
+  role: "reviewer";
+  targetSha: string;
+  diffBase: string;
+  headSha: string;
+  entries: Receipt[];
+}
 
 type ReviewState = NonNullable<MessageInitShape<typeof ReviewSchema>["state"]>;
 type ReviewIdentity = { id: string; url: string };
@@ -32,6 +42,9 @@ export function openReviewRepository(path: string, owner: number) {
       id TEXT PRIMARY KEY, request_id TEXT NOT NULL UNIQUE, url TEXT NOT NULL,
       state TEXT NOT NULL CHECK(state IN ('queued', 'running', 'done')), payload BLOB NOT NULL
     ) STRICT;`);
+    db.exec(`CREATE TABLE IF NOT EXISTS review_guidance (
+      review_id TEXT NOT NULL REFERENCES reviews(id), record TEXT NOT NULL
+    ) STRICT;`);
     const findRequest = db.query<ReviewIdentity, [string]>("SELECT id, url FROM reviews WHERE request_id = ?");
     const findReview = db.query<{ payload: Uint8Array }, [string]>("SELECT payload FROM reviews WHERE id = ?");
     const next = db.query<ReviewRow, []>(
@@ -50,6 +63,9 @@ export function openReviewRepository(path: string, owner: number) {
     });
 
     return {
+      recordGuidance(id: string, receipt: DraftGuidanceReceipt) {
+        db.query("INSERT INTO review_guidance VALUES (?, ?)").run(id, JSON.stringify(receipt));
+      },
       findByRequestId(requestId: string) {
         return findRequest.get(requestId) ?? undefined;
       },

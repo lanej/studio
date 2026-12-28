@@ -303,6 +303,7 @@ export function registerSocratesPresentation(
   const renders = new Set<() => void>();
   let snapshot: SocratesPresentation | undefined;
   let binding: SocratesObservation | undefined;
+  let workerProfile: ImplementationSource["workerProfile"];
   let mounted = false;
   // Remember each layout independently when a terminal or Zellij pane is resized.
   let sidebarOpen = true;
@@ -341,10 +342,12 @@ export function registerSocratesPresentation(
         : {
             rows: [],
             evidenceError:
-              observed?.state === "unavailable" && !binding?.openSpec ? (observed.message ?? "Beads could not be read.") : undefined,
+              observed?.state === "unavailable" && !binding?.openSpec
+                ? (observed.message ?? "Beads could not be read.")
+                : undefined,
           };
     workerPane.setRows(workers.rows, workers.evidenceError, observed?.state === "loading" && !binding?.openSpec);
-    snapshot = !binding ? undefined : socratesPresentation(binding, live, observed);
+    snapshot = !binding ? undefined : socratesPresentation({ ...binding, workerProfile }, live, observed);
     render();
   }
   const watch = createImplementationWatch({ changed: project });
@@ -483,7 +486,11 @@ export function registerSocratesPresentation(
   pi.on("session_compact", (_event, ctx) => {
     refresh(ctx);
   });
-  async function inspect(ctx: ExtensionContext, column?: "implementation", toggleDone?: (key: string, token?: string) => void) {
+  async function inspect(
+    ctx: ExtensionContext,
+    column?: "implementation",
+    toggleDone?: (key: string, token?: string) => void,
+  ) {
     refresh(ctx);
     const initial = snapshot;
     if (!initial) {
@@ -687,6 +694,11 @@ export function registerSocratesPresentation(
     if (snapshot) resizeStatus(true);
   }
   return {
+    workerProfile: () => workerProfile,
+    setWorkerProfile: (profile: ImplementationSource["workerProfile"]) => {
+      workerProfile = profile;
+      if (binding) project();
+    },
     refresh,
     refreshProgress: watch.refresh,
     inspect,

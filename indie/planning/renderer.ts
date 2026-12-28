@@ -2,6 +2,8 @@ import { keyText, type Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
+import { configuredWorker, type StudioConfig } from "../config.ts";
+import { renderPlanSummary } from "./summary.ts";
 import { draftSchema, taskReviewLines } from "./plan.ts";
 import { planGraph, planGraphColor, renderGraphPrefix } from "./graph-renderer.ts";
 import { withTaskAssignment } from "../tasks/presentation.ts";
@@ -17,6 +19,7 @@ export function renderPlanCall(
   args: unknown,
   theme: Theme,
   context: { expanded: boolean; argsComplete: boolean; isPartial: boolean },
+  workerProfile?: () => StudioConfig["profile"],
 ): Component {
   // On transcript replay Pi supplies a final result without marking argsComplete.
   const streaming = !context.argsComplete && context.isPartial;
@@ -42,16 +45,10 @@ export function renderPlanCall(
           ? "No child tasks"
           : `${String(graph.length)} ${graph.length === 1 ? "task" : "tasks"}`;
       const lines = [heading + (count.length === 0 ? "" : theme.fg("muted", `   ${count}`))];
-      const summary = context.expanded ? selectorText(draft?.summary ?? partialSummary) : singleLine(partialSummary);
-      if (summary.length > 0) {
-        const wrapped = wrapTextWithAnsi(summary, width);
-        const [first = "", second = ""] = wrapped;
-        const excerpt =
-          context.expanded || wrapped.length <= 2
-            ? wrapped
-            : [first, `${truncateToWidth(second.trimEnd(), width - 1, "")}…`];
-        lines.push(...excerpt.map((line) => theme.fg("text", line)));
-      }
+      const summary = renderPlanSummary(draft?.summary ?? partialSummary, width, {
+        height: context.expanded ? Infinity : 2,
+      });
+      lines.push(...summary.map((line) => theme.fg("text", line)));
       if (context.expanded && parsed?.success === false)
         lines.push(...wrapTextWithAnsi(selectorText(z.prettifyError(parsed.error)), width));
       if (graph.length > 0) lines.push("");
@@ -70,6 +67,7 @@ export function renderPlanCall(
             task.assignment,
             width,
             (text) => theme.fg("muted", text),
+            configuredWorker(workerProfile?.(), task.assignment),
           ),
         );
         graphLines += connectors.length + 1;

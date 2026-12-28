@@ -168,6 +168,7 @@ function discoveryResponse(request: CompletionRequest): Delta {
     return textDelta("The dependency is recorded in the plan.");
   }
   assert.match(result, /Draft saved/u);
+  if (last.tool_call_id === undefined) throw new Error(`Unexpected fixture tool receipt: ${JSON.stringify(last)}`);
   switch (last.tool_call_id) {
     case "open-spec":
       return toolDelta("provisional-plan", "draft_implementation_plan", dispatchPlan(false));
@@ -188,7 +189,6 @@ function discoveryResponse(request: CompletionRequest): Delta {
       return revise("assess-updated-plan", "draft_socrates_specification", dispatchSpec(true, true));
     case "relink-frozen-plan":
       return textDelta("The frozen plan is ready for approval.");
-    case undefined:
     default:
       throw new Error(`Unexpected fixture tool receipt: ${JSON.stringify(last)}`);
   }

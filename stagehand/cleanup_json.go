@@ -81,6 +81,19 @@ func cleanupJSON(args []string) error {
 		return errors.New("incomplete cleanup row")
 	}
 
+	var sessions [][]cleanupSession
+
+	if len(fields) > 0 && fields[8] == "available" {
+		sessions, err = cleanupSessions(scratch)
+		if err != nil {
+			return err
+		}
+
+		if len(sessions) != len(fields)/len(keys) {
+			return errors.New("incomplete session paths")
+		}
+	}
+
 	rows := []map[string]any{}
 
 	for offset := 0; offset < len(fields); offset += len(keys) {
@@ -118,27 +131,11 @@ func cleanupJSON(args []string) error {
 			delete(row, "registration_head")
 		}
 
-		sessions := []map[string]any{}
-
-		sessionData, readErr := nulFields(filepath.Join(scratch, fmt.Sprintf("codex-%d.data", offset/len(keys))))
-		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
-			return readErr
+		row["codex_sessions"] = []cleanupSession{}
+		if sessions != nil {
+			row["codex_sessions"] = sessions[offset/len(keys)]
 		}
 
-		if len(sessionData)%4 != 0 {
-			return errors.New("incomplete Codex session record")
-		}
-
-		for i := 0; i < len(sessionData); i += 4 {
-			updated, parseErr := strconv.ParseInt(sessionData[i+2], 10, 64)
-			if parseErr != nil {
-				return parseErr
-			}
-
-			sessions = append(sessions, map[string]any{"id": gitText(sessionData[i]), "title": gitText(sessionData[i+1]), "updated_at": updated, "archived": sessionData[i+3] == "1"})
-		}
-
-		row["codex_sessions"] = sessions
 		row["conflict_details"] = nil
 
 		details, readErr := nulFields(filepath.Join(scratch, fmt.Sprintf("conflicts-%d.data", offset/len(keys))))

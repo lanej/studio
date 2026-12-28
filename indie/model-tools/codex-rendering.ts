@@ -84,7 +84,7 @@ function appliedSummary(files: AppliedFile[]) {
   return [
     patchSuccess,
     ...files.map(
-      (file) => markers[file.kind] + " " + file.path + (file.moveTo === undefined ? "" : ` -> ${file.moveTo}`),
+      (file) => `${markers[file.kind]} ${file.path}${file.moveTo === undefined ? "" : ` -> ${file.moveTo}`}`,
     ),
   ].join("\n");
 }

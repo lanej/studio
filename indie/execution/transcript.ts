@@ -50,7 +50,7 @@ export function registerTranscriptEvents(pi: ExtensionAPI): void {
     const fold =
       detail === ""
         ? ""
-        : theme.fg("dim", (expanded ? sageUI.symbols["ui.collapse"] : sageUI.symbols["ui.expand"]) + " ");
+        : theme.fg("dim", `${expanded ? sageUI.symbols["ui.collapse"] : sageUI.symbols["ui.expand"]} `);
     let title: string;
     if (event.kind === TranscriptEventKind.Publisher) {
       const caption = event.notice === undefined ? "Tracking" : "Publisher receipt";

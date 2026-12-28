@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { linkSync, unlinkSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { processFailure } from "../process.ts";
@@ -19,6 +19,28 @@ export function save(attempt: Attempt): void {
     flush: true,
   });
   renameSync(tmp, file);
+}
+
+// Two hosts can reopen the same parent. Serialize only the transition to ready,
+// then let the durable attempt fence the runner until settlement.
+export function claimResume(record: Attempt) {
+  const path = join(attemptRoot(), record.id + ".json");
+  const claim = path + ".resuming";
+  try {
+    linkSync(path, claim);
+  } catch (error) {
+    throw new Error("Cannot claim this specialist for resume.", { cause: error });
+  }
+  try {
+    const saved = recordSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+    if (unresolved(saved) || JSON.stringify(saved) !== JSON.stringify(recordSchema.parse(record))) {
+      throw new Error("This specialist is busy or changed. Reopen the lead before resuming.");
+    }
+    save({ ...record, state: State.Ready });
+    record.state = State.Ready;
+  } finally {
+    unlinkSync(claim);
+  }
 }
 
 export function unresolved(attempt: Attempt): boolean {

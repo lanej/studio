@@ -235,9 +235,7 @@ function flowOptions(
 
 function panelRow(width: number, text: string): string {
   const clipped = truncateToWidth(text, Math.max(1, width - 2));
-  return (
-    " " + clipped + " ".repeat(Math.max(0, width - 1 - visibleWidth(clipped)))
-  );
+  return ` ${clipped}${" ".repeat(Math.max(0, width - 1 - visibleWidth(clipped)))}`;
 }
 
 export function createSelector(options: SelectorOptions): SelectorComponent {
@@ -317,8 +315,8 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
               : hint?.startsWith(prefix) === true
                 ? theme.accent(theme.bold(hint.padEnd(hintWidth)))
                 : " ".repeat(hintWidth);
-          const badge = choice.marker === undefined ? "" : choice.marker + " ";
-          const marker = indicator + " " + badge;
+          const badge = choice.marker === undefined ? "" : `${choice.marker} `;
+          const marker = `${indicator} ${badge}`;
           const label = selectorLinks(oneLine(choice.label));
           const expandable =
             choice.comparison !== undefined ||

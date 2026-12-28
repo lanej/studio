@@ -203,9 +203,9 @@ await test("raw documents, shell commands and final output boundaries survive mi
   const source = [raw, first, "## Hello", "MD", raw, "echo between", second, "print(1)", "PY", "echo after"].join("\n");
   assert.deepEqual(shellHeredocs(source), {
     documents: [
-      { header: raw + "\n" + first, body: "## Hello\n", language: "markdown", startRow: 4, endRow: 5 },
+      { header: `${raw}\n${first}`, body: "## Hello\n", language: "markdown", startRow: 4, endRow: 5 },
       {
-        header: raw + "\necho between\n" + second,
+        header: `${raw}\necho between\n${second}`,
         body: "print(1)\n",
         language: "python",
         startRow: 11,

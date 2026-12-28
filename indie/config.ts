@@ -128,11 +128,42 @@ export const serviceSchema = z
     tokenFile: z.string().refine(isAbsolute).optional(),
   })
   .strict();
+const skillName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/u);
+const names = z.array(skillName).max(32);
+export const guidancePolicy = z.strictObject({
+  mode: z.enum(["shadow", "enforce"]),
+  rules: z
+    .array(
+      z.strictObject({
+        match: z
+          .string()
+          .min(1)
+          .max(256)
+          .refine((pattern) => !isAbsolute(pattern) && !pattern.split("/").includes("..")),
+        role: z.enum(["worker", "reviewer", "both"]).default("both"),
+        required: names.default([]),
+        optional: names.default([]),
+      }),
+    )
+    .max(64)
+    .default([]),
+  shared: z
+    .strictObject({
+      root: z.string().refine(isAbsolute),
+      commit: z.string().regex(/^[a-f0-9]{40}$/u),
+      worker: names.default([]),
+      reviewer: names.default([]),
+    })
+    .optional(),
+});
+export type GuidancePolicy = z.infer<typeof guidancePolicy>;
+
 export const runtimeProjectSchema = z
   .object({
     root: z.string().refine(isAbsolute),
     source: serviceSchema,
     base: z.string().min(1),
+    guidance: guidancePolicy.optional(),
     merge: z.boolean().default(false),
     beadsWorkspace: z.string().refine(isAbsolute),
     beadsExecutable: z.string().min(1).default("bd"),
@@ -167,8 +198,11 @@ export const configSchema = z
       .default({ enabled: false, concurrency: 2, pollMs: 5000, projects: [] }),
     integrations: z
       .object({
-        zellij: optionalIntegration("zellij").prefault({}),
+        zellij: optionalIntegration("zellij")
+          .extend({ promptPane: z.enum(["tiled", "floating"]).default("tiled") })
+          .prefault({}),
         neovim: optionalIntegration("nvim").prefault({}),
+        conversationApi: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}),
         worktrees: optionalIntegration("stagehand")
           .prefault({})
           .transform((integration) =>
@@ -218,7 +252,7 @@ export const configSchema = z
       .strict()
       .default({ enabled: true }),
     delegation: z
-      .object({ enabled: z.boolean().default(true) })
+      .object({ enabled: z.boolean().default(true), background: z.boolean().default(true) })
       .strict()
       .prefault({}),
     personalMemory: z
@@ -276,12 +310,27 @@ export function requireProfile(config: StudioConfig): NonNullable<StudioConfig["
   return config.profile;
 }
 
-export function workerForTask(roles: z.infer<typeof profile>, assignment?: TaskAssignment): ModelSelection {
-  if (!assignment) return roles.worker;
+/** A missing optional tier can be displayed while a draft is still being edited. */
+export function configuredWorker(
+  profile: StudioConfig["profile"],
+  assignment?: TaskAssignment,
+): ModelSelection | undefined {
+  if (!profile || !assignment) return profile?.worker;
   const model =
-    assignment.capability === ModelCapability.Standard ? roles.worker : roles.workerModels[assignment.capability];
-  if (!model) throw new Error(`Configure the ${assignment.capability} worker model first`);
-  return { ...model, reasoning: assignment.reasoning };
+    assignment.capability === ModelCapability.Standard ? profile.worker : profile.workerModels[assignment.capability];
+  return model && { ...model, reasoning: assignment.reasoning };
+}
+
+export function workerForTask(roles: z.infer<typeof profile>, assignment?: TaskAssignment): ModelSelection {
+  const worker = configuredWorker(roles, assignment);
+  if (!worker) {
+    throw new Error(`Configure the ${assignment?.capability ?? ModelCapability.Standard} worker model first`);
+  }
+  return worker;
+}
+
+export function personalMemoryEligible(): boolean {
+  return process.env["STUDIO_ATTEMPT"] === undefined && !process.argv.includes("--no-session");
 }
 
 export function configPath(): string {
@@ -366,13 +415,14 @@ export const exampleConfig = {
   },
   lsp: { enabled: true },
   integrations: {
-    zellij: { enabled: true, executable: "zellij" },
+    zellij: { enabled: true, executable: "zellij", promptPane: "tiled" },
     neovim: { enabled: false, executable: "nvim" },
+    conversationApi: { enabled: true },
     worktrees: { enabled: true, executable: "stagehand" },
     publisher: { enabled: true, executable: "publisher" },
     oneSheet: { enabled: false, executable: "one-sheet" },
   },
-  delegation: { enabled: true },
+  delegation: { enabled: true, background: true },
   personalMemory: { enabled: false },
   idleCompaction: { enabled: true, idleMs: 300_000, minimumContextPercent: 60 },
   idleTrim: { enabled: true },

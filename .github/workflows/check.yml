@@ -229,6 +229,8 @@ jobs:
         run: |
           bash acceptance/install-document-tools "$RUNNER_TEMP/studio-terminal-tools"
           echo "$RUNNER_TEMP/studio-terminal-tools/bin" >> "$GITHUB_PATH"
+      - name: Verify scrolling images in live Zellij
+        run: bun acceptance/streaming-images.ts
       - name: Verify the native document workflow
         run: |
           bun run test:documents-native -- --output "$RUNNER_TEMP/document-evidence"

@@ -67,7 +67,7 @@ func newFixture(t *testing.T) *fixture {
 		f.env[key] = value
 	}
 
-	for _, key := range []string{"CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "PI_SESSION_ID", "PI_CODING_AGENT", "GEMINI_CLI", "OPENCODE_SESSION_ID", "OPENCODE", "AI_AGENT"} {
+	for _, key := range []string{"STAGEHAND_CONFIG", "CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "PI_SESSION_ID", "PI_CODING_AGENT", "GEMINI_CLI", "OPENCODE_SESSION_ID", "OPENCODE", "AI_AGENT"} {
 		delete(f.env, key)
 	}
 

@@ -10,8 +10,14 @@ import (
 
 // Archive cleanup is opt-in because archival changes the lifetime of task protection.
 type archiveSettings struct {
-	Enabled     bool   `json:"enabled"`
-	GracePeriod string `json:"grace_period"`
+	Enabled     *bool  `json:"enabled,omitempty"`
+	GracePeriod string `json:"grace_period,omitempty"`
+}
+
+// Preserve an omitted switch across unrelated edits. Dotfiles supplies a default
+// only when the user has not explicitly turned archive cleanup on or off.
+func (config archiveSettings) isEnabled() bool {
+	return config.Enabled != nil && *config.Enabled
 }
 
 type archivedSession struct {
@@ -97,7 +103,7 @@ func (p *policy) archiveProtected(t task) (bool, error) {
 		return true, err
 	}
 
-	if !config.ArchiveCleanup.Enabled {
+	if !config.ArchiveCleanup.isEnabled() {
 		return true, nil
 	}
 

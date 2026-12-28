@@ -10,7 +10,9 @@
     ".": "./src/index.ts",
     "./protocol": "./src/generated/editorinterop/v1/editor_interop_pb.ts",
     "./neovim": "./resources/nvim/bootstrap.lua",
-    "./testing": "./src/testing.ts"
+    "./testing": "./src/testing.ts",
+    "./conversation": "./src/conversation.ts",
+    "./conversation-protocol": "./src/generated/conversation/v1/conversation_pb.ts"
   },
   "files": [
     "src",
@@ -44,12 +46,14 @@
     "@bufbuild/protovalidate": "1.3.0",
     "@connectrpc/connect": "2.3.0",
     "@connectrpc/connect-node": "2.3.0",
-    "@connectrpc/validate": "0.2.0"
+    "@connectrpc/validate": "0.2.0",
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
     "typescript": "^5.9.3",
     "@bufbuild/buf": "1.75.0",
-    "@bufbuild/protoc-gen-es": "2.17.0"
+    "@bufbuild/protoc-gen-es": "2.17.0",
+    "@types/ws": "8.18.1"
   }
 }

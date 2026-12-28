@@ -7,6 +7,7 @@ import { admittedDiagramAlias } from "../../model-tools/extension.ts";
 import { diagramTool } from "../../diagram/extension.ts";
 import { mermaidTool } from "../../diagram/mermaid-tool.ts";
 import { renderPlanCall } from "../../planning/renderer.ts";
+import { planSummaryGuidance } from "../../planning/summary.ts";
 import { lspTool, renameTool } from "../../code-intelligence/extension.ts";
 import { githubLink, renderReferences } from "../../components/github-links.ts";
 import { FooterStatus } from "../../components/status.ts";
@@ -18,7 +19,7 @@ import { z } from "zod";
 import { type Attempts, type Attempt, Phase } from "../../execution/interactive-attempts.ts";
 import { readDeliveryInbox } from "../../execution/interactive-delivery.ts";
 import { appendPublisherEvents } from "../../execution/transcript.ts";
-import { delegateTool } from "../../delegation/contracts.ts";
+import { admittedDelegation } from "./delegation.ts";
 import { draftSchema, LeadMode, planDigest, reviseDelivery, TaskDelivery } from "../../planning/plan.ts";
 import { SpecStatus } from "../../socrates/spec.ts";
 import { userApprovalTool } from "./user-approval.ts";
@@ -110,7 +111,7 @@ export function registerLeadControls(
   const socrates = registerSocrates(pi, db, id, requireBinding, approvalPending, openTasks, keybindings);
   const permits = (name: string, ctx: ExtensionContext) => {
     const tool = admittedDiagramAlias(pi, name, ctx.model?.id) ?? name;
-    if (tool === delegateTool) return pi.getActiveTools().includes(delegateTool);
+    if (admittedDelegation(pi, tool, ctx.model?.id)) return true;
     const spec = db.get(id).specification;
     if (tool === specTool || tool === askTool) {
       return mode() === LeadMode.Planning && spec?.status === SpecStatus.Interrogating;
@@ -195,11 +196,11 @@ export function registerLeadControls(
             "Required when replacing an existing plan. Use the exact revision from the document snapshot used to prepare this candidate.",
         }),
       ),
-      summary: Type.String(),
+      summary: Type.String({ description: planSummaryGuidance }),
       tasks: Type.Array(
         Type.Object({
           key: Type.String(),
-          title: Type.String(),
+          title: Type.String({ description: "One short action in plain text. Omit Markdown and status markers." }),
           description: Type.String(),
           acceptance: Type.String(),
           blockedBy: Type.Optional(Type.Array(Type.String())),

@@ -33,6 +33,7 @@ func temporaryRegistryPath(path string) bool {
 }
 
 func missingPath(path string) bool {
+	//nolint:gosec // rationale: Test existence of the exact Git path without following symlinks.
 	_, err := os.Lstat(path)
 
 	return errors.Is(err, os.ErrNotExist)
@@ -198,7 +199,13 @@ func processStaleRepositories(plans []staleRepository, apply bool) ([]map[string
 	return rows, failures
 }
 
-func showStaleRepositories(rows []map[string]any) error {
+func showStaleRepositories(rows []map[string]any, missing int) error {
+	if missing > 0 {
+		if _, err := fmt.Fprintf(os.Stdout, "Missing repositories skipped: %d\n", missing); err != nil {
+			return err
+		}
+	}
+
 	for _, row := range rows {
 		if _, err := fmt.Fprintf(os.Stdout, "Stale repository registration %s: %s\n", printable(row["outcome"]), printable(row["common_gitdir"])); err != nil {
 			return err

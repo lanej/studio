@@ -1,7 +1,13 @@
 import { readOpenSpec, type NativeObservation } from "../openspec/cli.ts";
 import { readTaskEvidence } from "../tasks/evidence.ts";
 import { workerAssignments, type WorkerAssignment } from "../tasks/workers.ts";
-import type { ReasoningLevel, StudioConfig, TaskAssignment } from "../config.ts";
+import {
+  configuredWorker,
+  type ModelSelection,
+  type ReasoningLevel,
+  type StudioConfig,
+  type TaskAssignment,
+} from "../config.ts";
 import { TaskStatus, knownTaskStatus } from "../tasks/contracts.ts";
 import { HandoffPhase, LocalTaskStatus, type Discovery } from "../discovery/model.ts";
 import { LeadMode, deliveryOutcome, orderedTasks, planDigest, type LeadDraft } from "../planning/plan.ts";
@@ -19,6 +25,7 @@ export interface ImplementationSource {
   specification?: LeadSpecification | undefined;
   leadPlan?: Discovery["leadPlan"] | undefined;
   localProgress?: Discovery["localProgress"];
+  workerProfile?: StudioConfig["profile"];
   graph?: Readonly<Record<string, string>> | undefined;
   approved?: string | undefined;
   handoff?: Discovery["handoff"] | undefined;
@@ -83,6 +90,7 @@ export interface ImplementationRow {
   requirements: readonly string[];
   blockedBy: readonly string[];
   assignment?: TaskAssignment | undefined;
+  worker?: ModelSelection | undefined;
   description: string;
   fields: readonly ImplementationField[];
   issue?: string | undefined;
@@ -489,13 +497,17 @@ export function implementationPresentation(
     const delivery = unassigned
       ? "To be decided"
       : `${deliveryOutcome(task.delivery)}${task.delivery === undefined ? " (default)" : ""}`;
-    const worker = link?.discovery === true ? source.handoff?.workers?.[task.key] : undefined;
+    // Only a draft follows the active profile. An approved plan belongs to its recorded handoff.
+    const draftWorker = phase === ImplementationPhase.Local || phase === ImplementationPhase.Proposed;
+    const recorded = link?.discovery === true ? source.handoff?.workers?.[task.key] : undefined;
+    const worker = draftWorker ? configuredWorker(source.workerProfile, task.assignment) : recorded;
+    const reasoning = worker?.reasoning ?? task.assignment?.reasoning;
     const field = (label: TextField["label"], value?: string) =>
       value === undefined || value === "" ? [] : [{ label, value }];
     const fields: ImplementationField[] = [
       ...field("Acceptance", task.acceptance),
-      ...field("Worker", task.assignment?.capability),
-      ...(!task.assignment ? [] : [{ label: "Reasoning", value: task.assignment.reasoning } as const]),
+      ...field("Worker", worker ? undefined : task.assignment?.capability),
+      ...(reasoning === undefined ? [] : [{ label: "Reasoning", value: reasoning } as const]),
       ...field("Model", !worker ? undefined : `${worker.provider}/${worker.model}`),
       ...field(
         source.specification?.status === SpecStatus.Frozen ? "Requirements" : "Proposed requirements",
@@ -528,6 +540,7 @@ export function implementationPresentation(
       requirements: task.requirements,
       blockedBy: task.blockedBy,
       assignment: task.assignment,
+      worker,
       description: task.description,
       fields,
       issue,

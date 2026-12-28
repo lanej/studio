@@ -13,6 +13,7 @@ export function writableTools(
   project: RuntimeProject,
   attempt: Execution,
   check: () => Promise<void>,
+  beforeWrite?: (path: string) => Promise<string | undefined>,
 ): ToolDefinition[] {
   const checkout = attempt.checkout;
   if (!checkout) throw new Error("Missing admitted checkout");
@@ -55,6 +56,15 @@ export function writableTools(
     await check();
     if (!attempt.bead || attempt.revision === undefined) throw new Error("Task admission is missing");
     await new ExecutionBeads(project.source).requireCurrent(attempt.bead, attempt.revision, attempt.id);
+  };
+  const admitWrite = async (file: string) => {
+    if (beforeWrite) {
+      await check();
+      const guidance = await beforeWrite(relative(realpathSync(checkout.path), file));
+      if (guidance !== undefined) return guidance;
+    }
+    await fence();
+    return undefined;
   };
   const effect = (path: string, operation: () => void): void => {
     const store = new ExecutionStore();
@@ -108,7 +118,8 @@ export function writableTools(
       execute: async (_id, params) => {
         const parsed = input.extend({ content: z.string().max(256 * 1024) }).parse(params);
         const file = await pathFor(parsed.path, true);
-        await fence();
+        const guidance = await admitWrite(file);
+        if (guidance !== undefined) return text(guidance);
         if (Buffer.byteLength(parsed.content) > 256 * 1024) throw new Error("Choose bounded text content");
         effect(file, () => {
           mkdirSync(dirname(file), { recursive: true });
@@ -145,7 +156,8 @@ export function writableTools(
         if (!info.isFile() || info.size > 256 * 1024) throw new Error("Choose a bounded regular text file");
         const before = await readFile(file, "utf8");
         if (before.split(parsed.oldText).length !== 2) throw new Error("oldText must match exactly once");
-        await fence();
+        const guidance = await admitWrite(file);
+        if (guidance !== undefined) return text(guidance);
         effect(file, () => {
           if (readFileSync(file, "utf8") !== before) throw new Error("File changed before edit");
           const after = before.replace(parsed.oldText, parsed.newText);

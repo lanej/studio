@@ -5,7 +5,7 @@ import { loadLanguage, type SyntaxNode } from "./tree-sitter.ts";
 interface ShellStyle {
   raw: string;
   start: number;
-  role: "syntaxFunction" | "syntaxKeyword";
+  role: "syntaxFunction" | "syntaxKeyword" | "bunScript";
 }
 
 interface ShellAnalysis {
@@ -29,6 +29,31 @@ export function prepareShellSyntax(): Promise<void> {
   return preparation;
 }
 
+// Stop at a subcommand, entrypoint or unknown option. A later -e may belong
+// to the program Bun is running. Keep shell expansions and escapes visible.
+function bunScript(command: SyntaxNode): ShellStyle | undefined {
+  const args = command.childrenForFieldName("argument");
+  for (const [index, arg] of args.entries()) {
+    if (!arg) return;
+    if (["--silent", "--smol", "--no-install", "--no-env-file", "--bun", "-b"].includes(arg.text)) continue;
+    let script: SyntaxNode | null | undefined;
+    if (["-e", "--eval", "-p", "--print"].includes(arg.text)) {
+      script = args[index + 1];
+    } else if (
+      arg.type === "concatenation" &&
+      arg.namedChildCount === 2 &&
+      ["-e", "--eval=", "-p", "--print="].includes(arg.firstNamedChild?.text ?? "")
+    ) {
+      script = arg.lastNamedChild;
+    }
+    if (script?.type !== "raw_string" && script?.type !== "string") return;
+    const raw = script.text.slice(1, -1);
+    if (raw.trim() === "" || literal(script) !== raw) return;
+    return { raw, start: script.startIndex + 1, role: "bunScript" };
+  }
+  return undefined;
+}
+
 function headerStyles(root: SyntaxNode): ShellStyle[] {
   const styles: ShellStyle[] = [];
   const pending = [root];
@@ -44,6 +69,10 @@ function headerStyles(root: SyntaxNode): ShellStyle[] {
           start: name.startIndex,
           role: "syntaxFunction",
         });
+      if (name && /^(?:[\w./-]+\/)?bun$/u.test(name.text) && !/\S\\\r?\n(?=\S)/u.test(node.text)) {
+        const script = bunScript(node);
+        if (script) styles.push(script);
+      }
       for (const arg of node.childrenForFieldName("argument")) {
         if (arg === null) continue;
         if (literal(arg) === "--") break;

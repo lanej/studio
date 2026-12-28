@@ -140,7 +140,7 @@ index 5b23793..9ad2a6a 100644
  export declare function setCapabilityOverrides(overrides: Partial<TerminalCapabilities>): void;
  /** Override the cached capabilities. Useful in tests to exercise both code paths. */
 diff --git a/dist/terminal-image.js b/dist/terminal-image.js
-index af5a1d0..ac81bfa 100644
+index 2a6a2ad..8ccacc9 100644
 --- a/dist/terminal-image.js
 +++ b/dist/terminal-image.js
 @@ -5,6 +5,24 @@ import { pathToFileURL } from "node:url";
@@ -168,7 +168,7 @@ index af5a1d0..ac81bfa 100644
  // Default cell dimensions - updated by TUI when terminal responds to query
  let cellDimensions = { widthPx: 9, heightPx: 18 };
  export function getCellDimensions() {
-@@ -115,7 +133,7 @@ export function detectCapabilities(tmuxForwardsHyperlink = probeTmuxHyperlinks)
+@@ -117,7 +135,7 @@ export function detectCapabilities(tmuxForwardsHyperlink = probeTmuxHyperlinks)
          ? imageProtocol
          : imageProtocol === "none" || imageProtocol === "0"
              ? null
@@ -177,10 +177,67 @@ index af5a1d0..ac81bfa 100644
      const trueColor = parseBooleanCapabilityOverride(process.env.PI_TRUE_COLOR);
      return {
          ...detected,
-@@ -200,6 +218,23 @@ export function getImageLineExtent(line) {
+@@ -202,6 +220,80 @@ export function getImageLineExtent(line) {
  export function stripImageSequences(line) {
      return line.replace(/\x1b_G[^\x1b]*\x1b\\/g, "").replace(/(?:\x1b\[\d+A)?\x1b\]1337;File=[^\x07]*\x07/g, "");
  }
++// Zellij makes a separate scaled bitmap for every Kitty source rectangle. When
++// output pushes a preview up, scroll the original placement (including its
++// pixels) and diff the text against the rows left by DL. Never guess a crop.
++export function scrollZellijImages(previous, screen, uploads) {
++    if (!inZellijPane())
++        return undefined;
++    const oldRows = previous.flatMap((line, row) => isImageLine(line) ? [row] : []);
++    const newRows = screen.flatMap((line, row) => isImageLine(line) ? [row] : []);
++    if (oldRows.length !== newRows.length || !oldRows.length)
++        return undefined;
++    const text = (line) => isImageLine(line) ? stripImageSequences(line) : line;
++    const baseline = previous.map(text);
++    let buffer = "";
++    let previousEnd = 0;
++    for (const [index, row] of newRows.entries()) {
++        const oldRow = oldRows[index];
++        const before = previous[oldRow];
++        const after = screen[row];
++        // Compare only headers. The upload generation identifies the PNG, even
++        // when an animation reuses the same ID for different pixels.
++        const old = /\x1b_G(a=T,[^;]*);/.exec(before);
++        const next = /\x1b_G(a=T,[^;]*);/.exec(after);
++        const meta = old && getRegisteredKittyImageMetadataFromControls(old[1]);
++        if (!meta || !next || getRegisteredKittyImageMetadataFromControls(next[1]) !== meta ||
++            uploads.get(meta.imageId)?.transmissionGeneration !== meta.transmissionGeneration)
++            return undefined;
++        const from = getImageLineExtent(before);
++        const to = getImageLineExtent(after);
++        const bottom = oldRow + from.lastRow + 1;
++        if (row > oldRow || previousEnd > oldRow || bottom > screen.length ||
++            from.startCol !== to.startCol || from.lastRow < to.lastRow)
++            return undefined;
++        previousEnd = bottom;
++        if (old[0] !== next[0]) {
++            // Only a suffix of the same image can survive scrolling its top away.
++            // Reuse layout's crop calculation, including its pixel rounding.
++            const suffix = (rows) => cropKittyImageLine(old[0], meta.rows - rows, rows);
++            if (to.lastRow === from.lastRow || suffix(from.lastRow + 1) !== old[0] ||
++                suffix(to.lastRow + 1) !== next[0])
++                return undefined;
++        }
++        const delta = bottom - (row + to.lastRow + 1);
++        if (delta > 0) {
++            // Limit the scroll region to this preview. Restore full margins before
++            // painting the shell output, sidebar, editor and cursor.
++            buffer += `\x1b[${row + 1};${bottom}r\x1b[${row + 1};1H\x1b[${delta}M\x1b[r`;
++            baseline.copyWithin(row, row + delta, bottom);
++            baseline.fill(undefined, bottom - delta, bottom);
++        }
++    }
++    for (let row = 0; row < screen.length; row++) {
++        const line = text(screen[row]);
++        if (line !== baseline[row])
++            buffer += `\x1b[${row + 1};1H\x1b[2K${line}`;
++    }
++    return buffer;
++}
 +/** Write same-row text before a Kitty placement so padding cannot erase image cells. */
 +export function paintKittyLine(line) {
 +    const start = line.indexOf("\x1b_G");
@@ -202,7 +259,7 @@ index af5a1d0..ac81bfa 100644
   * Generate a random image ID in [1, 0x7fffffff] for Kitty graphics protocol.
   * Uses random IDs to avoid collisions between different module instances
 diff --git a/dist/tui-alt-screen.js b/dist/tui-alt-screen.js
-index 00161ec..d84dd96 100644
+index 00161ec..3ebf94f 100644
 --- a/dist/tui-alt-screen.js
 +++ b/dist/tui-alt-screen.js
 @@ -5,7 +5,8 @@ import { getKeybindings } from "./keybindings.js";
@@ -211,7 +268,7 @@ index 00161ec..d84dd96 100644
  import { getLayoutNode } from "./layout-node.js";
 -import { deleteAllKittyImages, deleteAllKittyPlacements, deleteKittyImage, getCapabilities, getKittyImagePlacement, getKittyImagePlacementRows, isImageLine, setCapabilities, } from "./terminal-image.js";
 +import { HStack } from "./components/h-stack.js";
-+import { deleteAllKittyImages, deleteAllKittyPlacements, deleteKittyImage, getCapabilities, getKittyImagePlacement, getKittyImagePlacementRows, isImageLine, paintKittyLine, setCapabilities, } from "./terminal-image.js";
++import { deleteAllKittyImages, deleteAllKittyPlacements, deleteKittyImage, getCapabilities, getKittyImagePlacement, getKittyImagePlacementRows, isImageLine, paintKittyLine, scrollZellijImages, setCapabilities, } from "./terminal-image.js";
  import { Container, CURSOR_MARKER, compositeTuiLine, dispatchMouseEvent, retargetMouseEvent, TuiBase, VIEWPORT_TUI, } from "./tui.js";
  import { extractAnsiCode, getGraphemeCellRange, getOsc8LinkAtColumn, getWordSegmenter, sliceByColumn, stripTerminalSequences, truncateToWidth, visibleWidth, } from "./utils.js";
  import { WheelScrollAccelerator } from "./wheel-scroll.js";
@@ -233,7 +290,40 @@ index 00161ec..d84dd96 100644
          const requestViewRender = () => this.requestViewRender();
          const reusableOutput = this.contentChanged ? undefined : this.currentLayout?.renderCache;
          this.contentChanged = false;
-@@ -1550,9 +1558,10 @@ export class TuiAltScreen extends TuiBase {
+@@ -1505,7 +1513,10 @@ export class TuiAltScreen extends TuiBase {
+                 return false;
+             });
+         const imagesNeedRedraw = imageAnchorsNeedRedraw || imageCellsNeedRedraw;
+-        const redrawImages = fullRedraw || imagesNeedRedraw;
++        const scrolled = !fullRedraw && imagesNeedRedraw && this.imageProtocol === "kitty"
++            ? scrollZellijImages(this.previousScreen, screen, this.uploadedKittyImages)
++            : undefined;
++        const redrawImages = fullRedraw || (imagesNeedRedraw && scrolled === undefined);
+         const hadUploadedKittyImages = this.uploadedKittyImages.size > 0;
+         const preparedKittyScreen = redrawImages && this.imageProtocol === "kitty"
+             ? this.prepareKittyScreen(screen)
+@@ -1522,7 +1533,7 @@ export class TuiAltScreen extends TuiBase {
+                 buffer += `${this.deleteKittyImages()}\x1b[2J`;
+             }
+         }
+-        else if (imagesNeedRedraw) {
++        else if (imagesNeedRedraw && scrolled === undefined) {
+             if (this.imageProtocol === "iterm2")
+                 buffer += "\x1b[2J";
+             else if (this.imageProtocol === "kitty")
+@@ -1534,7 +1545,10 @@ export class TuiAltScreen extends TuiBase {
+         // and text write so nothing later intersects them. Terminals that keep images on a separate layer
+         // (Kitty, Ghostty) render the same result; text-only frames keep the interleaved output.
+         const drawKittyImagesLast = redrawImages && this.imageProtocol === "kitty" && screen.some(isImageLine);
+-        if (drawKittyImagesLast) {
++        if (scrolled !== undefined) {
++            buffer += scrolled;
++        }
++        else if (drawKittyImagesLast) {
+             for (let row = 0; row < height; row++) {
+                 if (!fullRedraw && !imagesNeedRedraw && screen[row] === this.previousScreen[row])
+                     continue;
+@@ -1550,9 +1564,10 @@ export class TuiAltScreen extends TuiBase {
              for (let row = 0; row < height; row++) {
                  if (!fullRedraw && !imagesNeedRedraw && screen[row] === this.previousScreen[row])
                      continue;
@@ -729,16 +819,18 @@ index c2f5954..50124ca 100644
 diff --git a/dist/components/editor.d.ts b/dist/components/editor.d.ts
 --- a/dist/components/editor.d.ts
 +++ b/dist/components/editor.d.ts
-@@ -24,6 +24,8 @@
+@@ -24,6 +24,10 @@
  export declare function wordWrapLine(line: string, maxWidth: number, preSegmented?: Intl.SegmentData[]): TextChunk[];
  export interface EditorTheme {
      borderColor: (str: string) => string;
 +    /** Optional ink for horizontal strokes; overflow labels keep borderColor. */
 +    borderLineColor?: (str: string) => string;
++    /** Style visible source fragments after wrapping. Offsets are UTF-16 indices in the logical line. */
++    styleText?: (lines: readonly string[]) => ((line: number, offset: number, text: string) => string) | undefined;
      selectList: SelectListTheme;
  }
  export interface EditorOptions {
-@@ -43,7 +45,10 @@
+@@ -43,7 +47,10 @@
      private renderedVisibleLineCount;
      private renderedAutocompleteHeight;
      private scrollOffset;
@@ -750,7 +842,7 @@ diff --git a/dist/components/editor.d.ts b/dist/components/editor.d.ts
      private autocompleteProvider?;
      private autocompleteTriggerCharacters;
      private autocompleteTriggerPattern;
-@@ -63,6 +68,8 @@
+@@ -63,6 +70,8 @@
      private isInPaste;
      private history;
      private historyIndex;
@@ -759,7 +851,7 @@ diff --git a/dist/components/editor.d.ts b/dist/components/editor.d.ts
      private historyDraft;
      private killRing;
      private lastAction;
-@@ -88,6 +95,8 @@
+@@ -88,6 +97,8 @@
       * A prompt already in history moves to the most recent position instead of being added twice.
       */
      addToHistory(text: string): void;
@@ -768,7 +860,7 @@ diff --git a/dist/components/editor.d.ts b/dist/components/editor.d.ts
      private isEditorEmpty;
      private isOnFirstVisualLine;
      private isOnLastVisualLine;
-@@ -96,6 +105,7 @@
+@@ -96,6 +107,7 @@
      /** Internal setText that doesn't reset history state - used by navigateHistory */
      private setTextInternal;
      invalidate(): void;
@@ -885,7 +977,44 @@ diff --git a/dist/components/editor.js b/dist/components/editor.js
      }
      render(width) {
          const maxPadding = Math.max(0, Math.floor((width - 1) / 2));
-@@ -670,7 +700,7 @@
+@@ -436,7 +466,10 @@
+         // hardware cursor for IME candidate-window placement even while
+         // autocomplete (e.g. slash-command menu) is visible.
+         const emitCursorMarker = this.focused;
++        const styleText = this.theme.styleText?.(this.state.lines);
+         for (const layoutLine of visibleLines) {
++            // Keep ANSI out of layout, grapheme boundaries and both cursor markers.
++            const paint = (text, offset = 0) => styleText?.(layoutLine.line, layoutLine.start + offset, text) ?? text;
+             let displayText = layoutLine.text;
+             let lineVisibleWidth = visibleWidth(layoutLine.text);
+             let cursorInPadding = false;
+@@ -453,13 +486,13 @@
+                     const firstGrapheme = afterGraphemes[0]?.segment || "";
+                     const restAfter = after.slice(firstGrapheme.length);
+                     const cursor = renderFakeCursor(firstGrapheme);
+-                    displayText = before + marker + cursor + restAfter;
++                    displayText = paint(before) + marker + cursor + paint(restAfter, before.length + firstGrapheme.length);
+                     // lineVisibleWidth stays the same - we're replacing, not adding
+                 }
+                 else {
+                     // Cursor is at the end - add highlighted space
+                     const cursor = renderFakeCursor(" ");
+-                    displayText = before + marker + cursor;
++                    displayText = paint(before) + marker + cursor;
+                     lineVisibleWidth = lineVisibleWidth + 1;
+                     // If cursor overflows content width into the padding, flag it
+                     if (lineVisibleWidth > contentWidth && paddingX > 0) {
+@@ -467,6 +500,9 @@
+                     }
+                 }
+             }
++            else if (styleText) {
++                displayText = paint(displayText);
++            }
+             // Calculate padding based on actual visible width
+             const padding = " ".repeat(Math.max(0, contentWidth - lineVisibleWidth));
+             const lineRightPadding = cursorInPadding ? rightPadding.slice(1) : rightPadding;
+@@ -670,7 +706,7 @@
          // Dedicated history actions always browse entries instead of moving the cursor.
          if (kb.matches(data, "tui.editor.historyPrevious")) {
              this.cancelAutocomplete();
@@ -894,3 +1023,46 @@ diff --git a/dist/components/editor.js b/dist/components/editor.js
              return;
          }
          if (kb.matches(data, "tui.editor.historyNext")) {
+@@ -799,7 +835,7 @@
+         if (this.state.lines.length === 0 || (this.state.lines.length === 1 && this.state.lines[0] === "")) {
+             // Empty editor
+             layoutLines.push({
+-                text: "",
++                text: "", line: 0, start: 0,
+                 hasCursor: true,
+                 cursorPos: 0,
+             });
+@@ -814,14 +850,14 @@
+                 // Line fits in one layout line
+                 if (isCurrentLine) {
+                     layoutLines.push({
+-                        text: line,
++                        text: line, line: i, start: 0,
+                         hasCursor: true,
+                         cursorPos: this.state.cursorCol,
+                     });
+                 }
+                 else {
+                     layoutLines.push({
+-                        text: line,
++                        text: line, line: i, start: 0,
+                         hasCursor: false,
+                     });
+                 }
+@@ -861,14 +897,14 @@
+                     }
+                     if (hasCursorInChunk) {
+                         layoutLines.push({
+-                            text: chunk.text,
++                            text: chunk.text, line: i, start: chunk.startIndex,
+                             hasCursor: true,
+                             cursorPos: adjustedCursorPos,
+                         });
+                     }
+                     else {
+                         layoutLines.push({
+-                            text: chunk.text,
++                            text: chunk.text, line: i, start: chunk.startIndex,
+                             hasCursor: false,
+                         });
+                     }

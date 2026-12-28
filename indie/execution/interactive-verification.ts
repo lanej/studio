@@ -80,7 +80,7 @@ export async function submitResult(db: Attempts, id: string, summary: string, si
       row.phase = Phase.Closed;
       row.message = "Beads confirmed the evidence and closure";
     });
-    return "Agreed check passed. Beads recorded the evidence and closed " + current.bead.id;
+    return `Agreed check passed. Beads recorded the evidence and closed ${current.bead.id}`;
   } catch (cause) {
     const reason = cause instanceof Error ? cause.message : String(cause);
     if (cause instanceof BeadChanged || (signal?.aborted === true && cause === signal.reason))

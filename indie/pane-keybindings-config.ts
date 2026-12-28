@@ -112,6 +112,7 @@ const paneGroups = z
       .strictObject({
         openPicker: binding(),
         openWorkers: binding(),
+        openAgents: binding(),
         openTasks: binding(),
         toggleStatus: binding(),
       })
@@ -185,6 +186,18 @@ const paneGroups = z
             "Use a shortcut that legacy terminals can distinguish from Enter, Tab, Escape, and Backspace",
           )
           .optional(),
+      })
+      .prefault({}),
+    agents: z
+      .strictObject({
+        up: binding("up"),
+        down: binding("down"),
+        pageUp: binding("pageUp"),
+        pageDown: binding("pageDown"),
+        ...jump,
+        next: binding("tab"),
+        previous: binding("shift+tab"),
+        close: exitBinding("escape", "ctrl+c"),
       })
       .prefault({}),
     runtimeStatus: z
@@ -355,6 +368,8 @@ export const paneKeybindingsSchema = paneGroups.superRefine((bindings, ctx) => {
   check("supervision", bindings.supervision);
   claims.clear();
   check("history", bindings.history);
+  claims.clear();
+  check("agents", bindings.agents);
   for (const [action, keys] of Object.entries(bindings.history)) {
     if (keys.some((key) => /^(?:shift\+)?(?:[!-~]|space)$/u.test(key))) {
       ctx.addIssue({

@@ -215,9 +215,9 @@ function splitHeredoc(
   const quoted = start.text !== end.text;
   if (
     quoted &&
-    !(start.text === "'" + end.text + "'" && !end.text.includes("'")) &&
-    !(start.text === '"' + end.text + '"' && !/["\\]/u.test(end.text)) &&
-    !(start.text === "\\" + end.text && /^[\w.-]+$/u.test(end.text))
+    !(start.text === `'${end.text}'` && !end.text.includes("'")) &&
+    !(start.text === `"${end.text}"` && !/["\\]/u.test(end.text)) &&
+    !(start.text === `\\${end.text}` && /^[\w.-]+$/u.test(end.text))
   )
     return undefined;
 

@@ -21,6 +21,7 @@ await test("old configs and the CLI example leave all lead shortcuts available",
   assert.deepEqual(defaults.lead, {
     openPicker: [],
     openWorkers: [],
+    openAgents: [],
     openTasks: [],
     toggleStatus: [],
   });

@@ -19,7 +19,7 @@ type pruneArchiveCandidate struct {
 }
 
 func (p *policy) pruneArchivedCandidates(config archiveSettings) (map[string]pruneArchiveCandidate, error) {
-	if !config.Enabled {
+	if !config.isEnabled() {
 		return nil, nil
 	}
 

@@ -11,7 +11,8 @@ The hand truck carries the worktrees Stagehand manages. Use the two-color [stand
 | Wordmark | Snow `#EEF1EE` |
 | Lockup background | Midnight `#0D1513` |
 
-The first line of interactive `stagehand --help` pairs the Stagehand name with a single lichen `nf-md-dolly` glyph (`U+F0E9E`). A Nerd Font provides the glyph. Setting `NO_COLOR=1` uses the terminal’s own foreground. Piped help and `TERM=dumb` retain the plain `worktree` heading.
+Interactive `stagehand --help` pairs the Stagehand name with a lichen `nf-md-dolly` glyph (`U+F0E9E`). A Nerd Font provides the glyph. Charmed supplies the Sage Midnight palette. Setting `NO_COLOR` uses the terminal’s foreground. Piped help and `TERM=dumb` use the plain Stagehand heading.
 
+![Stagehand help with worktree commands, configuration, and examples](../screenshots/stagehand-help.png)
 
 The artwork uses the [Material Design Icons dolly](https://pictogrammers.com/library/mdi/icon/dolly/) outline from [Hack Nerd Font Mono v3.4.0](https://github.com/ryanoasis/nerd-fonts/tree/v3.4.0/patched-fonts/Hack/Regular). The SVG metadata includes attribution and license texts.

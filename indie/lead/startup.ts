@@ -6,7 +6,7 @@ export function leadStartupArt() {
   const mode = getTerminalColorMode();
   const paint = (hex: string) => {
     const foreground = foregroundAnsi(parseColor(hex), mode);
-    return (text: string) => foreground + text + "\x1b[39m";
+    return (text: string) => `${foreground + text}\x1b[39m`;
   };
   const sage = paint("#ACC8B7");
   const aqua = paint("#8CC5CC");

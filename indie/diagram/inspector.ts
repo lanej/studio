@@ -27,11 +27,11 @@ function elementDetails(diagram: Diagram, projection: Projection, node: Node, th
     const other = projection.nodes.find((item) => item.id === otherId);
     const name = !other ? otherId : diagramNodeLabel(diagram, other);
     const arrow = edge.from === edge.to ? "↻" : outgoing ? "→" : "←";
-    const protocol = edge.technology === undefined ? "" : " · " + theme.fg("syntaxString", edge.technology);
+    const protocol = edge.technology === undefined ? "" : ` · ${theme.fg("syntaxString", edge.technology)}`;
     connections.push(...wrapTextWithAnsi(`${theme.fg("accent", arrow)} ${name} · ${edge.label}${protocol}`, width));
   }
   return [
-    ...wrapTextWithAnsi(theme.bold(label) + theme.fg("muted", "  " + kind), width),
+    ...wrapTextWithAnsi(theme.bold(label) + theme.fg("muted", `  ${kind}`), width),
     ...(node.kind === "container"
       ? wrapTextWithAnsi(theme.fg("muted", `Inside ${diagramNodeLabel(diagram, projection.system)}`), width)
       : []),
@@ -85,13 +85,13 @@ export async function inspectDiagram(
           const height = attachedPaneHeight(tui.terminal.rows);
           const border = (text: string) => theme.fg("borderAccent", text);
           const title = truncateToWidth(theme.bold(diagram.title), width - 5);
-          const header = border("╭─ ") + title + border(" " + "─".repeat(width - 5 - visibleWidth(title)) + "╮");
+          const header = border("╭─ ") + title + border(` ${"─".repeat(width - 5 - visibleWidth(title))}╮`);
           const framed = (text: string) => border("│ ") + truncateToWidth(text, inner, "…", true) + border(" │");
           const tab = (id: DiagramView, name: string) =>
             view === id ? theme.bold(`▸ ${name}`) : theme.fg("muted", name);
           const tabs = !firstContainer
             ? theme.bold("System context")
-            : tab("context", "System context") + "    " + tab("container", "Containers");
+            : `${tab("context", "System context")}    ${tab("container", "Containers")}`;
           const prompt = question === undefined ? [] : wrapTextWithAnsi(theme.bold(question), inner);
           const lead = [tabs, ...prompt.slice(0, Math.max(0, height - 6))];
           page = Math.max(1, height - lead.length - 3);
@@ -150,7 +150,7 @@ export async function inspectDiagram(
           return [
             header,
             ...[...lead, ...body, theme.fg("muted", hint)].map(framed),
-            border("╰" + "─".repeat(width - 2) + "╯"),
+            border(`╰${"─".repeat(width - 2)}╯`),
           ].slice(0, height);
         },
         handleInput(input: string) {

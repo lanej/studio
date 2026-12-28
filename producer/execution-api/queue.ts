@@ -1,3 +1,4 @@
+import { bindGraph } from "./guidance.ts";
 import { Database } from "bun:sqlite";
 import { closeSync, constants, lstatSync, openSync, realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -153,6 +154,18 @@ export function submissionQueue(path: string) {
     let ids: Record<string, string> | undefined;
     let attempted = row.task_ids !== null;
     try {
+      const prior = store.intent(row.revision);
+      if (prior && project.guidance && !prior.guidance)
+        throw new Error("Retained graph predates guidance. Review it as a new revision.");
+      const guidance = await bindGraph(
+        project,
+        row.revision,
+        draftDigest,
+        draft.tasks,
+        handoff,
+        prior?.guidance ?? store.guidance(row.revision),
+      );
+      if (guidance && !prior) store.saveGuidance(row.revision, guidance);
       await requireIntegration(config, "worktrees");
       await assertRuntimeProfile(config, workers);
       await verifyHeartbeatAuthority(project);
@@ -164,7 +177,6 @@ export function submissionQueue(path: string) {
       if (interactive) await verifyInteractiveTarget(interactive);
       store.validateEnrollment(project);
       const service = new ExecutionBeads(project.source);
-      const prior = store.intent(row.revision);
       if (prior) {
         if (
           prior.digest !== draftDigest ||
@@ -182,6 +194,7 @@ export function submissionQueue(path: string) {
         ids = handoffTaskIds(await service.prefix(), row.revision, draft);
         store.saveIntent(row.revision, {
           digest: draftDigest,
+          guidance,
           ids,
           project: project.id,
           target: project,

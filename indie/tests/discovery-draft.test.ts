@@ -161,6 +161,7 @@ async function discoveryLead(
   const toolContext = runner.createToolContext("draft", undefined);
   const tool = runner.getToolDefinition("draft_implementation_plan");
   assert.ok(tool !== undefined);
+  assert.match(JSON.stringify(tool.parameters), /concise Markdown/u);
   const draft = draftSchema.parse({
     summary: "Prepare the requested change",
     tasks: [
@@ -1324,7 +1325,7 @@ Use the current grant.
       undefined,
       new Date().toISOString(),
     );
-  await writeFile(plan, proposal + "\n");
+  await writeFile(plan, `${proposal}\n`);
   assert.throws(approve, /files changed/u);
   await writeFile(plan, proposal);
   const approved = approve();

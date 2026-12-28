@@ -22,12 +22,20 @@ export interface IdleSessionHost extends Omit<IdleHost, "snapshot"> {
   snapshot(): Omit<IdleSnapshot, "dialogs" | "children">;
 }
 
+export function couldStartChild(name: string): boolean {
+  return /subagent|delegate|spawn_agent|resume_agent|^Agent$|^SendMessage$|^followup_task$/u.test(name);
+}
+
 /** Unknown child work outlives controller replacement during tree navigation and compaction. */
 export class IdleSession {
   private controller: IdleCompactor | undefined;
   private settled = false;
   private dialogs = 0;
   private childWork = false;
+
+  get compactAt() {
+    return this.controller?.compactAt;
+  }
 
   newSession(): void {
     this.stop();
@@ -89,7 +97,7 @@ export class IdleSession {
 
   toolStart(name: string): void {
     // Unknown third-party tools have no reliable completion signal. Only a new session clears this guard.
-    if (/subagent|delegate|spawn_agent/.test(name)) this.childWork = true;
+    if (couldStartChild(name)) this.childWork = true;
     this.activity();
   }
 
@@ -102,6 +110,7 @@ export class IdleSession {
 /** The runtime owns clocks and Pi effects; this controller owns idle eligibility. */
 export class IdleCompactor {
   private cancelTimer: (() => void) | undefined;
+  compactAt: number | undefined;
   private attempted: string | null = null;
   private busy = false;
   private generation = 0;
@@ -118,6 +127,7 @@ export class IdleCompactor {
   }
 
   activity(): void {
+    this.compactAt = undefined;
     this.generation++;
     this.cancelTimer?.();
     this.cancelTimer = undefined;
@@ -128,10 +138,8 @@ export class IdleCompactor {
     if (this.stopped || this.busy) return;
     const generation = this.generation;
     const before = this.host.snapshot();
-    this.cancelTimer = this.host.schedule(() => {
-      this.cancelTimer = undefined;
-      const now = this.host.snapshot();
-      if (
+    const eligible = (now: IdleSnapshot) =>
+      !(
         this.stopped ||
         generation !== this.generation ||
         this.busy ||
@@ -149,8 +157,13 @@ export class IdleCompactor {
         now.percent === null ||
         !Number.isFinite(now.percent) ||
         now.percent < this.minimumPercent
-      )
-        return;
+      );
+    if (eligible(before)) this.compactAt = Date.now() + this.idleMs;
+    this.cancelTimer = this.host.schedule(() => {
+      this.cancelTimer = undefined;
+      this.compactAt = undefined;
+      const now = this.host.snapshot();
+      if (!eligible(now) || now.historyId === null) return;
       // Record before the request: a failed or interrupted attempt must not become an idle retry loop.
       this.attempted = now.historyId;
       this.busy = true;

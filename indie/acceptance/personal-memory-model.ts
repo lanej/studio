@@ -10,7 +10,7 @@ export const relatedSituation = "The team approved the change direction. Is it t
 export const updated = "INDIGOPERSONAL";
 export const terra = "gpt-6.1-terra";
 export const inherited = "inherited-reasoning";
-export const assigned = "assigned-extractor";
+export const assigned = "openai.assigned-extractor";
 export const privatePreference = "JASPERPRIVATE";
 export const oneoff = "COPPERTASK";
 
@@ -110,7 +110,15 @@ function complete(caseName: string, phase: LeadPhase, input: Request, body: unkn
 
   if (direct) {
     let operations: object[] = [];
-    if (caseName === "correct" && text.includes(updated)) {
+    if (caseName === sessionUsageCase) {
+      operations = [
+        { action: "replace", target: "user", old_text: "12-hour", content: "Use 24-hour time in schedules." },
+        { action: "remove", target: "user", old_text: "email digest" },
+        { action: "add", target: "memory", content: "Confirm delivery times in the recipient's time zone." },
+        { action: "add", target: "memory", content: lesson },
+        { action: "remove", target: "memory", old_text: "No such note" },
+      ];
+    } else if (caseName === "correct" && text.includes(updated)) {
       operations = [
         { action: "replace", target: "user", old_text: personal, content: `${updated} is the preferred workflow` },
       ];

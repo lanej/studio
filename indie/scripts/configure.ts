@@ -147,6 +147,7 @@ function configure(packagePath: string, agent: string): void {
     value["packages"] = [...retainedPackages.filter((item) => typeof item !== "string" || !owned.has(item)), root];
     if (!("theme" in value) || (managedTheme && value["theme"] === "dotfiles")) value["theme"] = "sage-midnight";
     if (!("quietStartup" in value)) value["quietStartup"] = true;
+    if (!("editorPaddingX" in value)) value["editorPaddingX"] = 1;
     atomicJson(settings, value);
     if (managedTheme) {
       try {

@@ -34,7 +34,7 @@ export async function pickLeadPane(
     const handleInput = (input: string) => {
       const keys = bindings.pane;
       const action = choices.find((choice) => matchesPaneKey(input, bindings.picker[choice]));
-      const selected = choices.findIndex((choice) => choice === list.getSelectedItem()?.value);
+      const selected = items.findIndex(({ value }) => value === list.getSelectedItem()?.value);
       if (action !== undefined) done(action);
       else if (matchesPaneKey(input, keys.close) || matchesPaneKey(input, bindings.lead.openPicker)) done(undefined);
       else if (matchesPaneKey(input, keys.activate)) done(choices[selected]);
@@ -56,7 +56,7 @@ export async function pickLeadPane(
       render(width) {
         const border = (text: string) => theme.fg("border", text);
         const edge = (corner: string, label: string, styled: string, end: string) =>
-          border(corner + "─") + styled + border("─".repeat(Math.max(0, width - label.length - 3)) + end);
+          border(`${corner}─`) + styled + border("─".repeat(Math.max(0, width - label.length - 3)) + end);
         const title = " Studio panes ";
         const inner = Math.max(0, width - 2);
         return [

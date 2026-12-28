@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,73 +20,14 @@ import (
 var cleanupEngine []byte
 
 type settings struct {
-	ArchiveCleanup              archiveSettings `json:"archive_cleanup"`
-	RecoveryAllowedGitHubOwners []string        `json:"recovery_allowed_github_owners"`
+	ArchiveCleanup              archiveSettings `json:"archive_cleanup,omitzero"`
+	RecoveryAllowedGitHubOwners []string        `json:"recovery_allowed_github_owners,omitzero"`
 }
 
 var (
 	ownerPattern       = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 	recoveryURLPattern = regexp.MustCompile(`^(?:https://github[.]com/|git@github[.]com:|ssh://git@github[.]com(?::22)?/)([a-z0-9][a-z0-9-]*)/[a-z0-9][a-z0-9._-]*$`)
 )
-
-func readSettings() (settings, error) {
-	path := os.Getenv("STAGEHAND_CONFIG")
-	if path == "" {
-		path = os.Getenv("WORKTREE_CONFIG")
-	}
-
-	explicitPath := path != ""
-
-	var previousPath string
-
-	if path == "" {
-		root := os.Getenv("XDG_CONFIG_HOME")
-		if root == "" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return settings{}, err
-			}
-
-			root = filepath.Join(home, ".config")
-		}
-
-		path = filepath.Join(root, "stagehand", "config.json")
-		previousPath = filepath.Join(root, "worktree-manager", "config.json")
-	}
-	//nolint:gosec // rationale: This is an explicit caller-owned configuration file.
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) && !explicitPath {
-		data, err = os.ReadFile(previousPath) //nolint:gosec // rationale: This is the previous user configuration path.
-		if errors.Is(err, os.ErrNotExist) {
-			return settings{}, nil
-		}
-	}
-
-	if err != nil {
-		return settings{}, err
-	}
-
-	var config settings
-
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-
-	if err = decoder.Decode(&config); err != nil {
-		return settings{}, err
-	}
-
-	for _, owner := range config.RecoveryAllowedGitHubOwners {
-		if !ownerPattern.MatchString(owner) {
-			return settings{}, fmt.Errorf("invalid approved GitHub owner: %q", owner)
-		}
-	}
-
-	if _, err := archiveGrace(config.ArchiveCleanup); err != nil {
-		return settings{}, err
-	}
-
-	return config, nil
-}
 
 func recoveryAllowed(raw string) (bool, error) {
 	config, err := readSettings()
@@ -104,19 +44,22 @@ func recoveryAllowed(raw string) (bool, error) {
 }
 
 type cleanupRequest struct {
-	Args         []string
-	Capture      bool
-	Repositories []string
-	ForceTaskID  string
-	Candidates   []string
-	Stale        []string
-	Archived     []string
+	Args            []string
+	Capture         bool
+	Registered      []string // Common Git directories for the initial --all scan.
+	Repositories    []string
+	ForceTaskID     string
+	ArchiveDisabled bool
+	Candidates      []string
+	Stale           []string
+	Archived        []string
 }
 type cleanupResult struct {
 	Diagnostics []byte
 	Output      []byte
 	Status      int
 	Removed     []string
+	Missing     []gitText
 }
 
 func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resultErr error) {
@@ -150,6 +93,10 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 		}
 	}
 
+	if request.ArchiveDisabled {
+		filtered = append(filtered, "WORKTREE_MANAGER_ARCHIVE_DISABLED=1")
+	}
+
 	if request.ForceTaskID != "" {
 		filtered = append(filtered, "WORKTREE_MANAGER_FORCE_TASK="+request.ForceTaskID)
 	}
@@ -167,7 +114,13 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 	for _, field := range []struct {
 		name  string
 		paths []string
-	}{{"REPOSITORIES", request.Repositories}, {"CANDIDATES", request.Candidates}, {"STALE_CANDIDATES", request.Stale}, {"PRUNE_ARCHIVED", request.Archived}} {
+	}{
+		{"REGISTERED", request.Registered},
+		{"REPOSITORIES", request.Repositories},
+		{"CANDIDATES", request.Candidates},
+		{"STALE_CANDIDATES", request.Stale},
+		{"PRUNE_ARCHIVED", request.Archived},
+	} {
 		if field.paths == nil {
 			continue
 		}
@@ -175,7 +128,12 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 		path := filepath.Join(stage, field.name)
 
 		data := []byte{}
+
 		for _, item := range field.paths {
+			if strings.IndexByte(item, 0) >= 0 {
+				return result, fmt.Errorf("invalid NUL in cleanup %s", field.name)
+			}
+
 			data = append(data, []byte(item)...)
 			data = append(data, 0)
 		}
@@ -193,6 +151,20 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 	}
 
 	filtered = append(filtered, "WORKTREE_MANAGER_RECEIPTS="+receipts)
+
+	// Only the initial --all inventory may skip vanished registrations.
+	// A checkout lost during the locked apply pass still fails its recheck.
+	registered := request.Registered != nil
+
+	missing := filepath.Join(stage, "missing")
+	if registered {
+		if err = os.WriteFile(missing, nil, 0o600); err != nil {
+			return result, err
+		}
+
+		filtered = append(filtered, "WORKTREE_MANAGER_MISSING="+missing)
+	}
+
 	//nolint:gosec // rationale: Execute only embedded shell source with caller input in separate argv entries.
 	child := exec.CommandContext(p.ctx, "/bin/bash", append([]string{script}, request.Args...)...)
 	child.Env = filtered
@@ -220,6 +192,17 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 		return result, runErr
 	}
 
+	if registered {
+		paths, readErr := nulFields(missing)
+		if readErr != nil {
+			return result, readErr
+		}
+
+		for _, path := range paths {
+			result.Missing = append(result.Missing, gitText(path))
+		}
+	}
+
 	result.Removed, err = nulFields(receipts)
 
 	return result, err
@@ -235,8 +218,12 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	machine, all, apply := options.machine, options.all, options.apply
 
 	if contains(cleanArgs, "-h") || contains(cleanArgs, "--help") {
-		result, err := p.runCleanup(cleanupRequest{Args: []string{"-h"}})
-		return result.Status, err
+		result, err := p.runCleanup(cleanupRequest{Args: []string{"-h"}, Capture: true})
+		if err != nil || result.Status != 0 {
+			return result.Status, err
+		}
+
+		return 0, printPruneHelp(result.Output)
 	}
 
 	config, configErr := readSettings()
@@ -269,14 +256,14 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 
 	archiveFields := archiveCandidateFields(archived)
 
-	var repositories []string
+	var registered []string
 
 	var staleRepositories []staleRepository
 
 	if all {
-		repositories = []string{}
+		registered = []string{}
 
-		records, err := p.records()
+		records, err := p.registryRecords(false)
 		if err != nil {
 			return 1, err
 		}
@@ -291,7 +278,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 					}
 				}
 
-				repositories = append(repositories, string(common))
+				registered = append(registered, string(common))
 			} else {
 				return 1, errors.New("registry contains an unidentified repository; inspect policy status --all")
 			}
@@ -315,15 +302,18 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	}
 
 	if !apply && !machine {
-		result, err := p.runCleanup(cleanupRequest{Args: cleanArgs, Repositories: repositories, ForceTaskID: forcedTask.ID, Archived: archiveFields})
+		result, err := p.runCleanup(cleanupRequest{
+			Args: cleanArgs, Registered: registered, ForceTaskID: forcedTask.ID, Archived: archiveFields,
+			ArchiveDisabled: !config.ArchiveCleanup.isEnabled(),
+		})
 		staleRows, staleErr := processStaleRepositories(staleRepositories, false)
 
-		return result.Status, errors.Join(err, staleErr, showStaleRepositories(staleRows))
+		return result.Status, errors.Join(err, staleErr, showStaleRepositories(staleRows, len(result.Missing)))
 	}
 
 	previewArgs := append([]string{"--json"}, cleanArgs...)
 
-	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Capture: true, Repositories: repositories, ForceTaskID: forcedTask.ID, Archived: archiveFields})
+	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Capture: true, Registered: registered, ForceTaskID: forcedTask.ID, Archived: archiveFields})
 	data, code := preview.Output, preview.Status
 
 	if err != nil {
@@ -338,6 +328,10 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	report, validReport := decoded.(map[string]any)
 	if !validReport {
 		return 1, errors.New("invalid cleanup report")
+	}
+
+	if len(preview.Missing) > 0 {
+		report["missing_repositories"] = preview.Missing
 	}
 
 	if !apply {
@@ -486,7 +480,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	}
 
 	if !machine {
-		if err := showStaleRepositories(staleRows); err != nil {
+		if err := showStaleRepositories(staleRows, len(preview.Missing)); err != nil {
 			return 1, err
 		}
 
@@ -740,12 +734,24 @@ func cleanupInventoryCommon(path string) (string, error) {
 }
 
 func (p *policy) cleanupInventory(args []string) (int, error) {
-	if len(args) != 2 || (args[0] != "identity" && args[0] != "list") {
+	if len(args) == 2 && args[0] == "scan" {
+		return 0, p.scanRegistered(args[1])
+	}
+
+	if len(args) != 2 || (args[0] != "identity" && args[0] != "registered" && args[0] != "list") {
 		return 2, errors.New("expected inventory operation and repository path")
 	}
 
 	common, err := cleanupInventoryCommon(args[1])
 	if err != nil {
+		// Exit 3 distinguishes a vanished registry path from missing files
+		// inside a repository or a broken symlink to a different location.
+		pathErr, ok := errors.AsType[*os.PathError](err)
+		if args[0] == "registered" && ok && pathErr.Op == "lstat" && errors.Is(pathErr, os.ErrNotExist) &&
+			filepath.IsAbs(args[1]) && filepath.Clean(args[1]) == args[1] && within(args[1], pathErr.Path) {
+			return 3, nil
+		}
+
 		return 1, err
 	}
 
@@ -755,7 +761,7 @@ func (p *policy) cleanupInventory(args []string) (int, error) {
 	}
 
 	out := bufio.NewWriter(os.Stdout)
-	if args[0] == "identity" {
+	if args[0] != "list" {
 		if _, writeErr := fmt.Fprintf(out, "%s%c%s%c", common, 0, state.Worktrees[0]["worktree"], 0); writeErr != nil {
 			return 1, writeErr
 		}
@@ -763,24 +769,34 @@ func (p *policy) cleanupInventory(args []string) (int, error) {
 		return 0, out.Flush()
 	}
 
+	return 0, writeCleanupInventory(out, state)
+}
+
+func writeCleanupInventory(out *bufio.Writer, state inventory) error {
 	for _, row := range state.Worktrees {
-		for _, key := range []string{"worktree", "HEAD", "locked", "prunable"} {
+		for _, key := range []string{"worktree", "HEAD", "locked", "prunable", "commitTime", "sizeKey", "verified", "task"} {
 			if value, exists := row[key]; exists {
 				field := key
+
 				if text, ok := value.(gitText); ok {
+					// A malformed lock reason or backlink must not create new fields.
+					if strings.IndexByte(string(text), 0) >= 0 {
+						return fmt.Errorf("invalid NUL in worktree %s", key)
+					}
+
 					field += " " + string(text)
 				}
 
 				if _, writeErr := fmt.Fprintf(out, "%s%c", field, 0); writeErr != nil {
-					return 1, writeErr
+					return writeErr
 				}
 			}
 		}
 
 		if writeErr := out.WriteByte(0); writeErr != nil {
-			return 1, writeErr
+			return writeErr
 		}
 	}
 
-	return 0, out.Flush()
+	return out.Flush()
 }

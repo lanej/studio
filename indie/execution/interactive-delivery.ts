@@ -16,6 +16,7 @@ import { TaskBeads } from "../tasks/service.ts";
 import { identifier, prUrl, sha } from "./delivery-record.ts";
 
 function publicationState(state: PublicationState): string {
+  if (state === PublicationState.UNSPECIFIED) throw new Error("Publisher returned an unknown publication state");
   switch (state) {
     case PublicationState.PENDING:
       return "pending";
@@ -25,7 +26,6 @@ function publicationState(state: PublicationState): string {
       return "failed";
     case PublicationState.UNCERTAIN:
       return "uncertain";
-    case PublicationState.UNSPECIFIED:
     default:
       throw new Error("Publisher returned an unknown publication state");
   }
