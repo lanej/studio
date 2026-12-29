@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
+import { z } from "zod";
 
 export interface OpenSpecBinding {
   project: string;
@@ -45,16 +46,25 @@ const command: Command = async (cwd, argv) => {
     });
     return result.stdout;
   } catch (error) {
-    if (error && typeof error === "object" && "stdout" in error && typeof error.stdout === "string" && error.stdout.trim()) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "stdout" in error &&
+      typeof error.stdout === "string" &&
+      error.stdout.trim() !== ""
+    ) {
       throw new Error(error.stdout.trim(), { cause: error });
     }
     throw new Error("OpenSpec could not run. Install a compatible openspec CLI on PATH.", { cause: error });
   }
 };
 
+const objectSchema = z.record(z.string(), z.unknown());
+
 function object(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid OpenSpec JSON response");
-  return value as Record<string, unknown>;
+  const parsed = objectSchema.safeParse(value);
+  if (!parsed.success) throw new Error("Invalid OpenSpec JSON response", { cause: parsed.error });
+  return parsed.data;
 }
 function string(value: unknown): string {
   if (typeof value !== "string") throw new Error("Invalid OpenSpec string");
@@ -92,17 +102,21 @@ function file(root: string, path: string): string {
 }
 
 function selectedChange(binding: OpenSpecBinding): string {
-  if (!binding.change || !/^[a-z0-9][a-z0-9-]*$/u.test(binding.change)) throw new Error("Select a native OpenSpec change");
+  if (binding.change === undefined || !/^[a-z0-9][a-z0-9-]*$/u.test(binding.change))
+    throw new Error("Select a native OpenSpec change");
   return binding.change;
 }
 
 async function request(binding: OpenSpecBinding, args: string[], run: Command): Promise<Record<string, unknown>> {
   const project = realpathSync(binding.project);
-  const data = object(JSON.parse(await run(project, [...args, "--json"])) as unknown);
+  const data = object(JSON.parse(await run(project, [...args, "--json"])));
   const root = object(data["root"]);
   // Never silently adopt a global/default/declared store or an ancestor project.
-  if (realpathSync(string(root["path"])) !== project || root["store_id"] !== undefined ||
-      (root["source"] !== "nearest" && root["source"] !== "implicit")) {
+  if (
+    realpathSync(string(root["path"])) !== project ||
+    root["store_id"] !== undefined ||
+    (root["source"] !== "nearest" && root["source"] !== "implicit")
+  ) {
     throw new Error("OpenSpec resolved a different root. Select a repository-local OpenSpec project.");
   }
   return data;
@@ -145,9 +159,12 @@ export async function readOpenSpec(binding: OpenSpecBinding, run = command): Pro
       line: task["line"] === undefined ? undefined : integer(task["line"]),
     };
   });
-  if (new Set(tasks.map((task) => task.id)).size !== tasks.length ||
-      progress.total !== tasks.length || progress.complete !== tasks.filter((task) => task.done).length ||
-      progress.remaining !== progress.total - progress.complete) {
+  if (
+    new Set(tasks.map((task) => task.id)).size !== tasks.length ||
+    progress.total !== tasks.length ||
+    progress.complete !== tasks.filter((task) => task.done).length ||
+    progress.remaining !== progress.total - progress.complete
+  ) {
     throw new Error("OpenSpec task rows and counts disagree; inspect the native task file");
   }
   const contextFiles = Object.fromEntries(
@@ -158,11 +175,16 @@ export async function readOpenSpec(binding: OpenSpecBinding, run = command): Pro
   );
   const tokens: Record<string, string> = {};
   for (const task of tasks) {
-    if (task.sourcePath === undefined || !task.line) continue;
+    if (task.sourcePath === undefined || task.line === undefined || task.line === 0) continue;
     tokens[task.id] = hash(JSON.stringify([task, file(changeDir, task.sourcePath)]));
   }
   const apply: NativeApply = {
-    changeName: change, changeDir, contextFiles, progress, tasks, state,
+    changeName: change,
+    changeDir,
+    contextFiles,
+    progress,
+    tasks,
+    state,
     instruction: string(data["instruction"]),
   };
   return { apply, tokens };
@@ -171,23 +193,31 @@ export async function readOpenSpec(binding: OpenSpecBinding, run = command): Pro
 // Only locate a marker on the exact line supplied by the native CLI; never scan
 // the document for tasks or interpret numbering/dependencies.
 function marker(text: string, task: NativeTask, next: string): string {
-  if (!task.line) throw new Error("Native task has no source location; edit the artifact directly");
+  if (task.line === undefined || task.line === 0)
+    throw new Error("Native task has no source location; edit the artifact directly");
   const lines = text.split("\n");
   const index = task.line - 1;
   const line = lines[index];
   if (line === undefined) throw new Error("Native task location changed");
   const match = /^(\s*(?:[-*+]|\d+[.)])\s*\[)([ xX])(\])/u.exec(line);
-  if (!match || (match[2]?.toLowerCase() === "x") !== task.done) {
+  const [, start, checkbox, end] = match ?? [];
+  if (match === null || start === undefined || end === undefined || (checkbox?.toLowerCase() === "x") !== task.done) {
     throw new Error("Native checkbox changed or uses a nonstandard marker; edit the artifact directly");
   }
-  lines[index] = match[1] + next + match[3] + line.slice(match[0].length);
+  lines[index] = start + next + end + line.slice(match[0].length);
   return lines.join("\n");
 }
 
-export async function toggleOpenSpecTask(binding: OpenSpecBinding, id: string, token: string, run = command): Promise<void> {
+export async function toggleOpenSpecTask(
+  binding: OpenSpecBinding,
+  id: string,
+  token: string,
+  run = command,
+): Promise<void> {
   const observed = await readOpenSpec(binding, run);
   const task = observed.apply.tasks.find((item) => item.id === id);
-  if (!task?.sourcePath || observed.tokens[id] !== token) throw new Error("Task changed; reopen the current plan");
+  if (task?.sourcePath === undefined || task.sourcePath === "" || observed.tokens[id] !== token)
+    throw new Error("Task changed; reopen the current plan");
   const path = inside(observed.apply.changeDir, task.sourcePath);
   const previous = file(observed.apply.changeDir, path);
   if (hash(JSON.stringify([task, previous])) !== token) throw new Error("Task file changed; reopen the current plan");
@@ -195,7 +225,8 @@ export async function toggleOpenSpecTask(binding: OpenSpecBinding, id: string, t
   const temporary = path + ".studio-" + randomUUID();
   try {
     writeFileSync(temporary, updated, { flag: "wx", mode: lstatSync(path).mode & 0o777 });
-    if (file(observed.apply.changeDir, path) !== previous) throw new Error("Task file changed; reopen the current plan");
+    if (file(observed.apply.changeDir, path) !== previous)
+      throw new Error("Task file changed; reopen the current plan");
     renameSync(temporary, path);
   } finally {
     rmSync(temporary, { force: true });
@@ -204,8 +235,10 @@ export async function toggleOpenSpecTask(binding: OpenSpecBinding, id: string, t
 
 export async function inspectOpenSpec(binding: OpenSpecBinding, run = command): Promise<string> {
   const { apply } = await readOpenSpec(binding, run);
-  return Object.values(apply.contextFiles).flat().map((path) =>
-    relative(apply.changeDir, path) + "\n\n" + file(apply.changeDir, path)).join("\n\n---\n\n");
+  return Object.values(apply.contextFiles)
+    .flat()
+    .map((path) => relative(apply.changeDir, path) + "\n\n" + file(apply.changeDir, path))
+    .join("\n\n---\n\n");
 }
 
 async function approvalSnapshot(binding: OpenSpecBinding, run: Command): Promise<{ digest: string; text: string }> {
@@ -215,8 +248,19 @@ async function approvalSnapshot(binding: OpenSpecBinding, run: Command): Promise
     throw new Error("OpenSpec has no executable task checklist");
   }
   const metadata = join(apply.changeDir, ".openspec.yaml");
-  const paths = [...new Set([...Object.values(apply.contextFiles).flat(), ...(existsSync(metadata) ? [metadata] : [])])].sort();
-  if (apply.tasks.some((task) => !task.sourcePath || !paths.includes(task.sourcePath) || !task.line)) {
+  const paths = [
+    ...new Set([...Object.values(apply.contextFiles).flat(), ...(existsSync(metadata) ? [metadata] : [])]),
+  ].sort();
+  if (
+    apply.tasks.some(
+      (task) =>
+        task.sourcePath === undefined ||
+        task.sourcePath === "" ||
+        !paths.includes(task.sourcePath) ||
+        task.line === undefined ||
+        task.line === 0,
+    )
+  ) {
     throw new Error("Cannot bind approval to every native task location");
   }
   const entries = paths.map((path) => {
@@ -229,21 +273,31 @@ async function approvalSnapshot(binding: OpenSpecBinding, run: Command): Promise
   });
   const config = join(binding.project, "openspec", "config.yaml");
   const context = existsSync(config) ? file(binding.project, config) : "";
-  const digest = hash(JSON.stringify([binding.project, change, context, entries.map(({ path, substantive }) => [path, substantive])]));
+  const digest = hash(
+    JSON.stringify([binding.project, change, context, entries.map(({ path, substantive }) => [path, substantive])]),
+  );
   const text = entries.map(({ path, text }) => path + "\n\n" + text).join("\n\n---\n\n");
-  return { digest, text: context ? text + "\n\n---\n\nopenspec/config.yaml\n\n" + context : text };
+  return { digest, text: context === "" ? text : `${text}\n\n---\n\nopenspec/config.yaml\n\n${context}` };
 }
 
-export async function reviewOpenSpec(binding: OpenSpecBinding, run = command): Promise<{ digest: string; text: string }> {
+export async function reviewOpenSpec(
+  binding: OpenSpecBinding,
+  run = command,
+): Promise<{ digest: string; text: string }> {
   const change = selectedChange(binding);
   const before = await approvalSnapshot(binding, run);
   const status = await request(binding, ["status", "--change", change], run);
   if (status["changeName"] !== change || status["isPlanningComplete"] !== true) {
     throw new Error("OpenSpec planning is incomplete");
   }
-  const validation = await request(binding, ["validate", change, "--type", "change", "--strict", "--no-interactive"], run);
+  const validation = await request(
+    binding,
+    ["validate", change, "--type", "change", "--strict", "--no-interactive"],
+    run,
+  );
   const reports = array(validation["items"]).map(object);
-  if (reports.length !== 1 || reports[0]?.["id"] !== change || reports[0]?.["valid"] !== true) {
+  const report = reports[0];
+  if (reports.length !== 1 || report === undefined || report["id"] !== change || report["valid"] !== true) {
     throw new Error("Native OpenSpec validation did not accept this change");
   }
   const after = await approvalSnapshot(binding, run);
@@ -252,10 +306,24 @@ export async function reviewOpenSpec(binding: OpenSpecBinding, run = command): P
 }
 
 export async function canonicalSocratesGuide(project: string): Promise<string> {
-  const topics = [[], ["--topic", "interrogation"], ["--topic", "research"], ["--topic", "authoring"], ["--topic", "validation"], ["--topic", "hosts"]];
-  const guide = await Promise.all(topics.map(async (args) => {
-    const result = await execute("socrates", ["skill", ...args], { cwd: project, timeout: 10_000, maxBuffer: 1024 * 1024, encoding: "utf8" });
-    return result.stdout;
-  }));
+  const topics = [
+    [],
+    ["--topic", "interrogation"],
+    ["--topic", "research"],
+    ["--topic", "authoring"],
+    ["--topic", "validation"],
+    ["--topic", "hosts"],
+  ];
+  const guide = await Promise.all(
+    topics.map(async (args) => {
+      const result = await execute("socrates", ["skill", ...args], {
+        cwd: project,
+        timeout: 10_000,
+        maxBuffer: 1024 * 1024,
+        encoding: "utf8",
+      });
+      return result.stdout;
+    }),
+  );
   return guide.join("\n\n");
 }

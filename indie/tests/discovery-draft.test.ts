@@ -1343,14 +1343,25 @@ await test("native discoveries keep only their binding while legacy sessions rem
     await rm(directory, { recursive: true, force: true });
   });
   const legacy = store.create(project, "legacy-session", "Legacy");
-  const native = store.create(project, "native-session", "Native", { project: legacy.project, change: "native-example" });
+  const native = store.create(project, "native-session", "Native", {
+    project: legacy.project,
+    change: "native-example",
+  });
   assert.equal(store.get(legacy.id).openSpec, undefined);
   assert.equal(store.get(native.id).openSpec?.change, "native-example");
-  assert.throws(() => store.change(native.id, (row) => {
-    row.localProgress = { example: LocalTaskStatus.Done };
-  }), /parallel Studio plan/u);
+  assert.throws(
+    () =>
+      store.change(native.id, (row) => {
+        row.localProgress = { example: LocalTaskStatus.Done };
+      }),
+    /parallel Studio plan/u,
+  );
   assert.equal(store.get(native.id).localProgress, undefined);
-  assert.throws(() => store.change(native.id, (row) => {
-    delete row.openSpec;
-  }), /silently removed/u);
+  assert.throws(
+    () =>
+      store.change(native.id, (row) => {
+        delete row.openSpec;
+      }),
+    /silently removed/u,
+  );
 });

@@ -242,7 +242,7 @@ export function implementationRead(source: ImplementationSource): Implementation
 }
 
 export function implementationObservationKey(source: ImplementationSource): string | undefined {
-  if (source.openSpec?.change) {
+  if (source.openSpec?.change !== undefined && source.openSpec.change !== "") {
     return JSON.stringify(["openspec", source.revision, source.openSpec.project, source.openSpec.change]);
   }
   return implementationRead(source)?.key;
@@ -250,7 +250,7 @@ export function implementationObservationKey(source: ImplementationSource): stri
 
 /** No claims, graph mutations, or runtime changes are made while observing. */
 export async function readImplementation(source: ImplementationSource): Promise<ImplementationObservation | undefined> {
-  if (source.openSpec?.change) {
+  if (source.openSpec?.change !== undefined && source.openSpec.change !== "") {
     const key = implementationObservationKey(source);
     if (key === undefined) return undefined;
     try {
@@ -331,7 +331,10 @@ const localStates = {
   [LocalTaskStatus.Done]: ImplementationState.Closed,
 } satisfies Record<LocalTaskStatus, ImplementationState>;
 
-function nativePresentation(source: ImplementationSource, observation?: ImplementationObservation): ImplementationPresentation {
+function nativePresentation(
+  source: ImplementationSource,
+  observation?: ImplementationObservation,
+): ImplementationPresentation {
   const key = implementationObservationKey(source);
   const current = key !== undefined && observation?.key === key ? observation : undefined;
   const counts: Record<ImplementationState, number> = {
@@ -344,14 +347,24 @@ function nativePresentation(source: ImplementationSource, observation?: Implemen
     [ImplementationState.Closed]: 0,
   };
   if (current?.state !== "native") {
+    const change = source.openSpec?.change;
+    const hasChange = change !== undefined && change !== "";
     return {
       native: true,
-      phase: !source.openSpec?.change ? ImplementationPhase.NotPlanned :
-        current?.state === "unavailable" ? ImplementationPhase.Unavailable : ImplementationPhase.Loading,
-      label: !source.openSpec?.change ? "Socrates inquiry" : "OpenSpec",
-      detail: current?.state === "unavailable" ? current.message ?? "OpenSpec unavailable" :
-        !source.openSpec?.change ? "No native change selected" : "Reading native tasks",
-      rows: [], counts,
+      phase: !hasChange
+        ? ImplementationPhase.NotPlanned
+        : current?.state === "unavailable"
+          ? ImplementationPhase.Unavailable
+          : ImplementationPhase.Loading,
+      label: !hasChange ? "Socrates inquiry" : "OpenSpec",
+      detail:
+        current?.state === "unavailable"
+          ? (current.message ?? "OpenSpec unavailable")
+          : !hasChange
+            ? "No native change selected"
+            : "Reading native tasks",
+      rows: [],
+      counts,
     };
   }
   const { apply, tokens } = current.native;
@@ -359,9 +372,22 @@ function nativePresentation(source: ImplementationSource, observation?: Implemen
     const state = task.done ? ImplementationState.Closed : ImplementationState.Open;
     counts[state]++;
     return {
-      id: task.id, label: task.description, state, status: task.done ? "Done" : "Open", wave: 1,
-      requirements: [], blockedBy: [], description: task.description, fields: [],
-      details: [task.description, task.sourcePath, task.line ? "Line " + String(task.line) : undefined].filter(Boolean).join("\n"),
+      id: task.id,
+      label: task.description,
+      state,
+      status: task.done ? "Done" : "Open",
+      wave: 1,
+      requirements: [],
+      blockedBy: [],
+      description: task.description,
+      fields: [],
+      details: [
+        task.description,
+        task.sourcePath,
+        task.line === undefined || task.line === 0 ? undefined : `Line ${String(task.line)}`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
       toggleToken: tokens[task.id],
     };
   });
@@ -371,7 +397,8 @@ function nativePresentation(source: ImplementationSource, observation?: Implemen
     label: "OpenSpec",
     detail: apply.instruction,
     planSummary: apply.state === "blocked" ? apply.instruction : apply.changeName,
-    rows, counts,
+    rows,
+    counts,
   };
 }
 

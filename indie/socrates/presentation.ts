@@ -700,7 +700,9 @@ export function registerSocratesPresentation(
       if (binding) project();
     },
     refresh,
-    refreshProgress: watch.refresh,
+    refreshProgress: () => {
+      watch.refresh();
+    },
     inspect,
     open,
     setDecisionActive(active: boolean) {

@@ -84,9 +84,9 @@ export function createImplementationWatch(options: ImplementationWatchOptions) {
       const epoch = generation;
       cancelTimer();
       key = next;
-      observed = !next ? undefined : { key: next, state: "loading" };
+      observed = next === undefined ? undefined : { key: next, state: "loading" };
       options.changed();
-      if (source && next) request(source, next, epoch);
+      if (source && next !== undefined) request(source, next, epoch);
     },
     refresh(): void {
       if (disposed || !current || key === undefined) return;

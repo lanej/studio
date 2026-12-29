@@ -186,10 +186,16 @@ export class Discoveries {
     }
     const checked = discoverySchema.parse(record);
     if (native && !checked.openSpec) throw new Error("Native discovery binding cannot be silently removed");
-    if (checked.openSpec &&
-      (checked.specification || checked.leadPlan.draft !== null || checked.localProgress ||
-        checked.approved !== undefined || checked.handoff || checked.graph ||
-        checked.openSpec.project !== checked.project)) {
+    if (
+      checked.openSpec &&
+      (checked.specification ||
+        checked.leadPlan.draft !== null ||
+        checked.localProgress ||
+        checked.approved !== undefined ||
+        checked.handoff ||
+        checked.graph ||
+        checked.openSpec.project !== checked.project)
+    ) {
       throw new Error("Native OpenSpec discoveries cannot maintain a parallel Studio plan or handoff");
     }
     reconcileLocalProgress(checked, previousDraft);

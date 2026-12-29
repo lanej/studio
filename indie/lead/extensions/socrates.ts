@@ -102,7 +102,7 @@ export function registerSocratesControls<T extends SocratesState>(
   const workspaceKeys = scope.keybindings?.workspace ?? defaultPaneKeybindings.workspace;
   async function viewSpecification(ctx: ExtensionContext) {
     const record = await requireBinding(ctx);
-    if (record.openSpec?.change) {
+    if (record.openSpec?.change !== undefined && record.openSpec.change !== "") {
       approvalPending(true);
       try {
         await showTask(ctx, await inspectOpenSpec(record.openSpec), workspaceKeys);

@@ -1,4 +1,10 @@
-import { canonicalSocratesGuide, listChanges, readOpenSpec, reviewOpenSpec, toggleOpenSpecTask } from "../openspec/cli.ts";
+import {
+  canonicalSocratesGuide,
+  listChanges,
+  readOpenSpec,
+  reviewOpenSpec,
+  toggleOpenSpecTask,
+} from "../openspec/cli.ts";
 import { assertCurrentFiles, draftDirectory, readDrafts, validateDrafts } from "./markdown.ts";
 import { DocumentKind, DocumentOwnerKind } from "../planning/model.ts";
 import { requirePlanningDocumentHooks } from "../planning/document-hooks.ts";
@@ -233,33 +239,41 @@ export function registerDiscovery(
     if (record?.openSpec) {
       run = undefined;
       const native = record.openSpec;
-      let authority = "Inquiry and planning only. Do not implement, dispatch, merge or archive; wait for explicit /plan-approve.";
-      if (native.approval?.session === ctx.sessionManager.getSessionId() && native.change) {
+      const change = native.change;
+      const hasChange = change !== undefined && change !== "";
+      let authority =
+        "Inquiry and planning only. Do not implement, dispatch, merge or archive; wait for explicit /plan-approve.";
+      if (native.approval?.session === ctx.sessionManager.getSessionId() && hasChange) {
         try {
           const review = await reviewOpenSpec(native);
           if (review.digest === native.approval.digest) {
-            authority = "The operator approved this exact native change for local implementation. Read the native apply instructions and check off tasks only after verification. Do not dispatch, merge or archive without separate authority.";
+            authority =
+              "The operator approved this exact native change for local implementation. Read the native apply instructions and check off tasks only after verification. Do not dispatch, merge or archive without separate authority.";
           } else {
             authority = "The reviewed artifacts changed; stop implementation and request a new /plan-approve.";
           }
         } catch (error) {
-          authority = "Approval cannot be reconciled; stop implementation. " + (error instanceof Error ? error.message : String(error));
+          authority =
+            "Approval cannot be reconciled; stop implementation. " +
+            (error instanceof Error ? error.message : String(error));
         }
       }
       let guide: string;
       try {
         guide = await canonicalSocratesGuide(record.project);
       } catch {
-        guide = native.change
+        guide = hasChange
           ? "Use the selected project's native OpenSpec instructions and artifacts; the Socrates inquiry skill is unavailable."
           : "Canonical Socrates skill is unavailable. Report that blocker; do not invent another specification format.";
       }
       return {
         systemPrompt: [
-          event.systemPrompt, guide,
+          event.systemPrompt,
+          guide,
           "Native Socrates session: " + record.title,
-          native.change ? "Selected OpenSpec change: " + native.change :
-            "No change selected. Investigate first. If publication is warranted and authorized, use native OpenSpec in this project and call select_openspec_change after creating the change. Do not create a change for no-build or defer.",
+          hasChange
+            ? `Selected OpenSpec change: ${change}`
+            : "No change selected. Investigate first. If publication is warranted and authorized, use native OpenSpec in this project and call select_openspec_change after creating the change. Do not create a change for no-build or defer.",
           "Use normal operator questions without Morris decision IDs. Continue after each answer. Do not use Morris draft, document, or progress tools. The native task file owns checkbox state.",
           authority,
         ].join("\n\n"),
@@ -409,11 +423,18 @@ export function registerDiscovery(
     if (project !== realpathSync(ctx.cwd) || selectedRecord(ctx)?.id !== current?.id) {
       throw new Error("The selected discovery changed");
     }
-    if (current?.openSpec && !current.openSpec.change) {
-      const record = storage((db) => db.change(current.id, (row) => {
-        if (!row.openSpec || row.openSpec.change || row.openSpec.approval) throw new Error("Native inquiry changed");
-        row.openSpec = binding;
-      }));
+    if (current?.openSpec && (current.openSpec.change === undefined || current.openSpec.change === "")) {
+      const record = storage((db) =>
+        db.change(current.id, (row) => {
+          if (
+            !row.openSpec ||
+            (row.openSpec.change !== undefined && row.openSpec.change !== "") ||
+            row.openSpec.approval
+          )
+            throw new Error("Native inquiry changed");
+          row.openSpec = binding;
+        }),
+      );
       bind(record, ctx);
     } else if (current?.openSpec?.change !== change) {
       const existing = storage((db) => db.list(project)).find((row) => row.openSpec?.change === change);
@@ -433,7 +454,8 @@ export function registerDiscovery(
           ctx.ui.notify("No active native OpenSpec changes. Start with /socrates.", "info");
           return;
         }
-        const change = argument.trim() || await ctx.ui.select("Select an OpenSpec change", changes);
+        const requested = argument.trim();
+        const change = requested === "" ? await ctx.ui.select("Select an OpenSpec change", changes) : requested;
         if (change === undefined) return;
         if (!changes.includes(change)) throw new Error("Select an existing native change");
         await bindNativeChange(change, ctx);
@@ -444,19 +466,27 @@ export function registerDiscovery(
   });
   pi.registerCommand("socrates", {
     description: "Start or resume problem-first native Socrates inquiry",
-    async handler(argument, ctx) {
+    handler(argument, ctx) {
       if (documentActionBusy() || !ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
       const current = selectedRecord(ctx);
       const title = argument.trim();
-      if (!title && current && !current.openSpec) {
+      if (title === "" && current && !current.openSpec) {
         throw new Error("Resume this existing session with /morris or start /socrates TITLE");
       }
-      if (title || !current) {
+      if (title !== "" || !current) {
         const project = realpathSync(ctx.cwd);
-        bind(storage((db) => db.create(project, ctx.sessionManager.getSessionId(), title || "Socrates", { project })), ctx);
+        bind(
+          storage((db) =>
+            db.create(project, ctx.sessionManager.getSessionId(), title === "" ? "Socrates" : title, { project }),
+          ),
+          ctx,
+        );
       }
       socrates.open(ctx);
-      pi.sendUserMessage("Begin or resume Socrates inquiry. Investigate the problem, resolve consequential uncertainties, and do not execute without authority.");
+      pi.sendUserMessage(
+        "Begin or resume Socrates inquiry. Investigate the problem, resolve consequential uncertainties, and do not execute without authority.",
+      );
+      return Promise.resolve();
     },
   });
   pi.registerTool({
@@ -467,11 +497,20 @@ export function registerDiscovery(
     async execute(_call, params, signal, _update, ctx) {
       signal?.throwIfAborted();
       const record = await requireBinding(ctx);
-      if (!record.openSpec || record.openSpec.change || documentActionBusy()) {
+      if (
+        !record.openSpec ||
+        (record.openSpec.change !== undefined && record.openSpec.change !== "") ||
+        documentActionBusy()
+      ) {
         throw new Error("Select an unbound native Socrates inquiry");
       }
       await bindNativeChange(params.change, ctx);
-      return { content: [{ type: "text", text: "Native change selected. Inspect /plan; execution requires operator approval." }], details: {} };
+      return {
+        content: [
+          { type: "text", text: "Native change selected. Inspect /plan; execution requires operator approval." },
+        ],
+        details: {},
+      };
     },
   });
 
@@ -954,15 +993,17 @@ export function registerDiscovery(
       if (displayed.openSpec) {
         const binding = displayed.openSpec;
         await socrates.inspect(ctx, "implementation", (key, token) => {
-          if (!token || pending || locate(ctx) !== displayed.id) return;
+          if (token === undefined || token === "" || pending || locate(ctx) !== displayed.id) return;
           pending = true;
-          void toggleOpenSpecTask(binding, key, token).catch((error: unknown) => {
-            ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
-          }).finally(() => {
-            pending = false;
-            socrates.refresh(ctx);
-            socrates.refreshProgress();
-          });
+          void toggleOpenSpecTask(binding, key, token)
+            .catch((error: unknown) => {
+              ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
+            })
+            .finally(() => {
+              pending = false;
+              socrates.refresh(ctx);
+              socrates.refreshProgress();
+            });
         });
         return;
       }
@@ -1013,30 +1054,52 @@ export function registerDiscovery(
     if (record.openSpec) {
       if (discoveryBusy()) throw new Error("Wait for the discovery command");
       const binding = record.openSpec;
-      if (!binding.change) throw new Error("Select a native OpenSpec change first");
+      const change = binding.change;
+      if (change === undefined || change === "") throw new Error("Select a native OpenSpec change first");
       pending = true;
       try {
         const displayed = await reviewOpenSpec(binding);
-        if (!await reviewPlan(ctx, "Authorize local OpenSpec implementation",
-          () => markdownPanel(
-            "Local execution · " + binding.change + "\n\nNo Producer dispatch, merge, or archive is authorized.",
-            displayed.text,
-          ),
-          "approve local execution", undefined, keybindings?.workspace)) return;
+        if (
+          !(await reviewPlan(
+            ctx,
+            "Authorize local OpenSpec implementation",
+            () =>
+              markdownPanel(
+                `Local execution · ${change}\n\nNo Producer dispatch, merge, or archive is authorized.`,
+                displayed.text,
+              ),
+            "approve local execution",
+            undefined,
+            keybindings?.workspace,
+          ))
+        )
+          return;
         const current = await requireBinding(ctx);
         const checked = await reviewOpenSpec(binding);
-        if (current.id !== record.id || current.revision !== record.revision ||
-          !isDeepStrictEqual(current.openSpec, binding) || checked.digest !== displayed.digest) {
+        if (
+          current.id !== record.id ||
+          current.revision !== record.revision ||
+          !isDeepStrictEqual(current.openSpec, binding) ||
+          checked.digest !== displayed.digest
+        ) {
           throw new Error("The displayed OpenSpec artifacts changed. Review them again.");
         }
-        storage((db) => db.change(record.id, (row) => {
-          if (!row.openSpec || row.revision !== record.revision || !isDeepStrictEqual(row.openSpec, binding)) {
-            throw new Error("Native approval binding changed");
-          }
-          row.openSpec.approval = { digest: checked.digest, at: new Date().toISOString(), session: ctx.sessionManager.getSessionId() };
-        }));
+        storage((db) =>
+          db.change(record.id, (row) => {
+            if (!row.openSpec || row.revision !== record.revision || !isDeepStrictEqual(row.openSpec, binding)) {
+              throw new Error("Native approval binding changed");
+            }
+            row.openSpec.approval = {
+              digest: checked.digest,
+              at: new Date().toISOString(),
+              session: ctx.sessionManager.getSessionId(),
+            };
+          }),
+        );
         ctx.ui.notify("Local execution approved. Producer is not involved.", "info");
-        pi.sendUserMessage("Implement the explicitly approved native OpenSpec change locally. Follow the native apply instructions, verify tasks, and update only the native task checkboxes. Do not archive or merge.");
+        pi.sendUserMessage(
+          "Implement the explicitly approved native OpenSpec change locally. Follow the native apply instructions, verify tasks, and update only the native task checkboxes. Do not archive or merge.",
+        );
       } finally {
         pending = false;
         socrates.refresh(ctx);

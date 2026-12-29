@@ -81,8 +81,10 @@ export function createPlanInspector(
   let page = 1;
   let renderedToken: string | undefined;
   const color = planGraphColor(theme);
-  const canToggle = () => plan.phase === ImplementationPhase.Local && options.toggleDone !== undefined &&
-    (!plan.native || rows[selected]?.task.toggleToken !== undefined);
+  const canToggle = () =>
+    plan.phase === ImplementationPhase.Local &&
+    options.toggleDone !== undefined &&
+    (plan.native !== true || rows[selected]?.task.toggleToken !== undefined);
   const oneLine = (text: string) => selectorText(text).replace(/\s+/gu, " ").trim();
 
   function graphContext(width: number, height: number) {
@@ -269,7 +271,7 @@ export function createPlanInspector(
         detail = false;
       } else if (!detail && canToggle() && matchesPaneKey(input, keys.toggleDone)) {
         const task = rows[selected]?.task;
-        if (task && (!plan.native || task.toggleToken === renderedToken)) {
+        if (task && (plan.native !== true || task.toggleToken === renderedToken)) {
           options.toggleDone?.(task.id, task.toggleToken);
         }
       } else if (matchesPaneKey(input, keys.inspect) && !detail && rows[selected]) {
