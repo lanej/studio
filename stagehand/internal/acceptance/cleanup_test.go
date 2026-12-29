@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func cleanupCopyEnv(input map[string]string) map[string]string {
@@ -682,6 +683,116 @@ func TestPruneStaleRegistrationRetainsReappearingCheckout(t *testing.T) {
 	row := lifecycleRow(t, f.call("prune", "-a", "0", "--apply"), "worktrees", "path", path)
 	lifecycleCheck(t, row["action"] == "remove-registration" && row["outcome"] == "retained" && f.exists(path),
 		"a stale preview was reused to remove a returned checkout: %v", row)
+}
+
+func TestPruneAllLivePreflight(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+
+	other := filepath.Join(f.root, "other")
+	f.project(other, "main")
+
+	slow := filepath.Join(f.root, "slow-checkout")
+	fast := filepath.Join(f.root, "fast-checkout")
+	f.git("worktree", "add", "--detach", slow)
+	f.gitAt(other, "worktree", "add", "--detach", fast)
+	f.run(f.binary, "policy", "refresh")
+
+	registered := f.execute(other, f.binary, "policy", "refresh")
+	cleanupRequire(t, registered.code == 0, "register second repository: %+v", registered)
+
+	// Hold a real native probe open until the terminal has displayed both
+	// pending rows and the other repository's completed metadata.
+	wrappers := filepath.Join(f.root, "probe-tools")
+	entered := filepath.Join(f.root, "slow-entered")
+	release := filepath.Join(f.root, "slow-release")
+
+	lifecycleExecutable(f, filepath.Join(wrappers, "git"), `#!/bin/sh
+if [ "$1" = -C ] && [ "$2" = `+lifecycleQuote(slow)+` ] &&
+   [ "$3" = rev-parse ] && [ "$4" = --path-format=absolute ]; then
+    : > `+lifecycleQuote(entered)+`
+    count=0
+    while [ ! -e `+lifecycleQuote(release)+` ]; do
+        count=$((count+1))
+        [ "$count" -lt 3000 ] || exit 9
+        sleep .01
+    done
+fi
+exec `+lifecycleQuote(f.gitBinary)+` "$@"
+`)
+	f.env["PATH"] = wrappers + string(os.PathListSeparator) + f.env["PATH"]
+	f.env["TERM"] = "xterm"
+	f.env["GOMAXPROCS"] = "4"
+
+	script, err := exec.LookPath("script")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const command = `stty cols 120 rows 30 && exec "$WORKTREE_BINARY" prune --all -a 0`
+
+	logPath := filepath.Join(f.root, "all-preflight.log")
+	args := []string{"-q", filepath.Join(f.root, "typescript"), "/bin/sh", "-c", command}
+
+	if runtime.GOOS == "linux" {
+		args = []string{"-q", "-e", "-c", command, filepath.Join(f.root, "typescript")}
+	}
+
+	//nolint:gosec // rationale: Capture the PTY in this test's private fixture directory.
+	output, err := os.Create(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = output.Close() }()
+
+	//nolint:gosec // rationale: Execute the fixture's native PTY utility with fixed arguments.
+	process := exec.CommandContext(t.Context(), script, args...)
+	process.Dir = f.repo
+	process.Env = cleanupEnv(f.env)
+	process.Stdout, process.Stderr = output, output
+
+	if err := process.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() {
+		if process.ProcessState == nil {
+			_ = os.WriteFile(release, nil, 0o600)
+			_ = process.Wait()
+		}
+	}()
+
+	fastReady := regexp.MustCompile(`fast-checkout +metadata ready`)
+	deadline := time.Now().Add(20 * time.Second)
+
+	for {
+		progress := f.read(logPath)
+		if f.exists(entered) && fastReady.MatchString(progress) {
+			cleanupContains(t, progress, "Worktrees — preparing metadata", "slow-checkout", "fast-checkout", "pending")
+
+			break
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatalf("registered preflight did not fill rows while slow probe was blocked: %s", progress)
+		}
+
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	f.write(release, "")
+
+	if err := process.Wait(); err != nil {
+		t.Fatalf("registered terminal preview: %v: %s", err, f.read(logPath))
+	}
+
+	cleanupContains(t, f.read(logPath), "Worktrees — status / HEAD age / disk usage", "Repositories checked: 2")
+
+	report := f.call("prune", "--all", "-a", "0")
+	rows := cleanupRows(t, report)
+	cleanupRequire(t, rows[slow]["action"] == "remove" && rows[fast]["action"] == "remove" &&
+		f.exists(slow) && f.exists(fast), "registered preview decisions changed: %v", report)
 }
 
 func TestPruneDiscoveredBatchAndTarget(t *testing.T) {
