@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import WebSocket from "ws";
 import { create, equals, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { conversationDirectory, receiptFor, renderSubmission, validateSubmission } from "./conversation.js";
@@ -36,10 +36,32 @@ const text = (value: unknown): string => {
 function socketPath() {
   return join(process.env["CODEX_HOME"] ?? join(homedir(), ".codex"), "app-server-control", "app-server-control.sock");
 }
-async function socketIdentity(path: string) {
-  const stat = await lstat(path);
-  if (!stat.isSocket() || stat.uid !== process.getuid?.()) throw new Error("Codex endpoint not owned by this user");
-  return `${String(stat.dev)}:${String(stat.ino)}:${String(stat.birthtimeMs)}`;
+async function socketEndpoint(path: string) {
+  const uid = process.getuid?.();
+  const advertised = await lstat(path);
+  if (uid === undefined || advertised.uid !== uid) throw new Error("Codex endpoint not owned by this user");
+  if (!advertised.isSocket() && !advertised.isSymbolicLink()) throw new Error("Codex endpoint is not a Unix socket");
+
+  // Codex publishes a rendezvous symlink to a socket in a protected directory.
+  // Connect to the verified target, not the replaceable alias.
+  const resolved = await realpath(path);
+  const stat = await lstat(resolved);
+  if (!stat.isSocket()) throw new Error("Codex endpoint target is not a Unix socket");
+  if (stat.uid !== uid) throw new Error("Codex endpoint target not owned by this user");
+  if (advertised.isSymbolicLink()) {
+    const parent = await lstat(dirname(resolved));
+    if (!parent.isDirectory() || parent.uid !== uid || (parent.mode & 0o022) !== 0)
+      throw new Error("Codex endpoint target directory is not protected");
+  }
+  return { path: resolved, generation: `${String(stat.dev)}:${String(stat.ino)}:${String(stat.birthtimeMs)}` };
+}
+
+type SocketEndpoint = Awaited<ReturnType<typeof socketEndpoint>>;
+
+async function assertSocketEndpoint(path: string, expected: SocketEndpoint) {
+  const current = await socketEndpoint(path);
+  if (current.path !== expected.path || current.generation !== expected.generation)
+    throw new Error("Codex endpoint generation changed");
 }
 
 /** Native app-server JSON-RPC over its existing Unix WebSocket. No start/resume or approvals. */
@@ -130,8 +152,8 @@ async function describe(thread: Record<string, unknown>, generation: string): Pr
 }
 
 export async function listCodexSessions(path = socketPath()): Promise<SessionDescription[]> {
-  const generation = await socketIdentity(path);
-  const conn = new CodexSocket(path);
+  const endpoint = await socketEndpoint(path);
+  const conn = new CodexSocket(endpoint.path);
   try {
     const sessions: SessionDescription[] = [];
     let cursor: string | undefined;
@@ -146,7 +168,7 @@ export async function listCodexSessions(path = socketPath()): Promise<SessionDes
       );
       for (const candidate of items(result["data"])) {
         try {
-          const session = await describe(object(candidate), generation);
+          const session = await describe(object(candidate), endpoint.generation);
           if (!session.available || !session.identity) continue;
           // Native queue support is mandatory for this adapter.
           await conn.request("thread/queue/list", { threadId: session.identity.conversationId, limit: 1 });
@@ -158,15 +180,15 @@ export async function listCodexSessions(path = socketPath()): Promise<SessionDes
       if (result["nextCursor"] === undefined || result["nextCursor"] === null || result["nextCursor"] === "") break;
       cursor = text(result["nextCursor"]);
     }
+    await assertSocketEndpoint(path, endpoint);
     return sessions;
   } finally {
     conn.close();
   }
 }
 
-async function guard(conn: CodexSocket, path: string, target: SessionIdentity) {
-  if (target.provider !== "codex" || (await socketIdentity(path)) !== target.generation)
-    throw new Error("Codex endpoint generation changed");
+async function guard(conn: CodexSocket, path: string, endpoint: SocketEndpoint, target: SessionIdentity) {
+  await assertSocketEndpoint(path, endpoint);
   const thread = object(
     object(await conn.request("thread/read", { threadId: target.conversationId, includeTurns: false }))["thread"],
   );
@@ -178,6 +200,7 @@ async function guard(conn: CodexSocket, path: string, target: SessionIdentity) {
     !equals(SessionIdentitySchema, description.identity, target)
   )
     throw new Error("Codex target changed or is unloaded");
+  await assertSocketEndpoint(path, endpoint);
 }
 
 function inputText(value: unknown): string {
@@ -256,9 +279,12 @@ export async function codexSubmission(
 ): Promise<SubmissionReceipt> {
   validateSubmission(submission);
   if (!submission.target) throw new Error("Missing Codex target");
-  const conn = new CodexSocket(path);
+  const endpoint = await socketEndpoint(path);
+  if (submission.target.provider !== "codex" || endpoint.generation !== submission.target.generation)
+    throw new Error("Codex endpoint generation changed");
+  const conn = new CodexSocket(endpoint.path);
   try {
-    await guard(conn, path, submission.target);
+    await guard(conn, path, endpoint, submission.target);
     const journal = await journalPath(submission.requestId);
     const frozen = toJsonString(ConversationSubmissionSchema, submission);
     if (!send) {
@@ -275,7 +301,7 @@ export async function codexSubmission(
       return await lookup(conn, submission);
     }
     try {
-      await guard(conn, path, submission.target);
+      await guard(conn, path, endpoint, submission.target);
       const result = object(
         await conn.request("thread/queue/add", {
           threadId: submission.target.conversationId,
