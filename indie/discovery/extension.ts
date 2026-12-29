@@ -241,12 +241,28 @@ export function registerDiscovery(
       const native = record.openSpec;
       const change = native.change;
       const hasChange = change !== undefined && change !== "";
+      let guide: string;
+      try {
+        guide = await canonicalSocratesGuide(record.project);
+      } catch {
+        guide = hasChange
+          ? "Use the selected project's native OpenSpec instructions and artifacts; the Socrates inquiry skill is unavailable."
+          : "Canonical Socrates skill is unavailable. Report that blocker; do not invent another specification format.";
+      }
       let authority =
         "Inquiry and planning only. Do not implement, dispatch, merge or archive; wait for explicit /plan-approve.";
-      if (native.approval?.session === ctx.sessionManager.getSessionId() && hasChange) {
+      const session = ctx.sessionManager.getSessionId();
+      if (native.approval?.session === session && hasChange) {
         try {
           const review = await reviewOpenSpec(native);
-          if (review.digest === native.approval.digest) {
+          const current = selectedRecord(ctx);
+          if (
+            ctx.sessionManager.getSessionId() === session &&
+            current?.id === record.id &&
+            current.revision === record.revision &&
+            isDeepStrictEqual(current.openSpec, native) &&
+            review.digest === native.approval.digest
+          ) {
             authority =
               "The operator approved this exact native change for local implementation. Read the native apply instructions and check off tasks only after verification. Do not dispatch, merge or archive without separate authority.";
           } else {
@@ -257,14 +273,6 @@ export function registerDiscovery(
             "Approval cannot be reconciled; stop implementation. " +
             (error instanceof Error ? error.message : String(error));
         }
-      }
-      let guide: string;
-      try {
-        guide = await canonicalSocratesGuide(record.project);
-      } catch {
-        guide = hasChange
-          ? "Use the selected project's native OpenSpec instructions and artifacts; the Socrates inquiry skill is unavailable."
-          : "Canonical Socrates skill is unavailable. Report that blocker; do not invent another specification format.";
       }
       return {
         systemPrompt: [
@@ -1056,6 +1064,7 @@ export function registerDiscovery(
       const binding = record.openSpec;
       const change = binding.change;
       if (change === undefined || change === "") throw new Error("Select a native OpenSpec change first");
+      const session = ctx.sessionManager.getSessionId();
       pending = true;
       try {
         const displayed = await reviewOpenSpec(binding);
@@ -1074,10 +1083,11 @@ export function registerDiscovery(
           ))
         )
           return;
-        const current = await requireBinding(ctx);
         const checked = await reviewOpenSpec(binding);
+        const current = selectedRecord(ctx);
         if (
-          current.id !== record.id ||
+          ctx.sessionManager.getSessionId() !== session ||
+          current?.id !== record.id ||
           current.revision !== record.revision ||
           !isDeepStrictEqual(current.openSpec, binding) ||
           checked.digest !== displayed.digest
@@ -1092,7 +1102,7 @@ export function registerDiscovery(
             row.openSpec.approval = {
               digest: checked.digest,
               at: new Date().toISOString(),
-              session: ctx.sessionManager.getSessionId(),
+              session,
             };
           }),
         );
@@ -1409,6 +1419,7 @@ export function registerDiscovery(
   });
   pi.on("session_before_switch", () => (documentActionBusy() ? { cancel: true } : undefined));
   pi.on("session_before_fork", () => (documentActionBusy() ? { cancel: true } : undefined));
+  pi.on("session_before_tree", () => (documentActionBusy() ? { cancel: true } : undefined));
   return {
     setWorkerProfile: socrates.setWorkerProfile,
     pending: documentActionBusy,

@@ -105,7 +105,7 @@ export function registerSocratesControls<T extends SocratesState>(
     if (record.openSpec?.change !== undefined && record.openSpec.change !== "") {
       approvalPending(true);
       try {
-        await showTask(ctx, await inspectOpenSpec(record.openSpec), workspaceKeys);
+        await showTask(ctx, selectorText(await inspectOpenSpec(record.openSpec)), workspaceKeys);
       } finally {
         approvalPending(false);
       }
