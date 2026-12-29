@@ -1,0 +1,33 @@
+# Morris refinement benchmark
+
+From `indie/`, run `bun acceptance/morris-refinement.ts`. The command drives the native Indie terminal against an isolated loopback provider and emits a JSON report after both runs pass. The minimum-Bun Studio checks job publishes the report as the `morris-refinement` artifact.
+
+`morris-refinement-v1` starts a standalone Morris discovery and runs 23 turns. The scripted operator narrows requirements, challenges alternatives, reverses an early decision after new evidence, and reconciles the work breakdown. The operator validates a direct file edit before the model attempts to use the old revision. The fixture checks that the attempt fails and leaves the validated artifacts intact. It then drives Pi's native `/compact`, resumes the same session, and inspects the final breakdown with `/plan`.
+
+The checks cover exact final Markdown and saved snapshots, decision supersession, rationale and unresolved questions in the effective context, preservation of the transcript before compaction, and absence of approval, handoff, runtime records, or project writes. The scripted summary can only repeat decision evidence present in Pi's compaction requests. This tests continuity across the host boundary with a deterministic summary.
+
+## Baseline
+
+Measured on macOS arm64 with Bun 1.4.5 and Pi 1.8.0 against Studio revision `381569e509add52018f84f9c78d008e91947937f`, before the planning optimizations tracked in [#297](https://github.com/lanej/studio/issues/297). The artifacts use the standalone Morris Markdown authoring path. Native OpenSpec comparisons depend on its authoring integration.
+
+| Measure | Warm TTL | Expired TTL |
+| --- | ---: | ---: |
+| Operator turns | 23 | 23 |
+| HTTP requests, including compaction | 85 | 85 |
+| Full planning snapshot reads | 10 | 10 |
+| Request body bytes, cumulative | 9,434,215 | 9,434,215 |
+| Scripted response payload bytes, cumulative | 11,118 | 11,118 |
+| Estimated input tokens | 2,358,554 | 2,358,554 |
+| Estimated output tokens | 2,780 | 2,780 |
+| Provider-reported cache read/write tokens | Unavailable | Unavailable |
+| Peak serialized messages | 116,166 B | 116,166 B |
+| Serialized messages on first request after resume | 62,971 B | 62,971 B |
+| File write/edit argument bytes, cumulative | 6,827 | 6,827 |
+| Largest localized edit arguments | 950 B | 950 B |
+| Retained transcript | 214,757 B | 214,757 B |
+| Median operator turn time | 103 ms | 104 ms |
+| Compaction wall time | 104 ms | 104 ms |
+
+The two runs configure Indie’s cache expiry policy for one hour and one millisecond. The provider simulates neither a cache nor model inference. Request bytes include the complete serialized HTTP body. Response payload counts assistant text or the tool name and serialized arguments, excluding streaming envelopes. Token estimates divide cumulative bytes by four and round up. Use them as coarse workload proxies. The report also records per-request message size, tool schema bytes, fixture processing time, and per-turn terminal wall time. Timing includes fixture and terminal overhead and varies by machine.
+
+The regression limits allow 135,000 bytes at peak for serialized messages and 11,000,000 cumulative request bytes. After the initial draft, the fixture requires targeted edits with at most 1,200 argument bytes per tool call. Use the same scripted operator turns and final artifact expectations for each implementation phase. Compare request count, schema size, context growth, and write arguments separately. Billing and model behavior require representative real-provider measurements.
