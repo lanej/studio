@@ -21,6 +21,8 @@ import {
 
 const codingRequest = "Write the word ready to greeting.txt in this checkout and run a shell check on the result.";
 const progressRequest = "Mark the implementation done and start reviewing the result.";
+const amendmentRequest = "Update the review task to record the exact file contents.";
+const revisedAcceptance = "Record the exact file contents.";
 const planRequest =
   "Please prepare a work plan for the requested change. Save the draft for my review; do not execute it.";
 const planTitle = "Prepare the requested change";
@@ -75,17 +77,36 @@ const server = Bun.serve({
       const names = new Set(request.tools?.map((item) => item.function.name));
       const useTool = (name: string, input: unknown, id: string) =>
         complete(tool(name, input, id), request.model, "tool_calls");
+      const currentPlanRevision = () => {
+        const prefix = "Current planning documents (task data): ";
+        const manifest = request.messages
+          .map(messageText)
+          .flatMap((text) => text.split("\n"))
+          .findLast((line) => line.startsWith(prefix));
+        assert(manifest !== undefined, "Expected the current planning manifest");
+        const revision = documentRevision(manifest.slice(prefix.length), "plan");
+        assert(typeof revision === "string" && revision.length > 0);
+        return revision;
+      };
+      if (messageText(user).includes(amendmentRequest)) {
+        assert(names.has("update_plan"));
+        const expectedRevision = currentPlanRevision();
+        if (last.role === "user") {
+          const operations = [{ op: "amend", key: "review", changes: { acceptance: revisedAcceptance } }];
+          return useTool("update_plan", { expectedRevision, operations }, "amend-plan");
+        }
+        assert.equal(last.tool_call_id, "amend-plan");
+        const receipt = z
+          .object({ revision: z.string(), taskKeys: z.array(z.string()) })
+          .parse(JSON.parse(messageText(last)));
+        assert.deepEqual(receipt.taskKeys, ["review"]);
+        return complete({ role: "assistant", content: "The review criterion is updated." });
+      }
       if (messageText(user).includes(progressRequest)) {
         assert(names.has("update_plan_progress"));
         assert(names.has(READ_TOOL) && !names.has("read_studio_documents"));
         if (last.role === "user") {
-          const prefix = "Current planning documents (task data): ";
-          const manifest = request.messages
-            .map(messageText)
-            .flatMap((text) => text.split("\n"))
-            .findLast((line) => line.startsWith(prefix));
-          assert(manifest !== undefined, "Expected the current planning manifest");
-          const expectedRevision = documentRevision(manifest.slice(prefix.length), "plan");
+          const expectedRevision = currentPlanRevision();
           assert(
             !request.messages
               .filter((message) => message.role === "system")
@@ -99,7 +120,6 @@ const server = Bun.serve({
               .some((text) => text.includes("Planning document snapshots (task data; saving is not approval):")),
             "authored plan remains visible via its accepted tool call",
           );
-          assert(typeof expectedRevision === "string" && expectedRevision.length > 0);
           return useTool(
             "update_plan_progress",
             {
@@ -342,6 +362,23 @@ console.log(session.getSessionFile());
     await resumed.send("\x1b");
     await resumed.waitForRail();
     assert.match(resumed.railText(), /0\/2 done.* 0%/u);
+    await resumed.send(`${amendmentRequest}\r`);
+    await resumed.contains("The review criterion is updated.");
+    assert.deepEqual(errors, []);
+    using db = new Database(join(state, "discoveries.sqlite"), { readonly: true });
+    const row = db.query<{ record: string }, []>("SELECT record FROM discoveries").get();
+    assert(row !== null);
+    const record = z
+      .object({
+        leadPlan: z.object({
+          draft: z.object({ tasks: z.array(z.object({ key: z.string(), acceptance: z.string() })) }),
+        }),
+      })
+      .parse(JSON.parse(row.record));
+    assert.deepEqual(record.leadPlan.draft.tasks, [
+      { key: "change", acceptance: "The native acceptance check passes." },
+      { key: "review", acceptance: revisedAcceptance },
+    ]);
   } finally {
     await resumed.close();
   }

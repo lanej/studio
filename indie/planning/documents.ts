@@ -669,13 +669,13 @@ export class PlanningDocuments implements PlanningDocumentHooks {
         `The Studio document changed after the agent read it. Call ${documentReadTool}, preserve current edits, and recompute this proposal.`,
       );
   }
-  committed(kind: DocumentKind, ctx: ExtensionContext): DocumentSnapshot | undefined {
+  committed(kind: DocumentKind, ctx: ExtensionContext, saved?: DocumentState): DocumentSnapshot | undefined {
     this.ctx = ctx;
     const owner = this.owner();
-    if (!owner) return;
+    if (!owner || (saved !== undefined && saved.id !== owner.id)) return;
     const ref = refFor(owner, kind);
     const before = this.known.get(kind);
-    const record = owner.read();
+    const record = saved ?? owner.read();
     const snapshot = snapshotFor(owner, record, kind);
     const after = snapshot?.revision ?? revisionFor(ref, record);
     this.known.set(kind, {

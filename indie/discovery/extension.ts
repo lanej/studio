@@ -36,7 +36,8 @@ import { specificationToken } from "../socrates/assessment.ts";
 import { prepareSpecificationFreeze } from "../socrates/freeze.ts";
 import { loadConfig, ModelCapability, ReasoningLevel, requireProfile, workerForTask } from "../config.ts";
 import { frozenDiscoveryTurn, socratesGuidance } from "../socrates/guidance.ts";
-import { LeadMode, TaskDelivery, draftSchema, planDigest, reviseDelivery } from "../planning/plan.ts";
+import { LeadMode, draftSchema, planDigest, reviseDelivery } from "../planning/plan.ts";
+import { planTaskParameters, planUpdateParameters, updatePlan } from "../planning/update-plan.ts";
 import { isEntry, PiEntryType } from "../integrations/pi-contract.ts";
 import { producerOnPath } from "../integrations/producer.ts";
 import { inspectProducerTask } from "../integrations/producer-api.ts";
@@ -88,7 +89,7 @@ function discoveryStatus(record: Discovery): string {
 
 function authoringGuidance(record: Discovery, markdown: boolean): string {
   if (!markdown) {
-    return "Develop the specification and its proposed beads together. Keep the decomposition current as answers change task scope, dependencies, acceptance, or verification. Use draft_implementation_plan to persist it locally. Actual beads and worker dispatch require the operator's final handoff approval.";
+    return "Develop the specification and its proposed beads together. Use draft_implementation_plan for the initial draft and update_plan for localized changes to existing tasks. Actual beads and worker dispatch require the operator's final handoff approval.";
   }
   // Pi drops this hook's entire prompt if preparing the private directory throws.
   try {
@@ -392,7 +393,13 @@ export function registerDiscovery(
           event.systemPrompt,
           directCoding,
           assignmentGuidance,
-          ...(record.leadPlan.draft === null ? [] : [`Local proposal · ${record.title}`, progressGuidance]),
+          ...(record.leadPlan.draft === null
+            ? []
+            : [
+                `Local proposal · ${record.title}`,
+                "Use update_plan for localized changes to this draft.",
+                progressGuidance,
+              ]),
         ].join("\n\n"),
       };
     const markdown =
@@ -948,29 +955,7 @@ export function registerDiscovery(
         }),
       ),
       summary: Type.String({ description: planSummaryGuidance }),
-      tasks: Type.Array(
-        Type.Object({
-          key: Type.String(),
-          title: Type.String({ description: "One short action in plain text. Omit Markdown and status markers." }),
-          description: Type.String(),
-          acceptance: Type.String(),
-          blockedBy: Type.Optional(Type.Array(Type.String())),
-          requirements: Type.Optional(Type.Array(Type.String())),
-          owns: Type.Optional(Type.Array(Type.String())),
-          hold: Type.Optional(Type.Boolean()),
-          delivery: Type.Optional(Type.Enum(TaskDelivery)),
-          check: Type.Optional(
-            Type.Array(Type.String(), {
-              description:
-                'One executable argv array. The first element is the program and each remaining element is one argument. Do not supply shell expressions or multiple commands. Example: ["/usr/bin/grep", "-qx", "alpha", "one.txt"].',
-            }),
-          ),
-          assignment: Type.Object({
-            capability: Type.Enum(ModelCapability),
-            reasoning: Type.Enum(ReasoningLevel),
-          }),
-        }),
-      ),
+      tasks: Type.Array(planTaskParameters),
     }),
     async execute(_call, params, _signal, _update, ctx) {
       if (discoveryBusy()) throw new Error("Wait for the discovery command");
@@ -1004,6 +989,46 @@ export function registerDiscovery(
                 : saved?.status === SpecStatus.Frozen
                   ? "Draft saved. Studio can offer execution review when the frozen plan is ready."
                   : "Draft saved. /plan to inspect the proposed work.") + receipt,
+          },
+        ],
+        details: {},
+      };
+    },
+  });
+  pi.registerTool({
+    name: "update_plan",
+    label: "Revise work breakdown",
+    description:
+      "Apply ordered task changes to a structured plan draft. Use the current plan revision and stable task keys. Each batch saves atomically.",
+    parameters: planUpdateParameters,
+    async execute(_call, params, signal, _update, ctx) {
+      if (!Check(planUpdateParameters, params))
+        throw new Error("Supply the expected revision and valid plan operations");
+      const record = await requireBinding(ctx);
+      signal?.throwIfAborted();
+      if (documentActionBusy() || locate(ctx) !== record.id) throw new Error("The selected plan is changing.");
+      let touched: string[] = [];
+      const saved = storage((db) =>
+        db.change(record.id, (row) => {
+          if (row.openSpec) throw new Error("Edit the selected OpenSpec artifacts with the ordinary file tools");
+          if (row.specification?.markdown) throw new Error("Edit plan.md and call validate_morris_documents");
+          if (row.approved !== undefined || row.handoff || row.leadPlan.mode !== LeadMode.Planning)
+            throw new Error("This breakdown is already approved; create a new discovery");
+          if (row.leadPlan.draft === null) throw new Error("Save an initial work breakdown first");
+          if (row.specification) socrates.checkReview?.(row, ctx);
+          documents.assertAgent(DocumentKind.Plan, row, ctx, params.expectedRevision);
+          const result = updatePlan(row.leadPlan.draft, params.operations);
+          saveDiscoveryPlan(row, result.draft);
+          touched = result.touched;
+        }),
+      );
+      const snapshot = documents.committed(DocumentKind.Plan, ctx, saved);
+      if (snapshot === undefined) throw new Error("Plan saved, but its binding changed. Refresh the current plan.");
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({ revision: snapshot.revision, taskKeys: touched }),
           },
         ],
         details: {},

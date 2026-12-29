@@ -46,7 +46,7 @@ export interface PlanningDocumentHooks {
   capture(ctx: ExtensionContext): void;
   pending(): boolean;
   assertAgent(kind: DocumentKind, record: DocumentState, ctx: ExtensionContext, expectedRevision?: string): void;
-  committed(kind: DocumentKind, ctx: ExtensionContext): DocumentSnapshot | undefined;
+  committed(kind: DocumentKind, ctx: ExtensionContext, saved?: DocumentState): DocumentSnapshot | undefined;
   onPromptAdmission(listener: (admission: DocumentPromptAdmission, ctx: ExtensionContext) => void): () => void;
 }
 const hooks = new WeakMap<ExtensionAPI, PlanningDocumentHooks>();

@@ -26,7 +26,7 @@ import { handoffDraft } from "../discovery/plan.ts";
 import { Discoveries } from "../discovery/store.ts";
 import { exampleConfig, ModelCapability, ReasoningLevel, runtimeProjectSchema } from "../config.ts";
 import { randomUUID } from "node:crypto";
-import { registerPlanningDocuments, getPlanningDocuments } from "../planning/documents.ts";
+import { registerPlanningDocuments, getPlanningDocuments, revisionFor } from "../planning/documents.ts";
 import { DocumentKind } from "../planning/model.ts";
 import { SpecStatus } from "../socrates/spec.ts";
 import { draftSchema, planDigest } from "../planning/plan.ts";
@@ -159,6 +159,9 @@ async function discoveryLead(
     return result.systemPromptOptions.forceSystemPrompt ?? "";
   };
   const toolContext = runner.createToolContext("draft", undefined);
+  assert(api !== undefined);
+  const documentHost = getPlanningDocuments(api);
+  assert(documentHost !== undefined);
   const tool = runner.getToolDefinition("draft_implementation_plan");
   assert.ok(tool !== undefined);
   assert.match(JSON.stringify(tool.parameters), /concise Markdown/u);
@@ -241,9 +244,78 @@ async function discoveryLead(
     review,
     assess,
     expectedRevision,
+    documentHost,
     reviewUI,
   };
 }
+
+await test("incremental plan edits preserve untouched work and reject stale or invalid batches", async (t) => {
+  const { project, store, runner, toolContext, draft, firstTask, save, expectedRevision, documentHost } =
+    await discoveryFixture(t);
+  const dependent = { ...firstTask, key: "verify", blockedBy: [firstTask.key] };
+  const independent = { ...firstTask, key: "publish" };
+  await save({ ...draft, tasks: [firstTask, dependent, independent] });
+  const record = store.list(project)[0];
+  assert(record !== undefined);
+  store.change(record.id, (row) => {
+    row.localProgress = { change: LocalTaskStatus.Done, verify: LocalTaskStatus.Done, publish: LocalTaskStatus.Done };
+  });
+  const tool = runner.getToolDefinition("update_plan");
+  assert(tool !== undefined);
+  const base = expectedRevision(DocumentKind.Plan);
+  const call = async (operations: unknown[], revision = base) => {
+    await runner.emitContext([]);
+    return tool.execute("update", { ...revision, operations }, undefined, undefined, toolContext);
+  };
+  const amend = { op: "amend", key: firstTask.key, changes: { acceptance: "Check the final output" } };
+  await assert.rejects(call([amend, { op: "remove", key: firstTask.key }]), /Unknown blocker/u);
+  assert.equal(store.get(record.id).leadPlan.draft?.tasks[0]?.acceptance, firstTask.acceptance);
+
+  const added = { ...firstTask, key: "report", blockedBy: ["verify"] };
+  const reply = await call([
+    amend,
+    { op: "add", task: added, after: "verify" },
+    { op: "move", key: "publish", after: null },
+  ]);
+  const current = store.get(record.id);
+  assert.deepEqual(current.leadPlan.draft?.tasks, [
+    independent,
+    { ...firstTask, acceptance: "Check the final output" },
+    dependent,
+    added,
+  ]);
+  assert.deepEqual(current.localProgress, { publish: LocalTaskStatus.Done });
+  const receipt = reply.content.find((item) => item.type === "text");
+  assert(receipt !== undefined);
+  assert.deepEqual(JSON.parse(receipt.text), {
+    revision: expectedRevision(DocumentKind.Plan).expectedRevision,
+    taskKeys: ["change", "report", "publish"],
+  });
+  await assert.rejects(call([{ op: "remove", key: "report" }]), /document changed/u);
+  assert.deepEqual(store.get(record.id), current);
+  const plan = documentHost.capture(toolContext).find(({ ref }) => ref.kind === DocumentKind.Plan);
+  assert(plan !== undefined);
+  let acceptedRevision = "";
+  const committed = documentHost.committed.bind(documentHost);
+  documentHost.committed = (kind, ctx, saved) => {
+    acceptedRevision = revisionFor(plan.ref, store.get(record.id));
+    store.change(record.id, (row) => {
+      const task = row.leadPlan.draft?.tasks.find(({ key }) => key === "publish");
+      assert(task !== undefined);
+      task.acceptance = "Verify the operator's intervening edit";
+    });
+    return committed(kind, ctx, saved);
+  };
+  const remove = await call([{ op: "remove", key: "report" }], { expectedRevision: plan.revision });
+  assert.deepEqual(
+    store.get(record.id).leadPlan.draft?.tasks.map(({ key }) => key),
+    ["publish", "change", "verify"],
+  );
+  const removalReceipt = remove.content.find((item) => item.type === "text");
+  assert(removalReceipt !== undefined);
+  assert.deepEqual(JSON.parse(removalReceipt.text), { revision: acceptedRevision, taskKeys: ["report"] });
+  assert.notEqual(expectedRevision(DocumentKind.Plan).expectedRevision, acceptedRevision);
+});
 
 await test("the approving lead supervises its selected Producer goal while runtime is enabled", async (t) => {
   const { project, config, target, ctx, session, store, save, draft, firstTask, prompt, runner, runtime } =

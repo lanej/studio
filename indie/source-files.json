@@ -569,6 +569,7 @@
   "planning/review.ts",
   "planning/revisions.ts",
   "planning/summary.ts",
+  "planning/update-plan.ts",
   "process.ts",
   "resources/bug-report.md",
   "resources/bunfig.toml",
