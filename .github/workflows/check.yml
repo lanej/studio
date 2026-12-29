@@ -130,6 +130,14 @@ jobs:
         with:
           name: diff-readability-${{ matrix.bun }}
           path: ${{ runner.temp }}/diff-evidence
+      - name: Verify sustained Morris refinement
+        if: matrix.bun == 'minimum'
+        run: bun acceptance/morris-refinement.ts > "$RUNNER_TEMP/morris-refinement.json"
+      - uses: actions/upload-artifact@v4
+        if: matrix.bun == 'minimum'
+        with:
+          name: morris-refinement
+          path: ${{ runner.temp }}/morris-refinement.json
       - run: bun run check
       - name: Verify native Indie web access admission
         if: matrix.bun == 'minimum'
