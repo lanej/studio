@@ -4,8 +4,9 @@ import { create, clone, fromJson, toJson } from "@bufbuild/protobuf";
 import { createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import { createHash, randomUUID } from "node:crypto";
+import { renameSync } from "node:fs";
 import { createServer } from "node:http";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { chmod, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
@@ -180,9 +181,13 @@ await test("optional Zellij location is display context, not routing identity", 
 });
 
 await test("native Codex WebSocket queue admission and receipt reconciliation never replay input", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "copydesk-codex-"));
+  const directory = await mkdtemp(join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), "copydesk-codex-"));
   const project = await realpath(directory);
   const socket = join(directory, "control.sock");
+  const alias = join(directory, "advertised.sock");
+  const replacementSocket = join(directory, "replacement.sock");
+  const replacementAlias = join(directory, "replacement-alias.sock");
+  const replacement = createServer();
   const requestId = randomUUID();
   const journal = join(
     conversationDirectory(),
@@ -194,6 +199,7 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
   let queued: Record<string, unknown> | undefined;
   let answered = false;
   let adds = 0;
+  let retargetOnRead = false;
   ws.on("connection", (connection) => {
     connection.on("message", (data) => {
       const bytes = Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
@@ -210,6 +216,10 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
           result = { data: [thread], nextCursor: null };
           break;
         case "thread/read":
+          if (retargetOnRead) {
+            retargetOnRead = false;
+            renameSync(replacementAlias, alias);
+          }
           result = { thread };
           break;
         case "thread/queue/list":
@@ -254,8 +264,14 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
         resolve();
       });
     });
-    const [session] = await listCodexSessions(socket);
+    const [direct] = await listCodexSessions(socket);
+    await symlink(socket, alias);
+    const [session] = await listCodexSessions(alias);
     assert.ok(session?.identity);
+    assert.deepEqual(session.identity, direct?.identity);
+    await rm(alias);
+    await symlink("control.sock", alias);
+    assert.deepEqual((await listCodexSessions(alias))[0]?.identity, session.identity);
     assert.equal(session.identity.project, project);
     assert.equal(session.identity.conversationId, thread.id);
     const submission = create(ConversationSubmissionSchema, {
@@ -266,14 +282,14 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
         { text: "Second", references: [] },
       ],
     });
-    assert.equal((await codexSubmission(submission, true, socket)).state, SubmissionState.QUEUED);
+    assert.equal((await codexSubmission(submission, true, alias)).state, SubmissionState.QUEUED);
     assert.equal(adds, 1);
     assert.ok(queued);
     assert.deepEqual(queued["input"], [{ type: "text", text: renderSubmission(submission), text_elements: [] }]);
     assert.equal((await codexSubmission(submission, true, socket)).state, SubmissionState.QUEUED);
     assert.equal(adds, 1);
     answered = true;
-    const receipt = await codexSubmission(submission, false, socket);
+    const receipt = await codexSubmission(submission, false, alias);
     assert.equal(receipt.state, SubmissionState.ANSWERED);
     assert.equal(receipt.responseId, "response");
     assert.equal(adds, 1);
@@ -281,7 +297,42 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
       codexSubmission({ ...submission, target: { ...session.identity, generation: "stale" } }, true, socket),
     );
     assert.equal(adds, 1);
+
+    await new Promise<void>((resolve, reject) => {
+      replacement.once("error", reject);
+      replacement.listen(replacementSocket, () => {
+        replacement.off("error", reject);
+        resolve();
+      });
+    });
+    let replacementConnections = 0;
+    replacement.on("connection", () => {
+      replacementConnections++;
+    });
+    await symlink(replacementSocket, replacementAlias);
+    retargetOnRead = true;
+    await assert.rejects(codexSubmission(submission, true, alias), /endpoint generation changed/u);
+    for (const send of [true, false]) {
+      await assert.rejects(codexSubmission(submission, send, alias), /endpoint generation changed/u);
+    }
+    assert.equal(replacementConnections, 0);
+    assert.equal(adds, 1);
+
+    await rm(alias);
+    await symlink(socket, alias);
+    await chmod(directory, 0o770);
+    try {
+      await assert.rejects(listCodexSessions(alias), /target directory is not protected/u);
+    } finally {
+      await chmod(directory, 0o700);
+    }
   } finally {
+    if (replacement.listening)
+      await new Promise<void>((resolve) => {
+        replacement.close(() => {
+          resolve();
+        });
+      });
     for (const client of ws.clients) client.terminate();
     await new Promise<void>((resolve) => {
       ws.close(() => {
@@ -296,5 +347,21 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
       });
     await rm(directory, { recursive: true, force: true });
     await rm(journal, { force: true });
+  }
+});
+
+await test("Codex discovery rejects non-socket and dangling rendezvous paths", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "copydesk-path-"));
+  const regular = join(directory, "not-a-socket");
+  const alias = join(directory, "advertised.sock");
+  try {
+    await writeFile(regular, "");
+    await assert.rejects(listCodexSessions(regular), /endpoint is not a Unix socket/u);
+    await symlink(regular, alias);
+    await assert.rejects(listCodexSessions(alias), /target is not a Unix socket/u);
+    await rm(regular);
+    await assert.rejects(listCodexSessions(alias), /ENOENT/u);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });
