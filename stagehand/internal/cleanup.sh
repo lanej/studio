@@ -344,6 +344,7 @@ live_lines=0
 live_start=0
 live_header="Worktrees — status / HEAD age / disk usage"
 live_paths=() live_results=()
+registered_live=0
 progress_fill="" progress_missing="" progress_reset=""
 if [[ -t 2 && "${TERM:-dumb}" != dumb && "$JSON" -eq 0 ]]; then
     read -r progress_rows progress_columns < <(stty size <&2 2>/dev/null) || progress_columns=80
@@ -421,7 +422,11 @@ repository_progress() {
 # check. Full rows remain in the final, sorted report (and JSON is unchanged).
 live_row() {
     local i="$1" name line path_width=$(( progress_columns / 3 ))
-    printf -v name '%q' "${live_paths[i]#"$REPOSITORY"/}"
+    if [[ "$registered_live" -eq 1 ]]; then
+        printf -v name '%q' "${live_paths[i]}"
+    else
+        printf -v name '%q' "${live_paths[i]#"$REPOSITORY"/}"
+    fi
     if (( ${#name} > path_width )); then
         name="…${name: -$(( path_width - 1 ))}"
     fi
@@ -446,18 +451,33 @@ live_render() {
     done
 }
 
+live_add() {
+    local known
+    for known in ${live_paths[@]+"${live_paths[@]}"}; do
+        [[ "$known" != "$1" ]] || return 0
+    done
+    live_paths+=("$1")
+    live_results+=("pending")
+}
+
 live_begin() {
     (( progress_columns )) || return 0
     local field candidate
-    live_paths=() live_results=()
+    if [[ "$registered_live" -eq 0 ]]; then
+        live_paths=() live_results=()
+    fi
     while IFS= read -r -d '' field; do
         case "$field" in
             worktree\ *)
                 candidate="${field#worktree }"
                 [[ "$candidate" != "$REPOSITORY" ]] || continue
                 [[ -z "$TARGET_WORKTREE" || "$candidate" == "$TARGET_WORKTREE" ]] || continue
-                live_paths+=("$candidate")
-                live_results+=("pending")
+                if [[ "$registered_live" -eq 1 ]]; then
+                    live_add "$candidate"
+                else
+                    live_paths+=("$candidate")
+                    live_results+=("pending")
+                fi
                 ;;
         esac
     done < "$1"
@@ -1548,8 +1568,39 @@ scan_repository() {
         esac
     done < "$listing"
     [[ -z "$path" ]] || check_worktree "$path" "$locked" "$head" "$prunable"
-    clear_progress
-    live_paths=() live_results=()
+    if [[ "$registered_live" -eq 0 ]]; then
+        clear_progress
+        live_paths=() live_results=()
+    fi
+}
+
+# Progress frames are display-only. The original repository result frames
+# remain in registry order and supply the eligibility pass.
+read_registered_scan() {
+    local age
+    while IFS= read -r -d '' primary && IFS= read -r -d '' base &&
+        IFS= read -r -d '' base_id && IFS= read -r -d '' inventory_file; do
+        case "$primary" in
+            pending)
+                live_add "$base"
+                ;;
+            preflight)
+                live_header="Worktrees — preparing metadata"
+                live_render 0
+                ;;
+            metadata)
+                age="-"
+                if [[ "$base_id" =~ ^(0|[1-9][0-9]*)$ ]]; then
+                    age="$(human_age "$(( NOW - base_id ))")"
+                fi
+                live_worktree "$base" "metadata ready / $age"
+                ;;
+            *)
+                return 0
+                ;;
+        esac
+    done <&4
+    return 1
 }
 
 load_codex_sessions
@@ -1586,13 +1637,17 @@ fi
 discovered=0
 repository_progress Discovering 0 "${#discovery_paths[@]}"
 if [[ -n ${WORKTREE_MANAGER_REGISTERED:-} ]]; then
-    exec 4< <("$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory scan "$REQUESTED_BASE")
+    scan_operation=scan
+    if (( progress_columns >= 48 && progress_rows > 3 )); then
+        scan_operation=scan-live
+        registered_live=1
+    fi
+    exec 4< <("$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory "$scan_operation" "$REQUESTED_BASE")
 fi
 for repo in ${discovery_paths[@]+"${discovery_paths[@]}"}; do
     primary="" base="" base_id="" inventory_file=""
     if [[ -n ${WORKTREE_MANAGER_REGISTERED:-} ]]; then
-        if ! { IFS= read -r -d '' primary && IFS= read -r -d '' base &&
-            IFS= read -r -d '' base_id && IFS= read -r -d '' inventory_file; } <&4; then
+        if ! read_registered_scan; then
             clear_progress
             echo "error: incomplete repository scan" >&2
             exit 1

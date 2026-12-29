@@ -734,8 +734,8 @@ func cleanupInventoryCommon(path string) (string, error) {
 }
 
 func (p *policy) cleanupInventory(args []string) (int, error) {
-	if len(args) == 2 && args[0] == "scan" {
-		return 0, p.scanRegistered(args[1])
+	if len(args) == 2 && (args[0] == "scan" || args[0] == "scan-live") {
+		return 0, p.scanRegistered(args[1], args[0] == "scan-live")
 	}
 
 	if len(args) == 4 && args[0] == "preview" {
@@ -744,7 +744,7 @@ func (p *policy) cleanupInventory(args []string) (int, error) {
 			return 1, err
 		}
 
-		return 0, p.scanPaths(paths, args[1], args[2], false)
+		return 0, p.scanPaths(paths, args[1], args[2], false, false)
 	}
 
 	if len(args) != 2 || (args[0] != "identity" && args[0] != "registered" && args[0] != "list") {

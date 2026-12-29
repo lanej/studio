@@ -24,19 +24,65 @@ type repositoryScan struct {
 	primary, base, baseID, listing string
 }
 
-func (p *policy) scanRegistered(requestedBase string) error {
+func (p *policy) scanRegistered(requestedBase string, live bool) error {
 	paths, err := nulFields(os.Getenv("WORKTREE_MANAGER_REGISTERED"))
 	if err != nil {
 		return err
 	}
 
-	return p.scanPaths(paths, requestedBase, "", true)
+	return p.scanPaths(paths, requestedBase, "", true, live)
 }
 
-func (p *policy) scanPaths(paths []string, requestedBase, target string, registered bool) error {
+func (p *policy) scanPaths(paths []string, requestedBase, target string, registered, live bool) error {
 	// Initialize the Git environment once before sharing it with workers.
 	if _, err := p.repositoryEnvironment(); err != nil {
 		return err
+	}
+
+	// Live events share the existing four-field NUL framing. Only the terminal
+	// reader requests events; primary paths are absolute and never event names.
+	var stream sync.Mutex
+
+	var writeErr error
+
+	writeRecord := func(primary, base, baseID, listing string) error {
+		stream.Lock()
+		defer stream.Unlock()
+
+		if writeErr == nil {
+			_, writeErr = fmt.Fprintf(os.Stdout, "%s\x00%s\x00%s\x00%s\x00", primary, base, baseID, listing)
+		}
+
+		return writeErr
+	}
+
+	concurrency := min(8, runtime.GOMAXPROCS(0))
+
+	var prepared []inventory
+
+	var inspected func(map[string]any)
+
+	if live {
+		// Reuse the discovery inventories for metadata rather than inventorying
+		// every repository twice. Finish discovery before querying task owners.
+		prepared = p.prepareLiveScan(paths, concurrency, registered, writeRecord)
+		if err := writeRecord("preflight", "", "", ""); err != nil {
+			return err
+		}
+
+		inspected = func(row map[string]any) {
+			if path, ok := row["worktree"].(gitText); ok {
+				// A progress event is not a removal decision.
+				commitTime, valid := row["commitTime"].(gitText)
+				if !valid {
+					commitTime = ""
+				}
+
+				if err := writeRecord("metadata", string(path), string(commitTime), ""); err != nil {
+					return // writeRecord retains the error for the ordered result stream.
+				}
+			}
+		}
 	}
 
 	taskCheck := p.previewTaskCheck()
@@ -53,8 +99,6 @@ func (p *policy) scanPaths(paths []string, requestedBase, target string, registe
 	// Bound open pack files and concurrent Git processes even on large hosts.
 	var workers sync.WaitGroup
 
-	concurrency := min(8, runtime.GOMAXPROCS(0))
-
 	repositoryWorkers := min(concurrency, len(paths))
 	for range repositoryWorkers {
 		workers.Go(func() {
@@ -63,7 +107,13 @@ func (p *policy) scanPaths(paths []string, requestedBase, target string, registe
 					return
 				}
 
-				results[i] <- p.scanRepository(paths[i], requestedBase, target, taskCheck, registered, concurrency/repositoryWorkers)
+				var state *inventory
+
+				if live {
+					state = &prepared[i]
+				}
+
+				results[i] <- p.scanRepository(paths[i], requestedBase, target, taskCheck, registered, concurrency/repositoryWorkers, state, inspected)
 			}
 		})
 	}
@@ -76,13 +126,55 @@ func (p *policy) scanPaths(paths []string, requestedBase, target string, registe
 		case <-p.ctx.Done():
 			return p.ctx.Err()
 		case r := <-done:
-			if _, err := fmt.Fprintf(os.Stdout, "%s\x00%s\x00%s\x00%s\x00", r.primary, r.base, r.baseID, r.listing); err != nil {
+			if err := writeRecord(r.primary, r.base, r.baseID, r.listing); err != nil {
 				return err
 			}
 		}
 	}
 
 	return nil
+}
+
+func (p *policy) prepareLiveScan(paths []string, concurrency int, registered bool, emit func(string, string, string, string) error) []inventory {
+	states := make([]inventory, len(paths))
+	jobs := make(chan int, len(paths))
+
+	for i := range paths {
+		jobs <- i
+	}
+
+	close(jobs)
+
+	var group sync.WaitGroup
+
+	for range min(concurrency, len(paths)) {
+		group.Go(func() {
+			for i := range jobs {
+				if p.ctx.Err() != nil {
+					return
+				}
+
+				state := p.scanInventory(paths[i], registered)
+				states[i] = state
+
+				if len(state.Worktrees) == 0 {
+					continue
+				}
+
+				for _, row := range state.Worktrees[1:] {
+					if path, ok := row["worktree"].(gitText); ok {
+						if err := emit("pending", string(path), "", ""); err != nil {
+							return
+						}
+					}
+				}
+			}
+		})
+	}
+
+	group.Wait()
+
+	return states
 }
 
 // Resolve each managed task location at most once per preview, including
@@ -178,10 +270,10 @@ func (p *policy) previewTaskCheck() func(string) (string, error) {
 	}
 }
 
-func (p *policy) scanRepository(common, requestedBase, target string, taskCheck func(string) (string, error), registered bool, workers int) repositoryScan {
+func (p *policy) scanInventory(common string, registered bool) inventory {
 	resolved, err := filepath.EvalSymlinks(common)
 	if err != nil || !filepath.IsAbs(common) || resolved != common {
-		return repositoryScan{}
+		return inventory{}
 	}
 
 	var state inventory
@@ -192,12 +284,33 @@ func (p *policy) scanRepository(common, requestedBase, target string, taskCheck 
 	}
 
 	if err != nil || len(state.Worktrees) == 0 || state.Worktrees[0]["bare"] == true {
-		return repositoryScan{}
+		return inventory{}
 	}
 
 	primary, ok := state.Worktrees[0]["worktree"].(gitText)
 	if !ok || filepath.Join(string(primary), ".git") != common || verifyInventoryOwnership(string(primary)) != nil ||
 		!missingPath(filepath.Join(common, "commondir")) {
+		return inventory{}
+	}
+
+	return state
+}
+
+func (p *policy) scanRepository(common, requestedBase, target string, taskCheck func(string) (string, error), registered bool, workers int, prepared *inventory, inspected func(map[string]any)) repositoryScan {
+	var state inventory
+
+	if prepared != nil {
+		state = *prepared
+	} else {
+		state = p.scanInventory(common, registered)
+	}
+
+	if len(state.Worktrees) == 0 {
+		return repositoryScan{}
+	}
+
+	primary, ok := state.Worktrees[0]["worktree"].(gitText)
+	if !ok {
 		return repositoryScan{}
 	}
 
@@ -240,6 +353,10 @@ func (p *policy) scanRepository(common, requestedBase, target string, taskCheck 
 				}
 
 				p.scanCheckout(row, taskCheck)
+
+				if inspected != nil {
+					inspected(row)
+				}
 			}
 		})
 	}
