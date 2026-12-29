@@ -13,6 +13,7 @@ import { draftDeliveryPolicy } from "../socrates/spec.ts";
 import { editArtifacts, initialCoverage, structured, structuredChanges } from "./fixtures/structured-refinement.ts";
 import { documentRevision, READ_TOOL } from "./socrates_fixture.ts";
 import {
+  addExtension,
   complete,
   completionSchema,
   fixtureHome,
@@ -153,7 +154,10 @@ async function benchmark(cache: "warm" | "expired", strategy: Strategy = "markdo
         if (sent === 0) {
           const user = request.messages.findLast((message) => message.role === "user");
           assert(user !== undefined);
-          assert(messageText(user).includes(current.prompt), messageText(user));
+          assert(
+            messageText(user).includes(current.prompt),
+            `Expected ${JSON.stringify(current.prompt)} after ${last.role}; latest user text was ${JSON.stringify(messageText(user))}`,
+          );
           for (const item of current.evidence ?? []) {
             assert(
               request.messages.some((message) => messageText(message).includes(item)),
@@ -307,6 +311,25 @@ async function benchmark(cache: "warm" | "expired", strategy: Strategy = "markdo
     const settingsPath = join(agent, "settings.json");
     const settings = z.looseObject({}).parse(await readJson(settingsPath));
     await writeJson(settingsPath, { ...settings, compaction: { enabled: false, keepRecentTokens: 750 } });
+    const settledResponse = join(home, "settled-response.txt");
+    const observer = join(home, "settled-response.ts");
+    await writeFile(settledResponse, "");
+    await writeFile(
+      observer,
+      `import { writeFileSync } from "node:fs";
+export default function(pi) {
+  pi.on("agent_settled", (event, ctx) => {
+    if (event.aborted) return;
+    const entry = ctx.sessionManager.getBranch().findLast(
+      (item) => item.type === "message" && item.message.role === "assistant",
+    );
+    if (entry?.message.stopReason !== "stop") return;
+    const text = entry.message.content.filter((part) => part.type === "text").map((part) => part.text).join("");
+    writeFileSync(${JSON.stringify(settledResponse)}, text);
+  });
+}`,
+    );
+    await addExtension(agent, observer);
     const session = (
       await seedSession(
         `
@@ -340,9 +363,9 @@ console.log(session.getSessionFile());
       responseText = step.reply === undefined ? marker : `${step.reply}\n\n${marker}`;
       const start = performance.now();
       await terminal.send(`${input}\r`);
-      await terminal.wait(() => {
+      await terminal.wait(async () => {
         if (errors.length > 0) throw new Error(`Provider failed on turn ${String(turn)}`, { cause: errors[0] });
-        return terminal.text().includes(marker);
+        return terminal.text().includes(marker) && (await readFile(settledResponse, "utf8")).includes(marker);
       }, marker);
       wallMs.push(performance.now() - start);
     };
