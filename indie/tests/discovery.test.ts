@@ -266,17 +266,10 @@ await test("daily-driver Morris starts by title and resumes the picker selection
     const morris = runner.getCommand("morris");
     const picker = runner.getCommand("discoveries");
     assert.ok(morris !== undefined && picker !== undefined);
-    assert.match(morris.description ?? "", /\/morris \[TITLE\]/u);
-    const commandNames = [
-      "morris",
-      "morris-end",
-      "morris-status",
-      "morris-validate",
-      "openspec",
-      "socrates",
-      "spec-freeze",
-    ];
-    const toolNames = ["ask_user_question", "draft_socrates_specification"];
+    assert.match(morris.description ?? "", /\/morris \[--openspec\] \[TITLE\]/u);
+    assert.equal(runner.getCommand("socrates"), undefined);
+    const commandNames = ["morris", "morris-end", "morris-status", "morris-validate", "openspec", "spec-freeze"];
+    const toolNames = ["ask_user_question", "draft_specification"];
     assert.deepEqual(
       extensions
         .flatMap(({ commands }) => [...commands.keys()])

@@ -41,8 +41,8 @@ export const csvAcceptance =
   "Preview and Apply report the same row errors. An invalid or changed CSV writes zero rows.";
 export const csvFinished = "The CSV import specification is frozen.";
 export const csvAction = "Choose the validation owner.";
-const draftTool = "draft_socrates_specification";
-const planTool = "draft_implementation_plan";
+const draftTool = "draft_specification";
+const planTool = "draft_plan";
 
 const csvPlan = {
   summary: "Add warehouse CSV preflight",

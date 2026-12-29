@@ -77,7 +77,7 @@ await test(
       runtime.getThinkingLevel = () => "off";
       const ctx = runner.createToolContext("draft", undefined);
       const busy = { ...ctx, isIdle: () => false };
-      const draftTool = runner.getToolDefinition("draft_implementation_plan");
+      const draftTool = runner.getToolDefinition("draft_plan");
       assert.ok(draftTool !== undefined && api !== undefined);
       const host = getPlanningDocuments(api);
       assert.ok(host !== undefined);
@@ -619,7 +619,7 @@ await test(
         currentAssessment.revision,
         "plan contents fence coverage proposals while an earlier review is pending",
       );
-      const specificationTool = runner.getToolDefinition("draft_socrates_specification");
+      const specificationTool = runner.getToolDefinition("draft_specification");
       assert.ok(specificationTool !== undefined);
       await runner.emitContext([]);
       await assert.rejects(

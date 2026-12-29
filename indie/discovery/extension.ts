@@ -1,5 +1,4 @@
 import {
-  canonicalSocratesGuide,
   describeRefinement,
   listChanges,
   observeRefinement,
@@ -14,7 +13,7 @@ import { DocumentKind, DocumentOwnerKind } from "../planning/model.ts";
 import { documentReadTool, requirePlanningDocumentHooks } from "../planning/document-hooks.ts";
 import type { PaneKeybindings } from "../components/pane-keybindings.ts";
 import type { OpenTasks } from "../tasks/panel.ts";
-import { renderPlanCall } from "../planning/renderer.ts";
+import { registerHistoricalPlanRenderer, renderPlanCall } from "../planning/renderer.ts";
 import { planSummaryGuidance, planSummaryTitle } from "../planning/summary.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
@@ -36,7 +35,8 @@ import { specificationToken } from "../socrates/assessment.ts";
 import { prepareSpecificationFreeze } from "../socrates/freeze.ts";
 import { loadConfig, ModelCapability, ReasoningLevel, requireProfile, workerForTask } from "../config.ts";
 import { frozenDiscoveryTurn, socratesGuidance } from "../socrates/guidance.ts";
-import { LeadMode, TaskDelivery, draftSchema, planDigest, reviseDelivery } from "../planning/plan.ts";
+import { LeadMode, draftSchema, planDigest, reviseDelivery } from "../planning/plan.ts";
+import { planTaskParameters, planUpdateParameters, updatePlan } from "../planning/update-plan.ts";
 import { isEntry, PiEntryType } from "../integrations/pi-contract.ts";
 import { producerOnPath } from "../integrations/producer.ts";
 import { inspectProducerTask } from "../integrations/producer-api.ts";
@@ -88,7 +88,7 @@ function discoveryStatus(record: Discovery): string {
 
 function authoringGuidance(record: Discovery, markdown: boolean): string {
   if (!markdown) {
-    return "Develop the specification and its proposed beads together. Keep the decomposition current as answers change task scope, dependencies, acceptance, or verification. Use draft_implementation_plan to persist it locally. Actual beads and worker dispatch require the operator's final handoff approval.";
+    return "Develop the specification and its proposed beads together. Use draft_plan for the initial draft and update_plan for localized changes to existing tasks. Actual beads and worker dispatch require the operator's final handoff approval.";
   }
   // Pi drops this hook's entire prompt if preparing the private directory throws.
   try {
@@ -211,7 +211,7 @@ export function registerDiscovery(
     keybindings?.supervision,
   );
   pi.registerTool({
-    name: "socrates_research_workspace",
+    name: "morris_research_workspace",
     label: "Prepare research scratch",
     description:
       "Create a private, disposable scratch directory for this selected Morris discovery. Use it for exploratory Bun scripts, minimal reproductions, synthetic fixtures, benchmarks, and raw results; not for product changes or commits.",
@@ -257,14 +257,6 @@ export function registerDiscovery(
       const native = record.openSpec;
       const change = native.change;
       const hasChange = change !== undefined && change !== "";
-      let guide: string;
-      try {
-        guide = await canonicalSocratesGuide(record.project);
-      } catch {
-        guide = hasChange
-          ? "Use the selected project's native OpenSpec instructions and artifacts; the Socrates inquiry skill is unavailable."
-          : "Canonical Socrates skill is unavailable. Report that blocker; do not invent another specification format.";
-      }
       let authority =
         "Inquiry and planning only. Do not implement, dispatch, merge or archive; wait for explicit /plan-approve.";
       const session = ctx.sessionManager.getSessionId();
@@ -331,8 +323,8 @@ export function registerDiscovery(
       return {
         systemPrompt: [
           event.systemPrompt,
-          guide,
-          "Native Socrates session: " + record.title,
+          "Native Morris discovery: " + record.title,
+          "Understand the problem and evidence, agree on an observable outcome, then examine alternatives including no change. Record consequential choices, rationale, and open questions in the selected native artifacts.",
           hasChange
             ? `Selected OpenSpec change: ${change}`
             : "No change selected. Investigate first. If publication is warranted and authorized, use native OpenSpec in this project and call select_openspec_change after creating the change. Do not create a change for no-build or defer.",
@@ -365,7 +357,7 @@ export function registerDiscovery(
         systemPrompt: [
           event.systemPrompt,
           directCoding,
-          "The selected work is owned by the runtime. Use recover_socrates_work to inspect its beads and resolve issues using settled decisions and evidence from this conversation. Correct a queued bead or resume a fenced attempt when the existing authorization covers the correction. Ask the operator only for missing consequential decisions. Draft a linked specification revision when scope or delivery must change.",
+          "The selected work is owned by the runtime. Use recover_morris_work to inspect its beads and resolve issues using settled decisions and evidence from this conversation. Correct a queued bead or resume a fenced attempt when the existing authorization covers the correction. Ask the operator only for missing consequential decisions. Draft a linked specification revision when scope or delivery must change.",
         ].join("\n\n"),
       };
     const config = await loadConfig();
@@ -392,7 +384,13 @@ export function registerDiscovery(
           event.systemPrompt,
           directCoding,
           assignmentGuidance,
-          ...(record.leadPlan.draft === null ? [] : [`Local proposal · ${record.title}`, progressGuidance]),
+          ...(record.leadPlan.draft === null
+            ? []
+            : [
+                `Local proposal · ${record.title}`,
+                "Use update_plan for localized changes to this draft.",
+                progressGuidance,
+              ]),
         ].join("\n\n"),
       };
     const markdown =
@@ -423,12 +421,18 @@ export function registerDiscovery(
           name === morrisCommand
             ? {
                 ...command,
-                description: `/${morrisCommand} [TITLE] — start a named discovery or resume the selected one`,
+                description: `/${morrisCommand} [--openspec] [TITLE] — start or resume a Morris discovery`,
                 async handler(argument, ctx) {
                   if (documentActionBusy()) throw new Error("Wait for the discovery command");
                   runningDiscoveryCommand = true;
                   try {
-                    await command.handler(argument, ctx);
+                    const input = argument.trim();
+                    const native = /^--openspec(?:\s+([\s\S]+))?$/u.exec(input);
+                    if (native !== null || (input === "" && selectedRecord(ctx)?.openSpec !== undefined)) {
+                      startNativeMorris(native?.[1] ?? "", ctx);
+                    } else {
+                      await command.handler(argument, ctx);
+                    }
                   } finally {
                     runningDiscoveryCommand = false;
                   }
@@ -512,7 +516,7 @@ export function registerDiscovery(
         const project = realpathSync(ctx.cwd);
         const changes = await listChanges({ project });
         if (changes.length === 0) {
-          ctx.ui.notify("No active native OpenSpec changes. Start with /socrates.", "info");
+          ctx.ui.notify("No active native OpenSpec changes. Start with /morris --openspec.", "info");
           return;
         }
         const requested = argument.trim();
@@ -525,31 +529,22 @@ export function registerDiscovery(
       }
     },
   });
-  pi.registerCommand("socrates", {
-    description: "Start or resume problem-first native Socrates inquiry",
-    handler(argument, ctx) {
-      if (documentActionBusy() || !ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
-      const current = selectedRecord(ctx);
-      const title = argument.trim();
-      if (title === "" && current && !current.openSpec) {
-        throw new Error("Resume this existing session with /morris or start /socrates TITLE");
-      }
-      if (title !== "" || !current) {
-        const project = realpathSync(ctx.cwd);
-        bind(
-          storage((db) =>
-            db.create(project, ctx.sessionManager.getSessionId(), title === "" ? "Socrates" : title, { project }),
-          ),
-          ctx,
-        );
-      }
-      socrates.open(ctx);
-      pi.sendUserMessage(
-        "Begin or resume Socrates inquiry. Investigate the problem, resolve consequential uncertainties, and do not execute without authority.",
+  function startNativeMorris(title: string, ctx: ExtensionContext): void {
+    if (!ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
+    if (title !== "" || selectedRecord(ctx)?.openSpec === undefined) {
+      const project = realpathSync(ctx.cwd);
+      bind(
+        storage((db) =>
+          db.create(project, ctx.sessionManager.getSessionId(), title === "" ? "Morris discovery" : title, { project }),
+        ),
+        ctx,
       );
-      return Promise.resolve();
-    },
-  });
+    }
+    socrates.open(ctx);
+    pi.sendUserMessage(
+      "Begin or resume Morris discovery. Investigate the problem, resolve consequential uncertainties, and wait for approval before implementation.",
+    );
+  }
   pi.registerTool({
     name: "select_openspec_change",
     label: "Select native OpenSpec change",
@@ -563,7 +558,7 @@ export function registerDiscovery(
         (record.openSpec.change !== undefined && record.openSpec.change !== "") ||
         documentActionBusy()
       ) {
-        throw new Error("Select an unbound native Socrates inquiry");
+        throw new Error("Select an unbound native Morris discovery");
       }
       await bindNativeChange(params.change, ctx);
       return {
@@ -740,7 +735,7 @@ export function registerDiscovery(
     Type.Object({ action: Type.Literal("revise") }),
   ]);
   pi.registerTool({
-    name: "recover_socrates_work",
+    name: "recover_morris_work",
     label: "Recover Morris work",
     description:
       "Recover the selected approved handoff using its current evidence. Inspect first. Correct attaches supporting evidence to a queued bead. Replace requests one review when acceptance criteria must change. Resume the same bead with a grounded answer or justified retry. Start a linked draft revision when the specification needs to change.",
@@ -934,12 +929,14 @@ export function registerDiscovery(
       );
     },
   });
+  registerHistoricalPlanRenderer(pi, socrates.workerProfile);
   pi.registerTool({
-    name: "draft_implementation_plan",
+    name: "draft_plan",
     renderCall: (args, theme, context) => renderPlanCall(args, theme, context, socrates.workerProfile),
     label: "Draft work breakdown",
     description:
-      "Save proposed beads with scope, requirements, dependencies, acceptance, verification, and a worker capability and reasoning level per task. Standard uses the profile's worker model. During Morris discovery, revise the breakdown when an answer affects the work. Use draft_socrates_specification to reassess the affected properties. Outside discovery, use only for an explicitly requested local plan.",
+      "Create a structured work breakdown or intentionally replace it. Supply scope, requirements, dependencies, acceptance, verification, and worker assignment. For localized changes use update_plan. Use draft_specification to reassess affected properties.",
+    executionMode: "sequential",
     parameters: Type.Object({
       expectedRevision: Type.Optional(
         Type.String({
@@ -948,29 +945,7 @@ export function registerDiscovery(
         }),
       ),
       summary: Type.String({ description: planSummaryGuidance }),
-      tasks: Type.Array(
-        Type.Object({
-          key: Type.String(),
-          title: Type.String({ description: "One short action in plain text. Omit Markdown and status markers." }),
-          description: Type.String(),
-          acceptance: Type.String(),
-          blockedBy: Type.Optional(Type.Array(Type.String())),
-          requirements: Type.Optional(Type.Array(Type.String())),
-          owns: Type.Optional(Type.Array(Type.String())),
-          hold: Type.Optional(Type.Boolean()),
-          delivery: Type.Optional(Type.Enum(TaskDelivery)),
-          check: Type.Optional(
-            Type.Array(Type.String(), {
-              description:
-                'One executable argv array. The first element is the program and each remaining element is one argument. Do not supply shell expressions or multiple commands. Example: ["/usr/bin/grep", "-qx", "alpha", "one.txt"].',
-            }),
-          ),
-          assignment: Type.Object({
-            capability: Type.Enum(ModelCapability),
-            reasoning: Type.Enum(ReasoningLevel),
-          }),
-        }),
-      ),
+      tasks: Type.Array(planTaskParameters),
     }),
     async execute(_call, params, _signal, _update, ctx) {
       if (discoveryBusy()) throw new Error("Wait for the discovery command");
@@ -983,17 +958,19 @@ export function registerDiscovery(
         documents.capture(ctx);
       }
       const record = await requireBinding(ctx);
-      storage((db) =>
+      const committed = storage((db) =>
         db.change(record.id, (row) => {
-          if (row.approved !== undefined) throw new Error("This breakdown is already approved; create a new discovery");
+          if (row.openSpec) throw new Error("Edit the selected OpenSpec artifacts with the ordinary file tools");
+          if (row.approved !== undefined || row.handoff || row.leadPlan.mode !== LeadMode.Planning)
+            throw new Error("This breakdown is already approved; create a new discovery");
           if (row.specification) socrates.checkReview?.(row, ctx);
           documents.assertAgent(DocumentKind.Plan, row, ctx, expectedRevision);
           if (row.specification?.markdown) throw new Error("Edit plan.md and call validate_morris_documents");
           saveDiscoveryPlan(row, draft);
         }),
       );
-      const receipt = planSaveReceipt(documents.committed(DocumentKind.Plan, ctx));
-      const saved = get().specification;
+      const receipt = planSaveReceipt(documents.committed(DocumentKind.Plan, ctx, committed));
+      const saved = committed.specification;
       return {
         content: [
           {
@@ -1004,6 +981,47 @@ export function registerDiscovery(
                 : saved?.status === SpecStatus.Frozen
                   ? "Draft saved. Studio can offer execution review when the frozen plan is ready."
                   : "Draft saved. /plan to inspect the proposed work.") + receipt,
+          },
+        ],
+        details: {},
+      };
+    },
+  });
+  pi.registerTool({
+    name: "update_plan",
+    label: "Revise work breakdown",
+    description:
+      "Apply ordered task changes to a structured plan draft. Use the current plan revision and stable task keys. Each batch saves atomically.",
+    executionMode: "sequential",
+    parameters: planUpdateParameters,
+    async execute(_call, params, signal, _update, ctx) {
+      if (!Check(planUpdateParameters, params))
+        throw new Error("Supply the expected revision and valid plan operations");
+      const record = await requireBinding(ctx);
+      signal?.throwIfAborted();
+      if (documentActionBusy() || locate(ctx) !== record.id) throw new Error("The selected plan is changing.");
+      let touched: string[] = [];
+      const saved = storage((db) =>
+        db.change(record.id, (row) => {
+          if (row.openSpec) throw new Error("Edit the selected OpenSpec artifacts with the ordinary file tools");
+          if (row.specification?.markdown) throw new Error("Edit plan.md and call validate_morris_documents");
+          if (row.approved !== undefined || row.handoff || row.leadPlan.mode !== LeadMode.Planning)
+            throw new Error("This breakdown is already approved; create a new discovery");
+          if (row.leadPlan.draft === null) throw new Error("Save an initial work breakdown first");
+          if (row.specification) socrates.checkReview?.(row, ctx);
+          documents.assertAgent(DocumentKind.Plan, row, ctx, params.expectedRevision);
+          const result = updatePlan(row.leadPlan.draft, params.operations);
+          saveDiscoveryPlan(row, result.draft);
+          touched = result.touched;
+        }),
+      );
+      const snapshot = documents.committed(DocumentKind.Plan, ctx, saved);
+      if (snapshot === undefined) throw new Error("Plan saved, but its binding changed. Refresh the current plan.");
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({ revision: snapshot.revision, taskKeys: touched }),
           },
         ],
         details: {},

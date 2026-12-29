@@ -3,8 +3,14 @@ import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { z } from "zod";
 import { continueDiscovery } from "../discovery/interrogation-continuation.ts";
+import { Discoveries } from "../discovery/store.ts";
+import { saveDiscoveryPlan, applyDeliveryPolicy } from "../discovery/plan.ts";
+import { discoverySchema } from "../discovery/model.ts";
+import { draftDeliveryPolicy } from "../socrates/spec.ts";
+import { editArtifacts, initialCoverage, structured, structuredChanges } from "./fixtures/structured-refinement.ts";
 import { documentRevision, READ_TOOL } from "./socrates_fixture.ts";
 import {
   complete,
@@ -38,6 +44,17 @@ const wireContext = z.object({ messages: z.array(z.unknown()), tools: z.array(z.
 
 type Call = { name: string; input: object; receipt: RegExp };
 type Revisions = { expectedRevision?: string | undefined; planRevision?: string | undefined };
+type Strategy = "markdown" | "full" | "incremental";
+const writeTools = new Set([
+  "write",
+  "edit",
+  "draft_specification",
+  "draft_plan",
+  "draft_socrates_specification",
+  "draft_implementation_plan",
+  "update_specification",
+  "update_plan",
+]);
 
 function revisions(result: string): Revisions {
   return {
@@ -46,12 +63,19 @@ function revisions(result: string): Revisions {
   };
 }
 
-async function benchmark(cache: "warm" | "expired") {
+async function benchmark(cache: "warm" | "expired", strategy: Strategy = "markdown") {
+  const markdown = strategy === "markdown";
+  let draftSpec = "draft_specification";
+  let draftPlan = "draft_plan";
+  let artifacts = initialArtifacts;
+  let changes = structuredChanges(structured(artifacts), structured(artifacts));
+  const queue: ("specification" | "plan")[] = [];
   let current: RefinementTurn = { prompt: "Begin Morris discovery." };
   let calls: Call[] = [];
   let sent = 0;
   let responseText = "";
   let held: Revisions | undefined;
+  let heldPlan: ReturnType<typeof structured>["plan"] | undefined;
   let compacting = false;
   const summarized = new Set<string>();
   let draftDirectory: string | undefined;
@@ -99,7 +123,7 @@ async function benchmark(cache: "warm" | "expired") {
             messageBytes: bytes(JSON.stringify(context.messages)),
             toolSchemaBytes: context.tools === undefined ? 0 : bytes(JSON.stringify(context.tools)),
             responsePayloadBytes: call ? bytes(call.name) + argumentBytes : bytes(text),
-            writeArgumentBytes: call && (call.name === "write" || call.name === "edit") ? argumentBytes : 0,
+            writeArgumentBytes: call && writeTools.has(call.name) ? argumentBytes : 0,
             tool: call?.name ?? null,
             providerMs: performance.now() - start,
           });
@@ -136,7 +160,24 @@ async function benchmark(cache: "warm" | "expired") {
               `Missing context: ${item}`,
             );
           }
-          if (turn === 1) {
+          if (turn === 1 && !markdown) {
+            if (
+              strategy === "full" &&
+              request.tools?.some(({ function: fn }) => fn.name === "draft_implementation_plan") === true
+            ) {
+              draftPlan = "draft_implementation_plan";
+              draftSpec = "draft_socrates_specification";
+            }
+            calls = [
+              {
+                name: draftSpec,
+                input: { ...structured(artifacts).spec, coverage: initialCoverage },
+                receipt: /Draft saved/u,
+              },
+              { name: READ_TOOL, input: {}, receipt: /"revision"/u },
+            ];
+            queue.push("plan");
+          } else if (turn === 1) {
             const prompt = request.messages
               .filter((message) => message.role === "system")
               .map(messageText)
@@ -152,11 +193,36 @@ async function benchmark(cache: "warm" | "expired") {
               ),
               { name: validate, input: {}, receipt: /Validated spec\.md and plan\.md/u },
             ];
+          } else if (!markdown && current.amendments) {
+            const next = editArtifacts(artifacts, current.amendments);
+            changes = structuredChanges(structured(artifacts), structured(next));
+            artifacts = next;
+            if (changes.spec.length > 0) queue.push("specification");
+            if (changes.plan.length > 0) queue.push("plan");
+            calls = [{ name: READ_TOOL, input: {}, receipt: /"revision"/u }];
           } else if (current.amendments || current.holdRevision === true) {
             calls = [{ name: READ_TOOL, input: {}, receipt: /"revision"/u }];
           } else if (current.prompt === stale) {
             assert(held?.planRevision !== undefined);
-            calls = [{ name: validate, input: held, receipt: /The Studio document changed after the agent read it/u }];
+            const receipt = /The Studio document changed after the agent read it/u;
+            if (markdown) calls = [{ name: validate, input: held, receipt }];
+            else if (strategy === "full") {
+              assert(heldPlan !== undefined);
+              calls = [{ name: draftPlan, input: { ...heldPlan, expectedRevision: held.planRevision }, receipt }];
+            } else {
+              calls = [
+                {
+                  name: "update_plan",
+                  input: {
+                    expectedRevision: held.planRevision,
+                    operations: [
+                      { op: "amend", key: "implement-recovery", changes: { description: operatorEdit.before } },
+                    ],
+                  },
+                  receipt,
+                },
+              ];
+            }
           }
         } else {
           const previous = calls[sent - 1];
@@ -166,13 +232,55 @@ async function benchmark(cache: "warm" | "expired") {
           if (previous.name === READ_TOOL) {
             const activeRevision = revisions(messageText(last));
             assert(activeRevision.expectedRevision !== undefined && activeRevision.planRevision !== undefined);
-            if (current.amendments) {
+            if (!markdown && queue.length > 0) {
+              const target = queue.shift();
+              const next = structured(artifacts);
+              if (target === "specification") {
+                const coverage = { domains: initialCoverage.domains, assessments: [] };
+                calls.push(
+                  strategy === "full"
+                    ? {
+                        name: draftSpec,
+                        input: { ...next.spec, expectedRevision: activeRevision.expectedRevision, coverage },
+                        receipt: /Draft saved/u,
+                      }
+                    : {
+                        name: "update_specification",
+                        input: {
+                          expectedRevision: activeRevision.expectedRevision,
+                          operations: changes.spec,
+                          coverage: { assessments: [] },
+                          deliveryPolicy: next.spec.deliveryPolicy,
+                        },
+                        receipt: /"revision"/u,
+                      },
+                );
+              } else {
+                calls.push(
+                  strategy === "full" || turn === 1
+                    ? {
+                        name: draftPlan,
+                        input: { ...next.plan, expectedRevision: activeRevision.planRevision },
+                        receipt: /Draft saved/u,
+                      }
+                    : {
+                        name: "update_plan",
+                        input: { expectedRevision: activeRevision.planRevision, operations: changes.plan },
+                        receipt: /"revision"/u,
+                      },
+                );
+              }
+              if (queue.length > 0) calls.push({ name: READ_TOOL, input: {}, receipt: /"revision"/u });
+            } else if (current.amendments) {
               calls.push(...current.amendments.map(edited), {
                 name: validate,
                 input: activeRevision,
                 receipt: /Validated spec\.md and plan\.md/u,
               });
-            } else held = activeRevision;
+            } else {
+              held = activeRevision;
+              if (!markdown) heldPlan = structured(artifacts).plan;
+            }
           }
           if (current.prompt === stale) assert.doesNotMatch(messageText(last), /Validated spec\.md/u);
         }
@@ -203,12 +311,23 @@ async function benchmark(cache: "warm" | "expired") {
       await seedSession(
         `
 import { SessionManager } from '@earendil-works/pi-coding-agent';
+import { Discoveries } from './discovery/store.ts';
 const session = SessionManager.create(process.argv[1]);
 session.appendMessage({ role: 'user', content: 'Plan staging upload recovery. Discussion and review only.', timestamp: Date.now() });
+if (process.argv[2] === "structured") {
+  const db = new Discoveries();
+  const record = db.create(process.argv[1], session.getSessionId(), "Staging upload recovery");
+  db.change(record.id, row => {
+    row.specification = { status: "interrogating", version: 1, authoringContract: "obligations-v1", draft: null, acceptedRevision: row.revision };
+    row.leadPlan = { mode: "planning", draft: { summary: "Prepare staging recovery.", tasks: [] } };
+  });
+  db.close();
+  session.appendCustomEntry("studio:discovery", { id: record.id, project: record.project, session: session.getSessionId() });
+}
 console.log(session.getSessionFile());
 `,
         env,
-        [project],
+        [project, markdown ? "markdown" : "structured"],
       )
     ).trim();
 
@@ -240,26 +359,40 @@ console.log(session.getSessionFile());
         z
           .object({
             leadPlan: z.unknown(),
-            specification: z.object({ markdown: z.unknown(), draft: z.unknown(), status: z.string() }),
+            specification: z.object({ markdown: z.unknown().optional(), draft: z.unknown(), status: z.string() }),
           })
           .parse(JSON.parse(record)),
       );
     let terminal = new PiTerminal({ project, env, session });
     try {
       await terminal.contains("Plan staging upload recovery");
-      await runTurn(terminal, current, "/morris Staging upload recovery");
+      if (markdown) await runTurn(terminal, current, "/morris Staging upload recovery");
+      else await runTurn(terminal, { prompt: "Draft the staging recovery specification and plan." });
       for (const step of beforeCompaction) await runTurn(terminal, step);
 
-      const source = await readFile(path(operatorEdit.file), "utf8");
-      assert(source.includes(operatorEdit.before));
-      const operatorSource = source.replace(operatorEdit.before, operatorEdit.after);
-      await writeFile(path(operatorEdit.file), operatorSource);
-      await terminal.send("/morris-validate\r");
-      const validatedPlan = JSON.stringify(operatorSource);
-      await terminal.wait(
-        () => records().some(({ record }) => record.includes(validatedPlan)),
-        "Operator validation did not save the revised plan",
-      );
+      if (markdown) {
+        const source = await readFile(path(operatorEdit.file), "utf8");
+        assert(source.includes(operatorEdit.before));
+        const operatorSource = source.replace(operatorEdit.before, operatorEdit.after);
+        await writeFile(path(operatorEdit.file), operatorSource);
+        await terminal.send("/morris-validate\r");
+        const validatedPlan = JSON.stringify(operatorSource);
+        await terminal.wait(
+          () => records().some(({ record }) => record.includes(validatedPlan)),
+          "Operator validation did not save the revised plan",
+        );
+      } else {
+        const record = discoverySchema.parse(JSON.parse(records()[0]?.record ?? "null"));
+        artifacts = editArtifacts(artifacts, [operatorEdit]);
+        const db = new Discoveries(state);
+        try {
+          db.change(record.id, (row) => {
+            saveDiscoveryPlan(row, structured(artifacts).plan);
+          });
+        } finally {
+          db.close();
+        }
+      }
       const beforeStale = draftState();
       await runTurn(terminal, { prompt: stale });
       assert.deepEqual(draftState(), beforeStale, "Rejected candidate changed the validated artifacts");
@@ -278,7 +411,7 @@ console.log(session.getSessionFile());
       await terminal.close();
 
       terminal = new PiTerminal({ project, env, session });
-      await terminal.contains("Compacted from");
+      await terminal.contains("Session compacted 1 time");
       for (const step of afterCompaction) await runTurn(terminal, step);
       await terminal.send("/plan\r");
       await terminal.wait(
@@ -293,8 +426,10 @@ console.log(session.getSessionFile());
       await terminal.close();
     }
 
-    for (const file of ["spec.md", "plan.md"] as const) {
-      assert.equal(await readFile(path(file), "utf8"), finalArtifacts[file], `${file} after resume and review`);
+    if (markdown) {
+      for (const file of ["spec.md", "plan.md"] as const) {
+        assert.equal(await readFile(path(file), "utf8"), finalArtifacts[file], `${file} after resume and review`);
+      }
     }
     const rows = records();
     assert.equal(rows.length, 1);
@@ -304,7 +439,7 @@ console.log(session.getSessionFile());
         handoff: z.undefined().optional(),
         specification: z.object({
           status: z.literal("interrogating"),
-          markdown: z.object({ spec: z.string(), plan: z.string() }),
+          markdown: z.object({ spec: z.string(), plan: z.string() }).optional(),
           draft: z.object({
             blockingQuestions: z.array(z.string()),
             decisions: z.array(
@@ -318,10 +453,21 @@ console.log(session.getSessionFile());
         }),
       })
       .parse(JSON.parse(rows[0]?.record ?? "null"));
-    assert.deepEqual(accepted.specification.markdown, {
-      spec: finalArtifacts["spec.md"],
-      plan: finalArtifacts["plan.md"],
-    });
+    if (markdown) {
+      assert.deepEqual(accepted.specification.markdown, {
+        spec: finalArtifacts["spec.md"],
+        plan: finalArtifacts["plan.md"],
+      });
+    } else {
+      const record = discoverySchema.parse(JSON.parse(rows[0]?.record ?? "null"));
+      const expected = structured(finalArtifacts);
+      const policy = draftDeliveryPolicy(expected.spec);
+      assert(policy !== undefined);
+      assert.deepEqual(record.leadPlan.draft, applyDeliveryPolicy(expected.plan, policy));
+      assert.deepEqual(record.specification?.draft, { ...expected.spec, coverage: initialCoverage });
+      assert.equal(record.specification.markdown, undefined);
+      assert.equal(record.openSpec, undefined);
+    }
     assert.deepEqual(accepted.specification.draft.blockingQuestions, [question]);
     assert.deepEqual(accepted.specification.draft.decisions, [
       { id: "D1", disposition: "superseded" },
@@ -343,10 +489,14 @@ console.log(session.getSessionFile());
     const peakMessageBytes = Math.max(...requests.map((row) => row.messageBytes));
     const refinements = requests.filter(({ turn, kind }) => turn > 1 && kind === "refinement");
     const peakEditArgumentBytes = Math.max(...refinements.map((row) => row.writeArgumentBytes));
-    assert(!refinements.some(({ tool }) => tool === "write"), "A localized refinement rewrote an entire file");
-    assert(peakEditArgumentBytes <= 1_200, `Localized write argument grew to ${String(peakEditArgumentBytes)} bytes`);
-    assert(peakMessageBytes <= 135_000, `Peak provider messages grew to ${String(peakMessageBytes)} bytes`);
-    assert(input <= 11_000_000, `Cumulative provider requests grew to ${String(input)} bytes`);
+    if (markdown) {
+      assert(!refinements.some(({ tool }) => tool === "write"), "A localized refinement rewrote an entire file");
+      assert(peakEditArgumentBytes <= 1_200, `Localized write argument grew to ${String(peakEditArgumentBytes)} bytes`);
+      assert(peakMessageBytes <= 135_000, `Peak provider messages grew to ${String(peakMessageBytes)} bytes`);
+      assert(input <= 11_000_000, `Cumulative provider requests grew to ${String(input)} bytes`);
+    }
+    if (strategy === "incremental")
+      assert(!refinements.some(({ tool }) => tool === "draft_plan" || tool === "draft_specification"));
     return {
       cache,
       cacheTtlMs,
@@ -372,6 +522,25 @@ console.log(session.getSessionFile());
   }
 }
 
-const warm = await benchmark("warm");
-const expired = await benchmark("expired");
-console.log(JSON.stringify({ workload: "morris-refinement-v1", path: "legacy-markdown", warm, expired }, null, 2));
+const { values } = parseArgs({
+  options: { structured: { type: "boolean" }, "structured-baseline": { type: "boolean" } },
+});
+if (values["structured-baseline"] === true) {
+  const full = [];
+  for (const cache of ["warm", "expired"] as const) full.push(await benchmark(cache, "full"));
+  console.log(JSON.stringify({ workload: "morris-refinement-v1", path: "structured-baseline", full }, null, 2));
+} else if (values.structured === true) {
+  const results = [];
+  for (const cache of ["warm", "expired"] as const) {
+    const full = await benchmark(cache, "full");
+    const incremental = await benchmark(cache, "incremental");
+    assert.equal(incremental.turns, full.turns);
+    assert(incremental.writeArgumentBytes < full.writeArgumentBytes, `${cache}: expected smaller write arguments`);
+    results.push({ full, incremental });
+  }
+  console.log(JSON.stringify({ workload: "morris-refinement-v1", path: "structured", results }, null, 2));
+} else {
+  const warm = await benchmark("warm");
+  const expired = await benchmark("expired");
+  console.log(JSON.stringify({ workload: "morris-refinement-v1", path: "legacy-markdown", warm, expired }, null, 2));
+}

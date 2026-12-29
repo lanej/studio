@@ -38,7 +38,7 @@
     "test:markdown-native": "bun acceptance/markdown-theme.ts",
     "test:search-native": "bun acceptance/search-output.ts",
     "test:diff-native": "bun acceptance/diff-readability.ts",
-    "test:socrates-ui": "bun acceptance/socrates-status.ts",
+    "test:morris-ui": "bun acceptance/socrates-status.ts",
     "test:documents-native": "bun acceptance/documents.ts",
     "test:standalone": "bun scripts/test-standalone.ts",
     "check:beads-api": "bun --bun node_modules/.bin/openapi-typescript vendor/task-runtime/api/beads-1.3.4.yaml -o vendor/task-runtime/generated/beads.ts --check",

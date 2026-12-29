@@ -153,7 +153,7 @@ jobs:
           printf '%s\n' "$GITHUB_WORKSPACE/producer/scripts" >> "$GITHUB_PATH"
       - name: Verify native conversation interfaces
         run: |
-          bun run test:socrates-ui
+          bun run test:morris-ui
           bun acceptance/plan-review.ts
           bun acceptance/user-approval.ts --output "$RUNNER_TEMP/approval-evidence"
           bun acceptance/session-loop.ts

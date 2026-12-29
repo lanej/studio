@@ -370,26 +370,3 @@ export async function reviewOpenSpec(
   if (before.digest !== after.digest) throw new Error("OpenSpec artifacts changed during validation");
   return after;
 }
-
-export async function canonicalSocratesGuide(project: string): Promise<string> {
-  const topics = [
-    [],
-    ["--topic", "interrogation"],
-    ["--topic", "research"],
-    ["--topic", "authoring"],
-    ["--topic", "validation"],
-    ["--topic", "hosts"],
-  ];
-  const guide = await Promise.all(
-    topics.map(async (args) => {
-      const result = await execute("socrates", ["skill", ...args], {
-        cwd: project,
-        timeout: 10_000,
-        maxBuffer: 1024 * 1024,
-        encoding: "utf8",
-      });
-      return result.stdout;
-    }),
-  );
-  return guide.join("\n\n");
-}

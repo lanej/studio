@@ -164,7 +164,7 @@ await test(
         const host = getPlanningDocuments(api);
         assert.ok(host !== undefined);
         const ctx = session.extensionRunner.createToolContext("initial", undefined);
-        const draft = session.getToolDefinition("draft_implementation_plan");
+        const draft = session.getToolDefinition("draft_plan");
         assert.ok(draft !== undefined);
         await draft.execute(
           "initial",
@@ -269,7 +269,7 @@ await test(
           },
           {
             id: "stale-in-same-batch",
-            name: "draft_implementation_plan",
+            name: "draft_plan",
             arguments: {
               ...original,
               summary: "Stale precomputed replacement",
@@ -341,7 +341,7 @@ await test(
           return [
             {
               id: "supplied-revision",
-              name: "draft_socrates_specification",
+              name: "draft_specification",
               arguments: {
                 ...reviewed.draft,
                 objective: "Updated from the supplied snapshot",

@@ -140,6 +140,7 @@ export function applyDraftUpdate(
   spec: LeadSpecification,
   revision: string,
   input: unknown,
+  preserveFocus = false,
 ): z.infer<typeof assessedSpecDraft> {
   const review = coverageOnly.safeParse(input);
   const saved = draftCoverage(spec.draft);
@@ -165,15 +166,15 @@ export function applyDraftUpdate(
   }
   requireAnswerInDraft(spec, draft);
   const baseline = coverageBasisCurrent(spec, revision) ? spec.draft : null;
-  const previous = draftCoverage(baseline);
   const coverage = mergeCoverage(baseline, draft);
+  const previousFocus = (preserveFocus ? saved : draftCoverage(baseline))?.focus;
   if (
-    review.success &&
+    (review.success || preserveFocus) &&
     coverage.focus === undefined &&
-    previous?.focus !== undefined &&
-    coverage.assessments.some(({ propertyId }) => propertyId === previous.focus)
+    previousFocus !== undefined &&
+    coverage.assessments.some(({ propertyId }) => propertyId === previousFocus)
   )
-    coverage.focus = previous.focus;
+    coverage.focus = previousFocus;
   return { ...draft, coverage };
 }
 
@@ -323,7 +324,7 @@ type SpecificationTextRow =
   | { heading: string }
   | { text: string; bullet: string; id?: string | undefined; kind?: "requirement" };
 
-type SpecificationSurface = "indie" | "beads";
+type SpecificationSurface = "indie" | "legacy-beads";
 
 export function propertyAssessmentLines(spec: LeadSpecification, revision: string | null): string[] {
   const coverage = draftCoverage(spec.draft);
@@ -357,7 +358,7 @@ export function specificationTextRows(
     ];
   const policy = draftDeliveryPolicy(draft);
   return [
-    `${surface === "beads" ? "Socrates" : "Morris"} v${String(spec.version)} · ${spec.status}`,
+    `${surface === "legacy-beads" ? "Socrates" : "Morris"} v${String(spec.version)} · ${spec.status}`,
     "",
     draft.objective,
     "",

@@ -1,4 +1,4 @@
-import { keyText, type Theme } from "@earendil-works/pi-coding-agent";
+import { keyText, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
@@ -10,6 +10,14 @@ import { withTaskAssignment } from "../tasks/presentation.ts";
 
 const previewTaskLimit = 6;
 const previewLineLimit = 10;
+
+export function registerHistoricalPlanRenderer(pi: ExtensionAPI, workerProfile?: () => StudioConfig["profile"]) {
+  pi.registerToolRenderer((name, next) =>
+    name === "draft_implementation_plan"
+      ? { renderCall: (args, theme, context) => renderPlanCall(args, theme, context, workerProfile) }
+      : next(),
+  );
+}
 
 function singleLine(value: string): string {
   return selectorText(value).replace(/\s+/gu, " ").trim();

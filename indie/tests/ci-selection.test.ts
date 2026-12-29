@@ -213,7 +213,7 @@ workflowTest("selection detects a removed consumer edge and rejects unsupported 
       ["socrates/host.md"],
     ),
     false,
-    "Removing the native Socrates guidance dependency must lose selection",
+    "Removing the Morris guidance dependency must lose selection",
   );
   const definition = await readWorkflow("lsp.yml");
   assert(matchesPaths(definition.on.pull_request.paths, ["code-intelligence/client.ts"]));

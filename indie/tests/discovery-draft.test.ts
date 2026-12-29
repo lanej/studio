@@ -26,14 +26,20 @@ import { handoffDraft } from "../discovery/plan.ts";
 import { Discoveries } from "../discovery/store.ts";
 import { exampleConfig, ModelCapability, ReasoningLevel, runtimeProjectSchema } from "../config.ts";
 import { randomUUID } from "node:crypto";
-import { registerPlanningDocuments, getPlanningDocuments } from "../planning/documents.ts";
+import { registerPlanningDocuments, getPlanningDocuments, revisionFor } from "../planning/documents.ts";
 import { DocumentKind } from "../planning/model.ts";
 import { SpecStatus } from "../socrates/spec.ts";
 import { draftSchema, planDigest } from "../planning/plan.ts";
 import { fixtureProducerSocket } from "./fixtures/producer-socket.ts";
 import { projectFingerprint } from "../integrations/producer-api.ts";
 import { readySpecification } from "./fixtures/socrates.ts";
-import { coverageFresh, coverageProperties, coverageToken, specificationToken } from "../socrates/assessment.ts";
+import {
+  coverageFresh,
+  coverageProperties,
+  coverageToken,
+  draftCoverage,
+  specificationToken,
+} from "../socrates/assessment.ts";
 
 async function discoveryFixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), "studio-conversation-plan-"));
@@ -159,7 +165,10 @@ async function discoveryLead(
     return result.systemPromptOptions.forceSystemPrompt ?? "";
   };
   const toolContext = runner.createToolContext("draft", undefined);
-  const tool = runner.getToolDefinition("draft_implementation_plan");
+  assert(api !== undefined);
+  const documentHost = getPlanningDocuments(api);
+  assert(documentHost !== undefined);
+  const tool = runner.getToolDefinition("draft_plan");
   assert.ok(tool !== undefined);
   assert.match(JSON.stringify(tool.parameters), /concise Markdown/u);
   const draft = draftSchema.parse({
@@ -194,7 +203,7 @@ async function discoveryLead(
       context,
     );
   };
-  const specTool = runner.getToolDefinition("draft_socrates_specification");
+  const specTool = runner.getToolDefinition("draft_specification");
   assert.ok(specTool !== undefined);
   const assess = async (specificationDraft: unknown) => {
     await runner.emitContext([]);
@@ -241,9 +250,78 @@ async function discoveryLead(
     review,
     assess,
     expectedRevision,
+    documentHost,
     reviewUI,
   };
 }
+
+await test("incremental plan edits preserve untouched work and reject stale or invalid batches", async (t) => {
+  const { project, store, runner, toolContext, draft, firstTask, save, expectedRevision, documentHost } =
+    await discoveryFixture(t);
+  const dependent = { ...firstTask, key: "verify", blockedBy: [firstTask.key] };
+  const independent = { ...firstTask, key: "publish" };
+  await save({ ...draft, tasks: [firstTask, dependent, independent] });
+  const record = store.list(project)[0];
+  assert(record !== undefined);
+  store.change(record.id, (row) => {
+    row.localProgress = { change: LocalTaskStatus.Done, verify: LocalTaskStatus.Done, publish: LocalTaskStatus.Done };
+  });
+  const tool = runner.getToolDefinition("update_plan");
+  assert(tool !== undefined);
+  const base = expectedRevision(DocumentKind.Plan);
+  const call = async (operations: unknown[], revision = base) => {
+    await runner.emitContext([]);
+    return tool.execute("update", { ...revision, operations }, undefined, undefined, toolContext);
+  };
+  const amend = { op: "amend", key: firstTask.key, changes: { acceptance: "Check the final output" } };
+  await assert.rejects(call([amend, { op: "remove", key: firstTask.key }]), /Unknown blocker/u);
+  assert.equal(store.get(record.id).leadPlan.draft?.tasks[0]?.acceptance, firstTask.acceptance);
+
+  const added = { ...firstTask, key: "report", blockedBy: ["verify"] };
+  const reply = await call([
+    amend,
+    { op: "add", task: added, after: "verify" },
+    { op: "move", key: "publish", after: null },
+  ]);
+  const current = store.get(record.id);
+  assert.deepEqual(current.leadPlan.draft?.tasks, [
+    independent,
+    { ...firstTask, acceptance: "Check the final output" },
+    dependent,
+    added,
+  ]);
+  assert.deepEqual(current.localProgress, { publish: LocalTaskStatus.Done });
+  const receipt = reply.content.find((item) => item.type === "text");
+  assert(receipt !== undefined);
+  assert.deepEqual(JSON.parse(receipt.text), {
+    revision: expectedRevision(DocumentKind.Plan).expectedRevision,
+    taskKeys: ["change", "report", "publish"],
+  });
+  await assert.rejects(call([{ op: "remove", key: "report" }]), /document changed/u);
+  assert.deepEqual(store.get(record.id), current);
+  const plan = documentHost.capture(toolContext).find(({ ref }) => ref.kind === DocumentKind.Plan);
+  assert(plan !== undefined);
+  let acceptedRevision = "";
+  const committed = documentHost.committed.bind(documentHost);
+  documentHost.committed = (kind, ctx, saved) => {
+    acceptedRevision = revisionFor(plan.ref, store.get(record.id));
+    store.change(record.id, (row) => {
+      const task = row.leadPlan.draft?.tasks.find(({ key }) => key === "publish");
+      assert(task !== undefined);
+      task.acceptance = "Verify the operator's intervening edit";
+    });
+    return committed(kind, ctx, saved);
+  };
+  const remove = await call([{ op: "remove", key: "report" }], { expectedRevision: plan.revision });
+  assert.deepEqual(
+    store.get(record.id).leadPlan.draft?.tasks.map(({ key }) => key),
+    ["publish", "change", "verify"],
+  );
+  const removalReceipt = remove.content.find((item) => item.type === "text");
+  assert(removalReceipt !== undefined);
+  assert.deepEqual(JSON.parse(removalReceipt.text), { revision: acceptedRevision, taskKeys: ["report"] });
+  assert.notEqual(expectedRevision(DocumentKind.Plan).expectedRevision, acceptedRevision);
+});
 
 await test("the approving lead supervises its selected Producer goal while runtime is enabled", async (t) => {
   const { project, config, target, ctx, session, store, save, draft, firstTask, prompt, runner, runtime } =
@@ -275,7 +353,7 @@ await test("the approving lead supervises its selected Producer goal while runti
   const supervisionPrompt = await prompt();
   assert.match(supervisionPrompt, /Studio is supervising the approved handoff/u);
   assert.match(supervisionPrompt, /Prior discovery dialogue is excluded/u);
-  assert.match(supervisionPrompt, /recover_socrates_work/u);
+  assert.match(supervisionPrompt, /recover_morris_work/u);
   assert.equal((await write())?.block, true);
 
   const settings = await readFile(config, "utf8");
@@ -453,6 +531,71 @@ await test("a daily lead can ask a standalone decision without creating a Morris
   assert.deepEqual(store.get(record.id).specification?.exchange, undefined);
 });
 
+await test("structured specification edits fence revisions, cited coverage and settled decisions", async (t) => {
+  const { project, store, runner, toolContext, save, expectedRevision } = await discoveryFixture(t);
+  const initial = await save();
+  assert(initial.content.length > 0);
+  const record = store.list(project)[0];
+  assert(record !== undefined);
+  const fixture = readySpecification(record.revision);
+  assert(fixture.draft.coverage !== undefined);
+  fixture.draft.coverage.focus = "verification";
+  store.change(record.id, (row) => {
+    row.specification = fixture;
+  });
+  const tool = runner.getToolDefinition("update_specification");
+  assert(tool !== undefined);
+  assert.equal(runner.getToolDefinition("draft_implementation_plan"), undefined);
+  const base = expectedRevision(DocumentKind.Specification);
+  const amend = { op: "amend-requirement", id: "R1", changes: { acceptance: "The transcript bytes and order match." } };
+  const call = async (input: object, revision = base) => {
+    await runner.emitContext([]);
+    return tool.execute(
+      "update-spec",
+      { ...revision, coverage: { assessments: [] }, ...input },
+      undefined,
+      undefined,
+      toolContext,
+    );
+  };
+  await assert.rejects(call({ operations: [amend] }), /Reassess properties whose cited evidence changed/u);
+  await assert.rejects(
+    call({
+      operations: [{ op: "amend-decision", id: "D20", changes: { evidence: "A different reason" } }],
+    }),
+    /Preserve settled decision/u,
+  );
+  assert.deepEqual(store.get(record.id).specification, fixture);
+
+  const successor = {
+    id: "D21",
+    decision: "Use local integration after recording verification.",
+    disposition: "resolved",
+    basis: "decided",
+    evidence: "The operator needs a recorded verification result.",
+    uncertainty: "None",
+    supersedes: "D20",
+  };
+  const coverage = fixture.draft.coverage;
+  const reply = await call({
+    operations: [amend, { op: "add-decision", decision: successor }],
+    deliveryPolicy: { decisionId: "D21", pullRequests: "none" },
+    coverage: { assessments: coverage.assessments.filter(({ reason }) => reason?.includes("R1") === true) },
+  });
+  const accepted = store.get(record.id).specification;
+  assert(accepted?.draft !== undefined && accepted.draft !== null);
+  assert.deepEqual(accepted.draft.decisions, [{ ...fixture.draft.decisions[0], disposition: "superseded" }, successor]);
+  assert.equal(accepted.draft.requirements[0]?.acceptance, amend.changes.acceptance);
+  assert.deepEqual(draftCoverage(accepted.draft), coverage);
+  assert.match(JSON.stringify(reply.content), /D20.*D21/u);
+  await assert.rejects(call({ operations: [amend] }), /document changed/u);
+  store.change(record.id, (row) => {
+    assert(row.specification !== undefined);
+    row.specification.status = SpecStatus.Frozen;
+  });
+  await assert.rejects(call({ operations: [amend] }, expectedRevision(DocumentKind.Specification)), /spec-reopen/u);
+});
+
 await test("Morris requires a complete baseline and merges affected assessments after a plan change", async (t) => {
   const { project, store, runner, toolContext, save, assess, draft, firstTask, ctx } = await discoveryFixture(t);
   await save();
@@ -581,8 +724,8 @@ await test("a lead can acknowledge only the input and plan visible to its model 
       select: (_title, options) => Promise.resolve(options[0]),
     },
   });
-  const draftTool = lead.runner.getToolDefinition("draft_socrates_specification");
-  const planTool = lead.runner.getToolDefinition("draft_implementation_plan");
+  const draftTool = lead.runner.getToolDefinition("draft_specification");
+  const planTool = lead.runner.getToolDefinition("draft_plan");
   assert.ok(draftTool !== undefined && planTool !== undefined);
   const acknowledge = (revision: ReturnType<typeof lead.expectedRevision>) =>
     draftTool.execute("assess", { coverage: { assessments: [] }, ...revision }, undefined, undefined, lead.toolContext);
@@ -677,11 +820,12 @@ await test("only the current assessed specification and linked plan can reach ha
     row.specification = readySpecification(row.revision);
   });
   const guidance = await prompt();
-  assert.match(guidance, /Morris.*Socrates/u);
+  assert.match(guidance, /Morris/u);
+  assert.doesNotMatch(guidance, /\bSocrates\b/u);
   assert.match(guidance, /\/morris-status inspect/u);
   assert.match(guidance, /\/morris-end/u);
   assert.doesNotMatch(guidance, /[/$]socrates\b/u);
-  assert.match(guidance, /socrates_research_workspace/u);
+  assert.match(guidance, /morris_research_workspace/u);
   assert.match(guidance, /does not authorize changing tracked source/u);
   const linked = {
     ...draft,
@@ -769,7 +913,7 @@ await test("only the current assessed specification and linked plan can reach ha
   assert.doesNotMatch(await prompt(), /Investigate with read-only tools/u);
   await assert.rejects(save(), /already approved/u);
   await assert.rejects(assess(frozen.draft), /Start or refresh/u);
-  const recover = runner.getToolDefinition("recover_socrates_work");
+  const recover = runner.getToolDefinition("recover_morris_work");
   assert.ok(recover !== undefined);
   assert.ok("type" in recover.parameters);
   assert.equal(recover.parameters.type, "object");
@@ -1124,8 +1268,8 @@ await test("a lead can change merge policy only after a handoff to the configure
   assert.equal(existsSync(join(state, "runtime.sqlite")), false);
 });
 
-await test("a recorded answer survives draft replays until its decision changes", async (t) => {
-  const { project, store, runner, toolContext, save, assess } = await discoveryFixture(t);
+await test("a recorded answer survives draft replays until its decision and question are updated", async (t) => {
+  const { project, store, runner, toolContext, save, assess, expectedRevision } = await discoveryFixture(t);
   await save();
   const record = store.list(project)[0];
   assert.ok(record !== undefined);
@@ -1192,11 +1336,25 @@ await test("a recorded answer survives draft replays until its decision changes"
 
   const remaining = "How long should sandbox transcripts be retained?";
   const partial = { ...decision, evidence: answer, uncertainty: remaining };
-  await assess({
-    ...draft,
-    decisions: [...spec.draft.decisions, partial],
-    blockingQuestions: [remaining],
-  });
+  const edit = runner.getToolDefinition("update_specification");
+  assert(edit !== undefined);
+  const revision = expectedRevision(DocumentKind.Specification);
+  await runner.emitContext([]);
+  await edit.execute(
+    "answer-amend",
+    {
+      ...revision,
+      operations: [
+        { op: "amend-decision", id: decision.id, changes: { evidence: answer, uncertainty: remaining } },
+        { op: "resolve-question", question },
+        { op: "add-question", question: remaining },
+      ],
+      coverage: { assessments: [] },
+    },
+    undefined,
+    undefined,
+    toolContext,
+  );
   const saved = store.get(record.id).specification;
   assert.equal(saved?.exchange, undefined);
   assert.deepEqual(saved?.draft?.decisions.at(-1), partial);

@@ -968,7 +968,7 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
     await managed.session.prompt("Inspect the managed planning tools");
     assert.deepEqual(diagramToolNames(requests[0]), foreignAlias ? ["ShowDiagram", "render_mermaid"] : claudeDiagrams);
     const managedTools = payload.parse(requests[0]).tools.map(({ name }) => name);
-    const socratesTools = ["ask_user_question", "draft_socrates_specification"];
+    const socratesTools = ["ask_user_question", "draft_specification"];
     assert.deepEqual(
       managed.session
         .getAllTools()

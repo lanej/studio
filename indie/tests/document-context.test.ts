@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ContextEvent } from "@earendil-works/pi-coding-agent";
+import { z } from "zod";
 import { renderPlan } from "../planning/codec.ts";
 import {
   baselineType,
@@ -100,4 +101,44 @@ await test("a saved baseline precedes the custom turn that triggered it", () => 
   };
   const context = baseline(documentUpdates([], [initial]));
   assert.deepEqual(positionDocumentBaselines([trigger, context]), [context, trigger]);
+});
+
+await test("current and historical draft calls both recover their accepted plan text", () => {
+  for (const name of ["draft_plan", "draft_implementation_plan"]) {
+    const call: Message = {
+      role: "assistant",
+      api: "openai-completions",
+      provider: "fixture",
+      model: "fixture",
+      stopReason: "toolUse",
+      timestamp: 0,
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      content: [
+        {
+          type: "toolCall",
+          id: "draft",
+          name,
+          arguments: z.record(z.string(), z.json()).parse({ ...draft, expectedRevision: "earlier" }),
+        },
+      ],
+    };
+    const receipt: Message = {
+      role: "toolResult",
+      toolCallId: "draft",
+      toolName: name,
+      content: [{ type: "text", text: "Draft saved." + planSaveReceipt(initial) }],
+      details: {},
+      isError: false,
+      timestamp: 1,
+    };
+    assert.equal(documentUpdates([call, receipt], [initial]), undefined, name);
+    assert.notEqual(documentUpdates([call, { ...receipt, isError: true }], [initial]), undefined, name);
+  }
 });

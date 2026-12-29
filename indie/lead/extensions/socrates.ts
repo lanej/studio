@@ -8,6 +8,7 @@ import { Text } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { isDeepStrictEqual } from "node:util";
 import { Type } from "typebox";
+import { Check } from "typebox/value";
 import type { Attempt, Attempts } from "../../execution/interactive-attempts.ts";
 import { LeadMode } from "../../planning/plan.ts";
 import {
@@ -24,8 +25,15 @@ import {
   specDraft,
   specQuestion,
   specificationGaps,
+  type LeadSpecification,
   type ReviewInput,
 } from "../../socrates/spec.ts";
+import {
+  decisionParameter,
+  requirementParameter,
+  reviseSpecification,
+  specificationOperations,
+} from "../../socrates/update-specification.ts";
 import { deliveryPolicyParameter } from "../../socrates/delivery-policy.ts";
 import { questionEvidenceParameter } from "../../socrates/evidence.ts";
 import { freezeReviewedSpecification, prepareSpecificationFreeze } from "../../socrates/freeze.ts";
@@ -52,7 +60,8 @@ import { reviewPlan } from "../../planning/approval.ts";
 import { showTask } from "../../components/panels.ts";
 
 export const morrisCommand = "morris";
-export const specTool = "draft_socrates_specification";
+export const specTool = "draft_specification";
+export const specUpdateTool = "update_specification";
 
 export function registerSocrates(
   pi: ExtensionAPI,
@@ -358,7 +367,7 @@ export function registerSocratesControls<T extends SocratesState>(
       if (!ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
       await scope.select?.(_argument, ctx);
       const record = await requireBinding(ctx);
-      if (record.openSpec) throw new Error("Resume the native discovery with /socrates");
+      if (record.openSpec) throw new Error("Use Indie discovery to resume the native OpenSpec change");
       const spec = record.specification;
       if (spec) presentation.open(ctx);
       if (spec?.status === SpecStatus.Interrogating) {
@@ -429,39 +438,8 @@ export function registerSocratesControls<T extends SocratesState>(
     ),
     objective: Type.Optional(Type.String()),
     scope: Type.Optional(Type.Array(Type.String())),
-    requirements: Type.Optional(
-      Type.Array(
-        Type.Object({
-          id: Type.String(),
-          outcome: Type.String({
-            description:
-              "Scoped, falsifiable obligation: MUST, MUST NOT, or bounded MUST with units/baseline where relevant. Not a proposed implementation or a general goal.",
-          }),
-          acceptance: Type.String({
-            description:
-              "Observable pass/fail criterion and a counterexample that would violate the requirement; never 'check it works'.",
-          }),
-        }),
-      ),
-    ),
-    decisions: Type.Optional(
-      Type.Array(
-        Type.Object({
-          id: Type.String(),
-          decision: Type.String({
-            description:
-              "Chosen approach or policy, stated independently of the interview. Do not write 'the user selected ...' or duplicate a requirement.",
-          }),
-          disposition: Type.Enum(DecisionDisposition),
-          uncertainty: Type.String({
-            description: "Remaining uncertainty, consequence, and check, or None",
-          }),
-          supersedes: Type.Optional(Type.String()),
-          basis: Type.Union([Type.Literal("observed"), Type.Literal("decided"), Type.Literal("assumed")]),
-          evidence: Type.String(),
-        }),
-      ),
-    ),
+    requirements: Type.Optional(Type.Array(requirementParameter)),
+    decisions: Type.Optional(Type.Array(decisionParameter)),
     blockingQuestions: Type.Optional(Type.Array(Type.String())),
     deliveryPolicy: deliveryPolicyParameter,
     coverage: Type.Object(
@@ -494,6 +472,124 @@ export function registerSocratesControls<T extends SocratesState>(
       },
     ),
   });
+  async function saveSpecification(
+    ctx: ExtensionContext,
+    expectedRevision: string | undefined,
+    prepare: (specification: LeadSpecification) => Record<string, unknown>,
+    incremental: boolean,
+    signal?: AbortSignal,
+  ) {
+    const record = await requireBinding(ctx);
+    if (record.revision === null) throw new Error("The accepted revision is missing");
+    await checkCurrent(record, record.revision, ctx);
+    signal?.throwIfAborted();
+    const saved = db.change(scope.identity(record), (row) => {
+      const specification = row.specification;
+      if (
+        !specification ||
+        (specification.status === SpecStatus.Frozen && scope.discovery !== true) ||
+        row.approved !== undefined ||
+        row.handoff ||
+        specification.acceptedRevision !== row.revision ||
+        record.revision !== row.revision ||
+        row.leadPlan?.mode !== LeadMode.Planning
+      )
+        throw new Error("Start or refresh Morris before drafting");
+      if (incremental && specification.status === SpecStatus.Frozen)
+        throw new Error("Use /spec-reopen to change the frozen specification");
+      if (incremental && specification.markdown)
+        throw new Error("Edit spec.md directly and use validate_morris_documents");
+      if (specification.exchange && !specification.exchange.answer)
+        throw new Error("Resume /morris to resolve the open question before replacing the draft");
+      if (
+        !isDeepStrictEqual(record.specification, specification) ||
+        !isDeepStrictEqual(record.leadPlan?.draft, row.leadPlan.draft)
+      )
+        throw new Error("The specification or work breakdown changed. Reassess the current draft before saving.");
+      checkReview?.(row, ctx);
+      documents?.assertAgent(DocumentKind.Specification, { ...row, id: scope.identity(row) }, ctx, expectedRevision);
+      const candidate = prepare(specification);
+      if (specification.markdown && Object.keys(candidate).some((key) => key !== "coverage")) {
+        throw new Error("Edit spec.md directly and use validate_morris_documents. Submit only coverage here.");
+      }
+      const draft = applyDraftUpdate(specification, specification.acceptedRevision, candidate, incremental);
+      preserveDecisions(specification.draft, draft);
+      const next = {
+        ...specification,
+        draft,
+        exchange: undefined,
+        pendingReview: undefined,
+      };
+      if (specification.status === SpecStatus.Frozen) {
+        // The freeze protects the brief, requirements, decisions, delivery policy and applicable domains.
+        const previousDomains = draftCoverage(specification.draft)?.domains ?? [];
+        if (
+          specificationToken(next) !== specificationToken(specification) ||
+          !isDeepStrictEqual(new Set(draft.coverage.domains), new Set(previousDomains))
+        )
+          throw new Error("Use /spec-reopen to change the frozen specification or its property domains");
+      }
+      row.specification = {
+        ...next,
+        coverageRevision: coverageToken(next),
+      };
+    });
+    const snapshot = documents?.committed(DocumentKind.Specification, ctx, { ...saved, id: scope.identity(saved) });
+    presentation.refresh(ctx);
+    return { record, saved, snapshot };
+  }
+  const specificationUpdateParameters = Type.Object({
+    expectedRevision: Type.String({ description: "Exact revision from the current specification snapshot." }),
+    operations: specificationOperations,
+    coverage: specificationParameters.properties.coverage,
+    deliveryPolicy: deliveryPolicyParameter,
+  });
+  pi.registerTool({
+    name: specUpdateTool,
+    label: "Revise Morris specification",
+    description:
+      "Apply a batch of requirement and decision edits using stable IDs and the current specification revision. Resolve answered questions by exact text. Supply reassessments for changed evidence and reconcile affected tasks. Append a successor to supersede a settled decision.",
+    executionMode: "sequential",
+    parameters: specificationUpdateParameters,
+    async execute(_call, params, signal, _update, ctx) {
+      if (!documents) throw new Error("The specification snapshot authority is unavailable");
+      if (!Check(specificationUpdateParameters, params))
+        throw new Error("Supply the expected revision and valid specification operations");
+      let touched: string[] = [];
+      const questionsChanged = params.operations.some(({ op }) => op === "add-question" || op === "resolve-question");
+      const { snapshot } = await saveSpecification(
+        ctx,
+        params.expectedRevision,
+        (specification) => {
+          const revised = reviseSpecification(specification.draft, params.operations);
+          touched = revised.touched;
+          const domains = params.coverage.domains ?? draftCoverage(specification.draft)?.domains;
+          return {
+            ...revised.draft,
+            ...(params.deliveryPolicy === undefined ? {} : { deliveryPolicy: params.deliveryPolicy }),
+            coverage: { ...params.coverage, domains },
+          };
+        },
+        true,
+        signal,
+      );
+      if (!snapshot)
+        throw new Error("Specification saved, but its binding changed. Refresh the current specification.");
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              revision: snapshot.revision,
+              ids: touched,
+              ...(questionsChanged ? { fields: ["blockingQuestions"] } : {}),
+            }),
+          },
+        ],
+        details: {},
+      };
+    },
+  });
   pi.registerTool<typeof specificationParameters, { gaps: string[]; recap: string[] | undefined }>({
     name: specTool,
     label: "Draft Morris specification",
@@ -515,58 +611,8 @@ export function registerSocratesControls<T extends SocratesState>(
     executionMode: "sequential",
     parameters: specificationParameters,
     async execute(_call, params, _signal, _update, ctx) {
-      const record = await requireBinding(ctx);
       const { expectedRevision, ...candidate } = params;
-      if (record.revision === null) throw new Error("The accepted revision is missing");
-      await checkCurrent(record, record.revision, ctx);
-      const saved = db.change(scope.identity(record), (row) => {
-        const specification = row.specification;
-        if (
-          !specification ||
-          (specification.status === SpecStatus.Frozen && scope.discovery !== true) ||
-          row.approved !== undefined ||
-          row.handoff ||
-          specification.acceptedRevision !== row.revision ||
-          record.revision !== row.revision ||
-          row.leadPlan?.mode !== LeadMode.Planning
-        )
-          throw new Error("Start or refresh Morris before drafting");
-        if (specification.exchange && !specification.exchange.answer)
-          throw new Error("Resume /morris to resolve the open question before replacing the draft");
-        if (
-          !isDeepStrictEqual(record.specification, specification) ||
-          !isDeepStrictEqual(record.leadPlan?.draft, row.leadPlan.draft)
-        )
-          throw new Error("The specification or work breakdown changed. Reassess the current draft before saving.");
-        checkReview?.(row, ctx);
-        documents?.assertAgent(DocumentKind.Specification, { ...row, id: scope.identity(row) }, ctx, expectedRevision);
-        if (specification.markdown && Object.keys(candidate).some((key) => key !== "coverage")) {
-          throw new Error("Edit spec.md directly and use validate_morris_documents. Submit only coverage here.");
-        }
-        const draft = applyDraftUpdate(specification, specification.acceptedRevision, candidate);
-        preserveDecisions(specification.draft, draft);
-        const next = {
-          ...specification,
-          draft,
-          exchange: undefined,
-          pendingReview: undefined,
-        };
-        if (specification.status === SpecStatus.Frozen) {
-          // The freeze protects the brief, requirements, decisions, delivery policy and applicable domains.
-          const previousDomains = draftCoverage(specification.draft)?.domains ?? [];
-          if (
-            specificationToken(next) !== specificationToken(specification) ||
-            !isDeepStrictEqual(new Set(draft.coverage.domains), new Set(previousDomains))
-          )
-            throw new Error("Use /spec-reopen to change the frozen specification or its property domains");
-        }
-        row.specification = {
-          ...next,
-          coverageRevision: coverageToken(next),
-        };
-      });
-      documents?.committed(DocumentKind.Specification, ctx);
-      presentation.refresh(ctx);
+      const { record, saved } = await saveSpecification(ctx, expectedRevision, () => candidate, false, _signal);
       const spec = saved.specification;
       const gaps = !spec
         ? []

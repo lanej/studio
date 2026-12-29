@@ -18,6 +18,7 @@ import {
 const change = "native-review";
 const errors: unknown[] = [];
 let requests = 0;
+let inquiries = 0;
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -29,6 +30,15 @@ const server = Bun.serve({
         .filter(({ role }) => role === "system")
         .map(messageText)
         .join("\n");
+      const user = request.messages.findLast(({ role }) => role === "user");
+      if (user !== undefined && messageText(user).startsWith("Begin or resume Morris discovery.")) {
+        assert.match(prompt, /Native Morris discovery/u);
+        inquiries++;
+        return complete({
+          role: "assistant",
+          content: inquiries === 1 ? "Morris inquiry is ready." : "Morris inquiry resumed.",
+        });
+      }
       requests++;
       if (requests === 1) {
         assert.match(prompt, /operator approved this exact native change/u);
@@ -51,23 +61,27 @@ try {
   const { project, env, state } = await fixtureHome(home, { port: server.port });
   const bin = join(home, "bin");
   await mkdir(bin);
-  const guide = join(bin, "socrates");
-  const armGuide = join(home, "pause-guide");
-  const pausedGuide = join(home, "guide-paused");
-  const releaseGuide = join(home, "release-guide");
+  const openspecCLI = Bun.which("openspec");
+  assert(openspecCLI !== null, "OpenSpec must be on PATH");
+  const proxy = join(bin, "openspec");
+  const armRead = join(home, "pause-context");
+  const pausedRead = join(home, "context-paused");
+  const releaseRead = join(home, "release-context");
   await writeFile(
-    guide,
+    proxy,
     `#!/usr/bin/env bun
 import { existsSync, writeFileSync } from "node:fs";
-if (existsSync(${JSON.stringify(armGuide)})) {
-  writeFileSync(${JSON.stringify(pausedGuide)}, "paused");
+const args = process.argv.slice(2);
+if (args[0] === "instructions" && args[1] === "apply" && existsSync(${JSON.stringify(armRead)})) {
+  writeFileSync(${JSON.stringify(pausedRead)}, "paused");
   const deadline = Date.now() + 5000;
-  while (!existsSync(${JSON.stringify(releaseGuide)}) && Date.now() < deadline) await Bun.sleep(20);
+  while (!existsSync(${JSON.stringify(releaseRead)}) && Date.now() < deadline) await Bun.sleep(20);
 }
-console.log("Keep the operator in control of local execution.");
+const child = Bun.spawn([${JSON.stringify(openspecCLI)}, ...args], { stdout: "inherit", stderr: "inherit" });
+process.exit(await child.exited);
 `,
   );
-  await chmod(guide, 0o700);
+  await chmod(proxy, 0o700);
   env["PATH"] = `${bin}:${env["PATH"] ?? ""}`;
   const openspec = join(project, "openspec");
   const changeDir = join(openspec, "changes", change);
@@ -107,8 +121,16 @@ console.log(session.getSessionFile());
   const terminal = new PiTerminal({ project, env, session, rows: 48, output: outputArgument() });
   try {
     await terminal.contains("Review the native OpenSpec change.");
+    await terminal.send("/morris --openspec Native review\r");
+    await terminal.contains("Morris inquiry is ready.");
+    const inquiry = saved();
+    assert.equal(inquiry.openSpec?.change, undefined);
     await terminal.send(`/openspec ${change}\r`);
     await terminal.contains("Consolidate the helper.");
+    assert.equal(saved().id, inquiry.id);
+    await terminal.send("/morris\r");
+    await terminal.contains("Morris inquiry resumed.");
+    assert.equal(saved().openSpec?.change, change);
     await terminal.send("/morris-status spec\r");
     await terminal.contains("Artifact color sample");
     assert(!terminal.raw.includes("\x1b[38;5;197m"), "Artifact ANSI must never reach the terminal");
@@ -145,11 +167,11 @@ console.log(session.getSessionFile());
     assert(approval !== undefined);
     assert.equal(requests, 1);
 
-    await writeFile(armGuide, "");
+    await writeFile(armRead, "");
     await terminal.send("Recheck the authority before working.\r");
-    await terminal.wait(() => existsSync(pausedGuide), "The guide fixture did not pause");
+    await terminal.wait(() => existsSync(pausedRead), "The native artifact observation did not pause");
     await writeFile(proposal, source);
-    await writeFile(releaseGuide, "");
+    await writeFile(releaseRead, "");
     await terminal.contains("Changed artifacts require fresh review.");
     assert.deepEqual(saved().openSpec?.approval, approval);
     assert.equal(saved().handoff, undefined);
