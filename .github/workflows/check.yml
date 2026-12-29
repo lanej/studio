@@ -138,6 +138,10 @@ jobs:
         with:
           name: morris-refinement
           path: ${{ runner.temp }}/morris-refinement.json
+      - name: Verify live Indie context policy settings
+        run: |
+          bun acceptance/idle-settings.ts --output "$RUNNER_TEMP/idle-settings"
+          bun test ./acceptance/idle-trim.ts
       - run: bun run check
       - name: Verify native Indie web access admission
         if: matrix.bun == 'minimum'

@@ -28,7 +28,7 @@ import { registerArchives } from "./lead/extensions/archives.ts";
 import { registerDirectory } from "./lead/extensions/directory.ts";
 import { admittedDelegation, admittedDelegationEffect, registerDelegation } from "./lead/extensions/delegation.ts";
 import { dispatchGate } from "./execution/capabilities.ts";
-import { type StudioConfig, defaultDisplayRefresh, loadConfig, requireProfile } from "./config.ts";
+import { type StudioConfig, configPath, defaultDisplayRefresh, loadConfig, requireProfile } from "./config.ts";
 import { contextSize, idleLabels, type IdleStatus } from "./sessions/idle-status.ts";
 import { IdleSession, type IdleSessionHost } from "./sessions/idle.ts";
 import { isEntry, PiEntryType, PiEvent, PiMode, piModeSchema } from "./integrations/pi-contract.ts";
@@ -38,6 +38,7 @@ import { loadTerminalTheme } from "./lead/terminal-theme.ts";
 import { registerPlanningDocuments, getPlanningDocuments } from "./planning/documents.ts";
 import { registerPersonalMemory } from "./lead/extensions/personal-memory.ts";
 import { registerAttendance } from "./sessions/attendance.ts";
+import { persistIdlePolicy, type IdlePolicy } from "./config/idle-policies.ts";
 import { registerIdleTrim } from "./lead/extensions/idle-trim.ts";
 import { registerMantleWebSearch } from "./lead/extensions/mantle-web-search.ts";
 
@@ -136,7 +137,7 @@ export function registerStudio(
     discovery?.selectedId,
   );
   const idleStatus: IdleStatus = {};
-  const trimDeadline = managed
+  const trim = managed
     ? undefined
     : registerIdleTrim(
         pi,
@@ -193,7 +194,9 @@ export function registerStudio(
     const generation = lifecycle;
     try {
       ctx.ui.setStatus("studio", undefined);
-      const config = await loadConfig();
+      ctx.ui.setContextSettings?.([]);
+      const path = configPath();
+      const config = await loadConfig(path);
       if (generation !== lifecycle) return;
       discovery?.setWorkerProfile(config.profile);
       trimConfig = config.idleTrim;
@@ -217,10 +220,10 @@ export function registerStudio(
           () => pi.getThinkingLevel(),
           managed?.trackedPullRequest,
           displayRefresh.git_footer_ms,
-          () => idleLabels({ ...idleStatus, compactAt: idle.compactAt, trimAt: trimDeadline?.(ctx) }, false),
+          () => idleLabels({ ...idleStatus, compactAt: idle.compactAt, trimAt: trim?.deadline(ctx) }, false),
         );
       }
-      if (!config.idleCompaction.enabled || mode !== PiMode.Tui) return;
+      if (mode !== PiMode.Tui) return;
       const entries = () => ctx.sessionManager.getBranch();
       const history = () => [...entries()].reverse().find((entry) => isEntry(entry, PiEntryType.Message))?.id ?? null;
       const host: IdleSessionHost = {
@@ -292,7 +295,44 @@ export function registerStudio(
           : markedHistory.success
             ? markedHistory.data.historyId
             : null,
+        config.idleCompaction.enabled,
       );
+      const change = (policy: IdlePolicy, enabled: boolean) => {
+        const next = persistIdlePolicy(path, policy, enabled);
+        if (policy === "idleCompaction") {
+          config.idleCompaction.enabled = enabled;
+          idle.setEnabled(enabled);
+        } else {
+          config.idleTrim = next.idleTrim;
+          trimConfig = next.idleTrim;
+          trim?.resetPolicy();
+          if (!enabled) idleStatus.trimmed = undefined;
+        }
+      };
+      ctx.ui.setContextSettings?.([
+        {
+          id: "idle-compaction",
+          label: "Idle compaction",
+          description: "Compact after the configured idle time and context threshold",
+          get: () => config.idleCompaction.enabled,
+          set: (enabled) => {
+            change("idleCompaction", enabled);
+          },
+        },
+        ...(trim
+          ? [
+              {
+                id: "auto-trim",
+                label: "Auto-trim",
+                description: "Omit recoverable older reads after prompt-cache expiry",
+                get: () => config.idleTrim.enabled,
+                set: (enabled: boolean) => {
+                  change("idleTrim", enabled);
+                },
+              },
+            ]
+          : []),
+      ]);
       removeInputListener = ctx.ui.onTerminalInput(() => {
         idle.terminalInput();
         return undefined;

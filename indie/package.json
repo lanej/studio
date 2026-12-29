@@ -21,7 +21,7 @@
     "test:socket": "bun run test:socket-preflight && bun test --test-name-pattern='\\[unix-socket\\]' --preload ./tests/fixtures/native-task-store.ts ./tests/*.test.ts",
     "test:socket-preflight": "bun scripts/check-unix-sockets.ts",
     "test:beads-native": "bun acceptance/beads-control.ts",
-    "test:pi-native": "bun acceptance/pi-models.ts && bun acceptance/pi-resources.ts && bun test ./acceptance/model-tools.ts ./acceptance/idle-trim.ts && bun run test:personal-memory-native",
+    "test:pi-native": "bun acceptance/pi-models.ts && bun acceptance/pi-resources.ts && bun test ./acceptance/model-tools.ts ./acceptance/idle-trim.ts && bun run test:personal-memory-native && bun acceptance/idle-settings.ts",
     "test:personal-memory-native": "bun acceptance/personal-memory.ts",
     "format": "bun scripts/check-typescript.mjs fmt",
     "check": "bun scripts/check-typescript.mjs all",

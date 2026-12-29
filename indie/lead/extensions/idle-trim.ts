@@ -179,7 +179,7 @@ export function registerIdleTrim(
 
   // Compute once per settled branch. The real request rechecks tool authority,
   // edits, cache warming and the size of the accepted prompt.
-  return (ctx: ExtensionContext) => {
+  const deadline = (ctx: ExtensionContext) => {
     const config = configuration();
     const model = ctx.model;
     const api: unknown = model?.api;
@@ -214,4 +214,5 @@ export function registerIdleTrim(
     }
     return preview.at !== undefined && !blocked(ctx) ? preview.at : undefined;
   };
+  return { deadline, resetPolicy: reset };
 }

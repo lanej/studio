@@ -1,6 +1,7 @@
 import type { AssistantMessage, Model } from "@earendil-works/pi-ai";
 import {
   type ContextWithSystemEvent,
+  type ExtensionContext,
   createAgentSessionFromServices,
   createAgentSessionServices,
   createReadToolDefinition,
@@ -364,11 +365,29 @@ await test(
         session.dispose();
       });
       const errors: string[] = [];
+      let settings: Parameters<NonNullable<ExtensionContext["ui"]["setContextSettings"]>>[0] = [];
       await session.bindExtensions({
         mode: "tui",
+        uiContext: {
+          ...session.extensionRunner.getUIContext(),
+          setContextSettings: (value) => {
+            settings = value;
+          },
+        },
         onError: (event) => errors.push(`${event.event}: ${event.error}`),
       });
-      return { session, path, errors, contexts };
+      return {
+        session,
+        path,
+        errors,
+        contexts,
+        toggleTrim: (enabled: boolean) => {
+          const setting = settings.find(({ id }) => id === "auto-trim");
+          assert.ok(setting);
+          setting.set(enabled);
+          assert.equal(setting.get(), enabled);
+        },
+      };
     }
 
     async function firstVisibleText(session: Awaited<ReturnType<typeof open>>["session"], prompt: string) {
@@ -479,6 +498,21 @@ await test(
     assert.match(toolOutput(requests[navigated + 1]?.body, "call_stale"), /No omitted tool output/u);
     assert.ok((await readFile(treatment.path, "utf8")).startsWith(original));
     assert.deepEqual(treatment.errors, []);
+
+    const live = await open("live-toggle", false);
+    live.toggleTrim(true);
+    const liveOn = nextRequest();
+    replies.push(reply());
+    await live.session.prompt(prompt);
+    assert.match(toolOutput(requests[liveOn]?.body, "call_source"), /Older file read omitted/u);
+    assert.equal(declaresRecovery(requests[liveOn]?.body), true);
+    live.toggleTrim(false);
+    const liveOff = nextRequest();
+    replies.push(reply());
+    await live.session.prompt("Continue without trimming.");
+    assert.equal(toolOutput(requests[liveOff]?.body, "call_source"), seed.sourceText);
+    assert.equal(declaresRecovery(requests[liveOff]?.body), false);
+    assert.deepEqual(live.errors, []);
 
     const warm = await open("warm", true, seedSession(cwd, { ageMs: 1_000 }).path);
     const warmRequest = nextRequest();

@@ -3133,3 +3133,126 @@ diff --git a/docs/codemode.md b/docs/codemode.md
 +While `codemode` is active, `codemode.mode` in [settings](settings.md#tools) decides how the other tools are presented. With `on` (default) declared tools keep their original descriptions. With `only` they are hidden from the model and listed in the `codemode` description instead, so the model calls them through scripts. Tool declarations in the `codemode` description, `describeTool()`, and `ALL_TOOLS` carry the tools' prompt guidelines, since the system prompt rules only cover declared tools.
 
  ## Store values
+diff --git a/dist/core/extensions/types.d.ts b/dist/core/extensions/types.d.ts
+index da5cd3f..da43a94 100644
+--- a/dist/core/extensions/types.d.ts
++++ b/dist/core/extensions/types.d.ts
+@@ -85,7 +85,16 @@ export interface KeybindingHints {
+  * UI context for extensions to request interactive UI.
+  * Each mode (interactive, RPC, print) provides its own implementation.
+  */
++export interface ExtensionContextSetting {
++    id: string;
++    label: string;
++    description: string;
++    get(): boolean;
++    set(enabled: boolean): void;
++}
+ export interface ExtensionUIContext {
++    /** Register extension-owned context policy toggles beside native auto-compact. */
++    setContextSettings?(settings: readonly ExtensionContextSetting[]): void;
+     /** Show a selector and return the user's choice. */
+     select(title: string, options: string[], opts?: ExtensionUIDialogOptions): Promise<string | undefined>;
+     /** Show a confirmation dialog. */
+diff --git a/dist/modes/interactive/components/settings-selector.d.ts b/dist/modes/interactive/components/settings-selector.d.ts
+index 1167bc4..b4eaf3c 100644
+--- a/dist/modes/interactive/components/settings-selector.d.ts
++++ b/dist/modes/interactive/components/settings-selector.d.ts
+@@ -3,7 +3,9 @@ import { type Model, type Transport } from "@earendil-works/pi-ai";
+ import { Container, type ScrollViewScrollbar, SettingsList, type WheelScrollLines } from "@earendil-works/pi-tui";
+ import { type CacheWarmingMode, type DefaultProjectTrust, type FullscreenExitOutput, type MermaidRenderingMode, type NoticeSettings, type QuietStartup, type SessionShareDestination, type TuiMode, type WarningSettings } from "../../../core/settings-manager.ts";
+ import { type TerminalTheme } from "../theme/theme.ts";
++import type { ExtensionContextSetting } from "../../../core/extensions/types.ts";
+ export interface SettingsConfig {
++    extensionContextSettings?: readonly ExtensionContextSetting[];
+     autoCompact: boolean;
+     defaultModel: string;
+     currentModel?: Model<any>;
+@@ -47,6 +49,7 @@ export interface SettingsConfig {
+     notices: NoticeSettings;
+ }
+ export interface SettingsCallbacks {
++    onExtensionSettingError?: (error: unknown) => void;
+     onAutoCompactChange: (enabled: boolean) => void;
+     onShowImagesChange: (enabled: boolean) => void;
+     onImageWidthCellsChange: (width: number | "auto") => void;
+diff --git a/dist/modes/interactive/components/settings-selector.js b/dist/modes/interactive/components/settings-selector.js
+index a5352e7..077e672 100644
+--- a/dist/modes/interactive/components/settings-selector.js
++++ b/dist/modes/interactive/components/settings-selector.js
+@@ -647,9 +647,27 @@ export class SettingsSelectorComponent extends Container {
+             currentValue: config.showTerminalProgress ? "true" : "false",
+             values: ["true", "false"],
+         });
++        const contextSettings = new Map((config.extensionContextSettings ?? []).map(setting => [`extension-context:${setting.id}`, setting]));
++        items.splice(1, 0, ...Array.from(contextSettings, ([id, setting]) => ({
++            id,
++            label: setting.label,
++            description: setting.description,
++            currentValue: String(setting.get()),
++            values: ["true", "false"],
++        })));
+         // Add borders
+         this.addChild(new DynamicBorder());
+         this.settingsList = new SettingsList(items, 10, getSettingsListTheme(), (id, newValue) => {
++            const setting = contextSettings.get(id);
++            if (setting) {
++                try {
++                    setting.set(newValue === "true");
++                } catch (error) {
++                    callbacks.onExtensionSettingError?.(error);
++                }
++                this.settingsList.updateValue(id, String(setting.get()));
++                return;
++            }
+             switch (id) {
+                 case "autocompact":
+                     callbacks.onAutoCompactChange(newValue === "true");
+diff --git a/dist/modes/interactive/interactive-mode.d.ts b/dist/modes/interactive/interactive-mode.d.ts
+index c058899..358ab10 100644
+--- a/dist/modes/interactive/interactive-mode.d.ts
++++ b/dist/modes/interactive/interactive-mode.d.ts
+@@ -274,6 +274,7 @@ export declare class InteractiveMode {
+      * Set an extension widget (string array or custom component).
+      */
+     private setExtensionWidget;
++    private extensionContextSettings;
+     private clearExtensionWidgets;
+     private resetExtensionUI;
+     private static readonly MAX_WIDGET_LINES;
+diff --git a/dist/modes/interactive/interactive-mode.js b/dist/modes/interactive/interactive-mode.js
+index e35df8a..3aa325e 100644
+--- a/dist/modes/interactive/interactive-mode.js
++++ b/dist/modes/interactive/interactive-mode.js
+@@ -2163,6 +2163,7 @@ export class InteractiveMode {
+     }
+     resetExtensionUI() {
+         this.startupLayout = undefined;
++        this.extensionContextSettings = [];
+         if (this.extensionDialogs.length > 0) {
+             for (const dialog of this.extensionDialogs) {
+                 dialog.component.dispose?.();
+@@ -2326,6 +2327,7 @@ export class InteractiveMode {
+             notify: (message, type) => this.showExtensionNotify(message, type),
+             onTerminalInput: (handler) => this.addExtensionTerminalInputListener(handler),
+             setStatus: (key, text) => this.setExtensionStatus(key, text),
++            setContextSettings: (settings) => { this.extensionContextSettings = settings; },
+             setWorkingMessage: (message) => {
+                 this.workingMessage = message;
+                 if (this.activeStatusIndicator?.kind === "working") {
+@@ -4410,6 +4412,7 @@ export class InteractiveMode {
+             const defaultModel = defaultProvider && defaultModelId ? `${defaultProvider}/${defaultModelId}` : "not set";
+             selector = new SettingsSelectorComponent({
+                 autoCompact: this.session.autoCompactionEnabled,
++                extensionContextSettings: this.extensionContextSettings,
+                 defaultModel,
+                 currentModel: this.session.model,
+                 availableDefaultModels: this.session.modelRuntime.getAvailableSnapshot(),
+@@ -4451,6 +4454,7 @@ export class InteractiveMode {
+                 warnings: this.settingsManager.getWarnings(),
+                 notices: this.settingsManager.getNotices(),
+             }, {
++                onExtensionSettingError: (error) => this.showExtensionNotify(error instanceof Error ? error.message : String(error), "error"),
+                 onAutoCompactChange: (enabled) => {
+                     this.session.setAutoCompactionEnabled(enabled);
+                     this.footer.setAutoCompactEnabled(enabled);
