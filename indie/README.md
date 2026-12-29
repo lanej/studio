@@ -53,7 +53,7 @@ Already using [dotfiles](https://github.com/lanej/dotfiles)? Run `make studio-in
 
 ### Make decisions in context
 
-Run `/morris` to start [Morris](docs/brand/morris.md), Indie’s problem-first planning workflow. Morris investigates the codebase and asks you about decisions that need your judgment. Open questions and the proposed task graph stay beside the conversation. Use `/plan` to inspect the breakdown.
+Run `/morris` to start [Morris](docs/brand/morris.md), Indie’s problem-first planning workflow with OpenSpec. Morris investigates the codebase and asks you about decisions that need your judgment. Use `/plan` to inspect the breakdown. The private Markdown workflow shown below starts with `/morris --markdown`.
 
 <a href="docs/assets/studio-specification.png">
   <picture>

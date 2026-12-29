@@ -575,7 +575,7 @@ async function checkRegular(
     await terminal.waitForRail();
     await terminal.send("/morris-status min\r");
     await terminal.wait(() => terminal.railStart() === undefined, "The old plan's sidebar did not close");
-    await terminal.send("/morris Fresh discovery\r");
+    await terminal.send("/morris --markdown Fresh discovery\r");
     await terminal.waitForRail();
     await terminal.contains("Not planned");
     await terminal.contains("Problem First");

@@ -8,7 +8,7 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -266,7 +266,7 @@ await test("daily-driver Morris starts by title and resumes the picker selection
     const morris = runner.getCommand("morris");
     const picker = runner.getCommand("discoveries");
     assert.ok(morris !== undefined && picker !== undefined);
-    assert.match(morris.description ?? "", /\/morris \[--openspec\] \[TITLE\]/u);
+    assert.match(morris.description ?? "", /\/morris \[TITLE\]/u);
     assert.equal(runner.getCommand("socrates"), undefined);
     const commandNames = ["morris", "morris-end", "morris-status", "morris-validate", "openspec", "spec-freeze"];
     const toolNames = ["ask_user_question", "draft_specification"];
@@ -286,12 +286,16 @@ await test("daily-driver Morris starts by title and resumes the picker selection
     );
 
     await morris.handler("", ctx);
+    const canonicalProject = await realpath(project);
     assert.deepEqual(
-      store.list(project).map(({ title }) => title),
-      ["Discovery"],
+      store.list(project).map(({ title, openSpec, specification }) => ({ title, openSpec, specification })),
+      [{ title: "Morris discovery", openSpec: { project: canonicalProject }, specification: undefined }],
     );
+    const native = store.list(project);
+    await morris.handler("", ctx);
+    assert.deepEqual(store.list(project), native);
     const title = "Fix the runtime handoff";
-    await morris.handler(`  ${title}  `, ctx);
+    await morris.handler(`  --markdown ${title}  `, ctx);
     const first = store.list(project)[0];
     assert.ok(first?.specification !== undefined);
     assert.equal(first.title, title);
@@ -319,6 +323,8 @@ await test("daily-driver Morris starts by title and resumes the picker selection
       const newest = store.list(project)[0];
       assert.ok(newest !== undefined);
       assert.equal(newest.title, argument);
+      assert.deepEqual(newest.openSpec, { project: canonicalProject });
+      assert.equal(newest.specification, undefined);
       assert.notEqual(newest.id, first.id);
     }
     const records = store.list(project);

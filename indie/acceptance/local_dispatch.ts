@@ -397,7 +397,7 @@ export async function exerciseInteractiveDispatch(
       );
       await terminal.until("native lead", async () => (await capture()).includes("⊛ 6.1"));
       if (supervision) {
-        await typeLine("/morris Live Codex approval and supervision");
+        await typeLine("/morris --markdown Live Codex approval and supervision");
         await typeLine(
           [
             "Plan a local-only change in this disposable Git project. Produce one.txt with alpha and two.txt with beta,",
@@ -531,7 +531,7 @@ export async function exerciseInteractiveDispatch(
           verifiedDependency: [alphaId, betaId],
         });
       } else {
-        await typeLine("/morris Interactive markers, local integration only");
+        await typeLine("/morris --markdown Interactive markers, local integration only");
         await terminal.until("operator decision opens", async () => {
           const screen = await capture();
           return screen.includes(wait) && screen.includes("Generate independently");

@@ -210,7 +210,7 @@ Run `bun acceptance/session-loop.ts --output /path/to/captures` for native Pi ac
 | Toggle the status panel | `/morris-status` |
 | Return to direct coding and keep the saved discovery | `/morris-end` |
 
-Any text after `/morris` starts a new discovery with that title. To resume an existing one, open `/discoveries`, choose a title with the arrow keys and Enter, then run `/morris` without a title. The picker lists the newest entries first and uses numbers and status to distinguish matching titles. Escape preserves the current selection. Pi tells you if the project has no saved discoveries.
+A new `/morris` discovery uses OpenSpec. Start with a title or run `/morris` with no discovery selected. To resume a saved discovery, choose it with `/discoveries` and run `/morris` without a title. Use `/morris --markdown [TITLE]` when you want to draft in private Markdown and review a Producer handoff.
 
 Saved discoveries from earlier versions of Indie remain available. Studio keeps questions, answers, specification versions, and proposed breakdowns in private project state. Pi retains the conversation separately.
 
@@ -569,7 +569,7 @@ Set pane actions under `[keybindings]` using one key, aliases, or `[]` to disabl
 
 ## Native OpenSpec discovery
 
-Start a native OpenSpec discovery with `/morris --openspec [TITLE]`. Use `/morris` to resume the selected discovery. Review an existing repository-local change with `/openspec [CHANGE]`; the native plan uses OpenSpec’s task checklist and refreshes external edits in the existing sidebar. Use `/plan` to inspect the checklist and Space to toggle a located standard checkbox, or edit the native artifact directly. No Studio progress file is created. `/morris-status spec` inspects native artifacts.
+Start a native OpenSpec discovery with `/morris [TITLE]`. Inquiry can begin before the repository has OpenSpec files. Use `/openspec [CHANGE]` to select an existing repository-local change. The native plan uses OpenSpec’s task checklist and refreshes external edits in the sidebar. Use `/plan` to inspect the checklist and Space to toggle a located standard checkbox, or edit the native artifact directly. `/morris-status spec` inspects native artifacts.
 
 When you request a refinement, Indie gives the model the native artifact paths, a revision, and any changes it observed since the previous turn on this session branch. The model uses ordinary file tools to read and edit the affected sections and follow references to related requirements, decisions, and tasks. It uses `openspec validate` after edits and reports inconsistencies that need a decision. The first turn after compaction starts with a fresh baseline and rereads current sections before reusing earlier text.
 

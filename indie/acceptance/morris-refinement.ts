@@ -366,7 +366,7 @@ console.log(session.getSessionFile());
     let terminal = new PiTerminal({ project, env, session });
     try {
       await terminal.contains("Plan staging upload recovery");
-      if (markdown) await runTurn(terminal, current, "/morris Staging upload recovery");
+      if (markdown) await runTurn(terminal, current, "/morris --markdown Staging upload recovery");
       else await runTurn(terminal, { prompt: "Draft the staging recovery specification and plan." });
       for (const step of beforeCompaction) await runTurn(terminal, step);
 
