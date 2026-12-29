@@ -39,6 +39,7 @@ on:
       - 'indie/decision/**'
       - 'indie/discovery/**'
       - 'indie/documents/**'
+      - 'indie/openspec/**'
       - 'indie/planning/**'
       - 'indie/diagram/**'
       - 'indie/sessions/**'

@@ -342,9 +342,11 @@ export function registerSocratesPresentation(
         : {
             rows: [],
             evidenceError:
-              observed?.state === "unavailable" ? (observed.message ?? "Beads could not be read.") : undefined,
+              observed?.state === "unavailable" && !binding?.openSpec
+                ? (observed.message ?? "Beads could not be read.")
+                : undefined,
           };
-    workerPane.setRows(workers.rows, workers.evidenceError, observed?.state === "loading");
+    workerPane.setRows(workers.rows, workers.evidenceError, observed?.state === "loading" && !binding?.openSpec);
     snapshot = !binding ? undefined : socratesPresentation({ ...binding, workerProfile }, live, observed);
     render();
   }
@@ -484,7 +486,11 @@ export function registerSocratesPresentation(
   pi.on("session_compact", (_event, ctx) => {
     refresh(ctx);
   });
-  async function inspect(ctx: ExtensionContext, column?: "implementation", toggleDone?: (key: string) => void) {
+  async function inspect(
+    ctx: ExtensionContext,
+    column?: "implementation",
+    toggleDone?: (key: string, token?: string) => void,
+  ) {
     refresh(ctx);
     const initial = snapshot;
     if (!initial) {
@@ -694,6 +700,9 @@ export function registerSocratesPresentation(
       if (binding) project();
     },
     refresh,
+    refreshProgress: () => {
+      watch.refresh();
+    },
     inspect,
     open,
     setDecisionActive(active: boolean) {
