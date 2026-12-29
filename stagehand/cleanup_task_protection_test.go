@@ -34,6 +34,20 @@ func TestTaskProtectionDescription(t *testing.T) {
 		t.Fatalf("metadata unavailable: %q", got)
 	}
 
+	if got := describeTaskProtection(owner, nil, live, false, now, 24); got != "owner idle; activity age unknown" {
+		t.Fatalf("idle runtime without storage: %q", got)
+	}
+
+	live["thread"] = codexOwnerObservation{runtime: "idle", archived: true}
+	if got := describeTaskProtection(owner, sessions, live, true, now, 24); got != "owner archival state changed; protected" {
+		t.Fatalf("conflicting archival data: %q", got)
+	}
+
+	future := map[string]archivedSession{"thread": {UpdatedAt: now.Add(time.Minute).Unix()}}
+	if got := describeTaskProtection(owner, future, nil, true, now, 0); got != "owner unarchived" {
+		t.Fatalf("future timestamp became stale: %q", got)
+	}
+
 	live["thread"] = codexOwnerObservation{runtime: "active"}
 	if got := describeTaskProtection(owner, nil, live, false, now, 24); got != "task running" {
 		t.Fatalf("confirmed active runtime: %q", got)

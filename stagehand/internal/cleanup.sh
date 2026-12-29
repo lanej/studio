@@ -342,6 +342,7 @@ progress_active=0
 progress_rows=0
 live_lines=0
 live_start=0
+live_header="Worktrees — status / HEAD age / disk usage"
 live_paths=() live_results=()
 progress_fill="" progress_missing="" progress_reset=""
 if [[ -t 2 && "${TERM:-dumb}" != dumb && "$JSON" -eq 0 ]]; then
@@ -429,15 +430,14 @@ live_row() {
 }
 
 live_render() {
-    local current="$1" total="${#live_paths[@]}" start=0 limit=$(( progress_rows - 3 )) i header
+    local current="$1" total="${#live_paths[@]}" start=0 limit=$(( progress_rows - 3 )) i
     (( total && limit > 0 && progress_columns >= 48 )) || return 0
     if (( current >= limit )); then
         start=$(( current - limit + 1 ))
     fi
     clear_progress
     live_start="$start"
-    header="Worktrees — status / HEAD age / disk usage"
-    printf '%s\033[K\n' "${header:0:progress_columns-1}" >&2
+    printf '%s\033[K\n' "${live_header:0:progress_columns-1}" >&2
     live_lines=1
     for (( i=start; i<total && i<start+limit; i++ )); do
         live_row "$i"
@@ -1492,6 +1492,14 @@ scan_repository() {
     if [[ -z "$listing" && "$APPLY" == 0 && -z ${WORKTREE_MANAGER_REGISTERED:-} ]]; then
         # The same batched read-only preview as --all, without updating the registry.
         local scan_primary scan_base
+        # The expensive ownership and Git probes should not precede the first
+        # visible rows. This listing is presentation-only; decisions use the
+        # resulting fresh preview inventory (or the normal fallback).
+        if (( progress_columns >= 48 && progress_rows > 3 )) \
+            && read_inventory list "$REPOSITORY" > "$scratch/pending-worktrees"; then
+            live_header="Worktrees — preparing metadata"
+            live_begin "$scratch/pending-worktrees"
+        fi
         if "$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory preview "$common" "$REQUESTED_BASE" > "$scratch/preview" \
             && { IFS= read -r -d '' scan_primary && IFS= read -r -d '' scan_base \
                 && IFS= read -r -d '' scan_base_id && IFS= read -r -d '' listing; } < "$scratch/preview" \
@@ -1533,6 +1541,7 @@ scan_repository() {
             return 0
         fi
     fi
+    live_header="Worktrees — status / HEAD age / disk usage"
     live_begin "$listing"
     while IFS= read -r -d '' line; do
         if [[ -z "$line" ]]; then

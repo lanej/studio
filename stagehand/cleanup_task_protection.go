@@ -23,30 +23,43 @@ func describeTaskProtection(t task, sessions map[string]archivedSession, runtime
 		return "task owner untracked"
 	}
 
-	if live, ok := runtimeOwners[t.OwnerID]; ok && live.runtime == "active" {
+	live, observed := runtimeOwners[t.OwnerID]
+	if observed && live.runtime == "active" {
 		return "task running"
 	}
 
 	session, found := sessions[t.OwnerID]
 
-	if !available {
-		return "task activity unknown"
+	if !available || !found {
+		if observed && live.runtime == "idle" {
+			return "owner idle; activity age unknown"
+		}
+
+		if observed && live.runtime == "notLoaded" {
+			return "owner unloaded; activity age unknown"
+		}
+
+		if !available {
+			return "task activity unknown"
+		}
+
+		return "task owner not found"
 	}
 
-	if !found {
-		return "task owner not found"
+	if observed && live.archived != session.Archived {
+		return "owner archival state changed; protected"
 	}
 
 	state := "owner unarchived"
 	if session.Archived {
 		state = "owner archived; protected"
-	} else if live, ok := runtimeOwners[t.OwnerID]; ok && live.runtime == "idle" {
+	} else if observed && live.runtime == "idle" {
 		state = "owner idle"
-	} else if live, ok := runtimeOwners[t.OwnerID]; ok && live.runtime == "notLoaded" {
+	} else if observed && live.runtime == "notLoaded" {
 		state = "owner unloaded"
 	}
 
-	if session.UpdatedAt > 0 {
+	if session.UpdatedAt > 0 && !time.Unix(session.UpdatedAt, 0).After(now) {
 		hours := int64(now.Sub(time.Unix(session.UpdatedAt, 0)) / time.Hour)
 		if hours >= staleHours && !session.Archived {
 			state += "; stale"
