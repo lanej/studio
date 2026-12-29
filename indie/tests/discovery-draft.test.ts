@@ -1369,7 +1369,7 @@ await test("Morris validates native Markdown edits and binds approval to the rev
   const tool = runner.getToolDefinition("validate_morris_documents");
   const command = runner.getCommand("morris-validate");
   assert.ok(start && tool && command);
-  await start.handler("Operator grants", ctx);
+  await start.handler("--markdown Operator grants", ctx);
   const record = store.list(project)[0];
   assert.ok(record);
   const directory = join(lead.state, "drafts", record.id);

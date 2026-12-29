@@ -73,8 +73,14 @@ func (p *policy) scanPaths(paths []string, requestedBase, target string, registe
 		inspected = func(row map[string]any) {
 			if path, ok := row["worktree"].(gitText); ok {
 				// A progress event is not a removal decision.
-				commitTime, _ := row["commitTime"].(gitText)
-				_ = writeRecord("metadata", string(path), string(commitTime), "")
+				commitTime, valid := row["commitTime"].(gitText)
+				if !valid {
+					commitTime = ""
+				}
+
+				if err := writeRecord("metadata", string(path), string(commitTime), ""); err != nil {
+					return // writeRecord retains the error for the ordered result stream.
+				}
 			}
 		}
 	}

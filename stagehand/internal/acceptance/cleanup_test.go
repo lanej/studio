@@ -744,7 +744,11 @@ exec `+lifecycleQuote(f.gitBinary)+` "$@"
 		t.Fatal(err)
 	}
 
-	defer func() { _ = output.Close() }()
+	defer func() {
+		if err := output.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	//nolint:gosec // rationale: Execute the fixture's native PTY utility with fixed arguments.
 	process := exec.CommandContext(t.Context(), script, args...)
@@ -758,8 +762,13 @@ exec `+lifecycleQuote(f.gitBinary)+` "$@"
 
 	defer func() {
 		if process.ProcessState == nil {
-			_ = os.WriteFile(release, nil, 0o600)
-			_ = process.Wait()
+			if err := os.WriteFile(release, nil, 0o600); err != nil {
+				t.Error(err)
+			}
+
+			if err := process.Wait(); err != nil {
+				t.Error(err)
+			}
 		}
 	}()
 

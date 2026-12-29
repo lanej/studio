@@ -366,7 +366,7 @@ try {
       stdin.end();
     }
   });
-  stdin.write(`${JSON.stringify({ type: "prompt", message: "/morris Check prompt" })}\n`);
+  stdin.write(`${JSON.stringify({ type: "prompt", message: "/morris --markdown Check prompt" })}\n`);
   await rpc;
   assertNeutralCodemode(
     received[morrisStart]?.payload,

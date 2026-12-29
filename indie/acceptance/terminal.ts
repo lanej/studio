@@ -615,7 +615,7 @@ async function exerciseTitles(
   for (const title of [undefined, "Fix the runtime handoff", "list", "new Another topic"]) {
     const name = title ?? "Discovery";
     titles.push(name);
-    await terminal.send(title === undefined ? "/morris\r" : `/morris ${title}\r`);
+    await terminal.send(title === undefined ? "/morris --markdown\r" : `/morris --markdown ${title}\r`);
     await terminal.contains(`Discovery remains open: ${name}.`);
     const records = store.list(design).reverse();
     assert.deepEqual(
@@ -647,7 +647,7 @@ async function exerciseTitles(
   await terminal.send("/morris\r");
   await terminal.contains("Discovery resumed: Discovery.");
   assert.deepEqual(store.list(design).reverse(), records, "Selecting and resuming must preserve records");
-  await terminal.send(`/morris ${discovery}\r`);
+  await terminal.send(`/morris --markdown ${discovery}\r`);
   await terminal.contains(`Discovery remains open: ${discovery}.`);
   const literal = store.list(design).reverse();
   assert.deepEqual(literal.slice(0, -1), records);
