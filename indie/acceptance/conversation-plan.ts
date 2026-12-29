@@ -149,8 +149,8 @@ const server = Bun.serve({
       }
       assert(messageText(user).includes(planRequest), JSON.stringify(user));
       if (last.role === "user") {
-        assert(names.has("draft_implementation_plan"), JSON.stringify([...names]));
-        return useTool("draft_implementation_plan", proposal, "private-draft");
+        assert(names.has("draft_plan"), JSON.stringify([...names]));
+        return useTool("draft_plan", proposal, "private-draft");
       }
       assert(
         last.role === "tool" &&

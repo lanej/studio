@@ -18,9 +18,16 @@ export async function socratesGuidance(markdown = false, researchCall?: string):
       .replaceAll("`/socrates`", "`/morris`");
     const instructions = markdown
       ? host
-          .replace("with `draft_socrates_specification`", "in spec.md and validate it")
-          .replace("with `draft_implementation_plan`", "in plan.md and validate it")
-          .replace("Use `draft_socrates_specification` to incorporate", "Edit spec.md to incorporate") +
+          .replace(
+            "with `draft_specification` or with `update_specification` and its add-question operation",
+            "in spec.md and validate it",
+          )
+          .replace("with `draft_plan`", "in plan.md and validate it")
+          .replace(
+            "Use `update_specification` to incorporate a substantive correction or recorded answer into an existing structured draft. Address requirements and decisions by their stable IDs. Use `draft_specification` for the initial draft, a deliberate replacement, or a coverage-only review.",
+            "Edit spec.md to incorporate a substantive correction or recorded answer. Use `draft_specification` for coverage-only review.",
+          )
+          .replace(" Use `update_plan` for changes to existing tasks.", "") +
         "\n\n" +
         markdownGuide
       : host;
@@ -47,4 +54,4 @@ spec.md has ## Scope bullets, ## Requirements with ### Reject unauthorized chang
 
 plan.md has ## Tasks with ### Title, description, **Covers** [Reject unauthorized changes](spec.md#reject-unauthorized-changes), optional **After** [Check grants](#check-grants), **Owns** comma-separated inline-code paths without trailing slashes, **Done when** observable outcome and **Verify** human-readable steps. Use separate paragraphs. Multiple links are comma-separated. Optional **Worker** overrides the configured worker using a capability and reasoning pair, e.g. standard high. **Hold** Yes defers a task.
 
-After edits call validate_morris_documents with the current snapshot revisions for existing files. Fix errors in place. Validate spec.md alone before a plan exists. Submit only coverage and the new expectedRevision to draft_socrates_specification. Include domains and complete assessments on a new specification baseline. Saving never authorizes execution.`;
+After edits call validate_morris_documents with the current snapshot revisions for existing files. Fix errors in place. Validate spec.md alone before a plan exists. Submit only coverage and the new expectedRevision to draft_specification. Include domains and complete assessments on a new specification baseline. Saving never authorizes execution.`;

@@ -16,22 +16,32 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { lstat, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { Type } from "typebox";
+import { Check } from "typebox/value";
 import { z } from "zod";
 import { type Attempts, type Attempt, Phase } from "../../execution/interactive-attempts.ts";
 import { readDeliveryInbox } from "../../execution/interactive-delivery.ts";
 import { appendPublisherEvents } from "../../execution/transcript.ts";
 import { admittedDelegation } from "./delegation.ts";
-import { draftSchema, LeadMode, planDigest, reviseDelivery, TaskDelivery } from "../../planning/plan.ts";
+import {
+  draftSchema,
+  LeadMode,
+  planDigest,
+  reviseDelivery,
+  TaskDelivery,
+  type LeadDraft,
+} from "../../planning/plan.ts";
+import { planUpdateParameters, updatePlan } from "../../planning/update-plan.ts";
 import { SpecStatus } from "../../socrates/spec.ts";
 import { userApprovalTool } from "./user-approval.ts";
 import { askTool } from "../../decision/tool.ts";
-import { registerSocrates, specTool } from "./socrates.ts";
+import { registerSocrates, specTool, specUpdateTool } from "./socrates.ts";
 import { reviewPlan } from "../../planning/approval.ts";
 import { showTask } from "../../components/panels.ts";
 import { BeadChanged, owner } from "../../tasks/service-contracts.ts";
 import { TaskBeads } from "../../tasks/service.ts";
 
-const planTool = "draft_implementation_plan";
+const planTool = "draft_plan";
+const planUpdateTool = "update_plan";
 const inspectTools = new Set([
   "read",
   "ls",
@@ -46,6 +56,26 @@ const inspectTools = new Set([
   mermaidTool,
 ]);
 const implementationTools = new Set(["write", "edit", "task_submit_result", renameTool]);
+
+function savePlan(row: Attempt, draft: LeadDraft) {
+  if (row.leadPlan?.mode !== LeadMode.Planning) throw new Error("This session is not drafting a plan");
+  const specification = row.specification;
+  if (specification) {
+    if (
+      specification.status !== SpecStatus.Frozen ||
+      specification.draft === null ||
+      specification.acceptedRevision !== row.revision
+    )
+      throw new Error("Freeze the specification against the current Beads revision first");
+    const known = new Set(specification.draft.requirements.map(({ id }) => id));
+    if (draft.tasks.some((task) => task.requirements.length === 0 || task.requirements.some((key) => !known.has(key))))
+      throw new Error("Every child task must link to a frozen requirement");
+    const covered = new Set(draft.tasks.flatMap((task) => task.requirements));
+    if (draft.tasks.length > 0 && [...known].some((key) => !covered.has(key)))
+      throw new Error("Every frozen requirement must be covered by the task breakdown");
+  }
+  row.leadPlan = { ...row.leadPlan, draft };
+}
 
 async function worktreeWritePath(cwd: string, input: unknown): Promise<string> {
   const { path } = z.object({ path: z.string().min(1) }).parse(input);
@@ -114,9 +144,10 @@ export function registerLeadControls(
     const tool = admittedDiagramAlias(pi, name, ctx.model?.id) ?? name;
     if (admittedDelegation(pi, tool, ctx.model?.id)) return true;
     const spec = db.get(id).specification;
-    if (tool === specTool || tool === askTool) {
+    if (tool === specTool || tool === specUpdateTool || tool === askTool) {
       return mode() === LeadMode.Planning && spec?.status === SpecStatus.Interrogating;
     }
+    if (tool === planUpdateTool) return mode() === LeadMode.Planning && spec?.status !== SpecStatus.Interrogating;
     if (tool === planTool && spec?.status === SpecStatus.Interrogating) return false;
     return inspectTools.has(tool) || (mode() === LeadMode.Implementing && implementationTools.has(tool));
   };
@@ -212,35 +243,16 @@ export function registerLeadControls(
       ),
     }),
     async execute(_call, args, _signal, _update, ctx) {
-      await requireBinding(ctx);
+      const { record, revision, beads } = await accepted(ctx);
+      await beads.requireCurrent(record.bead, revision, id);
       const { expectedRevision, ...candidate } = args;
       const draft = draftSchema.parse(candidate);
-      db.change(id, (row) => {
-        if (row.leadPlan?.mode !== LeadMode.Planning) throw new Error("This session is not drafting a plan");
-        const specification = row.specification;
-        if (specification) {
-          if (
-            specification.status !== SpecStatus.Frozen ||
-            specification.draft === null ||
-            specification.acceptedRevision !== row.revision
-          )
-            throw new Error("Freeze the specification against the current Beads revision first");
-          const known = new Set(specification.draft.requirements.map((requirement) => requirement.id));
-          if (
-            draft.tasks.some(
-              (task) =>
-                task.requirements.length === 0 || task.requirements.some((requirement) => !known.has(requirement)),
-            )
-          )
-            throw new Error("Every child task must link to a frozen requirement");
-          const covered = new Set(draft.tasks.flatMap((task) => task.requirements));
-          if (draft.tasks.length > 0 && [...known].some((requirement) => !covered.has(requirement)))
-            throw new Error("Every frozen requirement must be covered by the task breakdown");
-        }
+      const saved = db.change(id, (row) => {
+        if (row.revision !== revision) throw new Error("The accepted Beads revision changed");
         documents.assertAgent(DocumentKind.Plan, row, ctx, expectedRevision);
-        row.leadPlan = { ...row.leadPlan, draft };
+        savePlan(row, draft);
       });
-      const receipt = planSaveReceipt(documents.committed(DocumentKind.Plan, ctx));
+      const receipt = planSaveReceipt(documents.committed(DocumentKind.Plan, ctx, saved));
       return {
         content: [
           {
@@ -250,6 +262,36 @@ export function registerLeadControls(
               receipt,
           },
         ],
+        details: {},
+      };
+    },
+  });
+  pi.registerTool({
+    name: planUpdateTool,
+    label: "Revise work breakdown",
+    description: "Apply ordered task changes to the structured plan using stable task keys and its current revision.",
+    parameters: planUpdateParameters,
+    executionMode: "sequential",
+    async execute(_call, params, signal, _update, ctx) {
+      if (!Check(planUpdateParameters, params))
+        throw new Error("Supply the expected revision and valid plan operations");
+      const { record, revision, beads } = await accepted(ctx);
+      await beads.requireCurrent(record.bead, revision, id);
+      signal?.throwIfAborted();
+      let touched: string[] = [];
+      const saved = db.change(id, (row) => {
+        if (row.revision !== revision) throw new Error("The accepted Beads revision changed");
+        if (row.leadPlan?.mode !== LeadMode.Planning || row.leadPlan.draft === null)
+          throw new Error("Save an initial, unapproved work breakdown first");
+        documents.assertAgent(DocumentKind.Plan, row, ctx, params.expectedRevision);
+        const result = updatePlan(row.leadPlan.draft, params.operations);
+        savePlan(row, result.draft);
+        touched = result.touched;
+      });
+      const snapshot = documents.committed(DocumentKind.Plan, ctx, saved);
+      if (!snapshot) throw new Error("Plan saved, but its binding changed. Refresh the current plan.");
+      return {
+        content: [{ type: "text", text: JSON.stringify({ revision: snapshot.revision, taskKeys: touched }) }],
         details: {},
       };
     },

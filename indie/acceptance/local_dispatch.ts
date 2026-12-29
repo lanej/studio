@@ -139,7 +139,7 @@ function discoveryResponse(request: CompletionRequest): Delta {
   assert.ok(last);
   const revise = (id: string, name: string, draft: object) => {
     if (reading === undefined) return toolDelta(`read-${id}`, READ_TOOL, {});
-    const kind = name === "draft_implementation_plan" ? "plan" : "specification";
+    const kind = name === "draft_plan" ? "plan" : "specification";
     const revision = documentRevision(reading, kind);
     assert.ok(revision !== undefined, `Missing ${kind} revision: ${reading}`);
     return toolDelta(id, name, { ...draft, expectedRevision: revision });
@@ -147,7 +147,7 @@ function discoveryResponse(request: CompletionRequest): Delta {
   if (last.role === "user") {
     const prompt = messageText(last);
     if (prompt.startsWith("Begin Morris discovery"))
-      return toolDelta("open-spec", "draft_socrates_specification", dispatchSpec(false));
+      return toolDelta("open-spec", "draft_specification", dispatchSpec(false));
     if (prompt.startsWith("The operator froze")) return textDelta("Reviewing the frozen plan.");
     assert.ok(prompt.includes(staleBreakdown), prompt);
     if (prompt.startsWith(continueDiscovery)) {
@@ -155,13 +155,13 @@ function discoveryResponse(request: CompletionRequest): Delta {
       return textDelta("The automatic retry left the plan unchanged.");
     }
     assert.ok(prompt.startsWith("Resume Morris discovery for the frozen specification."), prompt);
-    return revise("relink-frozen-plan", "draft_implementation_plan", dispatchPlan(true));
+    return revise("relink-frozen-plan", "draft_plan", dispatchPlan(true));
   }
   assert.equal(last.role, "tool");
   const result = messageText(last);
   if (last.tool_call_id === "ask-dependency") {
     assert.ok(result.includes(wait), result);
-    return revise("resolved-spec", "draft_socrates_specification", dispatchSpec(true));
+    return revise("resolved-spec", "draft_specification", dispatchSpec(true));
   }
   if (last.tool_call_id === "assess-updated-plan") {
     assert.match(result, /Properties satisfied/u);
@@ -171,9 +171,9 @@ function discoveryResponse(request: CompletionRequest): Delta {
   if (last.tool_call_id === undefined) throw new Error(`Unexpected fixture tool receipt: ${JSON.stringify(last)}`);
   switch (last.tool_call_id) {
     case "open-spec":
-      return toolDelta("provisional-plan", "draft_implementation_plan", dispatchPlan(false));
+      return toolDelta("provisional-plan", "draft_plan", dispatchPlan(false));
     case "provisional-plan":
-      return revise("assess-provisional-plan", "draft_socrates_specification", dispatchSpec(false));
+      return revise("assess-provisional-plan", "draft_specification", dispatchSpec(false));
     case "assess-provisional-plan":
       return toolDelta("ask-dependency", "ask_user_question", {
         decisionId: "D1",
@@ -184,9 +184,9 @@ function discoveryResponse(request: CompletionRequest): Delta {
         ],
       });
     case "resolved-spec":
-      return revise("updated-plan", "draft_implementation_plan", dispatchPlan(true));
+      return revise("updated-plan", "draft_plan", dispatchPlan(true));
     case "updated-plan":
-      return revise("assess-updated-plan", "draft_socrates_specification", dispatchSpec(true, true));
+      return revise("assess-updated-plan", "draft_specification", dispatchSpec(true, true));
     case "relink-frozen-plan":
       return textDelta("The frozen plan is ready for approval.");
     default:
@@ -217,7 +217,7 @@ export class DispatchProvider {
     const prompt = users[0];
     assert.ok(prompt !== undefined);
     if (
-      names.has("draft_implementation_plan") ||
+      names.has("draft_plan") ||
       (names.size === 0 &&
         last?.role === "user" &&
         ["The operator froze", continueDiscovery, "Resume Morris discovery for the frozen specification."].some(

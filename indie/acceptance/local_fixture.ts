@@ -24,6 +24,7 @@ export const scenarioSchema = z.enum([
   "failed-check",
   "changed-brief",
   "lead-plan",
+  "lead-plan-refinement",
   "socrates",
   "socrates-ready",
   "assignment-input",

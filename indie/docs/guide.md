@@ -248,7 +248,9 @@ The sidebar and expanded dock place each gap beside its evidence or next action.
 
 Run `bun acceptance/plan-review.ts --output /path/to/captures` for the native approval review, including its graph, narrow layout, cancellation and approval gate.
 
-For an Indie structured discovery plan, the lead can use `update_plan` to add, amend, move, or remove tasks by key. Each batch uses the revision from the current plan snapshot and validates the resulting dependency graph before saving. The receipt reports the new revision and touched keys. When a task or prerequisite changes, Indie clears the affected local progress reports.
+Use `draft_plan` to create or intentionally replace a structured plan. Use `update_plan` to add, amend, move, or remove tasks by key in Indie discovery or a managed lead. Each batch uses the revision from the current plan snapshot and validates the resulting dependency graph before saving. The receipt reports the new revision and touched keys. When a task or prerequisite changes, Indie clears the affected local progress reports.
+
+For structured Morris specifications, `draft_specification` saves the initial draft and accepts coverage-only reviews. Use `update_specification` to amend individual requirements and decisions by ID, record a successor to a settled decision, or resolve an answered blocking question. Supply reassessments for changed evidence. A frozen specification must be reopened before its contents can change. Markdown and OpenSpec discoveries continue to use their file-based authoring workflows.
 
 Run `bun run test:socrates-ui` for the native Pi terminal check with isolated state and loopback fixtures. Run `bun acceptance/conversation-plan.ts` to verify fresh conversational drafting and `/plan` inspection without execution. Both checks accept `--output /path/to/captures` to retain terminal-cell renderings, text, and raw ANSI. The conversational check captures a local plan from a native Pi PTY.
 

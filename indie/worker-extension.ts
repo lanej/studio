@@ -148,7 +148,7 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
         pi.sendUserMessage(
           !record.leadPlan
             ? `Work on the accepted bead ${record.bead.id}: ${record.bead.title}`
-            : `Draft a plan for ${record.bead.id}: ${record.bead.title}. Include optional child tasks with acceptance criteria and dependencies. Save it with draft_implementation_plan, then wait for operator approval.`,
+            : `Draft a plan for ${record.bead.id}: ${record.bead.title}. Include optional child tasks with acceptance criteria and dependencies. Save it with draft_plan, then wait for operator approval.`,
         );
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
@@ -222,7 +222,7 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
         (current.specification?.status === SpecStatus.Interrogating
           ? "\nDiscovery mode. Wait for operator freeze before drafting tasks."
           : current.leadPlan?.mode === LeadMode.Planning
-            ? "\nPlanning mode. Use read-only tools and save a proposed plan with draft_implementation_plan. Wait for operator approval before implementing."
+            ? "\nPlanning mode. Use read-only tools and save a proposed plan with draft_plan. Use update_plan for localized changes. Wait for operator approval before implementing."
             : "\nUse task_submit_result to submit the outcome. The driver runs the operator's agreed check and records the result."),
     };
   });

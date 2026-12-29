@@ -49,6 +49,9 @@ export function toolNames(request: CompletionRequest): Set<string> {
   return new Set(request.tools?.map(({ function: fn }) => fn.name));
 }
 
+export const managedAmendment = "Revise just the verification task's acceptance criterion.";
+export const managedAcceptance = "Record the successful fixture result.";
+
 function complete(request: CompletionRequest): Delta {
   const messages = request.messages;
   const last = messages.at(-1);
@@ -70,12 +73,20 @@ function complete(request: CompletionRequest): Delta {
       return toolDelta(`fixture-search-${search}`, "bash", { command });
     }
     const names = toolNames(request);
+    if (prompt === managedAmendment) {
+      assert(names.has("update_plan") && !names.has("draft_implementation_plan"));
+      if (reading === undefined) return toolDelta("fixture-read-amendment", READ_TOOL, {});
+      return toolDelta("fixture-amend-plan", "update_plan", {
+        expectedRevision: documentRevision(reading, "plan"),
+        operations: [{ op: "amend", key: "verify", changes: { acceptance: managedAcceptance } }],
+      });
+    }
     const refreshed = prompt === "Draft a revised plan without new children.";
     if (refreshed || prompt.startsWith("Draft a plan for ") || prompt.startsWith("The operator froze")) {
       assert.ok(names.has(READ_TOOL), [...names].join(", "));
-      assert.ok(names.has("draft_implementation_plan") && !["write", "edit", "bash"].some((name) => names.has(name)));
+      assert.ok(names.has("draft_plan") && !["write", "edit", "bash"].some((name) => names.has(name)));
       if (reading === undefined) return toolDelta("fixture-read-plan", READ_TOOL, {});
-      return toolDelta("fixture-draft-plan", "draft_implementation_plan", {
+      return toolDelta("fixture-draft-plan", "draft_plan", {
         summary: "Plan native fixture delivery",
         expectedRevision: documentRevision(reading, "plan"),
         tasks: refreshed

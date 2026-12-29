@@ -276,7 +276,7 @@ await test("daily-driver Morris starts by title and resumes the picker selection
       "socrates",
       "spec-freeze",
     ];
-    const toolNames = ["ask_user_question", "draft_socrates_specification"];
+    const toolNames = ["ask_user_question", "draft_specification"];
     assert.deepEqual(
       extensions
         .flatMap(({ commands }) => [...commands.keys()])

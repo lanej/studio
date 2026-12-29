@@ -15,7 +15,7 @@ import sageUI from "../resources/sage-terminal-ui.json" with { type: "json" };
 import { coveragePropertyCatalog, coverageToken, specificationToken } from "../socrates/assessment.ts";
 import { SpecStatus, specDraft } from "../socrates/spec.ts";
 import { beneath, quote, saveJson, shell, type Fixture, type Report, type TaskSnapshot } from "./local_fixture.ts";
-import { admittedModel, type LocalProvider } from "./local_provider.ts";
+import { admittedModel, managedAcceptance, managedAmendment, type LocalProvider } from "./local_provider.ts";
 import { ARCHIVE, RECEIPT } from "./socrates_fixture.ts";
 import { taskPanelSession } from "./task_panel_session.ts";
 import type { ZellijTerminal } from "./zellij-terminal.ts";
@@ -24,7 +24,7 @@ const normalize = (text: string) => text.replace(/\s+/gu, " ");
 const escapeCode = "\x1b";
 const bell = "\x07";
 type WorkerScenario = "accepted" | "failed-check" | "changed-brief";
-export type LocalScenario = WorkerScenario | "lead-plan" | "socrates" | "socrates-ready";
+export type LocalScenario = WorkerScenario | "lead-plan" | "lead-plan-refinement" | "socrates" | "socrates-ready";
 interface Case {
   fixture: Fixture;
   terminal: ZellijTerminal;
@@ -1164,6 +1164,7 @@ export const localScenarios: readonly LocalScenario[] = [
   "failed-check",
   "changed-brief",
   "lead-plan",
+  "lead-plan-refinement",
   "socrates",
   "socrates-ready",
 ];
@@ -1176,6 +1177,10 @@ export async function exerciseScenario(item: Case, report: Report, provider: Loc
 }
 
 async function leadScenario(item: Case, scenario: Exclude<LocalScenario, WorkerScenario>): Promise<void> {
+  if (scenario === "lead-plan-refinement") {
+    await exerciseManagedRefinement(item);
+    return;
+  }
   await waitForLead(item);
   if (scenario !== "lead-plan") await freezeSpecification(item, scenario === "socrates");
   const plan = await approveLeadPlan(item);
@@ -1184,4 +1189,29 @@ async function leadScenario(item: Case, scenario: Exclude<LocalScenario, WorkerS
   await exitPi(item, "lead Pi exit");
   if (scenario === "lead-plan") await discoveryDeliveryReview(item);
   if (scenario === "socrates") await deliverAndArchive(item, plan);
+}
+
+async function exerciseManagedRefinement(item: Case): Promise<void> {
+  const original = await item.terminal.until(
+    "read-only lead drafts plan",
+    async () => (await snapshot(item)).attempt.leadPlan?.draft,
+  );
+  assert(original !== undefined && original !== null);
+  await item.terminal.focus(item.pane);
+  await item.terminal.send(item.pane, `${managedAmendment}\r`);
+  await item.terminal.until(
+    "managed amendment saves before approval",
+    async () =>
+      (await snapshot(item)).attempt.leadPlan?.draft?.tasks.some(
+        ({ key, acceptance }) => key === "verify" && acceptance === managedAcceptance,
+      ) === true,
+  );
+  const amended = await snapshot(item);
+  assert.equal(amended.attempt.leadPlan?.mode, LeadMode.Planning);
+  assert.deepEqual(
+    amended.attempt.leadPlan.draft?.tasks,
+    original.tasks.map((task) => (task.key === "verify" ? { ...task, acceptance: managedAcceptance } : task)),
+  );
+  assert.equal(amended.task.metadata["pi.plan"], undefined);
+  await exitPi(item, "lead Pi exit");
 }

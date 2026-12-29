@@ -147,7 +147,7 @@ function fixtureProvider(state: string) {
       .flatMap((message) => message.tool_calls ?? [])
       .map((item) => item.function.name);
     const explanationOnly = prompt.includes("explanation only");
-    if (!explanationOnly && !calls.includes("draft_socrates_specification")) {
+    if (!explanationOnly && !calls.includes("draft_specification")) {
       const reading = documentReadResult(messages);
       if (reading === undefined) {
         assert.ok(
@@ -164,7 +164,7 @@ function fixtureProvider(state: string) {
           ? "Preserve local unsaved edits while incoming changes await reconciliation."
           : "Saving updates Studio; explicit Studio review alone freezes the specification.";
       }
-      return call("draft_socrates_specification", {
+      return call("draft_specification", {
         ...draft,
         expectedRevision: documentRevision(reading, "specification"),
       });
@@ -716,7 +716,7 @@ async function journey(
     const entry = z.object({
       message: z.looseObject({ role: z.string(), toolName: z.string().optional() }).optional(),
     });
-    const toolNames = new Set([READ_TOOL, "draft_socrates_specification", "document_feedback_outcome"]);
+    const toolNames = new Set([READ_TOOL, "draft_specification", "document_feedback_outcome"]);
     const toolResults = (await readFile(session, "utf8"))
       .trim()
       .split("\n")

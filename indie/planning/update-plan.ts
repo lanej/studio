@@ -28,7 +28,14 @@ const position = Type.Union([Type.String(), Type.Null()], {
   description: "Place the task after this key. Use null to place it first.",
 });
 const operation = Type.Union([
-  Type.Object({ op: Type.Literal("add"), task: planTaskParameters, after: position }),
+  Type.Object({
+    op: Type.Literal("add"),
+    task: Type.Object({
+      ...planTaskParameters.properties,
+      assignment: Type.Optional(planTaskParameters.properties.assignment),
+    }),
+    after: position,
+  }),
   Type.Object({
     op: Type.Literal("amend"),
     key: Type.String(),

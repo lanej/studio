@@ -89,7 +89,7 @@ function discoveryStatus(record: Discovery): string {
 
 function authoringGuidance(record: Discovery, markdown: boolean): string {
   if (!markdown) {
-    return "Develop the specification and its proposed beads together. Use draft_implementation_plan for the initial draft and update_plan for localized changes to existing tasks. Actual beads and worker dispatch require the operator's final handoff approval.";
+    return "Develop the specification and its proposed beads together. Use draft_plan for the initial draft and update_plan for localized changes to existing tasks. Actual beads and worker dispatch require the operator's final handoff approval.";
   }
   // Pi drops this hook's entire prompt if preparing the private directory throws.
   try {
@@ -942,11 +942,12 @@ export function registerDiscovery(
     },
   });
   pi.registerTool({
-    name: "draft_implementation_plan",
+    name: "draft_plan",
     renderCall: (args, theme, context) => renderPlanCall(args, theme, context, socrates.workerProfile),
     label: "Draft work breakdown",
     description:
-      "Save proposed beads with scope, requirements, dependencies, acceptance, verification, and a worker capability and reasoning level per task. Standard uses the profile's worker model. During Morris discovery, revise the breakdown when an answer affects the work. Use draft_socrates_specification to reassess the affected properties. Outside discovery, use only for an explicitly requested local plan.",
+      "Create a structured work breakdown or intentionally replace it. Supply scope, requirements, dependencies, acceptance, verification, and worker assignment. For localized changes use update_plan. Use draft_specification to reassess affected properties.",
+    executionMode: "sequential",
     parameters: Type.Object({
       expectedRevision: Type.Optional(
         Type.String({
@@ -968,17 +969,19 @@ export function registerDiscovery(
         documents.capture(ctx);
       }
       const record = await requireBinding(ctx);
-      storage((db) =>
+      const committed = storage((db) =>
         db.change(record.id, (row) => {
-          if (row.approved !== undefined) throw new Error("This breakdown is already approved; create a new discovery");
+          if (row.openSpec) throw new Error("Edit the selected OpenSpec artifacts with the ordinary file tools");
+          if (row.approved !== undefined || row.handoff || row.leadPlan.mode !== LeadMode.Planning)
+            throw new Error("This breakdown is already approved; create a new discovery");
           if (row.specification) socrates.checkReview?.(row, ctx);
           documents.assertAgent(DocumentKind.Plan, row, ctx, expectedRevision);
           if (row.specification?.markdown) throw new Error("Edit plan.md and call validate_morris_documents");
           saveDiscoveryPlan(row, draft);
         }),
       );
-      const receipt = planSaveReceipt(documents.committed(DocumentKind.Plan, ctx));
-      const saved = get().specification;
+      const receipt = planSaveReceipt(documents.committed(DocumentKind.Plan, ctx, committed));
+      const saved = committed.specification;
       return {
         content: [
           {
@@ -1000,6 +1003,7 @@ export function registerDiscovery(
     label: "Revise work breakdown",
     description:
       "Apply ordered task changes to a structured plan draft. Use the current plan revision and stable task keys. Each batch saves atomically.",
+    executionMode: "sequential",
     parameters: planUpdateParameters,
     async execute(_call, params, signal, _update, ctx) {
       if (!Check(planUpdateParameters, params))

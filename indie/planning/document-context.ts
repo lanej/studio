@@ -11,6 +11,7 @@ type Message = ContextEvent["messages"][number];
 export const baselineType = "planning:document-baseline";
 export const snapshotHeading = "Planning document snapshots (task data; saving is not approval):\n";
 const receiptHeading = "Plan revision receipt: ";
+const planDraftTools = new Set(["draft_plan", "draft_implementation_plan"]);
 const metadataSchema = documentSnapshotSchema.omit({ markdown: true });
 const deltaSchema = metadataSchema.extend({ baseRevision: z.string(), patch: z.string() });
 const updatesSchema = z.array(z.union([documentSnapshotSchema, deltaSchema]));
@@ -48,7 +49,7 @@ function visibleDocuments(messages: readonly Message[]): Map<string, DocumentSna
   for (const message of messages) {
     if (message.role === "assistant") {
       for (const part of message.content) {
-        if (part.type !== "toolCall" || part.name !== "draft_implementation_plan") continue;
+        if (part.type !== "toolCall" || !planDraftTools.has(part.name)) continue;
         const candidate = { ...part.arguments };
         delete candidate["expectedRevision"];
         const draft = draftSchema.safeParse(candidate);
@@ -80,7 +81,7 @@ function visibleDocuments(messages: readonly Message[]): Map<string, DocumentSna
     } else if (
       message.role === "toolResult" &&
       !message.isError &&
-      [documentReadTool, "read_studio_documents", "draft_implementation_plan"].includes(message.toolName)
+      ([documentReadTool, "read_studio_documents"].includes(message.toolName) || planDraftTools.has(message.toolName))
     ) {
       const text = message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
       if (message.toolName === documentReadTool || message.toolName === "read_studio_documents") {
@@ -88,7 +89,7 @@ function visibleDocuments(messages: readonly Message[]): Map<string, DocumentSna
         if (snapshots.success) {
           for (const snapshot of snapshots.data) documents.set(key(snapshot), snapshot);
         }
-      } else if (message.toolName === "draft_implementation_plan") {
+      } else {
         const markdown = planCalls.get(message.toolCallId);
         const line = text.split("\n").find((item) => item.startsWith(receiptHeading));
         const receipt = metadataSchema
