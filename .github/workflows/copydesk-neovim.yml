@@ -14,6 +14,7 @@ on:
       - 'copydesk/buf*.yaml'
       - 'copydesk/buf.lock'
       - 'copydesk/tests/fixtures/**'
+      - 'copydesk/tests/conversation.test.ts'
       - 'copydesk/acceptance/**'
       - 'copydesk/scripts/install-test-neovim'
       - 'indie/acceptance/copydesk-conversation.ts'
@@ -58,6 +59,9 @@ jobs:
         run: |
           bash scripts/install-test-neovim "$RUNNER_TEMP/interop-neovim"
           echo "$RUNNER_TEMP/interop-neovim/bin" >> "$GITHUB_PATH"
+      - name: Verify Codex conversation transport on macOS
+        if: runner.os == 'macOS'
+        run: bun test tests/conversation.test.ts
       - run: bun run test:editor
       - uses: actions/upload-artifact@v4
         if: always()
