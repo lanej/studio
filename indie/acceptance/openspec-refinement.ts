@@ -197,8 +197,10 @@ async function benchmark(strategy: "full" | "scoped", cache: "warm" | "expired")
             );
           }
           assert.match(system, /Inquiry and planning only/u);
+          if (strategy === "scoped" && (turn === 1 || step === afterCompaction[0])) {
+            assert.match(system, /No prior artifact baseline on this branch/u);
+          }
           if (turn === 1) {
-            if (strategy === "scoped") assert.match(system, /No prior artifact baseline on this branch/u);
             calls = files.map((file) => ({
               name: "write",
               args: { path: path(file), content: initial[file] },

@@ -282,7 +282,11 @@ export function registerDiscovery(
           }
           const entry = ctx.sessionManager
             .getBranch()
-            .findLast((item) => isEntry(item, PiEntryType.Custom) && item.customType === nativeBaselineType);
+            .findLast(
+              (item) =>
+                isEntry(item, PiEntryType.Compaction) ||
+                (isEntry(item, PiEntryType.Custom) && item.customType === nativeBaselineType),
+            );
           const parsed =
             entry !== undefined && isEntry(entry, PiEntryType.Custom)
               ? refinementBaseline.safeParse(entry.data)
@@ -336,7 +340,7 @@ export function registerDiscovery(
             ? []
             : [
                 refinement,
-                `For refinement, use native OpenSpec status or artifact-specific instructions for discovery when needed. Read only the relevant files or line ranges, including referenced constraints. Make targeted edits with the ordinary file tools. Run openspec validate ${change ?? ""} --type change --strict --no-interactive --json after edits. Check requirement-to-task and design consistency explicitly. Report discrepancies and ask before rewriting unrelated artifacts. A passing validation does not authorize execution.`,
+                `For refinement, use native OpenSpec status or artifact-specific instructions for discovery when needed. Before editing, read the current affected sections and referenced constraints with the ordinary file tools. Make targeted edits. Run openspec validate ${change ?? ""} --type change --strict --no-interactive --json after edits. Check requirement-to-task and design consistency explicitly. Report discrepancies and ask before rewriting unrelated artifacts. A passing validation does not authorize execution.`,
               ]),
           "Use normal operator questions without Morris decision IDs. Continue after each answer. Do not use Morris draft, document, or progress tools. The native task file owns checkbox state.",
           authority,
