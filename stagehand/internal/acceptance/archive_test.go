@@ -246,3 +246,35 @@ func TestFinishArchivedOwner(t *testing.T) {
 	result := f.call("finish", path)
 	lifecycleCheck(t, result["state"] == "removed" && !f.exists(path), "explicit finish conflicted with archive eligibility: %v", result)
 }
+
+func TestStaleOwnerRemainsProtected(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	f.mkdir(f.env["CODEX_HOME"])
+	database := filepath.Join(f.env["CODEX_HOME"], "state_5.sqlite")
+	f.run("sqlite3", database, "CREATE TABLE threads (id TEXT, cwd TEXT, archived INTEGER, archived_at INTEGER, updated_at INTEGER);")
+	created := lifecycleObject(t, lifecycleJSON(t, f.run(f.binary, "create", "--agent", "codex", "--owner-id", "old-owner", "--json").stdout)["result"])
+	path := lifecycleString(t, created, "path")
+	gitdir := lifecycleString(t, created, "gitdir")
+	id := lifecycleString(t, created, "id")
+	now := time.Now().Add(-16 * 24 * time.Hour).Unix()
+	f.run("sqlite3", database, fmt.Sprintf("INSERT INTO threads VALUES ('old-owner',%s,0,0,%d);", sqlLiteral(path), now))
+	f.run(f.binary, "config", "--archive-cleanup", "on")
+
+	for _, args := range [][]string{
+		{"prune", "-a", "0"},
+		{"prune", "--all", "-a", "0"},
+		{"prune", "--worktree", path, "-a", "0", "--apply"},
+	} {
+		row := lifecycleRow(t, f.call(args...), "worktrees", "path", path)
+		detail := lifecycleString(t, row, "task_protection")
+		lifecycleCheck(t, row["reason"] == "active task" && row["action"] == "skip" &&
+			strings.Contains(detail, "owner unarchived; stale") && f.exists(path) &&
+			strings.TrimSpace(f.read(filepath.Join(gitdir, "locked"))) == "worktree-manager:"+id,
+			"stale owner lost durable protection or diagnostic: %v", row)
+	}
+
+	row := lifecycleRow(t, f.call("prune", "-a", "0", "--task-stale-hours", "400"), "worktrees", "path", path)
+	lifecycleCheck(t, !strings.Contains(lifecycleString(t, row, "task_protection"), "stale"),
+		"independent activity threshold was ignored: %v", row)
+}
