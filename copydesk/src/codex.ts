@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readlink, realpath, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import WebSocket from "ws";
 import { create, equals, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { conversationDirectory, receiptFor, renderSubmission, validateSubmission } from "./conversation.js";
@@ -36,15 +36,23 @@ const text = (value: unknown): string => {
 function socketPath() {
   return join(process.env["CODEX_HOME"] ?? join(homedir(), ".codex"), "app-server-control", "app-server-control.sock");
 }
+async function canonicalSocketPath(path: string) {
+  // Bun on macOS cannot realpath a Unix socket itself.
+  return join(await realpath(dirname(path)), basename(path));
+}
+
 async function socketEndpoint(path: string) {
   const uid = process.getuid?.();
-  const advertised = await lstat(path);
+  const advertisedPath = await canonicalSocketPath(path);
+  const advertised = await lstat(advertisedPath);
   if (uid === undefined || advertised.uid !== uid) throw new Error("Codex endpoint not owned by this user");
   if (!advertised.isSocket() && !advertised.isSymbolicLink()) throw new Error("Codex endpoint is not a Unix socket");
 
   // Codex publishes a rendezvous symlink to a socket in a protected directory.
   // Connect to the verified target, not the replaceable alias.
-  const resolved = await realpath(path);
+  const resolved = advertised.isSymbolicLink()
+    ? await canonicalSocketPath(resolve(dirname(advertisedPath), await readlink(advertisedPath)))
+    : advertisedPath;
   const stat = await lstat(resolved);
   if (!stat.isSocket()) throw new Error("Codex endpoint target is not a Unix socket");
   if (stat.uid !== uid) throw new Error("Codex endpoint target not owned by this user");

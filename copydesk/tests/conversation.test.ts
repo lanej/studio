@@ -269,6 +269,9 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
     const [session] = await listCodexSessions(alias);
     assert.ok(session?.identity);
     assert.deepEqual(session.identity, direct?.identity);
+    await rm(alias);
+    await symlink("control.sock", alias);
+    assert.deepEqual((await listCodexSessions(alias))[0]?.identity, session.identity);
     assert.equal(session.identity.project, project);
     assert.equal(session.identity.conversationId, thread.id);
     const submission = create(ConversationSubmissionSchema, {
