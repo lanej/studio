@@ -684,6 +684,47 @@ func TestPruneStaleRegistrationRetainsReappearingCheckout(t *testing.T) {
 		"a stale preview was reused to remove a returned checkout: %v", row)
 }
 
+func TestPruneDiscoveredBatchAndTarget(t *testing.T) {
+	f := newFixture(t)
+	root := filepath.Join(f.root, "scan")
+	first := filepath.Join(root, "first")
+	second := filepath.Join(root, "second")
+
+	f.project(first, "main")
+	f.project(second, "main")
+
+	target := filepath.Join(f.root, "target checkout")
+	unrelated := filepath.Join(f.root, "unrelated checkout")
+	other := filepath.Join(f.root, "other checkout")
+	f.gitAt(first, "worktree", "add", "--detach", target)
+	f.gitAt(first, "worktree", "add", "--detach", unrelated)
+	f.gitAt(second, "worktree", "add", "--detach", other)
+	f.write(filepath.Join(other, "untracked"), "retain")
+
+	report := f.call("prune", "-a", "0", root)
+	rows := cleanupRows(t, report)
+	cleanupRequire(t, rows[target]["action"] == "remove" && rows[unrelated]["action"] == "remove" &&
+		rows[other]["reason"] == "dirty", "discovered batch decisions: %v", report)
+
+	wrappers := filepath.Join(f.root, "probe-tools")
+	probes := filepath.Join(f.root, "unrelated-probes")
+	lifecycleExecutable(f, filepath.Join(wrappers, "git"), `#!/bin/sh
+if [ "$1" = -C ] && [ "$2" = `+lifecycleQuote(unrelated)+` ]; then
+    printf '%s\n' "$3" >> `+lifecycleQuote(probes)+`
+fi
+exec `+lifecycleQuote(f.gitBinary)+` "$@"
+`)
+	f.env["PATH"] = wrappers + string(os.PathListSeparator) + f.env["PATH"]
+	report = f.call("prune", "--worktree", target, "-a", "0")
+	rows = cleanupRows(t, report)
+	cleanupRequire(t, len(rows) == 1 && rows[target]["action"] == "remove",
+		"target preview included unrelated worktrees: %v", report)
+
+	if f.exists(probes) {
+		t.Fatalf("single-target preview probed unrelated checkout: %s", f.read(probes))
+	}
+}
+
 func TestPruneAllReusesFreshPrimaryInventory(t *testing.T) {
 	f := newFixture(t)
 	lifecycleInit(f)

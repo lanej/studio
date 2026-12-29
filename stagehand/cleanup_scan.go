@@ -30,6 +30,10 @@ func (p *policy) scanRegistered(requestedBase string) error {
 		return err
 	}
 
+	return p.scanPaths(paths, requestedBase, "", true)
+}
+
+func (p *policy) scanPaths(paths []string, requestedBase, target string, registered bool) error {
 	// Initialize the Git environment once before sharing it with workers.
 	if _, err := p.repositoryEnvironment(); err != nil {
 		return err
@@ -59,7 +63,7 @@ func (p *policy) scanRegistered(requestedBase string) error {
 					return
 				}
 
-				results[i] <- p.scanRepository(paths[i], requestedBase, taskCheck, true, concurrency/repositoryWorkers)
+				results[i] <- p.scanRepository(paths[i], requestedBase, target, taskCheck, registered, concurrency/repositoryWorkers)
 			}
 		})
 	}
@@ -174,7 +178,7 @@ func (p *policy) previewTaskCheck() func(string) (string, error) {
 	}
 }
 
-func (p *policy) scanRepository(common, requestedBase string, taskCheck func(string) (string, error), registered bool, workers int) repositoryScan {
+func (p *policy) scanRepository(common, requestedBase, target string, taskCheck func(string) (string, error), registered bool, workers int) repositoryScan {
 	resolved, err := filepath.EvalSymlinks(common)
 	if err != nil || !filepath.IsAbs(common) || resolved != common {
 		return repositoryScan{}
@@ -206,7 +210,9 @@ func (p *policy) scanRepository(common, requestedBase string, taskCheck func(str
 		}
 
 		for _, row := range state.Worktrees[1:] {
-			scanCheckoutCommit(repo, row)
+			if target == "" || row["worktree"] == gitText(target) {
+				scanCheckoutCommit(repo, row)
+			}
 		}
 
 		if closeErr := repo.Close(); closeErr != nil {
@@ -218,7 +224,9 @@ func (p *policy) scanRepository(common, requestedBase string, taskCheck func(str
 	// Registered scans already parallelize repositories; avoid multiplying workers.
 	jobs := make(chan map[string]any, state.LinkedCount)
 	for _, row := range state.Worktrees[1:] {
-		jobs <- row
+		if target == "" || row["worktree"] == gitText(target) {
+			jobs <- row
+		}
 	}
 
 	close(jobs)

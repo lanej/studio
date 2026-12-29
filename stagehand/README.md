@@ -118,9 +118,9 @@ Stagehand checks `STAGEHAND_CONFIG`, then `WORKTREE_CONFIG`, then `stagehand/con
 
 `stagehand prune` retains the existing dotfiles cleanup capabilities. It previews by default. `--apply` or `-y` explicitly applies, and only candidates from that invocation's preview can be removed. Every candidate is checked again immediately before removal. Branches are preserved.
 
-On a terminal, discovery counts candidate paths and marks missing directories in yellow. During scanning, a live stderr table lists pending worktrees and fills in retention reasons, HEAD age, and disk usage in place. On narrow terminals the repository progress line remains available. The final table is sorted by disk usage. Set `NO_COLOR` to disable color. JSON and nonterminal consumers receive the final report without transient rows.
+On a terminal, discovery counts candidate paths and marks missing directories in yellow. Ordinary previews list pending worktrees before metadata preflight. During scanning, a live stderr table fills in retention reasons, HEAD age, and disk usage in place; registered `--all` scans still perform the metadata preflight before showing the worktree rows. On narrow terminals the repository progress line remains available. The final table is sorted by disk usage. Set `NO_COLOR` to disable color. JSON and nonterminal consumers receive the final report without transient rows.
 
-`stagehand prune --all` scans up to eight registered repositories in parallel and reports them in registry order. It reads live Git state, reuses unchanged inventory files, and shares task and session lookups within each preview. Apply still rechecks candidates under lock.
+Prune previews share task and session lookups across discovered or registered repositories and use up to eight workers across independent repository and checkout metadata probes. Registered `--all` scans report in registry order and reuse unchanged inventory files. A targeted `--worktree` preview limits checkout probes to its selected path. Apply still rechecks candidates under lock.
 
 Stagehand skips missing registered directories and reports a single count. Use `--json` to see their Git directory paths in `missing_repositories`. Permission failures, damaged repositories and failed removal rechecks still report errors.
 

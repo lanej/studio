@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"sort"
 	"strings"
 	"syscall"
@@ -739,15 +738,13 @@ func (p *policy) cleanupInventory(args []string) (int, error) {
 		return 0, p.scanRegistered(args[1])
 	}
 
-	if len(args) == 3 && args[0] == "preview" {
-		if _, err := p.repositoryEnvironment(); err != nil {
+	if len(args) == 4 && args[0] == "preview" {
+		paths, err := nulFields(args[3])
+		if err != nil {
 			return 1, err
 		}
 
-		r := p.scanRepository(args[1], args[2], p.previewTaskCheck(), false, min(8, runtime.GOMAXPROCS(0)))
-		_, err := fmt.Fprintf(os.Stdout, "%s\x00%s\x00%s\x00%s\x00", r.primary, r.base, r.baseID, r.listing)
-
-		return 0, err
+		return 0, p.scanPaths(paths, args[1], args[2], false)
 	}
 
 	if len(args) != 2 || (args[0] != "identity" && args[0] != "registered" && args[0] != "list") {

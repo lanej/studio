@@ -1489,26 +1489,6 @@ scan_repository() {
     local common="${repository_ids[repositories_checked]}"
     local listing="${scan_listings[repositories_checked]}" scan_base_id="${scan_ids[repositories_checked]}"
     local scan_head="" scan_commit_time="" scan_verified=0 scan_size_key="" scan_task=""
-    if [[ -z "$listing" && "$APPLY" == 0 && -z ${WORKTREE_MANAGER_REGISTERED:-} ]]; then
-        # The same batched read-only preview as --all, without updating the registry.
-        local scan_primary scan_base
-        # The expensive ownership and Git probes should not precede the first
-        # visible rows. This listing is presentation-only; decisions use the
-        # resulting fresh preview inventory (or the normal fallback).
-        if (( progress_columns >= 48 && progress_rows > 3 )) \
-            && read_inventory list "$REPOSITORY" > "$scratch/pending-worktrees"; then
-            live_header="Worktrees — preparing metadata"
-            live_begin "$scratch/pending-worktrees"
-        fi
-        if "$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory preview "$common" "$REQUESTED_BASE" > "$scratch/preview" \
-            && { IFS= read -r -d '' scan_primary && IFS= read -r -d '' scan_base \
-                && IFS= read -r -d '' scan_base_id && IFS= read -r -d '' listing; } < "$scratch/preview" \
-            && [[ "$scan_primary" == "$REPOSITORY" ]]; then
-            [[ -z "$scan_base_id" ]] || BASE_BRANCH="$scan_base"
-        else
-            listing="" scan_base_id=""
-        fi
-    fi
     if [[ -n "$scan_base_id" ]]; then
         [[ -z "${scan_bases[repositories_checked]}" ]] || BASE_BRANCH="${scan_bases[repositories_checked]}"
     fi
@@ -1624,11 +1604,41 @@ for repo in ${discovery_paths[@]+"${discovery_paths[@]}"}; do
 done
 [[ -z ${WORKTREE_MANAGER_REGISTERED:-} ]] || exec 4<&-
 repository_progress Scanning 0 "${#repositories[@]}"
+# Batch ordinary discovery in the same process, without updating the registry.
+# Show pending rows before the metadata preflight starts. The initial listing
+# is for presentation only; the preview or normal fallback supplies decisions.
+preview_batch=0
+if [[ "$APPLY" == 0 && -z ${WORKTREE_MANAGER_REGISTERED:-} && ${#repositories[@]} -gt 0 ]]; then
+    if (( progress_columns >= 48 && progress_rows > 3 )) \
+        && read_inventory list "${repositories[0]}" > "$scratch/pending-worktrees"; then
+        REPOSITORY="${repositories[0]}"
+        live_header="Worktrees — preparing metadata"
+        live_begin "$scratch/pending-worktrees"
+    fi
+    printf '%s\0' "${repository_ids[@]}" > "$scratch/preview-repositories"
+    exec 4< <("$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory preview "$REQUESTED_BASE" "$TARGET_WORKTREE" "$scratch/preview-repositories")
+    preview_batch=1
+fi
 for repo in ${repositories[@]+"${repositories[@]}"}; do
+    if [[ "$preview_batch" -eq 1 ]]; then
+        if { IFS= read -r -d '' primary && IFS= read -r -d '' base &&
+            IFS= read -r -d '' base_id && IFS= read -r -d '' inventory_file; } <&4; then
+            if [[ "$primary" == "$repo" ]]; then
+                scan_bases[repositories_checked]="$base"
+                scan_ids[repositories_checked]="$base_id"
+                scan_listings[repositories_checked]="$inventory_file"
+            fi
+        else
+            # Fall back to the ordinary per-checkout safety checks.
+            preview_batch=0
+            exec 4<&-
+        fi
+    fi
     scan_repository "$repo"
     repositories_checked=$(( repositories_checked + 1 ))
     repository_progress Scanning "$repositories_checked" "${#repositories[@]}"
 done
+[[ "$preview_batch" -eq 0 ]] || exec 4<&-
 if [[ -n "$TARGET_WORKTREE" && "$target_seen" -eq 0 ]]; then
     add_row error "not a registered worktree" n/a "$TARGET_WORKTREE"
     errors=$(( errors + 1 ))
