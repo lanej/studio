@@ -421,17 +421,22 @@ export function registerDiscovery(
           name === morrisCommand
             ? {
                 ...command,
-                description: `/${morrisCommand} [--openspec] [TITLE] — start or resume a Morris discovery`,
+                description: `/${morrisCommand} [TITLE] — start an OpenSpec discovery or resume the selected discovery`,
                 async handler(argument, ctx) {
                   if (documentActionBusy()) throw new Error("Wait for the discovery command");
                   runningDiscoveryCommand = true;
                   try {
                     const input = argument.trim();
-                    const native = /^--openspec(?:\s+([\s\S]+))?$/u.exec(input);
-                    if (native !== null || (input === "" && selectedRecord(ctx)?.openSpec !== undefined)) {
-                      startNativeMorris(native?.[1] ?? "", ctx);
-                    } else {
+                    const mode = /^--(markdown|openspec)(?:\s+([\s\S]+))?$/u.exec(input);
+                    const current = selectedRecord(ctx);
+                    if (mode?.[1] === "markdown") {
+                      await command.handler(mode[2] ?? "Discovery", ctx);
+                    } else if (mode?.[1] === "openspec") {
+                      startNativeMorris(mode[2] ?? "", ctx);
+                    } else if (input === "" && current !== undefined && current.openSpec === undefined) {
                       await command.handler(argument, ctx);
+                    } else {
+                      startNativeMorris(input, ctx);
                     }
                   } finally {
                     runningDiscoveryCommand = false;
@@ -516,7 +521,7 @@ export function registerDiscovery(
         const project = realpathSync(ctx.cwd);
         const changes = await listChanges({ project });
         if (changes.length === 0) {
-          ctx.ui.notify("No active native OpenSpec changes. Start with /morris --openspec.", "info");
+          ctx.ui.notify("No active native OpenSpec changes. Start with /morris.", "info");
           return;
         }
         const requested = argument.trim();

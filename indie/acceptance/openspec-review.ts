@@ -85,20 +85,10 @@ process.exit(await child.exited);
   env["PATH"] = `${bin}:${env["PATH"] ?? ""}`;
   const openspec = join(project, "openspec");
   const changeDir = join(openspec, "changes", change);
-  await mkdir(changeDir, { recursive: true });
-  await writeFile(join(openspec, "config.yaml"), "schema: spec-driven\n");
-  await writeFile(join(changeDir, ".openspec.yaml"), "schema: spec-driven\ncreated: 2026-12-28\nskip_specs: true\n");
   const proposal = join(changeDir, "proposal.md");
   const source =
     "# Proposal\n\n## Why\n\nReduce duplication.\n\n## What Changes\n\nConsolidate a helper.\n\n## Capabilities\n\n### New Capabilities\n\n### Modified Capabilities\n\n## Impact\n\nInternal only.\n";
-  await writeFile(
-    proposal,
-    source.replace("Reduce duplication.", "Reduce duplication. \x1b[38;5;197mArtifact color sample\x1b[0m"),
-  );
   const design = join(changeDir, "design.md");
-  const designText = "# Design\n\nConsolidate the existing helper.\n";
-  await writeFile(design, designText);
-  await writeFile(join(changeDir, "tasks.md"), "# Tasks\n\n## 1. Refactor\n- [ ] 1.1 Consolidate the helper.\n");
   const session = (
     await seedSession(
       `
@@ -121,10 +111,20 @@ console.log(session.getSessionFile());
   const terminal = new PiTerminal({ project, env, session, rows: 48, output: outputArgument() });
   try {
     await terminal.contains("Review the native OpenSpec change.");
-    await terminal.send("/morris --openspec Native review\r");
+    await terminal.send("/morris Native review\r");
     await terminal.contains("Morris inquiry is ready.");
     const inquiry = saved();
-    assert.equal(inquiry.openSpec?.change, undefined);
+    assert.deepEqual(inquiry.openSpec, { project });
+    assert.equal(existsSync(openspec), false);
+    await mkdir(changeDir, { recursive: true });
+    await writeFile(join(openspec, "config.yaml"), "schema: spec-driven\n");
+    await writeFile(join(changeDir, ".openspec.yaml"), "schema: spec-driven\ncreated: 2026-12-28\nskip_specs: true\n");
+    await writeFile(
+      proposal,
+      source.replace("Reduce duplication.", "Reduce duplication. \x1b[38;5;197mArtifact color sample\x1b[0m"),
+    );
+    await writeFile(design, "# Design\n\nConsolidate the existing helper.\n");
+    await writeFile(join(changeDir, "tasks.md"), "# Tasks\n\n## 1. Refactor\n- [ ] 1.1 Consolidate the helper.\n");
     await terminal.send(`/openspec ${change}\r`);
     await terminal.contains("Consolidate the helper.");
     assert.equal(saved().id, inquiry.id);

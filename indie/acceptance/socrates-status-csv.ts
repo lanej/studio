@@ -69,7 +69,7 @@ export async function checkCsvWorkflow(
     assert(row !== null, kind);
     return csvRecord.parse(JSON.parse(row.record));
   };
-  await terminal.send("/morris CSV guided\r");
+  await terminal.send("/morris --markdown CSV guided\r");
   await terminal.waitForRail();
   await terminal.send(`${csvBrief}\r`);
   await terminal.contains(csvDiagram);
@@ -235,7 +235,7 @@ export async function checkCsvWorkflow(
   assert.equal(guided.specification.draft.requirements[0]?.acceptance, csvAcceptance);
 
   await terminal.resize(128, 34);
-  await terminal.send("/morris CSV complete\r");
+  await terminal.send("/morris --markdown CSV complete\r");
   await terminal.waitForRail();
   const start = provider.requests.length;
   await terminal.send(`${csvComplete}\r`);

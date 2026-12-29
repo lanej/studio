@@ -360,7 +360,7 @@ process.exit(result.status ?? 1);
         "lead",
         RpcCommand.Prompt,
         scenario === Scenario.Research
-          ? "/morris Research committed fixture evidence"
+          ? "/morris --markdown Research committed fixture evidence"
           : "Delegate repository inspection. Author-only explanation: yellow lighthouse.",
       );
       if (scenario === Scenario.Cancel) {
