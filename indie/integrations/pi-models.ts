@@ -1,4 +1,5 @@
 import { getAgentDir, ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,6 +38,39 @@ const sourceSchema = z.object({
   }),
 });
 type PiModel = ReturnType<ModelRuntime["getModels"]>[number];
+
+export async function piCompactionSettings(route: string, targetOption?: string) {
+  const separator = route.indexOf("/");
+  if (separator < 1 || separator === route.length - 1)
+    throw new Error("Use a provider/model identifier with --pi-compaction");
+  const agent = getAgentDir();
+  const runtime = await ModelRuntime.create({
+    credentials: new InMemoryCredentialStore(),
+    modelsPath: join(agent, "models.json"),
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+  const model = runtime.getModel(route.slice(0, separator), route.slice(separator + 1));
+  if (!model) throw new Error(`Pi has no configured model ${route}`);
+
+  const tier = Math.min(
+    ...(model.cost.tiers ?? [])
+      .filter(
+        ({ input, cacheRead, cacheWrite }) =>
+          input > model.cost.input || cacheRead > model.cost.cacheRead || cacheWrite > model.cost.cacheWrite,
+      )
+      .map(({ inputTokensAbove }) => inputTokensAbove),
+  );
+  const limit = Math.min(tier, model.contextWindow);
+  if (targetOption === undefined && !Number.isFinite(tier))
+    throw new Error(`${route} has no higher input price tier in Pi's catalog. Set --target-input-tokens explicitly.`);
+  const target = targetOption === undefined ? Math.floor(limit * 0.8) : Number(targetOption);
+  if (!Number.isSafeInteger(target) || target < 1 || target >= model.contextWindow)
+    throw new Error(`Set --target-input-tokens to a whole number from 1 to ${String(model.contextWindow - 1)}`);
+
+  return { compaction: { modelOverrides: { [route]: { reserveTokens: model.contextWindow - target } } } };
+}
+
 const protocols = [
   { source: "responses", pi: "openai-responses" },
   { source: "messages", pi: "anthropic-messages" },

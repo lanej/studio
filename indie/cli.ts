@@ -50,6 +50,14 @@ const parseProgram = registerOneSheetCommand(program);
 const output = (value: unknown): void => {
   console.log(JSON.stringify(value, null, 2));
 };
+type ConfigOptions = {
+  example?: boolean;
+  json?: boolean;
+  piModels?: boolean | string;
+  region?: string;
+  piCompaction?: string;
+  targetInputTokens?: string;
+};
 program
   .command("config")
   .description("Inspect configuration without changing settings or credentials")
@@ -66,7 +74,22 @@ program
       .implies({ piModels: true })
       .conflicts("example"),
   )
-  .action(async (options: { example?: boolean; json?: boolean; piModels?: boolean | string; region?: string }) => {
+  .addOption(
+    new Option(
+      "--pi-compaction <provider/model>",
+      "Generate a Pi compaction override for one configured model",
+    ).conflicts(["example", "piModels", "region"]),
+  )
+  .addOption(
+    new Option("--target-input-tokens <tokens>", "Override the default target of 80% of the first higher pricing tier"),
+  )
+  .action(async (options: ConfigOptions) => {
+    if (options.piCompaction !== undefined) {
+      const { piCompactionSettings } = await import("./integrations/pi-models.ts");
+      output(await piCompactionSettings(options.piCompaction, options.targetInputTokens));
+      return;
+    }
+    if (options.targetInputTokens !== undefined) throw new Error("--target-input-tokens requires --pi-compaction");
     if (options.piModels !== undefined && options.piModels !== false) {
       const { generatePiModels } = await import("./integrations/pi-models.ts");
       output(
@@ -294,7 +317,7 @@ File the reviewed report with \`publisher issue file --repo lanej/studio --title
       [HelpTopic.Tasks]:
         "Use indie tasks [FULL_ID] [--json]. Use beadsService.url and projectId for the HTTP workflow. Existing workspace/database/branch settings still support read-only inspection. Containment and blockers remain separate. Observed descriptions are not accepted execution scope.",
       [HelpTopic.Compaction]:
-        "Load the Pi package to enable idle compaction. Defaults: five settled minutes AND 60% context use. Active work, drafts, dialogs, queued input, unknown usage, and active child work prevent compaction. Failed attempts do not loop. Pi near-limit compaction remains independent.",
+        "For earlier active-loop compaction, run indie config --pi-compaction PROVIDER/MODEL and merge the result into Pi settings.json. Pi uses this threshold when native auto-compaction is enabled. Indie idle compaction requires five settled minutes and 60% context use by default. Active work, drafts, dialogs, queued input, unknown usage, and active child work prevent idle compaction. Failed idle attempts do not loop.",
       [HelpTopic.Profile]:
         "Configure one global profile using indie config --example. Choose each role’s provider and model independently. indie config --pi-models --region REGION generates Mantle entries for Pi models.json. /studio-profile applies the configured lead model in Pi.",
       [HelpTopic.Dispatch]:

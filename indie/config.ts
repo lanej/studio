@@ -284,6 +284,7 @@ export const configSchema = z
       })
       .strict()
       .prefault({}),
+    mantleCacheTrace: z.strictObject({ enabled: z.boolean().default(false) }).prefault({}),
     beads: z
       .object({
         workspace: z.string().refine(isAbsolute, "Use an absolute Beads workspace path"),
@@ -433,6 +434,7 @@ export const exampleConfig = {
   personalMemory: { enabled: false },
   idleCompaction: { enabled: true, idleMs: 300_000, minimumContextPercent: 60 },
   idleTrim: { enabled: true },
+  mantleCacheTrace: { enabled: false },
   beadsService: {
     url: "http://127.0.0.1:8790",
     projectId: "11111111-1111-4111-8111-111111111111",

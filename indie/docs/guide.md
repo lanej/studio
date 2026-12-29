@@ -309,6 +309,12 @@ Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integra
 
 `indie doctor` and `/studio-status` report enabled, present, and available states. Doctor also checks the package resources needed by the CLI and native host. Doctor succeeds with no optional integrations configured; enabled integrations that are missing or configured Beads sources that fail verification make it fail. The full configuration example enables the managed workflow integrations; remove or disable the ones you do not use.
 
+## Active-loop compaction
+
+For a model with a costly long-context tier, run `indie config --pi-compaction PROVIDER/MODEL` and merge the emitted `compaction.modelOverrides` entry into Pi's `settings.json`. The command reads Pi's configured model and defaults to 80% of the first higher input or cache price threshold, bounded by the model's context window. Use `--target-input-tokens TOKENS` to select a different threshold or to configure a model without tier metadata. The command prints JSON and writes no settings.
+
+Keep Pi's native auto-compaction enabled. Pi uses the per-model reserve between assistant responses, including after a tool batch, and retains recent context in its compaction projection. The target is an estimate. A large tool result or summary request can still cross the pricing tier. Measure the cost of the summary and cache rebuild alongside the following requests.
+
 ## Idle compaction
 
 Both idle policies and their indicators are on by default. The status line shows upcoming work and recent results for the conversation you are in. Longer updates appear just above it. After compaction, the estimate shows context tokens before and after. After trimming, it shows how many older reads were omitted and the estimated tokens saved. Results stay visible for one minute. These are context estimates, not provider billing measurements.
@@ -326,6 +332,12 @@ Parked specialists make no model requests. Their countdown shows when compaction
 The lead and each specialist track cache lifetime separately. When eligible reads would save enough context, `Trim eligible in` counts down to the estimated cache expiry. `Trim next turn` means the next eligible request can omit those reads. The timer itself sends no request. Studio rechecks eligibility when it builds the prompt. It requires at least 64,000 estimated tokens and 8,000 estimated tokens of savings. The full transcript stays in Pi. The lead can recover omitted text from its transcript. Specialists can repeat the original read against their pinned commit. The latest three user turns, instruction files and failed reads are protected. The projected prefix stays stable through tool calls and warm follow-ups.
 
 Studio uses the lifetime Pi reports for the model and accounts for successful Pi cache warming. When Pi has no lifetime metadata, set a lifetime in milliseconds under `idleTrim.cacheTtlMsByRoute` with a quoted `provider/model` key. Unknown lifetimes and prompts rewritten before Pi accepts them bypass trim admission. Set `idleTrim.enabled = false` in Studio's [configuration](../config.example.toml) to opt out independently of idle compaction.
+
+## Mantle cache diagnostics
+
+Set `mantleCacheTrace.enabled = true` in Studio configuration and `cacheWarming` to `"off"` in Pi's `settings.json` for a controlled capture, then start the daily lead. Reproduce the tool follow-up and run `/mantle-cache-trace PATH` to save the last 16 observed Mantle Responses requests to a new local file. The trace reports cache-key equality, changes to request options, instructions or tool definitions, and how many input items share a prefix with the preceding request. It also records request timing, provider request IDs when available, and raw token counters. A `null` counter means usage did not supply a valid count. A zero means the provider sent zero.
+
+The trace compares the payload seen by the Indie hook. It contains no prompt text, tool arguments, tool outputs, cache keys, or credentials. It is held in memory until exported and cleared on session or branch changes. Pi 1.8 uses the same callbacks for warming and foreground requests, so a warming decision stops the trace and sets `stoppedForCacheWarming` in the export. Restart the lead with warming off to capture further requests. Compare captures from the same model and region to investigate misses.
 
 ## Task inspection and global model settings
 
