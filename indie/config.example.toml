@@ -33,6 +33,8 @@ min_split_columns = 40
 [display.mermaid]
 theme = "base"
 background = "#0D1513"
+# Minimum displayed label em size relative to a terminal row (not Mermaid font configuration).
+min_label_cell_ratio = 0.9
 # executable = "mmdc"
 # timeout_ms = 45000
 

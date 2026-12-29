@@ -155,6 +155,7 @@ await test("TOML display options accept operator overrides and reject invalid bo
         "[display.mermaid]",
         'executable = "/opt/mermaid/bin/mmdc"',
         "timeout_ms = 60000",
+        "min_label_cell_ratio = 1.2",
         "[display.refresh]",
         "worker_view_ms = 650",
         "supervision_ms = 2500",
@@ -173,6 +174,9 @@ await test("TOML display options accept operator overrides and reject invalid bo
     assert.equal(config.display.theme?.vars?.["footerBg"], "#123456");
     assert.equal(config.display.mermaid.executable, "/opt/mermaid/bin/mmdc");
     assert.equal(config.display.mermaid.timeout_ms, 60_000);
+    assert.equal(config.display.mermaid.min_label_cell_ratio, 1.2);
+    assert.equal(configSchema.parse({}).display.mermaid.min_label_cell_ratio, 0.9);
+    assert.equal(configSchema.safeParse({ display: { mermaid: { min_label_cell_ratio: 0 } } }).success, false);
     assert.equal(config.display.refresh.worker_view_ms, 650);
     assert.equal(config.display.refresh.supervision_ms, 2500);
     assert.equal(config.runtime.projects[0]?.verificationTimeoutMs, 240_000);
