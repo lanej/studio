@@ -130,17 +130,88 @@ export async function listChanges(binding: OpenSpecBinding, run = command): Prom
   });
 }
 
-// The CLI parses the documents. The host only checks the response fields it uses.
-export async function readOpenSpec(binding: OpenSpecBinding, run = command): Promise<NativeObservation> {
+async function applyResponse(binding: OpenSpecBinding, run: Command) {
   const change = selectedChange(binding);
   const data = await request(binding, ["instructions", "apply", "--change", change], run);
   if (data["changeName"] !== change) throw new Error("OpenSpec returned a different change");
-  const changeDir = inside(realpathSync(binding.project), string(data["changeDir"]));
-  const state = data["state"];
-  if (state !== "blocked" && state !== "ready" && state !== "all_done") throw new Error("Unknown OpenSpec apply state");
   if (data["unavailableTrackingFiles"] !== undefined && array(data["unavailableTrackingFiles"]).length > 0) {
     throw new Error("OpenSpec could not read every tracked task file");
   }
+  const changeDir = inside(realpathSync(binding.project), string(data["changeDir"]));
+  return { data, change, changeDir };
+}
+
+function artifactPaths(data: Record<string, unknown>, changeDir: string): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(object(data["contextFiles"])).map(([key, paths]): [string, string[]] => [
+      key,
+      array(paths).map((path) => inside(changeDir, string(path))),
+    ]),
+  );
+}
+
+const refinementArtifact = z.object({ kind: z.string(), path: z.string(), digest: z.string() });
+export const refinementBaseline = z.object({
+  discovery: z.string(),
+  artifacts: z.array(refinementArtifact),
+});
+export type RefinementBaseline = z.infer<typeof refinementBaseline>;
+
+export async function observeRefinement(binding: OpenSpecBinding, run = command) {
+  const { data, changeDir } = await applyResponse(binding, run);
+  const project = realpathSync(binding.project);
+  const artifacts = Object.entries(artifactPaths(data, changeDir)).flatMap(([kind, paths]) =>
+    paths.map((path) => ({ kind, path: relative(project, path), digest: hash(file(changeDir, path)) })),
+  );
+  for (const [root, path] of [
+    [changeDir, join(changeDir, ".openspec.yaml")],
+    [project, join(project, "openspec", "config.yaml")],
+  ] as const) {
+    if (existsSync(path))
+      artifacts.push({ kind: "configuration", path: relative(project, path), digest: hash(file(root, path)) });
+  }
+  artifacts.sort((a, b) => a.path.localeCompare(b.path));
+  return { directory: relative(project, changeDir), revision: hash(JSON.stringify(artifacts)), artifacts };
+}
+
+export function describeRefinement(
+  observation: Awaited<ReturnType<typeof observeRefinement>>,
+  prior?: RefinementBaseline,
+): string {
+  const paths = observation.artifacts.map(({ kind, path }) => ({ kind, path }));
+  const changed = observation.artifacts
+    .filter(
+      (artifact) =>
+        prior?.artifacts.some(
+          ({ path, kind, digest }) => path === artifact.path && kind === artifact.kind && digest === artifact.digest,
+        ) !== true,
+    )
+    .map(({ path }) => path);
+  const removed =
+    prior?.artifacts
+      .filter(({ path }) => !observation.artifacts.some((artifact) => artifact.path === path))
+      .map(({ path }) => path) ?? [];
+  const status = [
+    `OpenSpec artifact index: ${JSON.stringify({ directory: observation.directory, revision: observation.revision, paths })}`,
+  ];
+  if (prior === undefined) {
+    status.push(
+      "No prior artifact baseline on this branch. Read the relevant current sections before reusing earlier text.",
+    );
+  } else if (changed.length > 0 || removed.length > 0) {
+    status.push(`OpenSpec artifact changes since last observation: ${JSON.stringify({ changed, removed })}`);
+    status.push(
+      "Re-read affected sections and check the linked proposal, design, requirements, or tasks for inconsistencies before editing.",
+    );
+  }
+  return status.join("\n");
+}
+
+// The CLI parses the documents. The host only checks the response fields it uses.
+export async function readOpenSpec(binding: OpenSpecBinding, run = command): Promise<NativeObservation> {
+  const { data, change, changeDir } = await applyResponse(binding, run);
+  const state = data["state"];
+  if (state !== "blocked" && state !== "ready" && state !== "all_done") throw new Error("Unknown OpenSpec apply state");
   const counts = object(data["progress"]);
   const progress = {
     total: integer(counts["total"]),
@@ -167,12 +238,7 @@ export async function readOpenSpec(binding: OpenSpecBinding, run = command): Pro
   ) {
     throw new Error("OpenSpec task rows and counts disagree; inspect the native task file");
   }
-  const contextFiles = Object.fromEntries(
-    Object.entries(object(data["contextFiles"])).map(([key, paths]): [string, string[]] => [
-      key,
-      array(paths).map((path) => inside(changeDir, string(path))),
-    ]),
-  );
+  const contextFiles = artifactPaths(data, changeDir);
   const tokens: Record<string, string> = {};
   for (const task of tasks) {
     if (task.sourcePath === undefined || task.line === undefined || task.line === 0) continue;

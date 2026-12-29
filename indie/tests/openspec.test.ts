@@ -5,7 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { z } from "zod";
-import { listChanges, readOpenSpec, reviewOpenSpec, toggleOpenSpecTask } from "../openspec/cli.ts";
+import {
+  describeRefinement,
+  listChanges,
+  observeRefinement,
+  readOpenSpec,
+  reviewOpenSpec,
+  toggleOpenSpecTask,
+} from "../openspec/cli.ts";
 
 function fixture() {
   const project = realpathSync(mkdtempSync(join(tmpdir(), "studio-openspec-")));
@@ -102,6 +109,31 @@ await test("native root mismatch, missing task evidence and validation failure f
       return f.run(cwd, args);
     };
     await assert.rejects(reviewOpenSpec(f.binding, invalid), /validation did not accept/u);
+  } finally {
+    f.dispose();
+  }
+});
+
+await test("refinement observations identify edited and removed artifacts and surface a missing baseline", async () => {
+  const f = fixture();
+  try {
+    const first = await observeRefinement(f.binding, f.run);
+    const prior = { discovery: "fixture", artifacts: first.artifacts };
+    assert.match(describeRefinement(first), /No prior artifact baseline/u);
+    assert.doesNotMatch(describeRefinement(first, prior), /changes since last observation/u);
+    writeFileSync(f.sourcePath, "- [ ] 1.1 Use current operator wording\n");
+    rmSync(f.proposal);
+    const withoutProposal = async (cwd: string, args: string[]) => {
+      const result = z.looseObject({}).parse(JSON.parse(await f.run(cwd, args)));
+      return JSON.stringify({ ...result, contextFiles: { tasks: [f.sourcePath] } });
+    };
+    await assert.rejects(observeRefinement(f.binding, f.run), /ENOENT/u);
+    const current = await observeRefinement(f.binding, withoutProposal);
+    const status = describeRefinement(current, prior);
+    assert.notEqual(current.revision, first.revision);
+    assert.match(status, /"changed":\["openspec\/changes\/native-example\/tasks\.md"\]/u);
+    assert.match(status, /"removed":\["openspec\/changes\/native-example\/proposal\.md"\]/u);
+    assert.doesNotMatch(status, /current operator wording/u);
   } finally {
     f.dispose();
   }

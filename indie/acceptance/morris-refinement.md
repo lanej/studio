@@ -31,3 +31,22 @@ Measured on macOS arm64 with Bun 1.4.5 and Pi 1.8.0 against Studio revision `381
 The two runs configure Indie’s cache expiry policy for one hour and one millisecond. The provider simulates neither a cache nor model inference. Request bytes include the complete serialized HTTP body. Response payload counts assistant text or the tool name and serialized arguments, excluding streaming envelopes. Token estimates divide cumulative bytes by four and round up. Use them as coarse workload proxies. The report also records per-request message size, tool schema bytes, fixture processing time, and per-turn terminal wall time. Timing includes fixture and terminal overhead and varies by machine.
 
 The regression limits allow 135,000 bytes at peak for serialized messages and 11,000,000 cumulative request bytes. After the initial draft, the fixture requires targeted edits with at most 1,200 argument bytes per tool call. Use the same scripted operator turns and final artifact expectations for each implementation phase. Compare request count, schema size, context growth, and write arguments separately. Billing and model behavior require representative real-provider measurements.
+
+## Native OpenSpec
+
+With OpenSpec 2.4.1 on PATH, run `bun acceptance/openspec-refinement.ts` from `indie/`. The fixture runs the same 23 operator turns through native OpenSpec proposal, design, capability spec, and tasks files. The full-read strategy asks the CLI for context and reads all four artifacts before each amendment. The scoped strategy uses the artifact index to read the affected files and their dependencies. Both use the existing file tools for exact-text edits and run strict native validation.
+
+Both strategies verify byte-for-byte final artifacts, preserved decision history after compaction and resume, rejection of a stale edit after an operator changes the task file, and cancellation of native review without granting approval. The scoped run also checks the changed-artifact notice and the consistency guidance. The fixture scripts the reconciliation response and checks that it reads both the requirement and the affected task.
+
+Measured on macOS arm64 with Bun 1.4.5, Pi 1.8.0, and OpenSpec 2.4.1. The pre-change measurements used the same fixture with `--full-only` in an isolated copy of Studio revision `0fa8da1c77a506791e04876a2581a76710ba283a`. The regular fixture also measures full reads on the new host to isolate the effect of scoping.
+
+| Measure | Pre-change warm | Scoped warm | Pre-change expired | Scoped expired |
+| --- | ---: | ---: | ---: | ---: |
+| Provider requests | 101 | 69 | 101 | 69 |
+| Artifact reads | 38 | 15 | 38 | 15 |
+| Cumulative request bytes | 6,521,958 | 3,725,393 | 6,522,006 | 3,725,372 |
+| Peak serialized messages | 71,421 B | 46,460 B | 71,422 B | 46,460 B |
+| Cumulative file write arguments | 7,161 B | 7,161 B | 7,161 B | 7,161 B |
+| Median operator turn time | 104.6 ms | 156.3 ms | 104.2 ms | 156.3 ms |
+
+Scoped refinement reduced request bytes by 43% and artifact reads by 61% against the pre-change host. The new host observes native artifacts before each turn, and the scoped fixture took about 52 ms longer per median turn. The loopback provider measures request traffic and terminal time with scripted responses. It cannot measure live model judgment, provider cache behavior, or billing.

@@ -89,6 +89,8 @@ Studio validates operator settings in [the shared config loader](../config.ts). 
 
 Start a new discovery with `/morris TITLE`. Morris writes `spec.md` and `plan.md` with ordinary file tools in the private Studio state directory under `drafts/<discovery-id>/`. Run `/morris-validate` to see the directory and validate the files after editing them in your editor. Morris calls `validate_morris_documents` with the snapshot revisions for any existing documents. The specification can stand alone until the plan exists. The same parser processes both authors’ edits.
 
+For a native discovery selected with `/openspec`, OpenSpec supplies the artifact list and validates the change. Indie hashes the listed files and native configuration under the selected project, then stores path and digest metadata on the Pi branch. The model receives paths and observed changes and uses the ordinary file tools for artifact content. Native review still reads and validates the full change and owns the approval fingerprint. [OpenSpec adapter](../openspec/cli.ts)
+
 For example, write this in `spec.md`.
 
 ```markdown

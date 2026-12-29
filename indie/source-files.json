@@ -111,6 +111,7 @@
   "acceptance/morris-refinement.md",
   "acceptance/morris-refinement.ts",
   "acceptance/native-pty.ts",
+  "acceptance/openspec-refinement.ts",
   "acceptance/openspec-review.ts",
   "acceptance/operator-decision-ui.ts",
   "acceptance/operator-decision.ts",
