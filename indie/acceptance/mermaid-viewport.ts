@@ -28,7 +28,7 @@ import { TerminalScreen } from "./terminal-screen.ts";
 import { sageCaptureTheme } from "./capture-theme.ts";
 import { ZellijPty } from "./zellij-pty.ts";
 import { renderMermaidArtifact } from "../diagram/mermaid-artifact.ts";
-import { alternateFlowchart, diagramBounds, chooseDiagram } from "../diagram/mermaid-layout.ts";
+import { alternateFlowchart, diagramBounds, chooseDiagram, readablePlacement } from "../diagram/mermaid-layout.ts";
 
 const source = `flowchart TD
  A[FILE HINT] --> B{Validate format?}
@@ -476,8 +476,12 @@ async function run() {
         });
         const visible = () => pty.output.subarray(offset).toString();
         if (expected !== undefined) {
+          // Zellij can briefly redraw the old image cropped to the new pane
+          // before Indie emits a new raster. Wait for the new expected width.
           const placement = await pty.until(`readable preview at ${String(columns)} columns`, () =>
-            /_Ga=p,q=2,i=(\d+),p=\d+,x=0,y=(\d+),w=(\d+),h=(\d+),/u.exec(visible()),
+            [...visible().matchAll(/_Ga=p,q=2,i=(\d+),p=\d+,x=0,y=(\d+),w=(\d+),h=(\d+),/gu)].find(
+              (candidate) => Number(candidate[3]) === expected.columns * 10,
+            ),
           );
           const imageId = placement?.[1];
           assert(imageId !== undefined);
@@ -496,7 +500,13 @@ async function run() {
           }
         } else {
           await pty.until("full-size link fallback", () => visible().includes("no readable"));
-          assert.doesNotMatch(visible(), /_Ga=p,q=2,i=\d+,p=\d+,x=0,y=\d+,w=\d+,h=\d+,/u);
+          // Ignore transient redraws of the previous preview during resize.
+          const fallbackOffset = pty.output.length;
+          await pty.pty.pump(400);
+          assert.doesNotMatch(
+            pty.output.subarray(fallbackOffset).toString(),
+            /_Ga=p,q=2,i=\d+,p=\d+,x=0,y=\d+,w=\d+,h=\d+,/u,
+          );
           console.log(`${String(columns)} columns: readable-link fallback`);
           const panOffset = pty.output.length;
           await pty.send("p");
@@ -519,6 +529,43 @@ async function run() {
             moved !== null && moved[1] !== firstId && moved[2] === panPlacement[2],
             "pan moves the tile without rescaling it",
           );
+          // The probe is centered in the TD canvas; the second horizontal
+          // move brings it into the narrow viewport without rescaling.
+          const secondOffset = pty.output.length;
+          await pty.send("\x1b[C");
+          const centered = await pty.until("centered pan tile", () => {
+            const candidate = panPattern.exec(pty.output.subarray(secondOffset).toString());
+            return candidate !== null && candidate[1] !== moved[1] ? candidate : null;
+          });
+          const centerId = centered?.[1];
+          assert(centerId !== undefined);
+          const tile = zellijRaster(pty.output, centerId);
+          const variant = variants[0];
+          assert(variant);
+          const full = readablePlacement(variant, {
+            widthPx: (columns - 2) * 10,
+            heightPx: 25 * 20,
+            cellWidthPx: 10,
+            cellHeightPx: 20,
+          });
+          assert(full);
+          const source = PhotonImage.new_from_byteslice(Buffer.from(variant.data, "base64"));
+          const projected = resize(source, full.columns * 10, full.rows * 20, SamplingFilter.Lanczos3);
+          try {
+            const referenceInk = inkHeight(projected);
+            const ink = inkHeight(tile);
+            assert(
+              referenceInk >= 10 && Math.abs(ink - referenceInk) <= 1,
+              `pan label distorted: actual ink ${String(ink)}px, reference ${String(referenceInk)}px`,
+            );
+            console.log(
+              `25 columns: live Zellij pan; label em >= ${full.labelPx.toFixed(2)}px; measured capital ink ${String(ink)}px`,
+            );
+          } finally {
+            tile.free();
+            source.free();
+            projected.free();
+          }
           const dismissOffset = pty.output.length;
           await pty.send("\x1b");
           await pty.until("returned to transcript", () => pty.output.subarray(dismissOffset).includes("no readable"));
