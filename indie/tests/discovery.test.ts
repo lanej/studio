@@ -294,6 +294,11 @@ await test("daily-driver Morris starts by title and resumes the picker selection
     const native = store.list(project);
     await morris.handler("", ctx);
     assert.deepEqual(store.list(project), native);
+    await morris.handler("--openspec", ctx);
+    assert.deepEqual(store.list(project), native);
+    await morris.handler("--openspec Compatibility title", ctx);
+    assert.equal(store.list(project)[0]?.title, "Compatibility title");
+    assert.deepEqual(store.list(project)[0]?.openSpec, { project: canonicalProject });
     const title = "Fix the runtime handoff";
     await morris.handler(`  --markdown ${title}  `, ctx);
     const first = store.list(project)[0];

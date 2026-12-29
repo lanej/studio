@@ -427,10 +427,12 @@ export function registerDiscovery(
                   runningDiscoveryCommand = true;
                   try {
                     const input = argument.trim();
-                    const markdown = /^--markdown(?:\s+([\s\S]+))?$/u.exec(input);
+                    const mode = /^--(markdown|openspec)(?:\s+([\s\S]+))?$/u.exec(input);
                     const current = selectedRecord(ctx);
-                    if (markdown !== null) {
-                      await command.handler(markdown[1] ?? "Discovery", ctx);
+                    if (mode?.[1] === "markdown") {
+                      await command.handler(mode[2] ?? "Discovery", ctx);
+                    } else if (mode?.[1] === "openspec") {
+                      startNativeMorris(mode[2] ?? "", ctx);
                     } else if (input === "" && current !== undefined && current.openSpec === undefined) {
                       await command.handler(argument, ctx);
                     } else {
