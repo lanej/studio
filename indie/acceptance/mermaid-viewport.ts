@@ -187,8 +187,14 @@ function inkHeight(image: PhotonImage): number {
   return tallest;
 }
 
-function verifyPlacedLabel(variant: RasterPreview, placed: PhotonImage, minimum: number) {
-  const label = variant.fontSize * Math.min(placed.get_width() / variant.width, placed.get_height() / variant.height);
+function verifyPlacedLabel(variant: RasterPreview, placed: PhotonImage, minimum: number, clipped = false) {
+  // For a vertically cropped upload, the height of the tile is NOT the
+  // height of the diagram. Compare its actual ink to the full-size source
+  // reprojected at the observed width; do not mistake cropping for scaling.
+  const fullHeight = Math.floor((placed.get_width() * variant.pixelHeight) / variant.pixelWidth / 20) * 20;
+  const label =
+    variant.fontSize *
+    Math.min(placed.get_width() / variant.width, (clipped ? fullHeight : placed.get_height()) / variant.height);
   assert(label + 0.01 >= minimum, `placed label ${label.toFixed(2)}px below ${minimum.toFixed(2)}px`);
   const ink = inkHeight(placed);
   // Capital letters occupy about 70% of their em. Verify actual colored pixels
@@ -197,7 +203,21 @@ function verifyPlacedLabel(variant: RasterPreview, placed: PhotonImage, minimum:
     ink >= Math.floor(minimum * 0.6) && ink <= Math.ceil(label * 0.9) + 2,
     `probe ink ${String(ink)}px for ${minimum.toFixed(2)}px minimum; nominal em ${label.toFixed(2)}px`,
   );
-  return `label em >= ${label.toFixed(2)}px; measured capital ink ${String(ink)}px`;
+  if (clipped) {
+    const full = PhotonImage.new_from_byteslice(Buffer.from(variant.data, "base64"));
+    const projected = resize(full, placed.get_width(), fullHeight, SamplingFilter.Lanczos3);
+    try {
+      const referenceInk = inkHeight(projected);
+      assert(
+        Math.abs(ink - referenceInk) <= 1,
+        `cropped label distorted: actual ink ${String(ink)}px, full-size reference ${String(referenceInk)}px`,
+      );
+    } finally {
+      projected.free();
+      full.free();
+    }
+  }
+  return `label em >= ${label.toFixed(2)}px; measured capital ink ${String(ink)}px${clipped ? " (vertical crop)" : ""}`;
 }
 
 function verifyLabel(variant: RasterPreview, displayWidth: number, displayHeight: number, minimum: number) {
@@ -469,7 +489,7 @@ async function run() {
             if (expected.fits)
               assert.equal(Number(placement?.[4]), actual.get_height(), "fitting preview must not be clipped");
             console.log(
-              `${String(columns)} columns: live Zellij ${expected.variant.artifact.sourcePath === variants[0]?.artifact.sourcePath ? "TD" : "LR"}; ${verifyPlacedLabel(expected.variant, actual, 18)}`,
+              `${String(columns)} columns: live Zellij ${expected.variant.artifact.sourcePath === variants[0]?.artifact.sourcePath ? "TD" : "LR"}; ${verifyPlacedLabel(expected.variant, actual, 18, !expected.fits)}`,
             );
           } finally {
             actual.free();
@@ -505,9 +525,9 @@ async function run() {
           console.log("Live Zellij: horizontal pan and dismissal passed.");
         }
       }
+    } finally {
       const output = process.env["MERMAID_VIEWPORT_CAPTURE"];
       if (output !== undefined) await writeFile(output, pty.output);
-    } finally {
       await pty.terminate();
     }
   } finally {

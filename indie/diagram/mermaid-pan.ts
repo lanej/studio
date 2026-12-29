@@ -1,4 +1,5 @@
-import { PhotonImage, crop, resize, SamplingFilter } from "@silvia-odwyer/photon-node";
+import type { PhotonImage } from "@silvia-odwyer/photon-node";
+import { createRequire } from "node:module";
 import { selectorText } from "@lanej/pi-components";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { getCellDimensions, Image, Text, truncateToWidth } from "@earendil-works/pi-tui";
@@ -6,6 +7,11 @@ import { matchesPaneKey, paneKeyHint, paneKeyPair, type PaneKeybindings } from "
 import { attachedPaneHeight } from "../components/floating-pane.ts";
 import { readablePlacement } from "./mermaid-layout.ts";
 import type { RasterPreview } from "./mermaid-tool.ts";
+
+// Avoid loading the WASM image codec on startup or in headless sessions.
+const requirePhoton: (id: "@silvia-odwyer/photon-node") => typeof import("@silvia-odwyer/photon-node") = createRequire(
+  import.meta.url,
+);
 
 /** An attached, focused inspection surface; only the visible tile is transmitted. */
 export class MermaidPanView {
@@ -70,6 +76,7 @@ export class MermaidPanView {
     const fullHeight = placement.rows * cell.heightPx;
     if (fullWidth * fullHeight > 16_000_000)
       return fallback("This canvas exceeds the terminal image budget. Open the SVG at full size.");
+    const { PhotonImage, crop, resize, SamplingFilter } = requirePhoton("@silvia-odwyer/photon-node");
     this.pageX = Math.min(available, placement.columns);
     this.pageY = Math.min(height - 3, placement.rows);
     this.maxX = placement.columns - this.pageX;
