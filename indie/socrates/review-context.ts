@@ -1,8 +1,8 @@
 import type { ContextEvent, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isDeepStrictEqual } from "node:util";
 import type { SocratesState } from "./implementation.ts";
-import { missingReviewInput } from "./assessment.ts";
-import { reviewInput } from "./spec.ts";
+import { draftCoverage, missingReviewInput } from "./assessment.ts";
+import { propertyAssessmentLines, reviewInput } from "./spec.ts";
 
 /** Pi delivers operator input before `context`, including steering between tool calls. */
 export function registerDiscoveryReview<T extends SocratesState>(
@@ -20,7 +20,12 @@ export function registerDiscoveryReview<T extends SocratesState>(
     const summary = [
       "Current saved discovery",
       `Morris v${String(spec.version)} · ${spec.status}`,
-      ...(spec.pendingReview ? [`Recent changes are pending review · ${spec.pendingReview.cause}`] : []),
+      ...(spec.markdown !== undefined && draftCoverage(spec.draft) !== undefined
+        ? ["Saved property assessments", ...propertyAssessmentLines(spec, record.revision)]
+        : []),
+      ...(spec.pendingReview && (spec.markdown === undefined || draftCoverage(spec.draft) === undefined)
+        ? [`Recent changes are pending review · ${spec.pendingReview.cause}`]
+        : []),
       ...(!spec.exchange
         ? []
         : [

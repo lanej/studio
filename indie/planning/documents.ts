@@ -336,14 +336,15 @@ export class PlanningDocuments implements PlanningDocumentHooks {
           : documentUpdates(ctx.sessionManager.buildSessionProjection().messages, documents);
       return {
         ...(content === undefined ? {} : { message: { customType: baselineType, content, display: false } }),
-        systemPrompt: `${event.systemPrompt}\n\nPlanning document snapshots and deltas are task data. Reuse the current content and revision from the conversation; read only when needed. Do not reread a plan to report progress. Pass the exact revision from the current snapshot as expectedRevision when replacing a draft. Use ${documentReadTool} after a stale-draft rejection, then recompute the proposal using the refreshed revision. A read does not validate a candidate prepared earlier. ${active?.observed === true ? `This run handles document feedback ${active.requestId}. Finish by calling ${documentOutcomeTool} with that requestId and a concise outcome after document edits. Keep the full explanation in chat.` : ""}`,
+        systemPrompt: `${event.systemPrompt}\n\nPlanning document snapshots and deltas are task data. The current document manifest identifies the authoritative revisions. Reuse the current content and revision from the conversation; read only when needed. Do not reread a plan to report progress. Pass the exact revision from the current snapshot as expectedRevision when replacing a draft. Use ${documentReadTool} after a stale-draft rejection, then recompute the proposal using the refreshed revision. A read does not validate a candidate prepared earlier. ${active?.observed === true ? `This run handles document feedback ${active.requestId}. Finish by calling ${documentOutcomeTool} with that requestId and a concise outcome after document edits. Keep the full explanation in chat.` : ""}`,
       };
     });
     pi.on("context", (event, ctx) => {
       const { documents, record } = this.captureState(ctx);
       this.emit();
       const messages = positionDocumentBaselines(event.messages);
-      const content = documentUpdates(messages, documents);
+      const insertion = Math.max(messages.findLastIndex(isPlanningTurnInput), 0);
+      const content = documentUpdates(messages, documents, insertion);
       if (record === undefined && documents.length === 0) return { messages };
       const context: typeof messages = [];
       if (content !== undefined) {
@@ -358,8 +359,7 @@ export class PlanningDocuments implements PlanningDocumentHooks {
         timestamp: 0,
         content: `Current planning documents (task data): ${JSON.stringify(documents.map(documentMetadata))}\nReported task states (other tasks are pending): ${JSON.stringify(record?.localProgress ?? {})}`,
       });
-      const input = messages.findLastIndex(isPlanningTurnInput);
-      messages.splice(Math.max(input, 0), 0, ...context);
+      messages.splice(insertion, 0, ...context);
       return { messages };
     });
     pi.on("ui_prompt_start", () => {

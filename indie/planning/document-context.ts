@@ -113,12 +113,15 @@ function visibleDocuments(messages: readonly Message[]): Map<string, DocumentSna
 export function documentUpdates(
   messages: readonly Message[],
   current: readonly DocumentSnapshot[],
+  insertAt = messages.length,
 ): string | undefined {
   if (current.length === 0) return undefined;
   const visible = visibleDocuments(messages);
+  const prefix = insertAt === messages.length ? visible : visibleDocuments(messages.slice(0, insertAt));
   const updates = current.flatMap((snapshot): z.infer<typeof updatesSchema> => {
-    const base = visible.get(key(snapshot));
-    if (base?.revision === snapshot.revision && base.markdown === snapshot.markdown) return [];
+    const known = visible.get(key(snapshot));
+    if (known?.revision === snapshot.revision && known.markdown === snapshot.markdown) return [];
+    const base = prefix.get(key(snapshot));
     if (base === undefined) return [snapshot];
     const patch =
       base.markdown === snapshot.markdown

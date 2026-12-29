@@ -75,6 +75,10 @@ await test("a plan save receipt is compact and read history retains the baseline
     details: {},
   };
   assert.equal(documentUpdates([read], [initial]), undefined);
+  // The current turn can hold the only visible base after the fallback insertion point.
+  const fallback = documentUpdates([read], [revised], 0);
+  assert(fallback?.includes(JSON.stringify(revised.markdown)) === true);
+  assert.equal(documentUpdates([read], [initial], 0), undefined);
   assert.notEqual(
     documentUpdates([{ ...read, content: [{ type: "text", text: "Output omitted" }] }], [initial]),
     undefined,

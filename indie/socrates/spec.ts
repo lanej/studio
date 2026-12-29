@@ -325,6 +325,24 @@ type SpecificationTextRow =
 
 type SpecificationSurface = "indie" | "beads";
 
+export function propertyAssessmentLines(spec: LeadSpecification, revision: string | null): string[] {
+  const coverage = draftCoverage(spec.draft);
+  const properties = coverageProperties(spec.draft);
+  return [
+    ...(properties.some(({ recorded }) => recorded) && !coverageBasisCurrent(spec, revision)
+      ? ["Needs review · Reassess the saved evidence against the current brief, specification, plan, and answers."]
+      : []),
+    ...(!spec.pendingReview ? [] : ["Recent changes are pending review."]),
+    ...properties.map(
+      ({ label, status, reason, nextAction }) =>
+        `${label} · ${status} · ${reason}${nextAction === undefined ? "" : `\nNext action · ${nextAction}`}`,
+    ),
+    ...(coverage?.focus === undefined
+      ? []
+      : [`Saved focus · ${properties.find(({ id }) => id === coverage.focus)?.label ?? coverage.focus}`]),
+  ];
+}
+
 export function specificationTextRows(
   spec: LeadSpecification,
   surface: SpecificationSurface = "indie",
@@ -337,24 +355,7 @@ export function specificationTextRows(
       { heading: "Open properties" },
       ...coverageProperties(null).map(({ label, reason }) => `${label} · open · ${reason}`),
     ];
-  const coverage = draftCoverage(draft);
   const policy = draftDeliveryPolicy(draft);
-  const properties = coverageProperties(draft);
-
-  const evidence = [
-    { heading: "Property assessments" },
-    ...(properties.some(({ recorded }) => recorded) && !coverageBasisCurrent(spec, spec.acceptedRevision)
-      ? ["Needs review · Reassess the saved evidence against the current brief, specification, plan, and answers."]
-      : []),
-    ...(!spec.pendingReview ? [] : ["Recent changes are pending review."]),
-    ...properties.map(
-      ({ label, status, reason, nextAction }) =>
-        `${label} · ${status} · ${reason}${nextAction === undefined ? "" : `\nNext action · ${nextAction}`}`,
-    ),
-    ...(coverage?.focus === undefined
-      ? []
-      : [`Saved focus · ${properties.find(({ id }) => id === coverage.focus)?.label ?? coverage.focus}`]),
-  ];
   return [
     `${surface === "beads" ? "Socrates" : "Morris"} v${String(spec.version)} · ${spec.status}`,
     "",
@@ -387,7 +388,8 @@ export function specificationTextRows(
     }),
     "",
     ...(!policy ? [] : [{ heading: "Pull request policy" }, deliveryPolicyText(policy), ""]),
-    ...evidence,
+    { heading: "Property assessments" },
+    ...propertyAssessmentLines(spec, spec.acceptedRevision),
     "",
     ...(!spec.exchange
       ? []
