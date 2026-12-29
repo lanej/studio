@@ -140,7 +140,8 @@ await test("inline GitHub references retain their exact destinations and line an
   assert.equal(githubLink("https://github.com/owner/repo/pull/1\x1b]8;;malicious"), undefined);
 });
 
-await test("CLI reads the explicitly configured source and dispatch never allocates", { timeout: 30_000 }, async () => {
+const socketWorkflow = "[unix-socket] CLI reads the explicitly configured source and dispatch never allocates";
+await test(socketWorkflow, { timeout: 30_000 }, async () => {
   const temporary = await mkdtemp(join(tmpdir(), "studio-workflow-"));
   let stop: (() => Promise<void>) | undefined;
   try {

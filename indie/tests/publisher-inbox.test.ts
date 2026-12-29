@@ -12,7 +12,7 @@ import { publicationRequest } from "../integrations/publisher-api.ts";
 import { PublicationState } from "../generated/publisher/submissions_pb.ts";
 import { readDeliveryInbox } from "../execution/interactive-delivery.ts";
 
-await test("Indie saves each Publisher notice before acknowledgment and resumes with the socket cursor", async () => {
+await test("[unix-socket] Indie saves each Publisher notice before acknowledgment and resumes with the socket cursor", async () => {
   const root = await mkdtemp("/tmp/studio-inbox-");
   const config = join(root, "config.json");
   const socket = join(root, "run.sock");

@@ -440,6 +440,8 @@ Run `bun test tests/cli-completion.test.ts` for offline candidate and metadata c
 
 ## Checks
 
+The full package test command requires Unix-domain sockets for the Producer, Publisher, and Zellij integration fixtures. `bun run test:socket-preflight` checks that the host permits a real local Unix-domain listener before running the full suite. If a local sandbox denies that capability, `bun run test:portable` runs the remaining package tests and explicitly filters tests marked `[unix-socket]`. It is partial verification, not a substitute for `bun run test` or a successful CI check. On a socket-capable host, `bun run test:socket` runs the complementary integration subset. The default `test` and `check` commands still require the full suite; native acceptance commands retain their original socket requirements.
+
 Install `just` to use the checkout's task shortcuts. Run `just` to list them. `just install` and `just configure` invoke the same Bun scripts as `bun run install:local` and `bun run configure`.
 
 ```sh

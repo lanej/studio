@@ -589,6 +589,7 @@
   "scripts/activation.mjs",
   "scripts/check-build.mjs",
   "scripts/check-typescript.mjs",
+  "scripts/check-unix-sockets.ts",
   "scripts/ci-selection.ts",
   "scripts/configure.ts",
   "scripts/export.ts",

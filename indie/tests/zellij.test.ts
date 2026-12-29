@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { ClientToServerMsgSchema } from "../generated/zellij/client_to_server_pb.js";
 import { Zellij } from "../integrations/zellij.ts";
 
-await test("a lost pane launch is sent once and a replaced server is never focused", async (t) => {
+await test("[unix-socket] a lost pane launch is sent once and a replaced server is never focused", async (t) => {
   const root = await mkdtemp("/tmp/pi-zellij-test-");
   t.after(async () => {
     await rm(root, { recursive: true, force: true });
