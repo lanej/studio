@@ -23,7 +23,7 @@ Studio groups application source by the capability that owns its behavior. A dir
 | [`planning/`](../planning/) | Plan/document contracts, graph rules, revisions, feedback, path ownership and operation witnesses. Plan graphs, call previews and approval views stay here because they interpret planning contracts. |
 | [`reviewer/`](../reviewer/) | Shared independent-review guidance. [`contract.ts`](../reviewer/contract.ts) supplies the reading procedure used by runtime and delegated reviewers. |
 | [`sessions/`](../sessions/) | Conversation launch, forks, prompt-loop control, session state and idle behavior. These concern conversation lifetime, independently of a task's execution state. |
-| [`socrates/`](../socrates/) | The Socrates specification model, evidence, property assessment, readiness, freeze rules and views. Both leads register Morris through [`lead/extensions/socrates.ts`](../lead/extensions/socrates.ts). |
+| [`socrates/`](../socrates/) | The Morris specification model, evidence, property assessment, readiness, freeze rules and views. Both leads register Morris through [`lead/extensions/socrates.ts`](../lead/extensions/socrates.ts). |
 | [`tasks/`](../tasks/) | Task and service contracts, trees, formatting, configured sources, read models and task/worker panels. [`service.ts`](../tasks/service.ts) applies Studio's guarded task operations against Beads; views use the appropriate execution or service guard for actions. |
 | [`worker/`](../worker/) | Worker-specific Pi adapters. [`extensions/`](../worker/extensions/) owns assignment input and submission wiring, explicitly loaded by the receiving host. |
 

@@ -356,7 +356,7 @@ function nativePresentation(
         : current?.state === "unavailable"
           ? ImplementationPhase.Unavailable
           : ImplementationPhase.Loading,
-      label: !hasChange ? "Socrates inquiry" : "OpenSpec",
+      label: !hasChange ? "Morris inquiry" : "OpenSpec",
       detail:
         current?.state === "unavailable"
           ? (current.message ?? "OpenSpec unavailable")

@@ -429,10 +429,13 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     root,
   );
   const specBead = await service.get(amendmentRoot);
-  assert.match(specBead.description, /^Socrates v2 · frozen$/mu);
+  assert.match(specBead.description, /^Morris v2 · frozen$/mu);
   assert.match(specBead.description, /Report verified completion/u);
   assert.deepEqual(specBead.metadata["studio.specification"], specification);
   assert.equal(specBead.metadata["studio.revises"], root);
+  const historicalDescription = specBead.description.replace("Morris v2 · frozen", "Socrates v2 · frozen");
+  const renamed = await fixture.command(["update", amendmentRoot, "--description", historicalDescription]);
+  assert.equal(renamed.code, 0, renamed.stderr);
   await service.createGraph(
     amendmentGraph,
     intent.digest,
@@ -444,6 +447,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     specification,
     root,
   );
+  assert.equal((await service.get(amendmentRoot)).description, historicalDescription);
   const queued = await service.get(amendmentIds.second);
   const directory = join(fixture.directory, "amendment-state");
   const amendmentState = new ExecutionStore(directory);

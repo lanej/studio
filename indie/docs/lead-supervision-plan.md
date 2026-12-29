@@ -25,7 +25,7 @@ Bind a proposed acceptance-criterion replacement to the handoff, the held beadâ€
 
 When the approved handoff enters supervision, the model sees the current supervision notice (or current operator turn) and subsequent tool replies, not the prior discovery/planning conversation. This is **context filtering**, not transcript deletion: the operator's session history remains available to inspect.
 
-Before taking action the supervisor must read the accepted scope, requirements, decisions, approved plan and current receipts from the persisted discovery store and Beads via `recover_socrates_work`. These currently live in SQLite and Beads, not yet in committed repository-native `spec/` files. [Socrates #2](https://github.com/lanej/socrates/issues/2) tracks that publication contract and the cold-start test against repository-owned knowledge.
+Before taking action the supervisor must read the accepted scope, requirements, decisions, approved plan and current receipts from the persisted discovery store and Beads via `recover_morris_work`. These currently live in SQLite and Beads, not yet in committed repository-native `spec/` files. [Socrates #2](https://github.com/lanej/socrates/issues/2) tracks that publication contract and the cold-start test against repository-owned knowledge.
 
 A stale notice cannot gain recovery authority, even if its own message remains visible to the model. A missing or inconsistent approved record is a blocker rather than license to fill the gap from conversational memory.
 

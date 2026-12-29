@@ -31,7 +31,7 @@ export function supervisionContext<T extends { readonly role: string; readonly c
   return start < 0 ? [] : messages.slice(start);
 }
 
-const superviseTools = new Set(["recover_socrates_work", "ask_user_question", "read", "grep", "find", "ls"]);
+const superviseTools = new Set(["recover_morris_work", "ask_user_question", "read", "grep", "find", "ls"]);
 const noticeSchema = z.object({
   discovery: z.uuid(),
   operation: z.uuid(),
@@ -374,7 +374,7 @@ export function registerSupervision(
         systemPrompt:
           activeDiscovery === undefined
             ? `${event.systemPrompt}\n\nThis supervision notice belongs to a different or obsolete handoff. End the turn without acting.`
-            : `${event.systemPrompt}\n\nStudio is supervising the approved handoff · ${record?.title ?? "Unknown goal"} · discovery ${record?.id ?? "unknown"} · root bead ${record?.graph?.["root"] ?? "unknown"}. Prior discovery dialogue is excluded from this model turn. First read the approved specification, plan and current execution receipts with recover_socrates_work; the saved discovery and Beads records, not conversation summaries, are authoritative. Apply bounded corrections only when current evidence authorizes them. Leave implementation to Producer and report completion from verified receipts. If work is progressing, report a short status and yield.`,
+            : `${event.systemPrompt}\n\nStudio is supervising the approved handoff · ${record?.title ?? "Unknown goal"} · discovery ${record?.id ?? "unknown"} · root bead ${record?.graph?.["root"] ?? "unknown"}. Prior discovery dialogue is excluded from this model turn. First read the approved specification, plan and current execution receipts with recover_morris_work; the saved discovery and Beads records, not conversation summaries, are authoritative. Apply bounded corrections only when current evidence authorizes them. Leave implementation to Producer and report completion from verified receipts. If work is progressing, report a short status and yield.`,
       };
     return undefined;
   });
@@ -389,7 +389,7 @@ export function registerSupervision(
       (activeDiscovery === undefined ||
         selected(ctx)?.id !== activeDiscovery ||
         !superviseTools.has(event.toolName) ||
-        (event.toolName === "recover_socrates_work" && Reflect.get(event.input, "action") === "revise"))
+        (event.toolName === "recover_morris_work" && Reflect.get(event.input, "action") === "revise"))
     ) {
       return {
         block: true,

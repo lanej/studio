@@ -1,5 +1,4 @@
 import {
-  canonicalSocratesGuide,
   describeRefinement,
   listChanges,
   observeRefinement,
@@ -14,7 +13,7 @@ import { DocumentKind, DocumentOwnerKind } from "../planning/model.ts";
 import { documentReadTool, requirePlanningDocumentHooks } from "../planning/document-hooks.ts";
 import type { PaneKeybindings } from "../components/pane-keybindings.ts";
 import type { OpenTasks } from "../tasks/panel.ts";
-import { renderPlanCall } from "../planning/renderer.ts";
+import { registerHistoricalPlanRenderer, renderPlanCall } from "../planning/renderer.ts";
 import { planSummaryGuidance, planSummaryTitle } from "../planning/summary.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
@@ -212,7 +211,7 @@ export function registerDiscovery(
     keybindings?.supervision,
   );
   pi.registerTool({
-    name: "socrates_research_workspace",
+    name: "morris_research_workspace",
     label: "Prepare research scratch",
     description:
       "Create a private, disposable scratch directory for this selected Morris discovery. Use it for exploratory Bun scripts, minimal reproductions, synthetic fixtures, benchmarks, and raw results; not for product changes or commits.",
@@ -258,14 +257,6 @@ export function registerDiscovery(
       const native = record.openSpec;
       const change = native.change;
       const hasChange = change !== undefined && change !== "";
-      let guide: string;
-      try {
-        guide = await canonicalSocratesGuide(record.project);
-      } catch {
-        guide = hasChange
-          ? "Use the selected project's native OpenSpec instructions and artifacts; the Socrates inquiry skill is unavailable."
-          : "Canonical Socrates skill is unavailable. Report that blocker; do not invent another specification format.";
-      }
       let authority =
         "Inquiry and planning only. Do not implement, dispatch, merge or archive; wait for explicit /plan-approve.";
       const session = ctx.sessionManager.getSessionId();
@@ -332,8 +323,8 @@ export function registerDiscovery(
       return {
         systemPrompt: [
           event.systemPrompt,
-          guide,
-          "Native Socrates session: " + record.title,
+          "Native Morris discovery: " + record.title,
+          "Understand the problem and evidence, agree on an observable outcome, then examine alternatives including no change. Record consequential choices, rationale, and open questions in the selected native artifacts.",
           hasChange
             ? `Selected OpenSpec change: ${change}`
             : "No change selected. Investigate first. If publication is warranted and authorized, use native OpenSpec in this project and call select_openspec_change after creating the change. Do not create a change for no-build or defer.",
@@ -366,7 +357,7 @@ export function registerDiscovery(
         systemPrompt: [
           event.systemPrompt,
           directCoding,
-          "The selected work is owned by the runtime. Use recover_socrates_work to inspect its beads and resolve issues using settled decisions and evidence from this conversation. Correct a queued bead or resume a fenced attempt when the existing authorization covers the correction. Ask the operator only for missing consequential decisions. Draft a linked specification revision when scope or delivery must change.",
+          "The selected work is owned by the runtime. Use recover_morris_work to inspect its beads and resolve issues using settled decisions and evidence from this conversation. Correct a queued bead or resume a fenced attempt when the existing authorization covers the correction. Ask the operator only for missing consequential decisions. Draft a linked specification revision when scope or delivery must change.",
         ].join("\n\n"),
       };
     const config = await loadConfig();
@@ -430,12 +421,18 @@ export function registerDiscovery(
           name === morrisCommand
             ? {
                 ...command,
-                description: `/${morrisCommand} [TITLE] — start a named discovery or resume the selected one`,
+                description: `/${morrisCommand} [--openspec] [TITLE] — start or resume a Morris discovery`,
                 async handler(argument, ctx) {
                   if (documentActionBusy()) throw new Error("Wait for the discovery command");
                   runningDiscoveryCommand = true;
                   try {
-                    await command.handler(argument, ctx);
+                    const input = argument.trim();
+                    const native = /^--openspec(?:\s+([\s\S]+))?$/u.exec(input);
+                    if (native !== null || (input === "" && selectedRecord(ctx)?.openSpec !== undefined)) {
+                      startNativeMorris(native?.[1] ?? "", ctx);
+                    } else {
+                      await command.handler(argument, ctx);
+                    }
                   } finally {
                     runningDiscoveryCommand = false;
                   }
@@ -519,7 +516,7 @@ export function registerDiscovery(
         const project = realpathSync(ctx.cwd);
         const changes = await listChanges({ project });
         if (changes.length === 0) {
-          ctx.ui.notify("No active native OpenSpec changes. Start with /socrates.", "info");
+          ctx.ui.notify("No active native OpenSpec changes. Start with /morris --openspec.", "info");
           return;
         }
         const requested = argument.trim();
@@ -532,31 +529,22 @@ export function registerDiscovery(
       }
     },
   });
-  pi.registerCommand("socrates", {
-    description: "Start or resume problem-first native Socrates inquiry",
-    handler(argument, ctx) {
-      if (documentActionBusy() || !ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
-      const current = selectedRecord(ctx);
-      const title = argument.trim();
-      if (title === "" && current && !current.openSpec) {
-        throw new Error("Resume this existing session with /morris or start /socrates TITLE");
-      }
-      if (title !== "" || !current) {
-        const project = realpathSync(ctx.cwd);
-        bind(
-          storage((db) =>
-            db.create(project, ctx.sessionManager.getSessionId(), title === "" ? "Socrates" : title, { project }),
-          ),
-          ctx,
-        );
-      }
-      socrates.open(ctx);
-      pi.sendUserMessage(
-        "Begin or resume Socrates inquiry. Investigate the problem, resolve consequential uncertainties, and do not execute without authority.",
+  function startNativeMorris(title: string, ctx: ExtensionContext): void {
+    if (!ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
+    if (title !== "" || selectedRecord(ctx)?.openSpec === undefined) {
+      const project = realpathSync(ctx.cwd);
+      bind(
+        storage((db) =>
+          db.create(project, ctx.sessionManager.getSessionId(), title === "" ? "Morris discovery" : title, { project }),
+        ),
+        ctx,
       );
-      return Promise.resolve();
-    },
-  });
+    }
+    socrates.open(ctx);
+    pi.sendUserMessage(
+      "Begin or resume Morris discovery. Investigate the problem, resolve consequential uncertainties, and wait for approval before implementation.",
+    );
+  }
   pi.registerTool({
     name: "select_openspec_change",
     label: "Select native OpenSpec change",
@@ -570,7 +558,7 @@ export function registerDiscovery(
         (record.openSpec.change !== undefined && record.openSpec.change !== "") ||
         documentActionBusy()
       ) {
-        throw new Error("Select an unbound native Socrates inquiry");
+        throw new Error("Select an unbound native Morris discovery");
       }
       await bindNativeChange(params.change, ctx);
       return {
@@ -747,7 +735,7 @@ export function registerDiscovery(
     Type.Object({ action: Type.Literal("revise") }),
   ]);
   pi.registerTool({
-    name: "recover_socrates_work",
+    name: "recover_morris_work",
     label: "Recover Morris work",
     description:
       "Recover the selected approved handoff using its current evidence. Inspect first. Correct attaches supporting evidence to a queued bead. Replace requests one review when acceptance criteria must change. Resume the same bead with a grounded answer or justified retry. Start a linked draft revision when the specification needs to change.",
@@ -941,6 +929,7 @@ export function registerDiscovery(
       );
     },
   });
+  registerHistoricalPlanRenderer(pi, socrates.workerProfile);
   pi.registerTool({
     name: "draft_plan",
     renderCall: (args, theme, context) => renderPlanCall(args, theme, context, socrates.workerProfile),

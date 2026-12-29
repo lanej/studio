@@ -367,7 +367,7 @@ export function registerSocratesControls<T extends SocratesState>(
       if (!ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
       await scope.select?.(_argument, ctx);
       const record = await requireBinding(ctx);
-      if (record.openSpec) throw new Error("Resume the native discovery with /socrates");
+      if (record.openSpec) throw new Error("Use Indie discovery to resume the native OpenSpec change");
       const spec = record.specification;
       if (spec) presentation.open(ctx);
       if (spec?.status === SpecStatus.Interrogating) {

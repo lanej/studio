@@ -186,6 +186,8 @@ export class ExecutionBeads extends TaskBeads {
     const root = z.string().parse(ids["root"]);
     const mergePolicy =
       draft.pullRequestMerge === undefined ? {} : { "studio.pullRequestMerge": draft.pullRequestMerge };
+    const historicalDescription =
+      specification === undefined ? undefined : `${draft.summary}\n\n${specText(specification, "legacy-beads")}`;
     const items: components["schemas"]["ApplyItem"][] = [
       {
         kind: "create",
@@ -193,9 +195,7 @@ export class ExecutionBeads extends TaskBeads {
           key: "root",
           id: root,
           title,
-          // Recovery compares the persisted description verbatim, including the Socrates heading.
-          description:
-            specification === undefined ? draft.summary : `${draft.summary}\n\n${specText(specification, "beads")}`,
+          description: specification === undefined ? draft.summary : `${draft.summary}\n\n${specText(specification)}`,
           issue_type: "epic",
           status: "in_progress",
           assignee: owner(id),
@@ -283,7 +283,8 @@ export class ExecutionBeads extends TaskBeads {
         if (!item) return false;
         return (
           record.title === item.title &&
-          record.description === (item.description ?? "") &&
+          (record.description === (item.description ?? "") ||
+            (record.id === root && record.description === historicalDescription)) &&
           record.acceptance_criteria === (item.acceptance_criteria ?? "") &&
           record["issue_type"] === item.issue_type &&
           isDeepStrictEqual(

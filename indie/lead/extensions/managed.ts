@@ -7,7 +7,7 @@ import type { OpenTasks } from "../../tasks/panel.ts";
 import { admittedDiagramAlias } from "../../model-tools/extension.ts";
 import { diagramTool } from "../../diagram/extension.ts";
 import { mermaidTool } from "../../diagram/mermaid-tool.ts";
-import { renderPlanCall } from "../../planning/renderer.ts";
+import { registerHistoricalPlanRenderer, renderPlanCall } from "../../planning/renderer.ts";
 import { planSummaryGuidance } from "../../planning/summary.ts";
 import { lspTool, renameTool } from "../../code-intelligence/extension.ts";
 import { githubLink, renderReferences } from "../../components/github-links.ts";
@@ -215,6 +215,7 @@ export function registerLeadControls(
     }
   });
 
+  registerHistoricalPlanRenderer(pi);
   pi.registerTool({
     name: planTool,
     renderCall: renderPlanCall,

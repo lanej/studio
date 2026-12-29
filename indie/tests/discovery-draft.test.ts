@@ -353,7 +353,7 @@ await test("the approving lead supervises its selected Producer goal while runti
   const supervisionPrompt = await prompt();
   assert.match(supervisionPrompt, /Studio is supervising the approved handoff/u);
   assert.match(supervisionPrompt, /Prior discovery dialogue is excluded/u);
-  assert.match(supervisionPrompt, /recover_socrates_work/u);
+  assert.match(supervisionPrompt, /recover_morris_work/u);
   assert.equal((await write())?.block, true);
 
   const settings = await readFile(config, "utf8");
@@ -820,11 +820,12 @@ await test("only the current assessed specification and linked plan can reach ha
     row.specification = readySpecification(row.revision);
   });
   const guidance = await prompt();
-  assert.match(guidance, /Morris.*Socrates/u);
+  assert.match(guidance, /Morris/u);
+  assert.doesNotMatch(guidance, /\bSocrates\b/u);
   assert.match(guidance, /\/morris-status inspect/u);
   assert.match(guidance, /\/morris-end/u);
   assert.doesNotMatch(guidance, /[/$]socrates\b/u);
-  assert.match(guidance, /socrates_research_workspace/u);
+  assert.match(guidance, /morris_research_workspace/u);
   assert.match(guidance, /does not authorize changing tracked source/u);
   const linked = {
     ...draft,
@@ -912,7 +913,7 @@ await test("only the current assessed specification and linked plan can reach ha
   assert.doesNotMatch(await prompt(), /Investigate with read-only tools/u);
   await assert.rejects(save(), /already approved/u);
   await assert.rejects(assess(frozen.draft), /Start or refresh/u);
-  const recover = runner.getToolDefinition("recover_socrates_work");
+  const recover = runner.getToolDefinition("recover_morris_work");
   assert.ok(recover !== undefined);
   assert.ok("type" in recover.parameters);
   assert.equal(recover.parameters.type, "object");

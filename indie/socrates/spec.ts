@@ -324,7 +324,7 @@ type SpecificationTextRow =
   | { heading: string }
   | { text: string; bullet: string; id?: string | undefined; kind?: "requirement" };
 
-type SpecificationSurface = "indie" | "beads";
+type SpecificationSurface = "indie" | "legacy-beads";
 
 export function propertyAssessmentLines(spec: LeadSpecification, revision: string | null): string[] {
   const coverage = draftCoverage(spec.draft);
@@ -358,7 +358,7 @@ export function specificationTextRows(
     ];
   const policy = draftDeliveryPolicy(draft);
   return [
-    `${surface === "beads" ? "Socrates" : "Morris"} v${String(spec.version)} · ${spec.status}`,
+    `${surface === "legacy-beads" ? "Socrates" : "Morris"} v${String(spec.version)} · ${spec.status}`,
     "",
     draft.objective,
     "",

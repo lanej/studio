@@ -43,10 +43,10 @@ Measured on macOS arm64 with Bun 1.4.5 and Pi 1.8.0. The pre-change host was Stu
 | Provider requests | 74 | 74 | 74 |
 | Write arguments after initial draft | 11,627 B | 11,627 B | 3,886 B |
 | Largest write after initial draft | 1,184 B | 1,184 B | 720 B |
-| Cumulative request bytes | 12,150,879 | 12,976,489 | 12,762,668 |
-| Cumulative tool schema bytes | 2,235,552 | 3,053,517 | 3,053,517 |
-| Peak serialized messages | 242,591 B | 242,613 B | 234,766 B |
-| Median operator turn time, warm policy | 103.8 ms | 104.2 ms | 103.3 ms |
+| Cumulative request bytes | 12,150,879 | 12,976,124 | 12,762,303 |
+| Cumulative tool schema bytes | 2,235,552 | 3,053,225 | 3,053,225 |
+| Peak serialized messages | 242,591 B | 242,612 B | 234,765 B |
+| Median operator turn time, warm policy | 103.8 ms | 102.7 ms | 103.2 ms |
 
 Incremental updates reduced refinement write arguments by 67%. Cumulative request bytes rose 5% versus the pre-change host as the added tool schemas outweighed the shorter messages. The scripted provider measures request traffic and terminal time. Live model behavior, provider cache usage, and billing remain unmeasured.
 

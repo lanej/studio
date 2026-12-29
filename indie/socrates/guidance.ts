@@ -14,8 +14,11 @@ export async function socratesGuidance(markdown = false, researchCall?: string):
     // Adapt the shared invocation examples without changing Socrates files, tool IDs or session paths.
     const dialogue = [entrypoint, procedure]
       .join("\n\n")
+      .replace(/^name: socrates$/mu, "name: morris")
       .replaceAll("`$socrates", "`/morris")
-      .replaceAll("`/socrates`", "`/morris`");
+      .replaceAll("`/socrates`", "`/morris`")
+      .replaceAll("socrates_research_workspace", "morris_research_workspace")
+      .replaceAll("Socrates", "Morris");
     const instructions = markdown
       ? host
           .replace(

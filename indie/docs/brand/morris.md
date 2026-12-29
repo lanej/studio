@@ -2,7 +2,7 @@
 
 **Investigate first. Question second. Specify last.**
 
-Morris brings the [Socrates](https://github.com/lanej/socrates) specification method to [Indie](../../README.md). Use [`/morris`](../guide.md#discovery-and-approved-work) to investigate a change and settle the decisions that still need your judgment.
+Morris is the problem-first planning workflow in [Indie](../../README.md). Use [`/morris`](../guide.md#discovery-and-approved-work) to investigate a change and settle the decisions that still need your judgment.
 
 ![Morris on Headland with the Interrotron mark, terminal glyph and size samples](morris-brand-sheet.svg)
 
