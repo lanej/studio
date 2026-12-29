@@ -1,3 +1,5 @@
+import { defaultMermaidLabelCellRatio } from "../config.ts";
+
 /** Only rewrite the top-level flowchart declaration, never labels or subgraphs. */
 export function alternateFlowchart(source: string): string | undefined {
   const header =
@@ -33,47 +35,90 @@ export function diagramBounds(svg: string): DiagramBounds | undefined {
     height <= 0
   )
     return undefined;
-  // Use the root CSS font and inline label styles, not unrelated rules (e.g. tooltips).
-  const rootFont = /<style>[^{}]*\{[^{}]*font-size\s*:\s*(\d+(?:\.\d+)?)px/u.exec(svg)?.[1];
-  const sizes = [
-    ...svg.matchAll(/<(?:text|tspan|span|p|div)\b[^>]*\bstyle=["'][^"']*font-size\s*:\s*(\d+(?:\.\d+)?)px/gu),
-  ].map((match) => Number(match[1]));
-  sizes.push(Number(rootFont ?? 16));
+  // Count label-specific class styles and SVG presentation attributes too.
+  // Do not count the hidden HTML tooltip's unrelated font.
+  const styles = [...svg.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gu)]
+    .flatMap((match) => [...(match[1] ?? "").matchAll(/([^{}]+)\{([^{}]*)\}/gu)])
+    .filter((match) => !(match[1] ?? "").includes(".mermaidTooltip") && !(match[1] ?? "").includes(".tooltip"))
+    .map((match) => match[2] ?? "");
+  const labels = [...svg.matchAll(/<(?:text|tspan|span|p|div|g)\b[^>]*>/gu)].map((match) => match[0]);
+  const sizes = [...styles, ...labels].flatMap((style) =>
+    [...style.matchAll(/\bfont-size\s*[:=]\s*["']?(\d+(?:\.\d+)?)px/gu)].map((match) => Number(match[1])),
+  );
+  // Unitless presentation attributes are CSS pixels in SVG (unlike a CSS declaration).
+  for (const label of labels) {
+    for (const match of label.matchAll(/\bfont-size=["'](\d+(?:\.\d+)?)["']/gu)) sizes.push(Number(match[1]));
+  }
   return { width, height, fontSize: Math.min(16, ...sizes.filter((size) => size > 0)) };
+}
+
+export interface DiagramRaster extends DiagramBounds {
+  pixelWidth: number;
+  pixelHeight: number;
 }
 
 export interface DiagramViewport {
   widthPx: number;
   heightPx: number;
+  cellWidthPx: number;
   cellHeightPx: number;
+  minLabelCellRatio?: number;
+}
+
+export interface DiagramPlacement {
+  columns: number;
+  rows: number;
+  labelPx: number;
+}
+
+/**
+ * Plan in whole cells, accounting for the actual PNG aspect ratio and Kitty's
+ * possible downward row rounding. The limiting axis determines label size.
+ */
+export function readablePlacement(variant: DiagramRaster, viewport: DiagramViewport): DiagramPlacement | undefined {
+  const { cellWidthPx, cellHeightPx } = viewport;
+  const minimum = cellHeightPx * (viewport.minLabelCellRatio ?? defaultMermaidLabelCellRatio);
+  const rasterLabelPx =
+    variant.fontSize * Math.min(variant.pixelWidth / variant.width, variant.pixelHeight / variant.height);
+  if (
+    ![
+      variant.width,
+      variant.height,
+      variant.fontSize,
+      variant.pixelWidth,
+      variant.pixelHeight,
+      cellWidthPx,
+      cellHeightPx,
+      minimum,
+    ].every((value) => Number.isFinite(value) && value > 0) ||
+    rasterLabelPx < minimum
+  )
+    return undefined;
+
+  const scale = minimum / variant.fontSize;
+  const minimumRows = Math.ceil((variant.height * scale) / cellHeightPx);
+  const aspect = variant.pixelWidth / variant.pixelHeight;
+  const minimumColumns = Math.ceil(Math.max(variant.width * scale, minimumRows * cellHeightPx * aspect) / cellWidthPx);
+  // The terminal may round to either adjacent row count. Plan for the smaller one.
+  const rows = Math.floor((minimumColumns * cellWidthPx) / (aspect * cellHeightPx));
+  const labelPx =
+    variant.fontSize * Math.min((minimumColumns * cellWidthPx) / variant.width, (rows * cellHeightPx) / variant.height);
+  if (labelPx + 1e-8 < minimum) return undefined;
+  return { columns: minimumColumns, rows, labelPx };
 }
 
 /** Prefer a readable fit; otherwise allow vertical scrolling, not smaller labels. */
-export function chooseDiagram<T extends DiagramBounds>(variants: readonly T[], viewport: DiagramViewport) {
-  // Typical terminal glyphs are about 80% of a row; target 90% of that.
-  const minimum = viewport.cellHeightPx * 0.72;
-  const candidates = variants.map((variant) => {
-    const widthScale = Math.min(1.5, viewport.widthPx / variant.width);
-    const fitScale = Math.min(widthScale, viewport.heightPx / variant.height);
-    return { variant, widthScale, fitScale };
+export function chooseDiagram<T extends DiagramRaster>(variants: readonly T[], viewport: DiagramViewport) {
+  const candidates = variants.flatMap((variant) => {
+    const placement = readablePlacement(variant, viewport);
+    if (!placement || placement.columns * viewport.cellWidthPx > viewport.widthPx) return [];
+    const idealRows =
+      (placement.columns * viewport.cellWidthPx * variant.pixelHeight) / variant.pixelWidth / viewport.cellHeightPx;
+    return [{ variant, ...placement, fits: Math.ceil(idealRows) * viewport.cellHeightPx <= viewport.heightPx }];
   });
-  const fits = candidates.filter(({ variant, fitScale }) => variant.fontSize * fitScale >= minimum);
-  const scrollable = candidates.filter(({ variant, widthScale }) => variant.fontSize * widthScale >= minimum);
-  const fitting = fits.length > 0;
-  const eligible = fitting ? fits : scrollable;
-  const score = (candidate: (typeof candidates)[number]) =>
-    candidate.variant.fontSize * Math.min(1, fitting ? candidate.fitScale : candidate.widthScale);
-  // Stable tie: keep the authored direction when both variants are equally readable.
-  const selected = eligible.reduce<(typeof candidates)[number] | undefined>(
-    (best, candidate) => (!best || score(candidate) > score(best) ? candidate : best),
-    undefined,
-  );
-  if (selected === undefined) return undefined;
-  const scale = Math.min(
-    Math.max(1, minimum / selected.variant.fontSize),
-    fitting ? selected.fitScale : selected.widthScale,
-  );
-  return { variant: selected.variant, widthPx: selected.variant.width * scale };
+  // Preserve the authored direction when both layouts fit. Never trade label
+  // size for a height cap (the conversation itself is vertically scrollable).
+  return candidates.find((candidate) => candidate.fits) ?? candidates[0];
 }
 
 /** mmdc's default 800px viewport leaves 784px after page margins. Rasterize wider SVGs at sufficient pixel density. */
@@ -82,5 +127,5 @@ export function diagramRasterScale(bounds: DiagramBounds | undefined): number {
   const browserWidth = Math.min(784, bounds.width);
   const browserHeight = (browserWidth * bounds.height) / bounds.width;
   const pixelBudgetScale = Math.floor(Math.sqrt(15_000_000 / (browserWidth * browserHeight)));
-  return Math.max(1, Math.min(4, Math.ceil(bounds.width / browserWidth), pixelBudgetScale));
+  return Math.max(1, Math.min(4, Math.ceil((2 * bounds.width) / browserWidth), pixelBudgetScale));
 }

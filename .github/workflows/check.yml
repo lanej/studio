@@ -239,8 +239,15 @@ jobs:
           PUPPETEER_SKIP_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/mermaid-cli" --no-audit --no-fund @mermaid-js/mermaid-cli@12.2.0
           echo "PUPPETEER_EXECUTABLE_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/mermaid-cli/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Verify Mermaid layout across live Zellij viewport sizes
+      - name: Verify Mermaid label size across live Zellij viewport sizes
+        env:
+          MERMAID_VIEWPORT_CAPTURE: ${{ runner.temp }}/mermaid-viewport.ansi
         run: bun acceptance/mermaid-viewport.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mermaid-viewport-zellij
+          path: ${{ runner.temp }}/mermaid-viewport.ansi
       - name: Verify the native document workflow
         run: |
           bun run test:documents-native -- --output "$RUNNER_TEMP/document-evidence"

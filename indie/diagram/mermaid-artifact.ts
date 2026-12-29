@@ -24,7 +24,7 @@ interface RenderOptions {
   signal?: AbortSignal;
   executable?: string;
   timeoutMs?: number;
-  appearance?: StudioConfig["display"]["mermaid"];
+  appearance?: Pick<StudioConfig["display"]["mermaid"], "theme" | "background">;
 }
 
 const rendererPolicy = {
@@ -169,7 +169,7 @@ export async function renderMermaidArtifact(
   const digest = createHash("sha256").update(source, "utf8").digest("hex");
   const directory = resolve(root, digest);
   const renderDirectory = `rendered-${createHash("sha256")
-    .update(JSON.stringify({ config: siteConfig, background: background.toUpperCase(), rasterPolicy: 1 }))
+    .update(JSON.stringify({ config: siteConfig, background: background.toUpperCase(), rasterPolicy: 2 }))
     .digest("hex")}`;
   await mkdir(directory, { recursive: true, mode: 0o700 });
   if (!(await lstat(directory)).isDirectory()) throw new Error("Mermaid artifact path is not a directory");
