@@ -401,11 +401,14 @@ await test("local checklist reports persist, respect revisions and reset only ch
     { key: "docs", status: "blocked" },
   ]);
   assert.match(JSON.stringify(result.content), /1\/3 done.*Review the change/u);
+  // A second status mutation reuses the original token, with no read or capture between writes.
+  await report([{ key: "review", status: "blocked" }], original);
+  await report([{ key: "review", status: "in_progress" }], original);
   assert.deepEqual(snapshot(), original);
   assert.deepEqual(store.get(record.id).localProgress, { change: "done", review: "in_progress", docs: "blocked" });
   const resumed = await prompt();
   assert.match(resumed, /update_plan_progress/u);
-  assert.match(resumed, /"review":"in_progress"/u);
+  assert.match(JSON.stringify(await runner.emitContext([])), /review\\?":\\?"in_progress/u);
   await assert.rejects(
     report([
       { key: "review", status: "done" },
@@ -1313,7 +1316,15 @@ Use the current grant.
   await writeFile(plan, proposal);
   await command.handler("", ctx);
   assert.deepEqual(store.get(record.id), updated);
-  await lead.assess({ coverage: readySpecification(record.revision).draft.coverage });
+  const coverage = readySpecification(record.revision).draft.coverage;
+  assert(coverage !== undefined);
+  const first = coverage.assessments[0];
+  assert(first !== undefined);
+  first.reason = "Retained evidence from the staging grant fixture.";
+  await lead.assess({ coverage });
+  const resumedContext = JSON.stringify(await runner.emitContext([]));
+  assert.match(resumedContext, /Saved property assessments/u);
+  assert.match(resumedContext, /Retained evidence from the staging grant fixture/u);
   const ready = store.get(record.id);
   assert.equal(handoffDraft(ready, true).tasks[0]?.key, "enforce-grants");
   const approve = () =>
