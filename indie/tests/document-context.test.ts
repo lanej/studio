@@ -35,34 +35,34 @@ const revised: DocumentSnapshot = {
   markdown: initial.markdown.replace("Verified result 3", "Verified changed result 3"),
 };
 function baseline(content: string | undefined): Message {
-  assert.ok(content);
+  assert(content !== undefined);
   return { role: "custom", customType: baselineType, display: false, timestamp: 0, content };
 }
 
-test("unchanged content is not reinjected; deltas require a visible exact base", () => {
+await test("unchanged content is not reinjected; deltas require a visible exact base", () => {
   const first = baseline(documentUpdates([], [initial]));
   assert.equal(documentUpdates([first], [initial]), undefined);
   const change = documentUpdates([first], [revised]);
-  assert.ok(change);
-  assert.ok(change?.includes("Verified changed result 3"));
-  assert.ok(change?.includes("baseRevision"));
+  assert(change !== undefined);
+  assert.ok(change.includes("Verified changed result 3"));
+  assert.ok(change.includes("baseRevision"));
   assert.ok(change.length < initial.markdown.length / 3);
   assert.equal(documentUpdates([first, baseline(change)], [revised]), undefined);
   // Compaction or branch navigation can leave a delta without its base.
   const recovery = documentUpdates([baseline(change)], [revised]);
-  assert.ok(recovery?.includes(JSON.stringify(revised.markdown)));
+  assert(recovery?.includes(JSON.stringify(revised.markdown)) === true);
   assert.ok(
     documentUpdates([first], [{ ...initial, ref: { ...ref, ownerId: "other" } }])?.includes(
       initial.markdown.slice(0, 10),
-    ),
+    ) === true,
   );
   const protectedDocument = { ...revised, revision: "c".repeat(64), writable: false };
   const metadata = documentUpdates([first, baseline(change)], [protectedDocument]);
-  assert.ok(metadata?.includes('"patch":""'));
+  assert(metadata?.includes('"patch":""') === true);
   assert.equal(documentUpdates([first, baseline(change), baseline(metadata)], [protectedDocument]), undefined);
 });
 
-test("a plan save receipt is compact and read history retains the baseline only if visible", () => {
+await test("a plan save receipt is compact and read history retains the baseline only if visible", () => {
   assert.ok(planSaveReceipt(initial).includes(initial.revision));
   assert.ok(planSaveReceipt(initial).length < 500);
   const read: Message = {
@@ -75,10 +75,25 @@ test("a plan save receipt is compact and read history retains the baseline only 
     details: {},
   };
   assert.equal(documentUpdates([read], [initial]), undefined);
-  assert.ok(documentUpdates([{ ...read, content: [{ type: "text", text: "Output omitted" }] }], [initial]));
-  assert.ok(documentUpdates([{ ...read, isError: true }], [initial]));
+  assert.notEqual(
+    documentUpdates([{ ...read, content: [{ type: "text", text: "Output omitted" }] }], [initial]),
+    undefined,
+  );
+  assert.notEqual(documentUpdates([{ ...read, isError: true }], [initial]), undefined);
   assert.equal(documentUpdates([{ ...read, toolName: "read_studio_documents" }], [initial]), undefined);
   const user: Message = { role: "user", content: [{ type: "text", text: "Work now" }], timestamp: 1 };
   const context = baseline(documentUpdates([], [initial]));
   assert.deepEqual(positionDocumentBaselines([user, context]), [context, user]);
+});
+
+await test("a saved baseline precedes the custom turn that triggered it", () => {
+  const trigger: Message = {
+    role: "custom",
+    customType: "fixture:frozen-discovery",
+    display: false,
+    timestamp: 1,
+    content: "The operator froze the Morris specification.",
+  };
+  const context = baseline(documentUpdates([], [initial]));
+  assert.deepEqual(positionDocumentBaselines([trigger, context]), [context, trigger]);
 });

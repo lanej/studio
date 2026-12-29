@@ -27,8 +27,8 @@ function digest(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-export function documentMetadata({ markdown: _markdown, ...metadata }: DocumentSnapshot) {
-  return metadata;
+export function documentMetadata({ ref, revision, writable, reason }: z.infer<typeof metadataSchema>) {
+  return { ref, revision, writable, ...(reason === undefined ? {} : { reason }) };
 }
 
 function key(document: Pick<DocumentSnapshot, "ref">): string {
@@ -49,7 +49,8 @@ function visibleDocuments(messages: readonly Message[]): Map<string, DocumentSna
     if (message.role === "assistant") {
       for (const part of message.content) {
         if (part.type !== "toolCall" || part.name !== "draft_implementation_plan") continue;
-        const { expectedRevision: _revision, ...candidate } = part.arguments;
+        const candidate = { ...part.arguments };
+        delete candidate["expectedRevision"];
         const draft = draftSchema.safeParse(candidate);
         if (draft.success) planCalls.set(part.id, renderPlan(draft.data));
       }
@@ -99,7 +100,7 @@ function visibleDocuments(messages: readonly Message[]): Map<string, DocumentSna
           receipt.data.ref.kind === DocumentKind.Plan &&
           receipt.data.digest === digest(markdown)
         ) {
-          const { digest: _digest, ...metadata } = receipt.data;
+          const metadata = documentMetadata(receipt.data);
           documents.set(key(metadata), { ...metadata, markdown });
         }
       }
@@ -129,12 +130,21 @@ export function documentUpdates(
   return updates.length === 0 ? undefined : snapshotHeading + JSON.stringify(updates);
 }
 
-/** Keep Pi's most recent genuine user input last among user messages. Move only our own durable context. */
+export function isPlanningTurnInput(message: Message): boolean {
+  return message.role === "user" || (message.role === "custom" && message.customType !== baselineType);
+}
+
+/** Pi also sends custom turn triggers as user messages. Keep their instruction after our snapshot. */
 export function positionDocumentBaselines(messages: readonly Message[]): Message[] {
   const result: Message[] = [];
   for (const message of messages) {
     const last = result.at(-1);
-    if (message.role === "custom" && message.customType === baselineType && last?.role === "user") {
+    if (
+      message.role === "custom" &&
+      message.customType === baselineType &&
+      last !== undefined &&
+      isPlanningTurnInput(last)
+    ) {
       result.splice(result.length - 1, 0, message);
     } else {
       result.push(message);

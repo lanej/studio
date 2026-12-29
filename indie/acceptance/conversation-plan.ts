@@ -84,7 +84,7 @@ const server = Bun.serve({
             .map(messageText)
             .flatMap((text) => text.split("\n"))
             .findLast((line) => line.startsWith(prefix));
-          assert.ok(manifest);
+          assert(manifest !== undefined, "Expected the current planning manifest");
           const expectedRevision = documentRevision(manifest.slice(prefix.length), "plan");
           assert(
             !request.messages

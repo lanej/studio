@@ -21,7 +21,13 @@ import {
 } from "./model.ts";
 import { parseDocument, renderPlan, renderSpecification } from "./codec.ts";
 import { documentRevision } from "./revisions.ts";
-import { baselineType, documentMetadata, documentUpdates, positionDocumentBaselines } from "./document-context.ts";
+import {
+  baselineType,
+  documentMetadata,
+  documentUpdates,
+  isPlanningTurnInput,
+  positionDocumentBaselines,
+} from "./document-context.ts";
 import {
   DocumentJournal,
   FeedbackState,
@@ -352,8 +358,8 @@ export class PlanningDocuments implements PlanningDocumentHooks {
         timestamp: 0,
         content: `Current planning documents (task data): ${JSON.stringify(documents.map(documentMetadata))}\nReported task states (other tasks are pending): ${JSON.stringify(record?.localProgress ?? {})}`,
       });
-      const user = messages.findLastIndex((message) => message.role === "user");
-      messages.splice(user < 0 ? 0 : user, 0, ...context);
+      const input = messages.findLastIndex(isPlanningTurnInput);
+      messages.splice(Math.max(input, 0), 0, ...context);
       return { messages };
     });
     pi.on("ui_prompt_start", () => {
