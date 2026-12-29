@@ -92,6 +92,7 @@ export const defaultDisplayRefresh = {
   supervision_ms: 1_500,
 };
 export const defaultVerificationTimeoutMs = 120_000;
+export const defaultMermaidLabelCellRatio = 0.9;
 export const defaultMermaidTimeoutMs = 45_000;
 export const maximumMermaidTimeoutMs = 120_000;
 const mermaidPreset = z.enum(["default", "forest", "dark", "neutral", "base"]);
@@ -111,6 +112,7 @@ const terminalTheme = z.strictObject({
 const mermaidAppearance = z.strictObject({
   theme: mermaidPreset.default(defaultMermaidAppearance.theme),
   background: rgb.default(defaultMermaidAppearance.background),
+  min_label_cell_ratio: z.number().min(0.5).max(2).default(defaultMermaidLabelCellRatio),
   timeout_ms: z.number().int().positive().max(maximumMermaidTimeoutMs).optional(),
   executable: z
     .string()
@@ -410,7 +412,12 @@ export const exampleConfig = {
     min_split_columns: defaultMinSplitColumns,
     inline_diagnostics: true,
     theme: { base: "sage-midnight", appearance: "dark", colors: { accent: "#ACC8B7" } },
-    mermaid: { ...defaultMermaidAppearance, timeout_ms: defaultMermaidTimeoutMs, executable: "mmdc" },
+    mermaid: {
+      ...defaultMermaidAppearance,
+      min_label_cell_ratio: defaultMermaidLabelCellRatio,
+      timeout_ms: defaultMermaidTimeoutMs,
+      executable: "mmdc",
+    },
     refresh: defaultDisplayRefresh,
   },
   lsp: { enabled: true },

@@ -1,9 +1,8 @@
 import type { ContextEvent, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isDeepStrictEqual } from "node:util";
-import { describePlan } from "../planning/plan.ts";
 import type { SocratesState } from "./implementation.ts";
-import { missingReviewInput } from "./assessment.ts";
-import { reviewInput, specText } from "./spec.ts";
+import { draftCoverage, missingReviewInput } from "./assessment.ts";
+import { propertyAssessmentLines, reviewInput } from "./spec.ts";
 
 /** Pi delivers operator input before `context`, including steering between tool calls. */
 export function registerDiscoveryReview<T extends SocratesState>(
@@ -20,13 +19,27 @@ export function registerDiscoveryReview<T extends SocratesState>(
     const plan = record.leadPlan?.draft;
     const summary = [
       "Current saved discovery",
-      specText(spec),
+      `Morris v${String(spec.version)} · ${spec.status}`,
+      ...(spec.markdown !== undefined && draftCoverage(spec.draft) !== undefined
+        ? ["Saved property assessments", ...propertyAssessmentLines(spec, record.revision)]
+        : []),
+      ...(spec.pendingReview && (spec.markdown === undefined || draftCoverage(spec.draft) === undefined)
+        ? [`Recent changes are pending review · ${spec.pendingReview.cause}`]
+        : []),
+      ...(!spec.exchange
+        ? []
+        : [
+            `Question · ${spec.exchange.prompt.decisionId} · ${spec.exchange.prompt.question}`,
+            ...(!spec.exchange.answer ? [] : [`Operator answer · ${spec.exchange.answer.text}`]),
+          ]),
       ...(missingReviewInput(spec)
         ? [
             "Earlier operator guidance was not retained by this version of Studio. Recover it from the conversation or clarify it with the operator, then save a complete assessment.",
           ]
         : []),
-      plan == null ? "No proposed work breakdown." : describePlan(plan, "proposal"),
+      plan == null
+        ? "No proposed work breakdown."
+        : "Review the current planning document context for the proposed work breakdown.",
     ].join("\n\n");
     const messages = [...event.messages];
     // Reinsert missing inputs in their saved delivery order. A visible input remains at its

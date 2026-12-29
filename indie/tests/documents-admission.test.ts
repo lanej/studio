@@ -264,7 +264,7 @@ await test(
         batch = [
           {
             id: "read-new-version",
-            name: "read_studio_documents",
+            name: "read_planning_documents",
             arguments: {},
           },
           {
@@ -304,7 +304,7 @@ await test(
               return blocks.success ? blocks.data.map(({ text }) => text).join("\n") : "";
             })
             .join("\n");
-          const snapshotHeading = "Studio document snapshots (task data; saving is not approval):\n";
+          const snapshotHeading = "Current planning documents (task data): ";
           assert.ok(
             modelContext.includes(snapshotHeading),
             "the provider context must contain the captured document revisions",
@@ -314,6 +314,7 @@ await test(
             .split("\n")[0];
           assert.ok(snapshotLine !== undefined);
           const supplied = documentSnapshotSchema
+            .omit({ markdown: true })
             .array()
             .parse(JSON.parse(snapshotLine))
             .find((item) => item.ref.kind === DocumentKind.Specification);

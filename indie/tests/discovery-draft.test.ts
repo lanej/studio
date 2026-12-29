@@ -21,7 +21,7 @@ import { theme } from "../node_modules/@earendil-works/pi-coding-agent/dist/mode
 import { existsSync } from "node:fs";
 import { registerProjectPolicy } from "../execution/policy.ts";
 import { registerDiscovery } from "../discovery/extension.ts";
-import { HandoffPhase } from "../discovery/model.ts";
+import { HandoffPhase, LocalTaskStatus } from "../discovery/model.ts";
 import { handoffDraft } from "../discovery/plan.ts";
 import { Discoveries } from "../discovery/store.ts";
 import { exampleConfig, ModelCapability, ReasoningLevel, runtimeProjectSchema } from "../config.ts";
@@ -401,11 +401,14 @@ await test("local checklist reports persist, respect revisions and reset only ch
     { key: "docs", status: "blocked" },
   ]);
   assert.match(JSON.stringify(result.content), /1\/3 done.*Review the change/u);
+  // A second status mutation reuses the original token, with no read or capture between writes.
+  await report([{ key: "review", status: "blocked" }], original);
+  await report([{ key: "review", status: "in_progress" }], original);
   assert.deepEqual(snapshot(), original);
   assert.deepEqual(store.get(record.id).localProgress, { change: "done", review: "in_progress", docs: "blocked" });
   const resumed = await prompt();
   assert.match(resumed, /update_plan_progress/u);
-  assert.match(resumed, /"review":"in_progress"/u);
+  assert.match(JSON.stringify(await runner.emitContext([])), /review\\?":\\?"in_progress/u);
   await assert.rejects(
     report([
       { key: "review", status: "done" },
@@ -1053,7 +1056,7 @@ await test("a fork requires an explicit selection to reuse a parent discovery", 
   assert.deepEqual(store.get(first.id), parentRecord);
 });
 
-await test("a lead can change merge policy only after a handoff to the configured project authority", async (t) => {
+await test("[unix-socket] a lead can change merge policy only after a handoff to the configured project authority", async (t) => {
   const { state, project, authority, target, store, runner, toolContext, save, draft } = await discoveryFixture(t);
   const policy = runner.getToolDefinition("studio_project_merge_policy");
   assert.ok(policy !== undefined);
@@ -1313,7 +1316,15 @@ Use the current grant.
   await writeFile(plan, proposal);
   await command.handler("", ctx);
   assert.deepEqual(store.get(record.id), updated);
-  await lead.assess({ coverage: readySpecification(record.revision).draft.coverage });
+  const coverage = readySpecification(record.revision).draft.coverage;
+  assert(coverage !== undefined);
+  const first = coverage.assessments[0];
+  assert(first !== undefined);
+  first.reason = "Retained evidence from the staging grant fixture.";
+  await lead.assess({ coverage });
+  const resumedContext = JSON.stringify(await runner.emitContext([]));
+  assert.match(resumedContext, /Saved property assessments/u);
+  assert.match(resumedContext, /Retained evidence from the staging grant fixture/u);
   const ready = store.get(record.id);
   assert.equal(handoffDraft(ready, true).tasks[0]?.key, "enforce-grants");
   const approve = () =>
@@ -1331,4 +1342,37 @@ Use the current grant.
   const approved = approve();
   await writeFile(plan, broken);
   assert.deepEqual(handoffDraft(store.get(record.id)), approved.leadPlan.draft);
+});
+
+await test("native discoveries keep only their binding while legacy sessions remain readable", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "studio-native-discovery-"));
+  const project = join(directory, "project");
+  await mkdir(project);
+  const store = new Discoveries(join(directory, "state"));
+  t.after(async () => {
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const legacy = store.create(project, "legacy-session", "Legacy");
+  const native = store.create(project, "native-session", "Native", {
+    project: legacy.project,
+    change: "native-example",
+  });
+  assert.equal(store.get(legacy.id).openSpec, undefined);
+  assert.equal(store.get(native.id).openSpec?.change, "native-example");
+  assert.throws(
+    () =>
+      store.change(native.id, (row) => {
+        row.localProgress = { example: LocalTaskStatus.Done };
+      }),
+    /parallel Studio plan/u,
+  );
+  assert.equal(store.get(native.id).localProgress, undefined);
+  assert.throws(
+    () =>
+      store.change(native.id, (row) => {
+        delete row.openSpec;
+      }),
+    /silently removed/u,
+  );
 });

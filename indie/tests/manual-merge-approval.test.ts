@@ -118,7 +118,7 @@ async function manualDelivery(t: TestContext) {
   };
 }
 
-await test("manual consent records the ready PR and head once despite an unrelated heartbeat", async (t) => {
+await test("[unix-socket] manual consent records the ready PR and head once despite an unrelated heartbeat", async (t) => {
   const f = await manualDelivery(t);
   f.service.onRead = () => {
     f.store.change(f.id, (row) => {

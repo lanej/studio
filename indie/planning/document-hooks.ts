@@ -1,9 +1,9 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Attempt } from "../execution/interactive-attempts.ts";
 import type { OperationWitness } from "./operation-witness.ts";
-import type { DocumentKind, DocumentOwnerKind } from "./model.ts";
+import type { DocumentKind, DocumentOwnerKind, DocumentSnapshot } from "./model.ts";
 
-export const documentReadTool = "read_studio_documents";
+export const documentReadTool = "read_planning_documents";
 export const documentOutcomeTool = "document_feedback_outcome";
 
 export interface DocumentState {
@@ -13,6 +13,7 @@ export interface DocumentState {
   leadPlan?: Attempt["leadPlan"];
   planSpecificationRevision?: string | undefined;
   approved?: string | undefined;
+  localProgress?: Record<string, string> | undefined;
   handoff?: { phase: string } | undefined;
 }
 export interface DocumentOwner {
@@ -45,7 +46,7 @@ export interface PlanningDocumentHooks {
   capture(ctx: ExtensionContext): void;
   pending(): boolean;
   assertAgent(kind: DocumentKind, record: DocumentState, ctx: ExtensionContext, expectedRevision?: string): void;
-  committed(kind: DocumentKind, ctx: ExtensionContext): void;
+  committed(kind: DocumentKind, ctx: ExtensionContext): DocumentSnapshot | undefined;
   onPromptAdmission(listener: (admission: DocumentPromptAdmission, ctx: ExtensionContext) => void): () => void;
 }
 const hooks = new WeakMap<ExtensionAPI, PlanningDocumentHooks>();

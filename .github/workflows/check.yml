@@ -130,6 +130,14 @@ jobs:
         with:
           name: diff-readability-${{ matrix.bun }}
           path: ${{ runner.temp }}/diff-evidence
+      - name: Verify sustained Morris refinement
+        if: matrix.bun == 'minimum'
+        run: bun acceptance/morris-refinement.ts > "$RUNNER_TEMP/morris-refinement.json"
+      - uses: actions/upload-artifact@v4
+        if: matrix.bun == 'minimum'
+        with:
+          name: morris-refinement
+          path: ${{ runner.temp }}/morris-refinement.json
       - name: Verify live Indie context policy settings
         run: |
           bun acceptance/idle-settings.ts --output "$RUNNER_TEMP/idle-settings"
@@ -235,6 +243,23 @@ jobs:
           echo "$RUNNER_TEMP/studio-terminal-tools/bin" >> "$GITHUB_PATH"
       - name: Verify scrolling images in live Zellij
         run: bun acceptance/streaming-images.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install Mermaid CLI for viewport acceptance
+        run: |
+          PUPPETEER_SKIP_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/mermaid-cli" --no-audit --no-fund @mermaid-js/mermaid-cli@12.2.0
+          echo "PUPPETEER_EXECUTABLE_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/mermaid-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Verify Mermaid label size across live Zellij viewport sizes
+        env:
+          MERMAID_VIEWPORT_CAPTURE: ${{ runner.temp }}/mermaid-viewport.ansi
+        run: bun acceptance/mermaid-viewport.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mermaid-viewport-zellij
+          path: ${{ runner.temp }}/mermaid-viewport.ansi
       - name: Verify the native document workflow
         run: |
           bun run test:documents-native -- --output "$RUNNER_TEMP/document-evidence"

@@ -4,7 +4,7 @@ import { completionSchema, messageText, type Completion, type CompletionMessage 
 
 export { completionSchema, messageText };
 export type CompletionRequest = Completion;
-export const READ_TOOL = "read_studio_documents";
+export const READ_TOOL = "read_planning_documents";
 export const DRAFT_TOOL = "draft_socrates_specification";
 export const RESUME_DRAFT = "Resume Morris discovery for the accepted Beads task.";
 export const RESUME_ANSWER = "Resume Morris discovery using the recorded operator answer.";

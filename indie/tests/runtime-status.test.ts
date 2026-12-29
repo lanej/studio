@@ -44,7 +44,7 @@ test("usage history groups recorded minutes into rolling hours and ages out idle
   expect(readUsageSnapshot(db, now + 1_440 * minute)).toEqual({ usage: null, tokenHistory: null });
 });
 
-test("runtime status reports scheduler state and retains details for attempts in the snapshot", async () => {
+test("[unix-socket] runtime status reports scheduler state and retains details for attempts in the snapshot", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "studio-runtime-status-"));
   const state = join(scratch, "state");
   const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));

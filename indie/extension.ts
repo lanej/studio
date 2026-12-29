@@ -67,7 +67,13 @@ export async function loadLeadKeybindings(): Promise<PaneKeybindings> {
 
 export default async function studioExtension(pi: ExtensionAPI, managed?: ManagedLead): Promise<void> {
   const config = await loadStartupConfig();
-  registerStudio(pi, managed, config?.keybindings ?? defaultPaneKeybindings, config?.profile);
+  registerStudio(
+    pi,
+    managed,
+    config?.keybindings ?? defaultPaneKeybindings,
+    config?.profile,
+    config?.display.mermaid.min_label_cell_ratio,
+  );
   if (managed === undefined) await registerPersonalMemory(pi);
 }
 
@@ -76,6 +82,7 @@ export function registerStudio(
   managed: ManagedLead | undefined,
   keybindings: PaneKeybindings,
   startupProfile?: StudioConfig["profile"],
+  startupMermaidRatio?: number,
 ): OpenTasks {
   registerPlanningDocuments(pi);
   registerAttendance(pi);
@@ -169,7 +176,7 @@ export function registerStudio(
   );
   registerDiagrams(pi, keybindings.diagram);
   registerMermaidPreview(pi);
-  registerMermaidTool(pi);
+  registerMermaidTool(pi, keybindings.diagram, startupMermaidRatio);
   registerSearchRendering(pi);
   registerCodemodeRendering(pi);
   registerFetchRendering(pi);

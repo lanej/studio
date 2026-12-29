@@ -195,8 +195,24 @@ await test(
       assert.deepEqual(await host.save(request), accepted, "lost save reply reconciles to the original acceptance");
       await assert.rejects(host.save({ ...request, markdown: renderPlan(original) }), /operation ID already belongs/u);
 
-      const read = runner.getToolDefinition("read_studio_documents");
+      const read = runner.getToolDefinition("read_planning_documents");
       assert.ok(read !== undefined);
+      const revisionOnly = await read.execute(
+        "revision-only",
+        { kind: DocumentKind.Plan, revisionOnly: true },
+        undefined,
+        undefined,
+        busy,
+      );
+      assert.match(JSON.stringify(revisionOnly.content), new RegExp(accepted.revision, "u"));
+      assert.doesNotMatch(JSON.stringify(revisionOnly.content), /markdown|Operator's accepted change/u);
+      const selectedTask = await read.execute("task-only", { taskKeys: ["change"] }, undefined, undefined, busy);
+      assert.match(JSON.stringify(selectedTask.content), /A bounded change/u);
+      assert.doesNotMatch(JSON.stringify(selectedTask.content), /markdown|Operator's accepted change/u);
+      assert.throws(
+        () => read.execute("missing-task", { taskKeys: ["missing"] }, undefined, undefined, busy),
+        /existing plan task keys/u,
+      );
       // A single model batch can read B before trying to save a candidate prepared from A.
       // Executing its read must not silently retoken that already prepared candidate.
       await read.execute("read-before-stale-write", {}, undefined, undefined, busy);
