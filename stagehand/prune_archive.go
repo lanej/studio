@@ -46,6 +46,7 @@ func (p *policy) pruneArchivedCandidates(config archiveSettings) (map[string]pru
 	}
 
 	candidates := make(map[string]pruneArchiveCandidate)
+	eligibleTasks := []task{}
 
 	for _, t := range tasks {
 		if t.State != taskActive || t.Agent != "codex" || archivedAt[t.OwnerID] <= 0 {
@@ -56,16 +57,20 @@ func (p *policy) pruneArchivedCandidates(config archiveSettings) (map[string]pru
 			continue
 		}
 
-		reports, err := p.taskReports([]task{t})
-		if err != nil {
-			return nil, err
-		}
+		eligibleTasks = append(eligibleTasks, t)
+	}
 
-		if len(reports) != 1 || reports[0]["observation"] != "available" {
+	reports, err := p.taskReports(eligibleTasks)
+	if err != nil {
+		return nil, err
+	}
+
+	for i, t := range eligibleTasks {
+		if reports[i]["observation"] != "available" {
 			continue
 		}
 
-		path, ok := reports[0]["observed_path"].(gitText)
+		path, ok := reports[i]["observed_path"].(gitText)
 		if !ok {
 			return nil, errors.New("archive task path unavailable")
 		}

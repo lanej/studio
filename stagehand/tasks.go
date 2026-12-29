@@ -268,10 +268,10 @@ func (p *policy) activeAt(path, forceTaskID string) (bool, error) {
 		return false, err
 	}
 
-	return p.activeAmong(tasks, path, forceTaskID, p.observedTaskPath)
+	return p.activeAmong(tasks, path, forceTaskID, p.observedTaskPath, nil)
 }
 
-func (p *policy) activeAmong(tasks []task, path, forceTaskID string, taskPath func(task) (string, error)) (bool, error) {
+func (p *policy) activeAmong(tasks []task, path, forceTaskID string, taskPath func(task) (string, error), match *task) (bool, error) {
 	path, err := canonical(path)
 	if err != nil {
 		return false, err
@@ -296,6 +296,10 @@ func (p *policy) activeAmong(tasks []task, path, forceTaskID string, taskPath fu
 			gitdir, err = p.gitDirAt(path)
 			if err != nil {
 				if string(t.Path) == path {
+					if match != nil {
+						*match = t
+					}
+
 					return true, nil
 				}
 
@@ -358,6 +362,10 @@ func (p *policy) activeAmong(tasks []task, path, forceTaskID string, taskPath fu
 		}
 
 		if protected {
+			if match != nil {
+				*match = t
+			}
+
 			return true, nil
 		}
 	}
@@ -791,35 +799,56 @@ func (p *policy) prepareFinish(path string) (selected task, resultErr error) {
 	return selected, saveTask(selected)
 }
 
-func (p *policy) observeTaskIdentity(path gitText, id string) (string, bool, error) {
-	// rationale: Without its own Git entry, a directory can resolve to an enclosing checkout's Git directory.
+type taskRegistration struct {
+	dir, owner string
+}
+
+func (p *policy) inspectTaskRegistration(path gitText) (taskRegistration, error) {
+	// Without its own Git entry, a directory can resolve to an enclosing checkout.
 	if _, err := os.Lstat(filepath.Join(filepath.Clean(string(path)), ".git")); err != nil {
-		return "", false, err
+		return taskRegistration{}, err
 	}
 
 	dir, err := p.gitDirAt(string(path))
 	if err != nil {
-		return "", false, err
+		return taskRegistration{}, err
 	}
+
+	registration := taskRegistration{dir: dir}
 
 	owner, err := registrationOwner(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		//nolint:gosec // rationale: Match the task's native lock before the manager pins the durable registration marker.
+		//nolint:gosec // rationale: The native lock is secondary identity evidence.
 		reason, lockErr := os.ReadFile(filepath.Join(dir, "locked"))
 		if errors.Is(lockErr, os.ErrNotExist) {
-			return dir, false, nil
+			return registration, nil
 		}
 
-		if lockErr != nil || strings.TrimSpace(string(reason)) != "worktree-manager:"+id {
-			return dir, false, lockErr
+		if lockErr != nil {
+			return registration, lockErr
 		}
-	} else if err != nil || owner != id {
-		return dir, false, err
+
+		if token, ok := strings.CutPrefix(strings.TrimSpace(string(reason)), "worktree-manager:"); ok {
+			registration.owner = token
+		}
+
+		return registration, nil
 	}
 
-	backlinkErr := verifyRegistrationBacklink(dir, string(path))
+	registration.owner = owner
 
-	return dir, backlinkErr == nil, backlinkErr
+	return registration, err
+}
+
+func (p *policy) observeTaskIdentity(path gitText, id string) (string, bool, error) {
+	registration, err := p.inspectTaskRegistration(path)
+	if err != nil || registration.owner != id {
+		return registration.dir, false, err
+	}
+
+	backlinkErr := verifyRegistrationBacklink(registration.dir, string(path))
+
+	return registration.dir, backlinkErr == nil, backlinkErr
 }
 
 func verifyRegistrationBacklink(dir, checkout string) error {
@@ -863,6 +892,19 @@ func finishRemovedTask(removed *task) error {
 func (p *policy) taskReports(tasks []task) ([]map[string]any, error) {
 	rows := []map[string]any{}
 
+	type inventoryObservation struct {
+		state inventory
+		err   error
+	}
+
+	type registrationObservation struct {
+		registration taskRegistration
+		err          error
+	}
+
+	inventories := map[gitText]inventoryObservation{}
+	registrations := map[gitText]registrationObservation{}
+
 	for _, t := range tasks {
 		data, err := json.Marshal(t)
 		if err != nil {
@@ -883,7 +925,13 @@ func (p *policy) taskReports(tasks []task) ([]map[string]any, error) {
 		row["observed_branch"] = nil
 		row["observation"] = "unknown"
 
-		state, inventoryErr := p.inventory(string(t.Common))
+		observation, found := inventories[t.Common]
+		if !found {
+			observation.state, observation.err = p.inventory(string(t.Common))
+			inventories[t.Common] = observation
+		}
+
+		state, inventoryErr := observation.state, observation.err
 		if inventoryErr != nil {
 			row["observation_error"] = inventoryErr.Error()
 			rows = append(rows, row)
@@ -903,7 +951,20 @@ func (p *policy) taskReports(tasks []task) ([]map[string]any, error) {
 				continue
 			}
 
-			dir, matches, identityErr := p.observeTaskIdentity(path, t.ID)
+			identity, found := registrations[path]
+			if !found {
+				identity.registration, identity.err = p.inspectTaskRegistration(path)
+				registrations[path] = identity
+			}
+
+			dir, identityErr := identity.registration.dir, identity.err
+
+			matches := identityErr == nil && identity.registration.owner == t.ID
+			if matches {
+				identityErr = verifyRegistrationBacklink(dir, string(path))
+				matches = identityErr == nil
+			}
+
 			if !matches {
 				managerLock := checkout["locked"] == gitText("worktree-manager:"+t.ID)
 				recordedCheckout := t.State != taskFinished && t.State != taskRemoved && t.State != taskFailed &&

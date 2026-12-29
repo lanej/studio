@@ -286,12 +286,12 @@ exec sleep 600`)
 
 	plainTablePath := filepath.Join(f.root, "progress-stdout")
 	previewEnv["WORKTREE_TEST_STREAM_CAPTURE"] = plainTablePath
-	progressTerminal := terminalRun("progress-terminal", `exec "$WORKTREE_BINARY" prune >"$WORKTREE_TEST_STREAM_CAPTURE"`)
+	progressTerminal := terminalRun("progress-terminal", `stty cols 120 rows 30 && exec "$WORKTREE_BINARY" prune >"$WORKTREE_TEST_STREAM_CAPTURE"`)
 	progress := progressTerminal.stdout
 	plainTable := f.read(plainTablePath)
 
 	cleanupRequire(t, progressTerminal.code == 0 && progressTerminal.stderr == "", "progress terminal status=%d: %s%s", progressTerminal.code, progressTerminal.stdout, progressTerminal.stderr)
-	cleanupContains(t, progress, "Discovering repositories 0/", "Scanning repositories 0/2 [", "Scanning repositories 1/2 [", "Scanning repositories 2/2 [", "\x1b[36m█", "░", "worktrees")
+	cleanupContains(t, progress, "Discovering repositories 0/", "Scanning repositories 0/2 [", "Scanning repositories 1/2 [", "Scanning repositories 2/2 [", "\x1b[36m█", "░", "worktrees", "Worktrees", "pending", "checking", "dirty /")
 	cleanupContains(t, plainTable, "REPOSITORY", "DISK USAGE", "Repositories checked: 2")
 	cleanupRequire(t, !strings.Contains(progress, "REPOSITORY") && !strings.Contains(progress, "Repositories checked:"), "table leaked to terminal stderr: %s", progress)
 	cleanupRequire(t, !strings.Contains(plainTable, "Discovering repositories") && !strings.Contains(plainTable, "Scanning repositories") && !strings.Contains(plainTable, "\x1b["), "progress or color leaked to redirected stdout: %s", plainTable)

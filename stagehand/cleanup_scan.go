@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	git "github.com/go-git/go-git/v6"
 	"github.com/go-git/go-git/v6/plumbing"
@@ -47,14 +48,18 @@ func (p *policy) scanRegistered(requestedBase string) error {
 
 	// Bound open pack files and concurrent Git processes even on large hosts.
 	var workers sync.WaitGroup
-	for range min(8, runtime.GOMAXPROCS(0), len(paths)) {
+
+	concurrency := min(8, runtime.GOMAXPROCS(0))
+
+	repositoryWorkers := min(concurrency, len(paths))
+	for range repositoryWorkers {
 		workers.Go(func() {
 			for i := range jobs {
 				if p.ctx.Err() != nil {
 					return
 				}
 
-				results[i] <- p.scanRepository(paths[i], requestedBase, taskCheck)
+				results[i] <- p.scanRepository(paths[i], requestedBase, taskCheck, true, concurrency/repositoryWorkers)
 			}
 		})
 	}
@@ -78,33 +83,110 @@ func (p *policy) scanRegistered(requestedBase string) error {
 
 // Resolve each managed task location at most once per preview, including
 // when checking for protected descendants in unrelated repositories.
-func (p *policy) previewTaskCheck() func(string) (bool, error) {
+func (p *policy) previewTaskCheck() func(string) (string, error) {
 	tasks, err := loadTasks()
 	if err != nil {
 		return nil
 	}
 
-	locations := make(map[string]func() (string, error), len(tasks))
+	protected := make([]task, 0, len(tasks))
+	owners := []string{}
+
 	for _, t := range tasks {
+		active, stateErr := t.protected()
+		if stateErr != nil {
+			return nil
+		}
+
+		if !active && !t.ArchiveRetired {
+			continue
+		}
+
+		protected = append(protected, t)
+		if t.Agent == "codex" && t.OwnerID != "" {
+			owners = append(owners, t.OwnerID)
+		}
+	}
+
+	tasks = protected
+
+	// Runtime evidence changes presentation only; an idle or missing thread
+	// is not authorization to release a durable registration.
+	sessions := map[string]archivedSession{}
+
+	var runtimeOwners map[string]codexOwnerObservation
+
+	metadataAvailable := false
+
+	if len(owners) > 0 {
+		if rows, listErr := p.archiveSessions.List(p.ctx); listErr == nil {
+			metadataAvailable = true
+
+			for _, session := range rows {
+				sessions[session.ID] = session
+			}
+		}
+
+		var observeErr error
+
+		runtimeOwners, observeErr = p.observeCodexOwners(owners)
+		if observeErr != nil {
+			runtimeOwners = nil
+		}
+	}
+
+	now := time.Now()
+
+	staleHours, parseErr := strconv.ParseInt(os.Getenv("WORKTREE_MANAGER_TASK_STALE_HOURS"), 10, 64)
+	if parseErr != nil || staleHours < 0 || staleHours > 999999 {
+		staleHours = 24
+	}
+
+	// Resolve the task registrations in one snapshot, including moved checkouts.
+	reports, err := p.taskReports(tasks)
+	if err != nil {
+		return nil
+	}
+
+	locations := make(map[string]func() (string, error), len(tasks))
+	for i, t := range tasks {
+		candidate := t.Path
+		if observed, valid := reports[i]["observed_path"].(gitText); valid {
+			candidate = observed
+		}
+
 		locations[t.ID] = sync.OnceValues(func() (string, error) {
-			return p.observedTaskPath(t)
+			return canonical(string(candidate))
 		})
 	}
 
-	return func(path string) (bool, error) {
-		return p.activeAmong(tasks, path, "", func(t task) (string, error) {
+	return func(path string) (string, error) {
+		var matched task
+
+		active, err := p.activeAmong(tasks, path, "", func(t task) (string, error) {
 			return locations[t.ID]()
-		})
+		}, &matched)
+		if err != nil || !active {
+			return "", err
+		}
+
+		return describeTaskProtection(matched, sessions, runtimeOwners, metadataAvailable, now, staleHours), nil
 	}
 }
 
-func (p *policy) scanRepository(common, requestedBase string, taskCheck func(string) (bool, error)) repositoryScan {
+func (p *policy) scanRepository(common, requestedBase string, taskCheck func(string) (string, error), registered bool, workers int) repositoryScan {
 	resolved, err := filepath.EvalSymlinks(common)
 	if err != nil || !filepath.IsAbs(common) || resolved != common {
 		return repositoryScan{}
 	}
 
-	state, err := p.reconcile(common)
+	var state inventory
+	if registered {
+		state, err = p.reconcile(common)
+	} else {
+		state, err = p.inventory(common)
+	}
+
 	if err != nil || len(state.Worktrees) == 0 || state.Worktrees[0]["bare"] == true {
 		return repositoryScan{}
 	}
@@ -124,13 +206,37 @@ func (p *policy) scanRepository(common, requestedBase string, taskCheck func(str
 		}
 
 		for _, row := range state.Worktrees[1:] {
-			p.scanCheckout(repo, row, taskCheck)
+			scanCheckoutCommit(repo, row)
 		}
 
 		if closeErr := repo.Close(); closeErr != nil {
 			return repositoryScan{}
 		}
 	}
+
+	// Worktrees share a repository, but their read-only native checks are independent.
+	// Registered scans already parallelize repositories; avoid multiplying workers.
+	jobs := make(chan map[string]any, state.LinkedCount)
+	for _, row := range state.Worktrees[1:] {
+		jobs <- row
+	}
+
+	close(jobs)
+
+	var group sync.WaitGroup
+	for range min(workers, state.LinkedCount) {
+		group.Go(func() {
+			for row := range jobs {
+				if p.ctx.Err() != nil {
+					return
+				}
+
+				p.scanCheckout(row, taskCheck)
+			}
+		})
+	}
+
+	group.Wait()
 
 	if state.LinkedCount == 0 {
 		return result
@@ -217,11 +323,9 @@ func originalCommitTime(repo *git.Repository, id plumbing.ObjectID) (int64, bool
 	return ts, ts >= 0
 }
 
-func (p *policy) scanCheckout(repo *git.Repository, row map[string]any, taskCheck func(string) (bool, error)) {
-	path, pathOK := row["worktree"].(gitText)
-
+func scanCheckoutCommit(repo *git.Repository, row map[string]any) {
 	head, headOK := row["HEAD"].(gitText)
-	if !pathOK || !headOK || row["prunable"] != nil {
+	if !headOK || row["prunable"] != nil {
 		return
 	}
 
@@ -229,6 +333,15 @@ func (p *policy) scanCheckout(repo *git.Repository, row map[string]any, taskChec
 		if ts, original := originalCommitTime(repo, id); original {
 			row["commitTime"] = gitText(strconv.FormatInt(ts, 10))
 		}
+	}
+}
+
+func (p *policy) scanCheckout(row map[string]any, taskCheck func(string) (string, error)) {
+	path, pathOK := row["worktree"].(gitText)
+
+	head, headOK := row["HEAD"].(gitText)
+	if !pathOK || !headOK || row["prunable"] != nil {
+		return
 	}
 
 	// Preserve the existing git hash-object cache key without forking Git.
@@ -238,10 +351,10 @@ func (p *policy) scanCheckout(repo *git.Repository, row map[string]any, taskChec
 	}
 
 	if taskCheck != nil {
-		if active, err := taskCheck(string(path)); err == nil {
+		if reason, err := taskCheck(string(path)); err == nil {
 			row["task"] = gitText("clear")
-			if active {
-				row["task"] = gitText("active")
+			if reason != "" {
+				row["task"] = gitText(reason)
 
 				return
 			}
