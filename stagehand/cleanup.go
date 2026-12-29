@@ -611,7 +611,7 @@ func pruneArguments(args []string) ([]string, pruneOptions, error) {
 	var settings pruneOptions
 
 	selectedPath := false
-	values := map[string]bool{"-a": true, "-b": true, "--worktree": true, "--min-size": true, "--conflict-files": true}
+	values := map[string]bool{"-a": true, "-b": true, "--worktree": true, "--min-size": true, "--conflict-files": true, "--task-stale-hours": true}
 	switches := map[string]bool{"--refresh": true, "--wip-push": true, "--accept-dirty": true, "--accept-ignored": true, "--accept-unmerged": true, "--accept-recent": true, "--integrated": true, "--help": true, "-h": true}
 
 	for i := 0; i < len(args); i++ {
@@ -736,6 +736,15 @@ func cleanupInventoryCommon(path string) (string, error) {
 func (p *policy) cleanupInventory(args []string) (int, error) {
 	if len(args) == 2 && args[0] == "scan" {
 		return 0, p.scanRegistered(args[1])
+	}
+
+	if len(args) == 4 && args[0] == "preview" {
+		paths, err := nulFields(args[3])
+		if err != nil {
+			return 1, err
+		}
+
+		return 0, p.scanPaths(paths, args[1], args[2], false)
 	}
 
 	if len(args) != 2 || (args[0] != "identity" && args[0] != "registered" && args[0] != "list") {

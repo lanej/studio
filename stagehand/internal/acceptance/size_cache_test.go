@@ -165,7 +165,7 @@ if [ "$#" = 1 ] && [ "$1" = '+%s' ]; then cat "$WORKTREE_TEST_CLOCK"; else exec 
 		output := cleanupRun(f, f.repo, status, args...)
 		header := cleanupHeader(t, output)
 		line := cleanupLine(t, output, checkout)
-		headAge, sizeAt, ageAt, codexAt := strings.Index(header, "AGE"), strings.Index(header, "DISK USAGE"), strings.Index(header, "SIZE AGE"), strings.Index(header, "CODEX SESSION")
+		headAge, sizeAt, ageAt, codexAt := strings.Index(header, "HEAD AGE"), strings.Index(header, "DISK USAGE"), strings.Index(header, "SIZE AGE"), strings.Index(header, "CODEX SESSION")
 		cleanupRequire(t, headAge >= 0 && sizeAt > headAge && ageAt > sizeAt && codexAt > ageAt && len(line) >= codexAt, "invalid cache report: %s", output)
 		cleanupRequire(t, strings.TrimSpace(line[headAge:sizeAt]) == "2d 3h", "wrong HEAD age: %s", line)
 

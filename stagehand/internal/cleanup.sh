@@ -3,6 +3,7 @@
 set -euo pipefail
 
 AGE_HOURS="${WORKTREE_CLEANUP_AGE_HOURS:-24}"
+TASK_STALE_HOURS="${WORKTREE_TASK_STALE_HOURS:-24}"
 BASE_BRANCH="${WORKTREE_CLEANUP_BASE_BRANCH:-}"
 APPLY=0
 RECHECK=0
@@ -100,6 +101,8 @@ the worktree path (or a subdirectory), plus a count of other matches. Reads
 Codex's local state database without modifying it; unavailable metadata is labeled.
 
   -a HOURS   minimum HEAD commit age (default: 24h; env WORKTREE_CLEANUP_AGE_HOURS)
+  --task-stale-hours HOURS  label known inactive owners stale (default: 24h;
+             env WORKTREE_TASK_STALE_HOURS). Does not release task protection.
   -b BRANCH  base ref for every repository (default: each repository's
              origin/HEAD, else local main/master; env WORKTREE_CLEANUP_BASE_BRANCH)
   --apply, -y  remove eligible checkouts and registrations
@@ -208,6 +211,11 @@ while getopts ":a:b:yh-:" opt; do
                    OPTIND=$(( OPTIND + 1 ))
                    [[ -n "$MIN_SIZE" ]] || { echo "error: min-size requires a size" >&2; exit 1; }
                    ;;
+               task-stale-hours)
+                   [[ "$OPTIND" -le $# ]] || { usage >&2; exit 1; }
+                   TASK_STALE_HOURS="${!OPTIND}"
+                   OPTIND=$(( OPTIND + 1 ))
+                   ;;
                conflict-files)
                    [[ "$OPTIND" -le $# ]] || { usage >&2; exit 1; }
                    CONFLICT_FILES="${!OPTIND}"
@@ -243,6 +251,9 @@ if [[ "$JSON" -eq 1 && "$APPLY" -eq 1 ]]; then
 fi
 [[ "$AGE_HOURS" =~ ^[0-9]+$ ]] \
     || { echo "error: age must be a nonnegative integer" >&2; exit 1; }
+[[ "$TASK_STALE_HOURS" =~ ^[0-9]{1,6}$ ]] \
+    || { echo "error: task-stale-hours must be a nonnegative integer up to 999999" >&2; exit 1; }
+export WORKTREE_MANAGER_TASK_STALE_HOURS="$(( 10#$TASK_STALE_HOURS ))"
 if [[ -n "$MIN_SIZE" ]] && ! MIN_SIZE_KIB="$(parse_min_size "$MIN_SIZE")"; then
     echo "error: invalid or too-large min-size; use a nonnegative size such as 512M or 1GiB" >&2
     exit 1
@@ -295,7 +306,7 @@ removal_urls=() removal_branches=() removal_stale_heads=()
 repositories=() repository_ids=() scan_bases=() scan_ids=() scan_listings=()
 repositories_checked=0 errors=0
 row_status=() row_reason=() row_size=() row_path=()
-row_action=() row_accepted_conditions=()
+row_action=() row_accepted_conditions=() row_task_protection=()
 row_repo=() row_base=()
 row_age=() row_age_seconds=()
 row_codex=()
@@ -304,7 +315,7 @@ row_push=()
 row_kib=() row_registration_head=()
 status_width=6 reason_width=6 size_width=11
 repo_width=10 base_width=4 size_age_width=8
-age_width=3
+age_width=8
 codex_width=13
 push_width=7
 reclaim_kib=0 unknown_sizes=0
@@ -328,9 +339,15 @@ scratch="$(mktemp -d "${TMPDIR:-/tmp}/worktree-cleanup.XXXXXX")"
 
 progress_columns=0
 progress_active=0
+progress_rows=0
+live_lines=0
+live_start=0
+live_header="Worktrees — status / HEAD age / disk usage"
+live_paths=() live_results=()
 progress_fill="" progress_missing="" progress_reset=""
 if [[ -t 2 && "${TERM:-dumb}" != dumb && "$JSON" -eq 0 ]]; then
-    read -r _ progress_columns < <(stty size <&2 2>/dev/null) || progress_columns=80
+    read -r progress_rows progress_columns < <(stty size <&2 2>/dev/null) || progress_columns=80
+    [[ "$progress_rows" =~ ^[1-9][0-9]*$ ]] || progress_rows=24
     [[ "$progress_columns" =~ ^[1-9][0-9]*$ ]] || progress_columns=80
     if [[ -z "${NO_COLOR+x}" ]]; then
         progress_fill=$'\033[36m' progress_missing=$'\033[33m' progress_reset=$'\033[0m'
@@ -338,6 +355,10 @@ if [[ -t 2 && "${TERM:-dumb}" != dumb && "$JSON" -eq 0 ]]; then
 fi
 
 clear_progress() {
+    if (( live_lines )); then
+        printf '\033[%sA\r\033[J' "$live_lines" >&2
+        live_lines=0
+    fi
     if (( progress_active )); then
         printf '\r\033[K' >&2
         progress_active=0
@@ -351,7 +372,7 @@ show_progress() {
 }
 
 repository_progress() {
-    (( progress_columns && $3 )) || return 0
+    (( progress_columns && $3 && !live_lines )) || return 0
     local phase="$1" done_count="$2" total="$3" label count
     local detail="" missing="" skipped=0 width filled complete absent pending
     printf -v count '%*s/%s' "${#total}" "$done_count" "$total"
@@ -396,6 +417,73 @@ repository_progress() {
     show_progress "$label" " [$bar]$detail${progress_missing}$missing${progress_reset}"
 }
 
+# Keep a bounded terminal window rather than scrolling one progress line per
+# check. Full rows remain in the final, sorted report (and JSON is unchanged).
+live_row() {
+    local i="$1" name line path_width=$(( progress_columns / 3 ))
+    printf -v name '%q' "${live_paths[i]#"$REPOSITORY"/}"
+    if (( ${#name} > path_width )); then
+        name="…${name: -$(( path_width - 1 ))}"
+    fi
+    printf -v line '%-*s  %s' "$path_width" "$name" "${live_results[i]:-pending}"
+    printf '%s\033[K' "${line:0:progress_columns-1}" >&2
+}
+
+live_render() {
+    local current="$1" total="${#live_paths[@]}" start=0 limit=$(( progress_rows - 3 )) i
+    (( total && limit > 0 && progress_columns >= 48 )) || return 0
+    if (( current >= limit )); then
+        start=$(( current - limit + 1 ))
+    fi
+    clear_progress
+    live_start="$start"
+    printf '%s\033[K\n' "${live_header:0:progress_columns-1}" >&2
+    live_lines=1
+    for (( i=start; i<total && i<start+limit; i++ )); do
+        live_row "$i"
+        printf '\n' >&2
+        live_lines=$(( live_lines + 1 ))
+    done
+}
+
+live_begin() {
+    (( progress_columns )) || return 0
+    local field candidate
+    live_paths=() live_results=()
+    while IFS= read -r -d '' field; do
+        case "$field" in
+            worktree\ *)
+                candidate="${field#worktree }"
+                [[ "$candidate" != "$REPOSITORY" ]] || continue
+                [[ -z "$TARGET_WORKTREE" || "$candidate" == "$TARGET_WORKTREE" ]] || continue
+                live_paths+=("$candidate")
+                live_results+=("pending")
+                ;;
+        esac
+    done < "$1"
+    live_render 0
+}
+
+live_worktree() {
+    (( progress_columns && ${#live_paths[@]} )) || return 0
+    local i
+    for (( i=0; i<${#live_paths[@]}; i++ )); do
+        if [[ "${live_paths[i]}" == "$1" ]]; then
+            live_results[i]="$2"
+            local offset=$(( i - live_start + 1 )) distance
+            if (( live_lines && offset > 0 && offset < live_lines )); then
+                distance=$(( live_lines - offset ))
+                printf '\033[%sA\r' "$distance" >&2
+                live_row "$i"
+                printf '\033[%sB\r' "$distance" >&2
+            else
+                live_render "$i"
+            fi
+            return 0
+        fi
+    done
+}
+
 # Invoked by the EXIT trap.
 # shellcheck disable=SC2329
 cleanup() {
@@ -414,10 +502,17 @@ check_worktree() {
     [[ "$1" == "$PRIMARY_WORKTREE" ]] && return 0
     checked_worktrees=$(( checked_worktrees + 1 ))
     repository_progress Scanning "$repositories_checked" "${#repositories[@]}"
+    live_worktree "$1" "checking"
+    local previous_rows="${#row_status[@]}"
     if [[ ! -e "$1" && ! -L "$1" ]]; then
         evaluate_stale "$@"
     elif [[ -n "$BASE_BRANCH" || "$WIP_PUSH" -eq 1 ]]; then
         evaluate "$@"
+    fi
+    if (( ${#row_status[@]} > previous_rows )); then
+        live_worktree "$1" "${row_task_protection[previous_rows]:-${row_reason[previous_rows]}} / ${row_age[previous_rows]} / ${row_size[previous_rows]}"
+    else
+        live_worktree "$1" "retained"
     fi
 }
 
@@ -539,6 +634,12 @@ add_row() {
     fi
     row_action+=("$1") row_status+=("$status") row_accepted_conditions+=("$accepted")
     row_reason+=("$2") row_size+=("$size") row_path+=("$4")
+    local protection="" display_reason="$2"
+    if [[ "$2" == "active task" ]]; then
+        protection="${CHECK_TASK_PROTECTION:-managed task protected}"
+        display_reason="$protection"
+    fi
+    row_task_protection+=("$protection")
     row_repo+=("$repo") row_base+=("$base")
     row_age+=("$age") row_age_seconds+=("$age_seconds")
     row_codex+=("$codex")
@@ -552,7 +653,7 @@ add_row() {
     (( ${#repo} > repo_width )) && repo_width=${#repo}
     (( ${#base} > base_width )) && base_width=${#base}
     (( ${#status} > status_width )) && status_width=${#status}
-    (( ${#2} > reason_width )) && reason_width=${#2}
+    (( ${#display_reason} > reason_width )) && reason_width=${#display_reason}
     (( ${#size} > size_width )) && size_width=${#size}
     return 0
 }
@@ -720,11 +821,11 @@ collect_conflicts() {
 }
 
 print_rows() {
-    printf '%s%-*s  %-*s  %-*s  %-*s  %-*s  %*s  %-*s  ' "$CYAN" "$repo_width" REPOSITORY "$base_width" BASE "$status_width" STATUS "$reason_width" REASON "$age_width" AGE "$size_width" "DISK USAGE" "$size_age_width" "SIZE AGE"
+    printf '%s%-*s  %-*s  %-*s  %-*s  %-*s  %*s  %-*s  ' "$CYAN" "$repo_width" REPOSITORY "$base_width" BASE "$status_width" STATUS "$reason_width" REASON "$age_width" "HEAD AGE" "$size_width" "DISK USAGE" "$size_age_width" "SIZE AGE"
     [[ "$WIP_PUSH" -eq 0 ]] || printf '%-*s  ' "$push_width" "PUSH TO"
     printf '%-*s  ' "$codex_width" "CODEX SESSION"
     printf '%s%s\n' PATH "$RESET"
-    local i color status_color unknown _unknown _kib protected=0
+    local i color status_color unknown _unknown _kib protected=0 display_reason
     # Sort numeric KiB rather than rounded display strings, preserving discovery
     # order for ties. Only reporting order changes; removal plans stay intact.
     for (( i=0; i<${#row_status[@]}; i++ )); do
@@ -748,7 +849,8 @@ print_rows() {
         case "${row_action[i]}" in remove|force-remove|wip-push|remove-registration) status_color="$GREEN" ;; esac
         [[ -z "${row_accepted_conditions[i]}" ]] || status_color="$YELLOW"
         [[ "${row_action[i]}" != error ]] || status_color="$RED"
-        printf '%-*s  %-*s  %s%-*s%s  %s%-*s%s  %-*s  %*s  %-*s  ' "$repo_width" "${row_repo[i]}" "$base_width" "${row_base[i]}" "$status_color" "$status_width" "${row_status[i]}" "$RESET" "$color" "$reason_width" "${row_reason[i]}" "$RESET" "$age_width" "${row_age[i]}" "$size_width" "${row_size[i]}" "$size_age_width" "${row_size_age[i]}"
+        display_reason="${row_task_protection[i]:-${row_reason[i]}}"
+        printf '%-*s  %-*s  %s%-*s%s  %s%-*s%s  %-*s  %*s  %-*s  ' "$repo_width" "${row_repo[i]}" "$base_width" "${row_base[i]}" "$status_color" "$status_width" "${row_status[i]}" "$RESET" "$color" "$reason_width" "$display_reason" "$RESET" "$age_width" "${row_age[i]}" "$size_width" "${row_size[i]}" "$size_age_width" "${row_size_age[i]}"
         [[ "$WIP_PUSH" -eq 0 ]] || printf '%-*s  ' "$push_width" "${row_push[i]}"
         printf '%-*s  ' "$codex_width" "${row_codex[i]}"
         printf '%s\n' "${row_path[i]}"
@@ -774,7 +876,7 @@ print_json() {
             "${row_repo[i]}" "${row_base[i]}" "${row_kib[i]}" "${row_size_age[i]}" \
             "${row_age_seconds[i]}" \
             "$codex_metadata" \
-            "${row_status[i]}" "${row_accepted_conditions[i]}" "${row_registration_head[i]}" \
+            "${row_status[i]}" "${row_accepted_conditions[i]}" "${row_registration_head[i]}" "${row_task_protection[i]}" \
             >> "$scratch/json-rows"
     done
     : > "$scratch/json-repositories"
@@ -1002,16 +1104,20 @@ inspect_worktree() {
     CHECK_SIZE_MEASURED=0 CHECK_SIZE_KIB="" CHECK_SIZE_AGE="-"
     CHECK_ACCEPTED_DIRTY=0 CHECK_ACCEPTED_IGNORED=0 CHECK_ACCEPTED_UNMERGED=0 CHECK_ACCEPTED_RECENT=0
     CHECK_ACCEPTED_TASK=0
+    CHECK_TASK_PROTECTION=""
     local task_status=0
     find_archive_candidate "$path"
     if [[ "$APPLY" == 0 && -n "${scan_task:-}" && -z "$CHECK_ARCHIVE_TASK" && -z ${WORKTREE_MANAGER_FORCE_TASK:-} ]]; then
-        [[ "$scan_task" == clear ]] || task_status=1
+        if [[ "$scan_task" != clear ]]; then
+            task_status=1
+            CHECK_TASK_PROTECTION="$scan_task"
+        fi
     else
         check_task_protection "$path" || task_status=$?
     fi
     case "$task_status" in
         0) [[ -z ${WORKTREE_MANAGER_FORCE_TASK:-} ]] || CHECK_ACCEPTED_TASK=1 ;;
-        1) CHECK_REASON="active task"; return 1 ;;
+        1) CHECK_REASON="active task"; CHECK_TASK_PROTECTION="${CHECK_TASK_PROTECTION:-managed task protected}"; return 1 ;;
         *) CHECK_REASON="task protection check failed"; return 1 ;;
     esac
     [[ "$path" == "$PRIMARY_WORKTREE" ]] && { CHECK_REASON="primary"; return 1; }
@@ -1384,7 +1490,7 @@ scan_repository() {
     local listing="${scan_listings[repositories_checked]}" scan_base_id="${scan_ids[repositories_checked]}"
     local scan_head="" scan_commit_time="" scan_verified=0 scan_size_key="" scan_task=""
     if [[ -n "$scan_base_id" ]]; then
-        BASE_BRANCH="${scan_bases[repositories_checked]}"
+        [[ -z "${scan_bases[repositories_checked]}" ]] || BASE_BRANCH="${scan_bases[repositories_checked]}"
     fi
     if [[ -z "$BASE_BRANCH" ]]; then
         BASE_BRANCH="$(git -C "$REPOSITORY" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
@@ -1415,6 +1521,8 @@ scan_repository() {
             return 0
         fi
     fi
+    live_header="Worktrees — status / HEAD age / disk usage"
+    live_begin "$listing"
     while IFS= read -r -d '' line; do
         if [[ -z "$line" ]]; then
             [[ -z "$path" ]] || check_worktree "$path" "$locked" "$head" "$prunable"
@@ -1440,6 +1548,8 @@ scan_repository() {
         esac
     done < "$listing"
     [[ -z "$path" ]] || check_worktree "$path" "$locked" "$head" "$prunable"
+    clear_progress
+    live_paths=() live_results=()
 }
 
 load_codex_sessions
@@ -1494,11 +1604,41 @@ for repo in ${discovery_paths[@]+"${discovery_paths[@]}"}; do
 done
 [[ -z ${WORKTREE_MANAGER_REGISTERED:-} ]] || exec 4<&-
 repository_progress Scanning 0 "${#repositories[@]}"
+# Batch ordinary discovery in the same process, without updating the registry.
+# Show pending rows before the metadata preflight starts. The initial listing
+# is for presentation only; the preview or normal fallback supplies decisions.
+preview_batch=0
+if [[ "$APPLY" == 0 && -z ${WORKTREE_MANAGER_REGISTERED:-} && ${#repositories[@]} -gt 0 ]]; then
+    if (( progress_columns >= 48 && progress_rows > 3 )) \
+        && read_inventory list "${repositories[0]}" > "$scratch/pending-worktrees"; then
+        REPOSITORY="${repositories[0]}"
+        live_header="Worktrees — preparing metadata"
+        live_begin "$scratch/pending-worktrees"
+    fi
+    printf '%s\0' "${repository_ids[@]}" > "$scratch/preview-repositories"
+    exec 4< <("$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory preview "$REQUESTED_BASE" "$TARGET_WORKTREE" "$scratch/preview-repositories")
+    preview_batch=1
+fi
 for repo in ${repositories[@]+"${repositories[@]}"}; do
+    if [[ "$preview_batch" -eq 1 ]]; then
+        if { IFS= read -r -d '' primary && IFS= read -r -d '' base &&
+            IFS= read -r -d '' base_id && IFS= read -r -d '' inventory_file; } <&4; then
+            if [[ "$primary" == "$repo" ]]; then
+                scan_bases[repositories_checked]="$base"
+                scan_ids[repositories_checked]="$base_id"
+                scan_listings[repositories_checked]="$inventory_file"
+            fi
+        else
+            # Fall back to the ordinary per-checkout safety checks.
+            preview_batch=0
+            exec 4<&-
+        fi
+    fi
     scan_repository "$repo"
     repositories_checked=$(( repositories_checked + 1 ))
     repository_progress Scanning "$repositories_checked" "${#repositories[@]}"
 done
+[[ "$preview_batch" -eq 0 ]] || exec 4<&-
 if [[ -n "$TARGET_WORKTREE" && "$target_seen" -eq 0 ]]; then
     add_row error "not a registered worktree" n/a "$TARGET_WORKTREE"
     errors=$(( errors + 1 ))
