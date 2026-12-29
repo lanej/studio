@@ -1,9 +1,13 @@
 import {
   canonicalSocratesGuide,
+  describeRefinement,
   listChanges,
+  observeRefinement,
   readOpenSpec,
+  refinementBaseline,
   reviewOpenSpec,
   toggleOpenSpecTask,
+  type RefinementBaseline,
 } from "../openspec/cli.ts";
 import { assertCurrentFiles, draftDirectory, readDrafts, validateDrafts } from "./markdown.ts";
 import { DocumentKind, DocumentOwnerKind } from "../planning/model.ts";
@@ -49,6 +53,7 @@ import { registerSupervision } from "./supervision.ts";
 import { researchWorkspace } from "./research-workspace.ts";
 
 const selectionType = "studio:discovery";
+const nativeBaselineType = "openspec:refinement-baseline";
 const continuationType = "studio:socrates-continue";
 const progressGuidance =
   "When implementing this local plan, call update_plan_progress as work happens. Mark a task in_progress when starting, blocked when stuck, and done only after checking its acceptance criteria. Report the next start with the previous completion. Reopen work with pending when needed. Planning alone leaves tasks pending.";
@@ -106,6 +111,14 @@ export function registerDiscovery(
   const documentActionBusy = () => discoveryBusy() || documents.pending();
   let selected: string | undefined;
   let run: DiscoveryTurn | undefined;
+  let nativeTurn:
+    | {
+        binding: NonNullable<Discovery["openSpec"]>;
+        session: string;
+        baseline: RefinementBaseline;
+        completed: boolean;
+      }
+    | undefined;
   const offered = new Map<string, string>();
   const storage = <T>(operation: (store: Discoveries) => T): T => {
     const db = new Discoveries();
@@ -222,6 +235,7 @@ export function registerDiscovery(
   pi.on("session_start", (event, ctx) => {
     selected = undefined;
     run = undefined;
+    nativeTurn = undefined;
     offered.clear();
     if (event.reason === "fork")
       pi.appendEntry(selectionType, {
@@ -233,6 +247,7 @@ export function registerDiscovery(
   pi.on("before_agent_start", async (event, ctx) => {
     const record = selectedRecord(ctx);
     selected = record?.id;
+    nativeTurn = undefined;
     if (supervision.active()) {
       run = undefined;
       return undefined;
@@ -253,6 +268,44 @@ export function registerDiscovery(
       let authority =
         "Inquiry and planning only. Do not implement, dispatch, merge or archive; wait for explicit /plan-approve.";
       const session = ctx.sessionManager.getSessionId();
+      let refinement: string | undefined;
+      if (hasChange) {
+        try {
+          const observation = await observeRefinement(native);
+          const current = selectedRecord(ctx);
+          if (
+            ctx.sessionManager.getSessionId() !== session ||
+            current?.id !== record.id ||
+            !isDeepStrictEqual(current.openSpec, native)
+          ) {
+            throw new Error("The selected OpenSpec change moved");
+          }
+          const entry = ctx.sessionManager
+            .getBranch()
+            .findLast(
+              (item) =>
+                isEntry(item, PiEntryType.Compaction) ||
+                (isEntry(item, PiEntryType.Custom) && item.customType === nativeBaselineType),
+            );
+          const parsed =
+            entry !== undefined && isEntry(entry, PiEntryType.Custom)
+              ? refinementBaseline.safeParse(entry.data)
+              : undefined;
+          const prior = parsed?.success === true && parsed.data.discovery === record.id ? parsed.data : undefined;
+          refinement = describeRefinement(observation, prior);
+          if (!isDeepStrictEqual(prior?.artifacts, observation.artifacts)) {
+            nativeTurn = {
+              binding: native,
+              session,
+              baseline: { discovery: record.id, artifacts: observation.artifacts },
+              completed: false,
+            };
+          }
+        } catch {
+          refinement =
+            "OpenSpec artifact index unavailable. Resolve the selected change with native OpenSpec status or instructions before relying on earlier reads.";
+        }
+      }
       if (native.approval?.session === session && hasChange) {
         try {
           const review = await reviewOpenSpec(native);
@@ -283,6 +336,12 @@ export function registerDiscovery(
           hasChange
             ? `Selected OpenSpec change: ${change}`
             : "No change selected. Investigate first. If publication is warranted and authorized, use native OpenSpec in this project and call select_openspec_change after creating the change. Do not create a change for no-build or defer.",
+          ...(refinement === undefined
+            ? []
+            : [
+                refinement,
+                `For refinement, use native OpenSpec status or artifact-specific instructions for discovery when needed. Before editing, read the current affected sections and referenced constraints with the ordinary file tools. Make targeted edits. Run openspec validate ${change ?? ""} --type change --strict --no-interactive --json after edits. Check requirement-to-task and design consistency explicitly. Report discrepancies and ask before rewriting unrelated artifacts. A passing validation does not authorize execution.`,
+              ]),
           "Use normal operator questions without Morris decision IDs. Continue after each answer. Do not use Morris draft, document, or progress tools. The native task file owns checkbox state.",
           authority,
         ].join("\n\n"),
@@ -1318,11 +1377,20 @@ export function registerDiscovery(
       run.researchEvidence = true;
   });
   pi.on("agent_end", (event) => {
-    if (!run) return;
     const last = event.messages.findLast((message) => message.role === "assistant");
-    run.completed = last?.stopReason === "stop";
+    const completed = last?.stopReason === "stop";
+    if (run) run.completed = completed;
+    if (nativeTurn) nativeTurn.completed = completed;
   });
   pi.on("agent_settled", async (event, ctx) => {
+    const observed = nativeTurn;
+    nativeTurn = undefined;
+    if (observed?.completed === true && !event.aborted && observed.session === ctx.sessionManager.getSessionId()) {
+      const record = selectedRecord(ctx);
+      if (record?.id === observed.baseline.discovery && isDeepStrictEqual(record.openSpec, observed.binding)) {
+        pi.appendEntry(nativeBaselineType, observed.baseline);
+      }
+    }
     const completed = run;
     run = undefined;
     if (
