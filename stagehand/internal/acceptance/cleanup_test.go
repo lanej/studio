@@ -831,8 +831,10 @@ exec `+lifecycleQuote(f.gitBinary)+` "$@"
 
 	repositoryCount := "Repositories checked: 1"
 	pruneArgs := []string{"prune", "-a", "0"}
+
 	if all {
 		repositoryCount = "Repositories checked: 2"
+
 		pruneArgs = append(pruneArgs, "--all")
 	}
 
