@@ -805,13 +805,12 @@ exec `+lifecycleQuote(f.gitBinary)+` "$@"
 		}
 	}()
 
-	fastReady := regexp.MustCompile(`fast-checkout +metadata ready`)
 	deadline := time.Now().Add(20 * time.Second)
 
 	for {
 		progress := f.read(logPath)
-		if f.exists(entered) && fastReady.MatchString(progress) {
-			cleanupContains(t, progress, "Worktrees — preparing metadata", "slow-checkout", "fast-checkout", "pending")
+		if f.exists(entered) && strings.Contains(progress, "fast-checkout") && strings.Contains(progress, "metadata ready") {
+			cleanupContains(t, progress, "Stagehand / prune", "slow-checkout", "fast-checkout", "pending")
 
 			break
 		}
@@ -838,12 +837,19 @@ exec `+lifecycleQuote(f.gitBinary)+` "$@"
 		pruneArgs = append(pruneArgs, "--all")
 	}
 
-	cleanupContains(t, f.read(logPath), "Worktrees — status / HEAD age / disk usage", repositoryCount)
+	cleanupContains(t, f.read(logPath), "Stagehand / prune", repositoryCount, "Complete")
 
 	report := f.call(pruneArgs...)
 	rows := cleanupRows(t, report)
 	cleanupRequire(t, rows[slow]["action"] == "remove" && rows[fast]["action"] == "remove" &&
 		f.exists(slow) && f.exists(fast), "registered preview decisions changed: %v", report)
+
+	// The apply pass uses the same inline terminal and only marks rows removed
+	// after Git succeeds. Check the actual checkout paths, not just the log.
+	applied := cleanupTerminal(f, f.repo, "live-apply", command+" -y")
+	cleanupRequire(t, applied.code == 0, "live apply: %+v", applied)
+	cleanupContains(t, applied.stdout, "Stagehand / prune", "Complete", "2 worktree(s) removed.")
+	cleanupRequire(t, !f.exists(slow) && !f.exists(fast), "live apply did not remove both checkouts")
 }
 
 func TestPruneParallelEligibility(t *testing.T) {

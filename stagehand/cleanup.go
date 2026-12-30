@@ -45,6 +45,7 @@ func recoveryAllowed(raw string) (bool, error) {
 }
 
 type cleanupRequest struct {
+	Presentation    *prunePresentation
 	Args            []string
 	Capture         bool
 	Registered      []string // Common Git directories for the initial --all scan.
@@ -188,7 +189,45 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 		child.Stdout = os.Stdout
 	}
 
-	runErr := child.Run()
+	var runErr error
+
+	if view := request.Presentation; view != nil {
+		reader, writer, pipeErr := os.Pipe()
+		if pipeErr != nil {
+			return result, pipeErr
+		}
+		defer func() { resultErr = errors.Join(resultErr, reader.Close()) }()
+
+		child.ExtraFiles = []*os.File{writer}
+		child.Env = append(child.Env, "WORKTREE_MANAGER_PRESENTATION=1")
+		child.Stdout, child.Stderr = &output, &diagnostics
+		runErr = child.Start()
+		closeErr := writer.Close()
+
+		if runErr == nil {
+			done := make(chan error, 1)
+
+			go func() {
+				eventErr := readPruneEvents(reader, view.send)
+
+				_, drainErr := io.Copy(io.Discard, reader)
+				done <- errors.Join(eventErr, drainErr)
+			}()
+
+			runErr = child.Wait()
+			view.err = errors.Join(view.err, closeErr, <-done)
+		} else {
+			view.err = errors.Join(view.err, closeErr)
+		}
+
+		view.diagnostics = append(view.diagnostics, diagnostics.Bytes()...)
+		if !request.Capture {
+			view.log = append(view.log, output.Bytes()...)
+		}
+	} else {
+		runErr = child.Run()
+	}
+
 	result.Output = output.Bytes()
 	result.Diagnostics = diagnostics.Bytes()
 
@@ -298,19 +337,45 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 		forcedTask = *finishing
 	}
 
+	var presentation *prunePresentation
+	if finishing == nil && p.archiveHookOwner == "" {
+		presentation = startPrunePresentation(options)
+	}
+
+	if presentation != nil {
+		defer func() {
+			if presentation == nil {
+				return
+			}
+
+			if err := presentation.finish(status, resultErr); err != nil {
+				status = max(status, 1)
+				resultErr = errors.Join(resultErr, err)
+			}
+		}()
+	}
+
 	if !apply && !machine {
 		result, err := p.runCleanup(cleanupRequest{
 			Args: cleanArgs, Registered: registered, ForceTaskID: forcedTask.ID, Force: options.force, Archived: archiveFields,
-			ArchiveDisabled: !config.ArchiveCleanup.isEnabled(),
+			ArchiveDisabled: !config.ArchiveCleanup.isEnabled(), Presentation: presentation,
 		})
 		staleRows, staleErr := processStaleRepositories(staleRepositories, false)
+
+		if presentation != nil {
+			// Finish the renderer before printing the separate stale-repository diagnostics.
+			viewErr := presentation.finish(result.Status, errors.Join(err, staleErr))
+			presentation = nil
+
+			return result.Status, errors.Join(err, staleErr, viewErr, showStaleRepositories(staleRows, len(result.Missing)))
+		}
 
 		return result.Status, errors.Join(err, staleErr, showStaleRepositories(staleRows, len(result.Missing)))
 	}
 
 	previewArgs := append([]string{"--json"}, cleanArgs...)
 
-	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Capture: true, Registered: registered, ForceTaskID: forcedTask.ID, Force: options.force, Archived: archiveFields})
+	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Capture: true, Presentation: presentation, Registered: registered, ForceTaskID: forcedTask.ID, Force: options.force, Archived: archiveFields})
 	data, code := preview.Output, preview.Status
 
 	if err != nil {
@@ -346,6 +411,10 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 		report["inspection_diagnostics"] = gitText(preview.Diagnostics)
 
 		return code, p.result("prune", report, true)
+	}
+
+	if presentation != nil {
+		presentation.send(pruneEvent{"phase", []string{"Acquiring locks and revalidating"}})
 	}
 
 	paths, ok := report["repositories"].([]any)
@@ -452,7 +521,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 
 	applyArgs := append([]string{"-y"}, cleanArgs...)
 
-	applied, err := p.runCleanup(cleanupRequest{Args: applyArgs, Capture: machine, Repositories: available, Candidates: candidates, Stale: staleCandidates, ForceTaskID: forcedTask.ID, Force: options.force, Archived: archiveFields})
+	applied, err := p.runCleanup(cleanupRequest{Args: applyArgs, Capture: machine, Presentation: presentation, Repositories: available, Candidates: candidates, Stale: staleCandidates, ForceTaskID: forcedTask.ID, Force: options.force, Archived: archiveFields})
 	if err != nil {
 		return 1, err
 	}
@@ -498,6 +567,16 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	}
 
 	if !machine {
+		if presentation != nil {
+			presentation.program.Send(pruneApplied{applied.Removed})
+			viewErr := presentation.finish(status, nil)
+			presentation = nil
+
+			if viewErr != nil {
+				return 1, viewErr
+			}
+		}
+
 		if err := showStaleRepositories(staleRows, len(preview.Missing)); err != nil {
 			return 1, err
 		}
