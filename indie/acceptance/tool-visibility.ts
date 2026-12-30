@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -280,21 +280,28 @@ try {
   > = {};
   const config = context.env["STUDIO_CONFIG"];
   assert.ok(config !== undefined);
+  const diagramSession = join(home, "deferred-diagram.jsonl");
   for (const exposure of ["direct", "deferred"] as const) {
     await writeJson(config, {
       lead: {
         tools: { web_access: false, ...(exposure === "direct" ? { tool_search_routes: [] } : {}) },
       },
     });
-    const run = await launch("gpt", [], readPrompt, async (terminal) => {
-      await terminal.contains("Runner reads queued jobs.");
-      await submit(terminal, diagramPrompt);
-      await terminal.contains("Diagram result verified.");
-      await terminal.contains("Intake service");
-      await terminal.contains("Queue directory");
-      await terminal.contains("Job runner");
-      await terminal.capture(`c4-${exposure}`);
-    });
+    const run = await launch(
+      "gpt",
+      [],
+      readPrompt,
+      async (terminal) => {
+        await terminal.contains("Runner reads queued jobs.");
+        await submit(terminal, diagramPrompt);
+        await terminal.contains("Diagram result verified.");
+        await terminal.contains("Intake service");
+        await terminal.contains("Queue directory");
+        await terminal.contains("Job runner");
+        await terminal.capture(`c4-${exposure}`);
+      },
+      exposure === "deferred" ? diagramSession : undefined,
+    );
     const initial = first(run);
     const initialNames = deliveredNames(initial);
     for (const core of ["read", "apply_patch", "shell_command", "rg", "codemode"])
@@ -346,17 +353,6 @@ try {
   assert.equal(deferred.diagramChangesToolSchemas, true);
   assert(deferred.firstRequestDeclarationBytes < direct.firstRequestDeclarationBytes);
 
-  const sessionDirectory = join(context.agent, "sessions");
-  const sessionFiles = await readdir(sessionDirectory, { recursive: true });
-  let diagramSession: string | undefined;
-  for (const file of sessionFiles.filter((item) => item.endsWith(".jsonl"))) {
-    const path = join(sessionDirectory, file);
-    if ((await readFile(path, "utf8")).includes('"customType":"studio:tool-search-diagram"')) {
-      diagramSession = path;
-      break;
-    }
-  }
-  assert.ok(diagramSession !== undefined, "The deferred invocation leaves a branch entry for native resume");
   const resumed = await launch(
     "gpt",
     [],

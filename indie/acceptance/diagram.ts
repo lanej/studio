@@ -275,7 +275,8 @@ try {
     models: [{ id: "tiny" }, { id: "claude-sonnet-4-6" }],
   });
   const config = join(home, "config.toml");
-  await writeFile(config, "");
+  const directDiagram = "[lead.tools]\ntool_search_routes = []\n";
+  await writeFile(config, directDiagram);
   env["STUDIO_CONFIG"] = config;
   const delayed = join(agent, "delayed-resource.ts");
   await writeFile(
@@ -310,7 +311,10 @@ try {
       ].join("\n"),
       { mode: 0o700 },
     );
-    await writeFile(config, `[display.mermaid]\nexecutable = ${JSON.stringify(executable)}\ntimeout_ms = 90000\n`);
+    await writeFile(
+      config,
+      `${directDiagram}\n[display.mermaid]\nexecutable = ${JSON.stringify(executable)}\ntimeout_ms = 90000\n`,
+    );
     delete env["TMUX"];
     delete env["ZELLIJ"];
     delete env["ZELLIJ_PANE_ID"];
@@ -511,7 +515,7 @@ try {
       assert.equal(requests, 8);
       await writeFile(
         config,
-        '[display.theme.colors]\nborderAccent = "#91C4F7"\n[display.theme.export]\npageBg = "#10243A"\n[display.theme.vars]\nfooterBg = "#29415D"\n[keybindings.diagram]\nzoom = "z"\nlist = "r"\n',
+        `${directDiagram}\n[display.theme.colors]\nborderAccent = "#91C4F7"\n[display.theme.export]\npageBg = "#10243A"\n[display.theme.vars]\nfooterBg = "#29415D"\n[keybindings.diagram]\nzoom = "z"\nlist = "r"\n`,
       );
       await reload();
       await restored.wait(
@@ -540,7 +544,7 @@ try {
       await restored.capture("diagram-toml-theme");
       await restored.send("\x1b");
       await restored.wait(() => !restored.text().includes("z zoom"), "Remapped inspector did not close");
-      await writeFile(config, "");
+      await writeFile(config, directDiagram);
       await reload();
       const restoredOffset = restored.raw.length;
       await restored.send("/diagram\r");
