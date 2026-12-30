@@ -296,7 +296,13 @@ REQUESTED_BASE="$BASE_BRANCH"
 AGE_SECONDS=$(( 10#$AGE_HOURS * 3600 ))
 NOW=$(date +%s)
 
-if [[ "$JSON" -eq 0 ]]; then
+presentation="${WORKTREE_MANAGER_PRESENTATION:-0}"
+if [[ "$presentation" == 1 ]]; then
+    # Descriptor 3 is reused by conflict inspection; reserve a separate event channel.
+    exec 9>&3 3>&-
+fi
+
+if [[ "$JSON" -eq 0 && "$presentation" == 0 ]]; then
     if [[ "$APPLY" -eq 1 ]]; then
         echo "Applying cleanup."
     else
@@ -311,7 +317,7 @@ repositories=() repository_ids=() scan_bases=() scan_ids=() scan_listings=()
 repositories_checked=0 errors=0
 row_status=() row_reason=() row_size=() row_path=()
 row_action=() row_accepted_conditions=() row_task_protection=()
-row_repo=() row_base=()
+row_repo=() row_repo_full=() row_base=()
 row_age=() row_age_seconds=()
 row_codex=()
 row_size_age=()
@@ -351,6 +357,13 @@ preview_count=0
 preview_next=0
 preview_pids=() preview_ids=() preview_paths=() preview_repos=() preview_bases=()
 
+# Fixed-arity NUL records keep arbitrary checkout paths and titles lossless.
+# Only the parent engine writes, so concurrent workers cannot interleave frames.
+report_event() {
+    [[ "$presentation" == 1 ]] || return 0
+    printf '%s\0' "$@" >&9 || true
+}
+
 progress_columns=0
 progress_active=0
 progress_rows=0
@@ -381,12 +394,20 @@ clear_progress() {
 }
 
 show_progress() {
+    if [[ "$presentation" == 1 ]]; then
+        report_event phase "$1"
+        return 0
+    fi
     (( progress_columns )) || return 0
     printf '\r\033[K%s%s' "${1:0:progress_columns-1}" "${2:-}" >&2
     progress_active=1
 }
 
 repository_progress() {
+    if [[ "$presentation" == 1 ]]; then
+        report_event repositories "$1" "$2" "$3" "$missing_repositories"
+        return 0
+    fi
     (( progress_columns && $3 && !live_lines )) || return 0
     local phase="$1" done_count="$2" total="$3" label count
     local detail="" missing="" skipped=0 width filled complete absent pending
@@ -466,6 +487,10 @@ live_render() {
 }
 
 live_add() {
+    if [[ "$presentation" == 1 ]]; then
+        report_event pending "$1" "${2:-${REPOSITORY:-}}"
+        return 0
+    fi
     local known
     for known in ${live_paths[@]+"${live_paths[@]}"}; do
         [[ "$known" != "$1" ]] || return 0
@@ -475,6 +500,20 @@ live_add() {
 }
 
 live_begin() {
+    if [[ "$presentation" == 1 ]]; then
+        local field candidate
+        while IFS= read -r -d '' field; do
+            case "$field" in
+                worktree\ *)
+                    candidate="${field#worktree }"
+                    [[ "$candidate" != "$REPOSITORY" ]] || continue
+                    [[ -z "$TARGET_WORKTREE" || "$candidate" == "$TARGET_WORKTREE" ]] || continue
+                    live_add "$candidate" "$REPOSITORY"
+                    ;;
+            esac
+        done < "$1"
+        return 0
+    fi
     (( progress_columns )) || return 0
     local field candidate
     if [[ "$registered_live" -eq 0 ]]; then
@@ -499,6 +538,13 @@ live_begin() {
 }
 
 live_worktree() {
+    if [[ "$presentation" == 1 ]]; then
+        # Eligibility values are emitted as a structured row, not this legacy detail.
+        if [[ "$2" == checking ]]; then
+            report_event checking "$1" "$REPOSITORY" "$BASE_BRANCH"
+        fi
+        return 0
+    fi
     (( progress_columns && ${#live_paths[@]} )) || return 0
     local i
     for (( i=0; i<${#live_paths[@]}; i++ )); do
@@ -666,6 +712,7 @@ add_row() {
         codex="unavailable"
     fi
     [[ -z "$age_seconds" ]] || age="$(human_age "$age_seconds")"
+    local full_repo="$repo"
     [[ "$repo" != "$ROOT"/* ]] || repo="${repo#"$ROOT"/}"
     if [[ "$size" == - && "${preview_importing:-0}" == 0 ]]; then
         measure_size "$4"
@@ -685,7 +732,7 @@ add_row() {
         display_reason="$protection"
     fi
     row_task_protection+=("$protection")
-    row_repo+=("$repo") row_base+=("$base")
+    row_repo+=("$repo") row_repo_full+=("$full_repo") row_base+=("$base")
     row_age+=("$age") row_age_seconds+=("$age_seconds")
     row_codex+=("$codex")
     row_size_age+=("$size_age")
@@ -700,7 +747,31 @@ add_row() {
     (( ${#status} > status_width )) && status_width=${#status}
     (( ${#display_reason} > reason_width )) && reason_width=${#display_reason}
     (( ${#size} > size_width )) && size_width=${#size}
+    if [[ "${preview_worker_running:-0}" == 0 && "${preview_importing:-0}" == 0 ]]; then
+        report_row "$(( ${#row_status[@]} - 1 ))"
+    fi
     return 0
+}
+
+report_row() {
+    local i="$1"
+    [[ "$presentation" == 1 ]] || return 0
+    report_event row "${row_path[i]}" "${row_repo_full[i]}" "${row_base[i]}" "${row_status[i]}" \
+        "${row_task_protection[i]:-${row_reason[i]}}" "${row_age[i]}" "${row_size[i]}" "${row_size_age[i]}" \
+        "${row_codex[i]}" "${row_push[i]}" "${row_action[i]}" "${row_kib[i]}"
+}
+
+report_summary() {
+    [[ "$presentation" == 1 ]] || return 0
+    local i details
+    for (( i=0; i<${#row_status[@]}; i++ )); do
+        report_row "$i"
+        if [[ -f "$scratch/conflicts-$i.txt" ]]; then
+            details="$(cat "$scratch/conflicts-$i.txt")"
+            report_event conflict "${row_path[i]}" "${row_repo_full[i]}" "$details"
+        fi
+    done
+    report_event summary "$repositories_checked" "$checked_worktrees" "${#to_remove[@]}" "$reclaim_kib" "$unknown_sizes" "$errors"
 }
 
 load_codex_sessions() {
@@ -1521,11 +1592,11 @@ evaluate_stale() {
 # Keep workers independent even when Git emits conflicts or an ignored-file
 # listing. The parent alone owns final row order, counters and terminal output.
 preview_worker() {
-    local scratch="$1"
+    local scratch="$1" preview_worker_running=1
     shift
     local errors=0 reclaim_kib=0 unknown_sizes=0
     local row_status=() row_action=() row_reason=() row_size=() row_path=()
-    local row_accepted_conditions=() row_task_protection=() row_repo=() row_base=()
+    local row_accepted_conditions=() row_task_protection=() row_repo=() row_repo_full=() row_base=()
     local row_age=() row_age_seconds=() row_codex=() row_size_age=() row_push=()
     local row_kib=() row_registration_head=()
     local to_remove=() removal_repos=() removal_bases=() removal_primaries=()
@@ -1575,7 +1646,7 @@ preview_import() {
     unknown_sizes=$(( unknown_sizes + fields[3] ))
     if [[ "${fields[5]}" == 1 ]]; then
         CHECK_TASK_PROTECTION="${fields[18]}"
-        add_row "${fields[@]:6:12}"
+        add_row "${fields[@]:6:4}" "${preview_repos[id]}" "${fields[@]:11:7}"
         if [[ "${fields[4]}" == 1 ]]; then
             to_remove+=("${preview_paths[id]}")
         fi
@@ -1611,11 +1682,34 @@ preview_reap() {
         fi
         : > "$directory/done"
         live_worktree "${preview_paths[id]}" "$detail"
+        if [[ "$presentation" == 1 ]]; then
+            report_worker "$id" "$directory"
+        fi
     done
     while (( preview_next < preview_count )) && [[ -f "$scratch/preview-$preview_next/done" ]]; do
         preview_import "$preview_next"
         preview_next=$(( preview_next + 1 ))
     done
+}
+
+report_worker() {
+    local id="$1" directory="$2" field age=- status
+    local fields=()
+    if [[ -f "$directory/result" ]]; then
+        while IFS= read -r -d '' field; do
+            fields+=("$field")
+        done < "$directory/result"
+    fi
+    if [[ "${#fields[@]}" == 19 && "${fields[5]}" == 1 ]]; then
+        [[ -z "${fields[15]}" ]] || age="$(human_age "${fields[15]}")"
+        status="${fields[6]}"
+        [[ -z "${fields[16]}" ]] || status+=" (${fields[16]})"
+        report_event row "${fields[9]}" "${preview_repos[id]}" "${fields[11]}" "$status" \
+            "${fields[18]:-${fields[7]}}" "$age" "${fields[8]}" "${fields[12]}" - "${fields[13]}" "${fields[6]}" "${fields[14]}"
+    else
+        report_event row "${preview_paths[id]}" "${preview_repos[id]}" "${preview_bases[id]}" retained \
+            "no completed eligibility result" - - - - - skip ""
+    fi
 }
 
 preview_enqueue() {
@@ -1789,10 +1883,11 @@ read_registered_scan() {
         IFS= read -r -d '' base_id && IFS= read -r -d '' inventory_file; do
         case "$primary" in
             pending)
-                live_add "$base"
+                live_add "$base" "$inventory_file"
                 ;;
             preflight)
                 live_header="Worktrees — preparing metadata"
+                report_event phase "Preparing metadata"
                 live_render 0
                 ;;
             metadata)
@@ -1800,6 +1895,7 @@ read_registered_scan() {
                 if [[ "$base_id" =~ ^(0|[1-9][0-9]*)$ ]]; then
                     age="$(human_age "$(( NOW - base_id ))")"
                 fi
+                report_event metadata "$base" "$inventory_file" "$age"
                 live_worktree "$base" "metadata ready / $age"
                 ;;
             *)
@@ -1847,7 +1943,7 @@ discovered=0
 repository_progress Discovering 0 "${#discovery_paths[@]}"
 if [[ -n ${WORKTREE_MANAGER_REGISTERED:-} ]]; then
     scan_operation=scan
-    if (( progress_columns >= 48 && progress_rows > 3 )); then
+    if [[ "$presentation" == 1 ]] || (( progress_columns >= 48 && progress_rows > 3 )); then
         scan_operation=scan-live
         registered_live=1
     fi
@@ -1874,7 +1970,7 @@ repository_progress Scanning 0 "${#repositories[@]}"
 preview_batch=0
 if [[ "$APPLY" == 0 && -z ${WORKTREE_MANAGER_REGISTERED:-} && ${#repositories[@]} -gt 0 ]]; then
     preview_operation=preview
-    if (( progress_columns >= 48 && progress_rows > 3 )); then
+    if [[ "$presentation" == 1 ]] || (( progress_columns >= 48 && progress_rows > 3 )); then
         preview_operation=preview-live
         registered_live=1
     fi
@@ -1910,29 +2006,37 @@ if [[ -n "$TARGET_WORKTREE" && "$target_seen" -eq 0 ]]; then
     errors=$(( errors + 1 ))
 fi
 clear_progress
+if [[ "$presentation" == 1 ]]; then
+    load_session_titles
+    report_summary
+fi
 if [[ "$JSON" -eq 1 ]]; then
     print_json
     exit $(( errors > 0 ))
 fi
-load_session_titles
-print_rows
-echo
-echo "Repositories checked: $repositories_checked"
-echo "Worktrees checked: $checked_worktrees"
+if [[ "$presentation" == 0 ]]; then
+    load_session_titles
+    print_rows
+    echo
+    echo "Repositories checked: $repositories_checked"
+    echo "Worktrees checked: $checked_worktrees"
+fi
 
 if [[ ${#to_remove[@]} -eq 0 ]]; then
-    echo "Nothing to remove."
+    [[ "$presentation" == 1 ]] || echo "Nothing to remove."
     exit $(( errors > 0 ))
 fi
 
+if [[ "$presentation" == 0 ]]; then
 printf 'Estimated reclaimable space (eligible worktrees): %s%s%s' "$GREEN" "$(human_size "$reclaim_kib")" "$RESET"
 if (( unknown_sizes > 0 )); then
     printf ' (plus %s worktree(s) with unknown size)' "$unknown_sizes"
 fi
 printf '\n'
+fi
 
 if [[ $APPLY -eq 0 ]]; then
-    echo "${#to_remove[@]} worktree(s) would be removed. Re-run with -y to remove."
+    [[ "$presentation" == 1 ]] || echo "${#to_remove[@]} worktree(s) would be removed. Re-run with -y to remove."
     exit $(( errors > 0 ))
 fi
 
@@ -1944,6 +2048,7 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
     BASE_BRANCH="${removal_bases[i]}"
     PRIMARY_WORKTREE="${removal_primaries[i]}"
     NOW=$(date +%s)
+    report_event rechecking "$path" "$REPOSITORY"
     show_progress "Rechecking removal $(( i + 1 ))/${#to_remove[@]}..."
     if [[ -n "${removal_stale_heads[i]}" ]]; then
         if inspect_stale "$path" "${removal_stale_heads[i]}" \
@@ -1954,8 +2059,10 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
             if [[ -n ${WORKTREE_MANAGER_RECEIPTS:-} ]]; then
                 printf '%s\0' "$path" >> "$WORKTREE_MANAGER_RECEIPTS"
             fi
+            report_event removed "$path" "$REPOSITORY"
         else
             clear_progress
+            report_event retained "$path" "$REPOSITORY" "${CHECK_REASON:-registration removal refused}"
             echo "Retaining $path: ${CHECK_REASON:-registration removal refused}" >&2
             errors=$(( errors + 1 ))
         fi
@@ -1964,6 +2071,7 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
     if [[ "$FORCE" -eq 1 ]]; then
         if ! inspect_force "$path" "${removal_force_heads[i]}"; then
             clear_progress
+            report_event retained "$path" "$REPOSITORY" "$CHECK_REASON"
             echo "Retaining $path: $CHECK_REASON" >&2
             errors=$(( errors + 1 ))
             continue
@@ -1975,7 +2083,9 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
             if [[ -n ${WORKTREE_MANAGER_RECEIPTS:-} ]]; then
                 printf '%s\0' "$path" >> "$WORKTREE_MANAGER_RECEIPTS"
             fi
+            report_event removed "$path" "$REPOSITORY"
         else
+            report_event retained "$path" "$REPOSITORY" "Git removal failed"
             echo "error: removal failed for $path; continuing" >&2
             errors=$(( errors + 1 ))
         fi
@@ -1983,6 +2093,7 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
     fi
     if ! inspect_worktree "$path" 0; then
         clear_progress
+        report_event retained "$path" "$REPOSITORY" "$CHECK_REASON"
         echo "Retaining $path: $CHECK_REASON"
         case "$CHECK_REASON" in *failed|*unavailable) errors=$(( errors + 1 )) ;; esac
         continue
@@ -1990,6 +2101,7 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
     clear_progress
     if [[ "$WIP_PUSH" -eq 1 ]] \
         && ! save_wip_worktree "$path" "${removal_urls[i]}" "${removal_branches[i]}"; then
+        report_event retained "$path" "$REPOSITORY" "$CHECK_REASON"
         echo "Retaining $path: $CHECK_REASON" >&2
         errors=$(( errors + 1 ))
         continue
@@ -2007,6 +2119,7 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
     managed_task="${WORKTREE_MANAGER_FORCE_TASK:-${CHECK_ARCHIVE_TASK:-}}"
     if [[ -n "$managed_task" ]]; then
         if ! check_task_protection "$path" || ! inspect_lock "$path"; then
+            report_event retained "$path" "$REPOSITORY" "task identity, protection, or lock changed"
             echo "Retaining $path: task identity, protection, or lock changed" >&2
             errors=$(( errors + 1 ))
             continue
@@ -2018,12 +2131,14 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
         inspected_head="$CHECK_HEAD"
         if ! inspect_activity "$path" || ! inspect_index_flags "$path" || ! inspect_ignored_files "$path" \
             || ! inspect_git_state "$path" || [[ "$CHECK_HEAD" != "$inspected_head" ]]; then
+            report_event retained "$path" "$REPOSITORY" "activity, files, or Git state changed during archive verification"
             echo "Retaining $path: activity, files, or Git state changed during archive verification" >&2
             errors=$(( errors + 1 ))
             continue
         fi
         # A thread can reopen while activity and files are being inspected.
         if ! check_task_protection "$path"; then
+            report_event retained "$path" "$REPOSITORY" "archive protection changed before unlock"
             echo "Retaining $path: archive protection changed before unlock" >&2
             errors=$(( errors + 1 ))
             continue
@@ -2033,6 +2148,7 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
         # Release the task lock only for the native removal command. One
         # --force still respects a lock acquired before removal.
         if ! git -C "$REPOSITORY" worktree unlock "$path"; then
+            report_event retained "$path" "$REPOSITORY" "could not release its task lock"
             echo "Retaining $path: could not release its task lock" >&2
             errors=$(( errors + 1 ))
             continue
@@ -2042,6 +2158,7 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
             if ! restore_task_lock "$path" "$managed_task"; then
                 echo "error: could not restore the task lock for $path" >&2
             fi
+            report_event retained "$path" "$REPOSITORY" "task identity or protection changed after its manager lock was released"
             echo "Retaining $path: task identity or protection changed after its manager lock was released" >&2
             errors=$(( errors + 1 ))
             continue
@@ -2052,15 +2169,17 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
         if [[ -n ${WORKTREE_MANAGER_RECEIPTS:-} ]]; then
             printf '%s\0' "$path" >> "$WORKTREE_MANAGER_RECEIPTS"
         fi
+        report_event removed "$path" "$REPOSITORY"
     else
         if [[ "$released_task_lock" -eq 1 ]] \
             && ! restore_task_lock "$path" "$managed_task"; then
             echo "error: could not restore the task lock for $path" >&2
         fi
+        report_event retained "$path" "$REPOSITORY" "Git removal failed"
         echo "error: removal failed for $path; continuing" >&2
         errors=$(( errors + 1 ))
     fi
 done
-printf 'Removed %s worktree(s).\n' "$removed"
+[[ "$presentation" == 1 ]] || printf 'Removed %s worktree(s).\n' "$removed"
 exit $(( errors > 0 ))
 
