@@ -66,12 +66,12 @@ Each --accept-* flag relaxes only its named check:
 --accept-ignored discards ignored artifacts beyond disposable build caches.
 --accept-unmerged accepts HEAD retained by the checkout's named local branch.
 --accept-recent bypasses the age threshold, including with --wip-push.
---force accepts all four. With stagehand prune --worktree PATH, it also accepts
-the exact managed task's protection and its own Git lock. Detached non-ancestor commits
-are retained. Primary checkouts, Treehouse pool slots, other locks, active processes,
-unresolved index conflicts,
-unfinished Git operations, and failed safety checks still prevent removal.
-Base-ref discovery remains required. Preview is the default; add -y to remove.
+--force bypasses all retention checks in bulk or targeted mode, including
+tasks, locks, processes, operations, missing metadata, age and merge ancestry.
+Missing checkouts qualify for registration cleanup even with absent parents.
+Primary checkouts, unrelated nested checkouts and changed registration identities
+are not removed. Explicit selection filters still apply. Force can discard
+unreferenced commits and local files. Preview is the default; add -y to remove.
 --force, --accept-dirty, --accept-ignored, and --accept-unmerged exclude
 --wip-push. All branches are preserved.
 
@@ -115,7 +115,7 @@ Codex's local state database without modifying it; unavailable metadata is label
   --accept-ignored   discard ignored artifacts beyond disposable build caches
   --accept-unmerged  accept unmerged HEAD retained by the checkout's local branch
   --accept-recent    bypass the age threshold
-  --force    accept all four --accept-* conditions
+  --force    bypass retention policy (including task protection and Git locks)
   --json     emit a structured report for preview or apply
   --worktree PATH  inspect only this registered checkout; excludes DIRECTORY
   --integrated    also accept changes already integrated into the base
@@ -265,11 +265,15 @@ SCAN_TREE=1
 if [[ -n "$TARGET_WORKTREE" ]]; then
     [[ $# -eq 0 ]] || { echo "error: --worktree excludes DIRECTORY" >&2; exit 1; }
     if [[ ! -e "$TARGET_WORKTREE" && ! -L "$TARGET_WORKTREE" ]]; then
-        target_parent="$(cd -- "$(dirname -- "$TARGET_WORKTREE")" 2>/dev/null && pwd -P)" || {
-            echo "error: the missing worktree's parent directory is unavailable" >&2
-            exit 1
-        }
-        TARGET_WORKTREE="$target_parent/$(basename -- "$TARGET_WORKTREE")"
+        if [[ "$FORCE" -eq 1 ]]; then
+            TARGET_WORKTREE="$("$WORKTREE_MANAGER_EXECUTABLE" internal-force-path "$TARGET_WORKTREE")" || exit 1
+        else
+            target_parent="$(cd -- "$(dirname -- "$TARGET_WORKTREE")" 2>/dev/null && pwd -P)" || {
+                echo "error: the missing worktree's parent directory is unavailable" >&2
+                exit 1
+            }
+            TARGET_WORKTREE="$target_parent/$(basename -- "$TARGET_WORKTREE")"
+        fi
         ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
             echo "error: inspect a missing worktree from a surviving checkout of its repository" >&2
             exit 1
@@ -302,7 +306,7 @@ if [[ "$JSON" -eq 0 ]]; then
 fi
 
 to_remove=() removal_repos=() removal_bases=() removal_primaries=()
-removal_urls=() removal_branches=() removal_stale_heads=()
+removal_urls=() removal_branches=() removal_stale_heads=() removal_force_heads=()
 repositories=() repository_ids=() scan_bases=() scan_ids=() scan_listings=()
 repositories_checked=0 errors=0
 row_status=() row_reason=() row_size=() row_path=()
@@ -526,7 +530,7 @@ check_worktree() {
     local previous_rows="${#row_status[@]}"
     if [[ ! -e "$1" && ! -L "$1" ]]; then
         evaluate_stale "$@"
-    elif [[ -n "$BASE_BRANCH" || "$WIP_PUSH" -eq 1 ]]; then
+    elif [[ -n "$BASE_BRANCH" || "$WIP_PUSH" -eq 1 || "$FORCE" -eq 1 ]]; then
         evaluate "$@"
     fi
     if (( ${#row_status[@]} > previous_rows )); then
@@ -1328,6 +1332,35 @@ describe_accepted_conditions() {
     CHECK_ACCEPTED_CONDITIONS="${CHECK_ACCEPTED_CONDITIONS%,}"
 }
 
+force_in_preview() {
+    local path="$1" head="$2" expected_path expected_head
+    [[ -n ${WORKTREE_MANAGER_STALE_CANDIDATES:-} ]] || return 0
+    while IFS= read -r -d '' expected_path && IFS= read -r -d '' expected_head; do
+        if [[ "$expected_path" == "$path" && "$expected_head" == "$head" ]]; then
+            return 0
+        fi
+    done < "$WORKTREE_MANAGER_STALE_CANDIDATES"
+    CHECK_REASON="registration not in preview or HEAD changed"
+    return 1
+}
+
+inspect_force() {
+    local path="$1" head="$2"
+    CHECK_REASON="" CHECK_SIZE_MEASURED=0 CHECK_SIZE_KIB="" CHECK_SIZE_AGE="-"
+    CHECK_AGE="" CHECK_MERGE="forced" CHECK_PUSH_URL="" CHECK_WIP_BRANCH=""
+    CHECK_ACCEPTED_DIRTY=0 CHECK_ACCEPTED_IGNORED=0 CHECK_ACCEPTED_UNMERGED=0 CHECK_ACCEPTED_RECENT=0
+    CHECK_ACCEPTED_TASK=0 CHECK_TASK_PROTECTION=""
+    CHECK_ARCHIVE_TASK="" CHECK_ARCHIVED_AT=""
+    force_in_preview "$path" "$head" || return 1
+    if [[ "$APPLY" -eq 1 || "${scan_verified:-0}" != 1 ]]; then
+        if ! CHECK_REASON="$("$WORKTREE_MANAGER_EXECUTABLE" internal-force-check "$REPOSITORY" "$path" "$head" 2>&1)"; then
+            CHECK_REASON="registration check failed: $CHECK_REASON"
+            return 1
+        fi
+    fi
+    inspect_minimum_size "$path"
+}
+
 evaluate() {
     local path="$1" locked="$2" head="${3:-}" commit_ts age_seconds="" size
     if [[ -n "${scan_commit_time:-}" ]]; then
@@ -1337,7 +1370,13 @@ evaluate() {
         && [[ "$commit_ts" =~ ^[0-9]+$ ]]; then
         age_seconds=$(( NOW - commit_ts ))
     fi
-    if ! inspect_worktree "$path" "$locked"; then
+    local inspection=inspect_worktree
+    local inspection_args=("$path" "$locked")
+    if [[ "$FORCE" -eq 1 ]]; then
+        inspection=inspect_force
+        inspection_args=("$path" "$head")
+    fi
+    if ! "$inspection" "${inspection_args[@]}"; then
         describe_accepted_conditions
         [[ "$CHECK_REASON" != "merge conflicts" ]] || collect_conflicts "$path"
         size="-"
@@ -1376,6 +1415,8 @@ evaluate() {
         local state="push HEAD"
         [[ "$CHECK_DIRTY" -eq 0 ]] || state="commit WIP"
         add_row wip-push "$state, $(( CHECK_AGE / 3600 ))h old" "$size" "$path" "$REPOSITORY" "${BASE_BRANCH:--}" "$MEASURED_AGE" "$CHECK_PUSH_REMOTE/$CHECK_WIP_BRANCH" "$MEASURED_KIB" "$CHECK_AGE" "$CHECK_ACCEPTED_CONDITIONS"
+    elif [[ "$FORCE" -eq 1 ]]; then
+        add_row force-remove "retention checks overridden; discard local files" "$size" "$path" "$REPOSITORY" "${BASE_BRANCH:--}" "$MEASURED_AGE" - "$MEASURED_KIB" "$age_seconds" "" "$head"
     elif [[ "$ACCEPT_DIRTY" -eq 1 ]]; then
         add_row force-remove "$CHECK_MERGE; discard local files" "$size" "$path" "$REPOSITORY" "$BASE_BRANCH" "$MEASURED_AGE" "-" "$MEASURED_KIB" "$CHECK_AGE" "$CHECK_ACCEPTED_CONDITIONS"
     elif [[ "$ACCEPT_IGNORED" -eq 1 ]]; then
@@ -1389,12 +1430,18 @@ evaluate() {
     removal_repos+=("$REPOSITORY")
     removal_bases+=("$BASE_BRANCH")
     removal_primaries+=("$PRIMARY_WORKTREE")
-    removal_urls+=("$CHECK_PUSH_URL") removal_branches+=("$CHECK_WIP_BRANCH") removal_stale_heads+=("")
+    removal_urls+=("$CHECK_PUSH_URL") removal_branches+=("$CHECK_WIP_BRANCH") removal_stale_heads+=("") removal_force_heads+=("$head")
 }
 
 inspect_stale() {
     local path="$1" head="$2" open_path result=0
     CHECK_REASON=""
+    if [[ "$FORCE" -eq 1 ]]; then
+        force_in_preview "$path" "$head" || return 1
+        CHECK_REASON="$("$WORKTREE_MANAGER_EXECUTABLE" internal-stale-registration check "$REPOSITORY" "$path" "$head")" || result=$?
+        [[ "$result" -le 1 ]] || CHECK_REASON="registration check failed"
+        return "$result"
+    fi
     [[ "$path" != *\\* && ! "$path" =~ [[:cntrl:]] ]] || { CHECK_REASON="unsupported activity path"; return 1; }
     [[ "$RECHECK" -eq 0 ]] || load_activity
     [[ "$activity_ok" -eq 1 ]] || { CHECK_REASON="activity unavailable"; return 1; }
@@ -1421,9 +1468,9 @@ inspect_stale() {
 evaluate_stale() {
     local path="$1" locked="$2" head="$3" prunable="$4" expected_path expected_head matched=0
     CHECK_REASON=""
-    if [[ "$locked" -eq 1 ]]; then
+    if [[ "$FORCE" -eq 0 && "$locked" -eq 1 ]]; then
         CHECK_REASON="locked"
-    elif [[ "$prunable" -eq 0 ]]; then
+    elif [[ "$FORCE" -eq 0 && "$prunable" -eq 0 ]]; then
         CHECK_REASON="Git does not mark the registration prunable"
     elif [[ "$WIP_PUSH" -eq 1 || "$MIN_SIZE_KIB" -gt 0 ]]; then
         CHECK_REASON="no checkout files to match this filter"
@@ -1447,7 +1494,7 @@ evaluate_stale() {
 
     add_row remove-registration "missing checkout; remove Git registration" "0 B" "$path" "$REPOSITORY" "${BASE_BRANCH:--}" - - 0 "" "" "$head"
     to_remove+=("$path") removal_repos+=("$REPOSITORY") removal_bases+=("$BASE_BRANCH")
-    removal_primaries+=("$PRIMARY_WORKTREE") removal_urls+=("") removal_branches+=("") removal_stale_heads+=("$head")
+    removal_primaries+=("$PRIMARY_WORKTREE") removal_urls+=("") removal_branches+=("") removal_stale_heads+=("$head") removal_force_heads+=("")
 }
 
 read_inventory() {
@@ -1524,7 +1571,7 @@ scan_repository() {
         fi
     fi
     if [[ -z "$scan_base_id" ]] && { [[ -z "$BASE_BRANCH" ]] || ! git -C "$REPOSITORY" rev-parse --verify "$BASE_BRANCH^{commit}" >/dev/null 2>&1; }; then
-        if [[ "$WIP_PUSH" -eq 0 && ( -z "$TARGET_WORKTREE" || -e "$TARGET_WORKTREE" ) ]]; then
+        if [[ "$FORCE" -eq 0 && "$WIP_PUSH" -eq 0 && ( -z "$TARGET_WORKTREE" || -e "$TARGET_WORKTREE" ) ]]; then
             add_row error "no base ref; use -b" n/a "$REPOSITORY"
             errors=$(( errors + 1 ))
         fi
@@ -1575,7 +1622,7 @@ scan_repository() {
 }
 
 # Progress frames are display-only. The original repository result frames
-# remain in registry order and supply the eligibility pass.
+# remain in discovery order and supply the eligibility pass.
 read_registered_scan() {
     local age
     while IFS= read -r -d '' primary && IFS= read -r -d '' base &&
@@ -1604,8 +1651,10 @@ read_registered_scan() {
 }
 
 load_codex_sessions
-show_progress "Checking activity..."
-load_activity
+if [[ "$FORCE" -eq 0 ]]; then
+    show_progress "Checking activity..."
+    load_activity
+fi
 discovery_file=""
 discovery_paths=()
 if [[ -n ${WORKTREE_MANAGER_REGISTERED:-} ]]; then
@@ -1664,20 +1713,18 @@ repository_progress Scanning 0 "${#repositories[@]}"
 # is for presentation only; the preview or normal fallback supplies decisions.
 preview_batch=0
 if [[ "$APPLY" == 0 && -z ${WORKTREE_MANAGER_REGISTERED:-} && ${#repositories[@]} -gt 0 ]]; then
-    if (( progress_columns >= 48 && progress_rows > 3 )) \
-        && read_inventory list "${repositories[0]}" > "$scratch/pending-worktrees"; then
-        REPOSITORY="${repositories[0]}"
-        live_header="Worktrees — preparing metadata"
-        live_begin "$scratch/pending-worktrees"
+    preview_operation=preview
+    if (( progress_columns >= 48 && progress_rows > 3 )); then
+        preview_operation=preview-live
+        registered_live=1
     fi
     printf '%s\0' "${repository_ids[@]}" > "$scratch/preview-repositories"
-    exec 4< <("$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory preview "$REQUESTED_BASE" "$TARGET_WORKTREE" "$scratch/preview-repositories")
+    exec 4< <("$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-inventory "$preview_operation" "$REQUESTED_BASE" "$TARGET_WORKTREE" "$scratch/preview-repositories")
     preview_batch=1
 fi
 for repo in ${repositories[@]+"${repositories[@]}"}; do
     if [[ "$preview_batch" -eq 1 ]]; then
-        if { IFS= read -r -d '' primary && IFS= read -r -d '' base &&
-            IFS= read -r -d '' base_id && IFS= read -r -d '' inventory_file; } <&4; then
+        if read_registered_scan; then
             if [[ "$primary" == "$repo" ]]; then
                 scan_bases[repositories_checked]="$base"
                 scan_ids[repositories_checked]="$base_id"
@@ -1746,6 +1793,26 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
         else
             clear_progress
             echo "Retaining $path: ${CHECK_REASON:-registration removal refused}" >&2
+            errors=$(( errors + 1 ))
+        fi
+        continue
+    fi
+    if [[ "$FORCE" -eq 1 ]]; then
+        if ! inspect_force "$path" "${removal_force_heads[i]}"; then
+            clear_progress
+            echo "Retaining $path: $CHECK_REASON" >&2
+            errors=$(( errors + 1 ))
+            continue
+        fi
+        clear_progress
+        echo "Force-removing $path; local files will be discarded"
+        if git -C "$REPOSITORY" worktree remove --force --force "$path"; then
+            removed=$(( removed + 1 ))
+            if [[ -n ${WORKTREE_MANAGER_RECEIPTS:-} ]]; then
+                printf '%s\0' "$path" >> "$WORKTREE_MANAGER_RECEIPTS"
+            fi
+        else
+            echo "error: removal failed for $path; continuing" >&2
             errors=$(( errors + 1 ))
         fi
         continue
@@ -1832,3 +1899,4 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
 done
 printf 'Removed %s worktree(s).\n' "$removed"
 exit $(( errors > 0 ))
+
