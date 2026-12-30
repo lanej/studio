@@ -218,6 +218,18 @@ func (p *policy) previewTaskCheck() func(string) (string, error) {
 
 	metadataAvailable := false
 
+	// Task registration resolution and Codex owner evidence do not depend on
+	// each other. Keep the conservative fallback if either snapshot fails.
+	var reports []map[string]any
+
+	var reportErr error
+
+	var observations sync.WaitGroup
+
+	observations.Go(func() {
+		reports, reportErr = p.previewTaskReports(tasks)
+	})
+
 	if len(owners) > 0 {
 		if rows, listErr := p.archiveSessions.List(p.ctx); listErr == nil {
 			metadataAvailable = true
@@ -243,8 +255,9 @@ func (p *policy) previewTaskCheck() func(string) (string, error) {
 	}
 
 	// Resolve the task registrations in one snapshot, including moved checkouts.
-	reports, err := p.taskReports(tasks)
-	if err != nil {
+	observations.Wait()
+
+	if reportErr != nil {
 		return nil
 	}
 
@@ -272,6 +285,75 @@ func (p *policy) previewTaskCheck() func(string) (string, error) {
 
 		return describeTaskProtection(matched, sessions, runtimeOwners, metadataAvailable, now, staleHours), nil
 	}
+}
+
+// Group by common directory so taskReports still observes each repository
+// and each registration once. The result indexes retain the original task order.
+func (p *policy) previewTaskReports(tasks []task) ([]map[string]any, error) {
+	groups := [][]int{}
+	byCommon := map[gitText]int{}
+
+	for i, t := range tasks {
+		group, found := byCommon[t.Common]
+		if !found {
+			group = len(groups)
+			byCommon[t.Common] = group
+
+			groups = append(groups, nil)
+		}
+
+		groups[group] = append(groups[group], i)
+	}
+
+	rows := make([]map[string]any, len(tasks))
+	errs := make([]error, len(groups))
+	jobs := make(chan int, len(groups))
+
+	for i := range groups {
+		jobs <- i
+	}
+
+	close(jobs)
+
+	var workers sync.WaitGroup
+
+	for range min(8, runtime.GOMAXPROCS(0), len(groups)) {
+		workers.Go(func() {
+			for group := range jobs {
+				if p.ctx.Err() != nil {
+					errs[group] = p.ctx.Err()
+
+					continue
+				}
+
+				grouped := make([]task, 0, len(groups[group]))
+				for _, i := range groups[group] {
+					grouped = append(grouped, tasks[i])
+				}
+
+				report, err := p.taskReports(grouped)
+				if err != nil {
+					errs[group] = err
+
+					continue
+				}
+
+				for j, i := range groups[group] {
+					rows[i] = report[j]
+				}
+			}
+		})
+	}
+
+	workers.Wait()
+
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return rows, nil
 }
 
 func (p *policy) scanInventory(common string, registered bool) inventory {
@@ -326,12 +408,6 @@ func (p *policy) scanRepository(common, requestedBase, target string, taskCheck 
 			result.base, result.baseID = defaultScanBase(repo)
 		}
 
-		for _, row := range state.Worktrees[1:] {
-			if target == "" || row["worktree"] == gitText(target) {
-				scanCheckoutCommit(repo, row)
-			}
-		}
-
 		if closeErr := repo.Close(); closeErr != nil {
 			return repositoryScan{}
 		}
@@ -351,9 +427,32 @@ func (p *policy) scanRepository(common, requestedBase, target string, taskCheck 
 	var group sync.WaitGroup
 	for range min(workers, state.LinkedCount) {
 		group.Go(func() {
+			// Use a worker-owned repository handle; go-git storage and pack
+			// caches are not shared between simultaneous commit lookups.
+			commitRepo, err := openInventoryRepository(common, common)
+
+			var commitRows []map[string]any
+
+			if err == nil {
+				defer func() {
+					if closeErr := commitRepo.Close(); closeErr != nil {
+						// Native Git supplies the commit age if the observation failed.
+						for _, row := range commitRows {
+							delete(row, "commitTime")
+						}
+					}
+				}()
+			}
+
 			for row := range jobs {
 				if p.ctx.Err() != nil {
 					return
+				}
+
+				if err == nil {
+					scanCheckoutCommit(commitRepo, row)
+
+					commitRows = append(commitRows, row)
 				}
 
 				if os.Getenv("WORKTREE_MANAGER_FORCE") == "1" {
