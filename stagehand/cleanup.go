@@ -49,6 +49,7 @@ type cleanupRequest struct {
 	Registered      []string // Common Git directories for the initial --all scan.
 	Repositories    []string
 	ForceTaskID     string
+	Force           bool
 	ArchiveDisabled bool
 	Candidates      []string
 	Stale           []string
@@ -95,6 +96,10 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 
 	if request.ArchiveDisabled {
 		filtered = append(filtered, "WORKTREE_MANAGER_ARCHIVE_DISABLED=1")
+	}
+
+	if request.Force {
+		filtered = append(filtered, "WORKTREE_MANAGER_FORCE=1")
 	}
 
 	if request.ForceTaskID != "" {
@@ -227,7 +232,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	}
 
 	config, configErr := readSettings()
-	if configErr != nil {
+	if configErr != nil && !options.force {
 		return 1, configErr
 	}
 
@@ -289,21 +294,11 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 
 	if finishing != nil {
 		forcedTask = *finishing
-	} else if options.force && options.target != "" {
-		_, statErr := os.Lstat(options.target)
-		if !errors.Is(statErr, os.ErrNotExist) {
-			selected, err := p.selectForceTask(options.target)
-			if err != nil {
-				return 1, err
-			}
-
-			forcedTask = selected
-		}
 	}
 
 	if !apply && !machine {
 		result, err := p.runCleanup(cleanupRequest{
-			Args: cleanArgs, Registered: registered, ForceTaskID: forcedTask.ID, Archived: archiveFields,
+			Args: cleanArgs, Registered: registered, ForceTaskID: forcedTask.ID, Force: options.force, Archived: archiveFields,
 			ArchiveDisabled: !config.ArchiveCleanup.isEnabled(),
 		})
 		staleRows, staleErr := processStaleRepositories(staleRepositories, false)
@@ -313,7 +308,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 
 	previewArgs := append([]string{"--json"}, cleanArgs...)
 
-	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Capture: true, Registered: registered, ForceTaskID: forcedTask.ID, Archived: archiveFields})
+	preview, err := p.runCleanup(cleanupRequest{Args: previewArgs, Capture: true, Registered: registered, ForceTaskID: forcedTask.ID, Force: options.force, Archived: archiveFields})
 	data, code := preview.Output, preview.Status
 
 	if err != nil {
@@ -407,6 +402,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 
 	candidates := []string{}
 	staleCandidates := []string{}
+	forcedTasks := map[string]task{}
 
 	for _, item := range rows {
 		row, valid := item.(map[string]any)
@@ -425,22 +421,36 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 				return 1, errors.New("missing checkout path")
 			}
 
-			if action == "remove-registration" {
+			if action == "remove-registration" || options.force {
 				head, validHead := row["registration_head"].(string)
 				if !validHead || head == "" {
-					return 1, errors.New("missing stale registration HEAD")
+					return 1, errors.New("missing cleanup registration HEAD")
 				}
 
 				staleCandidates = append(staleCandidates, path, head)
-			} else {
+			}
+
+			if action != "remove-registration" {
 				candidates = append(candidates, path)
+			}
+
+			if options.force {
+				repository, ok := row["repository"].(string)
+				if !ok {
+					return 1, errors.New("missing cleanup repository path")
+				}
+
+				selected, selectErr := p.selectForceTask(repository, path)
+				if selectErr == nil && selected.ID != "" {
+					forcedTasks[path] = selected
+				}
 			}
 		}
 	}
 
 	applyArgs := append([]string{"-y"}, cleanArgs...)
 
-	applied, err := p.runCleanup(cleanupRequest{Args: applyArgs, Capture: machine, Repositories: available, Candidates: candidates, Stale: staleCandidates, ForceTaskID: forcedTask.ID, Archived: archiveFields})
+	applied, err := p.runCleanup(cleanupRequest{Args: applyArgs, Capture: machine, Repositories: available, Candidates: candidates, Stale: staleCandidates, ForceTaskID: forcedTask.ID, Force: options.force, Archived: archiveFields})
 	if err != nil {
 		return 1, err
 	}
@@ -452,6 +462,12 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	}
 
 	for _, path := range applied.Removed {
+		if selected, ok := forcedTasks[path]; ok {
+			if finishErr := finishRemovedTask(&selected); finishErr != nil {
+				lockProblems = append(lockProblems, "removed checkout; could not finish task "+selected.ID+": "+finishErr.Error())
+			}
+		}
+
 		if candidate, ok := archived[path]; ok {
 			if finishErr := finishRemovedTask(&candidate.task); finishErr != nil {
 				lockProblems = append(lockProblems, "removed archived checkout; could not finish task "+candidate.task.ID+": "+finishErr.Error())
@@ -738,13 +754,13 @@ func (p *policy) cleanupInventory(args []string) (int, error) {
 		return 0, p.scanRegistered(args[1], args[0] == "scan-live")
 	}
 
-	if len(args) == 4 && args[0] == "preview" {
+	if len(args) == 4 && (args[0] == "preview" || args[0] == "preview-live") {
 		paths, err := nulFields(args[3])
 		if err != nil {
 			return 1, err
 		}
 
-		return 0, p.scanPaths(paths, args[1], args[2], false, false)
+		return 0, p.scanPaths(paths, args[1], args[2], false, args[0] == "preview-live")
 	}
 
 	if len(args) != 2 || (args[0] != "identity" && args[0] != "registered" && args[0] != "list") {
