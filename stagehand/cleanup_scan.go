@@ -89,6 +89,7 @@ func (p *policy) scanPaths(paths []string, requestedBase, target string, registe
 	if os.Getenv("WORKTREE_MANAGER_FORCE") != "1" {
 		taskCheck = p.previewTaskCheck()
 	}
+
 	results := make([]chan repositoryScan, len(paths))
 	jobs := make(chan int, len(paths))
 
