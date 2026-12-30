@@ -358,6 +358,7 @@ func (p *policy) scanRepository(common, requestedBase, target string, taskCheck 
 
 				if os.Getenv("WORKTREE_MANAGER_FORCE") == "1" {
 					path, pathOK := row["worktree"].(gitText)
+
 					head, headOK := row["HEAD"].(gitText)
 					if pathOK && headOK && row["prunable"] == nil &&
 						p.forceRegistrationIdentity(string(primary), string(path), string(head)) == nil {
