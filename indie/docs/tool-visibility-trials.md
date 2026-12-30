@@ -30,7 +30,7 @@ The trial used the same disposable checkout, the GPT dialect, and the prompt “
 
 The remaining initial tool names matched across arms, including direct `read`, `apply_patch`, `shell_command`, and `rg`. Deferring the inspector saved 1,701 serialized bytes (8.0%) and added one round trip when the inspector was used. Bytes here measure only the provider’s serialized tool array, independent of billed tokens.
 
-Keep the inspector directly declared by default. The fixture establishes native discovery, invocation, and rendering for a known case. The decision to search, the supplied architecture, and the resulting accuracy came from the script. A real model’s ability to notice that it should search, infer the architecture, and use the tool correctly would determine whether the smaller initial schema is worth the extra round trip.
+This pilot retained direct declaration by default. The fixture established native discovery, invocation, and rendering for a known case. The decision to search, the supplied architecture, and the resulting accuracy came from the script. A real model’s ability to notice that it should search, infer the architecture, and use the tool correctly would determine whether the smaller initial schema was worth the extra round trip.
 
 ## Reproduce
 
@@ -41,3 +41,32 @@ bun acceptance/tool-visibility.ts --output /path/to/captures
 ```
 
 To include the inspector check, unpack the [pinned public package](https://registry.npmjs.org/pi-context-view/-/pi-context-view-0.9.0.tgz) into a disposable directory and pass its `package` directory as `--context-package /path/to/package`. The fixture seeds the disposable Pi package cache and launches with the same pinned npm reference as the one-session command. It uses a local provider and its own agent directory and passes no provider credentials to the terminal. The output contains request declarations, retained calls, and native captures. Review any context captures from real sessions before sharing them because they can contain prompts and other request contents.
+
+## Matched benchmark
+
+Run `bun acceptance/tool-visibility.ts` from Indie. Both arms launch the same GPT-style lead against the same scripted loopback Chat Completions route with Code Mode enabled. Each reads the runner file, then renders the same C4 diagram. The deferred arm uses the default, and the direct arm sets `lead.tools.tool_search_routes = []`. A Claude-shaped fixture also verifies that discovery loads the Claude diagram alias and keeps the canonical tool hidden.
+
+| Workload and measure | Direct | Deferred |
+| --- | ---: | ---: |
+| Initial declaration bytes | 39,238 | 37,296 |
+| Routine file read requests | 2 | 2 |
+| Routine file read request bytes | 87,619 | 83,691 |
+| Diagram requests | 2 | 3 |
+| Diagram request bytes | 89,053 | 133,492 |
+
+The wire tool list changed when discovery loaded the diagram. The script also verifies that native resume retains the loaded diagram, planning keeps direct access, explicit exclusions remove the candidate, and Code Mode's `searchTools()` cannot discover the model-only diagram. The fixture measures JSON bytes and requests with scripted responses. Provider token usage, billing, cache reuse, and discovery quality require live measurements.
+
+## Live Codex comparison
+
+Run `bun --no-env-file acceptance/tool-search-live.ts` from Indie with an existing Pi Codex sign-in to repeat the comparison on `openai-codex/gpt-5.6-luna`. The benchmark uses fresh in-memory sessions, synthetic inputs, read-only tools and at most four requests per case. Both arms use the same model and reasoning setting with Pi cache warming disabled. The live SDK check verifies the requested read result and the diagram tool receipt. The terminal loopback fixture verifies rendering.
+
+| Workload | Exposure | Requests | Uncached input | Cache reads | Cache writes | Output | Wall time | Call sequence |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Read | Direct | 2 | 1,548 | 1,491 | 0 | 34 | 1.85 s | Passed |
+| Read | Deferred | 2 | 1,162 | 1,105 | 0 | 34 | 2.17 s | Passed |
+| Diagram | Direct | 2 | 1,721 | 1,516 | 0 | 174 | 4.93 s | Passed |
+| Diagram | Deferred | 3 | 1,446 | 3,278 | 0 | 177 | 5.15 s | Passed |
+
+Pi reports uncached input and cached tokens separately. Total input fell from 3,039 to 2,267 tokens for the read, and rose from 3,237 to 4,724 tokens for the diagram. A repeat on the final alias again passed both reads and the direct diagram. The deferred diagram found the intended tool, repeated its call, and exhausted the four-request budget at 6,818 input tokens. The live SDK has no diagram viewer, while the loopback terminal case verifies the rendered result.
+
+A longer matched comparison on the same route crossed over between four and five reads before discovery. Repeated pairs lost 503–584 total input tokens after four reads and saved 515–587 after five. Deferral saved 6,208 input tokens across eight reads when the diagram was never needed. Set `lead.tools.tool_search_routes = []` for direct declaration.

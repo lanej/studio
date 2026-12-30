@@ -309,6 +309,12 @@ Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integra
 
 `indie doctor` and `/studio-status` report enabled, present, and available states. Doctor also checks the package resources needed by the CLI and native host. Doctor succeeds with no optional integrations configured; enabled integrations that are missing or configured Beads sources that fail verification make it fail. The full configuration example enables the managed workflow integrations; remove or disable the ones you do not use.
 
+## On-demand architecture diagrams
+
+The daily terminal lead defers the architecture diagram by default on supported adapters. The default `lead.tools.tool_search_routes = ["*"]` covers all eligible routes. Set it to `[]` to opt out, or list exact `provider/model` IDs to limit where discovery runs. GPT-style leads discover `show_diagram` with `search_architecture_tools`, and Claude-style leads discover `ShowDiagram` with `SearchArchitectureTools`. Both use Pi's native search with an architecture-only catalog. Everyday coding tools, Code Mode access, and planning and managed loadouts retain their regular behavior. Start or reload the lead after changing configuration.
+
+The pilot supports the OpenAI Chat Completions, Responses and Codex Responses adapters. A discovered diagram stays loaded on that conversation branch. Explicit `--tools` selections, Pi `defaultTools`, tool exclusions, and independently registered search tools take precedence. [Matched benchmark](tool-visibility-trials.md#matched-benchmark)
+
 ## Active-loop compaction
 
 For a model with a costly long-context tier, run `indie config --pi-compaction PROVIDER/MODEL` and merge the emitted `compaction.modelOverrides` entry into Pi's `settings.json`. The command reads Pi's configured model and defaults to 80% of the first higher input or cache price threshold, bounded by the model's context window. Use `--target-input-tokens TOKENS` to select a different threshold or to configure a model without tier metadata. The command prints JSON and writes no settings.
