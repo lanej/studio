@@ -472,9 +472,9 @@ func TestLifecycleProtectionAndReconciliation(t *testing.T) {
 
 	f.env["PATH"] = previousPath
 	lifecycleCheck(t, lifecycleObject(t, f.call("status")["totals"])["linked_count"] == "1", "unexpected linked checkout total")
-	lifecycleCheck(t, lifecycleRow(t, f.call("prune", "--all", "--force"), "worktrees", "path", path)["action"] == "force-remove", "bulk force retained task protection")
+	lifecycleCheck(t, lifecycleRow(t, f.call("prune", "--all", "--force", "-a", "0"), "worktrees", "path", path)["action"] == "force-remove", "bulk force retained task protection")
 	f.git("worktree", "unlock", path)
-	lifecycleCheck(t, lifecycleRow(t, f.call("prune", "--all", "--force"), "worktrees", "path", path)["action"] == "force-remove", "bulk force retained unlocked task protection")
+	lifecycleCheck(t, lifecycleRow(t, f.call("prune", "--all", "--force", "-a", "0"), "worktrees", "path", path)["action"] == "force-remove", "bulk force retained unlocked task protection")
 	f.git("worktree", "lock", "--reason", "external owner", path)
 	f.env["CODEX_THREAD_ID"] = "full-launch-token"
 	f.fail(f.binary, "finish", path)
@@ -501,7 +501,7 @@ func TestLifecycleProtectionAndReconciliation(t *testing.T) {
 	forced := filepath.Join(f.root, "force-receipt")
 	f.git("worktree", "add", "-b", "force-receipt", forced)
 	f.write(filepath.Join(forced, "dirty"), "explicitly discard this fixture")
-	lifecycleCheck(t, lifecycleRow(t, f.call("prune", "--force", "--apply", f.repo), "worktrees", "path", forced)["outcome"] == "removed" && !f.exists(forced), "explicit force removal not confirmed")
+	lifecycleCheck(t, lifecycleRow(t, f.call("prune", "--force", "-a", "0", "--apply", f.repo), "worktrees", "path", forced)["outcome"] == "removed" && !f.exists(forced), "explicit force removal not confirmed")
 	f.call("limits", "--max-worktrees", "1")
 	f.fail(f.binary, "limits", "--max-worktrees", "off", "--max-bytes", "invalid")
 	lifecycleCheck(t, f.git("config", "--local", "--get", "worktree.limit") == "1", "invalid combined limits partially mutated policy")
@@ -530,8 +530,8 @@ func TestForcePrunesManagedTasks(t *testing.T) {
 		lifecycleCheck(t, normal["action"] == "skip", "ordinary prune lost protection: %v", normal)
 
 		for _, args := range [][]string{
-			{"prune", "--force", "--all"},
-			{"prune", "--force", "--worktree", path},
+			{"prune", "--force", "-a", "0", "--all"},
+			{"prune", "--force", "-a", "0", "--worktree", path},
 		} {
 			row := lifecycleRow(t, f.call(args...), "worktrees", "path", path)
 			lifecycleCheck(t, row["action"] == "force-remove", "force preview retained checkout: %v", row)
@@ -550,15 +550,15 @@ func TestForcePrunesManagedTasks(t *testing.T) {
 		// Native removal failures remain failures, without unlocking the worktree.
 		wrapper := "#!/bin/sh\nif [ \"$3 $4\" = 'worktree remove' ]; then exit 1; fi\nexec " + lifecycleQuote(f.gitBinary) + " \"$@\"\n"
 		lifecycleExecutable(f, filepath.Join(wrappers, "git"), wrapper)
-		rejected := f.fail(f.binary, "prune", "--force", "--worktree", path, "--apply", "--json")
+		rejected := f.fail(f.binary, "prune", "--force", "-a", "0", "--worktree", path, "--apply", "--json")
 		report := lifecycleObject(t, lifecycleJSON(t, rejected.stdout)["result"])
 		retained := lifecycleRow(t, report, "worktrees", "path", path)
 		lifecycleCheck(t, retained["outcome"] == "retained" && f.exists(path) && strings.TrimSpace(f.read(filepath.Join(gitdir, "locked"))) == "external owner", "failed force changed checkout or lock: %v", retained)
 		lifecycleRemove(f, filepath.Join(wrappers, "git"))
 
-		args := []string{"prune", "--force", "--apply", "--all"}
+		args := []string{"prune", "--force", "-a", "0", "--apply", "--all"}
 		if owner == "another-owner" {
-			args = []string{"prune", "--force", "--apply", "--worktree=" + path}
+			args = []string{"prune", "--force", "-a", "0", "--apply", "--worktree=" + path}
 		}
 
 		row := lifecycleRow(t, f.call(args...), "worktrees", "path", path)
@@ -620,7 +620,7 @@ func TestLifecycleEligibilityAndNestedProtection(t *testing.T) {
 		f.write(valuable, "retain this active task's work\n")
 		lifecycleExecutable(f, probe, "#!/bin/sh\nexit 0\n")
 		f.env["PATH"] = wrappers + string(os.PathListSeparator) + previousPath
-		row = lifecycleRow(t, f.call("prune", "--worktree", outer, "--force", "--apply"), "worktrees", "path", outer)
+		row = lifecycleRow(t, f.call("prune", "--worktree", outer, "--force", "-a", "0", "--apply"), "worktrees", "path", outer)
 		lifecycleCheck(t, strings.Contains(fmt.Sprint(row["reason"]), "separately registered") && row["outcome"] == "not_attempted" && f.read(valuable) == "retain this active task's work\n", "ancestor prune lost nested task: %v", row)
 		f.env["PATH"] = previousPath
 		f.fail(f.binary, "finish", nested)
