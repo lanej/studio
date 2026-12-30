@@ -67,8 +67,10 @@ Each --accept-* flag relaxes only its named check:
 --accept-unmerged accepts HEAD retained by the checkout's named local branch.
 --accept-recent bypasses the age threshold, including with --wip-push.
 --force bypasses all retention checks in bulk or targeted mode, including
-tasks, locks, processes, operations, missing metadata, age and merge ancestry.
-Missing checkouts qualify for registration cleanup even with absent parents.
+tasks, locks, processes, operations, missing optional metadata and merge ancestry.
+Minimum HEAD age still applies to live and missing checkouts; unknown ages are
+retained unless the threshold is zero (-a 0). --accept-recent does not override
+a positive age threshold in force mode. Missing checkouts qualify for registration cleanup even with absent parents.
 Primary checkouts, unrelated nested checkouts and changed registration identities
 are not removed. Explicit selection filters still apply. Force can discard
 unreferenced commits and local files. Preview is the default; add -y to remove.
@@ -115,7 +117,7 @@ Codex's local state database without modifying it; unavailable metadata is label
   --accept-ignored   discard ignored artifacts beyond disposable build caches
   --accept-unmerged  accept unmerged HEAD retained by the checkout's local branch
   --accept-recent    bypass the age threshold
-  --force    bypass retention policy (including task protection and Git locks)
+  --force    bypass retention policy, not minimum HEAD age or selection filters
   --json     emit a structured report for preview or apply
   --worktree PATH  inspect only this registered checkout; excludes DIRECTORY
   --integrated    also accept changes already integrated into the base
@@ -239,7 +241,7 @@ if [[ "$FORCE" -eq 1 && "$WIP_PUSH" -eq 1 ]]; then
     exit 1
 fi
 if [[ "$FORCE" -eq 1 ]]; then
-    ACCEPT_DIRTY=1 ACCEPT_IGNORED=1 ACCEPT_UNMERGED=1 ACCEPT_RECENT=1
+    ACCEPT_DIRTY=1 ACCEPT_IGNORED=1 ACCEPT_UNMERGED=1 ACCEPT_RECENT=0
 fi
 if [[ "$WIP_PUSH" -eq 1 && ( "$ACCEPT_DIRTY" -eq 1 || "$ACCEPT_IGNORED" -eq 1 || "$ACCEPT_UNMERGED" -eq 1 ) ]]; then
     echo "error: --accept-dirty, --accept-ignored, and --accept-unmerged exclude --wip-push" >&2
@@ -249,8 +251,8 @@ if [[ "$JSON" -eq 1 && "$APPLY" -eq 1 ]]; then
     echo "error: the cleanup engine only inspects in JSON mode" >&2
     exit 1
 fi
-[[ "$AGE_HOURS" =~ ^[0-9]+$ ]] \
-    || { echo "error: age must be a nonnegative integer" >&2; exit 1; }
+[[ "$AGE_HOURS" =~ ^[0-9]{1,15}$ ]] \
+    || { echo "error: age must be a nonnegative integer of at most 15 digits" >&2; exit 1; }
 [[ "$TASK_STALE_HOURS" =~ ^[0-9]{1,6}$ ]] \
     || { echo "error: task-stale-hours must be a nonnegative integer up to 999999" >&2; exit 1; }
 export WORKTREE_MANAGER_TASK_STALE_HOURS="$(( 10#$TASK_STALE_HOURS ))"
@@ -1436,6 +1438,25 @@ force_in_preview() {
     return 1
 }
 
+inspect_force_age() {
+    local head="$1" commit_ts=""
+    CHECK_AGE=""
+    # Preview may use the verified scan snapshot. Every locked apply inspection
+    # reads Git again (including replacement objects and missing checkouts).
+    if [[ "$APPLY" -eq 0 && "$head" == "${scan_head:-}" && -n "${scan_commit_time:-}" ]]; then
+        commit_ts="$scan_commit_time"
+    elif [[ -n "$head" ]]; then
+        commit_ts="$(git -C "$REPOSITORY" log -1 --format=%ct "$head" 2>/dev/null)" || commit_ts=""
+    fi
+    if [[ "$commit_ts" =~ ^(0|[1-9][0-9]{0,17})$ ]]; then
+        CHECK_AGE=$(( NOW - commit_ts ))
+    fi
+    # Zero is the explicit age bypass, even if HEAD history is unavailable.
+    (( AGE_SECONDS != 0 )) || return 0
+    [[ -n "$CHECK_AGE" ]] || { CHECK_REASON="HEAD age unavailable"; return 1; }
+    (( CHECK_AGE >= AGE_SECONDS )) || { CHECK_REASON="too new"; return 1; }
+}
+
 inspect_force() {
     local path="$1" head="$2"
     CHECK_REASON="" CHECK_SIZE_MEASURED=0 CHECK_SIZE_KIB="" CHECK_SIZE_AGE="-"
@@ -1450,14 +1471,15 @@ inspect_force() {
             return 1
         fi
     fi
+    inspect_force_age "$head" || return 1
     inspect_minimum_size "$path"
 }
 
 evaluate() {
     local path="$1" locked="$2" head="${3:-}" commit_ts age_seconds="" size
-    if [[ -n "${scan_commit_time:-}" ]]; then
+    if [[ "$FORCE" -eq 0 && -n "${scan_commit_time:-}" ]]; then
         age_seconds=$(( NOW - scan_commit_time ))
-    elif [[ -n "$head" ]] \
+    elif [[ "$FORCE" -eq 0 && -n "$head" ]] \
         && commit_ts="$(git -C "$REPOSITORY" log -1 --format=%ct "$head" 2>/dev/null)" \
         && [[ "$commit_ts" =~ ^[0-9]+$ ]]; then
         age_seconds=$(( NOW - commit_ts ))
@@ -1469,6 +1491,7 @@ evaluate() {
         inspection_args=("$path" "$head")
     fi
     if ! "$inspection" "${inspection_args[@]}"; then
+        [[ "$FORCE" -eq 0 ]] || age_seconds="$CHECK_AGE"
         describe_accepted_conditions
         [[ "$CHECK_REASON" != "merge conflicts" ]] || collect_conflicts "$path"
         size="-"
@@ -1490,6 +1513,7 @@ evaluate() {
             return 0
         fi
     fi
+    [[ "$FORCE" -eq 0 ]] || age_seconds="$CHECK_AGE"
     describe_accepted_conditions
     if [[ "$CHECK_SIZE_MEASURED" -eq 1 ]]; then
         MEASURED_KIB="$CHECK_SIZE_KIB" MEASURED_AGE="$CHECK_SIZE_AGE"
@@ -1527,12 +1551,14 @@ evaluate() {
 
 inspect_stale() {
     local path="$1" head="$2" open_path result=0
-    CHECK_REASON=""
+    CHECK_REASON="" CHECK_AGE=""
     if [[ "$FORCE" -eq 1 ]]; then
         force_in_preview "$path" "$head" || return 1
         CHECK_REASON="$("$WORKTREE_MANAGER_EXECUTABLE" internal-stale-registration check "$REPOSITORY" "$path" "$head")" || result=$?
         [[ "$result" -le 1 ]] || CHECK_REASON="registration check failed"
-        return "$result"
+        [[ "$result" -eq 0 ]] || return "$result"
+        inspect_force_age "$head"
+        return $?
     fi
     [[ "$path" != *\\* && ! "$path" =~ [[:cntrl:]] ]] || { CHECK_REASON="unsupported activity path"; return 1; }
     [[ "$RECHECK" -eq 0 ]] || load_activity
@@ -1559,7 +1585,7 @@ inspect_stale() {
 
 evaluate_stale() {
     local path="$1" locked="$2" head="$3" prunable="$4" expected_path expected_head matched=0
-    CHECK_REASON=""
+    CHECK_REASON="" CHECK_AGE=""
     if [[ "$FORCE" -eq 0 && "$locked" -eq 1 ]]; then
         CHECK_REASON="locked"
     elif [[ "$FORCE" -eq 0 && "$prunable" -eq 0 ]]; then
@@ -1579,12 +1605,12 @@ evaluate_stale() {
         inspect_stale "$path" "$head" || true
     fi
     if [[ -n "$CHECK_REASON" ]]; then
-        add_row skip "$CHECK_REASON" n/a "$path"
+        add_row skip "$CHECK_REASON" n/a "$path" "$REPOSITORY" "${BASE_BRANCH:--}" - - "" "$CHECK_AGE"
         case "$CHECK_REASON" in *failed|*unavailable) errors=$(( errors + 1 )) ;; esac
         return 0
     fi
 
-    add_row remove-registration "missing checkout; remove Git registration" "0 B" "$path" "$REPOSITORY" "${BASE_BRANCH:--}" - - 0 "" "" "$head"
+    add_row remove-registration "missing checkout; remove Git registration" "0 B" "$path" "$REPOSITORY" "${BASE_BRANCH:--}" - - 0 "$CHECK_AGE" "" "$head"
     to_remove+=("$path") removal_repos+=("$REPOSITORY") removal_bases+=("$BASE_BRANCH")
     removal_primaries+=("$PRIMARY_WORKTREE") removal_urls+=("") removal_branches+=("") removal_stale_heads+=("$head") removal_force_heads+=("")
 }
