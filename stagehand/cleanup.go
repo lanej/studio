@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"syscall"
@@ -114,7 +115,8 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 		filtered = append(filtered, fmt.Sprintf("WORKTREE_MANAGER_FINISH_PARENT=%d", p.finishParent))
 	}
 
-	filtered = append(filtered, "WORKTREE_MANAGER_EXECUTABLE="+executable, "TMPDIR="+stage)
+	filtered = append(filtered, "WORKTREE_MANAGER_EXECUTABLE="+executable, "TMPDIR="+stage,
+		fmt.Sprintf("WORKTREE_MANAGER_PREVIEW_WORKERS=%d", min(8, runtime.GOMAXPROCS(0))))
 
 	for _, field := range []struct {
 		name  string
