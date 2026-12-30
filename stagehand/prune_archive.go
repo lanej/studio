@@ -90,7 +90,7 @@ func (p *policy) pruneArchivedCandidates(config archiveSettings) (map[string]pru
 }
 
 func (p *policy) pruneArchivedOwner(path, expectedID string) (bool, error) {
-	selected, err := p.selectForceTask(path)
+	selected, err := p.selectForceTask(path, path)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
