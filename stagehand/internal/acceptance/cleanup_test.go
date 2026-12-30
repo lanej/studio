@@ -451,7 +451,7 @@ exec sleep 600`)
 	protectedRegistration := f.gitAt(app, "worktree", "list", "--porcelain")
 	forceIndexPath := f.gitAt(forceCheckout, "rev-parse", "--path-format=absolute", "--git-path", "index")
 	forceIndexBefore := f.read(forceIndexPath)
-	forcePreview := run(f.root, baseEnv, "--force", root)
+	forcePreview := run(f.root, baseEnv, "--force", "-a", "0", root)
 	cleanupRequire(t, strings.HasPrefix(forcePreview, "Dry-run (pass -y to remove).\n\nREPOSITORY"), "force preface: %s", forcePreview)
 	cleanupContains(t, forcePreview, "discard local files", "retention checks overridden")
 
@@ -658,23 +658,162 @@ func TestPruneStaleRegistrations(t *testing.T) {
 		lifecycleCheck(t, strings.Contains(remaining, "worktree "+candidate), "lost protected registration: %s", candidate)
 	}
 
-	forced := f.call("prune", "--force")
+	forced := f.call("prune", "--force", "-a", "0")
 	for _, candidate := range []string{locked, detached, protected, unavailable, staged} {
 		row := lifecycleRow(t, forced, "worktrees", "path", candidate)
 		lifecycleCheck(t, row["action"] == "remove-registration", "force retained stale registration: %v", row)
 	}
 
 	lifecycleCheck(t, f.git("worktree", "list", "--porcelain") == remaining, "force preview changed registrations")
-	targeted := lifecycleRow(t, f.call("prune", "--force", "--worktree", unavailable, "--apply"), "worktrees", "path", unavailable)
+	targeted := lifecycleRow(t, f.call("prune", "--force", "-a", "0", "--worktree", unavailable, "--apply"), "worktrees", "path", unavailable)
 	lifecycleCheck(t, targeted["outcome"] == "removed", "force retained missing parent: %v", targeted)
 
-	applied := f.call("prune", "--force", "--apply")
+	applied := f.call("prune", "--force", "-a", "0", "--apply")
 	for _, candidate := range []string{locked, detached, protected, staged} {
 		row := lifecycleRow(t, applied, "worktrees", "path", candidate)
 		lifecycleCheck(t, row["outcome"] == "removed", "force failed stale registration removal: %v", row)
 	}
 
 	lifecycleCheck(t, f.exists(f.repo) && !strings.Contains(f.git("worktree", "list", "--porcelain"), "worktree "+protected), "force did not preserve primary or reconcile registration")
+}
+
+func TestForcePruneMinimumHeadAge(t *testing.T) {
+	f := newFixture(t)
+	delete(f.env, "WORKTREE_CLEANUP_AGE_HOURS")
+
+	oldDate := time.Now().Add(-48 * time.Hour).Format(time.RFC3339)
+	f.env["GIT_AUTHOR_DATE"], f.env["GIT_COMMITTER_DATE"] = oldDate, oldDate
+	lifecycleInit(f)
+	f.run(f.binary, "policy", "refresh")
+	old := f.git("rev-parse", "HEAD")
+	recentDate := time.Now().Add(-time.Hour).Format(time.RFC3339)
+	f.env["GIT_AUTHOR_DATE"], f.env["GIT_COMMITTER_DATE"] = recentDate, recentDate
+	f.git("commit", "--allow-empty", "-qm", "recent")
+	recent := f.git("rev-parse", "HEAD")
+
+	oldLive := filepath.Join(f.root, "old-live")
+	oldStale := filepath.Join(f.root, "old-stale")
+	recentLive := filepath.Join(f.root, "recent-live")
+	recentStale := filepath.Join(f.root, "recent-stale")
+
+	for path, head := range map[string]string{oldLive: old, oldStale: old, recentLive: recent, recentStale: recent} {
+		f.git("worktree", "add", "--detach", path, head)
+		f.git("worktree", "lock", path)
+	}
+
+	cleanupRemove(t, oldStale)
+	cleanupRemove(t, recentStale)
+	f.write(filepath.Join(oldLive, "dirty"), "discard only if old enough")
+
+	for _, args := range [][]string{
+		{"prune", "--force"},
+		{"prune", "--force", "--all"},
+		{"prune", "--force", "-a", "24", "--accept-recent"},
+	} {
+		rows := cleanupRows(t, f.call(args...))
+		for path, action := range map[string]string{oldLive: "force-remove", oldStale: "remove-registration", recentLive: "skip", recentStale: "skip"} {
+			cleanupRequire(t, rows[path]["action"] == action, "wrong force age decision for %s: %v", path, rows[path])
+
+			if action == "skip" {
+				cleanupRequire(t, rows[path]["reason"] == "too new", "wrong age reason: %v", rows[path])
+			}
+		}
+	}
+
+	f.env["WORKTREE_CLEANUP_AGE_HOURS"] = "72"
+	for _, args := range [][]string{
+		{"prune", "--force"},
+		{"prune", "--force", "-a", "72"},
+	} {
+		rows := cleanupRows(t, f.call(args...))
+		for _, path := range []string{oldLive, oldStale, recentLive, recentStale} {
+			cleanupRequire(t, rows[path]["reason"] == "too new", "minimum age not respected: %v", rows[path])
+		}
+	}
+
+	// Explicit age overrides the environment; apply leaves recent registrations.
+	rows := cleanupRows(t, f.call("prune", "--force", "-a", "24", "--apply"))
+	for _, path := range []string{oldLive, oldStale} {
+		cleanupRequire(t, rows[path]["outcome"] == "removed", "old registration not removed: %v", rows[path])
+	}
+
+	for _, path := range []string{recentLive, recentStale} {
+		cleanupRequire(t, rows[path]["outcome"] == "not_attempted" && strings.Contains(f.git("worktree", "list", "--porcelain"), "worktree "+path), "recent registration removed: %v", rows[path])
+	}
+
+	// A zero threshold is the intentional bypass, including stale registrations.
+	rows = cleanupRows(t, f.call("prune", "--force", "-a", "0", "--apply"))
+	for _, path := range []string{recentLive, recentStale} {
+		cleanupRequire(t, rows[path]["outcome"] == "removed", "explicit age bypass failed: %v", rows[path])
+	}
+}
+
+func TestForcePruneUnknownAndRecheckedHeadAge(t *testing.T) {
+	for _, stale := range []bool{false, true} {
+		for _, failure := range []string{"unknown", "locked-unknown", "locked-recent"} {
+			t.Run(strconv.FormatBool(stale)+"/"+failure, func(t *testing.T) {
+				f := newFixture(t)
+				delete(f.env, "WORKTREE_CLEANUP_AGE_HOURS")
+
+				oldDate := time.Now().Add(-48 * time.Hour).Format(time.RFC3339)
+				f.env["GIT_AUTHOR_DATE"], f.env["GIT_COMMITTER_DATE"] = oldDate, oldDate
+				lifecycleInit(f)
+				path := filepath.Join(f.root, "candidate")
+				f.git("worktree", "add", "--detach", path)
+				head := f.gitAt(path, "rev-parse", "HEAD")
+
+				// A replacement ref forces the native age lookup even for the
+				// parallel preview inventory. The registered HEAD stays unchanged.
+				f.git("commit", "--allow-empty", "-qm", "replacement")
+				f.git("replace", head, f.git("rev-parse", "HEAD"))
+
+				if stale {
+					cleanupRemove(t, path)
+				}
+
+				wrappers := filepath.Join(f.root, "age-tools")
+				counter := filepath.Join(f.root, "locked-age-count")
+				f.mkdir(wrappers)
+				f.env["AGE_FAILURE"] = failure
+				lifecycleExecutable(f, filepath.Join(wrappers, "git"), "#!/bin/sh\n"+
+					"if [ \"$3 $4 $5\" = 'log -1 --format=%ct' ] && [ \"$6\" = "+lifecycleQuote(head)+" ]; then\n"+
+					"  [ \"$AGE_FAILURE\" != unknown ] || exit 1\n"+
+					"  if [ -n \"$WORKTREE_MANAGER_STALE_CANDIDATES\" ]; then\n"+
+					"    n=0; [ ! -f "+lifecycleQuote(counter)+" ] || n=$(cat "+lifecycleQuote(counter)+")\n"+
+					"    n=$((n+1)); printf '%s\\n' \"$n\" > "+lifecycleQuote(counter)+"\n"+
+					"    if [ \"$n\" -ge 2 ]; then\n"+
+					"      [ \"$AGE_FAILURE\" != locked-unknown ] || exit 1\n"+
+					"      date +%s; exit 0\n"+
+					"    fi\n"+
+					"  fi\n"+
+					"fi\nexec "+lifecycleQuote(f.gitBinary)+" \"$@\"\n")
+				f.env["PATH"] = wrappers + string(os.PathListSeparator) + f.env["PATH"]
+
+				args := []string{"prune", "--force", "--worktree", path, "--json"}
+				if failure != "unknown" {
+					args = append(args, "--apply")
+				}
+
+				failed := f.fail(append([]string{f.binary}, args...)...)
+				report := lifecycleObject(t, lifecycleJSON(t, failed.stdout)["result"])
+
+				row := lifecycleRow(t, report, "worktrees", "path", path)
+
+				if failure == "unknown" {
+					cleanupRequire(t, row["action"] == "skip" && row["reason"] == "HEAD age unavailable", "unknown HEAD age was not retained: %v", row)
+				} else {
+					cleanupRequire(t, row["outcome"] == "retained" && strings.TrimSpace(f.read(counter)) == "2", "locked final age recheck did not retain registration: %v (%+v)", row, failed)
+				}
+
+				cleanupRequire(t, strings.Contains(f.git("worktree", "list", "--porcelain"), "worktree "+path) && f.exists(path) != stale, "age failure removed the registration or files")
+
+				// Neither missing history nor changed age evidence vetoes -a 0.
+				f.env["AGE_FAILURE"] = "unknown"
+				row = lifecycleRow(t, f.call("prune", "--force", "-a", "0", "--worktree", path, "--apply"), "worktrees", "path", path)
+				cleanupRequire(t, row["outcome"] == "removed", "explicit age bypass failed: %v", row)
+			})
+		}
+	}
 }
 
 func TestPruneStaleRegistrationRetainsReappearingCheckout(t *testing.T) {
