@@ -1738,6 +1738,9 @@ for repo in ${repositories[@]+"${repositories[@]}"}; do
     fi
     scan_repository "$repo"
     repositories_checked=$(( repositories_checked + 1 ))
+    # Preserve the completed repository counter at each boundary, even when
+    # live worktree rows remain in memory for the next repository.
+    clear_progress
     repository_progress Scanning "$repositories_checked" "${#repositories[@]}"
 done
 [[ "$preview_batch" -eq 0 ]] || exec 4<&-
