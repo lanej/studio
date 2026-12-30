@@ -846,6 +846,81 @@ exec `+lifecycleQuote(f.gitBinary)+` "$@"
 		f.exists(slow) && f.exists(fast), "registered preview decisions changed: %v", report)
 }
 
+func TestPruneParallelEligibility(t *testing.T) {
+	t.Run("single repository", func(t *testing.T) {
+		testPruneParallelEligibility(t, false)
+	})
+	t.Run("multiple repositories", func(t *testing.T) {
+		testPruneParallelEligibility(t, true)
+	})
+}
+
+func testPruneParallelEligibility(t *testing.T, all bool) {
+	t.Helper()
+	f := newFixture(t)
+	lifecycleInit(f)
+
+	other := f.repo
+	if all {
+		other = filepath.Join(f.root, "other")
+		f.project(other, "main")
+	}
+
+	slow := filepath.Join(f.root, "slow-size")
+	fast := filepath.Join(f.root, "fast-size")
+	f.git("worktree", "add", "--detach", slow)
+	f.gitAt(other, "worktree", "add", "--detach", fast)
+	f.run(f.binary, "policy", "refresh")
+
+	registered := f.execute(other, f.binary, "policy", "refresh")
+	cleanupRequire(t, registered.code == 0, "register second repository: %+v", registered)
+
+	du, err := exec.LookPath("du")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Neither disk usage probe can succeed unless the other has entered.
+	// This proves overlap without relying on a particular scheduling order.
+	wrappers := filepath.Join(f.root, "size-tools")
+	slowEntered := filepath.Join(f.root, "slow-size-entered")
+	fastEntered := filepath.Join(f.root, "fast-size-entered")
+
+	lifecycleExecutable(f, filepath.Join(wrappers, "du"), `#!/bin/sh
+case "$2" in
+    `+lifecycleQuote(slow)+`) : > `+lifecycleQuote(slowEntered)+`; peer=`+lifecycleQuote(fastEntered)+` ;;
+    `+lifecycleQuote(fast)+`) : > `+lifecycleQuote(fastEntered)+`; peer=`+lifecycleQuote(slowEntered)+` ;;
+    *) exec `+lifecycleQuote(du)+` "$@" ;;
+esac
+count=0
+while [ ! -f "$peer" ]; do
+    count=$((count+1))
+    [ "$count" -lt 500 ] || exit 9
+    sleep .01
+done
+exec `+lifecycleQuote(du)+` "$@"
+`)
+	f.env["PATH"] = wrappers + string(os.PathListSeparator) + f.env["PATH"]
+	f.env["GOMAXPROCS"] = "4"
+
+	args := []string{"prune", "-a", "0", "--refresh"}
+	if all {
+		args = append(args, "--all", "--force")
+	}
+
+	rows := cleanupRows(t, f.call(args...))
+
+	action := "remove"
+	if all {
+		action = "force-remove"
+	}
+
+	for _, path := range []string{slow, fast} {
+		cleanupRequire(t, rows[path]["action"] == action && rows[path]["size_age"] == "fresh",
+			"eligible checkout did not complete its concurrent disk probe: %v", rows[path])
+	}
+}
+
 func TestPruneDiscoveredBatchAndTarget(t *testing.T) {
 	f := newFixture(t)
 	root := filepath.Join(f.root, "scan")

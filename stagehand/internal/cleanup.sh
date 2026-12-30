@@ -341,6 +341,16 @@ checked_worktrees=0
 missing_repositories=0
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/worktree-cleanup.XXXXXX")"
 
+# Preview workers never share mutable scratch files or alter registration state.
+activity_file="$scratch/activity"
+cleanup_run_id="${scratch##*.}"
+preview_limit="${WORKTREE_MANAGER_PREVIEW_WORKERS:-8}"
+[[ "$preview_limit" =~ ^[1-8]$ ]] || preview_limit=8
+preview_active=0
+preview_count=0
+preview_next=0
+preview_pids=() preview_ids=() preview_paths=() preview_repos=() preview_bases=()
+
 progress_columns=0
 progress_active=0
 progress_rows=0
@@ -511,6 +521,13 @@ live_worktree() {
 # Invoked by the EXIT trap.
 # shellcheck disable=SC2329
 cleanup() {
+    local pid
+    for pid in ${preview_pids[@]+"${preview_pids[@]}"}; do
+        [[ -z "$pid" ]] || kill "$pid" 2>/dev/null || true
+    done
+    for pid in ${preview_pids[@]+"${preview_pids[@]}"}; do
+        [[ -z "$pid" ]] || wait "$pid" 2>/dev/null || true
+    done
     clear_progress
     rm -r -- "$scratch"
 }
@@ -526,6 +543,10 @@ check_worktree() {
     [[ "$1" == "$PRIMARY_WORKTREE" ]] && return 0
     checked_worktrees=$(( checked_worktrees + 1 ))
     repository_progress Scanning "$repositories_checked" "${#repositories[@]}"
+    if [[ "$APPLY" -eq 0 ]]; then
+        preview_enqueue "$@"
+        return 0
+    fi
     live_worktree "$1" "checking"
     local previous_rows="${#row_status[@]}"
     if [[ ! -e "$1" && ! -L "$1" ]]; then
@@ -646,7 +667,7 @@ add_row() {
     fi
     [[ -z "$age_seconds" ]] || age="$(human_age "$age_seconds")"
     [[ "$repo" != "$ROOT"/* ]] || repo="${repo#"$ROOT"/}"
-    if [[ "$size" == - ]]; then
+    if [[ "$size" == - && "${preview_importing:-0}" == 0 ]]; then
         measure_size "$4"
         size_age="$MEASURED_AGE"
         kib="$MEASURED_KIB"
@@ -914,7 +935,7 @@ print_json() {
 
 load_activity() {
     activity_ok=0
-    if command -v lsof >/dev/null 2>&1 && lsof -nP -u "$(id -u)" -Ffn > "$scratch/activity" 2>/dev/null; then
+    if command -v lsof >/dev/null 2>&1 && lsof -nP -u "$(id -u)" -Ffn > "$activity_file" 2>/dev/null; then
         activity_ok=1
     else
         clear_progress
@@ -940,7 +961,7 @@ inspect_activity() {
         case "$open_path" in
             "$path"|"$path"/*) CHECK_REASON="active process"; return 1 ;;
         esac
-    done < "$scratch/activity"
+    done < "$activity_file"
 }
 
 resolve_wip_remote() {
@@ -1175,7 +1196,7 @@ inspect_worktree() {
             CHECK_REASON="recovery branch check failed"; return 1
         fi
         slug="$(printf '%s' "${path##*/}" | LC_ALL=C tr -cs '[:alnum:]_-' '-')"
-        CHECK_WIP_BRANCH="wip/cleanup/${slug:0:24}-${scratch##*.}-${key:0:8}"
+        CHECK_WIP_BRANCH="wip/cleanup/${slug:0:24}-${cleanup_run_id}-${key:0:8}"
     else
 
         if [[ "$APPLY" == 1 || "$head" != "${scan_base_id:-}" ]]; then
@@ -1457,7 +1478,7 @@ inspect_stale() {
         case "${open_path#n}" in
             "$path"|"$path (deleted)"|"$path"/*) CHECK_REASON="active process"; return 1 ;;
         esac
-    done < "$scratch/activity"
+    done < "$activity_file"
     CHECK_REASON="$("$WORKTREE_MANAGER_EXECUTABLE" internal-stale-registration check "$REPOSITORY" "$path" "$head")" || result=$?
     if [[ "$result" -gt 1 ]]; then
         CHECK_REASON="registration check failed"
@@ -1495,6 +1516,143 @@ evaluate_stale() {
     add_row remove-registration "missing checkout; remove Git registration" "0 B" "$path" "$REPOSITORY" "${BASE_BRANCH:--}" - - 0 "" "" "$head"
     to_remove+=("$path") removal_repos+=("$REPOSITORY") removal_bases+=("$BASE_BRANCH")
     removal_primaries+=("$PRIMARY_WORKTREE") removal_urls+=("") removal_branches+=("") removal_stale_heads+=("$head") removal_force_heads+=("")
+}
+
+# Keep workers independent even when Git emits conflicts or an ignored-file
+# listing. The parent alone owns final row order, counters and terminal output.
+preview_worker() {
+    local scratch="$1"
+    shift
+    local errors=0 reclaim_kib=0 unknown_sizes=0
+    local row_status=() row_action=() row_reason=() row_size=() row_path=()
+    local row_accepted_conditions=() row_task_protection=() row_repo=() row_base=()
+    local row_age=() row_age_seconds=() row_codex=() row_size_age=() row_push=()
+    local row_kib=() row_registration_head=()
+    local to_remove=() removal_repos=() removal_bases=() removal_primaries=()
+    local removal_urls=() removal_branches=() removal_stale_heads=() removal_force_heads=()
+    local detail=retained
+    if [[ ! -e "$1" && ! -L "$1" ]]; then
+        evaluate_stale "$@"
+    elif [[ -n "$BASE_BRANCH" || "$WIP_PUSH" -eq 1 || "$FORCE" -eq 1 ]]; then
+        evaluate "$@"
+    fi
+    if (( ${#row_status[@]} )); then
+        detail="${row_task_protection[0]:-${row_reason[0]}} / ${row_age[0]} / ${row_size[0]}"
+    fi
+    {
+        printf '%s\0' "$detail" "$errors" "$reclaim_kib" "$unknown_sizes" "${#to_remove[@]}" "${#row_status[@]}"
+        if (( ${#row_status[@]} )); then
+            printf '%s\0' "${row_action[0]}" "${row_reason[0]}" "${row_size[0]}" "${row_path[0]}" \
+                "${row_repo[0]}" "${row_base[0]}" "${row_size_age[0]}" "${row_push[0]}" "${row_kib[0]}" \
+                "${row_age_seconds[0]}" "${row_accepted_conditions[0]}" "${row_registration_head[0]}" "${row_task_protection[0]}"
+        fi
+    } > "$scratch/result"
+}
+
+preview_import() {
+    local id="$1" directory="$scratch/preview-$1" field index="${#row_status[@]}"
+    local fields=() preview_importing=1 CHECK_TASK_PROTECTION=""
+    if [[ -s "$directory/stderr" ]]; then
+        clear_progress
+        cat "$directory/stderr" >&2
+    fi
+    if [[ -f "$directory/result" ]]; then
+        while IFS= read -r -d '' field; do
+            fields+=("$field")
+        done < "$directory/result"
+    fi
+    # A worker that exits unexpectedly must never create a removal candidate.
+    if [[ "${#fields[@]}" -lt 6 ]] || ! {
+        [[ "${fields[5]}" == 0 && "${#fields[@]}" == 6 ]] ||
+        [[ "${fields[5]}" == 1 && "${#fields[@]}" == 19 ]];
+    }; then
+        add_row error "eligibility worker failed" n/a "${preview_paths[id]}" "${preview_repos[id]}" "${preview_bases[id]}"
+        errors=$(( errors + 1 ))
+        return 0
+    fi
+    errors=$(( errors + fields[1] ))
+    reclaim_kib=$(( reclaim_kib + fields[2] ))
+    unknown_sizes=$(( unknown_sizes + fields[3] ))
+    if [[ "${fields[5]}" == 1 ]]; then
+        CHECK_TASK_PROTECTION="${fields[18]}"
+        add_row "${fields[@]:6:12}"
+        if [[ "${fields[4]}" == 1 ]]; then
+            to_remove+=("${preview_paths[id]}")
+        fi
+        if [[ -f "$directory/conflicts-0.data" ]]; then
+            mv "$directory/conflicts-0.data" "$scratch/conflicts-$index.data"
+        fi
+        if [[ -f "$directory/conflicts-0.txt" ]]; then
+            mv "$directory/conflicts-0.txt" "$scratch/conflicts-$index.txt"
+        fi
+    fi
+}
+
+# Reap whichever workers finish first and stream their status immediately.
+# Import their results only in discovery order (including equal-size ties).
+preview_reap() {
+    local slot pid id directory detail
+    for (( slot=0; slot<preview_limit; slot++ )); do
+        pid="${preview_pids[slot]:-}"
+        [[ -n "$pid" ]] || continue
+        if kill -0 "$pid" 2>/dev/null; then
+            continue
+        fi
+        id="${preview_ids[slot]}"
+        directory="$scratch/preview-$id"
+        if ! wait "$pid"; then
+            rm -f "$directory/result"
+        fi
+        preview_pids[slot]=""
+        preview_active=$(( preview_active - 1 ))
+        detail="eligibility worker failed"
+        if [[ -f "$directory/result" ]]; then
+            IFS= read -r -d '' detail < "$directory/result" || detail="eligibility worker failed"
+        fi
+        : > "$directory/done"
+        live_worktree "${preview_paths[id]}" "$detail"
+    done
+    while (( preview_next < preview_count )) && [[ -f "$scratch/preview-$preview_next/done" ]]; do
+        preview_import "$preview_next"
+        preview_next=$(( preview_next + 1 ))
+    done
+}
+
+preview_enqueue() {
+    local slot id="$preview_count" directory="$scratch/preview-$preview_count"
+    while (( preview_active >= preview_limit )); do
+        preview_reap
+        if (( preview_active >= preview_limit )); then
+            sleep 0.02
+        fi
+    done
+    preview_reap
+    mkdir "$directory"
+    preview_paths[id]="$1"
+    preview_repos[id]="$REPOSITORY"
+    preview_bases[id]="$BASE_BRANCH"
+    live_worktree "$1" "checking"
+    for (( slot=0; slot<preview_limit; slot++ )); do
+        [[ -z "${preview_pids[slot]:-}" ]] || continue
+        break
+    done
+    (
+        trap - EXIT INT TERM
+        preview_worker "$directory" "$@"
+    ) > "$directory/stdout" 2> "$directory/stderr" &
+    preview_pids[slot]=$!
+    preview_ids[slot]="$id"
+    preview_count=$(( preview_count + 1 ))
+    preview_active=$(( preview_active + 1 ))
+}
+
+preview_drain() {
+    while (( preview_active )); do
+        preview_reap
+        if (( preview_active )); then
+            sleep 0.02
+        fi
+    done
 }
 
 read_inventory() {
@@ -1572,6 +1730,7 @@ scan_repository() {
     fi
     if [[ -z "$scan_base_id" ]] && { [[ -z "$BASE_BRANCH" ]] || ! git -C "$REPOSITORY" rev-parse --verify "$BASE_BRANCH^{commit}" >/dev/null 2>&1; }; then
         if [[ "$FORCE" -eq 0 && "$WIP_PUSH" -eq 0 && ( -z "$TARGET_WORKTREE" || -e "$TARGET_WORKTREE" ) ]]; then
+            preview_drain
             add_row error "no base ref; use -b" n/a "$REPOSITORY"
             errors=$(( errors + 1 ))
         fi
@@ -1583,6 +1742,7 @@ scan_repository() {
         fi
         listing="$scratch/worktrees"
         if ! read_inventory list "$REPOSITORY" > "$listing"; then
+            preview_drain
             add_row error "worktree listing failed" n/a "$REPOSITORY"
             errors=$(( errors + 1 ))
             return 0
@@ -1615,7 +1775,7 @@ scan_repository() {
         esac
     done < "$listing"
     [[ -z "$path" ]] || check_worktree "$path" "$locked" "$head" "$prunable"
-    if [[ "$registered_live" -eq 0 ]]; then
+    if [[ "$registered_live" -eq 0 && "$APPLY" -eq 1 ]]; then
         clear_progress
         live_paths=() live_results=()
     fi
@@ -1744,6 +1904,7 @@ for repo in ${repositories[@]+"${repositories[@]}"}; do
     repository_progress Scanning "$repositories_checked" "${#repositories[@]}"
 done
 [[ "$preview_batch" -eq 0 ]] || exec 4<&-
+preview_drain
 if [[ -n "$TARGET_WORKTREE" && "$target_seen" -eq 0 ]]; then
     add_row error "not a registered worktree" n/a "$TARGET_WORKTREE"
     errors=$(( errors + 1 ))
