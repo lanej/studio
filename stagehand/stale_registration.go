@@ -17,8 +17,10 @@ func (p *policy) staleRegistration(args []string) (int, error) {
 
 	force := os.Getenv("WORKTREE_MANAGER_FORCE") == "1"
 
-	var retain string
-	var err error
+	var (
+		retain string
+		err    error
+	)
 
 	if force {
 		err = p.forceRegistrationIdentity(repo, path, head)
@@ -270,9 +272,9 @@ func (p *policy) archiveStaleRegistrationMode(repo, path, head string, force boo
 	}
 
 	if !force {
-		retain, err := p.staleIndexRetention(registration, head)
-		if err != nil {
-			return "", err
+		retain, indexErr := p.staleIndexRetention(registration, head)
+		if indexErr != nil {
+			return "", indexErr
 		}
 
 		if retain != "" {
@@ -428,7 +430,6 @@ func (p *policy) forceRegistrationIdentity(repo, path, head string) error {
 				continue
 			}
 
-			//nolint:gosec // rationale: Read only the native backlink recorded for a managed task.
 			raw, readErr := os.ReadFile(filepath.Join(string(t.GitDir), "gitdir"))
 			if readErr != nil {
 				continue
