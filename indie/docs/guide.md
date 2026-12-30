@@ -339,6 +339,10 @@ The lead and each specialist track cache lifetime separately. When eligible read
 
 Studio uses the lifetime Pi reports for the model and accounts for successful Pi cache warming. When Pi has no lifetime metadata, set a lifetime in milliseconds under `idleTrim.cacheTtlMsByRoute` with a quoted `provider/model` key. Unknown lifetimes and prompts rewritten before Pi accepts them bypass trim admission. Set `idleTrim.enabled = false` in Studio's [configuration](../config.example.toml) to opt out independently of idle compaction.
 
+### Large shell results
+
+In the daily terminal lead, successful direct shell results above 16 KiB reach the model as a preview with a recovery reference. The model can retrieve the exact text retained by Pi in pages after resuming the same branch. Shell errors, output already truncated by Pi, and nested Code Mode calls keep their normal results. The terminal and transcript retain their normal output. Set `compact_shell_results = false` under `[lead.tools]` and reload the lead to send full shell results to the model.
+
 ## Mantle cache diagnostics
 
 Set `mantleCacheTrace.enabled = true` in Studio configuration and `cacheWarming` to `"off"` in Pi's `settings.json` for a controlled capture, then start the daily lead. Reproduce the tool follow-up and run `/mantle-cache-trace PATH` to save the last 16 observed Mantle Responses requests to a new local file. The trace reports cache-key equality, changes to request options, instructions or tool definitions, and how many input items share a prefix with the preceding request. It also records request timing, provider request IDs when available, and raw token counters. A `null` counter means usage did not supply a valid count. A zero means the provider sent zero.

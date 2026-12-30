@@ -103,6 +103,7 @@ export function registerStudio(
   let lifecycle = 0;
   let displayRefresh = defaultDisplayRefresh;
   let trimConfig: StudioConfig["idleTrim"] | undefined;
+  let compactShellResults = false;
 
   const discovery = !managed
     ? registerDiscovery(
@@ -155,6 +156,7 @@ export function registerStudio(
         idleStatus,
         discovery?.refinementContext,
         discovery?.selectedId,
+        () => compactShellResults,
       );
   registerActivation(
     pi,
@@ -196,6 +198,7 @@ export function registerStudio(
   const release = () => {
     lifecycle++;
     trimConfig = undefined;
+    compactShellResults = false;
     idle.stop();
     removeInputListener?.();
     removeInputListener = undefined;
@@ -210,6 +213,7 @@ export function registerStudio(
       if (generation !== lifecycle) return;
       discovery?.setWorkerProfile(config.profile);
       trimConfig = config.idleTrim;
+      compactShellResults = config.lead.tools.compact_shell_results;
       const mode = piModeSchema.parse(ctx.mode);
       displayRefresh = config.display.refresh;
       if (mode === PiMode.Tui) {

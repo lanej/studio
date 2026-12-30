@@ -4,6 +4,7 @@ import { trimEffect, type IdleStatus } from "../../sessions/idle-status.ts";
 import { Type } from "typebox";
 import type { StudioConfig } from "../../config.ts";
 import { claudeDialect } from "../../model-tools/dialects/claude.ts";
+import { codexDialect } from "../../model-tools/dialects/codex.ts";
 import { operationAvailable } from "../../model-tools/policy.ts";
 import { matchesRefinementArtifact } from "../../openspec/cli.ts";
 import {
@@ -21,8 +22,10 @@ import {
   type CacheRequest,
   type Omissions,
 } from "../../sessions/idle-trim.ts";
+import { compactShellResults, shellReceipt, shellReceiptType } from "../../sessions/shell-context.ts";
 
 const readAlias = claudeDialect.tools.find(({ operation }) => operation === "read")?.tool;
+const shellAliases = [...claudeDialect.tools, ...codexDialect.tools].filter(({ operation }) => operation === "shell");
 
 interface InputObservation {
   session: string;
@@ -37,6 +40,7 @@ export function registerIdleTrim(
   status: IdleStatus,
   refinementContext?: () => ArtifactContext | undefined,
   selectedDiscovery?: (ctx: ExtensionContext) => string | undefined,
+  compactShell = () => false,
 ) {
   let preview: { leaf: string | null; route: string; at: number | undefined } | undefined;
   let omissions: Omissions = new Map();
@@ -63,18 +67,21 @@ export function registerIdleTrim(
     latestEdit = edit;
   };
 
+  const recoveryParameters = Type.Object({
+    entryId: Type.String({ minLength: 1 }),
+    cursor: Type.Optional(Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })),
+  });
   pi.registerTool({
     name: recoveryTool,
     label: "Recover earlier tool output",
     description:
-      "Retrieve exact earlier file-read text by the entryId shown in an omitted result. Follow the returned cursor for more text.",
-    parameters: Type.Object({
-      entryId: Type.String({ minLength: 1 }),
-      cursor: Type.Optional(Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })),
-    }),
+      "Retrieve exact earlier output by the entryId shown in a shortened result. Follow the returned cursor for more text.",
+    parameters: recoveryParameters,
     exposure: "model-only",
     prepareLoadout() {
-      return persistentLead && configuration()?.enabled === true ? undefined : { hiddenDeclarations: [recoveryTool] };
+      return persistentLead && (configuration()?.enabled === true || compactShell())
+        ? undefined
+        : { hiddenDeclarations: [recoveryTool] };
     },
     execute(_id, args, signal, _update, ctx) {
       signal?.throwIfAborted();
@@ -86,6 +93,7 @@ export function registerIdleTrim(
         args.entryId,
         args.cursor ?? 0,
         selectedDiscovery?.(ctx),
+        compactShell(),
       );
       return Promise.resolve({
         content: [
@@ -147,6 +155,21 @@ export function registerIdleTrim(
       request && sameRoute(request.model, event.message) ? { message: event.message, ttlMs: request.ttlMs } : undefined;
     request = undefined;
   });
+  pi.on("tool_result", (event) => {
+    if (!persistentLead || !compactShell() || event.parentToolCallId !== undefined || event.isError) return;
+    const alias = shellAliases.find(({ tool }) => tool.name === event.toolName)?.tool;
+    if (event.toolName !== "bash" && alias === undefined) return;
+    const tools = pi.getAllTools();
+    const active = new Set(pi.getActiveTools());
+    if (!operationAvailable("shell", active, tools)) return;
+    if (alias !== undefined && !tools.some((info) => info.name === alias.name && info.parameters === alias.parameters))
+      return;
+    const details = event.details;
+    if (typeof details === "object" && details !== null && "truncation" in details && details.truncation !== undefined)
+      return;
+    const saved = shellReceipt(event);
+    if (saved !== undefined) pi.appendEntry(shellReceiptType, saved);
+  });
   // Pi's conversation-only hook coalesces system and tool patches when it edits a message.
   // Replacing only the result text here preserves the historical patches in place.
   pi.on("context_with_system", (event, ctx) => {
@@ -155,13 +178,21 @@ export function registerIdleTrim(
     const config = configuration();
     const selected = ctx.model;
     const api: unknown = selected?.api;
-    if (config?.enabled !== true || !persistentLead || selected === undefined || typeof api !== "string") return;
+    if (!persistentLead || selected === undefined || typeof api !== "string") return;
     const model: Model<Api> = { ...selected, api };
-    request = { model, ttlMs: requestLifetime(model, config) };
+    if (config?.enabled === true) request = { model, ttlMs: requestLifetime(model, config) };
     const active = new Set(pi.getActiveTools());
-    const native = refinementContext?.();
-    if (!active.has(recoveryTool) || (!eligible && omissions.size === 0)) return;
+    if (
+      !active.has(recoveryTool) ||
+      !pi.getAllTools().some((tool) => tool.name === recoveryTool && tool.parameters === recoveryParameters)
+    )
+      return;
     const branch = ctx.sessionManager.getBranch();
+    const messages = compactShell() ? compactShellResults(event.messages, branch, recoveryTool) : event.messages;
+    const projection = messages === event.messages ? undefined : { messages };
+    if (config?.enabled !== true) return projection;
+    const native = refinementContext?.();
+    if (!eligible && omissions.size === 0) return projection;
     observeEdits(branch);
     const verified = new Map<string, boolean>();
     const matchesFile = (project: string, path: string, digest: string) => {
@@ -197,7 +228,7 @@ export function registerIdleTrim(
         }
       }
     }
-    return omissions.size > 0 ? { messages: applyOmissions(event.messages, omissions) } : undefined;
+    return omissions.size > 0 ? { messages: applyOmissions(messages, omissions) } : projection;
   });
 
   function readTools(active: Set<string>) {
