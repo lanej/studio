@@ -65,7 +65,7 @@ func (p *policy) scanPaths(paths []string, requestedBase, target string, registe
 	if live {
 		// Reuse the discovery inventories for metadata rather than inventorying
 		// every repository twice. Finish discovery before querying task owners.
-		prepared = p.prepareLiveScan(paths, concurrency, registered, writeRecord)
+		prepared = p.prepareLiveScan(paths, target, concurrency, registered, writeRecord)
 		if err := writeRecord("preflight", "", "", ""); err != nil {
 			return err
 		}
@@ -85,7 +85,11 @@ func (p *policy) scanPaths(paths []string, requestedBase, target string, registe
 		}
 	}
 
-	taskCheck := p.previewTaskCheck()
+	var taskCheck func(string) (string, error)
+	if os.Getenv("WORKTREE_MANAGER_FORCE") != "1" {
+		taskCheck = p.previewTaskCheck()
+	}
+
 	results := make([]chan repositoryScan, len(paths))
 	jobs := make(chan int, len(paths))
 
@@ -135,7 +139,7 @@ func (p *policy) scanPaths(paths []string, requestedBase, target string, registe
 	return nil
 }
 
-func (p *policy) prepareLiveScan(paths []string, concurrency int, registered bool, emit func(string, string, string, string) error) []inventory {
+func (p *policy) prepareLiveScan(paths []string, target string, concurrency int, registered bool, emit func(string, string, string, string) error) []inventory {
 	states := make([]inventory, len(paths))
 	jobs := make(chan int, len(paths))
 
@@ -162,7 +166,7 @@ func (p *policy) prepareLiveScan(paths []string, concurrency int, registered boo
 				}
 
 				for _, row := range state.Worktrees[1:] {
-					if path, ok := row["worktree"].(gitText); ok {
+					if path, ok := row["worktree"].(gitText); ok && (target == "" || string(path) == target) {
 						if err := emit("pending", string(path), "", ""); err != nil {
 							return
 						}
@@ -352,7 +356,17 @@ func (p *policy) scanRepository(common, requestedBase, target string, taskCheck 
 					return
 				}
 
-				p.scanCheckout(row, taskCheck)
+				if os.Getenv("WORKTREE_MANAGER_FORCE") == "1" {
+					path, pathOK := row["worktree"].(gitText)
+
+					head, headOK := row["HEAD"].(gitText)
+					if pathOK && headOK && row["prunable"] == nil &&
+						p.forceRegistrationIdentity(string(primary), string(path), string(head)) == nil {
+						row["verified"] = true
+					}
+				} else {
+					p.scanCheckout(row, taskCheck)
+				}
 
 				if inspected != nil {
 					inspected(row)

@@ -472,9 +472,9 @@ func TestLifecycleProtectionAndReconciliation(t *testing.T) {
 
 	f.env["PATH"] = previousPath
 	lifecycleCheck(t, lifecycleObject(t, f.call("status")["totals"])["linked_count"] == "1", "unexpected linked checkout total")
-	lifecycleCheck(t, lifecycleRow(t, f.call("prune", "--all", "--force"), "worktrees", "path", path)["reason"] == "active task", "force bypassed task protection")
+	lifecycleCheck(t, lifecycleRow(t, f.call("prune", "--all", "--force"), "worktrees", "path", path)["action"] == "force-remove", "bulk force retained task protection")
 	f.git("worktree", "unlock", path)
-	lifecycleCheck(t, lifecycleRow(t, f.call("prune", "--all", "--force"), "worktrees", "path", path)["reason"] == "active task", "manual unlock ended task protection")
+	lifecycleCheck(t, lifecycleRow(t, f.call("prune", "--all", "--force"), "worktrees", "path", path)["action"] == "force-remove", "bulk force retained unlocked task protection")
 	f.git("worktree", "lock", "--reason", "external owner", path)
 	f.env["CODEX_THREAD_ID"] = "full-launch-token"
 	f.fail(f.binary, "finish", path)
@@ -510,68 +510,65 @@ func TestLifecycleProtectionAndReconciliation(t *testing.T) {
 	f.call("limits", "--global", "--max-worktrees", "off")
 }
 
-func TestTargetedForcePrunesManagedTask(t *testing.T) {
+func TestForcePrunesManagedTasks(t *testing.T) {
 	f := newFixture(t)
 	lifecycleInit(f)
-	created := f.call("create", "--agent", "codex", "--owner-id", "disconnected-owner")
-	path := lifecycleString(t, created, "path")
-	id := lifecycleString(t, created, "id")
-	branch := lifecycleString(t, created, "branch")
-	gitdir := lifecycleString(t, created, "gitdir")
 
-	f.write(filepath.Join(path, "untracked"), "discard fixture")
+	for _, owner := range []string{"disconnected-owner", "another-owner"} {
+		created := f.call("create", "--agent", "codex", "--owner-id", owner)
+		path := lifecycleString(t, created, "path")
+		id := lifecycleString(t, created, "id")
+		branch := lifecycleString(t, created, "branch")
+		gitdir := lifecycleString(t, created, "gitdir")
 
-	f.git("worktree", "unlock", path)
-	f.git("worktree", "lock", "--reason", "external owner", path)
-	row := lifecycleRow(t, f.call("prune", "--worktree", path, "--force", "--apply"), "worktrees", "path", path)
-	lifecycleCheck(t, row["reason"] == "locked" && f.exists(path), "targeted force bypassed a foreign lock: %v", row)
-	f.git("worktree", "unlock", path)
-	f.git("worktree", "lock", "--reason", "worktree-manager:"+id, path)
+		f.write(filepath.Join(path, "untracked"), "discard fixture")
+		f.git("worktree", "unlock", path)
+		f.git("worktree", "lock", "--reason", "external owner", path)
+		f.write(filepath.Join(gitdir, "index.lock"), "")
 
-	f.write(filepath.Join(gitdir, "index.lock"), "")
-	row = lifecycleRow(t, f.call("prune", "--worktree", path, "--force", "--apply"), "worktrees", "path", path)
-	lifecycleCheck(t, row["reason"] == "Git operation in progress" && f.exists(path), "targeted force bypassed Git operation: %v", row)
-	lifecycleRemove(f, filepath.Join(gitdir, "index.lock"))
+		normal := lifecycleRow(t, f.call("prune", "--worktree", path), "worktrees", "path", path)
+		lifecycleCheck(t, normal["action"] == "skip", "ordinary prune lost protection: %v", normal)
 
-	row = lifecycleRow(t, f.call("prune", "--worktree", path, "--force"), "worktrees", "path", path)
-	lifecycleCheck(t, row["action"] == "force-remove" && strings.Contains(fmt.Sprint(row["accepted_conditions"]), "managed-task"), "force preview omitted task override: %v", row)
-	before := lifecycleRow(t, f.call("status"), "tasks", "id", id)
-	lifecycleCheck(t, before["state"] == "active" && f.exists(path) && f.exists(filepath.Join(gitdir, "locked")), "preview changed task or lock: %v", before)
+		for _, args := range [][]string{
+			{"prune", "--force", "--all"},
+			{"prune", "--force", "--worktree", path},
+		} {
+			row := lifecycleRow(t, f.call(args...), "worktrees", "path", path)
+			lifecycleCheck(t, row["action"] == "force-remove", "force preview retained checkout: %v", row)
+		}
 
-	wrappers := filepath.Join(f.root, "git-wrapper")
-	f.mkdir(wrappers)
-	wrapper := "#!/bin/sh\n" +
-		"if [ \"$3 $4\" = 'worktree remove' ]; then\n" +
-		"  if [ \"$WORKTREE_TEST_REMOVE_MODE\" = 'lock' ]; then\n" +
-		"    " + lifecycleQuote(f.gitBinary) + " -C \"$2\" worktree lock --reason 'late foreign lock' " + lifecycleQuote(path) + " || exit 1\n" +
-		"  else\n    exit 1\n  fi\nfi\n" +
-		"exec " + lifecycleQuote(f.gitBinary) + " \"$@\"\n"
-	lifecycleExecutable(f, filepath.Join(wrappers, "git"), wrapper)
-	originalPath := f.env["PATH"]
-	f.env["PATH"] = wrappers + string(os.PathListSeparator) + originalPath
-	lockPath := filepath.Join(gitdir, "locked")
+		before := lifecycleRow(t, f.call("status"), "tasks", "id", id)
+		lifecycleCheck(t, before["state"] == "active" && f.exists(path) && f.exists(filepath.Join(gitdir, "locked")), "preview changed task or lock: %v", before)
 
-	for _, probe := range []struct{ mode, expectedLock string }{
-		{"fail", "worktree-manager:" + id},
-		{"lock", "late foreign lock"},
-	} {
-		f.env["WORKTREE_TEST_REMOVE_MODE"] = probe.mode
-		rejected := f.fail(f.binary, "prune", "--worktree", path, "--force", "--apply", "--json")
+		// Unavailable lsof is an optional probe and must not block force.
+		wrappers := filepath.Join(f.root, owner+"-wrappers")
+		f.mkdir(wrappers)
+		lifecycleExecutable(f, filepath.Join(wrappers, "lsof"), "#!/bin/sh\nexit 1\n")
+		originalPath := f.env["PATH"]
+		f.env["PATH"] = wrappers + string(os.PathListSeparator) + originalPath
+
+		// Native removal failures remain failures, without unlocking the worktree.
+		wrapper := "#!/bin/sh\nif [ \"$3 $4\" = 'worktree remove' ]; then exit 1; fi\nexec " + lifecycleQuote(f.gitBinary) + " \"$@\"\n"
+		lifecycleExecutable(f, filepath.Join(wrappers, "git"), wrapper)
+		rejected := f.fail(f.binary, "prune", "--force", "--worktree", path, "--apply", "--json")
 		report := lifecycleObject(t, lifecycleJSON(t, rejected.stdout)["result"])
 		retained := lifecycleRow(t, report, "worktrees", "path", path)
-		lifecycleCheck(t, retained["outcome"] == "retained" && f.exists(path) && strings.TrimSpace(f.read(lockPath)) == probe.expectedLock,
-			"%s did not preserve the checkout and expected lock: %v, stderr=%s", probe.mode, retained, rejected.stderr)
+		lifecycleCheck(t, retained["outcome"] == "retained" && f.exists(path) && strings.TrimSpace(f.read(filepath.Join(gitdir, "locked"))) == "external owner", "failed force changed checkout or lock: %v", retained)
+		lifecycleRemove(f, filepath.Join(wrappers, "git"))
+
+		args := []string{"prune", "--force", "--apply", "--all"}
+		if owner == "another-owner" {
+			args = []string{"prune", "--force", "--apply", "--worktree=" + path}
+		}
+
+		row := lifecycleRow(t, f.call(args...), "worktrees", "path", path)
+		lifecycleCheck(t, row["outcome"] == "removed" && !f.exists(path), "force did not remove checkout: %v", row)
+		f.env["PATH"] = originalPath
+
+		after := lifecycleRow(t, f.call("status"), "tasks", "id", id)
+		lifecycleCheck(t, after["state"] == "removed" && after["observation"] == "missing", "removed task status: %v", after)
+		f.git("show-ref", "--verify", "refs/heads/"+branch)
 	}
-
-	f.env["PATH"] = originalPath
-	f.git("worktree", "unlock", path)
-	f.git("worktree", "lock", "--reason", "worktree-manager:"+id, path)
-
-	row = lifecycleRow(t, f.call("prune", "--worktree="+path, "--force", "--apply"), "worktrees", "path", path)
-	lifecycleCheck(t, row["outcome"] == "removed" && !f.exists(path), "targeted force did not remove managed checkout: %v", row)
-	after := lifecycleRow(t, f.call("status"), "tasks", "id", id)
-	lifecycleCheck(t, after["state"] == "removed" && after["observation"] == "missing", "removed task status: %v", after)
-	f.git("show-ref", "--verify", "refs/heads/"+branch)
 }
 
 func TestLifecycleEligibilityAndNestedProtection(t *testing.T) {
@@ -624,7 +621,7 @@ func TestLifecycleEligibilityAndNestedProtection(t *testing.T) {
 		lifecycleExecutable(f, probe, "#!/bin/sh\nexit 0\n")
 		f.env["PATH"] = wrappers + string(os.PathListSeparator) + previousPath
 		row = lifecycleRow(t, f.call("prune", "--worktree", outer, "--force", "--apply"), "worktrees", "path", outer)
-		lifecycleCheck(t, row["reason"] == "active task" && row["outcome"] == "not_attempted" && f.read(valuable) == "retain this active task's work\n", "ancestor prune lost nested task: %v", row)
+		lifecycleCheck(t, strings.Contains(fmt.Sprint(row["reason"]), "separately registered") && row["outcome"] == "not_attempted" && f.read(valuable) == "retain this active task's work\n", "ancestor prune lost nested task: %v", row)
 		f.env["PATH"] = previousPath
 		f.fail(f.binary, "finish", nested)
 		lifecycleRemove(f, valuable)

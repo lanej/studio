@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 func (p *policy) staleRegistration(args []string) (int, error) {
@@ -14,7 +15,22 @@ func (p *policy) staleRegistration(args []string) (int, error) {
 
 	repo, path, head := args[1], args[2], args[3]
 
-	retain, err := p.staleRegistrationRetention(repo, path, head)
+	force := os.Getenv("WORKTREE_MANAGER_FORCE") == "1"
+
+	var (
+		retain string
+		err    error
+	)
+
+	if force {
+		err = p.forceRegistrationIdentity(repo, path, head)
+		if err == nil && !missingPath(path) {
+			err = errors.New("checkout path returned")
+		}
+	} else {
+		retain, err = p.staleRegistrationRetention(repo, path, head)
+	}
+
 	if err != nil {
 		return 2, err
 	}
@@ -26,7 +42,7 @@ func (p *policy) staleRegistration(args []string) (int, error) {
 	}
 
 	if args[0] == "remove" {
-		destination, err := p.archiveStaleRegistration(repo, path, head)
+		destination, err := p.archiveStaleRegistrationMode(repo, path, head, force)
 		if err != nil {
 			return 2, err
 		}
@@ -202,11 +218,15 @@ func (p *policy) staleIndexRetention(registration, head string) (string, error) 
 	return "", nil
 }
 
+func (p *policy) archiveStaleRegistration(repo, path, head string) (string, error) {
+	return p.archiveStaleRegistrationMode(repo, path, head, false)
+}
+
 // Archive the exact Git admin directory under the parent prune's operation
 // lock. The checkout path can reappear independently of that lock.
 //
 //nolint:gosec // rationale: Operate on Git administrative paths under the canonical common directory.
-func (p *policy) archiveStaleRegistration(repo, path, head string) (_ string, resultErr error) {
+func (p *policy) archiveStaleRegistrationMode(repo, path, head string, force bool) (_ string, resultErr error) {
 	common, err := p.commonAt(repo)
 	if err != nil {
 		return "", err
@@ -251,13 +271,15 @@ func (p *policy) archiveStaleRegistration(repo, path, head string) (_ string, re
 		return "", err
 	}
 
-	retain, err := p.staleIndexRetention(registration, head)
-	if err != nil {
-		return "", err
-	}
+	if !force {
+		retain, indexErr := p.staleIndexRetention(registration, head)
+		if indexErr != nil {
+			return "", indexErr
+		}
 
-	if retain != "" {
-		return "", fmt.Errorf("retain stale Git registration: %s", retain)
+		if retain != "" {
+			return "", fmt.Errorf("retain stale Git registration: %s", retain)
+		}
 	}
 
 	current, err := os.Lstat(registration)
@@ -269,7 +291,7 @@ func (p *policy) archiveStaleRegistration(repo, path, head string) (_ string, re
 		return "", errors.New("stale Git registration identity changed")
 	}
 
-	if !missingPath(filepath.Join(registration, "locked")) || !missingPath(path) {
+	if (!force && !missingPath(filepath.Join(registration, "locked"))) || !missingPath(path) {
 		return "", errors.New("stale Git registration was locked or the checkout path returned")
 	}
 
@@ -278,7 +300,7 @@ func (p *policy) archiveStaleRegistration(repo, path, head string) (_ string, re
 		return "", err
 	}
 
-	if !missingPath(path) || !missingPath(filepath.Join(destination, "locked")) {
+	if !missingPath(path) || (!force && !missingPath(filepath.Join(destination, "locked"))) {
 		// Git's own commands do not share our operation lock. Restore only if
 		// Git has not recreated the original registration in the meantime.
 		if missingPath(registration) && os.Rename(destination, registration) == nil {
@@ -330,4 +352,100 @@ func (p *policy) staleRegistrationProtected(common, path string) (bool, error) {
 	}
 
 	return false, nil
+}
+
+// Force bypasses retention policy, not the identity of the selected Git
+// registration. In particular, never remove a replacement directory, primary
+// checkout, common Git directory, or a separately registered nested checkout.
+func (p *policy) forceRegistrationIdentity(repo, path, head string) error {
+	resolved, err := canonical(path)
+	if err != nil {
+		return err
+	}
+
+	if !filepath.IsAbs(path) || resolved != path || head == "" {
+		return errors.New("checkout registration identity unavailable")
+	}
+
+	common, err := p.commonAt(repo)
+	if err != nil {
+		return err
+	}
+
+	if within(repo, path) || within(common, path) {
+		return errors.New("checkout contains primary repository")
+	}
+
+	state, err := p.inventory(common)
+	if err != nil {
+		return err
+	}
+
+	entry := linkedRegistration(state, path)
+	if entry == nil || entry["HEAD"] != gitText(head) {
+		return errors.New("checkout registration identity changed")
+	}
+
+	for _, row := range state.Worktrees {
+		if nested, ok := row["worktree"].(gitText); ok && string(nested) != path && within(string(nested), path) {
+			return errors.New("checkout contains a separately registered worktree")
+		}
+	}
+
+	registration, err := staleRegistrationDirectory(common, path)
+	if err != nil {
+		return err
+	}
+
+	// Missing directories are eligible for registration-only cleanup.
+	if missingPath(path) {
+		return nil
+	}
+
+	dir, err := p.gitDirAt(path)
+	if err != nil {
+		return err
+	}
+
+	if dir != registration {
+		return errors.New("checkout points to a different Git registration")
+	}
+
+	top, err := p.workingGit(path, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return err
+	}
+
+	if string(top) != path+"\n" {
+		return errors.New("checkout root changed")
+	}
+
+	// Known nested tasks are separate checkouts, not files owned by this
+	// target. Failure to read optional task metadata does not veto force.
+	if tasks, loadErr := loadTasks(); loadErr == nil {
+		for _, t := range tasks {
+			// Read the native backlink directly, avoiding per-task inventory
+			// and session inspection. It also catches moved worktrees.
+			if t.GitDir == "" {
+				continue
+			}
+
+			raw, readErr := os.ReadFile(filepath.Join(string(t.GitDir), "gitdir"))
+			if readErr != nil {
+				continue
+			}
+
+			gitFile := strings.TrimSuffix(string(raw), "\n")
+			if !filepath.IsAbs(gitFile) {
+				gitFile = filepath.Join(string(t.GitDir), gitFile)
+			}
+
+			nested, pathErr := canonical(filepath.Dir(gitFile))
+			if pathErr == nil && nested != path && within(nested, path) && !missingPath(nested) {
+				return errors.New("checkout contains a separately registered task")
+			}
+		}
+	}
+
+	return nil
 }

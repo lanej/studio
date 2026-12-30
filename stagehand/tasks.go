@@ -226,13 +226,14 @@ func pinRegistration(directory, id string) error {
 	return atomicJSON(filepath.Join(directory, registrationMarker), map[string]string{"id": id})
 }
 
-func (p *policy) selectForceTask(path string) (task, error) {
-	path, err := canonical(path)
+// Task state is bookkeeping, not an eligibility veto for explicit force.
+func (p *policy) selectForceTask(repo, path string) (task, error) {
+	common, err := p.commonAt(repo)
 	if err != nil {
 		return task{}, err
 	}
 
-	dir, err := p.gitDirAt(path)
+	dir, err := staleRegistrationDirectory(common, path)
 	if err != nil {
 		return task{}, err
 	}
@@ -252,7 +253,8 @@ func (p *policy) selectForceTask(path string) (task, error) {
 	}
 
 	for _, candidate := range tasks {
-		if candidate.ID == owner && (candidate.State == taskActive || candidate.ArchiveRetired) {
+		if candidate.ID == owner && string(candidate.GitDir) == dir && string(candidate.Common) == common &&
+			(candidate.State == taskActive || candidate.ArchiveRetired) {
 			candidate.Path = gitText(path)
 
 			return candidate, nil
