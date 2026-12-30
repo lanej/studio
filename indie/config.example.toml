@@ -3,6 +3,8 @@
 codemode = true
 # Offer pinned pi-web-access in ordinary leads; set false to disable automatic loading.
 web_access = true
+# Opt in by provider/model to discover the architecture diagram tool on demand.
+tool_search_routes = []
 
 [display]
 # Wide startup screens show configured companions. Use "studio-only" for the aperture alone.

@@ -180,7 +180,11 @@ export const configSchema = z
     lead: z
       .strictObject({
         tools: z
-          .strictObject({ codemode: z.boolean().default(true), web_access: z.boolean().default(true) })
+          .strictObject({
+            codemode: z.boolean().default(true),
+            web_access: z.boolean().default(true),
+            tool_search_routes: z.array(z.string().regex(/^[^/]+\/.+$/u)).default([]),
+          })
           .prefault({}),
       })
       .prefault({}),
@@ -406,7 +410,7 @@ const roles = (provider: string, model: string) => ({
 });
 
 export const exampleConfig = {
-  lead: { tools: { codemode: true, web_access: true } },
+  lead: { tools: { codemode: true, web_access: true, tool_search_routes: [] } },
   keybindings: defaultPaneKeybindings,
   runtime: { enabled: false, concurrency: 2, pollMs: 5000, projects: [] },
   display: {

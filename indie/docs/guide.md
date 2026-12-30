@@ -309,6 +309,12 @@ Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integra
 
 `indie doctor` and `/studio-status` report enabled, present, and available states. Doctor also checks the package resources needed by the CLI and native host. Doctor succeeds with no optional integrations configured; enabled integrations that are missing or configured Beads sources that fail verification make it fail. The full configuration example enables the managed workflow integrations; remove or disable the ones you do not use.
 
+## On-demand architecture diagrams
+
+Set `lead.tools.tool_search_routes` to the exact `provider/model` IDs to try `search_architecture_tools` in the daily terminal lead. It uses Pi's native `tool_search` implementation with an architecture-only catalog. The list defaults to empty. The pilot hides the architecture diagram schema until the model searches for it by intent. Everyday coding tools remain direct, and Code Mode keeps its existing callable tools. Planning and managed leads retain their regular loadouts. Change the configuration and start or reload the lead to apply it.
+
+The pilot supports the OpenAI Chat Completions, Responses and Codex Responses adapters with the canonical diagram tool. A discovered diagram stays loaded on that conversation branch. Explicit `--tools` selections, Pi `defaultTools`, tool exclusions, and independently registered search tools take precedence. Use the direct path on routes or workflows where a discovery call costs more than the schema it saves. [Matched loopback benchmark](tool-visibility-trials.md#matched-opt-in-benchmark)
+
 ## Active-loop compaction
 
 For a model with a costly long-context tier, run `indie config --pi-compaction PROVIDER/MODEL` and merge the emitted `compaction.modelOverrides` entry into Pi's `settings.json`. The command reads Pi's configured model and defaults to 80% of the first higher input or cache price threshold, bounded by the model's context window. Use `--target-input-tokens TOKENS` to select a different threshold or to configure a model without tier metadata. The command prints JSON and writes no settings.

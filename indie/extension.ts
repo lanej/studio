@@ -41,6 +41,7 @@ import { registerAttendance } from "./sessions/attendance.ts";
 import { registerIdleTrim } from "./lead/extensions/idle-trim.ts";
 import { registerMantleWebSearch } from "./lead/extensions/mantle-web-search.ts";
 import { registerMantleCacheTrace } from "./lead/extensions/mantle-cache-trace.ts";
+import { registerLeadToolSearch } from "./lead/extensions/tool-search.ts";
 
 const attemptType = "studio:idle-attempt";
 const attemptSchema = z.object({ historyId: z.string() });
@@ -73,6 +74,7 @@ export default async function studioExtension(pi: ExtensionAPI, managed?: Manage
     config?.keybindings ?? defaultPaneKeybindings,
     config?.profile,
     config?.display.mermaid.min_label_cell_ratio,
+    config?.lead.tools.tool_search_routes,
   );
   if (managed === undefined && config?.mantleCacheTrace.enabled === true) registerMantleCacheTrace(pi);
   if (managed === undefined) await registerPersonalMemory(pi);
@@ -84,6 +86,7 @@ export function registerStudio(
   keybindings: PaneKeybindings,
   startupProfile?: StudioConfig["profile"],
   startupMermaidRatio?: number,
+  toolSearchRoutes: readonly string[] = [],
 ): OpenTasks {
   registerPlanningDocuments(pi);
   registerAttendance(pi);
@@ -176,6 +179,12 @@ export function registerStudio(
     (sessionId) => documentPending() || delegation.blocks(sessionId) || discovery?.pending() === true,
   );
   registerDiagrams(pi, keybindings.diagram);
+  if (discovery !== undefined)
+    registerLeadToolSearch(
+      pi,
+      toolSearchRoutes,
+      (ctx) => discovery.supervisionActive() || discovery.selectedId(ctx) !== undefined,
+    );
   registerMermaidPreview(pi);
   registerMermaidTool(pi, keybindings.diagram, startupMermaidRatio);
   registerSearchRendering(pi);

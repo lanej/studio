@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import type { Diagram } from "../diagram/model.ts";
+import { architectureToolSearch } from "../lead/extensions/tool-search.ts";
 import {
   complete,
   completionSchema,
   fixtureHome,
   messageText,
   PiTerminal,
-  root,
   temporary,
   tool,
   writeJson,
@@ -26,7 +26,8 @@ const output = values.output === undefined ? undefined : resolve(values.output);
 
 const modelIds = { claude: "claude-sonnet-fixture", gpt: "gpt-5-fixture" };
 const searchPrompt = "Find where the intake service writes queue files.";
-const editPrompt = "Change the README heading to Queue Monitor.";
+const readPrompt = "Read the runner file and report what it does.";
+const codePrompt = "Discover tools from a script and check whether the diagram tool is callable.";
 const diagramPrompt = "Show me the container boundaries in this repo";
 const diagram: Diagram = {
   title: "Queue Monitor boundaries",
@@ -82,7 +83,21 @@ function respond(payload: Request, next: number): Response {
     return complete(tool(name, input, `call_${String(next)}`), payload.model, "tool_calls");
   };
   const say = (content: string) => complete({ role: "assistant", content }, payload.model);
-  if (prompt === editPrompt) return say("Edit schema recorded.");
+  if (prompt === readPrompt) {
+    if (last?.role !== "tool") return call("read", { path: "runner.txt" });
+    assert.match(messageText(last), /Read queued jobs/u);
+    return say("Runner reads queued jobs.");
+  }
+  if (prompt === codePrompt) {
+    if (last?.role === "tool") {
+      assert.match(messageText(last), /diagram callable: false/u);
+      return say("Script discovery verified.");
+    }
+    return call("codemode", {
+      code: 'const matches = await searchTools("show_diagram"); console.log("diagram callable: " + matches.some(({name}) => name === "show_diagram"));',
+    });
+  }
+  if (prompt === "Begin Morris discovery.") return say("Planning loadout recorded.");
   if (prompt === searchPrompt) {
     if (last?.role === "tool") {
       assert.match(messageText(last), /intake\.txt/u, "Search result must locate the fixture file");
@@ -94,7 +109,7 @@ function respond(payload: Request, next: number): Response {
   }
   assert.equal(prompt, diagramPrompt);
   if (last?.role === "tool") {
-    if (calls(payload).at(-1)?.name === "tool_search") {
+    if (calls(payload).at(-1)?.name === architectureToolSearch) {
       assert.match(messageText(last), /show_diagram/u, "Discovery must find the C4 inspector from the user prompt");
     } else {
       assert.match(messageText(last), /Diagram shown/u, "The real Studio diagram renderer must accept the graph");
@@ -103,7 +118,7 @@ function respond(payload: Request, next: number): Response {
   }
   return names.includes("show_diagram")
     ? call("show_diagram", diagram)
-    : call("tool_search", { query: diagramPrompt, limit: 1 });
+    : call(architectureToolSearch, { query: diagramPrompt, limit: 1 });
 }
 
 async function submit(terminal: PiTerminal, prompt: string): Promise<void> {
@@ -137,6 +152,7 @@ try {
   assert(port !== undefined && port > 0, "The loopback fixture needs a TCP port");
   const context = await fixtureHome(home, {
     port,
+    config: { lead: { tools: { web_access: false } } },
     models: Object.values(modelIds).map((id) => ({ id })),
   });
   await Promise.all([
@@ -151,32 +167,12 @@ try {
     await mkdir(modules, { recursive: true });
     await cp(resolve(contextPackage), join(modules, "pi-context-view"), { recursive: true });
   }
-  const defer = join(scratch, "defer-diagram.ts");
-  await writeFile(
-    defer,
-    `import studio from ${JSON.stringify(join(root, "extension.ts"))};
-import { diagramDefinition } from ${JSON.stringify(join(root, "diagram/extension.ts"))};
-export default async function (pi) {
-  await studio(pi);
-  pi.registerTool({ ...diagramDefinition(), exposure: "deferred" });
-}
-`,
-  );
-
-  // The normal Studio launcher always adds its extension. Use the same Pi host with the pilot composition instead.
-  const pilotLauncher = join(scratch, "pilot-lead");
-  await writeFile(
-    pilotLauncher,
-    '#!/bin/sh\nset -eu\n[ "$1" = lead ] && [ "$2" = -- ]\nshift 2\nexec "$STUDIO_TOOL_VISIBILITY_PI" "$@"\n',
-    { mode: 0o700 },
-  );
-
   const launch = async (
     model: keyof typeof modelIds,
     args: string[],
     initialPrompt: string,
     run: (terminal: PiTerminal) => Promise<void>,
-    launcher?: string,
+    session?: string,
   ): Promise<Run> => {
     const trial: Run = { requests: [] };
     current = trial;
@@ -188,19 +184,19 @@ export default async function (pi) {
         PI_CODING_AGENT_DIR: context.agent,
         STUDIO_CONFIG: context.env["STUDIO_CONFIG"],
         STUDIO_STATE_DIR: context.state,
-        STUDIO_TOOL_VISIBILITY_PI: join(root, "scripts/pi"),
         TERM: "xterm-256color",
         COLORTERM: "truecolor",
         PI_TELEMETRY: "0",
         PI_SKIP_VERSION_CHECK: "1",
         BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
       },
-      launcher,
       model: `fixture/${modelIds[model]}`,
+      session,
       args: [...args, initialPrompt],
       output,
     });
     try {
+      await terminal.wait(() => trial.requests.length > 0, "The provider did not receive the first request");
       await run(terminal);
     } catch (error) {
       throw new Error("Native tool visibility trial failed", { cause: trial.fixtureFailure ?? error });
@@ -266,46 +262,66 @@ export default async function (pi) {
 
   const c4: Record<
     string,
-    { firstRequestTools: string[]; firstRequestDeclarationBytes: number; diagramRequests: number; calls: string[] }
+    {
+      firstRequestTools: string[];
+      firstRequestDeclarationBytes: number;
+      routineRequests: number;
+      routineRequestBytes: number;
+      diagramRequests: number;
+      diagramRequestBytes: number;
+      diagramChangesToolSchemas: boolean;
+      calls: string[];
+    }
   > = {};
+  const config = context.env["STUDIO_CONFIG"];
+  assert.ok(config !== undefined);
   for (const exposure of ["direct", "deferred"] as const) {
-    const args =
-      exposure === "direct"
-        ? []
-        : ["--no-extensions", "-e", "builtin:tool-search", "-e", defer, "--tools", "+tool_search"];
-    const run = await launch(
-      "gpt",
-      args,
-      editPrompt,
-      async (terminal) => {
-        await terminal.contains("Edit schema recorded.");
-        await submit(terminal, diagramPrompt);
-        await terminal.contains("Diagram result verified.");
-        await terminal.contains("Intake service");
-        await terminal.contains("Queue directory");
-        await terminal.contains("Job runner");
-        await terminal.capture(`c4-${exposure}`);
+    await writeJson(config, {
+      lead: {
+        tools: { web_access: false, tool_search_routes: exposure === "deferred" ? [`fixture/${modelIds.gpt}`] : [] },
       },
-      exposure === "direct" ? undefined : pilotLauncher,
-    );
+    });
+    const run = await launch("gpt", [], readPrompt, async (terminal) => {
+      await terminal.contains("Runner reads queued jobs.");
+      await submit(terminal, diagramPrompt);
+      await terminal.contains("Diagram result verified.");
+      await terminal.contains("Intake service");
+      await terminal.contains("Queue directory");
+      await terminal.contains("Job runner");
+      await terminal.capture(`c4-${exposure}`);
+    });
     const initial = first(run);
     const initialNames = deliveredNames(initial);
-    for (const core of ["read", "apply_patch", "shell_command", "rg"])
+    for (const core of ["read", "apply_patch", "shell_command", "rg", "codemode"])
       assert(initialNames.includes(core), `${core} must remain directly available`);
-    assert.equal(initialNames.includes("tool_search"), exposure === "deferred");
+    assert.equal(initialNames.includes(architectureToolSearch), exposure === "deferred");
     assert.equal(initialNames.includes("show_diagram"), exposure === "direct");
     const last = run.requests.at(-1);
     assert.ok(last);
-    const expected = exposure === "deferred" ? ["tool_search", "show_diagram"] : ["show_diagram"];
+    const expected =
+      exposure === "deferred" ? ["read", architectureToolSearch, "show_diagram"] : ["read", "show_diagram"];
     assert.deepEqual(
       calls(last).map(({ name }) => name),
       expected,
     );
     assert.deepEqual(JSON.parse(calls(last).at(-1)?.arguments ?? "null"), diagram);
+    const routine = run.requests.filter((request) => {
+      const user = request.messages.findLast(({ role }) => role === "user");
+      return user !== undefined && messageText(user) === readPrompt;
+    });
+    const diagramRequests = run.requests.slice(routine.length);
+    const requestBytes = (requests: Request[]) =>
+      requests.reduce((total, request) => total + Buffer.byteLength(JSON.stringify(request)), 0);
     c4[exposure] = {
       firstRequestTools: initialNames,
       firstRequestDeclarationBytes: Buffer.byteLength(JSON.stringify(initial.tools)),
-      diagramRequests: run.requests.length - 1,
+      routineRequests: routine.length,
+      routineRequestBytes: requestBytes(routine),
+      diagramRequests: diagramRequests.length,
+      diagramRequestBytes: requestBytes(diagramRequests),
+      diagramChangesToolSchemas: diagramRequests.some(
+        ({ tools }) => JSON.stringify(tools) !== JSON.stringify(initial.tools),
+      ),
       calls: expected,
     };
   }
@@ -315,10 +331,121 @@ export default async function (pi) {
   assert.ok(direct && deferred);
   assert.deepEqual(
     deferred.firstRequestTools.toSorted(),
-    [...direct.firstRequestTools.filter((name) => name !== "show_diagram"), "tool_search"].sort(),
+    [...direct.firstRequestTools.filter((name) => name !== "show_diagram"), architectureToolSearch].sort(),
   );
   assert.equal(deferred.diagramRequests, direct.diagramRequests + 1);
+  assert.equal(deferred.routineRequests, 2);
+  assert.equal(deferred.routineRequests, direct.routineRequests);
+  assert(deferred.routineRequestBytes < direct.routineRequestBytes);
+  assert.equal(direct.diagramChangesToolSchemas, false);
+  assert.equal(deferred.diagramChangesToolSchemas, true);
   assert(deferred.firstRequestDeclarationBytes < direct.firstRequestDeclarationBytes);
+
+  const sessionDirectory = join(context.agent, "sessions");
+  const sessionFiles = await readdir(sessionDirectory, { recursive: true });
+  let diagramSession: string | undefined;
+  for (const file of sessionFiles.filter((item) => item.endsWith(".jsonl"))) {
+    const path = join(sessionDirectory, file);
+    if ((await readFile(path, "utf8")).includes('"customType":"studio:tool-search-diagram"')) {
+      diagramSession = path;
+      break;
+    }
+  }
+  assert.ok(diagramSession !== undefined, "The deferred invocation leaves a branch entry for native resume");
+  const resumed = await launch(
+    "gpt",
+    [],
+    diagramPrompt,
+    (term) =>
+      term.wait(
+        () => (current?.requests.length ?? 0) >= 2,
+        "The resumed lead did not call the already loaded diagram tool",
+      ),
+    diagramSession,
+  );
+  assert.deepEqual(
+    calls(resumed.requests.at(-1) ?? first(resumed))
+      .map(({ name }) => name)
+      .slice(-1),
+    ["show_diagram"],
+  );
+  assert(deliveredNames(first(resumed)).includes("show_diagram"));
+
+  const planning = await launch("gpt", [], "/morris --markdown Tool visibility", (term) =>
+    term.contains("Planning loadout recorded."),
+  );
+  assert(deliveredNames(first(planning)).includes("show_diagram"));
+  assert(!deliveredNames(first(planning)).includes(architectureToolSearch));
+
+  const excluded = await launch("gpt", ["--exclude-tools", "show_diagram"], readPrompt, (term) =>
+    term.contains("Runner reads queued jobs."),
+  );
+  assert(!deliveredNames(first(excluded)).some((name) => name === "show_diagram" || name === architectureToolSearch));
+
+  const scripted = await launch("gpt", [], codePrompt, (term) => term.contains("Script discovery verified."));
+  assert.deepEqual(
+    calls(scripted.requests.at(-1) ?? first(scripted)).map(({ name }) => name),
+    ["codemode"],
+  );
+
+  await writeJson(config, {
+    lead: { tools: { web_access: false, tool_search_routes: [`fixture/${modelIds.claude}`] } },
+  });
+  const claudeFallback = await launch("claude", [], searchPrompt, (term) => term.contains("Search result verified."));
+  assert(deliveredNames(first(claudeFallback)).includes("ShowDiagram"));
+  assert(!deliveredNames(first(claudeFallback)).includes(architectureToolSearch));
+
+  await writeJson(config, { lead: { tools: { web_access: false } } });
+  const disabled = await launch(
+    "gpt",
+    [],
+    readPrompt,
+    (term) => term.contains("Runner reads queued jobs."),
+    diagramSession,
+  );
+  assert(deliveredNames(first(disabled)).includes("show_diagram"));
+  assert(!deliveredNames(first(disabled)).includes(architectureToolSearch));
+
+  const native = await launch(
+    "gpt",
+    ["-e", "builtin:tool-search", "--tools", "+tool_search"],
+    readPrompt,
+    (term) => term.contains("Runner reads queued jobs."),
+    diagramSession,
+  );
+  assert(deliveredNames(first(native)).includes("tool_search"));
+  assert(deliveredNames(first(native)).includes("show_diagram"));
+
+  const externalSearch = join(scratch, "external-tool-search.ts");
+  await writeFile(
+    externalSearch,
+    `export default function(pi) {
+  pi.registerTool({
+    name: "tool_search",
+    label: "External search",
+    description: "Search from an independent extension.",
+    parameters: { type: "object", properties: {} },
+    async execute() { return { content: [{ type: "text", text: "External search result" }] }; }
+  });
+}`,
+  );
+  await writeJson(config, {
+    lead: { tools: { web_access: false, tool_search_routes: [`fixture/${modelIds.gpt}`] } },
+  });
+  const external = await launch(
+    "gpt",
+    ["-e", externalSearch, "--tools", "+tool_search"],
+    readPrompt,
+    (term) => term.contains("Runner reads queued jobs."),
+    diagramSession,
+  );
+  assert(
+    first(external).tools.some(
+      ({ function: tool }) =>
+        tool.name === "tool_search" && tool["description"] === "Search from an independent extension.",
+    ),
+  );
+  assert(deliveredNames(first(external)).includes("show_diagram"));
 
   const findings = { searches, c4 };
   console.log(JSON.stringify(findings, null, 2));

@@ -54,6 +54,7 @@ export async function startSession(args: string[] = []): Promise<void> {
         ...process.env,
         STUDIO_VALIDATE_LEAD_PROFILE: lead ? "1" : "",
         STUDIO_LEAD_WEB_PACKAGE: webAccess ? webAccessPackage : "",
+        STUDIO_EXPLICIT_LEAD_TOOLS: pi.tools === undefined ? "" : "1",
         ...(webAccess ? { PI_WEB_ACCESS_RETRIEVAL_ONLY: "1" } : {}),
         PI_SKIP_VERSION_CHECK: "1",
         STUDIO_LEAD_STARTUP_ART: art.regular,
