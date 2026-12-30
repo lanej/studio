@@ -40,6 +40,7 @@ import { registerPersonalMemory } from "./lead/extensions/personal-memory.ts";
 import { registerAttendance } from "./sessions/attendance.ts";
 import { registerIdleTrim } from "./lead/extensions/idle-trim.ts";
 import { registerMantleWebSearch } from "./lead/extensions/mantle-web-search.ts";
+import { registerMantleCacheTrace } from "./lead/extensions/mantle-cache-trace.ts";
 
 const attemptType = "studio:idle-attempt";
 const attemptSchema = z.object({ historyId: z.string() });
@@ -73,6 +74,7 @@ export default async function studioExtension(pi: ExtensionAPI, managed?: Manage
     config?.profile,
     config?.display.mermaid.min_label_cell_ratio,
   );
+  if (managed === undefined && config?.mantleCacheTrace.enabled === true) registerMantleCacheTrace(pi);
   if (managed === undefined) await registerPersonalMemory(pi);
 }
 

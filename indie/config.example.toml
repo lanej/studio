@@ -184,6 +184,10 @@ enabled = true
 # Set a quoted provider/model key only when Pi does not provide a lifetime.
 # cacheTtlMsByRoute = { "your-provider/your-model" = 300000 }
 
+# Retain recent Mantle Responses cache diagnostics for explicit JSON export.
+[mantleCacheTrace]
+enabled = false
+
 [integrations.conversationApi]
 # Allow same-user local clients to attach to existing direct Indie conversations.
 enabled = true

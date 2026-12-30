@@ -17,6 +17,7 @@ import {
   complete,
   completionSchema,
   fixtureHome,
+  flat,
   messageText,
   PiTerminal,
   readJson,
@@ -318,6 +319,7 @@ async function benchmark(cache: "warm" | "expired", strategy: Strategy = "markdo
       observer,
       `import { writeFileSync } from "node:fs";
 export default function(pi) {
+  let sequence = 0;
   pi.on("agent_settled", (event, ctx) => {
     if (event.aborted) return;
     const entry = ctx.sessionManager.getBranch().findLast(
@@ -325,7 +327,7 @@ export default function(pi) {
     );
     if (entry?.message.stopReason !== "stop") return;
     const text = entry.message.content.filter((part) => part.type === "text").map((part) => part.text).join("");
-    writeFileSync(${JSON.stringify(settledResponse)}, text);
+    writeFileSync(${JSON.stringify(settledResponse)}, String(++sequence) + "\\n" + text);
   });
 }`,
     );
@@ -398,12 +400,20 @@ console.log(session.getSessionFile());
         assert(source.includes(operatorEdit.before));
         const operatorSource = source.replace(operatorEdit.before, operatorEdit.after);
         await writeFile(path(operatorEdit.file), operatorSource);
+        const previousSettlement = Number((await readFile(settledResponse, "utf8")).split("\n")[0]);
         await terminal.send("/morris-validate\r");
         const validatedPlan = JSON.stringify(operatorSource);
-        await terminal.wait(
-          () => records().some(({ record }) => record.includes(validatedPlan)),
-          "Operator validation did not save the revised plan",
-        );
+        const saved = () => records().some(({ record }) => record.includes(validatedPlan));
+        const busy = () => flat(terminal.text()).includes("Wait for the lead turn to settle");
+        await terminal.wait(() => saved() || busy(), "Operator validation was neither saved nor rejected");
+        if (!saved()) {
+          await terminal.wait(
+            async () => Number((await readFile(settledResponse, "utf8")).split("\n")[0]) > previousSettlement,
+            "Morris automatic continuation did not settle before operator validation",
+          );
+          await terminal.send("/morris-validate\r");
+        }
+        await terminal.wait(saved, "Operator validation did not save the revised plan");
       } else {
         const record = discoverySchema.parse(JSON.parse(records()[0]?.record ?? "null"));
         artifacts = editArtifacts(artifacts, [operatorEdit]);
