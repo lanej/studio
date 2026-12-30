@@ -100,6 +100,29 @@ func (p *policy) app(args []string) (int, error) {
 		return 0, cleanupSessionTitles(rest)
 	case "internal-cleanup-json":
 		return 0, cleanupJSON(rest)
+	case "internal-force-path":
+		if len(rest) != 1 {
+			return 2, errors.New("expected checkout path")
+		}
+
+		path, err := canonical(rest[0])
+		if err != nil {
+			return 2, err
+		}
+
+		_, err = fmt.Fprintln(os.Stdout, path)
+
+		return 0, err
+	case "internal-force-check":
+		if len(rest) != 3 {
+			return 2, errors.New("expected repository, checkout path and HEAD")
+		}
+
+		if err := p.forceRegistrationIdentity(rest[0], rest[1], rest[2]); err != nil {
+			return 2, err
+		}
+
+		return 0, nil
 	case "internal-stale-registration":
 		return p.staleRegistration(rest)
 	case "internal-task-check":
