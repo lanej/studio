@@ -93,6 +93,7 @@ type RequestMetric = {
   outputOfRead: number;
   writeArgs: number;
   providerMs: number;
+  omittedReads: number;
   tool: string | null;
 };
 
@@ -163,6 +164,9 @@ async function benchmark(strategy: "full" | "scoped", cache: "warm" | "expired")
             outputOfRead: summarize || previous?.artifactRead !== true ? 0 : bytes(messageText(last)),
             writeArgs: call?.name === "edit" || call?.name === "write" ? args : 0,
             providerMs: performance.now() - start,
+            omittedReads: request.messages.filter(
+              (message) => message.role === "tool" && messageText(message).startsWith("[Older OpenSpec read of "),
+            ).length,
             tool: call?.name ?? null,
           });
           if (call === undefined) return complete({ role: "assistant", content: text }, request.model);
@@ -363,6 +367,7 @@ console.log(session.getSessionFile());
       cacheReadTokens: null,
       cacheWriteTokens: null,
       peakMessageBytes: Math.max(...measured.map((item) => item.messages)),
+      peakOmittedReads: Math.max(...measured.map((item) => item.omittedReads)),
       writeArgumentBytes: measured.reduce((sum, item) => sum + item.writeArgs, 0),
       compactionMs,
       turnMs,
@@ -375,8 +380,8 @@ console.log(session.getSessionFile());
 }
 
 const {
-  values: { "full-only": fullOnly },
-} = parseArgs({ options: { "full-only": { type: "boolean" } } });
+  values: { "full-only": fullOnly, "verify-trim": verifyTrim },
+} = parseArgs({ options: { "full-only": { type: "boolean" }, "verify-trim": { type: "boolean" } } });
 const results = [];
 for (const cache of ["warm", "expired"] as const) {
   const full = await benchmark("full", cache);
@@ -389,6 +394,10 @@ for (const cache of ["warm", "expired"] as const) {
   assert.equal(scoped.writeArgumentBytes, full.writeArgumentBytes);
   assert(scoped.artifactReads < full.artifactReads, `${cache}: scoped artifact read count`);
   assert(scoped.requestBytes < full.requestBytes, `${cache}: scoped provider bytes`);
+  if (verifyTrim === true) {
+    if (cache === "warm") assert.equal(scoped.peakOmittedReads, 0, "A warm projection must keep its prefix");
+    else assert(scoped.peakOmittedReads > 0, "The expired scoped run must shorten at least one verified read");
+  }
   results.push({ full, scoped });
 }
 console.log(JSON.stringify({ workload: "morris-refinement-v1", path: "native-openspec", results }, null, 2));

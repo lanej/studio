@@ -153,6 +153,8 @@ export function registerStudio(
           delegation.blocks(ctx.sessionManager.getSessionId()) ||
           hasUncertainChildWork(ctx),
         idleStatus,
+        discovery?.refinementContext,
+        discovery?.selectedId,
       );
   registerActivation(
     pi,

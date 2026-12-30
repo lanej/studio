@@ -91,6 +91,8 @@ Start a new private Markdown discovery with `/morris --markdown TITLE`. Morris w
 
 For a native discovery selected with `/openspec`, OpenSpec supplies the artifact list and validates the change. Indie hashes the listed files and native configuration under the selected project, then stores path and digest metadata on the Pi branch. The model receives paths and observed changes and uses the ordinary file tools for artifact content. Native review still reads and validates the full change and owns the approval fingerprint. [OpenSpec adapter](../openspec/cli.ts)
 
+During native refinement, the idle-trim projection can shorten a verified older full artifact read after prompt-cache expiry. A later full read must match the current OpenSpec digest. The projection keeps the older lines missing from the later read, including any rationale, and leaves the latest three operator turns, edit requests, and receipts intact. Pi keeps the exact original results and branch-local recovery references across resume and compaction. The projection grants no artifact or approval authority.
+
 For example, write this in `spec.md`.
 
 ```markdown

@@ -68,3 +68,17 @@ Measured on macOS arm64 with Bun 1.4.5, Pi 1.8.0, and OpenSpec 2.4.1. The pre-ch
 | Median operator turn time | 104.6 ms | 156.2 ms | 104.2 ms | 156.2 ms |
 
 Scoped refinement reduced request bytes by 43% and artifact reads by 61% against the pre-change host. The new host observes native artifacts before each turn, and the scoped fixture took about 52 ms longer per median turn. The loopback provider measures request traffic and terminal time with scripted responses. It cannot measure live model judgment, provider cache behavior, or billing.
+
+### Revision-aware read projection
+
+Run `bun acceptance/openspec-refinement.ts --verify-trim` to assert that the warm run preserves the prefix and the expired run shortens at least one verified read. This uses the same 23 turns and the same current-artifact and approval assertions. The idle-trim acceptance file also checks exact recovery from a retained branch receipt, preservation of removed rationale, and rejection of a limited or externally superseded read as the replacement.
+
+Measured against Studio revision `001ea236ec3ffdae1cfb6c59604bccfb8f511561` on macOS arm64 with Bun 1.4.5 and OpenSpec 2.4.1. The expired-cache results show a modest gain because scoped reads already avoid most duplicates.
+
+| Native OpenSpec run | Before request bytes | After request bytes | Requests before and after | Peak shortened reads |
+| --- | ---: | ---: | ---: | ---: |
+| Full reads, expired TTL | 7,774,850 | 7,745,862 | 101 | 8 |
+| Scoped reads, expired TTL | 4,482,181 | 4,480,234 | 69 | 1 |
+| Scoped reads, warm TTL | 4,482,181 | 4,482,181 | 69 | 0 |
+
+The expired scoped run saved 1,947 cumulative request bytes with the same 15 artifact reads and 7,161 write-argument bytes. Estimated input fell from 1,120,546 to 1,120,059 tokens, with estimated output unchanged at 2,955 tokens. Peak serialized messages stayed within one byte of 46,554. The scoped median turn time was 104 ms in the baseline and 155 ms in the final run under both TTL policies. Timing includes terminal polling and native CLI calls. Provider cache tokens and billing are unmeasured.

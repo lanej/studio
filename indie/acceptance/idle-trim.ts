@@ -9,6 +9,7 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -16,7 +17,16 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { z } from "zod";
 import studio from "../extension.ts";
-import { applyOmissions, cacheExpired, recoveryTool, selectOmissions } from "../sessions/idle-trim.ts";
+import { nativeBaselineType } from "../openspec/cli.ts";
+import {
+  applyOmissions,
+  artifactOmissionType,
+  cacheExpired,
+  recoverOutput,
+  recoveryTool,
+  retainArtifactOmissions,
+  selectOmissions,
+} from "../sessions/idle-trim.ts";
 
 const modelId = "gpt-5.3-codex";
 const decision = "Keep the parcel ID format unchanged.";
@@ -176,6 +186,90 @@ await test("a large history must offer sufficient independently recoverable outp
     },
   ];
   assert.equal(selectOmissions(messages, edited, dir, readTools, new Map()).size, 0);
+});
+
+await test("OpenSpec projection retains removed evidence and recovers only proven reads on the selected branch", () => {
+  const cwd = process.cwd();
+  const session = SessionManager.inMemory(cwd);
+  const artifact = "openspec/changes/staging/tasks.md";
+  const retained = "Keep the staging test within the operator's agreed scope.\n".repeat(25);
+  const rationale = "Retention remains unresolved pending the operations report.";
+  const old = retained + rationale + "\n";
+  const present = retained + "The task now checks the staging receipt.\n";
+  const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+  const baseline = (text: string) => ({
+    discovery: "staging",
+    artifacts: [{ kind: "tasks", path: artifact, digest: digest(text) }],
+  });
+  const user = (text: string) => session.appendMessage({ role: "user", content: text, timestamp: Date.now() });
+  const read = (id: string, text: string, limit?: number) => {
+    session.appendMessage(
+      assistant(Date.now(), [
+        {
+          type: "toolCall",
+          id,
+          name: "read",
+          arguments: { path: artifact, ...(limit === undefined ? {} : { limit }) },
+        },
+      ]),
+    );
+    return session.appendMessage({
+      role: "toolResult",
+      toolCallId: id,
+      toolName: "read",
+      content: [{ type: "text", text }],
+      isError: false,
+      timestamp: Date.now(),
+    });
+  };
+  const select = (current = present) =>
+    selectOmissions(session.buildSessionProjection().messages, session.getBranch(), cwd, new Set(["read"]), new Map(), {
+      project: cwd,
+      baseline: baseline(current),
+    });
+
+  user("Capture the original plan.");
+  const source = read("original", old);
+  session.appendCustomEntry(nativeBaselineType, baseline(old));
+  user("Open the current plan.");
+  read("partial", present, 30);
+  user("Continue discussing the plan.");
+  user("Reconcile the receipt check.");
+  assert.equal(select().size, 0, "A limited read cannot establish the current full revision");
+  read("current", present);
+  assert.equal(select(present + "External change.\n").size, 0, "An external edit invalidates the replacement anchor");
+  const omissions = select();
+  assert.deepEqual([...omissions.keys()], ["original"]);
+  const messages = session.buildSessionProjection().messages;
+  assert.deepEqual(
+    applyOmissions(messages, omissions)
+      .map((message, index) => (message === messages[index] ? undefined : message.role))
+      .filter(Boolean),
+    ["toolResult"],
+  );
+  const replacement = omissions.get("original")?.replacement.content[0];
+  assert(replacement?.type === "text");
+  assert(replacement.text.includes(rationale), "Removed rationale must remain model-visible");
+  assert(!replacement.text.includes(retained), "Shared artifact text should be sent only once");
+
+  const context = { project: cwd, baseline: baseline(present) };
+  const unchanged = () => true;
+  assert.equal(retainArtifactOmissions(messages, omissions, context, unchanged).size, 1);
+  const newer = { ...context, baseline: baseline(present + "External change.\n") };
+  assert.equal(retainArtifactOmissions(messages, omissions, newer, unchanged).size, 0);
+  assert.equal(retainArtifactOmissions(messages, omissions, context, () => false).size, 0);
+  const withoutAnchor = messages.filter((message) => message.role !== "toolResult" || message.toolCallId !== "current");
+  assert.equal(retainArtifactOmissions(withoutAnchor, omissions, context, unchanged).size, 0);
+
+  const beforeReceipt = session.getBranch();
+  session.appendCustomEntry(artifactOmissionType, {
+    discovery: "staging",
+    entries: [{ id: source, digest: digest(old) }],
+  });
+  const branch = session.getBranch();
+  assert.equal(recoverOutput(branch, new Map(), source, 0, "staging").text, old);
+  assert.throws(() => recoverOutput(beforeReceipt, new Map(), source, 0, "staging"), /No omitted tool output/u);
+  assert.throws(() => recoverOutput(branch, new Map(), source, 0, "another-change"), /No omitted tool output/u);
 });
 
 const providerInput = z.looseObject({ input: z.array(z.looseObject({ type: z.string().optional() })) });
