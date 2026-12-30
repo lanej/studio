@@ -44,7 +44,7 @@ To include the inspector check, unpack the [pinned public package](https://regis
 
 ## Matched benchmark
 
-Run `bun acceptance/tool-visibility.ts` from Indie. Both arms launch the same GPT-style lead against the same scripted loopback Chat Completions route with Code Mode enabled. Each reads the runner file, then renders the same C4 diagram. The deferred arm selects the fixture route through `lead.tools.tool_search_routes`. A Claude-shaped fixture also verifies that discovery loads the Claude diagram alias and keeps the canonical tool hidden.
+Run `bun acceptance/tool-visibility.ts` from Indie. Both arms launch the same GPT-style lead against the same scripted loopback Chat Completions route with Code Mode enabled. Each reads the runner file, then renders the same C4 diagram. The deferred arm uses the default, and the direct arm sets `lead.tools.tool_search_routes = []`. A Claude-shaped fixture also verifies that discovery loads the Claude diagram alias and keeps the canonical tool hidden.
 
 | Workload and measure | Direct | Deferred |
 | --- | ---: | ---: |
@@ -69,4 +69,4 @@ Run `bun --no-env-file acceptance/tool-search-live.ts` from Indie with an existi
 
 Pi reports uncached input and cached tokens separately. Total input fell from 3,039 to 2,267 tokens for the read, and rose from 3,237 to 4,724 tokens for the diagram. A repeat on the final alias again passed both reads and the direct diagram. The deferred diagram found the intended tool, repeated its call, and exhausted the four-request budget at 6,818 input tokens. The live SDK has no diagram viewer, while the loopback terminal case verifies the rendered result.
 
-A longer matched comparison on the same route crossed over between four and five reads before discovery. Repeated pairs lost 503–584 total input tokens after four reads and saved 515–587 after five. Deferral saved 6,208 input tokens across eight reads when the diagram was never needed. It defaults on for this benchmarked route. Set `lead.tools.tool_search_routes = []` for direct declaration.
+A longer matched comparison on the same route crossed over between four and five reads before discovery. Repeated pairs lost 503–584 total input tokens after four reads and saved 515–587 after five. Deferral saved 6,208 input tokens across eight reads when the diagram was never needed. Set `lead.tools.tool_search_routes = []` for direct declaration.

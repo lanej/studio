@@ -175,7 +175,7 @@ export const runtimeProjectSchema = z
   })
   .strict();
 
-const defaultToolSearchRoutes = ["openai-codex/gpt-5.6-luna"];
+const defaultToolSearchRoutes = ["*"];
 
 export const configSchema = z
   .object({
@@ -185,7 +185,7 @@ export const configSchema = z
           .strictObject({
             codemode: z.boolean().default(true),
             web_access: z.boolean().default(true),
-            tool_search_routes: z.array(z.string().regex(/^[^/]+\/.+$/u)).default(defaultToolSearchRoutes),
+            tool_search_routes: z.array(z.string().regex(/^(?:\*|[^/]+\/.+)$/u)).default(defaultToolSearchRoutes),
           })
           .prefault({}),
       })

@@ -51,7 +51,7 @@ function registerDialectSearch(
     )
       return undefined;
     const selected = `${model.provider}/${model.id}`;
-    return routes.includes(selected) ? selected : undefined;
+    return routes.includes("*") || routes.includes(selected) ? selected : undefined;
   };
   const saved = (ctx: ExtensionContext, selected?: string) => {
     const entry = ctx.sessionManager.getBranch().findLast((item) => {

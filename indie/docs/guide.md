@@ -311,7 +311,7 @@ Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integra
 
 ## On-demand architecture diagrams
 
-The daily terminal lead defers the architecture diagram by default on `openai-codex/gpt-5.6-luna`. Set `lead.tools.tool_search_routes = []` to opt out, or supply an explicit list of `provider/model` IDs to override the default. On supported adapters, GPT-style leads discover `show_diagram` with `search_architecture_tools`, and Claude-style leads discover `ShowDiagram` with `SearchArchitectureTools`. Both use Pi's native search with an architecture-only catalog. Everyday coding tools, Code Mode access, and planning and managed loadouts retain their regular behavior. Start or reload the lead after changing configuration.
+The daily terminal lead defers the architecture diagram by default on supported adapters. The default `lead.tools.tool_search_routes = ["*"]` covers all eligible routes. Set it to `[]` to opt out, or list exact `provider/model` IDs to limit where discovery runs. GPT-style leads discover `show_diagram` with `search_architecture_tools`, and Claude-style leads discover `ShowDiagram` with `SearchArchitectureTools`. Both use Pi's native search with an architecture-only catalog. Everyday coding tools, Code Mode access, and planning and managed loadouts retain their regular behavior. Start or reload the lead after changing configuration.
 
 The pilot supports the OpenAI Chat Completions, Responses and Codex Responses adapters. A discovered diagram stays loaded on that conversation branch. Explicit `--tools` selections, Pi `defaultTools`, tool exclusions, and independently registered search tools take precedence. [Matched benchmark](tool-visibility-trials.md#matched-benchmark)
 

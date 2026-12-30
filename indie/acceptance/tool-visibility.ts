@@ -283,7 +283,7 @@ try {
   for (const exposure of ["direct", "deferred"] as const) {
     await writeJson(config, {
       lead: {
-        tools: { web_access: false, tool_search_routes: exposure === "deferred" ? [`fixture/${modelIds.gpt}`] : [] },
+        tools: { web_access: false, ...(exposure === "direct" ? { tool_search_routes: [] } : {}) },
       },
     });
     const run = await launch("gpt", [], readPrompt, async (terminal) => {
@@ -393,9 +393,7 @@ try {
     ["codemode"],
   );
 
-  await writeJson(config, {
-    lead: { tools: { web_access: false, tool_search_routes: [`fixture/${modelIds.claude}`] } },
-  });
+  await writeJson(config, { lead: { tools: { web_access: false } } });
   const claudeDiscovery = await launch("claude", [], diagramPrompt, (term) =>
     term.contains("Diagram result verified."),
   );
