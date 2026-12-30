@@ -60,7 +60,7 @@ func (p *policy) scanPaths(paths []string, requestedBase, target string, registe
 
 	var prepared []inventory
 
-	var inspected func(map[string]any)
+	var inspected func(gitText, map[string]any)
 
 	if live {
 		// Reuse the discovery inventories for metadata rather than inventorying
@@ -70,7 +70,7 @@ func (p *policy) scanPaths(paths []string, requestedBase, target string, registe
 			return err
 		}
 
-		inspected = func(row map[string]any) {
+		inspected = func(repository gitText, row map[string]any) {
 			if path, ok := row["worktree"].(gitText); ok {
 				// A progress event is not a removal decision.
 				commitTime, valid := row["commitTime"].(gitText)
@@ -78,7 +78,7 @@ func (p *policy) scanPaths(paths []string, requestedBase, target string, registe
 					commitTime = ""
 				}
 
-				if err := writeRecord("metadata", string(path), string(commitTime), ""); err != nil {
+				if err := writeRecord("metadata", string(path), string(commitTime), string(repository)); err != nil {
 					return // writeRecord retains the error for the ordered result stream.
 				}
 			}
@@ -165,9 +165,14 @@ func (p *policy) prepareLiveScan(paths []string, target string, concurrency int,
 					continue
 				}
 
+				primary, valid := state.Worktrees[0]["worktree"].(gitText)
+				if !valid {
+					continue
+				}
+
 				for _, row := range state.Worktrees[1:] {
 					if path, ok := row["worktree"].(gitText); ok && (target == "" || string(path) == target) {
-						if err := emit("pending", string(path), "", ""); err != nil {
+						if err := emit("pending", string(path), "", string(primary)); err != nil {
 							return
 						}
 					}
@@ -382,7 +387,7 @@ func (p *policy) scanInventory(common string, registered bool) inventory {
 	return state
 }
 
-func (p *policy) scanRepository(common, requestedBase, target string, taskCheck func(string) (string, error), registered bool, workers int, prepared *inventory, inspected func(map[string]any)) repositoryScan {
+func (p *policy) scanRepository(common, requestedBase, target string, taskCheck func(string) (string, error), registered bool, workers int, prepared *inventory, inspected func(gitText, map[string]any)) repositoryScan {
 	var state inventory
 
 	if prepared != nil {
@@ -468,7 +473,7 @@ func (p *policy) scanRepository(common, requestedBase, target string, taskCheck 
 				}
 
 				if inspected != nil {
-					inspected(row)
+					inspected(primary, row)
 				}
 			}
 		})
