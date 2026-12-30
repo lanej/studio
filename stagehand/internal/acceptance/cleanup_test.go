@@ -453,9 +453,9 @@ exec sleep 600`)
 	forceIndexBefore := f.read(forceIndexPath)
 	forcePreview := run(f.root, baseEnv, "--force", root)
 	cleanupRequire(t, strings.HasPrefix(forcePreview, "Dry-run (pass -y to remove).\n\nREPOSITORY"), "force preface: %s", forcePreview)
-	cleanupContains(t, forcePreview, "discard local files", "HEAD retained on branch", "unresolved conflicts", "active process")
+	cleanupContains(t, forcePreview, "discard local files", "retention checks overridden")
 
-	for path, status := range map[string]string{forceCheckout: "force-remove (dirty,ignored,unmerged,recent)", evidence: "force-remove (ignored)", lateIgnored: "force-remove (recent)", lateHidden: "force-remove", pooled: "skip"} {
+	for path, status := range map[string]string{forceCheckout: "force-remove", evidence: "force-remove", lateIgnored: "force-remove", lateHidden: "force-remove", pooled: "force-remove", detached: "force-remove", recheck: "force-remove"} {
 		cleanupRequire(t, cleanupStatus(t, forcePreview, path) == status, "wrong status for %s: %s", path, forcePreview)
 	}
 
@@ -657,6 +657,24 @@ func TestPruneStaleRegistrations(t *testing.T) {
 	for _, candidate := range []string{locked, detached, protected, unavailable, staged} {
 		lifecycleCheck(t, strings.Contains(remaining, "worktree "+candidate), "lost protected registration: %s", candidate)
 	}
+
+	forced := f.call("prune", "--force")
+	for _, candidate := range []string{locked, detached, protected, unavailable, staged} {
+		row := lifecycleRow(t, forced, "worktrees", "path", candidate)
+		lifecycleCheck(t, row["action"] == "remove-registration", "force retained stale registration: %v", row)
+	}
+
+	lifecycleCheck(t, f.git("worktree", "list", "--porcelain") == remaining, "force preview changed registrations")
+	targeted := lifecycleRow(t, f.call("prune", "--force", "--worktree", unavailable, "--apply"), "worktrees", "path", unavailable)
+	lifecycleCheck(t, targeted["outcome"] == "removed", "force retained missing parent: %v", targeted)
+
+	applied := f.call("prune", "--force", "--apply")
+	for _, candidate := range []string{locked, detached, protected, staged} {
+		row := lifecycleRow(t, applied, "worktrees", "path", candidate)
+		lifecycleCheck(t, row["outcome"] == "removed", "force failed stale registration removal: %v", row)
+	}
+
+	lifecycleCheck(t, f.exists(f.repo) && !strings.Contains(f.git("worktree", "list", "--porcelain"), "worktree "+protected), "force did not preserve primary or reconcile registration")
 }
 
 func TestPruneStaleRegistrationRetainsReappearingCheckout(t *testing.T) {
@@ -686,11 +704,23 @@ func TestPruneStaleRegistrationRetainsReappearingCheckout(t *testing.T) {
 }
 
 func TestPruneAllLivePreflight(t *testing.T) {
+	testPruneLivePreflight(t, true)
+}
+
+func TestPruneSingleRepositoryLivePreflight(t *testing.T) {
+	testPruneLivePreflight(t, false)
+}
+
+func testPruneLivePreflight(t *testing.T, all bool) {
+	t.Helper()
 	f := newFixture(t)
 	lifecycleInit(f)
 
-	other := filepath.Join(f.root, "other")
-	f.project(other, "main")
+	other := f.repo
+	if all {
+		other = filepath.Join(f.root, "other")
+		f.project(other, "main")
+	}
 
 	slow := filepath.Join(f.root, "slow-checkout")
 	fast := filepath.Join(f.root, "fast-checkout")
@@ -729,7 +759,10 @@ exec `+lifecycleQuote(f.gitBinary)+` "$@"
 		t.Fatal(err)
 	}
 
-	const command = `stty cols 120 rows 30 && exec "$WORKTREE_BINARY" prune --all -a 0`
+	command := `stty cols 120 rows 30 && exec "$WORKTREE_BINARY" prune -a 0`
+	if all {
+		command += " --all"
+	}
 
 	logPath := filepath.Join(f.root, "all-preflight.log")
 	args := []string{"-q", filepath.Join(f.root, "typescript"), "/bin/sh", "-c", command}
@@ -796,9 +829,16 @@ exec `+lifecycleQuote(f.gitBinary)+` "$@"
 		t.Fatalf("registered terminal preview: %v: %s", err, f.read(logPath))
 	}
 
-	cleanupContains(t, f.read(logPath), "Worktrees — status / HEAD age / disk usage", "Repositories checked: 2")
+	repositoryCount := "Repositories checked: 1"
+	pruneArgs := []string{"prune", "-a", "0"}
+	if all {
+		repositoryCount = "Repositories checked: 2"
+		pruneArgs = append(pruneArgs, "--all")
+	}
 
-	report := f.call("prune", "--all", "-a", "0")
+	cleanupContains(t, f.read(logPath), "Worktrees — status / HEAD age / disk usage", repositoryCount)
+
+	report := f.call(pruneArgs...)
 	rows := cleanupRows(t, report)
 	cleanupRequire(t, rows[slow]["action"] == "remove" && rows[fast]["action"] == "remove" &&
 		f.exists(slow) && f.exists(fast), "registered preview decisions changed: %v", report)
