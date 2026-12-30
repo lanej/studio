@@ -2,9 +2,10 @@ import { createToolSearchExtension, type ExtensionAPI, type ExtensionContext } f
 import { z } from "zod";
 import { claudeDiagramTool, diagramTool } from "../../diagram/extension.ts";
 import { diagramParameters } from "../../diagram/model.ts";
+import { admittedDiagramAlias, toolDialect } from "../../model-tools/extension.ts";
 
 export const architectureToolSearch = "search_architecture_tools";
-const search = architectureToolSearch;
+export const claudeArchitectureToolSearch = "SearchArchitectureTools";
 const preferenceEntry = "studio:tool-search-diagram";
 const supportedApis = new Set(["openai-completions", "openai-responses", "openai-codex-responses"]);
 const recordSchema = z.object({ route: z.string(), loaded: z.boolean() });
@@ -13,6 +14,17 @@ export function registerLeadToolSearch(
   pi: ExtensionAPI,
   routes: readonly string[],
   inPlanning: (ctx: ExtensionContext) => boolean,
+): void {
+  registerDialectSearch(pi, routes, inPlanning, architectureToolSearch, diagramTool);
+  registerDialectSearch(pi, routes, inPlanning, claudeArchitectureToolSearch, claudeDiagramTool);
+}
+
+function registerDialectSearch(
+  pi: ExtensionAPI,
+  routes: readonly string[],
+  inPlanning: (ctx: ExtensionContext) => boolean,
+  search: string,
+  diagram: string,
 ): void {
   let route: string | undefined;
   let loaded = false;
@@ -28,13 +40,13 @@ export function registerLeadToolSearch(
       typeof model.api !== "string" ||
       !supportedApis.has(model.api) ||
       inPlanning(ctx) ||
-      !active.includes(diagramTool) ||
-      active.includes(claudeDiagramTool) ||
+      (toolDialect(model.id) === "claude") !== (diagram === claudeDiagramTool) ||
+      !active.includes(diagram) ||
+      (diagram === claudeDiagramTool && admittedDiagramAlias(pi, diagram, model.id) !== diagramTool) ||
       !pi
         .getAllTools()
         .some(
-          (tool) =>
-            tool.name === diagramTool && tool.exposure === "model-only" && tool.parameters === diagramParameters,
+          (tool) => tool.name === diagram && tool.exposure === "model-only" && tool.parameters === diagramParameters,
         )
     )
       return undefined;
@@ -97,14 +109,14 @@ export function registerLeadToolSearch(
             label: "Find architecture tools",
             parameters,
             description: "Search for the architecture diagram tool by intent and load it for the next model call.",
-            reachesTools: () => [diagramTool],
+            reachesTools: () => [diagram],
             prepareLoadout() {
               if (route === undefined) return { hiddenDeclarations: [search] };
-              return loaded ? undefined : { hiddenDeclarations: [diagramTool] };
+              return loaded ? undefined : { hiddenDeclarations: [diagram] };
             },
           });
         },
-        getActiveTools: () => pi.getActiveTools().filter((name) => loaded || name !== diagramTool),
+        getActiveTools: () => pi.getActiveTools().filter((name) => loaded || name !== diagram),
         // The native ranker sees the diagram as deferred inside search only. Its registered
         // model-only exposure still keeps Code Mode from invoking it.
         getAllTools: () =>
@@ -113,14 +125,14 @@ export function registerLeadToolSearch(
             : pi
                 .getAllTools()
                 .flatMap((tool) =>
-                  tool.name === diagramTool &&
+                  tool.name === diagram &&
                   tool.parameters === diagramParameters &&
-                  pi.getActiveTools().includes(diagramTool)
+                  pi.getActiveTools().includes(diagram)
                     ? [{ ...tool, exposure: "deferred" as const }]
                     : [],
                 ),
         setActiveTools(names) {
-          if (route === undefined || !names.includes(diagramTool) || !pi.getActiveTools().includes(diagramTool)) return;
+          if (route === undefined || !names.includes(diagram) || !pi.getActiveTools().includes(diagram)) return;
           loaded = true;
           pi.appendEntry(preferenceEntry, { route, loaded });
           pi.setActiveTools(pi.getActiveTools());
@@ -145,7 +157,7 @@ export function registerLeadToolSearch(
     if (route === undefined || !pi.getActiveTools().includes(search)) return undefined;
     if (event.toolName === search && canDefer(ctx) !== route)
       return { block: true, reason: "Tool discovery is unavailable in this mode." };
-    if (event.toolName === diagramTool && !loaded && canDefer(ctx) === route) {
+    if (event.toolName === diagram && !loaded && canDefer(ctx) === route) {
       return { block: true, reason: `Find the architecture diagram tool with ${search} before calling it.` };
     }
     return undefined;

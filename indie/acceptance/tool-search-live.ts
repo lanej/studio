@@ -41,7 +41,7 @@ try {
             tools: {
               codemode: false,
               web_access: false,
-              tool_search_routes: deferred ? [`${provider}/${modelId}`] : [],
+              ...(deferred ? {} : { tool_search_routes: [] }),
             },
           },
           delegation: { enabled: false },

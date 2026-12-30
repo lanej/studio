@@ -5,7 +5,8 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import type { Diagram } from "../diagram/model.ts";
-import { architectureToolSearch } from "../lead/extensions/tool-search.ts";
+import { architectureToolSearch, claudeArchitectureToolSearch } from "../lead/extensions/tool-search.ts";
+import { claudeDiagramTool, diagramTool } from "../diagram/extension.ts";
 import {
   complete,
   completionSchema,
@@ -108,17 +109,21 @@ function respond(payload: Request, next: number): Response {
       : call("rg", { pattern: "write queue files" });
   }
   assert.equal(prompt, diagramPrompt);
+  const [searchName, diagramName] =
+    payload.model === modelIds.claude
+      ? [claudeArchitectureToolSearch, claudeDiagramTool]
+      : [architectureToolSearch, diagramTool];
   if (last?.role === "tool") {
-    if (calls(payload).at(-1)?.name === architectureToolSearch) {
-      assert.match(messageText(last), /show_diagram/u, "Discovery must find the C4 inspector from the user prompt");
+    if (calls(payload).at(-1)?.name === searchName) {
+      assert.ok(messageText(last).includes(diagramName), "Discovery must find the dialect's diagram tool");
     } else {
       assert.match(messageText(last), /Diagram shown/u, "The real Studio diagram renderer must accept the graph");
       return say("Diagram result verified.");
     }
   }
-  return names.includes("show_diagram")
-    ? call("show_diagram", diagram)
-    : call(architectureToolSearch, { query: diagramPrompt, limit: 1 });
+  return names.includes(diagramName)
+    ? call(diagramName, diagram)
+    : call(searchName, { query: diagramPrompt, limit: 1 });
 }
 
 async function submit(terminal: PiTerminal, prompt: string): Promise<void> {
@@ -391,11 +396,23 @@ try {
   await writeJson(config, {
     lead: { tools: { web_access: false, tool_search_routes: [`fixture/${modelIds.claude}`] } },
   });
-  const claudeFallback = await launch("claude", [], searchPrompt, (term) => term.contains("Search result verified."));
-  assert(deliveredNames(first(claudeFallback)).includes("ShowDiagram"));
-  assert(!deliveredNames(first(claudeFallback)).includes(architectureToolSearch));
+  const claudeDiscovery = await launch("claude", [], diagramPrompt, (term) =>
+    term.contains("Diagram result verified."),
+  );
+  const claudeNames = deliveredNames(first(claudeDiscovery));
+  assert(claudeNames.includes(claudeArchitectureToolSearch));
+  assert(
+    !claudeNames.some((name) => name === architectureToolSearch || name === claudeDiagramTool || name === diagramTool),
+  );
+  const claudeCompleted = claudeDiscovery.requests.at(-1);
+  assert.ok(claudeCompleted);
+  assert.deepEqual(
+    calls(claudeCompleted).map(({ name }) => name),
+    [claudeArchitectureToolSearch, claudeDiagramTool],
+  );
+  assert(!deliveredNames(claudeCompleted).includes(diagramTool));
 
-  await writeJson(config, { lead: { tools: { web_access: false } } });
+  await writeJson(config, { lead: { tools: { web_access: false, tool_search_routes: [] } } });
   const disabled = await launch(
     "gpt",
     [],

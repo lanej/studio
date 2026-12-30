@@ -311,9 +311,9 @@ Set `integrations.zellij.enabled`, `integrations.worktrees.enabled`, or `integra
 
 ## On-demand architecture diagrams
 
-Set `lead.tools.tool_search_routes` to the exact `provider/model` IDs to try `search_architecture_tools` in the daily terminal lead. It uses Pi's native `tool_search` implementation with an architecture-only catalog. The list defaults to empty. The pilot hides the architecture diagram schema until the model searches for it by intent. Everyday coding tools remain direct, and Code Mode keeps its existing callable tools. Planning and managed leads retain their regular loadouts. Change the configuration and start or reload the lead to apply it.
+The daily terminal lead defers the architecture diagram by default on `openai-codex/gpt-5.6-luna`. Set `lead.tools.tool_search_routes = []` to opt out, or supply an explicit list of `provider/model` IDs to override the default. On supported adapters, GPT-style leads discover `show_diagram` with `search_architecture_tools`, and Claude-style leads discover `ShowDiagram` with `SearchArchitectureTools`. Both use Pi's native search with an architecture-only catalog. Everyday coding tools, Code Mode access, and planning and managed loadouts retain their regular behavior. Start or reload the lead after changing configuration.
 
-The pilot supports the OpenAI Chat Completions, Responses and Codex Responses adapters with the canonical diagram tool. A discovered diagram stays loaded on that conversation branch. Explicit `--tools` selections, Pi `defaultTools`, tool exclusions, and independently registered search tools take precedence. Use the direct path on routes or workflows where a discovery call costs more than the schema it saves. [Matched loopback benchmark](tool-visibility-trials.md#matched-opt-in-benchmark)
+The pilot supports the OpenAI Chat Completions, Responses and Codex Responses adapters. A discovered diagram stays loaded on that conversation branch. Explicit `--tools` selections, Pi `defaultTools`, tool exclusions, and independently registered search tools take precedence. [Matched benchmark](tool-visibility-trials.md#matched-benchmark)
 
 ## Active-loop compaction
 

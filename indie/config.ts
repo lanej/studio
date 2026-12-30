@@ -175,6 +175,8 @@ export const runtimeProjectSchema = z
   })
   .strict();
 
+const defaultToolSearchRoutes = ["openai-codex/gpt-5.6-luna"];
+
 export const configSchema = z
   .object({
     lead: z
@@ -183,7 +185,7 @@ export const configSchema = z
           .strictObject({
             codemode: z.boolean().default(true),
             web_access: z.boolean().default(true),
-            tool_search_routes: z.array(z.string().regex(/^[^/]+\/.+$/u)).default([]),
+            tool_search_routes: z.array(z.string().regex(/^[^/]+\/.+$/u)).default(defaultToolSearchRoutes),
           })
           .prefault({}),
       })
@@ -410,7 +412,7 @@ const roles = (provider: string, model: string) => ({
 });
 
 export const exampleConfig = {
-  lead: { tools: { codemode: true, web_access: true, tool_search_routes: [] } },
+  lead: { tools: { codemode: true, web_access: true, tool_search_routes: defaultToolSearchRoutes } },
   keybindings: defaultPaneKeybindings,
   runtime: { enabled: false, concurrency: 2, pollMs: 5000, projects: [] },
   display: {
