@@ -5,15 +5,19 @@ import { Type } from "typebox";
 import type { StudioConfig } from "../../config.ts";
 import { claudeDialect } from "../../model-tools/dialects/claude.ts";
 import { operationAvailable } from "../../model-tools/policy.ts";
+import { matchesRefinementArtifact } from "../../openspec/cli.ts";
 import {
   applyOmissions,
+  artifactOmissionType,
   cacheExpired,
   cacheExpiresAt,
   recoverOutput,
   recoveryTool,
   requestLifetime,
+  retainArtifactOmissions,
   sameRoute,
   selectOmissions,
+  type ArtifactContext,
   type CacheRequest,
   type Omissions,
 } from "../../sessions/idle-trim.ts";
@@ -31,6 +35,8 @@ export function registerIdleTrim(
   configuration: () => StudioConfig["idleTrim"] | undefined,
   blocked: (ctx: ExtensionContext) => boolean,
   status: IdleStatus,
+  refinementContext?: () => ArtifactContext | undefined,
+  selectedDiscovery?: (ctx: ExtensionContext) => string | undefined,
 ) {
   let preview: { leaf: string | null; route: string; at: number | undefined } | undefined;
   let omissions: Omissions = new Map();
@@ -74,7 +80,13 @@ export function registerIdleTrim(
       signal?.throwIfAborted();
       const branch = ctx.sessionManager.getBranch();
       observeEdits(branch);
-      const { text, nextCursor } = recoverOutput(branch, omissions, args.entryId, args.cursor ?? 0);
+      const { text, nextCursor } = recoverOutput(
+        branch,
+        omissions,
+        args.entryId,
+        args.cursor ?? 0,
+        selectedDiscovery?.(ctx),
+      );
       return Promise.resolve({
         content: [
           { type: "text", text },
@@ -147,14 +159,37 @@ export function registerIdleTrim(
     const model: Model<Api> = { ...selected, api };
     request = { model, ttlMs: requestLifetime(model, config) };
     const active = new Set(pi.getActiveTools());
+    const native = refinementContext?.();
     if (!active.has(recoveryTool) || (!eligible && omissions.size === 0)) return;
     const branch = ctx.sessionManager.getBranch();
     observeEdits(branch);
+    const verified = new Map<string, boolean>();
+    const matchesFile = (project: string, path: string, digest: string) => {
+      const key = JSON.stringify([project, path, digest]);
+      const result = verified.get(key) ?? matchesRefinementArtifact(project, path, digest);
+      verified.set(key, result);
+      return result;
+    };
+    omissions = retainArtifactOmissions(event.messages, omissions, native, matchesFile);
     if (eligible && !ctx.hasPendingMessages() && !blocked(ctx)) {
       if (cacheExpired(branch, model, config, observed, Date.now())) {
         const reads = readTools(active);
         if (reads.size > 0) {
-          const next = selectOmissions(event.messages, branch, ctx.sessionManager.getCwd(), reads, omissions);
+          const next = retainArtifactOmissions(
+            event.messages,
+            selectOmissions(event.messages, branch, ctx.sessionManager.getCwd(), reads, omissions, native),
+            native,
+            matchesFile,
+          );
+          if (native !== undefined && next !== omissions) {
+            const entries = [...next].flatMap(([key, item]) =>
+              item.artifact !== undefined && !omissions.has(key)
+                ? [{ id: item.entryId, digest: item.artifact.digest }]
+                : [],
+            );
+            if (entries.length > 0)
+              pi.appendEntry(artifactOmissionType, { discovery: native.baseline.discovery, entries });
+          }
           status.trimmed =
             trimEffect(next, new Set(Array.from(omissions.values(), (item) => item.entryId))) ?? status.trimmed;
           omissions = next;

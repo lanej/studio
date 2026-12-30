@@ -1,6 +1,7 @@
 import {
   describeRefinement,
   listChanges,
+  nativeBaselineType,
   observeRefinement,
   readOpenSpec,
   refinementBaseline,
@@ -53,7 +54,6 @@ import { registerSupervision } from "./supervision.ts";
 import { researchWorkspace } from "./research-workspace.ts";
 
 const selectionType = "studio:discovery";
-const nativeBaselineType = "openspec:refinement-baseline";
 const continuationType = "studio:socrates-continue";
 const progressGuidance =
   "When implementing this local plan, call update_plan_progress as work happens. Mark a task in_progress when starting, blocked when stuck, and done only after checking its acceptance criteria. Report the next start with the previous completion. Reopen work with pending when needed. Planning alone leaves tasks pending.";
@@ -119,6 +119,7 @@ export function registerDiscovery(
         completed: boolean;
       }
     | undefined;
+  let nativeContext: { project: string; baseline: RefinementBaseline } | undefined;
   const offered = new Map<string, string>();
   const storage = <T>(operation: (store: Discoveries) => T): T => {
     const db = new Discoveries();
@@ -236,6 +237,7 @@ export function registerDiscovery(
     selected = undefined;
     run = undefined;
     nativeTurn = undefined;
+    nativeContext = undefined;
     offered.clear();
     if (event.reason === "fork")
       pi.appendEntry(selectionType, {
@@ -248,6 +250,7 @@ export function registerDiscovery(
     const record = selectedRecord(ctx);
     selected = record?.id;
     nativeTurn = undefined;
+    nativeContext = undefined;
     if (supervision.active()) {
       run = undefined;
       return undefined;
@@ -284,12 +287,14 @@ export function registerDiscovery(
               ? refinementBaseline.safeParse(entry.data)
               : undefined;
           const prior = parsed?.success === true && parsed.data.discovery === record.id ? parsed.data : undefined;
+          const baseline = { discovery: record.id, artifacts: observation.artifacts };
+          if (native.approval === undefined) nativeContext = { project: native.project, baseline };
           refinement = describeRefinement(observation, prior);
           if (!isDeepStrictEqual(prior?.artifacts, observation.artifacts)) {
             nativeTurn = {
               binding: native,
               session,
-              baseline: { discovery: record.id, artifacts: observation.artifacts },
+              baseline,
               completed: false,
             };
           }
@@ -1408,6 +1413,7 @@ export function registerDiscovery(
   pi.on("agent_settled", async (event, ctx) => {
     const observed = nativeTurn;
     nativeTurn = undefined;
+    nativeContext = undefined;
     if (observed?.completed === true && !event.aborted && observed.session === ctx.sessionManager.getSessionId()) {
       const record = selectedRecord(ctx);
       if (record?.id === observed.baseline.discovery && isDeepStrictEqual(record.openSpec, observed.binding)) {
@@ -1520,6 +1526,7 @@ export function registerDiscovery(
       return documentActionBusy() || (exchange !== undefined && !exchange.answer);
     },
     selectedId: locate,
+    refinementContext: () => nativeContext,
     supervisionActive: supervision.active,
     runtimeHandoff(ctx: ExtensionContext): Discovery["handoff"] {
       return selectedRecord(ctx)?.handoff;

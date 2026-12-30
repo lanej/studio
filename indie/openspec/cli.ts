@@ -151,11 +151,20 @@ function artifactPaths(data: Record<string, unknown>, changeDir: string): Record
 }
 
 const refinementArtifact = z.object({ kind: z.string(), path: z.string(), digest: z.string() });
+export const nativeBaselineType = "openspec:refinement-baseline";
 export const refinementBaseline = z.object({
   discovery: z.string(),
   artifacts: z.array(refinementArtifact),
 });
 export type RefinementBaseline = z.infer<typeof refinementBaseline>;
+
+export function matchesRefinementArtifact(project: string, path: string, digest: string): boolean {
+  try {
+    return hash(file(project, resolve(project, path))) === digest;
+  } catch {
+    return false;
+  }
+}
 
 export async function observeRefinement(binding: OpenSpecBinding, run = command) {
   const { data, changeDir } = await applyResponse(binding, run);
