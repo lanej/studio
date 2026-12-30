@@ -6,6 +6,7 @@ import { diffLines } from "diff";
 import { z } from "zod";
 import type { StudioConfig } from "../config.ts";
 import { nativeBaselineType, refinementBaseline, type RefinementBaseline } from "../openspec/cli.ts";
+import { recoverShellOutput } from "./shell-context.ts";
 
 type Message = ContextWithSystemEvent["messages"][number];
 type Result = Extract<Message, { role: "toolResult" }>;
@@ -372,6 +373,7 @@ export function recoverOutput(
   entryId: string,
   cursor: number,
   discovery?: string,
+  shell = false,
 ): { text: string; nextCursor: number | undefined } {
   const omitted = [...omissions.values()].find((item) => item.entryId === entryId);
   const source = entries.find((entry) => entry.id === entryId);
@@ -401,6 +403,7 @@ export function recoverOutput(
         text = original;
     }
   }
+  if (text === undefined && shell) text = recoverShellOutput(entries, entryId);
   if (text === undefined || entries.some((entry) => entry.type === "context_edit" && entry.targetId === entryId)) {
     throw new Error("No omitted tool output with that ID on the active conversation branch.");
   }

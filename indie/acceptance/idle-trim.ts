@@ -415,7 +415,7 @@ await test(
       await cp(transcript, path);
       await writeFile(
         configPath,
-        `[idleCompaction]\nenabled = false\n[delegation]\nenabled = false\n[lsp]\nenabled = false\n${enabled ? "" : "[idleTrim]\nenabled = false\n"}`,
+        `[idleCompaction]\nenabled = false\n[delegation]\nenabled = false\n[lsp]\nenabled = false\n[lead.tools]\ncompact_shell_results = false\n${enabled ? "" : "[idleTrim]\nenabled = false\n"}`,
       );
       const modelRuntime = await ModelRuntime.create({
         modelsPath,

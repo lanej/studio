@@ -3,6 +3,8 @@
 codemode = true
 # Offer pinned pi-web-access in ordinary leads; set false to disable automatic loading.
 web_access = true
+# Shorten large successful shell results in the model's context. Keep exact output in the session.
+compact_shell_results = true
 # Defer the architecture diagram on all supported routes. Use [] to opt out or list exact provider/model routes.
 tool_search_routes = ["*"]
 
