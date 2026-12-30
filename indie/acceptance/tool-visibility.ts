@@ -417,6 +417,7 @@ try {
   assert(deliveredNames(first(disabled)).includes("show_diagram"));
   assert(!deliveredNames(first(disabled)).includes(architectureToolSearch));
 
+  await writeJson(config, { lead: { tools: { web_access: false } } });
   const native = await launch(
     "gpt",
     ["-e", "builtin:tool-search", "--tools", "+tool_search"],
@@ -440,15 +441,8 @@ try {
   });
 }`,
   );
-  await writeJson(config, {
-    lead: { tools: { web_access: false, tool_search_routes: [`fixture/${modelIds.gpt}`] } },
-  });
-  const external = await launch(
-    "gpt",
-    ["-e", externalSearch, "--tools", "+tool_search"],
-    readPrompt,
-    (term) => term.contains("Runner reads queued jobs."),
-    diagramSession,
+  const external = await launch("gpt", ["-e", externalSearch], readPrompt, (term) =>
+    term.contains("Runner reads queued jobs."),
   );
   assert(
     first(external).tools.some(
@@ -457,6 +451,7 @@ try {
     ),
   );
   assert(deliveredNames(first(external)).includes("show_diagram"));
+  assert(!deliveredNames(first(external)).includes(architectureToolSearch));
 
   const findings = { searches, c4 };
   console.log(JSON.stringify(findings, null, 2));

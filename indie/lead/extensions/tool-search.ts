@@ -34,6 +34,7 @@ function registerDialectSearch(
   const canDefer = (ctx: ExtensionContext) => {
     const model = ctx.model;
     const active = pi.getActiveTools();
+    const tools = pi.getAllTools();
     if (
       ctx.mode !== "tui" ||
       model === undefined ||
@@ -43,11 +44,10 @@ function registerDialectSearch(
       (toolDialect(model.id) === "claude") !== (diagram === claudeDiagramTool) ||
       !active.includes(diagram) ||
       (diagram === claudeDiagramTool && admittedDiagramAlias(pi, diagram, model.id) !== diagramTool) ||
-      !pi
-        .getAllTools()
-        .some(
-          (tool) => tool.name === diagram && tool.exposure === "model-only" && tool.parameters === diagramParameters,
-        )
+      tools.some((tool) => tool.name === "tool_search" && tool.sourceInfo.path !== "builtin:tool-search") ||
+      !tools.some(
+        (tool) => tool.name === diagram && tool.exposure === "model-only" && tool.parameters === diagramParameters,
+      )
     )
       return undefined;
     const selected = `${model.provider}/${model.id}`;
