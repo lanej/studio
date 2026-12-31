@@ -130,3 +130,32 @@ The caller assessed the launcher fixture update. An independent agent assessed t
 The first run exposed a presentation defect. Questions attached to observed findings only appeared in the nested assessment. The plan now surfaces those questions alongside uncertain ones. Fixture checks exercise repository-specific rules, altered Git objects, and the difference between a one-line contract change and hundreds of generated lines.
 
 A second assessor reviewed the dependency bump independently. The initial plan called out the changed CLI and dashboard behavior paths and asked for Node compatibility evidence. The reviewer also wanted the existing checks for repeated CLI options and dashboard link fallbacks, or an explicit gap where coverage was missing. After the briefing added a prompt about evidence for preserved behavior, a fresh assessor cited tests for both paths and kept the plan focused. That assessment asked about the hosted Node 22 check but omitted the specific engine-floor mismatch. The pilot passes the mechanical criteria. The independent comparison still found a material omission, so evidence completeness and review time remain unproven.
+
+## Path-triggered evidence contracts
+
+Version 3 policies may also declare `evidenceContracts`. These rules operate on the complete committed path diff, including deleted paths and both paths of a rename, not on the assessment's selected findings or the path preview. They do not raise the description level. Multiple matched contracts are cumulative. Policies are read from the target commit; a proposed change cannot remove an active requirement.
+
+```json
+{
+  "evidenceContracts": [
+    { "id": "settings-ui", "kind": "ui-comparison", "paths": ["web/src/**", "!web/src/tests/**"] },
+    { "id": "dashboard", "kind": "tui", "paths": ["terminal/view.ts", "terminal/components/**"] },
+    { "id": "batch-throughput", "kind": "performance", "paths": ["worker/batch.ts", "benchmarks/**"] }
+  ]
+}
+```
+
+Patterns use a deliberately limited GitHub Actions-style subset: literal path segments, `*` within a segment (zero or more characters), `**` as a whole segment (zero or more segments), and leading `!` to exclude. Match case-sensitively from the repository root, including dotfiles. Evaluate in order per path; a later positive match can re-include a path. Each rule needs at least one inclusion. Unsupported metacharacters, absolute paths, empty segments, and traversal segments are rejected; shell expansion and GitHub's other pattern operators are not implemented. Choose narrow paths that actually justify the evidence cost, rather than broad directories that contain unrelated refactors or tests.
+
+The briefing and resolved plan list triggered contracts and matching paths (up to 80 per contract, with an omitted count). The description template generates a marked table for each. Fill the visible tables immediately after the opening (and any other scan-first visuals), before supporting prose or folded material. Keep each marker once: it contains the contract ID, merge-base SHA, and head SHA. Regenerate the plan and capture fresh evidence if either revision changes.
+
+| Kind | Required table columns | Evidence |
+| --- | --- | --- |
+| `ui` | State, After | One labeled image of the running candidate per affected state. |
+| `ui-comparison` | State, Before, After | Distinct labeled images of the same state at the merge base and head. |
+| `tui` | Scenario, Start, End | Two distinct labeled terminal screenshots from the candidate, or use Scenario, Recording with a descriptive recording link. |
+| `performance` | Workload, Metric, Unit, Before, After, Environment, Reproduce | Finite numeric values under matched conditions; identify the environment and command to reproduce the measurement. |
+
+Use an HTTPS Markdown image such as `![Screenshot: Settings dialog before](https://example.com/before.png)` with descriptive alt text, or an HTTPS Markdown link for a recording. Use synthetic/redacted data when capturing private applications; keep evidence accessible to the authorized reviewers. A screenshot embedded in a matched evidence table can also satisfy an assessed screenshot requirement. Other assessment-driven requirements still apply.
+
+Preflight and review intake reject missing, duplicate, folded, stale, or malformed evidence tables. Draft publication remains unchanged. Publisher validates the declared revisions, table form, labeled links and numeric fields; it does not fetch artifacts or authenticate their contents, measure performance itself, prove that a screenshot was captured at a revision, or determine whether the workload or captured states are representative. The author must inspect the rendered evidence and the reviewer must judge the claims. There is no silent waiver; adjust overbroad policy in a separate target-branch change.

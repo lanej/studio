@@ -1,4 +1,5 @@
 import { Type, type Static } from "typebox";
+import type { TriggeredEvidenceContract } from "./evidence-paths.js";
 import {
   defaultReviewPolicy,
   reviewEvidence,
@@ -94,6 +95,7 @@ export function resolveReviewPlan(
     levels,
     observedEvidence,
   }: { levels: ReviewLevel[]; observedEvidence: ReviewEvidenceByImpact } = defaultReviewPolicy,
+  evidenceContracts: TriggeredEvidenceContract[] = [],
 ) {
   const order = new Map(levels.map((level, rank) => [level.id, { level, rank }]));
   const boundaries = levels
@@ -152,6 +154,7 @@ export function resolveReviewPlan(
     guidance: "Use the selected description template to state the outcome and answer the review questions.",
     reasons,
     findings: assessment.findings,
+    evidenceContracts,
     evidenceNeeded: [...evidence].map(([kind, ids]) => ({ kind, findings: [...ids] })),
     unresolved,
   };

@@ -225,6 +225,39 @@
     }
   ],
   "rules": [],
+  "evidenceContracts": [
+    {
+      "id": "docs-ui",
+      "kind": "ui-comparison",
+      "paths": [
+        "docs-site/src/components/**",
+        "docs-site/src/styles/**"
+      ]
+    },
+    {
+      "id": "terminal-ui",
+      "kind": "tui",
+      "paths": [
+        "publisher/src/dashboard/view.ts",
+        "publisher/src/dashboard/presentation.ts",
+        "publisher/src/dashboard/theme.ts",
+        "publisher/src/dashboard/sage-terminal-ui.json",
+        "indie/components/**",
+        "indie/model-tools/*-renderer.ts",
+        "stagehand/prune_view.go"
+      ]
+    },
+    {
+      "id": "prune-performance",
+      "kind": "performance",
+      "paths": [
+        "stagehand/discovery.go",
+        "stagehand/git_inventory.go",
+        "stagehand/cleanup_scan.go",
+        "stagehand/scripts/benchmark-prune.py"
+      ]
+    }
+  ],
   "observedEvidence": {
     "consumer_contract": [
       "compatibility"

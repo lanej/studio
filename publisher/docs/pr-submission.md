@@ -8,7 +8,7 @@ Run `publisher pr init` in the repository. Publisher preserves existing template
 
 Optionally run `publisher pr init --derive` or `publisher pr guidance refresh` to derive concise advisory guidance from bounded repository signal files and recent merged PRs. Choose `--sample-remote origin|upstream` and at most 20 samples with `--sample-count N`. Derivation may invoke one model; validation and submission never do. Historical medians and proposed rules remain advisory in `.publisher/pr-style.json`; only rules explicitly configured in the active format contract block publication.
 
-Start with outcome and why in prose. The [review planning pilot](pr-review-planning.md) uses a pinned local diff and caller-provided findings to suggest a description level and evidence. [Studio’s PR evidence workflow](../../docs/pr-evidence.md) can add source-backed diagrams where they answer a review question.
+Start with outcome and why in prose. The [review planning pilot](pr-review-planning.md) uses a pinned local diff and caller-provided findings to suggest a description level and evidence. [Path-triggered evidence contracts](pr-review-planning.md#path-triggered-evidence-contracts) independently require UI, terminal, or benchmark evidence at review intake. [Studio’s PR evidence workflow](../../docs/pr-evidence.md) can add source-backed diagrams where they answer a review question.
 
 Write a finished description file, then run:
 
