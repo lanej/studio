@@ -1,6 +1,7 @@
 import { sdkTransport, type GitHubTransport } from "../github/sdk.js";
 import { trackingRequest } from "../client.js";
 import { readContract, validateDraft, PublicationError } from "./contract.js";
+import { screenshotDiff } from "./changed-paths.js";
 import { PublicationStore, type PublicationInput, type Publication } from "./store.js";
 
 export interface RemotePR {
@@ -201,11 +202,12 @@ export async function publishRequest(
           "contract_changed",
           "The format contract changed; validate and submit a new request.",
         );
-      const findings = validateDraft(value.input, current.contract);
-      if (findings.length > 0) throw new PublicationError("invalid_draft", findings[0]?.fix ?? "Fix the draft.");
       const before = await github.revisions(value.input);
       if (before.head !== value.input.headSha)
         throw new PublicationError("head_changed", "Push the selected commit and submit a new request.");
+      const paths = await screenshotDiff(value.input.root, current.contract, before.head, before.base);
+      const findings = validateDraft(value.input, current.contract, paths);
+      if (findings.length > 0) throw new PublicationError("invalid_draft", findings[0]?.fix ?? "Fix the draft.");
       const after = await github.revisions(value.input);
       if (before.base !== after.base || before.head !== after.head)
         throw new PublicationError("revision_changed", "Head or base changed during preflight; submit again.");

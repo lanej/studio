@@ -11,6 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import {
   initialize,
   readContract,
@@ -117,6 +118,70 @@ test("local contract initialization preserves authored templates and validates e
     await rm(directory, { recursive: true, force: true });
   }
 });
+test("configured UI paths require a rendered image embed in the draft", () => {
+  const contract: Contract = {
+    schemaVersion: 1,
+    template: "template.md",
+    body: { screenshotPaths: ["ui/", "public/index.html"] },
+  };
+  const findings = (body: string, ...paths: string[]) =>
+    validateDraft({ title: "A change", body }, contract, paths).map((finding) => finding.code);
+  expect(findings("An API change.", "api/index.ts", "ui-tooling/index.ts")).toEqual([]);
+  expect(findings("A UI change.", "public/index.html")).toEqual(["screenshot_missing"]);
+  expect(findings("[Screenshot](https://example.com/ui.png)", "ui/App.tsx")).toEqual(["screenshot_missing"]);
+  expect(findings("<!-- ![Screenshot](https://example.com/ui.png) -->", "ui/App.tsx")).toEqual(["screenshot_missing"]);
+  expect(findings("```md\n![Screenshot](https://example.com/ui.png)\n```", "ui/App.tsx")).toEqual([
+    "screenshot_missing",
+  ]);
+  expect(findings("![Screenshot](file:///tmp/ui.png)", "ui/App.tsx")).toEqual(["screenshot_missing"]);
+  expect(findings("![Screenshot](https://example.com/ui.png)", "ui/App.tsx")).toEqual([]);
+  expect(findings('<img alt="Screenshot" src="https://example.com/ui.png">', "ui/App.tsx")).toEqual([]);
+});
+
+test("publication rechecks screenshot requirements against the remote base before dispatch", async () => {
+  const f = await fixture();
+  try {
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: f.root, encoding: "utf8" }).trim();
+    git("init");
+    git("config", "user.email", "fixture@example.com");
+    git("config", "user.name", "Fixture");
+    git("config", "commit.gpgsign", "false");
+    git("config", "core.hooksPath", "/dev/null");
+    git("add", ".");
+    git("commit", "-m", "Base");
+    const base = git("rev-parse", "HEAD");
+    await mkdir(join(f.root, "ui"));
+    await writeFile(join(f.root, "ui", "app.tsx"), "A UI change.");
+    git("add", "ui");
+    git("commit", "-m", "Change UI");
+    const head = git("rev-parse", "HEAD");
+    await writeFile(
+      join(f.root, contractPath),
+      JSON.stringify({
+        ...f.input.contract,
+        body: { screenshotPaths: ["ui/"] },
+      }),
+    );
+    const configured = readContract(f.root);
+    const input = { ...f.input, headSha: head, contract: configured.contract, contractHash: configured.hash };
+    const github = new (class extends GitHub {
+      override revisions() {
+        return Promise.resolve({ head, base });
+      }
+    })();
+    const missing = f.store.accept(input);
+    await publishRequest(f.store, missing.id, github);
+    expect(f.store.get(missing.id).state).toBe("failed");
+    expect(github.writes).toBe(0);
+    const embedded = f.store.accept({ ...input, body: "![Final UI](https://example.com/ui.png)" });
+    await publishRequest(f.store, embedded.id, github);
+    expect(f.store.get(embedded.id).state).toBe("published");
+    expect(github.writes).toBe(1);
+  } finally {
+    await f.close();
+  }
+});
+
 test("initialization reuses a saved choice among multiple authored templates", async () => {
   const directory = await mkdtemp(join(tmpdir(), "octo-templates-"));
   try {

@@ -58,9 +58,11 @@ The active repository contract is a small JSON file. Omitted rules introduce no 
   "schemaVersion": 1,
   "template": ".github/pull_request_template.md",
   "title": { "maxLength": 72, "prefixes": ["feat:", "fix:"] },
-  "body": { "requiredHeadings": ["Outcome"], "requiredText": [] }
+  "body": { "requiredHeadings": ["Outcome"], "requiredText": [], "screenshotPaths": ["ui/", "public/index.html"] }
 }
 ```
+
+`body.screenshotPaths` lists exact repository-relative files and directory prefixes ending in `/`. When the PR diff touches a listed path, Publisher requires an embedded HTTPS image in the description. Fetch the base branch before validating locally. Publication rechecks the diff against the remote base and exact pushed head before creating the PR. Reviewers still verify that the image loads and depicts the final UI.
 
 This example adds explicit restrictions; initialization does not infer them from history. Review proposed rules in `.publisher/pr-style.json` before adding any to the active contract. The generated skill is the concise entrypoint for the calling agent, and existing authored instructions retain authority.
 
