@@ -22,7 +22,7 @@ export type SubmitReviewRequest = Message<"producer.v1.SubmitReviewRequest"> & {
   requestId: string;
 
   /**
-   * Canonical github.com pull request URL. Draft pull requests are eligible.
+   * Canonical github.com pull request URL. Accessible open pull requests are eligible.
    * Producer resolves and pins the review snapshots from GitHub before reading code.
    *
    * @generated from field: string pull_request_url = 2;

@@ -7,10 +7,10 @@ export const commands: CommandSpec[] = [
     path: "review request <url>",
     route: "review-request",
     capability: "review",
-    description: "Request an independent review of a tracked GitHub draft pull request",
+    description: "Request an independent review of a tracked open GitHub pull request",
     options: [producer, "--request-id <id>", "--assessment <path>"],
     afterHelp:
-      "Pass --assessment when the target branch requires assessed review intake.\nRun publisher skill review to prepare the assessment and preflight the saved draft.",
+      "Pass --assessment when the target branch requires assessed review intake.\nRun publisher skill review to prepare the assessment and preflight the saved description.",
   },
   {
     path: "review status <id>",

@@ -437,7 +437,7 @@ function git(root: string, ...args: string[]) {
   return result.stdout.toString().trim();
 }
 
-test("review intake checks the saved GitHub body against the opted-in target and detects a changed draft", async () => {
+test("review intake checks the saved GitHub body against the opted-in target and detects a changed PR", async () => {
   const root = await mkdtemp("/tmp/publisher-intake-");
   try {
     git(root, "init", "-q");
@@ -524,10 +524,10 @@ test("review intake checks the saved GitHub body against the opted-in target and
         }
         const snapshot = {
           state: "open",
-          draft: true,
+          draft: false,
           body,
-          head: { sha: head, repo: { private: false, visibility: "public" } },
-          base: { sha: base, repo: { private: false, visibility: "public" } },
+          head: { sha: head, repo: { private: true, visibility: "private" } },
+          base: { sha: base, repo: { private: true, visibility: "private" } },
         };
         if (overwrite && optedIn) body += "\n\nEdited after intake.";
         return Promise.resolve(snapshot);
@@ -567,7 +567,7 @@ test("review intake checks the saved GitHub body against the opted-in target and
     expect(await rejectionMessage(check(file))).toContain("must match the saved GitHub contract");
     remoteIntake = intakeRaw;
     overwrite = true;
-    expect(await rejectionMessage(check(file))).toContain("draft changed during assessment");
+    expect(await rejectionMessage(check(file))).toContain("PR changed during assessment");
     optedIn = false;
     await check();
     expect(parseReviewIntakeContract('{"schemaVersion":1,"$schema":"legacy.json"}')).toMatchObject({

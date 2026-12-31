@@ -20,12 +20,12 @@ import { z } from "zod";
 import { DiffSide, FindingSeverity, ReviewFailureReason, type ReviewSnapshot } from "../review-api/review_pb.ts";
 import { ReviewFailure } from "./service.ts";
 import { githubPullRequest, repositoryGuidelinePath } from "./target.ts";
+import { reviewGitEnvironment, fetchReviewRevision } from "./git.ts";
 
 const sha = z.string().regex(/^[a-f0-9]{40}$/u);
 const pull = z.object({
   state: z.literal("open"),
-  draft: z.literal(true),
-  base: z.object({ sha, repo: z.object({ private: z.literal(false) }) }),
+  base: z.object({ sha }),
   head: z.object({ sha }),
 });
 const comparison = z.object({ merge_base_commit: z.object({ sha }) });
@@ -103,7 +103,7 @@ export async function resolveReviewRevision(
   if (snapshot && (targetSha !== snapshot.targetSha || headSha !== snapshot.headSha))
     throw new ReviewFailure(
       ReviewFailureReason.REVISION_UNAVAILABLE,
-      "The draft revision changed after assessment. Reassess the current revision.",
+      "The PR revision changed after assessment. Reassess the current revision.",
     );
   const diffBase = comparison.parse(await github(`${root}/compare/${targetSha}...${headSha}?per_page=1`))
     .merge_base_commit.sha;
@@ -149,12 +149,7 @@ export async function reviewPullRequest(
 
   const cwd = await mkdtemp(join(directory, "snapshot-"));
   try {
-    const env = {
-      PATH: process.env["PATH"],
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_TERMINAL_PROMPT: "0",
-    };
+    const env = reviewGitEnvironment(process.env);
     const git = async (args: string[], timeout?: number) => {
       signal.throwIfAborted();
       return await run("git", args, { cwd, env, ...(timeout === undefined ? {} : { timeout }) });
@@ -170,18 +165,7 @@ export async function reviewPullRequest(
     try {
       ({ targetSha, headSha, diffBase } = await resolveReviewRevision(target, github, snapshot));
       await git(["init", "--bare", "--template="]);
-      await git(
-        [
-          "fetch",
-          "--quiet",
-          "--depth=1",
-          "--no-tags",
-          "--no-write-fetch-head",
-          `https://github.com/${target.repository}.git`,
-          ...new Set([headSha, targetSha, diffBase]),
-        ],
-        60_000,
-      );
+      await fetchReviewRevision(git, target, { headSha, targetSha, diffBase });
       diff = await git(["diff", "--no-ext-diff", "--no-textconv", "--find-renames", diffBase, headSha, "--"]);
       if (diff.includes("\0") || Buffer.byteLength(diff) > 96 * 1024)
         throw new Error("The requested diff is outside the supported review size.");
@@ -190,7 +174,7 @@ export async function reviewPullRequest(
       if (error instanceof ReviewFailure) throw error;
       throw new ReviewFailure(
         ReviewFailureReason.REVISION_UNAVAILABLE,
-        "Unable to retrieve the exact revision for an open public GitHub draft PR within the review limits.",
+        "Unable to retrieve the exact revision for an accessible open GitHub PR within the review limits.",
       );
     }
     const guidelinePath = guidancePaths.get(target.repository);

@@ -10,7 +10,7 @@ import { publishReview } from "../publisher/src/review/github-publication.ts";
 import { ReviewPublicationStore } from "../publisher/src/review/publication-store.ts";
 import type { GitHubReads } from "../publisher/src/github/reads.ts";
 
-test("Publisher recovers a Producer review over its socket and reconciles GitHub publication once", async () => {
+test("Publisher recovers a Producer review of a private ready PR and reconciles publication once", async () => {
   const directory = mkdtempSync("/tmp/studio-review-");
   const socket = join(directory, "review.sock");
   const url = "https://github.com/owner/example/pull/42";
@@ -53,7 +53,7 @@ test("Publisher recovers a Producer review over its socket and reconciles GitHub
   const github: Pick<GitHubReads, "read" | "post"> = {
     async read(path) {
       if (path === pull)
-        return { state: "open", draft: true, head: { sha: head }, base: { sha: base, repo: { private: false } } };
+        return { state: "open", draft: false, head: { sha: head }, base: { sha: base, repo: { private: true } } };
       if (path === "user") return { id: 902 };
       if (path === `repos/owner/example/compare/${base}...${head}?per_page=1`) {
         return {

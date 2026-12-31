@@ -5,7 +5,7 @@ import { githubRecord } from "../github/visibility.js";
 import { checkReviewDescription } from "../publication/review-description.js";
 import { reviewPlan } from "../publication/review-planning.js";
 import { parseReviewIntakeContract, reviewIntakeMaxBytes, reviewIntakePath } from "../publication/review-policy.js";
-import { draftSnapshot } from "./github-publication.js";
+import { openPullSnapshot } from "./github-publication.js";
 
 async function readReviewIntake(github: Pick<GitHubReads, "read">, url: string, target: string) {
   const { owner, repository } = parseGitHubPR(url);
@@ -44,18 +44,18 @@ export async function checkReviewIntake(
   cwd: string,
   assessment: string | undefined,
 ) {
-  const snapshot = await draftSnapshot(github, url);
+  const snapshot = await openPullSnapshot(github, url);
   let diffBaseSha: string | undefined;
   const intake = await readReviewIntake(github, url, snapshot.target);
   if (intake !== undefined) {
     if (assessment === undefined) {
       throw new Error(
-        "This repository requires --assessment FILE. Generate the assessment with publisher pr plan against the draft’s base and head.",
+        "This repository requires --assessment FILE. Generate the assessment with publisher pr plan against the PR’s base and head.",
       );
     }
 
     const plan = await reviewPlan(cwd, snapshot.target, snapshot.head, resolve(cwd, assessment), intake);
-    if (plan.kind !== "review_plan") throw new Error("The draft has no assessable change.");
+    if (plan.kind !== "review_plan") throw new Error("The PR has no assessable change.");
 
     const check = checkReviewDescription(plan, snapshot.body);
     if (!check.valid) {
@@ -70,11 +70,9 @@ export async function checkReviewIntake(
     diffBaseSha = plan.revision.diffBase;
   }
 
-  const current = await draftSnapshot(github, url);
+  const current = await openPullSnapshot(github, url);
   if (current.head !== snapshot.head || current.target !== snapshot.target || current.body !== snapshot.body) {
-    throw new Error(
-      "The draft changed during assessment. Review the current revision and description before retrying.",
-    );
+    throw new Error("The PR changed during assessment. Review the current revision and description before retrying.");
   }
 
   if (diffBaseSha === undefined) return;

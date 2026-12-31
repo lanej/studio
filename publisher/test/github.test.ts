@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { readPullRequestDetails } from "../src/github/reviews.js";
 
 const url = "https://github.com/owner/repo/pull/12";
-test("review reads gate all message sources on public visibility and preserve source, timestamp and truncation", async () => {
+test("review reads private PR messages and preserves source, timestamp and truncation", async () => {
   const paths: string[] = [];
   const read = asyncFixture((path: string) => {
     paths.push(path);
     if (path === "repos/owner/repo/pulls/12")
-      return { base: { repo: { private: false } }, title: "Example PR", state: "open", head: { sha: "abc" } };
+      return { base: { repo: { private: true } }, title: "Example PR", state: "open", head: { sha: "abc" } };
     if (path.includes("/reviews?"))
       return [
         {
@@ -57,21 +57,19 @@ test("review reads gate all message sources on public visibility and preserve so
   assert.equal(second.bodyMarkdown.length, 4000);
   assert.equal(second.bodyTruncated, true);
   assert(details.messages.every((m) => m.atMs > 0));
-  for (const visibility of [true, undefined]) {
-    let calls = 0;
-    await assert.rejects(
-      readPullRequestDetails(
-        url,
-        undefined,
-        asyncFixture(() => {
-          calls++;
-          return { base: { repo: { private: visibility } } };
-        }),
-      ),
-      /Only confirmed public/,
-    );
-    assert.equal(calls, 1);
-  }
+  const denied: string[] = [];
+  await assert.rejects(
+    readPullRequestDetails(
+      url,
+      undefined,
+      asyncFixture((path: string) => {
+        denied.push(path);
+        throw new Error("Forbidden");
+      }),
+    ),
+    /Forbidden/,
+  );
+  assert.deepEqual(denied, ["repos/owner/repo/pulls/12"]);
   let called = false;
   await assert.rejects(
     readPullRequestDetails(
