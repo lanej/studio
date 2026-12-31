@@ -131,7 +131,11 @@ for (const timing of ["before start", "during dispatch"]) {
           active.push(running);
           if (running) {
             if (timing === "before start") controller.abort();
-            else queueMicrotask(() => controller.abort());
+            else {
+              queueMicrotask(() => {
+                controller.abort();
+              });
+            }
           }
         },
       ),
