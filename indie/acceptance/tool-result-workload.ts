@@ -148,8 +148,8 @@ function extractionCode(scenario: Scenario): string {
   const command = scenario === "historical" ? "cp -- staging.log retained.log && cat retained.log" : "cat staging.log";
   const expression =
     scenario === "interior"
-      ? 'const lines = text.match(/^\\d+ RETRY_FAILED .+$/gmu) ?? []; const facts = {count: lines.length, lines};'
-      : 'const facts = {opening: /^Shard \\d+ started$/mu.exec(text)?.[0], receipt: /^Receipt shard \\d+ passed 🧪$/mu.exec(text)?.[0]};';
+      ? "const lines = text.match(/^\\d+ RETRY_FAILED .+$/gmu) ?? []; const facts = {count: lines.length, lines};"
+      : "const facts = {opening: /^Shard \\d+ started$/mu.exec(text)?.[0], receipt: /^Receipt shard \\d+ passed 🧪$/mu.exec(text)?.[0]};";
   return `const result = await tools.bash({command: ${JSON.stringify(command)}, output_mode: "pipe"}); const text = result.output; ${expression} console.log(${JSON.stringify(marker)} + JSON.stringify({facts, length: text.length}));`;
 }
 
@@ -189,7 +189,7 @@ export class ScriptedWorkload {
   }
 
   private call(request: Request, name: string, args: Record<string, unknown>, id: string): Call {
-    assert(request.tools?.some(({ function: fn }) => fn.name === name), `Missing tool ${name}`);
+    assert(request.tools?.some(({ function: fn }) => fn.name === name) === true, `Missing tool ${name}`);
     return { kind: "call", name, args, id };
   }
 
@@ -327,8 +327,7 @@ export function compareMatched(results: readonly MeasuredCase[]) {
       const result = cases.find((item) => item.mode === mode);
       assert(result !== undefined);
       assert.deepEqual(result.acceptedAnswers, baseline.acceptedAnswers);
-      const change = (value: number, reference: number) =>
-        Math.round((value / reference - 1) * 1_000) / 10;
+      const change = (value: number, reference: number) => Math.round((value / reference - 1) * 1_000) / 10;
       return {
         scenario,
         mode,

@@ -125,11 +125,16 @@ async function run(mode: Mode, scenario: Scenario) {
 const results = [];
 for (const scenario of scenarios) {
   for (const mode of modes) results.push(await run(mode, scenario));
-
 }
-console.log(JSON.stringify({
-  measurement: "portable-replay-modeled-json-request-bytes",
-  providerUsage: null,
-  comparison: compareMatched(results),
-  results,
-}, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      measurement: "portable-replay-modeled-json-request-bytes",
+      providerUsage: null,
+      comparison: compareMatched(results),
+      results,
+    },
+    null,
+    2,
+  ),
+);

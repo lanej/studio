@@ -118,12 +118,17 @@ for (const scenario of scenarios) {
     const result = await run(mode, scenario);
     results.push(result);
   }
-
 }
 
-console.log(JSON.stringify({
-  measurement: "native-loopback-serialized-request-bytes",
-  providerUsage: null,
-  comparison: compareMatched(results),
-  results,
-}, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      measurement: "native-loopback-serialized-request-bytes",
+      providerUsage: null,
+      comparison: compareMatched(results),
+      results,
+    },
+    null,
+    2,
+  ),
+);
