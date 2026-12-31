@@ -182,7 +182,9 @@ export function registerIdleTrim(
         : undefined;
   });
   pi.on("before_agent_start", (event, ctx) => {
-    if (ctx.sessionManager.getBranch().some((entry) => entry.type === "custom" && entry.customType === shellReceiptType)) {
+    if (
+      ctx.sessionManager.getBranch().some((entry) => entry.type === "custom" && entry.customType === shellReceiptType)
+    ) {
       registerRetainedOutput();
     }
     interactiveRequest =

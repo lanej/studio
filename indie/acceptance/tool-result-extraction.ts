@@ -59,7 +59,10 @@ async function run(mode: Mode, scenario: Scenario) {
           return complete({ role: "assistant", content: rejected }, request.model);
         }
         if (measurement.requests === 0 || mode === "full-bash" || mode === "filtered-bash" || mode === "code-mode") {
-          assert(!raw.includes("studio_read_retained_output"), "Retained-output query declared without a shell receipt");
+          assert(
+            !raw.includes("studio_read_retained_output"),
+            "Retained-output query declared without a shell receipt",
+          );
         }
         measurement.observe(raw, request);
         assert(measurement.requests <= 12, "Unexpected request loop");
