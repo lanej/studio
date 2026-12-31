@@ -14,6 +14,8 @@ import {
   writeJson,
 } from "./pi-terminal-fixture.ts";
 
+import { stagingLog as log } from "./tool-result-workload.ts";
+
 const verify = "Inspect the staging test shards, confirm the receipt check, and identify the failing retry.";
 const recall = "Recover the exact receipt log from the previous run after my edit.";
 const probe = "Check the native truncation notice from the oversized archive.";
@@ -21,14 +23,6 @@ const done = "Receipt check accepted. Retry failure retained.";
 const recovered = "Exact historical receipt log recovered.";
 const verifiedTruncation = "Native truncation notice retained.";
 const recover = "studio_recover_tool_output";
-const log = (shard: number) =>
-  `Shard ${String(shard)} started\n` +
-  Array.from(
-    { length: 310 },
-    (_, index) =>
-      `${String(index)} receipt staging event in shard ${String(shard)}. Output includes order and outcome for audit.\n`,
-  ).join("") +
-  `Receipt shard ${String(shard)} passed 🧪\n`;
 const calls = [
   { tool: "read", args: { path: "acceptance.md" }, expected: /Require one receipt/u },
   { tool: "bash", args: { command: "cat shard-1.log", output_mode: "pipe" }, expected: /Receipt shard 1 passed/u },
