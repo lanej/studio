@@ -34,7 +34,6 @@ export const createStageRunner =
       child.kill("SIGKILL");
     };
     signal.addEventListener("abort", stop, { once: true });
-    if (signal.aborted) stop();
     const timer = setTimeout(() => {
       failure = new Error("PR worker timed out");
       stop();
@@ -73,7 +72,13 @@ export const createStageRunner =
             stop();
           }
         });
-        child.send({ type: "start", attempt: 1, task, model });
+        if (signal.aborted) {
+          stop();
+        } else {
+          child.send({ type: "start", attempt: 1, task, model }, (error) => {
+            if (error && !signal.aborted) reject(failure ?? error);
+          });
+        }
       });
       if (raw === undefined || Buffer.byteLength(raw) > 65536) throw new Error("Invalid PR worker output size");
       const json = raw.trim().replace(/^```(?:json)?\s*\n([\s\S]*)\n```$/u, "$1");
