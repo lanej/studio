@@ -1,6 +1,7 @@
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/value";
 import { PublicationError } from "./contract.js";
+import { supportedEvidenceGlob } from "./evidence-paths.js";
 import {
   defaultReviewPolicy,
   LegacyReviewRuleSchema,
@@ -113,5 +114,19 @@ export function parseReviewIntakeContract(raw: string): ReviewIntakeContract {
         "review_policy",
         "Review rule " + rule.id + " names an unknown level " + rule.minimum + ".",
       );
+  if (value.schemaVersion === 3) {
+    const contracts = value.evidenceContracts ?? [];
+    if (new Set(contracts.map(({ id }) => id)).size !== contracts.length)
+      throw new PublicationError("review_policy", "Use unique evidence contract IDs.");
+    for (const { id, paths } of contracts) {
+      if (!paths.some((path) => !path.startsWith("!")) || paths.some((path) => !supportedEvidenceGlob(path)))
+        throw new PublicationError(
+          "review_policy",
+          "Evidence contract " +
+            id +
+            " needs repository-relative paths using literal segments, *, **, and ordered ! exclusions, with at least one inclusion.",
+        );
+    }
+  }
   return value;
 }

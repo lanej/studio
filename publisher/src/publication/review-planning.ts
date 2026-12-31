@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { Check } from "typebox/value";
 import { contractPath, digest, parseContract, PublicationError } from "./contract.js";
 import { descriptionContract, descriptionLimits, descriptionTemplate } from "./review-description.js";
+import { triggeredEvidenceContracts } from "./evidence-paths.js";
 import { defaultReviewPolicy } from "./review-definition.js";
 import { repositoryPath, resolveReviewPlan, ReviewAssessmentSchema, type ReviewRevision } from "./review-model.js";
 import {
@@ -95,11 +96,20 @@ export async function reviewPlan(
     rules.some(({ pathPrefix }) => pathPrefix !== undefined && !repositoryPath(pathPrefix))
   )
     throw new PublicationError("review_policy", "Use unique review rule IDs and repository-relative path prefixes.");
+  const evidenceContracts = intake?.schemaVersion === 3 ? (intake.evidenceContracts ?? []) : [];
+  const triggered = triggeredEvidenceContracts(evidenceContracts, files);
   const revision: ReviewRevision = {
     base,
     head,
     diffBase,
-    policyDigest: digest({ version: 3, intake: intake?.schemaVersion ?? null, rules, levels, observedEvidence }),
+    policyDigest: digest({
+      version: 3,
+      intake: intake?.schemaVersion ?? null,
+      rules,
+      levels,
+      observedEvidence,
+      ...(evidenceContracts.length === 0 ? {} : { evidenceContracts }),
+    }),
   };
   if (files.length === 0) return { kind: "no_change" as const, revision };
 
@@ -111,6 +121,7 @@ export async function reviewPlan(
       template: contract?.template ?? ".github/pull_request_template.md",
       rules,
       observedEvidence,
+      evidenceContracts: triggered,
       reviewLevels: levels,
       changedPaths: files.slice(0, displayedPaths),
       omittedPaths: Math.max(0, files.length - displayedPaths),
@@ -181,7 +192,7 @@ export async function reviewPlan(
         "An observed finding must cite at least one path changed by the review.",
       );
   }
-  const plan = { ...resolveReviewPlan(value, rules, files, { levels, observedEvidence }), policySource };
+  const plan = { ...resolveReviewPlan(value, rules, files, { levels, observedEvidence }, triggered), policySource };
   return {
     ...plan,
     descriptionContract: descriptionContract(plan),
