@@ -139,6 +139,13 @@ jobs:
           name: morris-refinement
           path: ${{ runner.temp }}/morris-refinement.json
       - run: bun run check
+      - name: Verify matched tool-result extraction and record native measurements
+        shell: bash
+        run: bun acceptance/tool-result-extraction.ts | tee "$RUNNER_TEMP/tool-result-extraction.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tool-result-extraction-${{ matrix.bun }}
+          path: ${{ runner.temp }}/tool-result-extraction.json
       - name: Verify native Indie web access admission
         if: matrix.bun == 'minimum'
         run: |
