@@ -28,6 +28,14 @@ import {
   selectOmissions,
 } from "../sessions/idle-trim.ts";
 
+import {
+  compactShellResults,
+  readRetainedOutput,
+  retainedOutputTool,
+  shellReceipt,
+  shellReceiptType,
+} from "../sessions/shell-context.ts";
+
 const modelId = "gpt-5.3-codex";
 const decision = "Keep the parcel ID format unchanged.";
 const prompt = "What decision did we make about the parcel ID?";
@@ -270,6 +278,60 @@ await test("OpenSpec projection retains removed evidence and recovers only prove
   assert.equal(recoverOutput(branch, new Map(), source, 0, "staging").text, old);
   assert.throws(() => recoverOutput(beforeReceipt, new Map(), source, 0, "staging"), /No omitted tool output/u);
   assert.throws(() => recoverOutput(branch, new Map(), source, 0, "another-change"), /No omitted tool output/u);
+});
+
+await test("retained shell queries share branch, receipt and exact-text authority", () => {
+  const session = SessionManager.inMemory(".");
+  const text = "original receipt 🧪\n".repeat(2_000);
+  session.appendMessage({ role: "user", content: "Inspect the complete receipt log.", timestamp: Date.now() });
+  const priorBranch = session.getBranch();
+  session.appendMessage(
+    assistant(Date.now(), [
+      { type: "toolCall", id: "shell-original", name: "bash", arguments: { command: "cat receipt" } },
+    ]),
+  );
+  const result = {
+    role: "toolResult" as const,
+    toolCallId: "shell-original",
+    toolName: "bash",
+    content: [{ type: "text" as const, text }],
+    isError: false,
+    timestamp: Date.now(),
+  };
+  const proof = shellReceipt(result);
+  assert(proof !== undefined);
+  session.appendCustomEntry(shellReceiptType, proof);
+  const entryId = session.appendMessage(result);
+  const branch = session.getBranch();
+  const messages = session.buildSessionProjection().messages;
+  assert.deepEqual(readRetainedOutput(branch, entryId), { output: text });
+  assert.throws(() => readRetainedOutput(priorBranch, entryId), /No verified retained shell output/u);
+  assert.throws(() => readRetainedOutput(branch, "unknown"), /No verified retained shell output/u);
+  assert.throws(
+    () =>
+      readRetainedOutput(
+        branch.filter((entry) => entry.type !== "custom"),
+        entryId,
+      ),
+    /No verified retained shell output/u,
+  );
+  const changed = branch.map((entry) =>
+    entry.id === entryId
+      ? {
+          ...entry,
+          type: "message" as const,
+          message: { ...result, content: [{ type: "text" as const, text: "changed" }] },
+        }
+      : entry,
+  );
+  assert.throws(() => readRetainedOutput(changed, entryId), /No verified retained shell output/u);
+  const shortened = compactShellResults(messages, branch, recoveryTool, true).at(-1);
+  assert(shortened?.role === "toolResult" && shortened.content[0]?.type === "text");
+  assert(shortened.content[0].text.includes(retainedOutputTool));
+  assert(!shortened.content[0].text.includes(text));
+  assert.deepEqual(session.buildSessionProjection().messages, messages);
+  session.appendContextEdit(entryId, { content: "edited" });
+  assert.throws(() => readRetainedOutput(session.getBranch(), entryId), /No verified retained shell output/u);
 });
 
 const providerInput = z.looseObject({ input: z.array(z.looseObject({ type: z.string().optional() })) });

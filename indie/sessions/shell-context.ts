@@ -8,6 +8,7 @@ type ShellResult = Pick<Result, "content" | "isError" | "toolCallId" | "toolName
 type SavedResult = { entryId: string; result: Result; text: string };
 
 export const shellReceiptType = "shell:retained-output";
+export const retainedOutputTool = "studio_read_retained_output";
 const receipt = z.object({ call: z.string(), name: z.string(), digest: z.string() });
 const minimumBytes = 16_384;
 const headBytes = 1_024;
@@ -67,6 +68,15 @@ export function recoverShellOutput(branch: readonly SessionEntry[], entryId: str
   return result?.entryId === entryId ? result.text : undefined;
 }
 
+// No file read, command replay, arbitrary transcript lookup or alternate branch.
+export function readRetainedOutput(branch: readonly SessionEntry[], entryId: string): { output: string } {
+  const output = recoverShellOutput(branch, entryId);
+  if (output === undefined) {
+    throw new Error("No verified retained shell output for this entry on the active branch.");
+  }
+  return { output };
+}
+
 function preview(text: string, reference: string): string {
   const data = Buffer.from(text);
   const continuation = (index: number) => ((data[index] ?? 0) & 0xc0) === 0x80;
@@ -81,6 +91,7 @@ export function compactShellResults(
   messages: Message[],
   branch: readonly SessionEntry[],
   recoveryTool: string,
+  codeModeQuery = false,
 ): Message[] {
   const callIds = new Set(messages.flatMap((message) => (message.role === "toolResult" ? [message.toolCallId] : [])));
   if (callIds.size === 0) return messages;
@@ -96,7 +107,10 @@ export function compactShellResults(
       fullText(message) !== source.text
     )
       return message;
-    const reference = `[Shell output shortened. To retrieve the exact retained output, call ${recoveryTool} with entryId ${source.entryId}.]`;
+    const query = codeModeQuery
+      ? ` For targeted facts, use tools.${retainedOutputTool} inside codemode with that entryId and print only the evidence needed.`
+      : "";
+    const reference = `[Shell output shortened. To retrieve the exact retained output, call ${recoveryTool} with entryId ${source.entryId}.${query}]`;
     return { ...message, content: [{ type: "text" as const, text: preview(source.text, reference) }] };
   });
   return projected.some((message, index) => message !== messages[index]) ? projected : messages;

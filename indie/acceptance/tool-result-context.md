@@ -23,34 +23,55 @@ Run from `indie/` after installing the locked dependencies with the supported Bu
 bun acceptance/tool-result-extraction.ts
 ```
 
-This extends the original benchmark without changing its workload or historical measurements. Each of the three strategies starts with a fresh, identical synthetic log and session for each case, uses the same prompt and accepted answer, and has Code Mode available. Full Bash disables shell compaction; compact Bash and Code Mode enable it. Both Pi compaction and idle trim are disabled, as is cache warming. The fixture uses one scripted loopback provider, with no live credentials or usage accounting. It captures UTF-8 byte lengths of complete serialized request bodies, peak and cumulative, tool result bytes introduced and replayed, tool argument bytes, tool calls, scripted Bash invocations (including nested ones), and evidence recovery calls. Each historical case resumes its own persistent session after the source is replaced. CI runs the native benchmark in a dedicated Studio checks step on both supported Bun configurations and retains the resulting JSON as a workflow artifact.
+The original fixture and its historical measurements above are unchanged. The matched runner now exercises five strategies on four accepted tasks. Each case has a fresh identical log, session, scripted provider and acceptance contract. Full Bash disables shell compaction; all other strategies enable it. Pi compaction, idle trim and cache warming are disabled. Measurements include complete serialized request bodies (UTF-8 cumulative and peak bytes), new and replayed tool-result bytes, tool argument bytes, request and tool-call counts, nested Bash invocations, retained-output queries and explicit evidence recovery. Historical cases replace the source file and resume the persisted session before the follow-up. CI retains separate native JSON artifacts for both supported Bun configurations.
 
 | Case | Acceptance contract |
 | --- | --- |
-| Boundary | Exact opening and closing receipt lines from the unchanged 25,664-byte shard. Only these two known boundaries are requested; there is no claim about unseen content. |
-| Interior | All three exact `RETRY_FAILED` lines in order, with count 3; two are beyond the 1,024-byte head and 4,096-byte tail, one is visible in the tail, and a similar recovered-event line is excluded. The preview-only extraction is explicitly rejected (one finding rather than three). |
-| Historical | Same boundary answer, then, after source replacement and session resume, exact original bytes reconstructed from model-visible historical text or paged evidence; accepted answer contains original byte length and SHA-256. |
+| Boundary | Exact opening and closing receipt lines from the unchanged 25,664-byte shard. No assertion about unseen content. |
+| Interior | All three exact `RETRY_FAILED` lines in order and count 3; two lie outside both preview boundaries and the recovered-event decoy is excluded. Preview-only extraction is rejected. |
+| Historical | Same boundary answer, then after replacing the source and resuming, reconstruct the original text from model-visible evidence and report byte length and SHA-256. |
+| Historical query | Boundary answer from the interior fixture, then after replacing the source and resuming, retrieve all three exact original failure lines and count without exposing every original byte. |
 
-For the interior case compact Bash follows the retained-output reference and all continuation cursors to prove completeness; Code Mode reads the full underlying log and returns only the extracted facts and observed input length. For historical recall Code Mode explicitly saves a local copy during its first call (`cp -- staging.log retained.log && cat retained.log`) and returns each 16,000-character evidence page with a later Code Mode call, using the same surrogate-safe page size as shell recovery. The native fixture verifies the original Bash result is in the saved session or the Code Mode copy is byte-identical before editing the source. Every recovered page is concatenated and compared exactly against the original, not merely checked for a matching phrase. The copy is fixture-local, not a Studio-managed receipt: production use would require snapshot lifetime, integrity, access control, and cleanup guarantees. Without the copy (or another retained authority) Code Mode extraction alone cannot recover arbitrary omitted historical bytes. Its historical arm writes an extra 25,664-byte copy and reads the complete copy in each page call; the direct arms read the log once and replay the saved result. The accepted answers are derived from exposed result messages and compared against an independent expected answer; they do not come from the expected answer directly.
+| Strategy | Initial operation | Historical authority |
+| --- | --- | --- |
+| Full Bash | Unfiltered direct Bash, compaction off | Original model-visible result |
+| Compact Bash | Unfiltered direct Bash, compact preview | Explicit verified recovery pages |
+| Code Mode | Complete nested Bash result; emit only relevant facts | Explicit local fixture snapshot, read by Code Mode |
+| Filtered Bash | Source-side `head`/`tail` or anchored `grep` | Explicit local fixture snapshot, filter or read exact pages |
+| Retained query | Unfiltered direct Bash, compact preview; query the receipt in Code Mode if needed | Same verified active-branch shell receipt, no snapshot or re-execution |
+
+The reader is Code Mode-only: `const { output } = await tools.studio_read_retained_output({entryId});`. The complete verified text is available inside the program; only selected script output reaches the model. The reader uses the same receipt and SHA-256 verification as explicit recovery, rejects absent, edited or unverifiable entries, and is gated on a persistent daily lead with compaction and Code Mode available. The reader is registered only after a retained shell receipt exists on a session branch; unrelated sessions incur no additional tool declaration. A separate native invalid-ID probe runs outside the measured cases. The exact-history contract deliberately exposes all original bytes, so even the retained-query arm pages its result. For filtered Bash, the fixed fixture uses two line-boundary pages below the compaction threshold; for Code Mode and retained queries, use the same surrogate-safe page size as normal shell recovery. Both snapshot arms explicitly copy the original and verify it before replacement. The snapshot is fixture-local, not a Studio-managed retention guarantee. The compact and retained-query arms read the source once and recover the exact original from the saved session. All accepted answers are constructed from model-visible messages and checked against the independent oracle. Targeted query results must be small and complete; the native runner also checks that the reader is never a direct model declaration and adds no declaration before the first receipt or in non-retaining strategies.
 
 ### Portable replay (not native Pi measurements)
 
-Run `node acceptance/tool-result-extraction-replay.ts` with Node 24 or `bun acceptance/tool-result-extraction-replay.ts`. This is useful when the terminal fixture cannot run. It uses the same workload generator, scripted decisions and acceptance checks, executes the actual Bash commands and generated Code Mode JavaScript locally, and models the merged preview and recovery rules and a minimal JSON chat request envelope. It does **not** implement native Pi request construction, tool declarations, transport, rendering, or session persistence. The retained direct Bash result is in replay memory; the Code Mode snapshot is on disk. It reports a different measurement label, so do not compare its absolute byte counts against the original native terminal measurements above.
+Run `node acceptance/tool-result-extraction-replay.ts` with Node 24 or `bun acceptance/tool-result-extraction-replay.ts`. The replay executes actual Bash commands and generated JavaScript, models preview, retained-result and paging semantics in memory, and uses a minimal synthetic JSON request envelope. It does not implement native Pi serialization, tool declarations, transport, session persistence, or receipt authorization. The original three-strategy replay used the earlier preview without query guidance; do not attribute the small additional preview overhead to provider behavior.
 
-Observed portable replay (Node 24.24.0, nine runs, all accepted):
+Observed portable replay (Node 24.24.0, all 20 cases accepted):
 
-| Case | Strategy | Requests | Recovery calls | Cumulative JSON bytes | Peak JSON bytes | Cumulative vs full |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Boundary | Full Bash | 2 | 0 | 26,975 | 26,579 | — |
-| Boundary | Compact Bash | 2 | 0 | 6,511 | 6,015 | −75.9% |
-| Boundary | Code Mode | 2 | 0 | 1,625 | 1,129 | −94.0% |
-| Interior | Full Bash | 2 | 0 | 26,973 | 26,512 | — |
-| Interior | Compact Bash | 4 | 2 | 61,564 | 32,395 | +128.2% |
-| Interior | Code Mode | 2 | 0 | 1,846 | 1,285 | −93.2% |
-| Historical | Full Bash | 3 | 0 | 53,868 | 26,893 | — |
-| Historical | Compact Bash | 5 | 2 | 68,387 | 32,776 | +27.0% |
-| Historical | Code Mode | 5 | 2 | 50,684 | 29,043 | −5.9% |
+| Case | Strategy | Requests | Explicit recovery calls | Retained queries | Cumulative JSON bytes | Peak JSON bytes | Cumulative vs full |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Boundary | Full Bash | 2 | 0 | 0 | 26,975 | 26,579 | — |
+| Boundary | Compact Bash | 2 | 0 | 0 | 6,639 | 6,143 | -75.4% |
+| Boundary | Code Mode | 2 | 0 | 0 | 1,625 | 1,129 | -94.0% |
+| Boundary | Filtered Bash | 2 | 0 | 0 | 1,276 | 780 | -95.3% |
+| Boundary | Retained query | 2 | 0 | 0 | 6,639 | 6,143 | -75.4% |
+| Interior | Full Bash | 2 | 0 | 0 | 26,973 | 26,512 | — |
+| Interior | Compact Bash | 4 | 2 | 0 | 61,948 | 32,523 | +129.7% |
+| Interior | Code Mode | 2 | 0 | 0 | 1,846 | 1,285 | -93.2% |
+| Interior | Filtered Bash | 2 | 0 | 0 | 1,514 | 953 | -94.4% |
+| Interior | Retained query | 3 | 0 | 1 | 13,691 | 6,922 | -49.2% |
+| Historical | Full Bash | 3 | 0 | 0 | 53,868 | 26,893 | — |
+| Historical | Compact Bash | 5 | 2 | 0 | 68,899 | 32,904 | +27.9% |
+| Historical | Code Mode | 5 | 2 | 0 | 50,684 | 29,043 | -5.9% |
+| Historical | Filtered Bash | 5 | 2 | 0 | 43,754 | 27,545 | -18.8% |
+| Historical | Retained query | 5 | 2 | 2 | 70,579 | 34,008 | +31.0% |
+| Historical query | Full Bash | 3 | 0 | 0 | 53,597 | 26,754 | — |
+| Historical query | Compact Bash | 5 | 2 | 0 | 68,752 | 32,765 | +28.3% |
+| Historical query | Code Mode | 4 | 0 | 0 | 5,323 | 2,192 | -90.1% |
+| Historical query | Filtered Bash | 4 | 0 | 0 | 3,959 | 1,528 | -92.6% |
+| Historical query | Retained query | 4 | 0 | 1 | 20,253 | 7,164 | -62.2% |
 
-Unweighted sum across the three isolated cases: full Bash 107,816 bytes / 7 requests, compact Bash 136,462 bytes / 11 requests, Code Mode 54,155 bytes / 9 requests. These sums are a fixture mix, not an estimate for Studio production traffic. For the interior case the model receives 25,530 bytes of newly introduced full Bash result, 5,246 preview bytes plus 25,558 recovery-result bytes (including the cursor), or 222 bytes of Code Mode result text. Code Mode pays for a larger tool argument (312 vs 50 bytes for full Bash), included in the next request envelope. Historical Code Mode must expose the original, losing most of its advantage, and has an 8.0% higher peak than full Bash in this replay.
 
-The benchmark compares raw Bash output with compaction and scripted extraction, not the best possible shell-side `grep` / `awk` extraction and not Code Mode batching. The scripts know the extraction contract; passing them demonstrates deterministic evidence completeness and transport overhead for these call sequences, not an autonomous model's ability to choose a strategy, program the extraction, notice hidden findings or recover correctly. The replay does not estimate tokenizer counts, cached vs uncached input, cache writes, billing, latency, output/reasoning tokens, or live quality. Both runners deliberately report `providerUsage: null`. A live experiment must use the same model, reasoning level, task rubric, and fresh sessions, repeat the cases, and collect provider-reported input, cache-read/write and output usage and acceptance rates rather than treating bytes as tokens. Native terminal verification remains pending where the supported Bun and installed Pi dependencies are unavailable.
+The relevant trade-off is incremental knowledge, not merely which tool is smaller. Filtering at the source wins these simple known predicates. For omitted interior evidence, a retained query takes one extra request versus source-side extraction but needs only one Bash invocation, unlike rerunning the command. After replacement it retrieves the original facts without a snapshot file or exposing recovery pages; when the task demands every original byte, it cannot avoid that evidence cost. Code Mode is not a substitute for explicit evidence recovery. The model should choose the cheapest sufficient operation, not unconditionally prefer a particular tool.
+
+The scripted decisions know the extraction contract, so deterministic acceptance tests correctness for the chosen call sequence, not autonomous model tool selection or programming accuracy. Native loopback requests and portable envelopes are different measurements; both deliberately report `providerUsage: null`. Neither measures tokenizer counts, cache reads/writes, actual billing, latency, reasoning/output tokens, or live model quality. A live study must hold model and reasoning level fixed, repeat fresh cases and capture provider-reported usage and accepted outcomes. Native verification of the expanded matrix is required before landing.
