@@ -1,5 +1,5 @@
 import { configSchema } from "../config.ts";
-import { idleLabels } from "../sessions/idle-status.ts";
+import { idleFooter, idleLabels } from "../sessions/idle-status.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { IdleCompactor, type IdleSnapshot } from "../sessions/idle.ts";
@@ -152,7 +152,7 @@ await test("replacement, branch changes, restore and failed requests do not repl
   assert.equal(f.requests, 1);
 });
 
-await test("default idle policies show scheduled work, eligibility and temporary results separately", () => {
+await test("default idle policies expose pending work and retain the lead trim outcome", () => {
   const defaults = configSchema.parse({});
   assert.equal(defaults.idleTrim.enabled, true);
   assert.equal(defaults.idleCompaction.enabled, true);
@@ -175,5 +175,15 @@ await test("default idle policies show scheduled work, eligibility and temporary
     "Trimmed 2 reads · ~12K tokens saved",
     "Compacted ~90K → 14K tokens",
   ]);
-  assert.deepEqual(idleLabels(result, false, 62000), []);
+  assert.deepEqual(idleLabels(result, false, 62000), ["Trimmed 2 reads · ~12K tokens saved"]);
+  assert.deepEqual(idleLabels(result, true, 62000), []);
+  assert.deepEqual(idleLabels({ autoTrim: true }, false), ["Auto-trim idle"]);
+  assert.deepEqual(idleLabels({ autoTrim: false }, false), ["Auto-trim off"]);
+  assert.deepEqual(idleLabels({ trimAttempt: "requested", trimAt: 5000 }, false, 1000), [
+    "Trim requested · next prompt",
+  ]);
+  assert.deepEqual(idleLabels({ trimAttempt: "no-benefit" }, false), ["Trim: no eligible reads"]);
+  assert.deepEqual(idleLabels({ trimAttempt: "blocked" }, false), ["Trim blocked · retry /trim"]);
+  assert.equal(idleFooter(pending, 1000).refresh, true);
+  assert.equal(idleFooter(result, 62000).refresh, false);
 });

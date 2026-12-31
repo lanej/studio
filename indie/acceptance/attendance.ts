@@ -41,11 +41,15 @@ try {
   const { project, env } = await fixtureHome(home, { port });
   terminal = new PiTerminal({ project, env, output: outputArgument() });
   const view = terminal;
-  await view.wait(() => view.text().includes("Attended"), "default attendance");
+  await view.wait(() => view.text().includes("Auto-trim idle"), "lead footer is ready");
+  const footer = () => view.screen.rowText(view.screen.rows - 1);
+  assert.doesNotMatch(footer(), /Attended/u);
+  await view.send("/attendance\r");
+  await view.wait(() => view.text().includes("Attendance is Attended"), "default attendance is still queryable");
   await view.send("/attendance unattended Run the fixture and retain any blocker\r");
   await view.wait(() => view.text().includes("Decision requires an operator"), "decision ends the unattended turn");
   assert.match(requests[0]?.messages.map(messageText).join("\n") ?? "", /Attendance is Unattended/u);
-  assert.match(view.text(), /Unattended/u);
+  assert.match(footer(), /Unattended/u);
   await view.capture("unattended-decision");
 
   await view.send("Do not deliver this guidance\r");
@@ -97,7 +101,16 @@ try {
   await view.wait(() => view.text().includes("Attended reply accepted."), "attended mode restores the Studio composer");
   assert.match(requests[1]?.messages.map(messageText).join("\n") ?? "", /Attendance is Attended/u);
   assert.doesNotMatch(requests[1]?.messages.map(messageText).join("\n") ?? "", /Do not deliver this guidance/u);
+  assert.doesNotMatch(footer(), /Attended|Unattended/u);
   await view.capture("attended-resumed");
+  await view.send("/trim\r");
+  await view.wait(() => view.text().includes("Trim requested · next prompt"), "manual trim is pending");
+  assert.equal(requests.length, 2, "Trim alone does not send a provider request");
+  await view.capture("trim-requested");
+  await view.send("Continue the fixture\r");
+  await view.wait(() => view.text().includes("Trim: no eligible reads"), "manual trim reports no eligible reads");
+  assert.equal(requests.length, 3);
+  await view.capture("trim-no-benefit");
   console.log(
     "Unattended execution retained a decision, blocked user input, and resumed in the same Studio conversation.",
   );

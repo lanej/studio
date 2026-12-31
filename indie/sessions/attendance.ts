@@ -47,7 +47,7 @@ function guardPrompt<Args extends unknown[], Result>(
   };
 }
 
-export function registerAttendance(pi: ExtensionAPI): void {
+export function registerAttendance(pi: ExtensionAPI, showAttended = true): void {
   const wrapped = new WeakSet<ExtensionUIContext>();
   let promptOpen = false;
   const update = (ctx: ExtensionContext) => {
@@ -64,7 +64,8 @@ export function registerAttendance(pi: ExtensionAPI): void {
       };
       wrapped.add(ui);
     }
-    ui.setStatus(FooterStatus.Attendance, labels[mode(ctx)]);
+    const attendance = mode(ctx);
+    ui.setStatus(FooterStatus.Attendance, attendance === "attended" && !showAttended ? undefined : labels[attendance]);
   };
 
   pi.on("session_start", (_event, ctx) => {

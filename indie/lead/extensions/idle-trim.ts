@@ -50,6 +50,7 @@ export function registerIdleTrim(
   let observed: CacheRequest | undefined;
   let latestEdit: string | undefined;
   let persistentLead = false;
+  let manualRequested = false;
 
   const reset = () => {
     preview = undefined;
@@ -59,6 +60,8 @@ export function registerIdleTrim(
     request = undefined;
     observed = undefined;
     latestEdit = undefined;
+    manualRequested = false;
+    status.trimAttempt = undefined;
   };
 
   const observeEdits = (branch: readonly SessionEntry[]) => {
@@ -79,7 +82,8 @@ export function registerIdleTrim(
     parameters: recoveryParameters,
     exposure: "model-only",
     prepareLoadout() {
-      return persistentLead && (configuration()?.enabled === true || compactShell())
+      return persistentLead &&
+        (configuration()?.enabled === true || compactShell() || manualRequested || omissions.size > 0)
         ? undefined
         : { hiddenDeclarations: [recoveryTool] };
     },
@@ -107,6 +111,20 @@ export function registerIdleTrim(
     },
   });
 
+  pi.registerCommand("trim", {
+    description: "Trim eligible older reads from the next model request without waiting for cache expiry.",
+    handler(argument, ctx) {
+      if (argument.trim() !== "") throw new Error("Use /trim without arguments.");
+      if (!persistentLead) throw new Error("Trim requires a retained interactive Indie conversation.");
+      if (!ctx.isIdle() || ctx.hasPendingMessages() || blocked(ctx))
+        throw new Error("Wait for the current turn and pending work to settle before trimming.");
+      manualRequested = true;
+      status.trimAttempt = "requested";
+      ctx.ui.notify("Trim requested. Eligible older reads will be omitted from your next accepted prompt.", "info");
+      return Promise.resolve();
+    },
+  });
+
   pi.on("session_start", (_event, ctx) => {
     reset();
     status.trimmed = undefined;
@@ -117,15 +135,19 @@ export function registerIdleTrim(
     persistentLead = false;
   });
   pi.on("session_tree", () => {
-    status.trimmed = undefined;
     reset();
+    status.trimmed = undefined;
   });
-  pi.on("session_compact", reset);
+  pi.on("session_compact", () => {
+    const pending = manualRequested;
+    reset();
+    if (pending) status.trimAttempt = "blocked";
+  });
   pi.on("input", (event, ctx) => {
     // Only Pi's accepted starting prompt can use this observation. A queued input or a preflight
     // that was handled by another extension must not activate trimming on a later run.
     input =
-      configuration()?.enabled === true &&
+      (configuration()?.enabled === true || manualRequested) &&
       persistentLead &&
       event.source === "interactive" &&
       event.streamingBehavior === undefined &&
@@ -174,23 +196,35 @@ export function registerIdleTrim(
   // Replacing only the result text here preserves the historical patches in place.
   pi.on("context_with_system", (event, ctx) => {
     const eligible = interactiveRequest;
+    const manual = eligible && manualRequested;
     interactiveRequest = false;
     const config = configuration();
     const selected = ctx.model;
     const api: unknown = selected?.api;
-    if (!persistentLead || selected === undefined || typeof api !== "string") return;
+    const rejectManual = () => {
+      if (!manual) return;
+      manualRequested = false;
+      status.trimAttempt = "blocked";
+      ctx.ui.notify("Trim could not run on this request. Retry /trim when the conversation is settled.", "warning");
+    };
+    if (!persistentLead || selected === undefined || typeof api !== "string") {
+      rejectManual();
+      return;
+    }
     const model: Model<Api> = { ...selected, api };
     if (config?.enabled === true) request = { model, ttlMs: requestLifetime(model, config) };
     const active = new Set(pi.getActiveTools());
     if (
       !active.has(recoveryTool) ||
       !pi.getAllTools().some((tool) => tool.name === recoveryTool && tool.parameters === recoveryParameters)
-    )
+    ) {
+      rejectManual();
       return;
+    }
     const branch = ctx.sessionManager.getBranch();
     const messages = compactShell() ? compactShellResults(event.messages, branch, recoveryTool) : event.messages;
     const projection = messages === event.messages ? undefined : { messages };
-    if (config?.enabled !== true) return projection;
+    if (config?.enabled !== true && !manual && omissions.size === 0) return projection;
     const native = refinementContext?.();
     if (!eligible && omissions.size === 0) return projection;
     observeEdits(branch);
@@ -202,13 +236,15 @@ export function registerIdleTrim(
       return result;
     };
     omissions = retainArtifactOmissions(event.messages, omissions, native, matchesFile);
-    if (eligible && !ctx.hasPendingMessages() && !blocked(ctx)) {
-      if (cacheExpired(branch, model, config, observed, Date.now())) {
+    const canTrim = eligible && !ctx.hasPendingMessages() && !blocked(ctx);
+    if (manual && !canTrim) rejectManual();
+    if (canTrim) {
+      if (manual || (config?.enabled === true && cacheExpired(branch, model, config, observed, Date.now()))) {
         const reads = readTools(active);
         if (reads.size > 0) {
           const next = retainArtifactOmissions(
             event.messages,
-            selectOmissions(event.messages, branch, ctx.sessionManager.getCwd(), reads, omissions, native),
+            selectOmissions(event.messages, branch, ctx.sessionManager.getCwd(), reads, omissions, native, manual),
             native,
             matchesFile,
           );
@@ -221,11 +257,15 @@ export function registerIdleTrim(
             if (entries.length > 0)
               pi.appendEntry(artifactOmissionType, { discovery: native.baseline.discovery, entries });
           }
-          status.trimmed =
-            trimEffect(next, new Set(Array.from(omissions.values(), (item) => item.entryId))) ?? status.trimmed;
+          const result = trimEffect(next, new Set(Array.from(omissions.values(), (item) => item.entryId)));
+          if (result !== undefined) {
+            status.trimmed = result;
+            status.trimAttempt = undefined;
+          } else if (manual) status.trimAttempt = "no-benefit";
           omissions = next;
           preview = undefined;
-        }
+        } else rejectManual();
+        if (manual) manualRequested = false;
       }
     }
     return omissions.size > 0 ? { messages: applyOmissions(messages, omissions) } : projection;
@@ -268,12 +308,13 @@ export function registerIdleTrim(
       preview = { leaf, route, at: undefined };
       if (expiry !== undefined && active.has(recoveryTool)) {
         const messages = ctx.sessionManager.buildSessionProjection().messages;
-        const candidates = selectOmissions(
-          [...messages, { role: "user", content: "", timestamp: Date.now() }],
-          branch,
-          ctx.sessionManager.getCwd(),
-          readTools(active),
-          omissions,
+        const nextMessages = [...messages, { role: "user" as const, content: "", timestamp: Date.now() }];
+        const native = refinementContext?.();
+        const candidates = retainArtifactOmissions(
+          nextMessages,
+          selectOmissions(nextMessages, branch, ctx.sessionManager.getCwd(), readTools(active), omissions, native),
+          native,
+          matchesRefinementArtifact,
         );
         if (candidates.size > omissions.size) preview.at = expiry;
       }

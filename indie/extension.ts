@@ -29,7 +29,7 @@ import { registerDirectory } from "./lead/extensions/directory.ts";
 import { admittedDelegation, admittedDelegationEffect, registerDelegation } from "./lead/extensions/delegation.ts";
 import { dispatchGate } from "./execution/capabilities.ts";
 import { type StudioConfig, defaultDisplayRefresh, loadConfig, requireProfile } from "./config.ts";
-import { contextSize, idleLabels, type IdleStatus } from "./sessions/idle-status.ts";
+import { contextSize, idleFooter, type IdleStatus } from "./sessions/idle-status.ts";
 import { IdleSession, type IdleSessionHost } from "./sessions/idle.ts";
 import { isEntry, PiEntryType, PiEvent, PiMode, piModeSchema } from "./integrations/pi-contract.ts";
 import { registerConversationApi } from "./lead/extensions/conversation.ts";
@@ -89,7 +89,7 @@ export function registerStudio(
   toolSearchRoutes: readonly string[] = [],
 ): OpenTasks {
   registerPlanningDocuments(pi);
-  registerAttendance(pi);
+  registerAttendance(pi, managed !== undefined);
   registerHistoryBindings(pi);
   registerUserApproval(pi);
   registerPromptEditor(pi, managed === undefined ? keybindings.history : undefined);
@@ -234,7 +234,13 @@ export function registerStudio(
           () => pi.getThinkingLevel(),
           managed?.trackedPullRequest,
           displayRefresh.git_footer_ms,
-          () => idleLabels({ ...idleStatus, compactAt: idle.compactAt, trimAt: trimDeadline?.(ctx) }, false),
+          () =>
+            idleFooter({
+              ...idleStatus,
+              autoTrim: managed === undefined ? trimConfig?.enabled : undefined,
+              compactAt: idle.compactAt,
+              trimAt: trimDeadline?.(ctx),
+            }),
         );
       }
       if (!config.idleCompaction.enabled || mode !== PiMode.Tui) return;

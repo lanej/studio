@@ -599,6 +599,49 @@ await test(
     await small.session.prompt("Small expired conversation");
     assert.equal(toolOutput(requests[smallRequest]?.body, "call_source"), seed.sourceText);
     assert.deepEqual(small.errors, []);
+
+    // Explicit trim is independent of the automatic policy and cache age.
+    const manualSeed = seedSession(cwd, { ageMs: 1_000, large: false });
+    const manual = await open("manual", false, manualSeed.path);
+    const runner = manual.session.extensionRunner;
+    const command = runner.getCommand("trim");
+    assert.ok(command);
+    const manualRequest = nextRequest();
+    await command.handler("", runner.createCommandContext());
+    assert.equal(nextRequest(), manualRequest, "/trim must not send a model request");
+    replies.push(
+      reply("call_manual_recover", { entryId: manualSeed.recoverId }),
+      reply("call_manual_page_two", { entryId: manualSeed.recoverId, cursor: 15_999 }),
+      reply("call_manual_page_three", { entryId: manualSeed.recoverId, cursor: 31_999 }),
+      reply(),
+    );
+    await manual.session.prompt("Recover the earlier source text.");
+    const manualOutput = toolOutput(requests[manualRequest]?.body, "call_source");
+    assert.match(manualOutput, /Older file read omitted/u);
+    assert.ok(manualOutput.includes(manualSeed.recoverId));
+    assert.equal(declaresRecovery(requests[manualRequest]?.body), true);
+    assert.match(toolOutput(requests[manualRequest]?.body, "call_recent"), /^Recent read/u);
+    const manualPageOne = toolOutput(requests[manualRequest + 1]?.body, "call_manual_recover");
+    const manualPageTwo = toolOutput(requests[manualRequest + 2]?.body, "call_manual_page_two");
+    const manualPageThree = toolOutput(requests[manualRequest + 3]?.body, "call_manual_page_three");
+    assert.equal(
+      manualPageOne.replace(/\nContinue with cursor 15999\.$/u, "") +
+        manualPageTwo.replace(/\nContinue with cursor 31999\.$/u, "") +
+        manualPageThree,
+      manualSeed.sourceText,
+    );
+    replies.push(reply());
+    const manualFollowUp = nextRequest();
+    await manual.session.prompt("Continue without a new trim request.");
+    assert.equal(toolOutput(requests[manualFollowUp]?.body, "call_source"), manualOutput);
+    await command.handler("", runner.createCommandContext());
+    assert.equal((await manual.session.navigateTree(manualSeed.lastAnswerId)).cancelled, false);
+    replies.push(reply());
+    const manualNavigated = nextRequest();
+    await manual.session.prompt("Check that the requested trim did not cross branches.");
+    assert.equal(toolOutput(requests[manualNavigated]?.body, "call_source"), manualSeed.sourceText);
+    assert.equal(declaresRecovery(requests[manualNavigated]?.body), false);
+    assert.deepEqual(manual.errors, []);
     assert.deepEqual(replies, []);
 
     t.diagnostic(JSON.stringify({ measurement: "Loopback fixture", before, after }));
