@@ -72,6 +72,7 @@ function httpsUrl(href: string): string | undefined {
     url.hash = "";
     return url.href;
   }
+  return undefined;
 }
 
 function is<T extends Tokens.Generic>(token: Token | undefined, type: T["type"]): token is T {
@@ -81,12 +82,13 @@ function is<T extends Tokens.Generic>(token: Token | undefined, type: T["type"])
 type Screenshot = { kind: "screenshot"; label: string; url: string };
 function screenshot(cell: Tokens.TableCell | undefined): Screenshot | undefined {
   const image = cell?.tokens[0];
-  if (cell?.tokens.length !== 1 || !is<Tokens.Image>(image, "image")) return;
+  if (cell?.tokens.length !== 1 || !is<Tokens.Image>(image, "image")) return undefined;
   const token = image;
   const label = /^Screenshot:\s*(.+)$/iu.exec(decodeHTMLStrict(token.text))?.[1]?.trim();
   const url = httpsUrl(token.href);
   if (url !== undefined && label !== undefined && (label.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) >= 2)
     return { kind: "screenshot", label, url };
+  return undefined;
 }
 
 function recording(cell: Tokens.TableCell | undefined): boolean {

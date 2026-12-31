@@ -63,6 +63,13 @@ function git(root: string, ...args: string[]) {
   return result.stdout.toString().trim();
 }
 
+function rejectionMessage(operation: Promise<unknown>) {
+  return operation.then(
+    () => undefined,
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  );
+}
+
 const screenshot = (name: string) => `![Screenshot: ${name} state](https://example.com/${name}.png)`;
 const uiTable = [
   "| State | Before | After |",
@@ -226,11 +233,11 @@ test("pinned glob evidence composes independently of findings and is enforced on
       },
     };
     const intake = () => checkReviewIntake(github, "https://github.com/example/project/pull/1", root, file);
-    await expect(intake()).rejects.toThrow("table for web");
+    expect(await rejectionMessage(intake())).toContain("table for web");
     body = valid;
     expect(await intake()).toEqual({ targetSha: base, headSha: head, diffBaseSha: base });
     git(root, "commit", "--allow-empty", "-qm", "new head");
-    await expect(reviewPlan(root, base, "HEAD", file)).rejects.toThrow("policy changed");
+    expect(await rejectionMessage(reviewPlan(root, base, "HEAD", file))).toContain("policy changed");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
