@@ -15,7 +15,7 @@ publisher pr plan --base origin/main --head HEAD --assessment assessment.json --
 
 Use the returned template, hidden markers, and word bounds. Lead with the outcome and why it matters. Place a required visual just after the opening and answer marked questions directly. Link code and tests where they support a claim. Fold machine-readable detail under a short summary. The fold label counts toward the word budget, and Mermaid diagrams and folded contents are excluded. Use `descriptionCheck` to fix preflight findings before saving the body on the draft.
 
-Independent review requires a tracked, open, public GitHub draft and a Producer review service. Start the service with `producer review serve --socket SOCKET` if authorized and needed. Pass the assessment when the target opts into `.publisher/review-intake.json`. Publisher checks the saved GitHub description at intake. Omit `--assessment` if the target has no intake policy.
+Independent review requires a tracked, accessible open GitHub PR (public or private, draft or ready for review) and a Producer review service. Start the service with `producer review serve --socket SOCKET` if authorized and needed. Pass the assessment when the target opts into `.publisher/review-intake.json`. Publisher checks the saved GitHub description at intake. Private code is sent to the configured reviewer model provider. Omit `--assessment` if the target has no intake policy.
 
 ```sh
 publisher review request https://github.com/owner/repo/pull/42 --producer-socket SOCKET --request-id REQUEST_ID --assessment assessment.json

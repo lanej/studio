@@ -1,7 +1,7 @@
 import { cleanText } from "../text.js";
 import { parseGitHubPR } from "./pr-identity.js";
 import { ghRead, type ReadGitHub } from "./reads.js";
-import { githubRecord, requirePublicPullRequest } from "./visibility.js";
+import { githubRecord } from "./visibility.js";
 
 export interface ReviewMessage {
   id: string;
@@ -43,9 +43,7 @@ export async function readPullRequestDetails(
   const root = `repos/${owner}/${repository}`;
   const pullPath = `${root}/pulls/${pull}`;
   const pr = githubRecord(await read(pullPath, signal));
-  requirePublicPullRequest(pr);
   const observedAtMs = Date.now();
-  // WHY: Confirm public visibility before fetching any review or discussion content.
   const sources = [
     { kind: "review", path: `${pullPath}/reviews?per_page=100` },
     { kind: "review_comment", path: `${pullPath}/comments?per_page=100` },

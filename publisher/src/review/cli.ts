@@ -65,11 +65,11 @@ export function producerClient(path: string) {
   );
 }
 
-async function trackedDraft(directory: string, url: string): Promise<void> {
+async function trackedPullRequest(directory: string, url: string): Promise<void> {
   const { pr } = await schedulerClient(directory).getTrackedPullRequest({
     id: url,
   });
-  if (pr?.enabled !== true || canonicalPR(pr.url) !== url) throw new Error("Publisher must be tracking the draft PR");
+  if (pr?.enabled !== true || canonicalPR(pr.url) !== url) throw new Error("Publisher must be tracking the PR");
 }
 
 export async function reviewCLI(parsed: ParsedCommand): Promise<void> {
@@ -126,7 +126,7 @@ async function requestReview(parsed: ParsedCommand, input: string, socketPath: s
       throw error instanceof Error ? error : new Error(String(error));
     }
 
-    await trackedDraft(directory, pullRequestUrl);
+    await trackedPullRequest(directory, pullRequestUrl);
     ({ reviewId } = await submitReviewRequest(client, request, parsed));
   }
   if (reviewId === "") throw new Error("Producer did not return a review ID");
@@ -170,7 +170,7 @@ async function publishCompletedReview(parsed: ParsedCommand, reviewId: string, s
   if (review.state.case !== "completed") throw new Error("Producer review has not completed");
 
   const pullRequestUrl = canonicalPR(review.pullRequestUrl);
-  await trackedDraft(directory, pullRequestUrl);
+  await trackedPullRequest(directory, pullRequestUrl);
   const completed = review.state.value;
   const reviewUrl = await publishReview(store, reviewId, pullRequestUrl, completed);
   printResult(parsed, {

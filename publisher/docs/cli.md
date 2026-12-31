@@ -60,7 +60,7 @@ Issue commands and maturity-dependent configuration are in [issue setup](issues.
 
 ## Independent review
 
-Start the Producer review service with `producer review serve --socket SOCKET`. Open a public GitHub draft PR and track it with Publisher. Request an independent review with a stable ID you can reuse if the reply is lost.
+Start the Producer review service with `producer review serve --socket SOCKET`. Track any accessible open GitHub PR with Publisher, whether public or private, draft or ready for review. Private diffs and snapshot tool results are sent to the configured reviewer model provider. Request an independent review with a stable ID you can reuse if the reply is lost.
 
 ```sh
 publisher review request https://github.com/owner/repo/pull/42 --producer-socket SOCKET --request-id REVIEW_REQUEST_ID
@@ -71,4 +71,4 @@ publisher review publish REVIEW_ID --producer-socket SOCKET
 
 Use the Producer review ID returned by `review request` for the status and publish commands. If the request response is lost, repeat the command with the same URL and request ID to recover an accepted review. `review status` reports the reviewed head after completion. Add `--full` to inspect the findings, guidance, or failure details before publishing. `review publish` explicitly posts a GitHub comment review using the signed-in GitHub account. It verifies the current head and includes findings inline when it can verify their diff locations. Other findings appear in the summary. The command returns the GitHub review link. If the response is lost after sending, repeat the same publish command to reconcile the receipt. Publisher preserves an unconfirmed outcome when it cannot find the original review.
 
-When the target revision has `.publisher/review-intake.json`, add `--assessment FILE` to a new review request. Publisher requires the saved draft description to pass the assessed level's template before sending the request to Producer. [Generate and check a review description](pr-review-planning.md#check-the-description-before-requesting-review).
+When the target revision has `.publisher/review-intake.json`, add `--assessment FILE` to a new review request. Publisher requires the saved PR description to pass the assessed level's template before sending the request to Producer. [Generate and check a review description](pr-review-planning.md#check-the-description-before-requesting-review).

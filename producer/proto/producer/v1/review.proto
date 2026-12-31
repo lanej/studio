@@ -21,7 +21,7 @@ service ReviewService {
 
 message SubmitReviewRequest {
   string request_id = 1;
-  // Canonical github.com pull request URL. Draft pull requests are eligible.
+  // Canonical github.com pull request URL. Accessible open pull requests are eligible.
   // Producer resolves and pins the review snapshots from GitHub before reading code.
   string pull_request_url = 2;
 }

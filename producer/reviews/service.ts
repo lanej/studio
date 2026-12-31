@@ -148,7 +148,7 @@ export async function startReviewService(
                   /^[0-9a-f]{40}$/u.test(sha),
                 )
               )
-                throw new ConnectError("An exact assessed draft revision is required", Code.InvalidArgument);
+                throw new ConnectError("An exact assessed PR revision is required", Code.InvalidArgument);
               return submit(request.requestId, request.pullRequestUrl, snapshot);
             },
             lookupReview(request) {

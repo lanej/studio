@@ -111,27 +111,39 @@ test("stage coordinator acknowledges a complete result before worker exit", asyn
   assert.deepEqual(active, [true, false]);
 });
 
-test("stage coordinator cancellation rejects and releases its worker", async () => {
-  const runner = createStageRunner(fileURLToPath(new URL("./result-worker.mjs", import.meta.url)));
-  const controller = new AbortController();
-  const active: boolean[] = [];
-  await assert.rejects(
-    runner(
-      "writer",
-      { result: { type: "done", text: "{}" } },
-      Type.Object({}),
-      "controlled worker",
-      "controlled",
-      controller.signal,
-      (_pid, running) => {
-        active.push(running);
-        if (running) controller.abort();
-      },
-    ),
-    /interrupted/,
-  );
-  assert.deepEqual(active, [true, false]);
-});
+for (const timing of ["before start", "during dispatch"]) {
+  test(`stage coordinator cancellation ${timing} rejects and releases its worker`, async () => {
+    const runner = createStageRunner(fileURLToPath(new URL("./result-worker.mjs", import.meta.url)));
+    const controller = new AbortController();
+    const active: boolean[] = [];
+    await assert.rejects(
+      runner(
+        "writer",
+        {
+          result: { type: "done", text: "{}" },
+          ...(timing === "during dispatch" ? { padding: "x".repeat(1024 * 1024) } : {}),
+        },
+        Type.Object({}),
+        "controlled worker",
+        "controlled",
+        controller.signal,
+        (_pid, running) => {
+          active.push(running);
+          if (running) {
+            if (timing === "before start") controller.abort();
+            else {
+              queueMicrotask(() => {
+                controller.abort();
+              });
+            }
+          }
+        },
+      ),
+      /interrupted/,
+    );
+    assert.deepEqual(active, [true, false]);
+  });
+}
 
 test("repair coordinator acknowledges completion before worker exit", async () => {
   const directory = await mkdtemp(join(tmpdir(), "octo-receipt-"));

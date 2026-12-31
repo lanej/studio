@@ -36,20 +36,21 @@ const review = create(ReviewCompletedSchema, {
   ],
 });
 
-function fixture(dropReply: boolean) {
+function fixture(dropReply: boolean, privateReady = false) {
   let posted: Record<string, unknown> | undefined;
   let attemptCount = 0;
   let currentHead = head;
   let currentBase = reviewedBase;
+  let state = "open";
   const github: Pick<GitHubReads, "read" | "post"> = {
     read(path) {
       if (path === "user") return Promise.resolve({ id: 1234 });
       if (path.endsWith("/pulls/11"))
         return Promise.resolve({
-          state: "open",
-          draft: true,
+          state,
+          draft: !privateReady,
           head: { sha: currentHead },
-          base: { sha: target, repo: { private: false } },
+          base: { sha: target, repo: { private: privateReady } },
         });
       if (path.includes("/compare/"))
         return Promise.resolve({
@@ -89,6 +90,9 @@ function fixture(dropReply: boolean) {
     advance: () => {
       currentHead = "9".repeat(40);
     },
+    close: () => {
+      state = "closed";
+    },
     rebase: () => {
       currentBase = "8".repeat(40);
     },
@@ -113,9 +117,9 @@ test("review commands parse through Publisher's CLI", () => {
   );
 });
 
-test("a lost GitHub response is reconciled after reopening durable state", async () => {
+test("a lost GitHub response on a private ready PR is reconciled after reopening durable state", async () => {
   const root = mkdtempSync(join(tmpdir(), "publisher-review-"));
-  const fake = fixture(true);
+  const fake = fixture(true, true);
   let store = new ReviewPublicationStore(root);
   try {
     await assert.rejects(publishReview(store, "review-one", url, review, fake.github), /unconfirmed/u);
@@ -135,7 +139,12 @@ test("a changed head prevents publication and a changed diff base falls back to 
   const root = mkdtempSync(join(tmpdir(), "publisher-review-"));
   const store = new ReviewPublicationStore(root);
   try {
-    const stale = fixture(false);
+    const closed = fixture(false, true);
+    closed.close();
+    await assert.rejects(publishReview(store, "closed", url, review, closed.github), /requires an open PR/u);
+    expect(closed.posts()).toBe(0);
+
+    const stale = fixture(false, true);
     stale.advance();
     await assert.rejects(publishReview(store, "review-one", url, review, stale.github), /head advanced/u);
     expect(stale.posts()).toBe(0);

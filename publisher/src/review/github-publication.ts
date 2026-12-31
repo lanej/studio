@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { DiffSide, FindingSeverity, type ReviewCompleted, type ReviewFinding } from "../gen/producer/v1/review_pb.js";
 import { parseGitHubPR } from "../github/pr-identity.js";
 import { GitHubHTTPError, GitHubRateLimitError, githubReads, type GitHubReads } from "../github/reads.js";
-import { githubRecord, requirePublicPullRequest } from "../github/visibility.js";
+import { githubRecord } from "../github/visibility.js";
 import { cleanText } from "../text.js";
 import type { ReviewPublicationStore } from "./publication-store.js";
 
@@ -32,15 +32,14 @@ function pullPath(url: string): string {
   return `repos/${owner}/${repository}/pulls/${pull}`;
 }
 
-export async function draftSnapshot(github: Pick<GitHubReads, "read">, url: string): Promise<PullSnapshot> {
+export async function openPullSnapshot(github: Pick<GitHubReads, "read">, url: string): Promise<PullSnapshot> {
   const pr = githubRecord(await github.read(pullPath(url)));
-  requirePublicPullRequest(pr);
-  if (pr["state"] !== "open" || pr["draft"] !== true) throw new Error("Independent review requires an open draft PR");
+  if (pr["state"] !== "open") throw new Error("Independent review requires an open PR");
 
   const head = githubRecord(pr["head"])["sha"];
   const target = githubRecord(pr["base"])["sha"];
   if (typeof head !== "string" || !sha.test(head) || typeof target !== "string" || !sha.test(target)) {
-    throw new Error("GitHub did not provide the exact draft PR revision");
+    throw new Error("GitHub did not provide the exact PR revision");
   }
 
   const body = pr["body"];
@@ -253,8 +252,8 @@ export async function publishReview(
     return receipt.reviewUrl;
   }
 
-  const snapshot = await draftSnapshot(github, url);
-  if (snapshot.head !== head) throw new Error("The draft PR head advanced; request a review of the current head");
+  const snapshot = await openPullSnapshot(github, url);
+  if (snapshot.head !== head) throw new Error("The PR head advanced; request a review of the current head");
 
   const actorId = positiveId(githubRecord(await github.read("user"))["id"]);
   if (actorId === undefined) throw new Error("GitHub did not identify the publishing account");
@@ -262,8 +261,8 @@ export async function publishReview(
   const files = review.findings.some((finding) => finding.location !== undefined)
     ? await diffFiles(github, url, snapshot, review.reviewedBaseSha)
     : [];
-  const current = await draftSnapshot(github, url);
-  if (current.head !== head) throw new Error("The draft PR head advanced; request a review of the current head");
+  const current = await openPullSnapshot(github, url);
+  if (current.head !== head) throw new Error("The PR head advanced; request a review of the current head");
 
   const { body, comments } = prepareReview(review, current.target === snapshot.target ? files : []);
   const marker = `<!-- publisher-independent-review:${randomUUID()} -->`;
