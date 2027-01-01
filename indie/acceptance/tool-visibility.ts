@@ -84,6 +84,19 @@ function respond(payload: Request, next: number): Response {
     return complete(tool(name, input, `call_${String(next)}`), payload.model, "tool_calls");
   };
   const say = (content: string) => complete({ role: "assistant", content }, payload.model);
+  if (prompt === "Open a workspace chart.") {
+    if (last?.role === "tool") {
+      assert.match(messageText(last), /"selectedBuffer":"jobs"/u);
+      return say("Chart opened.");
+    }
+    return call("workspace", {
+      op: "put",
+      id: "jobs",
+      title: "Queue",
+      summary: "Three jobs",
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><text x="10" y="40">3 jobs</text></svg>',
+    });
+  }
   if (prompt === readPrompt) {
     if (last?.role !== "tool") return call("read", { path: "runner.txt" });
     assert.match(messageText(last), /Read queued jobs/u);
@@ -377,6 +390,15 @@ try {
   );
   assert(deliveredNames(first(planning)).includes("show_diagram"));
   assert(!deliveredNames(first(planning)).includes(architectureToolSearch));
+  assert(!deliveredNames(first(planning)).includes("workspace"));
+
+  const withChart = await launch("gpt", [], "Open a workspace chart.", async (term) => {
+    await term.contains("Chart opened.");
+    await submit(term, "/morris --markdown Chart handoff");
+    await term.contains("Planning loadout recorded.");
+  });
+  const handoff = withChart.requests.at(-1);
+  assert(handoff && deliveredNames(handoff).includes("workspace"));
 
   const excluded = await launch("gpt", ["--exclude-tools", "show_diagram"], readPrompt, (term) =>
     term.contains("Runner reads queued jobs."),

@@ -30,7 +30,11 @@ export interface WorkspaceHost {
   toggle(): boolean;
 }
 
-export function registerWorkspace(pi: ExtensionAPI, shortcuts: boolean) {
+export function registerWorkspace(
+  pi: ExtensionAPI,
+  shortcuts: boolean,
+  inPlanning: (ctx: ExtensionContext) => boolean,
+) {
   pi.registerFlag("indie-pane-navigation", {
     type: "boolean",
     default: false,
@@ -255,7 +259,13 @@ export function registerWorkspace(pi: ExtensionAPI, shortcuts: boolean) {
     const buffers = [...cache].map(([id, { title, summary }]) => ({ id, title, summary }));
     return cache.size > 0 ? { ...describe(state), buffers } : { revision: state.revision, buffers };
   }
-  pi.on("before_agent_start", (event) => {
+  let deferred = false;
+  pi.on("before_agent_start", (event, ctx) => {
+    const defer = cache.size === 0 && inPlanning(ctx);
+    if (defer !== deferred) {
+      deferred = defer;
+      pi.setActiveTools(pi.getActiveTools());
+    }
     observed = state.revision;
     if (cache.size === 0) return;
     return {
@@ -329,6 +339,9 @@ export function registerWorkspace(pi: ExtensionAPI, shortcuts: boolean) {
     name: "workspace",
     label: "Visual workspace",
     exposure: "model-only",
+    prepareLoadout() {
+      return deferred ? { hiddenDeclarations: ["workspace"] } : undefined;
+    },
     description:
       "Manage shared visual tabs and panes alongside chat. put requires id, title, summary and a complete static SVG (themed classes fill1–6, line1–6, grid, omit colors and background). Reuse id to update in place, or use a new id with placement split or new_tab. show/split/new_tab take a saved buffer id. arrange sets chat edge and chartPercent. focus or move by direction. select_tab takes tab ID. Inspect after conflicting edits. Close only on request.",
     promptGuidelines: [
