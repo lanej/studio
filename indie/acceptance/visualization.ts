@@ -66,12 +66,14 @@ const server = Bun.serve({
       }
       const i = prompts.indexOf(messageText(last));
       assert(i >= 0);
-      assert.equal(
-        req.tools?.some((t) => t.function.name === "render_svg"),
-        true,
-      );
+      const tools = req.tools?.map((entry) => entry.function.name);
+      assert(tools?.includes("render_svg") && tools.includes("show_insight"));
       if (i === 1) await draftReady.promise;
-      return complete(tool("render_svg", example(i === 1), `plot${String(i)}`), req.model, "tool_calls");
+      return complete(
+        tool(i === 1 ? "show_insight" : "render_svg", example(i === 1), `plot${String(i)}`),
+        req.model,
+        "tool_calls",
+      );
     }
     assert.match(messageText(last), /Visualization: .*\.png/u);
     return complete({ role: "assistant", content: answers[last.tool_call_id === "plot0" ? 0 : 1] }, req.model);
@@ -79,7 +81,7 @@ const server = Bun.serve({
 });
 const result = z.object({
   role: z.literal("toolResult"),
-  toolName: z.literal("render_svg"),
+  toolName: z.enum(["render_svg", "show_insight"]),
   details: z.object({ revision: z.string() }),
   content: z.array(z.object({ type: z.string(), data: z.string().optional() })),
 });
@@ -115,6 +117,7 @@ try {
       assert.equal(receipts.length, i + 1);
       const saved = receipts.at(-1);
       assert(saved);
+      assert.equal(saved.toolName, i === 1 ? "show_insight" : "render_svg");
       const file = await verifyVisualization(join(state, "artifacts", "visualizations"), saved.details.revision);
       const data = saved.content.find((part) => part.type === "image")?.data;
       assert(data !== undefined);

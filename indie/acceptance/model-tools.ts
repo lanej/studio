@@ -118,8 +118,8 @@ function lastClaudeToolResult(request: unknown, callId: string) {
 
 const declaration = z.looseObject({ name: z.string() });
 const payload = z.looseObject({ tools: z.array(declaration) });
-const canonicalDiagrams = ["render_mermaid", "render_svg", "show_diagram"];
-const claudeDiagrams = ["RenderMermaid", "RenderSVG", "ShowDiagram"];
+const canonicalDiagrams = ["render_mermaid", "render_svg", "show_diagram", "show_insight"];
+const claudeDiagrams = ["RenderMermaid", "RenderSVG", "ShowDiagram", "ShowInsight"];
 
 function diagramToolNames(request: unknown): string[] {
   return payload
@@ -711,7 +711,7 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
     messagesReply(),
   );
   await session.prompt("Inspect the restricted diagram tools");
-  assert.deepEqual(diagramToolNames(requests[0]), ["RenderSVG", "ShowDiagram"]);
+  assert.deepEqual(diagramToolNames(requests[0]), ["RenderSVG", "ShowDiagram", "ShowInsight"]);
   const disabledRender = lastClaudeToolResult(requests[1], "toolu_RenderMermaid");
   assert.equal(disabledRender.is_error, true);
   assert.notEqual(disabledRender.content, emptyDraft.content);
@@ -967,7 +967,7 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
       messagesReply({ name: "RenderMermaid", input: emptyRender }),
       messagesReply({ name: "render_mermaid", input: emptyRender }),
       messagesReply({
-        name: "RenderSVG",
+        name: foreignAlias ? "ShowInsight" : "RenderSVG",
         input: {
           title: "Age distribution",
           summary: "Two adults in this sample.",
@@ -979,7 +979,7 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
     await managed.session.prompt("Inspect the managed planning tools");
     assert.deepEqual(
       diagramToolNames(requests[0]),
-      foreignAlias ? ["RenderSVG", "ShowDiagram", "render_mermaid"] : claudeDiagrams,
+      foreignAlias ? ["RenderSVG", "ShowDiagram", "ShowInsight", "render_mermaid"] : claudeDiagrams,
     );
     const managedTools = payload.parse(requests[0]).tools.map(({ name }) => name);
     const socratesTools = ["ask_user_question", "draft_specification"];
@@ -999,7 +999,7 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
     assert.ok(!managedTools.some((name) => ["Read", "Bash", "Edit", "Write", "write", "edit", "bash"].includes(name)));
     const alias = lastClaudeToolResult(requests[1], "toolu_RenderMermaid");
     const canonical = lastClaudeToolResult(requests[2], "toolu_render_mermaid");
-    const visualization = lastClaudeToolResult(requests[3], "toolu_RenderSVG");
+    const visualization = lastClaudeToolResult(requests[3], foreignAlias ? "toolu_ShowInsight" : "toolu_RenderSVG");
     assert.match(visualization.content, /Two adults in this sample/u);
     const admitted = foreignAlias ? canonical : alias;
     const denied = foreignAlias ? alias : canonical;
