@@ -64,15 +64,15 @@ The GitHub dashboard shows cadence, queued/in-flight requests, next dispatch and
 
 ## GitHub Event Streams
 
-Set `"eventStreams": true` in `config.json` and restart the coordinator to receive change hints for actively watched and draining PRs. The default is off. This requires Publisher's existing GitHub authentication and [Event Streams preview access](https://docs.github.com/en/integrations/how-tos/using-github-event-streams) for that account on GitHub.com. The shared Octokit client obtains credentials through the existing `gh auth token` integration; event ingestion does not require the CLI's `gh event` commands or a particular CLI release.
+Publisher enables GitHub Event Streams by default for actively watched and draining PRs. Live hints require Publisher's existing GitHub authentication and [Event Streams preview access](https://docs.github.com/en/integrations/how-tos/using-github-event-streams) for that account on GitHub.com. Polling remains available when access is unavailable. To opt out, set `"eventStreams": false` in `config.json` and restart the coordinator. The shared Octokit client uses the existing `gh auth token` integration without requiring the CLI's `gh event` commands.
 
 ```json
-{"eventStreams":true}
+{"eventStreams":false}
 ```
 
 Octokit creates subscriptions and opens authenticated streaming responses for reviews, PR lifecycle changes, head changes, merge conflicts, and completed check suites. Platform streams decode UTF-8, and the `eventsource-parser` library handles SSE framing, comments, and bounded buffering. Each event and stream attachment queues the existing PR refresh. Notifications carry no review or merge authority: Publisher fetches current evidence and applies its ordinary policies. Multiple hints coalesce; a hint received during a read queues one follow-up after that read, respecting request pacing and cooldowns.
 
-Periodic polling remains active because streams have no replay, may deliver duplicates or out-of-order events, and do not cover ordinary PR conversation comments or REST commit statuses. Check-suite completion does not establish that every required check passed. The coordinator reconnects through its work scheduler; the subscription API reuses an existing subscription or creates a replacement after expiry. Attachment hints refresh any state missed during a gap.
+Periodic polling remains active because streams have no replay, may deliver duplicates or out-of-order events, and do not cover ordinary PR conversation comments or REST commit statuses. GitHub sends a hint when a check suite completes. Polling can discover an individual failed job while other jobs in that suite are still running. Check-suite completion does not establish that every required check passed. The coordinator reconnects through its work scheduler; the subscription API reuses an existing subscription or creates a replacement after expiry. Attachment hints refresh any state missed during a gap.
 
 At most 20 active PRs receive listeners, in enrollment order; remaining PRs retain polling. Initial connections and retries use the shared work scheduler, the configured request spacing, and known REST cooldowns. Unexpected stream failures retry from 30 seconds up to 15 minutes. Authentication rejection or unavailable preview access disables event listeners for that coordinator session, with an Activity entry; a missing or forbidden PR disables only that PR's listener. Polling continues. Restart Publisher after correcting access. Untracking or archiving a PR closes its stream, and coordinator shutdown aborts and joins active listeners.
 

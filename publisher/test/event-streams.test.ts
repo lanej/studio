@@ -115,10 +115,12 @@ test("application event hints refresh stored evidence and listener lifetime foll
   }
 });
 
-test("event streams require explicit configuration and shutdown joins active listeners", async () => {
+test("event streams default on, respect opt-out, and join active listeners at shutdown", async () => {
   const directory = await mkdtemp(join(tmpdir(), "octo-event-config-"));
   const path = join(directory, "config.json");
   try {
+    await writeFile(path, "{}");
+    assert.equal(loadTrackingConfig(path).eventStreams, true);
     for (const enabled of [false, true]) {
       await writeFile(path, JSON.stringify({ eventStreams: enabled }));
       assert.equal(loadTrackingConfig(path).eventStreams, enabled);
@@ -126,7 +128,7 @@ test("event streams require explicit configuration and shutdown joins active lis
     await writeFile(path, JSON.stringify({ eventStreams: "true" }));
     assert.throws(() => loadTrackingConfig(path), /Invalid event streams configuration/u);
     const source = heldListener();
-    const config = defaultTrackingConfig();
+    const config = { ...defaultTrackingConfig(), eventStreams: false };
     const app = await eventApplication(join(directory, "disabled"), {
       trackingConfig: config,
       pullRequestEventListener: source.listen,
@@ -142,9 +144,8 @@ test("event streams require explicit configuration and shutdown joins active lis
       await app.close();
     }
 
-    config.eventStreams = true;
     const active = await eventApplication(join(directory, "enabled"), {
-      trackingConfig: config,
+      trackingConfig: defaultTrackingConfig(),
       pullRequestEventListener: source.listen,
       trackingOptions: { read: () => Promise.resolve(observation("active")) },
     });
