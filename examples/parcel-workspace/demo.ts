@@ -80,9 +80,9 @@ try {
     await terminal.pump(300);
     assert(!terminal.text().includes("Parcel study"));
     await terminal.send("/parcel\r");
-    await terminal.contains("Per prospect");
+    await terminal.contains("Parcel study / Per prospect");
     await terminal.resize(85, 30);
-    await terminal.contains("Higher volume +$24.72");
+    await terminal.contains("Parcel study / Per prospect Lower volume −$9.85 / Higher volume +$24.72");
     console.log("Verified two visual states, dismissal, restore and compact layout.");
   } finally {
     await terminal.close();
