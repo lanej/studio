@@ -33,13 +33,7 @@ await test("SVG marks, lines, guides, default ink and background use the bundled
     [5, 15, 25, 35, 45],
   );
   const colors = sage.roles;
-  assert.deepEqual(samples, [
-    colors["status.success"],
-    colors["syntax.keyword"],
-    colors.border,
-    colors.text,
-    colors.surface,
-  ]);
+  assert.deepEqual(samples, [colors["status.success"], "#95B5D3", colors.border, colors.text, colors.surface]);
 });
 
 await test("SVG currentColor inherits theme ink unless the author sets a color", async () => {

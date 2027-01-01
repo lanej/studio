@@ -153,9 +153,7 @@ function configure(packagePath: string, agent: string): void {
       try {
         if (legacyTarget() === priorTarget) rmSync(legacyTheme, { force: true });
       } catch (error) {
-        console.warn(
-          `Indie registered Headland. Retry configuration to remove the old theme link: ${String(error)}`,
-        );
+        console.warn(`Indie registered Headland. Retry configuration to remove the old theme link: ${String(error)}`);
       }
     }
   });
