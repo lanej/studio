@@ -15,7 +15,7 @@ import {
 } from "./pi-terminal-fixture.ts";
 import { verifyVisualization } from "../diagram/svg-artifact.ts";
 
-const prompts = ["Plot weekly signups.", "Compare with last year."];
+const prompts: [string, string] = ["Plot weekly signups.", "Compare with last year."];
 const answers = ["Week three was the peak.", "The peak was eight higher this year."];
 function example(compare: boolean) {
   const series = (values: number[], seriesId: string, year: string) => {
@@ -110,13 +110,12 @@ try {
   delete env["PI_IMAGE_PROTOCOL"];
   env["TERM_PROGRAM"] = "kitty";
   const settings = { project, env, session, output, columns: 114, rows: 44 };
-  const terminal = new PiTerminal(settings);
+  const terminal = new PiTerminal({ ...settings, args: [prompts[0]] });
   const images: Buffer[] = [];
   try {
-    await terminal.contains("~/project");
     for (const [i, prompt] of prompts.entries()) {
-      await terminal.send(`${prompt}\r`);
       if (i === 1) {
+        await terminal.send(`${prompt}\r`);
         await terminal.send("Keep my draft");
         await terminal.contains("Keep my draft");
         draftReady.resolve(undefined);
