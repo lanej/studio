@@ -528,3 +528,21 @@ export class PiTerminal {
     );
   }
 }
+
+export function* kittyPngs(raw: Buffer): Generator<Buffer> {
+  let parts: string[] = [];
+  for (const command of raw.toString("latin1").split("\x1b_G").slice(1)) {
+    const terminator = command.indexOf("\x1b\\");
+    const separator = command.indexOf(";");
+    if (separator === -1 || terminator < separator) continue;
+    const controls = command.slice(0, separator).split(",");
+    const payload = command.slice(separator + 1, terminator);
+    if (!/^[A-Za-z0-9+/=]+$/u.test(payload)) continue;
+    if (controls.includes("f=100")) parts = [payload];
+    else if (parts.length > 0) parts.push(payload);
+    if (parts.length > 0 && !controls.includes("m=1")) {
+      yield Buffer.from(parts.join(""), "base64");
+      parts = [];
+    }
+  }
+}

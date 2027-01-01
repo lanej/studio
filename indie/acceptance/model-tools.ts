@@ -19,6 +19,7 @@ import { z } from "zod";
 import { Attempts, attemptSchema, Phase } from "../execution/interactive-attempts.ts";
 import { registerCodeIntelligence } from "../code-intelligence/extension.ts";
 import { registerDiagrams } from "../diagram/extension.ts";
+import { registerSvgTool } from "../diagram/svg-tool.ts";
 import { mermaidDefinition, registerMermaidTool } from "../diagram/mermaid-tool.ts";
 import { delegateTool } from "../delegation/contracts.ts";
 import { registerDelegation } from "../lead/extensions/delegation.ts";
@@ -117,8 +118,8 @@ function lastClaudeToolResult(request: unknown, callId: string) {
 
 const declaration = z.looseObject({ name: z.string() });
 const payload = z.looseObject({ tools: z.array(declaration) });
-const canonicalDiagrams = ["render_mermaid", "show_diagram"];
-const claudeDiagrams = ["RenderMermaid", "ShowDiagram"];
+const canonicalDiagrams = ["render_mermaid", "render_svg", "show_diagram"];
+const claudeDiagrams = ["RenderMermaid", "RenderSVG", "ShowDiagram"];
 
 function diagramToolNames(request: unknown): string[] {
   return payload
@@ -273,6 +274,7 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
           registerCodeIntelligence(pi);
           registerDiagrams(pi);
           registerMermaidTool(pi);
+          registerSvgTool(pi);
           registerModelTools(pi);
         },
         (pi) => {
@@ -709,7 +711,7 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
     messagesReply(),
   );
   await session.prompt("Inspect the restricted diagram tools");
-  assert.deepEqual(diagramToolNames(requests[0]), ["ShowDiagram"]);
+  assert.deepEqual(diagramToolNames(requests[0]), ["RenderSVG", "ShowDiagram"]);
   const disabledRender = lastClaudeToolResult(requests[1], "toolu_RenderMermaid");
   assert.equal(disabledRender.is_error, true);
   assert.notEqual(disabledRender.content, emptyDraft.content);
@@ -932,6 +934,7 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
       );
       registerDiagrams(pi);
       registerMermaidTool(pi);
+      registerSvgTool(pi);
     };
     // This extension deliberately supplies the identical schema under a different owner.
     const foreignExtension: ExtensionFactory = (pi) => {
@@ -963,10 +966,21 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
     replies.push(
       messagesReply({ name: "RenderMermaid", input: emptyRender }),
       messagesReply({ name: "render_mermaid", input: emptyRender }),
+      messagesReply({
+        name: "RenderSVG",
+        input: {
+          title: "Age distribution",
+          summary: "Two adults in this sample.",
+          svg: '<svg width="100" height="40"><rect width="60" height="30" fill="blue"/></svg>',
+        },
+      }),
       messagesReply(),
     );
     await managed.session.prompt("Inspect the managed planning tools");
-    assert.deepEqual(diagramToolNames(requests[0]), foreignAlias ? ["ShowDiagram", "render_mermaid"] : claudeDiagrams);
+    assert.deepEqual(
+      diagramToolNames(requests[0]),
+      foreignAlias ? ["RenderSVG", "ShowDiagram", "render_mermaid"] : claudeDiagrams,
+    );
     const managedTools = payload.parse(requests[0]).tools.map(({ name }) => name);
     const socratesTools = ["ask_user_question", "draft_specification"];
     assert.deepEqual(
@@ -985,6 +999,8 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
     assert.ok(!managedTools.some((name) => ["Read", "Bash", "Edit", "Write", "write", "edit", "bash"].includes(name)));
     const alias = lastClaudeToolResult(requests[1], "toolu_RenderMermaid");
     const canonical = lastClaudeToolResult(requests[2], "toolu_render_mermaid");
+    const visualization = lastClaudeToolResult(requests[3], "toolu_RenderSVG");
+    assert.match(visualization.content, /Two adults in this sample/u);
     const admitted = foreignAlias ? canonical : alias;
     const denied = foreignAlias ? alias : canonical;
     assert.equal(admitted.content, emptyDraft.content);

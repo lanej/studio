@@ -129,6 +129,16 @@ Sage Midnight is the bundled theme and the default for new Indie installations a
 
 ![Native Sage Midnight discovery review with a selected task, graph connectors, and Git status in the footer](assets/sage-discovery-review.png)
 
+## Visualizations in the conversation
+
+Ask “Plot weekly signups for the last quarter,” then “Compare them with last year on the same axes.” Supply the data or tell the lead where to find it. Indie shows each finished graphic directly in the conversation on terminals with inline images enabled. The editor stays available. A text summary and a link or path to the saved PNG accompany the image, including on terminals without graphics support.
+
+Use `/visualization` to show the latest saved result on the current conversation branch, including after resuming a session. To redisplay an earlier revision, expand its result with `Ctrl+O` and pass the filename without `.png` to `/visualization`. Indie checks the saved file against the revision before redisplaying the recorded image. If the file is missing or changed, the original preview remains in the conversation. Move a changed file aside before asking the lead to render the same image again.
+
+The lead calls `render_svg` (`RenderSVG` for Claude in the bundled host) with a title, summary and one static SVG. Indie renders it in a WebAssembly worker without launching a browser or subprocess. Use simple shapes, paths and text with explicit dimensions and inline styling. Keep the SVG within 128,000 characters, 2048 × 1600 and two million pixels, and the PNG within 1 MiB. HTML, scripts and external resources are unsupported.
+
+Each distinct PNG is saved under `$STUDIO_STATE_DIR/artifacts/visualizations`, which defaults to `${XDG_STATE_HOME:-~/.local/state}/studio/artifacts/visualizations`. The saved image and conversation history can contain the supplied data. For sensitive populations, ask the lead to aggregate locally and include only the totals.
+
 ## Web research
 
 Web access is enabled by default for ordinary interactive lead sessions and is independent of the selected inference provider. This includes the ordinary lead conversation opened by `producer lead`, but not Producer execution agents, managed task leads, or isolated Explorers.

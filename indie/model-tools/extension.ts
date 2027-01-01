@@ -1,6 +1,7 @@
 import type { ExtensionAPI, ExtensionContext, ToolDefinition, ToolInfo } from "@earendil-works/pi-coding-agent";
 import { getCapabilities } from "@earendil-works/pi-tui";
 import { claudeDiagramTool, diagramDefinition, diagramTool } from "../diagram/extension.ts";
+import { svgTool, svgDefinition, claudeSvgTool } from "../diagram/svg-tool.ts";
 import { claudeMermaidTool, mermaidDefinition, mermaidTool } from "../diagram/mermaid-tool.ts";
 import { claudeDialect } from "./dialects/claude.ts";
 import { codexDialect } from "./dialects/codex.ts";
@@ -36,6 +37,7 @@ interface DiagramAlias {
 }
 
 const diagramAliases: readonly DiagramAlias[] = [
+  { dialect: "claude", operation: "diagram", canonical: svgTool, tool: svgDefinition(claudeSvgTool) },
   {
     dialect: "claude",
     operation: "diagram",

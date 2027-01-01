@@ -41,8 +41,8 @@ export function diagramDefinition(name = diagramTool, keys = defaultPaneKeybindi
     name,
     label: "Show architecture",
     description:
-      "Explain system design or interoperability with an inspectable C4 architecture diagram. Model one focal software system, its users and external systems. Add applications and data stores as containers to enable zoom. Label directed relationships with responsibilities or exchanged information and supply known protocols on concrete connections. Use context for the landscape and container for internal design. Only include a question to ask for a selection.",
-    promptSnippet: "Show a C4 system context or container diagram and explore architecture boundaries or interfaces.",
+      "Show one C4 system with users and peers (context) or apps and stores (container). Label directed edges with duties or data and known protocols. Ask a question only for selection.",
+    promptSnippet: "Explore C4 ownership and interfaces.",
     exposure: "model-only",
     annotations: { readOnlyHint: true },
     executionMode: "sequential",

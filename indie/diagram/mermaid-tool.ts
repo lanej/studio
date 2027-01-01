@@ -29,14 +29,13 @@ const parameters = Type.Object(
     title: Type.String({ minLength: 1, maxLength: 120 }),
     layout: Type.Optional(
       Type.Union([Type.Literal("auto"), Type.Literal("preserve")], {
-        description:
-          "Preserve the authored direction when the user explicitly requests it; otherwise adapt flowcharts to the viewport.",
+        description: "Preserve direction only on explicit request.",
       }),
     ),
     source: Type.String({
       minLength: 1,
       maxLength: mermaidSourceLimit,
-      description: "Complete Mermaid source without a Markdown code fence.",
+      description: "Unfenced Mermaid source.",
     }),
   },
   { additionalProperties: false },
@@ -161,12 +160,10 @@ export function mermaidDefinition(name = mermaidTool, labelCellRatio = () => def
     name,
     label: "Render Mermaid",
     description:
-      "Render Mermaid source as a reusable diagram. Saves the editable .mmd, a scalable SVG and a PNG preview in Studio's artifact directory. Use when event order, acknowledgments, or failure paths would clarify a design decision, or when the user wants an artifact to edit or share. If rendering fails, returns the source file and diagnostic.",
-    promptSnippet: "Render a reusable Mermaid artifact and display its image.",
+      "Save Mermaid as .mmd, SVG and PNG. On failure return source and diagnostic. Use sequences for timing, acknowledgments and failures.",
+    promptSnippet: "Preview and save Mermaid.",
     promptGuidelines: [
-      "Use the interactive C4 diagram for ownership and boundaries. Render a sequence when timing matters to the decision. Keep ordinary drafting lightweight.",
-      "Use self-contained Mermaid source unless the user supplies an external asset for the diagram.",
-      "Prefer flowchart LR for deep decision trees in wide terminals; split complex graphs. Set layout to preserve only when direction is explicitly required.",
+      "Prefer C4 for boundaries. Keep drafts light. Use self-contained Mermaid unless given assets. Split complex graphs. Prefer LR for deep trees on wide screens.",
     ],
     exposure: "model-only",
     annotations: {

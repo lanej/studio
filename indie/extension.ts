@@ -16,6 +16,7 @@ import { inspectIntegrations } from "./integrations/availability.ts";
 import { registerDiagrams } from "./diagram/extension.ts";
 import { installStartupPieces } from "./lead/startup-pieces.ts";
 import { registerMermaidPreview } from "./diagram/mermaid-preview.ts";
+import { registerSvgTool } from "./diagram/svg-tool.ts";
 import { registerMermaidTool } from "./diagram/mermaid-tool.ts";
 import { registerSearchRendering } from "./model-tools/search-renderer.ts";
 import { registerCodemodeRendering } from "./model-tools/codemode-renderer.ts";
@@ -191,6 +192,7 @@ export function registerStudio(
     );
   registerMermaidPreview(pi);
   registerMermaidTool(pi, keybindings.diagram, startupMermaidRatio);
+  registerSvgTool(pi);
   registerSearchRendering(pi);
   registerCodemodeRendering(pi);
   registerFetchRendering(pi);
