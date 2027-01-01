@@ -7,6 +7,7 @@ import { Type } from "typebox";
 import { z } from "zod";
 import { stateDirectory } from "../config/state.ts";
 import { isEntry, isMessageRole, PiEntryType, PiMessageRole } from "../integrations/pi-contract.ts";
+import sage from "../resources/sage-terminal-ui.json" with { type: "json" };
 import { svgLimit, saveVisualization, verifyVisualization, visualizationPath } from "./svg-artifact.ts";
 
 export const svgTool = "render_svg";
@@ -27,13 +28,13 @@ function label(value: string) {
 }
 
 export function svgDefinition(name = svgTool) {
+  const colors = sage.roles;
   return defineTool<typeof parameters, z.infer<typeof receipt> | undefined>({
     name,
     label: "Render SVG",
     exposure: "model-only",
-    description:
-      "Show one static SVG inline and save PNG. Use sized shapes, paths and text only (2048×1600, 2 MP max). Summarize findings, units and source. Label sample data.",
-    promptSnippet: "Plot data inline as SVG.",
+    description: `Proactively plot numeric comparisons, populations and trends inline unless declined. Use one static SVG (2048×1600, 2 MP max), shapes, paths and text. Default to a ${colors.surface} background rect, ${colors.text} text and ${colors["status.success"]}/${colors["syntax.keyword"]}/${colors["status.warning"]} series. Summarize findings, units and source. Label sample data.`,
+    promptSnippet: "Plot comparisons, populations and trends inline without waiting for a chart request.",
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     parameters,
     async execute(_id, args, signal) {
