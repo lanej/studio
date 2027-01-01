@@ -4,7 +4,7 @@ import { LifecycleAction } from "../src/gen/octomanager/v2/lifecycle_pb.js";
 import { test, expect } from "bun:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtemp, chmod, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, chmod, rename, lstat, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { connectNodeAdapter } from "@connectrpc/connect-node";
@@ -30,6 +30,85 @@ function input(state: string): ServiceInput {
     codexHome: state,
   };
 }
+
+test("launchd permits a stopped job and reports the PID of a running job", async () => {
+  const directory = await mkdtemp("/tmp/pub-job-"),
+    selected = input(directory),
+    definition = serviceDefinition("darwin", selected, 1000);
+  try {
+    const stopped = () => "state = not running\nlast exit code = 0\n";
+    await guardClientPromotion(definition, selected, stopped, true);
+    expect(await guardServiceReplacement(definition, selected, stopped)).toBe("cold");
+    await assert.rejects(
+      guardClientPromotion(definition, selected, () => "state = running\npid = 42\n", true),
+      {
+        message: "native-service-checkpoint-binding-required",
+        blocker: {
+          service: definition.target,
+          pid: 42,
+          socket: "missing",
+          path: join(directory, "run.sock"),
+          checkpoint: "missing",
+        },
+      },
+    );
+    for (const report of [
+      "state = waiting",
+      "state = running",
+      "state = not running\npid = invalid",
+      "state = not running\npid = 42",
+    ]) {
+      await assert.rejects(
+        guardClientPromotion(definition, selected, () => report, true),
+        IncompleteActivation,
+      );
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("refused private socket permits cold promotion only with a free coordinator lock", async () => {
+  const directory = await mkdtemp("/tmp/pub-stale-"),
+    selected = input(directory),
+    definition = serviceDefinition("darwin", selected, 1000),
+    stopped = () => "state = not running\n",
+    path = join(directory, "run.sock"),
+    original = join(directory, "original.sock"),
+    server = createServer();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(original, resolve);
+    });
+    // Preserve the socket inode across close without leaving a listener.
+    await rename(original, path);
+    await new Promise<void>((resolve) => {
+      server.close(() => {
+        resolve();
+      });
+    });
+    await chmod(path, 0o600);
+    await guardClientPromotion(definition, selected, stopped, true);
+    expect(await guardServiceReplacement(definition, selected, stopped)).toBe("cold");
+    expect((await lstat(path)).isSocket()).toBe(true);
+    const lockPath = join(directory, "coordinator-lock.sqlite"),
+      lock = new DatabaseSync(lockPath);
+    try {
+      await chmod(lockPath, 0o600);
+      lock.exec("BEGIN EXCLUSIVE");
+      await assert.rejects(guardClientPromotion(definition, selected, stopped, true), {
+        message: "native-owner-remains-present-without-checkpoint-control",
+        blocker: { path: lockPath },
+      });
+    } finally {
+      lock.close();
+    }
+  } finally {
+    if (server.listening) server.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test.each(["not-found", "loaded"])(
   "installer refuses an owner lock with %s inactive zero-PID unit",
