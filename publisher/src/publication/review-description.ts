@@ -5,7 +5,6 @@ import { Check } from "typebox/value";
 import type { resolveReviewPlan } from "./review-model.js";
 import type { ReviewTemplate } from "./review-definition.js";
 import { checkEvidenceTable, evidenceMarker, evidenceScaffold, evidenceTableMatches } from "./evidence-description.js";
-
 import { requirementLabel, satisfiesEvidence } from "./evidence-definition.js";
 
 type Plan = ReturnType<typeof resolveReviewPlan>;
@@ -809,7 +808,7 @@ export function checkReviewDescription(plan: Plan, body: string) {
           ": " +
           requirementLabel(require) +
           ". Satisfied: " +
-          ([...present].join(", ") || "none") +
+          (present.size === 0 ? "none" : [...present].join(", ")) +
           ".",
       );
   }
