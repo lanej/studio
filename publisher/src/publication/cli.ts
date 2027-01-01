@@ -395,7 +395,7 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
     }
     emit(receipt(value));
   };
-  if (command === "pr" && !["init", "refresh", "instructions", "validate", "plan"].includes(argument ?? ""))
+  if (command === "pr" && !["init", "refresh", "instructions", "validate", "plan", "evidence"].includes(argument ?? ""))
     return false;
   if (
     !["pr", "submit-pr", "submission", "submissions", "retry-submission", "publication-request"].includes(command ?? "")
@@ -409,7 +409,25 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
     }
     if (command === "pr") {
       const root = await rootPath(parsed);
-      if (argument === "plan") {
+      if (argument === "evidence") {
+        const base = parsed.values.base;
+        if (base === undefined)
+          throw new PublicationError("review_base", "Pass --base REF for the intended review target.");
+        const plan = await reviewPlan(root, base, parsed.values.head ?? "HEAD");
+        if (plan.kind !== "review_briefing")
+          throw new PublicationError("evidence_target", "The current review has no changed paths.");
+        const cwd = parsed.values.cwd ?? process.cwd();
+        const path = (value: string | undefined) => (value === undefined ? undefined : resolve(cwd, value));
+        const { evidenceTables } = await import("./evidence-producers/operation.js");
+        emit(
+          evidenceTables(plan, {
+            manifest: path(parsed.values.manifest),
+            producer: parsed.values.producer,
+            input: path(parsed.values["producer-input"]),
+          }),
+          512 * 1024,
+        );
+      } else if (argument === "plan") {
         const base = parsed.values.base;
         if (base === undefined)
           throw new PublicationError("review_base", "Pass --base REF for the intended review target.");

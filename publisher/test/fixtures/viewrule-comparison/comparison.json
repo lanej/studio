@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "title": "Saved review comparison",
+  "before": {
+    "id": "fixture-before",
+    "createdAt": "2027-01-01T12:00:00.000Z",
+    "sha256": "b8e82522849140d4ec2205a338b0a09b63fc08171f52d8422d52978261c5d429"
+  },
+  "after": {
+    "id": "fixture-after",
+    "createdAt": "2027-01-01T12:01:00.000Z",
+    "sha256": "b0dd53bc720cc510771159d68599e6c7ab99d5f19e5e2a64d4ba2da8938fbb03"
+  },
+  "contract": {
+    "comparable": true,
+    "reason": "Rules, configuration, policy, and saved design documents are unchanged.",
+    "changes": {
+      "comparison": "available",
+      "changes": [],
+      "documentComparison": "available",
+      "documentChanges": [],
+      "configurationChange": null,
+      "policyChanged": false
+    }
+  },
+  "states": [
+    {
+      "number": 1,
+      "page": "Orders",
+      "checkpoint": null,
+      "viewport": {
+        "name": "desktop",
+        "width": 8,
+        "height": 6
+      },
+      "comparable": true,
+      "identicalImages": false,
+      "reasons": [],
+      "sides": [
+        {
+          "name": "Before",
+          "image": "before/capture-1.png",
+          "reason": "No capture.",
+          "width": 8,
+          "height": 6,
+          "scale": 100,
+          "aspect": 1.3333333333333333,
+          "canvasWidth": 8,
+          "overlays": [],
+          "findings": []
+        },
+        {
+          "name": "After",
+          "image": "after/capture-1.png",
+          "reason": "No capture.",
+          "width": 8,
+          "height": 6,
+          "scale": 100,
+          "aspect": 1.3333333333333333,
+          "canvasWidth": 8,
+          "overlays": [],
+          "findings": []
+        }
+      ],
+      "callouts": [],
+      "measurements": []
+    },
+    {
+      "number": 2,
+      "page": "Orders",
+      "checkpoint": null,
+      "viewport": {
+        "name": "mobile",
+        "width": 4,
+        "height": 8
+      },
+      "comparable": true,
+      "identicalImages": true,
+      "reasons": [],
+      "sides": [
+        {
+          "name": "Before",
+          "image": "before/capture-2.png",
+          "reason": "No capture.",
+          "width": 4,
+          "height": 8,
+          "scale": 100,
+          "aspect": 0.5,
+          "canvasWidth": 4,
+          "overlays": [],
+          "findings": []
+        },
+        {
+          "name": "After",
+          "image": "after/capture-2.png",
+          "reason": "No capture.",
+          "width": 4,
+          "height": 8,
+          "scale": 100,
+          "aspect": 0.5,
+          "canvasWidth": 4,
+          "overlays": [],
+          "findings": []
+        }
+      ],
+      "callouts": [],
+      "measurements": []
+    }
+  ],
+  "artifacts": [
+    {
+      "file": "before/report.json",
+      "sha256": "b8e82522849140d4ec2205a338b0a09b63fc08171f52d8422d52978261c5d429"
+    },
+    {
+      "file": "before/capture-1.png",
+      "sha256": "b5f7f1a30f8c9e1fa34c77cb53e4a6cfdb8f551355c0f78dcbc4bf5f52f95b7b"
+    },
+    {
+      "file": "before/capture-1-detail-1.png",
+      "sha256": "b5f7f1a30f8c9e1fa34c77cb53e4a6cfdb8f551355c0f78dcbc4bf5f52f95b7b"
+    },
+    {
+      "file": "before/capture-2.png",
+      "sha256": "0399f9471098d94da50311f71507bdae786b27a13f12be03c03047784d7bf3b1"
+    },
+    {
+      "file": "before/capture-2-detail-1.png",
+      "sha256": "0399f9471098d94da50311f71507bdae786b27a13f12be03c03047784d7bf3b1"
+    },
+    {
+      "file": "after/report.json",
+      "sha256": "b0dd53bc720cc510771159d68599e6c7ab99d5f19e5e2a64d4ba2da8938fbb03"
+    },
+    {
+      "file": "after/capture-1.png",
+      "sha256": "8a1b62f211df988a365df8bb6176f1b87f9f20da9f74f0ad9554e12e55fb4d04"
+    },
+    {
+      "file": "after/capture-1-detail-1.png",
+      "sha256": "8a1b62f211df988a365df8bb6176f1b87f9f20da9f74f0ad9554e12e55fb4d04"
+    },
+    {
+      "file": "after/capture-2.png",
+      "sha256": "0399f9471098d94da50311f71507bdae786b27a13f12be03c03047784d7bf3b1"
+    },
+    {
+      "file": "after/capture-2-detail-1.png",
+      "sha256": "0399f9471098d94da50311f71507bdae786b27a13f12be03c03047784d7bf3b1"
+    }
+  ]
+}

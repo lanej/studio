@@ -33,11 +33,18 @@ const capabilityTopics: Readonly<Partial<Record<Capability, string>>> = {
   publication: "publication",
   merging: "merge",
 };
-const commandTopics: Readonly<Partial<Record<string, string>>> = { "pr plan": "review", merge: "merge" };
+const commandTopics: Readonly<Partial<Record<string, string>>> = {
+  "pr plan": "review",
+  "pr evidence": "review",
+  merge: "merge",
+};
 const optionHelp: Readonly<Record<string, string>> = {
   "--no-review-intake": "Skip seeding the repository review-intake policy",
   "--base <ref>": "Target Git ref from the PR base",
   "--head <ref>": "Proposed Git ref (default: HEAD)",
+  "--manifest <path>": "Versioned producer evidence manifest",
+  "--producer <name>": "Optional saved-evidence producer (viewrule)",
+  "--producer-input <path>": "Producer-specific JSON input",
   "--assessment <path>": "Assessment JSON pinned to the review briefing",
   "--body-file <path>": "Markdown file containing the PR description",
   "--producer-socket <path>": "Private Unix socket for the Producer review service",

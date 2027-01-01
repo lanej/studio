@@ -15,6 +15,9 @@ export interface Options extends Record<string, string | boolean | undefined> {
   "intent-file"?: string;
   purpose?: string;
   assessment?: string;
+  manifest?: string;
+  producer?: string;
+  "producer-input"?: string;
   instructions?: string;
   "sample-remote"?: string;
   "sample-count"?: string;

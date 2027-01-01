@@ -228,3 +228,59 @@ Old `kind` policies remain supported; Publisher translates them to the same decl
 Legacy policies keep their existing markers and descriptions: the unqualified marker is accepted if its table header identifies exactly one declaration. Use explicit table IDs in newly generated markers, especially for multiple tables with identical headers. The legacy reproduction field stays text to avoid rejecting existing descriptions; new policies can opt into the stricter inline-code field. Existing assessments remain valid against unchanged policy and Git pins; after a target policy migration regenerate the briefing and assessment.
 
 Preflight and review intake reject missing, duplicate, folded, stale, or malformed evidence tables. Draft publication remains unchanged. Publisher validates declared revisions and visible data shape, not artifact accessibility, provenance, semantic accuracy, workload equivalence, benchmark results or the truth of a Boolean assertion. It does not execute commands, fetch artifacts, or judge whether the evidence is sufficient. The author must inspect the rendered evidence and the reviewer must judge the claims. There is no silent waiver; adjust overbroad policy in a separate target-branch change.
+
+## Evidence producers
+
+`publisher pr evidence` is a local, optional bridge from tools that collect evidence to the existing declarative review-intake policy. The producer supplies rows; Publisher recomputes the triggered contracts from the same pinned target and head, validates each supplied table with the normal evidence evaluator, and emits Markdown with qualified revision markers. A producer cannot change the policy or waive a contract. Manual tables remain supported.
+
+### Generic manifest
+
+Copy the entire `revision` from `publisher pr plan --base origin/main --head HEAD`. The [version 1 evidence manifest JSON Schema](../schemas/evidence-manifest.v1.schema.json) defines the producer interchange. Each table names its triggered contract and table ID; each row maps exact declared field names to typed values. Text and code are plain strings, numbers and booleans are native JSON values, and image/link fields are objects with a descriptive `label`, a reviewer-accessible HTTPS `url`, and optional SHA-256 of the referenced artifact. Publisher adds the declared screenshot/diagram prefix and escapes Markdown rather than accepting raw table markup. Sources can record local input digests and reported pass/fail status; none are attestations.
+
+For example, emit a performance evidence manifest from an existing briefing, substituting actual measurements:
+
+```sh
+jq -n --slurpfile brief briefing.json '{
+  schemaVersion: 1,
+  revision: $brief[0].revision,
+  producer: "benchmark-runner",
+  tables: [{
+    contractId: "performance", tableId: "benchmark",
+    rows: [{Workload:"100 requests", Metric:"p95", Unit:"ms",
+            Before:20, After:15, Environment:"Linux x64",
+            Reproduce:"bun run bench"}]
+  }]
+}' > evidence.json
+publisher pr evidence --base origin/main --head HEAD --manifest evidence.json
+```
+
+The JSON result contains the validated `manifest`, `markdown`, `satisfiedContracts`, `remainingContracts` and `complete`. A successful exit means all **supplied tables** are valid; `complete: false` explicitly identifies obligations still to supply (for example a different producer or a manually authored table). Missing required values or combinations in a supplied table, unknown targets, duplicate tables, malformed values, or a stale target/head/merge-base/policy digest exit nonzero. Combine the emitted snippets and manual evidence after the opening paragraph, then run the normal assessed `pr plan --body-file` preflight; the saved PR description still needs to satisfy all contracts and review-level constraints at intake.
+
+### Viewrule: saved before/after web UI evidence
+
+[Viewrule](https://github.com/lanej/viewrule) is the first optional producer. It is not installed, invoked, or required by Publisher. Use the repository's existing calibrated application setup. Check and verify the merge-base and head applications in separate clean checkouts, using the same URL, fixture data, engine/browser, and Viewrule contract. Run `viewrule check --full --url "$APP_URL"` and `viewrule verify` for each; preserve the baseline report and captures outside disposable run retention. Use the resulting saved files with Viewrule 0.10.0+:
+
+```sh
+viewrule compare --before before-run/report.json --after after-run/report.json --output comparison
+```
+
+Supply the produced `comparison/comparison.json`, a page name (and optional exact `checkpoint`), a triggered table with State, optional Viewport, Before and After screenshot fields, and explicit HTTPS references to its original overview captures. The table's Viewport coverage sets the default selection; use `viewports` in the input to select additional states or a legacy table's desired viewports. The adapter uses Viewrule's page/checkpoint/viewport names and dimensions, not inferred desktop/mobile sizes. If Viewrule uses different names, adapt the authored Publisher policy. For example, given a complete saved comparison:
+
+```sh
+jq -n --slurpfile brief briefing.json '{
+  revision: $brief[0].revision,
+  comparison: "comparison/comparison.json",
+  contractId: "web-ui", tableId: "comparison", page: "Orders",
+  references: {
+    "before/capture-1.png": "https://example.com/base-desktop.png",
+    "after/capture-1.png": "https://example.com/head-desktop.png",
+    "before/capture-2.png": "https://example.com/base-mobile.png",
+    "after/capture-2.png": "https://example.com/head-mobile.png"
+  }
+}' > viewrule-input.json
+publisher pr evidence --base origin/main --head HEAD --producer viewrule --producer-input viewrule-input.json
+```
+
+Use actual capture paths from the comparison, not assumed capture numbering or example URLs. The request explicitly associates the saved reports with the briefing's Git revision; Viewrule's report does not attest to a Git commit. The adapter accepts comparable states only, checks the original report and selected overview SHA-256 digests and PNG header dimensions, requires chronological reports and a reported passing head review, and rejects missing, incomplete, stale-reused or non-comparable states. A before review may report design failures if its capture is complete. An unchanged viewport can have identical image bytes but requires separate before/after image references. If the comparison intentionally changes Viewrule's rules/config, browser, URL, or capture dimensions, use manually documented evidence or a generic manifest instead of presenting the pair as comparable. Extra state dimensions, such as theme, need a manifest/manual rows that actually establish those values.
+
+The command only reads explicit bounded regular files (no symlinked artifacts); manifests are capped at 128 KiB, saved comparison/reports and individual selected captures at 32 MiB each, overview inputs at 256 MiB total, and tables at 100 rows. It does not download or upload referenced evidence, re-run Viewrule checks, inspect screenshot contents, verify that remote URLs contain the local bytes, prove Git provenance, or establish an independent review. All producer results identify provenance as `caller_asserted`. Reviewers and application CI remain responsible for those claims. Inspect screenshots for sensitive information before sharing.
