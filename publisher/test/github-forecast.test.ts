@@ -47,12 +47,18 @@ test("resource histories stay separate and reset/increasing balances invalidate 
   history.observe("core", budget(4000, 120000));
   history.observe("graphql", budget(4980, 120000));
   assert.equal(history.forecast("core", budget(4000, 120000), 120000).state, ForecastState.AtRisk);
-  assert.equal(history.forecast("graphql", budget(4980, 120000), 120000).state, ForecastState.OnTrack);
+  assert.equal(
+    history.forecast("graphql", budget(4980, 120000), 120000).state,
+    ForecastState.OnTrack,
+  );
   const reset = budget(5000, 180000, 7200000);
   history.observe("core", reset);
   assert.equal(history.forecast("core", reset, 180000).state, ForecastState.Unknown);
   history.observe("graphql", budget(4990, 180000));
-  assert.equal(history.forecast("graphql", budget(4990, 180000), 180000).state, ForecastState.Unknown);
+  assert.equal(
+    history.forecast("graphql", budget(4990, 180000), 180000).state,
+    ForecastState.Unknown,
+  );
 });
 
 test("an observed empty quota is exhausted even before a trend is available", () => {

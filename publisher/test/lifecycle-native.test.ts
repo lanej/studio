@@ -32,9 +32,14 @@ test("native v2 checkpoint preserves pending work and fences all RPC admission b
     },
     false,
   );
-  const entry = seed.merging.state(seed.merging.entry(pull), EntryState.WaitingOwner, "Waiting for owner assessment", {
-    nextAt: Number.MAX_SAFE_INTEGER,
-  });
+  const entry = seed.merging.state(
+    seed.merging.entry(pull),
+    EntryState.WaitingOwner,
+    "Waiting for owner assessment",
+    {
+      nextAt: Number.MAX_SAFE_INTEGER,
+    },
+  );
   seed.close();
   const build = await Bun.build({
     entrypoints: [resolve("src/cli.ts")],
@@ -42,7 +47,9 @@ test("native v2 checkpoint preserves pending work and fences all RPC admission b
     outdir: join(release, "dist"),
   });
   expect(build.success).toBe(true);
-  for (const name of ["package.json", "bun.lock"]) await copyFile(resolve(name), join(release, name));
+  for (const name of ["package.json", "bun.lock"]) {
+    await copyFile(resolve(name), join(release, name));
+  }
   const executable = join(release, "dist", "cli.js"),
     environment = {
       ...process.env,
@@ -61,6 +68,7 @@ test("native v2 checkpoint preserves pending work and fences all RPC admission b
   });
   const client = schedulerClient(state),
     operation = randomUUID();
+
   async function cli(action: string, nativeId = ""): Promise<{ code: number; report: unknown }> {
     const invocation = Bun.spawn([process.execPath, executable, "lifecycle", action], {
       env: {
@@ -74,15 +82,21 @@ test("native v2 checkpoint preserves pending work and fences all RPC admission b
     const output = await new Response(invocation.stdout).text();
     return { code: await invocation.exited, report: JSON.parse(output) };
   }
+
   try {
     const deadline = Date.now() + 5000;
     let report;
     for (;;) {
       try {
-        report = readLifecycle((await client.runtimeLifecycle({ action: LifecycleAction.INVENTORY })).report);
+        report = readLifecycle(
+          (await client.runtimeLifecycle({ action: LifecycleAction.INVENTORY })).report,
+        );
         break;
       } catch {
-        if (Date.now() >= deadline) throw new Error("Disposable native coordinator did not start");
+        if (Date.now() >= deadline) {
+          throw new Error("Disposable native coordinator did not start");
+        }
+
         await Bun.sleep(20);
       }
     }
@@ -101,7 +115,10 @@ test("native v2 checkpoint preserves pending work and fences all RPC admission b
         },
       },
     });
-    if (submitted.job === undefined) throw new Error("Fixture job not retained");
+    if (submitted.job === undefined) {
+      throw new Error("Fixture job not retained");
+    }
+
     expect((await cli("checkpoint", target.process.native_id)).code).toBe(3);
     const retained = await client.getJob({ id: submitted.job.id });
     expect(retained.job?.status).toBe(JobStatus.QUEUED);
@@ -111,8 +128,14 @@ test("native v2 checkpoint preserves pending work and fences all RPC admission b
     const idleDeadline = Date.now() + 5000;
     for (;;) {
       checkpoint = await cli("checkpoint", target.process.native_id);
-      if (checkpoint.code === 0) break;
-      if (Date.now() >= idleDeadline) throw new Error("Disposable native owner could not checkpoint a waiting merge");
+      if (checkpoint.code === 0) {
+        break;
+      }
+
+      if (Date.now() >= idleDeadline) {
+        throw new Error("Disposable native owner could not checkpoint a waiting merge");
+      }
+
       await Bun.sleep(20);
     }
     expect((await cli("checkpoint", target.process.native_id)).code).toBe(0);
@@ -142,6 +165,7 @@ test("native v2 checkpoint preserves pending work and fences all RPC admission b
       child.kill("SIGTERM");
       await child.exited;
     }
+
     await rm(directory, { recursive: true, force: true });
   }
 }, 20000);

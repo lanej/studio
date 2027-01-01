@@ -51,7 +51,13 @@ export class AgentInbox {
     return this.repository.record(id, body);
   }
 
-  list(agentId: string, after = 0, includeAcknowledged = false, applicableOnly = false, hookRecovery = false) {
+  list(
+    agentId: string,
+    after = 0,
+    includeAcknowledged = false,
+    applicableOnly = false,
+    hookRecovery = false,
+  ) {
     return this.repository.list(agentId, after, includeAcknowledged, applicableOnly, hookRecovery);
   }
 
@@ -84,7 +90,9 @@ export class AgentInbox {
                   ? "merge"
                   : "update",
         assessment: "not_required",
-        ...(message.issueId !== undefined ? { subject: { kind: "issue" as const, id: message.issueId } } : {}),
+        ...(message.issueId !== undefined
+          ? { subject: { kind: "issue" as const, id: message.issueId } }
+          : {}),
         ...(message.submissionId === undefined
           ? {}
           : {
@@ -94,6 +102,7 @@ export class AgentInbox {
               },
             }),
       } satisfies SafeNotice);
+
     // Receipt matching uses the exact safe body frozen at delivery, even after a renderer upgrade.
     return {
       ...message,

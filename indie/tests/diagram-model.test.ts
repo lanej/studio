@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diagramNodeLabel, diagramProjection, initialView, parseDiagram, type Diagram } from "../diagram/model.ts";
+import {
+  diagramNodeLabel,
+  diagramProjection,
+  initialView,
+  parseDiagram,
+  type Diagram,
+} from "../diagram/model.ts";
 
 const architecture: Diagram = {
   title: "Tracking",

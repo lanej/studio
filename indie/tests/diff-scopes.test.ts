@@ -53,7 +53,10 @@ await test("class and type context requires an unambiguous declaration", () => {
         end: { line: 0, character: nameStart + "Policy".length },
       },
     };
-    assert.deepEqual(resolveDiffScopes(diff, source, [symbol]), label === undefined ? [] : [{ row: 0, label }]);
+    assert.deepEqual(
+      resolveDiffScopes(diff, source, [symbol]),
+      label === undefined ? [] : [{ row: 0, label }],
+    );
     assert.deepEqual(resolveDiffScopes(diff, source, [symbol, symbol]), []);
   }
 });

@@ -55,19 +55,29 @@ const submissionStates: Record<SubmissionState, DomainArchivedSubmissionState> =
 
 function lookup<T extends { id: string }>(read: () => T[]) {
   let values: Map<string, T> | undefined;
+
   return (id: string) => {
     values ??= new Map(read().map((value) => [value.id, value]));
     return values.get(id);
   };
 }
 
-export type MessageSnapshot = Pick<DigestRevision, "dispatchId" | "body" | "messageIds" | "createdAt" | "mergeTarget">;
+export type MessageSnapshot = Pick<
+  DigestRevision,
+  "dispatchId" | "body" | "messageIds" | "createdAt" | "mergeTarget"
+>;
+
 type Sources = Pick<Store, "tracking" | "assessments" | "merging" | "issues" | "submissions">;
 
 export function summarizeItems(items: readonly { summary: string }[]): string {
   const counts = new Map<string, number>();
-  for (const item of items) counts.set(item.summary, (counts.get(item.summary) ?? 0) + 1);
-  return [...counts].map(([label, count]) => (count === 1 ? label : `${label} (${String(count)})`)).join(" · ");
+  for (const item of items) {
+    counts.set(item.summary, (counts.get(item.summary) ?? 0) + 1);
+  }
+
+  return [...counts]
+    .map(([label, count]) => (count === 1 ? label : `${label} (${String(count)})`))
+    .join(" · ");
 }
 
 export function inspectMessage(
@@ -87,22 +97,29 @@ export function inspectMessage(
     const current = message !== undefined && applicable(message);
     const summary = !message?.notice ? "Historical notification" : noticeLabel(message.notice);
     const prTitle =
-      full && message?.notice?.mergeState === EntryState.Merged && message.workflowPRId !== undefined
+      full &&
+      message?.notice?.mergeState === EntryState.Merged &&
+      message.workflowPRId !== undefined
         ? store.tracking.observationTitle(message.workflowPRId)
         : undefined;
     const item = create(NotificationItemSchema, {
       id,
       applicable: current,
-      ...(message?.acknowledgedAt === undefined ? {} : { acknowledgedAtMs: BigInt(message.acknowledgedAt) }),
+      ...(message?.acknowledgedAt === undefined
+        ? {}
+        : { acknowledgedAtMs: BigInt(message.acknowledgedAt) }),
       summary: current ? summary : `Stale · ${summary}`,
       ...(full && message ? { untrustedBody: message.body } : {}),
       ...(prTitle === undefined ? {} : { untrustedPrTitle: prTitle }),
     });
-    if (message && message.recipientAgentId !== recipient)
+    if (message && message.recipientAgentId !== recipient) {
       throw new Error("Frozen member belongs to another recipient");
+    }
+
     const source: NotificationSource = message?.source ?? {
       kind: "unavailable",
     };
+
     function unavailable(sourceId: string, reason = NotificationUnavailableReason.MISSING_SOURCE) {
       item.source = {
         case: "unavailable",
@@ -114,12 +131,17 @@ export function inspectMessage(
       };
       return item;
     }
+
     switch (source.kind) {
       case "action": {
         const value = action(source.id);
-        if (!value) return unavailable(source.id);
+        if (!value) {
+          return unavailable(source.id);
+        }
+
         const assessmentId = message?.notice?.assessmentId;
-        const assessment = assessmentId === undefined ? undefined : store.assessments.get(assessmentId);
+        const assessment =
+          assessmentId === undefined ? undefined : store.assessments.get(assessmentId);
         item.source = {
           case: "action",
           value: create(GetActionResponseSchema, {
@@ -131,7 +153,10 @@ export function inspectMessage(
       }
       case "merge": {
         const value = entry(source.id);
-        if (!value) return unavailable(source.id);
+        if (!value) {
+          return unavailable(source.id);
+        }
+
         item.source = {
           case: "merge",
           value: {
@@ -152,8 +177,10 @@ export function inspectMessage(
           validPR(prUrl) === undefined ||
           headSha === undefined ||
           !/^[a-f0-9]{40,64}$/u.test(headSha)
-        )
+        ) {
           return unavailable(source.id);
+        }
+
         item.source = {
           case: "observedMerge",
           value: { $typeName: "octomanager.v2.NotificationObservedMergeItem", prUrl, headSha },
@@ -162,13 +189,18 @@ export function inspectMessage(
       }
       case "issue": {
         const value = issue(source.id);
-        if (!value) return unavailable(source.id);
+        if (!value) {
+          return unavailable(source.id);
+        }
+
         const projected = wireIssue(value);
         item.source = {
           case: "issue",
           value: create(NotificationIssueItemSchema, {
             issueId: value.id,
-            ...(message?.notice?.issueEventId === undefined ? {} : { eventId: message.notice.issueEventId }),
+            ...(message?.notice?.issueEventId === undefined
+              ? {}
+              : { eventId: message.notice.issueEventId }),
             ...(message?.notice?.issueEventKind === undefined
               ? {}
               : {
@@ -189,7 +221,10 @@ export function inspectMessage(
       }
       case "submission": {
         const value = submission(source.id);
-        if (!value) return unavailable(source.id);
+        if (!value) {
+          return unavailable(source.id);
+        }
+
         item.source = {
           case: "submission",
           value: {
@@ -207,7 +242,10 @@ export function inspectMessage(
       }
       case "participants": {
         const value = store.tracking.prs().find((value) => value.id === source.id);
-        if (!value) return unavailable(source.id);
+        if (!value) {
+          return unavailable(source.id);
+        }
+
         const participants = store.tracking.participants(value.id);
         item.source = {
           case: "participants",
@@ -227,7 +265,10 @@ export function inspectMessage(
       }
       case "reference": {
         const value = reference(source.id);
-        if (!value) return unavailable(source.id);
+        if (!value) {
+          return unavailable(source.id);
+        }
+
         item.source = {
           case: "reference",
           value: {
@@ -241,10 +282,13 @@ export function inspectMessage(
       case "unavailable":
         return unavailable(
           id,
-          !message ? NotificationUnavailableReason.MISSING_SOURCE : NotificationUnavailableReason.UNKNOWN_SOURCE,
+          !message
+            ? NotificationUnavailableReason.MISSING_SOURCE
+            : NotificationUnavailableReason.UNKNOWN_SOURCE,
         );
     }
   });
+
   return create(NotificationMessageSchema, {
     id: snapshot.dispatchId,
     recipientAgentId: recipient,
@@ -252,6 +296,8 @@ export function inspectMessage(
     items,
     createdAtMs: BigInt(snapshot.createdAt),
     ...(full ? { untrustedBody: snapshot.body } : {}),
-    ...(full && snapshot.mergeTarget ? { mergeTarget: wire(DomainReceiptTargetSchema, snapshot.mergeTarget) } : {}),
+    ...(full && snapshot.mergeTarget
+      ? { mergeTarget: wire(DomainReceiptTargetSchema, snapshot.mergeTarget) }
+      : {}),
   });
 }

@@ -52,7 +52,9 @@ export const taskSchema = z
     dependencies: z.array(dependency).optional(),
   })
   .loose();
+
 export type Task = z.infer<typeof taskSchema>;
+
 export interface TaskReview {
   finding: string | undefined;
 }
@@ -61,6 +63,8 @@ export function parentId(task: Task): string | undefined {
   return (
     task.parent ??
     task.parent_id ??
-    task.dependencies?.find((edge) => knownRelationship(edge.dependency_type) === TaskRelationship.ParentChild)?.id
+    task.dependencies?.find(
+      (edge) => knownRelationship(edge.dependency_type) === TaskRelationship.ParentChild,
+    )?.id
   );
 }

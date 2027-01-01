@@ -41,7 +41,9 @@ await test("old configs and the CLI example leave all lead shortcuts available",
 
 await test("local completion respects custom keys and existing uses of Space", () => {
   assert.deepEqual(defaultPaneKeybindings.plan.toggleDone, ["space"]);
-  assert.deepEqual(paneKeybindingsSchema.parse({ plan: { toggleDone: "x" } }).plan.toggleDone, ["x"]);
+  assert.deepEqual(paneKeybindingsSchema.parse({ plan: { toggleDone: "x" } }).plan.toggleDone, [
+    "x",
+  ]);
   assert.deepEqual(paneKeybindingsSchema.parse({ plan: { inspect: "space" } }).plan.toggleDone, []);
   assert.deepEqual(paneKeybindingsSchema.parse({ plan: { toggleDone: [] } }).plan.toggleDone, []);
 });
@@ -128,7 +130,15 @@ await test("history and supervision bindings validate focus and query input", ()
   assert.deepEqual(settings.workspace.toggle, ["f7"]);
   assert.deepEqual(paneKeybindingsSchema.parse({ workspace: { toggle: [] } }).workspace.toggle, []);
   assert.equal(paneKeybindingsSchema.safeParse({ workspace: { toggle: "m" } }).success, false);
-  for (const toggle of ["ctrl+m", "ctrl+j", "ctrl+i", "ctrl+[", "ctrl+h", "ctrl+backspace", "ctrl+alt+m"]) {
+  for (const toggle of [
+    "ctrl+m",
+    "ctrl+j",
+    "ctrl+i",
+    "ctrl+[",
+    "ctrl+h",
+    "ctrl+backspace",
+    "ctrl+alt+m",
+  ]) {
     assert.match(
       String(paneKeybindingsSchema.safeParse({ workspace: { toggle } }).error),
       /legacy terminals can distinguish/u,
@@ -136,7 +146,8 @@ await test("history and supervision bindings validate focus and query input", ()
   }
   assert.deepEqual(paneKeybindingsSchema.parse({ plan: { up: "alt+m" } }).workspace.toggle, []);
   assert.equal(
-    paneKeybindingsSchema.safeParse({ plan: { up: "alt+m" }, workspace: { toggle: "alt+m" } }).success,
+    paneKeybindingsSchema.safeParse({ plan: { up: "alt+m" }, workspace: { toggle: "alt+m" } })
+      .success,
     false,
   );
   assert.equal(paneKeybindingsSchema.safeParse({ history: { togglePreview: "t" } }).success, false);
@@ -176,14 +187,22 @@ await test("TOML display options accept operator overrides and reject invalid bo
     assert.equal(config.display.mermaid.timeout_ms, 60_000);
     assert.equal(config.display.mermaid.min_label_cell_ratio, 1.2);
     assert.equal(configSchema.parse({}).display.mermaid.min_label_cell_ratio, 0.9);
-    assert.equal(configSchema.safeParse({ display: { mermaid: { min_label_cell_ratio: 0 } } }).success, false);
+    assert.equal(
+      configSchema.safeParse({ display: { mermaid: { min_label_cell_ratio: 0 } } }).success,
+      false,
+    );
     assert.equal(config.display.refresh.worker_view_ms, 650);
     assert.equal(config.display.refresh.supervision_ms, 2500);
     assert.equal(config.runtime.projects[0]?.verificationTimeoutMs, 240_000);
-    assert.equal(configSchema.safeParse({ display: { mermaid: { timeout_ms: 120_001 } } }).success, false);
+    assert.equal(
+      configSchema.safeParse({ display: { mermaid: { timeout_ms: 120_001 } } }).success,
+      false,
+    );
     assert.equal(
       configSchema.safeParse({
-        runtime: { projects: [{ ...config.runtime.projects[0], verificationTimeoutMs: 3_600_001 }] },
+        runtime: {
+          projects: [{ ...config.runtime.projects[0], verificationTimeoutMs: 3_600_001 }],
+        },
       }).success,
       false,
     );
@@ -194,16 +213,30 @@ await test("TOML display options accept operator overrides and reject invalid bo
 
 await test("Pi key identifiers cover modifiers, punctuation, aliases and function keys", () => {
   for (const key of Object.values(Key)) {
-    if (typeof key !== "string") continue;
+    if (typeof key !== "string") {
+      continue;
+    }
+
     // The status toggle is evaluated only in the lead draft.
-    assert.equal(paneKeybindingsSchema.safeParse({ lead: { toggleStatus: key } }).success, true, key);
+    assert.equal(
+      paneKeybindingsSchema.safeParse({ lead: { toggleStatus: key } }).success,
+      true,
+      key,
+    );
   }
   const { lead } = paneKeybindingsSchema.parse({
     lead: {
       openWorkers: ["Alt+shift+Ctrl+super++", "+", "ctrl++", "return", "F12", "PageUP"],
     },
   });
-  assert.deepEqual(lead.openWorkers, ["ctrl+shift+alt+super++", "+", "ctrl++", "enter", "f12", "pageUp"]);
+  assert.deepEqual(lead.openWorkers, [
+    "ctrl+shift+alt+super++",
+    "+",
+    "ctrl++",
+    "enter",
+    "f12",
+    "pageUp",
+  ]);
   for (const value of [
     "",
     " ",
@@ -217,7 +250,11 @@ await test("Pi key identifiers cover modifiers, punctuation, aliases and functio
     '"',
     "ctrl+down+j",
   ]) {
-    assert.equal(paneKeybindingsSchema.safeParse({ lead: { openWorkers: value } }).success, false, value);
+    assert.equal(
+      paneKeybindingsSchema.safeParse({ lead: { openWorkers: value } }).success,
+      false,
+      value,
+    );
   }
 });
 

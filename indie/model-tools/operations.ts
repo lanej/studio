@@ -1,5 +1,14 @@
-import type { AgentToolUpdateCallback, ExtensionToolContext, GrepToolInput } from "@earendil-works/pi-coding-agent";
-import { mkdtemp, readFile as readPrivateReceipt, rm, writeFile as writePrivateInput } from "node:fs/promises";
+import type {
+  AgentToolUpdateCallback,
+  ExtensionToolContext,
+  GrepToolInput,
+} from "@earendil-works/pi-coding-agent";
+import {
+  mkdtemp,
+  readFile as readPrivateReceipt,
+  rm,
+  writeFile as writePrivateInput,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { packageRoot } from "../package-resources.ts";
@@ -37,7 +46,12 @@ export function searchFiles(ctx: ExtensionToolContext, input: GrepToolInput, onU
   return callPi(ctx, "grep", input, onUpdate);
 }
 
-export function writeFile(ctx: ExtensionToolContext, path: string, content: string, onUpdate?: Update) {
+export function writeFile(
+  ctx: ExtensionToolContext,
+  path: string,
+  content: string,
+  onUpdate?: Update,
+) {
   return callPi(ctx, "write", { path, content }, onUpdate);
 }
 
@@ -53,6 +67,7 @@ export function replaceText(
   onUpdate?: Update,
 ) {
   const { path, oldText, newText, replaceAll, reason } = replacement;
+
   return callPi(
     ctx,
     "edit",
@@ -72,8 +87,10 @@ export function runShell(ctx: ExtensionToolContext, request: ShellRequest, onUpd
 
 export async function applyPatch(ctx: ExtensionToolContext, patch: string, signal?: AbortSignal) {
   signal?.throwIfAborted();
-  if (Buffer.byteLength(patch) > MAX_PATCH_BYTES)
+  if (Buffer.byteLength(patch) > MAX_PATCH_BYTES) {
     throw new Error(`Patch exceeds the ${String(MAX_PATCH_BYTES)}-byte limit.`);
+  }
+
   // A private input file keeps source text out of shell syntax and argv limits.
   const directory = await mkdtemp(join(tmpdir(), "studio-codex-patch-"));
   try {
@@ -96,7 +113,9 @@ export async function applyPatch(ctx: ExtensionToolContext, patch: string, signa
     });
     const applied =
       !outcome.isError &&
-      outcome.content.some((item) => item.type === "text" && item.text.startsWith(`${patchSuccess}\n`));
+      outcome.content.some(
+        (item) => item.type === "text" && item.text.startsWith(`${patchSuccess}\n`),
+      );
     // Decoration travels outside shell stdout; the model receives the original
     // result and the transcript can replay the edit without reopening the file.
     const edits = applied
@@ -104,6 +123,7 @@ export async function applyPatch(ctx: ExtensionToolContext, patch: string, signa
           .then((raw) => patchEdits.parse(JSON.parse(raw)))
           .catch(() => undefined)
       : undefined;
+
     return {
       content: outcome.content,
       details: applied

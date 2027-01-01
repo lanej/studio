@@ -8,14 +8,22 @@ import { Type } from "typebox";
 import { z } from "zod";
 import { stateDirectory } from "../config/state.ts";
 import { isEntry, isMessageRole, PiEntryType, PiMessageRole } from "../integrations/pi-contract.ts";
-import { svgLimit, saveVisualization, verifyVisualization, visualizationPath } from "./svg-artifact.ts";
+import {
+  svgLimit,
+  saveVisualization,
+  verifyVisualization,
+  visualizationPath,
+} from "./svg-artifact.ts";
 
 export const svgTool = "render_svg";
 export const claudeSvgTool = "RenderSVG";
 export const insightTool = "show_insight";
 export const claudeInsightTool = "ShowInsight";
 const root = () => join(stateDirectory(), "artifacts", "visualizations");
-const receipt = z.object({ revision: z.string().regex(/^[a-f0-9]{64}$/u), summary: z.string().max(500) });
+const receipt = z.object({
+  revision: z.string().regex(/^[a-f0-9]{64}$/u),
+  summary: z.string().max(500),
+});
 const parameters = Type.Object(
   {
     title: Type.String({ minLength: 1, maxLength: 120 }),
@@ -30,9 +38,14 @@ function label(value: string) {
 }
 
 export function svgDefinition(
-  name: typeof svgTool | typeof claudeSvgTool | typeof insightTool | typeof claudeInsightTool = svgTool,
+  name:
+    | typeof svgTool
+    | typeof claudeSvgTool
+    | typeof insightTool
+    | typeof claudeInsightTool = svgTool,
 ) {
   const insight = name === insightTool || name === claudeInsightTool;
+
   return defineTool<typeof parameters, z.infer<typeof receipt> | undefined>({
     name,
     label: insight ? "Show insight" : "Render SVG",
@@ -49,12 +62,18 @@ export function svgDefinition(
     parameters,
     async execute(_id, args, signal) {
       const summary = label(args.summary);
-      if (summary.length === 0 || label(args.title).length === 0)
+      if (summary.length === 0 || label(args.title).length === 0) {
         throw new Error("Supply a visible title and summary.");
+      }
+
       const { revision, png } = await saveVisualization(root(), args.svg, signal);
+
       return {
         content: [
-          { type: "text", text: `${summary}\nVisualization: ${visualizationPath(root(), revision)}` },
+          {
+            type: "text",
+            text: `${summary}\nVisualization: ${visualizationPath(root(), revision)}`,
+          },
           { type: "image", mimeType: "image/png", data: png },
         ],
         details: { revision, summary },
@@ -72,6 +91,7 @@ export function svgDefinition(
           .join("\n");
         return new Text(theme.fg("error", message), 0, 0);
       }
+
       const { revision, summary } = saved.data;
       const path = visualizationPath(root(), revision);
       const link =
@@ -85,18 +105,30 @@ export function svgDefinition(
 
 function latest(entries: SessionEntry[], requested: string) {
   for (const entry of entries.toReversed()) {
-    if (!isEntry(entry, PiEntryType.Message)) continue;
+    if (!isEntry(entry, PiEntryType.Message)) {
+      continue;
+    }
+
     const message = entry.message;
     if (
       !isMessageRole(message, PiMessageRole.ToolResult) ||
       message.isError ||
       ![svgTool, claudeSvgTool, insightTool, claudeInsightTool].includes(message.toolName)
-    )
+    ) {
       continue;
+    }
+
     const saved = receipt.safeParse(message.details);
-    if (!saved.success || (requested !== "" && saved.data.revision !== requested)) continue;
-    const image = message.content.find((part) => part.type === "image" && part.mimeType === "image/png");
-    if (image?.type === "image") return { ...saved.data, image };
+    if (!saved.success || (requested !== "" && saved.data.revision !== requested)) {
+      continue;
+    }
+
+    const image = message.content.find(
+      (part) => part.type === "image" && part.mimeType === "image/png",
+    );
+    if (image?.type === "image") {
+      return { ...saved.data, image };
+    }
   }
   return undefined;
 }
@@ -106,16 +138,26 @@ export function registerSvgTool(pi: ExtensionAPI) {
   pi.registerTool({ ...svgDefinition(insightTool), modelOnlyAliases: [claudeInsightTool] });
   const replayType = "indie-visualization";
   pi.on("context", (event) => {
-    const messages = event.messages.filter((message) => message.role !== "custom" || message.customType !== replayType);
-    if (messages.length !== event.messages.length) return { messages };
+    const messages = event.messages.filter(
+      (message) => message.role !== "custom" || message.customType !== replayType,
+    );
+    if (messages.length !== event.messages.length) {
+      return { messages };
+    }
+
     return;
   });
   pi.registerMessageRenderer(replayType, (message, options, theme) => {
     const view = new Container();
     const replay = receipt.extend({ png: z.string() }).safeParse(message.details);
-    if (!replay.success) return new Text(theme.fg("error", "Invalid saved visualization."), 0, 0);
+    if (!replay.success) {
+      return new Text(theme.fg("error", "Invalid saved visualization."), 0, 0);
+    }
+
     const { summary, revision, png } = replay.data;
-    view.addChild(new Text(`${label(summary)}\n${selectorText(visualizationPath(root(), revision))}`, 0, 0));
+    view.addChild(
+      new Text(`${label(summary)}\n${selectorText(visualizationPath(root(), revision))}`, 0, 0),
+    );
     if (getCapabilities().images !== null && pi.getSettings().terminal?.showImages !== false) {
       view.addChild(
         new Image(
@@ -126,6 +168,7 @@ export function registerSvgTool(pi: ExtensionAPI) {
         ),
       );
     }
+
     return view;
   });
   pi.registerCommand("visualization", {
@@ -136,6 +179,7 @@ export function registerSvgTool(pi: ExtensionAPI) {
         ctx.ui.notify("No matching visualization on this conversation branch.", "info");
         return;
       }
+
       try {
         await verifyVisualization(root(), saved.revision);
         pi.sendMessage(
@@ -148,7 +192,10 @@ export function registerSvgTool(pi: ExtensionAPI) {
           { triggerTurn: false },
         );
       } catch (error) {
-        ctx.ui.notify(error instanceof Error ? error.message : "Could not reopen the visualization.", "error");
+        ctx.ui.notify(
+          error instanceof Error ? error.message : "Could not reopen the visualization.",
+          "error",
+        );
       }
     },
   });
@@ -156,9 +203,17 @@ export function registerSvgTool(pi: ExtensionAPI) {
 
 export async function latestVisualization(entries: SessionEntry[]) {
   const saved = latest(entries, "");
-  if (!saved) return;
+  if (!saved) {
+    return;
+  }
+
   await verifyVisualization(root(), saved.revision);
-  if (createHash("sha256").update(Buffer.from(saved.image.data, "base64")).digest("hex") !== saved.revision)
+  if (
+    createHash("sha256").update(Buffer.from(saved.image.data, "base64")).digest("hex") !==
+    saved.revision
+  ) {
     throw new Error("Visualization content changed.");
+  }
+
   return { summary: saved.summary, png: saved.image.data };
 }

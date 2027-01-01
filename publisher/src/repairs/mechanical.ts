@@ -19,13 +19,22 @@ export async function mechanicalConflicts(
   const toolVersion = (await workspace.git(["--version"])) + "; yaml@2.9.0";
   for (const path of paths) {
     const captured = await workspace.conflictInputs(path);
-    const id = store.add(repairId, round, path, yamlRecipe, captured.refs, toolVersion, captured.inputs);
+    const id = store.add(
+      repairId,
+      round,
+      path,
+      yamlRecipe,
+      captured.refs,
+      toolVersion,
+      captured.inputs,
+    );
     cases.set(path, id);
     if (!/\.ya?ml$/iu.test(path)) {
       store.decide(id, RecipeDecision.Declined, "File is not YAML");
       remaining.push(path);
       continue;
     }
+
     if (!captured.inputs) {
       store.decide(
         id,
@@ -35,11 +44,16 @@ export async function mechanicalConflicts(
       remaining.push(path);
       continue;
     }
+
     let expanded;
     try {
       expanded = expandInlineSequences(captured.inputs);
     } catch (error) {
-      store.decide(id, RecipeDecision.Declined, error instanceof Error ? error.message : "Unsupported YAML");
+      store.decide(
+        id,
+        RecipeDecision.Declined,
+        error instanceof Error ? error.message : "Unsupported YAML",
+      );
       remaining.push(path);
       continue;
     }
@@ -55,7 +69,13 @@ export async function mechanicalConflicts(
         remaining.push(path);
         continue;
       }
-      store.decide(id, RecipeDecision.Pending, "Candidate retained; applying to the isolated worktree", candidate);
+
+      store.decide(
+        id,
+        RecipeDecision.Pending,
+        "Candidate retained; applying to the isolated worktree",
+        candidate,
+      );
       await workspace.write(path, candidate);
       store.decide(
         id,
@@ -65,7 +85,11 @@ export async function mechanicalConflicts(
       );
       applied++;
     } catch (error) {
-      store.decide(id, RecipeDecision.Error, error instanceof Error ? error.message : "Mechanical resolver failed");
+      store.decide(
+        id,
+        RecipeDecision.Error,
+        error instanceof Error ? error.message : "Mechanical resolver failed",
+      );
       remaining.push(path);
     }
   }

@@ -22,7 +22,9 @@ import {
 import { FakeHostProvider, FakeLauncher } from "../src/testing.js";
 
 async function fixture() {
-  const directory = await mkdtemp(join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), "ei-"));
+  const directory = await mkdtemp(
+    join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), "ei-"),
+  );
   const context = create(CallContextSchema, {
     session: {
       providerId: "fake",
@@ -50,7 +52,10 @@ async function fixture() {
     workingDirectory: process.cwd(),
     title: "Documents",
   });
-  const manifest = fromJsonString(ConnectionManifestSchema, await readFile(workspace.manifestPath, "utf8"));
+  const manifest = fromJsonString(
+    ConnectionManifestSchema,
+    await readFile(workspace.manifestPath, "utf8"),
+  );
   const client = createClient(
     EditorInteropService,
     createConnectTransport({
@@ -72,6 +77,7 @@ async function fixture() {
     launchId: manifest.launchId,
   };
   await client.register({ context, version: { major: 1 }, editor }, options);
+
   async function result<S extends DescMessage>(
     initial: { value?: ValueChunk | undefined; nextCursor: string },
     schema: S,
@@ -81,11 +87,15 @@ async function fixture() {
     for (;;) {
       assert.ok(page.value !== undefined);
       pieces.push(page.value.data);
-      if (page.nextCursor === "") break;
+      if (page.nextCursor === "") {
+        break;
+      }
+
       page = await client.result({ context, cursor: page.nextCursor }, options);
     }
     return fromJsonString(schema, Buffer.concat(pieces).toString("utf8"));
   }
+
   return {
     directory,
     context,
@@ -112,11 +122,17 @@ await test("real Connect Unix loop preserves projections, atomic save result and
     assert.equal(header.part.case, "header");
     const item = await f.client.sync({ context: f.context, cursor: header.nextCursor }, f.options);
     assert.equal(item.part.case, "item");
-    const view = fromJsonString(DocumentViewSchema, Buffer.from(item.part.value.data).toString("utf8"));
+    const view = fromJsonString(
+      DocumentViewSchema,
+      Buffer.from(item.part.value.data).toString("utf8"),
+    );
     assert.equal(await readFile(view.projectionPath, "utf8"), "# Draft\nOriginal\n");
     const finalCursor = item.nextCursor;
     const complete = await f.client.sync({ context: f.context, cursor: finalCursor }, f.options);
-    assert.deepEqual(await f.client.sync({ context: f.context, cursor: finalCursor }, f.options), complete);
+    assert.deepEqual(
+      await f.client.sync({ context: f.context, cursor: finalCursor }, f.options),
+      complete,
+    );
     assert.equal(complete.part.case, "complete");
     const command = {
       operationId: "save-1",
@@ -124,7 +140,10 @@ await test("real Connect Unix loop preserves projections, atomic save result and
       expectedRevision: "revision-1",
       text: "# Draft\nEdited 🦉\n",
     };
-    const accepted = await f.result(await f.client.save({ context: f.context, command }, f.options), SaveResultSchema);
+    const accepted = await f.result(
+      await f.client.save({ context: f.context, command }, f.options),
+      SaveResultSchema,
+    );
     assert.equal(accepted.result.case, "accepted");
     assert.equal(await readFile(view.projectionPath, "utf8"), command.text);
     await f.client.save({ context: f.context, command }, f.options);
@@ -163,7 +182,10 @@ await test("wire rejects unregistered, forged, stale and schema-invalid requests
       text: "changed",
     };
     await assert.rejects(
-      f.client.save({ context: f.context, command }, { headers: { authorization: "Bearer wrong" } }),
+      f.client.save(
+        { context: f.context, command },
+        { headers: { authorization: "Bearer wrong" } },
+      ),
       /Invalid editor credential/,
     );
     await assert.rejects(
@@ -225,7 +247,10 @@ await test("wire rejects unregistered, forged, stale and schema-invalid requests
       f.host.setActiveOwner("owner-2");
       return Promise.resolve();
     };
-    const refused = await f.result(await f.client.save({ context: f.context, command }, f.options), SaveResultSchema);
+    const refused = await f.result(
+      await f.client.save({ context: f.context, command }, f.options),
+      SaveResultSchema,
+    );
     assert.equal(refused.result.case, "rejected");
     assert.equal(f.host.saveEffects, 0);
   } finally {
@@ -254,15 +279,24 @@ await test("lost committed reply resolves the original witness without rolling b
       }),
     );
     f.host.afterCommit = undefined;
-    const recovered = await f.result(await f.client.save({ context: f.context, command }, f.options), SaveResultSchema);
+    const recovered = await f.result(
+      await f.client.save({ context: f.context, command }, f.options),
+      SaveResultSchema,
+    );
     assert.equal(recovered.result.case, "accepted");
     assert.equal(recovered.result.value.document?.revision, committed.revision);
     assert.equal(f.host.documents()[0]?.text, "newer writer");
     assert.equal(f.host.saveEffects, 1);
     const header = await f.client.sync({ context: f.context }, f.options);
     const item = await f.client.sync({ context: f.context, cursor: header.nextCursor }, f.options);
-    if (item.part.case !== "item") throw new Error("Expected document");
-    const view = fromJsonString(DocumentViewSchema, Buffer.from(item.part.value.data).toString("utf8"));
+    if (item.part.case !== "item") {
+      throw new Error("Expected document");
+    }
+
+    const view = fromJsonString(
+      DocumentViewSchema,
+      Buffer.from(item.part.value.data).toString("utf8"),
+    );
     assert.equal(await readFile(view.projectionPath, "utf8"), "newer writer");
   } finally {
     await f.close();
@@ -279,11 +313,20 @@ await test("manual close suppresses automatic reopening and explicit reopen rota
     const reopened = await f.workspace.open();
     assert.equal(reopened.state, "open");
     assert.equal(f.launcher.requests.length, 2);
-    const current = fromJsonString(ConnectionManifestSchema, await readFile(f.workspace.manifestPath, "utf8"));
+    const current = fromJsonString(
+      ConnectionManifestSchema,
+      await readFile(f.workspace.manifestPath, "utf8"),
+    );
     assert.notEqual(current.bearerToken, f.manifest.bearerToken);
-    await assert.rejects(f.client.sync({ context: f.context }, f.options), /Invalid editor credential/);
     await assert.rejects(
-      f.client.sync({ context: f.context }, { headers: { authorization: `Bearer ${current.bearerToken}` } }),
+      f.client.sync({ context: f.context }, f.options),
+      /Invalid editor credential/,
+    );
+    await assert.rejects(
+      f.client.sync(
+        { context: f.context },
+        { headers: { authorization: `Bearer ${current.bearerToken}` } },
+      ),
       /Register/,
     );
   } finally {
@@ -344,6 +387,7 @@ for (const stage of ["inspect", "uncertain reconciliation"]) {
           return release.promise;
         };
       }
+
       const opening = f.workspace.open();
       await started.promise;
       const rejected = assert.rejects(opening, /Workspace is disposed/);
@@ -352,8 +396,16 @@ for (const stage of ["inspect", "uncertain reconciliation"]) {
       await rejected;
       await disposal;
       assert.equal(await readFile(f.workspace.manifestPath, "utf8"), before);
-      assert.equal(f.launcher.requests.length, 1, "No additional pane launch after shutdown begins");
-      assert.equal(reconciliations, stage === "inspect" ? 0 : 1, "Only an already-started reconciliation may finish");
+      assert.equal(
+        f.launcher.requests.length,
+        1,
+        "No additional pane launch after shutdown begins",
+      );
+      assert.equal(
+        reconciliations,
+        stage === "inspect" ? 0 : 1,
+        "Only an already-started reconciliation may finish",
+      );
     } finally {
       release.resolve({ state: "closed" });
       await f.close();
@@ -379,27 +431,45 @@ await test("fresh explicit save retries reconstruct long active and completed re
     let partial: { value?: ValueChunk | undefined; nextCursor: string } = first;
     for (let page = 0; page < 3; page++) {
       assert.notEqual(partial.nextCursor, "");
-      partial = await f.client.result({ context: f.context, cursor: partial.nextCursor }, f.options);
+      partial = await f.client.result(
+        { context: f.context, cursor: partial.nextCursor },
+        f.options,
+      );
     }
     const originalOutstanding = partial.nextCursor;
     assert.notEqual(originalOutstanding, "");
     // Both replies are discarded, as when the editor times out and drops its stage.
-    const lost = await f.client.result({ context: f.context, cursor: originalOutstanding }, f.options);
+    const lost = await f.client.result(
+      { context: f.context, cursor: originalOutstanding },
+      f.options,
+    );
     assert.notEqual(lost.nextCursor, "", "The result must exceed four continuation pages");
-    assert.deepEqual(await f.client.result({ context: f.context, cursor: originalOutstanding }, f.options), lost);
+    assert.deepEqual(
+      await f.client.result({ context: f.context, cursor: originalOutstanding }, f.options),
+      lost,
+    );
     const restarted = await f.client.save({ context: f.context, command }, f.options);
     assert.deepEqual(restarted, first);
     const forged = `${first.nextCursor.slice(0, -1)}${first.nextCursor.endsWith("0") ? "1" : "0"}`;
-    await assert.rejects(f.client.result({ context: f.context, cursor: forged }, f.options), /expired/);
+    await assert.rejects(
+      f.client.result({ context: f.context, cursor: forged }, f.options),
+      /expired/,
+    );
     assert.equal(invocations, 1, "The retained immutable result must not invoke the host again");
-    assert.deepEqual(await f.client.result({ context: f.context, cursor: originalOutstanding }, f.options), lost);
+    assert.deepEqual(
+      await f.client.result({ context: f.context, cursor: originalOutstanding }, f.options),
+      lost,
+    );
     const bytes: Uint8Array[] = [];
     let page: { value?: ValueChunk | undefined; nextCursor: string } = restarted;
     let finalCursor = "";
     for (;;) {
       assert.ok(page.value !== undefined);
       bytes.push(page.value.data);
-      if (page.nextCursor === "") break;
+      if (page.nextCursor === "") {
+        break;
+      }
+
       finalCursor = page.nextCursor;
       page = await f.client.result({ context: f.context, cursor: page.nextCursor }, f.options);
     }
@@ -407,7 +477,10 @@ await test("fresh explicit save retries reconstruct long active and completed re
     assert.equal(reconstructed.result.case, "accepted");
     assert.equal(reconstructed.result.value.document?.text, command.text);
     assert.equal(invocations, 1);
-    assert.deepEqual(await f.client.result({ context: f.context, cursor: finalCursor }, f.options), page);
+    assert.deepEqual(
+      await f.client.result({ context: f.context, cursor: finalCursor }, f.options),
+      page,
+    );
     // A lost final reply with no retained client stage reads the durable witness anew.
     const completedRetry = await f.result(
       await f.client.save({ context: f.context, command }, f.options),

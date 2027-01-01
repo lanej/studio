@@ -21,7 +21,10 @@ export function terminalColor(name: string): string {
     border: sage.vars.framePassiveBorder,
     "selection.bg": sage.colors.selectedBg,
   };
-  return (aliases[name] ?? studioTheme[name] ?? palette[name] ?? name).replace(/^#/u, "").toLowerCase();
+
+  return (aliases[name] ?? studioTheme[name] ?? palette[name] ?? name)
+    .replace(/^#/u, "")
+    .toLowerCase();
 }
 
 export function flat(text: string): string {
@@ -33,8 +36,8 @@ export function outputArgument(): string | undefined {
 }
 
 export function temporary(prefix: string): Promise<string> {
-  return mkdtemp(join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), prefix)).then((path) =>
-    realpath(path),
+  return mkdtemp(join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), prefix)).then(
+    (path) => realpath(path),
   );
 }
 
@@ -46,11 +49,23 @@ export async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(path, "utf8"));
 }
 
-export function seedSession(source: string, env: NodeJS.ProcessEnv, args: string[] = []): Promise<string> {
-  return run(process.execPath, ["--no-env-file", "-e", source, ...args], { cwd: root, env, timeout: 30_000 });
+export function seedSession(
+  source: string,
+  env: NodeJS.ProcessEnv,
+  args: string[] = [],
+): Promise<string> {
+  return run(process.execPath, ["--no-env-file", "-e", source, ...args], {
+    cwd: root,
+    env,
+    timeout: 30_000,
+  });
 }
 
-export async function configurePi(env: NodeJS.ProcessEnv, agent: string, packageRoot = root): Promise<void> {
+export async function configurePi(
+  env: NodeJS.ProcessEnv,
+  agent: string,
+  packageRoot = root,
+): Promise<void> {
   await run(
     process.execPath,
     [
@@ -122,14 +137,20 @@ export const completionSchema = z.object({
   messages: z.array(
     z.object({
       role: z.string(),
-      content: z.union([z.string(), z.array(z.object({ text: z.string().optional() })), z.null()]).optional(),
-      tool_calls: z.array(z.object({ id: z.string(), function: z.object({ name: z.string() }) })).optional(),
+      content: z
+        .union([z.string(), z.array(z.object({ text: z.string().optional() })), z.null()])
+        .optional(),
+      tool_calls: z
+        .array(z.object({ id: z.string(), function: z.object({ name: z.string() }) }))
+        .optional(),
       tool_call_id: z.string().optional(),
     }),
   ),
   tools: z.array(z.object({ function: z.object({ name: z.string() }) })).optional(),
 });
+
 export type Completion = z.infer<typeof completionSchema>;
+
 export type CompletionMessage = Completion["messages"][number];
 
 export function messageText(message: CompletionMessage): string {
@@ -146,6 +167,7 @@ export function complete(delta: object, model = "tiny", stopping = "stop"): Resp
     model,
     choices: [{ index: 0, delta, finish_reason: stopping }],
   };
+
   return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
     headers: { "content-type": "text/event-stream" },
   });
@@ -154,7 +176,14 @@ export function complete(delta: object, model = "tiny", stopping = "stop"): Resp
 export function tool(name: string, argumentsValue: unknown, id = name) {
   return {
     role: "assistant",
-    tool_calls: [{ index: 0, id, type: "function", function: { name, arguments: JSON.stringify(argumentsValue) } }],
+    tool_calls: [
+      {
+        index: 0,
+        id,
+        type: "function",
+        function: { name, arguments: JSON.stringify(argumentsValue) },
+      },
+    ],
   };
 }
 
@@ -170,8 +199,11 @@ type TerminalOptions = {
   launcher?: string | undefined;
   args?: string[];
 };
+
 type Frame = [top: number, bottom: number, left: number, right: number];
+
 type Selection = [row: number, column: number, label: string];
+
 const beginSynchronizedOutput = "\x1b[?2026h";
 const endSynchronizedOutput = "\x1b[?2026l";
 
@@ -196,9 +228,14 @@ export class PiTerminal {
       args = [],
     } = options;
     this.output = output;
-    this.screen = new TerminalScreen(columns, rows, { ...sageCaptureTheme, source: "terminal-emulator" }, (reply) => {
-      this.pty.send(reply);
-    });
+    this.screen = new TerminalScreen(
+      columns,
+      rows,
+      { ...sageCaptureTheme, source: "terminal-emulator" },
+      (reply) => {
+        this.pty.send(reply);
+      },
+    );
     this.pty = new NativePty(
       [
         options.launcher ?? join(root, "scripts/indie"),
@@ -220,13 +257,19 @@ export class PiTerminal {
         rows,
         onData: (data) => {
           const modes =
-            this.#modePrefix + Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString("latin1");
+            this.#modePrefix +
+            Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString("latin1");
           const begin = modes.lastIndexOf(beginSynchronizedOutput);
           const end = modes.lastIndexOf(endSynchronizedOutput);
-          if (begin !== end) this.#synchronizedOutput = begin > end;
+          if (begin !== end) {
+            this.#synchronizedOutput = begin > end;
+          }
+
           this.#modePrefix = modes.slice(1 - beginSynchronizedOutput.length);
           this.screen.feed(data).catch((cause: unknown) => {
-            this.#screenFailure ??= new Error("Could not reconstruct native terminal output", { cause });
+            this.#screenFailure ??= new Error("Could not reconstruct native terminal output", {
+              cause,
+            });
           });
         },
       },
@@ -242,7 +285,10 @@ export class PiTerminal {
 
   async pump(ms = 50): Promise<void> {
     await this.pty.pump(ms);
-    if (this.#screenFailure !== undefined) throw this.#screenFailure;
+    if (this.#screenFailure !== undefined) {
+      throw this.#screenFailure;
+    }
+
     await this.screen.settled();
   }
 
@@ -250,12 +296,22 @@ export class PiTerminal {
     return this.screen.display.join("\n");
   }
 
-  async wait(predicate: () => boolean | Promise<boolean>, description: string, timeout = 8_000): Promise<void> {
+  async wait(
+    predicate: () => boolean | Promise<boolean>,
+    description: string,
+    timeout = 8_000,
+  ): Promise<void> {
     const deadline = performance.now() + timeout;
     do {
       await this.pump();
-      if (!this.#synchronizedOutput && (await predicate())) return;
-    } while (performance.now() < deadline && this.process.exitCode === null && this.process.signalCode === null);
+      if (!this.#synchronizedOutput && (await predicate())) {
+        return;
+      }
+    } while (
+      performance.now() < deadline &&
+      this.process.exitCode === null &&
+      this.process.signalCode === null
+    );
     await this.capture("failure").catch((error: unknown) => {
       console.error("Could not retain terminal evidence", error);
     });
@@ -272,7 +328,9 @@ export class PiTerminal {
   }
 
   async keys(keys: Iterable<string>): Promise<void> {
-    for (const key of keys) await this.send(key);
+    for (const key of keys) {
+      await this.send(key);
+    }
   }
 
   async resize(columns: number, rows: number): Promise<void> {
@@ -283,7 +341,10 @@ export class PiTerminal {
   }
 
   async capture(name: string, rows?: { firstRow: number; lastRow: number }): Promise<void> {
-    if (this.output === undefined) return;
+    if (this.output === undefined) {
+      return;
+    }
+
     await this.screen.settled();
     await mkdir(this.output, { recursive: true });
     const prefix = join(this.output, `${name}-${String(this.screen.columns)}`);
@@ -301,13 +362,26 @@ export class PiTerminal {
   findAttachedFrame(title?: string): Frame | undefined {
     for (let top = this.screen.rows - 1; top >= 0; top--) {
       const header = this.screen.rowText(top);
-      if (!header.startsWith("╭") || (title !== undefined && !header.includes(title))) continue;
+      if (!header.startsWith("╭") || (title !== undefined && !header.includes(title))) {
+        continue;
+      }
+
       const right = this.screen.findText(top, "╮")[0]?.[0];
-      if (right === undefined) continue;
+      if (right === undefined) {
+        continue;
+      }
+
       for (let bottom = top + 1; bottom < this.screen.rows; bottom++) {
-        if (this.screen.cell(bottom, 0).data === "╰" && this.screen.cell(bottom, right).data === "╯")
+        if (
+          this.screen.cell(bottom, 0).data === "╰" &&
+          this.screen.cell(bottom, right).data === "╯"
+        ) {
           return [top, bottom, 0, right];
-        if (this.screen.cell(bottom, 0).data !== "│") break;
+        }
+
+        if (this.screen.cell(bottom, 0).data !== "│") {
+          break;
+        }
       }
     }
     return undefined;
@@ -315,9 +389,15 @@ export class PiTerminal {
 
   inspectorLines(): string[] {
     const frame = this.findAttachedFrame();
-    if (frame === undefined) return [];
+    if (frame === undefined) {
+      return [];
+    }
+
     const [top, bottom, left, right] = frame;
-    return Array.from({ length: bottom - top - 1 }, (_, row) => this.screen.rowText(top + 1 + row, left + 1, right));
+
+    return Array.from({ length: bottom - top - 1 }, (_, row) =>
+      this.screen.rowText(top + 1 + row, left + 1, right),
+    );
   }
 
   async inspectorContains(text: string): Promise<void> {
@@ -335,7 +415,10 @@ export class PiTerminal {
         ?.slice(2);
     for (let count = 0; count < 32; count++) {
       const previous = selected();
-      if (previous?.startsWith(label) === true) return;
+      if (previous?.startsWith(label) === true) {
+        return;
+      }
+
       await this.send("\t");
       await this.wait(
         () => selected() !== undefined && selected() !== previous,
@@ -349,14 +432,19 @@ export class PiTerminal {
     const frame = this.findAttachedFrame(title);
     assert(frame !== undefined, this.text());
     const [top, bottom, left, right] = frame;
-    const lines = Array.from({ length: bottom - top + 1 }, (_, row) => this.screen.rowText(top + row, left + 1, right));
+    const lines = Array.from({ length: bottom - top + 1 }, (_, row) =>
+      this.screen.rowText(top + row, left + 1, right),
+    );
     assert(
-      (footer === undefined ? ["Esc close", "? keys"] : [footer]).some((hint) => lines.at(-2)?.includes(hint) === true),
+      (footer === undefined ? ["Esc close", "? keys"] : [footer]).some(
+        (hint) => lines.at(-2)?.includes(hint) === true,
+      ),
       this.text(),
     );
     assert(
       Array.from({ length: bottom - top - 1 }, (_, row) => top + 1 + row).every(
-        (row) => this.screen.cell(row, left).data === "│" && this.screen.cell(row, right).data === "│",
+        (row) =>
+          this.screen.cell(row, left).data === "│" && this.screen.cell(row, right).data === "│",
       ),
       this.text(),
     );
@@ -369,7 +457,8 @@ export class PiTerminal {
     text: string,
     { fg, bg, bold, lines }: { fg?: string; bg?: string; bold?: boolean; lines?: number[] } = {},
   ): void {
-    const color = (name: string | undefined) => (name === undefined ? undefined : terminalColor(name));
+    const color = (name: string | undefined) =>
+      name === undefined ? undefined : terminalColor(name);
     const expectedFg = color(fg);
     const expectedBg = color(bg);
     const display = this.screen.display;
@@ -383,8 +472,9 @@ export class PiTerminal {
               (expectedBg === undefined || cell.bg.toLowerCase() === expectedBg) &&
               (bold === undefined || cell.bold === bold),
           )
-        )
+        ) {
           return;
+        }
       }
     }
     assert.fail(
@@ -397,7 +487,9 @@ export class PiTerminal {
     for (let row = 0; row < this.screen.rows; row++) {
       for (const heading of ["│ Implementation", "│ Specification"]) {
         const divider = this.screen.findText(row, heading, firstColumn)[0]?.[0];
-        if (divider !== undefined) return divider;
+        if (divider !== undefined) {
+          return divider;
+        }
       }
     }
     return undefined;
@@ -410,19 +502,29 @@ export class PiTerminal {
 
   railText(): string {
     const start = this.railStart();
+
     return start === undefined
       ? ""
-      : Array.from({ length: this.screen.rows }, (_, row) => this.screen.rowText(row, start)).join("\n");
+      : Array.from({ length: this.screen.rows }, (_, row) => this.screen.rowText(row, start)).join(
+          "\n",
+        );
   }
 
   waitForRail(): Promise<void> {
-    return this.wait(() => this.railStart() !== undefined, "The native console did not show a right status column");
+    return this.wait(
+      () => this.railStart() !== undefined,
+      "The native console did not show a right status column",
+    );
   }
 
   workerFrame(title: string): { rows: string[]; header: number; footer: number } {
     const width = this.railDivider() ?? this.screen.columns;
-    const rows = Array.from({ length: this.screen.rows }, (_, row) => this.screen.rowText(row, 0, width));
-    const header = rows.findIndex((row) => row.includes(title) && row.startsWith("╭") && row.endsWith("╮"));
+    const rows = Array.from({ length: this.screen.rows }, (_, row) =>
+      this.screen.rowText(row, 0, width),
+    );
+    const header = rows.findIndex(
+      (row) => row.includes(title) && row.startsWith("╭") && row.endsWith("╮"),
+    );
     assert(header >= 0, this.text());
     const footer = rows.findIndex((row, index) => index > header && row.startsWith("╰"));
     assert(rows[footer]?.endsWith("╯") === true, this.text());
@@ -431,8 +533,9 @@ export class PiTerminal {
       this.text(),
     );
     for (const row of [header, footer]) {
-      for (const corner of row === header ? ["╭", "╮"] : ["╰", "╯"])
+      for (const corner of row === header ? ["╭", "╮"] : ["╰", "╯"]) {
         this.assertStyledText(corner, { fg: "border", lines: [row] });
+      }
     }
     return { rows, header, footer };
   }
@@ -441,7 +544,10 @@ export class PiTerminal {
     const { rows, header, footer } = this.workerFrame("Worker question");
     assert(header > 0 && rows.slice(0, header).some((line) => line.trim() !== ""), this.text());
     assert(
-      rows.every((row) => !row.includes("Brief & acceptance") && !row.includes("↗ Answer operator decision")),
+      rows.every(
+        (row) =>
+          !row.includes("Brief & acceptance") && !row.includes("↗ Answer operator decision"),
+      ),
       this.text(),
     );
     const content = flat(
@@ -455,14 +561,16 @@ export class PiTerminal {
       assert(rows[footer + 1]?.startsWith("─") === true, this.text());
       assert(flat(rows.slice(footer + 2).join(" ")).startsWith(draft), this.text());
     }
+
     this.assertStyledText("Worker question", {
       fg: "status.warning",
       bg: "surface.raised",
       bold: true,
       lines: [header],
     });
-    for (const hint of ["Enter submit", "Ctrl+Enter newline", "Esc cancel"])
+    for (const hint of ["Enter submit", "Ctrl+Enter newline", "Esc cancel"]) {
       this.assertStyledText(hint, { fg: "muted", bg: "surface.raised", lines: [footer] });
+    }
   }
 
   boardRows(): string[][] {
@@ -481,7 +589,9 @@ export class PiTerminal {
     for (const [y, cells] of this.boardRows().entries()) {
       for (const [column, cell] of cells.entries()) {
         const label = this.rowLabel(cell);
-        if (cell.trimStart().startsWith("› ") && label !== undefined) return [y, column, label];
+        if (cell.trimStart().startsWith("› ") && label !== undefined) {
+          return [y, column, label];
+        }
       }
     }
     return undefined;
@@ -497,7 +607,10 @@ export class PiTerminal {
   async selectRow(label: string): Promise<void> {
     const positions = () => {
       const selected = this.boardSelection();
-      if (selected === undefined) return undefined;
+      if (selected === undefined) {
+        return undefined;
+      }
+
       const target = this.boardRows().findIndex((row) => {
         const cell = row[selected[1]];
         const observed = cell === undefined ? undefined : this.rowLabel(cell);
@@ -505,11 +618,17 @@ export class PiTerminal {
       });
       return target < 0 ? undefined : { current: selected[0], target };
     };
-    await this.wait(() => positions() !== undefined, `Missing ${label} in the active inspector column`);
+    await this.wait(
+      () => positions() !== undefined,
+      `Missing ${label} in the active inspector column`,
+    );
     for (let row = 0; row < this.screen.rows; row++) {
       const position = positions();
       assert(position !== undefined, this.text());
-      if (position.current === position.target) return;
+      if (position.current === position.target) {
+        return;
+      }
+
       await this.send(position.current < position.target ? "j" : "k");
       await this.wait(
         () => positions()?.current !== position.current && positions() !== undefined,
@@ -534,12 +653,22 @@ export function* kittyPngs(raw: Buffer): Generator<Buffer> {
   for (const command of raw.toString("latin1").split("\x1b_G").slice(1)) {
     const terminator = command.indexOf("\x1b\\");
     const separator = command.indexOf(";");
-    if (separator === -1 || terminator < separator) continue;
+    if (separator === -1 || terminator < separator) {
+      continue;
+    }
+
     const controls = command.slice(0, separator).split(",");
     const payload = command.slice(separator + 1, terminator);
-    if (!/^[A-Za-z0-9+/=]+$/u.test(payload)) continue;
-    if (controls.includes("f=100")) parts = [payload];
-    else if (parts.length > 0) parts.push(payload);
+    if (!/^[A-Za-z0-9+/=]+$/u.test(payload)) {
+      continue;
+    }
+
+    if (controls.includes("f=100")) {
+      parts = [payload];
+    } else if (parts.length > 0) {
+      parts.push(payload);
+    }
+
     if (parts.length > 0 && !controls.includes("m=1")) {
       yield Buffer.from(parts.join(""), "base64");
       parts = [];

@@ -22,7 +22,9 @@ const CursorSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 type Cursor = Static<typeof CursorSchema>;
+
 const StatusSchema = Type.Object(
   {
     nextPollAt: Type.Integer(),
@@ -31,6 +33,7 @@ const StatusSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 type Status = Static<typeof StatusSchema>;
 
 export class NotificationStore {
@@ -41,23 +44,42 @@ export class NotificationStore {
   ) {}
 
   cursor(account: string): Cursor {
-    const row = this.db.prepare("SELECT data FROM notification_cursors WHERE account=?").get(account);
-    if (!row) return { since: 0, page: 1 };
+    const row = this.db
+      .prepare("SELECT data FROM notification_cursors WHERE account=?")
+      .get(account);
+    if (!row) {
+      return { since: 0, page: 1 };
+    }
+
     const value: unknown = JSON.parse(String(row["data"]));
-    if (!Check(CursorSchema, value)) throw new Error("Invalid notification cursor");
+    if (!Check(CursorSchema, value)) {
+      throw new Error("Invalid notification cursor");
+    }
+
     return value;
   }
 
   status(): Status {
-    const row = this.db.prepare("SELECT value FROM settings WHERE key='github_notification_monitor'").get();
-    if (!row) return { nextPollAt: 0 };
+    const row = this.db
+      .prepare("SELECT value FROM settings WHERE key='github_notification_monitor'")
+      .get();
+    if (!row) {
+      return { nextPollAt: 0 };
+    }
+
     const value: unknown = JSON.parse(String(row["value"]));
-    if (!Check(StatusSchema, value)) throw new Error("Invalid notification monitor status");
+    if (!Check(StatusSchema, value)) {
+      throw new Error("Invalid notification monitor status");
+    }
+
     return value;
   }
 
   statusResult(value: Status): void {
-    if (!Check(StatusSchema, value)) throw new Error("Invalid notification monitor status");
+    if (!Check(StatusSchema, value)) {
+      throw new Error("Invalid notification monitor status");
+    }
+
     const old = this.status();
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -66,11 +88,15 @@ export class NotificationStore {
           "INSERT INTO settings(key,value) VALUES('github_notification_monitor',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
         )
         .run(JSON.stringify(value));
-      if (old.lastError !== value.lastError)
+      if (old.lastError !== value.lastError) {
         this.event(
-          value.lastError === undefined ? "notification_monitor_recovered" : "notification_monitor_unavailable",
+          value.lastError === undefined
+            ? "notification_monitor_recovered"
+            : "notification_monitor_unavailable",
           value.lastError === undefined ? "GitHub notification access recovered" : value.lastError,
         );
+      }
+
       this.db.exec("COMMIT");
     } catch (error) {
       this.db.exec("ROLLBACK");
@@ -80,8 +106,9 @@ export class NotificationStore {
 
   eligible(): boolean {
     return (
-      this.db.prepare("SELECT id FROM tracked_prs WHERE enabled=1 AND tracking_state='archived' LIMIT 1").get() !==
-      undefined
+      this.db
+        .prepare("SELECT id FROM tracked_prs WHERE enabled=1 AND tracking_state='archived' LIMIT 1")
+        .get() !== undefined
     );
   }
 
@@ -89,29 +116,47 @@ export class NotificationStore {
     const cursor = this.cursor(account),
       next: Cursor = { ...cursor };
     if (page.notModified) {
-      if (cursor.page !== 1) throw new Error("Unexpected conditional response during pagination");
+      if (cursor.page !== 1) {
+        throw new Error("Unexpected conditional response during pagination");
+      }
+
       return;
     }
+
     if (cursor.page === 1) {
       next.scanStartedAt = page.serverTime ?? this.now();
       delete next.scanModified;
-      if (page.lastModified !== undefined) next.scanModified = page.lastModified;
+      if (page.lastModified !== undefined) {
+        next.scanModified = page.lastModified;
+      }
     }
-    if (page.more) next.page++;
-    else {
+
+    if (page.more) {
+      next.page++;
+    } else {
       next.since = Math.max(cursor.since, (next.scanStartedAt ?? this.now()) - 60000);
       next.page = 1;
-      if (next.scanModified === undefined) delete next.lastModified;
-      else next.lastModified = next.scanModified;
+      if (next.scanModified === undefined) {
+        delete next.lastModified;
+      } else {
+        next.lastModified = next.scanModified;
+      }
+
       delete next.scanStartedAt;
       delete next.scanModified;
     }
+
     this.db.exec("BEGIN IMMEDIATE");
     try {
       for (const update of page.updates) {
-        if (update.prUrl === undefined) continue;
+        if (update.prUrl === undefined) {
+          continue;
+        }
+
         const pr = this.db
-          .prepare("SELECT id FROM tracked_prs WHERE url=? AND enabled=1 AND tracking_state='archived'")
+          .prepare(
+            "SELECT id FROM tracked_prs WHERE url=? AND enabled=1 AND tracking_state='archived'",
+          )
           .get(trackedPRURL(this.db, update.prUrl));
         if (
           pr &&
@@ -120,12 +165,13 @@ export class NotificationStore {
               .prepare("INSERT OR IGNORE INTO notification_seen VALUES(?,?,?)")
               .run(account, update.id, update.updatedAt).changes,
           ) > 0
-        )
+        ) {
           this.db
             .prepare(
               "INSERT INTO notification_refreshes(pr_id,revision,next_check_ms) VALUES(?,?,0) ON CONFLICT(pr_id) DO UPDATE SET revision=max(revision,excluded.revision),next_check_ms=CASE WHEN excluded.revision>revision THEN 0 ELSE next_check_ms END",
             )
             .run(String(pr["id"]), update.updatedAt);
+        }
       }
       this.db
         .prepare(
@@ -140,7 +186,9 @@ export class NotificationStore {
   }
 
   nextRefreshAt(): number | undefined {
-    const value = this.db.prepare("SELECT min(next_check_ms) AS next FROM notification_refreshes").get()?.["next"];
+    const value = this.db
+      .prepare("SELECT min(next_check_ms) AS next FROM notification_refreshes")
+      .get()?.["next"];
     return typeof value === "number" ? value : undefined;
   }
 
@@ -155,7 +203,9 @@ export class NotificationStore {
   }
 
   finish(id: string, revision: number): void {
-    this.db.prepare("DELETE FROM notification_refreshes WHERE pr_id=? AND revision=?").run(id, revision);
+    this.db
+      .prepare("DELETE FROM notification_refreshes WHERE pr_id=? AND revision=?")
+      .run(id, revision);
   }
 
   defer(id: string, revision: number): void {
@@ -185,15 +235,22 @@ export class NotificationService {
   start(scheduler: WorkScheduler): void {
     this.task = scheduler.task("notification-flush", async () => {
       await this.flush();
-      if (this.stopped) return undefined;
+      if (this.stopped) {
+        return undefined;
+      }
+
       const now = this.now();
       const deadlines: number[] = [];
       if (this.store.eligible()) {
         const at = this.store.status().nextPollAt;
         deadlines.push(at > now ? at : now + 30000);
       }
+
       const refresh = this.store.nextRefreshAt();
-      if (refresh !== undefined) deadlines.push(Math.max(now, refresh));
+      if (refresh !== undefined) {
+        deadlines.push(Math.max(now, refresh));
+      }
+
       return deadlines.length === 0 ? undefined : Math.min(...deadlines);
     });
     this.task.wake();
@@ -204,8 +261,14 @@ export class NotificationService {
   }
 
   flush(): Promise<void> {
-    if (this.work) return this.work;
-    if (this.isStopped()) return Promise.resolve();
+    if (this.work) {
+      return this.work;
+    }
+
+    if (this.isStopped()) {
+      return Promise.resolve();
+    }
+
     this.work = this.run().finally(() => {
       this.work = undefined;
     });
@@ -225,45 +288,68 @@ export class NotificationService {
           const query = {
             since: cursor.since,
             page: cursor.page,
-            ...(cursor.page === 1 && cursor.lastModified !== undefined ? { lastModified: cursor.lastModified } : {}),
+            ...(cursor.page === 1 && cursor.lastModified !== undefined
+              ? { lastModified: cursor.lastModified }
+              : {}),
           };
           const page = await this.reader.page(query, controller.signal);
-          if (this.isStopped()) return;
+          if (this.isStopped()) {
+            return;
+          }
+
           this.store.page(account, page);
           interval = page.pollSeconds;
-          if (!page.more) break;
+          if (!page.more) {
+            break;
+          }
         }
-        if (!this.isStopped())
+        if (!this.isStopped()) {
           this.store.statusResult({
             nextPollAt: this.now() + Math.max(60, interval) * 1000,
             account,
           });
+        }
       } catch (error) {
-        if (!this.isStopped())
+        if (!this.isStopped()) {
           this.store.statusResult({
             nextPollAt: Math.max(
               this.now() + 60000,
               error instanceof NotificationAccessError ? (error.retryAt ?? 0) : 0,
             ),
-            lastError: error instanceof Error ? error.message.slice(0, 500) : "GitHub notification access unavailable",
+            lastError:
+              error instanceof Error
+                ? error.message.slice(0, 500)
+                : "GitHub notification access unavailable",
           });
+        }
       } finally {
         this.controller = undefined;
       }
     }
+
     for (const request of this.store.pending()) {
-      if (this.isStopped()) return;
+      if (this.isStopped()) {
+        return;
+      }
+
       const before = this.tracking.store.pr(request.id);
       if (before.state !== TrackingState.Archived || !before.enabled) {
         this.store.finish(request.id, request.revision);
         continue;
       }
+
       try {
         await this.tracking.refresh(request.id);
-        if (this.isStopped()) return;
+        if (this.isStopped()) {
+          return;
+        }
+
         const pr = this.tracking.store.pr(request.id);
-        if (pr.lastRefreshError) this.store.defer(request.id, request.revision);
-        else this.store.finish(request.id, request.revision);
+        if (pr.lastRefreshError) {
+          this.store.defer(request.id, request.revision);
+        } else {
+          this.store.finish(request.id, request.revision);
+        }
       } catch {
         this.store.defer(request.id, request.revision);
       }

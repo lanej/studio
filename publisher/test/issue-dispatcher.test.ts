@@ -36,21 +36,35 @@ test("Codex dispatcher checkpoints session before turn and reconciles structured
         JSON.parse(content),
       );
       methods.push(request.method);
-      if (request.id === undefined) return;
+      if (request.id === undefined) {
+        return;
+      }
+
       let response: unknown = {};
-      if (request.method === "initialize")
+      if (request.method === "initialize") {
         response = {
           userAgent: "codex/0.167.1",
           codexHome: "/fixture",
           platformFamily: "unix",
           platformOs: "test",
         };
-      if (request.method === "thread/start") response = { thread: { id: "01234567-89ab-cdef-0123-456789abcdef" } };
+      }
+
+      if (request.method === "thread/start") {
+        response = { thread: { id: "01234567-89ab-cdef-0123-456789abcdef" } };
+      }
+
       if (request.method === "thread/name/set") {
-        const params = checked(Type.Object({ threadId: Type.String(), name: Type.String() }), request.params);
+        const params = checked(
+          Type.Object({ threadId: Type.String(), name: Type.String() }),
+          request.params,
+        );
         expect(params.threadId).toBe("01234567-89ab-cdef-0123-456789abcdef");
         names.push(params.name);
-        if (revokeDuringNaming) authorized = false;
+        if (revokeDuringNaming) {
+          authorized = false;
+        }
+
         if (rejectNaming) {
           socket.send(
             JSON.stringify({
@@ -61,11 +75,13 @@ test("Codex dispatcher checkpoints session before turn and reconciles structured
           return;
         }
       }
+
       if (request.method === "turn/start") {
         expect(checked(Type.Object({ cwd: Type.String() }), request.params).cwd).toBe("/fixture");
         response = { turn: { id: "stage-turn" } };
       }
-      if (request.method === "thread/turns/list")
+
+      if (request.method === "thread/turns/list") {
         response = {
           data: [
             {
@@ -89,6 +105,8 @@ test("Codex dispatcher checkpoints session before turn and reconciles structured
             },
           ],
         };
+      }
+
       socket.send(JSON.stringify({ id: request.id, result: response }));
     });
   });
@@ -169,7 +187,9 @@ test("Codex dispatcher checkpoints session before turn and reconciles structured
       dispatcher.submit(
         assignment,
         () => {
-          if (!authorized) throw new Error("Authority revoked during rename");
+          if (!authorized) {
+            throw new Error("Authority revoked during rename");
+          }
         },
         signal,
       ),
@@ -178,7 +198,9 @@ test("Codex dispatcher checkpoints session before turn and reconciles structured
     expect(methods).toContain("thread/name/set");
     expect(methods).not.toContain("turn/start");
   } finally {
-    for (const socket of sockets.clients) socket.terminate();
+    for (const socket of sockets.clients) {
+      socket.terminate();
+    }
     await new Promise<void>((resolve) => {
       sockets.close(() => {
         http.close(() => {

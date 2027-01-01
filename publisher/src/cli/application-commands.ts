@@ -10,7 +10,8 @@ export const commands: CommandSpec[] = [
     path: "pr migrate-repository <previous> <current>",
     route: "migrate-repository",
     capability: "application",
-    description: "Migrate tracked PR URLs after GitHub confirms a repository rename (coordinator stopped)",
+    description:
+      "Migrate tracked PR URLs after GitHub confirms a repository rename (coordinator stopped)",
     options: ["--repository-id <id>"],
   },
   {

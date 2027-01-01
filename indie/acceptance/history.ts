@@ -15,7 +15,9 @@ import {
   writeJson,
 } from "./pi-terminal-fixture.ts";
 
-const { values } = parseArgs({ options: { output: { type: "string" }, columns: { type: "string" } } });
+const { values } = parseArgs({
+  options: { output: { type: "string" }, columns: { type: "string" } },
+});
 const columns = z.coerce
   .number()
   .int()
@@ -40,7 +42,10 @@ const output = resolve(values.output ?? ".aot/history");
 await mkdir(output, { recursive: true });
 await writeJson(join(output, "geometry.json"), { columns, rows });
 const palette = z
-  .object({ roles: z.object({ text: z.string(), surface: z.string(), match: z.string() }), ansi: z.array(z.string()) })
+  .object({
+    roles: z.object({ text: z.string(), surface: z.string(), match: z.string() }),
+    ansi: z.array(z.string()),
+  })
   .parse(await readJson(join(root, "resources/sage-terminal-ui.json")));
 const home = await temporary("studio-history-native-");
 const requested: string[] = [];
@@ -119,9 +124,13 @@ try {
     });
   let terminal = launch(project);
   let raw = Buffer.alloc(0);
+
   async function state(): Promise<z.infer<typeof probeSchema> | undefined> {
     const snapshot = Bun.file(probe);
-    if (!(await snapshot.exists())) return undefined;
+    if (!(await snapshot.exists())) {
+      return undefined;
+    }
+
     return probeSchema.parse(await snapshot.json());
   }
 
@@ -157,7 +166,11 @@ try {
   async function submit(prompt: string): Promise<void> {
     const previous = (await observed()).settled;
     await send(prompt.includes("\n") ? `\x1b[200~${prompt}\x1b[201~\r` : `${prompt}\r`);
-    await terminal.wait(async () => (await observed()).settled > previous, `Prompt did not settle: ${prompt}`, 15_000);
+    await terminal.wait(
+      async () => (await observed()).settled > previous,
+      `Prompt did not settle: ${prompt}`,
+      15_000,
+    );
     assert.equal((await observed()).text, "");
   }
 
@@ -180,8 +193,12 @@ try {
   }
 
   async function reload(authored?: Record<string, string | string[]>): Promise<Buffer | undefined> {
-    if (authored === undefined) await rm(keybindings, { force: true });
-    else await writeJson(keybindings, authored);
+    if (authored === undefined) {
+      await rm(keybindings, { force: true });
+    } else {
+      await writeJson(keybindings, authored);
+    }
+
     const before = await authoredBytes();
     const { generation } = await observed();
     const offset = terminal.raw.length;
@@ -205,13 +222,17 @@ try {
 
   async function unchanged(before: Buffer | undefined): Promise<void> {
     assert.deepEqual(await authoredBytes(), before);
-    assert.equal(settingsSchema.parse(await readJson(settingsPath)).historyFixtureSentinel, "preserved");
+    assert.equal(
+      settingsSchema.parse(await readJson(settingsPath)).historyFixtureSentinel,
+      "preserved",
+    );
   }
 
   async function stop(): Promise<void> {
     try {
-      if (terminal.process.exitCode === null && terminal.process.signalCode === null)
+      if (terminal.process.exitCode === null && terminal.process.signalCode === null) {
         await terminal.send("\x01\x0b/quit\r");
+      }
     } finally {
       await terminal.close();
     }
@@ -237,7 +258,9 @@ try {
   };
   const pickerOpen = () =>
     pickerLines().some((row) =>
-      ["→ ", "No matching prompts", "Search up to 256 characters"].some((start) => row.trimStart().startsWith(start)),
+      ["→ ", "No matching prompts", "Search up to 256 characters"].some((start) =>
+        row.trimStart().startsWith(start),
+      ),
     );
   const pickerVisible = (text: string) => pickerLines().join("\n").includes(text);
   const composerVisible = (text: string) =>
@@ -245,11 +268,17 @@ try {
       .slice(pickerLines().length + 1)
       .join("\n")
       .includes(text);
+
   function composerCaret(text: string): string | undefined {
     for (const [y, row] of terminal.screen.display.entries()) {
-      if (row.trim() !== text) continue;
+      if (row.trim() !== text) {
+        continue;
+      }
+
       for (let x = 0; x < terminal.screen.columns; x++) {
-        if (terminal.screen.cell(y, x).reverse) return `${String(y)}:${String(x)}`;
+        if (terminal.screen.cell(y, x).reverse) {
+          return `${String(y)}:${String(x)}`;
+        }
       }
     }
     return undefined;
@@ -273,7 +302,9 @@ try {
       ["\x0e", ""],
     ] as const) {
       await recall(key, expected, "history-a");
-      if (expected === "History older prompt") await capture("history-defaults");
+      if (expected === "History older prompt") {
+        await capture("history-defaults");
+      }
     }
     await send("\x0c");
     await terminal.wait(
@@ -302,7 +333,11 @@ try {
     await recall("\x1b[A", prompt, "history-b");
     await unchanged(before);
     await send("\x01\x0b");
-    const empty = { "tui.editor.historyPrevious": [], "tui.editor.historyNext": [], "app.tools.expand": "alt+o" };
+    const empty = {
+      "tui.editor.historyPrevious": [],
+      "tui.editor.historyNext": [],
+      "app.tools.expand": "alt+o",
+    };
     before = await reload(empty);
     await send("\x10");
     await terminal.wait(
@@ -315,7 +350,11 @@ try {
     assert.deepEqual((await observed()).bindings, { ...empty, ...newline });
     await unchanged(before);
 
-    const conflicts = { "app.model.cycleForward": "ctrl+p", "app.tools.expand": "ctrl+n", "app.session.new": "f5" };
+    const conflicts = {
+      "app.model.cycleForward": "ctrl+p",
+      "app.tools.expand": "ctrl+n",
+      "app.session.new": "f5",
+    };
     before = await reload(conflicts);
     await send("\x10");
     await terminal.wait(
@@ -370,14 +409,18 @@ try {
       "Ctrl-N did not restore the draft cursor",
     );
     await send("\x01\x04");
-    await terminal.wait(async () => (await observed()).text === "Unsaved draft", "Could not restore the fixture draft");
+    await terminal.wait(
+      async () => (await observed()).text === "Unsaved draft",
+      "Could not restore the fixture draft",
+    );
     await send("\x12");
     await terminal.wait(
       () => pickerOpen() && composerVisible(prompt),
       "Picker did not preview the highlighted prompt in the normal composer",
     );
-    for (const absent of ["Prompt history", "ctrl+p/n move", "Prompt preview"])
+    for (const absent of ["Prompt history", "ctrl+p/n move", "Prompt preview"]) {
       assert(!pickerVisible(absent), terminal.text());
+    }
     await send("\x10");
     await terminal.wait(
       () => pickerVisible("→ History older prompt") && composerVisible("History older prompt"),
@@ -387,13 +430,22 @@ try {
     await send("\x0e");
     await terminal.wait(() => visible(`→ ${prompt}`), "Ctrl-N did not wrap to the newest result");
     await send("\x0e");
-    await terminal.wait(() => visible("→ History newer prompt"), "Ctrl-N did not move to the next result");
+    await terminal.wait(
+      () => visible("→ History newer prompt"),
+      "Ctrl-N did not move to the next result",
+    );
     await capture("global-history-browse");
     await send("OLD");
-    await terminal.wait(() => visible("No matching prompts"), "Uppercase query did not use smart case");
+    await terminal.wait(
+      () => visible("No matching prompts"),
+      "Uppercase query did not use smart case",
+    );
     await send("\x15");
     await send(`${"a".repeat(257)}tail`);
-    await terminal.wait(() => visible("Search up to 256 characters"), "Oversized query was accepted");
+    await terminal.wait(
+      () => visible("Search up to 256 characters"),
+      "Oversized query was accepted",
+    );
     assert(pickerVisible("tail"), "Long filters must scroll to the active end");
     await send("\x1b");
     await terminal.wait(
@@ -401,7 +453,10 @@ try {
       "Cancel lost the draft",
     );
     await send("X");
-    await terminal.wait(async () => (await observed()).text === "XUnsaved draft", "Cancel lost the draft cursor");
+    await terminal.wait(
+      async () => (await observed()).text === "XUnsaved draft",
+      "Cancel lost the draft cursor",
+    );
 
     const requestsBeforeRecall = requested.length;
     await send("\x12");
@@ -412,31 +467,45 @@ try {
       "fzf prefix and exclusion did not narrow shared history",
     );
     await send("\x15");
-    await terminal.wait(() => pickerVisible("History newer prompt"), "Could not clear the fzf filter");
+    await terminal.wait(
+      () => pickerVisible("History newer prompt"),
+      "Could not clear the fzf filter",
+    );
     const pasteStart = terminal.raw.length;
     await send("\x1b[200~\x1b[38;5;123mhist oldpr\x1b[0m\x1b[201~");
     await terminal.wait(
       () => pickerVisible("History older prompt") && !pickerVisible("History newer prompt"),
       "Noncontiguous fuzzy match failed",
     );
-    const matchRow = terminal.screen.display.findIndex((row) => row.includes("→ History older prompt"));
+    const matchRow = terminal.screen.display.findIndex((row) =>
+      row.includes("→ History older prompt"),
+    );
     const matchColumn = terminal.screen.display[matchRow]?.indexOf("History");
     assert(matchColumn !== undefined && matchColumn >= 0);
-    assert.equal(terminal.screen.cell(matchRow, matchColumn).fg, palette.roles.match.slice(1).toLowerCase());
+    assert.equal(
+      terminal.screen.cell(matchRow, matchColumn).fg,
+      palette.roles.match.slice(1).toLowerCase(),
+    );
     await terminal.wait(
       () => composerCaret("History older prompt") !== undefined,
       "The composer did not own the caret",
     );
     const caret = composerCaret("History older prompt");
     assert(pickerVisible("/ hist oldpr"));
-    assert(!terminal.raw.subarray(pasteStart).includes("\x1b[38;5;123m"), "Pasted formatting leaked to the terminal");
+    assert(
+      !terminal.raw.subarray(pasteStart).includes("\x1b[38;5;123m"),
+      "Pasted formatting leaked to the terminal",
+    );
     await capture("global-history-search");
     await send("\r");
     await terminal.wait(
       async () => !pickerOpen() && (await observed()).text === "History older prompt",
       "Confirm did not recall into the composer",
     );
-    await terminal.wait(() => composerCaret("History older prompt") === caret, "Confirm moved the caret");
+    await terminal.wait(
+      () => composerCaret("History older prompt") === caret,
+      "Confirm moved the caret",
+    );
     await capture("global-history-confirmed");
     await send(" edited");
     await terminal.wait(
@@ -453,7 +522,10 @@ try {
       "Navigation and confirmation in the same input burst did not apply to the current query",
     );
     await send("\x12");
-    await terminal.wait(() => pickerOpen(), "Did not open the picker for confirmation before navigation");
+    await terminal.wait(
+      () => pickerOpen(),
+      "Did not open the picker for confirmation before navigation",
+    );
     await send("^History\r\x1b[B");
     await terminal.wait(
       async () => !pickerOpen() && (await observed()).text === "History newer prompt",
@@ -474,7 +546,10 @@ try {
     const unicodeSearchStart = terminal.raw.length;
     await send("/history 🧑\r");
     const matchRgb = Array.from(Buffer.from(palette.roles.match.slice(1), "hex")).join(";");
-    const styledGrapheme = new RegExp(String.raw`\u001b\[38;2;${matchRgb}m(?:\u001b\[[0-9;]*m)*🧑‍💻`, "u");
+    const styledGrapheme = new RegExp(
+      String.raw`\u001b\[38;2;${matchRgb}m(?:\u001b\[[0-9;]*m)*🧑‍💻`,
+      "u",
+    );
     await terminal.wait(
       () => styledGrapheme.test(terminal.raw.subarray(unicodeSearchStart).toString("utf8")),
       "A partial Unicode match did not highlight the full grapheme in the terminal",
@@ -490,30 +565,39 @@ try {
       () => pickerVisible("Prompt preview") && pickerVisible("Second line is preserved"),
       "Multiline prompt did not preview automatically",
     );
-    for (const absent of ["ctrl+j/k scroll", "alt+←/→ pan", "far-right marker"])
+    for (const absent of ["ctrl+j/k scroll", "alt+←/→ pan", "far-right marker"]) {
       assert(!pickerVisible(absent), terminal.text());
+    }
     assert(
       !terminal.screen.display.some((row) => row.includes("│ Prompt preview")),
       "Long preview needs the full width",
     );
     await capture("global-history-preview");
-    for (let i = 0; i < 3; i++) await send("\x1b[1;3C");
+    for (let i = 0; i < 3; i++) {
+      await send("\x1b[1;3C");
+    }
     await terminal.wait(
       () => pickerVisible("far-right marker") && pickerVisible("Original line 3"),
       "Alt-Right did not reveal line end beside short lines",
     );
     await capture("global-history-panned");
-    for (let i = 0; i < 3; i++) await send("\x1b[1;3D");
+    for (let i = 0; i < 3; i++) {
+      await send("\x1b[1;3D");
+    }
     await terminal.wait(
       () => pickerVisible("Second line is preserved") && !pickerVisible("far-right marker"),
       "Alt-Left did not return to line start",
     );
-    for (let i = 0; i < 12; i++) await send("\n");
+    for (let i = 0; i < 12; i++) {
+      await send("\n");
+    }
     await terminal.wait(
       () => pickerVisible("Prompt preview") && pickerVisible("The last line"),
       "Ctrl-J did not scroll the original lines",
     );
-    for (let i = 0; i < 12; i++) await send("\x0b");
+    for (let i = 0; i < 12; i++) {
+      await send("\x0b");
+    }
     await terminal.wait(
       () => pickerVisible("Second line is preserved") && !pickerVisible("The last line"),
       "Ctrl-K did not scroll back",
@@ -533,7 +617,10 @@ try {
       "Live shrink lost the panned preview",
     );
     await send("\x1f");
-    await terminal.wait(() => !pickerVisible("Prompt preview"), "Legacy Ctrl-/ did not hide preview");
+    await terminal.wait(
+      () => !pickerVisible("Prompt preview"),
+      "Legacy Ctrl-/ did not hide preview",
+    );
     await send("\x1b");
     await terminal.wait(
       async () => !pickerOpen() && (await observed()).text === "",
@@ -542,7 +629,10 @@ try {
     await recall("\x10", crossProjectPrompt, "history-a");
     await recall("\x0e", "", "history-a");
     await send("/history his oldpr\r");
-    await terminal.wait(() => pickerOpen() && visible("History older prompt"), "Slash command did not search history");
+    await terminal.wait(
+      () => pickerOpen() && visible("History older prompt"),
+      "Slash command did not search history",
+    );
     await send("\r");
     await terminal.wait(
       async () => (await observed()).text === "History older prompt",
@@ -551,7 +641,10 @@ try {
 
     before = await reload({ "tui.select.confirm": "ctrl+j" });
     await send("/history oth newest\r");
-    await terminal.wait(() => pickerVisible("Prompt preview"), "Authored confirm key prevented automatic preview");
+    await terminal.wait(
+      () => pickerVisible("Prompt preview"),
+      "Authored confirm key prevented automatic preview",
+    );
     await send("\n");
     await terminal.wait(
       async () => !pickerOpen() && (await observed()).text === crossProjectPrompt,
@@ -559,7 +652,10 @@ try {
     );
     await unchanged(before);
     await send("\x03");
-    await terminal.wait(async () => (await observed()).text === "", "Could not clear the recalled multiline prompt");
+    await terminal.wait(
+      async () => (await observed()).text === "",
+      "Could not clear the recalled multiline prompt",
+    );
     before = await reload({ "tui.editor.deleteWordBackward": "ctrl+r" });
     await send("Retain only");
     await send("\x12");
@@ -568,7 +664,10 @@ try {
     await unchanged(before);
 
     await send("\x03");
-    await terminal.wait(async () => (await observed()).text === "", "Could not clear the draft before reloading");
+    await terminal.wait(
+      async () => (await observed()).text === "",
+      "Could not clear the draft before reloading",
+    );
     await writeJson(config, {
       idleCompaction: { enabled: false },
       keybindings: { history: { togglePreview: ["ctrl+m", "f4"] } },
@@ -576,10 +675,19 @@ try {
     await send("/reload\r");
     await terminal.contains("Reloaded");
     await send("/history oth newest\r");
-    await terminal.wait(() => pickerVisible("F4 hide"), "The remapped history preview did not show the new binding");
-    assert(!pickerVisible("Ctrl+M"), "The history preview advertised a key that Pi treats as Enter");
+    await terminal.wait(
+      () => pickerVisible("F4 hide"),
+      "The remapped history preview did not show the new binding",
+    );
+    assert(
+      !pickerVisible("Ctrl+M"),
+      "The history preview advertised a key that Pi treats as Enter",
+    );
     await send("\x1bOS");
-    await terminal.wait(() => !pickerVisible("Prompt preview"), "F4 did not toggle the configured history preview");
+    await terminal.wait(
+      () => !pickerVisible("Prompt preview"),
+      "F4 did not toggle the configured history preview",
+    );
     await send("\x1b");
     await terminal.wait(() => !pickerOpen(), "The remapped history search did not close");
 
@@ -603,7 +711,10 @@ try {
     ]) {
       await send(input);
     }
-    await terminal.wait(async () => (await observed()).text === draft, "Line breaks or paste changed the draft");
+    await terminal.wait(
+      async () => (await observed()).text === draft,
+      "Line breaks or paste changed the draft",
+    );
     assert.equal(requested.length, previous, "A newline submitted the draft");
     const heading = terminal.screen.display.findIndex((line) => line.trim() === "## Private draft");
     assert(heading >= 0 && terminal.screen.cell(heading, 1).bold, terminal.text());
@@ -611,7 +722,10 @@ try {
     await capture("multiline-markdown");
     const { settled } = await observed();
     await send("\r");
-    await terminal.wait(async () => (await observed()).settled > settled, "Enter did not submit the draft");
+    await terminal.wait(
+      async () => (await observed()).settled > settled,
+      "Enter did not submit the draft",
+    );
     assert.equal(requested.length, previous + 1);
     await recall("\x10", draft, "history-a");
     using database = new Database(join(agent, "studio-prompt-history.sqlite"), { readonly: true });
@@ -619,7 +733,12 @@ try {
       .query<{ prompt: string }, []>("SELECT prompt FROM prompts ORDER BY id DESC")
       .all()
       .map(({ prompt: text }) => text);
-    assert.deepEqual(recorded, [crossProjectPrompt, prompt, "History newer prompt", "History older prompt"]);
+    assert.deepEqual(recorded, [
+      crossProjectPrompt,
+      prompt,
+      "History newer prompt",
+      "History older prompt",
+    ]);
     await writeJson(join(output, "result.json"), {
       passed: true,
       modelsRequested: requested,

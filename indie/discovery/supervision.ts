@@ -7,7 +7,12 @@ import { join } from "node:path";
 import { z } from "zod";
 import { stateDirectory } from "../config/state.ts";
 import { ExecutionPhase } from "../execution/phase.ts";
-import { ExecutionStore, acceptedVerification, pendingDecision, type Execution } from "../execution/store.ts";
+import {
+  ExecutionStore,
+  acceptedVerification,
+  pendingDecision,
+  type Execution,
+} from "../execution/store.ts";
 import { TaskDelivery } from "../planning/plan.ts";
 import { runtimeWorkerState } from "../tasks/workers.ts";
 import { HandoffPhase, type Discovery, type DiscoveryHandoff } from "./model.ts";
@@ -22,16 +27,24 @@ const turnType = "studio:supervision";
  * Supervision requests start from the current operator/goal turn, not from the
  * discovery dialogue. The persisted approval and task receipts are authoritative.
  */
-export function supervisionContext<T extends { readonly role: string; readonly customType?: string }>(
-  messages: readonly T[],
-): T[] {
+export function supervisionContext<
+  T extends { readonly role: string; readonly customType?: string },
+>(messages: readonly T[]): T[] {
   const start = messages.findLastIndex(
-    (message) => message.role === "user" || (message.role === "custom" && message.customType === turnType),
+    (message) =>
+      message.role === "user" || (message.role === "custom" && message.customType === turnType),
   );
   return start < 0 ? [] : messages.slice(start);
 }
 
-const superviseTools = new Set(["recover_morris_work", "ask_user_question", "read", "grep", "find", "ls"]);
+const superviseTools = new Set([
+  "recover_morris_work",
+  "ask_user_question",
+  "read",
+  "grep",
+  "find",
+  "ls",
+]);
 const noticeSchema = z.object({
   discovery: z.uuid(),
   operation: z.uuid(),
@@ -44,9 +57,15 @@ export function reserveSupervisionNotice(
   receipts: readonly string[],
   now: number,
 ) {
-  if (ownership.dispatch !== undefined && ownership.dispatch.retryAt > now) return undefined;
+  if (ownership.dispatch !== undefined && ownership.dispatch.retryAt > now) {
+    return undefined;
+  }
+
   const pending = receipts.filter((receipt) => !ownership.received.includes(receipt));
-  if (pending.length === 0) return undefined;
+  if (pending.length === 0) {
+    return undefined;
+  }
+
   ownership.dispatch = { id: crypto.randomUUID(), retryAt: now + noticeRetryMs };
   ownership.dispatched = [...new Set([...ownership.dispatched, ...pending])];
   return { dispatch: ownership.dispatch.id, receipts: pending };
@@ -61,12 +80,22 @@ interface GoalStatus {
   receipts: string[];
 }
 
-export function supervisionStatus(record: Discovery, attempts: readonly Execution[]): GoalStatus | undefined {
+export function supervisionStatus(
+  record: Discovery,
+  attempts: readonly Execution[],
+): GoalStatus | undefined {
   const handoff = record.handoff;
-  if (handoff?.supervision === undefined) return undefined;
+  if (handoff?.supervision === undefined) {
+    return undefined;
+  }
+
   const tasks = record.leadPlan.draft?.tasks ?? [];
   const total = tasks.length;
-  if (handoff.phase !== HandoffPhase.Complete || record.graph === undefined || record.approved === undefined) {
+  if (
+    handoff.phase !== HandoffPhase.Complete ||
+    record.graph === undefined ||
+    record.approved === undefined
+  ) {
     return {
       state: "Queuing",
       beads: [],
@@ -96,22 +125,45 @@ export function supervisionStatus(record: Discovery, attempts: readonly Executio
               item.bead.metadata["studio.approval"] === record.approved,
           );
     const bead = { id, title: task.title };
-    const prerequisites = task.blockedBy.map((key) => tasks.find((item) => item.key === key)?.title ?? key);
+    const prerequisites = task.blockedBy.map(
+      (key) => tasks.find((item) => item.key === key)?.title ?? key,
+    );
     const after = prerequisites.length === 0 ? undefined : `After ${prerequisites.join(", ")}`;
-    if (attempt === undefined)
-      return { ...bead, group: "Waiting", status: task.hold === true ? "On hold" : "Queued", detail: after };
+    if (attempt === undefined) {
+      return {
+        ...bead,
+        group: "Waiting",
+        status: task.hold === true ? "On hold" : "Queued",
+        detail: after,
+      };
+    }
+
     const decision = pendingDecision(attempt);
     if (decision !== undefined) {
       receipts.push(`decision:${attempt.id}:${decision.id}`);
       tally.attention = true;
-      return { ...bead, group: "Needs attention", status: "Decision pending", detail: decision.question };
+
+      return {
+        ...bead,
+        group: "Needs attention",
+        status: "Decision pending",
+        detail: decision.question,
+      };
     }
+
     if (attempt.phase === ExecutionPhase.Complete) {
       receipts.push(`settled:${attempt.id}:${attempt.phase}`);
       const reviewed = attempt.integrationReview ?? attempt.review;
-      const delivered = task.delivery !== TaskDelivery.PullRequest || typeof attempt.merged === "string";
-      if (acceptedVerification(attempt) && reviewed !== undefined && attempt.integration !== undefined && delivered) {
+      const delivered =
+        task.delivery !== TaskDelivery.PullRequest || typeof attempt.merged === "string";
+      if (
+        acceptedVerification(attempt) &&
+        reviewed !== undefined &&
+        attempt.integration !== undefined &&
+        delivered
+      ) {
         tally.complete++;
+
         return {
           ...bead,
           group: "Verified",
@@ -119,6 +171,7 @@ export function supervisionStatus(record: Discovery, attempts: readonly Executio
           detail: `Commit ${attempt.integration.slice(0, 8)}${attempt.pr === undefined ? "" : ` · ${attempt.pr}`}`,
         };
       }
+
       tally.attention = true;
       const missing = [
         ...(!acceptedVerification(attempt) ? ["verification"] : []),
@@ -126,21 +179,39 @@ export function supervisionStatus(record: Discovery, attempts: readonly Executio
         ...(attempt.integration === undefined ? ["integration"] : []),
         ...(!delivered ? ["pull request merge"] : []),
       ];
-      return { ...bead, group: "Needs attention", status: "Missing evidence", detail: missing.join(", ") };
+
+      return {
+        ...bead,
+        group: "Needs attention",
+        status: "Missing evidence",
+        detail: missing.join(", "),
+      };
     }
+
     const worker = runtimeWorkerState(attempt);
     const group =
-      worker?.activity === "attention" ? "Needs attention" : worker?.activity === "waiting" ? "Waiting" : "In progress";
-    if (group === "Needs attention") tally.attention = true;
-    if (attempt.phase === ExecutionPhase.Parked || attempt.phase === ExecutionPhase.Uncertain)
+      worker?.activity === "attention"
+        ? "Needs attention"
+        : worker?.activity === "waiting"
+          ? "Waiting"
+          : "In progress";
+    if (group === "Needs attention") {
+      tally.attention = true;
+    }
+
+    if (attempt.phase === ExecutionPhase.Parked || attempt.phase === ExecutionPhase.Uncertain) {
       receipts.push(`settled:${attempt.id}:${attempt.phase}:${String(attempt.recoveries)}`);
+    }
+
     let detail: string | undefined;
     if (group === "Needs attention") {
       const exit = attempt.verification?.exitCode;
       const inspect = "Inspect the bead’s retained evidence in the Studio dashboard.";
       detail =
         attempt.reviewFinding ??
-        (typeof exit === "number" && exit !== 0 ? `Verification exited ${String(exit)}. ${inspect}` : inspect);
+        (typeof exit === "number" && exit !== 0
+          ? `Verification exited ${String(exit)}. ${inspect}`
+          : inspect);
     } else if (attempt.phase === ExecutionPhase.Queued) {
       detail = after;
     } else if (worker?.role === "Reviewer") {
@@ -148,10 +219,17 @@ export function supervisionStatus(record: Discovery, attempts: readonly Executio
     } else if (worker?.role === "Worker" && group === "In progress") {
       detail = attempt.worker?.model;
     }
+
     return { ...bead, group, status: worker?.phase ?? attempt.phase, detail };
   });
+
   return {
-    state: total > 0 && tally.complete === total ? "Complete" : tally.attention ? "Attention needed" : "Supervising",
+    state:
+      total > 0 && tally.complete === total
+        ? "Complete"
+        : tally.attention
+          ? "Attention needed"
+          : "Supervising",
     beads,
     total,
     complete: tally.complete,
@@ -161,7 +239,10 @@ export function supervisionStatus(record: Discovery, attempts: readonly Executio
 
 function goal(record: Discovery): GoalStatus | undefined {
   const directory = stateDirectory();
-  if (!existsSync(join(directory, "runtime.sqlite"))) return supervisionStatus(record, []);
+  if (!existsSync(join(directory, "runtime.sqlite"))) {
+    return supervisionStatus(record, []);
+  }
+
   const store = new ExecutionStore(directory, true);
   try {
     return supervisionStatus(record, store.attempts());
@@ -173,7 +254,10 @@ function goal(record: Discovery): GoalStatus | undefined {
 function retainedReceipts(ctx: ExtensionContext, record: Discovery): Set<string> {
   const retained = new Set<string>();
   for (const entry of ctx.sessionManager.getEntries()) {
-    if (entry.type !== "custom_message" || entry.customType !== turnType) continue;
+    if (entry.type !== "custom_message" || entry.customType !== turnType) {
+      continue;
+    }
+
     const notice = noticeSchema.safeParse(entry.details);
     if (
       notice.success &&
@@ -181,7 +265,9 @@ function retainedReceipts(ctx: ExtensionContext, record: Discovery): Set<string>
       notice.data.operation === record.handoff?.operation &&
       notice.data.dispatch === record.handoff.supervision?.dispatch?.id
     ) {
-      for (const receipt of notice.data.receipts) retained.add(receipt);
+      for (const receipt of notice.data.receipts) {
+        retained.add(receipt);
+      }
     }
   }
   return retained;
@@ -208,12 +294,25 @@ export function registerSupervision(
     activeDiscovery = undefined;
   };
   const refresh = async (ctx: ExtensionContext, watching: number) => {
-    if (!ctx.hasUI) return;
+    if (!ctx.hasUI) {
+      return;
+    }
+
     const selection = selected(ctx);
-    const enabled = selection?.handoff?.supervision !== undefined && (await loadConfig()).runtime.enabled;
-    if (watching !== generation) return;
+    const enabled =
+      selection?.handoff?.supervision !== undefined && (await loadConfig()).runtime.enabled;
+    if (watching !== generation) {
+      return;
+    }
+
     const record = selected(ctx);
-    if (record?.id !== selection?.id || record?.handoff?.operation !== selection?.handoff?.operation) return;
+    if (
+      record?.id !== selection?.id ||
+      record?.handoff?.operation !== selection?.handoff?.operation
+    ) {
+      return;
+    }
+
     const ownership = record?.handoff?.supervision;
     const result = ownership === undefined || record === undefined ? undefined : goal(record);
     if (
@@ -225,21 +324,29 @@ export function registerSupervision(
       const received = ownership.dispatched.filter(
         (receipt) => retained.has(receipt) && !ownership.received.includes(receipt),
       );
-      if (received.length > 0)
+      if (received.length > 0) {
         change(record.id, (row) => {
           const current = row.handoff?.supervision;
           if (
             row.handoff?.operation !== record.handoff?.operation ||
             current?.session !== ownership.session ||
             current.dispatch?.id !== ownership.dispatch?.id
-          )
+          ) {
             return;
-          for (const receipt of received) {
-            if (!current.received.includes(receipt)) current.received.push(receipt);
           }
-          if (current.dispatch !== undefined) current.dispatch.retryAt = 0;
+
+          for (const receipt of received) {
+            if (!current.received.includes(receipt)) {
+              current.received.push(receipt);
+            }
+          }
+          if (current.dispatch !== undefined) {
+            current.dispatch.retryAt = 0;
+          }
         });
+      }
     }
+
     const status =
       result === undefined
         ? undefined
@@ -248,6 +355,7 @@ export function registerSupervision(
       ctx.ui.setStatus(statusKey, status);
       lastStatus = status;
     }
+
     if (
       !record ||
       !ownership ||
@@ -258,24 +366,34 @@ export function registerSupervision(
       busy() ||
       !ctx.isIdle() ||
       ctx.hasPendingMessages()
-    )
+    ) {
       return;
+    }
+
     const operation = record.handoff?.operation;
     const latest = selected(ctx)?.handoff?.supervision;
-    if (operation === undefined || latest?.session !== ownership.session) return;
+    if (operation === undefined || latest?.session !== ownership.session) {
+      return;
+    }
+
     const now = Date.now();
     if (
       (latest.dispatch !== undefined && latest.dispatch.retryAt > now) ||
       result.receipts.every((receipt) => latest.received.includes(receipt))
-    )
+    ) {
       return;
+    }
+
     let notice: ReturnType<typeof reserveSupervisionNotice>;
     change(record.id, (row) => {
       const current = row.handoff?.supervision;
-      if (row.handoff?.operation !== operation || current?.session !== ownership.session) return;
+      if (row.handoff?.operation !== operation || current?.session !== ownership.session) {
+        return;
+      }
+
       notice = reserveSupervisionNotice(current, result.receipts, now);
     });
-    if (notice !== undefined)
+    if (notice !== undefined) {
       pi.sendMessage(
         {
           customType: turnType,
@@ -294,20 +412,30 @@ export function registerSupervision(
         },
         { triggerTurn: true },
       );
+    }
   };
   const watch = (ctx: ExtensionContext, approving = false) => {
     const watching = ++generation;
     clearInterval(timer);
     timer = undefined;
-    if (!ctx.hasUI) return;
+    if (!ctx.hasUI) {
+      return;
+    }
+
     let refreshing = false;
     const refreshOnce = async () => {
-      if (refreshing) return;
+      if (refreshing) {
+        return;
+      }
+
       refreshing = true;
       try {
         await refresh(ctx, watching);
       } catch {
-        if (watching !== generation) return;
+        if (watching !== generation) {
+          return;
+        }
+
         const status = "Supervision · status unavailable";
         if (lastStatus !== status) {
           ctx.ui.setStatus(statusKey, status);
@@ -323,7 +451,10 @@ export function registerSupervision(
       });
     };
     update();
-    if (!approving && selected(ctx)?.handoff?.supervision === undefined) return;
+    if (!approving && selected(ctx)?.handoff?.supervision === undefined) {
+      return;
+    }
+
     timer = setInterval(update, supervisionPollMs);
     timer.unref();
   };
@@ -352,7 +483,9 @@ export function registerSupervision(
         if (
           notice.data.receipts.every(
             (receipt) =>
-              ownership.dispatched.includes(receipt) && !ownership.received.includes(receipt) && !retained.has(receipt),
+              ownership.dispatched.includes(receipt) &&
+              !ownership.received.includes(receipt) &&
+              !retained.has(receipt),
           )
         ) {
           activeDiscovery = record.id;
@@ -369,17 +502,23 @@ export function registerSupervision(
       active = true;
       activeDiscovery = record.id;
     }
-    if (active)
+
+    if (active) {
       return {
         systemPrompt:
           activeDiscovery === undefined
             ? `${event.systemPrompt}\n\nThis supervision notice belongs to a different or obsolete handoff. End the turn without acting.`
             : `${event.systemPrompt}\n\nStudio is supervising the approved handoff · ${record?.title ?? "Unknown goal"} · discovery ${record?.id ?? "unknown"} · root bead ${record?.graph?.["root"] ?? "unknown"}. Prior discovery dialogue is excluded from this model turn. First read the approved specification, plan and current execution receipts with recover_morris_work; the saved discovery and Beads records, not conversation summaries, are authoritative. Apply bounded corrections only when current evidence authorizes them. Leave implementation to Producer and report completion from verified receipts. If work is progressing, report a short status and yield.`,
       };
+    }
+
     return undefined;
   });
   pi.on("context", (event) => {
-    if (!active) return undefined;
+    if (!active) {
+      return undefined;
+    }
+
     // A stale notice retains its own turn for diagnosis, but cannot use recovery tools.
     return { messages: supervisionContext(event.messages) };
   });
@@ -389,13 +528,15 @@ export function registerSupervision(
       (activeDiscovery === undefined ||
         selected(ctx)?.id !== activeDiscovery ||
         !superviseTools.has(event.toolName) ||
-        (event.toolName === "recover_morris_work" && Reflect.get(event.input, "action") === "revise"))
+        (event.toolName === "recover_morris_work" &&
+          Reflect.get(event.input, "action") === "revise"))
     ) {
       return {
         block: true,
         reason: "The supervision turn uses the approved handoff and its bounded recovery actions.",
       };
     }
+
     return undefined;
   });
   pi.on("agent_settled", () => {
@@ -405,26 +546,39 @@ export function registerSupervision(
   pi.registerCommand("goal", {
     description: "Inspect the selected Studio supervision goal",
     async handler(argument, ctx) {
-      if (argument.trim() !== "") throw new Error("Use /goal to inspect the selected handoff");
+      if (argument.trim() !== "") {
+        throw new Error("Use /goal to inspect the selected handoff");
+      }
+
       const record = selected(ctx);
       if (record?.handoff?.supervision === undefined) {
         ctx.ui.notify("No supervision goal is active for the selected discovery.", "info");
         return;
       }
+
       const { supervision_ms: refreshMs } = (await loadConfig()).display.refresh;
       await showSupervision(
         ctx,
         () => {
           const current = selected(ctx);
-          if (current === undefined || current.id !== record.id) return undefined;
+          if (current === undefined || current.id !== record.id) {
+            return undefined;
+          }
+
           const status = goal(current);
-          if (status === undefined) return undefined;
+          if (status === undefined) {
+            return undefined;
+          }
+
           const queue = current.handoff?.supervision;
+
           return {
             ...status,
             title: current.title,
             root: current.graph?.["root"],
-            noticePending: queue !== undefined && status.receipts.some((receipt) => !queue.received.includes(receipt)),
+            noticePending:
+              queue !== undefined &&
+              status.receipts.some((receipt) => !queue.received.includes(receipt)),
           };
         },
         keys,

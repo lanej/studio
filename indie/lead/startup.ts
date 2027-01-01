@@ -15,6 +15,7 @@ export function leadStartupArt() {
   const copper = paint("#DDA783");
   const amber = paint("#E8C88B");
   const wordmark = paint("#EEF1EE")("Studio");
+
   return {
     regular: [
       `   ${aqua("▗▄███▘")}${lavender("▟█▄▖")}`,

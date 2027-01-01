@@ -18,20 +18,31 @@ export async function submissionsCLI(parsed: ParsedCommand): Promise<void> {
       limit: 20,
     });
     printResult(parsed, {
-      submissions: response.submissions.map((value) => unwire(DomainArchivedSubmissionSummarySchema, value)),
+      submissions: response.submissions.map((value) =>
+        unwire(DomainArchivedSubmissionSummarySchema, value),
+      ),
       nextBeforeRowId: response.nextBeforeRowId,
     });
   } else if (command === "legacy-submission") {
     const response = await client.getSubmission({ id: id ?? "" });
-    if (response.submission === undefined) throw new Error("Missing archived submission");
+    if (response.submission === undefined) {
+      throw new Error("Missing archived submission");
+    }
+
     printResult(parsed, unwire(DomainArchivedSubmissionSchema, response.submission));
   } else {
     const response = await client.getRepositoryPolicy({
       repository: id ?? "",
-      version: parsed.values["policy-version"] === undefined ? undefined : Number(parsed.values["policy-version"]),
+      version:
+        parsed.values["policy-version"] === undefined
+          ? undefined
+          : Number(parsed.values["policy-version"]),
       tier: parsed.values.tier ?? "standard",
     });
-    if (response.policy === undefined) throw new Error("Missing archived policy");
+    if (response.policy === undefined) {
+      throw new Error("Missing archived policy");
+    }
+
     printResult(parsed, {
       policy: unwire(DomainRepositoryPolicySchema, response.policy),
       template: response.template,

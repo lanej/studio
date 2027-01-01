@@ -1,6 +1,9 @@
 import { inspectOpenSpec } from "../../openspec/cli.ts";
 import { DocumentKind } from "../../planning/model.ts";
-import { getPlanningDocumentHooks, type PlanningDocumentHooks } from "../../planning/document-hooks.ts";
+import {
+  getPlanningDocumentHooks,
+  type PlanningDocumentHooks,
+} from "../../planning/document-hooks.ts";
 import { defaultPaneKeybindings, type PaneKeybindings } from "../../components/pane-keybindings.ts";
 import type { OpenTasks } from "../../tasks/panel.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -109,6 +112,7 @@ export function registerSocratesControls<T extends SocratesState>(
   },
 ) {
   const workspaceKeys = scope.keybindings?.workspace ?? defaultPaneKeybindings.workspace;
+
   async function viewSpecification(ctx: ExtensionContext) {
     const record = await requireBinding(ctx);
     if (record.openSpec?.change !== undefined && record.openSpec.change !== "") {
@@ -120,17 +124,24 @@ export function registerSocratesControls<T extends SocratesState>(
       }
       return;
     }
+
     if (!record.specification) {
       ctx.ui.notify("No Morris specification selected.", "info");
       return;
     }
+
     approvalPending(true);
     try {
-      await showTask(ctx, specificationPanel(record.specification, "full", record.revision), workspaceKeys);
+      await showTask(
+        ctx,
+        specificationPanel(record.specification, "full", record.revision),
+        workspaceKeys,
+      );
     } finally {
       approvalPending(false);
     }
   }
+
   const checkReview =
     scope.discovery === true
       ? registerDiscoveryReview<T>(
@@ -143,7 +154,9 @@ export function registerSocratesControls<T extends SocratesState>(
     pi,
     (ctx) => {
       const record = !scope.snapshot ? db.get(id) : scope.snapshot(ctx);
-      return record === undefined || (!record.openSpec && !record.specification && record.leadPlan?.draft == null)
+
+      return record === undefined ||
+        (!record.openSpec && !record.specification && record.leadPlan?.draft == null)
         ? undefined
         : {
             ...record,
@@ -161,7 +174,9 @@ export function registerSocratesControls<T extends SocratesState>(
   let commandPrompt: string | undefined;
   let preparedInput: { owner: string; session: string } | false | undefined;
   pi.on("input", (event) => {
-    if (event.streamingBehavior === undefined) commandPrompt = event.source === "extension" ? event.text : undefined;
+    if (event.streamingBehavior === undefined) {
+      commandPrompt = event.source === "extension" ? event.text : undefined;
+    }
   });
   const retainReviewInput = (ctx: ExtensionContext, record: T, input: ReviewInput): void => {
     if (
@@ -170,16 +185,30 @@ export function registerSocratesControls<T extends SocratesState>(
       (scope.discovery !== true && record.specification.status === SpecStatus.Frozen) ||
       record.approved !== undefined ||
       record.handoff
-    )
+    ) {
       return;
+    }
+
     db.change(scope.identity(record), (row) => {
-      if (row.specification && row.approved === undefined && !row.handoff && row.leadPlan?.mode === LeadMode.Planning)
+      if (
+        row.specification &&
+        row.approved === undefined &&
+        !row.handoff &&
+        row.leadPlan?.mode === LeadMode.Planning
+      ) {
         row.specification.pendingReview = pendingCoverageReview(row.specification, input);
+      }
     });
     presentation.refresh(ctx);
   };
-  const preparePrompt = (prompt: string, admitted: boolean, feedback: boolean, ctx: ExtensionContext): void => {
-    const record = admitted && (feedback || commandPrompt !== prompt) ? scope.snapshot?.(ctx) : undefined;
+  const preparePrompt = (
+    prompt: string,
+    admitted: boolean,
+    feedback: boolean,
+    ctx: ExtensionContext,
+  ): void => {
+    const record =
+      admitted && (feedback || commandPrompt !== prompt) ? scope.snapshot?.(ctx) : undefined;
     preparedInput =
       record === undefined
         ? false
@@ -189,27 +218,41 @@ export function registerSocratesControls<T extends SocratesState>(
           };
     commandPrompt = undefined;
   };
-  if (documents)
+  if (documents) {
     documents.onPromptAdmission((event, ctx) => {
       preparePrompt(event.prompt, event.admitted, event.feedback, ctx);
     });
-  else
+  } else {
     pi.on("before_agent_start", (event, ctx) => {
-      if (event.messageType === "user") preparePrompt(event.prompt, true, false, ctx);
+      if (event.messageType === "user") {
+        preparePrompt(event.prompt, true, false, ctx);
+      }
     });
+  }
+
   pi.on("agent_settled", () => {
     preparedInput = undefined;
   });
   pi.on("message_start", (event, ctx) => {
-    if (event.message.role !== "user") return;
+    if (event.message.role !== "user") {
+      return;
+    }
+
     const binding = preparedInput;
     preparedInput = undefined;
-    if (binding === false) return;
+    if (binding === false) {
+      return;
+    }
+
     const internal = commandPrompt;
     commandPrompt = undefined;
     const content = event.message.content;
-    const text = typeof content === "string" ? content : content.find((part) => part.type === "text")?.text;
-    if (!binding && internal !== undefined && internal === text) return;
+    const text =
+      typeof content === "string" ? content : content.find((part) => part.type === "text")?.text;
+    if (!binding && internal !== undefined && internal === text) {
+      return;
+    }
+
     try {
       const record = scope.snapshot?.(ctx);
       if (
@@ -217,9 +260,13 @@ export function registerSocratesControls<T extends SocratesState>(
         (record === undefined ||
           binding.owner !== scope.identity(record) ||
           binding.session !== ctx.sessionManager.getSessionId())
-      )
+      ) {
         throw new Error("The planning owner changed before operator input was delivered");
-      if (record !== undefined) retainReviewInput(ctx, record, reviewInput.parse(event.message));
+      }
+
+      if (record !== undefined) {
+        retainReviewInput(ctx, record, reviewInput.parse(event.message));
+      }
     } catch (error) {
       ctx.abort();
       throw error;
@@ -231,31 +278,43 @@ export function registerSocratesControls<T extends SocratesState>(
     } catch (error) {
       if (error instanceof BeadChanged) {
         db.change(scope.identity(record), (row) => {
-          if (row.revision === revision && row.specification?.acceptedRevision === revision)
+          if (row.revision === revision && row.specification?.acceptedRevision === revision) {
             row.specification = {
               ...row.specification,
               coverageRevision: undefined,
             };
+          }
         });
         presentation.refresh(ctx);
       }
+
       throw error;
     }
   };
+
   async function showQuestion(
     ctx: ExtensionContext,
     spec: NonNullable<Attempt["specification"]>,
     signal?: AbortSignal,
   ) {
     const exchange = spec.exchange;
-    if (!exchange || exchange.answer) throw new Error("There is no unanswered Morris question");
-    if (!ctx.hasUI) throw new Error("Open the Pi TUI to answer");
+    if (!exchange || exchange.answer) {
+      throw new Error("There is no unanswered Morris question");
+    }
+
+    if (!ctx.hasUI) {
+      throw new Error("Open the Pi TUI to answer");
+    }
+
     const record = await requireBinding(ctx);
     await checkCurrent(record, spec.acceptedRevision, ctx);
     approvalPending(true);
     try {
       const answer = await askWithEvidence(ctx, exchange.prompt, signal, workspaceKeys);
-      if (!answer) return undefined;
+      if (!answer) {
+        return undefined;
+      }
+
       await requireBinding(ctx);
       await checkCurrent(record, spec.acceptedRevision, ctx);
       db.change(scope.identity(record), (row) => {
@@ -264,8 +323,10 @@ export function registerSocratesControls<T extends SocratesState>(
           row.revision !== spec.acceptedRevision ||
           !isDeepStrictEqual(row.leadPlan.draft, record.leadPlan?.draft) ||
           !isDeepStrictEqual(row.specification, spec)
-        )
+        ) {
           throw new Error("This Morris question changed before the answer was saved");
+        }
+
         row.specification = { ...spec, exchange: { ...exchange, answer } };
       });
       presentation.refresh(ctx);
@@ -280,14 +341,19 @@ export function registerSocratesControls<T extends SocratesState>(
     Type.Object({
       ...questionToolFields,
       decisionId: Type.Optional(
-        Type.String({ description: "Required for a saved Morris decision. Omit for a standalone question." }),
+        Type.String({
+          description: "Required for a saved Morris decision. Omit for a standalone question.",
+        }),
       ),
       evidence: questionEvidenceParameter,
       options: questionOptions({ evidence: questionEvidenceParameter }),
     }),
     "A Morris question must match its saved open decision. Esc leaves that question available for /morris.",
     async (_call, params, signal, _update, ctx) => {
-      if (!ctx.hasUI) throw new Error("Open the Pi TUI to answer");
+      if (!ctx.hasUI) {
+        throw new Error("Open the Pi TUI to answer");
+      }
+
       if (
         params.decisionId === undefined &&
         scope.discovery === true &&
@@ -298,8 +364,11 @@ export function registerSocratesControls<T extends SocratesState>(
         presentation.setDecisionActive(true);
         try {
           const answer = await askWithEvidence(ctx, prompt, signal);
+
           return {
-            content: [{ type: "text", text: answer?.text ?? "The operator dismissed the question." }],
+            content: [
+              { type: "text", text: answer?.text ?? "The operator dismissed the question." },
+            ],
             details: { answer },
           };
         } finally {
@@ -307,6 +376,7 @@ export function registerSocratesControls<T extends SocratesState>(
           approvalPending(false);
         }
       }
+
       const record = await requireBinding(ctx);
       const prompt = specQuestion.parse(params);
       const spec = record.specification;
@@ -315,12 +385,19 @@ export function registerSocratesControls<T extends SocratesState>(
         record.leadPlan?.mode !== LeadMode.Planning ||
         spec.acceptedRevision !== record.revision ||
         spec.exchange
-      )
+      ) {
         throw new Error("Resolve the saved Morris question before asking another");
-      if (!coverageFresh(spec, record.revision) || !assessedSpecDraft.safeParse(spec.draft).success)
+      }
+
+      if (
+        !coverageFresh(spec, record.revision) ||
+        !assessedSpecDraft.safeParse(spec.draft).success
+      ) {
         throw new Error(
           "Save current assessments before asking a new question. Review recent changes and update the affected properties.",
         );
+      }
+
       if (
         spec.draft?.blockingQuestions.includes(prompt.question) !== true ||
         !spec.draft.decisions.some(
@@ -329,8 +406,10 @@ export function registerSocratesControls<T extends SocratesState>(
             entry.id === prompt.decisionId &&
             entry.disposition === DecisionDisposition.Open,
         )
-      )
+      ) {
         throw new Error("Save this exact question and its open decision in the draft first");
+      }
+
       await checkCurrent(record, spec.acceptedRevision, ctx);
       const pending = { ...spec, exchange: { prompt } };
       db.change(scope.identity(record), (row) => {
@@ -339,13 +418,16 @@ export function registerSocratesControls<T extends SocratesState>(
           row.revision !== spec.acceptedRevision ||
           !isDeepStrictEqual(row.leadPlan.draft, record.leadPlan?.draft) ||
           !isDeepStrictEqual(row.specification, spec)
-        )
+        ) {
           throw new Error("The Morris draft changed before asking");
+        }
+
         checkReview?.(row, ctx);
         row.specification = pending;
       });
       presentation.refresh(ctx);
       const answer = await showQuestion(ctx, pending, signal);
+
       return {
         content: [
           {
@@ -360,36 +442,55 @@ export function registerSocratesControls<T extends SocratesState>(
     },
   );
 
-  const discovery = scope.discovery === true ? "Morris discovery" : `Morris discovery for ${scope.subject}`;
+  const discovery =
+    scope.discovery === true ? "Morris discovery" : `Morris discovery for ${scope.subject}`;
   pi.registerCommand(morrisCommand, {
     description: `Start or inspect ${discovery}`,
     async handler(_argument, ctx) {
-      if (!ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
+      if (!ctx.isIdle()) {
+        throw new Error("Wait for the lead turn to settle");
+      }
+
       await scope.select?.(_argument, ctx);
       const record = await requireBinding(ctx);
-      if (record.openSpec) throw new Error("Use Indie discovery to resume the native OpenSpec change");
+      if (record.openSpec) {
+        throw new Error("Use Indie discovery to resume the native OpenSpec change");
+      }
+
       const spec = record.specification;
-      if (spec) presentation.open(ctx);
+      if (spec) {
+        presentation.open(ctx);
+      }
+
       if (spec?.status === SpecStatus.Interrogating) {
         await socratesGuidance();
-        if (record.revision !== spec.acceptedRevision) throw new Error("Refresh the Morris brief before resuming");
+        if (record.revision !== spec.acceptedRevision) {
+          throw new Error("Refresh the Morris brief before resuming");
+        }
+
         await checkCurrent(record, spec.acceptedRevision, ctx);
         if (spec.exchange) {
-          if (spec.exchange.answer || (await showQuestion(ctx, spec)) !== undefined)
+          if (spec.exchange.answer || (await showQuestion(ctx, spec)) !== undefined) {
             pi.sendUserMessage("Resume Morris discovery using the recorded operator answer.");
+          }
+
           return;
         }
+
         if (
           spec.draft === null ||
           spec.draft.blockingQuestions.length > 0 ||
           !specDraft.safeParse(spec.draft).success ||
-          (scope.discovery === true ? specificationGaps(spec, record.revision) : propertyGaps(spec, record.revision))
-            .length > 0
+          (scope.discovery === true
+            ? specificationGaps(spec, record.revision)
+            : propertyGaps(spec, record.revision)
+          ).length > 0
         ) {
           pi.sendUserMessage(`Resume ${discovery}.`);
           return;
         }
       }
+
       if (spec) {
         if (
           scope.discovery === true &&
@@ -405,17 +506,30 @@ export function registerSocratesControls<T extends SocratesState>(
             return;
           }
         }
-        if (scope.discovery !== true) await viewSpecification(ctx);
+
+        if (scope.discovery !== true) {
+          await viewSpecification(ctx);
+        }
+
         return;
       }
-      if (record.revision === null || record.leadPlan?.mode !== LeadMode.Planning)
+
+      if (record.revision === null || record.leadPlan?.mode !== LeadMode.Planning) {
         throw new Error("Start Morris before approving implementation");
+      }
+
       await socratesGuidance();
       const acceptedRevision = record.revision;
       await checkCurrent(record, acceptedRevision, ctx);
       db.change(scope.identity(record), (row) => {
-        if (row.specification || row.leadPlan?.mode !== LeadMode.Planning || row.revision !== acceptedRevision)
+        if (
+          row.specification ||
+          row.leadPlan?.mode !== LeadMode.Planning ||
+          row.revision !== acceptedRevision
+        ) {
           throw new Error("The planning session changed");
+        }
+
         row.specification = {
           status: SpecStatus.Interrogating,
           version: 1,
@@ -423,7 +537,9 @@ export function registerSocratesControls<T extends SocratesState>(
           draft: null,
           acceptedRevision,
         };
-        if (scope.discovery !== true) row.leadPlan = { ...row.leadPlan, draft: null };
+        if (scope.discovery !== true) {
+          row.leadPlan = { ...row.leadPlan, draft: null };
+        }
       });
       presentation.open(ctx);
       pi.sendUserMessage(`Begin ${discovery}.`);
@@ -444,7 +560,9 @@ export function registerSocratesControls<T extends SocratesState>(
     deliveryPolicy: deliveryPolicyParameter,
     coverage: Type.Object(
       {
-        domains: Type.Optional(Type.Array(Type.Union(coverageDomains.map((domain) => Type.Literal(domain))))),
+        domains: Type.Optional(
+          Type.Array(Type.Union(coverageDomains.map((domain) => Type.Literal(domain)))),
+        ),
         assessments: Type.Array(
           Type.Object({
             propertyId: Type.Union(coveragePropertyIds.map((property) => Type.Literal(property))),
@@ -464,7 +582,9 @@ export function registerSocratesControls<T extends SocratesState>(
           }),
           { maxItems: coveragePropertyIds.length },
         ),
-        focus: Type.Optional(Type.Union(coveragePropertyIds.map((property) => Type.Literal(property)))),
+        focus: Type.Optional(
+          Type.Union(coveragePropertyIds.map((property) => Type.Literal(property))),
+        ),
       },
       {
         description:
@@ -472,6 +592,7 @@ export function registerSocratesControls<T extends SocratesState>(
       },
     ),
   });
+
   async function saveSpecification(
     ctx: ExtensionContext,
     expectedRevision: string | undefined,
@@ -480,7 +601,10 @@ export function registerSocratesControls<T extends SocratesState>(
     signal?: AbortSignal,
   ) {
     const record = await requireBinding(ctx);
-    if (record.revision === null) throw new Error("The accepted revision is missing");
+    if (record.revision === null) {
+      throw new Error("The accepted revision is missing");
+    }
+
     await checkCurrent(record, record.revision, ctx);
     signal?.throwIfAborted();
     const saved = db.change(scope.identity(record), (row) => {
@@ -493,26 +617,51 @@ export function registerSocratesControls<T extends SocratesState>(
         specification.acceptedRevision !== row.revision ||
         record.revision !== row.revision ||
         row.leadPlan?.mode !== LeadMode.Planning
-      )
+      ) {
         throw new Error("Start or refresh Morris before drafting");
-      if (incremental && specification.status === SpecStatus.Frozen)
+      }
+
+      if (incremental && specification.status === SpecStatus.Frozen) {
         throw new Error("Use /spec-reopen to change the frozen specification");
-      if (incremental && specification.markdown)
+      }
+
+      if (incremental && specification.markdown) {
         throw new Error("Edit spec.md directly and use validate_morris_documents");
-      if (specification.exchange && !specification.exchange.answer)
+      }
+
+      if (specification.exchange && !specification.exchange.answer) {
         throw new Error("Resume /morris to resolve the open question before replacing the draft");
+      }
+
       if (
         !isDeepStrictEqual(record.specification, specification) ||
         !isDeepStrictEqual(record.leadPlan?.draft, row.leadPlan.draft)
-      )
-        throw new Error("The specification or work breakdown changed. Reassess the current draft before saving.");
+      ) {
+        throw new Error(
+          "The specification or work breakdown changed. Reassess the current draft before saving.",
+        );
+      }
+
       checkReview?.(row, ctx);
-      documents?.assertAgent(DocumentKind.Specification, { ...row, id: scope.identity(row) }, ctx, expectedRevision);
+      documents?.assertAgent(
+        DocumentKind.Specification,
+        { ...row, id: scope.identity(row) },
+        ctx,
+        expectedRevision,
+      );
       const candidate = prepare(specification);
       if (specification.markdown && Object.keys(candidate).some((key) => key !== "coverage")) {
-        throw new Error("Edit spec.md directly and use validate_morris_documents. Submit only coverage here.");
+        throw new Error(
+          "Edit spec.md directly and use validate_morris_documents. Submit only coverage here.",
+        );
       }
-      const draft = applyDraftUpdate(specification, specification.acceptedRevision, candidate, incremental);
+
+      const draft = applyDraftUpdate(
+        specification,
+        specification.acceptedRevision,
+        candidate,
+        incremental,
+      );
       preserveDecisions(specification.draft, draft);
       const next = {
         ...specification,
@@ -526,20 +675,30 @@ export function registerSocratesControls<T extends SocratesState>(
         if (
           specificationToken(next) !== specificationToken(specification) ||
           !isDeepStrictEqual(new Set(draft.coverage.domains), new Set(previousDomains))
-        )
-          throw new Error("Use /spec-reopen to change the frozen specification or its property domains");
+        ) {
+          throw new Error(
+            "Use /spec-reopen to change the frozen specification or its property domains",
+          );
+        }
       }
+
       row.specification = {
         ...next,
         coverageRevision: coverageToken(next),
       };
     });
-    const snapshot = documents?.committed(DocumentKind.Specification, ctx, { ...saved, id: scope.identity(saved) });
+    const snapshot = documents?.committed(DocumentKind.Specification, ctx, {
+      ...saved,
+      id: scope.identity(saved),
+    });
     presentation.refresh(ctx);
     return { record, saved, snapshot };
   }
+
   const specificationUpdateParameters = Type.Object({
-    expectedRevision: Type.String({ description: "Exact revision from the current specification snapshot." }),
+    expectedRevision: Type.String({
+      description: "Exact revision from the current specification snapshot.",
+    }),
     operations: specificationOperations,
     coverage: specificationParameters.properties.coverage,
     deliveryPolicy: deliveryPolicyParameter,
@@ -552,11 +711,18 @@ export function registerSocratesControls<T extends SocratesState>(
     executionMode: "sequential",
     parameters: specificationUpdateParameters,
     async execute(_call, params, signal, _update, ctx) {
-      if (!documents) throw new Error("The specification snapshot authority is unavailable");
-      if (!Check(specificationUpdateParameters, params))
+      if (!documents) {
+        throw new Error("The specification snapshot authority is unavailable");
+      }
+
+      if (!Check(specificationUpdateParameters, params)) {
         throw new Error("Supply the expected revision and valid specification operations");
+      }
+
       let touched: string[] = [];
-      const questionsChanged = params.operations.some(({ op }) => op === "add-question" || op === "resolve-question");
+      const questionsChanged = params.operations.some(
+        ({ op }) => op === "add-question" || op === "resolve-question",
+      );
       const { snapshot } = await saveSpecification(
         ctx,
         params.expectedRevision,
@@ -564,17 +730,24 @@ export function registerSocratesControls<T extends SocratesState>(
           const revised = reviseSpecification(specification.draft, params.operations);
           touched = revised.touched;
           const domains = params.coverage.domains ?? draftCoverage(specification.draft)?.domains;
+
           return {
             ...revised.draft,
-            ...(params.deliveryPolicy === undefined ? {} : { deliveryPolicy: params.deliveryPolicy }),
+            ...(params.deliveryPolicy === undefined
+              ? {}
+              : { deliveryPolicy: params.deliveryPolicy }),
             coverage: { ...params.coverage, domains },
           };
         },
         true,
         signal,
       );
-      if (!snapshot)
-        throw new Error("Specification saved, but its binding changed. Refresh the current specification.");
+      if (!snapshot) {
+        throw new Error(
+          "Specification saved, but its binding changed. Refresh the current specification.",
+        );
+      }
+
       return {
         content: [
           {
@@ -604,7 +777,12 @@ export function registerSocratesControls<T extends SocratesState>(
       const text =
         (context.isError ? undefined : result.details.recap) ??
         result.content.flatMap((part) => (part.type === "text" ? [part.text] : []));
-      return new Text(theme.fg(context.isError ? "error" : "muted", selectorText(text.join("\n"))), 0, 0);
+
+      return new Text(
+        theme.fg(context.isError ? "error" : "muted", selectorText(text.join("\n"))),
+        0,
+        0,
+      );
     },
     description:
       "For Markdown discoveries supply only coverage and expectedRevision after validate_morris_documents. For legacy or managed drafts save peer requirements and decisions with property evidence. Each new requirement is a falsifiable MUST/MUST NOT/bounded obligation, each decision a consequential choice with rationale (not 'the user selected'). Supply the complete specification fields when drafting or incorporating an answer. For a coverage-only review, supply just coverage. Start with all applicable assessments, then send only those affected by changes to the brief, decisions, evidence, or plan. The operator freezes the specification in /spec-freeze.",
@@ -612,7 +790,13 @@ export function registerSocratesControls<T extends SocratesState>(
     parameters: specificationParameters,
     async execute(_call, params, _signal, _update, ctx) {
       const { expectedRevision, ...candidate } = params;
-      const { record, saved } = await saveSpecification(ctx, expectedRevision, () => candidate, false, _signal);
+      const { record, saved } = await saveSpecification(
+        ctx,
+        expectedRevision,
+        () => candidate,
+        false,
+        _signal,
+      );
       const spec = saved.specification;
       const gaps = !spec
         ? []
@@ -621,56 +805,80 @@ export function registerSocratesControls<T extends SocratesState>(
           : propertyGaps(spec, saved.revision);
       const [firstGap] = gaps;
       let message: string;
-      if (scope.discovery !== true && (spec?.draft?.blockingQuestions.length ?? 0) > 0)
+      if (scope.discovery !== true && (spec?.draft?.blockingQuestions.length ?? 0) > 0) {
         message = "Draft saved. Resolve the blocking questions with the operator.";
-      else if (firstGap !== undefined)
+      } else if (firstGap !== undefined) {
         message =
           spec?.status === SpecStatus.Frozen
             ? `Draft saved. Reconcile the proposed beads or use /spec-reopen if the specification must change. Open item: ${firstGap}`
             : `Draft saved. Update the proposed beads as the work changes. Use evidence or ask one focused question. Open item: ${firstGap}`;
-      else if (spec?.status === SpecStatus.Frozen)
+      } else if (spec?.status === SpecStatus.Frozen) {
         message =
           "Properties satisfied or accounted for against the frozen specification and current plan. Studio can offer execution review when the turn settles.";
-      else if (scope.discovery === true)
+      } else if (scope.discovery === true) {
         message =
           "Properties satisfied or accounted for. Update the proposed beads if the specification changed. Studio opens freeze review when both are ready.";
-      else
-        message = "Draft saved. The operator can inspect it with /morris-status spec and freeze it with /spec-freeze.";
+      } else {
+        message =
+          "Draft saved. The operator can inspect it with /morris-status spec and freeze it with /spec-freeze.";
+      }
+
       const answered = record.specification?.exchange;
       const draft = spec?.draft;
       const decision =
         answered?.answer &&
-        draft?.decisions.find((entry) => isTrackedDecision(entry) && entry.id === answered.prompt.decisionId);
+        draft?.decisions.find(
+          (entry) => isTrackedDecision(entry) && entry.id === answered.prompt.decisionId,
+        );
       const nextStep =
-        scope.discovery === true ? "Review the proposed work for freeze" : "/spec-freeze to review the specification";
+        scope.discovery === true
+          ? "Review the proposed work for freeze"
+          : "/spec-freeze to review the specification";
       const recap =
         !answered?.answer || !draft
           ? undefined
           : [
-              decision && isTrackedDecision(decision) && decision.disposition === DecisionDisposition.Resolved
+              decision &&
+              isTrackedDecision(decision) &&
+              decision.disposition === DecisionDisposition.Resolved
                 ? `Decision ${decision.id} · ${decision.decision}`
                 : `Answer ${answered.prompt.decisionId} recorded · ${answered.answer.text}`,
               ...draft.requirements
                 .filter(
                   (requirement) =>
-                    record.specification?.draft?.requirements.find(({ id }) => id === requirement.id)?.acceptance !==
-                    requirement.acceptance,
+                    record.specification?.draft?.requirements.find(
+                      ({ id }) => id === requirement.id,
+                    )?.acceptance !== requirement.acceptance,
                 )
                 .map(({ id, acceptance }) => `${id} acceptance · ${acceptance}`),
               `Next · ${draft.blockingQuestions[0] ?? firstGap ?? nextStep}`,
             ];
+
       return {
         content: [{ type: "text", text: message }],
         details: { gaps, recap },
       };
     },
   });
+
   async function reviewFreeze(ctx: ExtensionContext) {
-    if (!ctx.isIdle()) throw new Error("Wait for the lead turn to settle");
+    if (!ctx.isIdle()) {
+      throw new Error("Wait for the lead turn to settle");
+    }
+
     const record = await requireBinding(ctx);
-    const review = prepareSpecificationFreeze(record, scope.discovery === true ? "discovery" : "managed");
-    if (review.kind === "gaps") throw new Error(`Continue /morris before freezing: ${review.gaps.join(", ")}`);
-    if (review.kind === "blocked") throw new Error(`Resolve the blocking questions and draft against ${scope.subject}`);
+    const review = prepareSpecificationFreeze(
+      record,
+      scope.discovery === true ? "discovery" : "managed",
+    );
+    if (review.kind === "gaps") {
+      throw new Error(`Continue /morris before freezing: ${review.gaps.join(", ")}`);
+    }
+
+    if (review.kind === "blocked") {
+      throw new Error(`Resolve the blocking questions and draft against ${scope.subject}`);
+    }
+
     approvalPending(true);
     try {
       if (
@@ -682,8 +890,10 @@ export function registerSocratesControls<T extends SocratesState>(
           specificationPanel(review.specification, "evidence"),
           workspaceKeys,
         ))
-      )
+      ) {
         return;
+      }
+
       await checkCurrent(record, review.specification.acceptedRevision, ctx);
       db.change(scope.identity(record), (row) => {
         row.specification = freezeReviewedSpecification(review, row, new Date().toISOString());
@@ -708,6 +918,7 @@ export function registerSocratesControls<T extends SocratesState>(
       );
     }
   }
+
   pi.registerCommand("spec-freeze", {
     description: "Freeze the reviewed Morris specification",
     handler: (_argument, ctx) => reviewFreeze(ctx),

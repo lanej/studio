@@ -30,6 +30,7 @@ export type DashboardGlyph =
 export function dashboardGlyph(name: DashboardGlyph, ascii = false): string {
   const states = ascii ? sage.ascii_states : sage.states;
   const symbols = ascii ? sage.ascii_symbols : sage.symbols;
+
   return {
     approval: states["access.approval"],
     checksPassed: symbols["publication.checks_passed"],

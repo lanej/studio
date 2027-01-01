@@ -45,11 +45,15 @@ export async function checkMemoryRendering(directory: string): Promise<void> {
       const runner = session.extensionRunner;
       const theme = runner.getUIContext().theme;
       const shared = "Use this preference for every schedule in the project. ".repeat(3);
-      const lateEdit = reviewLines([{ target: "user", removed: [shared + "12-hour"], added: [shared + "24-hour"] }]);
+      const lateEdit = reviewLines([
+        { target: "user", removed: [shared + "12-hour"], added: [shared + "24-hour"] },
+      ]);
       const compactEdit = stripTerminalSequences(reviewNotice(lateEdit, theme));
       assert.match(compactEdit, /~\s+User\s+….*12-hour → 24-hour/u);
       const expandedEdit = stripTerminalSequences(reviewNotice(lateEdit, theme, true));
-      assert.ok(expandedEdit.includes(shared + "12-hour") && expandedEdit.includes(shared + "24-hour"));
+      assert.ok(
+        expandedEdit.includes(shared + "12-hour") && expandedEdit.includes(shared + "24-hour"),
+      );
       const separate = reviewLines([
         { target: "user", removed: ["Use metric units"], added: [] },
         { target: "user", removed: [], added: ["Use imperial units"] },
@@ -77,11 +81,18 @@ export async function checkMemoryRendering(directory: string): Promise<void> {
       const ui = new (class extends TuiMainScreen {
         override requestRender(): void {} // The test renders each state synchronously.
       })(new ProcessTerminal());
+
       async function exercise(name: string, args: Record<string, string>, contentOnly = false) {
         const tool = session.getToolDefinition(name);
         assert.ok(tool, `${name} must be available in a persistent session`);
         assert.ok(tool.renderCall && tool.renderResult, `${name} must register both renderers`);
-        const result = await tool.execute(name, args, undefined, undefined, runner.createToolContext(name, undefined));
+        const result = await tool.execute(
+          name,
+          args,
+          undefined,
+          undefined,
+          runner.createToolContext(name, undefined),
+        );
         const response = structuredClone(result);
         const updated = await runner.emitToolResult({
           type: "tool_result",
@@ -91,7 +102,11 @@ export async function checkMemoryRendering(directory: string): Promise<void> {
           ...result,
           isError: false,
         });
-        assert.deepEqual(updated?.content ?? result.content, response.content, "The model receives the Hermes result");
+        assert.deepEqual(
+          updated?.content ?? result.content,
+          response.content,
+          "The model receives the Hermes result",
+        );
         const component = new ToolExecutionComponent(name, name, args, {}, tool, ui, directory);
         component.setArgsComplete();
         component.markExecutionStarted();
@@ -105,28 +120,45 @@ export async function checkMemoryRendering(directory: string): Promise<void> {
         component.setExpanded(true);
         const ansi = component.render(96).join("\n");
         const expanded = stripTerminalSequences(ansi);
-        for (const view of [compact, expanded])
-          assert.doesNotMatch(view, /"(?:target|content|query|old_text|success|entries|entry_count)"\s*:/u, view);
+        for (const view of [compact, expanded]) {
+          assert.doesNotMatch(
+            view,
+            /"(?:target|content|query|old_text|success|entries|entry_count)"\s*:/u,
+            view,
+          );
+        }
         assert.deepEqual(result, response, `${name} rendering changed the tool result`);
         return { ansi, expanded, compact, response };
       }
+
       const note = "For a bounded retry, use `backoff`.\n\n```typescript\nconst retries = 3;\n```";
       const emptyStore = await exercise("memory_search", { query: "bounded" });
       assert.match(emptyStore.expanded, /no memor|empty/iu);
       await exercise("memory_add", { target: "user", content: "Use a dark editor theme." });
       const args = { target: "user", content: note };
       const added = await exercise("memory_add", args);
-      assert.doesNotMatch(added.compact, /dark editor theme/u, "A compact write shows only the affected note");
+      assert.doesNotMatch(
+        added.compact,
+        /dark editor theme/u,
+        "A compact write shows only the affected note",
+      );
       const payload = added.response.content.find((item) => item.type === "text");
       assert.ok(payload?.type === "text");
-      assert.deepEqual(JSON.parse(payload.text), added.response.details, "Hermes write payload stays machine-readable");
+      assert.deepEqual(
+        JSON.parse(payload.text),
+        added.response.details,
+        "Hermes write payload stays machine-readable",
+      );
       const query = { query: "bounded", target: "user" };
       const search = await exercise("memory_search", query);
       assert.doesNotMatch(search.expanded, /scope=global|\[target=user\]/u);
       assert.match(search.expanded, /Created.*Last used/u);
       for (const view of [added, search]) {
         assert.match(view.expanded, /const retries = 3;/u);
-        assert.ok(view.ansi.includes(`${theme.getFgAnsi("mdCode")}backoff`), "Inline code uses the Markdown theme");
+        assert.ok(
+          view.ansi.includes(`${theme.getFgAnsi("mdCode")}backoff`),
+          "Inline code uses the Markdown theme",
+        );
         assert.ok(
           view.ansi.includes(`${theme.getFgAnsi("syntaxKeyword")}const`),
           "Fenced code uses the language grammar",
@@ -146,15 +178,25 @@ export async function checkMemoryRendering(directory: string): Promise<void> {
         content: note.replace("For a bounded retry, use", "For three retries, use"),
       });
       assert.match(replaced.expanded, /three retries/iu);
-      const removed = await exercise("memory_remove", { target: "user", old_text: "three retries" });
+      const removed = await exercise("memory_remove", {
+        target: "user",
+        old_text: "three retries",
+      });
       assert.match(removed.expanded, /three retries/iu);
     } finally {
       session.dispose();
     }
   } finally {
-    if (previousAgent === undefined) delete process.env["PI_CODING_AGENT_DIR"];
-    else process.env["PI_CODING_AGENT_DIR"] = previousAgent;
-    if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = previousConfig;
+    if (previousAgent === undefined) {
+      delete process.env["PI_CODING_AGENT_DIR"];
+    } else {
+      process.env["PI_CODING_AGENT_DIR"] = previousAgent;
+    }
+
+    if (previousConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = previousConfig;
+    }
   }
 }

@@ -11,12 +11,17 @@ export class NotificationInputRevision {
       "CREATE TEMP TABLE notification_input_revision(value INTEGER NOT NULL); INSERT INTO notification_input_revision VALUES(0)",
     );
     const tables = db
-      .prepare("SELECT name FROM main.sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+      .prepare(
+        "SELECT name FROM main.sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+      )
       .all();
     for (const [index, row] of tables.entries()) {
       const table = String(row["name"]);
       // Default notification decisions read observed PR facts, not scheduler dispatch state or cached review views.
-      if (table === "github_schedules" || table === "github_views") continue;
+      if (table === "github_schedules" || table === "github_views") {
+        continue;
+      }
+
       const quoted = `"${table.replaceAll('"', '""')}"`;
       // Successful queue probes refresh timestamps without changing recipient identity or runtime version.
       const agentChanges =
@@ -57,8 +62,12 @@ export class NotificationInputRevision {
   current(): string {
     // Unknown schema additions retain conservative invalidation until the next connection installs its triggers.
     const row = this.read.get();
-    if (!row) throw new Error("Notification input revision is unavailable");
+    if (!row) {
+      throw new Error("Notification input revision is unavailable");
+    }
+
     const schema = row["schema_version"];
+
     return JSON.stringify([
       schema,
       schema === this.schemaVersion

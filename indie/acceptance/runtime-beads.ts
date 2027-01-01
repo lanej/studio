@@ -18,7 +18,12 @@ import { Discoveries } from "../discovery/store.ts";
 import { HandoffPhase } from "../discovery/model.ts";
 import { StudioProfile, configSchema, exampleConfig } from "../config.ts";
 import { profileDigest } from "../execution/profile.ts";
-import { ExecutionStore, executionSchema, ExecutionPhase, VerificationPhase } from "../execution/store.ts";
+import {
+  ExecutionStore,
+  executionSchema,
+  ExecutionPhase,
+  VerificationPhase,
+} from "../execution/store.ts";
 import { reconcileAttempt, retainClaim } from "../execution/recovery.ts";
 import { fixtureProducerApi, loadProducerSupervisor } from "./producer-source.ts";
 import { requireProducer } from "../integrations/producer.ts";
@@ -34,7 +39,10 @@ import type { RuntimeProject } from "../execution/target.ts";
 import type { NativeBeads } from "./beads-fixture.ts";
 import { fileURLToPath } from "node:url";
 
-async function checkVerificationDeadline(fixture: NativeBeads, project: RuntimeProject): Promise<void> {
+async function checkVerificationDeadline(
+  fixture: NativeBeads,
+  project: RuntimeProject,
+): Promise<void> {
   const id = randomUUID();
   const token = randomUUID();
   const created = await fixture.command([
@@ -70,7 +78,12 @@ async function checkVerificationDeadline(fixture: NativeBeads, project: RuntimeP
   await git(["commit", "--quiet", "--allow-empty", "-m", "Deadline fixture"]);
   await git(["worktree", "add", "-b", "deadline", checkout]);
   const before = await gitState(checkout, "deadline", (args, env) =>
-    safeGit(repo, checkout, args, env?.["GIT_INDEX_FILE"] === undefined ? {} : { indexFile: env["GIT_INDEX_FILE"] }),
+    safeGit(
+      repo,
+      checkout,
+      args,
+      env?.["GIT_INDEX_FILE"] === undefined ? {} : { indexFile: env["GIT_INDEX_FILE"] },
+    ),
   );
   const state = join(fixture.directory, "deadline-state");
   const store = new ExecutionStore(state);
@@ -172,10 +185,20 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   await service.createGraph(graph, planDigest(draft), "Runtime fixture", draft, ids);
   assert.equal((await service.get(ids.second)).metadata["studio.pullRequestMerge"], "manual");
   const replay = () => service.createGraph(graph, planDigest(draft), "Runtime fixture", draft, ids);
-  let mutation = await fixture.command(["update", ids.first, "--description", "Changed after approval"]);
+  let mutation = await fixture.command([
+    "update",
+    ids.first,
+    "--description",
+    "Changed after approval",
+  ]);
   assert.equal(mutation.code, 0, mutation.stderr);
   await assert.rejects(replay, /reviewed brief/u);
-  mutation = await fixture.command(["update", ids.first, "--description", "Produce a prerequisite"]);
+  mutation = await fixture.command([
+    "update",
+    ids.first,
+    "--description",
+    "Produce a prerequisite",
+  ]);
   assert.equal(mutation.code, 0, mutation.stderr);
   mutation = await fixture.command(["dep", "remove", ids.second, ids.first]);
   assert.equal(mutation.code, 0, mutation.stderr);
@@ -208,7 +231,9 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     "--json",
   ]);
   assert.equal(interactiveCreated.code, 0, interactiveCreated.stderr);
-  const interactiveId = z.object({ id: z.string() }).parse(JSON.parse(interactiveCreated.stdout)).id;
+  const interactiveId = z
+    .object({ id: z.string() })
+    .parse(JSON.parse(interactiveCreated.stdout)).id;
   const untouchedInteractive = await service.get(interactiveId);
   const firstAttempt = randomUUID();
   const first = await service.claimNext(firstAttempt);
@@ -218,7 +243,14 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     undefined,
     "Dependencies, holds, and container must not enter ready admission",
   );
-  const raced = await fixture.command(["create", "--title", "Ready race", "--type", "task", "--json"]);
+  const raced = await fixture.command([
+    "create",
+    "--title",
+    "Ready race",
+    "--type",
+    "task",
+    "--json",
+  ]);
   assert.equal(raced.code, 0, raced.stderr);
   const racedId = z.object({ id: z.string() }).parse(JSON.parse(raced.stdout)).id;
   const ready = await fixture.command(["ready", "--json"]);
@@ -308,12 +340,16 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert.equal(store.attempt(firstAttempt).phase, ExecutionPhase.Complete);
   } finally {
     store.close();
-    if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = previousConfig;
+    if (previousConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = previousConfig;
+    }
   }
 
   await assert.rejects(
-    () => heartbeat({ ...project, source: { ...source, reviewOnly: true } }, firstAttempt, bound.id),
+    () =>
+      heartbeat({ ...project, source: { ...source, reviewOnly: true } }, firstAttempt, bound.id),
     /review-only/u,
   );
   await assert.rejects(heartbeat(project, randomUUID(), bound.id), /claimed by/u);
@@ -378,8 +414,14 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     ...draft,
     tasks: [
       ...draft.tasks.map((task) => {
-        if (task.key === "held") return { ...task, hold: false };
-        if (task.key === "second") return { ...task, blockedBy: ["first", "source"] };
+        if (task.key === "held") {
+          return { ...task, hold: false };
+        }
+
+        if (task.key === "second") {
+          return { ...task, blockedBy: ["first", "source"] };
+        }
+
         return task;
       }),
       {
@@ -412,7 +454,9 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     draft: {
       objective: "Report completed imports",
       scope: ["CSV validation"],
-      requirements: [{ id: "R1", outcome: "Report verified completion", acceptance: "The callback is recorded" }],
+      requirements: [
+        { id: "R1", outcome: "Report verified completion", acceptance: "The callback is recorded" },
+      ],
       decisions: [],
       blockingQuestions: [],
     },
@@ -433,8 +477,16 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   assert.match(specBead.description, /Report verified completion/u);
   assert.deepEqual(specBead.metadata["studio.specification"], specification);
   assert.equal(specBead.metadata["studio.revises"], root);
-  const historicalDescription = specBead.description.replace("Morris v2 · frozen", "Socrates v2 · frozen");
-  const renamed = await fixture.command(["update", amendmentRoot, "--description", historicalDescription]);
+  const historicalDescription = specBead.description.replace(
+    "Morris v2 · frozen",
+    "Socrates v2 · frozen",
+  );
+  const renamed = await fixture.command([
+    "update",
+    amendmentRoot,
+    "--description",
+    historicalDescription,
+  ]);
   assert.equal(renamed.code, 0, renamed.stderr);
   await service.createGraph(
     amendmentGraph,
@@ -504,7 +556,9 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       };
       row.graph = amendmentIds;
     });
-    assert.deepEqual(await amendmentBeads(handoff), [{ id: queued.id, title: queued.title, held: false }]);
+    assert.deepEqual(await amendmentBeads(handoff), [
+      { id: queued.id, title: queued.title, held: false },
+    ]);
     await assert.rejects(openAmendment(handoff, amendmentIds.held), /direct prerequisite/u);
     const corrected = await correctQueuedBead(
       handoff,
@@ -579,7 +633,9 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert.equal(opened.attemptId, worker);
     const held = opened.bead;
     assert.equal(held.status, "deferred");
-    assert.deepEqual(await amendmentBeads(handoff), [{ id: queued.id, title: queued.title, held: true }]);
+    assert.deepEqual(await amendmentBeads(handoff), [
+      { id: queued.id, title: queued.title, held: true },
+    ]);
     assert.equal(held.acceptance_criteria, queued.acceptance_criteria);
     assert.equal((await openAmendment(handoff, queued.id))?.bead.revision, held.revision);
     await assert.rejects(service.claim(held, randomUUID()));
@@ -616,7 +672,13 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       /differs from its approved task graph/u,
     );
     assert.throws(
-      () => approvedHandoffTask(amendmentState, project, { ...revised, acceptance_criteria: "Unreviewed" }, intent),
+      () =>
+        approvedHandoffTask(
+          amendmentState,
+          project,
+          { ...revised, acceptance_criteria: "Unreviewed" },
+          intent,
+        ),
       /differs from its approved task graph/u,
     );
     await assert.rejects(opened.service.release(held, approval), /changed|claimed/u);
@@ -634,12 +696,23 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   } finally {
     discoveries.close();
     amendmentState.close();
-    if (previousState === undefined) delete process.env["STUDIO_STATE_DIR"];
-    else process.env["STUDIO_STATE_DIR"] = previousState;
-    if (previousSocket === undefined) delete process.env["STUDIO_PRODUCER_SOCKET"];
-    else process.env["STUDIO_PRODUCER_SOCKET"] = previousSocket;
-    if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = previousConfig;
+    if (previousState === undefined) {
+      delete process.env["STUDIO_STATE_DIR"];
+    } else {
+      process.env["STUDIO_STATE_DIR"] = previousState;
+    }
+
+    if (previousSocket === undefined) {
+      delete process.env["STUDIO_PRODUCER_SOCKET"];
+    } else {
+      process.env["STUDIO_PRODUCER_SOCKET"] = previousSocket;
+    }
+
+    if (previousConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = previousConfig;
+    }
   }
   await checkVerificationDeadline(fixture, project);
   console.log(

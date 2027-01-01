@@ -27,8 +27,14 @@ const repository = {
 const collections = (path: string): Promise<unknown> => {
   assert(!path.includes("/git/ref/"));
   assert(!/\/pulls\/\d+$/u.test(path));
-  if (path.includes("check-runs")) return Promise.resolve({ check_runs: [] });
-  if (path.includes("/actions/runs")) return Promise.resolve({ workflow_runs: [] });
+  if (path.includes("check-runs")) {
+    return Promise.resolve({ check_runs: [] });
+  }
+
+  if (path.includes("/actions/runs")) {
+    return Promise.resolve({ workflow_runs: [] });
+  }
+
   return Promise.resolve([]);
 };
 test("production metadata batching brackets all REST collection evidence across concurrent PR refreshes", async () => {
@@ -43,9 +49,13 @@ test("production metadata batching brackets all REST collection evidence across 
       assert(alias !== undefined);
       data[alias] = {
         ...repository,
-        pullRequest: { ...repository.pullRequest, title: queries === 1 ? "Initial title" : "Latest title" },
+        pullRequest: {
+          ...repository.pullRequest,
+          title: queries === 1 ? "Initial title" : "Latest title",
+        },
       };
     }
+
     return Promise.resolve({
       data,
       errors: [],
@@ -86,7 +96,9 @@ test("production metadata batching brackets all REST collection evidence across 
   );
 });
 test("legacy commit statuses expose bounded provider descriptions only for failures and errors", async () => {
-  const metadata = new GitHubMetadata(() => Promise.resolve({ data: { pr0: repository }, errors: [] }));
+  const metadata = new GitHubMetadata(() =>
+    Promise.resolve({ data: { pr0: repository }, errors: [] }),
+  );
   const long = "界".repeat(200);
   const statuses = [
     { id: 1, state: "failure", description: "\u001b[31mContract mismatch\u001b[0m" },
@@ -121,6 +133,7 @@ test("changed GraphQL head, target, lifecycle, base branch, and mergeability rej
     let calls = 0;
     const metadata = new GitHubMetadata(() => {
       calls++;
+
       return Promise.resolve({
         data: {
           pr0: {
@@ -148,12 +161,17 @@ test("changed GraphQL head, target, lifecycle, base branch, and mergeability rej
   }
 });
 test("GraphQL metadata does not turn an incomplete REST collection into complete evidence", async () => {
-  const metadata = new GitHubMetadata(() => Promise.resolve({ data: { pr0: repository }, errors: [] }));
+  const metadata = new GitHubMetadata(() =>
+    Promise.resolve({ data: { pr0: repository }, errors: [] }),
+  );
   const result = await readObservation(
     url,
     undefined,
     (path) => {
-      if (path.includes("/reviews")) throw new Error("offline");
+      if (path.includes("/reviews")) {
+        throw new Error("offline");
+      }
+
       return collections(path);
     },
     () => 1000,
@@ -180,7 +198,10 @@ test("automatic and explicit tracking refreshes honor a shared rate-limit deadli
   const service = new TrackingService(store.tracking, config, () => at, {
     read: () => {
       reads++;
-      if (reads === 1) return Promise.reject(new GitHubRateLimitError(121000));
+      if (reads === 1) {
+        return Promise.reject(new GitHubRateLimitError(121000));
+      }
+
       return Promise.resolve({ ...prior, observedAt: at });
     },
   });

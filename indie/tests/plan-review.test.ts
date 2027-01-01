@@ -7,6 +7,7 @@ import { renderPlanReview, type PlanReview } from "../planning/review.ts";
 import { createPlanApproval } from "../planning/approval.ts";
 
 type TestTheme = Pick<Theme, "fg" | "bold">;
+
 const theme: TestTheme = {
   fg(tone, text) {
     const code = tone === "border" ? 36 : tone === "syntaxNumber" ? 33 : 37;
@@ -117,8 +118,9 @@ test("approval displays the colored dependency graph and complete structured con
     "Blocked by    source",
     "PR merge  manual",
     "Specification\nObjective · Scope is frozen.\n\nDecision · Merge manually.",
-  ])
+  ]) {
     expect(all).toContain(expected);
+  }
 
   const narrow = stacked(review, 24);
   expect(narrow.every((line) => visibleWidth(line) <= 24)).toBe(true);
@@ -149,19 +151,25 @@ test("review requires a rendered final viewport and Escape cancels at any positi
   const enter = "\r";
   approving.component.handleInput?.(enter);
   expect(approving.result.decision).toBeUndefined();
-  expect(approving.component.render(80).map(stripTerminalSequences).at(-2)).toContain("Enter next page");
+  expect(approving.component.render(80).map(stripTerminalSequences).at(-2)).toContain(
+    "Enter next page",
+  );
   approving.component.handleInput?.(enter);
   expect(approving.result.decision).toBeUndefined();
   expect(approving.component.render(42).every((line) => visibleWidth(line) <= 42)).toBe(true);
 
   // Buffered input can advance once, then waits for the next page to render.
-  for (let i = 0; i < 100; i++) approving.component.handleInput?.(enter);
+  for (let i = 0; i < 100; i++) {
+    approving.component.handleInput?.(enter);
+  }
   expect(approving.result.decision).toBeUndefined();
   expect(approving.component.render(42).map(stripTerminalSequences).at(-2)).toContain("↓ More");
   for (let i = 0; i < 100; i++) {
     approving.component.handleInput?.(enter);
     const footer = approving.component.render(42).map(stripTerminalSequences).at(-2);
-    if (footer?.includes("Enter confirm") === true) break;
+    if (footer?.includes("Enter confirm") === true) {
+      break;
+    }
   }
   const final = approving.component
     .render(42)
@@ -225,7 +233,9 @@ test("wide review waits for the longer overview when all details already fit", (
   expect(middle).toContain("Enter next page");
   expect(result.decision).toBeUndefined();
 
-  for (let i = 0; i < 20 && !plain().includes("Enter start implementation"); i++) component.handleInput?.("\r");
+  for (let i = 0; i < 20 && !plain().includes("Enter start implementation"); i++) {
+    component.handleInput?.("\r");
+  }
   const end = plain();
   expect(end).toContain("Summary line 40");
   expect(end).toContain("Decision · Merge manually.");
@@ -250,7 +260,9 @@ test("plan summaries preserve Markdown structure and wrap inside the review widt
   const clipped = renderPlanSummary(summary, 32, { height: 2 }).map(stripTerminalSequences);
   expect(clipped).toHaveLength(2);
   expect(clipped[1]).toMatch(/^- Keep .*…$/u);
-  const reviewLines = stacked({ ...review, draft: { ...review.draft, summary } }, 80).map(stripTerminalSequences);
+  const reviewLines = stacked({ ...review, draft: { ...review.draft, summary } }, 80).map(
+    stripTerminalSequences,
+  );
   expect(reviewLines.join("\n")).toContain("Inspect GetClaim");
   expect(reviewLines.join("\n")).not.toContain("**Inspect**");
 });

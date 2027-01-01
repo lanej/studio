@@ -31,15 +31,27 @@ import {
   projectFingerprint,
 } from "../integrations/producer-api.ts";
 
-export function handoffWorkers(config: StudioConfig, draft: LeadDraft | null): PlanWorkers | undefined {
+export function handoffWorkers(
+  config: StudioConfig,
+  draft: LeadDraft | null,
+): PlanWorkers | undefined {
   const assigned = draft?.tasks.filter((task) => task.assignment !== undefined) ?? [];
-  if (assigned.length === 0) return undefined;
+  if (assigned.length === 0) {
+    return undefined;
+  }
+
   const roles = requireProfile(config);
-  return Object.fromEntries(assigned.map((task) => [task.key, workerForTask(roles, task.assignment)]));
+
+  return Object.fromEntries(
+    assigned.map((task) => [task.key, workerForTask(roles, task.assignment)]),
+  );
 }
 
 export function retainedInteractiveTarget(record: Discovery): InteractiveTarget | undefined {
-  if (record.handoff === undefined) return undefined;
+  if (record.handoff === undefined) {
+    return undefined;
+  }
+
   const store = new ExecutionStore();
   try {
     return store.intent(record.revision)?.interactive;
@@ -61,19 +73,38 @@ export class HandoffPlacementChanged extends Error {
 
 export function handoffPlacement(config: StudioConfig, record: Discovery): HandoffPlacement {
   const target = retainedInteractiveTarget(record);
-  if (target) return { kind: "retained", target };
+  if (target) {
+    return { kind: "retained", target };
+  }
+
   return { kind: config.integrations.zellij.enabled ? "zellij" : "headless" };
 }
 
 export function handoffTarget(config: StudioConfig, record: Discovery): RuntimeProject {
-  if (!config.runtime.enabled)
-    throw new Error("Enable runtime and configure this project before approving unattended execution");
-  if (!config.integrations.worktrees.enabled) throw new Error("Enable the native worktree integration for execution");
-  const project = config.runtime.projects.find((item) => realpathSync(item.root) === record.project);
-  if (!project) throw new Error("Configure this project's runtime repository and Beads service");
+  if (!config.runtime.enabled) {
+    throw new Error(
+      "Enable runtime and configure this project before approving unattended execution",
+    );
+  }
+
+  if (!config.integrations.worktrees.enabled) {
+    throw new Error("Enable the native worktree integration for execution");
+  }
+
+  const project = config.runtime.projects.find(
+    (item) => realpathSync(item.root) === record.project,
+  );
+  if (!project) {
+    throw new Error("Configure this project's runtime repository and Beads service");
+  }
+
   requireProfile(config);
-  if (project.source.reviewOnly === true)
-    throw new Error("Review-only Beads authority does not permit unattended task creation or completion");
+  if (project.source.reviewOnly === true) {
+    throw new Error(
+      "Review-only Beads authority does not permit unattended task creation or completion",
+    );
+  }
+
   return projectSchema.parse({
     ...project,
     root: record.project,
@@ -89,10 +120,13 @@ async function verifyHandoff(
   workers?: PlanWorkers,
 ): Promise<void> {
   await requireIntegration(config, "worktrees");
-  if (record.leadPlan.draft?.tasks.some((task) => task.delivery === TaskDelivery.PullRequest) === true) {
+  if (
+    record.leadPlan.draft?.tasks.some((task) => task.delivery === TaskDelivery.PullRequest) === true
+  ) {
     await requireIntegration(config, "publisher");
     await publisher(enrolled.root, "pr", "instructions");
   }
+
   const enrollment = new ExecutionStore();
   try {
     enrollment.validateEnrollment(enrolled);
@@ -103,8 +137,15 @@ async function verifyHandoff(
   await assertVerificationIsolation(enrolled.root, enrolled.verificationReadPaths);
 }
 
-export async function previewProjectGuidance(project: RuntimeProject, revision: string, draft: LeadDraft) {
-  if (!project.guidance) return;
+export async function previewProjectGuidance(
+  project: RuntimeProject,
+  revision: string,
+  draft: LeadDraft,
+) {
+  if (!project.guidance) {
+    return;
+  }
+
   const response = await producerExecutionClient().previewGuidance({
     projectId: project.id,
     revision,
@@ -130,18 +171,22 @@ export async function approveHandoff(
   if (target.guidance && (!status.pinnedGuidance || !guidance)) {
     throw new Error("Review pinned guidance using a compatible Producer before approval");
   }
+
   const discoveries = new Discoveries();
   let locked: Discovery;
   try {
     const prior = record.handoff;
     let recover = false;
     if (prior?.phase === HandoffPhase.Pending) {
-      if (!prior.owner || (await processMatchesStart(prior.owner.pid, prior.owner.started)))
+      if (!prior.owner || (await processMatchesStart(prior.owner.pid, prior.owner.started))) {
         throw new Error(
           "The handoff owner is live or lacks a settled identity; retain the pending effect before retrying",
         );
+      }
+
       recover = true;
     }
+
     locked = discoveries.beginHandoff(
       record,
       target,
@@ -160,13 +205,20 @@ export async function approveHandoff(
   let project: RuntimeProject;
   try {
     const config = await loadConfig();
-    if (!isDeepStrictEqual(handoffPlacement(config, locked), placement)) throw new HandoffPlacementChanged();
+    if (!isDeepStrictEqual(handoffPlacement(config, locked), placement)) {
+      throw new HandoffPlacementChanged();
+    }
+
     project = handoffTarget(config, locked);
     if (
       !isDeepStrictEqual(project, target) ||
       !isDeepStrictEqual(handoffWorkers(config, locked.leadPlan.draft), workers)
-    )
-      throw new Error("Runtime project authority or the global profile changed after the displayed approval");
+    ) {
+      throw new Error(
+        "Runtime project authority or the global profile changed after the displayed approval",
+      );
+    }
+
     await verifyHandoff(locked, config, project, workers);
     if (interactive) {
       await ensureInteractiveSupervisor(producer);
@@ -187,7 +239,10 @@ export async function approveHandoff(
     throw error;
   }
   const draft = record.leadPlan.draft;
-  if (draft === null) throw new Error("No breakdown to approve");
+  if (draft === null) {
+    throw new Error("No breakdown to approve");
+  }
+
   const digest = planDigest(draft);
   try {
     if (guidance !== undefined) {
@@ -198,6 +253,7 @@ export async function approveHandoff(
         );
       }
     }
+
     const specification = locked.specification;
     const frozenSpecification =
       specification?.status === SpecStatus.Frozen &&
@@ -247,22 +303,31 @@ export async function approveHandoff(
             : producerJsonObject.parse(JSON.parse(JSON.stringify(specification))),
       },
     });
-    const approved = useTyped ? create(SubmitApprovedTaskGraphRequestSchema, { graph: request }) : undefined;
+    const approved = useTyped
+      ? create(SubmitApprovedTaskGraphRequestSchema, { graph: request })
+      : undefined;
     const requestSize =
       approved === undefined
         ? toBinary(SubmitTaskGraphRequestSchema, request).byteLength
         : toBinary(SubmitApprovedTaskGraphRequestSchema, approved).byteLength;
-    if (requestSize > producerRequestLimitBytes)
+    if (requestSize > producerRequestLimitBytes) {
       throw new Error(
         "The plan and specification exceed Producer’s 1 MiB request limit. Shorten them and review again.",
       );
+    }
+
     submitted = true;
     const { submission } = await (approved === undefined
       ? client.submitTaskGraph(request)
       : client.submitApprovedTaskGraph(approved));
-    if (submission?.state === SubmissionState.FAILED) submitted = false;
-    if (submission?.state !== SubmissionState.ENQUEUED)
+    if (submission?.state === SubmissionState.FAILED) {
+      submitted = false;
+    }
+
+    if (submission?.state !== SubmissionState.ENQUEUED) {
       throw new Error(submission?.detail ?? "Producer did not confirm that the graph was queued");
+    }
+
     const ids = submission.taskIds;
     discoveries.change(
       record.id,
@@ -271,8 +336,10 @@ export async function approveHandoff(
           row.handoff?.operation !== operation ||
           row.handoff.revision !== record.revision ||
           row.handoff.digest !== digest
-        )
+        ) {
           throw new Error("The handoff identity changed; retain its receipt before reconciliation");
+        }
+
         row.approved = digest;
         row.graph = ids;
         row.handoff.phase = HandoffPhase.Complete;
@@ -284,8 +351,9 @@ export async function approveHandoff(
       record.id,
       (row) => {
         if (row.handoff?.operation === operation) {
-          if (submitted) row.handoff.phase = HandoffPhase.Uncertain;
-          else {
+          if (submitted) {
+            row.handoff.phase = HandoffPhase.Uncertain;
+          } else {
             row.handoff = record.handoff;
             row.specification = record.specification;
           }
@@ -301,7 +369,10 @@ export async function approveHandoff(
     await startProducer(producer);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(`Approved work is queued in Beads. Producer start was not confirmed. ${detail}`, { cause: error });
+    throw new Error(
+      `Approved work is queued in Beads. Producer start was not confirmed. ${detail}`,
+      { cause: error },
+    );
   }
 }
 
@@ -313,10 +384,15 @@ async function ensureInteractiveSupervisor(producer: string): Promise<void> {
     do {
       const supervisor = store.supervisor();
       if (supervisor && (await processMatchesStart(supervisor.pid, supervisor.started))) {
-        if (supervisor.interactiveDispatch !== true || supervisor.stop)
-          throw new Error("Restart the Studio runtime on this version before approving interactive execution");
+        if (supervisor.interactiveDispatch !== true || supervisor.stop) {
+          throw new Error(
+            "Restart the Studio runtime on this version before approving interactive execution",
+          );
+        }
+
         return;
       }
+
       await delay(100);
     } while (Date.now() < deadline);
     throw new Error("Studio did not confirm an interactive-capable runtime");

@@ -24,7 +24,10 @@ const responseSchema = z.object({
       .object({
         input_tokens: count,
         output_tokens: count,
-        input_tokens_details: z.object({ cached_tokens: count, cache_write_tokens: count }).nullable().optional(),
+        input_tokens_details: z
+          .object({ cached_tokens: count, cache_write_tokens: count })
+          .nullable()
+          .optional(),
       })
       .nullable()
       .optional(),
@@ -47,8 +50,14 @@ type RequestFingerprint = {
 };
 
 function compare(previous: RequestFingerprint | undefined, current: RequestFingerprint) {
-  if (previous === undefined) return null;
-  const firstDifferentItem = previous.items.findIndex((item, index) => item !== current.items[index]);
+  if (previous === undefined) {
+    return null;
+  }
+
+  const firstDifferentItem = previous.items.findIndex(
+    (item, index) => item !== current.items[index],
+  );
+
   return {
     sameRoute: previous.route === current.route,
     sameCacheKey: previous.key === current.key,
@@ -109,7 +118,10 @@ export function registerMantleCacheTrace(pi: ExtensionAPI): void {
   pi.on("cache_warming_decision", () => {
     // Pi 1.8 reuses the foreground request callbacks for warming without a request identity.
     stoppedForCacheWarming = true;
-    if (active && active.row === records.at(-1)) records.pop();
+    if (active && active.row === records.at(-1)) {
+      records.pop();
+    }
+
     active = undefined;
   });
   pi.on("before_agent_start", () => {
@@ -118,13 +130,18 @@ export function registerMantleCacheTrace(pi: ExtensionAPI): void {
   pi.on("turn_end", ({ toolResults }) => {
     precedingToolResults = {
       count: toolResults.length,
-      relevantNames: toolResults.map(({ toolName }) => toolName).filter((name) => tracedTools.has(name)),
+      relevantNames: toolResults
+        .map(({ toolName }) => toolName)
+        .filter((name) => tracedTools.has(name)),
     };
   });
 
   pi.on("before_provider_request", (event, ctx) => {
     active = undefined;
-    if (stoppedForCacheWarming) return;
+    if (stoppedForCacheWarming) {
+      return;
+    }
+
     const model = ctx.model;
     const payload = requestSchema.safeParse(event.payload);
     if (
@@ -155,7 +172,10 @@ export function registerMantleCacheTrace(pi: ExtensionAPI): void {
       request: ++sequence,
       provider: model.provider,
       model: model.id,
-      region: /^bedrock-mantle\.([a-z0-9-]+)\.api\.aws$/u.exec(URL.parse(model.baseUrl)?.hostname ?? "")?.[1] ?? null,
+      region:
+        /^bedrock-mantle\.([a-z0-9-]+)\.api\.aws$/u.exec(
+          URL.parse(model.baseUrl)?.hostname ?? "",
+        )?.[1] ?? null,
       inputItems: current.items.length,
       cacheKeyPresent: typeof request["prompt_cache_key"] === "string",
       cacheMode: cacheOptions.data?.mode ?? null,
@@ -170,12 +190,18 @@ export function registerMantleCacheTrace(pi: ExtensionAPI): void {
     previous = current;
     lastRequestAt = now;
     records.push(row);
-    if (records.length > limit) records.shift();
+    if (records.length > limit) {
+      records.shift();
+    }
+
     active = { row, started: now };
   });
 
   pi.on("after_provider_response", ({ status, headers }) => {
-    if (!active) return;
+    if (!active) {
+      return;
+    }
+
     const id = headers["x-amzn-requestid"] ?? headers["x-request-id"];
     active.row.http.push({
       status,
@@ -189,8 +215,10 @@ export function registerMantleCacheTrace(pi: ExtensionAPI): void {
       event.provider !== active.row.provider ||
       event.api !== "openai-responses" ||
       event.model !== active.row.model
-    )
+    ) {
       return;
+    }
+
     const data = event.data;
     if (
       typeof data !== "object" ||
@@ -198,10 +226,15 @@ export function registerMantleCacheTrace(pi: ExtensionAPI): void {
       !("type" in data) ||
       typeof data.type !== "string" ||
       !terminalEventNames.has(data.type)
-    )
+    ) {
       return;
+    }
+
     const parsed = responseSchema.safeParse(data);
-    if (!parsed.success) return;
+    if (!parsed.success) {
+      return;
+    }
+
     const { response, type } = parsed.data;
     active.row.terminal = {
       event: type,
@@ -222,15 +255,21 @@ export function registerMantleCacheTrace(pi: ExtensionAPI): void {
         ctx.ui.notify("Usage: /mantle-cache-trace PATH", "warning");
         return;
       }
+
       if (records.length === 0 && !stoppedForCacheWarming) {
         ctx.ui.notify("No Mantle Responses requests captured in this conversation.", "warning");
         return;
       }
+
       const path = resolve(ctx.cwd, argument.trim());
-      await writeFile(path, `${JSON.stringify({ stoppedForCacheWarming, requests: records }, null, 2)}\n`, {
-        flag: "wx",
-        mode: 0o600,
-      });
+      await writeFile(
+        path,
+        `${JSON.stringify({ stoppedForCacheWarming, requests: records }, null, 2)}\n`,
+        {
+          flag: "wx",
+          mode: 0o600,
+        },
+      );
       ctx.ui.notify(`Saved Mantle cache trace to ${path}`, "info");
     },
   });

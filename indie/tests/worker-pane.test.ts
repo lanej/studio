@@ -56,6 +56,7 @@ function setup(focus?: (row: WorkerAssignment, signal: AbortSignal) => Promise<v
       widget.dispose?.();
       widget = undefined;
     }
+
     if (typeof factory === "function") {
       widget = factory(tui, theme);
       tui.addChild(widget);
@@ -84,7 +85,8 @@ function setup(focus?: (row: WorkerAssignment, signal: AbortSignal) => Promise<v
       });
   };
   const type = (key: string) => tui.getFocusedComponent()?.handleInput?.(key);
-  const render = (width = 100) => tui.getFocusedComponent()?.render(width).map(stripTerminalSequences) ?? [];
+  const render = (width = 100) =>
+    tui.getFocusedComponent()?.render(width).map(stripTerminalSequences) ?? [];
   return { pane, tui, lead, events, open, type, render };
 }
 
@@ -179,7 +181,9 @@ await test("the narrow browser stacks a scrolling assignment list over sanitized
   }));
   pane.setRows(rows);
   open();
-  for (let i = 0; i < rows.length; i++) type("j");
+  for (let i = 0; i < rows.length; i++) {
+    type("j");
+  }
   for (const width of [36, 56, 100]) {
     const lines = render(width);
     assert.ok(lines.length <= attachedPaneHeight(tui.terminal.rows));
@@ -203,7 +207,9 @@ await test("long decision questions can be read in full without leaving the sele
   const initial = render(56).join("\n");
   assert.match(initial, /Ctrl\+U\/Ctrl\+D scroll/u);
   assert.doesNotMatch(initial, /Finished/u);
-  for (let i = 0; i < 30; i++) type("\x04");
+  for (let i = 0; i < 30; i++) {
+    type("\x04");
+  }
   assert.match(render(56).join("\n"), /Finished\?/u);
   type("\x15");
   assert.doesNotMatch(render(56).join("\n"), /Finished/u);
@@ -301,7 +307,9 @@ await test("worker inspection and dismissal use the displayed bindings, with dis
   const footer = render().join("\n");
   assert.match(footer, /n select · o inspect · x close/u);
   assert.doesNotMatch(footer, /→ pane|Esc close/u);
-  for (const key of ["j", "\x1b[B", "\x1b[C", "\r", "\x1b"]) type(key);
+  for (const key of ["j", "\x1b[B", "\x1b[C", "\r", "\x1b"]) {
+    type(key);
+  }
   assert.deepEqual(events, []);
   assert.match(render().join("\n"), /› First assignment/u);
   type("n");

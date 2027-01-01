@@ -30,7 +30,12 @@ test("a verified repository rename moves the tracked URL while preserving owners
   const observedPaths: string[] = [];
   const rename = await verifyRepositoryRename("owner/repo", "owner/publisher", 42, ({ path }) => {
     observedPaths.push(path);
-    return Promise.resolve({ status: 200, headers: new Map(), body: '{"id":42,"full_name":"owner/publisher"}' });
+
+    return Promise.resolve({
+      status: 200,
+      headers: new Map(),
+      body: '{"id":42,"full_name":"owner/publisher"}',
+    });
   });
   let store = new Store(dir);
   try {
@@ -56,16 +61,28 @@ test("a verified repository rename moves the tracked URL while preserving owners
     store.merging.scan({ ...store.tracking.prContext(renamed), observation: description });
     assert.deepEqual(store.merging.refs(original.id), [dismissed]);
     const upstream = "https://github.com/owner/publisher/pull/2";
-    const dependency = store.merging.confirm(renamed, upstream, original.ownerAgentId, "Required", reference.id);
+    const dependency = store.merging.confirm(
+      renamed,
+      upstream,
+      original.ownerAgentId,
+      "Required",
+      reference.id,
+    );
     assert.equal(dependency.prerequisiteId, store.tracking.pr(upstream).id);
     assert.equal(dependency.referenceId, reference.id);
-    assert.throws(() => store.tracking.track(renamed, { ...target, sessionId: "other-owner" }), /another owner/);
+    assert.throws(
+      () => store.tracking.track(renamed, { ...target, sessionId: "other-owner" }),
+      /another owner/,
+    );
     assert.throws(() => store.tracking.track(url, target), /Enroll with the current URL/);
     assert.throws(
       () => store.tracking.track("https://github.com/owner/repo/pull/3", target),
       /Enroll with the current URL/,
     );
-    assert.throws(() => store.tracking.pr("https://github.com/owner/repo/pull/3"), /Tracked PR not found/);
+    assert.throws(
+      () => store.tracking.pr("https://github.com/owner/repo/pull/3"),
+      /Tracked PR not found/,
+    );
     assert.equal(store.tracking.migrateRepository(rename), 0);
   } finally {
     store.close();
@@ -76,7 +93,11 @@ test("a verified repository rename moves the tracked URL while preserving owners
 test("repository migration rejects a different GitHub identity and rolls back an enrollment collision", async () => {
   await assert.rejects(
     verifyRepositoryRename("owner/repo", "owner/publisher", 42, () =>
-      Promise.resolve({ status: 200, headers: new Map(), body: '{"id":43,"full_name":"owner/publisher"}' }),
+      Promise.resolve({
+        status: 200,
+        headers: new Map(),
+        body: '{"id":43,"full_name":"owner/publisher"}',
+      }),
     ),
     /did not confirm/,
   );
@@ -89,7 +110,12 @@ test("repository migration rejects a different GitHub identity and rolls back an
       sessionId: "other-owner",
     });
     assert.throws(
-      () => store.tracking.migrateRepository({ from: "owner/repo", to: "owner/publisher", repositoryId: 42 }),
+      () =>
+        store.tracking.migrateRepository({
+          from: "owner/repo",
+          to: "owner/publisher",
+          repositoryId: 42,
+        }),
       /ownership collision/,
     );
     assert.equal(store.tracking.pr(url).id, original.id);
@@ -112,7 +138,12 @@ test("repository migration preserves the merge gate when a managed issue links t
       JSON.stringify({ prUrl: url }),
     );
     assert.throws(
-      () => store.tracking.migrateRepository({ from: "owner/repo", to: "owner/publisher", repositoryId: 42 }),
+      () =>
+        store.tracking.migrateRepository({
+          from: "owner/repo",
+          to: "owner/publisher",
+          repositoryId: 42,
+        }),
       /Managed issues still refer to this repository/,
     );
     assert.equal(store.tracking.pr(original.id).url, url);
@@ -168,9 +199,9 @@ test("PR point reads retain fresh observations without decoding unrelated histor
     );
     assert.throws(() => store.tracking.referenceObservation(other.id));
 
-    db.prepare("UPDATE tracked_prs SET tracking_state='archived',tracking_epoch=tracking_epoch+1 WHERE id=?").run(
-      other.id,
-    );
+    db.prepare(
+      "UPDATE tracked_prs SET tracking_state='archived',tracking_epoch=tracking_epoch+1 WHERE id=?",
+    ).run(other.id);
     const contexts = store.tracking.prContexts();
     const context = contexts.find((value) => value.id === other.id);
     assert(context !== undefined);
@@ -224,7 +255,10 @@ test("tracking preserves jobs across migration and restart, blocker episodes and
     const job = store.submit({ kind: "resolve_conflict" }, "old-job");
     const p = store.tracking.track(url, target);
     assert.equal(store.tracking.track(url, target).id, p.id);
-    assert.throws(() => store.tracking.track(url, { ...target, sessionId: "other" }), /another owner/);
+    assert.throws(
+      () => store.tracking.track(url, { ...target, sessionId: "other" }),
+      /another owner/,
+    );
     store.tracking.observe(p.id, observation(), config);
     store.tracking.observe(p.id, observation(), config);
     assert.equal(store.tracking.actions().length, 1);
@@ -325,11 +359,13 @@ test("check reruns and effective reviews retain uncertainty and do not resolve o
       config,
     );
     assert.equal(
-      present(store.tracking.actions().find((a) => a.blocker.kind === "check_failed")).progress.state,
+      present(store.tracking.actions().find((a) => a.blocker.kind === "check_failed")).progress
+        .state,
       ActionState.Superseded,
     );
     assert.equal(
-      present(store.tracking.actions().find((a) => a.blocker.kind === "changes_requested")).progress.state,
+      present(store.tracking.actions().find((a) => a.blocker.kind === "changes_requested")).progress
+        .state,
       ActionState.Open,
     );
     store.tracking.observe(
@@ -345,7 +381,8 @@ test("check reruns and effective reviews retain uncertainty and do not resolve o
       config,
     );
     assert.equal(
-      present(store.tracking.actions().find((a) => a.blocker.kind === "changes_requested")).progress.state,
+      present(store.tracking.actions().find((a) => a.blocker.kind === "changes_requested")).progress
+        .state,
       ActionState.Resolved,
     );
   } finally {

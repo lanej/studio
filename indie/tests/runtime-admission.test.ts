@@ -44,33 +44,48 @@ await test("unattended admission skips interactive children before claim and fen
         });
         return response.end(JSON.stringify(value));
       };
-      if (url.pathname === "/v0/beads/context")
+      if (url.pathname === "/v0/beads/context") {
         return reply({
           project_id: projectId,
           backend: "dolt",
           dolt_mode: "server",
           capabilities: ["project.enforce", "issues.get", "issues.create", "issues.update"],
         });
-      if (url.pathname === "/v0/beads/ready:count") return reply({ total: rows.length });
+      }
+
+      if (url.pathname === "/v0/beads/ready:count") {
+        return reply({ total: rows.length });
+      }
+
       if (url.pathname === "/v0/beads/ready") {
         const ready = rows.filter((row) => row.status === "open");
+
         return reply({
           items: url.searchParams.get("limit") === "1000" ? ready.slice(0, 1) : ready,
           has_more: truncated || (url.searchParams.get("limit") === "1000" && ready.length > 1),
         });
       }
+
       if (url.pathname === "/v0/beads/issues:claimNext") {
         writes.push(interactive.id);
         interactive.status = "in_progress";
         interactive.assignee = owner(id);
         return reply({ claimed: interactive });
       }
+
       const current = rows.find((row) => url.pathname === `/v0/beads/issues/${row.id}`);
-      if (!current) return reply({}, 404);
-      if (request.method === "GET") return reply(current);
+      if (!current) {
+        return reply({}, 404);
+      }
+
+      if (request.method === "GET") {
+        return reply(current);
+      }
+
       const chunks: Buffer[] = [];
-      for await (const chunk of request)
+      for await (const chunk of request) {
         chunks.push(Buffer.from(z.union([z.string(), z.instanceof(Buffer)]).parse(chunk)));
+      }
       const body = z
         .object({
           actor: z.string(),
@@ -85,16 +100,18 @@ await test("unattended admission skips interactive children before claim and fen
         current.metadata["pi.plan_task"] = { delivery: "pull-request" };
         race = false;
       }
+
       if (competing && current.id === ordinary.id) {
         current.assignee = "other";
         current.status = "in_progress";
         competing = false;
       }
+
       if (
         body.expected_version !== current.revision ||
         body.expected_status !== current.status ||
         body.expected_assignee !== current.assignee
-      )
+      ) {
         return reply(
           {
             title: "Conflict",
@@ -104,6 +121,8 @@ await test("unattended admission skips interactive children before claim and fen
           },
           409,
         );
+      }
+
       current.status = "in_progress";
       current.assignee = body.actor;
       current.revision = "claimed";

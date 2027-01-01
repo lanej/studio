@@ -98,6 +98,7 @@ test("input wakes coalesce before start and while asynchronous work is in flight
         await blocked.promise;
         return Date.now() + 1000;
       }
+
       return undefined;
     } finally {
       active--;
@@ -165,7 +166,10 @@ test("failed work backs off even when it wakes itself and the error reporter thr
     () => now,
     (key) => {
       errors.push(key);
-      if (errors.length === 1) throw new Error("Reporter failed");
+      if (errors.length === 1) {
+        throw new Error("Reporter failed");
+      }
+
       return Promise.reject(new Error("Asynchronous reporter failed"));
     },
   );
@@ -173,9 +177,13 @@ test("failed work backs off even when it wakes itself and the error reporter thr
     calls++;
     if (calls < 3) {
       task.wake();
-      if (calls === 1) throw new Error("Synchronous failure");
+      if (calls === 1) {
+        throw new Error("Synchronous failure");
+      }
+
       return Promise.reject(new Error("Asynchronous failure"));
     }
+
     return undefined;
   });
   try {
@@ -214,6 +222,7 @@ test("explicit deadlines and cancellations made during work outrank returned pla
       await blocked.promise;
       return Date.now() + 1000;
     }
+
     return undefined;
   });
   const cancel = scheduler.task("cancel", async () => {

@@ -1,5 +1,10 @@
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
-import { Markdown, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  Markdown,
+  stripTerminalSequences,
+  truncateToWidth,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { Lexer, Parser, TextRenderer } from "marked";
 
@@ -19,18 +24,44 @@ export function planSummaryTitle(summary: string): string {
 export function renderPlanSummary(
   summary: string,
   width: number,
-  { height = Infinity, color, title }: { height?: number; color?: (text: string) => string; title?: string } = {},
+  {
+    height = Infinity,
+    color,
+    title,
+  }: { height?: number; color?: (text: string) => string; title?: string } = {},
 ): string[] {
-  if (width < 1 || height < 1) return [];
-  const block = new Markdown(selectorText(summary), 0, 0, getMarkdownTheme(), color ? { color } : undefined);
-  const lines = block.render(width).map((line) => truncateToWidth(line.trimEnd(), width, "…"));
-  if (title !== undefined && visibleWidth(title) + 6 <= width && stripTerminalSequences(lines[0] ?? "") === title) {
-    lines.shift();
-    if (lines[0] === "") lines.shift();
+  if (width < 1 || height < 1) {
+    return [];
   }
-  if (lines.length <= height) return lines;
+
+  const block = new Markdown(
+    selectorText(summary),
+    0,
+    0,
+    getMarkdownTheme(),
+    color ? { color } : undefined,
+  );
+  const lines = block.render(width).map((line) => truncateToWidth(line.trimEnd(), width, "…"));
+  if (
+    title !== undefined &&
+    visibleWidth(title) + 6 <= width &&
+    stripTerminalSequences(lines[0] ?? "") === title
+  ) {
+    lines.shift();
+    if (lines[0] === "") {
+      lines.shift();
+    }
+  }
+
+  if (lines.length <= height) {
+    return lines;
+  }
+
   const compact = lines.filter((line) => visibleWidth(line) > 0);
-  if (compact.length <= height) return compact;
+  if (compact.length <= height) {
+    return compact;
+  }
+
   const last = truncateToWidth(compact[height - 1] ?? "", width - 1, "");
   return [...compact.slice(0, height - 1), `${last}…`];
 }

@@ -38,7 +38,10 @@ export async function loadProducerSupervisor(): Promise<ProducerSupervisor> {
   const executable = realpathSync(await requireProducer());
   const root = dirname(dirname(executable));
   const module: unknown = await import(pathToFileURL(join(root, "runtime/supervisor.ts")).href);
-  if (!isProducerSupervisor(module)) throw new Error("The Producer checkout does not expose the native fixture hooks");
+  if (!isProducerSupervisor(module)) {
+    throw new Error("The Producer checkout does not expose the native fixture hooks");
+  }
+
   return module;
 }
 
@@ -51,6 +54,7 @@ export async function fixtureProducerApi(executable: string, env: NodeJS.Process
     await rm(dir, { recursive: true, force: true });
     throw error;
   }
+
   return {
     socket,
     async [Symbol.asyncDispose]() {
@@ -59,7 +63,10 @@ export async function fixtureProducerApi(executable: string, env: NodeJS.Process
         const deadline = Date.now() + 4_000;
         while (Date.now() < deadline) {
           try {
-            await producerExecutionClient(socket).getStatus({ includeDashboard: false }, { timeoutMs: 100 });
+            await producerExecutionClient(socket).getStatus(
+              { includeDashboard: false },
+              { timeoutMs: 100 },
+            );
           } catch {
             return;
           }

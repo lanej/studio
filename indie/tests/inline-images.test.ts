@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { initTheme, SettingsManager, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
+import {
+  initTheme,
+  SettingsManager,
+  ToolExecutionComponent,
+} from "@earendil-works/pi-coding-agent";
 import {
   getCapabilities,
   getCellDimensions,
@@ -20,7 +24,10 @@ await test("inline screenshots fit their source and pane, with explicit magnific
   });
   initTheme("dark", false);
   setCellDimensions({ widthPx: 9, heightPx: 18 });
-  const screenshot = await readFile(new URL("../docs/assets/tasks-100.png", import.meta.url), "base64");
+  const screenshot = await readFile(
+    new URL("../docs/assets/tasks-100.png", import.meta.url),
+    "base64",
+  );
   const settings = SettingsManager.inMemory();
   assert.equal(settings.getImageWidthCells(), "auto");
   const ui = new TuiMainScreen(new ProcessTerminal());

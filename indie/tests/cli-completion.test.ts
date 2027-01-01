@@ -6,7 +6,10 @@ import { join } from "node:path";
 
 function run(argv: string[], options: SpawnSyncOptionsWithBufferEncoding) {
   const [executable, ...args] = argv;
-  if (executable === undefined) throw new Error("Missing executable");
+  if (executable === undefined) {
+    throw new Error("Missing executable");
+  }
+
   return spawnSync(executable, args, options);
 }
 
@@ -14,7 +17,8 @@ const cli = new URL("../cli.ts", import.meta.url).pathname;
 // Preserve provisioned package code, not Studio configuration, across HOME
 // isolation. An empty dependency cache could turn this into a network install.
 const bunInstall = process.env["BUN_INSTALL"] ?? join(homedir(), ".bun");
-const dependencyCache = process.env["BUN_INSTALL_CACHE_DIR"] ?? join(bunInstall, "install", "cache");
+const dependencyCache =
+  process.env["BUN_INSTALL_CACHE_DIR"] ?? join(bunInstall, "install", "cache");
 
 function offline<T>(exercise: (invoke: (...args: string[]) => string) => T): T {
   const home = mkdtempSync(join(tmpdir(), "studio-completion-test-"));
@@ -62,9 +66,13 @@ describe("offline Commander completion", () => {
   test("top-level and nested commands follow actual help metadata", () => {
     offline((invoke) => {
       const root = invoke("--help");
-      for (const candidate of query("")) expect(root).toContain(candidate);
+      for (const candidate of query("")) {
+        expect(root).toContain(candidate);
+      }
       const runtime = invoke("runtime", "--help");
-      for (const candidate of query("runtime", "")) expect(runtime).toContain(candidate);
+      for (const candidate of query("runtime", "")) {
+        expect(runtime).toContain(candidate);
+      }
     });
     expect(query("ru")).toEqual(["runtime"]);
     expect(query("runtime", "sta")).toEqual(["start", "status"]);
@@ -137,7 +145,9 @@ describe("offline Commander completion", () => {
         expect(script).toContain("indie completion --query --");
         expect(script).toContain("offline");
         expect(invoke("completions", shell)).toBe(script);
-        if (shell === "zsh") expect(script.startsWith("#compdef indie\n")).toBe(true);
+        if (shell === "zsh") {
+          expect(script.startsWith("#compdef indie\n")).toBe(true);
+        }
       }
       expect(invoke("completions", "--query", "--", "runtime", "stat")).toBe("status");
     });

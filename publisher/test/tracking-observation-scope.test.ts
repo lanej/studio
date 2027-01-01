@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { Store } from "../src/coordinator/store.js";
 import { CheckWatchState } from "../src/tracking/checks.js";
 import { defaultTrackingConfig } from "../src/tracking/config.js";
-import { ActionState, type CheckObservation, type ObservationInput } from "../src/tracking/types.js";
+import {
+  ActionState,
+  type CheckObservation,
+  type ObservationInput,
+} from "../src/tracking/types.js";
 
 test("observing one PR does not decode unrelated action history while closing conflicts and completing checks", async () => {
   const directory = await mkdtemp("/tmp/octo-observation-scope-");
@@ -63,13 +67,17 @@ test("observing one PR does not decode unrelated action history while closing co
       config,
     );
     expect(store.tracking.actions(unrelated.id).length).toBeGreaterThanOrEqual(100);
-    const conflict = store.tracking.actions(selected.id).find((action) => action.blocker.kind === "conflict");
-    if (conflict === undefined) throw new Error("Missing initial conflict");
+    const conflict = store.tracking
+      .actions(selected.id)
+      .find((action) => action.blocker.kind === "conflict");
+    if (conflict === undefined) {
+      throw new Error("Missing initial conflict");
+    }
+
     const marker = "unrelated-action-profile-that-must-not-be-decoded";
-    db.prepare("UPDATE actions SET profile_json=json_set(profile_json,'$.instructions',?) WHERE pr_id=?").run(
-      marker,
-      unrelated.id,
-    );
+    db.prepare(
+      "UPDATE actions SET profile_json=json_set(profile_json,'$.instructions',?) WHERE pr_id=?",
+    ).run(marker, unrelated.id);
     const completed: ObservationInput = {
       ...observation,
       observedAt: 2000,
@@ -90,10 +98,14 @@ test("observing one PR does not decode unrelated action history while closing co
     expect(store.tracking.action(conflict.id).progress.state).toBe(ActionState.Resolved);
     const actions = store.tracking.actions(selected.id);
     expect(actions.filter((action) => action.blocker.kind === "check_results")).toHaveLength(1);
-    expect(store.tracking.checks.list(selected.id).map((watch) => watch.state)).toEqual([CheckWatchState.Completed]);
+    expect(store.tracking.checks.list(selected.id).map((watch) => watch.state)).toEqual([
+      CheckWatchState.Completed,
+    ]);
     expect(store.tracking.pr(selected.id).observation?.observedAt).toBe(3000);
     expect(
-      store.tracking.actions(unrelated.id).filter((action) => action.progress.state === ActionState.Open).length,
+      store.tracking
+        .actions(unrelated.id)
+        .filter((action) => action.progress.state === ActionState.Open).length,
     ).toBeGreaterThanOrEqual(100);
   } finally {
     db.close();

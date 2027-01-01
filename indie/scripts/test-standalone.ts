@@ -36,7 +36,10 @@ assert(
 const ci = process.env["GITHUB_ACTIONS"] === "true";
 const commandTimeout = ci ? 240_000 : 90_000;
 const bun = Bun.which("bun");
-assert(bun !== null, "Install Bun satisfying package.json engines.bun before standalone acceptance");
+assert(
+  bun !== null,
+  "Install Bun satisfying package.json engines.bun before standalone acceptance",
+);
 const patchVersion = /^(\d+\.\d+\.)(\d+)/u.exec(Bun.version);
 assert(patchVersion?.[1] !== undefined && patchVersion[2] !== undefined);
 const futureMinimum = `>=${patchVersion[1]}${String(Number(patchVersion[2]) + 1)}`;
@@ -50,7 +53,9 @@ const assertPiVersion = (output: string) => {
   assert(output.includes(piVersion), `Expected pinned Pi ${piVersion}, got ${output.trim()}`);
 };
 const runtimeManifest = z.looseObject({ engines: z.looseObject({ bun: z.string() }) });
-const resourcesResult = z.object({ resources: z.object({ available: z.boolean(), error: z.string().optional() }) });
+const resourcesResult = z.object({
+  resources: z.object({ available: z.boolean(), error: z.string().optional() }),
+});
 const statusResult = z.object({
   installed_fingerprint: z.string().nullable(),
   running_revision: z.string().nullable(),
@@ -68,9 +73,15 @@ try {
   const deniedRuntimes = ["node", "npm", "npx", "python", "python3", "pip", "pip3", "uv", "uvx"];
   const optionalTools = ["zellij", "nvim", "worktree", "publisher", "octo-manager", "bd"];
   const deny = (name: string) => {
-    writeFileSync(join(guard, name), `#!/bin/sh\nprintf '%s\\n' "$0" >> ${quote(calls)}\nexit 97\n`, { mode: 0o755 });
+    writeFileSync(
+      join(guard, name),
+      `#!/bin/sh\nprintf '%s\\n' "$0" >> ${quote(calls)}\nexit 97\n`,
+      { mode: 0o755 },
+    );
   };
-  for (const name of [...deniedRuntimes, ...optionalTools]) deny(name);
+  for (const name of [...deniedRuntimes, ...optionalTools]) {
+    deny(name);
+  }
   const agent = join(home, "agent");
   const normalPath = [guard, process.env["PATH"] ?? ""].join(delimiter);
   const env: NodeJS.ProcessEnv = {
@@ -102,14 +113,27 @@ try {
   ): string => {
     const [command, ...args] = argv;
     console.log(argv.map(quote).join(" "));
-    const result = spawnSync(command, args, { env, cwd, timeout, maxBuffer: 16 * 1024 * 1024, encoding: "utf8" });
-    if (result.error !== undefined || result.status !== expected)
+    const result = spawnSync(command, args, {
+      env,
+      cwd,
+      timeout,
+      maxBuffer: 16 * 1024 * 1024,
+      encoding: "utf8",
+    });
+    if (result.error !== undefined || result.status !== expected) {
       throw new Error(
         `${argv.map(quote).join(" ")} in ${cwd} expected exit ${String(expected)}, got ${String(result.status ?? result.signal)}\nstdout:\n${tail(result.stdout, 4000)}\nstderr:\n${tail(result.stderr, 8000)}`,
         { cause: result.error },
       );
-    if (stderrContains !== undefined)
-      assert(result.stderr.includes(stderrContains), `Missing ${stderrContains} in stderr:\n${result.stderr}`);
+    }
+
+    if (stderrContains !== undefined) {
+      assert(
+        result.stderr.includes(stderrContains),
+        `Missing ${stderrContains} in stderr:\n${result.stderr}`,
+      );
+    }
+
     return result.stdout;
   };
   const exportCommand = (from: string, to: string): [string, ...string[]] => [
@@ -157,14 +181,20 @@ try {
     run([bun, "run", "lint"], { timeout });
     run([bun, "run", "test"]);
   }
-  if (values["installation-only"] !== true) run([bun, "run", "test:pi-native"]);
+
+  if (values["installation-only"] !== true) {
+    run([bun, "run", "test:pi-native"]);
+  }
+
   const sourceLauncher = join(source, "scripts/indie");
   const report = z
     .object({ integrations: z.record(z.string(), z.object({ available: z.boolean() })) })
     .parse(JSON.parse(run([sourceLauncher, "doctor"])));
   assert(Object.values(report.integrations).every((item) => !item.available));
   if (values["with-integrations"] === true) {
-    for (const name of optionalTools) rmSync(join(guard, name));
+    for (const name of optionalTools) {
+      rmSync(join(guard, name));
+    }
     for (const args of [
       [],
       ["--lost-allocation"],
@@ -172,10 +202,13 @@ try {
       ["--status-error"],
       ["--unconfirmed-exit"],
       ["--cancel"],
-    ])
+    ]) {
       run([bun, "run", "test:delegation-native", ...args]);
+    }
     run([bun, "acceptance/delegation-ui.ts"]);
-    for (const name of optionalTools) deny(name);
+    for (const name of optionalTools) {
+      deny(name);
+    }
   }
 
   run([bun, "run", "check:build"]);
@@ -194,7 +227,10 @@ try {
   const producer = join(home, ".local/bin/producer");
   assert(!existsSync(producer), "Indie installation leaves Producer optional");
   assert(!existsSync(legacyStore), "A clean install must not create a release store");
-  assert.equal(readFileSync(defaultConfig, "utf8"), readFileSync(join(source, "config.example.toml"), "utf8"));
+  assert.equal(
+    readFileSync(defaultConfig, "utf8"),
+    readFileSync(join(source, "config.example.toml"), "utf8"),
+  );
   env["PATH"] = [join(home, ".local/bin"), normalPath].join(delimiter);
   assert(!existsSync(oldLauncher));
   assert.deepEqual(TOML.parse(run(["indie", "config"])), builtInConfig);
@@ -232,12 +268,19 @@ assert.equal(typeof adapter.registerSocrates, "function");
   const movedGuidance = join(work, "data-change-planning.md");
   renameSync(installedGuidance, movedGuidance);
   try {
-    const unavailable = resourcesResult.parse(JSON.parse(run([launcher, "doctor"], { expected: 1 }))).resources;
-    assert(!unavailable.available && unavailable.error?.includes(guidancePath) === true, JSON.stringify(unavailable));
+    const unavailable = resourcesResult.parse(
+      JSON.parse(run([launcher, "doctor"], { expected: 1 })),
+    ).resources;
+    assert(
+      !unavailable.available && unavailable.error?.includes(guidancePath) === true,
+      JSON.stringify(unavailable),
+    );
   } finally {
     renameSync(movedGuidance, installedGuidance);
   }
-  for (const excluded of ["local.env", "runtime", ".aot"]) assert(!existsSync(join(installed, excluded)), excluded);
+  for (const excluded of ["local.env", "runtime", ".aot"]) {
+    assert(!existsSync(join(installed, excluded)), excluded);
+  }
 
   const hostile = join(work, "hostile-checkout");
   mkdirSync(hostile);
@@ -250,7 +293,10 @@ assert.equal(typeof adapter.registerSocrates, "function");
   writeFileSync(join(hostile, "bunfig.toml"), `preload = [${JSON.stringify(preload)}]\n`);
   writeFileSync(join(hostile, ".env"), "STUDIO_BOOTSTRAP_UNTRUSTED=dotenv\n");
   assertPiVersion(run([pi, "--version"], { cwd: hostile }));
-  assert.deepEqual(TOML.parse(run([launcher, "config", "--example"], { cwd: hostile })), sourceConfig);
+  assert.deepEqual(
+    TOML.parse(run([launcher, "config", "--example"], { cwd: hostile })),
+    sourceConfig,
+  );
   assertPiVersion(run([launcher, "lead", "--", "--version"], { cwd: hostile }));
   assert.equal(
     run([launcher, "bug", "template"], { cwd: hostile }),
@@ -279,7 +325,9 @@ assert.equal(typeof adapter.registerSocrates, "function");
     [pi, "--version"],
   ];
   env["PATH"] = missingPath;
-  for (const command of launchers) run(command, { expected: 1, stderrContains: "requires Bun on PATH" });
+  for (const command of launchers) {
+    run(command, { expected: 1, stderrContains: "requires Bun on PATH" });
+  }
   env["PATH"] = normalPath;
 
   const installedManifest = join(installed, "package.json");
@@ -287,8 +335,13 @@ assert.equal(typeof adapter.registerSocrates, "function");
   const installedPackage = runtimeManifest.parse(JSON.parse(originalInstalledManifest));
   installedPackage.engines.bun = futureMinimum;
   writeFileSync(installedManifest, JSON.stringify(installedPackage));
-  const expectedVersionFailure = { expected: 1, stderrContains: `Studio requires Bun ${futureMinimum}` };
-  for (const command of launchers) run(command, expectedVersionFailure);
+  const expectedVersionFailure = {
+    expected: 1,
+    stderrContains: `Studio requires Bun ${futureMinimum}`,
+  };
+  for (const command of launchers) {
+    run(command, expectedVersionFailure);
+  }
   const rejectedAgent = join(home, "rejected-agent");
   env["PI_CODING_AGENT_DIR"] = rejectedAgent;
   run(configureCommand(installed), expectedVersionFailure);
@@ -302,10 +355,18 @@ assert.equal(typeof adapter.registerSocrates, "function");
   const other = "npm:fixture-unrelated";
   writeFileSync(settingsPath, JSON.stringify({ ...settings, packages: [other, installed] }));
   const simultaneous = Array.from({ length: 2 }, () =>
-    Bun.spawn(configureCommand(installed), { env, cwd: source, stdout: "ignore", stderr: "inherit" }),
+    Bun.spawn(configureCommand(installed), {
+      env,
+      cwd: source,
+      stdout: "ignore",
+      stderr: "inherit",
+    }),
   );
   assert.deepEqual(await Promise.all(simultaneous.map((child) => child.exited)), [0, 0]);
-  assert.deepEqual(z.object({ packages: z.array(z.string()) }).parse(json(settingsPath)).packages, [other, installed]);
+  assert.deepEqual(z.object({ packages: z.array(z.string()) }).parse(json(settingsPath)).packages, [
+    other,
+    installed,
+  ]);
   writeFileSync(settingsPath, JSON.stringify(settings));
 
   lifecycle("build");
@@ -327,7 +388,10 @@ assert.equal(typeof adapter.registerSocrates, "function");
   writeFileSync(sourceManifest, JSON.stringify(sourcePackage));
   lifecycle("build", expectedVersionFailure);
   writeFileSync(sourceManifest, originalSourceManifest);
-  assert.equal(statusResult.parse(JSON.parse(lifecycle("status"))).installed_fingerprint, status.installed_fingerprint);
+  assert.equal(
+    statusResult.parse(JSON.parse(lifecycle("status"))).installed_fingerprint,
+    status.installed_fingerprint,
+  );
   run([launcher, "config", "--example"]);
   assert(!existsSync(lock));
 
@@ -342,7 +406,10 @@ assert.equal(typeof adapter.registerSocrates, "function");
   rmSync(launcher);
   renameSync(join(legacy, "scripts/indie"), join(legacy, "scripts/studio"));
   symlinkSync(join(legacy, "scripts/studio"), oldLauncher);
-  writeFileSync(settingsPath, JSON.stringify({ ...settings, theme: "dotfiles", packages: [other, legacy] }));
+  writeFileSync(
+    settingsPath,
+    JSON.stringify({ ...settings, theme: "dotfiles", packages: [other, legacy] }),
+  );
   writeFileSync(join(agent, "studio-package.json"), JSON.stringify({ package: legacy }));
   const theme = join(agent, "themes/dotfiles.json");
   mkdirSync(join(agent, "themes"), { recursive: true });
@@ -361,7 +428,10 @@ assert.equal(typeof adapter.registerSocrates, "function");
   mkdirSync(legacyRuntime);
   copyFileSync(realpathSync(bun), join(legacyRuntime, "bun"));
   env["PATH"] = [legacyRuntime, normalPath].join(delimiter);
-  lifecycle("build", { expected: 1, stderrContains: "shared Bun on PATH outside the application package" });
+  lifecycle("build", {
+    expected: 1,
+    stderrContains: "shared Bun on PATH outside the application package",
+  });
   assert.equal(realpathSync(oldLauncher), join(legacy, "scripts/studio"));
   assert(!existsSync(launcher));
   env["PATH"] = normalPath;
@@ -369,15 +439,24 @@ assert.equal(typeof adapter.registerSocrates, "function");
   lifecycle("build");
   assert(lstatSync(launcher).isFile());
   assert(!existsSync(oldLauncher));
-  assert(lstatSync(legacy).isDirectory(), "The historical package remains available for retained sessions");
+  assert(
+    lstatSync(legacy).isDirectory(),
+    "The historical package remains available for retained sessions",
+  );
   assert.deepEqual(json(alternateSettings), { packages: [legacy], theme: "dotfiles" });
   assert.equal(realpathSync(alternateTheme), join(legacy, "resources/theme.json"));
   assert.equal(readFileSync(join(foreign, "keep"), "utf8"), "unowned");
-  assert.deepEqual(z.object({ packages: z.array(z.string()) }).parse(json(settingsPath)).packages, [other, installed]);
+  assert.deepEqual(z.object({ packages: z.array(z.string()) }).parse(json(settingsPath)).packages, [
+    other,
+    installed,
+  ]);
   assert.equal(lstatSync(theme, { throwIfNoEntry: false }), undefined);
   assert.equal(z.object({ theme: z.string() }).parse(json(settingsPath)).theme, "sage-midnight");
   assert(
-    !("installation" in z.record(z.string(), z.unknown()).parse(TOML.parse(run([launcher, "config"])))),
+    !(
+      "installation" in
+      z.record(z.string(), z.unknown()).parse(TOML.parse(run([launcher, "config"])))
+    ),
     "An old retention setting should be accepted but ignored",
   );
 
@@ -385,14 +464,20 @@ assert.equal(typeof adapter.registerSocrates, "function");
   appendFileSync(readme, "\n<!-- fixed package path update fixture -->\n");
   const extra = join(installed, "user-added.txt");
   writeFileSync(extra, "keep");
-  lifecycle("build", { expected: 1, stderrContains: "Preserving unrecognized or modified Indie package" });
+  lifecycle("build", {
+    expected: 1,
+    stderrContains: "Preserving unrecognized or modified Indie package",
+  });
   assert.equal(readFileSync(extra, "utf8"), "keep");
   rmSync(extra);
   const savedSettings = join(agent, "saved-settings.json");
   renameSync(settingsPath, savedSettings);
   symlinkSync(savedSettings, settingsPath);
   lifecycle("build", { expected: 1, stderrContains: "Preserving linked Pi settings" });
-  assert.equal(statusResult.parse(JSON.parse(lifecycle("status"))).installed_fingerprint, status.installed_fingerprint);
+  assert.equal(
+    statusResult.parse(JSON.parse(lifecycle("status"))).installed_fingerprint,
+    status.installed_fingerprint,
+  );
   assert.equal(realpathSync(settingsPath), savedSettings);
   rmSync(settingsPath);
   renameSync(savedSettings, settingsPath);
@@ -431,27 +516,46 @@ await Bun.stdin.text();
     let replaced = false;
     while (!replaced && build.exitCode === null && Date.now() < deadline) {
       const manifest = join(installed, "installation.json");
-      if (existsSync(manifest))
-        replaced = z.object({ fingerprint: z.string() }).parse(json(manifest)).fingerprint !== identity.fingerprint;
-      if (!replaced) await Bun.sleep(20);
+      if (existsSync(manifest)) {
+        replaced =
+          z.object({ fingerprint: z.string() }).parse(json(manifest)).fingerprint !==
+          identity.fingerprint;
+      }
+
+      if (!replaced) {
+        await Bun.sleep(20);
+      }
     }
-    assert(replaced && build.exitCode === null, "Expected a switched package awaiting Pi registration");
+    assert(
+      replaced && build.exitCode === null,
+      "Expected a switched package awaiting Pi registration",
+    );
     build.kill("SIGTERM");
     await Bun.sleep(75);
-    assert.equal(build.exitCode, null, "The installer must settle registration before exiting on SIGTERM");
+    assert.equal(
+      build.exitCode,
+      null,
+      "The installer must settle registration before exiting on SIGTERM",
+    );
   } finally {
     await holdConfigureLock.stdin.end();
     lockOutput.releaseLock();
     await holdConfigureLock.exited;
   }
   assert.equal(await build.exited, 0, await buildMessage);
-  assert.match(await buildMessage, /finished committing the installation after receiving an interrupt/u);
+  assert.match(
+    await buildMessage,
+    /finished committing the installation after receiving an interrupt/u,
+  );
   assert(!existsSync(lock));
   rmSync(launcher);
   lifecycle("build");
 
   const updated = statusResult.parse(JSON.parse(lifecycle("status")));
-  assert(updated.installed_fingerprint !== null && updated.installed_fingerprint !== status.installed_fingerprint);
+  assert(
+    updated.installed_fingerprint !== null &&
+      updated.installed_fingerprint !== status.installed_fingerprint,
+  );
   assert(lstatSync(launcher).isFile());
   assert.equal(lstatSync(theme, { throwIfNoEntry: false }), undefined);
   assert.equal(z.object({ theme: z.string() }).parse(json(settingsPath)).theme, "sage-midnight");

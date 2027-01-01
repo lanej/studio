@@ -83,6 +83,7 @@ export function wireEvent(event: JobEvent) {
 export function wireSnapshot(application: SnapshotSource) {
   // WHY: A single owner executes these synchronous reads without yielding; the cursor covers exactly the state returned.
   const snapshot = application.jobs.snapshot();
+
   return create(SnapshotSchema, {
     instanceId: application.store.instanceId(),
     sequence: BigInt(application.store.sequence()),
@@ -138,6 +139,7 @@ export function retainedDashboardSnapshot(application: SnapshotSource) {
   let inputRevision: string | undefined;
   let revision = 0;
   let projectedRevision = -1;
+
   return {
     invalidate: () => {
       revision++;
@@ -149,10 +151,14 @@ export function retainedDashboardSnapshot(application: SnapshotSource) {
         inputRevision = current;
         projectedRevision = revision;
       }
+
       return {
         ...snapshot,
         githubUsage: wireGitHubUsage(githubReads.usage()),
-        githubScheduler: create(GitHubSchedulerStatusSchema, wireScheduler(application.services.githubScheduler)),
+        githubScheduler: create(
+          GitHubSchedulerStatusSchema,
+          wireScheduler(application.services.githubScheduler),
+        ),
       };
     },
   };

@@ -38,6 +38,7 @@ await test("shell usage estimates count the complete model call and all returned
 await test("shell usage skips missing or unserializable tool arguments", () => {
   const cycle: { self?: unknown } = {};
   cycle.self = cycle;
-  for (const invalid of [undefined, null, cycle])
+  for (const invalid of [undefined, null, cycle]) {
     assert.equal(estimateShellUsage("bash", invalid, { content: [] }), undefined);
+  }
 });

@@ -31,7 +31,9 @@ export const scenarioSchema = z.enum([
   "interactive-dispatch",
   "supervision",
 ]);
+
 export type Scenario = z.infer<typeof scenarioSchema>;
+
 export interface RunOptions {
   root: string;
   work: string;
@@ -47,8 +49,11 @@ export interface Allocation {
   task_id: string;
   path: string;
 }
+
 const taskSnapshot = z.object({ projectId: z.string(), task: beadSchema, attempt: attemptSchema });
+
 export type TaskSnapshot = z.infer<typeof taskSnapshot>;
+
 export interface Report {
   runtime: string;
   submission: string;
@@ -94,7 +99,10 @@ export class Fixture {
   ) {
     const binary = Bun.which("zellij");
     const manager = Bun.which("stagehand");
-    assert.ok(binary !== null && manager !== null, "Install native zellij and Stagehand before acceptance");
+    assert.ok(
+      binary !== null && manager !== null,
+      "Install native zellij and Stagehand before acceptance",
+    );
     this.binary = binary;
     this.manager = manager;
     const { work } = options;
@@ -106,8 +114,12 @@ export class Fixture {
     this.state = join(work, "journal");
     this.configuration = join(work, "driver.json");
     this.guard = join(work, "guard");
-    this.artifacts = options.output === undefined ? join(work, "evidence") : join(options.output, fixtureId);
-    this.sentinels = { paseo: join(work, "unexpected-paseo"), zellij: join(work, "unexpected-zellij-subprocess") };
+    this.artifacts =
+      options.output === undefined ? join(work, "evidence") : join(options.output, fixtureId);
+    this.sentinels = {
+      paseo: join(work, "unexpected-paseo"),
+      zellij: join(work, "unexpected-zellij-subprocess"),
+    };
     this.env = {
       ...Object.fromEntries(
         [
@@ -138,7 +150,9 @@ export class Fixture {
       XDG_RUNTIME_DIR: runtime,
       ZELLIJ_SOCKET_DIR: runtime,
       TMPDIR:
-        options.scenario === "interactive-dispatch" || options.scenario === "supervision" ? work : join(work, "tmp"),
+        options.scenario === "interactive-dispatch" || options.scenario === "supervision"
+          ? work
+          : join(work, "tmp"),
       PATH: `${this.guard}:${inherited["PATH"] ?? ""}`,
       PI_CODING_AGENT_DIR: this.agent,
       STUDIO_CONFIG: this.configuration,
@@ -154,21 +168,36 @@ export class Fixture {
 
   async prepare(port: number): Promise<void> {
     const { options } = this;
-    for (const directory of [this.home, join(options.work, "tmp"), this.agent, this.guard, this.artifacts])
+    for (const directory of [
+      this.home,
+      join(options.work, "tmp"),
+      this.agent,
+      this.guard,
+      this.artifacts,
+    ]) {
       await mkdir(directory, { recursive: true, mode: 0o700 });
+    }
     const zellij = join(this.home, ".config/zellij");
     await mkdir(zellij, { recursive: true });
     await writeFile(
       join(zellij, "config.kdl"),
       'default_shell "/bin/sh"\nshow_startup_tips false\non_force_close "quit"\n',
     );
-    for (const [command, sentinel] of Object.entries(this.sentinels))
-      await writeFile(join(this.guard, command), `#!/bin/sh\nprintf '%s\\n' "$*" >> ${quote(sentinel)}\nexit 99\n`, {
-        mode: 0o755,
-      });
+    for (const [command, sentinel] of Object.entries(this.sentinels)) {
+      await writeFile(
+        join(this.guard, command),
+        `#!/bin/sh\nprintf '%s\\n' "$*" >> ${quote(sentinel)}\nexit 99\n`,
+        {
+          mode: 0o755,
+        },
+      );
+    }
     const settings: Record<string, unknown> = { packages: [options.root] };
     if (options.scenario === "supervision") {
-      assert.ok(options.codexAuth !== undefined && existsSync(options.codexAuth), "A signed-in Codex CLI is required");
+      assert.ok(
+        options.codexAuth !== undefined && existsSync(options.codexAuth),
+        "A signed-in Codex CLI is required",
+      );
       const {
         tokens: { access_token: access },
       } = z
@@ -176,14 +205,21 @@ export class Fixture {
         .parse(JSON.parse(await readFile(options.codexAuth, "utf8")));
       const claims = access.split(".")[1];
       assert.ok(claims !== undefined, "Invalid Codex access token");
-      const { exp } = z.object({ exp: z.number() }).parse(JSON.parse(Buffer.from(claims, "base64url").toString()));
-      assert.ok(exp * 1000 > Date.now() + 450_000, "The Codex access token is too close to expiry for this run");
+      const { exp } = z
+        .object({ exp: z.number() })
+        .parse(JSON.parse(Buffer.from(claims, "base64url").toString()));
+      assert.ok(
+        exp * 1000 > Date.now() + 450_000,
+        "The Codex access token is too close to expiry for this run",
+      );
       const path = join(this.agent, "auth.json");
       const auth = await open(path, "wx", 0o600);
       this.copiedAuthPath = path;
       try {
         await auth.writeFile(
-          JSON.stringify({ "openai-codex": { type: "oauth", access, expires: exp * 1000, refresh: "" } }),
+          JSON.stringify({
+            "openai-codex": { type: "oauth", access, expires: exp * 1000, refresh: "" },
+          }),
         );
       } finally {
         await auth.close();
@@ -196,6 +232,7 @@ export class Fixture {
         ),
       });
     }
+
     if (
       options.scenario === "socrates" ||
       options.scenario === "socrates-ready" ||
@@ -204,6 +241,7 @@ export class Fixture {
     ) {
       Object.assign(settings, { theme: "sage-midnight", quietStartup: true });
     }
+
     await saveJson(join(this.agent, "settings.json"), settings);
     const role = {
       provider: admittedModel.provider,
@@ -212,11 +250,20 @@ export class Fixture {
     };
     await saveJson(this.configuration, {
       beadsService: options.beads,
-      integrations: { zellij: { enabled: true }, worktrees: { enabled: true }, publisher: { enabled: true } },
-      profile: Object.fromEntries(["lead", "worker", "reviewer", "explorer"].map((name) => [name, role])),
+      integrations: {
+        zellij: { enabled: true },
+        worktrees: { enabled: true },
+        publisher: { enabled: true },
+      },
+      profile: Object.fromEntries(
+        ["lead", "worker", "reviewer", "explorer"].map((name) => [name, role]),
+      ),
     });
     await writeFile(join(options.repository, ".gitignore"), ".beads/\n.worktrees/\n");
-    await writeFile(join(options.repository, "README.md"), "Disposable native Pi acceptance repository.\n");
+    await writeFile(
+      join(options.repository, "README.md"),
+      "Disposable native Pi acceptance repository.\n",
+    );
     await writeFile(
       join(options.repository, "highlight-fixture.ts"),
       'const sedMarker: number = 42;\nconst rgMarker: string = "fixture";\n',
@@ -252,11 +299,13 @@ export class Fixture {
       return { code: 0, ...result };
     } catch (error) {
       const failure = processFailure(error);
-      if (options.check !== false)
+      if (options.check !== false) {
         throw new Error(
           `Fixture command failed: ${shell([command, ...args])}\n${failure.stdout ?? ""}\n${failure.stderr ?? failure.message}`,
           { cause: error },
         );
+      }
+
       return {
         code: typeof failure.code === "number" ? failure.code : -1,
         stdout: failure.stdout ?? "",
@@ -291,16 +340,23 @@ export class Fixture {
 
   async checkSentinels(): Promise<void> {
     for (const [command, sentinel] of Object.entries(this.sentinels)) {
-      if (!existsSync(sentinel)) continue;
+      if (!existsSync(sentinel)) {
+        continue;
+      }
+
       const invocation = await readFile(sentinel, "utf8");
       // The dispatch journey runs the supervisor while the initial detached-session probe is blocked by the fixture.
       if (
         this.options.scenario === "interactive-dispatch" &&
         command === "zellij" &&
         (/^(?:list-sessions --short\n)+$/u.test(invocation) ||
-          /^attach --create-background studio-runtime-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\n$/u.test(invocation))
-      )
+          /^attach --create-background studio-runtime-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\n$/u.test(
+            invocation,
+          ))
+      ) {
         continue;
+      }
+
       throw new Error(`Unexpected integration invocation: ${invocation}`);
     }
   }
@@ -315,28 +371,55 @@ export class Fixture {
       .object({
         result: z.object({
           tasks: z.array(
-            z.object({ id: z.string(), path: z.string(), agent: z.string(), owner_id: z.string().optional() }),
+            z.object({
+              id: z.string(),
+              path: z.string(),
+              agent: z.string(),
+              owner_id: z.string().optional(),
+            }),
           ),
         }),
       })
       .parse(JSON.parse(stdout));
     for (const task of tasks) {
-      if (!known.has(task.id) && existsSync(task.path) && beneath(await realpath(task.path), base))
+      if (
+        !known.has(task.id) &&
+        existsSync(task.path) &&
+        beneath(await realpath(task.path), base)
+      ) {
         this.allocations.push({ task_id: task.id, path: task.path });
+      }
     }
     for (const allocation of this.allocations) {
       const { task_id, path } = allocation;
-      if (!existsSync(path)) continue;
-      assert.ok(beneath(await realpath(path), base), `Refusing cleanup outside the fixture: ${path}`);
+      if (!existsSync(path)) {
+        continue;
+      }
+
+      assert.ok(
+        beneath(await realpath(path), base),
+        `Refusing cleanup outside the fixture: ${path}`,
+      );
       assert.equal(
-        (await this.execute(["git", "status", "--porcelain", "--untracked-files=all"], { cwd: path })).stdout,
+        (
+          await this.execute(["git", "status", "--porcelain", "--untracked-files=all"], {
+            cwd: path,
+          })
+        ).stdout,
         "",
       );
       assert.equal(
-        (await this.execute(["git", "ls-files", "--others", "--ignored", "--exclude-standard"], { cwd: path })).stdout,
+        (
+          await this.execute(["git", "ls-files", "--others", "--ignored", "--exclude-standard"], {
+            cwd: path,
+          })
+        ).stdout,
         "",
       );
-      if (this.options.scenario === "supervision") continue;
+      if (this.options.scenario === "supervision") {
+        continue;
+      }
+
       const task = tasks.find((candidate) => candidate.id === task_id);
       assert.ok(task, `Missing fixture task: ${task_id}`);
       await this.execute([this.manager, "finish", path, "--json"], {
@@ -347,6 +430,8 @@ export class Fixture {
   }
 
   async removeCopiedAuth(): Promise<void> {
-    if (this.copiedAuthPath !== undefined) await rm(this.copiedAuthPath, { force: true });
+    if (this.copiedAuthPath !== undefined) {
+      await rm(this.copiedAuthPath, { force: true });
+    }
   }
 }

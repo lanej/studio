@@ -68,7 +68,10 @@ const toolResult = z.object({
 });
 
 const outputOption = outputArgument();
-if (outputOption === undefined) throw new Error("Usage: bun acceptance/skill-rendering.ts --output DIRECTORY");
+if (outputOption === undefined) {
+  throw new Error("Usage: bun acceptance/skill-rendering.ts --output DIRECTORY");
+}
+
 const output = resolve(outputOption);
 await mkdir(output, { recursive: true });
 const home = await temporary("studio-skill-ui-");
@@ -86,35 +89,56 @@ const server = Bun.serve({
       "Native read tool was not offered",
     );
     const step = requests.length;
-    if (step === 1) return complete(tool("read", { path: "skills/demo/SKILL.md" }, "skill-read"), "tiny", "tool_calls");
+    if (step === 1) {
+      return complete(
+        tool("read", { path: "skills/demo/SKILL.md" }, "skill-read"),
+        "tiny",
+        "tool_calls",
+      );
+    }
+
     const last = request.messages.at(-1);
     assert(last !== undefined);
     if (step === 2) {
       assert.equal(messageText(last), document);
       return complete({ role: "assistant", content: "Skill result ready." });
     }
-    if (step === 3)
+
+    if (step === 3) {
       return complete(
         tool("read", { path: referencePath, offset: 1, limit: reference.length }, "reference-read"),
         "tiny",
         "tool_calls",
       );
+    }
+
     if (step === 4) {
       assert.equal(messageText(last), expectedRange);
       return complete({ role: "assistant", content: "Reference ready." });
     }
-    if (step === 5)
+
+    if (step === 5) {
       return complete(
-        tool("read", { path: yamlPath, offset: yamlOffset, limit: yamlExcerpt.length }, "yaml-read"),
+        tool(
+          "read",
+          { path: yamlPath, offset: yamlOffset, limit: yamlExcerpt.length },
+          "yaml-read",
+        ),
         "tiny",
         "tool_calls",
       );
+    }
+
     if (step === 6) {
       assert.equal(messageText(last), expectedYaml);
       return complete({ role: "assistant", content: "Metrics ready." });
     }
+
     const fallback = fallbackCalls[step - 7];
-    if (fallback !== undefined) return complete(tool("read", fallback.args, fallback.id), "tiny", "tool_calls");
+    if (fallback !== undefined) {
+      return complete(tool("read", fallback.args, fallback.id), "tiny", "tool_calls");
+    }
+
     assert.equal(step, 11);
     assert.match(messageText(last), /Showing lines/u);
     return complete({ role: "assistant", content: "Native read checks complete." });
@@ -128,11 +152,16 @@ try {
   await mkdir(join(project, "skills/demo/references"), { recursive: true });
   await mkdir(join(project, "large"));
   await writeFile(join(project, "skills/demo/SKILL.md"), document);
-  await writeFile(join(project, referencePath), [...reference, "", "Out-of-range appendix."].join("\n"));
+  await writeFile(
+    join(project, referencePath),
+    [...reference, "", "Out-of-range appendix."].join("\n"),
+  );
   await mkdir(join(project, "references"));
   await writeFile(
     join(project, yamlPath),
-    "# Previous metric\n".repeat(yamlOffset - 1) + yamlExcerpt.join("\n") + "\n# Later metric".repeat(72),
+    "# Previous metric\n".repeat(yamlOffset - 1) +
+      yamlExcerpt.join("\n") +
+      "\n# Later metric".repeat(72),
   );
   await writeFile(join(project, "ordinary.txt"), ordinary);
   await writeFile(
@@ -164,7 +193,15 @@ console.log(session.getSessionFile());`,
       env,
     )
   ).trim();
-  const terminal = new PiTerminal({ project, env, output, session, mode: "regular", columns: 100, rows: 32 });
+  const terminal = new PiTerminal({
+    project,
+    env,
+    output,
+    session,
+    mode: "regular",
+    columns: 100,
+    rows: 32,
+  });
   try {
     await terminal.contains("Native fixture ready.");
     await terminal.send("Read the representative skill.\r");
@@ -180,10 +217,19 @@ console.log(session.getSessionFile());`,
     const { screen } = terminal;
     const blankRow = screen.display.findIndex((line, row) => {
       const cell = screen.cell(row, screen.columns - 1);
-      return line.trim() === "" && cell.data === " " && cell.fg === "default" && cell.bg === "default" && !cell.reverse;
+
+      return (
+        line.trim() === "" &&
+        cell.data === " " &&
+        cell.fg === "default" &&
+        cell.bg === "default" &&
+        !cell.reverse
+      );
     });
     assert(blankRow >= 0, "Expected a blank terminal cell with default colors");
-    const image = PhotonImage.new_from_byteslice(await Bun.file(join(output, "skill-expanded-100.png")).bytes());
+    const image = PhotonImage.new_from_byteslice(
+      await Bun.file(join(output, "skill-expanded-100.png")).bytes(),
+    );
     try {
       const pixel = (blankRow * 21 * image.get_width() + (screen.columns - 1) * 10) * 4;
       assert.deepEqual(
@@ -199,7 +245,10 @@ console.log(session.getSessionFile());`,
     await terminal.contains("const answer = 42;");
     await terminal.capture("skill-expanded");
     await terminal.send("\x0f");
-    await terminal.wait(() => !terminal.text().includes("Skill heading"), "Collapse retains the native compact read");
+    await terminal.wait(
+      () => !terminal.text().includes("Skill heading"),
+      "Collapse retains the native compact read",
+    );
     await terminal.contains("[skill] demo");
     await terminal.capture("skill-collapsed");
     await terminal.resize(100, 32);
@@ -211,7 +260,10 @@ console.log(session.getSessionFile());`,
     terminal.assertStyledText("Render verification", { bold: true });
     await terminal.contains("render report --width 1280");
     assert.match(terminal.text(), /│\s*Data\s*│\s*Totals match\s*│/u);
-    assert.doesNotMatch(terminal.text(), /# Render verification|```sh|\| Check \| Evidence \||Out-of-range appendix/u);
+    assert.doesNotMatch(
+      terminal.text(),
+      /# Render verification|```sh|\| Check \| Evidence \||Out-of-range appendix/u,
+    );
     await terminal.capture("markdown-reference-expanded");
     await terminal.send("\x0f");
     await terminal.resize(100, 26);
@@ -226,7 +278,9 @@ console.log(session.getSessionFile());`,
     const defaultRow = terminal.screen.display.findIndex((line) => line.includes("default: NULL"));
     terminal.assertStyledText("description", { fg: sage.vars.syntaxMember });
     terminal.assertStyledText("NULL when no runs are recorded.", { fg: sage.colors.syntaxString });
-    terminal.assertStyledText("NULL when the first sample is pending.", { fg: sage.colors.syntaxString });
+    terminal.assertStyledText("NULL when the first sample is pending.", {
+      fg: sage.colors.syntaxString,
+    });
     terminal.assertStyledText("NULL", { fg: sage.vars.syntaxNull, lines: [defaultRow] });
     terminal.assertStyledText("true", { fg: sage.vars.syntaxBooleanTrue });
     assert.doesNotMatch(terminal.text(), /Previous metric|Later metric/u);
@@ -246,13 +300,18 @@ console.log(session.getSessionFile());`,
     const results = new Map<string, z.infer<typeof toolResult>>();
     for (const line of transcript.trimEnd().split("\n")) {
       const { message } = transcriptEntry.parse(JSON.parse(line));
-      if (message?.role !== "toolResult") continue;
+      if (message?.role !== "toolResult") {
+        continue;
+      }
+
       const result = toolResult.parse(message);
       results.set(result.toolCallId, result);
     }
     assert.equal(results.get("skill-read")?.toolName, "read");
     assert.deepEqual(results.get("skill-read")?.content, [{ type: "text", text: document }]);
-    assert.deepEqual(results.get("reference-read")?.content, [{ type: "text", text: expectedRange }]);
+    assert.deepEqual(results.get("reference-read")?.content, [
+      { type: "text", text: expectedRange },
+    ]);
     assert.deepEqual(results.get("yaml-read")?.content, [{ type: "text", text: expectedYaml }]);
     assert.deepEqual(results.get("ordinary-read")?.content, [{ type: "text", text: ordinary }]);
     assert.equal(results.get("missing-read")?.isError, true);

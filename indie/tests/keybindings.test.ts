@@ -58,7 +58,9 @@ await test("Pi's actual CustomEditor uses native history actions before model cy
     assert.equal(cycles, 1, "history adds zero model cycles");
     editor.handleInput("\x0c");
     assert.equal(pickers, 1, "the existing model-picker action remains bound");
-    for (let i = 0; i < 20; i++) layer.apply();
+    for (let i = 0; i < 20; i++) {
+      layer.apply();
+    }
     assert.deepEqual(manager.getKeys("tui.editor.historyPrevious"), ["ctrl+p"]);
     assert.deepEqual(manager.getKeys("tui.editor.historyNext"), ["ctrl+n"]);
     assert.deepEqual(manager.getUserBindings(), {
@@ -105,7 +107,10 @@ await test("authored reloads, empty actions and explicit conflicting claims rema
       "Pi retains nested binding arrays; the layer must not mutate them",
     );
     layer.apply();
-    assert.equal(manager.getUserBindings()["tui.editor.historyPrevious"], source["tui.editor.historyPrevious"]);
+    assert.equal(
+      manager.getUserBindings()["tui.editor.historyPrevious"],
+      source["tui.editor.historyPrevious"],
+    );
     assert.deepEqual(manager.getUserBindings(), authored);
     layer.apply();
     assert.deepEqual(
@@ -122,11 +127,17 @@ await test("authored reloads, empty actions and explicit conflicting claims rema
     writeFileSync(path, JSON.stringify(conflicting));
     manager.reload();
     layer.apply();
-    assert.deepEqual(manager.getUserBindings(), { ...conflicting, "tui.input.newLine": ["ctrl+j"] });
+    assert.deepEqual(manager.getUserBindings(), {
+      ...conflicting,
+      "tui.input.newLine": ["ctrl+j"],
+    });
     assert.deepEqual(manager.getKeys("tui.editor.historyPrevious"), []);
     assert.deepEqual(manager.getKeys("tui.editor.historyNext"), []);
     layer.apply();
-    assert.deepEqual(manager.getUserBindings(), { ...conflicting, "tui.input.newLine": ["ctrl+j"] });
+    assert.deepEqual(manager.getUserBindings(), {
+      ...conflicting,
+      "tui.input.newLine": ["ctrl+j"],
+    });
     assert.equal(readFileSync(path, "utf8"), JSON.stringify(conflicting));
   } finally {
     rmSync(directory, { recursive: true, force: true });

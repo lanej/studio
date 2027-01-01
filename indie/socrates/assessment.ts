@@ -170,7 +170,9 @@ export const coverageDomainSchema = z.enum(coverageDomains);
 export const coverageStatusSchema = z.enum(coverageStatuses);
 
 function selectedProperties(domains: readonly (typeof coverageDomains)[number][]) {
-  return coveragePropertyCatalog.filter(({ domain }) => domain === "universal" || domains.includes(domain));
+  return coveragePropertyCatalog.filter(
+    ({ domain }) => domain === "universal" || domains.includes(domain),
+  );
 }
 
 const assessmentSchema = z
@@ -184,10 +186,14 @@ const assessmentSchema = z
     message: "An assessed property needs its evidence or rationale",
     path: ["reason"],
   })
-  .refine(({ status, nextAction }) => nextAction === undefined || status === "open" || status === "partial", {
-    message: "A next action belongs to an open or partial property",
-    path: ["nextAction"],
-  });
+  .refine(
+    ({ status, nextAction }) =>
+      nextAction === undefined || status === "open" || status === "partial",
+    {
+      message: "A next action belongs to an open or partial property",
+      path: ["nextAction"],
+    },
+  );
 
 export const savedCoverageSchema = z
   .strictObject({
@@ -196,46 +202,60 @@ export const savedCoverageSchema = z
     focus: coveragePropertyIdSchema.optional(),
   })
   .superRefine((coverage, ctx) => {
-    if (new Set(coverage.domains).size !== coverage.domains.length)
+    if (new Set(coverage.domains).size !== coverage.domains.length) {
       ctx.addIssue({
         code: "custom",
         path: ["domains"],
         message: "Use each property domain once",
       });
+    }
+
     const ids = coverage.assessments.map(({ propertyId }) => propertyId);
-    if (new Set(ids).size !== ids.length)
+    if (new Set(ids).size !== ids.length) {
       ctx.addIssue({
         code: "custom",
         path: ["assessments"],
         message: "Assess each property once",
       });
+    }
+
     const selected = new Set(selectedProperties(coverage.domains).map(({ id }) => id));
-    if (ids.some((id) => !selected.has(id)) || (coverage.focus !== undefined && !selected.has(coverage.focus)))
+    if (
+      ids.some((id) => !selected.has(id)) ||
+      (coverage.focus !== undefined && !selected.has(coverage.focus))
+    ) {
       ctx.addIssue({
         code: "custom",
         message: "Select the domain before assessing or focusing its properties",
       });
+    }
   });
 
 /** Historical records may be sparse. Each new snapshot must account for the entire selected catalog. */
 export const coverageSchema = savedCoverageSchema.superRefine((coverage, ctx) => {
   const assessed = new Set(
-    coverage.assessments.filter(({ status }) => status !== "unknown").map(({ propertyId }) => propertyId),
+    coverage.assessments
+      .filter(({ status }) => status !== "unknown")
+      .map(({ propertyId }) => propertyId),
   );
   const missing = selectedProperties(coverage.domains)
     .filter(({ id }) => !assessed.has(id))
     .map(({ id }) => id);
-  if (missing.length > 0)
+  if (missing.length > 0) {
     ctx.addIssue({
       code: "custom",
       path: ["assessments"],
       message: `Assess every property in the selected domains. Supply a status and rationale for: ${missing.join(", ")}. Use open for missing evidence.`,
     });
+  }
 });
 
 export type Coverage = z.infer<typeof savedCoverageSchema>;
+
 export type CoveragePropertyId = z.infer<typeof coveragePropertyIdSchema>;
+
 export type CoverageStatus = z.infer<typeof coverageStatusSchema>;
+
 export interface CoverageProperty {
   readonly id: CoveragePropertyId;
   readonly label: string;
@@ -254,10 +274,19 @@ type Draft = NonNullable<LeadSpecification["draft"]>;
 
 function evidenceSources(draft: Draft): Map<string, object> {
   const sources = new Map<string, object>();
-  for (const requirement of draft.requirements) sources.set(requirement.id, requirement);
-  for (const decision of draft.decisions) if ("id" in decision) sources.set(decision.id, decision);
-  for (const decision of draft.decisions)
-    if ("supersedes" in decision && decision.supersedes !== undefined) sources.delete(decision.supersedes);
+  for (const requirement of draft.requirements) {
+    sources.set(requirement.id, requirement);
+  }
+  for (const decision of draft.decisions) {
+    if ("id" in decision) {
+      sources.set(decision.id, decision);
+    }
+  }
+  for (const decision of draft.decisions) {
+    if ("supersedes" in decision && decision.supersedes !== undefined) {
+      sources.delete(decision.supersedes);
+    }
+  }
   return sources;
 }
 
@@ -268,25 +297,40 @@ function citedSources(reason: string | undefined, ids: readonly string[]): strin
     /\b([RD])([1-9]\d*)\b(?:\s*[-–]\s*\1([1-9]\d*)\b)?/gu,
   )) {
     if (start === undefined || end === undefined) {
-      if (ids.includes(reference)) cited.add(reference);
+      if (ids.includes(reference)) {
+        cited.add(reference);
+      }
+
       continue;
     }
+
     const low = BigInt(start);
     const high = BigInt(end);
     for (const id of ids) {
-      if (id[0] !== kind) continue;
+      if (id[0] !== kind) {
+        continue;
+      }
+
       const number = BigInt(id.slice(1));
-      if (low <= number && number <= high) cited.add(id);
+      if (low <= number && number <= high) {
+        cited.add(id);
+      }
     }
   }
   return [...cited];
 }
 
 /** Carry forward evidence only within the selected domains and a known review baseline. */
-export function mergeCoverage(baseline: LeadSpecification["draft"], draft: Draft & { coverage: Coverage }): Coverage {
+export function mergeCoverage(
+  baseline: LeadSpecification["draft"],
+  draft: Draft & { coverage: Coverage },
+): Coverage {
   const update = draft.coverage;
   const previous = draftCoverage(baseline);
-  if (baseline === null || !previous) return coverageSchema.parse(update);
+  if (baseline === null || !previous) {
+    return coverageSchema.parse(update);
+  }
+
   const selected = new Set(selectedProperties(update.domains).map(({ id }) => id));
   const assessments = new Map(
     previous.assessments
@@ -301,24 +345,45 @@ export function mergeCoverage(baseline: LeadSpecification["draft"], draft: Draft
     const updated = new Set(update.assessments.map(({ propertyId }) => propertyId));
     const missing = [];
     for (const { propertyId, reason, nextAction } of assessments.values()) {
-      if (updated.has(propertyId)) continue;
-      const citations = [...new Set([...citedSources(reason, changed), ...citedSources(nextAction, changed)])];
-      if (citations.length > 0) missing.push(`${propertyId} (${citations.join(", ")})`);
+      if (updated.has(propertyId)) {
+        continue;
+      }
+
+      const citations = [
+        ...new Set([...citedSources(reason, changed), ...citedSources(nextAction, changed)]),
+      ];
+      if (citations.length > 0) {
+        missing.push(`${propertyId} (${citations.join(", ")})`);
+      }
     }
-    if (missing.length > 0) throw new Error(`Reassess properties whose cited evidence changed: ${missing.join(", ")}`);
+    if (missing.length > 0) {
+      throw new Error(`Reassess properties whose cited evidence changed: ${missing.join(", ")}`);
+    }
+
     const retired = changed.filter((id) => !current.has(id));
     for (const item of update.assessments) {
-      if (item.status !== "satisfied" && item.status !== "not-applicable") continue;
+      if (item.status !== "satisfied" && item.status !== "not-applicable") {
+        continue;
+      }
+
       const citations = citedSources(item.reason, retired);
       if (
         citations.length > 0 &&
         (item.reason === assessments.get(item.propertyId)?.reason ||
-          (item.status === "satisfied" && citedSources(item.reason, [...current.keys()]).length === 0))
-      )
-        throw new Error(`Cite current evidence for ${item.propertyId}. Retired references: ${citations.join(", ")}.`);
+          (item.status === "satisfied" &&
+            citedSources(item.reason, [...current.keys()]).length === 0))
+      ) {
+        throw new Error(
+          `Cite current evidence for ${item.propertyId}. Retired references: ${citations.join(", ")}.`,
+        );
+      }
     }
   }
-  for (const assessment of update.assessments) assessments.set(assessment.propertyId, assessment);
+
+  for (const assessment of update.assessments) {
+    assessments.set(assessment.propertyId, assessment);
+  }
+
   return coverageSchema.parse({
     ...update,
     assessments: [...assessments.values()],
@@ -329,16 +394,21 @@ export function mergeCoverage(baseline: LeadSpecification["draft"], draft: Draft
 export function coverageProperties(draft: LeadSpecification["draft"]): CoverageProperty[] {
   const coverage = draftCoverage(draft);
   const domains = coverage?.domains ?? [];
-  const assessments = new Map(coverage?.assessments.map((assessment) => [assessment.propertyId, assessment]));
+  const assessments = new Map(
+    coverage?.assessments.map((assessment) => [assessment.propertyId, assessment]),
+  );
+
   return selectedProperties(domains).map((property) => {
     const assessment = assessments.get(property.id);
-    if (!assessment || assessment.status === "unknown")
+    if (!assessment || assessment.status === "unknown") {
       return {
         ...property,
         status: "open",
         reason: property.gap,
         recorded: false,
       };
+    }
+
     return {
       ...property,
       status: assessment.status,
@@ -362,7 +432,11 @@ export function specificationToken(spec: SpecificationContent): string {
       : {
           objective: draft.objective,
           scope: draft.scope,
-          requirements: draft.requirements.map(({ id, outcome, acceptance }) => ({ id, outcome, acceptance })),
+          requirements: draft.requirements.map(({ id, outcome, acceptance }) => ({
+            id,
+            outcome,
+            acceptance,
+          })),
           decisions: draft.decisions.map((entry) => ({
             ...("id" in entry
               ? {
@@ -379,6 +453,7 @@ export function specificationToken(spec: SpecificationContent): string {
           blockingQuestions: draft.blockingQuestions,
           deliveryPolicy: !policy ? undefined : deliveryPolicySchema.parse(policy),
         };
+
   return createHash("sha256")
     .update(
       JSON.stringify({
@@ -392,19 +467,26 @@ export function specificationToken(spec: SpecificationContent): string {
 
 /** Earlier assessments used the bare specification hash and could predate a changed plan. */
 export function coverageToken(spec: SpecificationContent): string {
-  return createHash("sha256").update("studio/socrates/coverage-v2:").update(specificationToken(spec)).digest("hex");
+  return createHash("sha256")
+    .update("studio/socrates/coverage-v2:")
+    .update(specificationToken(spec))
+    .digest("hex");
 }
 
 /** Older pending markers did not save the input that triggered them. */
 export function missingReviewInput(spec: LeadSpecification): boolean {
   const pending = spec.pendingReview;
+
   return (
     pending !== undefined &&
     (pending.missingInput === true || (pending.inputs === undefined && pending.cause !== "plan"))
   );
 }
 
-export function coverageBasisCurrent(spec: LeadSpecification, currentRevision: string | null): boolean {
+export function coverageBasisCurrent(
+  spec: LeadSpecification,
+  currentRevision: string | null,
+): boolean {
   return (
     !missingReviewInput(spec) &&
     draftCoverage(spec.draft) !== undefined &&
@@ -421,6 +503,7 @@ export function pendingCoverageReview(
   const cause = change === "plan" ? "plan" : "input";
   const inputs = spec.pendingReview?.inputs ?? [];
   const previous = spec.pendingReview?.cause;
+
   return {
     id: randomUUID(),
     ...(missingReviewInput(spec) ? { missingInput: true } : {}),

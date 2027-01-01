@@ -4,7 +4,12 @@ import studioTheme from "../resources/sage-midnight.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ThemeBg, ThemeColor, ThemeStyle } from "@earendil-works/pi-coding-agent";
-import { parseColor, styleText, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  parseColor,
+  styleText,
+  stripTerminalSequences,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import { diagnosticRows, type DiagnosticSnapshot } from "../code-intelligence/diagnostics.ts";
 
 const plain = {
@@ -77,7 +82,9 @@ await test("inline diagnostics distinguish pending and reported results, wrap, a
   assert.match(wide[first + 1] ?? "", /^ {12}\S/u);
   assert.match(text, /document version/u);
   assert.match(
-    diagnosticRows({ path: value.path, state: "pending", diagnostics: [] }, plain, 100, false).join("\n"),
+    diagnosticRows({ path: value.path, state: "pending", diagnostics: [] }, plain, 100, false).join(
+      "\n",
+    ),
     /checking/u,
   );
   const empty = diagnosticRows(
@@ -104,9 +111,19 @@ await test("edit diffs switch between aligned split and unified layouts without 
   const highlight = (text: string) => text.split("\n");
   const scope = { row: 1, label: "applyRetry(limit: number)" };
   for (const width of [60, 93, 94, 95, 100, 140]) {
-    const rows = syntaxDiffRows(diff, "retry.ts", plain, width, "/project", highlight, undefined, [], {
-      scopes: [scope],
-    });
+    const rows = syntaxDiffRows(
+      diff,
+      "retry.ts",
+      plain,
+      width,
+      "/project",
+      highlight,
+      undefined,
+      [],
+      {
+        scopes: [scope],
+      },
+    );
     const text = rows.join("\n");
     assert.ok(
       rows.every((row) => visibleWidth(row) <= width),
@@ -135,9 +152,19 @@ await test("edit diffs switch between aligned split and unified layouts without 
 });
 
 function renderDiff(diff: string, width: number, replacements: SyntaxReplacement[] = []): string {
-  const rows = syntaxDiffRows(diff, "retry.ts", plain, width, "/project", (text) => text.split("\n"), undefined, [], {
-    replacements,
-  });
+  const rows = syntaxDiffRows(
+    diff,
+    "retry.ts",
+    plain,
+    width,
+    "/project",
+    (text) => text.split("\n"),
+    undefined,
+    [],
+    {
+      replacements,
+    },
+  );
   assert.ok(rows.every((row) => visibleWidth(row) <= width));
   return rows.map(stripTerminalSequences).join("\n");
 }
@@ -145,7 +172,8 @@ function renderDiff(diff: string, width: number, replacements: SyntaxReplacement
 await test("long statements use the full width before wrapping either split side", () => {
   const original =
     '            terminal.assert_styled_text("Approve Event export and guide", fg="accent", bold=True, lines=[0])';
-  const updated = '            terminal.assert_styled_text(title, fg="borderAccent", bold=True, lines=[0])';
+  const updated =
+    '            terminal.assert_styled_text(title, fg="borderAccent", bold=True, lines=[0])';
   const diff = ` 1083 assert terminal.ready()\n-1084 ${original}\n+1084 ${updated}\n 1085 finish()`;
   const full = renderDiff(diff, 210);
   assert.doesNotMatch(full, / │ |Before|After|↪/u);
@@ -173,10 +201,18 @@ await test("wrapped source has a continuation gutter without repeating source nu
 
 await test("split column labels fit even with a very small configured minimum", () => {
   for (const width of [15, 16, 20]) {
-    const rows = syntaxDiffRows("-1 x\n+1 y", "retry.ts", plain, width, "/project", (text) => text.split("\n"), {
-      min_split_columns: 1,
-      inline_diagnostics: true,
-    });
+    const rows = syntaxDiffRows(
+      "-1 x\n+1 y",
+      "retry.ts",
+      plain,
+      width,
+      "/project",
+      (text) => text.split("\n"),
+      {
+        min_split_columns: 1,
+        inline_diagnostics: true,
+      },
+    );
     assert.ok(rows.every((row) => visibleWidth(row) <= width));
     assert.match(rows.join("\n"), /- 1 x.*│.*\+ 1 y/u);
   }
@@ -200,14 +236,17 @@ await test("small replacements show both tokens inline and shared code once", ()
       { row: 6, start: 8, original: "passive", updated: "active" },
     ]);
     assert.doesNotMatch(text, /Original|Updated| │ /u);
-    for (const label of ["const policy", "retries:", "timeoutMs:", "mode:"])
+    for (const label of ["const policy", "retries:", "timeoutMs:", "mode:"]) {
       assert.equal(text.split(label).length, 2, label);
+    }
     assert.ok(text.includes("retries: 2 → 4,"));
     assert.ok(text.includes("timeoutMs: 1500 → 3000,"));
     assert.ok(text.includes("mode: passive → active,"));
   }
   assert.match(
-    renderDiff("-1 rate: 1.25\n+1 rate: 1.75", 120, [{ row: 1, start: 6, original: "1.25", updated: "1.75" }]),
+    renderDiff("-1 rate: 1.25\n+1 rate: 1.75", 120, [
+      { row: 1, start: 6, original: "1.25", updated: "1.75" },
+    ]),
     /rate: 1\.25 → 1\.75/u,
   );
 });
@@ -227,7 +266,10 @@ await test("compact rows use UTF-16 syntax offsets and require matching saved so
 
 await test("changing an operator or whitespace with a value preserves both expressions", () => {
   assert.match(renderDiff("-1 base-2\n+1 base+4", 120), /- 1 base-2\s*│\s*\+ 1 base\+4/u);
-  assert.match(renderDiff("-1 retries: 2\n+1 retries:  4", 120), /- 1 retries: 2\s*│\s*\+ 1 retries: {2}4/u);
+  assert.match(
+    renderDiff("-1 retries: 2\n+1 retries:  4", 120),
+    /- 1 retries: 2\s*│\s*\+ 1 retries: {2}4/u,
+  );
 });
 
 await test("file reasons share the heading and a creation marks the file once", () => {
@@ -275,6 +317,7 @@ await test("token fills and gutter roles survive compact, paired and wrapped dif
     style(text: string, options: ThemeStyle) {
       assert.ok(options.fg === undefined || typeof options.fg === "object");
       assert.ok(options.bg === undefined || typeof options.bg === "object");
+
       return styleText(
         text,
         {
@@ -337,7 +380,10 @@ await test("token fills and gutter roles survive compact, paired and wrapped dif
     assert.ok(view.includes("\x1b[48;2;48;70;57m"), "dark green addition tint");
     assert.ok(view.includes("\x1b[38;2;241;140;150m"), "original red removal ink");
     assert.ok(view.includes("\x1b[38;2;166;205;130m"), "original green addition ink");
-    if (withIssue && width === 120) assert.ok(view.includes(`${gray}Out of range`));
+    if (withIssue && width === 120) {
+      assert.ok(view.includes(`${gray}Out of range`));
+    }
+
     if (!withIssue) {
       assert.ok(view.includes("\x1b[33m~\x1b[39m \x1b[34m12 "));
       assert.ok(view.includes("\x1b[38;2;241;140;150m\x1b[48;2;71;52;63m2"));
@@ -346,6 +392,7 @@ await test("token fills and gutter roles survive compact, paired and wrapped dif
     } else {
       assert.ok(view.includes("\x1b[4:3m"));
     }
+
     const custom = syntaxDiffRows(
       diff,
       "retry.ts",
@@ -377,7 +424,11 @@ await test("token fills and gutter roles survive compact, paired and wrapped dif
     {
       ...theme,
       name: "custom-dark",
-      colors: { ...theme.colors, toolDiffRemoved: parseColor("#FFA2A8"), toolDiffAdded: parseColor("#A9C492") },
+      colors: {
+        ...theme.colors,
+        toolDiffRemoved: parseColor("#FFA2A8"),
+        toolDiffAdded: parseColor("#A9C492"),
+      },
     },
     80,
     "/project",
@@ -398,7 +449,9 @@ await test("token fills and gutter roles survive compact, paired and wrapped dif
 
 await test("a replacement that cannot fit inline keeps both source lines", () => {
   const diff = "-1 mode: previousMode,\n+1 mode: proposedMode,";
-  const text = renderDiff(diff, 25, [{ row: 1, start: 6, original: "previousMode", updated: "proposedMode" }]);
+  const text = renderDiff(diff, 25, [
+    { row: 1, start: 6, original: "previousMode", updated: "proposedMode" },
+  ]);
   assert.match(text, /- 1 mode: previousMode,/u);
   assert.match(text, /\+ 1 mode: proposedMode,/u);
 });
@@ -436,7 +489,11 @@ await test("edit inlays stay attached to each occurrence and underline the sourc
     assert.ok(rows.every((row) => visibleWidth(row) <= width));
     for (const name of ["a", "b"]) {
       assert.ok(
-        rows.some((row) => row.includes(`const ${name} = \x1b[4:3m"bad"\x1b[24m`) && row.includes(" Use a number")),
+        rows.some(
+          (row) =>
+            row.includes(`const ${name} = \x1b[4:3m"bad"\x1b[24m`) &&
+            row.includes(" Use a number"),
+        ),
       );
     }
   }

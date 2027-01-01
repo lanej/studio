@@ -25,7 +25,12 @@ const receipt = z.object({
   source: z.object({ sha256: z.string(), bytes: z.number() }),
   theme: z.object({ sha256: z.string(), name: z.string() }),
   highlight: z.object({ language: z.string(), grammar: z.string() }),
-  native: z.object({ engine: z.literal("highlight.js"), version: z.string(), pi: z.string(), pi_tui: z.string() }),
+  native: z.object({
+    engine: z.literal("highlight.js"),
+    version: z.string(),
+    pi: z.string(),
+    pi_tui: z.string(),
+  }),
   studio: z.object({ revision: z.string().regex(/^[0-9a-f]{40}$/u), dirty: z.boolean() }),
   ansi_rows: z.array(z.string()).min(1),
 });
@@ -49,7 +54,13 @@ function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-function command(source: string, language: string, surface: string, theme = bundledTheme, width = 112) {
+function command(
+  source: string,
+  language: string,
+  surface: string,
+  theme = bundledTheme,
+  width = 112,
+) {
   return [
     cli,
     "--source",
@@ -85,9 +96,18 @@ await test(
         assert.equal(captured.surface, surface);
         assert.equal(captured.language, language);
         assert.equal(captured.width, 112);
-        assert.equal(captured.highlight.language, language === "zsh" && surface === "tool-output" ? "bash" : language);
-        if (language === "bash" || language === "zsh") assert.equal(captured.highlight.grammar, "Bash");
-        assert.deepEqual(captured.source, { sha256: sha256(Buffer.from(source)), bytes: Buffer.byteLength(source) });
+        assert.equal(
+          captured.highlight.language,
+          language === "zsh" && surface === "tool-output" ? "bash" : language,
+        );
+        if (language === "bash" || language === "zsh") {
+          assert.equal(captured.highlight.grammar, "Bash");
+        }
+
+        assert.deepEqual(captured.source, {
+          sha256: sha256(Buffer.from(source)),
+          bytes: Buffer.byteLength(source),
+        });
         assert.deepEqual(captured.theme, { sha256: sha256(themeBytes), name: "sage-midnight" });
         assert.deepEqual(captured.native, {
           engine: "highlight.js",
@@ -96,21 +116,32 @@ await test(
           pi_tui: manifest.devDependencies["@earendil-works/pi-tui"],
         });
         const plain = captured.ansi_rows.map(stripTerminalSequences);
-        for (const line of source.trimEnd().split("\n"))
+        for (const line of source.trimEnd().split("\n")) {
           assert.ok(
             plain.some((row) => row.includes(line)),
             `${language}/${surface}: ${line}`,
           );
+        }
         // An independently specified lichen string remains a string even when its contents spell an exit keyword.
         const stringRow = captured.ansi_rows.find((row) => row.includes('"return"'));
         assert.ok(stringRow !== undefined);
-        assert.ok(stringRow.includes('\x1b[38;2;183;203;145m"return"'), `${language}/${surface}: ${stringRow}`);
+        assert.ok(
+          stringRow.includes('\x1b[38;2;183;203;145m"return"'),
+          `${language}/${surface}: ${stringRow}`,
+        );
         if (surface === "tool-output") {
           assert.ok(plain.some((row) => row.includes("read syntax-fixture.")));
-          assert.ok(stringRow.includes("\x1b[48;2;18;29;24m"), "Native successful read supplies its tool background");
+          assert.ok(
+            stringRow.includes("\x1b[48;2;18;29;24m"),
+            "Native successful read supplies its tool background",
+          );
         } else {
-          assert.ok(!stringRow.includes("\x1b[48;"), "Native assistant code inherits the terminal background");
+          assert.ok(
+            !stringRow.includes("\x1b[48;"),
+            "Native assistant code inherits the terminal background",
+          );
         }
+
         assert.ok(captured.ansi_rows.every((row) => visibleWidth(row) <= captured.width));
       }
     }
@@ -167,7 +198,11 @@ empty: ~`,
         { anchor: 'return: "raise"', ink: "143;185;168", text: "return" },
         { anchor: String.raw`escape: "left\nright"`, ink: "232;200;139", text: "\\n" },
         { anchor: String.raw`literal: 'left\nright'`, ink: "183;203;145", text: "'left\\nright'" },
-        { anchor: String.raw`plain: text ~ &base \n`, ink: "183;203;145", text: "text ~ &base \\n" },
+        {
+          anchor: String.raw`plain: text ~ &base \n`,
+          ink: "183;203;145",
+          text: "text ~ &base \\n",
+        },
         { anchor: "tilde_text: ~ trailing", ink: "183;203;145", text: "~ trailing" },
         { anchor: "comma_text: ~, trailing", ink: "183;203;145", text: "~, trailing" },
         { anchor: "bracket_text: ~]", ink: "183;203;145", text: "~]" },
@@ -190,7 +225,8 @@ empty: ~`,
     {
       language: "python",
       exits: ["raise"],
-      source: '@cached(enabled=True)\ndef send(p: Parcel):\n    raise InvalidParcel(f"cost {p.cost()}\\n")',
+      source:
+        '@cached(enabled=True)\ndef send(p: Parcel):\n    raise InvalidParcel(f"cost {p.cost()}\\n")',
       checks: [
         { anchor: "p: Parcel", ink: "183;189;227", text: "Parcel" },
         { anchor: "p.cost()", ink: "140;197;204", text: "cost" },
@@ -221,7 +257,9 @@ empty: ~`,
         width: 112,
       });
       for (const check of fixture.checks) {
-        const rows = captured.ansi_rows.filter((row) => stripTerminalSequences(row).includes(check.anchor));
+        const rows = captured.ansi_rows.filter((row) =>
+          stripTerminalSequences(row).includes(check.anchor),
+        );
         assert.equal(rows.length, 1, `${fixture.language}/${surface}: ${check.anchor}`);
         assert.ok(
           rows[0]?.includes(`\x1b[38;2;${check.ink}m${check.text}`) === true,
@@ -279,7 +317,11 @@ await test(
     const themePath = join(directory, "theme.json");
     const source = 'const message = "return and ``` stay data";\n';
     await writeFile(sourcePath, source);
-    const edited = { ...sage, name: "capture-edited", colors: { ...sage.colors, syntaxString: "#123456" } };
+    const edited = {
+      ...sage,
+      name: "capture-edited",
+      colors: { ...sage.colors, syntaxString: "#123456" },
+    };
     await writeFile(themePath, JSON.stringify(edited));
     for (const surface of ["codeblock", "tool-output"]) {
       const original = run(command(sourcePath, "typescript", surface));
@@ -288,17 +330,27 @@ await test(
       assert.equal(changed.theme.sha256, sha256(await readFile(themePath)));
       assert.notEqual(changed.theme.sha256, original.theme.sha256);
       assert.equal(changed.theme.name, "capture-edited");
-      assert.ok(changed.ansi_rows.some((row) => row.includes('\x1b[38;2;18;52;86m"return and ``` stay data"')));
+      assert.ok(
+        changed.ansi_rows.some((row) =>
+          row.includes('\x1b[38;2;18;52;86m"return and ``` stay data"'),
+        ),
+      );
       const narrow = run(command(sourcePath, "typescript", surface, themePath, 24));
       assert.equal(narrow.width, 24);
       assert.equal(narrow.source.sha256, original.source.sha256);
       assert.ok(narrow.ansi_rows.every((row) => visibleWidth(row) <= 24));
-      assert.ok(!narrow.ansi_rows.some((row) => stripTerminalSequences(row).includes(source.trimEnd())));
+      assert.ok(
+        !narrow.ansi_rows.some((row) => stripTerminalSequences(row).includes(source.trimEnd())),
+      );
     }
     await writeFile(sourcePath, `${source}const enabled = false;\n`);
     const changedSource = run(command(sourcePath, "typescript", "codeblock"));
     assert.equal(changedSource.source.sha256, sha256(await readFile(sourcePath)));
-    assert.ok(changedSource.ansi_rows.some((row) => stripTerminalSequences(row).includes("const enabled = false;")));
+    assert.ok(
+      changedSource.ansi_rows.some((row) =>
+        stripTerminalSequences(row).includes("const enabled = false;"),
+      ),
+    );
   },
 );
 
@@ -309,15 +361,25 @@ await test(
     const directory = await temporary(t);
     const sourcePath = join(directory, "input.json");
     await writeFile(sourcePath, sources.json);
-    const options = { source: sourcePath, language: "json", surface: "codeblock", theme: bundledTheme, width: 112 };
+    const options = {
+      source: sourcePath,
+      language: "json",
+      surface: "codeblock",
+      theme: bundledTheme,
+      width: 112,
+    };
     assert.ok((await captureSyntax(options)).ansi_rows.length > 0);
     const originalHighlight = hljs.highlight;
     try {
       hljs.highlight = () => {
         throw new Error("controlled native highlighter failure");
       };
-      for (const surface of ["codeblock", "tool-output"])
-        await assert.rejects(captureSyntax({ ...options, surface }), /Native highlighting did not complete/u);
+      for (const surface of ["codeblock", "tool-output"]) {
+        await assert.rejects(
+          captureSyntax({ ...options, surface }),
+          /Native highlighting did not complete/u,
+        );
+      }
     } finally {
       hljs.highlight = originalHighlight;
     }

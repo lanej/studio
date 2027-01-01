@@ -52,7 +52,10 @@ await test("Indie saves each Publisher notice before acknowledgment and resumes 
           getAction: () => ({ action: { id: first.actionId, prId } }),
           listAgentMessages({ afterSequence, agentId }) {
             assert.equal(agentId, recipient);
-            if (afterSequence === 0n) return { messages: [first], hasMore: true, nextSequence: cursor };
+            if (afterSequence === 0n) {
+              return { messages: [first], hasMore: true, nextSequence: cursor };
+            }
+
             assert.equal(afterSequence, cursor);
             return { messages: [second] };
           },
@@ -69,7 +72,9 @@ await test("Indie saves each Publisher notice before acknowledgment and resumes 
   try {
     await writeFile(
       config,
-      JSON.stringify({ integrations: { publisher: { enabled: true, executable: process.execPath } } }),
+      JSON.stringify({
+        integrations: { publisher: { enabled: true, executable: process.execPath } },
+      }),
     );
     server.listen(socket);
     await once(server, "listening");
@@ -136,11 +141,20 @@ await test("Indie saves each Publisher notice before acknowledgment and resumes 
       server.close();
       await once(server, "close");
     }
+
     db.close();
-    if (priorState === undefined) delete process.env["PUBLISHER_STATE"];
-    else process.env["PUBLISHER_STATE"] = priorState;
-    if (priorConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = priorConfig;
+    if (priorState === undefined) {
+      delete process.env["PUBLISHER_STATE"];
+    } else {
+      process.env["PUBLISHER_STATE"] = priorState;
+    }
+
+    if (priorConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = priorConfig;
+    }
+
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -185,7 +199,10 @@ if (args[0] === "pr" && args[1] === "publish") {
 } else { throw new Error("Unexpected command"); }
 `;
   try {
-    await writeFile(config, JSON.stringify({ integrations: { publisher: { enabled: true, executable } } }));
+    await writeFile(
+      config,
+      JSON.stringify({ integrations: { publisher: { enabled: true, executable } } }),
+    );
     await writeFile(
       executable,
       fakePublisher(
@@ -215,10 +232,18 @@ if (args[0] === "pr" && args[1] === "publish") {
     await assert.rejects(publicationRequest(root, request), /reply was lost/u);
     assert.equal(await readFile(accepted, "utf8"), ledger);
   } finally {
-    if (priorState === undefined) delete process.env["PUBLISHER_STATE"];
-    else process.env["PUBLISHER_STATE"] = priorState;
-    if (priorConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = priorConfig;
+    if (priorState === undefined) {
+      delete process.env["PUBLISHER_STATE"];
+    } else {
+      process.env["PUBLISHER_STATE"] = priorState;
+    }
+
+    if (priorConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = priorConfig;
+    }
+
     await rm(root, { recursive: true, force: true });
   }
 });

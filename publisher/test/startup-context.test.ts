@@ -44,12 +44,21 @@ test("real serve readiness retains its contract and identifies the running proce
         signal: AbortSignal.timeout(8000),
       })
     )[0];
-    if (typeof line !== "string") throw new Error("Missing readiness record");
+    if (typeof line !== "string") {
+      throw new Error("Missing readiness record");
+    }
+
     const value: unknown = JSON.parse(line);
-    if (!Check(Ready, value)) throw new Error(`Invalid readiness record: ${line}`);
+    if (!Check(Ready, value)) {
+      throw new Error(`Invalid readiness record: ${line}`);
+    }
+
     expect(value.state).toBe(state);
     const pid = child.pid;
-    if (pid === undefined) throw new Error("Missing child process identity");
+    if (pid === undefined) {
+      throw new Error("Missing child process identity");
+    }
+
     expect(value.pid).toBe(pid);
     expect(Math.abs(Date.now() - Date.parse(value.at))).toBeLessThan(10000);
     expect(value.runtime.version).toBe(Bun.version);
@@ -64,6 +73,7 @@ test("real serve readiness retains its contract and identifies the running proce
       child.kill("SIGTERM");
       await once(child, "exit");
     }
+
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -79,7 +89,12 @@ test("release identity reads bounded metadata beside its own module and rejects 
       status: "unavailable",
       reason: "missing",
     });
-    for (const value of [null, { revision: 5 }, { revision: "main" }, { revision: "a".repeat(41) }]) {
+    for (const value of [
+      null,
+      { revision: 5 },
+      { revision: "main" },
+      { revision: "a".repeat(41) },
+    ]) {
       await writeFile(metadata, JSON.stringify(value));
       expect(releaseIdentity(moduleUrl)).toEqual({
         status: "unavailable",
@@ -91,7 +106,10 @@ test("release identity reads bounded metadata beside its own module and rejects 
       status: "unavailable",
       reason: "invalid",
     });
-    await writeFile(metadata, JSON.stringify({ revision: "a".repeat(40), padding: "x".repeat(4096) }));
+    await writeFile(
+      metadata,
+      JSON.stringify({ revision: "a".repeat(40), padding: "x".repeat(4096) }),
+    );
     expect(releaseIdentity(moduleUrl)).toEqual({
       status: "unavailable",
       reason: "invalid",

@@ -59,7 +59,16 @@ await withBeadsHttp(options.bd, options.dolt, async ({ workspace, directory, com
   ]);
   assert.equal(create.code, 0, create.stderr);
   const id = taskSchema.parse(JSON.parse(create.stdout)).id;
-  const child = await command(["create", "--title", "Child probe", "--type", "task", "--parent", id, "--json"]);
+  const child = await command([
+    "create",
+    "--title",
+    "Child probe",
+    "--type",
+    "task",
+    "--parent",
+    id,
+    "--json",
+  ]);
   assert.equal(child.code, 0, child.stderr);
   const childId = taskSchema.parse(JSON.parse(child.stdout)).id;
   const reader = new BeadsReader({
@@ -69,7 +78,9 @@ await withBeadsHttp(options.bd, options.dolt, async ({ workspace, directory, com
     executable: options.bd,
   });
   const listed = await reader.list().catch(async (error: unknown) => {
-    throw new Error(`${String(error)}; native list: ${(await command(["list", "--all", "--json"])).stdout}`);
+    throw new Error(
+      `${String(error)}; native list: ${(await command(["list", "--all", "--json"])).stdout}`,
+    );
   });
   assert.equal(listed.length, 2);
   const childTask = await reader.show(childId);
@@ -85,17 +96,42 @@ await withBeadsHttp(options.bd, options.dolt, async ({ workspace, directory, com
   const owner = String(current.assignee);
   const stale = owner === "attempt-a" ? "attempt-b" : "attempt-a";
   const staleUpdate = await command(
-    ["update", id, "--if-assignee", stale, "--if-status", "in_progress", "--status", "open", "--json"],
+    [
+      "update",
+      id,
+      "--if-assignee",
+      stale,
+      "--if-status",
+      "in_progress",
+      "--status",
+      "open",
+      "--json",
+    ],
     stale,
   );
   assert.equal(staleUpdate.code, 13, staleUpdate.stderr);
   assert.equal((await command(["update", id, "--claim", "--json"], owner)).code, 0);
   assert.equal(
-    (await command(["update", id, "--description", "Scope B changed after admission", "--json"], "operator")).code,
+    (
+      await command(
+        ["update", id, "--description", "Scope B changed after admission", "--json"],
+        "operator",
+      )
+    ).code,
     0,
   );
   const oldScope = await command(
-    ["update", id, "--if-assignee", owner, "--if-status", "in_progress", "--status", "open", "--json"],
+    [
+      "update",
+      id,
+      "--if-assignee",
+      owner,
+      "--if-status",
+      "in_progress",
+      "--status",
+      "open",
+      "--json",
+    ],
     owner,
   );
   const report = {
@@ -130,7 +166,9 @@ await withBeadsHttp(options.bd, options.dolt, async ({ workspace, directory, com
   const httpId = taskSchema.parse(JSON.parse(createdHttp.stdout)).id;
   const original = await http.read(httpId);
   const claims = await Promise.all(
-    ["http-a", "http-b"].map((actor) => http.patch(original, actor, { assignee: actor, status: "in_progress" })),
+    ["http-a", "http-b"].map((actor) =>
+      http.patch(original, actor, { assignee: actor, status: "in_progress" }),
+    ),
   );
   assert.equal(claims.filter((result) => result.response.ok).length, 1);
   const loser = claims.find((result) => !result.response.ok);
@@ -173,7 +211,9 @@ await withBeadsHttp(options.bd, options.dolt, async ({ workspace, directory, com
   report.updateBumpsRevision = true;
 
   const editor = join(directory, "fixture-editor.sh");
-  await writeFile(editor, '#!/bin/sh\nprintf "%s\\n" "HTTP human criteria B" > "$1"\n', { mode: 0o700 });
+  await writeFile(editor, '#!/bin/sh\nprintf "%s\\n" "HTTP human criteria B" > "$1"\n', {
+    mode: 0o700,
+  });
   const edited = await command(["edit", httpId, "--acceptance"], "operator", {
     EDITOR: editor,
     VISUAL: editor,

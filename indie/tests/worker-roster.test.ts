@@ -6,7 +6,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { Attempts, Phase, attemptSchema } from "../execution/interactive-attempts.ts";
-import { ExecutionPhase, ExecutionStore, VerificationPhase, executionSchema } from "../execution/store.ts";
+import {
+  ExecutionPhase,
+  ExecutionStore,
+  VerificationPhase,
+  executionSchema,
+} from "../execution/store.ts";
 import { owner } from "../tasks/service-contracts.ts";
 import { readTaskEvidence } from "../tasks/evidence.ts";
 import { workerAssignments } from "../tasks/workers.ts";
@@ -71,8 +76,9 @@ await test("worker rows require an in-progress linked task, the exact Beads owne
     { ...a.task, assignee: "someone-else" },
     { ...a.task, status: "closed" },
     { ...a.task, status: "blocked" },
-  ])
+  ]) {
     assert.deepEqual(workerAssignments(project, [task], evidence), []);
+  }
   assert.deepEqual(workerAssignments(randomUUID(), [a.task], evidence), []);
   assert.deepEqual(workerAssignments(project, [a.task], { attempts: [a.attempt, a.attempt] }), []);
   const elsewhere = assignment("graph-a");
@@ -190,8 +196,9 @@ await test("a registered pane is attached to its attempt and worker phase; inter
       { ...interactive, phase: ExecutionPhase.Reviewing },
       { ...interactive, launchSettled: true },
       { ...interactive, verifier: { phase: VerificationPhase.Running } },
-    ])
+    ]) {
       assert.equal(workerAssignments(project, [task], { attempts: [stale] })[0]?.focusable, false);
+    }
 
     const local = attemptSchema.parse({
       id: attempt.id,
@@ -253,8 +260,11 @@ await test("a registered pane is attached to its attempt and worker phase; inter
     );
     assert.equal(managed({ ...local, phase: Phase.Closed }), undefined);
   } finally {
-    if (old === undefined) delete process.env["ZELLIJ_SESSION_NAME"];
-    else process.env["ZELLIJ_SESSION_NAME"] = old;
+    if (old === undefined) {
+      delete process.env["ZELLIJ_SESSION_NAME"];
+    } else {
+      process.env["ZELLIJ_SESSION_NAME"] = old;
+    }
   }
 });
 
@@ -280,7 +290,9 @@ await test("reading current owner IDs skips unrelated malformed receipts and lea
     const malformed = JSON.stringify({ project, phase: "no-longer-supported" });
     const runtimeDb = new Database(join(directory, "runtime.sqlite"));
     try {
-      runtimeDb.query("INSERT INTO records (kind,id,record) VALUES ('attempt',?,?)").run(staleId, malformed);
+      runtimeDb
+        .query("INSERT INTO records (kind,id,record) VALUES ('attempt',?,?)")
+        .run(staleId, malformed);
     } finally {
       runtimeDb.close();
     }

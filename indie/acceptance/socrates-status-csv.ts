@@ -27,7 +27,9 @@ const csvRecord = z
         .object({
           prompt: z.object({
             question: z.string(),
-            options: z.array(z.object({ tradeoffs: z.object({ condition: z.string().optional() }).optional() })),
+            options: z.array(
+              z.object({ tradeoffs: z.object({ condition: z.string().optional() }).optional() }),
+            ),
             recommendation: z.object({ option: z.string(), rationale: z.string() }).optional(),
           }),
           answer: z.unknown().optional(),
@@ -47,9 +49,15 @@ export async function checkCsvWorkflow(
   const decisionRows = () => {
     for (let y = 0; y < terminal.screen.rows; y++) {
       const left = terminal.screen.findText(y, "╭─ Decision")[0]?.[0];
-      if (left === undefined) continue;
+      if (left === undefined) {
+        continue;
+      }
+
       const right = terminal.screen.findText(y, "╮", left)[0]?.[0];
-      if (right === undefined) continue;
+      if (right === undefined) {
+        continue;
+      }
+
       return Array.from({ length: terminal.screen.rows - y - 1 }, (_, row) => y + 1 + row)
         .filter((row) => terminal.screen.cell(row, left).data === "│")
         .map((row) => terminal.screen.rowText(row, left + 1, right));
@@ -64,7 +72,10 @@ export async function checkCsvWorkflow(
   const saved = (kind: "guided" | "complete") => {
     using database = new Database(join(state, "discoveries.sqlite"), { readonly: true });
     const row = database
-      .query<{ record: string }, [string]>("SELECT record FROM discoveries WHERE json_extract(record, '$.title') = ?")
+      .query<
+        { record: string },
+        [string]
+      >("SELECT record FROM discoveries WHERE json_extract(record, '$.title') = ?")
       .get(`CSV ${kind}`);
     assert(row !== null, kind);
     return csvRecord.parse(JSON.parse(row.record));
@@ -95,15 +106,24 @@ export async function checkCsvWorkflow(
       ),
     "Fitting options did not share a single row",
   );
-  for (const label of ["Use one validation rule set.", "↑↑↑ Same row errors."])
-    await terminal.wait(() => previewRows().some((row) => row.includes(label)), `Preview lost ${label}`);
+  for (const label of ["Use one validation rule set.", "↑↑↑ Same row errors."]) {
+    await terminal.wait(
+      () => previewRows().some((row) => row.includes(label)),
+      `Preview lost ${label}`,
+    );
+  }
   assert(
     previewRows().every((row) => !row.includes("│")),
     decisionRows().join("\n"),
   );
   const top = terminal.screen.display.findIndex((row) => row.startsWith("╭─ Decision"));
-  const bottom = terminal.screen.display.findIndex((row, index) => index > top && row.startsWith("╰"));
-  assert(terminal.screen.display[top]?.endsWith("╮") === true && bottom - top >= 7, terminal.text());
+  const bottom = terminal.screen.display.findIndex(
+    (row, index) => index > top && row.startsWith("╰"),
+  );
+  assert(
+    terminal.screen.display[top]?.endsWith("╮") === true && bottom - top >= 7,
+    terminal.text(),
+  );
   assert(!terminal.text().includes("Waiting for your answer"), terminal.text());
   for (const text of [
     "↑↑↑ Same row errors.",
@@ -111,19 +131,24 @@ export async function checkCsvWorkflow(
     "↓ Shared release timing.",
     "↓↓ Coupled fixes.",
     "◇ Rules align.",
-  ])
+  ]) {
     await terminal.contains(text);
+  }
   const lines = Array.from({ length: bottom - top - 1 }, (_, i) => top + 1 + i);
   for (const [glyph, tone] of [
     ["↑", "status.success"],
     ["↓", "status.error"],
     ["◇", "status.warning"],
-  ] as const)
+  ] as const) {
     terminal.assertStyledText(glyph, { fg: tone, lines });
+  }
   const prompt = saved("guided").specification.exchange?.prompt;
   assert.equal(prompt?.question, csvQuestion);
   assert.equal(prompt.options[0]?.tradeoffs?.condition, "Rules align.");
-  assert.deepEqual(prompt.recommendation, { option: csvAlternative, rationale: csvRationaleMarkdown });
+  assert.deepEqual(prompt.recommendation, {
+    option: csvAlternative,
+    rationale: csvRationaleMarkdown,
+  });
   await terminal.contains("★ Separate validators");
   await terminal.contains("→ Shared validator");
   assert(!content().includes(csvRationale), terminal.text());
@@ -132,7 +157,9 @@ export async function checkCsvWorkflow(
   await terminal.wait(
     () =>
       decisionRows().some((row) =>
-        ["a Shared validator", "s ★ Separate validators", "d Type an answer"].every((text) => row.includes(text)),
+        ["a Shared validator", "s ★ Separate validators", "d Type an answer"].every((text) =>
+          row.includes(text),
+        ),
       ),
     "Hints changed the geometry of the option row",
   );
@@ -140,18 +167,27 @@ export async function checkCsvWorkflow(
   await terminal.send("\x1b");
   await terminal.contains("→ Shared validator");
   await terminal.send("\x1b[C");
-  for (const text of ["↓↓↓ Rules may drift.", "as each path evolves.", `Model recommendation ${csvRationale}`])
+  for (const text of [
+    "↓↓↓ Rules may drift.",
+    "as each path evolves.",
+    `Model recommendation ${csvRationale}`,
+  ]) {
     await terminal.wait(() => content().includes(text), `Wide preview omitted ${text}`);
+  }
   await terminal.contains("→ ★ Separate validators");
   await terminal.contains("▎ ★ Model recommendation");
   terminal.assertStyledText("▎", { fg: "accent" });
   terminal.assertStyledText("Model recommendation", { fg: "accent", bold: true });
-  for (const text of ["read-only", "Give each path its own policy.", "Preview", "Apply"])
+  for (const text of ["read-only", "Give each path its own policy.", "Preview", "Apply"]) {
     terminal.assertStyledText(text, { bold: true });
+  }
   await terminal.capture("workflow-question-alternative");
   await terminal.send("l");
   await terminal.wait(
-    () => content().includes("Preview and Apply can change their rules independently as each path evolves."),
+    () =>
+      content().includes(
+        "Preview and Apply can change their rules independently as each path evolves.",
+      ),
     "The full trade-off was not visible in details",
   );
   await terminal.wait(
@@ -159,7 +195,10 @@ export async function checkCsvWorkflow(
     "The details view omitted the recommendation",
   );
   await terminal.send("h");
-  await terminal.wait(() => content().includes("↓↓↓ Rules may drift."), "Details did not return to the chosen option");
+  await terminal.wait(
+    () => content().includes("↓↓↓ Rules may drift."),
+    "Details did not return to the chosen option",
+  );
   assert.equal(saved("guided").specification.exchange?.answer, undefined);
   await terminal.send("\x1b[D");
   await terminal.contains("↓↓ Coupled fixes.");
@@ -176,10 +215,14 @@ export async function checkCsvWorkflow(
     "↑↑↑ Same row errors.",
     "↓↓ Coupled fixes.",
     "◇ Rules align.",
-  ])
+  ]) {
     await terminal.contains(text);
+  }
   await terminal.wait(
-    () => terminal.screen.display.some((row) => row.startsWith("╰─") && row.includes("Esc ") && !row.includes("…")),
+    () =>
+      terminal.screen.display.some(
+        (row) => row.startsWith("╰─") && row.includes("Esc ") && !row.includes("…"),
+      ),
     "The narrow decision footer hid a keyboard control",
   );
   await terminal.capture("workflow-question");
@@ -244,19 +287,27 @@ export async function checkCsvWorkflow(
   assert.equal(complete.specification.exchange, undefined);
   for (const { messages } of provider.requests.slice(start)) {
     const brief = messages.findIndex((message) => messageText(message) === csvComplete);
-    if (brief !== -1)
+    if (brief !== -1) {
       assert(
         !messages
           .slice(brief + 1)
-          .some((message) => message.tool_calls?.some((call) => call.id === "csv-question") === true),
+          .some(
+            (message) => message.tool_calls?.some((call) => call.id === "csv-question") === true,
+          ),
       );
+    }
   }
-  assert.deepEqual(complete.specification.draft.requirements, guided.specification.draft.requirements);
+  assert.deepEqual(
+    complete.specification.draft.requirements,
+    guided.specification.draft.requirements,
+  );
   assert.deepEqual(complete.leadPlan.draft, guided.leadPlan.draft);
   await terminal.contains("Tab property evidence");
   await terminal.contains("Acceptance");
   assert(
-    terminal.screen.display.some((line) => line.includes("Requirements") && line.includes("Decisions")),
+    terminal.screen.display.some(
+      (line) => line.includes("Requirements") && line.includes("Decisions"),
+    ),
     terminal.text(),
   );
   assertMark(terminal, "Acceptance", "◎", "accent");
@@ -267,12 +318,19 @@ export async function checkCsvWorkflow(
   await terminal.contains("Property assessments");
   await terminal.contains("Tab summary");
   const rationale = "The brief and R1 define read-only preview and guarded apply.";
-  const evidence = () => flat(terminal.screen.display.map((line) => line.trim().replace(/^│|│$/gu, "")).join(" "));
-  await terminal.wait(() => evidence().includes(rationale), "The Markdown evidence omitted its rationale");
+  const evidence = () =>
+    flat(terminal.screen.display.map((line) => line.trim().replace(/^│|│$/gu, "")).join(" "));
+  await terminal.wait(
+    () => evidence().includes(rationale),
+    "The Markdown evidence omitted its rationale",
+  );
   assertMark(terminal, "Problem First", "●", "status.success");
   assert(!evidence().includes("· Satisfied"));
   assert.equal(evidence().split(rationale).length - 1, 1);
-  assert(!terminal.text().includes("**read-only preview**") && !terminal.text().includes("`R1`"), terminal.text());
+  assert(
+    !terminal.text().includes("**read-only preview**") && !terminal.text().includes("`R1`"),
+    terminal.text(),
+  );
   await terminal.send("\r");
   assert.equal(saved("complete").specification.status, "interrogating");
   await terminal.capture("workflow-freeze-evidence");
@@ -282,12 +340,17 @@ export async function checkCsvWorkflow(
   await terminal.send("\x0f");
   await terminal.contains("studio:");
   await terminal.send("\x0f");
-  await terminal.wait(() => !terminal.text().includes("studio:"), "Document output did not collapse");
+  await terminal.wait(
+    () => !terminal.text().includes("studio:"),
+    "Document output did not collapse",
+  );
   await terminal.resize(60, 24);
   await terminal.send("/spec-freeze\r");
   await terminal.contains("Tab property evidence");
   await terminal.capture("workflow-freeze-summary");
-  for (let page = 0; page < 8 && !terminal.text().includes("Enter freeze spec"); page++) await terminal.send("\r");
+  for (let page = 0; page < 8 && !terminal.text().includes("Enter freeze spec"); page++) {
+    await terminal.send("\r");
+  }
   await terminal.contains("Enter freeze spec");
   assert.equal(saved("complete").specification.status, "interrogating");
   await terminal.send("\r");

@@ -56,7 +56,8 @@ function browser(
   emptyHint?: string,
   height = 24,
   bindings = defaultPaneKeybindings,
-  palette: Pick<Theme, "fg" | "bg" | "bold" | "getBgAnsi"> & Partial<Pick<Theme, "name" | "style">> = theme,
+  palette: Pick<Theme, "fg" | "bg" | "bold" | "getBgAnsi"> &
+    Partial<Pick<Theme, "name" | "style">> = theme,
 ) {
   const calls: string[] = [];
   const component = new TaskBrowser(
@@ -89,6 +90,7 @@ function nestedTasks(depth: number): TaskSnapshot {
       ...Array.from({ length: depth }, (_, index) => {
         const level = index + 1;
         const parent = index === 0 ? "root" : `node-${String(index)}`;
+
         return [
           { id: `node-${String(level)}`, title: `Node ${String(level)}`, parent, status: "open" },
           { id: `tail-${String(level)}`, title: `Tail ${String(level)}`, parent, status: "open" },
@@ -107,7 +109,9 @@ function taskRow(rows: string[], title: string): string {
 await test("rendered task branches retain parent, ancestor and sibling columns beyond five levels", () => {
   for (const width of [70, 100]) {
     const { component } = browser(nestedTasks(8), undefined, undefined, 28);
-    for (let index = 0; index < 7; index++) component.handleInput("\x1b[B");
+    for (let index = 0; index < 7; index++) {
+      component.handleInput("\x1b[B");
+    }
     const rows = component.render(width);
     assert(rows.every((line) => visibleWidth(line) === width));
     const deepest = taskRow(rows, "Node 8");
@@ -118,7 +122,13 @@ await test("rendered task branches retain parent, ancestor and sibling columns b
       const column = child.indexOf("├");
       assert.equal(column, parent.indexOf("○"), `Depth ${String(depth)} connects below its parent`);
       assert.equal(sibling.indexOf("└"), column, `Depth ${String(depth)} siblings share a column`);
-      if (depth < 8) assert.equal(deepest.charAt(column), "│", "Ancestor continuation reaches its later sibling");
+      if (depth < 8) {
+        assert.equal(
+          deepest.charAt(column),
+          "│",
+          "Ancestor continuation reaches its later sibling",
+        );
+      }
     }
     assert.doesNotMatch(rows.join("\n"), /…/u, "The eight-level tree fits without clipping");
   }
@@ -141,8 +151,17 @@ await test("deep task views share one clipping origin and quiet every connector 
           return text;
         },
       };
-      const { component } = browser(nestedTasks(24), undefined, undefined, 56, defaultPaneKeybindings, palette);
-      for (let index = 0; index < 18; index++) component.handleInput("\x1b[B");
+      const { component } = browser(
+        nestedTasks(24),
+        undefined,
+        undefined,
+        56,
+        defaultPaneKeybindings,
+        palette,
+      );
+      for (let index = 0; index < 18; index++) {
+        component.handleInput("\x1b[B");
+      }
       const rows = component.render(width);
       assert(rows.every((line) => visibleWidth(line) === width));
       const parent = taskRow(rows, "Node 17");
@@ -158,21 +177,26 @@ await test("deep task views share one clipping origin and quiet every connector 
         false,
         "A parent left of the viewport is clipped, never moved to a new column",
       );
-      for (const row of rows.slice(1, 50))
+      for (const row of rows.slice(1, 50)) {
         assert.equal(row.charAt(4), "…", "Every visible row has the same overflow gutter");
+      }
       assert(semantic.some(({ text, tone }) => text === "○" && tone === "muted"));
       assert(semantic.some(({ text, tone }) => text === "… " && tone === "muted"));
       if (name === sage.name) {
         assert(painted.every(({ text }) => /^[│├└─ ]*$/u.test(text)));
         assert(painted.some(({ text }) => text.includes("└─")));
-        for (const role of ["annotation.guide", "annotation.guide.selected"] as const)
+        for (const role of ["annotation.guide", "annotation.guide.selected"] as const) {
           assert(
             painted.some(
               ({ text, foreground }) =>
-                text.includes("├─") && isDeepStrictEqual(foreground, parseColor(sageUI.roles[role])),
+                text.includes("├─") &&
+                isDeepStrictEqual(foreground, parseColor(sageUI.roles[role])),
             ),
           );
-      } else assert.deepEqual(painted, [], "Other themes retain their native muted tree styling");
+        }
+      } else {
+        assert.deepEqual(painted, [], "Other themes retain their native muted tree styling");
+      }
     }
   }
 });
@@ -190,7 +214,10 @@ await test("the compact inspector preserves the current owner's reviewer finding
     assert.equal(text.includes("\x1b"), false, text);
     assert.doesNotMatch(text, /Changes requested|private-data/u);
   }
-  assert.equal(currentReviewFinding({ ...selected, assignee: "another-owner" }, snapshot), undefined);
+  assert.equal(
+    currentReviewFinding({ ...selected, assignee: "another-owner" }, snapshot),
+    undefined,
+  );
   assert.equal(currentReviewFinding({ ...selected, status: "closed" }, snapshot), undefined);
 });
 
@@ -204,7 +231,9 @@ await test("pane focus follows the selected task and wide titles remain bounded"
   const initial = view();
   assert.match(initial, /o inspect {2}x close/u);
   assert.doesNotMatch(initial, /move|refresh|Esc close/u);
-  for (const key of ["j", "\x1b[B", "r", "\r", "\x1b", "q"]) component.handleInput(key);
+  for (const key of ["j", "\x1b[B", "r", "\r", "\x1b", "q"]) {
+    component.handleInput(key);
+  }
   assert.equal(view(), initial);
   component.handleInput("\x1b[C");
   assert.deepEqual(calls, []);
@@ -239,7 +268,11 @@ await test("empty projects retain their source-specific planning guidance and ne
     attempts: [],
     focusable: new Set<string>(),
   };
-  for (const hint of ["Draft a plan with /plan-draft <description>.", "Review your draft with /plan.", undefined]) {
+  for (const hint of [
+    "Draft a plan with /plan-draft <description>.",
+    "Review your draft with /plan.",
+    undefined,
+  ]) {
     const { component, calls } = browser(empty, undefined, hint);
     for (const width of [80, 60]) {
       const rows = component.render(width);
@@ -250,7 +283,9 @@ await test("empty projects retain their source-specific planning guidance and ne
       assert(text.includes(hint ?? "Tasks added in Beads will appear here."));
       assert.doesNotMatch(text, /private-project|Execution evidence|Changes requested/u);
     }
-    for (const key of ["k", "j", "\x1b[C", "\r"]) component.handleInput(key);
+    for (const key of ["k", "j", "\x1b[C", "\r"]) {
+      component.handleInput(key);
+    }
     assert.deepEqual(calls, []);
     component.handleInput("\x1b");
     assert.deepEqual(calls, ["cancel"]);
@@ -319,7 +354,10 @@ await test("production pane eligibility keeps headless and reviewer tasks out of
         40,
       );
       const text = component.render(100).join("\n").replace(/\s+/gu, " ");
-      if (record === background) assert.match(text, /Interactive guidance is unavailable for a background worker/u);
+      if (record === background) {
+        assert.match(text, /Interactive guidance is unavailable for a background worker/u);
+      }
+
       component.handleInput("\x1b[C");
       assert.deepEqual(calls, eligible ? [selected.id] : []);
     }
@@ -328,7 +366,10 @@ await test("production pane eligibility keeps headless and reviewer tasks out of
       /has no live worker in this session/u,
     );
   } finally {
-    if (previous === undefined) delete process.env["ZELLIJ_SESSION_NAME"];
-    else process.env["ZELLIJ_SESSION_NAME"] = previous;
+    if (previous === undefined) {
+      delete process.env["ZELLIJ_SESSION_NAME"];
+    } else {
+      process.env["ZELLIJ_SESSION_NAME"] = previous;
+    }
   }
 });

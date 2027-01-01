@@ -10,7 +10,13 @@ import { fixtureMetricsEnv } from "./beads-fixture.ts";
 import { withBeadsHttp } from "./beads-http-fixture.ts";
 import { AssignmentProvider, exerciseAssignmentInput } from "./local_assignment.ts";
 import { DispatchProvider, exerciseInteractiveDispatch } from "./local_dispatch.ts";
-import { Fixture, saveJson, scenarioSchema, type Report, type RunOptions } from "./local_fixture.ts";
+import {
+  Fixture,
+  saveJson,
+  scenarioSchema,
+  type Report,
+  type RunOptions,
+} from "./local_fixture.ts";
 import { admittedModel, startProvider, type LocalProvider } from "./local_provider.ts";
 import { exerciseScenario, launch, localScenarios } from "./local_scenarios.ts";
 import { requireProducer } from "../integrations/producer.ts";
@@ -50,6 +56,7 @@ async function nativeJourney(
             : undefined;
       provider = startProvider(respond);
     }
+
     await fixture.prepare(provider?.port ?? 0);
     api = await fixtureProducerApi(await requireProducer(), fixture.env);
     fixture.env["STUDIO_PRODUCER_SOCKET"] = api.socket;
@@ -74,16 +81,25 @@ async function nativeJourney(
     terminalStarted = true;
     const sessionTerminal = await fixture.startTerminal();
     terminal = sessionTerminal;
-    await sessionTerminal.until("fixture shell", () => sessionTerminal.pty.output.includes("local-run-ready> "));
+    await sessionTerminal.until("fixture shell", () =>
+      sessionTerminal.pty.output.includes("local-run-ready> "),
+    );
     const terminals = await sessionTerminal.terminals();
     assert.equal(terminals.length, 1);
     const [launcher] = terminals;
     assert.ok(launcher);
-    if (assignment !== undefined)
-      await exerciseAssignmentInput(fixture, sessionTerminal, launcher.id, launcher.tab_id, report, assignment);
-    else if (dispatch !== undefined)
+    if (assignment !== undefined) {
+      await exerciseAssignmentInput(
+        fixture,
+        sessionTerminal,
+        launcher.id,
+        launcher.tab_id,
+        report,
+        assignment,
+      );
+    } else if (dispatch !== undefined) {
       await exerciseInteractiveDispatch(fixture, sessionTerminal, launcher.id, report, dispatch);
-    else {
+    } else {
       assert.ok(provider);
       const selected =
         options.scenario === undefined
@@ -92,14 +108,23 @@ async function nativeJourney(
       assert.ok(selected.length > 0);
       for (const scenario of selected) {
         const item = await launch(fixture, sessionTerminal, launcher.id, launcher.tab_id, scenario);
-        report.cases.push({ scenario, bead: item.bead, evidence: await exerciseScenario(item, report, provider) });
+        report.cases.push({
+          scenario,
+          bead: item.bead,
+          evidence: await exerciseScenario(item, report, provider),
+        });
       }
-      assert.equal(provider.alternateRequests.length, 0, "Managed Pi sent data to an alternate provider");
+      assert.equal(
+        provider.alternateRequests.length,
+        0,
+        "Managed Pi sent data to an alternate provider",
+      );
       assert.ok(
         provider.requests.every(({ model }) => model === admittedModel.id),
         "Managed Pi used a different model",
       );
     }
+
     await fixture.checkSentinels();
   } catch (error) {
     failures.push(error);
@@ -108,12 +133,15 @@ async function nativeJourney(
   assignment?.release.open();
   dispatch?.release();
   retention.required ||= fixture?.cleanupUncertain === true;
+
   async function observe(effect: () => Promise<void>, cleanup = false): Promise<void> {
     try {
       await effect();
     } catch (error) {
       failures.push(error);
-      if (cleanup) retention.required = true;
+      if (cleanup) {
+        retention.required = true;
+      }
     }
   }
 
@@ -122,31 +150,57 @@ async function nativeJourney(
     const prepared = fixture;
     await observe(() => writeFile(join(prepared.artifacts, "terminal.ansi"), owned.pty.output));
     await observe(() => owned.close(), true);
-    if (!retention.required) await observe(() => prepared.pruneWorktrees(), true);
+    if (!retention.required) {
+      await observe(() => prepared.pruneWorktrees(), true);
+    }
   } else if (terminalStarted) {
     retention.required = true;
   }
+
   if (provider !== undefined) {
     const loopback = provider;
     await observe(() => loopback.stop(), true);
   }
+
   const control = api;
-  if (control !== undefined) await observe(() => control[Symbol.asyncDispose](), true);
+  if (control !== undefined) {
+    await observe(() => control[Symbol.asyncDispose](), true);
+  }
+
   const prepared = fixture;
-  if (prepared !== undefined) await observe(() => prepared.removeCopiedAuth(), true);
-  if (!retention.required) await observe(() => rm(runtime, { recursive: true, force: true }), true);
-  if (retention.required) console.error(`Preserved isolated Zellij runtime for cleanup inspection: ${runtime}`);
+  if (prepared !== undefined) {
+    await observe(() => prepared.removeCopiedAuth(), true);
+  }
+
+  if (!retention.required) {
+    await observe(() => rm(runtime, { recursive: true, force: true }), true);
+  }
+
+  if (retention.required) {
+    console.error(`Preserved isolated Zellij runtime for cleanup inspection: ${runtime}`);
+  }
 
   if (report !== undefined) {
     const final = report;
-    await observe(() => saveJson(join(final.artifacts, "provider-requests.json"), provider?.requestEvidence ?? []));
+    await observe(() =>
+      saveJson(join(final.artifacts, "provider-requests.json"), provider?.requestEvidence ?? []),
+    );
     final.outcome = failures.length === 0 ? "passed" : "failed";
-    if (!retention.required) final.cleanup = "confirmed";
+    if (!retention.required) {
+      final.cleanup = "confirmed";
+    }
+
     await observe(() => saveJson(join(final.artifacts, "report.json"), final));
   }
-  if (failures.length === 1 && failures[0] instanceof Error) throw failures[0];
-  if (failures.length > 0)
+
+  if (failures.length === 1 && failures[0] instanceof Error) {
+    throw failures[0];
+  }
+
+  if (failures.length > 0) {
     throw new AggregateError(failures, "Managed native acceptance failed", { cause: failures[0] });
+  }
+
   assert.ok(report);
   return report;
 }
@@ -162,18 +216,20 @@ const runtime = z
       ? { bd: process.env["STUDIO_NATIVE_BD"], dolt: process.env["STUDIO_NATIVE_DOLT"] }
       : JSON.parse(
           await readFile(
-            process.env["STUDIO_NATIVE_RUNTIME"] ?? join(homedir(), ".local/share/beads-service/runtime.json"),
+            process.env["STUDIO_NATIVE_RUNTIME"] ??
+              join(homedir(), ".local/share/beads-service/runtime.json"),
             "utf8",
           ),
         ),
   );
 const bd = process.env["STUDIO_NATIVE_BD"] ?? runtime.bd;
 const dolt = process.env["STUDIO_NATIVE_DOLT"] ?? runtime.dolt;
-if (scenario === "interactive-dispatch" || scenario === "supervision")
+if (scenario === "interactive-dispatch" || scenario === "supervision") {
   await execute(process.execPath, ["--no-env-file", join(root, "scripts/prepare-delegation.mjs")], {
     cwd: root,
     timeout: 30_000,
   });
+}
 
 const interrupt = new AbortController();
 const onInterrupt = () => {
@@ -200,6 +256,7 @@ try {
         interrupt.signal,
         AbortSignal.timeout(scenario === "supervision" ? 420_000 : 240_000),
       ]);
+
       return await nativeJourney(
         {
           root,

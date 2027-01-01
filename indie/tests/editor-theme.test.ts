@@ -49,16 +49,23 @@ await test("prompt Markdown leaves native wrapping, cursor markers and submitted
   setThemeInstance(theme);
   try {
     const plain = new CustomEditor(tui, getEditorTheme(), keys, { paddingX: 1 });
-    const styled = new CustomEditor(tui, { ...getEditorTheme(), styleText: promptMarkdown(theme) }, keys, {
-      paddingX: 1,
-    });
+    const styled = new CustomEditor(
+      tui,
+      { ...getEditorTheme(), styleText: promptMarkdown(theme) },
+      keys,
+      {
+        paddingX: 1,
+      },
+    );
     plain.focused = true;
     styled.focused = true;
     const draft =
       "# Review\n- **Check** `config.ts` and *tests*\n> [docs](./guide.md)\nCafe\u0301 **界🧑‍💻 wrapped text**";
     const submitted: string[] = [];
     styled.onSubmit = (text) => submitted.push(text);
-    for (const editor of [plain, styled]) editor.setText(draft);
+    for (const editor of [plain, styled]) {
+      editor.setText(draft);
+    }
     const rows = styled.render(80);
     assert.equal(foregroundAt(rows[1] ?? "", "# Review"), theme.getFgAnsi("mdHeading"));
     assert.equal(foregroundAt(rows[2] ?? "", "- "), theme.getFgAnsi("mdListBullet"));
@@ -67,11 +74,14 @@ await test("prompt Markdown leaves native wrapping, cursor markers and submitted
     assert.ok((rows[2] ?? "").includes(theme.bold("**Check**")));
     assert.ok((rows[2] ?? "").includes(theme.italic("*tests*")));
     // Preserve the cursor position when comparing plain and styled rows.
-    const withoutInk = (row: string) => stripTerminalSequences(row.replaceAll(CURSOR_MARKER, "<cursor>"));
+    const withoutInk = (row: string) =>
+      stripTerminalSequences(row.replaceAll(CURSOR_MARKER, "<cursor>"));
     const right = Array.from({ length: 12 }, () => "\x1b[C");
     for (const width of [80, 16, 11, 40]) {
       for (const key of ["\x01", ...right, "\x05"]) {
-        for (const editor of [plain, styled]) editor.handleInput(key);
+        for (const editor of [plain, styled]) {
+          editor.handleInput(key);
+        }
         assert.deepEqual(styled.render(width).map(withoutInk), plain.render(width).map(withoutInk));
       }
     }
@@ -99,7 +109,9 @@ function foregroundAt(row: string, label: string): string {
   let color: string | undefined;
   for (const sequence of row.slice(0, index).split("\x1b[")) {
     const match = /^(?:38;[^m]+|39)m/u.exec(sequence);
-    if (match !== null) color = `\x1b[${match[0]}`;
+    if (match !== null) {
+      color = `\x1b[${match[0]}`;
+    }
   }
   assert.ok(color !== undefined, label);
   return color;
@@ -123,6 +135,7 @@ await test("native editors separate passive strokes from overflow labels and act
           assert.equal(native.getFgAnsi("frameIdleBorder"), native.getFgAnsi("thinkingOff"));
           assert.equal(native.getFgAnsi("frameBorderText"), native.getFgAnsi("borderMuted"));
         }
+
         const generic = new Editor(tui, getEditorTheme());
         const custom = new CustomEditor(tui, getEditorTheme(), bindings, {
           embedWorkingStatus: true,
@@ -133,24 +146,37 @@ await test("native editors separate passive strokes from overflow labels and act
           [generic, "frameBorderText", "borderMuted"],
           [custom, "thinkingOff", "frameIdleBorder"],
         ] as const) {
-          editor.setText(Array.from({ length: 15 }, (_, index) => `Line ${String(index + 1)}`).join("\n"));
+          editor.setText(
+            Array.from({ length: 15 }, (_, index) => `Line ${String(index + 1)}`).join("\n"),
+          );
           editor.render(100);
-          for (let index = 0; index < 9; index++) editor.handleInput("\x1b[A");
+          for (let index = 0; index < 9; index++) {
+            editor.handleInput("\x1b[A");
+          }
           const rows = editor.render(100);
           const above = rows[0];
           const below = rows.at(-1);
           assert.ok(above !== undefined && below !== undefined);
           assert.equal(foregroundAt(above, "↑"), native.getFgAnsi(labelToken));
           assert.equal(foregroundAt(below, "↓"), native.getFgAnsi(labelToken));
-          for (const row of [above, below]) assert.equal(foregroundAt(row, "─"), native.getFgAnsi(strokeToken));
+          for (const row of [above, below]) {
+            assert.equal(foregroundAt(row, "─"), native.getFgAnsi(strokeToken));
+          }
         }
         custom.setText("Ready");
         // The documented mutable borderColor property still overrides strokes and labels.
         generic.borderColor = native.getThinkingBorderColor("high");
         const focused = generic.render(100)[0];
         assert.ok(focused !== undefined);
-        for (const marker of ["─", "↑"]) assert.equal(foregroundAt(focused, marker), native.getFgAnsi("thinkingHigh"));
-        const working = new WorkingStatusIndicator(tui, "Working (esc to cancel)", undefined, custom.borderColor);
+        for (const marker of ["─", "↑"]) {
+          assert.equal(foregroundAt(focused, marker), native.getFgAnsi("thinkingHigh"));
+        }
+        const working = new WorkingStatusIndicator(
+          tui,
+          "Working (esc to cancel)",
+          undefined,
+          custom.borderColor,
+        );
         const compacting = new CompactionStatusIndicator(tui, "manual", custom.borderColor);
         try {
           for (const [indicator, label] of [
@@ -170,14 +196,21 @@ await test("native editors separate passive strokes from overflow labels and act
           compacting.dispose();
         }
         // Assigning a semantic mode color clears the optional stroke override.
-        for (const color of [native.getThinkingBorderColor("high"), native.getBashModeBorderColor()]) {
+        for (const color of [
+          native.getThinkingBorderColor("high"),
+          native.getBashModeBorderColor(),
+        ]) {
           custom.borderColor = color;
           assert.equal(custom.render(100)[0], color("─".repeat(100)));
         }
         if (name === "sage") {
           const graph = planGraphColor(native);
-          for (const glyph of ["●", "▸", "◂", "│"])
-            assert.equal(graph(0, glyph), native.style(glyph, { fg: parseColor(sageUI.roles.border) }));
+          for (const glyph of ["●", "▸", "◂", "│"]) {
+            assert.equal(
+              graph(0, glyph),
+              native.style(glyph, { fg: parseColor(sageUI.roles.border) }),
+            );
+          }
           assert.notEqual(graph(0, "▸"), native.fg("border", "▸"));
         }
       }

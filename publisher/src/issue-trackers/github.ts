@@ -22,8 +22,14 @@ const issueSchema = Type.Object({
 });
 
 function base(ref: IssueReference): string {
-  if (ref.provider !== "github" || !/^[\w.-]+\/[\w.-]+$/u.test(ref.project) || !/^[1-9]\d*$/u.test(ref.externalId))
+  if (
+    ref.provider !== "github" ||
+    !/^[\w.-]+\/[\w.-]+$/u.test(ref.project) ||
+    !/^[1-9]\d*$/u.test(ref.externalId)
+  ) {
     throw new Error("Invalid GitHub issue identity");
+  }
+
   return `repos/${ref.project}/issues`;
 }
 
@@ -36,6 +42,7 @@ export class GitHubIssueTracker implements IssueTracker {
 
   identify(url: string): IssueReference {
     const { owner, repository, issue } = parseGitHubIssue(url);
+
     return {
       provider: this.provider,
       project: `${owner}/${repository}`,
@@ -55,20 +62,31 @@ export class GitHubIssueTracker implements IssueTracker {
       .replace(/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)/u, "")
       .replace(/\.git$/u, "")
       .toLowerCase();
-    if (project !== expected) throw new Error("Issue does not belong to the selected repository checkout");
+    if (project !== expected) {
+      throw new Error("Issue does not belong to the selected repository checkout");
+    }
   }
 
   async observe(ref: IssueReference, signal: AbortSignal) {
-    const value = checked(issueSchema, await this.reads.read(`${base(ref)}/${ref.externalId}`, signal));
-    if (value.pull_request != null) throw new Error("Use PR tracking for pull requests");
+    const value = checked(
+      issueSchema,
+      await this.reads.read(`${base(ref)}/${ref.externalId}`, signal),
+    );
+    if (value.pull_request != null) {
+      throw new Error("Use PR tracking for pull requests");
+    }
+
     const comments: IssueComment[] = [];
     let complete = false;
     for (let page = 1; page <= 10; page++) {
       const values = checked(
         Type.Array(item),
-        await this.reads.read(`${base(ref)}/${ref.externalId}/comments?per_page=100&page=${String(page)}`, signal),
+        await this.reads.read(
+          `${base(ref)}/${ref.externalId}/comments?per_page=100&page=${String(page)}`,
+          signal,
+        ),
       );
-      for (const comment of values)
+      for (const comment of values) {
         comments.push({
           id: String(comment.id),
           revision: comment.updated_at,
@@ -76,11 +94,13 @@ export class GitHubIssueTracker implements IssueTracker {
           body: comment.body ?? "",
           url: comment.html_url,
         });
+      }
       if (values.length < 100) {
         complete = comments.every((comment) => comment.body.length <= 16000);
         break;
       }
     }
+
     return {
       title: value.title,
       body: value.body ?? "",
@@ -93,7 +113,10 @@ export class GitHubIssueTracker implements IssueTracker {
 
   async findPost(ref: IssueReference, key: string, signal: AbortSignal) {
     const observation = await this.observe(ref, signal);
-    if (!observation.complete) throw new Error("Incomplete comment evidence prevents write reconciliation");
+    if (!observation.complete) {
+      throw new Error("Incomplete comment evidence prevents write reconciliation");
+    }
+
     return observation.comments.find((comment) => comment.body.includes(marker(key)))?.url;
   }
 
@@ -129,10 +152,17 @@ export class GitHubIssueTracker implements IssueTracker {
         await this.reads.read(`${path}?state=all&per_page=100&page=${String(page)}`, signal),
       );
       const found = values.find(
-        (value) => (!issuesOnly || value.pull_request === undefined) && (value.body?.includes(marker(key)) ?? false),
+        (value) =>
+          (!issuesOnly || value.pull_request === undefined) &&
+          (value.body?.includes(marker(key)) ?? false),
       );
-      if (found != null) return found.html_url;
-      if (values.length < 100) return undefined;
+      if (found != null) {
+        return found.html_url;
+      }
+
+      if (values.length < 100) {
+        return undefined;
+      }
     }
     throw new Error("Incomplete issue inventory prevents write reconciliation");
   }
@@ -179,8 +209,14 @@ ${marker(key)}`,
     signal: AbortSignal,
   ) {
     const ref = this.identify(url);
-    if (ref.project.toLowerCase() !== project) throw new Error("GitHub returned a different repository");
-    const saved = checked(issueSchema, await this.reads.read(`${base(ref)}/${ref.externalId}`, signal));
+    if (ref.project.toLowerCase() !== project) {
+      throw new Error("GitHub returned a different repository");
+    }
+
+    const saved = checked(
+      issueSchema,
+      await this.reads.read(`${base(ref)}/${ref.externalId}`, signal),
+    );
     if (
       saved.pull_request !== undefined ||
       saved.title !== title ||
@@ -188,8 +224,9 @@ ${marker(key)}`,
         `${body}
 
 ${marker(key)}`
-    )
+    ) {
       throw new Error("GitHub issue does not match the submitted report");
+    }
   }
 
   async createFollowUp(

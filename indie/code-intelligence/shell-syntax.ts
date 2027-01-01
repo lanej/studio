@@ -34,8 +34,14 @@ export function prepareShellSyntax(): Promise<void> {
 function bunScript(command: SyntaxNode): ShellStyle | undefined {
   const args = command.childrenForFieldName("argument");
   for (const [index, arg] of args.entries()) {
-    if (!arg) return;
-    if (["--silent", "--smol", "--no-install", "--no-env-file", "--bun", "-b"].includes(arg.text)) continue;
+    if (!arg) {
+      return;
+    }
+
+    if (["--silent", "--smol", "--no-install", "--no-env-file", "--bun", "-b"].includes(arg.text)) {
+      continue;
+    }
+
     let script: SyntaxNode | null | undefined;
     if (["-e", "--eval", "-p", "--print"].includes(arg.text)) {
       script = args[index + 1];
@@ -46,9 +52,16 @@ function bunScript(command: SyntaxNode): ShellStyle | undefined {
     ) {
       script = arg.lastNamedChild;
     }
-    if (script?.type !== "raw_string" && script?.type !== "string") return;
+
+    if (script?.type !== "raw_string" && script?.type !== "string") {
+      return;
+    }
+
     const raw = script.text.slice(1, -1);
-    if (raw.trim() === "" || literal(script) !== raw) return;
+    if (raw.trim() === "" || literal(script) !== raw) {
+      return;
+    }
+
     return { raw, start: script.startIndex + 1, role: "bunScript" };
   }
   return undefined;
@@ -59,34 +72,60 @@ function headerStyles(root: SyntaxNode): ShellStyle[] {
   const pending = [root];
   while (pending.length > 0) {
     const node = pending.pop();
-    if (!node) break;
-    if (node.type.endsWith("_redirect")) continue;
+    if (!node) {
+      break;
+    }
+
+    if (node.type.endsWith("_redirect")) {
+      continue;
+    }
+
     if (node.type === "command") {
       const name = node.childForFieldName("name");
-      if (name !== null && /^[\w./-]+$/u.test(name.text))
+      if (name !== null && /^[\w./-]+$/u.test(name.text)) {
         styles.push({
           raw: name.text,
           start: name.startIndex,
           role: "syntaxFunction",
         });
+      }
+
       if (name && /^(?:[\w./-]+\/)?bun$/u.test(name.text) && !/\S\\\r?\n(?=\S)/u.test(node.text)) {
         const script = bunScript(node);
-        if (script) styles.push(script);
+        if (script) {
+          styles.push(script);
+        }
       }
+
       for (const arg of node.childrenForFieldName("argument")) {
-        if (arg === null) continue;
-        if (literal(arg) === "--") break;
-        if (arg.type !== "word" && arg.type !== "number") continue;
+        if (arg === null) {
+          continue;
+        }
+
+        if (literal(arg) === "--") {
+          break;
+        }
+
+        if (arg.type !== "word" && arg.type !== "number") {
+          continue;
+        }
+
         const flag = /^--?(?:[A-Za-z][\w-]*|\d+)(?==|$)/u.exec(arg.text)?.[0];
-        if (flag !== undefined)
+        if (flag !== undefined) {
           styles.push({
             raw: flag,
             start: arg.startIndex,
             role: "syntaxKeyword",
           });
+        }
       }
     }
-    for (const child of node.namedChildren) if (child !== null) pending.push(child);
+
+    for (const child of node.namedChildren) {
+      if (child !== null) {
+        pending.push(child);
+      }
+    }
   }
   return styles.sort((a, b) => a.start - b.start);
 }
@@ -100,26 +139,42 @@ function literal(node: SyntaxNode, wholeArgument = false): string | undefined {
       return raw.slice(1, -1);
     case "string":
       return node.namedChildren.every((child) => child?.type === "string_content")
-        ? raw.slice(1, -1).replace(/\\(["$`\\\n])/gu, (_, escaped: string) => (escaped === "\n" ? "" : escaped))
+        ? raw
+            .slice(1, -1)
+            .replace(/\\(["$`\\\n])/gu, (_, escaped: string) => (escaped === "\n" ? "" : escaped))
         : undefined;
     case "number":
       return raw;
     case "word": {
       // Each escape consumes one literal character. Unescaped glob or brace
       // syntax can expand to several arguments, even within one word node.
-      if (!/^(?:\\[^\n]|[^\\*?[\]{}`$])+$/u.test(raw)) return undefined;
+      if (!/^(?:\\[^\n]|[^\\*?[\]{}`$])+$/u.test(raw)) {
+        return undefined;
+      }
+
       const value = raw.replace(/\\([^\n])/gu, "$1");
-      if (!raw.startsWith("~")) return value;
+      if (!raw.startsWith("~")) {
+        return value;
+      }
+
       // Bash expands the current user's unquoted home prefix to exactly one word.
       // A quoted tilde or one inside a concatenation has different shell semantics.
-      return wholeArgument && (raw === "~" || raw.startsWith("~/")) ? homedir() + value.slice(1) : undefined;
+      return wholeArgument && (raw === "~" || raw.startsWith("~/"))
+        ? homedir() + value.slice(1)
+        : undefined;
     }
     case "concatenation": {
       let value = "";
       for (const child of node.namedChildren) {
-        if (child === null) return undefined;
+        if (child === null) {
+          return undefined;
+        }
+
         const part = literal(child);
-        if (part === undefined) return undefined;
+        if (part === undefined) {
+          return undefined;
+        }
+
         value += part;
       }
       return value;
@@ -130,20 +185,35 @@ function literal(node: SyntaxNode, wholeArgument = false): string | undefined {
 }
 
 function commandWords(command: SyntaxNode): string[] | undefined {
-  if (command.type !== "command") return undefined;
+  if (command.type !== "command") {
+    return undefined;
+  }
+
   const words: string[] = [];
   for (const [i, child] of command.children.entries()) {
-    if (child === null) return undefined;
+    if (child === null) {
+      return undefined;
+    }
+
     const field = command.fieldNameForChild(i);
     if (field === "name") {
       const name = child.firstNamedChild;
-      if (name === null) return undefined;
+      if (name === null) {
+        return undefined;
+      }
+
       const value = literal(name);
-      if (value === undefined) return undefined;
+      if (value === undefined) {
+        return undefined;
+      }
+
       words.push(value);
     } else if (field === "argument") {
       const value = literal(child, true);
-      if (value === undefined) return undefined;
+      if (value === undefined) {
+        return undefined;
+      }
+
       words.push(value);
     } else {
       return undefined;
@@ -153,12 +223,26 @@ function commandWords(command: SyntaxNode): string[] | undefined {
 }
 
 function lineFilter(words: string[] | undefined): boolean {
-  if (!words) return false;
+  if (!words) {
+    return false;
+  }
+
   const [name, option, count] = words;
-  if (name !== "head" && name !== "tail") return false;
-  if (option === undefined) return true;
-  if (words.length === 2) return /^(?:-\d+|-n\d+|--lines=\d+)$/u.test(option);
-  return words.length === 3 && (option === "-n" || option === "--lines") && /^\d+$/u.test(count ?? "");
+  if (name !== "head" && name !== "tail") {
+    return false;
+  }
+
+  if (option === undefined) {
+    return true;
+  }
+
+  if (words.length === 2) {
+    return /^(?:-\d+|-n\d+|--lines=\d+)$/u.test(option);
+  }
+
+  return (
+    words.length === 3 && (option === "-n" || option === "--lines") && /^\d+$/u.test(count ?? "")
+  );
 }
 
 // Collect every possible stdout producer. Following a sequence or branching
@@ -166,7 +250,10 @@ function lineFilter(words: string[] | undefined): boolean {
 function outputCommands(node: SyntaxNode, commands: string[][]): boolean {
   if (node.type === "command") {
     const words = commandWords(node);
-    if (!words) return false;
+    if (!words) {
+      return false;
+    }
+
     if (words[0] === "cd") {
       const path = words.at(-1);
       if (
@@ -175,37 +262,70 @@ function outputCommands(node: SyntaxNode, commands: string[][]): boolean {
         path === "" ||
         path.startsWith("-") ||
         path.includes("\n")
-      )
+      ) {
         return false;
+      }
+
       // Only bare relative paths are searched via CDPATH. On a successful
       // lookup Bash prints the absolute directory, alongside any search output.
-      if (/^(?:\/|\.\.?(?:\/|$))/u.test(path)) return true;
+      if (/^(?:\/|\.\.?(?:\/|$))/u.test(path)) {
+        return true;
+      }
     }
+
     commands.push(words);
     return true;
   }
+
   if (node.type === "pipeline") {
     let first = true;
     for (const stage of node.children) {
-      if (stage === null) return false;
-      if (stage.type === "comment" || stage.type === "|") continue;
-      if (first ? !outputCommands(stage, commands) : !lineFilter(commandWords(stage))) return false;
+      if (stage === null) {
+        return false;
+      }
+
+      if (stage.type === "comment" || stage.type === "|") {
+        continue;
+      }
+
+      if (first ? !outputCommands(stage, commands) : !lineFilter(commandWords(stage))) {
+        return false;
+      }
+
       first = false;
     }
     return !first;
   }
-  if (!["program", "list", "subshell", "compound_statement"].includes(node.type)) return false;
+
+  if (!["program", "list", "subshell", "compound_statement"].includes(node.type)) {
+    return false;
+  }
+
   for (const child of node.children) {
-    if (child === null) return false;
-    if ([";", "&&", "||", "(", ")", "{", "}", "comment"].includes(child.type)) continue;
-    if (!outputCommands(child, commands)) return false;
+    if (child === null) {
+      return false;
+    }
+
+    if ([";", "&&", "||", "(", ")", "{", "}", "comment"].includes(child.type)) {
+      continue;
+    }
+
+    if (!outputCommands(child, commands)) {
+      return false;
+    }
   }
   return true;
 }
 
 export function analyzeShell(command: string): ShellAnalysis | undefined {
-  if (!language || Buffer.byteLength(command) > 50_000) return undefined;
-  if (cache.has(command)) return cache.get(command);
+  if (!language || Buffer.byteLength(command) > 50_000) {
+    return undefined;
+  }
+
+  if (cache.has(command)) {
+    return cache.get(command);
+  }
+
   let parser: Parser | undefined;
   let tree: Tree | null = null;
   let analysis: ShellAnalysis | undefined;
@@ -223,7 +343,9 @@ export function analyzeShell(command: string): ShellAnalysis | undefined {
       // Bash may join the word fragments on either side of a continuation;
       // this grammar reports them as separate arguments when no space intervenes.
       analysis =
-        !/\S\\\r?\n(?=\S)/u.test(command) && outputCommands(root, commands) ? { styles, commands } : { styles };
+        !/\S\\\r?\n(?=\S)/u.test(command) && outputCommands(root, commands)
+          ? { styles, commands }
+          : { styles };
     }
   } catch {
     // Incomplete or exceptionally complex input keeps Pi's generic rendering.
@@ -233,8 +355,11 @@ export function analyzeShell(command: string): ShellAnalysis | undefined {
   }
   if (cache.size >= 16) {
     const oldest = cache.keys().next();
-    if (oldest.done !== true) cache.delete(oldest.value);
+    if (oldest.done !== true) {
+      cache.delete(oldest.value);
+    }
   }
+
   cache.set(command, analysis);
   return analysis;
 }

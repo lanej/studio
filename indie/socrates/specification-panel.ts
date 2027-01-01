@@ -4,7 +4,12 @@ import { markdownGlyphTheme, markdownPanel, type PanelContent } from "../compone
 import { coverageBasisCurrent, coverageProperties, draftCoverage } from "./assessment.ts";
 import { conditionStates } from "./columns.ts";
 import { deliveryPolicyText, draftDeliveryPolicy } from "./delivery-policy.ts";
-import { DecisionDisposition, isTrackedDecision, SpecStatus, type LeadSpecification } from "./spec.ts";
+import {
+  DecisionDisposition,
+  isTrackedDecision,
+  SpecStatus,
+  type LeadSpecification,
+} from "./spec.ts";
 
 export const morrisMark = "◉";
 
@@ -55,16 +60,23 @@ export function specificationPanel(
   function evidence() {
     const current = coverageBasisCurrent(spec, revision);
     const focus = draftCoverage(draft)?.focus;
-    const groups = new Map<string, { names: string[]; reason: string; nextAction: string | undefined }>();
+    const groups = new Map<
+      string,
+      { names: string[]; reason: string; nextAction: string | undefined }
+    >();
     const ordered = [...properties].sort((a, b) => Number(b.id === focus) - Number(a.id === focus));
     for (const { label, reason, nextAction, status, recorded } of ordered) {
       const key = JSON.stringify([reason, nextAction]);
       const mark = conditionMark({ state: conditionStates[status], stale: recorded && !current });
       const name = `${glyph(mark.glyph, mark.tone)} **${label}**`;
       const group = groups.get(key);
-      if (group) group.names.push(name);
-      else groups.set(key, { names: [name], reason, nextAction });
+      if (group) {
+        group.names.push(name);
+      } else {
+        groups.set(key, { names: [name], reason, nextAction });
+      }
     }
+
     return [
       "## Property assessments",
       ...(!current && properties.some(({ recorded }) => recorded)
@@ -78,14 +90,24 @@ export function specificationPanel(
     ].join("\n\n");
   }
 
-  if (view === "evidence") return panel("", evidence());
-  if (draft === null) return panel(title, "No specification drafted yet.", "", evidence());
+  if (view === "evidence") {
+    return panel("", evidence());
+  }
+
+  if (draft === null) {
+    return panel(title, "No specification drafted yet.", "", evidence());
+  }
 
   const policy = draftDeliveryPolicy(draft);
   const decisions = draft.decisions.filter(
-    (entry) => view === "full" || !isTrackedDecision(entry) || entry.disposition !== DecisionDisposition.Superseded,
+    (entry) =>
+      view === "full" ||
+      !isTrackedDecision(entry) ||
+      entry.disposition !== DecisionDisposition.Superseded,
   );
-  const questions = draft.blockingQuestions.filter((question) => question !== spec.exchange?.prompt.question);
+  const questions = draft.blockingQuestions.filter(
+    (question) => question !== spec.exchange?.prompt.question,
+  );
   const requirements = [
     ...(questions.length === 0 ? [] : ["## Open questions", questions.join("  \n")]),
     ...(spec.exchange === undefined
@@ -93,11 +115,14 @@ export function specificationPanel(
       : [
           "## Current question",
           spec.exchange.prompt.question,
-          ...(spec.exchange.answer === undefined ? [] : [`**Operator answer** · ${spec.exchange.answer.text}`]),
+          ...(spec.exchange.answer === undefined
+            ? []
+            : [`**Operator answer** · ${spec.exchange.answer.text}`]),
         ]),
     "## Requirements",
     ...draft.requirements.map(
-      ({ id, outcome, acceptance }) => `\`${id}\` ${outcome}  \n${glyph("◎", "accent")} **Acceptance** · ${acceptance}`,
+      ({ id, outcome, acceptance }) =>
+        `\`${id}\` ${outcome}  \n${glyph("◎", "accent")} **Acceptance** · ${acceptance}`,
     ),
     "## Scope",
     draft.scope.join("  \n"),
@@ -106,16 +131,28 @@ export function specificationPanel(
     ...(decisions.length === 0 ? [] : ["## Decisions"]),
     ...decisions.map((entry) => {
       const basis = view === "full" ? [`**${entry.basis}** · ${entry.evidence}`] : [];
-      if (!isTrackedDecision(entry)) return [entry.decision, ...basis].join("  \n");
+      if (!isTrackedDecision(entry)) {
+        return [entry.decision, ...basis].join("  \n");
+      }
+
       const mark = decisionMarks[entry.disposition];
+
       return [
         `${glyph(mark.glyph, mark.tone)} \`${entry.id}\` ${entry.decision}`,
         ...basis,
-        ...(/^none\.?$/iu.test(entry.uncertainty) ? [] : [`**Uncertainty** · ${entry.uncertainty}`]),
+        ...(/^none\.?$/iu.test(entry.uncertainty)
+          ? []
+          : [`**Uncertainty** · ${entry.uncertainty}`]),
         ...(entry.supersedes === undefined ? [] : [`**Supersedes** · \`${entry.supersedes}\``]),
       ].join("  \n");
     }),
     ...(policy === undefined ? [] : ["## Pull request policy", deliveryPolicyText(policy)]),
   ].join("\n\n");
-  return panel(`${title}\n\n${draft.objective}`, requirements, context, view === "full" ? evidence() : "");
+
+  return panel(
+    `${title}\n\n${draft.objective}`,
+    requirements,
+    context,
+    view === "full" ? evidence() : "",
+  );
 }

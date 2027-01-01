@@ -1,4 +1,8 @@
-import { clampThinkingLevel, getSupportedThinkingLevels, type ModelThinkingLevel } from "@earendil-works/pi-ai";
+import {
+  clampThinkingLevel,
+  getSupportedThinkingLevels,
+  type ModelThinkingLevel,
+} from "@earendil-works/pi-ai";
 import type { completeSimple } from "@earendil-works/pi-ai/compat";
 import {
   SessionManager,
@@ -22,12 +26,17 @@ const RECALL_GUIDANCE =
   "Use memory_search for the current situation when previous experience could help. Follow the user's current request and repository instructions.";
 const TARGET_GUIDANCE = `Use target "user" for preferences and personal details, "memory" for reusable knowledge, and "failure" for lessons from failures and corrections. Omit details specific to the current repository.`;
 
-type ModelContext = Pick<ExtensionContext, "model" | "modelRegistry"> & Partial<Pick<ExtensionContext, "ui">>;
+type ModelContext = Pick<ExtensionContext, "model" | "modelRegistry"> &
+  Partial<Pick<ExtensionContext, "ui">>;
 
 type AppendUsage = (record: UsageRecord) => void;
+
 type ActiveUsageWriter = { session: ExtensionContext["sessionManager"]; append: AppendUsage };
+
 const activeUsageWritersKey = Symbol.for("studio.personalMemory.activeUsageWriters");
-const host = globalThis as typeof globalThis & { [activeUsageWritersKey]?: Map<string, ActiveUsageWriter> };
+const host = globalThis as typeof globalThis & {
+  [activeUsageWritersKey]?: Map<string, ActiveUsageWriter>;
+};
 // Pi loads a fresh extension instance on resume, including when the originating session is reopened.
 const activeUsageWriters = host[activeUsageWritersKey] ?? new Map<string, ActiveUsageWriter>();
 host[activeUsageWritersKey] = activeUsageWriters;
@@ -38,20 +47,33 @@ function sessionUsageKey(file: string, id: string): string {
 
 function captureSessionUsage(session: ExtensionContext["sessionManager"]): AppendUsage | undefined {
   const file = session.getSessionFile();
-  if (file === undefined) return undefined;
+  if (file === undefined) {
+    return undefined;
+  }
+
   const id = session.getSessionId();
   const key = sessionUsageKey(file, id);
+
   return (record) => {
     const live = activeUsageWriters.get(key);
-    if (SessionManager.appendUsageToPendingSession?.(file, id, record, live?.session) === true) return;
+    if (SessionManager.appendUsageToPendingSession?.(file, id, record, live?.session) === true) {
+      return;
+    }
+
     if (live !== undefined) {
       live.append(record);
       return;
     }
+
     // The provider may finish after Pi has disposed the extension that made the request.
-    if (!existsSync(file)) return;
+    if (!existsSync(file)) {
+      return;
+    }
+
     const origin = SessionManager.open(file);
-    if (origin.getSessionId() === id) origin.appendUsage(record.kind, record.provider, record.model, record.usage);
+    if (origin.getSessionId() === id) {
+      origin.appendUsage(record.kind, record.provider, record.model, record.usage);
+    }
   };
 }
 
@@ -62,14 +84,19 @@ type ExtractionSelection = {
   error?: string;
 };
 
-function createModelSelector(extractionId: string | undefined, assignment: ModelSelection | undefined) {
+function createModelSelector(
+  extractionId: string | undefined,
+  assignment: ModelSelection | undefined,
+) {
   let unavailableExtraction: string | undefined;
+
   return ({ model: active, modelRegistry, ui }: ModelContext): ExtractionSelection => {
     const paused = (error: string): ExtractionSelection => {
       if (ui && unavailableExtraction !== error) {
         unavailableExtraction = error;
         ui.notify(`Personal memory extraction paused: ${error}`, "warning");
       }
+
       return { model: undefined, description: "Memory extraction: paused.", error };
     };
     let model: ExtensionContext["model"];
@@ -78,15 +105,26 @@ function createModelSelector(extractionId: string | undefined, assignment: Model
     if (assignment) {
       const reference = `${assignment.provider}/${assignment.model}`;
       const resolved = resolveLaunchModel(modelRegistry, "memory", assignment);
-      if (resolved.setting !== undefined) return paused(resolved.message);
-      if (!modelRegistry.hasConfiguredAuth(resolved.model))
-        return paused(`${reference} has no configured credentials. Authenticate the profile.memory provider.`);
+      if (resolved.setting !== undefined) {
+        return paused(resolved.message);
+      }
+
+      if (!modelRegistry.hasConfiguredAuth(resolved.model)) {
+        return paused(
+          `${reference} has no configured credentials. Authenticate the profile.memory provider.`,
+        );
+      }
+
       model = resolved.model;
       thinking = assignment.reasoning;
       source = "profile.memory";
     } else {
-      if (!active) return { model: undefined, description: "Memory extraction: waiting for a lead model." };
-      model = extractionId === undefined ? active : modelRegistry.find(active.provider, extractionId);
+      if (!active) {
+        return { model: undefined, description: "Memory extraction: waiting for a lead model." };
+      }
+
+      model =
+        extractionId === undefined ? active : modelRegistry.find(active.provider, extractionId);
       if (
         !model ||
         (extractionId !== undefined &&
@@ -96,15 +134,19 @@ function createModelSelector(extractionId: string | undefined, assignment: Model
             model.api !== active.api ||
             model.baseUrl !== active.baseUrl ||
             !getSupportedThinkingLevels(model).includes("low")))
-      )
+      ) {
         return paused(`${active.provider}/${extractionId ?? active.id} is unavailable.`);
+      }
+
       thinking = clampThinkingLevel(model, "low");
       source = extractionId === undefined ? "lead model" : "personalMemory.model";
     }
+
     unavailableExtraction = undefined;
     const extraction = { ...model };
     delete extraction.samplingParams;
     delete extraction.samplingParamsByThinkingLevel;
+
     return {
       model: extraction,
       thinking,
@@ -133,7 +175,9 @@ function isPersistent(ctx: Partial<Pick<ExtensionContext, "sessionManager">>): b
 }
 
 function requirePersistent(ctx: Partial<Pick<ExtensionContext, "sessionManager">>): void {
-  if (!isPersistent(ctx)) throw new Error("Personal memory requires a saved session.");
+  if (!isPersistent(ctx)) {
+    throw new Error("Personal memory requires a saved session.");
+  }
 }
 
 function trackCompletion(
@@ -161,6 +205,7 @@ function trackCompletion(
         console.warn("Personal memory usage could not be added to the originating session.", error);
       }
     }
+
     if (tracked) {
       try {
         usage.recordUsage(model.provider, model.id, response.usage);
@@ -168,13 +213,16 @@ function trackCompletion(
         console.warn("Personal memory usage could not be recorded.", error);
       }
     }
+
     return response;
   };
 }
 
 function filterConversation(entries: MemoryHistory): MemoryHistory {
   return entries.filter(
-    (entry) => entry.type === "message" && (entry.message.role === "user" || entry.message.role === "assistant"),
+    (entry) =>
+      entry.type === "message" &&
+      (entry.message.role === "user" || entry.message.role === "assistant"),
   );
 }
 
@@ -192,8 +240,14 @@ async function registerSharedMemory(
   config.memoryMode = "policy-only";
   config.reviewTransport = "direct";
   config.disableSubprocess = true;
-  config.reviewRecentMessages = Math.min(config.reviewRecentMessages === 0 ? 8 : config.reviewRecentMessages, 8);
-  config.flushRecentMessages = Math.min(config.flushRecentMessages === 0 ? 8 : config.flushRecentMessages, 8);
+  config.reviewRecentMessages = Math.min(
+    config.reviewRecentMessages === 0 ? 8 : config.reviewRecentMessages,
+    8,
+  );
+  config.flushRecentMessages = Math.min(
+    config.flushRecentMessages === 0 ? 8 : config.flushRecentMessages,
+    8,
+  );
   delete config.llmModelOverride;
   delete config.llmFallbackModels;
 
@@ -204,7 +258,10 @@ async function registerSharedMemory(
   let activeUsageKey: string | undefined;
   pi.on("session_start", (_event, { sessionManager }) => {
     const file = sessionManager.getSessionFile();
-    if (file === undefined) return;
+    if (file === undefined) {
+      return;
+    }
+
     activeUsageKey = sessionUsageKey(file, sessionManager.getSessionId());
     activeUsageWriters.set(activeUsageKey, { session: sessionManager, append: appendUsage });
   });
@@ -215,7 +272,9 @@ async function registerSharedMemory(
   const database = new hermes.DatabaseManager(directory);
   let closed = false;
   database.setOpenGuard(() => {
-    if (closed) throw new Error(hermes.DATABASE_CLOSED_MESSAGE);
+    if (closed) {
+      throw new Error(hermes.DATABASE_CLOSED_MESSAGE);
+    }
   });
   const initialization = hermes.createMemoryInitializer(
     async () => {
@@ -224,12 +283,15 @@ async function registerSharedMemory(
       if (!info.isDirectory() || (info.mode & 0o077) !== 0) {
         throw new Error("Personal memory requires an owner-only storage directory.");
       }
+
       try {
         usage.initialize(directory);
       } catch (error) {
         console.warn("Personal memory usage database could not be opened.", error);
       }
-      await hermes.syncMarkdownMemoriesToSqlite(database, directory, undefined, agentDirectory, { onlyProjects: [] });
+      await hermes.syncMarkdownMemoriesToSqlite(database, directory, undefined, agentDirectory, {
+        onlyProjects: [],
+      });
     },
     () => store.loadFromDisk(),
   );
@@ -241,18 +303,31 @@ async function registerSharedMemory(
   });
 
   pi.on("before_agent_start", (_event, ctx) => {
-    if (isPersistent(ctx)) selectModel(ctx);
+    if (isPersistent(ctx)) {
+      selectModel(ctx);
+    }
   });
   hermes.registerMemoryTool(memoryPi, store, null, database);
-  hermes.registerMemorySearchTool(memoryPi, database, { usageTrackingEnabled: config.usageHitTrackingEnabled ?? true });
+  hermes.registerMemorySearchTool(memoryPi, database, {
+    usageTrackingEnabled: config.usageHitTrackingEnabled ?? true,
+  });
   memoryPi.registerCommand("memory", {
-    description: "Show personal memory and usage, or /memory changes for the latest automatic edits",
+    description:
+      "Show personal memory and usage, or /memory changes for the latest automatic edits",
     handler(args, ctx) {
       if (args.trim() === "changes") {
-        ctx.ui.notify(reviewNotice(lastReview, ctx.mode === "tui" ? ctx.ui.theme : undefined, true), "info");
+        ctx.ui.notify(
+          reviewNotice(lastReview, ctx.mode === "tui" ? ctx.ui.theme : undefined, true),
+          "info",
+        );
         return Promise.resolve();
       }
-      const entries = [...store.getUserEntries(), ...store.getMemoryEntries(), ...store.getAllFailureEntries()];
+
+      const entries = [
+        ...store.getUserEntries(),
+        ...store.getMemoryEntries(),
+        ...store.getAllFailureEntries(),
+      ];
       const notes = entries.length === 0 ? "No saved personal memory." : entries.join("\n");
       let summary: string;
       try {
@@ -288,7 +363,10 @@ async function registerSharedMemory(
   ) => {
     const selection = selectModel(ctx);
     const appendSessionUsage = captureSessionUsage(ctx.sessionManager);
-    const systemPrompt = options.systemPrompt.replace(hermes.buildMemoryTargetRoutingGuidance(false), TARGET_GUIDANCE);
+    const systemPrompt = options.systemPrompt.replace(
+      hermes.buildMemoryTargetRoutingGuidance(false),
+      TARGET_GUIDANCE,
+    );
     const result = await hermes.runDirectMemoryCompletion(
       { ...ctx, model: selection.model },
       store,
@@ -305,12 +383,16 @@ async function registerSharedMemory(
       projectName,
       { completeSimple: trackCompletion(ctx.modelRegistry, usage, appendSessionUsage) },
     );
-    if (selection.model && options.signal?.aborted !== true)
+    if (selection.model && options.signal?.aborted !== true) {
       lastFailure = result.ok
         ? undefined
         : (result.error ??
-          (result.fallbackReason === "aborted" ? "Request aborted or timed out" : result.fallbackReason) ??
+          (result.fallbackReason === "aborted"
+            ? "Request aborted or timed out"
+            : result.fallbackReason) ??
           "Unknown direct request failure");
+    }
+
     return result;
   };
   hermes.setupBackgroundReview(pi, store, null, config, {
@@ -321,9 +403,15 @@ async function registerSharedMemory(
       filterMessages: filterConversation,
       notifyChanges(ctx, changes) {
         const lines = reviewLines(changes);
-        if (lines.length === 0) return;
+        if (lines.length === 0) {
+          return;
+        }
+
         lastReview = lines;
-        ctx.ui.notify(reviewNotice(lines, ctx.mode === "tui" ? ctx.ui.theme : undefined, false, display), "info");
+        ctx.ui.notify(
+          reviewNotice(lines, ctx.mode === "tui" ? ctx.ui.theme : undefined, false, display),
+          "info",
+        );
       },
     },
   });
@@ -339,20 +427,35 @@ async function registerSharedMemory(
       closed = true;
       database.close();
     } finally {
-      if (activeUsageKey !== undefined && activeUsageWriters.get(activeUsageKey)?.append === appendUsage)
+      if (
+        activeUsageKey !== undefined &&
+        activeUsageWriters.get(activeUsageKey)?.append === appendUsage
+      ) {
         activeUsageWriters.delete(activeUsageKey);
+      }
+
       usage.close();
     }
   });
 }
 
 export async function registerPersonalMemory(pi: ExtensionAPI): Promise<void> {
-  if (!personalMemoryEligible()) return;
+  if (!personalMemoryEligible()) {
+    return;
+  }
+
   const config = await loadPersonalMemoryConfig().catch(() => undefined);
-  if (config?.personalMemory.enabled !== true) return;
+  if (config?.personalMemory.enabled !== true) {
+    return;
+  }
 
   try {
-    await registerSharedMemory(pi, config.personalMemory.model, config.profile?.memory, config.display);
+    await registerSharedMemory(
+      pi,
+      config.personalMemory.model,
+      config.profile?.memory,
+      config.display,
+    );
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     pi.on("session_start", (_event, ctx) => {

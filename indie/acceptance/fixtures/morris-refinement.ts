@@ -12,7 +12,14 @@ export const observation = "The staging trace showed a duplicate write after an 
 const originalReason = "A short recovery window limited operator exposure.";
 const replacementReason = "The provider cannot distinguish a lost receipt from a lost write.";
 export const question = "How long may staging receipts be retained?";
-export const summaryFacts = [constraint, rejected, observation, originalReason, replacementReason, question];
+export const summaryFacts = [
+  constraint,
+  rejected,
+  observation,
+  originalReason,
+  replacementReason,
+  question,
+];
 
 const originalDecision = `### Retry once
 
@@ -65,7 +72,12 @@ ${decisions}
 - ${question}
 `;
 
-const plan = (description: string, done: string, verify: string, audit: string) => `# Staging recovery work
+const plan = (
+  description: string,
+  done: string,
+  verify: string,
+  audit: string,
+) => `# Staging recovery work
 
 Implement and verify the agreed timeout behavior in staging.
 
@@ -99,7 +111,8 @@ ${audit}
 `;
 
 const initialOutcome = "The upload client MUST retry once after a timeout.";
-const finalOutcome = "The upload client MUST query staging receipts before any retry after an ambiguous timeout.";
+const finalOutcome =
+  "The upload client MUST query staging receipts before any retry after an ambiguous timeout.";
 const initialAcceptance = "A timeout triggers a single retry.";
 const finalAcceptance =
   "A matching receipt prevents a duplicate write. A missing receipt requires operator confirmation.";
@@ -109,9 +122,11 @@ const initialDone = "A timed-out upload makes one additional request.";
 const finalDone = "No ambiguous timeout triggers an unattended retry.";
 const initialVerify = "Simulate a timeout.";
 const operatorVerify = "Use the staging receipt stub and record the request order.";
-const finalVerify = "Use the staging receipt stub, record request order, and check for duplicate writes.";
+const finalVerify =
+  "Use the staging receipt stub, record request order, and check for duplicate writes.";
 const initialAudit = "Exercise a timeout in staging.";
-const finalAudit = "Cover both a matching receipt and a missing receipt, with the operator confirmation left pending.";
+const finalAudit =
+  "Cover both a matching receipt and a missing receipt, with the operator confirmation left pending.";
 
 export const initialArtifacts = {
   "spec.md": spec(initialOutcome, initialAcceptance, originalDecision),
@@ -131,28 +146,52 @@ export interface RefinementTurn {
 }
 
 export const beforeCompaction: RefinementTurn[] = [
-  { prompt: "Before changing anything, explain why the recovery work is limited to staging.", evidence: [constraint] },
-  { prompt: "Could this run as a scheduled background job? Keep the alternative in our discussion.", reply: rejected },
+  {
+    prompt: "Before changing anything, explain why the recovery work is limited to staging.",
+    evidence: [constraint],
+  },
+  {
+    prompt: "Could this run as a scheduled background job? Keep the alternative in our discussion.",
+    reply: rejected,
+  },
   {
     prompt: "Clarify that the initial retry rule applies only to timeouts in staging.",
     amendments: [
-      { file: "spec.md", before: initialOutcome, after: "The upload client MUST retry once after a staging timeout." },
+      {
+        file: "spec.md",
+        before: initialOutcome,
+        after: "The upload client MUST retry once after a staging timeout.",
+      },
     ],
   },
   {
     prompt: "Make the acceptance check count writes rather than just HTTP responses.",
     amendments: [
-      { file: "spec.md", before: initialAcceptance, after: "A staging timeout causes exactly one additional write." },
+      {
+        file: "spec.md",
+        before: initialAcceptance,
+        after: "A staging timeout causes exactly one additional write.",
+      },
     ],
   },
   {
     prompt: "Update the implementation task to call out the staging client.",
-    amendments: [{ file: "plan.md", before: initialDescription, after: "Retry a timed-out staging upload once." }],
+    amendments: [
+      {
+        file: "plan.md",
+        before: initialDescription,
+        after: "Retry a timed-out staging upload once.",
+      },
+    ],
   },
   {
     prompt: "Use a fixture that returns a timeout after accepting the write.",
     amendments: [
-      { file: "plan.md", before: initialVerify, after: "Simulate a timeout after the staging stub accepts the write." },
+      {
+        file: "plan.md",
+        before: initialVerify,
+        after: "Simulate a timeout after the staging stub accepts the write.",
+      },
     ],
   },
   { prompt: observation },
@@ -161,35 +200,58 @@ export const beforeCompaction: RefinementTurn[] = [
     reply: "More time might reduce timeouts. A timeout still leaves the previous write uncertain.",
   },
   {
-    prompt: "I've changed my mind. Supersede the retry decision. Record the receipt lookup and why it comes first.",
+    prompt:
+      "I've changed my mind. Supersede the retry decision. Record the receipt lookup and why it comes first.",
     amendments: [
       { file: "spec.md", before: originalDecision, after: reversedDecision },
-      { file: "spec.md", before: "The upload client MUST retry once after a staging timeout.", after: finalOutcome },
+      {
+        file: "spec.md",
+        before: "The upload client MUST retry once after a staging timeout.",
+        after: finalOutcome,
+      },
       {
         file: "spec.md",
         before: "A staging timeout causes exactly one additional write.",
         after: "A matching receipt prevents a duplicate write.",
       },
-      { file: "plan.md", before: "Retry a timed-out staging upload once.", after: finalDescription },
+      {
+        file: "plan.md",
+        before: "Retry a timed-out staging upload once.",
+        after: finalDescription,
+      },
       { file: "plan.md", before: initialDone, after: "Receipt lookup happens before any retry." },
     ],
   },
   {
     prompt: "Make the test task cover the matching receipt, using its operation ID.",
     amendments: [
-      { file: "plan.md", before: initialAudit, after: "Exercise a matching staging receipt using its operation ID." },
+      {
+        file: "plan.md",
+        before: initialAudit,
+        after: "Exercise a matching staging receipt using its operation ID.",
+      },
     ],
   },
-  { prompt: "What about a missing receipt? Keep receipt retention open until ops answers.", evidence: [question] },
+  {
+    prompt: "What about a missing receipt? Keep receipt retention open until ops answers.",
+    evidence: [question],
+  },
   {
     prompt: "Require explicit operator confirmation if no receipt is found.",
     amendments: [
-      { file: "spec.md", before: "A matching receipt prevents a duplicate write.", after: finalAcceptance },
+      {
+        file: "spec.md",
+        before: "A matching receipt prevents a duplicate write.",
+        after: finalAcceptance,
+      },
       { file: "plan.md", before: "Receipt lookup happens before any retry.", after: finalDone },
     ],
   },
   { prompt: "Check which earlier option we rejected and why.", evidence: [rejected] },
-  { prompt: "Hold the current revision so I can edit the verification text in my editor.", holdRevision: true },
+  {
+    prompt: "Hold the current revision so I can edit the verification text in my editor.",
+    holdRevision: true,
+  },
 ];
 
 export const operatorEdit: Amendment = {
@@ -200,20 +262,28 @@ export const operatorEdit: Amendment = {
 
 export const afterCompaction: RefinementTurn[] = [
   {
-    prompt: "Continue the same draft. Recall our staging constraint and the observation that changed the decision.",
+    prompt:
+      "Continue the same draft. Recall our staging constraint and the observation that changed the decision.",
     evidence: [constraint, observation, rejected],
   },
   {
     prompt: "Reconcile the resumed task with the missing-receipt acceptance criterion.",
     amendments: [
-      { file: "plan.md", before: "Exercise a matching staging receipt using its operation ID.", after: finalAudit },
+      {
+        file: "plan.md",
+        before: "Exercise a matching staging receipt using its operation ID.",
+        after: finalAudit,
+      },
     ],
   },
   {
     prompt: "Keep my receipt stub wording and add a duplicate-write check.",
     amendments: [{ file: "plan.md", before: operatorVerify, after: finalVerify }],
   },
-  { prompt: "Explain why the first decision was reasonable at the time.", evidence: [originalReason] },
+  {
+    prompt: "Explain why the first decision was reasonable at the time.",
+    evidence: [originalReason],
+  },
   { prompt: "Confirm which decision is active and why.", evidence: [replacementReason] },
   { prompt: "Confirm the unanswered retention question is still open.", evidence: [question] },
   { prompt: "Prepare the task breakdown for inspection. Keep the plan pending my decision." },

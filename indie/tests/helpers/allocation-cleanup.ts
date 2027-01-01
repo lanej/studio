@@ -5,8 +5,14 @@ export async function settleOwnedAllocationGroup(steps: {
   signal: () => void;
   wait: () => Promise<void>;
 }): Promise<void> {
-  if (!steps.probe()) return;
-  if (!(await steps.verify())) throw new Error("Cannot verify a surviving owned allocation process group");
+  if (!steps.probe()) {
+    return;
+  }
+
+  if (!(await steps.verify())) {
+    throw new Error("Cannot verify a surviving owned allocation process group");
+  }
+
   steps.signal();
   await steps.wait();
 }
@@ -44,7 +50,16 @@ export async function finishAllocationFixture(
       errors.push(new Error(`Allocation fixture cleanup: ${name}`, { cause: error }));
     }
   }
-  if (errors.length === 0) return;
-  if (primary?.error instanceof Error && errors.length === 1) throw primary.error;
-  throw new AggregateError(errors, "Allocation fixture failure; original error (when present) precedes cleanup errors");
+  if (errors.length === 0) {
+    return;
+  }
+
+  if (primary?.error instanceof Error && errors.length === 1) {
+    throw primary.error;
+  }
+
+  throw new AggregateError(
+    errors,
+    "Allocation fixture failure; original error (when present) precedes cleanup errors",
+  );
 }

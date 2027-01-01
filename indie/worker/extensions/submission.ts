@@ -11,7 +11,9 @@ export function registerTaskSubmission(
     handler: async (summary, ctx) => {
       const { closed } = readStatus();
       const result = await submit(summary, ctx);
-      if (closed) ctx.ui.notify(result, "info");
+      if (closed) {
+        ctx.ui.notify(result, "info");
+      }
     },
   });
   pi.registerTool({
@@ -23,6 +25,7 @@ export function registerTaskSubmission(
     }),
     execute: async (_call, params, signal, _onUpdate, ctx) => {
       const text = await submit(params.summary, ctx, signal);
+
       return {
         content: [{ type: "text", text }],
         details: { bead: readStatus().beadId },

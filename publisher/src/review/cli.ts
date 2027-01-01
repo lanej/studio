@@ -21,7 +21,9 @@ import { ReviewPublicationStore } from "./publication-store.js";
 
 function trustedDirectory(directory: string): Stats {
   const parent = dirname(directory);
-  if (parent !== directory) trustedDirectory(parent);
+  if (parent !== directory) {
+    trustedDirectory(parent);
+  }
 
   const stat = lstatSync(directory);
   const owner = process.geteuid?.();
@@ -51,7 +53,9 @@ export function producerClient(path: string) {
     parent.uid !== owner ||
     (parent.mode & 0o077) !== 0
   ) {
-    throw new Error("Expected a private Producer Unix socket and directory owned by the current user");
+    throw new Error(
+      "Expected a private Producer Unix socket and directory owned by the current user",
+    );
   }
 
   return createClient(
@@ -69,7 +73,9 @@ async function trackedPullRequest(directory: string, url: string): Promise<void>
   const { pr } = await schedulerClient(directory).getTrackedPullRequest({
     id: url,
   });
-  if (pr?.enabled !== true || canonicalPR(pr.url) !== url) throw new Error("Publisher must be tracking the PR");
+  if (pr?.enabled !== true || canonicalPR(pr.url) !== url) {
+    throw new Error("Publisher must be tracking the PR");
+  }
 }
 
 export async function reviewCLI(parsed: ParsedCommand): Promise<void> {
@@ -111,10 +117,17 @@ export async function reviewCLI(parsed: ParsedCommand): Promise<void> {
   });
 }
 
-async function requestReview(parsed: ParsedCommand, input: string, socketPath: string, directory: string) {
+async function requestReview(
+  parsed: ParsedCommand,
+  input: string,
+  socketPath: string,
+  directory: string,
+) {
   const pullRequestUrl = canonicalPR(input);
   const requestId = parsed.values["request-id"];
-  if (requestId === undefined) throw new Error("A stable review request ID is required");
+  if (requestId === undefined) {
+    throw new Error("A stable review request ID is required");
+  }
 
   const client = producerClient(socketPath);
   const request = { pullRequestUrl, requestId };
@@ -129,7 +142,9 @@ async function requestReview(parsed: ParsedCommand, input: string, socketPath: s
     await trackedPullRequest(directory, pullRequestUrl);
     ({ reviewId } = await submitReviewRequest(client, request, parsed));
   }
-  if (reviewId === "") throw new Error("Producer did not return a review ID");
+  if (reviewId === "") {
+    throw new Error("Producer did not return a review ID");
+  }
 
   return { reviewId, pullRequestUrl };
 }
@@ -145,20 +160,29 @@ async function submitReviewRequest(
     parsed.values.cwd ?? process.cwd(),
     parsed.values.assessment,
   );
-  if (snapshot === undefined) return client.submitReview(request);
+  if (snapshot === undefined) {
+    return client.submitReview(request);
+  }
 
   try {
     return await client.submitAssessedReview({ ...request, snapshot });
   } catch (error) {
     if (error instanceof ConnectError && error.code === Code.Unimplemented) {
-      throw new Error("Update Producer to a version that accepts assessed review requests.", { cause: error });
+      throw new Error("Update Producer to a version that accepts assessed review requests.", {
+        cause: error,
+      });
     }
 
     throw error;
   }
 }
 
-async function publishCompletedReview(parsed: ParsedCommand, reviewId: string, socketPath: string, directory: string) {
+async function publishCompletedReview(
+  parsed: ParsedCommand,
+  reviewId: string,
+  socketPath: string,
+  directory: string,
+) {
   using store = new ReviewPublicationStore(directory);
   const receipt = await recoverPublication(store, reviewId, githubReads);
   if (receipt !== undefined) {
@@ -167,7 +191,9 @@ async function publishCompletedReview(parsed: ParsedCommand, reviewId: string, s
   }
 
   const review = await loadReview(socketPath, reviewId);
-  if (review.state.case !== "completed") throw new Error("Producer review has not completed");
+  if (review.state.case !== "completed") {
+    throw new Error("Producer review has not completed");
+  }
 
   const pullRequestUrl = canonicalPR(review.pullRequestUrl);
   await trackedPullRequest(directory, pullRequestUrl);
@@ -195,7 +221,11 @@ function reviewStatusDetails(state: Review["state"], full: boolean) {
       const { reason } = state.value;
 
       return {
-        details: { reason: Object.hasOwn(ReviewFailureReason, reason) ? ReviewFailureReason[reason] : "UNKNOWN" },
+        details: {
+          reason: Object.hasOwn(ReviewFailureReason, reason)
+            ? ReviewFailureReason[reason]
+            : "UNKNOWN",
+        },
         evidence: full ? toJson(ReviewFailedSchema, state.value) : undefined,
       };
     }

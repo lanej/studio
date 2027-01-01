@@ -5,7 +5,9 @@ declare const OCTO_NATIVE_AOT: boolean;
 export const nativeAot = typeof OCTO_NATIVE_AOT !== "undefined" && OCTO_NATIVE_AOT;
 
 export function packageRoot(): string {
-  return nativeAot ? dirname(dirname(process.execPath)) : dirname(dirname(fileURLToPath(import.meta.url)));
+  return nativeAot
+    ? dirname(dirname(process.execPath))
+    : dirname(dirname(fileURLToPath(import.meta.url)));
 }
 
 export type WorkerKind = "job" | "assessment" | "publication";

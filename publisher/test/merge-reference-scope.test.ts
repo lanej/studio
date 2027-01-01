@@ -29,15 +29,19 @@ async function fixture(mergeOptions: MergeOptions = {}) {
     mergeOptions,
   });
   const prs = [1, 2, 3].map((number) => {
-    const pr = coordinator.store.tracking.track(`https://github.com/owner/repo/pull/${String(number)}`, {
-      harness: "codex",
-      endpoint: "local",
-      sessionId: "reference-scope",
-    });
+    const pr = coordinator.store.tracking.track(
+      `https://github.com/owner/repo/pull/${String(number)}`,
+      {
+        harness: "codex",
+        endpoint: "local",
+        sessionId: "reference-scope",
+      },
+    );
     coordinator.store.tracking.observe(pr.id, observation, coordinator.tracking.config);
     return pr;
   });
   await coordinator.merging.tick();
+
   return {
     coordinator,
     prs,
@@ -54,7 +58,10 @@ test("one provider observation rescans only its PR and retains broad invalidatio
   const roster = spyOn(f.coordinator.store.tracking, "prContexts");
   try {
     const pr = f.prs[0];
-    if (pr === undefined) throw new Error("Missing fixture PR");
+    if (pr === undefined) {
+      throw new Error("Missing fixture PR");
+    }
+
     f.coordinator.store.tracking.observe(
       pr.id,
       { ...observation, observedAt: 2000, description: "Depends on #2" },
@@ -75,7 +82,9 @@ test("one provider observation rescans only its PR and retains broad invalidatio
     expect(roster).not.toHaveBeenCalled();
     f.coordinator.inputs.changed();
     await f.coordinator.merging.tick();
-    expect(reads.mock.calls.map(([id]) => id).sort()).toEqual(f.prs.map((value) => value.id).sort());
+    expect(reads.mock.calls.map(([id]) => id).sort()).toEqual(
+      f.prs.map((value) => value.id).sort(),
+    );
   } finally {
     reads.mockRestore();
     roster.mockRestore();
@@ -87,20 +96,28 @@ test("a PR invalidated after its position in an active scan is visited on the ne
   const f = await fixture();
   const first = f.prs[0],
     second = f.prs[1];
-  if (first === undefined || second === undefined) throw new Error("Missing fixture PRs");
-  const original = f.coordinator.store.tracking.referenceObservation.bind(f.coordinator.store.tracking);
+  if (first === undefined || second === undefined) {
+    throw new Error("Missing fixture PRs");
+  }
+
+  const original = f.coordinator.store.tracking.referenceObservation.bind(
+    f.coordinator.store.tracking,
+  );
   let changed = false;
-  const reads = spyOn(f.coordinator.store.tracking, "referenceObservation").mockImplementation((id) => {
-    if (id === second.id && !changed) {
-      changed = true;
-      f.coordinator.store.tracking.observe(
-        first.id,
-        { ...observation, observedAt: 2000, description: "Depends on #3" },
-        f.coordinator.tracking.config,
-      );
-    }
-    return original(id);
-  });
+  const reads = spyOn(f.coordinator.store.tracking, "referenceObservation").mockImplementation(
+    (id) => {
+      if (id === second.id && !changed) {
+        changed = true;
+        f.coordinator.store.tracking.observe(
+          first.id,
+          { ...observation, observedAt: 2000, description: "Depends on #3" },
+          f.coordinator.tracking.config,
+        );
+      }
+
+      return original(id);
+    },
+  );
   try {
     f.coordinator.inputs.changed({ prId: second.id });
     await f.coordinator.merging.tick();
@@ -137,14 +154,19 @@ test("internal enrollment and retracking invalidate the reference roster without
   const f = await fixture();
   try {
     const first = f.prs[0];
-    if (first === undefined) throw new Error("Missing fixture PR");
+    if (first === undefined) {
+      throw new Error("Missing fixture PR");
+    }
+
     f.coordinator.store.tracking.observe(
       first.id,
       { ...observation, description: "Depends on #4" },
       f.coordinator.tracking.config,
     );
     await f.coordinator.merging.tick();
-    expect(activeReferences(f.coordinator, first.id).map((ref) => ref.targetKind)).toContain("issue_or_pr");
+    expect(activeReferences(f.coordinator, first.id).map((ref) => ref.targetKind)).toContain(
+      "issue_or_pr",
+    );
     const fourth = f.coordinator.tracking.track("https://github.com/owner/repo/pull/4", {
       harness: "codex",
       endpoint: "local",

@@ -3,7 +3,9 @@ export enum PRLifecycle {
   Closed = "closed",
   Merged = "merged",
 }
+
 export type PRLifecycleValue = `${PRLifecycle}`;
+
 export enum ReviewState {
   Pending = "PENDING",
   Commented = "COMMENTED",
@@ -11,17 +13,24 @@ export enum ReviewState {
   ChangesRequested = "CHANGES_REQUESTED",
   Dismissed = "DISMISSED",
 }
+
 export type ReviewStateValue = `${ReviewState}`;
 
 export function prLifecycle(value: unknown): PRLifecycle {
   const state = Object.values(PRLifecycle).find((candidate) => candidate === value);
-  if (state === undefined) throw new Error("Invalid PR lifecycle");
+  if (state === undefined) {
+    throw new Error("Invalid PR lifecycle");
+  }
+
   return state;
 }
 
 export function reviewState(value: unknown): ReviewState {
   const state = Object.values(ReviewState).find((candidate) => candidate === value);
-  if (state === undefined) throw new Error("Invalid review state");
+  if (state === undefined) {
+    throw new Error("Invalid review state");
+  }
+
   return state;
 }
 

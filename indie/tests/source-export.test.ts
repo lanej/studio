@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -17,7 +28,9 @@ await test("manifest-only source exports preserve extension modules and the inst
     // Start from the checked-in snapshot boundary. Exporting from Git first
     // would regenerate its manifest and conceal a missing required module.
     const snapshot = join(temporary, "snapshot");
-    const names = z.array(z.string()).parse(JSON.parse(await readFile(join(root, "source-files.json"), "utf8")));
+    const names = z
+      .array(z.string())
+      .parse(JSON.parse(await readFile(join(root, "source-files.json"), "utf8")));
     for (const name of names) {
       const target = join(snapshot, name);
       await mkdir(dirname(target), { recursive: true });
@@ -27,10 +40,16 @@ await test("manifest-only source exports preserve extension modules and the inst
     await mkdir(guard);
     await mkdir(join(snapshot, ".socrates"));
     await writeFile(join(snapshot, ".socrates/private.json"), '{"fixture":true}\n');
-    await writeFile(join(snapshot, "source-files.json"), JSON.stringify([...names, ".socrates/private.json"]));
+    await writeFile(
+      join(snapshot, "source-files.json"),
+      JSON.stringify([...names, ".socrates/private.json"]),
+    );
     const git = join(guard, "git");
     const gitProbe = join(temporary, "git-probed");
-    await writeFile(git, '#!/bin/sh\nprintf "unavailable\\n" >> "$STUDIO_EXPORT_GIT_PROBE"\nexit 1\n');
+    await writeFile(
+      git,
+      '#!/bin/sh\nprintf "unavailable\\n" >> "$STUDIO_EXPORT_GIT_PROBE"\nexit 1\n',
+    );
     await chmod(git, 0o755);
     const env = {
       ...process.env,
@@ -39,11 +58,19 @@ await test("manifest-only source exports preserve extension modules and the inst
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
     };
     const artifact = join(temporary, "export");
-    await execute(process.execPath, ["--no-env-file", join(snapshot, "scripts/export.ts"), artifact], {
-      env,
-      timeout: 15_000,
-    });
-    assert.match(await readFile(gitProbe, "utf8"), /unavailable/u, "the real source selector used its no-Git fallback");
+    await execute(
+      process.execPath,
+      ["--no-env-file", join(snapshot, "scripts/export.ts"), artifact],
+      {
+        env,
+        timeout: 15_000,
+      },
+    );
+    assert.match(
+      await readFile(gitProbe, "utf8"),
+      /unavailable/u,
+      "the real source selector used its no-Git fallback",
+    );
     await assert.rejects(stat(join(artifact, ".socrates")), { code: "ENOENT" });
     assert.deepEqual(
       await readFile(join(artifact, "lead/extensions/history-keybindings.ts")),
@@ -65,10 +92,14 @@ await test("manifest-only source exports preserve extension modules and the inst
     ] as const) {
       await writeFile(join(snapshot, "source-files.json"), JSON.stringify([...names, name]));
       await assert.rejects(
-        execute(process.execPath, ["--no-env-file", join(snapshot, "scripts/export.ts"), badExport], {
-          env,
-          timeout: 15_000,
-        }),
+        execute(
+          process.execPath,
+          ["--no-env-file", join(snapshot, "scripts/export.ts"), badExport],
+          {
+            env,
+            timeout: 15_000,
+          },
+        ),
         failure,
       );
     }
@@ -88,7 +119,10 @@ await test("manifest-only source exports preserve extension modules and the inst
       "documents/provider.ts",
       "documents/workspace.ts",
     ]) {
-      assert.deepEqual(await readFile(join(artifact, resource)), await readFile(join(root, resource)));
+      assert.deepEqual(
+        await readFile(join(artifact, resource)),
+        await readFile(join(root, resource)),
+      );
     }
     // Resolve the daily and managed extension graphs before installing or loading them.
     await execute(

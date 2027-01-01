@@ -22,7 +22,10 @@ const gitFixtureDeadline = process.env["CI"] === "true" ? 30_000 : 5_000;
 const gitCommandDeadline = process.env["CI"] === "true" ? 10_000 : 2_000;
 
 function fixtureGit(cwd: string) {
-  const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+  const environment = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+  );
+
   return (...args: string[]) =>
     execFileSync("/usr/bin/git", ["-c", "core.hooksPath=/dev/null", ...args], {
       timeout: gitCommandDeadline,
@@ -46,7 +49,8 @@ const workflowTest = test.skipIf(
     !existsSync(new URL("../.github/workflows/check.yml", import.meta.url)),
 );
 
-const selected = async (...paths: string[]) => (await selectedChecks(paths)).map((item) => item.workflow);
+const selected = async (...paths: string[]) =>
+  (await selectedChecks(paths)).map((item) => item.workflow);
 
 const collectionWorkflows = new URL("../../.github/workflows/", import.meta.url);
 test.skipIf(!existsSync(new URL("collection-release.yml", collectionWorkflows)))(
@@ -55,10 +59,19 @@ test.skipIf(!existsSync(new URL("collection-release.yml", collectionWorkflows)))
     const pathFilter = z.object({ paths: z.array(z.string()).nonempty() });
     const triggers = z.object({ on: z.object({ push: pathFilter, pull_request: pathFilter }) });
     const filters = new Map<string, string[]>();
-    const eventOnly = new Set(["collection-release.yml", "documentation-preview-refresh.yml", "update-pi.yml"]);
+    const eventOnly = new Set([
+      "collection-release.yml",
+      "documentation-preview-refresh.yml",
+      "update-pi.yml",
+    ]);
     for (const file of (await readdir(collectionWorkflows)).sort()) {
-      if (!file.endsWith(".yml") || eventOnly.has(file)) continue;
-      const definition = triggers.parse(parse(await readFile(new URL(file, collectionWorkflows), "utf8")));
+      if (!file.endsWith(".yml") || eventOnly.has(file)) {
+        continue;
+      }
+
+      const definition = triggers.parse(
+        parse(await readFile(new URL(file, collectionWorkflows), "utf8")),
+      );
       assert.deepEqual(definition.on.push.paths, definition.on.pull_request.paths, file);
       assert(matchesPaths(definition.on.pull_request.paths, [`.github/workflows/${file}`]), file);
       filters.set(file, definition.on.pull_request.paths);
@@ -85,8 +98,18 @@ test.skipIf(!existsSync(new URL("collection-release.yml", collectionWorkflows)))
         "stagehand-go-quality.yml",
         "stagehand-native.yml",
       ],
-      "stagehand/internal/cleanup.sh": ["beads.yml", "check.yml", "stagehand-go-quality.yml", "stagehand-native.yml"],
-      "stagehand/main.go": ["beads.yml", "check.yml", "stagehand-go-quality.yml", "stagehand-native.yml"],
+      "stagehand/internal/cleanup.sh": [
+        "beads.yml",
+        "check.yml",
+        "stagehand-go-quality.yml",
+        "stagehand-native.yml",
+      ],
+      "stagehand/main.go": [
+        "beads.yml",
+        "check.yml",
+        "stagehand-go-quality.yml",
+        "stagehand-native.yml",
+      ],
       "publisher/src/cli.ts": ["publisher-checks.yml", "publisher-typescript-quality.yml"],
       "publisher/proto/octomanager/v2/operations.proto": [
         "documentation.yml",
@@ -111,121 +134,142 @@ test.skipIf(!existsSync(new URL("collection-release.yml", collectionWorkflows)))
       ],
     };
     for (const [changed, expected] of Object.entries(cases)) {
-      const workflows = [...filters].filter(([, paths]) => matchesPaths(paths, [changed])).map(([file]) => file);
+      const workflows = [...filters]
+        .filter(([, paths]) => matchesPaths(paths, [changed]))
+        .map(([file]) => file);
       assert.deepEqual(workflows, expected, changed);
     }
   },
 );
 
-workflowTest("workflow file filters select consumers without duplicate branch-push suites", async () => {
-  for (const file of workflowFiles) {
-    const value = await readWorkflow(file);
-    assert.deepEqual(value.on.push.branches, ["main"]);
-    assert.deepEqual(value.on.push.paths, value.on.pull_request.paths);
-    assert(matchesPaths(value.on.pull_request.paths, [`.github/workflows/${file}`]));
-    assert.equal(value.on.workflow_dispatch, null);
-  }
-  assert.deepEqual(await selected("README.md", "docs/assets/transcript.png", ".github/workflows/README.md"), []);
-  assert.deepEqual(await selected(".github/workflows/one-sheet.yml"), []);
-  assert.deepEqual(await selected("one-sheet/src/main.rs"), []);
-  assert.deepEqual(await selected("tests/lsp.test.ts"), ["check.yml"]);
-  assert.deepEqual(await selected(".prettierrc.json"), ["check.yml"]);
-  assert.deepEqual(await selected("justfile"), ["check.yml"]);
-  assert.deepEqual(await selected("acceptance/lsp.ts"), ["check.yml", "lsp.yml"]);
-  assert.deepEqual(await selected("execution/worker.ts"), ["check.yml", "beads.yml"]);
-  assert.deepEqual(await selected("acceptance/beads-control.ts"), ["check.yml", "beads.yml"]);
-  assert.deepEqual(await selected(".github/workflows/lsp.yml"), ["check.yml", "lsp.yml"]);
-  assert.deepEqual(await selected(".github/workflows/beads.yml"), ["check.yml", "beads.yml"]);
-  assert.deepEqual(await selected(".github/workflows/update-pi.yml"), ["check.yml"]);
-  assert.deepEqual(await selected("scripts/update-pi.ts"), ["check.yml"]);
-  assert.deepEqual(await selected("acceptance/markdown-theme.ts", "acceptance/search-output.ts"), ["check.yml"]);
-});
+workflowTest(
+  "workflow file filters select consumers without duplicate branch-push suites",
+  async () => {
+    for (const file of workflowFiles) {
+      const value = await readWorkflow(file);
+      assert.deepEqual(value.on.push.branches, ["main"]);
+      assert.deepEqual(value.on.push.paths, value.on.pull_request.paths);
+      assert(matchesPaths(value.on.pull_request.paths, [`.github/workflows/${file}`]));
+      assert.equal(value.on.workflow_dispatch, null);
+    }
+    assert.deepEqual(
+      await selected("README.md", "docs/assets/transcript.png", ".github/workflows/README.md"),
+      [],
+    );
+    assert.deepEqual(await selected(".github/workflows/one-sheet.yml"), []);
+    assert.deepEqual(await selected("one-sheet/src/main.rs"), []);
+    assert.deepEqual(await selected("tests/lsp.test.ts"), ["check.yml"]);
+    assert.deepEqual(await selected(".prettierrc.json"), ["check.yml"]);
+    assert.deepEqual(await selected("justfile"), ["check.yml"]);
+    assert.deepEqual(await selected("acceptance/lsp.ts"), ["check.yml", "lsp.yml"]);
+    assert.deepEqual(await selected("execution/worker.ts"), ["check.yml", "beads.yml"]);
+    assert.deepEqual(await selected("acceptance/beads-control.ts"), ["check.yml", "beads.yml"]);
+    assert.deepEqual(await selected(".github/workflows/lsp.yml"), ["check.yml", "lsp.yml"]);
+    assert.deepEqual(await selected(".github/workflows/beads.yml"), ["check.yml", "beads.yml"]);
+    assert.deepEqual(await selected(".github/workflows/update-pi.yml"), ["check.yml"]);
+    assert.deepEqual(await selected("scripts/update-pi.ts"), ["check.yml"]);
+    assert.deepEqual(
+      await selected("acceptance/markdown-theme.ts", "acceptance/search-output.ts"),
+      ["check.yml"],
+    );
+  },
+);
 
-workflowTest("shared runtime inputs and the full CLI integration retain their consumers", async () => {
-  for (const path of [
-    "package.json",
-    "bun.lock",
-    "config.ts",
-    "code-intelligence/new-server.ts",
-    "model-tools/rendering.ts",
-    "model-tools/patch-diagnostics.ts",
-    "model-tools/patch-edits.ts",
-    "model-tools/codex-patch-runner.mjs",
-    "model-tools/policy.ts",
-    "scripts/ci-selection.ts",
-    "tests/ci-selection.test.ts",
-  ])
-    assert.deepEqual(await selected(path), [...workflowFiles], path);
-  await access(fileURLToPath(new URL("../socrates/host.md", import.meta.url)));
-  assert.deepEqual(await selected("socrates/host.md"), ["check.yml", "beads.yml"]);
-  assert.deepEqual(
-    (await selectedChecks(["socrates/host.md"])).flatMap((item) => item.checks),
-    [
+workflowTest(
+  "shared runtime inputs and the full CLI integration retain their consumers",
+  async () => {
+    for (const path of [
+      "package.json",
+      "bun.lock",
+      "config.ts",
+      "code-intelligence/new-server.ts",
+      "model-tools/rendering.ts",
+      "model-tools/patch-diagnostics.ts",
+      "model-tools/patch-edits.ts",
+      "model-tools/codex-patch-runner.mjs",
+      "model-tools/policy.ts",
+      "scripts/ci-selection.ts",
+      "tests/ci-selection.test.ts",
+    ]) {
+      assert.deepEqual(await selected(path), [...workflowFiles], path);
+    }
+    await access(fileURLToPath(new URL("../socrates/host.md", import.meta.url)));
+    assert.deepEqual(await selected("socrates/host.md"), ["check.yml", "beads.yml"]);
+    assert.deepEqual(
+      (await selectedChecks(["socrates/host.md"])).flatMap((item) => item.checks),
+      [
+        "check (ubuntu-latest, minimum)",
+        "check (ubuntu-latest, latest)",
+        "host-native (macos-latest)",
+        "documents-native (ubuntu-latest)",
+        "beads-native (ubuntu-latest)",
+      ],
+    );
+    for (const path of [
+      "acceptance/capture-theme.ts",
+      "acceptance/install-beads-fixture.ts",
+      "acceptance/native-pty.ts",
+      "acceptance/operator-decision.ts",
+      "acceptance/operator-decision-ui.ts",
+      "acceptance/pi-terminal-fixture.ts",
+      "acceptance/task-recovery.ts",
+      "acceptance/terminal-screen.ts",
+      "acceptance/fixtures/symbols.ttf",
+      "scripts/source-files.ts",
+      "lead/extensions/managed.ts",
+      "worker/extensions/assignment-input.ts",
+      "worker/extensions/submission.ts",
+      "tasks/source.ts",
+      "model-tools/extension.ts",
+      "model-tools/operations.ts",
+      "model-tools/dialects/claude.ts",
+      "model-tools/dialects/codex.ts",
+    ]) {
+      await access(fileURLToPath(new URL(`../${path}`, import.meta.url)));
+      assert.deepEqual(await selected(path), ["check.yml", "beads.yml"]);
+    }
+    assert.deepEqual(await selected("vendor/task-runtime/beads.ts"), ["check.yml", "beads.yml"]);
+    assert.deepEqual(await selected(".typescript-quality/eslint.config.mjs"), ["check.yml"]);
+    const gates = (await selectedChecks(["package.json"])).flatMap((item) => item.checks);
+    assert.deepEqual(gates, [
       "check (ubuntu-latest, minimum)",
       "check (ubuntu-latest, latest)",
       "host-native (macos-latest)",
       "documents-native (ubuntu-latest)",
+      "lsp-native (ubuntu-latest)",
       "beads-native (ubuntu-latest)",
-    ],
-  );
-  for (const path of [
-    "acceptance/capture-theme.ts",
-    "acceptance/install-beads-fixture.ts",
-    "acceptance/native-pty.ts",
-    "acceptance/operator-decision.ts",
-    "acceptance/operator-decision-ui.ts",
-    "acceptance/pi-terminal-fixture.ts",
-    "acceptance/task-recovery.ts",
-    "acceptance/terminal-screen.ts",
-    "acceptance/fixtures/symbols.ttf",
-    "scripts/source-files.ts",
-    "lead/extensions/managed.ts",
-    "worker/extensions/assignment-input.ts",
-    "worker/extensions/submission.ts",
-    "tasks/source.ts",
-    "model-tools/extension.ts",
-    "model-tools/operations.ts",
-    "model-tools/dialects/claude.ts",
-    "model-tools/dialects/codex.ts",
-  ]) {
-    await access(fileURLToPath(new URL(`../${path}`, import.meta.url)));
-    assert.deepEqual(await selected(path), ["check.yml", "beads.yml"]);
-  }
-  assert.deepEqual(await selected("vendor/task-runtime/beads.ts"), ["check.yml", "beads.yml"]);
-  assert.deepEqual(await selected(".typescript-quality/eslint.config.mjs"), ["check.yml"]);
-  const gates = (await selectedChecks(["package.json"])).flatMap((item) => item.checks);
-  assert.deepEqual(gates, [
-    "check (ubuntu-latest, minimum)",
-    "check (ubuntu-latest, latest)",
-    "host-native (macos-latest)",
-    "documents-native (ubuntu-latest)",
-    "lsp-native (ubuntu-latest)",
-    "beads-native (ubuntu-latest)",
-  ]);
-});
+    ]);
+  },
+);
 
-workflowTest("selection detects a removed consumer edge and rejects unsupported filter syntax", async () => {
-  const guidanceConsumer = await readWorkflow("check.yml");
-  assert(matchesPaths(guidanceConsumer.on.pull_request.paths, ["socrates/host.md"]));
-  assert.equal(
-    matchesPaths(
-      guidanceConsumer.on.pull_request.paths.filter((path) => path !== "socrates/host.md"),
-      ["socrates/host.md"],
-    ),
-    false,
-    "Removing the Morris guidance dependency must lose selection",
-  );
-  const definition = await readWorkflow("lsp.yml");
-  assert(matchesPaths(definition.on.pull_request.paths, ["code-intelligence/client.ts"]));
-  assert.equal(
-    matchesPaths(
-      definition.on.pull_request.paths.filter((path) => path !== "code-intelligence/**"),
-      ["code-intelligence/client.ts"],
-    ),
-    false,
-  );
-  assert.throws(() => matchesPaths(["resources/**", "!resources/**"], ["resources/test.md"]), /Unsupported/u);
-});
+workflowTest(
+  "selection detects a removed consumer edge and rejects unsupported filter syntax",
+  async () => {
+    const guidanceConsumer = await readWorkflow("check.yml");
+    assert(matchesPaths(guidanceConsumer.on.pull_request.paths, ["socrates/host.md"]));
+    assert.equal(
+      matchesPaths(
+        guidanceConsumer.on.pull_request.paths.filter((path) => path !== "socrates/host.md"),
+        ["socrates/host.md"],
+      ),
+      false,
+      "Removing the Morris guidance dependency must lose selection",
+    );
+    const definition = await readWorkflow("lsp.yml");
+    assert(matchesPaths(definition.on.pull_request.paths, ["code-intelligence/client.ts"]));
+    assert.equal(
+      matchesPaths(
+        definition.on.pull_request.paths.filter((path) => path !== "code-intelligence/**"),
+        ["code-intelligence/client.ts"],
+      ),
+      false,
+    );
+    assert.throws(
+      () => matchesPaths(["resources/**", "!resources/**"], ["resources/test.md"]),
+      /Unsupported/u,
+    );
+  },
+);
 
 workflowTest(
   "deleted and renamed paths retain both workflow owners in a real revision diff",
@@ -284,8 +328,14 @@ workflowTest(
       git("add", ".");
       git("commit", "-qm", "Invalid definition");
       assert.throws(() => revisionChecks(base, "HEAD", directory));
-      await writeFile(join(directory, ".github/workflows/check.yml"), stringify(await readWorkflow("check.yml")));
-      await writeFile(join(directory, ".github/workflows/unmapped.yml"), "name: New workflow\non: push\njobs: {}\n");
+      await writeFile(
+        join(directory, ".github/workflows/check.yml"),
+        stringify(await readWorkflow("check.yml")),
+      );
+      await writeFile(
+        join(directory, ".github/workflows/unmapped.yml"),
+        "name: New workflow\non: push\njobs: {}\n",
+      );
       git("add", ".");
       git("commit", "-qm", "Unmapped workflow");
       assert.throws(() => revisionChecks(base, "HEAD", directory), /Unmapped CI workflow/u);
@@ -296,109 +346,125 @@ workflowTest(
   gitFixtureDeadline,
 );
 
-workflowTest("native workflow filters cover static imports and literal process inputs", async () => {
-  const ts = await import("typescript");
-  const root = fileURLToPath(new URL("../", import.meta.url));
-  const cases: { workflow: "lsp.yml" | "beads.yml"; roots: string[] }[] = [
-    { workflow: "lsp.yml", roots: ["acceptance/lsp.ts"] },
-    {
-      workflow: "beads.yml",
-      roots: [
-        "acceptance/beads-control.ts",
-        "acceptance/install-beads-fixture.ts",
-        "acceptance/operator-decision.ts",
-        "acceptance/operator-decision-ui.ts",
-        "acceptance/producer-source.ts",
-        "acceptance/runtime-beads.ts",
-        "acceptance/runtime-worker.ts",
-        "acceptance/task-recovery.ts",
-        "cli.ts",
-        "extension.ts",
-        "scripts/runtime.mjs",
-      ],
-    },
-  ];
-  for (const item of cases) {
-    const definition = await readWorkflow(item.workflow);
-    const pending = item.roots.map((path) => resolve(root, path));
-    const visited = new Set<string>();
-    const processInputs = new Set<string>();
-    while (pending.length > 0) {
-      const file = pending.pop();
-      assert(file !== undefined);
-      if (visited.has(file)) continue;
-      visited.add(file);
-      const local = relative(root, file);
-      assert(!local.startsWith(".."), `Local import escaped package: ${local}`);
-      assert(
-        matchesPaths(definition.on.pull_request.paths, [local]),
-        `${item.workflow} does not select consumed ${local}`,
-      );
-      const source = await readFile(file, "utf8");
-      const syntax = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
-      const processInput = (node: import("typescript").Node): void => {
-        if (
-          ts.isCallExpression(node) &&
-          ((ts.isIdentifier(node.expression) && node.expression.text === "join") ||
-            (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "join"))
-        ) {
-          const base = node.arguments[0];
-          const parts = node.arguments.slice(1);
+workflowTest(
+  "native workflow filters cover static imports and literal process inputs",
+  async () => {
+    const ts = await import("typescript");
+    const root = fileURLToPath(new URL("../", import.meta.url));
+    const cases: { workflow: "lsp.yml" | "beads.yml"; roots: string[] }[] = [
+      { workflow: "lsp.yml", roots: ["acceptance/lsp.ts"] },
+      {
+        workflow: "beads.yml",
+        roots: [
+          "acceptance/beads-control.ts",
+          "acceptance/install-beads-fixture.ts",
+          "acceptance/operator-decision.ts",
+          "acceptance/operator-decision-ui.ts",
+          "acceptance/producer-source.ts",
+          "acceptance/runtime-beads.ts",
+          "acceptance/runtime-worker.ts",
+          "acceptance/task-recovery.ts",
+          "cli.ts",
+          "extension.ts",
+          "scripts/runtime.mjs",
+        ],
+      },
+    ];
+    for (const item of cases) {
+      const definition = await readWorkflow(item.workflow);
+      const pending = item.roots.map((path) => resolve(root, path));
+      const visited = new Set<string>();
+      const processInputs = new Set<string>();
+      while (pending.length > 0) {
+        const file = pending.pop();
+        assert(file !== undefined);
+        if (visited.has(file)) {
+          continue;
+        }
+
+        visited.add(file);
+        const local = relative(root, file);
+        assert(!local.startsWith(".."), `Local import escaped package: ${local}`);
+        assert(
+          matchesPaths(definition.on.pull_request.paths, [local]),
+          `${item.workflow} does not select consumed ${local}`,
+        );
+        const source = await readFile(file, "utf8");
+        const syntax = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+        const processInput = (node: import("typescript").Node): void => {
           if (
-            base &&
-            ts.isIdentifier(base) &&
-            ["root", "packageRoot"].includes(base.text) &&
-            parts.length > 0 &&
-            parts.every(ts.isStringLiteralLike)
+            ts.isCallExpression(node) &&
+            ((ts.isIdentifier(node.expression) && node.expression.text === "join") ||
+              (ts.isPropertyAccessExpression(node.expression) &&
+                node.expression.name.text === "join"))
           ) {
-            const path = parts.map((part) => part.text).join("/");
-            if (path.startsWith("scripts/")) processInputs.add(path);
+            const base = node.arguments[0];
+            const parts = node.arguments.slice(1);
+            if (
+              base &&
+              ts.isIdentifier(base) &&
+              ["root", "packageRoot"].includes(base.text) &&
+              parts.length > 0 &&
+              parts.every(ts.isStringLiteralLike)
+            ) {
+              const path = parts.map((part) => part.text).join("/");
+              if (path.startsWith("scripts/")) {
+                processInputs.add(path);
+              }
+            }
+          }
+
+          ts.forEachChild(node, processInput);
+        };
+        processInput(syntax);
+        for (const imported of ts.preProcessFile(source, true, true).importedFiles) {
+          if (!imported.fileName.startsWith(".")) {
+            continue;
+          }
+
+          const exact = resolve(dirname(file), imported.fileName);
+          if (
+            await access(exact)
+              .then(() => true)
+              .catch(() => false)
+          ) {
+            pending.push(exact);
+          } else {
+            const resolved = ts.resolveModuleName(
+              imported.fileName,
+              file,
+              { moduleResolution: ts.ModuleResolutionKind.Bundler },
+              ts.sys,
+            ).resolvedModule?.resolvedFileName;
+            assert(resolved !== undefined, `Unresolved local import: ${imported.fileName}`);
+            pending.push(resolved);
           }
         }
-        ts.forEachChild(node, processInput);
-      };
-      processInput(syntax);
-      for (const imported of ts.preProcessFile(source, true, true).importedFiles) {
-        if (!imported.fileName.startsWith(".")) continue;
-        const exact = resolve(dirname(file), imported.fileName);
-        if (
-          await access(exact)
-            .then(() => true)
-            .catch(() => false)
-        )
-          pending.push(exact);
-        else {
-          const resolved = ts.resolveModuleName(
-            imported.fileName,
-            file,
-            { moduleResolution: ts.ModuleResolutionKind.Bundler },
-            ts.sys,
-          ).resolvedModule?.resolvedFileName;
-          assert(resolved !== undefined, `Unresolved local import: ${imported.fileName}`);
-          pending.push(resolved);
-        }
+      }
+      for (const input of processInputs) {
+        await access(resolve(root, input));
+        assert(
+          matchesPaths(definition.on.pull_request.paths, [input]),
+          `${item.workflow} does not select executed ${input}`,
+        );
+      }
+      if (item.workflow === "beads.yml") {
+        assert(
+          processInputs.has("scripts/prepare-delegation.mjs"),
+          "The real preparation invocation must be detected",
+        );
+        const missingPreparation = definition.on.pull_request.paths.filter(
+          (path) => path !== "scripts/prepare-delegation.mjs",
+        );
+        assert.equal(
+          matchesPaths(missingPreparation, ["scripts/prepare-delegation.mjs"]),
+          false,
+          "Removing the dynamic-exec dependency must lose selection",
+        );
       }
     }
-    for (const input of processInputs) {
-      await access(resolve(root, input));
-      assert(
-        matchesPaths(definition.on.pull_request.paths, [input]),
-        `${item.workflow} does not select executed ${input}`,
-      );
-    }
-    if (item.workflow === "beads.yml") {
-      assert(processInputs.has("scripts/prepare-delegation.mjs"), "The real preparation invocation must be detected");
-      const missingPreparation = definition.on.pull_request.paths.filter(
-        (path) => path !== "scripts/prepare-delegation.mjs",
-      );
-      assert.equal(
-        matchesPaths(missingPreparation, ["scripts/prepare-delegation.mjs"]),
-        false,
-        "Removing the dynamic-exec dependency must lose selection",
-      );
-    }
-  }
-});
+  },
+);
 
 workflowTest(
   "PR policy rejects unincorporated base CI changes without requiring unrelated base rebases",
@@ -408,8 +474,12 @@ workflowTest(
     try {
       git("init", "-q");
       await mkdir(join(directory, ".github/workflows"), { recursive: true });
-      for (const file of workflowFiles)
-        await writeFile(join(directory, ".github/workflows", file), stringify(await readWorkflow(file)));
+      for (const file of workflowFiles) {
+        await writeFile(
+          join(directory, ".github/workflows", file),
+          stringify(await readWorkflow(file)),
+        );
+      }
       await mkdir(join(directory, "code-intelligence"));
       await writeFile(join(directory, "code-intelligence/client.ts"), "before\n");
       git("add", ".");

@@ -9,9 +9,21 @@ initTheme("dark", false);
 
 await test("review fields prioritize the action, signal only the blocker, and wrap at narrow widths", () => {
   const fields = [
-    { label: "Proposed action", value: "Publish release notes to the public project changelog.", kind: "primary" },
-    { label: "Why it was blocked", value: "Publishing outside the workspace requires your consent.", kind: "warning" },
-    { label: "Why this action is needed", value: "Make the migration steps available to users.", kind: "context" },
+    {
+      label: "Proposed action",
+      value: "Publish release notes to the public project changelog.",
+      kind: "primary",
+    },
+    {
+      label: "Why it was blocked",
+      value: "Publishing outside the workspace requires your consent.",
+      kind: "warning",
+    },
+    {
+      label: "Why this action is needed",
+      value: "Make the migration steps available to users.",
+      kind: "context",
+    },
   ] as const;
   for (const width of [80, 36]) {
     const colored = reviewFieldRows(theme, fields, width);
@@ -21,7 +33,10 @@ await test("review fields prioritize the action, signal only the blocker, and wr
     const actionAt = at("Proposed action");
     const blockerAt = at("Why it was blocked");
     const rationaleAt = at("Why this action is needed");
-    assert(actionAt >= 0 && actionAt < blockerAt && blockerAt < rationaleAt, "review field hierarchy");
+    assert(
+      actionAt >= 0 && actionAt < blockerAt && blockerAt < rationaleAt,
+      "review field hierarchy",
+    );
     assert(
       plain.every((line) => visibleWidth(line) <= width),
       `overflow at width ${String(width)}`,
@@ -49,7 +64,10 @@ await test("review choices combine intent colors and an independent focus treatm
       const content = rows.join("\n");
       assert(content.includes(theme.fg("success", "✓")), "approve is green");
       assert(content.includes(theme.fg("error", "✕")), "deny is rose");
-      assert(content.includes(theme.fg("warning", "✎")), "denial notes have distinct edit affordance");
+      assert(
+        content.includes(theme.fg("warning", "✎")),
+        "denial notes have distinct edit affordance",
+      );
       assert(content.includes(theme.fg("borderAccent", "›")), "focus has its own lavender marker");
       assert(
         rows.every((row) => visibleWidth(row) <= width),

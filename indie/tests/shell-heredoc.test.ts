@@ -4,7 +4,8 @@ import { shellHeredocs, prepareShellHeredoc } from "../code-intelligence/shell-h
 
 await test("a quoted gh issue body keeps its Markdown source and subsequent shell commands", async () => {
   await prepareShellHeredoc();
-  const header = "gh issue create --repo example/cli --title 'Support per-user CLI credentials' --body-file -";
+  const header =
+    "gh issue create --repo example/cli --title 'Support per-user CLI credentials' --body-file -";
   const body = [
     "",
     "## Problem",
@@ -31,13 +32,18 @@ await test("Markdown detection follows the stdin flag and the chosen delimiter",
   await prepareShellHeredoc();
   const header = "gh pr comment 42 -F -";
   const body = "## Review\n  - Nested item\nEOF\n";
-  assert.deepEqual(shellHeredocs(`${header} <<-"NOTE"\n\t## Review\n\t  - Nested item\n\tEOF\n\tNOTE`), {
-    documents: [{ header, body, language: "markdown", startRow: 1, endRow: 4 }],
-    following: "",
-  });
+  assert.deepEqual(
+    shellHeredocs(`${header} <<-"NOTE"\n\t## Review\n\t  - Nested item\n\tEOF\n\tNOTE`),
+    {
+      documents: [{ header, body, language: "markdown", startRow: 1, endRow: 4 }],
+      following: "",
+    },
+  );
   const edit = "gh issue edit 42 --body-file=-";
   assert.deepEqual(shellHeredocs(`${edit} <<BODY_END\nPlain body\nBODY_END`), {
-    documents: [{ header: edit, body: "Plain body\n", language: "markdown", startRow: 1, endRow: 2 }],
+    documents: [
+      { header: edit, body: "Plain body\n", language: "markdown", startRow: 1, endRow: 2 },
+    ],
     following: "",
   });
 });
@@ -200,10 +206,27 @@ await test("raw documents, shell commands and final output boundaries survive mi
   const raw = "cat <<'EOF'\n# Still raw\nEOF";
   const first = "cat <<'MD'";
   const second = "cat <<'PY'";
-  const source = [raw, first, "## Hello", "MD", raw, "echo between", second, "print(1)", "PY", "echo after"].join("\n");
+  const source = [
+    raw,
+    first,
+    "## Hello",
+    "MD",
+    raw,
+    "echo between",
+    second,
+    "print(1)",
+    "PY",
+    "echo after",
+  ].join("\n");
   assert.deepEqual(shellHeredocs(source), {
     documents: [
-      { header: `${raw}\n${first}`, body: "## Hello\n", language: "markdown", startRow: 4, endRow: 5 },
+      {
+        header: `${raw}\n${first}`,
+        body: "## Hello\n",
+        language: "markdown",
+        startRow: 4,
+        endRow: 5,
+      },
       {
         header: `${raw}\necho between\n${second}`,
         body: "print(1)\n",
@@ -226,6 +249,7 @@ await test("partial markers, unknown tags and redirected stdin keep their raw so
     "cat 2<<SQL\nSELECT 1;\nSQL",
     "cat <<SQL\nSELECT 1;\nSQL ",
     'echo "cat <<SQL"',
-  ])
+  ]) {
     assert.equal(shellHeredocs(source), undefined, source);
+  }
 });

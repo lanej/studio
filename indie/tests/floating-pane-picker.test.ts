@@ -17,6 +17,7 @@ await test("the Studio picker accepts same-read mnemonics, limits allowed choice
   class TestTui extends TuiMainScreen {
     override requestRender(): void {}
   }
+
   const terminal = new ProcessTerminal();
   terminal.hideCursor = () => {};
   const tui = new TestTui(terminal);
@@ -34,6 +35,7 @@ await test("the Studio picker accepts same-read mnemonics, limits allowed choice
       component.dispose?.();
       component = undefined;
     }
+
     if (typeof factory === "function") {
       component = factory(tui, theme);
       tui.addChild(component);
@@ -41,7 +43,9 @@ await test("the Studio picker accepts same-read mnemonics, limits allowed choice
   };
   const ctx = { ui: { setWidget } };
   const send = (input: string) => {
-    if (!isKeyRelease(input)) tui.getFocusedComponent()?.handleInput?.(input);
+    if (!isKeyRelease(input)) {
+      tui.getFocusedComponent()?.handleInput?.(input);
+    }
   };
 
   for (const [key, expected] of [
@@ -86,7 +90,9 @@ await test("the Studio picker accepts same-read mnemonics, limits allowed choice
   assert.match(labels, /y {2}Workers/u);
   assert.match(labels, /x close/u);
   assert.doesNotMatch(labels, /w {2}Workers|t {2}Tasks|Esc close/u);
-  for (const key of ["w", "t", "\x00", "\x1b", "\r", "\x1b[B"]) send(key);
+  for (const key of ["w", "t", "\x00", "\x1b", "\r", "\x1b[B"]) {
+    send(key);
+  }
   assert.equal(tui.getFocusedComponent(), remapped);
   send("n");
   send("o");

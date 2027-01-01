@@ -37,14 +37,16 @@ export function createServices(
   const now = options.now ?? Date.now;
   const trackingConfig = options.trackingConfig ?? defaultTrackingConfig();
   const scopedDigestInputs =
-    options.digestOptions?.presentation === undefined && options.digestOptions?.ownerFeedbackCovered === undefined;
+    options.digestOptions?.presentation === undefined &&
+    options.digestOptions?.ownerFeedbackCovered === undefined;
   const queue = managedQueuePolicy(store.tracking, store.digests, trackingConfig);
   const githubScheduler = register(
     new GitHubScheduler(
       store.schedules,
       {
         tickMs: trackingConfig.polling?.tickMs ?? defaultSchedulerPolicy.tickMs,
-        requestSpacingMs: trackingConfig.polling?.requestSpacingMs ?? defaultSchedulerPolicy.requestSpacingMs,
+        requestSpacingMs:
+          trackingConfig.polling?.requestSpacingMs ?? defaultSchedulerPolicy.requestSpacingMs,
       },
       now,
       options.reviewReader ?? readPullRequestDetails,
@@ -67,10 +69,14 @@ export function createServices(
       },
     }),
   );
-  const assessments = register(new AssessmentService(store.assessments, tracking, options.model, options.assess, now));
+  const assessments = register(
+    new AssessmentService(store.assessments, tracking, options.model, options.assess, now),
+  );
   const eventStreams = register(
     new EventStreamService(tracking, now, {
-      ...(options.pullRequestEventListener === undefined ? {} : { listen: options.pullRequestEventListener }),
+      ...(options.pullRequestEventListener === undefined
+        ? {}
+        : { listen: options.pullRequestEventListener }),
       notBefore: () => githubScheduler.deadline("core"),
       report: (kind, detail) => {
         store.event("", `github_event_stream_${kind}`, detail);
@@ -91,13 +97,22 @@ export function createServices(
     ),
   );
   const merging = register(
-    new MergeService(store.merging, tracking, trackingConfig.merging ?? {}, directory, store.mergeConflicts, now, {
-      referenceInputRevision: inputs.referenceRevision,
-      ...options.mergeOptions,
-      issueGate: (url) => issues.mergeAllowed(url),
-      repositoryInstructions: (message) => store.repositories.forMessage(message),
-      repositoryNextStep: (prId, agentId, state) => store.repositories.nextStep(prId, agentId, state),
-    }),
+    new MergeService(
+      store.merging,
+      tracking,
+      trackingConfig.merging ?? {},
+      directory,
+      store.mergeConflicts,
+      now,
+      {
+        referenceInputRevision: inputs.referenceRevision,
+        ...options.mergeOptions,
+        issueGate: (url) => issues.mergeAllowed(url),
+        repositoryInstructions: (message) => store.repositories.forMessage(message),
+        repositoryNextStep: (prId, agentId, state) =>
+          store.repositories.nextStep(prId, agentId, state),
+      },
+    ),
   );
   const repairs = register(
     new RepairService(
@@ -125,7 +140,12 @@ export function createServices(
     }),
   );
   const submissionNotifications = register(
-    new SubmissionNotifications(store.submissions, tracking, options.trackingOptions?.connect, digests.managed),
+    new SubmissionNotifications(
+      store.submissions,
+      tracking,
+      options.trackingOptions?.connect,
+      digests.managed,
+    ),
   );
   const notifications = register(
     new NotificationService(store.notifications, tracking, now, options.notificationReader),
@@ -157,6 +177,7 @@ export function createServices(
     tracking,
   ];
   let closing: Promise<void> | undefined;
+
   return {
     tracking,
     eventStreams,
@@ -170,7 +191,9 @@ export function createServices(
     submissionNotifications,
     notifications,
     start(scheduler: WorkScheduler) {
-      for (const service of startup) service.start(scheduler);
+      for (const service of startup) {
+        service.start(scheduler);
+      }
     },
     close() {
       return (closing ??= Promise.all(shutdown.map((service) => service.close())).then(() => {}));
@@ -193,9 +216,15 @@ export function createServices(
       ].every((service) => service.checkpointable());
     },
     changed(scope?: InputScope) {
-      if (!scope || scope.source === undefined || scope.source === "tracking") eventStreams.wake();
+      if (!scope || scope.source === undefined || scope.source === "tracking") {
+        eventStreams.wake();
+      }
+
       // Unknown scoped changes retain conservative intake invalidation; known observations do not.
-      if (scope && (scope.source === undefined || scope.notificationEligibility === true)) notifications.wake();
+      if (scope && (scope.source === undefined || scope.notificationEligibility === true)) {
+        notifications.wake();
+      }
+
       digests.wake(scopedDigestInputs && scope?.recipients !== "all" ? scope?.prId : undefined);
       if (!scope) {
         assessments.wake();
@@ -209,8 +238,11 @@ export function createServices(
         // PR evidence drives these consumers; repair verification and external intake own their deadlines.
         assessments.wake();
         tracking.inputsChanged(scope.prId);
-        if (scope.prId === undefined) issues.wake();
-        else issues.wakeForPullRequest(store.tracking.prContext(scope.prId).url);
+        if (scope.prId === undefined) {
+          issues.wake();
+        } else {
+          issues.wakeForPullRequest(store.tracking.prContext(scope.prId).url);
+        }
       } else if (scope.source === "issues") {
         issues.wake();
         tracking.wake();
@@ -219,12 +251,17 @@ export function createServices(
         submissionNotifications.wake();
         tracking.wake();
       }
+
       merging.wake();
       githubScheduler.emit("tick");
     },
     recipient(agentId: string) {
-      if (scopedDigestInputs) digests.wakeRecipient(agentId);
-      else digests.wake();
+      if (scopedDigestInputs) {
+        digests.wakeRecipient(agentId);
+      } else {
+        digests.wake();
+      }
+
       githubScheduler.emit("tick");
     },
   };

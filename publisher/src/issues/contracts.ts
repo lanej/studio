@@ -11,6 +11,7 @@ export enum IssueStage {
   Done = "done",
   Cancelled = "cancelled",
 }
+
 export enum Waiting {
   None = "none",
   Clarification = "needs_clarification",
@@ -18,11 +19,13 @@ export enum Waiting {
   Approval = "awaiting_approval",
   Paused = "paused",
 }
+
 export enum Role {
   Investigation = "investigation",
   Implementation = "implementation",
   Verification = "verification",
 }
+
 export enum AttemptState {
   Intended = "intended",
   Running = "running",
@@ -32,6 +35,7 @@ export enum AttemptState {
   Failed = "failed",
   Superseded = "superseded",
 }
+
 const text = Type.String({ maxLength: 16000 });
 const short = Type.String({ maxLength: 1000 });
 export const ReferenceSchema = Type.Object({
@@ -40,7 +44,9 @@ export const ReferenceSchema = Type.Object({
   externalId: short,
   url: short,
 });
+
 export type IssueReference = Static<typeof ReferenceSchema>;
+
 export const CommentSchema = Type.Object({
   id: short,
   revision: short,
@@ -48,7 +54,9 @@ export const CommentSchema = Type.Object({
   body: text,
   url: short,
 });
+
 export type IssueComment = Static<typeof CommentSchema>;
+
 export const BriefSchema = Type.Object({
   version: Type.Integer({ minimum: 1 }),
   outcome: text,
@@ -58,7 +66,9 @@ export const BriefSchema = Type.Object({
   questions: Type.Array(short, { maxItems: 50 }),
   blockingQuestions: Type.Boolean(),
 });
+
 export type Brief = Static<typeof BriefSchema>;
+
 export const ResultSchema = Type.Object({
   disposition: Type.Union([
     Type.Literal("brief"),
@@ -80,7 +90,9 @@ export const ResultSchema = Type.Object({
   followUpTitle: Type.Optional(short),
   followUpBody: Type.Optional(text),
 });
+
 export type StageResult = Static<typeof ResultSchema>;
+
 export interface TrackerObservation {
   title: string;
   body: string;
@@ -89,12 +101,14 @@ export interface TrackerObservation {
   complete: boolean;
   revision: string;
 }
+
 export interface Profile {
   harness: string;
   model: string;
   instructions: string;
   timeoutMs: number;
 }
+
 export interface IssuePolicy {
   hash: string;
   stage: string;
@@ -106,6 +120,7 @@ export interface IssuePolicy {
   profiles: Record<Role, Profile>;
   concurrency: number;
 }
+
 export interface IssueRecord {
   id: string;
   ref: IssueReference;
@@ -138,6 +153,7 @@ export interface IssueRecord {
   nextAt: number;
   pollIntervalMs: number;
 }
+
 export interface Assignment {
   sessionLabel?: string;
   id: string;
@@ -157,6 +173,7 @@ export interface Assignment {
   updatedAt: number;
   detail: string;
 }
+
 export interface IssueEvent {
   sequence: number;
   issueId: string;
@@ -166,7 +183,10 @@ export interface IssueEvent {
 }
 
 export function result(value: unknown): StageResult {
-  if (!Check(ResultSchema, value)) throw new Error("Invalid issue stage result");
+  if (!Check(ResultSchema, value)) {
+    throw new Error("Invalid issue stage result");
+  }
+
   return value;
 }
 
@@ -177,8 +197,9 @@ export function validateBrief(brief: Brief): void {
     brief.scope.trim().length === 0 ||
     brief.criteria.length === 0 ||
     brief.criteria.some((item) => item.trim().length === 0)
-  )
+  ) {
     throw new Error("Outcome, scope and acceptance criteria are required");
+  }
 }
 
 export function terminal(stage: IssueStage): boolean {

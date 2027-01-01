@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import { z } from "zod";
-import { completionSchema, messageText, type Completion, type CompletionMessage } from "./pi-terminal-fixture.ts";
+import {
+  completionSchema,
+  messageText,
+  type Completion,
+  type CompletionMessage,
+} from "./pi-terminal-fixture.ts";
 
 export { completionSchema, messageText };
+
 export type CompletionRequest = Completion;
+
 export const READ_TOOL = "read_planning_documents";
 export const DRAFT_TOOL = "draft_specification";
 export const RESUME_DRAFT = "Resume Morris discovery for the accepted Beads task.";
@@ -45,7 +52,9 @@ export const RECEIPT = {
   context: "The operator needs to know where to find the transcript.",
   evidence: [{ label: "Receipt instructions", url: "https://github.com/fixture/repo/issues/9" }],
 };
+
 type Exchange = typeof ARCHIVE | typeof RECEIPT;
+
 type ToolCall = { name: string; arguments: object };
 
 function ask(exchange: Exchange): ToolCall {
@@ -74,10 +83,15 @@ function decision(exchange: Exchange, open: boolean) {
 
 export function documentReadResult(messages: CompletionMessage[]): string | undefined {
   const last = messages.at(-1);
-  if (last?.role !== "tool") return undefined;
+  if (last?.role !== "tool") {
+    return undefined;
+  }
+
   return messages
     .at(-2)
-    ?.tool_calls?.some((call) => call.id === last.tool_call_id && call.function.name === READ_TOOL) === true
+    ?.tool_calls?.some(
+      (call) => call.id === last.tool_call_id && call.function.name === READ_TOOL,
+    ) === true
     ? messageText(last)
     : undefined;
 }
@@ -104,9 +118,11 @@ function draft(resolved: Exchange[], pending?: Exchange): ToolCall {
     constraints: "The handoff check uses a disposable checkout.",
     stakeholders: "The operator needs access to the retained evidence.",
     risk: "Archive failure is the recovery case exercised by D1.",
-    "execution-readiness": pending?.question ?? "The work can proceed with the recorded recovery decision.",
+    "execution-readiness":
+      pending?.question ?? "The work can proceed with the recorded recovery decision.",
     harmony: "D1's recovery path preserves the evidence required by R1.",
   };
+
   return {
     name: DRAFT_TOOL,
     arguments: {
@@ -116,7 +132,8 @@ function draft(resolved: Exchange[], pending?: Exchange): ToolCall {
         {
           id: "R1",
           outcome: "The handoff MUST preserve approval evidence.",
-          acceptance: "After approval, the parent bead and both children carry the same plan digest.",
+          acceptance:
+            "After approval, the parent bead and both children carry the same plan digest.",
         },
       ],
       decisions: [
@@ -128,7 +145,8 @@ function draft(resolved: Exchange[], pending?: Exchange): ToolCall {
         domains: [],
         assessments: Object.entries(evidence).map(([propertyId, reason]) => ({
           propertyId,
-          status: propertyId === "execution-readiness" && pending !== undefined ? "open" : "satisfied",
+          status:
+            propertyId === "execution-readiness" && pending !== undefined ? "open" : "satisfied",
           reason,
         })),
       },
@@ -137,27 +155,43 @@ function draft(resolved: Exchange[], pending?: Exchange): ToolCall {
 }
 
 function userTurn(text: string, prompt: string, history: string[]): ToolCall | undefined {
-  if (text.startsWith("Begin Morris discovery"))
+  if (text.startsWith("Begin Morris discovery")) {
     return prompt.includes("Native Pi socrates-ready") ? draft([ARCHIVE]) : draft([], ARCHIVE);
-  if (text === RESUME_DRAFT) return ask(ARCHIVE);
+  }
+
+  if (text === RESUME_DRAFT) {
+    return ask(ARCHIVE);
+  }
+
   if (text === RESUME_ANSWER) {
     assert(prompt.includes(`Operator answer · ${ARCHIVE.answer}`), prompt);
-    return history.filter((item) => item === RESUME_ANSWER).length === 1 ? undefined : draft([ARCHIVE], RECEIPT);
+
+    return history.filter((item) => item === RESUME_ANSWER).length === 1
+      ? undefined
+      : draft([ARCHIVE], RECEIPT);
   }
+
   if (text.startsWith(REFRESH_SPEC)) {
     assert(prompt.includes("Verify the revised Morris receipt"), prompt);
     return draft([ARCHIVE], RECEIPT);
   }
+
   return undefined;
 }
 
 function toolTurn(text: string, history: string[]): ToolCall | undefined {
-  if (text === `Operator answer for ${RECEIPT.id}: ${RECEIPT.answer}`) return draft([ARCHIVE, RECEIPT]);
+  if (text === `Operator answer for ${RECEIPT.id}: ${RECEIPT.answer}`) {
+    return draft([ARCHIVE, RECEIPT]);
+  }
+
   if (
-    (text.startsWith("Draft saved. Resolve") || (text.startsWith("Draft saved.") && text.includes("Open item:"))) &&
+    (text.startsWith("Draft saved. Resolve") ||
+      (text.startsWith("Draft saved.") && text.includes("Open item:"))) &&
     history.includes(RESUME_DRAFT)
-  )
+  ) {
     return ask(RECEIPT);
+  }
+
   return undefined;
 }
 
@@ -166,7 +200,10 @@ export function specificationTool(request: CompletionRequest): ToolCall | undefi
     .filter((message) => message.role === "system")
     .map(messageText)
     .join("\n");
-  if (!prompt.includes("Discovery mode. Wait for operator freeze before drafting tasks.")) return undefined;
+  if (!prompt.includes("Discovery mode. Wait for operator freeze before drafting tasks.")) {
+    return undefined;
+  }
+
   const names = new Set(request.tools?.map((tool) => tool.function.name));
   assert(names.has(DRAFT_TOOL) && names.has("ask_user_question"), JSON.stringify([...names]));
   assert(!names.has("draft_plan") && !names.has("task_submit_result"), JSON.stringify([...names]));
@@ -178,7 +215,10 @@ export function specificationTool(request: CompletionRequest): ToolCall | undefi
   const reading = documentReadResult(request.messages);
   const messages = reading === undefined ? request.messages : request.messages.slice(0, -2);
   const last = messages.at(-1);
-  if (last === undefined) return undefined;
+  if (last === undefined) {
+    return undefined;
+  }
+
   const history = messages.filter((message) => message.role === "user").map(messageText);
   const candidate =
     last.role === "user"
@@ -186,11 +226,20 @@ export function specificationTool(request: CompletionRequest): ToolCall | undefi
       : last.role === "tool"
         ? toolTurn(messageText(last), history)
         : undefined;
-  if (candidate?.name !== DRAFT_TOOL) return candidate;
+  if (candidate?.name !== DRAFT_TOOL) {
+    return candidate;
+  }
+
   assert(names.has(READ_TOOL));
-  if (reading === undefined) return { name: READ_TOOL, arguments: {} };
+  if (reading === undefined) {
+    return { name: READ_TOOL, arguments: {} };
+  }
+
   return {
     ...candidate,
-    arguments: { ...candidate.arguments, expectedRevision: documentRevision(reading, "specification") },
+    arguments: {
+      ...candidate.arguments,
+      expectedRevision: documentRevision(reading, "specification"),
+    },
   };
 }

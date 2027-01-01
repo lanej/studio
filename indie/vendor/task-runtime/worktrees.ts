@@ -8,7 +8,9 @@ import {
 } from "./worktree-contracts.ts";
 
 export type Reservation = z.infer<typeof worktreeReservation>;
+
 export type Allocation = z.infer<typeof worktreeAllocation>;
+
 export interface Worktrees {
   prepare(
     repository: string,
@@ -22,6 +24,7 @@ export interface Worktrees {
     attempting: () => void | Promise<void>,
   ): Promise<Allocation>;
 }
+
 const command = async (
   cwd: string,
   executable: string,
@@ -53,10 +56,13 @@ const inspectTasks = async (cwd: string, executable: string) => {
       error.code !== 1 ||
       !("stdout" in error) ||
       typeof error.stdout !== "string"
-    )
+    ) {
       throw error;
+    }
+
     output = error.stdout;
   }
+
   return z
     .object({
       schema_version: z.literal(1),
@@ -92,10 +98,11 @@ export class WorktreeManager implements Worktrees {
       task.path !== allocation.path ||
       task.branch !== allocation.branch ||
       task.state !== "active"
-    )
+    ) {
       throw new Error(
         "The worktree manager cannot verify this active allocation",
       );
+    }
   }
 
   async prepare(
@@ -105,8 +112,10 @@ export class WorktreeManager implements Worktrees {
     baseRef: string,
     agent = "paseo",
   ): Promise<Reservation> {
-    if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(agent))
+    if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(agent)) {
       throw new Error("Invalid worktree agent slug");
+    }
+
     const listing = await command(repository, "git", [
       "worktree",
       "list",
@@ -117,10 +126,12 @@ export class WorktreeManager implements Worktrees {
       .split("\0")
       .find((line) => line.startsWith("worktree "))
       ?.slice(9);
-    if (primary === undefined || primary === "" || !isAbsolute(primary))
+    if (primary === undefined || primary === "" || !isAbsolute(primary)) {
       throw new Error(
         "Cannot resolve the primary Git checkout for worktree allocation",
       );
+    }
+
     const root = join(primary, ".worktrees");
     try {
       await command(primary, "git", [
@@ -148,8 +159,10 @@ export class WorktreeManager implements Worktrees {
       "--end-of-options",
       `${baseRef}^{commit}`,
     ]);
-    if (!/^[a-f0-9]{40,64}$/.test(baseCommit))
+    if (!/^[a-f0-9]{40,64}$/.test(baseCommit)) {
       throw new Error("The requested base did not resolve to a Git commit");
+    }
+
     return {
       primary,
       root,
@@ -170,27 +183,35 @@ export class WorktreeManager implements Worktrees {
     const owned = rows
       .filter((row) => row.owner_id === holder)
       .map((row) => managedTask.parse(row));
-    if (owned.length > 1)
+    if (owned.length > 1) {
       throw new Error(
         "Multiple managed allocations claim this task; reconcile before launch",
       );
+    }
+
     let allocated: z.infer<typeof managedTask>;
     if (owned.length > 0) {
       const existing = owned[0];
-      if (existing === undefined) throw new Error("Missing managed allocation");
+      if (existing === undefined) {
+        throw new Error("Missing managed allocation");
+      }
+
       allocated = existing;
       if (
         allocated.observation !== "available" ||
         allocated.observed_path !== allocated.path
-      )
+      ) {
         throw new Error(
           "Managed allocation is unavailable or moved; reconcile before launch",
         );
+      }
     } else {
-      if (reservation.attempted)
+      if (reservation.attempted) {
         throw new Error(
           "Worktree acquisition outcome remains unknown; inspect stagehand status before retrying. No second allocation was requested",
         );
+      }
+
       await attempting();
       const response: unknown = JSON.parse(
         await command(primary, this.executable, [
@@ -220,10 +241,12 @@ export class WorktreeManager implements Worktrees {
       // Inventory confirms the protected checkout against the full allocation receipt.
       const inventory = await inspectTasks(primary, this.executable);
       const matching = inventory.filter((row) => row.owner_id === holder);
-      if (matching.length !== 1)
+      if (matching.length !== 1) {
         throw new Error(
           "Cannot confirm the manager allocation; reconcile its owner before retrying",
         );
+      }
+
       allocated = managedTask.parse(matching[0]);
       if (
         allocated.id !== receipt.id ||
@@ -240,6 +263,7 @@ export class WorktreeManager implements Worktrees {
         );
       }
     }
+
     if (
       allocated.state !== "active" ||
       allocated.owner_id !== holder ||
@@ -248,27 +272,33 @@ export class WorktreeManager implements Worktrees {
       !isAbsolute(allocated.path) ||
       resolve(allocated.path) !==
         join(root, `${agent}-${allocated.id.slice(0, 8)}`)
-    )
+    ) {
       throw new Error(
         "Worktree manager returned an unexpected allocation; retain it for reconciliation",
       );
+    }
+
     const actual = await command(allocated.path, "git", [
       "symbolic-ref",
       "-q",
       "HEAD",
     ]);
-    if (actual !== `refs/heads/${branch}`)
+    if (actual !== `refs/heads/${branch}`) {
       throw new Error(
         "Managed checkout branch differs from its task reservation",
       );
+    }
+
     const checkouts = await command(allocated.path, "git", [
       "worktree",
       "list",
       "--porcelain",
       "-z",
     ]);
-    if (checkouts.split("\0")[0] !== `worktree ${primary}`)
+    if (checkouts.split("\0")[0] !== `worktree ${primary}`) {
       throw new Error("Managed checkout belongs to a different repository");
+    }
+
     return worktreeAllocation.parse({
       primary,
       root,

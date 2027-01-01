@@ -3,13 +3,17 @@ import type { ApplicationOptions } from "../../src/application/options.js";
 import { defaultTrackingConfig } from "../../src/tracking/config.js";
 
 // Integration fixtures expose owned components without expanding the CLI's application handle.
-export async function createApplicationFixture(directory: string, options: ApplicationOptions = {}) {
+export async function createApplicationFixture(
+  directory: string,
+  options: ApplicationOptions = {},
+) {
   const config = options.trackingConfig ?? defaultTrackingConfig();
   const assembly = await assembleApplication(directory, {
     ...options,
     trackingConfig: options.pullRequestEventListener ? config : { ...config, eventStreams: false },
   });
   const { runtime, jobs, services, store, inputs, diagnostics, transport } = assembly;
+
   return {
     ...services,
     inputs,

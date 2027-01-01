@@ -12,7 +12,13 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { Attempts, Phase, type Attempt } from "./interactive-attempts.ts";
 import { stateDirectory } from "../config/state.ts";
-import { AgentRole, type ModelSelection, type StudioProfile, loadConfig, requireProfile } from "../config.ts";
+import {
+  AgentRole,
+  type ModelSelection,
+  type StudioProfile,
+  loadConfig,
+  requireProfile,
+} from "../config.ts";
 import { LeadMode } from "../planning/plan.ts";
 import { processFailure, processStart, run } from "../process.ts";
 import { ClaimRefused, owner } from "../tasks/service-contracts.ts";
@@ -40,18 +46,28 @@ async function focus(
   if (record.reservation.primary !== primary || !isDeepStrictEqual(record.check, check)) {
     throw new Error("The existing attempt has a different repository or verification command");
   }
+
   return focusRegisteredPane(record, zellij, service);
 }
 
 export async function taskPaneBeads(project: string): Promise<Set<string>> {
-  if (!(await integrationStatus(await loadConfig(), "zellij")).available) return new Set();
+  if (!(await integrationStatus(await loadConfig(), "zellij")).available) {
+    return new Set();
+  }
+
   const session = process.env["ZELLIJ_SESSION_NAME"];
-  if (session === undefined || session === "") return new Set();
+  if (session === undefined || session === "") {
+    return new Set();
+  }
+
   const directory = stateDirectory();
   try {
     await stat(join(directory, "attempts.sqlite"));
   } catch (error) {
-    if (processFailure(error).code === "ENOENT") return new Set();
+    if (processFailure(error).code === "ENOENT") {
+      return new Set();
+    }
+
     throw error;
   }
   const db = new Attempts(directory, true);
@@ -79,8 +95,12 @@ export async function focusTaskPane(
   if (candidates.length > 0) {
     const service = new TaskBeads(source);
     const current = await service.get(bead);
-    if (expectedAttemptId !== undefined && current.assignee !== owner(expectedAttemptId))
-      throw new Error("The assignment changed. Select the current worker before focusing its pane.");
+    if (expectedAttemptId !== undefined && current.assignee !== owner(expectedAttemptId)) {
+      throw new Error(
+        "The assignment changed. Select the current worker before focusing its pane.",
+      );
+    }
+
     const attempt = candidates.find(
       (candidate) =>
         candidate.bead?.assignee === current.assignee &&
@@ -91,8 +111,10 @@ export async function focusTaskPane(
       const store = new ExecutionStore();
       try {
         const enrolled = store.project(attempt.project);
-        if (!isDeepStrictEqual(enrolled.source, source))
+        if (!isDeepStrictEqual(enrolled.source, source)) {
           throw new Error("This inspector uses a different Beads authority");
+        }
+
         await focusInteractivePane(store.attempt(attempt.id), enrolled.root, signal);
       } finally {
         store.close();
@@ -100,14 +122,24 @@ export async function focusTaskPane(
       return;
     }
   }
+
   const db = new Attempts(stateDirectory(), true);
   try {
     const record = db.latest(source.projectId, bead);
-    if (expectedAttemptId !== undefined && record?.id !== expectedAttemptId)
-      throw new Error("The assignment changed. Select the current worker before focusing its pane.");
-    if (record === null || record.session !== session)
+    if (expectedAttemptId !== undefined && record?.id !== expectedAttemptId) {
+      throw new Error(
+        "The assignment changed. Select the current worker before focusing its pane.",
+      );
+    }
+
+    if (record === null || record.session !== session) {
       throw new Error("This task has no registered Pi pane in the current Zellij session");
-    if (!isDeepStrictEqual(record.source, source)) throw new Error("This inspector uses a different Beads authority");
+    }
+
+    if (!isDeepStrictEqual(record.source, source)) {
+      throw new Error("This inspector uses a different Beads authority");
+    }
+
     await focusRegisteredPane(record, new Zellij(session), new TaskBeads(source), signal);
   } finally {
     db.close();
@@ -125,13 +157,18 @@ async function focusRegisteredPane(
       `Attempt ${record.id} is ${record.phase}. ${record.message}. Inspect indie tasks ${record.bead.id} --json`,
     );
   }
+
   await service.requireCurrent(record.bead, record.revision, record.id);
-  if (record.zellijSocket !== zellij.identity)
+  if (record.zellijSocket !== zellij.identity) {
     throw new Error(
       "This attempt has no binding to the current Zellij server. Inspect the retained attempt before resuming",
     );
+  }
+
   const panes = await zellij.panes();
-  const pane = panes.find((candidate) => candidate.id === record.pane && !candidate.is_plugin && !candidate.exited);
+  const pane = panes.find(
+    (candidate) => candidate.id === record.pane && !candidate.is_plugin && !candidate.exited,
+  );
   if (
     !record.live ||
     record.checkout === null ||
@@ -144,12 +181,16 @@ async function focusRegisteredPane(
       "The registered Pi process or pane has exited or changed. Inspect the retained attempt before resuming",
     );
   }
+
   signal?.throwIfAborted();
   await zellij.focus(record.pane);
   return record;
 }
 
-async function assertTaskModels(selections: ModelSelection[], legacyProfile?: StudioProfile): Promise<void> {
+async function assertTaskModels(
+  selections: ModelSelection[],
+  legacyProfile?: StudioProfile,
+): Promise<void> {
   const agent = getAgentDir();
   const runtime = await ModelRuntime.create({
     authPath: join(agent, "auth.json"),
@@ -157,25 +198,46 @@ async function assertTaskModels(selections: ModelSelection[], legacyProfile?: St
   });
   for (const { provider, model: id } of selections) {
     const model = runtime.getModel(provider, id);
-    if (!model || !runtime.hasConfiguredAuth(model.provider) || !runtimeModelAllowed(legacyProfile, model))
-      throw new Error(`Configure and authenticate ${provider}/${id} in Pi before launching the task`);
+    if (
+      !model ||
+      !runtime.hasConfiguredAuth(model.provider) ||
+      !runtimeModelAllowed(legacyProfile, model)
+    ) {
+      throw new Error(
+        `Configure and authenticate ${provider}/${id} in Pi before launching the task`,
+      );
+    }
   }
 }
 
-function matchesAttempt(command: string | null | undefined, attempt: string, transcript: string | null): boolean {
+function matchesAttempt(
+  command: string | null | undefined,
+  attempt: string,
+  transcript: string | null,
+): boolean {
   const argv = command?.split(/\s+/u) ?? [];
   const marker = argv.indexOf("--session-id");
+
   return (
     (marker >= 0 && argv[marker + 1] === attempt) ||
     (transcript !== null && command?.includes(`--session ${transcript} --`) === true)
   );
 }
 
-async function launchPi(db: Attempts, zellij: Zellij, tab: number, binary: string, record: Attempt): Promise<Attempt> {
+async function launchPi(
+  db: Attempts,
+  zellij: Zellij,
+  tab: number,
+  binary: string,
+  record: Attempt,
+): Promise<Attempt> {
   const { id: attempt, checkout, model } = record;
   const id = record.bead.id;
   const lead = record.leadPlan !== undefined;
-  if (checkout === null) throw new Error("Missing managed checkout");
+  if (checkout === null) {
+    throw new Error("Missing managed checkout");
+  }
+
   const environment = [
     `STUDIO_STATE_DIR=${db.directory}`,
     `STUDIO_ATTEMPT=${attempt}`,
@@ -184,7 +246,9 @@ async function launchPi(db: Attempts, zellij: Zellij, tab: number, binary: strin
   ];
   for (const key of ["PI_CODING_AGENT_DIR", "STUDIO_CONFIG", "PATH"]) {
     const value = process.env[key];
-    if (value !== undefined) environment.push(`${key}=${value}`);
+    if (value !== undefined) {
+      environment.push(`${key}=${value}`);
+    }
   }
   const args = [
     ...environment,
@@ -217,17 +281,27 @@ async function launchPi(db: Attempts, zellij: Zellij, tab: number, binary: strin
         matchesAttempt(candidate.terminal_command, attempt, record.transcript),
     );
     const [recovered] = matching;
-    if (matching.length !== 1 || !recovered) throw error;
+    if (matching.length !== 1 || !recovered) {
+      throw error;
+    }
+
     pane = recovered.id;
   }
   const deadline = Date.now() + 15000;
   do {
     const observed = db.get(attempt);
-    if (observed.phase === Phase.Reconcile) throw new Error(observed.message);
+    if (observed.phase === Phase.Reconcile) {
+      throw new Error(observed.message);
+    }
+
     if (observed.pid !== null) {
-      if (observed.pane !== pane) throw new Error("Pi registered a different Zellij pane");
+      if (observed.pane !== pane) {
+        throw new Error("Pi registered a different Zellij pane");
+      }
+
       return observed;
     }
+
     await delay(100);
   } while (Date.now() < deadline);
   throw new Error("Native Pi registration is pending. Inspect the attempt before retrying");
@@ -238,7 +312,10 @@ export function processIsGone(pid: number): boolean {
     process.kill(pid, 0);
     return false;
   } catch (error) {
-    if (z.object({ code: z.literal("ESRCH") }).safeParse(error).success) return true;
+    if (z.object({ code: z.literal("ESRCH") }).safeParse(error).success) {
+      return true;
+    }
+
     throw error;
   }
 }
@@ -247,7 +324,10 @@ export async function resumeLead(bead: string, targetTab?: number): Promise<Atte
   const config = await loadConfig();
   await requireIntegration(config, "zellij");
   const managerExecutable = await requireIntegration(config, "worktrees");
-  if (!config.beadsService) throw new Error("Configure the Beads service before resuming");
+  if (!config.beadsService) {
+    throw new Error("Configure the Beads service before resuming");
+  }
+
   const db = new Attempts(stateDirectory());
   try {
     const record = db.latest(config.beadsService.projectId, bead);
@@ -258,15 +338,23 @@ export async function resumeLead(bead: string, targetTab?: number): Promise<Atte
       record.revision === null ||
       record.transcript === null ||
       record.pid === null ||
-      (record.phase !== Phase.Running && record.phase !== Phase.Verified && record.phase !== Phase.CheckFailed)
-    )
+      (record.phase !== Phase.Running &&
+        record.phase !== Phase.Verified &&
+        record.phase !== Phase.CheckFailed)
+    ) {
       throw new Error("No settled, resumable lead attempt is recorded");
-    const session = z.string().min(1, "Resume from a live Zellij session").parse(process.env["ZELLIJ_SESSION_NAME"]);
+    }
+
+    const session = z
+      .string()
+      .min(1, "Resume from a live Zellij session")
+      .parse(process.env["ZELLIJ_SESSION_NAME"]);
     const zellij = new Zellij(session);
     const service = new TaskBeads(record.source);
     if (!processIsGone(record.pid)) {
       return await focus(record, zellij, service, record.reservation.primary, record.check);
     }
+
     const checkout = record.checkout;
     if (
       (
@@ -274,13 +362,18 @@ export async function resumeLead(bead: string, targetTab?: number): Promise<Atte
           cwd: checkout.path,
         })
       ).trim() !== (await realpath(checkout.path)) ||
-      (await run("git", ["branch", "--show-current"], { cwd: checkout.path })).trim() !== checkout.branch ||
+      (await run("git", ["branch", "--show-current"], { cwd: checkout.path })).trim() !==
+        checkout.branch ||
       !(await stat(record.transcript)).isFile()
-    )
+    ) {
       throw new Error("The managed checkout or Pi transcript no longer matches the attempt");
+    }
+
     await new WorktreeManager(managerExecutable).requireAllocation(checkout);
-    if (record.leadPlan.mode === LeadMode.Applying)
+    if (record.leadPlan.mode === LeadMode.Applying) {
       throw new Error("The plan batch needs reconciliation before resuming");
+    }
+
     await service.requireCurrent(record.bead, record.revision, record.id);
     await assertTaskModels([record.model], record.profile);
     const [binary, tab] = await Promise.all([piExecutable(), zellij.launchTab(targetTab)]);
@@ -292,8 +385,10 @@ export async function resumeLead(bead: string, targetTab?: number): Promise<Atte
         row.phase !== phase ||
         row.revision !== record.revision ||
         !processIsGone(previousPid)
-      )
+      ) {
         throw new Error("The lead changed before resume admission");
+      }
+
       row.resumePhase = phase;
       row.phase = Phase.Launching;
       row.session = session;
@@ -307,9 +402,13 @@ export async function resumeLead(bead: string, targetTab?: number): Promise<Atte
       return await launchPi(db, zellij, tab, binary, pending);
     } catch (error) {
       db.change(record.id, (row) => {
-        if (row.pid !== null) return;
+        if (row.pid !== null) {
+          return;
+        }
+
         row.phase = Phase.Reconcile;
-        row.message = "Resume outcome uncertain. Inspect the Pi pane and transcript before retrying";
+        row.message =
+          "Resume outcome uncertain. Inspect the Pi pane and transcript before retrying";
       });
       throw error;
     }
@@ -318,16 +417,27 @@ export async function resumeLead(bead: string, targetTab?: number): Promise<Atte
   }
 }
 
-export async function startTask(id: string, check: string[], targetTab?: number, lead = true): Promise<Attempt> {
+export async function startTask(
+  id: string,
+  check: string[],
+  targetTab?: number,
+  lead = true,
+): Promise<Attempt> {
   const config = await loadConfig();
   await requireIntegration(config, "zellij");
   const managerExecutable = await requireIntegration(config, "worktrees");
   const source = config.beadsService;
-  if (!source) throw new Error("Configure beadsService.url and beadsService.projectId to start a native bead");
+  if (!source) {
+    throw new Error("Configure beadsService.url and beadsService.projectId to start a native bead");
+  }
+
   const service = new TaskBeads(source);
   const bead = await service.get(id);
   await service.requireDeliveryLaunch(bead, lead);
-  const session = z.string().min(1, "Start from the target Zellij session").parse(process.env["ZELLIJ_SESSION_NAME"]);
+  const session = z
+    .string()
+    .min(1, "Start from the target Zellij session")
+    .parse(process.env["ZELLIJ_SESSION_NAME"]);
   const zellij = new Zellij(session);
   const attempt = randomUUID();
   const manager = new WorktreeManager(managerExecutable);
@@ -341,19 +451,31 @@ export async function startTask(id: string, check: string[], targetTab?: number,
   try {
     const last = db.latest(source.projectId, id);
     if (bead.status === "closed") {
-      if (last?.verification?.exitCode === 0 && (await service.closedWith(id, last.id, last.verification))) {
+      if (
+        last?.verification?.exitCode === 0 &&
+        (await service.closedWith(id, last.id, last.verification))
+      ) {
         return db.change(last.id, (row) => {
           row.phase = Phase.Closed;
           row.message = "Beads confirmed the verified result";
         });
       }
+
       throw new Error("This bead is already closed");
     }
+
     if (last && ![Phase.Closed, Phase.Archived, Phase.Rejected].includes(last.phase)) {
-      if ((last.leadPlan !== undefined) !== lead) throw new Error("The existing attempt has a different session role");
+      if ((last.leadPlan !== undefined) !== lead) {
+        throw new Error("The existing attempt has a different session role");
+      }
+
       return await focus(last, zellij, service, reservation.primary, check);
     }
-    if (bead.status !== "open" || bead.assignee !== "") throw new Error("The bead must be open and unclaimed");
+
+    if (bead.status !== "open" || bead.assignee !== "") {
+      throw new Error("The bead must be open and unclaimed");
+    }
+
     const profile = requireProfile(config);
     const model = profile[lead ? AgentRole.Lead : AgentRole.Worker];
     await assertTaskModels(lead ? [model, profile.explorer, profile.reviewer] : [model]);
@@ -380,11 +502,17 @@ export async function startTask(id: string, check: string[], targetTab?: number,
     };
     if (!db.reserve(initial)) {
       const existing = db.latest(source.projectId, id);
-      if (existing === null) throw new Error("The active attempt could not be identified");
-      if ((existing.leadPlan !== undefined) !== lead)
+      if (existing === null) {
+        throw new Error("The active attempt could not be identified");
+      }
+
+      if ((existing.leadPlan !== undefined) !== lead) {
         throw new Error("The existing attempt has a different session role");
+      }
+
       return await focus(existing, zellij, service, reservation.primary, check);
     }
+
     try {
       const revision = await service.claim(bead, attempt);
       db.change(attempt, (row) => {
@@ -408,7 +536,10 @@ export async function startTask(id: string, check: string[], targetTab?: number,
       const message = cause instanceof Error ? cause.message : String(cause);
       // A read immediately after a transport failure can outrun the original claim.
       db.change(attempt, (row) => {
-        if (row.pid !== null) return;
+        if (row.pid !== null) {
+          return;
+        }
+
         row.phase = cause instanceof ClaimRefused ? Phase.Rejected : Phase.Reconcile;
         row.message = message;
       });

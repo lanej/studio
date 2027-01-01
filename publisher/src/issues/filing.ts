@@ -20,12 +20,21 @@ export async function fileIssue(
   state: string,
   { repository, title, body, requestId }: FilingRequest,
 ): Promise<{ url: string; requestId: string }> {
-  if (!/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u.test(repository))
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u.test(repository)) {
     throw new Error("Expected --repo OWNER/REPO on GitHub");
-  if (title.trim() === "" || /[\r\n]/u.test(title) || title.includes("\0"))
+  }
+
+  if (title.trim() === "" || /[\r\n]/u.test(title) || title.includes("\0")) {
     throw new Error("Provide a nonempty, single-line title");
-  if (body.trim() === "") throw new Error("The report body is empty");
-  if (!/^[\w.-]{1,128}$/u.test(requestId)) throw new Error("Invalid filing request ID");
+  }
+
+  if (body.trim() === "") {
+    throw new Error("The report body is empty");
+  }
+
+  if (!/^[\w.-]{1,128}$/u.test(requestId)) {
+    throw new Error("Invalid filing request ID");
+  }
 
   const repo = repository.toLowerCase();
   const hash = digest(JSON.stringify([repo, title, body]));
@@ -46,17 +55,28 @@ export async function fileIssue(
   const save = db.prepare(
     "UPDATE filings SET candidate = ?, verified = ? WHERE id = ? AND digest = ? AND verified = 0",
   );
-  const forget = db.prepare("DELETE FROM filings WHERE id = ? AND digest = ? AND candidate IS NULL AND verified = 0");
+  const forget = db.prepare(
+    "DELETE FROM filings WHERE id = ? AND digest = ? AND candidate IS NULL AND verified = 0",
+  );
   const tracker = new GitHubIssueTracker();
   let row = lookup.get(requestId);
   let url: string | undefined;
   if (row === undefined) {
     const attempt = { claimed: false };
     try {
-      url = await tracker.createIssue(repo, marker, title, body, AbortSignal.timeout(30_000), () => {
-        attempt.claimed = Number(claim.run(requestId, hash).changes) === 1;
-        if (!attempt.claimed) throw new Error("Issue filing request is already recorded");
-      });
+      url = await tracker.createIssue(
+        repo,
+        marker,
+        title,
+        body,
+        AbortSignal.timeout(30_000),
+        () => {
+          attempt.claimed = Number(claim.run(requestId, hash).changes) === 1;
+          if (!attempt.claimed) {
+            throw new Error("Issue filing request is already recorded");
+          }
+        },
+      );
       save.run(url, 0, requestId, hash);
       row = lookup.get(requestId);
     } catch (error) {
@@ -64,6 +84,7 @@ export async function fileIssue(
         forget.run(requestId, hash);
         throw error;
       }
+
       if (
         attempt.claimed &&
         error instanceof GitHubHTTPError &&
@@ -77,28 +98,47 @@ export async function fileIssue(
           },
         );
       }
+
       row = lookup.get(requestId);
-      if (row === undefined) throw error;
+      if (row === undefined) {
+        throw error;
+      }
     }
   }
+
   if (row !== undefined) {
-    if (row["digest"] !== hash) throw new Error("Filing request ID already belongs to different input");
+    if (row["digest"] !== hash) {
+      throw new Error("Filing request ID already belongs to different input");
+    }
+
     if (typeof row["candidate"] === "string") {
       url = row["candidate"];
-      if (row["verified"] === 1) return { url, requestId };
+      if (row["verified"] === 1) {
+        return { url, requestId };
+      }
     }
   }
+
   try {
     const signal = AbortSignal.timeout(30_000);
     url ??= await tracker.findCreatedIssue(repo, marker, signal);
-    if (url === undefined) throw new Error("GitHub issue is not visible yet");
+    if (url === undefined) {
+      throw new Error("GitHub issue is not visible yet");
+    }
+
     await tracker.verifyCreatedIssue(repo, url, marker, title, body, signal);
     save.run(url, 1, requestId, hash);
     return { url, requestId };
   } catch (error) {
     const confirmed = lookup.get(requestId);
-    if (confirmed?.["digest"] === hash && confirmed["verified"] === 1 && typeof confirmed["candidate"] === "string")
+    if (
+      confirmed?.["digest"] === hash &&
+      confirmed["verified"] === 1 &&
+      typeof confirmed["candidate"] === "string"
+    ) {
       return { url: confirmed["candidate"], requestId };
+    }
+
     throw new Error(
       `Issue filing is unconfirmed. Retry with --request-id ${requestId} and the same report to check GitHub.`,
       {

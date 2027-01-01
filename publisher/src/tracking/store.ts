@@ -78,7 +78,9 @@ export class TrackingStore {
     private observedMerge: (pr: TrackedPR) => void,
   ) {
     createRepositoryRenameTable(db);
-    db.exec("CREATE INDEX IF NOT EXISTS deliveries_by_recipient ON deliveries(recipient_agent_id,id,action_id,state)");
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS deliveries_by_recipient ON deliveries(recipient_agent_id,id,action_id,state)",
+    );
     this.observations = new SQLiteObservationRepository(db);
     this.subscriptions = new Subscriptions(db, now, (id) => this.agent(id), notificationRepository);
     this.inbox = new AgentInbox(notificationRepository);
@@ -87,20 +89,30 @@ export class TrackingStore {
     this.transaction(() => {
       const observations = new Map(this.prs().map((pr) => [pr.id, pr.observation]));
       for (const action of this.actions()) {
-        if (!unfinished(action)) continue;
+        if (!unfinished(action)) {
+          continue;
+        }
+
         const observation = observations.get(action.prId);
         if (observation && prLifecycle(observation.lifecycle) === PRLifecycle.Merged) {
           const progress = this.closeProgress(action, observation);
           if (progress) {
-            this.saveAction({ ...action, progress, updatedAt: this.now() }, `action_${progress.state}`);
+            this.saveAction(
+              { ...action, progress, updatedAt: this.now() },
+              `action_${progress.state}`,
+            );
             this.cancelDeliveries(action.id, "PR merged");
           }
+
           continue;
         }
+
         if (
           unfinished(action) &&
-          ((action.blocker.kind === "check_results" && action.blocker.state === CheckWatchState.Superseded) ||
-            (action.blocker.kind === "review_feedback" && !actionableFeedback(action.blocker.feedback)))
+          ((action.blocker.kind === "check_results" &&
+            action.blocker.state === CheckWatchState.Superseded) ||
+            (action.blocker.kind === "review_feedback" &&
+              !actionableFeedback(action.blocker.feedback)))
         ) {
           this.saveAction(
             {
@@ -159,21 +171,31 @@ export class TrackingStore {
 
   agent(id: string): AgentRef {
     const row = (this.agentById ??= this.db.prepare("SELECT * FROM agent_refs WHERE id=?")).get(id);
-    if (!row) throw new Error("Agent not found");
+    if (!row) {
+      throw new Error("Agent not found");
+    }
+
     return this.agentRow(row);
   }
 
   sessionAgent(harness: string, sessionId: string, endpoint?: string): string {
-    if (harness === "" || sessionId === "") throw new Error("Invalid agent session context");
+    if (harness === "" || sessionId === "") {
+      throw new Error("Invalid agent session context");
+    }
+
     const rows = this.db
-      .prepare("SELECT id FROM agent_refs WHERE harness=? AND session_id=? AND (? IS NULL OR endpoint=?) LIMIT 2")
+      .prepare(
+        "SELECT id FROM agent_refs WHERE harness=? AND session_id=? AND (? IS NULL OR endpoint=?) LIMIT 2",
+      )
       .all(harness, sessionId, endpoint ?? null, endpoint ?? null);
-    if (rows.length !== 1)
+    if (rows.length !== 1) {
       throw new Error(
         rows.length === 0
           ? "Invalid agent session: not registered"
           : "Invalid agent session: ambiguous; specify --endpoint or --agent-id",
       );
+    }
+
     return String(rows[0]?.["id"]);
   }
 
@@ -189,8 +211,10 @@ export class TrackingStore {
       t.sessionId.length > 200 ||
       t.endpoint.length > 200 ||
       (t.label?.length ?? 0) > 200
-    )
+    ) {
       throw new Error("Invalid or unsupported agent target");
+    }
+
     this.db
       .prepare(
         "INSERT INTO agent_refs(id,harness,endpoint,session_id,label) VALUES(?,?,?,?,?) ON CONFLICT(harness,endpoint,session_id) DO NOTHING",
@@ -199,7 +223,10 @@ export class TrackingStore {
     const agent = this.agents().find(
       (a) => a.harness === t.harness && a.endpoint === t.endpoint && a.sessionId === t.sessionId,
     );
-    if (!agent) throw new Error("Agent registration was not persisted");
+    if (!agent) {
+      throw new Error("Agent registration was not persisted");
+    }
+
     return agent;
   }
 
@@ -211,11 +238,16 @@ export class TrackingStore {
 
   reconcileCachedRetirement(): void {
     this.transaction(() => {
-      for (const pr of this.prs())
-        if (pr.enabled && pr.observation && prLifecycle(pr.observation.lifecycle) === PRLifecycle.Merged) {
+      for (const pr of this.prs()) {
+        if (
+          pr.enabled &&
+          pr.observation &&
+          prLifecycle(pr.observation.lifecycle) === PRLifecycle.Merged
+        ) {
           this.observedMerge(pr);
           this.retirement.cachedMergedInside(pr.id, pr.observation);
         }
+      }
     });
   }
 
@@ -247,6 +279,7 @@ export class TrackingStore {
 
   private trackedPR(r: Row): TrackedPR {
     const observation = this.observations.latest(String(r["id"]));
+
     return {
       ...this.decodePRContext(r),
       ...(!observation ? {} : { observation }),
@@ -275,11 +308,17 @@ export class TrackingStore {
   }
 
   private prRow(id: string) {
-    if (id.startsWith("https://github.com/")) id = this.currentURL(id);
+    if (id.startsWith("https://github.com/")) {
+      id = this.currentURL(id);
+    }
+
     const row = (this.prByIdentity ??= this.db.prepare(
       "SELECT * FROM tracked_prs WHERE rowid=(SELECT min(rowid) FROM (SELECT rowid FROM tracked_prs WHERE id=? UNION ALL SELECT rowid FROM tracked_prs WHERE url=?))",
     )).get(id, id);
-    if (!row) throw new Error("Tracked PR not found");
+    if (!row) {
+      throw new Error("Tracked PR not found");
+    }
+
     return row;
   }
 
@@ -297,6 +336,7 @@ export class TrackingStore {
 
   renamedPRURL(url: string): string | undefined {
     const { owner, repository } = parseGitHubPR(url);
+
     return this.db
       .prepare("SELECT 1 FROM tracked_repository_aliases WHERE current_name=? LIMIT 1")
       .get(`${owner}/${repository}`)
@@ -312,8 +352,14 @@ export class TrackingStore {
   migrateRepository(rename: RepositoryRename): number {
     return this.transaction(() => {
       const migrated = migrateRepositoryRename(this.db, rename);
-      if (migrated > 0)
-        this.event("repository_renamed", `${rename.from} became ${rename.to} (${String(rename.repositoryId)})`, "");
+      if (migrated > 0) {
+        this.event(
+          "repository_renamed",
+          `${rename.from} became ${rename.to} (${String(rename.repositoryId)})`,
+          "",
+        );
+      }
+
       return migrated;
     });
   }
@@ -323,20 +369,30 @@ export class TrackingStore {
       const { owner, repository, pull } = parseGitHubPR(url);
       const name = `${owner.toLowerCase()}/${repository.toLowerCase()}`;
       const renamed = previousRepositoryName(this.db, name);
-      if (renamed !== undefined)
+      if (renamed !== undefined) {
         throw new Error(`Enroll with the current URL: https://github.com/${renamed}/pull/${pull}`);
+      }
+
       const existing = this.prContextByURL(url);
       const agent = this.register(target);
       if (existing) {
-        if (existing.ownerAgentId !== agent.id) throw new Error("PR already has another owner; use assign");
+        if (existing.ownerAgentId !== agent.id) {
+          throw new Error("PR already has another owner; use assign");
+        }
+
         if (!existing.enabled || existing.state === TrackingState.Archived) {
           this.retirement.resumeInside(existing.id);
           this.event("pr_retracked", "Tracking resumed", existing.id);
-          for (const a of this.actions().filter((a) => a.prId === existing.id && a.progress.state === ActionState.Open))
+          for (const a of this.actions().filter(
+            (a) => a.prId === existing.id && a.progress.state === ActionState.Open,
+          )) {
             this.enqueue(a);
+          }
         }
+
         return this.pr(existing.id);
       }
+
       const id = randomUUID(),
         at = this.now();
       this.db
@@ -359,7 +415,9 @@ export class TrackingStore {
 
   unfinishedActions(): Action[] {
     return this.db
-      .prepare("SELECT * FROM actions WHERE state IN ('open','acknowledged','working') ORDER BY rowid")
+      .prepare(
+        "SELECT * FROM actions WHERE state IN ('open','acknowledged','working') ORDER BY rowid",
+      )
       .all()
       .map((row) => this.trackedAction(row));
   }
@@ -392,9 +450,15 @@ export class TrackingStore {
           .all()
           .map((value) => String(value["id"])),
       );
-      if (resolved !== undefined) row = query.get(resolved);
+      if (resolved !== undefined) {
+        row = query.get(resolved);
+      }
     }
-    if (!row) throw new Error("Action not found");
+
+    if (!row) {
+      throw new Error("Action not found");
+    }
+
     return this.trackedAction(row);
   }
 
@@ -420,7 +484,10 @@ export class TrackingStore {
         a.createdAt,
         a.updatedAt,
       );
-    const actor = kind === "action_progress" && "agentId" in a.progress ? this.agent(a.progress.agentId) : undefined;
+    const actor =
+      kind === "action_progress" && "agentId" in a.progress
+        ? this.agent(a.progress.agentId)
+        : undefined;
     const context = actionContext({
       state: a.progress.state,
       prUrl: this.pr(a.prId).url,
@@ -475,7 +542,9 @@ export class TrackingStore {
         deliveryId: storedText(r["delivery_id"]),
         number: storedInteger(r["number"]),
         startedAt: storedInteger(r["started_at_ms"]),
-        ...(r["harness_version"] === null ? {} : { harnessVersion: storedText(r["harness_version"]) }),
+        ...(r["harness_version"] === null
+          ? {}
+          : { harnessVersion: storedText(r["harness_version"]) }),
         outcome: stored(deliveryOutcome, r["outcome_json"]),
       }));
   }
@@ -505,7 +574,14 @@ export class TrackingStore {
       .prepare(
         "INSERT INTO delivery_attempts(delivery_id,number,started_at_ms,harness_version,outcome,outcome_json) VALUES(?,?,?,?,?,?) ON CONFLICT(delivery_id,number) DO UPDATE SET harness_version=excluded.harness_version,outcome=excluded.outcome,outcome_json=excluded.outcome_json",
       )
-      .run(a.deliveryId, a.number, a.startedAt, a.harnessVersion ?? null, a.outcome.state, JSON.stringify(a.outcome));
+      .run(
+        a.deliveryId,
+        a.number,
+        a.startedAt,
+        a.harnessVersion ?? null,
+        a.outcome.state,
+        JSON.stringify(a.outcome),
+      );
   }
 
   replaceUnsentDelivery(delivery: Delivery, reason: string): void {
@@ -520,7 +596,9 @@ export class TrackingStore {
   }
 
   private enqueue(a: Action): void {
-    for (const participant of this.subscriptions.list(this.pr(a.prId))) this.enqueueFor(a, participant.agentId);
+    for (const participant of this.subscriptions.list(this.pr(a.prId))) {
+      this.enqueueFor(a, participant.agentId);
+    }
   }
 
   private enqueueFor(a: Action, recipientAgentId: string): void {
@@ -531,8 +609,10 @@ export class TrackingStore {
           d.recipientAgentId === recipientAgentId &&
           d.progress.state !== DeliveryState.Cancelled,
       )
-    )
+    ) {
       return;
+    }
+
     const at = this.now();
     this.saveDelivery(
       {
@@ -563,6 +643,7 @@ export class TrackingStore {
         : item.state === "failed" || item.state === "interrupted"
           ? "unavailable"
           : "pending";
+
     return {
       ...actionNotice(action, pr.url, status),
       ...(current ? { assessmentId: item.id, head: item.input.headSha } : {}),
@@ -573,11 +654,19 @@ export class TrackingStore {
   prepareSafeRecovery(): void {
     this.transaction(() => {
       this.inbox.recoverWorkflows();
-      const messages = new Map(this.inbox.legacyActionMessages().map((message) => [message.id, message]));
-      if (messages.size === 0) return;
+      const messages = new Map(
+        this.inbox.legacyActionMessages().map((message) => [message.id, message]),
+      );
+      if (messages.size === 0) {
+        return;
+      }
+
       for (const delivery of this.deliveries()) {
         const message = messages.get(delivery.id);
-        if (!message) continue;
+        if (!message) {
+          continue;
+        }
+
         const action = this.action(delivery.actionId),
           pr = this.pr(action.prId);
         const id = this.inbox.newMessageId(),
@@ -592,7 +681,7 @@ export class TrackingStore {
                 attempt.outcome.state === "uncertain" ||
                 attempt.outcome.state === "sending"),
           );
-        if (!uncertain)
+        if (!uncertain) {
           this.saveDelivery(
             {
               ...delivery,
@@ -605,6 +694,8 @@ export class TrackingStore {
             },
             "legacy_notification_retired",
           );
+        }
+
         this.saveDelivery(
           {
             id,
@@ -618,7 +709,10 @@ export class TrackingStore {
         );
         const notice = {
           ...actionNotice(action, pr.url),
-          role: delivery.recipientAgentId === action.ownerAgentId ? ("owner" as const) : ("observer" as const),
+          role:
+            delivery.recipientAgentId === action.ownerAgentId
+              ? ("owner" as const)
+              : ("observer" as const),
         };
         this.inbox.freezeNotice(id, notice);
         this.inbox.record(id, this.inbox.render(id, notice));
@@ -627,12 +721,18 @@ export class TrackingStore {
     });
   }
 
-  notifyAssessment(action: Action, status: SafeNotice["assessment"], assessment: { id: string; head: string }): void {
+  notifyAssessment(
+    action: Action,
+    status: SafeNotice["assessment"],
+    assessment: { id: string; head: string },
+  ): void {
     const deliveries = this.deliveries().filter((delivery) => delivery.actionId === action.id);
     const pr = this.pr(action.prId);
     for (const participant of this.subscriptions.list(pr)) {
       const role = participant.agentId === action.ownerAgentId ? "owner" : "observer";
-      const previous = deliveries.filter((delivery) => delivery.recipientAgentId === participant.agentId);
+      const previous = deliveries.filter(
+        (delivery) => delivery.recipientAgentId === participant.agentId,
+      );
       // A fresh head can invalidate the assessment while the comment revision stays the same.
       if (
         action.blocker.kind === "review_feedback" &&
@@ -640,6 +740,7 @@ export class TrackingStore {
         previous.some((delivery) => {
           const message = this.inbox.get(delivery.id);
           const notice = message?.notice;
+
           return (
             message?.acknowledgedAt !== undefined &&
             notice?.assessment === "completed" &&
@@ -649,8 +750,9 @@ export class TrackingStore {
           );
         }) &&
         !previous.some((delivery) => this.inbox.notice(delivery.id)?.assessmentId === assessment.id)
-      )
+      ) {
         continue;
+      }
 
       const at = this.now(),
         id = this.inbox.newMessageId();
@@ -674,7 +776,10 @@ export class TrackingStore {
       this.inbox.freezeNotice(id, notice);
       this.inbox.record(id, this.inbox.render(id, notice));
       for (const old of previous) {
-        if (this.inbox.isReplaced(old.id)) continue;
+        if (this.inbox.isReplaced(old.id)) {
+          continue;
+        }
+
         this.inbox.supersede(old.id, id);
       }
     }
@@ -685,8 +790,10 @@ export class TrackingStore {
       if (
         delivery.progress.state === DeliveryState.Cancelled ||
         this.inbox.notice(delivery.id)?.assessmentId !== assessmentId
-      )
+      ) {
         continue;
+      }
+
       this.saveDelivery(
         {
           ...delivery,
@@ -711,11 +818,17 @@ export class TrackingStore {
       const pr = this.pr(id),
         agent = this.register(target);
       if (this.subscriptions.addInside(pr, agent.id)) {
-        for (const action of this.actions().filter((a) => a.prId === pr.id && unfinished(a)))
+        for (const action of this.actions().filter((a) => a.prId === pr.id && unfinished(a))) {
           this.enqueueFor(action, agent.id);
+        }
         this.subscriptions.publishInside(pr);
-        this.event("pr_subscribed", `${compact(agent.label ?? agent.harness, 120)} joined as observer`, pr.id);
+        this.event(
+          "pr_subscribed",
+          `${compact(agent.label ?? agent.harness, 120)} joined as observer`,
+          pr.id,
+        );
       }
+
       return this.participants(pr.id);
     });
   }
@@ -727,14 +840,17 @@ export class TrackingStore {
           agentId,
           this.agents().map((a) => a.id),
         );
-      if (full === undefined) throw new Error("Agent not found");
+      if (full === undefined) {
+        throw new Error("Agent not found");
+      }
+
       if (this.subscriptions.removeInside(pr, full)) {
         for (const delivery of this.deliveries().filter(
           (d) =>
             d.recipientAgentId === full &&
             this.action(d.actionId).prId === pr.id &&
             d.progress.state !== DeliveryState.Cancelled,
-        ))
+        )) {
           this.saveDelivery(
             {
               ...delivery,
@@ -747,6 +863,7 @@ export class TrackingStore {
             },
             "delivery_cancelled",
           );
+        }
         this.subscriptions.publishInside(pr);
         this.event(
           "pr_unsubscribed",
@@ -754,6 +871,7 @@ export class TrackingStore {
           pr.id,
         );
       }
+
       return this.participants(pr.id);
     });
   }
@@ -765,13 +883,16 @@ export class TrackingStore {
       });
       return;
     }
+
     const action = this.action(actionId);
     if (
       action.blocker.kind !== "check_results" ||
       action.blocker.state !== CheckWatchState.Completed ||
       !action.blocker.checks.every(successfulCheck)
-    )
+    ) {
       throw new Error("Invalid completion replacement");
+    }
+
     this.cancelDeliveries(actionId, "Replaced by an immutable readiness notice", true, recipients);
   }
 
@@ -792,7 +913,7 @@ export class TrackingStore {
           DeliveryState.Uncertain,
           DeliveryState.Unavailable,
         ].includes(d.progress.state),
-    ))
+    )) {
       this.saveDelivery(
         {
           ...d,
@@ -801,13 +922,17 @@ export class TrackingStore {
         },
         "delivery_cancelled",
       );
+    }
   }
 
   assign(id: string, target: AgentTarget): TrackedPR {
     return this.transaction(() => {
       const p = this.pr(id),
         agent = this.register(target);
-      if (p.ownerAgentId === agent.id) return p;
+      if (p.ownerAgentId === agent.id) {
+        return p;
+      }
+
       this.db
         .prepare("UPDATE tracked_prs SET owner_agent_id=?,updated_at_ms=? WHERE id=?")
         .run(agent.id, this.now(), p.id);
@@ -820,7 +945,9 @@ export class TrackingStore {
           updatedAt: this.now(),
         };
         this.saveAction(next, "action_reassigned");
-        if (p.enabled) this.enqueue(next);
+        if (p.enabled) {
+          this.enqueue(next);
+        }
       }
       this.subscriptions.publishInside(this.pr(p.id));
       this.event("pr_assigned", "Ownership reassigned", p.id);
@@ -832,17 +959,27 @@ export class TrackingStore {
     return this.transaction(() => {
       const p = this.pr(id);
       this.retirement.disableInside(p.id);
-      for (const a of this.actions().filter((a) => a.prId === p.id)) this.cancelDeliveries(a.id, "PR untracked");
+      for (const a of this.actions().filter((a) => a.prId === p.id)) {
+        this.cancelDeliveries(a.id, "PR untracked");
+      }
       this.checks.cancel(p.id);
       this.event("pr_untracked", "Tracking disabled", p.id);
       return this.pr(p.id);
     });
   }
 
-  observe(id: string, input: ObservationInput, config: TrackingConfig, expectedEpoch?: number): TrackedPR {
+  observe(
+    id: string,
+    input: ObservationInput,
+    config: TrackingConfig,
+    expectedEpoch?: number,
+  ): TrackedPR {
     return this.transaction(() => {
       const p = this.pr(id);
-      if (!p.enabled || (expectedEpoch !== undefined && p.trackingEpoch !== expectedEpoch)) return p;
+      if (!p.enabled || (expectedEpoch !== undefined && p.trackingEpoch !== expectedEpoch)) {
+        return p;
+      }
+
       const o = this.observations.append(p.id, input);
       this.db
         .prepare(
@@ -860,13 +997,19 @@ export class TrackingStore {
       const observedFindings = findings(o, p.url);
       const watches = this.checks.observe(
         o,
-        p.state === TrackingState.Archived || (p.state === TrackingState.Draining && !terminalPR(o.lifecycle)),
+        p.state === TrackingState.Archived ||
+          (p.state === TrackingState.Draining && !terminalPR(o.lifecycle)),
       );
       const existing = this.actions(p.id);
       const reported = [...existing, ...observedFindings];
-      const checkResults = watches.flatMap((watch) => checkWatchFindings(watch, o, p.url, reported));
+      const checkResults = watches.flatMap((watch) =>
+        checkWatchFindings(watch, o, p.url, reported),
+      );
       for (const f of [...observedFindings, ...checkResults]) {
-        if (alreadyReported(f, existing)) continue;
+        if (alreadyReported(f, existing)) {
+          continue;
+        }
+
         const at = this.now(),
           a: Action = {
             id: randomUUID(),
@@ -883,7 +1026,10 @@ export class TrackingStore {
         existing.push(a);
         this.enqueue(a);
       }
-      if (prLifecycle(o.lifecycle) === PRLifecycle.Merged) this.observedMerge({ ...p, observation: o });
+      if (prLifecycle(o.lifecycle) === PRLifecycle.Merged) {
+        this.observedMerge({ ...p, observation: o });
+      }
+
       this.retirement.observeInside(p.id, o);
       return this.pr(p.id);
     });
@@ -891,7 +1037,9 @@ export class TrackingStore {
 
   private closeProgress(action: Action, observation: PRObservation) {
     const openedOnTerminalPR =
-      action.blocker.kind === "review_feedback" && terminalPR(this.observations.lifecycle(action.openedObservationId));
+      action.blocker.kind === "review_feedback" &&
+      terminalPR(this.observations.lifecycle(action.openedObservationId));
+
     return closeProgress(action, observation, this.now(), openedOnTerminalPR, () =>
       action.blocker.kind === "check_failed"
         ? this.observations.check(action.openedObservationId, action.blocker.sourceId)
@@ -899,7 +1047,11 @@ export class TrackingStore {
     );
   }
 
-  refreshOutcome(id: string, outcome: "cancelled" | "retry_scheduled" | "recovered", message: string): void {
+  refreshOutcome(
+    id: string,
+    outcome: "cancelled" | "retry_scheduled" | "recovered",
+    message: string,
+  ): void {
     this.event(`pr_refresh_${outcome}`, message.slice(0, 1000), this.prContext(id).id);
   }
 
@@ -907,7 +1059,9 @@ export class TrackingStore {
     this.transaction(() => {
       const p = this.pr(id);
       this.db
-        .prepare("UPDATE tracked_prs SET last_refresh_error=?,last_refresh_error_at_ms=? WHERE id=?")
+        .prepare(
+          "UPDATE tracked_prs SET last_refresh_error=?,last_refresh_error_at_ms=? WHERE id=?",
+        )
         .run(message, this.now(), p.id);
       this.event("pr_refresh_failed", message, p.id);
     });
@@ -916,11 +1070,25 @@ export class TrackingStore {
   progress(id: string, agentId: string, working: boolean): Action {
     return this.transaction(() => {
       const a = this.action(id);
-      if (!unfinished(a)) throw new Error("Action is closed");
-      if (a.ownerAgentId !== agentId) throw new Error("Action belongs to another agent");
-      if (working && a.progress.state === ActionState.Open) throw new Error("Acknowledge action before starting work");
-      if (a.progress.state === ActionState.Working || (!working && a.progress.state === ActionState.Acknowledged))
+      if (!unfinished(a)) {
+        throw new Error("Action is closed");
+      }
+
+      if (a.ownerAgentId !== agentId) {
+        throw new Error("Action belongs to another agent");
+      }
+
+      if (working && a.progress.state === ActionState.Open) {
+        throw new Error("Acknowledge action before starting work");
+      }
+
+      if (
+        a.progress.state === ActionState.Working ||
+        (!working && a.progress.state === ActionState.Acknowledged)
+      ) {
         return a;
+      }
+
       const next: Action = {
         ...a,
         progress: {
@@ -941,7 +1109,10 @@ export class TrackingStore {
   }
 
   acknowledgeMessageInside(id: string, agentId: string) {
-    if (!this.db.isTransaction) throw new Error("Receipt requires a coordinator transaction");
+    if (!this.db.isTransaction) {
+      throw new Error("Receipt requires a coordinator transaction");
+    }
+
     const before = this.inbox.get(id),
       message = this.inbox.acknowledge(id, agentId);
     if (before?.acknowledgedAt === undefined) {
@@ -952,21 +1123,38 @@ export class TrackingStore {
       } else if (message.submissionId === undefined && message.issueId === undefined) {
         const action = this.action(message.actionId);
         this.event("message_acknowledged", message.id, action.prId, action.id);
-      } else this.event("message_acknowledged", message.id, "");
+      } else {
+        this.event("message_acknowledged", message.id, "");
+      }
     }
+
     return message;
   }
 
   retryDelivery(id: string): Delivery {
     return this.transaction(() => {
       const d = this.deliveries().find((d) => d.id === id);
-      if (!d) throw new Error("Delivery not found");
+      if (!d) {
+        throw new Error("Delivery not found");
+      }
+
       const a = this.action(d.actionId);
-      if (this.inbox.get(id)?.acknowledgedAt !== undefined) throw new Error("Message already acknowledged");
-      if (!this.pr(a.prId).enabled || !unfinished(a) || !this.subscriptions.includes(a.prId, d.recipientAgentId))
+      if (this.inbox.get(id)?.acknowledgedAt !== undefined) {
+        throw new Error("Message already acknowledged");
+      }
+
+      if (
+        !this.pr(a.prId).enabled ||
+        !unfinished(a) ||
+        !this.subscriptions.includes(a.prId, d.recipientAgentId)
+      ) {
         throw new Error("Delivery no longer applicable");
-      if (![DeliveryState.Unavailable, DeliveryState.Uncertain].includes(d.progress.state))
+      }
+
+      if (![DeliveryState.Unavailable, DeliveryState.Uncertain].includes(d.progress.state)) {
         throw new Error("Only unavailable or uncertain deliveries can be retried");
+      }
+
       const next = {
         ...d,
         retryCount: 0,
@@ -984,7 +1172,10 @@ export class TrackingStore {
   reprofile(id: string, config: TrackingConfig): Action {
     return this.transaction(() => {
       const a = this.action(id);
-      if (!unfinished(a)) throw new Error("Action is closed");
+      if (!unfinished(a)) {
+        throw new Error("Action is closed");
+      }
+
       const next = {
         ...a,
         profile: selectProfile(a.blocker, config),

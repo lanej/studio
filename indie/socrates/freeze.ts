@@ -22,24 +22,42 @@ interface SpecificationFreezeReview {
   readonly planDraft: LeadDraft | null | undefined;
 }
 
-type FreezeReadiness = SpecificationFreezeReview | { kind: "gaps"; gaps: string[] } | { kind: "blocked" };
+type FreezeReadiness =
+  | SpecificationFreezeReview
+  | { kind: "gaps"; gaps: string[] }
+  | { kind: "blocked" };
 
-export function prepareSpecificationFreeze(state: FreezeState, scope: "discovery" | "managed"): FreezeReadiness {
+export function prepareSpecificationFreeze(
+  state: FreezeState,
+  scope: "discovery" | "managed",
+): FreezeReadiness {
   const { specification, revision } = state;
-  if (specification?.status !== SpecStatus.Interrogating) return { kind: "blocked" };
+  if (specification?.status !== SpecStatus.Interrogating) {
+    return { kind: "blocked" };
+  }
+
   const gaps =
-    scope === "discovery" ? specificationGaps(specification, revision) : propertyGaps(specification, revision);
-  if (specification.authoringContract === authoringContract && scope !== "discovery")
+    scope === "discovery"
+      ? specificationGaps(specification, revision)
+      : propertyGaps(specification, revision);
+  if (specification.authoringContract === authoringContract && scope !== "discovery") {
     gaps.push(...authoringGaps(specification.draft));
-  if (gaps.length > 0) return { kind: "gaps", gaps };
+  }
+
+  if (gaps.length > 0) {
+    return { kind: "gaps", gaps };
+  }
+
   if (
     specification.draft === null ||
     specification.draft.blockingQuestions.length > 0 ||
     specification.exchange ||
     !specDraft.safeParse(specification.draft).success ||
     revision !== specification.acceptedRevision
-  )
+  ) {
     return { kind: "blocked" };
+  }
+
   return { kind: "ready", specification, planDraft: state.leadPlan?.draft };
 }
 
@@ -54,7 +72,9 @@ export function freezeReviewedSpecification(
     !isDeepStrictEqual(current.leadPlan?.draft, review.planDraft) ||
     current.leadPlan?.mode !== LeadMode.Planning ||
     current.revision !== review.specification.acceptedRevision
-  )
+  ) {
     throw new Error("The displayed specification changed");
+  }
+
   return { ...review.specification, status: SpecStatus.Frozen, approvalAt };
 }

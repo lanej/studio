@@ -9,6 +9,7 @@ export type ResolveConflicts = (
   profile: RepairProfile,
   signal: AbortSignal,
 ) => Promise<void>;
+
 export const createConflictResolver =
   (workerPath: string): ResolveConflicts =>
   async (workspace, paths, profile, signal) => {
@@ -36,9 +37,11 @@ export const createConflictResolver =
       await new Promise<void>((resolve, reject) => {
         child.once("error", reject);
         child.once("exit", (code) => {
-          if (!completed || failure || signal.aborted || code !== 0)
+          if (!completed || failure || signal.aborted || code !== 0) {
             reject(failure ?? new Error("Repair session interrupted or timed out"));
-          else resolve();
+          } else {
+            resolve();
+          }
         });
         child.on("message", (value: unknown) => {
           let message: Record<string, unknown>;
@@ -51,17 +54,30 @@ export const createConflictResolver =
           }
           if (message["type"] === "done") {
             completed = true;
-            if (child.connected) child.send({ type: "result_ack", attempt: 1 }, () => {});
+            if (child.connected) {
+              child.send({ type: "result_ack", attempt: 1 }, () => {});
+            }
+
             return;
           }
+
           if (message["type"] === "failure") {
             failure = new Error(
-              typeof message["error"] === "string" ? message["error"].slice(0, 2000) : "Repair worker failed",
+              typeof message["error"] === "string"
+                ? message["error"].slice(0, 2000)
+                : "Repair worker failed",
             );
-            if (child.connected) child.send({ type: "result_ack", attempt: 1 }, () => {});
+            if (child.connected) {
+              child.send({ type: "result_ack", attempt: 1 }, () => {});
+            }
+
             return;
           }
-          if (message["type"] !== "tool") return;
+
+          if (message["type"] !== "tool") {
+            return;
+          }
+
           tools = tools
             .then(async () => {
               const id = single(message["id"], "tool ID");
@@ -69,22 +85,35 @@ export const createConflictResolver =
                 const args = record(message["args"]);
                 const path = single(args["path"], "file path", 4000);
                 let result: unknown;
-                if (message["name"] === "read_file") result = await workspace.read(path);
-                else if (message["name"] === "write_file") {
-                  if (!paths.includes(path)) throw new Error("This path is outside the current conflict set");
+                if (message["name"] === "read_file") {
+                  result = await workspace.read(path);
+                } else if (message["name"] === "write_file") {
+                  if (!paths.includes(path)) {
+                    throw new Error("This path is outside the current conflict set");
+                  }
+
                   const content = args["content"];
-                  if (typeof content !== "string") throw new Error("Resolution must be text");
+                  if (typeof content !== "string") {
+                    throw new Error("Resolution must be text");
+                  }
+
                   await workspace.write(path, content);
                   result = "Resolution written; Publisher will validate and continue the rebase.";
-                } else throw new Error("Unsupported repair tool");
-                if (child.connected) child.send({ type: "tool_result", id, result });
+                } else {
+                  throw new Error("Unsupported repair tool");
+                }
+
+                if (child.connected) {
+                  child.send({ type: "tool_result", id, result });
+                }
               } catch (error) {
-                if (child.connected)
+                if (child.connected) {
                   child.send({
                     type: "tool_result",
                     id,
                     error: error instanceof Error ? error.message : "Repair tool failed",
                   });
+                }
               }
             })
             .catch((error: unknown) => {
@@ -98,7 +127,9 @@ export const createConflictResolver =
     } finally {
       clearTimeout(timer);
       signal.removeEventListener("abort", stop);
-      if (child.exitCode === null && child.signalCode === null) stop();
+      if (child.exitCode === null && child.signalCode === null) {
+        stop();
+      }
     }
   };
 

@@ -36,17 +36,32 @@ async function readCard(
   const ui = new (class extends TuiMainScreen {
     override requestRender(): void {}
   })(new ProcessTerminal());
-  const card = new ToolExecutionComponent("read", path, args, { showImages: true }, renderer, ui, cwd);
+  const card = new ToolExecutionComponent(
+    "read",
+    path,
+    args,
+    { showImages: true },
+    renderer,
+    ui,
+    cwd,
+  );
   card.setArgsComplete();
   card.updateResult(result);
   return { card, result };
 }
 
-async function awaitFrame(card: ToolExecutionComponent, width: number, ready: (frame: string) => boolean) {
+async function awaitFrame(
+  card: ToolExecutionComponent,
+  width: number,
+  ready: (frame: string) => boolean,
+) {
   const deadline = Date.now() + 3000;
   do {
     const frame = card.render(width).join("\n");
-    if (ready(frame)) return frame;
+    if (ready(frame)) {
+      return frame;
+    }
+
     await delay(10);
   } while (Date.now() < deadline);
   assert.fail("Markdown read did not produce the expected graphics frame");
@@ -120,9 +135,15 @@ await test("Markdown reads resolve local inline and reference images relative to
     const data = png.toString("base64");
     const frame = await awaitFrame(card, 100, (value) => value.split(data).length === 3);
     assert.ok(stripTerminalSequences(frame).includes("Tabular illustration"));
-    assert.equal(frame.split("\x1b]1337;File=").length - 1, 2, "code samples and unavailable targets stay textual");
+    assert.equal(
+      frame.split("\x1b]1337;File=").length - 1,
+      2,
+      "code samples and unavailable targets stay textual",
+    );
     const firstImage = frame.indexOf(data);
-    assert.ok(frame.indexOf("Before the diagram") >= 0 && frame.indexOf("Before the diagram") < firstImage);
+    assert.ok(
+      frame.indexOf("Before the diagram") >= 0 && frame.indexOf("Before the diagram") < firstImage,
+    );
     assert.ok(frame.indexOf("after the diagram") > firstImage);
     const plain = stripTerminalSequences(frame);
     for (const content of [
@@ -163,9 +184,15 @@ await test("local image paths stay inside the checkout or an external document's
   await writeFile(join(assets, "chart.png"), internalBytes);
   await writeFile(join(external, "chart.png"), externalBytes);
   await symlink(join(external, "chart.png"), join(docs, "linked.png"));
-  await writeFile(join(docs, "readme.md"), "![Outside link](linked.png)\n\n![Project chart](../assets/chart.png)");
+  await writeFile(
+    join(docs, "readme.md"),
+    "![Outside link](linked.png)\n\n![Project chart](../assets/chart.png)",
+  );
   const externalDoc = join(external, "review.md");
-  await writeFile(externalDoc, "![Outside directory](../checkout/assets/chart.png)\n\n![Review chart](chart.png)");
+  await writeFile(
+    externalDoc,
+    "![Outside directory](../checkout/assets/chart.png)\n\n![Review chart](chart.png)",
+  );
   await run("git", ["init", "--quiet"], { cwd });
   for (const [sessionDir, path, allowed, denied, alt] of [
     [cwd, "docs/readme.md", internalBytes, externalBytes, "Outside link"],
@@ -174,7 +201,9 @@ await test("local image paths stay inside the checkout or an external document's
   ] as const) {
     const { card } = await readCard(sessionDir, path);
     card.setExpanded(true);
-    const frame = await awaitFrame(card, 100, (value) => value.includes(allowed.toString("base64")));
+    const frame = await awaitFrame(card, 100, (value) =>
+      value.includes(allowed.toString("base64")),
+    );
     assert.ok(!frame.includes(denied.toString("base64")), path);
     assert.ok(stripTerminalSequences(frame).includes(alt), path);
   }
@@ -233,6 +262,7 @@ await test("Kitty Markdown placements retain identity across redraw and resize, 
       .slice(1)
       .map((command) => {
         const controls = command.slice(0, command.indexOf(";"));
+
         return {
           id: Number(/(?:^|,)i=(\d+)/u.exec(controls)?.[1]),
           width: Number(/(?:^|,)c=(\d+)/u.exec(controls)?.[1]),
@@ -250,7 +280,11 @@ await test("Kitty Markdown placements retain identity across redraw and resize, 
     narrow.map(({ id }) => id),
     ids,
   );
-  assert.ok(narrow.every(({ width }, i) => width > 0 && width < (widePlacements[i]?.width ?? 0) && width <= 30));
+  assert.ok(
+    narrow.every(
+      ({ width }, i) => width > 0 && width < (widePlacements[i]?.width ?? 0) && width <= 30,
+    ),
+  );
   let writes = "";
   const screen = new TuiMainScreen(
     new (class extends ProcessTerminal {
@@ -271,8 +305,12 @@ await test("Kitty Markdown placements retain identity across redraw and resize, 
   card.setExpanded(false);
   assert.deepEqual(placements(card.render(100).join("\n")), []);
   screen.renderNow();
-  for (const id of ids)
-    assert.ok(writes.includes(deleteKittyImage(id)), `Pi reclaimed Kitty image ${String(id)} on collapse`);
+  for (const id of ids) {
+    assert.ok(
+      writes.includes(deleteKittyImage(id)),
+      `Pi reclaimed Kitty image ${String(id)} on collapse`,
+    );
+  }
   card.setExpanded(true);
   await awaitFrame(card, 100, (frame) => placements(frame).length === 2);
   setCapabilities({ ...capabilities, images: null });
@@ -293,7 +331,10 @@ await test("missing image links do not consume successful placements", async (t)
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const png = await readFile(preview);
   await writeFile(join(cwd, "real.png"), png);
-  const missing = Array.from({ length: 34 }, (_, i) => `![Missing ${String(i)}](missing-${String(i)}.png)`);
+  const missing = Array.from(
+    { length: 34 },
+    (_, i) => `![Missing ${String(i)}](missing-${String(i)}.png)`,
+  );
   await writeFile(join(cwd, "guide.md"), [...missing, "![Available](real.png)"].join("\n\n"));
   const { card } = await readCard(cwd, "guide.md");
   card.setExpanded(true);
@@ -328,7 +369,9 @@ await test("Markdown GIF and WebP previews keep source bytes on iTerm2 and trans
       const dimensions = frame
         .split(header)
         .slice(1)
-        .map((command) => getPngDimensions(command.slice(command.indexOf(";") + 1, command.indexOf("\x1b\\"))));
+        .map((command) =>
+          getPngDimensions(command.slice(command.indexOf(";") + 1, command.indexOf("\x1b\\"))),
+        );
       assert.deepEqual(dimensions, [
         { widthPx: 3, heightPx: 2 },
         { widthPx: 2, heightPx: 3 },

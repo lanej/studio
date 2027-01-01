@@ -15,8 +15,17 @@ import { highlightLanguage, isJsonDocument } from "../code-intelligence/language
 import { languageFromPath, resolveLanguage } from "../code-intelligence/languages/resolve.ts";
 import { analyzeShell, prepareShellSyntax } from "../code-intelligence/shell-syntax.ts";
 import { registerCodingRenderer } from "./rendering.ts";
-import { type ShellHeredocs, shellHeredocs, prepareShellHeredoc } from "../code-intelligence/shell-heredoc.ts";
-import { type ExtensionAPI, type Theme, type ToolRenderers, getMarkdownTheme } from "@earendil-works/pi-coding-agent";
+import {
+  type ShellHeredocs,
+  shellHeredocs,
+  prepareShellHeredoc,
+} from "../code-intelligence/shell-heredoc.ts";
+import {
+  type ExtensionAPI,
+  type Theme,
+  type ToolRenderers,
+  getMarkdownTheme,
+} from "@earendil-works/pi-coding-agent";
 import {
   type Component,
   Container,
@@ -56,12 +65,22 @@ function bunPreview(command: string, context: ShellRenderContext): Map<number, s
     context.expanded ||
     !command.includes("bun") ||
     (!context.argsComplete && !context.executionStarted && context.isPartial)
-  )
+  ) {
     return;
+  }
+
   const cached = context.state.bunPreview;
-  if (cached?.command === command) return cached.scripts;
-  const scripts = analyzeShell(command)?.styles.filter((style) => style.role === "bunScript" && style.raw.length > 88);
-  if (!scripts || scripts.length === 0 || scripts.length > 8) return;
+  if (cached?.command === command) {
+    return cached.scripts;
+  }
+
+  const scripts = analyzeShell(command)?.styles.filter(
+    (style) => style.role === "bunScript" && style.raw.length > 88,
+  );
+  if (!scripts || scripts.length === 0 || scripts.length > 8) {
+    return;
+  }
+
   const preview = { command, scripts: new Map<number, string>() };
   context.state.bunPreview = preview;
   Promise.allSettled(
@@ -76,12 +95,21 @@ function bunPreview(command: string, context: ShellRenderContext): Map<number, s
           singleQuote: quote === '"',
         })
       ).trimEnd();
-      if (!source.includes("\n") || source.includes(quote ?? "") || source.split("\n").length > 32) return;
+      if (
+        !source.includes("\n") ||
+        source.includes(quote ?? "") ||
+        source.split("\n").length > 32
+      ) {
+        return;
+      }
+
       preview.scripts.set(start, source);
     }),
   )
     .then(() => {
-      if (context.state.bunPreview === preview && preview.scripts.size > 0) context.invalidate();
+      if (context.state.bunPreview === preview && preview.scripts.size > 0) {
+        context.invalidate();
+      }
     })
     .catch(() => {
       // A failed refresh leaves the original command on screen.
@@ -91,12 +119,19 @@ function bunPreview(command: string, context: ShellRenderContext): Map<number, s
 
 // Pi retains a bounded JSON preview for each tool invoked by Code Mode.
 function nestedBunCall(tool: string, args: string, theme: Theme): string | undefined {
-  if (!args.includes("bun")) return;
+  if (!args.includes("bun")) {
+    return;
+  }
+
   try {
     const input = commandArgs.loose().parse(JSON.parse(args));
     const { command, ...options } = input;
-    if (/[^\P{Cc}\n\t]/u.test(command) || !isBunCall(tool, command)) return;
-    const suffix = Object.keys(options).length === 0 ? "" : theme.fg("muted", ` ${JSON.stringify(options)}`);
+    if (/[^\P{Cc}\n\t]/u.test(command) || !isBunCall(tool, command)) {
+      return;
+    }
+
+    const suffix =
+      Object.keys(options).length === 0 ? "" : theme.fg("muted", ` ${JSON.stringify(options)}`);
     return highlightShellCommand(command, theme) + suffix;
   } catch {
     // Truncated JSON or unknown arguments keep Pi's original preview.
@@ -142,7 +177,9 @@ interface SearchRow {
   line?: number | undefined;
 }
 
-type RipgrepOption = { type: "boolean"; short?: string; default: boolean } | { type: "string"; short?: string };
+type RipgrepOption =
+  | { type: "boolean"; short?: string; default: boolean }
+  | { type: "string"; short?: string };
 
 // These rg switches select source lines without rewriting them. parseArgs
 // handles option values, short bundles like -nA8, long options, and --.
@@ -189,6 +226,7 @@ function ripgrepFormat(args: string[]): SearchFormat | undefined {
       const context = [values["before-context"], values["after-context"], values.context].some(
         (value) => Number(value) > 0,
       );
+
       return {
         kind: "filename",
         files: (files.length > 0 ? files : ["."]).map((path) => ({
@@ -199,6 +237,7 @@ function ripgrepFormat(args: string[]): SearchFormat | undefined {
         })),
       };
     }
+
     return {
       kind: numbered ? "numbered" : "unnumbered",
       language,
@@ -212,7 +251,10 @@ function ripgrepFormat(args: string[]): SearchFormat | undefined {
 
 function searchFormat(words: string[]): SearchFormat | undefined {
   const [command, option, script, file] = words;
-  if (command === "rg") return ripgrepFormat(words.slice(1));
+  if (command === "rg") {
+    return ripgrepFormat(words.slice(1));
+  }
+
   if (
     command === "sed" &&
     option === "-n" &&
@@ -222,49 +264,81 @@ function searchFormat(words: string[]): SearchFormat | undefined {
     file !== undefined
   ) {
     const language = languageFromPath(file);
-    if (language !== undefined) return { kind: "excerpt", language };
+    if (language !== undefined) {
+      return { kind: "excerpt", language };
+    }
   }
+
   return undefined;
 }
 
 function shellSearchFormat(args: unknown, output: string): SearchFormat | undefined {
   const parsed = searchArgs.safeParse(args);
-  if (!parsed.success) return undefined;
+  if (!parsed.success) {
+    return undefined;
+  }
+
   const commands = analyzeShell(parsed.data.sourceCommand ?? parsed.data.command)?.commands;
-  if (!commands) return undefined;
+  if (!commands) {
+    return undefined;
+  }
+
   const producers = commands.filter(([command]) => command !== "cd");
   const formats = producers.map(searchFormat);
   // A recognized rg beside a rewriting/structured rg does not establish a
   // shared record format, even when the rewritten rows look like source.
-  if (producers.some(([command], index) => command === "rg" && formats[index] === undefined)) return undefined;
+  if (producers.some(([command], index) => command === "rg" && formats[index] === undefined)) {
+    return undefined;
+  }
+
   if (formats.length !== commands.length && /^\//mu.test(output)) {
     // A CDPATH lookup may have printed this absolute path. Bare excerpts
     // cannot distinguish it from source; a numbered search can, unless the
     // path itself looks like a filename-prefixed search record.
-    if (formats.some((format) => format?.kind !== "numbered") || /^\/[^\n]*?([:-])\d+\1/mu.test(output))
+    if (
+      formats.some((format) => format?.kind !== "numbered") ||
+      /^\/[^\n]*?([:-])\d+\1/mu.test(output)
+    ) {
       return undefined;
+    }
   }
+
   const first = formats[0];
-  if (formats.length === 1) return first;
+  if (formats.length === 1) {
+    return first;
+  }
+
   if (formats.some((format) => format === undefined)) {
-    const files = formats.flatMap((format) => (format?.kind === "filename" ? (format.files ?? []) : []));
+    const files = formats.flatMap((format) =>
+      format?.kind === "filename" ? (format.files ?? []) : [],
+    );
     // Mixed output has no command boundaries. Only complete file/line records
     // within an identified search target carry enough information to decorate.
     return files.length > 0 ? { kind: "filename", files, scoped: true } : undefined;
   }
-  if (!first) return undefined;
-  if (formats.every((format) => format?.kind === "filename"))
+
+  if (!first) {
+    return undefined;
+  }
+
+  if (formats.every((format) => format?.kind === "filename")) {
     return {
       kind: "filename",
       files: formats.flatMap((format) => format.files ?? []),
     };
+  }
+
   // The shell returns one stream without command boundaries. Bare rows need
   // a common interpretation across every possible producer, including || arms.
-  if (formats.every((format) => format?.kind === first.kind && format.language === first.language))
+  if (
+    formats.every((format) => format?.kind === first.kind && format.language === first.language)
+  ) {
     return first.kind !== "filename" &&
       formats.some((format) => format?.kind !== "filename" && format?.path !== first.path)
       ? { ...first, path: undefined }
       : first;
+  }
+
   return formats.every((format) => format?.kind === "numbered" || format?.kind === "filename")
     ? { kind: "filename" }
     : undefined;
@@ -278,20 +352,33 @@ function sourceLine(raw: string | undefined): number | undefined {
 function explicitSearchRow(line: string, files: SearchFile[]): SearchRow | null | undefined {
   let row: SearchRow | undefined;
   for (const file of files) {
-    if (!line.startsWith(file.path)) continue;
+    if (!line.startsWith(file.path)) {
+      continue;
+    }
+
     const separator = line[file.path.length];
-    if (separator !== ":" && !(separator === "-" && file.context)) continue;
+    if (separator !== ":" && !(separator === "-" && file.context)) {
+      continue;
+    }
+
     let offset = file.path.length + 1;
     let number: number | undefined;
     if (file.numbered) {
       const gutter = /^(\d+)([:-])/u.exec(line.slice(offset));
-      if (gutter?.[2] !== separator) continue;
+      if (gutter?.[2] !== separator) {
+        continue;
+      }
+
       offset += gutter[0].length;
       number = sourceLine(gutter[1]);
     }
+
     // Hyphenated filenames may themselves start with another filename and a
     // context separator. A row has no escaping to resolve that ambiguity.
-    if (row !== undefined && (row.prefix.length !== offset || row.language !== file.language)) return null;
+    if (row !== undefined && (row.prefix.length !== offset || row.language !== file.language)) {
+      return null;
+    }
+
     row = {
       prefix: line.slice(0, offset),
       filename: file.path,
@@ -306,21 +393,42 @@ function explicitSearchRow(line: string, files: SearchFile[]): SearchRow | null 
 
 function withinSearch(path: string, file: SearchFile): boolean {
   const relative = posix.relative(file.path, path);
-  return relative === "" || (!relative.startsWith("../") && relative !== ".." && !posix.isAbsolute(relative));
+
+  return (
+    relative === "" ||
+    (!relative.startsWith("../") && relative !== ".." && !posix.isAbsolute(relative))
+  );
 }
 
 function parseSearchRow(line: string, format: SearchFormat): SearchRow | undefined {
-  if (line === "" || line === "--" || line.startsWith("rg:") || line.startsWith("binary file matches"))
+  if (
+    line === "" ||
+    line === "--" ||
+    line.startsWith("rg:") ||
+    line.startsWith("binary file matches")
+  ) {
     return undefined;
-  if (format.kind === "unnumbered") return { prefix: "", source: line, language: format.language };
+  }
+
+  if (format.kind === "unnumbered") {
+    return { prefix: "", source: line, language: format.language };
+  }
+
   if (format.kind === "filename" && format.files) {
     const named = explicitSearchRow(line, format.files);
-    if (named !== undefined)
-      return named !== null && (format.scoped !== true || named.line !== undefined) ? named : undefined;
+    if (named !== undefined) {
+      return named !== null && (format.scoped !== true || named.line !== undefined)
+        ? named
+        : undefined;
+    }
   }
+
   const numbered = /^(\d+[:-])(.*)$/u.exec(line);
   if (numbered !== null) {
-    if (format.kind === "filename") return undefined;
+    if (format.kind === "filename") {
+      return undefined;
+    }
+
     return {
       prefix: numbered[1] ?? "",
       source: numbered[2] ?? "",
@@ -329,19 +437,26 @@ function parseSearchRow(line: string, format: SearchFormat): SearchRow | undefin
       line: sourceLine(numbered[1]?.slice(0, -1)),
     };
   }
+
   const match = /^(.+?)([:-])(\d+)\2(.*)$/u.exec(line);
   const path = match?.[1];
   const source = match?.[4];
-  if (!match || path === undefined || source === undefined) return undefined;
+  if (!match || path === undefined || source === undefined) {
+    return undefined;
+  }
+
   const number = sourceLine(match[3]);
   if (
     format.kind === "filename" &&
     format.scoped === true &&
     (number === undefined ||
-      format.files?.some((file) => file.numbered && (match[2] === ":" || file.context) && withinSearch(path, file)) !==
-        true)
-  )
+      format.files?.some(
+        (file) => file.numbered && (match[2] === ":" || file.context) && withinSearch(path, file),
+      ) !== true)
+  ) {
     return undefined;
+  }
+
   return {
     prefix: line.slice(0, line.length - source.length),
     filename: path,
@@ -353,22 +468,41 @@ function parseSearchRow(line: string, format: SearchFormat): SearchRow | undefin
 }
 
 function searchOutput(tool: string, args: unknown, output: string) {
-  if (Buffer.byteLength(output) > MAX_HIGHLIGHT_BYTES || output.includes("\x1b")) return undefined;
+  if (Buffer.byteLength(output) > MAX_HIGHLIGHT_BYTES || output.includes("\x1b")) {
+    return undefined;
+  }
+
   // Filename lists, counts, and unnumbered or partial matches can resemble source records.
-  if (tool === "grep" && !grepSourceArgs.safeParse(args ?? {}).success) return undefined;
+  if (tool === "grep" && !grepSourceArgs.safeParse(args ?? {}).success) {
+    return undefined;
+  }
+
   const format: SearchFormat | undefined =
-    tool === "grep" ? { kind: "filename" } : tool === "bash" ? shellSearchFormat(args, output) : undefined;
-  if (!format) return undefined;
-  const footer = /\n\n\[(?:Showing[^\n]*Full output:|Command exited with code)[\s\S]*$/u.exec(output);
+    tool === "grep"
+      ? { kind: "filename" }
+      : tool === "bash"
+        ? shellSearchFormat(args, output)
+        : undefined;
+  if (!format) {
+    return undefined;
+  }
+
+  const footer = /\n\n\[(?:Showing[^\n]*Full output:|Command exited with code)[\s\S]*$/u.exec(
+    output,
+  );
   const text = footer === null ? output : output.slice(0, footer.index);
   return { format, text, footer: footer?.[0] ?? "" };
 }
 
 export function searchSourceRows(tool: string, args: unknown, output: string): SearchSourceRow[] {
   const parsed = searchOutput(tool, args, output);
-  if (!parsed || parsed.format.kind === "excerpt") return [];
+  if (!parsed || parsed.format.kind === "excerpt") {
+    return [];
+  }
+
   return parsed.text.split("\n").flatMap((line, row) => {
     const source = parseSearchRow(line, parsed.format);
+
     return source?.path !== undefined && source.line !== undefined
       ? [{ row, path: source.path, line: source.line, source: source.source }]
       : [];
@@ -394,6 +528,7 @@ function compactSearchPaths(rows: readonly (SearchRow | undefined)[]): Map<strin
         suffix = { count: 0, parents: new Map() };
         parents.set(part, suffix);
       }
+
       suffix.count++;
       parents = suffix.parents;
     }
@@ -404,7 +539,10 @@ function compactSearchPaths(rows: readonly (SearchRow | undefined)[]): Map<strin
     for (const part of path.split("/").reverse()) {
       start -= part.length;
       const suffix = parents.get(part);
-      if (!suffix || suffix.count === 1 || start === 0) break;
+      if (!suffix || suffix.count === 1 || start === 0) {
+        break;
+      }
+
       parents = suffix.parents;
       start--; // Include the separator before the next component.
     }
@@ -413,12 +551,22 @@ function compactSearchPaths(rows: readonly (SearchRow | undefined)[]): Map<strin
   return labels;
 }
 
-function searchPrefix(source: SearchRow, theme?: Theme, labels?: ReadonlyMap<string, string>): string {
+function searchPrefix(
+  source: SearchRow,
+  theme?: Theme,
+  labels?: ReadonlyMap<string, string>,
+): string {
   const { filename, prefix } = source;
-  if (prefix === "") return "";
+  if (prefix === "") {
+    return "";
+  }
+
   const displayName = filename === undefined ? undefined : (labels?.get(filename) ?? filename);
   const gutter = prefix.slice(filename?.length ?? 0);
-  if (!theme) return (displayName ?? "") + gutter;
+  if (!theme) {
+    return (displayName ?? "") + gutter;
+  }
+
   const path =
     displayName === undefined
       ? ""
@@ -441,20 +589,32 @@ export function highlightSearchOutput(
 ): string {
   const parsed = searchOutput(tool, args, output);
   if (!parsed) {
-    if (tool === "bash" && isJsonDocument(output)) return highlight(output, "json").join("\n");
+    if (tool === "bash" && isJsonDocument(output)) {
+      return highlight(output, "json").join("\n");
+    }
+
     return output;
   }
+
   const { format, text, footer } = parsed;
-  if (format.kind === "excerpt") return highlight(text, format.language).join("\n") + footer;
+  if (format.kind === "excerpt") {
+    return highlight(text, format.language).join("\n") + footer;
+  }
+
   const lines = text.split("\n");
   const rows = lines.map((line) => parseSearchRow(line, format));
   const labels = compactPaths ? compactSearchPaths(rows) : undefined;
   const styled = lines.map((line, row) => {
     const source = rows[row];
-    if (!source) return line;
+    if (!source) {
+      return line;
+    }
+
     const override = syntax?.get(row);
     const embedded =
-      override?.source === source.source ? resolveLanguage({ verifiedEmbedded: override.language }) : undefined;
+      override?.source === source.source
+        ? resolveLanguage({ verifiedEmbedded: override.language })
+        : undefined;
     const language = embedded?.state === "resolved" ? embedded.language.id : source.language;
     const prefix = searchPrefix(source, theme, labels);
     const code =
@@ -472,14 +632,23 @@ function nativeShellSyntax(
   output: string,
   syntax: ReadonlyMap<number, SearchSyntax>,
 ): ReadonlyMap<number, SearchSyntax> {
-  if (syntax.size === 0 || output === original || output !== original.trimEnd()) return syntax;
+  if (syntax.size === 0 || output === original || output !== original.trimEnd()) {
+    return syntax;
+  }
+
   const last = output.split("\n").length - 1;
   const hint = syntax.get(last);
-  if (!hint || hint.source === hint.source.trimEnd()) return syntax;
+  if (!hint || hint.source === hint.source.trimEnd()) {
+    return syntax;
+  }
+
   const row = searchSourceRows("bash", args, original).find((source) => source.row === last);
+
   // Pi removes the final whitespace before invoking this renderer. Verify the
   // retained identity against the original row before applying that same trim.
-  return row?.source === hint.source ? new Map(syntax).set(last, { ...hint, source: hint.source.trimEnd() }) : syntax;
+  return row?.source === hint.source
+    ? new Map(syntax).set(last, { ...hint, source: hint.source.trimEnd() })
+    : syntax;
 }
 
 const outputDetails = z
@@ -515,19 +684,25 @@ class HeredocShellCall extends Container {
   ) {
     super();
     this.addChild(header);
-    if (expanded) return;
+    if (expanded) {
+      return;
+    }
+
     for (const [index, document] of heredocs.documents.entries()) {
       if (index > 0) {
         this.addChild(new Spacer(1));
         this.addChild(new HighlightedText(() => highlightShellCommand(document.header, theme)));
       }
+
       this.addChild(new Spacer(1));
       if (document.language === "markdown") {
         this.addChild(new Markdown(document.body, 0, 0, getMarkdownTheme()));
       } else {
         // The last newline separates the body from its closing delimiter.
         const source = document.body.replace(/\n$/u, "");
-        this.addChild(new HighlightedText(() => highlightLanguage(source, document.language).join("\n")));
+        this.addChild(
+          new HighlightedText(() => highlightLanguage(source, document.language).join("\n")),
+        );
       }
     }
     if (heredocs.following !== "") {
@@ -542,9 +717,15 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
     await Promise.all([prepareShellSyntax(), prepareShellHeredoc()]);
   });
   pi.on("tool_result", async (event, ctx) => {
-    if (event.isError || !["bash", "Bash", "shell_command"].includes(event.toolName)) return;
+    if (event.isError || !["bash", "Bash", "shell_command"].includes(event.toolName)) {
+      return;
+    }
+
     const block = event.content[0];
-    if (event.content.length !== 1 || block?.type !== "text") return;
+    if (event.content.length !== 1 || block?.type !== "text") {
+      return;
+    }
+
     const details = outputDetails.safeParse(event.details);
     if (
       details.success &&
@@ -552,25 +733,39 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
         details.data.truncation?.truncated === true ||
         details.data.fullOutputPath !== undefined ||
         details.data.linesTruncated === true)
-    )
+    ) {
       return;
+    }
+
     const input = searchCaptureArgs.safeParse(event.input);
-    if (!input.success) return;
+    if (!input.success) {
+      return;
+    }
+
     const cwd =
       event.toolName === "shell_command" && input.data.workdir !== undefined
         ? resolve(ctx.cwd, input.data.workdir)
         : ctx.cwd;
     const rows = searchSourceRows("bash", input.data, block.text);
-    if (rows.length === 0) return;
+    if (rows.length === 0) {
+      return;
+    }
+
     const syntax = await captureSearchSyntax(cwd, input.data.command, rows);
-    if (syntax.length > 0) return { details: { ...(details.success ? details.data : {}), studioSearchSyntax: syntax } };
+    if (syntax.length > 0) {
+      return { details: { ...(details.success ? details.data : {}), studioSearchSyntax: syntax } };
+    }
+
     return;
   });
   const painted = new WeakSet<Component>();
   registerCodingRenderer(pi, (name, next) => {
     const base = next();
     const render = base?.renderResult;
-    if (!render) return base;
+    if (!render) {
+      return base;
+    }
+
     if (name === "codemode") {
       return {
         ...base,
@@ -583,8 +778,13 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
         },
       };
     }
-    if (name !== "bash" && name !== "grep") return base;
+
+    if (name !== "bash" && name !== "grep") {
+      return base;
+    }
+
     const renderCall = base.renderCall;
+
     return {
       ...base,
       ...(name === "bash" && renderCall
@@ -596,19 +796,35 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
               const component = renderCall(args, theme, {
                 ...context,
                 displayToolName: "$",
-                lastComponent: header instanceof ShellCommandHeader ? header : new ShellCommandHeader("", 0, 0),
+                lastComponent:
+                  header instanceof ShellCommandHeader ? header : new ShellCommandHeader("", 0, 0),
               });
-              context.state.shellHeader = component instanceof ShellCommandHeader ? component : undefined;
-              if (context.state.shellHeader) context.state.shellHeader.metadata = undefined;
+              context.state.shellHeader =
+                component instanceof ShellCommandHeader ? component : undefined;
+              if (context.state.shellHeader) {
+                context.state.shellHeader.metadata = undefined;
+              }
+
               const parsed = shellCallArgs.safeParse(args);
-              if (!parsed.success || !(component instanceof Text)) return component;
-              const { command, timeout } = parsed.data;
-              if (command.trim() === "" || command.includes("\x1b") || Buffer.byteLength(command) > MAX_HIGHLIGHT_BYTES)
+              if (!parsed.success || !(component instanceof Text)) {
                 return component;
+              }
+
+              const { command, timeout } = parsed.data;
+              if (
+                command.trim() === "" ||
+                command.includes("\x1b") ||
+                Buffer.byteLength(command) > MAX_HIGHLIGHT_BYTES
+              ) {
+                return component;
+              }
+
               const prompt = theme.fg("toolTitle", theme.bold("$"));
               // Replayed calls receive a final result without an args-complete event.
               const currentPreview =
-                previous instanceof HeredocShellCall && previous.command === command && previous.header === component
+                previous instanceof HeredocShellCall &&
+                previous.command === command &&
+                previous.header === component
                   ? previous
                   : undefined;
               const heredocs =
@@ -619,7 +835,8 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
               // Scripts often end in a newline. Keep the timeout and metadata on the last
               // command line, preserving its spaces and any blank lines inside the script.
               const terminalNewline = shown.indexOf("\n", shown.trimEnd().length);
-              const source = terminalNewline < 0 ? shown : shown.slice(0, terminalNewline).replace(/\r$/u, "");
+              const source =
+                terminalNewline < 0 ? shown : shown.slice(0, terminalNewline).replace(/\r$/u, "");
               const syntax = highlightShellCommand(
                 source,
                 theme,
@@ -627,20 +844,25 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                 bunPreview(source, context),
               );
               const suffix =
-                timeout !== undefined && timeout !== 0 ? theme.fg("muted", ` (timeout ${timeout.toString()}s)`) : "";
+                timeout !== undefined && timeout !== 0
+                  ? theme.fg("muted", ` (timeout ${timeout.toString()}s)`)
+                  : "";
               component.setText(`${prompt} ${syntax}${suffix}`);
               if (heredocs) {
                 return currentPreview?.expanded === context.expanded
                   ? currentPreview
                   : new HeredocShellCall(component, command, heredocs, context.expanded, theme);
               }
+
               return component;
             },
           }
         : {}),
       renderResult(result, options, theme, context: ShellRenderContext) {
         const details = outputDetails.safeParse(result.details);
-        const syntax = new Map(details.success ? details.data.studioSearchSyntax?.map((row) => [row.row, row]) : []);
+        const syntax = new Map(
+          details.success ? details.data.studioSearchSyntax?.map((row) => [row.row, row]) : [],
+        );
         const highlight = (source: string, language: string) =>
           language === "bash" || language === "zsh"
             ? [highlightShellCommand(source, theme)]
@@ -671,6 +893,7 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                 result,
               );
           const failed = !options.isPartial && (context.isError || result.isError === true);
+
           return render(result, options, theme, {
             ...context,
             separateShellExit: true,
@@ -704,9 +927,12 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
                 .map(
                   (line, row) =>
                     nativeRows.get(row) ??
-                    (line !== "" && line === originalRows[row] ? theme.fg("toolOutput", line) : line),
+                    (line !== "" && line === originalRows[row]
+                      ? theme.fg("toolOutput", line)
+                      : line),
                 )
                 .join("\n");
+
               return shellOutputPreview(source, theme, {
                 expanded: options.expanded,
                 tokens: !usage ? undefined : usage.call + usage.result,
@@ -718,6 +944,7 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
             },
           });
         }
+
         const fallback = () =>
           render(
             result,
@@ -727,14 +954,31 @@ export function registerSearchRendering(pi: ExtensionAPI): void {
               ? { ...context, lastComponent: undefined }
               : context,
           );
-        if (!eligible) return fallback();
-        const highlighted = highlightSearchOutput(name, args, block.text, highlight, syntax, theme, !options.expanded);
-        if (highlighted === block.text) return fallback();
+        if (!eligible) {
+          return fallback();
+        }
+
+        const highlighted = highlightSearchOutput(
+          name,
+          args,
+          block.text,
+          highlight,
+          syntax,
+          theme,
+          !options.expanded,
+        );
+        if (highlighted === block.text) {
+          return fallback();
+        }
+
         const component: Component = {
           invalidate() {},
           render(width) {
             const rows = wrapTextWithAnsi(highlighted.trimEnd(), Math.max(1, width));
-            if (options.expanded || rows.length <= 15) return ["", ...rows];
+            if (options.expanded || rows.length <= 15) {
+              return ["", ...rows];
+            }
+
             const hint = truncateToWidth(
               theme.fg("muted", `... (${(rows.length - 15).toString()} more lines,`) +
                 ` ${context.keyHint("app.tools.expand", "to expand")}${theme.fg("muted", ")")}`,

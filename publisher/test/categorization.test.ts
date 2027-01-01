@@ -1,7 +1,11 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { CategorizationEngine, shouldNotify } from "../src/categorization/engine.js";
-import { MessageCategory, type GitHubMessage, type HeuristicClassifier } from "../src/categorization/types.js";
+import {
+  MessageCategory,
+  type GitHubMessage,
+  type HeuristicClassifier,
+} from "../src/categorization/types.js";
 
 const engine = new CategorizationEngine();
 
@@ -45,8 +49,14 @@ test("author-routed heuristics produce inspectable categories and delivery polic
     }).category,
     MessageCategory.Findings,
   );
-  assert.equal(engine.categorize({ ...copilot, author: "human" }).category, MessageCategory.Unknown);
-  assert.equal(engine.categorize({ ...copilot, source: "inline" }).category, MessageCategory.Unknown);
+  assert.equal(
+    engine.categorize({ ...copilot, author: "human" }).category,
+    MessageCategory.Unknown,
+  );
+  assert.equal(
+    engine.categorize({ ...copilot, source: "inline" }).category,
+    MessageCategory.Unknown,
+  );
   assert.equal(
     engine.categorize({ ...copilot, body: "Copilot review is inconclusive." }).category,
     MessageCategory.Inconclusive,
@@ -59,6 +69,7 @@ test("engine author registry selects a heuristic without coupling delivery polic
     version: 3,
     categorize: () => {
       calls++;
+
       return {
         category: MessageCategory.Progress,
         rule: "queued",
@@ -77,6 +88,9 @@ test("engine author registry selects a heuristic without coupling delivery polic
   assert.equal(result.classifier.id, "example-patterns");
   assert.equal(result.classifier.version, 3);
   assert.equal(shouldNotify(result), false);
-  assert.equal(configured.categorize({ ...message, author: "other" }).category, MessageCategory.Unknown);
+  assert.equal(
+    configured.categorize({ ...message, author: "other" }).category,
+    MessageCategory.Unknown,
+  );
   assert.equal(calls, 1);
 });

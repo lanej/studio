@@ -24,12 +24,18 @@ async function workflowSource(path: string): Promise<string | undefined> {
   try {
     file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
     const info = await file.stat();
-    if (!info.isFile() || info.size > maxSyntaxSourceBytes) return undefined;
+    if (!info.isFile() || info.size > maxSyntaxSourceBytes) {
+      return undefined;
+    }
+
     const buffer = Buffer.alloc(maxSyntaxSourceBytes + 1);
     let length = 0;
     while (length < buffer.length) {
       const { bytesRead } = await file.read(buffer, length, buffer.length - length, length);
-      if (bytesRead === 0) break;
+      if (bytesRead === 0) {
+        break;
+      }
+
       length += bytesRead;
     }
     return length > maxSyntaxSourceBytes ? undefined : buffer.toString("utf8", 0, length);
@@ -40,7 +46,11 @@ async function workflowSource(path: string): Promise<string | undefined> {
   }
 }
 
-export async function captureSearchSyntax(cwd: string, command: string, rows: readonly SearchSourceRow[]) {
+export async function captureSearchSyntax(
+  cwd: string,
+  command: string,
+  rows: readonly SearchSourceRow[],
+) {
   const syntax: z.infer<typeof searchSyntax> = [];
   // A shell can change directory within its command. Without a resolved path,
   // the session directory is insufficient evidence for a relative result.
@@ -49,27 +59,49 @@ export async function captureSearchSyntax(cwd: string, command: string, rows: re
   );
   const files = new Map<string, SearchSourceRow[]>();
   for (const row of rows.slice(0, 256)) {
-    if (!/(?:^|[/\\])\.github[/\\]workflows[/\\][^/\\]+\.ya?ml$/iu.test(row.path)) continue;
-    if (changesDirectory === true && !isAbsolute(row.path)) continue;
+    if (!/(?:^|[/\\])\.github[/\\]workflows[/\\][^/\\]+\.ya?ml$/iu.test(row.path)) {
+      continue;
+    }
+
+    if (changesDirectory === true && !isAbsolute(row.path)) {
+      continue;
+    }
+
     const path = resolve(cwd, row.path);
     let matches = files.get(path);
     if (!matches) {
-      if (files.size >= 8) continue;
+      if (files.size >= 8) {
+        continue;
+      }
+
       matches = [];
       files.set(path, matches);
     }
+
     matches.push(row);
   }
   for (const [path, matches] of files) {
     const source = await workflowSource(path);
-    if (source === undefined) continue;
+    if (source === undefined) {
+      continue;
+    }
+
     const lines = source.split(/\r?\n/u);
     const languages = workflowRunLanguages(source);
     for (const match of matches) {
       const language = languages.get(match.line);
-      if (language === undefined || lines[match.line - 1] !== match.source) continue;
-      const entry = searchSyntax.element.safeParse({ row: match.row, source: match.source, language });
-      if (entry.success) syntax.push(entry.data);
+      if (language === undefined || lines[match.line - 1] !== match.source) {
+        continue;
+      }
+
+      const entry = searchSyntax.element.safeParse({
+        row: match.row,
+        source: match.source,
+        language,
+      });
+      if (entry.success) {
+        syntax.push(entry.data);
+      }
     }
   }
   return syntax;

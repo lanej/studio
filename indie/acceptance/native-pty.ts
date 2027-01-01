@@ -28,6 +28,7 @@ export interface PtyCrashReceipt {
 const cleanupTimeout = 5_000;
 
 type CleanupMode = "close" | "crash";
+
 type CleanupSignal = "SIGTERM" | "SIGKILL";
 
 interface CleanupEffects {
@@ -91,7 +92,10 @@ export class OwnedPtyCleanup {
   async #settle(mode: CleanupMode): Promise<number> {
     try {
       let deadline = performance.now() + cleanupTimeout;
-      if (mode === "crash" || this.effects.leaderIsLive()) this.#signal(mode === "crash" ? "SIGKILL" : "SIGTERM");
+      if (mode === "crash" || this.effects.leaderIsLive()) {
+        this.#signal(mode === "crash" ? "SIGKILL" : "SIGTERM");
+      }
+
       // Darwin can block the killed host while draining the PTY, so close the master before waiting.
       this.#hangup();
       let exitCode = await this.effects.waitForExit(deadline);
@@ -100,8 +104,13 @@ export class OwnedPtyCleanup {
         deadline = performance.now() + cleanupTimeout;
         exitCode = await this.effects.waitForExit(deadline);
       }
-      if (exitCode === undefined)
-        throw new Error(`Owned terminal ${String(this.effects.pid)} did not settle after termination`);
+
+      if (exitCode === undefined) {
+        throw new Error(
+          `Owned terminal ${String(this.effects.pid)} did not settle after termination`,
+        );
+      }
+
       await this.effects.verifyGroupQuiet(deadline);
       this.#groupQuiet = true;
       return exitCode;
@@ -110,17 +119,25 @@ export class OwnedPtyCleanup {
         try {
           this.#hangup();
         } catch (closeError) {
-          throw new AggregateError([error, closeError], "Owned terminal cleanup and hangup both failed");
+          throw new AggregateError(
+            [error, closeError],
+            "Owned terminal cleanup and hangup both failed",
+          );
         }
       }
-      throw error instanceof Error ? error : new Error("Owned terminal cleanup failed", { cause: error });
+
+      throw error instanceof Error
+        ? error
+        : new Error("Owned terminal cleanup failed", { cause: error });
     }
   }
 
   settle(mode: CleanupMode): Promise<number> {
     this.#settlement ??= { mode, promise: this.#settle(mode) };
-    if (mode === "crash" && this.#settlement.mode === "close")
+    if (mode === "crash" && this.#settlement.mode === "close") {
       return Promise.reject(new Error("Cannot crash a terminal whose cleanup already began"));
+    }
+
     return this.#settlement.promise;
   }
 }
@@ -146,7 +163,10 @@ export class NativePty {
       },
     });
     const terminal = this.process.terminal;
-    if (terminal === undefined) throw new Error("Bun did not attach the requested PTY");
+    if (terminal === undefined) {
+      throw new Error("Bun did not attach the requested PTY");
+    }
+
     this.#terminal = terminal;
     this.#cleanup = new OwnedPtyCleanup({
       pid: this.process.pid,
@@ -164,7 +184,10 @@ export class NativePty {
 
   get raw(): Buffer {
     const data = this.#chunks[0];
-    if (this.#chunks.length === 1 && data !== undefined) return data;
+    if (this.#chunks.length === 1 && data !== undefined) {
+      return data;
+    }
+
     const combined = Buffer.concat(this.#chunks);
     this.#chunks = [combined];
     return combined;
@@ -188,8 +211,12 @@ export class NativePty {
 
   #signal(signal: NodeJS.Signals): void {
     const { pid, exitCode, signalCode } = this.process;
-    if (exitCode !== null || signalCode !== null || libc.symbols.getpgid(pid) !== pid)
-      throw new Error(`Cannot verify the live leader for owned terminal process group ${String(pid)}`);
+    if (exitCode !== null || signalCode !== null || libc.symbols.getpgid(pid) !== pid) {
+      throw new Error(
+        `Cannot verify the live leader for owned terminal process group ${String(pid)}`,
+      );
+    }
+
     process.kill(-pid, signal);
   }
 
@@ -213,11 +240,19 @@ export class NativePty {
   async #verifyGroupQuiet(deadline: number): Promise<void> {
     for (;;) {
       try {
-        if (!processGroupExists(this.process.pid)) return;
+        if (!processGroupExists(this.process.pid)) {
+          return;
+        }
       } catch (error) {
         // Darwin can return EPERM for a group that contains only unreaped zombies.
-        if (process.platform !== "darwin" || !(error instanceof Error) || !("code" in error) || error.code !== "EPERM")
+        if (
+          process.platform !== "darwin" ||
+          !(error instanceof Error) ||
+          !("code" in error) ||
+          error.code !== "EPERM"
+        ) {
           throw error;
+        }
       }
       const remaining = deadline - performance.now();
       const observed = Bun.spawnSync(["ps", "-A", "-o", "pgid=,stat="], {
@@ -225,15 +260,22 @@ export class NativePty {
         stdout: "pipe",
         stderr: "pipe",
       });
-      if (!observed.success)
+      if (!observed.success) {
         throw new Error(
           `Could not verify terminal group ${String(this.process.pid)}: ${observed.stderr.toString().trim()}`,
         );
-      if (!processGroupHasLiveMembers(this.process.pid, observed.stdout.toString())) return;
-      if (performance.now() >= deadline)
+      }
+
+      if (!processGroupHasLiveMembers(this.process.pid, observed.stdout.toString())) {
+        return;
+      }
+
+      if (performance.now() >= deadline) {
         throw new Error(
           `Owned leader exited but group ${String(this.process.pid)} still has unverified live members; retaining workspace`,
         );
+      }
+
       await this.pump();
     }
   }
@@ -244,13 +286,15 @@ export class NativePty {
 
   async crash(): Promise<PtyCrashReceipt> {
     const exitCode = await this.#cleanup.settle("crash");
+
     return {
       pid: this.process.pid,
       signal: "SIGKILL",
       signalAcceptedBeforeHangup: true,
       masterClosedBeforeWait: true,
       masterClosed: true,
-      exitCode: this.process.signalCode === "SIGKILL" || this.process.signalCode === 9 ? -9 : exitCode,
+      exitCode:
+        this.process.signalCode === "SIGKILL" || this.process.signalCode === 9 ? -9 : exitCode,
       groupQuiet: true,
     };
   }

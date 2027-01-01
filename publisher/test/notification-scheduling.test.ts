@@ -53,7 +53,10 @@ test("first PR archived by drain expiry wakes the sleeping notification monitor"
     undefined,
     (key, work) => {
       const result = work();
-      if (key !== "notification-flush") return result;
+      if (key !== "notification-flush") {
+        return result;
+      }
+
       return Promise.resolve(result).then((deadline) => {
         plans.push(deadline);
         return deadline;
@@ -76,7 +79,9 @@ test("first PR archived by drain expiry wakes the sleeping notification monitor"
     now += 86400001;
     coordinator.tracking.tick();
     const deadline = Date.now() + 1000;
-    while (identities === 0 && Date.now() < deadline) await sleep(5);
+    while (identities === 0 && Date.now() < deadline) {
+      await sleep(5);
+    }
     expect(coordinator.store.tracking.pr(pr.id).state).toBe(TrackingState.Archived);
     expect(identities).toBe(1);
     await sleep(10);
@@ -84,7 +89,9 @@ test("first PR archived by drain expiry wakes the sleeping notification monitor"
     const beforeDisable = plans.length;
     coordinator.store.tracking.untrack(pr.id);
     const parkedDeadline = Date.now() + 1000;
-    while (plans.length === beforeDisable && Date.now() < parkedDeadline) await sleep(5);
+    while (plans.length === beforeDisable && Date.now() < parkedDeadline) {
+      await sleep(5);
+    }
     expect(plans.length).toBeGreaterThan(beforeDisable);
     expect(plans.at(-1)).toBeUndefined();
     expect(identities).toBe(1);

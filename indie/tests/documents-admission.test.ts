@@ -16,7 +16,11 @@ import {
 import { registerDiscovery } from "../discovery/extension.ts";
 import { ModelCapability, ReasoningLevel } from "../config.ts";
 import { Discoveries } from "../discovery/store.ts";
-import { registerPlanningDocuments, getPlanningDocuments, revisionFor } from "../planning/documents.ts";
+import {
+  registerPlanningDocuments,
+  getPlanningDocuments,
+  revisionFor,
+} from "../planning/documents.ts";
 import { FeedbackState } from "../planning/feedback.ts";
 import { draftSchema } from "../planning/plan.ts";
 import { renderPlan } from "../planning/codec.ts";
@@ -134,9 +138,11 @@ await test(
                     discarded.resolve();
                     return { action: "handled" };
                   }
+
                   entered.resolve();
                   await release.promise;
                 }
+
                 return { action: "continue" };
               });
               pi.on("agent_settled", () => {
@@ -204,7 +210,10 @@ await test(
         assert.equal(host.pending(), true);
         const select = session.extensionRunner.getCommand("discoveries");
         assert.ok(select !== undefined);
-        await assert.rejects(select.handler("", session.extensionRunner.createCommandContext()), /settle/u);
+        await assert.rejects(
+          select.handler("", session.extensionRunner.createCommandContext()),
+          /settle/u,
+        );
         const other = store.create(directory, manager.getSessionId(), "Other owner");
         manager.appendCustomEntry("studio:discovery", {
           id: other.id,
@@ -280,7 +289,8 @@ await test(
         await session.prompt("Read the documents and revise the draft");
         assert.equal(store.get(other.id).leadPlan.draft?.summary, editor.summary);
         const staleResult = session.agent.state.messages.find(
-          (message) => message.role === "toolResult" && message.toolCallId === "stale-in-same-batch",
+          (message) =>
+            message.role === "toolResult" && message.toolCallId === "stale-in-same-batch",
         );
         assert.ok(staleResult?.role === "toolResult");
         assert.equal(staleResult.isError, true);
@@ -299,7 +309,10 @@ await test(
           const textBlocks = z.array(z.object({ text: z.string() }));
           const modelContext = request.messages
             .map(({ content }) => {
-              if (typeof content === "string") return content;
+              if (typeof content === "string") {
+                return content;
+              }
+
               const blocks = textBlocks.safeParse(content);
               return blocks.success ? blocks.data.map(({ text }) => text).join("\n") : "";
             })
@@ -331,13 +344,17 @@ await test(
           assert.equal(review.inputs?.length, 1);
           const input = review.inputs[0];
           assert.ok(input !== undefined);
-          assert.match(JSON.stringify(input.content), /Revise the objective and reassess the current specification/u);
+          assert.match(
+            JSON.stringify(input.content),
+            /Revise the objective and reassess the current specification/u,
+          );
           assert.ok(Number.isFinite(input.timestamp));
           assert.equal(
             supplied.revision,
             revisionFor(supplied.ref, current),
             "the provider receives the post-admission revision",
           );
+
           return [
             {
               id: "supplied-revision",
@@ -374,7 +391,9 @@ await test(
         );
 
         const busy = { ...ctx, isIdle: () => false };
-        const selectedSpec = host.capture(busy).find((item) => item.ref.kind === DocumentKind.Specification);
+        const selectedSpec = host
+          .capture(busy)
+          .find((item) => item.ref.kind === DocumentKind.Specification);
         assert.ok(selectedSpec !== undefined);
         const comment = await host.feedback({
           requestId: randomUUID(),
@@ -424,6 +443,7 @@ await test(
           assert.ok(input !== undefined);
           assert.match(JSON.stringify(input.content), /Explain this choice without editing/u);
           assert.ok(Number.isFinite(input.timestamp));
+
           return [
             {
               id: "explanation-outcome",
@@ -444,17 +464,24 @@ await test(
         await host.sync();
         await completedFeedback.promise;
         await new Promise((resolve) => setTimeout(resolve, 0));
-        assert.equal(store.get(other.id).specification?.coverageRevision, currentSpec.coverageRevision);
+        assert.equal(
+          store.get(other.id).specification?.coverageRevision,
+          currentSpec.coverageRevision,
+        );
         assert.equal(store.get(other.id).specification?.pendingReview?.cause, "input");
         assert.deepEqual(store.get(other.id).specification?.draft, currentSpec.draft);
-        const explanation = (await host.sync()).feedback.find((item) => item.requestId === comment.requestId);
+        const explanation = (await host.sync()).feedback.find(
+          (item) => item.requestId === comment.requestId,
+        );
         assert.equal(explanation?.state, FeedbackState.Answered);
         assert.deepEqual(explanation.changes, []);
         store.change(other.id, (row) => {
           row.specification = currentSpec;
         });
         discardFeedback = true;
-        const beforeDiscard = host.capture(ctx).find((item) => item.ref.kind === DocumentKind.Specification);
+        const beforeDiscard = host
+          .capture(ctx)
+          .find((item) => item.ref.kind === DocumentKind.Specification);
         assert.ok(beforeDiscard !== undefined);
         await host.feedback({
           requestId: randomUUID(),
@@ -482,12 +509,19 @@ await test(
       store.close();
       await new Promise<void>((resolve, reject) =>
         server.close((error) => {
-          if (!error) resolve();
-          else reject(error);
+          if (!error) {
+            resolve();
+          } else {
+            reject(error);
+          }
         }),
       );
-      if (previous === undefined) delete process.env["STUDIO_STATE_DIR"];
-      else process.env["STUDIO_STATE_DIR"] = previous;
+      if (previous === undefined) {
+        delete process.env["STUDIO_STATE_DIR"];
+      } else {
+        process.env["STUDIO_STATE_DIR"] = previous;
+      }
+
       await rm(directory, { recursive: true, force: true });
     }
   },

@@ -19,7 +19,11 @@ import { beadSchema } from "../tasks/service-contracts.ts";
 export const producerJsonObject = z.record(z.string(), z.json());
 export const producerRequestLimitBytes = 1024 * 1024;
 
-const decisionReceipt = z.object({ attempt: z.uuid(), request: z.uuid(), answeredAt: z.iso.datetime() });
+const decisionReceipt = z.object({
+  attempt: z.uuid(),
+  request: z.uuid(),
+  answeredAt: z.iso.datetime(),
+});
 
 export function decodeDecisionReceipt(response: AnswerDecisionResponse) {
   const { receipt } = response;
@@ -30,6 +34,7 @@ export function decodeDecisionReceipt(response: AnswerDecisionResponse) {
       answeredAt: receipt.answeredAt,
     });
   }
+
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- Older Producers return the original receipt field.
   return decisionReceipt.parse(response.result);
 }
@@ -39,6 +44,7 @@ export function decodeProducerTask(response: Pick<ChangeTaskResponse, "record" |
   if (record !== undefined) {
     return beadSchema.parse(taskRecordBodyFromProto(record));
   }
+
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- Older Producers return the original task field.
   const task = response.task;
   return task === undefined ? undefined : beadSchema.parse(task);
@@ -46,15 +52,22 @@ export function decodeProducerTask(response: Pick<ChangeTaskResponse, "record" |
 
 export function taskRecordBody(value: JsonValue | undefined) {
   const { relationships, ...record } = producerJsonObject.parse(value);
-  return relationships === undefined ? record : { ...record, ...producerJsonObject.parse(relationships) };
+
+  return relationships === undefined
+    ? record
+    : { ...record, ...producerJsonObject.parse(relationships) };
 }
 
 export function taskRecordBodyFromProto(record: TaskRecord) {
-  return taskRecordBody(toJson(TaskRecordSchema, record, { useProtoFieldName: true, alwaysEmitImplicit: true }));
+  return taskRecordBody(
+    toJson(TaskRecordSchema, record, { useProtoFieldName: true, alwaysEmitImplicit: true }),
+  );
 }
 
 export function producerSocket(): string {
-  return resolve(process.env["STUDIO_PRODUCER_SOCKET"] ?? join(stateDirectory(), "producer-api", "control.sock"));
+  return resolve(
+    process.env["STUDIO_PRODUCER_SOCKET"] ?? join(stateDirectory(), "producer-api", "control.sock"),
+  );
 }
 
 export function producerExecutionClient(path = producerSocket()) {
@@ -73,13 +86,20 @@ export function producerExecutionClient(path = producerSocket()) {
       !socket.isSocket() ||
       socket.uid !== uid ||
       (socket.mode & 0o077) !== 0
-    )
+    ) {
       throw new Error("Expected a private Producer socket and directory owned by the current user");
+    }
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT")
-      throw new ConnectError("Producer API is unavailable. Run producer api start.", Code.Unavailable);
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      throw new ConnectError(
+        "Producer API is unavailable. Run producer api start.",
+        Code.Unavailable,
+      );
+    }
+
     throw error;
   }
+
   return createClient(
     ExecutionService,
     createConnectTransport({
@@ -113,16 +133,21 @@ export async function inspectProducerTask(
     )
     .catch((error: unknown) => {
       if (error instanceof ConnectError && error.code === Code.Unimplemented) {
-        throw new Error("Update Producer and restart its control API to inspect enrolled tasks.", { cause: error });
+        throw new Error("Update Producer and restart its control API to inspect enrolled tasks.", {
+          cause: error,
+        });
       }
+
       throw error;
     });
   const bead = decodeProducerTask(response);
   if (bead === undefined) {
     throw new Error("Producer did not return the requested task");
   }
+
   if (bead.id !== taskId) {
     throw new Error("Producer returned a different task");
   }
+
   return { bead, blocked: response.blocked };
 }

@@ -3,15 +3,20 @@ import { createRequire } from "node:module";
 import { selectorText } from "@lanej/pi-components";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { getCellDimensions, Image, Text, truncateToWidth } from "@earendil-works/pi-tui";
-import { matchesPaneKey, paneKeyHint, paneKeyPair, type PaneKeybindings } from "../components/pane-keybindings.ts";
+import {
+  matchesPaneKey,
+  paneKeyHint,
+  paneKeyPair,
+  type PaneKeybindings,
+} from "../components/pane-keybindings.ts";
 import { attachedPaneHeight } from "../components/floating-pane.ts";
 import { readablePlacement } from "./mermaid-layout.ts";
 import type { RasterPreview } from "./mermaid-tool.ts";
 
 // Avoid loading the WASM image codec on startup or in headless sessions.
-const requirePhoton: (id: "@silvia-odwyer/photon-node") => typeof import("@silvia-odwyer/photon-node") = createRequire(
-  import.meta.url,
-);
+const requirePhoton: (
+  id: "@silvia-odwyer/photon-node",
+) => typeof import("@silvia-odwyer/photon-node") = createRequire(import.meta.url);
 
 /** An attached, focused inspection surface; only the visible tile is transmitted. */
 export class MermaidPanView {
@@ -49,7 +54,10 @@ export class MermaidPanView {
     const hint = this.theme.fg(
       "muted",
       [
-        paneKeyPair(this.keys.up, this.keys.down) + " " + paneKeyPair(this.leftKeys, this.rightKeys) + " pan",
+        paneKeyPair(this.keys.up, this.keys.down) +
+          " " +
+          paneKeyPair(this.leftKeys, this.rightKeys) +
+          " pan",
         paneKeyHint(this.keys.close, "close"),
       ].join(" · "),
     );
@@ -66,17 +74,32 @@ export class MermaidPanView {
         minLabelCellRatio: this.ratio,
       });
     const fallback = (reason: string) =>
-      new Text([heading, reason, selectorText(this.svgPath), paneKeyHint(this.keys.close, "close")].join("\n"), 0, 0)
+      new Text(
+        [heading, reason, selectorText(this.svgPath), paneKeyHint(this.keys.close, "close")].join(
+          "\n",
+        ),
+        0,
+        0,
+      )
         .render(width)
         .slice(0, height);
-    if (!placement || !this.variant)
+    if (!placement || !this.variant) {
       return fallback("The saved raster cannot meet the label minimum. Open the SVG at full size.");
-    if (height < 4 || width < 5) return fallback("Enlarge the pane to inspect the diagram.");
+    }
+
+    if (height < 4 || width < 5) {
+      return fallback("Enlarge the pane to inspect the diagram.");
+    }
+
     const fullWidth = placement.columns * cell.widthPx;
     const fullHeight = placement.rows * cell.heightPx;
-    if (fullWidth * fullHeight > 16_000_000)
+    if (fullWidth * fullHeight > 16_000_000) {
       return fallback("This canvas exceeds the terminal image budget. Open the SVG at full size.");
-    const { PhotonImage, crop, resize, SamplingFilter } = requirePhoton("@silvia-odwyer/photon-node");
+    }
+
+    const { PhotonImage, crop, resize, SamplingFilter } = requirePhoton(
+      "@silvia-odwyer/photon-node",
+    );
     this.pageX = Math.min(available, placement.columns);
     this.pageY = Math.min(height - 3, placement.rows);
     this.maxX = placement.columns - this.pageX;
@@ -96,6 +119,7 @@ export class MermaidPanView {
       this.canvasKey = canvasKey;
       this.image = undefined;
     }
+
     if (!this.image || this.imageKey !== imageKey) {
       const tile = crop(
         this.canvas,
@@ -116,10 +140,20 @@ export class MermaidPanView {
       }
       this.imageKey = imageKey;
     }
+
     const cols = `${String(this.x + 1)}–${String(this.x + this.pageX)}/${String(placement.columns)}`;
     const rows = `${String(this.y + 1)}–${String(this.y + this.pageY)}/${String(placement.rows)}`;
-    const location = this.theme.fg("muted", width >= 45 ? `Columns ${cols} · Rows ${rows}` : `C${cols} R${rows}`);
-    return [heading, truncateToWidth(location, width), ...this.image.render(width), truncateToWidth(hint, width)];
+    const location = this.theme.fg(
+      "muted",
+      width >= 45 ? `Columns ${cols} · Rows ${rows}` : `C${cols} R${rows}`,
+    );
+
+    return [
+      heading,
+      truncateToWidth(location, width),
+      ...this.image.render(width),
+      truncateToWidth(hint, width),
+    ];
   }
   private get leftKeys() {
     return this.keys.back.filter((key) => !this.keys.close.includes(key));
@@ -133,14 +167,19 @@ export class MermaidPanView {
       this.close();
       return;
     }
-    if (matchesPaneKey(input, this.leftKeys)) this.x = Math.max(0, this.x - Math.max(1, Math.floor(this.pageX / 2)));
-    else if (matchesPaneKey(input, this.rightKeys))
+
+    if (matchesPaneKey(input, this.leftKeys)) {
+      this.x = Math.max(0, this.x - Math.max(1, Math.floor(this.pageX / 2)));
+    } else if (matchesPaneKey(input, this.rightKeys)) {
       this.x = Math.min(this.maxX, this.x + Math.max(1, Math.floor(this.pageX / 2)));
-    else if (matchesPaneKey(input, this.keys.up))
+    } else if (matchesPaneKey(input, this.keys.up)) {
       this.y = Math.max(0, this.y - Math.max(1, Math.floor(this.pageY / 2)));
-    else if (matchesPaneKey(input, this.keys.down))
+    } else if (matchesPaneKey(input, this.keys.down)) {
       this.y = Math.min(this.maxY, this.y + Math.max(1, Math.floor(this.pageY / 2)));
-    else return;
+    } else {
+      return;
+    }
+
     this.redraw();
   }
 }

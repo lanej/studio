@@ -94,12 +94,22 @@ test("agent identity and every other column still invalidate local notification 
     );
     const revision = new NotificationInputRevision(db);
     let previous = revision.current();
-    db.prepare("INSERT INTO agent_refs VALUES('id','codex','local','session',NULL,'1',1000,NULL)").run();
+    db.prepare(
+      "INSERT INTO agent_refs VALUES('id','codex','local','session',NULL,'1',1000,NULL)",
+    ).run();
     expect(revision.current()).not.toBe(previous);
     previous = revision.current();
     db.prepare("UPDATE agent_refs SET version_observed_at_ms=2000").run();
     expect(revision.current()).toBe(previous);
-    for (const column of ["id", "harness", "endpoint", "session_id", "label", "harness_version", "future_fact"]) {
+    for (const column of [
+      "id",
+      "harness",
+      "endpoint",
+      "session_id",
+      "label",
+      "harness_version",
+      "future_fact",
+    ]) {
       db.prepare(`UPDATE agent_refs SET ${column}='changed'`).run();
       expect(revision.current()).not.toBe(previous);
       previous = revision.current();

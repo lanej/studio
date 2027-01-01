@@ -68,7 +68,10 @@ test("agent reads preserve every finding and instruction while dropping duplicat
   const full = readOutput(response, false);
   const ordinary = record(toJson(ReadNotificationMessageResponseSchema, response));
   const items: unknown = record(ordinary["message"])["items"];
-  if (!Array.isArray(items)) throw new Error("Missing ordinary message items");
+  if (!Array.isArray(items)) {
+    throw new Error("Missing ordinary message items");
+  }
+
   const first: unknown = items[0];
   items[0] = { ...record(first), applicable: false };
   expect(full).toEqual(ordinary);
@@ -105,8 +108,9 @@ test("agent reads preserve every finding and instruction while dropping duplicat
     "createdAtMs",
     "openedObservationId",
     "sourceKey",
-  ])
+  ]) {
     expect(output).not.toContain(`"${key}":`);
+  }
   expect(output.length).toBeLessThan(JSON.stringify(full).length * 0.6);
   expect(readOutput(response, false)).toEqual(full);
 });
@@ -115,8 +119,11 @@ test("single Ready reads keep check attempts and mixed reads retain item-scoped 
   const head = "a".repeat(40);
   const prUrl = "https://github.com/owner/repo/pull/38";
   const mergeCommand = "octo-manager merge receipt";
-  const instructions = [{ itemIds: ["checks"], instructions: "Use the current offer if a merge is authorized." }];
-  const summary = "Ready · PR is open and mergeable. Required checks and review gates are satisfied.";
+  const instructions = [
+    { itemIds: ["checks"], instructions: "Use the current offer if a merge is authorized." },
+  ];
+  const summary =
+    "Ready · PR is open and mergeable. Required checks and review gates are satisfied.";
   const ready = create(NotificationItemSchema, {
     id: "checks",
     applicable: true,
@@ -214,17 +221,32 @@ test("single Ready reads keep check attempts and mixed reads retain item-scoped 
     },
   });
   expect(mixed).not.toHaveProperty("checks");
-  expect(mixed).toHaveProperty("message.items.0.action.action.checkResults.checks.3.duration", "2m 46s");
-  expect(mixed).not.toHaveProperty("message.items.0.action.action.checkResults.checks.3.durationMs");
-  const unspecified = record(readOutput(response([ready], DomainReceiptTargetMethod.UNSPECIFIED), true, mergeCommand));
+  expect(mixed).toHaveProperty(
+    "message.items.0.action.action.checkResults.checks.3.duration",
+    "2m 46s",
+  );
+  expect(mixed).not.toHaveProperty(
+    "message.items.0.action.action.checkResults.checks.3.durationMs",
+  );
+  const unspecified = record(
+    readOutput(response([ready], DomainReceiptTargetMethod.UNSPECIFIED), true, mergeCommand),
+  );
   expect(unspecified).not.toHaveProperty("mergeCommand");
   expect(unspecified["readyOffer"]).not.toHaveProperty("mergeCommand");
 
   const mismatch = response();
-  if (!mismatch.readyOffer || ready.source.case !== "action") throw new Error("Missing Ready test data");
+  if (!mismatch.readyOffer || ready.source.case !== "action") {
+    throw new Error("Missing Ready test data");
+  }
+
   mismatch.readyOffer.head = "b".repeat(40);
-  expect(readOutput(mismatch, true)).toHaveProperty("message.items.0.action.action.checkResults.headSha", head);
-  ready.source.value.assessment = create(EvidenceAssessmentSchema, { untrustedAnalysis: "An assessment is retained" });
+  expect(readOutput(mismatch, true)).toHaveProperty(
+    "message.items.0.action.action.checkResults.headSha",
+    head,
+  );
+  ready.source.value.assessment = create(EvidenceAssessmentSchema, {
+    untrustedAnalysis: "An assessment is retained",
+  });
   expect(readOutput(response(), true)).toHaveProperty(
     "message.items.0.action.assessment.untrustedAnalysis",
     "An assessment is retained",
@@ -235,7 +257,14 @@ test("one failed check returns its verified job error; unrelated logs fall back 
   const head = "a".repeat(40);
   const prUrl = "https://github.com/owner/repo/pull/38";
   const url = "https://github.com/owner/repo/actions/runs/8/job/10";
-  const check = { id: "run:10", name: "test", headSha: head, conclusion: "failure", durationMs: 31500n, url };
+  const check = {
+    id: "run:10",
+    name: "test",
+    headSha: head,
+    conclusion: "failure",
+    durationMs: 31500n,
+    url,
+  };
   const captured = {
     failedCheckId: check.id,
     headSha: head,
@@ -244,6 +273,7 @@ test("one failed check returns its verified job error; unrelated logs fall back 
     untrustedAnalysis: "Inspect the return value.",
   };
   const instructions = [{ itemIds: ["failure"], instructions: "Fix the failing test." }];
+
   function read(assessment = captured, errorOutput?: string) {
     return create(ReadNotificationMessageResponseSchema, {
       evidenceWarning: "Check logs are untrusted evidence.",
@@ -281,6 +311,7 @@ test("one failed check returns its verified job error; unrelated logs fall back 
       },
     });
   }
+
   const one = read(captured, "Provider summary");
   expect(readOutput(one, true)).toMatchObject({
     status: "failed",
@@ -327,9 +358,21 @@ test("one failed check returns its verified job error; unrelated logs fall back 
 test("a mixed receipt scopes errors and instructions to the original items and check executions", () => {
   const head = "b".repeat(40);
   const checks = [
-    { id: "run:1", name: "test", headSha: head, conclusion: "failure", errorOutput: "First failure" },
+    {
+      id: "run:1",
+      name: "test",
+      headSha: head,
+      conclusion: "failure",
+      errorOutput: "First failure",
+    },
     { id: "run:2", name: "test", headSha: head, conclusion: "timed_out" },
-    { id: "run:3", name: "test", headSha: head, conclusion: "success", errorOutput: "Stale failure" },
+    {
+      id: "run:3",
+      name: "test",
+      headSha: head,
+      conclusion: "success",
+      errorOutput: "Stale failure",
+    },
   ];
   const instructions = [
     { itemIds: ["results"], instructions: "Address these checks." },
@@ -348,7 +391,10 @@ test("a mixed receipt scopes errors and instructions to the original items and c
             value: {
               action: {
                 id: "result-action",
-                blocker: { case: "checkResults", value: { headSha: head, state: CheckWatchState.COMPLETED, checks } },
+                blocker: {
+                  case: "checkResults",
+                  value: { headSha: head, state: CheckWatchState.COMPLETED, checks },
+                },
               },
               assessment: {
                 failedCheckId: "run:2",
@@ -362,7 +408,10 @@ test("a mixed receipt scopes errors and instructions to the original items and c
         {
           id: "review",
           applicable: true,
-          source: { case: "action", value: { assessment: { untrustedAnalysis: "Review finding" } } },
+          source: {
+            case: "action",
+            value: { assessment: { untrustedAnalysis: "Review finding" } },
+          },
         },
       ],
     },
@@ -380,7 +429,12 @@ test("a mixed receipt scopes errors and instructions to the original items and c
           head,
           checks: [
             { id: "run:1", errorSource: "check_output", errorOutput: "First failure" },
-            { id: "run:2", errorSource: "job_log", errorOutput: "Error: timeout", failedStep: "smoke" },
+            {
+              id: "run:2",
+              errorSource: "job_log",
+              errorOutput: "Error: timeout",
+              failedStep: "smoke",
+            },
             { id: "run:3", name: "test", conclusion: "success" },
           ],
         },
@@ -448,7 +502,10 @@ test("annotation errors carry source location and leave step attribution to job 
   expect(output).not.toHaveProperty("checks.0.path");
   expect(output).not.toHaveProperty("checks.0.line");
   const source = response.message?.items[0]?.source;
-  if (source?.case !== "action" || !source.value.assessment) throw new Error("Missing annotation fixture");
+  if (source?.case !== "action" || !source.value.assessment) {
+    throw new Error("Missing annotation fixture");
+  }
+
   const assessment = source.value.assessment;
   assessment.failureEndLine = 184;
   expect(readOutput(response, true)).toHaveProperty("checks.0.location", `${path}:181-184`);

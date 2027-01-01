@@ -3,7 +3,11 @@ import { test } from "node:test";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { discoverySchema, HandoffPhase } from "../discovery/model.ts";
 import { supervisionRows } from "../discovery/supervision-panel.ts";
-import { reserveSupervisionNotice, supervisionContext, supervisionStatus } from "../discovery/supervision.ts";
+import {
+  reserveSupervisionNotice,
+  supervisionContext,
+  supervisionStatus,
+} from "../discovery/supervision.ts";
 import { ExecutionPhase } from "../execution/phase.ts";
 import { executionSchema, VerificationPhase } from "../execution/store.ts";
 
@@ -23,7 +27,13 @@ const record = discoverySchema.parse({
       summary: "Two approved tasks",
       tasks: [
         { key: "one", title: "First file", description: "Write it", acceptance: "Check it" },
-        { key: "two", title: "Second file", description: "Write it", acceptance: "Check it", delivery: "pull-request" },
+        {
+          key: "two",
+          title: "Second file",
+          description: "Write it",
+          acceptance: "Check it",
+          delivery: "pull-request",
+        },
       ],
     },
   },
@@ -60,7 +70,14 @@ function completed(bead: string) {
       revision: "latest",
       metadata: { "studio.graph": revision, "studio.approval": "approved" },
     },
-    verification: { summary: "", check: ["/usr/bin/true"], exitCode: 0, gitHead: "old", gitState: "state", output: "" },
+    verification: {
+      summary: "",
+      check: ["/usr/bin/true"],
+      exitCode: 0,
+      gitHead: "old",
+      gitState: "state",
+      output: "",
+    },
     check: ["/usr/bin/true"],
     verifier: { phase: VerificationPhase.Complete },
     integration: "integration",
@@ -118,7 +135,10 @@ await test("unretained supervision notices can be retried while retained receipt
   assert.notEqual(retry.dispatch, first.dispatch);
   assert.deepEqual(ownership.dispatched, ["approved", "earlier", "new"]);
   ownership.received.push("approved", "new");
-  assert.equal(reserveSupervisionNotice(ownership, receipts, ownership.dispatch?.retryAt ?? 0), undefined);
+  assert.equal(
+    reserveSupervisionNotice(ownership, receipts, ownership.dispatch?.retryAt ?? 0),
+    undefined,
+  );
 });
 
 await test("a goal reports completion only from matching verification, review and delivery receipts", () => {
@@ -126,7 +146,10 @@ await test("a goal reports completion only from matching verification, review an
   const two = completed("work-two");
   const unrelated = completed("work-other");
   assert.equal(supervisionStatus(record, [unrelated])?.complete, 0);
-  assert.equal(supervisionStatus(record, [one, { ...two, project: crypto.randomUUID() }])?.complete, 1);
+  assert.equal(
+    supervisionStatus(record, [one, { ...two, project: crypto.randomUUID() }])?.complete,
+    1,
+  );
   assert.equal(supervisionStatus(record, [one, two])?.state, "Attention needed");
   assert.equal(supervisionStatus(record, [one, { ...two, merged: "merge" }])?.state, "Complete");
   const manual = executionSchema.parse({
@@ -152,7 +175,10 @@ await test("a pending or uncertain handoff has no dispatchable supervision recei
     assert.equal(goal?.state, "Queuing");
     assert.deepEqual(goal.receipts, []);
   }
-  assert.equal(supervisionStatus({ ...record, handoff: { ...handoff, supervision: undefined } }, []), undefined);
+  assert.equal(
+    supervisionStatus({ ...record, handoff: { ...handoff, supervision: undefined } }, []),
+    undefined,
+  );
 });
 
 await test("the supervision panel leads with the blocking evidence and wraps the whole message", () => {

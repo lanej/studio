@@ -4,7 +4,12 @@ import { Assert, Check } from "typebox/value";
 import { z } from "zod";
 import { editReason, requireEditReason } from "../../code-intelligence/edit-tool.ts";
 import { readFile, replaceText, runShell, searchFiles, writeFile } from "../operations.ts";
-import { piShellArguments, shellCallOutputMode, shellOutputMode, type ShellRequest } from "../shell.ts";
+import {
+  piShellArguments,
+  shellCallOutputMode,
+  shellOutputMode,
+  type ShellRequest,
+} from "../shell.ts";
 
 export function claudeShellRequest(command: string, timeout?: number): ShellRequest {
   return { command, timeoutMs: Math.min(timeout ?? 120_000, 600_000) };
@@ -20,29 +25,50 @@ const truncation = z.object({
 });
 
 const grepFields = createGrepToolDefinition(".").parameters.properties;
-const contextLines = Type.Optional(Type.Integer({ minimum: 0, description: "Surrounding lines in content mode." }));
+const contextLines = Type.Optional(
+  Type.Integer({ minimum: 0, description: "Surrounding lines in content mode." }),
+);
 const grepParameters = Type.Object(
   {
     pattern: grepFields.pattern,
     path: grepFields.path,
     glob: grepFields.glob,
     "-i": grepFields.ignoreCase,
-    "-n": Type.Optional(Type.Boolean({ description: "Show line numbers in content mode (default: true)." })),
-    "-o": Type.Optional(Type.Boolean({ description: "Show only the matched text in content mode." })),
-    "-A": Type.Optional(Type.Integer({ minimum: 0, description: "Lines after each match in content mode." })),
-    "-B": Type.Optional(Type.Integer({ minimum: 0, description: "Lines before each match in content mode." })),
+    "-n": Type.Optional(
+      Type.Boolean({ description: "Show line numbers in content mode (default: true)." }),
+    ),
+    "-o": Type.Optional(
+      Type.Boolean({ description: "Show only the matched text in content mode." }),
+    ),
+    "-A": Type.Optional(
+      Type.Integer({ minimum: 0, description: "Lines after each match in content mode." }),
+    ),
+    "-B": Type.Optional(
+      Type.Integer({ minimum: 0, description: "Lines before each match in content mode." }),
+    ),
     "-C": contextLines,
     context: contextLines,
     type: Type.Optional(Type.String({ description: "Ripgrep file type, e.g. js or py." })),
-    multiline: Type.Optional(Type.Boolean({ description: "Match across lines, including newlines with dot." })),
-    offset: Type.Optional(Type.Integer({ minimum: 0, description: "Skip this many output entries." })),
+    multiline: Type.Optional(
+      Type.Boolean({ description: "Match across lines, including newlines with dot." }),
+    ),
+    offset: Type.Optional(
+      Type.Integer({ minimum: 0, description: "Skip this many output entries." }),
+    ),
     head_limit: Type.Optional(
-      Type.Integer({ minimum: 0, description: "Maximum output entries (default: 250, 0 removes the row limit)." }),
+      Type.Integer({
+        minimum: 0,
+        description: "Maximum output entries (default: 250, 0 removes the row limit).",
+      }),
     ),
     output_mode: Type.Optional(
-      Type.Union([Type.Literal("files_with_matches"), Type.Literal("content"), Type.Literal("count")], {
-        description: "Return matching files (default), source lines, or occurrence counts per file.",
-      }),
+      Type.Union(
+        [Type.Literal("files_with_matches"), Type.Literal("content"), Type.Literal("count")],
+        {
+          description:
+            "Return matching files (default), source lines, or occurrence counts per file.",
+        },
+      ),
     ),
   },
   { additionalProperties: false },
@@ -87,8 +113,10 @@ const grep = defineTool({
   ],
   parameters: grepParameters,
   execute(_id, args, _signal, onUpdate, ctx) {
-    if (args["-C"] !== undefined && args.context !== undefined && args["-C"] !== args.context)
+    if (args["-C"] !== undefined && args.context !== undefined && args["-C"] !== args.context) {
       throw new Error("Use the same number for -C and context, or supply only one.");
+    }
+
     return searchFiles(
       ctx,
       { ...grepArguments(args), pattern: args.pattern, headLimit: args.head_limit ?? 250 },
@@ -105,7 +133,9 @@ const read = defineTool({
   parameters: Type.Object(
     {
       file_path: filePath,
-      offset: Type.Optional(Type.Integer({ minimum: 0, description: "First line, starting at 1." })),
+      offset: Type.Optional(
+        Type.Integer({ minimum: 0, description: "First line, starting at 1." }),
+      ),
       limit: Type.Optional(Type.Integer({ minimum: 1, description: "Maximum number of lines." })),
     },
     { additionalProperties: false },
@@ -113,8 +143,11 @@ const read = defineTool({
   async execute(_id, { file_path, offset, limit }, _signal, _update, ctx) {
     const result = await readFile(ctx, { path: file_path, offset, limit });
     const [first] = result.content;
-    if (result.isError || result.content.length !== 1 || first?.type !== "text") return result;
-    if (first.text === "")
+    if (result.isError || result.content.length !== 1 || first?.type !== "text") {
+      return result;
+    }
+
+    if (first.text === "") {
       return {
         ...result,
         content: [
@@ -124,6 +157,7 @@ const read = defineTool({
           },
         ],
       };
+    }
 
     // The native read may append a pagination notice. Only number source lines.
     const range = truncation.safeParse(result.details);
@@ -137,6 +171,7 @@ const read = defineTool({
           : `${String(start + i)}\t${line}`,
       )
       .join("\n");
+
     return {
       ...result,
       content: [{ type: "text", text }],
@@ -149,7 +184,10 @@ const write = defineTool({
   name: "Write",
   label: "Write",
   description: "Create or overwrite a text file with the provided content.",
-  parameters: Type.Object({ file_path: filePath, content: Type.String() }, { additionalProperties: false }),
+  parameters: Type.Object(
+    { file_path: filePath, content: Type.String() },
+    { additionalProperties: false },
+  ),
   execute(_id, { file_path, content }, _signal, onUpdate, ctx) {
     return writeFile(ctx, file_path, content, onUpdate);
   },
@@ -214,7 +252,12 @@ const bash = defineTool({
   ),
   execute(_id, { command, timeout, output_mode }, _signal, onUpdate, ctx) {
     const request = claudeShellRequest(command, timeout);
-    return runShell(ctx, { ...request, outputMode: shellCallOutputMode(output_mode, ctx, _id) }, onUpdate);
+
+    return runShell(
+      ctx,
+      { ...request, outputMode: shellCallOutputMode(output_mode, ctx, _id) },
+      onUpdate,
+    );
   },
 });
 
@@ -261,11 +304,14 @@ export const claudeTools = [
     display: {
       arguments(raw: unknown) {
         const input = streamedFile.parse(raw);
+
         // A single-match preview is inaccurate for replace_all. The settled diff covers every replacement.
         return {
           path: input.file_path,
           reason: input.reason,
-          ...(input.replace_all === true ? {} : { oldText: input.old_string, newText: input.new_string }),
+          ...(input.replace_all === true
+            ? {}
+            : { oldText: input.old_string, newText: input.new_string }),
         };
       },
     },
@@ -277,6 +323,7 @@ export const claudeTools = [
       arguments(raw: unknown, cwd: string) {
         const { command, timeout } = streamedShell.parse(raw);
         const shell = piShellArguments(cwd, claudeShellRequest(command ?? "", timeout));
+
         return {
           command,
           timeout: timeout === undefined ? undefined : shell.timeout,

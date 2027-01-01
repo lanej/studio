@@ -32,9 +32,14 @@ import type { ApplicationApi } from "../application/api.js";
 import { wireEvent, wireJob, wireSnapshot } from "./snapshot.js";
 
 function task(value?: WireTask) {
-  if (value?.kind.case === "resolveConflict") return parseTask({ kind: "resolve_conflict" });
-  if (value?.kind.case === "summarizePullRequest")
+  if (value?.kind.case === "resolveConflict") {
+    return parseTask({ kind: "resolve_conflict" });
+  }
+
+  if (value?.kind.case === "summarizePullRequest") {
     return parseTask({ kind: "summarize_pr", url: value.kind.value.url });
+  }
+
   throw new ConnectError("A supported task is required", Code.InvalidArgument);
 }
 
@@ -42,14 +47,31 @@ function jobOperation<T>(work: () => T): T {
   try {
     return work();
   } catch (error) {
-    if (error instanceof ConnectError) throw error;
+    if (error instanceof ConnectError) {
+      throw error;
+    }
+
     const message = error instanceof Error ? error.message : "Unknown failure";
-    if (message === "Job not found") throw new ConnectError(message, Code.NotFound);
-    if (message.startsWith("Request ID already used")) throw new ConnectError(message, Code.AlreadyExists);
-    if (/previous worker|Only failed or interrupted/.test(message))
+    if (message === "Job not found") {
+      throw new ConnectError(message, Code.NotFound);
+    }
+
+    if (message.startsWith("Request ID already used")) {
+      throw new ConnectError(message, Code.AlreadyExists);
+    }
+
+    if (/previous worker|Only failed or interrupted/.test(message)) {
       throw new ConnectError(message, Code.FailedPrecondition);
-    if (message === "Coordinator is stopping") throw new ConnectError(message, Code.Unavailable);
-    if (/Invalid|Expected|Unsupported|Task must/.test(message)) throw new ConnectError(message, Code.InvalidArgument);
+    }
+
+    if (message === "Coordinator is stopping") {
+      throw new ConnectError(message, Code.Unavailable);
+    }
+
+    if (/Invalid|Expected|Unsupported|Task must/.test(message)) {
+      throw new ConnectError(message, Code.InvalidArgument);
+    }
+
     throw new ConnectError("Coordinator operation failed", Code.Internal);
   }
 }
@@ -61,8 +83,16 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
     application.services.digests,
     application.services.merging.receipts.presentation,
   );
-  const owner = (value?: { harness: string; endpoint: string; sessionId: string; label?: string | undefined }) => {
-    if (!value) throw new ConnectError("Owner is required", Code.InvalidArgument);
+  const owner = (value?: {
+    harness: string;
+    endpoint: string;
+    sessionId: string;
+    label?: string | undefined;
+  }) => {
+    if (!value) {
+      throw new ConnectError("Owner is required", Code.InvalidArgument);
+    }
+
     return {
       harness: value.harness,
       endpoint: value.endpoint,
@@ -96,6 +126,7 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
       subscribePullRequest(r) {
         return trackingOperation(() => {
           const participants = tracking.subscribe(r.id, owner(r.agent));
+
           return {
             participants: participants.slice(0, 20),
             total: participants.length,
@@ -106,6 +137,7 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
       unsubscribePullRequest(r) {
         return trackingOperation(() => {
           const participants = tracking.store.unsubscribe(r.id, r.agentId);
+
           return {
             participants: participants.slice(0, 20),
             total: participants.length,
@@ -116,6 +148,7 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
       listPRParticipants(r) {
         return trackingOperation(() => {
           const participants = tracking.store.participants(r.id);
+
           return {
             participants: participants.slice(r.offset, r.offset + 20),
             total: participants.length,
@@ -139,7 +172,10 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
       },
       readNotificationMessage(r) {
         return trackingOperation(() => {
-          if (r.agentId !== "" && r.agentTarget !== undefined) throw new Error("Invalid mixed recipient references");
+          if (r.agentId !== "" && r.agentTarget !== undefined) {
+            throw new Error("Invalid mixed recipient references");
+          }
+
           const agentId =
             r.agentTarget === undefined
               ? application.store.merging.actor(r.agentId)
@@ -158,7 +194,10 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
       },
       acknowledgeNotificationMessage(r) {
         return trackingOperation(() => {
-          if (r.agentId !== "" && r.agentTarget !== undefined) throw new Error("Invalid mixed recipient references");
+          if (r.agentId !== "" && r.agentTarget !== undefined) {
+            throw new Error("Invalid mixed recipient references");
+          }
+
           const agentId =
             r.agentTarget === undefined
               ? application.store.merging.actor(r.agentId)
@@ -167,6 +206,7 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
                   r.agentTarget.sessionId,
                   r.agentTarget.endpoint === "" ? undefined : r.agentTarget.endpoint,
                 );
+
           return {
             message: messages.acknowledge(r.id, agentId, r.expectedBody),
           };
@@ -174,13 +214,17 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
       },
       getAgentDigest(r) {
         return trackingOperation(() => {
-          if (r.receiptId !== "" && (r.id !== "" || r.revision !== undefined))
+          if (r.receiptId !== "" && (r.id !== "" || r.revision !== undefined)) {
             throw new Error("Invalid mixed message receipt references");
-          const version = r.receiptId === "" ? undefined : application.store.digests.delivery(r.receiptId);
+          }
+
+          const version =
+            r.receiptId === "" ? undefined : application.store.digests.delivery(r.receiptId);
           const inspection = application.services.digests.inspect(
             version?.digestId ?? r.id,
             version?.revision ?? r.revision,
           );
+
           return {
             inspection: wire(DomainDigestInspectionSchema, digestInspection(inspection)),
           };
@@ -196,10 +240,16 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
       },
       acknowledgeAgentDigest(r) {
         return trackingOperation(() => {
-          if (r.receiptId !== "" && (r.id !== "" || r.revision !== 0))
+          if (r.receiptId !== "" && (r.id !== "" || r.revision !== 0)) {
             throw new Error("Invalid mixed message receipt references");
-          if (r.agentId !== "" && r.agentTarget !== undefined) throw new Error("Invalid mixed recipient references");
-          const version = r.receiptId === "" ? undefined : application.store.digests.delivery(r.receiptId);
+          }
+
+          if (r.agentId !== "" && r.agentTarget !== undefined) {
+            throw new Error("Invalid mixed recipient references");
+          }
+
+          const version =
+            r.receiptId === "" ? undefined : application.store.digests.delivery(r.receiptId);
           const id = version?.digestId ?? r.id,
             number = version?.revision ?? r.revision;
           const agentId =
@@ -210,13 +260,21 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
                   r.agentTarget.sessionId,
                   r.agentTarget.endpoint === "" ? undefined : r.agentTarget.endpoint,
                 );
-          const messages = application.services.digests.acknowledge(id, number, agentId, r.expectedBody);
+          const messages = application.services.digests.acknowledge(
+            id,
+            number,
+            agentId,
+            r.expectedBody,
+          );
           return digestReceipt(application.services.digests, tracking.store, id, number, messages);
         });
       },
       getSubmission(r) {
         return trackingOperation(() => ({
-          submission: wire(DomainArchivedSubmissionSchema, archiveSubmission(application.store.submissions.get(r.id))),
+          submission: wire(
+            DomainArchivedSubmissionSchema,
+            archiveSubmission(application.store.submissions.get(r.id)),
+          ),
         }));
       },
       listSubmissions(r) {
@@ -224,6 +282,7 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
           r.beforeRowId === 0n ? Number.MAX_SAFE_INTEGER : Number(r.beforeRowId),
           r.limit === 0 ? 20 : r.limit,
         );
+
         return {
           submissions: page.items.map((value) =>
             wire(DomainArchivedSubmissionSummarySchema, {
@@ -238,10 +297,19 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
       },
       getRepositoryPolicy(r) {
         return trackingOperation(() => {
-          const policy = application.store.submissions.policy(r.repository.toLowerCase(), r.version);
-          if (!policy)
-            throw new ConnectError("Policy not found; submit a PR to analyze repository guidelines", Code.NotFound);
+          const policy = application.store.submissions.policy(
+            r.repository.toLowerCase(),
+            r.version,
+          );
+          if (!policy) {
+            throw new ConnectError(
+              "Policy not found; submit a PR to analyze repository guidelines",
+              Code.NotFound,
+            );
+          }
+
           const tier = complexity(r.tier === "" ? "standard" : r.tier);
+
           return {
             policy: wire(DomainRepositoryPolicySchema, policy),
             template: renderTemplate(policy, tier),
@@ -251,7 +319,10 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
       resolveAgentSession(r) {
         return trackingOperation(() => {
           const target = r.target;
-          if (target === undefined) throw new Error("Missing agent session target");
+          if (target === undefined) {
+            throw new Error("Missing agent session target");
+          }
+
           return {
             agentId: tracking.store.sessionAgent(
               target.harness,
@@ -290,11 +361,15 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
         return trackingOperation(() => {
           const pr = tracking.store.pr(r.id);
           const policy = application.store.repositories.get(pr.id);
-          if (!policy) return { pr: wirePR(pr) };
+          if (!policy) {
+            return { pr: wirePR(pr) };
+          }
+
           const publicPolicy = { ...policy };
           delete publicPolicy.checkSubstitutions;
           delete publicPolicy.nextSteps;
           delete publicPolicy.checkLabels;
+
           return {
             pr: wirePR(pr),
             repositoryPolicy: wire(DomainRepositoryAutomationPolicySchema, publicPolicy),
@@ -304,9 +379,12 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
       refreshTrackedPullRequest(r) {
         return trackingOperation(() => {
           tracking.requestRefresh(r.id);
+
           return {
             pr: wirePR(tracking.store.pr(r.id)),
-            refresh: wireRefresh(application.store.schedules.get(`tracking:${tracking.store.pr(r.id).id}`)),
+            refresh: wireRefresh(
+              application.store.schedules.get(`tracking:${tracking.store.pr(r.id).id}`),
+            ),
           };
         });
       },
@@ -332,6 +410,7 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
         return trackingOperation(() => {
           const action = tracking.store.action(r.id),
             assessment = application.store.assessments.latest(action.id);
+
           return {
             action: wireAction(action, r.full),
             ...(!assessment ? {} : { assessment: wireAssessment(assessment, r.full) }),
@@ -378,6 +457,7 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
             Code.InvalidArgument,
           );
         }
+
         return {
           job: wireJob(
             jobOperation(() =>
@@ -399,6 +479,7 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
         return trackingOperation(() => {
           application.services.githubScheduler.ensureReviews(request.url, request.refresh);
           const view = application.services.githubScheduler.reviewState(request.url);
+
           return {
             pullRequest: wireDetails(view.details),
             refresh: wireRefresh(view.schedule),
@@ -410,12 +491,16 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
       },
       cancelJob(request) {
         return {
-          job: wireJob(jobOperation(() => application.jobs.command({ op: "cancel", id: request.id }))),
+          job: wireJob(
+            jobOperation(() => application.jobs.command({ op: "cancel", id: request.id })),
+          ),
         };
       },
       retryJob(request) {
         return {
-          job: wireJob(jobOperation(() => application.jobs.command({ op: "retry", id: request.id }))),
+          job: wireJob(
+            jobOperation(() => application.jobs.command({ op: "retry", id: request.id })),
+          ),
         };
       },
       setPaused(request) {
@@ -423,10 +508,17 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
         return { snapshot: wireSnapshot(application) };
       },
       listEvents(request) {
-        if (request.jobId !== undefined && request.prId !== undefined)
+        if (request.jobId !== undefined && request.prId !== undefined) {
           throw new ConnectError("Choose job or PR filter", Code.InvalidArgument);
-        if (request.afterSequence < 0n || request.afterSequence > BigInt(application.store.sequence()))
+        }
+
+        if (
+          request.afterSequence < 0n ||
+          request.afterSequence > BigInt(application.store.sequence())
+        ) {
           throw new ConnectError("Cursor is outside retained history", Code.OutOfRange);
+        }
+
         return {
           events: application.store
             .eventsSince(Number(request.afterSequence), request.jobId, request.prId)
@@ -434,17 +526,37 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
         };
       },
       async *watch(request, context) {
-        if (request.jobId !== undefined && request.prId !== undefined)
+        if (request.jobId !== undefined && request.prId !== undefined) {
           throw new ConnectError("Choose job or PR filter", Code.InvalidArgument);
-        if (request.instanceId !== application.store.instanceId())
-          throw new ConnectError("State instance changed; obtain a fresh snapshot", Code.FailedPrecondition);
-        if (request.afterSequence < 0n || request.afterSequence > BigInt(application.store.sequence()))
-          throw new ConnectError("Cursor is ahead of retained history; obtain a fresh snapshot", Code.OutOfRange);
+        }
+
+        if (request.instanceId !== application.store.instanceId()) {
+          throw new ConnectError(
+            "State instance changed; obtain a fresh snapshot",
+            Code.FailedPrecondition,
+          );
+        }
+
+        if (
+          request.afterSequence < 0n ||
+          request.afterSequence > BigInt(application.store.sequence())
+        ) {
+          throw new ConnectError(
+            "Cursor is ahead of retained history; obtain a fresh snapshot",
+            Code.OutOfRange,
+          );
+        }
+
         let cursor = Number(request.afterSequence);
-        const signal = AbortSignal.any([context.signal, application.services.githubScheduler.signal]);
+        const signal = AbortSignal.any([
+          context.signal,
+          application.services.githubScheduler.signal,
+        ]);
         while (!context.signal.aborted) {
-          if (application.runtime.isStopping() || signal.aborted)
+          if (application.runtime.isStopping() || signal.aborted) {
             throw new ConnectError("Coordinator is stopping", Code.Unavailable);
+          }
+
           let resume = () => {};
           const notification = new Promise<void>((resolve) => {
             resume = resolve;
@@ -459,7 +571,9 @@ export function schedulerRoutes(application: ApplicationApi, router: ConnectRout
               cursor = event.seq;
               yield { event: wireEvent(event) };
             }
-            if (events.length === 0) await notification;
+            if (events.length === 0) {
+              await notification;
+            }
           } finally {
             release();
             signal.removeEventListener("abort", resume);

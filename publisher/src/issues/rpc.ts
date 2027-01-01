@@ -40,7 +40,8 @@ export function wireIssue(issue: IssueRecord, assignment?: Assignment) {
     assignmentId: issue.assignmentId,
     prUrl: issue.prUrl,
     updatedAtMs: BigInt(issue.updatedAt),
-    clarificationDueAtMs: issue.clarificationDueAt === undefined ? undefined : BigInt(issue.clarificationDueAt),
+    clarificationDueAtMs:
+      issue.clarificationDueAt === undefined ? undefined : BigInt(issue.clarificationDueAt),
     externallyClosed: issue.externalClosed,
     approvedVersion: issue.approvedVersion,
     workspace: issue.workspace,
@@ -92,12 +93,18 @@ function perform<T>(work: () => T): T {
   try {
     return work();
   } catch (error) {
-    throw new ConnectError(error instanceof Error ? error.message : "Issue operation failed", Code.FailedPrecondition);
+    throw new ConnectError(
+      error instanceof Error ? error.message : "Issue operation failed",
+      Code.FailedPrecondition,
+    );
   }
 }
 
 function subscriptionIssue(service: IssueService, id: string): IssueRecord {
-  if (id.trim().length === 0) throw new Error("Issue ID required");
+  if (id.trim().length === 0) {
+    throw new Error("Issue ID required");
+  }
+
   return service.store.get(id);
 }
 
@@ -105,7 +112,12 @@ export function issueRoutes(
   service: IssueService,
 ): Pick<
   ServiceImpl<typeof SchedulerService>,
-  "enrollIssue" | "listIssues" | "getIssue" | "updateIssue" | "setIssueSubscription" | "listIssueSubscriptions"
+  | "enrollIssue"
+  | "listIssues"
+  | "getIssue"
+  | "updateIssue"
+  | "setIssueSubscription"
+  | "listIssueSubscriptions"
 > {
   return {
     setIssueSubscription(request) {
@@ -131,12 +143,19 @@ export function issueRoutes(
     enrollIssue(request) {
       return perform(() => ({
         issue: wireIssue(
-          service.enroll(request.provider, request.url, request.root, request.ownerAgentId, request.requestId),
+          service.enroll(
+            request.provider,
+            request.url,
+            request.root,
+            request.ownerAgentId,
+            request.requestId,
+          ),
         ),
       }));
     },
     listIssues(request) {
       const all = service.store.list();
+
       return {
         issues: all
           .slice(request.offset, request.offset + 20)
@@ -151,6 +170,7 @@ export function issueRoutes(
           issue.id,
           request.beforeSequence === 0n ? Number.MAX_SAFE_INTEGER : Number(request.beforeSequence),
         );
+
         return {
           issue: wireIssue(issue, service.store.assignments(issue.id).at(-1)),
           briefs: service.store.briefs(issue.id),

@@ -6,14 +6,18 @@ import { ExecutionPhase } from "./phase.ts";
 import { processMatchesStart } from "../process.ts";
 
 export const attendanceSchema = z.enum(["unattended", "attended"]);
+
 export type Attendance = z.infer<typeof attendanceSchema>;
+
 const recordingSchema = z.object({
   token: z.uuid(),
   state: z.enum(["recording", "finished", "failed"]),
   worker: z.string().nullable(),
   error: z.string().nullable(),
 });
+
 export type Recording = z.infer<typeof recordingSchema>;
+
 const presentationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("message"), id: z.uuid() }),
   z.object({ kind: z.literal("call"), id: z.string(), name: z.string(), args: z.json() }),
@@ -33,14 +37,19 @@ const eventSchema = z.object({
   text: z.string(),
   presentation: presentationSchema.optional(),
 });
+
 export type ObservationRole = z.infer<typeof eventSchema>["role"];
+
 export type ObservationEvent = Omit<z.infer<typeof eventSchema>, "sequence">;
+
 const guidanceSchema = z.object({
   id: z.uuid(),
   text: z.string(),
   state: z.enum(["queued", "sending", "sent", "accepted", "expired", "unconfirmed"]),
 });
+
 export type Guidance = z.infer<typeof guidanceSchema>;
+
 export type AttemptBinding = Pick<Execution, "id"> & { token: string };
 
 export class RuntimeObservation {
@@ -50,7 +59,9 @@ export class RuntimeObservation {
     this.db.run(`CREATE TABLE IF NOT EXISTS runtime_recording (
         attempt TEXT NOT NULL, token TEXT PRIMARY KEY, state TEXT NOT NULL, worker TEXT, error TEXT
       )`);
-    this.db.run("CREATE INDEX IF NOT EXISTS runtime_recording_attempt ON runtime_recording (attempt)");
+    this.db.run(
+      "CREATE INDEX IF NOT EXISTS runtime_recording_attempt ON runtime_recording (attempt)",
+    );
     this.db.run(`CREATE TABLE IF NOT EXISTS runtime_output (
         sequence INTEGER PRIMARY KEY, attempt TEXT NOT NULL, token TEXT NOT NULL,
         role TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, presentation TEXT
@@ -58,24 +69,37 @@ export class RuntimeObservation {
     if (!this.hasPresentationColumn()) {
       this.db
         .transaction(() => {
-          if (!this.hasPresentationColumn()) this.db.run("ALTER TABLE runtime_output ADD COLUMN presentation TEXT");
+          if (!this.hasPresentationColumn()) {
+            this.db.run("ALTER TABLE runtime_output ADD COLUMN presentation TEXT");
+          }
         })
         .immediate();
     }
-    this.db.run("CREATE INDEX IF NOT EXISTS runtime_output_attempt ON runtime_output (attempt,sequence)");
+
+    this.db.run(
+      "CREATE INDEX IF NOT EXISTS runtime_output_attempt ON runtime_output (attempt,sequence)",
+    );
     this.db.run(`CREATE TABLE IF NOT EXISTS runtime_guidance (
         id TEXT PRIMARY KEY, attempt TEXT NOT NULL, token TEXT NOT NULL, worker TEXT NOT NULL,
         text TEXT NOT NULL, state TEXT NOT NULL
       )`);
-    this.db.run("CREATE INDEX IF NOT EXISTS runtime_guidance_worker ON runtime_guidance (token,worker,state)");
+    this.db.run(
+      "CREATE INDEX IF NOT EXISTS runtime_guidance_worker ON runtime_guidance (token,worker,state)",
+    );
   }
 
   private available(): boolean {
-    return this.db.query("SELECT 1 FROM sqlite_master WHERE name='runtime_recording'").get() !== null;
+    return (
+      this.db.query("SELECT 1 FROM sqlite_master WHERE name='runtime_recording'").get() !== null
+    );
   }
 
   private hasPresentationColumn(): boolean {
-    return this.db.query("SELECT 1 FROM pragma_table_info('runtime_output') WHERE name='presentation'").get() !== null;
+    return (
+      this.db
+        .query("SELECT 1 FROM pragma_table_info('runtime_output') WHERE name='presentation'")
+        .get() !== null
+    );
   }
 
   start(binding: AttemptBinding): void {
@@ -85,7 +109,10 @@ export class RuntimeObservation {
   }
 
   recording(binding: AttemptBinding): Recording | undefined {
-    if (!this.available()) return undefined;
+    if (!this.available()) {
+      return undefined;
+    }
+
     const row = this.db
       .query("SELECT token,state,worker,error FROM runtime_recording WHERE attempt=? AND token=?")
       .get(binding.id, binding.token);
@@ -93,8 +120,14 @@ export class RuntimeObservation {
   }
 
   launches(id: string): string[] {
-    if (!this.available()) return [];
-    const rows = this.db.query("SELECT token FROM runtime_recording WHERE attempt=? ORDER BY rowid DESC").all(id);
+    if (!this.available()) {
+      return [];
+    }
+
+    const rows = this.db
+      .query("SELECT token FROM runtime_recording WHERE attempt=? ORDER BY rowid DESC")
+      .all(id);
+
     return z
       .array(z.object({ token: z.uuid() }))
       .parse(rows)
@@ -103,7 +136,9 @@ export class RuntimeObservation {
 
   append(binding: AttemptBinding, event: ObservationEvent): void {
     this.db
-      .query("INSERT INTO runtime_output (attempt,token,role,kind,text,presentation) VALUES (?,?,?,?,?,?)")
+      .query(
+        "INSERT INTO runtime_output (attempt,token,role,kind,text,presentation) VALUES (?,?,?,?,?,?)",
+      )
       .run(
         binding.id,
         binding.token,
@@ -114,8 +149,15 @@ export class RuntimeObservation {
       );
   }
 
-  output(binding: AttemptBinding, before: number | undefined, limit = 250): z.infer<typeof eventSchema>[] {
-    if (!this.available()) return [];
+  output(
+    binding: AttemptBinding,
+    before: number | undefined,
+    limit = 250,
+  ): z.infer<typeof eventSchema>[] {
+    if (!this.available()) {
+      return [];
+    }
+
     const column = this.hasPresentationColumn() ? "presentation" : "NULL AS presentation";
     const rows = this.db
       .query<
@@ -123,6 +165,7 @@ export class RuntimeObservation {
         [string, string, number, number]
       >(`SELECT sequence,role,kind,text,${column} FROM runtime_output WHERE attempt=? AND token=? AND sequence<? ORDER BY sequence DESC LIMIT ?`)
       .all(binding.id, binding.token, before ?? Number.MAX_SAFE_INTEGER, limit);
+
     return rows.reverse().map(({ presentation, ...event }) =>
       eventSchema.parse({
         ...event,
@@ -132,7 +175,10 @@ export class RuntimeObservation {
   }
 
   guidance(binding: AttemptBinding, worker: string | null): Guidance[] {
-    if (!this.available()) return [];
+    if (!this.available()) {
+      return [];
+    }
+
     return z.array(guidanceSchema).parse(
       this.db
         .query(
@@ -153,7 +199,9 @@ export class RuntimeObservation {
   }
 
   closeWorker(binding: AttemptBinding, worker: string): void {
-    this.db.query("UPDATE runtime_recording SET worker=NULL WHERE token=? AND worker=?").run(binding.token, worker);
+    this.db
+      .query("UPDATE runtime_recording SET worker=NULL WHERE token=? AND worker=?")
+      .run(binding.token, worker);
     this.expire(binding, worker);
   }
 
@@ -179,7 +227,10 @@ export class RuntimeObservation {
         "SELECT 1 FROM runtime_guidance WHERE token=? AND worker=? AND state IN ('queued','sending','sent') LIMIT 1",
       )
       .get(binding.token, worker);
-    if (pending !== null) throw new Error("The preceding guidance is still queued");
+    if (pending !== null) {
+      throw new Error("The preceding guidance is still queued");
+    }
+
     const id = randomUUID();
     this.db
       .query("INSERT INTO runtime_guidance VALUES (?,?,?,?,?,'queued')")
@@ -199,7 +250,9 @@ export class RuntimeObservation {
   }
 
   sent(id: string): void {
-    this.db.query("UPDATE runtime_guidance SET state='sent' WHERE id=? AND state='sending'").run(id);
+    this.db
+      .query("UPDATE runtime_guidance SET state='sent' WHERE id=? AND state='sending'")
+      .run(id);
   }
 
   stopDelivery(id: string, uncertain: boolean): void {
@@ -225,8 +278,14 @@ export async function changeObservation(
   request: { attendance: Attendance } | { text: string; worker: string },
 ): Promise<void> {
   const seen = store.attempt(binding.id);
-  if (seen.pid === undefined || seen.started === undefined || !(await processMatchesStart(seen.pid, seen.started)))
+  if (
+    seen.pid === undefined ||
+    seen.started === undefined ||
+    !(await processMatchesStart(seen.pid, seen.started))
+  ) {
     throw new Error("This attempt has no live control host");
+  }
+
   store.transaction(() => {
     const current = store.attempt(binding.id);
     const recording = store.observation.recording(binding);
@@ -237,8 +296,10 @@ export async function changeObservation(
       current.launchSettled ||
       recording?.state !== "recording" ||
       ![ExecutionPhase.Running, ExecutionPhase.Reviewing].includes(current.phase)
-    )
+    ) {
       throw new Error("This attempt changed or its live recording is unavailable");
+    }
+
     if ("attendance" in request) {
       current.attendance = attendanceSchema.parse(request.attendance);
       store.saveAttempt(current);
@@ -248,9 +309,14 @@ export async function changeObservation(
         text: `Attendance set to ${request.attendance}`,
       });
     } else {
-      if (current.attendance !== "attended") throw new Error("Switch the worker to Attended before sending guidance");
-      if (current.phase !== ExecutionPhase.Running || recording.worker !== request.worker)
+      if (current.attendance !== "attended") {
+        throw new Error("Switch the worker to Attended before sending guidance");
+      }
+
+      if (current.phase !== ExecutionPhase.Running || recording.worker !== request.worker) {
         throw new Error("The displayed worker session has ended or changed");
+      }
+
       const text = z.string().trim().min(1).max(4000).parse(request.text);
       store.observation.enqueue(binding, request.worker, text);
     }

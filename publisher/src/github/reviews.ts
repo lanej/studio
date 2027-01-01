@@ -28,8 +28,14 @@ export interface PullRequestDetails {
 }
 
 function providerText(value: unknown, fallback = ""): string {
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+
   return fallback;
 }
 
@@ -55,7 +61,10 @@ export async function readPullRequestDetails(
   const collections = await Promise.all(
     sources.map(async ({ kind, path }) => {
       const items = await read(path, signal);
-      if (!Array.isArray(items)) throw new Error("GitHub returned an invalid message list");
+      if (!Array.isArray(items)) {
+        throw new Error("GitHub returned an invalid message list");
+      }
+
       const records: unknown[] = items;
       return { kind, items: records };
     }),
@@ -63,12 +72,15 @@ export async function readPullRequestDetails(
   const messages = collections
     .flatMap(({ kind, items }) =>
       items.map((value): ReviewMessage => {
-        if (typeof value !== "object" || value === null || Array.isArray(value))
+        if (typeof value !== "object" || value === null || Array.isArray(value)) {
           throw new Error("GitHub returned an invalid review or comment");
+        }
+
         const item = githubRecord(value);
         const body = providerText(item["body"]);
         const time = Date.parse(providerText(item["submitted_at"] ?? item["created_at"]));
         const line = item["line"];
+
         return {
           id: `${kind}:${providerText(item["id"], "undefined")}`,
           url: cleanText(providerText(item["html_url"], prUrl), 2000),
@@ -78,13 +90,15 @@ export async function readPullRequestDetails(
           bodyMarkdown: cleanText(body, 4000),
           atMs: Number.isFinite(time) ? time : 0,
           path: cleanText(providerText(item["path"]), 1000),
-          line: typeof line === "number" && Number.isSafeInteger(line) && line > 0 ? line : undefined,
+          line:
+            typeof line === "number" && Number.isSafeInteger(line) && line > 0 ? line : undefined,
           commitSha: cleanText(providerText(item["commit_id"]), 100),
           bodyTruncated: body.length > 4000,
         };
       }),
     )
     .sort((a, b) => (a.atMs === b.atMs ? a.id.localeCompare(b.id) : a.atMs - b.atMs));
+
   return {
     url: prUrl,
     title: cleanText(providerText(pr["title"]), 2000),

@@ -4,7 +4,14 @@ import { selectorText } from "@lanej/pi-components";
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
 import { draftSchema, TaskDelivery } from "../planning/plan.ts";
-import { knownRelationship, knownTaskStatus, parentId, TaskRelationship, TaskStatus, type Task } from "./contracts.ts";
+import {
+  knownRelationship,
+  knownTaskStatus,
+  parentId,
+  TaskRelationship,
+  TaskStatus,
+  type Task,
+} from "./contracts.ts";
 import {
   ExecutionPhase,
   completedWithoutExecutable,
@@ -54,7 +61,10 @@ export function ownedAttempt(task: Task, snapshot: TaskSnapshot): Execution | un
 export function decisionDetails(task: Task, snapshot: TaskSnapshot): string | undefined {
   const attempt = selectedAttempt(task, snapshot);
   const current = !attempt ? undefined : latestDecision(attempt);
-  if (!attempt || !current) return undefined;
+  if (!attempt || !current) {
+    return undefined;
+  }
+
   return [
     ownedAttempt(task, snapshot)?.id === attempt.id
       ? "Operator decision evidence"
@@ -76,8 +86,15 @@ export function decisionDetails(task: Task, snapshot: TaskSnapshot): string | un
 
 export function parkedDetails(task: Task, snapshot: TaskSnapshot): string | undefined {
   const attempt = ownedAttempt(task, snapshot);
-  if (!attempt || ![ExecutionPhase.Parked, ExecutionPhase.Uncertain, ExecutionPhase.Waiting].includes(attempt.phase))
+  if (
+    !attempt ||
+    ![ExecutionPhase.Parked, ExecutionPhase.Uncertain, ExecutionPhase.Waiting].includes(
+      attempt.phase,
+    )
+  ) {
     return undefined;
+  }
+
   const verification = attempt.verification;
   const noExecutable = completedWithoutExecutable(attempt);
   const state =
@@ -100,9 +117,15 @@ export function parkedDetails(task: Task, snapshot: TaskSnapshot): string | unde
       ? "Last evidenced step: worker report recorded."
       : "Last completed step: unknown.";
   const blocked = snapshot.attempts.flatMap((other) => {
-    if (other.id === attempt.id || other.phase !== ExecutionPhase.Queued) return [];
+    if (other.id === attempt.id || other.phase !== ExecutionPhase.Queued) {
+      return [];
+    }
+
     for (const { blocker, ownership } of retainedConflicts(other, snapshot.attempts)) {
-      if (blocker.id !== attempt.id) continue;
+      if (blocker.id !== attempt.id) {
+        continue;
+      }
+
       const paths =
         ownership.kind === "whole-checkout"
           ? "ownership unspecified"
@@ -113,6 +136,7 @@ export function parkedDetails(task: Task, snapshot: TaskSnapshot): string | unde
     }
     return [];
   });
+
   return [
     state,
     completed,
@@ -170,8 +194,10 @@ export function taskDelivery(task: Task, snapshot: TaskSnapshot): TaskDeliveryPr
     ...details: string[]
   ): TaskDeliveryPresentation => ({ label: `Delivery · ${state}`, details });
   const metadata = z.record(z.string(), z.unknown()).safeParse(task["metadata"]);
-  if (metadata.success && Object.hasOwn(metadata.data, "pi.plan_task"))
+  if (metadata.success && Object.hasOwn(metadata.data, "pi.plan_task")) {
     return interactiveDelivery(task, snapshot, metadata.data);
+  }
+
   const live = deliveryMetadata.safeParse(task["metadata"]);
   const attempts = taskAttempts(task, snapshot);
   const hasOwner = task.assignee !== undefined && task.assignee.length > 0;
@@ -184,7 +210,10 @@ export function taskDelivery(task: Task, snapshot: TaskSnapshot): TaskDeliveryPr
       : undefined;
   const bound = attempt !== undefined;
   const accepted = bound ? deliveryMetadata.safeParse(attempt.bead?.metadata) : undefined;
-  if (snapshot.evidenceError !== undefined) return display("Unknown", "Local evidence unavailable");
+  if (snapshot.evidenceError !== undefined) {
+    return display("Unknown", "Local evidence unavailable");
+  }
+
   if (
     bound &&
     (!live.success ||
@@ -192,15 +221,27 @@ export function taskDelivery(task: Task, snapshot: TaskSnapshot): TaskDeliveryPr
       live.data.approval !== accepted.data.approval ||
       !isDeepStrictEqual(live.data.task, accepted.data.task) ||
       live.data.parent !== accepted.data.parent)
-  )
+  ) {
     return display("Unknown", "Accepted task evidence differs or is unavailable");
+  }
+
   const intent = accepted?.success === true ? accepted.data : live.success ? live.data : undefined;
-  if (!intent) return display("Unknown", "Approved delivery is not recorded");
-  if (intent.parent !== undefined && parentId(task) !== intent.parent)
+  if (!intent) {
+    return display("Unknown", "Approved delivery is not recorded");
+  }
+
+  if (intent.parent !== undefined && parentId(task) !== intent.parent) {
     return display("Unknown", "Approved parent relationship is unavailable or differs");
-  if (hasOwner && !bound) return display("Unknown", "No receipts for the current owner");
-  if (!hasOwner && completed !== undefined && (!isClosed || !bound))
+  }
+
+  if (hasOwner && !bound) {
+    return display("Unknown", "No receipts for the current owner");
+  }
+
+  if (!hasOwner && completed !== undefined && (!isClosed || !bound)) {
     return display("Unknown", "No confirmed completion receipt for this task state");
+  }
+
   const delivery = intent.task.delivery ?? TaskDelivery.Local;
   if (delivery === TaskDelivery.Local) {
     const result = bound
@@ -208,29 +249,49 @@ export function taskDelivery(task: Task, snapshot: TaskSnapshot): TaskDeliveryPr
         ? attempt.integration
         : attempt.resultRef
       : undefined;
+
     return display(
       "PR not expected",
       "Local integration only — no PR",
-      result === undefined ? "Local result reference unavailable" : `Local result · ${plain(result)}`,
+      result === undefined
+        ? "Local result reference unavailable"
+        : `Local result · ${plain(result)}`,
     );
   }
+
   let url: string | undefined;
   if (bound && attempt.pr !== undefined && attempt.pr.length > 0 && attempt.url !== undefined) {
     try {
       const parsed = new URL(attempt.url);
-      if (parsed.protocol === "https:" && parsed.username.length === 0 && parsed.password.length === 0)
+      if (
+        parsed.protocol === "https:" &&
+        parsed.username.length === 0 &&
+        parsed.password.length === 0
+      ) {
         url = parsed.href;
+      }
     } catch {
       /* An invalid retained link cannot establish publication. */
     }
   }
-  const blocked = bound && [ExecutionPhase.Parked, ExecutionPhase.Uncertain].includes(attempt.phase);
-  if (url !== undefined)
+
+  const blocked =
+    bound && [ExecutionPhase.Parked, ExecutionPhase.Uncertain].includes(attempt.phase);
+  if (url !== undefined) {
     return {
-      ...display("PR published", url, ...(blocked ? [`Delivery blocked · ${plain(attempt.message)}`] : [])),
+      ...display(
+        "PR published",
+        url,
+        ...(blocked ? [`Delivery blocked · ${plain(attempt.message)}`] : []),
+      ),
       url,
     };
-  if (blocked) return display("Blocked", plain(attempt.message), "No confirmed PR link recorded");
+  }
+
+  if (blocked) {
+    return display("Blocked", plain(attempt.message), "No confirmed PR link recorded");
+  }
+
   return display(
     "PR not yet published",
     ...(bound && attempt.publication !== undefined
@@ -239,7 +300,10 @@ export function taskDelivery(task: Task, snapshot: TaskSnapshot): TaskDeliveryPr
   );
 }
 
-export function taskLinks(task: Task, tasks: Task[]): { parent: Task | undefined; uses: string[]; feeds: string[] } {
+export function taskLinks(
+  task: Task,
+  tasks: Task[],
+): { parent: Task | undefined; uses: string[]; feeds: string[] } {
   return {
     parent: tasks.find((item) => item.id === parentId(task)),
     uses: [
@@ -253,7 +317,9 @@ export function taskLinks(task: Task, tasks: Task[]): { parent: Task | undefined
       .filter(
         (item) =>
           item.dependencies?.some(
-            (edge) => knownRelationship(edge.dependency_type) === TaskRelationship.Blocks && edge.id === task.id,
+            (edge) =>
+              knownRelationship(edge.dependency_type) === TaskRelationship.Blocks &&
+              edge.id === task.id,
           ) === true,
       )
       .map((item) => item.id),
@@ -263,11 +329,20 @@ export function taskLinks(task: Task, tasks: Task[]): { parent: Task | undefined
 /** Findings belong only to the current Beads owner; earlier attempts remain in raw evidence. */
 export function currentReviewFinding(task: Task, snapshot: TaskSnapshot): string | undefined {
   const attempt = selectedAttempt(task, snapshot);
-  if (!attempt || task.assignee !== `pi:${attempt.id}` || knownTaskStatus(task.status) !== TaskStatus.InProgress)
+  if (
+    !attempt ||
+    task.assignee !== `pi:${attempt.id}` ||
+    knownTaskStatus(task.status) !== TaskStatus.InProgress
+  ) {
     return undefined;
-  return [ExecutionPhase.Reviewing, ExecutionPhase.Running, ExecutionPhase.Parked, ExecutionPhase.Waiting].includes(
-    attempt.phase,
-  )
+  }
+
+  return [
+    ExecutionPhase.Reviewing,
+    ExecutionPhase.Running,
+    ExecutionPhase.Parked,
+    ExecutionPhase.Waiting,
+  ].includes(attempt.phase)
     ? attempt.reviewFinding
     : undefined;
 }
@@ -292,8 +367,10 @@ const phaseNarrative = {
 
 export function taskNarrative(task: Task, snapshot: TaskSnapshot): string {
   const metadata = z.record(z.string(), z.unknown()).safeParse(task["metadata"]);
-  if (metadata.success && Object.hasOwn(metadata.data, "pi.plan_task"))
+  if (metadata.success && Object.hasOwn(metadata.data, "pi.plan_task")) {
     return `Beads reports “${plain(task.status)}”. Interactive delivery evidence is shown in Delivery.`;
+  }
+
   const attempt = selectedAttempt(task, snapshot);
   const parts: string[] = [];
   if (attempt) {
@@ -307,6 +384,7 @@ export function taskNarrative(task: Task, snapshot: TaskSnapshot): string {
         `Beads currently reports “${plain(task.status)}”.`,
       );
     }
+
     const verification = attempt.verification;
     if (verification) {
       parts.push(
@@ -319,9 +397,11 @@ export function taskNarrative(task: Task, snapshot: TaskSnapshot): string {
               : `The verifier exited ${String(verification.exitCode)}.`,
       );
     }
+
     parts.push(phaseNarrative[attempt.phase]);
-    if (!attempt.interactive && attempt.phase === ExecutionPhase.Running)
+    if (!attempt.interactive && attempt.phase === ExecutionPhase.Running) {
       parts.push("Interactive guidance is unavailable for a background worker.");
+    }
   } else if (snapshot.evidenceError === undefined) {
     const uses = taskLinks(task, snapshot.tasks).uses;
     const unfinished = uses.filter((id) => {
@@ -343,13 +423,17 @@ export function taskNarrative(task: Task, snapshot: TaskSnapshot): string {
       );
     }
   }
-  if (snapshot.evidenceError !== undefined)
+
+  if (snapshot.evidenceError !== undefined) {
     parts.push(`Local evidence is unavailable: ${plain(snapshot.evidenceError)}`);
+  }
+
   return parts.join(" ");
 }
 
 export function needsAttention(task: Task, snapshot: TaskSnapshot): boolean {
   const attempt = ownedAttempt(task, snapshot);
+
   return (
     currentReviewFinding(task, snapshot) !== undefined ||
     (attempt !== undefined &&
@@ -364,7 +448,10 @@ export function needsAttention(task: Task, snapshot: TaskSnapshot): boolean {
 
 export function retainedEvidence(task: Task, snapshot: TaskSnapshot): string {
   const attempts = taskAttempts(task, snapshot);
-  if (attempts.length === 0) return snapshot.evidenceError ?? "No local execution receipts are recorded for this task.";
+  if (attempts.length === 0) {
+    return snapshot.evidenceError ?? "No local execution receipts are recorded for this task.";
+  }
+
   return attempts
     .map((attempt) =>
       [
@@ -373,12 +460,18 @@ export function retainedEvidence(task: Task, snapshot: TaskSnapshot): string {
           ? "Current owner-matched receipt."
           : "Historical/unattributed receipt; this does not establish the current task's readiness or ownership.",
         attempt.message,
-        ...(attempt.workerSessionFile === undefined ? [] : [`Worker transcript · ${attempt.workerSessionFile}`]),
-        ...(attempt.reviewFinding === undefined ? [] : [`Reviewer finding\n${attempt.reviewFinding}`]),
+        ...(attempt.workerSessionFile === undefined
+          ? []
+          : [`Worker transcript · ${attempt.workerSessionFile}`]),
+        ...(attempt.reviewFinding === undefined
+          ? []
+          : [`Reviewer finding\n${attempt.reviewFinding}`]),
         !attempt.verification
           ? "No verifier receipt."
           : `Verifier receipt\n${JSON.stringify(attempt.verification, null, 2)}`,
-        attempt.review === undefined ? "No reviewer receipt." : `Reviewer receipt\n${attempt.review}`,
+        attempt.review === undefined
+          ? "No reviewer receipt."
+          : `Reviewer receipt\n${attempt.review}`,
         attempt.summary.length === 0 ? "" : `Worker report\n${attempt.summary}`,
         attempt.resultRef === undefined ? "" : `Result ref: ${attempt.resultRef}`,
         attempt.integration === undefined ? "" : `Integrated revision: ${attempt.integration}`,
@@ -400,11 +493,18 @@ function interactiveDelivery(
     details,
   });
   const live = deliveryMetadata.safeParse(task["metadata"]);
-  if (!live.success || live.data.parent === undefined)
+  if (!live.success || live.data.parent === undefined) {
     return display("Unknown", "Approved interactive delivery is malformed or unavailable");
-  if (parentId(task) !== live.data.parent)
+  }
+
+  if (parentId(task) !== live.data.parent) {
     return display("Unknown", "Approved parent relationship is unavailable or differs");
-  if (snapshot.interactiveEvidenceError !== undefined) return display("Unknown", "Interactive evidence unavailable");
+  }
+
+  if (snapshot.interactiveEvidenceError !== undefined) {
+    return display("Unknown", "Interactive evidence unavailable");
+  }
+
   const rows = (snapshot.interactiveAttempts ?? []).filter((row) => row.bead.id === task.id);
   const hasOwner = task.assignee !== undefined && task.assignee.length > 0;
   const completion = z
@@ -431,18 +531,35 @@ function interactiveDelivery(
       accepted.data.approval !== live.data.approval ||
       accepted.data.parent !== live.data.parent ||
       !isDeepStrictEqual(accepted.data.task, live.data.task))
-  )
+  ) {
     return display("Unknown", "Accepted interactive task evidence differs or is unavailable");
-  if (hasOwner && !attempt) return display("Unknown", "No interactive receipts for the current owner");
-  if (!hasOwner && Object.hasOwn(metadata, "pi.result_attempt") && !attempt)
+  }
+
+  if (hasOwner && !attempt) {
+    return display("Unknown", "No interactive receipts for the current owner");
+  }
+
+  if (!hasOwner && Object.hasOwn(metadata, "pi.result_attempt") && !attempt) {
     return display("Unknown", "No confirmed interactive completion receipt for this task state");
-  if ((live.data.task.delivery ?? TaskDelivery.Local) === TaskDelivery.Local)
-    return display("PR not expected", "Local integration only — no PR", "Local result reference unavailable");
+  }
+
+  if ((live.data.task.delivery ?? TaskDelivery.Local) === TaskDelivery.Local) {
+    return display(
+      "PR not expected",
+      "Local integration only — no PR",
+      "Local result reference unavailable",
+    );
+  }
+
   const delivery = attempt?.delivery;
-  if (delivery?.pr !== undefined && delivery.url !== undefined)
+  if (delivery?.pr !== undefined && delivery.url !== undefined) {
     return { ...display("PR published", delivery.url), url: delivery.url };
-  if (attempt && [Phase.CheckFailed, Phase.Reconcile, Phase.Rejected].includes(attempt.phase))
+  }
+
+  if (attempt && [Phase.CheckFailed, Phase.Reconcile, Phase.Rejected].includes(attempt.phase)) {
     return display("Blocked", plain(attempt.message), "No confirmed PR link recorded");
+  }
+
   return display(
     "PR not yet published",
     ...(delivery?.octoSubmission === undefined

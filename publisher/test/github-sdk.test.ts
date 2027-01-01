@@ -21,13 +21,18 @@ test("official SDK caches credentials and preserves conditional responses and ty
     (input, init) => {
       const request = new Request(input, init);
       calls.push(request);
-      if (calls.length === 1)
+      if (calls.length === 1) {
         return Promise.resolve(
           new Response('{"head":"one"}', {
             headers: { etag: '"one"', "content-type": "application/json" },
           }),
         );
-      if (calls.length === 2) return Promise.resolve(new Response(null, { status: 304 }));
+      }
+
+      if (calls.length === 2) {
+        return Promise.resolve(new Response(null, { status: 304 }));
+      }
+
       return Promise.resolve(
         new Response('{"uuid":"accepted"}', {
           headers: { "content-type": "application/json" },
@@ -58,6 +63,7 @@ test("SDK HTTP errors retain quota headers without hidden retries", async () => 
       () => Promise.resolve("fixture-secret"),
       () => {
         calls++;
+
         return Promise.resolve(
           new Response('{"message":"Secondary rate limit"}', {
             status: 429,
@@ -71,7 +77,10 @@ test("SDK HTTP errors retain quota headers without hidden retries", async () => 
     ),
     () => 1000,
   );
-  await assert.rejects(reads.read("user"), (e) => e instanceof GitHubRateLimitError && e.retryAtMs === 91000);
+  await assert.rejects(
+    reads.read("user"),
+    (e) => e instanceof GitHubRateLimitError && e.retryAtMs === 91000,
+  );
   await assert.rejects(reads.query("query { viewer { login } }"), GitHubRateLimitError);
   assert.equal(calls, 1);
 });
@@ -89,9 +98,15 @@ test("dispatch authority is rechecked after credential acquisition, and secrets 
       return Promise.reject(new Error("fixture-secret"));
     },
   );
-  const work = transport({ method: "PUT", path: "repos/o/r/pulls/1/merge-async" }, undefined, () => {
-    if (!allowed) throw new Error("Authority withdrawn");
-  });
+  const work = transport(
+    { method: "PUT", path: "repos/o/r/pulls/1/merge-async" },
+    undefined,
+    () => {
+      if (!allowed) {
+        throw new Error("Authority withdrawn");
+      }
+    },
+  );
   allowed = false;
   assert(release !== undefined);
   release("fixture-secret");
@@ -146,7 +161,10 @@ test("SDK cancellations are typed without exposing the failed request or credent
     assert(!JSON.stringify(error).includes("fixture-secret"));
     return true;
   });
-  await assert.rejects(transport({ method: "GET", path: "user" }, controller.signal), GitHubRequestCancelledError);
+  await assert.rejects(
+    transport({ method: "GET", path: "user" }, controller.signal),
+    GitHubRequestCancelledError,
+  );
 });
 
 test("SDK subscriptions share authentication and return event bytes while the response remains open", async () => {
@@ -172,7 +190,7 @@ test("SDK subscriptions share authentication and return event bytes while the re
       (input, init) => {
         const request = new Request(input, init);
         calls.push(request);
-        if (request.url.endsWith("/events"))
+        if (request.url.endsWith("/events")) {
           return Promise.resolve(
             new Response(body, {
               headers: {
@@ -183,6 +201,8 @@ test("SDK subscriptions share authentication and return event bytes while the re
               },
             }),
           );
+        }
+
         return Promise.resolve(
           new Response(request.method === "POST" ? '{"id":"subscription"}' : '{"login":"octo"}', {
             headers: { "content-type": "application/json" },
@@ -245,6 +265,7 @@ test("event stream handshakes share request pacing without occupying dispatch fo
       () => Promise.resolve("fixture-secret"),
       () => {
         starts.push(now);
+
         return Promise.resolve(
           starts.length === 1
             ? new Response(body, { headers: { "content-type": "text/event-stream" } })
@@ -281,7 +302,7 @@ test("event stream handshakes share request pacing without occupying dispatch fo
   }
 });
 
-for (const status of [403, 429, 503])
+for (const status of [403, 429, 503]) {
   test(`SDK event-stream HTTP ${String(status)} retains bounded evidence and shared cooldowns`, async () => {
     let requests = 0;
     const body = JSON.stringify({
@@ -293,6 +314,7 @@ for (const status of [403, 429, 503])
         () => Promise.resolve("fixture-secret"),
         () => {
           requests++;
+
           return Promise.resolve(
             new Response(body, {
               status,
@@ -303,24 +325,29 @@ for (const status of [403, 429, 503])
       ),
       () => 1000,
     );
-    await assert.rejects(reads.stream("event-subscriptions/fixture/events", new AbortController().signal), (error) => {
-      if (status === 429) {
-        assert(error instanceof GitHubRateLimitError);
-        assert.equal(error.retryAtMs, 91000);
-      } else {
-        assert(error instanceof GitHubHTTPError);
-        assert.equal(error.status, status);
-        assert.equal(error.responseBody, body);
-        assert.equal(error.retryAtMs, status === 503 ? 91000 : undefined);
-        assert(!error.message.includes("Preview access required"));
-      }
-      return true;
-    });
+    await assert.rejects(
+      reads.stream("event-subscriptions/fixture/events", new AbortController().signal),
+      (error) => {
+        if (status === 429) {
+          assert(error instanceof GitHubRateLimitError);
+          assert.equal(error.retryAtMs, 91000);
+        } else {
+          assert(error instanceof GitHubHTTPError);
+          assert.equal(error.status, status);
+          assert.equal(error.responseBody, body);
+          assert.equal(error.retryAtMs, status === 503 ? 91000 : undefined);
+          assert(!error.message.includes("Preview access required"));
+        }
+
+        return true;
+      },
+    );
     if (status !== 403) {
       await assert.rejects(reads.read("user"), GitHubRateLimitError);
       assert.equal(requests, 1);
     }
   });
+}
 
 test("streaming only bypasses body bounds for successful event streams and rejects foreign URLs", async () => {
   let cancelled = false;
@@ -329,6 +356,7 @@ test("streaming only bypasses body bounds for successful event streams and rejec
     () => Promise.resolve("fixture-secret"),
     () => {
       requests++;
+
       return Promise.resolve(
         requests === 1
           ? new Response(
@@ -349,12 +377,18 @@ test("streaming only bypasses body bounds for successful event streams and rejec
   await assert.rejects(transports.stream("https://example.invalid/events"), /API-relative/);
   await assert.rejects(transports.stream("//example.invalid/events"), /API-relative/);
   assert.equal(requests, 0);
-  await assert.rejects(transports.stream("event-subscriptions/fixture/events"), /GitHub unavailable/);
+  await assert.rejects(
+    transports.stream("event-subscriptions/fixture/events"),
+    /GitHub unavailable/,
+  );
   assert.equal(cancelled, true);
-  await assert.rejects(transports.stream("event-subscriptions/fixture/events"), /GitHub unavailable/);
+  await assert.rejects(
+    transports.stream("event-subscriptions/fixture/events"),
+    /GitHub unavailable/,
+  );
 });
 
-for (const phase of ["authentication", "headers"] as const)
+for (const phase of ["authentication", "headers"] as const) {
   test(`event stream cancellation during ${phase} releases the request without exposing credentials`, async () => {
     const authentication = Promise.withResolvers<string>();
     const headers = Promise.withResolvers<Response>();
@@ -362,20 +396,28 @@ for (const phase of ["authentication", "headers"] as const)
     const controller = new AbortController();
     let requests = 0;
     const transports = sdkTransports(
-      () => (phase === "authentication" ? authentication.promise : Promise.resolve("fixture-secret")),
+      () =>
+        phase === "authentication" ? authentication.promise : Promise.resolve("fixture-secret"),
       (_input, init) => {
         requests++;
         started.resolve(undefined);
         const cancel = () => {
           headers.reject(new Error("fixture-secret"));
         };
-        if (init?.signal?.aborted === true) cancel();
-        else init?.signal?.addEventListener("abort", cancel, { once: true });
+        if (init?.signal?.aborted === true) {
+          cancel();
+        } else {
+          init?.signal?.addEventListener("abort", cancel, { once: true });
+        }
+
         return headers.promise;
       },
     );
     const opening = transports.stream("event-subscriptions/fixture/events", controller.signal);
-    if (phase === "headers") await started.promise;
+    if (phase === "headers") {
+      await started.promise;
+    }
+
     controller.abort();
     authentication.resolve("fixture-secret");
     await assert.rejects(opening, (error) => {
@@ -385,3 +427,4 @@ for (const phase of ["authentication", "headers"] as const)
     });
     assert.equal(requests, phase === "authentication" ? 0 : 1);
   });
+}

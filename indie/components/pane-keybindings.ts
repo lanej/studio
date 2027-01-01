@@ -33,7 +33,10 @@ const labels = new Map(
 
 export function paneKeyLabel(keys: readonly KeyId[]): string {
   const key = keys[0];
-  if (key === undefined) return "";
+  if (key === undefined) {
+    return "";
+  }
+
   return key.replace(
     /[a-z][a-z0-9]*/giu,
     (part) => labels.get(part) ?? (part === key && part.length === 1 ? part : part.toUpperCase()),

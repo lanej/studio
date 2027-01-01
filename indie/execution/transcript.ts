@@ -36,21 +36,35 @@ const eventSchema = z.discriminatedUnion("kind", [
 ]);
 
 const verificationStyle = {
-  [VerificationOutcome.Passed]: [sageUI.symbols["publication.checks_passed"], "success", "Verification passed"],
+  [VerificationOutcome.Passed]: [
+    sageUI.symbols["publication.checks_passed"],
+    "success",
+    "Verification passed",
+  ],
   [VerificationOutcome.Failed]: [sageUI.states["execution.failed"], "error", "Verification failed"],
-  [VerificationOutcome.Review]: [sageUI.states["execution.input"], "warning", "Verification needs review"],
+  [VerificationOutcome.Review]: [
+    sageUI.states["execution.input"],
+    "warning",
+    "Verification needs review",
+  ],
 } as const;
 
 export function registerTranscriptEvents(pi: ExtensionAPI): void {
   pi.registerEntryRenderer(entryType, (entry, { expanded }, theme) => {
     const parsed = eventSchema.safeParse(entry.data);
-    if (!parsed.success) return undefined;
+    if (!parsed.success) {
+      return undefined;
+    }
+
     const event = parsed.data;
     const detail = (event.detail ?? "").replace(/(?!\n)\p{Cc}/gu, " ").trim();
     const fold =
       detail === ""
         ? ""
-        : theme.fg("dim", `${expanded ? sageUI.symbols["ui.collapse"] : sageUI.symbols["ui.expand"]} `);
+        : theme.fg(
+            "dim",
+            `${expanded ? sageUI.symbols["ui.collapse"] : sageUI.symbols["ui.expand"]} `,
+          );
     let title: string;
     if (event.kind === TranscriptEventKind.Publisher) {
       const caption = event.notice === undefined ? "Tracking" : "Publisher receipt";
@@ -59,6 +73,7 @@ export function registerTranscriptEvents(pi: ExtensionAPI): void {
       const [glyph, tone, caption] = verificationStyle[event.outcome];
       title = `${theme.fg(tone, `${glyph} ${caption}`)} · ${controlFree(event.bead)}`;
     }
+
     const refs =
       expanded && detail !== ""
         ? `\n  ${renderReferences(detail, (text) => theme.fg("accent", text)).replaceAll("\n", "\n  ")}`
@@ -89,16 +104,28 @@ export function appendPublisherEvents(
 ): void {
   const seen = new Set(
     ctx.sessionManager.getBranch().flatMap((entry) => {
-      if (!isEntry(entry, PiEntryType.Custom) || entry.customType !== entryType) return [];
+      if (!isEntry(entry, PiEntryType.Custom) || entry.customType !== entryType) {
+        return [];
+      }
+
       const parsed = eventSchema.safeParse(entry.data);
-      return parsed.success && parsed.data.kind === TranscriptEventKind.Publisher && parsed.data.url === url
+
+      return parsed.success &&
+        parsed.data.kind === TranscriptEventKind.Publisher &&
+        parsed.data.url === url
         ? [parsed.data.notice]
         : [];
     }),
   );
-  if (!seen.has(undefined)) pi.appendEntry(entryType, { kind: TranscriptEventKind.Publisher, url });
+  if (!seen.has(undefined)) {
+    pi.appendEntry(entryType, { kind: TranscriptEventKind.Publisher, url });
+  }
+
   for (const { id, body } of receipts) {
-    if (seen.has(id)) continue;
+    if (seen.has(id)) {
+      continue;
+    }
+
     pi.appendEntry(entryType, {
       kind: TranscriptEventKind.Publisher,
       url,

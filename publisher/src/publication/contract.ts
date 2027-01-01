@@ -1,7 +1,14 @@
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/value";
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { LegacyReviewRuleSchema } from "./review-definition.js";
 
@@ -35,11 +42,14 @@ export const ContractSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type Contract = Static<typeof ContractSchema>;
+
 export interface Draft {
   title: string;
   body: string;
 }
+
 export interface Finding {
   code: string;
   fix: string;
@@ -78,7 +88,10 @@ For title/body revisions, apply these same writing and validation instructions t
 
 export function githubRepository(remote: string): string | undefined {
   const scp = /^git@github\.com:([\w.-]+\/[\w.-]+?)(?:\.git)?$/u.exec(remote)?.[1];
-  if (scp !== undefined) return scp;
+  if (scp !== undefined) {
+    return scp;
+  }
+
   let url: URL;
   try {
     url = new URL(remote);
@@ -91,8 +104,10 @@ export function githubRepository(remote: string): string | undefined {
     url.port !== "" ||
     url.search !== "" ||
     url.hash !== ""
-  )
+  ) {
     return undefined;
+  }
+
   return /^\/([\w.-]+\/[\w.-]+?)(?:\.git)?$/u.exec(url.pathname)?.[1];
 }
 
@@ -106,13 +121,20 @@ export function safePath(root: string, path: string): string {
   if (isAbsolute(path) || offset === ".." || offset.startsWith("../") || offset === "") {
     throw new PublicationError("invalid_path", "Use a repository-relative file path.");
   }
+
   let cursor = target;
   while (cursor !== root) {
     try {
-      if (lstatSync(cursor).isSymbolicLink())
-        throw new PublicationError("linked_path", "Preserve linked files; use an ordinary repository-local path.");
+      if (lstatSync(cursor).isSymbolicLink()) {
+        throw new PublicationError(
+          "linked_path",
+          "Preserve linked files; use an ordinary repository-local path.",
+        );
+      }
     } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+        throw error;
+      }
     }
     cursor = dirname(cursor);
   }
@@ -127,16 +149,32 @@ export function readContract(root: string): {
   try {
     raw = readFileSync(safePath(root, contractPath), "utf8");
   } catch (error) {
-    if (error instanceof PublicationError) throw error;
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
-      throw new PublicationError("contract_unreadable", "Check access to .publisher/pr-contract.json.");
+    if (error instanceof PublicationError) {
+      throw error;
+    }
+
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+      throw new PublicationError(
+        "contract_unreadable",
+        "Check access to .publisher/pr-contract.json.",
+      );
+    }
+
     if (
       ["pr-contract.json", "pr-style.json"].some(
         (name) => lstatSync(join(root, ".octo", name), { throwIfNoEntry: false }) !== undefined,
       )
-    )
-      throw new PublicationError("legacy_contract", "Move the repository .octo directory to .publisher, then retry.");
-    throw new PublicationError("contract_missing", "Run publisher pr init, then inspect .publisher/pr-contract.json.");
+    ) {
+      throw new PublicationError(
+        "legacy_contract",
+        "Move the repository .octo directory to .publisher, then retry.",
+      );
+    }
+
+    throw new PublicationError(
+      "contract_missing",
+      "Run publisher pr init, then inspect .publisher/pr-contract.json.",
+    );
   }
   const contract = parseContract(raw);
   safePath(root, contract.template);
@@ -148,13 +186,18 @@ export function parseContract(raw: string): Contract {
   try {
     value = JSON.parse(raw);
   } catch {
-    throw new PublicationError("invalid_contract", "Fix the JSON syntax in .publisher/pr-contract.json.");
+    throw new PublicationError(
+      "invalid_contract",
+      "Fix the JSON syntax in .publisher/pr-contract.json.",
+    );
   }
-  if (!Check(ContractSchema, value))
+  if (!Check(ContractSchema, value)) {
     throw new PublicationError(
       "invalid_contract",
       "Fix .publisher/pr-contract.json: use schemaVersion 1, template, and supported optional rules.",
     );
+  }
+
   return value;
 }
 
@@ -163,19 +206,37 @@ export function validateDraft(draft: Draft, contract: Contract): Finding[] {
   const add = (code: string, fix: string) => {
     findings.push({ code, fix });
   };
-  if (draft.title.trim() === "") add("title_empty", "Provide a nonempty PR title.");
+  if (draft.title.trim() === "") {
+    add("title_empty", "Provide a nonempty PR title.");
+  }
+
   if (
-    Array.from(draft.title).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127) ||
+    Array.from(draft.title).some(
+      (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+    ) ||
     draft.title.trimStart().startsWith("#")
-  )
+  ) {
     add("title_format", "Use a single plain-text title line.");
-  if (draft.body.trim() === "") add("body_empty", "Provide a nonempty PR description.");
+  }
+
+  if (draft.body.trim() === "") {
+    add("body_empty", "Provide a nonempty PR description.");
+  }
+
   const maximum = contract.title?.maxLength;
-  if (maximum !== undefined && Array.from(draft.title).length > maximum)
+  if (maximum !== undefined && Array.from(draft.title).length > maximum) {
     add("title_length", `Shorten the title to ${String(maximum)} characters.`);
+  }
+
   const prefixes = contract.title?.prefixes;
-  if (prefixes && prefixes.length > 0 && !prefixes.some((prefix) => draft.title.startsWith(prefix)))
+  if (
+    prefixes &&
+    prefixes.length > 0 &&
+    !prefixes.some((prefix) => draft.title.startsWith(prefix))
+  ) {
     add("title_prefix", `Start the title with one of: ${prefixes.join(", ")}.`);
+  }
+
   const headings = new Set<string>();
   let fence: string | undefined;
   for (const line of draft.body.split("\n")) {
@@ -183,21 +244,42 @@ export function validateDraft(draft: Draft, contract: Contract): Finding[] {
     const marker = fenceMatch?.[1];
     const suffix = fenceMatch?.[2] ?? "";
     if (marker !== undefined) {
-      if (fence === undefined) fence = marker;
-      else if (marker[0] === fence[0] && marker.length >= fence.length && suffix.trim() === "") fence = undefined;
+      if (fence === undefined) {
+        fence = marker;
+      } else if (marker[0] === fence[0] && marker.length >= fence.length && suffix.trim() === "") {
+        fence = undefined;
+      }
+
       continue;
     }
-    if (fence !== undefined) continue;
+
+    if (fence !== undefined) {
+      continue;
+    }
+
     const heading = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/u.exec(line)?.[1];
-    if (heading !== undefined) headings.add(heading.trim().toLowerCase());
+    if (heading !== undefined) {
+      headings.add(heading.trim().toLowerCase());
+    }
   }
-  for (const heading of contract.body?.requiredHeadings ?? [])
-    if (!headings.has(heading.trim().toLowerCase())) add("heading_missing", `Add the required heading: ${heading}.`);
-  for (const text of contract.body?.requiredText ?? [])
-    if (!draft.body.includes(text)) add("text_missing", `Include the required text: ${text}.`);
-  if (/<!--\s*octo:[^>]*-->/u.test(draft.body))
+  for (const heading of contract.body?.requiredHeadings ?? []) {
+    if (!headings.has(heading.trim().toLowerCase())) {
+      add("heading_missing", `Add the required heading: ${heading}.`);
+    }
+  }
+  for (const text of contract.body?.requiredText ?? []) {
+    if (!draft.body.includes(text)) {
+      add("text_missing", `Include the required text: ${text}.`);
+    }
+  }
+  if (/<!--\s*octo:[^>]*-->/u.test(draft.body)) {
     add("template_unfilled", "Replace the Publisher template prompts with the actual description.");
-  if (Buffer.byteLength(draft.body) > 65536) add("body_size", "Keep the description within GitHub's 64 KiB limit.");
+  }
+
+  if (Buffer.byteLength(draft.body) > 65536) {
+    add("body_size", "Keep the description within GitHub's 64 KiB limit.");
+  }
+
   return findings;
 }
 
@@ -207,7 +289,9 @@ function install(root: string, path: string, text: string): void {
   try {
     writeFileSync(target, text, { flag: "wx" });
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+    if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) {
+      throw error;
+    }
   }
 }
 
@@ -217,7 +301,13 @@ export function initialize(
 ): { contract: string; instructions: string; template: string } {
   root = realpathSync(root);
   const templates: string[] = [];
-  for (const directory of ["", ".github", "docs", ".github/PULL_REQUEST_TEMPLATE", ".github/pull_request_template"]) {
+  for (const directory of [
+    "",
+    ".github",
+    "docs",
+    ".github/PULL_REQUEST_TEMPLATE",
+    ".github/pull_request_template",
+  ]) {
     let names: string[];
     try {
       names = readdirSync(join(root, directory));
@@ -228,18 +318,26 @@ export function initialize(
       if (
         /^pull_request_template\.md$/iu.test(name) ||
         (directory.toLowerCase().endsWith("/pull_request_template") && /\.md$/iu.test(name))
-      )
+      ) {
         templates.push(join(directory, name));
+      }
     }
   }
   let configured: string | undefined;
   try {
     configured = readContract(root).contract.template;
   } catch (error) {
-    if (!(error instanceof PublicationError && error.code === "contract_missing")) throw error;
+    if (!(error instanceof PublicationError && error.code === "contract_missing")) {
+      throw error;
+    }
   }
-  if (configured === undefined && selected === undefined && templates.length > 1)
-    throw new PublicationError("template_selection", "Multiple PR templates exist; rerun pr init --template PATH.");
+  if (configured === undefined && selected === undefined && templates.length > 1) {
+    throw new PublicationError(
+      "template_selection",
+      "Multiple PR templates exist; rerun pr init --template PATH.",
+    );
+  }
+
   const template = configured ?? selected ?? templates[0] ?? ".github/pull_request_template.md";
   safePath(root, template);
   install(root, template, stockTemplate);

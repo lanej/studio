@@ -6,5 +6,7 @@ export class GitHubRequestCancelledError extends Error {
 }
 
 export function throwIfGitHubCancelled(signal?: AbortSignal): void {
-  if (signal?.aborted === true) throw new GitHubRequestCancelledError();
+  if (signal?.aborted === true) {
+    throw new GitHubRequestCancelledError();
+  }
 }

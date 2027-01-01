@@ -46,6 +46,7 @@ function fixture() {
   host.seedDocument(document);
   return { context, document, command, feedback, host };
 }
+
 const cases = {
   "save.rollback_before_commit": async () => {
     const f = fixture();
@@ -95,7 +96,8 @@ const cases = {
     const f = fixture();
     await f.host.save(f.context, f.command);
     assert.equal(
-      (await f.host.save(f.context, create(SaveCommandSchema, { ...f.command, text: "Different" }))).result.case,
+      (await f.host.save(f.context, create(SaveCommandSchema, { ...f.command, text: "Different" })))
+        .result.case,
       "rejected",
     );
     assert.equal(f.host.saveEffects, 1);
@@ -146,7 +148,10 @@ const cases = {
     await f.host.submitFeedback(f.context, f.feedback);
     assert.equal(f.host.feedbackEffects, 1);
     await assert.rejects(
-      f.host.submitFeedback(f.context, create(FeedbackCommandSchema, { ...f.feedback, message: "Different" })),
+      f.host.submitFeedback(
+        f.context,
+        create(FeedbackCommandSchema, { ...f.feedback, message: "Different" }),
+      ),
       /already belongs/,
     );
     assert.equal(f.host.feedbackEffects, 1);
@@ -162,7 +167,7 @@ const cases = {
       FeedbackState.FAILED,
       FeedbackState.UNCERTAIN,
     ];
-    for (const state of states)
+    for (const state of states) {
       f.host.setFeedback(
         create(FeedbackRecordSchema, {
           request: { ...f.feedback, requestId: String(state) },
@@ -173,6 +178,7 @@ const cases = {
           responseId: "transcript",
         }),
       );
+    }
     f.host.activate("g2");
     assert.deepEqual(
       f.host.feedback().map((receipt) => receipt.state),

@@ -43,7 +43,9 @@ test("job writes and resume wake dispatch, with retry availability scheduled at 
     await sleep(60);
     expect(coordinator.store.get(job.id).attempts).toHaveLength(0);
     const end = Date.now() + 3000;
-    while (coordinator.store.get(job.id).status !== "succeeded" && Date.now() < end) await sleep(20);
+    while (coordinator.store.get(job.id).status !== "succeeded" && Date.now() < end) {
+      await sleep(20);
+    }
     const result = coordinator.store.get(job.id);
     expect(result.status).toBe("succeeded");
     expect(result.attempts[0]?.startedAt).toBeGreaterThanOrEqual(availableAt);

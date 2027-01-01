@@ -22,6 +22,7 @@ const paneSchema = z.looseObject({
 });
 
 export type Pane = z.infer<typeof paneSchema>;
+
 const reply = z.union([z.object({ output: z.string() }), z.object({ error: z.string() })]);
 
 type Action =
@@ -58,12 +59,18 @@ export class ZellijTerminal {
     this.lines = createInterface({ input: this.client.stdout });
     this.lines.on("line", (line) => {
       const pending = this.pending;
-      if (pending === undefined) return;
+      if (pending === undefined) {
+        return;
+      }
+
       clearTimeout(pending.timer);
       this.pending = undefined;
       try {
         const result = reply.parse(JSON.parse(line));
-        if ("error" in result) throw new Error(result.error);
+        if ("error" in result) {
+          throw new Error(result.error);
+        }
+
         pending.resolve(result.output);
       } catch (error) {
         pending.reject(error);
@@ -77,7 +84,9 @@ export class ZellijTerminal {
     });
     this.exited = new Promise<void>((resolve) => {
       this.client.once("close", (code, signal) => {
-        this.fail(new Error(`Zellij socket client exited (${String(code ?? signal ?? "unknown status")})`));
+        this.fail(
+          new Error(`Zellij socket client exited (${String(code ?? signal ?? "unknown status")})`),
+        );
         resolve();
       });
     });
@@ -85,15 +94,24 @@ export class ZellijTerminal {
 
   private fail(error: Error): void {
     this.failure ??= error;
-    if (this.pending === undefined) return;
+    if (this.pending === undefined) {
+      return;
+    }
+
     clearTimeout(this.pending.timer);
     this.pending.reject(this.failure);
     this.pending = undefined;
   }
 
   async request(action: Action): Promise<string> {
-    if (this.failure !== undefined) throw this.failure;
-    if (this.pending !== undefined) throw new Error("Concurrent Zellij fixture requests are unsupported");
+    if (this.failure !== undefined) {
+      throw this.failure;
+    }
+
+    if (this.pending !== undefined) {
+      throw new Error("Concurrent Zellij fixture requests are unsupported");
+    }
+
     return await new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.fail(new Error(`Zellij socket client timed out during ${action.action}`));
@@ -112,7 +130,12 @@ export class ZellijTerminal {
   }
 
   async capture(pane: number, options: { full?: boolean; ansi?: boolean } = {}): Promise<string> {
-    return await this.request({ action: "capture", pane, full: options.full ?? false, ansi: options.ansi ?? false });
+    return await this.request({
+      action: "capture",
+      pane,
+      full: options.full ?? false,
+      ansi: options.ansi ?? false,
+    });
   }
 
   async send(pane: number, text: string): Promise<void> {
@@ -127,7 +150,11 @@ export class ZellijTerminal {
     await this.request({ action: "focus", pane });
   }
 
-  async until<T>(description: string, predicate: () => T | Promise<T>, deadlineMs?: number): Promise<T> {
+  async until<T>(
+    description: string,
+    predicate: () => T | Promise<T>,
+    deadlineMs?: number,
+  ): Promise<T> {
     return await this.pty.until(description, predicate, deadlineMs);
   }
 
@@ -136,7 +163,9 @@ export class ZellijTerminal {
     try {
       if (!(await this.waitForExit())) {
         this.client.kill("SIGKILL");
-        if (!(await this.waitForExit())) throw new Error("Zellij socket client did not exit after SIGKILL");
+        if (!(await this.waitForExit())) {
+          throw new Error("Zellij socket client did not exit after SIGKILL");
+        }
       }
     } finally {
       this.lines.close();

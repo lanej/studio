@@ -49,7 +49,10 @@ const request = (id: string): SubmissionInput => ({
 async function until(predicate: () => boolean): Promise<void> {
   const end = Date.now() + 5000;
   while (!predicate()) {
-    if (Date.now() > end) throw new Error("Timed out awaiting submission");
+    if (Date.now() > end) {
+      throw new Error("Timed out awaiting submission");
+    }
+
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
@@ -99,11 +102,18 @@ class GitHub implements SubmissionGitHub {
       state: "open",
     };
     this.published.set(input.requestId, value);
-    return this.loseResponse ? Promise.reject(new Error("Connection closed after create")) : Promise.resolve(value);
+
+    return this.loseResponse
+      ? Promise.reject(new Error("Connection closed after create"))
+      : Promise.resolve(value);
   }
 }
 
-function runner(roles: Role[], block = false, draft: { title?: string; body?: string } = {}): RunStage {
+function runner(
+  roles: Role[],
+  block = false,
+  draft: { title?: string; body?: string } = {},
+): RunStage {
   return (role, _input, _schema, instructions, model) => {
     roles.push(role);
     const result: unknown =
@@ -151,6 +161,7 @@ function runner(roles: Role[], block = false, draft: { title?: string; body?: st
               blockers: [],
               ...draft,
             };
+
     return Promise.resolve({
       role,
       model,
@@ -177,6 +188,7 @@ async function harness(run: RunStage, github = new GitHub()) {
   let scheduler = new WorkScheduler();
   service.start(scheduler);
   scheduler.start();
+
   return {
     get scheduler() {
       return scheduler;
@@ -233,11 +245,17 @@ test("publishes once, enrolls, reuses policy, and keeps private submissions supp
     expect(h.github.writes).toBe(1);
     expect(roles.sort()).toEqual(["change", "policy", "writer"]);
     const agent = h.store.tracking.agents()[0];
-    if (agent === undefined) throw new Error("Missing caller");
+    if (agent === undefined) {
+      throw new Error("Missing caller");
+    }
+
     const page = h.store.tracking.inbox.list(agent.id);
     expect(page.messages).toHaveLength(1);
     const notice = page.messages[0];
-    if (notice === undefined) throw new Error("Missing notice");
+    if (notice === undefined) {
+      throw new Error("Missing notice");
+    }
+
     expect(notice.submissionId).toBe(value.id);
     expect(h.store.tracking.acknowledgeMessage(notice.id, agent.id).acknowledgedAt).toBeDefined();
     h.github.private = true;
@@ -258,7 +276,9 @@ test("blocks missing repository requirements and preserves falsifiable brief", a
     const value = h.service.submit(request("blocked"));
     await until(() => h.store.submissions.get(value.id).state === State.NeedsInput);
     expect(h.github.writes).toBe(0);
-    expect(h.store.submissions.get(value.id).brief?.change.claims[0]?.falsification).toContain("Read");
+    expect(h.store.submissions.get(value.id).brief?.change.claims[0]?.falsification).toContain(
+      "Read",
+    );
   } finally {
     await h.close();
   }
@@ -271,6 +291,7 @@ test("policy analysis receives complete template discovery without change-specif
       inputs: unknown[] = [];
     github.snapshot = async (input) => {
       const value = await snapshot(input);
+
       return {
         ...value,
         sources: [
@@ -284,7 +305,10 @@ test("policy analysis receives complete template discovery without change-specif
       };
     };
     const run: RunStage = (role, input, ...rest) => {
-      if (role === "policy") inputs.push(input);
+      if (role === "policy") {
+        inputs.push(input);
+      }
+
       return base(role, input, ...rest);
     };
     const h = await harness(run, github);
@@ -307,7 +331,10 @@ test("caller validation stays reported while raw analysis and invalid references
     const base = runner([]);
     const run: RunStage = async (role, input, ...rest) => {
       const stage = await base(role, input, ...rest);
-      if (role !== "change") return stage;
+      if (role !== "change") {
+        return stage;
+      }
+
       const change = parse(ChangeAnalysisSchema, stage.result);
       const result = {
         ...change,
@@ -326,7 +353,9 @@ test("caller validation stays reported while raw analysis and invalid references
     try {
       const value = h.service.submit(request("reported-evidence"));
       await until(() =>
-        [State.Succeeded, State.NeedsInput, State.Failed].includes(h.store.submissions.get(value.id).state),
+        [State.Succeeded, State.NeedsInput, State.Failed].includes(
+          h.store.submissions.get(value.id).state,
+        ),
       );
       const saved = h.store.submissions.get(value.id),
         stage = saved.stages.find((item) => item.role === "change");
@@ -352,6 +381,7 @@ test("conditional requirements need source-backed not-applicable assessments", a
       base = runner([]);
     github.snapshot = async (input) => {
       const value = await snapshot(input);
+
       return {
         ...value,
         sources: value.sources.map((source) => ({
@@ -365,7 +395,10 @@ test("conditional requirements need source-backed not-applicable assessments", a
       if (role === "policy") {
         const analysis = parse(PolicyAnalysisSchema, stage.result),
           rule = analysis.requirements[0];
-        if (rule === undefined) throw new Error("No fixture requirement");
+        if (rule === undefined) {
+          throw new Error("No fixture requirement");
+        }
+
         const result = {
           ...analysis,
           requirements: [
@@ -383,6 +416,7 @@ test("conditional requirements need source-backed not-applicable assessments", a
         };
         return { ...stage, result, raw: JSON.stringify(result) };
       }
+
       if (role === "writer") {
         const draft = parse(WriterSchema, stage.result);
         const result = {
@@ -397,13 +431,16 @@ test("conditional requirements need source-backed not-applicable assessments", a
         };
         return { ...stage, result, raw: JSON.stringify(result) };
       }
+
       return stage;
     };
     const h = await harness(run, github);
     try {
       const value = h.service.submit(request("conditional-check"));
       await until(() =>
-        [State.Succeeded, State.NeedsInput, State.Failed].includes(h.store.submissions.get(value.id).state),
+        [State.Succeeded, State.NeedsInput, State.Failed].includes(
+          h.store.submissions.get(value.id).state,
+        ),
       );
       const saved = h.store.submissions.get(value.id);
       if (condition === "When changing keybindings:") {
@@ -413,7 +450,9 @@ test("conditional requirements need source-backed not-applicable assessments", a
       } else {
         expect(saved.state).toBe(State.NeedsInput);
         expect(saved.detail).toContain(
-          condition === undefined ? "verified source condition" : "Unverified applicability condition",
+          condition === undefined
+            ? "verified source condition"
+            : "Unverified applicability condition",
         );
         expect(h.github.writes).toBe(0);
       }
@@ -443,7 +482,9 @@ test("blocks local-only writer output before publication or enrollment", async (
     try {
       const value = h.service.submit(request("local-evidence"));
       await until(() =>
-        [State.NeedsInput, State.Succeeded, State.Failed].includes(h.store.submissions.get(value.id).state),
+        [State.NeedsInput, State.Succeeded, State.Failed].includes(
+          h.store.submissions.get(value.id).state,
+        ),
       );
       expect(h.store.submissions.get(value.id).state).toBe(State.NeedsInput);
       expect(h.store.submissions.get(value.id).detail).toContain("local-only");
@@ -466,7 +507,9 @@ test("retains description title and nonblank content checks at publication", asy
     try {
       const value = h.service.submit(request("invalid-description"));
       await until(() =>
-        [State.NeedsInput, State.Succeeded, State.Failed].includes(h.store.submissions.get(value.id).state),
+        [State.NeedsInput, State.Succeeded, State.Failed].includes(
+          h.store.submissions.get(value.id).state,
+        ),
       );
       expect(h.store.submissions.get(value.id).state).toBe(State.NeedsInput);
       expect(h.github.writes).toBe(0);
@@ -490,8 +533,10 @@ test("permits file labels and loopback prose with repository-specific title limi
     const brief = h.store.submissions.get(value.id).brief,
       policy = h.store.submissions.policy("owner/repo"),
       rule = policy?.analysis.requirements[0];
-    if (brief === undefined || policy === undefined || rule === undefined)
+    if (brief === undefined || policy === undefined || rule === undefined) {
       throw new Error("Missing submission policy or brief");
+    }
+
     const longer = {
       ...brief,
       draft: { ...brief.draft, title: "a".repeat(90) },
@@ -516,9 +561,11 @@ test("permits file labels and loopback prose with repository-specific title limi
     };
     expect(publicationBlockers(longer, longerTitlePolicy, ["example.md"])).toEqual([]);
     expect(
-      publicationBlockers({ ...longer, draft: { ...longer.draft, title: "a".repeat(101) } }, longerTitlePolicy, [
-        "example.md",
-      ]),
+      publicationBlockers(
+        { ...longer, draft: { ...longer.draft, title: "a".repeat(101) } },
+        longerTitlePolicy,
+        ["example.md"],
+      ),
     ).toContain("Required title-length: PR title must be at most 100 characters");
   } finally {
     await h.close();
@@ -532,9 +579,15 @@ test("recovers uncertain publication without repeating workers or creating anoth
     const value = h.service.submit(request("lost-response"));
     await until(() => h.store.submissions.get(value.id).state === State.Uncertain);
     const agent = h.store.tracking.agents()[0];
-    if (agent === undefined) throw new Error("No agent");
+    if (agent === undefined) {
+      throw new Error("No agent");
+    }
+
     const old = h.store.tracking.inbox.list(agent.id).messages[0];
-    if (old === undefined) throw new Error("No failure notice");
+    if (old === undefined) {
+      throw new Error("No failure notice");
+    }
+
     h.store.tracking.acknowledgeMessage(old.id, agent.id);
     await h.reopen();
     h.service.retry(value.id);
@@ -559,7 +612,10 @@ test("recovers a terminal callback gap exactly once after restart", async () => 
     h.store.submissions.save({ ...completed, notificationRevision: 0 });
     await h.reopen();
     const agent = h.store.tracking.agents()[0];
-    if (agent === undefined) throw new Error("No agent");
+    if (agent === undefined) {
+      throw new Error("No agent");
+    }
+
     expect(h.store.tracking.inbox.list(agent.id, 0, false, true).messages).toHaveLength(1);
     await h.reopen();
     expect(h.store.tracking.inbox.list(agent.id, 0, false, true).messages).toHaveLength(1);
@@ -591,12 +647,18 @@ test("notification defers a busy owner then replays an absent accepted message w
     expect(sent).toHaveLength(0);
     busy = false;
     let notice = h.store.submissions.notices()[0];
-    if (notice === undefined) throw new Error("No notice");
+    if (notice === undefined) {
+      throw new Error("No notice");
+    }
+
     h.store.submissions.saveNotice(notice, "pending", "Test retry", 0);
     delivery.wake();
     await until(() => sent.length === 1);
     notice = h.store.submissions.notices()[0];
-    if (notice === undefined) throw new Error("No notice");
+    if (notice === undefined) {
+      throw new Error("No notice");
+    }
+
     h.store.submissions.saveNotice(notice, "accepted", "Test absent queue recovery", 0);
     delivery.wake();
     await until(() => sent.length === 2);
@@ -627,7 +689,10 @@ test("receipt during send retains accepted transport evidence", async () => {
     delivery.start(h.scheduler);
     await until(() => finish !== undefined);
     const notice = h.store.submissions.notices()[0];
-    if (notice === undefined || finish === undefined) throw new Error("No pending notice");
+    if (notice === undefined || finish === undefined) {
+      throw new Error("No pending notice");
+    }
+
     h.store.tracking.acknowledgeMessage(notice.id, notice.recipient);
     finish({ queueId: "accepted-after-receipt" });
     await until(() => h.store.submissions.notices(true)[0]?.state === "accepted");
@@ -663,6 +728,7 @@ test("cancelling parallel analysis prevents writer and publication", async () =>
   const blocked: RunStage = (role, _input, _schema, _instructions, _model, signal) => {
     roles.push(role);
     entered = true;
+
     return new Promise((_resolve, reject) => {
       signal.addEventListener(
         "abort",
@@ -692,7 +758,10 @@ test("unique exact quotations repair model line numbers with retained correction
     base = runner(roles);
   const wrongLine: RunStage = async (role, input, schema, instructions, model, signal, pid) => {
     const stage = await base(role, input, schema, instructions, model, signal, pid);
-    if (role !== "policy") return stage;
+    if (role !== "policy") {
+      return stage;
+    }
+
     const result = {
       requirements: [
         {
@@ -719,8 +788,12 @@ test("unique exact quotations repair model line numbers with retained correction
     await until(() => h.store.submissions.get(value.id).state === State.Succeeded);
     const policy = h.store.submissions.policy("owner/repo");
     expect(policy?.analysis.requirements[0]?.line).toBe(1);
-    expect(policy?.citationCorrections).toEqual([{ ruleId: "behavior", reportedLine: 42, verifiedLine: 1 }]);
-    const raw = h.store.submissions.get(value.id).stages.find((stage) => stage.role === "policy")?.raw;
+    expect(policy?.citationCorrections).toEqual([
+      { ruleId: "behavior", reportedLine: 42, verifiedLine: 1 },
+    ]);
+    const raw = h.store.submissions
+      .get(value.id)
+      .stages.find((stage) => stage.role === "policy")?.raw;
     expect(raw).toContain('"line":42');
   } finally {
     await h.close();
@@ -751,7 +824,9 @@ test("ambiguous exact quotes cannot repair an invalid citation anchor", async ()
   ];
   const anchored = anchorPolicy(invalid, sources);
   expect(anchored.corrections).toEqual([]);
-  expect(policyBlockers(anchored.analysis, sources)).toContain("Unverified requirement citation: behavior");
+  expect(policyBlockers(anchored.analysis, sources)).toContain(
+    "Unverified requirement citation: behavior",
+  );
 });
 
 test("policy citations preserve literal Markdown instead of rendered link text", async () => {
@@ -766,7 +841,10 @@ test("policy citations preserve literal Markdown instead of rendered link text",
   );
   const analysis = parse(PolicyAnalysisSchema, stage.result);
   const rule = analysis.requirements[0];
-  if (rule === undefined) throw new Error("Missing fixture requirement");
+  if (rule === undefined) {
+    throw new Error("Missing fixture requirement");
+  }
+
   const suffix = "Start with what changes and the resulting behavior, then explain why it matters.";
   const source = {
     path: "CONTRIBUTING.md",
@@ -796,12 +874,14 @@ test("retry reruns invalid worker results without discarding failed output or re
       const value = await good(role, input, schema, instructions, model, signal, pid);
       if (role === "writer" && fail) {
         fail = false;
+
         return {
           ...value,
           raw: invalid === null ? "{malformed" : JSON.stringify(invalid),
           result: invalid,
         };
       }
+
       return value;
     };
     const h = await harness(run);
@@ -813,7 +893,9 @@ test("retry reruns invalid worker results without discarding failed output or re
       expect(roles.filter((role) => role === "policy")).toHaveLength(1);
       expect(roles.filter((role) => role === "change")).toHaveLength(1);
       expect(roles.filter((role) => role === "writer")).toHaveLength(2);
-      const attempts = h.store.submissions.get(value.id).stages.filter((stage) => stage.role === "writer");
+      const attempts = h.store.submissions
+        .get(value.id)
+        .stages.filter((stage) => stage.role === "writer");
       expect(attempts).toHaveLength(2);
       expect(attempts[0]?.result).toEqual(invalid);
       expect(h.github.writes).toBe(1);
@@ -839,7 +921,10 @@ test("removed endpoint does not block recovery of a terminal callback", async ()
     });
     await h.reopen();
     const agent = h.store.tracking.agents().find((agent) => agent.endpoint === "retired");
-    if (agent === undefined) throw new Error("Missing historical recipient");
+    if (agent === undefined) {
+      throw new Error("Missing historical recipient");
+    }
+
     const page = h.store.tracking.inbox.list(agent.id, 0, false, true);
     expect(page.messages).toHaveLength(1);
     expect(page.messages[0]?.submissionId).toBe(value.id);
@@ -894,7 +979,10 @@ test("stale inapplicable notification projections stay idle until new input", as
     const value = h.service.submit(request("stale-notice-projection"));
     await until(() => h.store.submissions.get(value.id).state === State.Succeeded);
     const stale = h.store.submissions.notices()[0];
-    if (stale === undefined) throw new Error("No notice");
+    if (stale === undefined) {
+      throw new Error("No notice");
+    }
+
     h.store.submissions.invalidateNotices(value.id);
     const original = h.store.submissions.notices.bind(h.store.submissions);
     let reads = 0;

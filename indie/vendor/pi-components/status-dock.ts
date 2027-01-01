@@ -62,7 +62,10 @@ export function extent(value: number): number {
 }
 
 export function fit(value: string, width: number): string {
-  if (width <= 0) return "";
+  if (width <= 0) {
+    return "";
+  }
+
   const line = truncateToWidth(value, width);
   return line + " ".repeat(Math.max(0, width - visibleWidth(line)));
 }
@@ -181,12 +184,18 @@ export function boardRows(
 ): BoardRow[] {
   const rows: BoardRow[] = [];
   for (const group of column.groups) {
-    if (group.items.length === 0) continue;
+    if (group.items.length === 0) {
+      continue;
+    }
+
     const foldable = group.collapsed !== undefined;
     const folded = foldable && (folds?.get(group.id) ?? group.collapsed);
     rows.push({ group, key: `group:${group.id}`, focusable: foldable, folded });
-    if (folded) continue;
-    for (const item of group.items)
+    if (folded) {
+      continue;
+    }
+
+    for (const item of group.items) {
       rows.push({
         group,
         item,
@@ -194,6 +203,7 @@ export function boardRows(
         focusable: true,
         folded: false,
       });
+    }
   }
   return rows;
 }
@@ -206,7 +216,7 @@ export function renderRow(
   presentation: StatusPresentation,
   selected: boolean,
 ): string {
-  if (row.item !== undefined)
+  if (row.item !== undefined) {
     return itemRow(
       row.item,
       row.group,
@@ -216,6 +226,8 @@ export function renderRow(
       presentation,
       selected,
     );
+  }
+
   const group = row.group;
   const fold =
     group.collapsed === undefined
@@ -234,6 +246,7 @@ export function renderRow(
     theme,
     group.tone ?? "muted",
   )(`${cursor}${fold}${statusText(group.label)}${count}`);
+
   return selected
     ? theme.selected(fit(text, width))
     : truncateToWidth(text, width);
@@ -250,6 +263,7 @@ export function summaryLine(
       ? ""
       : renderStatusMark(column.status, theme, presentation);
   const counts = renderStatusCounts(column.counts ?? [], theme, presentation);
+
   return truncateToWidth(
     [theme.bold(statusText(column.title)), mark, counts]
       .filter((part) => part.length > 0)
@@ -266,17 +280,25 @@ function dockRows(
   presentation: StatusPresentation,
 ): string[] {
   const rows = boardRows(column);
-  if (height <= 0) return [];
-  if (rows.length === 0)
+  if (height <= 0) {
+    return [];
+  }
+
+  if (rows.length === 0) {
     return [
       truncateToWidth(
         theme.muted(statusText(column.emptyMessage ?? "No items")),
         width,
       ),
     ];
+  }
+
   const render = (row: BoardRow) =>
     renderRow(row, column, width, theme, presentation, false);
-  if (rows.length <= height) return rows.map(render);
+  if (rows.length <= height) {
+    return rows.map(render);
+  }
+
   // Narrow excerpts make room for actual work first. Groups the caller folded stay folded.
   const actionable = rows.filter((row) => row.item !== undefined);
   const folded = rows.filter((row) => row.folded);
@@ -292,13 +314,15 @@ function dockRows(
     first !== undefined &&
     first.group.collapsed === undefined &&
     (focused === undefined || focused.group.id === first.group.id)
-  )
+  ) {
     excerpt.push(
       statusPaint(
         theme,
         first.group.tone ?? "muted",
       )(statusText(first.group.label)),
     );
+  }
+
   const spare = height - excerpt.length;
   const n = Math.min(
     ordered.length,
@@ -307,15 +331,20 @@ function dockRows(
   excerpt.push(...ordered.slice(0, n).map(render));
   const fold = folded[0];
   const visibleFold = fold !== undefined && excerpt.length < height;
-  if (visibleFold) excerpt.push(render(fold));
+  if (visibleFold) {
+    excerpt.push(render(fold));
+  }
+
   const omitted =
     ordered.length -
     n +
     folded
       .slice(visibleFold ? 1 : 0)
       .reduce((sum, row) => sum + row.group.items.length, 0);
-  if (omitted > 0 && excerpt.length < height)
+  if (omitted > 0 && excerpt.length < height) {
     excerpt.push(theme.muted(`+${String(omitted)} more`));
+  }
+
   return excerpt;
 }
 
@@ -328,6 +357,7 @@ export function joinColumns(
   presentation: StatusPresentation,
 ): string[] {
   const divider = theme.muted(presentation.ascii === true ? " | " : " │ ");
+
   return Array.from(
     { length: Math.max(left.length, right.length) },
     (_, index) =>
@@ -344,14 +374,23 @@ export function renderStatusDock(options: StatusDockOptions): string[] {
   const width = extent(options.width);
   const presentation = options.presentation ?? {};
   const limit = extent(options.maxRows ?? (options.expanded ? 8 : 3));
-  if (width === 0 || limit === 0 || columns.length === 0) return [];
-  if (columns.length > 2)
+  if (width === 0 || limit === 0 || columns.length === 0) {
+    return [];
+  }
+
+  if (columns.length > 2) {
     throw new RangeError("A status dock supports one or two columns");
+  }
+
   const first = columns[0];
-  if (first === undefined) return [];
+  if (first === undefined) {
+    return [];
+  }
+
   const second = columns[1];
   const render = (column: StatusColumn, allocation: number): string[] => {
     const heading = columnHeading(column, allocation, theme, presentation);
+
     return options.expanded
       ? [
           ...heading,
@@ -366,8 +405,9 @@ export function renderStatusDock(options: StatusDockOptions): string[] {
       : heading;
   };
   let lines: string[];
-  if (second === undefined) lines = render(first, width);
-  else if (width >= 72) {
+  if (second === undefined) {
+    lines = render(first, width);
+  } else if (width >= 72) {
     const leftWidth = Math.floor((width - 3) / 2);
     lines = joinColumns(
       render(first, leftWidth),
@@ -384,7 +424,9 @@ export function renderStatusDock(options: StatusDockOptions): string[] {
     const summary = columns.find(
       (column) => (column.summary?.trim().length ?? 0) > 0,
     )?.summary;
-    if (summary !== undefined) lines.push(theme.muted(statusText(summary)));
+    if (summary !== undefined) {
+      lines.push(theme.muted(statusText(summary)));
+    }
   } else {
     const firstHeight = Math.ceil(limit / 2);
     const section = (column: StatusColumn, height: number) => [
@@ -396,5 +438,6 @@ export function renderStatusDock(options: StatusDockOptions): string[] {
       ...section(second, limit - firstHeight),
     ];
   }
+
   return lines.slice(0, limit).map((line) => truncateToWidth(line, width));
 }

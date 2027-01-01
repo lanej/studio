@@ -35,10 +35,18 @@ const entrySchema = z.object({
     .optional(),
   message: completionSchema.shape.messages.element.optional(),
 });
-const discoverySchema = z.object({ id: z.string(), conversation: z.string(), approved: z.string().optional() });
+const discoverySchema = z.object({
+  id: z.string(),
+  conversation: z.string(),
+  approved: z.string().optional(),
+});
 const editorSchema = z.object({ text: z.string(), session: z.string() });
 const shutdownSchema = z.object({ pid: z.number() });
-const iterationSchema = z.object({ id: z.string(), state: z.string(), acknowledgedAt: z.number().optional() });
+const iterationSchema = z.object({
+  id: z.string(),
+  state: z.string(),
+  acknowledgedAt: z.number().optional(),
+});
 
 function jsonLines<T>(path: string, schema: z.ZodType<T>): T[] {
   return readFileSync(path, "utf8")
@@ -51,6 +59,7 @@ function jsonLines<T>(path: string, schema: z.ZodType<T>): T[] {
 function records<T>(path: string, sql: string, schema: z.ZodType<T>): T[] {
   using database = new Database(path, { readonly: true });
   database.run("PRAGMA busy_timeout = 5000");
+
   return database
     .query<{ record: string }, []>(sql)
     .all()
@@ -62,10 +71,16 @@ async function processIdentity(pid: number) {
     timeout: 2_000,
     env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
   }).catch((error: unknown) => {
-    if (processFailure(error).code === 1) return "";
+    if (processFailure(error).code === 1) {
+      return "";
+    }
+
     throw error;
   });
-  if (!(raw.trim() !== "")) return undefined;
+  if (!(raw.trim() !== "")) {
+    return undefined;
+  }
+
   const fields = /^(\d+)\s+(\S+)\s+(.+)$/u.exec(raw.trim());
   assert(fields?.[2] !== undefined && fields[3] !== undefined, raw);
   return { pid, group: Number(fields[1]), state: fields[2], started: fields[3] };
@@ -95,7 +110,11 @@ async function exercise(output: string | undefined): Promise<void> {
         held = true;
         await pause;
       }
-      return complete({ role: "assistant", content: `Fixture response ${String(responseNumber)} settled.` });
+
+      return complete({
+        role: "assistant",
+        content: `Fixture response ${String(responseNumber)} settled.`,
+      });
     },
   });
   let terminal: PiTerminal | undefined;
@@ -182,6 +201,7 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
         await ui.send("\x15");
         await waitForEditor("");
       }
+
       await ui.send(text);
       await waitForEditor(text);
       await ui.send("\r");
@@ -199,13 +219,16 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
       if (record().needsInspection) {
         await command("/loop status");
         await command("/loop resume inspected");
-      } else await command("/loop start");
+      } else {
+        await command("/loop start");
+      }
     };
     const entries = (path: string) => jsonLines(path, entrySchema);
     const waitForSettled = (path: string, sequence: number) =>
       ui.wait(
         () => {
           const transcript = entries(path);
+
           return transcript.some(
             (entry) =>
               entry.customType === "fixture:settled" &&
@@ -219,13 +242,17 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
       readdirSync(dirname(seed.session))
         .filter((name) => name.endsWith(".jsonl"))
         .map((name) => join(dirname(seed.session), name))
-        .filter((path) => path !== seed.session && entries(path)[0]?.parentSession === seed.session);
+        .filter(
+          (path) => path !== seed.session && entries(path)[0]?.parentSession === seed.session,
+        );
 
     await ui.contains("Original later answer retained.");
     const resume = () => {
       for (const command of ui.raw.toString("utf8").split("\x1b]7577;").slice(1)) {
         const parts = /:argv=([^:]+):cwd=([^:]+):mac=/u.exec(command.split("\x1b")[0] ?? "");
-        if (parts?.[1] !== undefined && parts[2] !== undefined) return { argv: parts[1], cwd: parts[2] };
+        if (parts?.[1] !== undefined && parts[2] !== undefined) {
+          return { argv: parts[1], cwd: parts[2] };
+        }
       }
       return undefined;
     };
@@ -234,21 +261,29 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
     assert(encoded !== undefined);
     const decode = (value: string) => Buffer.from(value, "base64").toString("utf8");
     const argv = encoded.argv.split(",").map(decode);
+
     function flag(name: string) {
       const index = argv.indexOf(name);
       assert(index >= 0, JSON.stringify(argv));
       return argv[index + 1];
     }
+
     assert.equal(argv[0], join(root, "scripts/pi"));
     assert.equal(argv[1], "--studio-lead");
-    assert(argv.includes("--studio-no-default-codemode"), "Terminal resume lost the lead codemode default");
+    assert(
+      argv.includes("--studio-no-default-codemode"),
+      "Terminal resume lost the lead codemode default",
+    );
     assert.equal(flag("-t"), "-codemode");
     assert.equal(decode(encoded.cwd), project);
     assert.equal(flag("--session"), entries(seed.session)[0]?.id);
     assert.equal(flag("--agent-dir"), agent);
     assert.equal(flag("--extension"), join(root, "extension.ts"));
     assert(argv.includes("--no-mcp"), JSON.stringify(argv));
-    assert(argv.includes("-na"), "The native terminal resume must preserve the project-file opt-out");
+    assert(
+      argv.includes("-na"),
+      "The native terminal resume must preserve the project-file opt-out",
+    );
     const original = readFileSync(seed.session, "utf8");
     await command("/fork");
     await ui.contains("Original later continuation");
@@ -265,13 +300,18 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
     assert.deepEqual(children(), [child]);
     const childEntries = entries(child);
     assert.equal(
-      childEntries.findLast((entry) => entry.customType === "studio:session-fork")?.data?.branchPoint,
+      childEntries.findLast((entry) => entry.customType === "studio:session-fork")?.data
+        ?.branchPoint,
       seed.point,
     );
-    assert.equal(childEntries.findLast((entry) => entry.customType === "studio:discovery")?.data?.id, null);
+    assert.equal(
+      childEntries.findLast((entry) => entry.customType === "studio:discovery")?.data?.id,
+      null,
+    );
     const childText = readFileSync(child, "utf8");
     assert(
-      childText.includes("Child independent continuation") && !childText.includes("Original later answer retained."),
+      childText.includes("Child independent continuation") &&
+        !childText.includes("Original later answer retained."),
       childText,
     );
     assert.equal(readFileSync(seed.session, "utf8"), original);
@@ -282,10 +322,14 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
     try {
       await ui.wait(() => {
         const current = discoveries();
+
         return (
           current.length === 2 &&
           current.some(
-            (item) => item.id !== seed.discovery && item.conversation === childId && item.approved === undefined,
+            (item) =>
+              item.id !== seed.discovery &&
+              item.conversation === childId &&
+              item.approved === undefined,
           )
         );
       }, "Child /plan-draft did not create one isolated durable discovery");
@@ -305,7 +349,9 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
     assert.equal(messageText(firstRequest), "Child independent continuation");
     assert.equal(messageText(secondRequest), planPrompt);
     assert.deepEqual(
-      entries(child).flatMap((entry) => (entry.message?.role === "user" ? [messageText(entry.message)] : [])),
+      entries(child).flatMap((entry) =>
+        entry.message?.role === "user" ? [messageText(entry.message)] : [],
+      ),
       ["Original start", "Child independent continuation", planPrompt],
     );
     await ui.capture("session-fork-child");
@@ -404,7 +450,9 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
       after === undefined || after.started !== owner.started || after.state.startsWith("Z"),
       JSON.stringify(after),
     );
-    const shutdowns = existsSync(shutdown) ? jsonLines(shutdown, shutdownSchema).slice(shutdownBefore) : [];
+    const shutdowns = existsSync(shutdown)
+      ? jsonLines(shutdown, shutdownSchema).slice(shutdownBefore)
+      : [];
     assert(!shutdowns.some(({ pid }) => pid === owner.pid), JSON.stringify(shutdowns));
     assert.deepEqual(record().intent, pending);
     terminal = undefined;
@@ -421,7 +469,10 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
     assert.deepEqual(record().intent, pending);
     const settledBeforeManual = record().count;
     await command("Manual recovery inspection");
-    await ui.wait(() => requests.length === count + 1, "Manual recovery inspection did not reach provider");
+    await ui.wait(
+      () => requests.length === count + 1,
+      "Manual recovery inspection did not reach provider",
+    );
     await ui.contains(`Fixture response ${String(count + 1)} settled.`);
     assert.deepEqual(record().intent, pending);
     assert.equal(record().count, settledBeforeManual);
@@ -430,14 +481,22 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
     await ui.contains("inspection does not prove provider completion");
     await ui.capture("session-loop-recovery");
     await command("/loop resume inspected");
-    await ui.wait(() => requests.length > count, "Explicit inspected resume did not dispatch a new iteration");
+    await ui.wait(
+      () => requests.length > count,
+      "Explicit inspected resume did not dispatch a new iteration",
+    );
     await command("/loop stop");
     assert.notEqual(record().intent?.id, pending.id);
-    assert.equal(discoveries().find(({ id }) => id === seed.discovery)?.approved, "fixture-approved");
+    assert.equal(
+      discoveries().find(({ id }) => id === seed.discovery)?.approved,
+      "fixture-approved",
+    );
     const journal = records(loops, "SELECT record FROM iterations", iterationSchema);
     const uncertain = journal.filter(({ id }) => id === pending.id);
     assert(
-      uncertain.length === 1 && uncertain[0]?.state === "uncertain" && uncertain[0].acknowledgedAt !== undefined,
+      uncertain.length === 1 &&
+        uncertain[0]?.state === "uncertain" &&
+        uncertain[0].acknowledgedAt !== undefined,
       JSON.stringify(uncertain),
     );
     await ui.send("\x15");
@@ -445,6 +504,7 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
     await ui.send("\r");
     await ui.wait(() => {
       const command = ui.raw.toString("utf8").split("To resume this session:").at(1);
+
       return (
         command?.includes("--studio-no-default-codemode") === true &&
         command.includes("--tools -codemode") &&
@@ -465,7 +525,10 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
         stoppedActiveTurnSettled: true,
         uncertainIntentPreservedAndAcknowledged: true,
         automaticReplayRequests: 0,
-        crash: { ...crash, host: { before, after, originalIdentityStopped: true, orderlyShutdownObserved: false } },
+        crash: {
+          ...crash,
+          host: { before, after, originalIdentityStopped: true, orderlyShutdownObserved: false },
+        },
       }),
     );
   } catch (error) {
@@ -492,17 +555,20 @@ console.log(JSON.stringify({session:session.getSessionFile(),point,discovery:dis
         providerStopFailure,
         workspaceRetained: home,
       };
-      await writeJson(join(home, "session-loop-cleanup.json"), receipt).catch((failure: unknown) => {
-        console.error("Could not persist cleanup receipt", failure);
-      });
+      await writeJson(join(home, "session-loop-cleanup.json"), receipt).catch(
+        (failure: unknown) => {
+          console.error("Could not persist cleanup receipt", failure);
+        },
+      );
       console.error("Retained uncertain fixture workspace", receipt);
       primary ??= { error };
     }
   }
-  if (primary !== undefined)
+  if (primary !== undefined) {
     throw primary.error instanceof Error
       ? primary.error
       : new Error("Native session-loop acceptance failed", { cause: primary.error });
+  }
 }
 
 await exercise(outputArgument());

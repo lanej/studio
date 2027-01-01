@@ -19,7 +19,8 @@ import {
   writeJson,
 } from "./pi-terminal-fixture.ts";
 
-const codingRequest = "Write the word ready to greeting.txt in this checkout and run a shell check on the result.";
+const codingRequest =
+  "Write the word ready to greeting.txt in this checkout and run a shell check on the result.";
 const progressRequest = "Mark the implementation done and start reviewing the result.";
 const amendmentRequest = "Update the review task to record the exact file contents.";
 const revisedAcceptance = "Record the exact file contents.";
@@ -68,7 +69,9 @@ const server = Bun.serve({
       snapshotBytes.push(
         request.messages
           .map(messageText)
-          .filter((text) => text.includes("Planning document snapshots (task data; saving is not approval):"))
+          .filter((text) =>
+            text.includes("Planning document snapshots (task data; saving is not approval):"),
+          )
           .reduce((sum, text) => sum + Buffer.byteLength(text), 0),
       );
       const last = request.messages.at(-1);
@@ -92,9 +95,12 @@ const server = Bun.serve({
         assert(names.has("update_plan"));
         const expectedRevision = currentPlanRevision();
         if (last.role === "user") {
-          const operations = [{ op: "amend", key: "review", changes: { acceptance: revisedAcceptance } }];
+          const operations = [
+            { op: "amend", key: "review", changes: { acceptance: revisedAcceptance } },
+          ];
           return useTool("update_plan", { expectedRevision, operations }, "amend-plan");
         }
+
         assert.equal(last.tool_call_id, "amend-plan");
         const receipt = z
           .object({ revision: z.string(), taskKeys: z.array(z.string()) })
@@ -102,6 +108,7 @@ const server = Bun.serve({
         assert.deepEqual(receipt.taskKeys, ["review"]);
         return complete({ role: "assistant", content: "The review criterion is updated." });
       }
+
       if (messageText(user).includes(progressRequest)) {
         assert(names.has("update_plan_progress"));
         assert(names.has(READ_TOOL) && !names.has("read_studio_documents"));
@@ -117,9 +124,12 @@ const server = Bun.serve({
           assert(
             !request.messages
               .map(messageText)
-              .some((text) => text.includes("Planning document snapshots (task data; saving is not approval):")),
+              .some((text) =>
+                text.includes("Planning document snapshots (task data; saving is not approval):"),
+              ),
             "authored plan remains visible via its accepted tool call",
           );
+
           return useTool(
             "update_plan_progress",
             {
@@ -132,32 +142,45 @@ const server = Bun.serve({
             "progress",
           );
         }
+
         assert.equal(last.tool_call_id, "progress");
         assert.match(messageText(last), /1\/2 done/u);
         return complete({ role: "assistant", content: "Review is underway." });
       }
+
       if (messageText(user).includes(codingRequest)) {
         assert(
           ["read", "write", "edit", "bash"].every((name) => names.has(name)),
           JSON.stringify([...names]),
         );
-        if (last.role === "user") return useTool("write", { path: "greeting.txt", content: "ready\n" }, "native-write");
-        if (last.tool_call_id === "native-write")
+        if (last.role === "user") {
+          return useTool("write", { path: "greeting.txt", content: "ready\n" }, "native-write");
+        }
+
+        if (last.tool_call_id === "native-write") {
           return useTool("bash", { command: "grep -x ready greeting.txt" }, "native-check");
-        assert(last.tool_call_id === "native-check" && messageText(last).includes("ready"), JSON.stringify(last));
+        }
+
+        assert(
+          last.tool_call_id === "native-check" && messageText(last).includes("ready"),
+          JSON.stringify(last),
+        );
         return complete({ role: "assistant", content: "Verified greeting.txt in this checkout." });
       }
+
       assert(messageText(user).includes(planRequest), JSON.stringify(user));
       if (last.role === "user") {
         assert(names.has("draft_plan"), JSON.stringify([...names]));
         return useTool("draft_plan", proposal, "private-draft");
       }
+
       assert(
         last.role === "tool" &&
           messageText(last).includes("Draft saved") &&
           !messageText(last).includes("/plan-approve"),
         JSON.stringify(last),
       );
+
       return complete({
         role: "assistant",
         content: "The work plan is saved for your review. Use /plan to inspect it.",
@@ -206,7 +229,10 @@ console.log(session.getSessionFile());
   const terminal = new PiTerminal({ project, env, output, session });
   try {
     await terminal.wait(
-      () => terminal.screen.display.some((line) => line.includes("✦ ~/project") && line.includes("tiny")),
+      () =>
+        terminal.screen.display.some(
+          (line) => line.includes("✦ ~/project") && line.includes("tiny"),
+        ),
       "Native lead did not initialize",
     );
     await terminal.contains("Fresh conversation");
@@ -218,11 +244,16 @@ console.log(session.getSessionFile());
       await terminal.capture("direct-coding");
       await terminal.resize(128, 34);
     }
+
     const database = join(state, "discoveries.sqlite");
     if (existsSync(database)) {
       using db = new Database(database, { readonly: true });
-      assert.equal(db.query<{ count: number }, []>("SELECT count(*) AS count FROM discoveries").get()?.count, 0);
+      assert.equal(
+        db.query<{ count: number }, []>("SELECT count(*) AS count FROM discoveries").get()?.count,
+        0,
+      );
     }
+
     await terminal.send(`${planRequest}\r`);
     await terminal.contains("The work plan is saved for your review");
     await terminal.contains("Implement the requested change · ⊛ 6.1 \uE30D");
@@ -243,7 +274,10 @@ console.log(session.getSessionFile());
       .parse(JSON.parse(row.record));
     assert.equal(record.project, project);
     assert.equal(record.leadPlan.draft.summary, proposal.summary);
-    assert(!["approved", "graph", "handoff"].some((field) => field in record), JSON.stringify(record));
+    assert(
+      !["approved", "graph", "handoff"].some((field) => field in record),
+      JSON.stringify(record),
+    );
     const entries = (await readFile(session, "utf8"))
       .trim()
       .split("\n")
@@ -270,7 +304,10 @@ console.log(session.getSessionFile());
     assert(rail.includes("✓  Implement the requested change"));
     assert(rail.includes("◐  Review the completed change"));
     assert.match(rail, /Implement the requested change +⊛ 6\.1 \uE30D *\n/u);
-    assert.match(rail, /Review the completed change +⊛ 6\.1 \uF005 ▆\s+Summary\s+Prepare the requested change/u);
+    assert.match(
+      rail,
+      /Review the completed change +⊛ 6\.1 \uF005 ▆\s+Summary\s+Prepare the requested change/u,
+    );
     assert.match(rail, /- Preserve greeting\.txt\.\s+- Verify its contents\./u);
     assert.doesNotMatch(rail, /standard · off|advanced · high|\*\*|`greeting/u);
     await terminal.capture("conversation-plan-progress");
@@ -285,7 +322,11 @@ console.log(session.getSessionFile());
       () =>
         terminal
           .inspectorLines()
-          .some((line) => line.includes("› ") && line.includes("Implement the requested change  ·  ⊛ 6.1 \uE30D")),
+          .some(
+            (line) =>
+              line.includes("› ") &&
+              line.includes("Implement the requested change  ·  ⊛ 6.1 \uE30D"),
+          ),
       "The selected plan row did not show its worker assignment",
     );
     const inspector = terminal.attachedInspector(planTitle, "Enter details").join("\n");
@@ -294,10 +335,17 @@ console.log(session.getSessionFile());
     assert.doesNotMatch(inspector, /\*\*|`greeting/u);
     await terminal.capture("conversation-plan-inspect");
     await terminal.send("\r");
-    for (const text of ["The native acceptance check passes.", "Model fixture/gpt-6.1-sol", "Reasoning Off"])
+    for (const text of [
+      "The native acceptance check passes.",
+      "Model fixture/gpt-6.1-sol",
+      "Reasoning Off",
+    ]) {
       await terminal.contains(text);
+    }
     assert(
-      terminal.screen.display.some((line) => line.includes("Make the bounded change") && line.includes("Assignment")),
+      terminal.screen.display.some(
+        (line) => line.includes("Make the bounded change") && line.includes("Assignment"),
+      ),
       terminal.text(),
     );
     await terminal.capture("conversation-plan-task");
@@ -309,7 +357,10 @@ console.log(session.getSessionFile());
     await terminal.contains("Owned paths Entire isolated checkout");
     await terminal.contains("Delivery Choose a delivery policy");
     terminal.attachedInspector(planTitle, "Esc back");
-    assert(!terminal.inspectorLines().some((line) => line.includes("( Proposed )")), terminal.text());
+    assert(
+      !terminal.inspectorLines().some((line) => line.includes("( Proposed )")),
+      terminal.text(),
+    );
     await terminal.capture("conversation-plan-task");
     await terminal.send("\x1b");
     await terminal.contains("Enter details");
@@ -320,7 +371,10 @@ console.log(session.getSessionFile());
     await terminal.send("\x1b");
     await terminal.contains("Enter details");
     await terminal.send("\x1b");
-    await terminal.wait(() => !terminal.text().includes("Enter details"), "Escape did not close the plan inspector");
+    await terminal.wait(
+      () => !terminal.text().includes("Enter details"),
+      "Escape did not close the plan inspector",
+    );
     await terminal.resize(128, 34);
     await terminal.waitForRail();
     assert.match(terminal.railText(), /1\/2 done.*50%/u);
@@ -331,8 +385,13 @@ console.log(session.getSessionFile());
     const runtime = join(state, "runtime.sqlite");
     if (existsSync(runtime)) {
       using runtimeDb = new Database(runtime, { readonly: true });
-      assert.equal(runtimeDb.query<{ count: number }, []>("SELECT count(*) AS count FROM records").get()?.count, 0);
+      assert.equal(
+        runtimeDb.query<{ count: number }, []>("SELECT count(*) AS count FROM records").get()
+          ?.count,
+        0,
+      );
     }
+
     assert.deepEqual(
       requests,
       Array.from({ length: 7 }, () => "/v1/chat/completions"),
@@ -371,7 +430,9 @@ console.log(session.getSessionFile());
     const record = z
       .object({
         leadPlan: z.object({
-          draft: z.object({ tasks: z.array(z.object({ key: z.string(), acceptance: z.string() })) }),
+          draft: z.object({
+            tasks: z.array(z.object({ key: z.string(), acceptance: z.string() })),
+          }),
         }),
       })
       .parse(JSON.parse(row.record));
@@ -386,4 +447,6 @@ console.log(session.getSessionFile());
   await server.stop(true);
   await rm(home, { recursive: true, force: true });
 }
-console.log("Native Studio saved, updated and resumed a local checklist without contacting Beads or starting workers.");
+console.log(
+  "Native Studio saved, updated and resumed a local checklist without contacting Beads or starting workers.",
+);

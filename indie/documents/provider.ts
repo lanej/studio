@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { create, equals, fromJsonString, toJsonString } from "@bufbuild/protobuf";
-import { ProviderError, type HostProvider, type SnapshotItem, type SnapshotReader } from "@lanej/copydesk";
+import {
+  ProviderError,
+  type HostProvider,
+  type SnapshotItem,
+  type SnapshotReader,
+} from "@lanej/copydesk";
 import {
   CallContextSchema,
   DocumentRefSchema,
@@ -25,7 +30,11 @@ import {
 } from "@lanej/copydesk/protocol";
 import { z } from "zod";
 import { OperationIdReused } from "../planning/operation-witness.ts";
-import { type PlanningDocuments, PlanningSaveError, type PlanningBinding } from "../planning/documents.ts";
+import {
+  type PlanningDocuments,
+  PlanningSaveError,
+  type PlanningBinding,
+} from "../planning/documents.ts";
 import { FeedbackRequestReused, FeedbackState, type FeedbackRecord } from "../planning/feedback.ts";
 import {
   DocumentKind,
@@ -73,20 +82,30 @@ export class StudioDocumentProvider implements HostProvider {
     });
   }
   private assertCall(call: CallContext): void {
-    if (!equals(CallContextSchema, call, this.context))
+    if (!equals(CallContextSchema, call, this.context)) {
       throw new ProviderError(
         "failed_precondition",
         "The Studio activation changed; reconnect to its current conversation",
       );
+    }
+
     try {
       this.authority.assertBinding(this.binding);
     } catch (cause) {
-      throw new ProviderError("failed_precondition", cause instanceof Error ? cause.message : String(cause));
+      throw new ProviderError(
+        "failed_precondition",
+        cause instanceof Error ? cause.message : String(cause),
+      );
     }
   }
   private ref(value: DocumentRef): WireDocumentRef {
-    if (value.project !== this.binding.project || value.conversationId !== this.binding.conversationId)
+    if (
+      value.project !== this.binding.project ||
+      value.conversationId !== this.binding.conversationId
+    ) {
       throw new Error("A document belongs to another Studio conversation");
+    }
+
     return create(DocumentRefSchema, {
       session: this.context.session,
       ownerId: ownerId(value.ownerKind, value.ownerId),
@@ -98,9 +117,15 @@ export class StudioDocumentProvider implements HostProvider {
       value?.session === undefined ||
       this.context.session === undefined ||
       !equals(SessionRefSchema, value.session, this.context.session)
-    )
-      throw new PlanningSaveError("wrong_owner", "This document belongs to another Studio conversation");
+    ) {
+      throw new PlanningSaveError(
+        "wrong_owner",
+        "This document belongs to another Studio conversation",
+      );
+    }
+
     const delimiter = value.ownerId.indexOf(":");
+
     return documentRefSchema.parse({
       ownerKind: value.ownerId.slice(0, delimiter),
       ownerId: value.ownerId.slice(delimiter + 1),
@@ -113,7 +138,8 @@ export class StudioDocumentProvider implements HostProvider {
     return create(DocumentSnapshotSchema, {
       ref: this.ref(value.ref),
       revision: value.revision,
-      title: value.ref.kind === DocumentKind.Specification ? "Specification" : "Implementation plan",
+      title:
+        value.ref.kind === DocumentKind.Specification ? "Specification" : "Implementation plan",
       text: value.markdown,
       writable: value.writable,
       reason: value.reason ?? "",
@@ -173,16 +199,24 @@ export class StudioDocumentProvider implements HostProvider {
     const lines = createInterface({ input, crlfDelay: Infinity });
     const values = lines[Symbol.asyncIterator]();
     let closed = false;
+
     return Promise.resolve({
       header: create(SyncHeaderSchema, {
         session: this.context.session,
         ...(!view.owner ? {} : { activeOwnerId: ownerId(view.owner.kind, view.owner.id) }),
       }),
       async next(): Promise<SnapshotItem | undefined> {
-        if (closed) return undefined;
+        if (closed) {
+          return undefined;
+        }
+
         const line = await values.next();
-        if (line.done === true) return undefined;
+        if (line.done === true) {
+          return undefined;
+        }
+
         const item = spoolItem.parse(JSON.parse(line.value));
+
         return item.kind === "document"
           ? {
               kind: "document",
@@ -200,6 +234,7 @@ export class StudioDocumentProvider implements HostProvider {
           input.destroy();
           rmSync(directory, { recursive: true, force: true });
         }
+
         return Promise.resolve();
       },
     });
@@ -215,7 +250,10 @@ export class StudioDocumentProvider implements HostProvider {
           case: "rejected",
           value: {
             operationId: command.operationId,
-            code: cause instanceof PlanningSaveError ? RejectionCode.WRONG_OWNER : RejectionCode.INVALID,
+            code:
+              cause instanceof PlanningSaveError
+                ? RejectionCode.WRONG_OWNER
+                : RejectionCode.INVALID,
             reason: cause instanceof Error ? cause.message : String(cause),
           },
         },
@@ -234,8 +272,10 @@ export class StudioDocumentProvider implements HostProvider {
           presentation: (document) => toJsonString(DocumentSnapshotSchema, this.document(document)),
         },
       );
-      if (accepted.presentation === undefined)
+      if (accepted.presentation === undefined) {
         throw new Error("The operation witness has no retained protocol document");
+      }
+
       return create(SaveResultSchema, {
         result: {
           case: "accepted",
@@ -248,14 +288,20 @@ export class StudioDocumentProvider implements HostProvider {
       });
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : String(cause);
-      if (cause instanceof OperationIdReused || (cause instanceof PlanningSaveError && cause.code !== "uncertain")) {
+      if (
+        cause instanceof OperationIdReused ||
+        (cause instanceof PlanningSaveError && cause.code !== "uncertain")
+      ) {
         let current: WireDocumentSnapshot | undefined;
         try {
           const value = this.authority.currentDocument(ref);
-          if (value) current = this.document(value);
+          if (value) {
+            current = this.document(value);
+          }
         } catch {
           /* The original owner may no longer be selected. */
         }
+
         return create(SaveResultSchema, {
           result: {
             case: "rejected",
@@ -271,6 +317,7 @@ export class StudioDocumentProvider implements HostProvider {
           },
         });
       }
+
       return create(SaveResultSchema, {
         result: {
           case: "uncertain",
@@ -285,7 +332,10 @@ export class StudioDocumentProvider implements HostProvider {
     try {
       ref = this.originalRef(command.ref);
     } catch (cause) {
-      throw new ProviderError("failed_precondition", cause instanceof Error ? cause.message : String(cause));
+      throw new ProviderError(
+        "failed_precondition",
+        cause instanceof Error ? cause.message : String(cause),
+      );
     }
     try {
       return this.feedback(
@@ -309,8 +359,14 @@ export class StudioDocumentProvider implements HostProvider {
         ),
       );
     } catch (cause) {
-      if (cause instanceof FeedbackRequestReused) throw new ProviderError("already_exists", cause.message);
-      if (cause instanceof PlanningSaveError) throw new ProviderError("failed_precondition", cause.message);
+      if (cause instanceof FeedbackRequestReused) {
+        throw new ProviderError("already_exists", cause.message);
+      }
+
+      if (cause instanceof PlanningSaveError) {
+        throw new ProviderError("failed_precondition", cause.message);
+      }
+
       throw cause;
     }
   }

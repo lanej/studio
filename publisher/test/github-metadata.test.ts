@@ -21,6 +21,7 @@ test("multiple PR metadata reads use one GraphQL query and retain distinct targe
   const queries: string[] = [];
   const reader = new GitHubMetadata((query) => {
     queries.push(query);
+
     return Promise.resolve({
       data: {
         pr0: repository,
@@ -37,7 +38,10 @@ test("multiple PR metadata reads use one GraphQL query and retain distinct targe
       errors: [],
     });
   });
-  const [first, second] = await Promise.all([reader.read(url), reader.read("https://github.com/another/other/pull/2")]);
+  const [first, second] = await Promise.all([
+    reader.read(url),
+    reader.read("https://github.com/another/other/pull/2"),
+  ]);
   assert.equal(queries.length, 1);
   assert.equal(queries[0]?.includes('repository(owner: "owner", name: "repo")'), true);
   assert.equal(queries[0].includes('repository(owner: "another", name: "other")'), true);
@@ -55,15 +59,21 @@ test("GraphQL metadata batches are bounded and missing PRs do not fabricate obse
     calls++;
     const count = [...query.matchAll(/pr\d+: repository/gu)].length;
     assert(count <= 10);
+
     return Promise.resolve({
       data: Object.fromEntries(
-        Array.from({ length: count }, (_, index) => [`pr${String(index)}`, index === 0 ? null : repository]),
+        Array.from({ length: count }, (_, index) => [
+          `pr${String(index)}`,
+          index === 0 ? null : repository,
+        ]),
       ),
       errors: [],
     });
   });
   const results = await Promise.allSettled(
-    Array.from({ length: 11 }, (_, index) => reader.read(`https://github.com/owner/repo/pull/${String(index + 1)}`)),
+    Array.from({ length: 11 }, (_, index) =>
+      reader.read(`https://github.com/owner/repo/pull/${String(index + 1)}`),
+    ),
   );
   assert.equal(calls, 2);
   assert.equal(results.filter((result) => result.status === "fulfilled").length, 9);
@@ -114,7 +124,10 @@ test("a GraphQL error for one PR leaves other PRs in the batch usable", async ()
       errors: [{ message: "Not found", path: ["pr0"] }],
     }),
   );
-  const results = await Promise.allSettled([reader.read(url), reader.read("https://github.com/owner/repo/pull/2")]);
+  const results = await Promise.allSettled([
+    reader.read(url),
+    reader.read("https://github.com/owner/repo/pull/2"),
+  ]);
   assert.equal(results[0].status, "rejected");
   assert.equal(results[1].status, "fulfilled");
 });
@@ -123,6 +136,7 @@ test("an in-flight shared batch cancels only after every consumer aborts", async
   const reader = new GitHubMetadata((_query, signal) => {
     batchSignal = signal;
     assert(signal !== undefined);
+
     return new Promise((_resolve, reject) => {
       signal.addEventListener(
         "abort",

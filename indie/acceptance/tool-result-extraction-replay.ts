@@ -31,8 +31,12 @@ function preview(text: string): string {
   const continuation = (index: number) => ((data[index] ?? 0) & 0xc0) === 0x80;
   let head = 1_024;
   let tail = data.length - 4_096;
-  while (continuation(head)) head--;
-  while (continuation(tail)) tail++;
+  while (continuation(head)) {
+    head--;
+  }
+  while (continuation(tail)) {
+    tail++;
+  }
   const reference = `[Shell output shortened. To retrieve the exact retained output, call ${recovery} with entryId ${entryId}. For targeted facts, use tools.studio_read_retained_output inside codemode with that entryId and print only the evidence needed.]`;
   return [data.subarray(0, head).toString(), reference, data.subarray(tail).toString()].join("\n");
 }
@@ -40,8 +44,13 @@ function preview(text: string): string {
 function page(text: string, cursor: number): string {
   let end = Math.min(cursor + pageLength, text.length);
   const boundary = text.charCodeAt(end);
-  if (boundary >= 0xdc00 && boundary <= 0xdfff) end--;
-  return text.slice(cursor, end) + (end < text.length ? `\nContinue with cursor ${String(end)}.` : "");
+  if (boundary >= 0xdc00 && boundary <= 0xdfff) {
+    end--;
+  }
+
+  return (
+    text.slice(cursor, end) + (end < text.length ? `\nContinue with cursor ${String(end)}.` : "")
+  );
 }
 
 function execute(call: Call, cwd: string, retained: string | undefined): string {
@@ -49,11 +58,13 @@ function execute(call: Call, cwd: string, retained: string | undefined): string 
     assert(typeof call.args["command"] === "string");
     return execFileSync("bash", ["-c", call.args["command"]], { cwd, encoding: "utf8" });
   }
+
   if (call.name === recovery) {
     assert.equal(call.args["entryId"], entryId);
     assert(typeof call.args["cursor"] === "number" && retained !== undefined);
     return page(retained, call.args["cursor"]);
   }
+
   assert.equal(call.name, "codemode");
   assert(typeof call.args["code"] === "string");
   // Execute the exact generated Code Mode program in a separate local process.
@@ -76,7 +87,9 @@ async function run(mode: Mode, scenario: Scenario) {
     const measurement = new Measurement();
     const path = join(home, "staging.log");
     await writeFile(path, policy.expected);
-    const messages: Message[] = [{ role: "system", content: "Studio extraction replay; synthetic request envelope." }];
+    const messages: Message[] = [
+      { role: "system", content: "Studio extraction replay; synthetic request envelope." },
+    ];
     const tools = ["bash", "codemode", ...(mode === "full-bash" ? [] : [recovery])].map((name) => ({
       type: "function",
       function: { name, parameters: { type: "object" } },
@@ -100,8 +113,12 @@ async function run(mode: Mode, scenario: Scenario) {
           messages.push({ role: "assistant", content: action.content });
           return;
         }
+
         const result = execute(action, home, retained);
-        if (action.name === "bash") retained = result;
+        if (action.name === "bash") {
+          retained = result;
+        }
+
         const functionCall = { name: action.name, arguments: JSON.stringify(action.args) };
         messages.push({
           role: "assistant",
@@ -118,10 +135,16 @@ async function run(mode: Mode, scenario: Scenario) {
       } else {
         assert.equal(retained, policy.expected);
       }
+
       await writeFile(path, "Replaced after the original run.\n");
       turn(scenario === "historical" ? recallPrompt : historicalQueryPrompt);
     }
-    assert.equal(policy.answers.length, scenario === "historical" || scenario === "historical-query" ? 2 : 1);
+
+    assert.equal(
+      policy.answers.length,
+      scenario === "historical" || scenario === "historical-query" ? 2 : 1,
+    );
+
     return {
       scenario,
       mode,
@@ -136,7 +159,9 @@ async function run(mode: Mode, scenario: Scenario) {
 
 const results = [];
 for (const scenario of scenarios) {
-  for (const mode of modes) results.push(await run(mode, scenario));
+  for (const mode of modes) {
+    results.push(await run(mode, scenario));
+  }
 }
 console.log(
   JSON.stringify(

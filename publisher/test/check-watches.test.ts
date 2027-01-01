@@ -10,7 +10,12 @@ import { CheckWatchState, checkEvidence, checksFinished } from "../src/tracking/
 import { defaultTrackingConfig } from "../src/tracking/config.js";
 import { TrackingService } from "../src/tracking/service.js";
 import { readObservation } from "../src/tracking/github.js";
-import { ActionState, DeliveryState, type CheckObservation, type ObservationInput } from "../src/tracking/types.js";
+import {
+  ActionState,
+  DeliveryState,
+  type CheckObservation,
+  type ObservationInput,
+} from "../src/tracking/types.js";
 
 const url = "https://github.com/owner/repo/pull/1";
 const check = (id: string, status = "completed", conclusion = "success"): CheckObservation => ({
@@ -37,7 +42,10 @@ const observation = (patch: Partial<ObservationInput> = {}): ObservationInput =>
 
 async function until(check: () => boolean): Promise<void> {
   for (let i = 0; i < 100; i++) {
-    if (check()) return;
+    if (check()) {
+      return;
+    }
+
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   assert.fail("Check handoff did not finish");
@@ -170,7 +178,7 @@ test("head replacement and successful merged-PR completion remain in watch histo
 
 test("GitHub workflow coverage waits for queued runs even when every materialized job is already green", async () => {
   const result = await readObservation(url, undefined, (path) => {
-    if (path.endsWith("/pulls/1"))
+    if (path.endsWith("/pulls/1")) {
       return Promise.resolve({
         state: "open",
         merged: false,
@@ -178,10 +186,19 @@ test("GitHub workflow coverage waits for queued runs even when every materialize
         head: { sha: "head" },
         base: { sha: "base", ref: "main", repo: { private: false } },
       });
-    if (path.includes("/git/ref/")) return Promise.resolve({ object: { sha: "base" } });
-    if (path.includes("check-runs")) return Promise.resolve({ check_runs: [] });
+    }
+
+    if (path.includes("/git/ref/")) {
+      return Promise.resolve({ object: { sha: "base" } });
+    }
+
+    if (path.includes("check-runs")) {
+      return Promise.resolve({ check_runs: [] });
+    }
+
     if (path.includes("/actions/runs?")) {
       assert(path.includes("head_sha=head"));
+
       return Promise.resolve({
         workflow_runs: [
           {
@@ -196,6 +213,7 @@ test("GitHub workflow coverage waits for queued runs even when every materialize
         ],
       });
     }
+
     return Promise.resolve([]);
   });
   assert(result.workflows?.state === "complete");
@@ -368,13 +386,20 @@ test.each(["before completion", "during delivery"])(
       intervalMs: 5,
       read: () => {
         reads++;
+
         return Promise.resolve(
           observation({
             lifecycle: reads === 1 || closeBeforeSend !== undefined ? "open" : "closed",
             checks: { state: "complete", value: [check("run:job")] },
             workflows: {
               state: "complete",
-              value: [check("workflow:run:1", reads === 1 ? "queued" : "completed", reads === 1 ? "" : "failure")],
+              value: [
+                check(
+                  "workflow:run:1",
+                  reads === 1 ? "queued" : "completed",
+                  reads === 1 ? "" : "failure",
+                ),
+              ],
             },
           }),
         );
@@ -409,6 +434,7 @@ test.each(["before completion", "during delivery"])(
           store.tracking.observe(pr.id, closed(), config);
         };
       }
+
       const body = await delivered;
       assert(reads >= 2);
       assert(body.includes("Checks failed"));
@@ -418,18 +444,25 @@ test.each(["before completion", "during delivery"])(
           .deliveries()
           .find((delivery) => delivery.progress.state === DeliveryState.Cancelled);
         assert(cancelled);
-        assert.equal(store.tracking.inbox.get(cancelled.id)?.body.includes("Fix failing checks"), true);
+        assert.equal(
+          store.tracking.inbox.get(cancelled.id)?.body.includes("Fix failing checks"),
+          true,
+        );
         assert.equal(
           store.tracking.attempts().some((attempt) => attempt.deliveryId === cancelled.id),
           false,
         );
       }
+
       assert(!body.includes(" at head"));
       assert.equal(store.tracking.checks.list()[0]?.state, CheckWatchState.Completed);
     } finally {
       scheduler.stop();
       await scheduler.close();
-      if (timer !== undefined) clearTimeout(timer);
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+
       await service.close();
       store.close();
       await rm(directory, { recursive: true, force: true });
@@ -449,7 +482,11 @@ test("disappearing failed executions stay in waiting and completed-generation re
   try {
     const failure = check("run:failed", "completed", "failure"),
       pending = check("run:pending", "in_progress", "");
-    store.tracking.observe(pr.id, observation({ checks: { state: "complete", value: [failure, pending] } }), config);
+    store.tracking.observe(
+      pr.id,
+      observation({ checks: { state: "complete", value: [failure, pending] } }),
+      config,
+    );
     const onlyGreen = observation({
       checks: {
         state: "complete",
@@ -462,11 +499,21 @@ test("disappearing failed executions stay in waiting and completed-generation re
     const watch = watches[0];
     assert.equal(watch?.state, CheckWatchState.Completed);
     assert(watch.evidence.state === "complete");
-    assert(watch.evidence.value.some((check) => check.id === failure.id && check.conclusion === "failure"));
+    assert(
+      watch.evidence.value.some(
+        (check) => check.id === failure.id && check.conclusion === "failure",
+      ),
+    );
     store.tracking.observe(pr.id, onlyGreen, config);
     assert.equal(store.tracking.checks.list().length, 1);
-    assert.equal(store.tracking.actions().filter((action) => action.blocker.kind === "check_failed").length, 1);
-    assert.equal(store.tracking.actions().filter((action) => action.blocker.kind === "check_results").length, 0);
+    assert.equal(
+      store.tracking.actions().filter((action) => action.blocker.kind === "check_failed").length,
+      1,
+    );
+    assert.equal(
+      store.tracking.actions().filter((action) => action.blocker.kind === "check_results").length,
+      0,
+    );
   } finally {
     store.close();
     await rm(directory, { recursive: true, force: true });
@@ -488,7 +535,11 @@ test("completion identifies an uncovered workflow instead of repeating a covered
       url: "https://github.com/owner/repo/actions/runs/3/job/1",
       at: 1100,
     };
-    store.tracking.observe(pr.id, observation({ checks: { state: "complete", value: [failure] } }), config);
+    store.tracking.observe(
+      pr.id,
+      observation({ checks: { state: "complete", value: [failure] } }),
+      config,
+    );
     const workflows = [
       {
         ...check("workflow:3:1", "completed", "failure"),
@@ -510,7 +561,9 @@ test("completion identifies an uncovered workflow instead of repeating a covered
       }),
       config,
     );
-    const result = store.tracking.actions().find((action) => action.blocker.kind === "check_results");
+    const result = store.tracking
+      .actions()
+      .find((action) => action.blocker.kind === "check_results");
     assert(result?.blocker.kind === "check_results");
     assert.deepEqual(
       result.blocker.checks.map((check) => check.id),
@@ -547,7 +600,8 @@ test("completion identifies an uncovered workflow instead of repeating a covered
     );
     assert.equal(store.tracking.action(result.id).progress.state, ActionState.Resolved);
     assert.equal(
-      store.tracking.actions().find((action) => action.blocker.kind === "check_failed")?.progress.state,
+      store.tracking.actions().find((action) => action.blocker.kind === "check_failed")?.progress
+        .state,
       ActionState.Open,
     );
   } finally {
@@ -567,7 +621,11 @@ test("retained workflow failure is not reported again in a later same-head gener
   });
   try {
     const failure = check("workflow:1:1", "completed", "failure");
-    store.tracking.observe(pr.id, observation({ workflows: { state: "complete", value: [failure] } }), config);
+    store.tracking.observe(
+      pr.id,
+      observation({ workflows: { state: "complete", value: [failure] } }),
+      config,
+    );
     assert.equal(store.tracking.actions().length, 1);
     store.tracking.observe(
       pr.id,
@@ -656,7 +714,9 @@ test("readiness distinguishes conflicts and neutral checks and expires when the 
         },
       });
       store.tracking.observe(pr.id, complete, config);
-      const readiness = store.tracking.actions().find((action) => action.blocker.kind === "check_results");
+      const readiness = store.tracking
+        .actions()
+        .find((action) => action.blocker.kind === "check_results");
       assert(readiness !== undefined);
       assert(readiness.summary.includes("includes neutral/skipped"));
       assert(
@@ -670,7 +730,9 @@ test("readiness distinguishes conflicts and neutral checks and expires when the 
       );
       store.tracking.observe(pr.id, { ...complete, lifecycle: "merged" }, config);
       assert.equal(store.tracking.action(readiness.id).progress.state, ActionState.Superseded);
-      const delivery = store.tracking.deliveries().find((delivery) => delivery.actionId === readiness.id);
+      const delivery = store.tracking
+        .deliveries()
+        .find((delivery) => delivery.actionId === readiness.id);
       assert.equal(delivery?.progress.state, DeliveryState.Cancelled);
     } finally {
       store.close();
@@ -715,7 +777,11 @@ for (const upgrade of [false, true]) {
       } else {
         store.tracking.observe(pr.id, { ...failure, lifecycle: "merged" }, config);
       }
-      assert.equal(store.tracking.actions().find((a) => a.id === action.id)?.progress.state, ActionState.Superseded);
+
+      assert.equal(
+        store.tracking.actions().find((a) => a.id === action.id)?.progress.state,
+        ActionState.Superseded,
+      );
       assert.equal(store.tracking.inbox.get(delivery.id)?.applicable, false);
       assert.equal(store.tracking.inbox.get(delivery.id)?.body, "Final failed workflow");
       assert.equal(store.tracking.inbox.get(delivery.id)?.acknowledgedAt, undefined);

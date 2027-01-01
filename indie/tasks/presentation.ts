@@ -30,7 +30,10 @@ export function taskTreeConnectors(
   selected: boolean,
   theme: Pick<Theme, "fg"> & Partial<Pick<Theme, "name" | "style">>,
 ): string {
-  if (!usesThemeBase(theme.name, sage.name) || theme.style === undefined) return theme.fg("muted", connectors);
+  if (!usesThemeBase(theme.name, sage.name) || theme.style === undefined) {
+    return theme.fg("muted", connectors);
+  }
+
   const role = selected ? "annotation.guide.selected" : "annotation.guide";
   return theme.style(connectors, { fg: parseColor(sageUI.roles[role]) });
 }
@@ -50,7 +53,11 @@ export function withTaskAssignment(
     const suffix = `  ·  ${workerModelLabel(worker)} ${reasoningGlyph[worker.reasoning]}`.trimEnd();
     return visibleWidth(row) + visibleWidth(suffix) <= width ? row + muted(suffix) : row;
   }
-  if (!assignment) return row;
+
+  if (!assignment) {
+    return row;
+  }
+
   const suffix = `  ·  ${assignment.capability} · ${assignment.reasoning}`;
   return visibleWidth(row) + visibleWidth(suffix) <= width ? row + muted(suffix) : row;
 }

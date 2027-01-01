@@ -1,8 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { initTheme, ToolExecutionComponent, type ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { ProcessTerminal, stripTerminalSequences, Text, TuiMainScreen, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  initTheme,
+  ToolExecutionComponent,
+  type ToolRenderers,
+} from "@earendil-works/pi-coding-agent";
+import {
+  ProcessTerminal,
+  stripTerminalSequences,
+  Text,
+  TuiMainScreen,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import { registerFetchRendering } from "../model-tools/fetch-renderer.ts";
 import { codemodeRenderers } from "../node_modules/@earendil-works/pi-coding-agent/dist/extensions/codemode/renderer.js";
 import {
@@ -19,6 +29,7 @@ const native = {
   renderCall: () => new Text("original call", 0, 0),
   renderResult: () => new Text("original result", 0, 0),
 };
+
 function row(script: boolean) {
   const ui = new TuiMainScreen(new ProcessTerminal());
   ui.requestRender = () => {};
@@ -34,6 +45,7 @@ function row(script: boolean) {
     },
   });
   assert.ok(renderer);
+
   return new ToolExecutionComponent(
     name,
     "fetch",
@@ -44,6 +56,7 @@ function row(script: boolean) {
     ".",
   );
 }
+
 function display(card: ToolExecutionComponent, width = 100) {
   const lines = card.render(width);
   assert.ok(lines.every((line) => visibleWidth(line) <= width));
@@ -139,20 +152,32 @@ await test("Code Mode retains mixed output, failures, clipped arguments and unre
   const card = row(true);
   card.setExpanded(true);
   const clipped = { ...call, args: '{"url":"https://example.org/...' };
-  const output = '==> text 1/2 <==\n{"id":4}\n==> text 2/2 <==\nstill plain\n<console_output>\nlog\n</console_output>';
-  card.updateResult({ content: [block(header), block(output)], details: { calls: [clipped] }, isError: false });
+  const output =
+    '==> text 1/2 <==\n{"id":4}\n==> text 2/2 <==\nstill plain\n<console_output>\nlog\n</console_output>';
+  card.updateResult({
+    content: [block(header), block(output)],
+    details: { calls: [clipped] },
+    isError: false,
+  });
   const view = display(card);
   assert.ok(view.includes(clipped.args));
   assert.match(view, /"id": 4/u);
   assert.match(view, /still plain\s+<console_output>\s+log/u);
   card.updateResult({
-    content: [block(header), block('{"fetched":true}\n<console_output>\nsource log\n</console_output>')],
+    content: [
+      block(header),
+      block('{"fetched":true}\n<console_output>\nsource log\n</console_output>'),
+    ],
     details: { calls: [call] },
     isError: false,
   });
   assert.match(display(card), /"fetched": true\s+\}\s+<console_output>\s+source log/u);
   for (const value of ['{"missing":', `${"[".repeat(30)}0${"]".repeat(30)}`]) {
-    card.updateResult({ content: [block(header), block(value)], details: { calls: [call] }, isError: false });
+    card.updateResult({
+      content: [block(header), block(value)],
+      details: { calls: [call] },
+      isError: false,
+    });
     assert.ok(display(card).includes(value));
   }
   for (const [name, isError] of [
@@ -172,8 +197,19 @@ await test("direct fetch shows full retained text, storage notes and native exce
   initTheme("dark", false);
   const card = row(false);
   const source = JSON.stringify({ title: "Schema", summary: "abc ".repeat(165), last: true });
-  const details = { urls: [url], urlCount: 1, successful: 1, title: "Schema", totalChars: source.length, mode: "raw" };
-  const result = { content: [block(source), block("Stored as responseId 9")], details, isError: false };
+  const details = {
+    urls: [url],
+    urlCount: 1,
+    successful: 1,
+    title: "Schema",
+    totalChars: source.length,
+    mode: "raw",
+  };
+  const result = {
+    content: [block(source), block("Stored as responseId 9")],
+    details,
+    isError: false,
+  };
   card.updateResult(result, true);
   assert.match(display(card), /original result/u);
   card.updateResult(result);

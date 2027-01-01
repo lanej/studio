@@ -34,7 +34,10 @@ test("tracking rolls back observation, actions and deliveries when retirement pe
     store.tracking.observe(pr.id, initial, defaultTrackingConfig());
     const repository = new SQLiteObservationRepository(db);
     const before = repository.latest(pr.id);
-    if (before === undefined) throw new Error("Missing initial observation");
+    if (before === undefined) {
+      throw new Error("Missing initial observation");
+    }
+
     expect(repository.lifecycle(before.id)).toBe(PRLifecycle.Merged);
     const feedback = feedbackRevision({
       source: "inline",
@@ -80,7 +83,9 @@ test("provider and persisted review states reject unsupported values without sil
     html_url: url,
   };
   expect(reviewObservation(provider, url).state).toBe(ReviewState.Pending);
-  expect(() => reviewObservation({ ...provider, state: "UNRECOGNIZED" }, url)).toThrow("Invalid review state");
+  expect(() => reviewObservation({ ...provider, state: "UNRECOGNIZED" }, url)).toThrow(
+    "Invalid review state",
+  );
   expect(() => prLifecycle("reopened")).toThrow("Invalid PR lifecycle");
   const directory = await mkdtemp("/tmp/octo-observation-state-");
   const store = new Store(directory, () => 1000);
@@ -106,7 +111,10 @@ test("provider and persisted review states reject unsupported values without sil
         },
       ],
     };
-    db.prepare("UPDATE pr_observations SET reviews_json=? WHERE pr_id=?").run(JSON.stringify(persisted), pr.id);
+    db.prepare("UPDATE pr_observations SET reviews_json=? WHERE pr_id=?").run(
+      JSON.stringify(persisted),
+      pr.id,
+    );
     expect(repository.latest(pr.id)?.reviews).toEqual(persisted);
     db.prepare("UPDATE pr_observations SET reviews_json=? WHERE pr_id=?").run(
       JSON.stringify({
@@ -116,7 +124,9 @@ test("provider and persisted review states reject unsupported values without sil
       pr.id,
     );
     expect(() => repository.latest(pr.id)).toThrow("Invalid review state");
-    expect(() => repository.lifecycle(Number.MAX_SAFE_INTEGER)).toThrow("Opening PR observation not found");
+    expect(() => repository.lifecycle(Number.MAX_SAFE_INTEGER)).toThrow(
+      "Opening PR observation not found",
+    );
   } finally {
     db.close();
     store.close();

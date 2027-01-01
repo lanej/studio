@@ -33,35 +33,62 @@ export function framePaneRows({
   width: number;
   border: (text: string) => string;
 }): string[] {
-  if (width < 2) return [];
+  if (width < 2) {
+    return [];
+  }
+
   const edge = (left: string, right: string, label: string | undefined) => {
-    if (label === undefined || label.length === 0 || width < 7) return border(left + "─".repeat(width - 2) + right);
+    if (label === undefined || label.length === 0 || width < 7) {
+      return border(left + "─".repeat(width - 2) + right);
+    }
+
     const text = truncateToWidth(label, width - 6, "…");
-    return border(`${left}─ `) + text + border(` ${"─".repeat(width - 5 - visibleWidth(text))}${right}`);
+
+    return (
+      border(`${left}─ `) + text + border(` ${"─".repeat(width - 5 - visibleWidth(text))}${right}`)
+    );
   };
+
   return [
     edge("╭", "╮", title),
     ...body.map((line) =>
-      width < 5 ? edge("│", "│", undefined) : border("│ ") + truncateToWidth(line, width - 4, "…", true) + border(" │"),
+      width < 5
+        ? edge("│", "│", undefined)
+        : border("│ ") + truncateToWidth(line, width - 4, "…", true) + border(" │"),
     ),
     edge("╰", "╯", footer),
   ];
 }
 
 /** Keep the pane's fill across embedded ANSI resets and selected rows. */
-export function paintPaneLine(theme: Pick<Theme, "bg" | "getBgAnsi">, color: ThemeBg, text: string): string {
+export function paintPaneLine(
+  theme: Pick<Theme, "bg" | "getBgAnsi">,
+  color: ThemeBg,
+  text: string,
+): string {
   const background = theme.getBgAnsi(color);
-  return theme.bg(color, text.replaceAll("\x1b[0m", `\x1b[0m${background}`).replaceAll("\x1b[49m", background));
+
+  return theme.bg(
+    color,
+    text.replaceAll("\x1b[0m", `\x1b[0m${background}`).replaceAll("\x1b[49m", background),
+  );
 }
 
 /** Retain pointer events inside a focused pane so they cannot scroll the lead underneath. */
-export function paneMouse(event: TuiMouseEvent, scroll?: (delta: number) => void): TuiMouseEventResult {
+export function paneMouse(
+  event: TuiMouseEvent,
+  scroll?: (delta: number) => void,
+): TuiMouseEventResult {
   const delta = event.wheelDelta ?? 0;
   if (event.type === "wheel" && delta !== 0 && scroll) {
     scroll(delta);
     return { handled: true };
   }
-  if (event.type === "click" && event.button === "left") return { handled: true, focus: true };
+
+  if (event.type === "click" && event.button === "left") {
+    return { handled: true, focus: true };
+  }
+
   return { handled: true, render: false };
 }
 
@@ -92,11 +119,17 @@ export function showAttachedWidget<T>(
         });
         const dispose = component.dispose?.bind(component);
         component.dispose = () => {
-          if (currentPaneFocus(tui) === component) tui.setFocus(previous);
+          if (currentPaneFocus(tui) === component) {
+            tui.setFocus(previous);
+          }
+
           dispose?.();
           resolve(value);
         };
-        if (options.focus !== false) tui.setFocus(component);
+        if (options.focus !== false) {
+          tui.setFocus(component);
+        }
+
         return component;
       },
       { placement: "aboveEditor" },

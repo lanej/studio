@@ -36,7 +36,10 @@ test("refresh deferrals retain genuine failures and recover once, including afte
   const createService = () =>
     new TrackingService(store.tracking, config, () => now, {
       schedules: store.schedules,
-      read: () => (failure === undefined ? Promise.resolve({ ...input, observedAt: now }) : Promise.reject(failure)),
+      read: () =>
+        failure === undefined
+          ? Promise.resolve({ ...input, observedAt: now })
+          : Promise.reject(failure),
     });
   let service = createService();
   const outcomes = () => store.events().filter((event) => event.kind.startsWith("pr_refresh_"));
@@ -111,7 +114,10 @@ test("shutdown cancellation is recorded without replacing a prior failure or cla
       ["pr_refresh_failed", "pr_refresh_cancelled"],
     );
     assert.equal(events.at(-1)?.detail, "Aborted read");
-    assert.equal(store.schedules.get(`tracking:${pr.id}`)?.deferredReason, "Interrupted refresh queued after restart");
+    assert.equal(
+      store.schedules.get(`tracking:${pr.id}`)?.deferredReason,
+      "Interrupted refresh queued after restart",
+    );
   } finally {
     await service.close();
     store.close();

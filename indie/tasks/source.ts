@@ -35,16 +35,26 @@ export function createTaskPanelSource(
     : !config.beads
       ? undefined
       : new ProducerBeadsReader(config.beads);
-  if (!reader) return;
+  if (!reader) {
+    return;
+  }
+
   const projectId = source?.projectId;
   const project = config.runtime.projects.find(
     (item) => item.source.projectId === projectId && item.source.url === source?.url,
   );
+
   return {
     focusPane: async (id, attemptId, signal) => {
-      if (source) await focusTaskPane(source, id, attemptId, signal);
+      if (source) {
+        await focusTaskPane(source, id, attemptId, signal);
+      }
     },
-    label: !project ? (!source ? basename(config.beads?.workspace ?? cwd) : "Beads") : basename(project.root),
+    label: !project
+      ? !source
+        ? basename(config.beads?.workspace ?? cwd)
+        : "Beads"
+      : basename(project.root),
     identity: projectId ?? config.beads?.database ?? "",
     emptyHint: "Tasks added in Beads will appear here.",
     show: (id) => reader.show(id),
@@ -56,13 +66,22 @@ export function createTaskPanelSource(
           },
           answer: async (id: string, request: string, question: string, taskTitle: string) => {
             const text = await editAnswer(question, taskTitle);
-            if (text === undefined) return false;
-            await producerExecutionClient().answerDecision({ attemptId: id, decisionId: request, answer: text });
+            if (text === undefined) {
+              return false;
+            }
+
+            await producerExecutionClient().answerDecision({
+              attemptId: id,
+              decisionId: request,
+              answer: text,
+            });
             return true;
           },
           diff: async (attempt: Execution) => {
-            if (!attempt.checkout || attempt.base === undefined)
+            if (!attempt.checkout || attempt.base === undefined) {
               throw new Error("Retained checkout or base receipt is unavailable.");
+            }
+
             const diff = await safeGit(project.root, attempt.checkout.path, [
               "diff",
               "--no-ext-diff",
@@ -79,27 +98,38 @@ export function createTaskPanelSource(
       const retryBlocked = new Map<string, string>();
       const answerBlocked = new Map<string, string>();
       for (const attempt of evidence.attempts) {
-        if (pendingDecision(attempt) === undefined) continue;
+        if (pendingDecision(attempt) === undefined) {
+          continue;
+        }
+
         if (
           attempt.phase !== ExecutionPhase.AwaitingDecision ||
           attempt.interactive ||
           !attempt.bead ||
           attempt.revision === undefined
-        )
-          answerBlocked.set(attempt.id, "the admitted request is not in a settled background decision wait");
-        else
+        ) {
+          answerBlocked.set(
+            attempt.id,
+            "the admitted request is not in a settled background decision wait",
+          );
+        } else {
           try {
-            if (await retryWriterFence(attempt))
+            if (await retryWriterFence(attempt)) {
               answerBlocked.set(
                 attempt.id,
                 "the prior host/verifier is live or uncertain; wait for positive settlement",
               );
+            }
           } catch {
             answerBlocked.set(attempt.id, "writer state could not be confirmed");
           }
+        }
       }
       for (const attempt of evidence.attempts) {
-        if (attempt.phase !== ExecutionPhase.Parked && attempt.phase !== ExecutionPhase.Uncertain) continue;
+        if (attempt.phase !== ExecutionPhase.Parked && attempt.phase !== ExecutionPhase.Uncertain) {
+          continue;
+        }
+
         if (attempt.interactive) {
           retryBlocked.set(
             attempt.id,
@@ -107,17 +137,23 @@ export function createTaskPanelSource(
           );
           continue;
         }
+
         try {
-          if (await retryWriterFence(attempt))
+          if (await retryWriterFence(attempt)) {
             retryBlocked.set(
               attempt.id,
               "the prior writer may still exist or its launch receipt is incomplete; reconcile it first.",
             );
+          }
         } catch {
-          retryBlocked.set(attempt.id, "writer state could not be confirmed; inspect the retained execution.");
+          retryBlocked.set(
+            attempt.id,
+            "writer state could not be confirmed; inspect the retained execution.",
+          );
         }
       }
       const live = projectId === undefined ? new Set<string>() : await taskPaneBeads(projectId);
+
       return {
         tasks,
         ...evidence,

@@ -21,7 +21,9 @@ const item = fields(["id", "applicable", "acknowledgedAtMs", "summary", "unavail
   reference: fields(["referenceId"]),
 });
 const digest = fields(["id", "agentId", "state", "revision", "error", "cleanupPending"]);
-const message = fields(["id", "recipientAgentId", "summary", "merge", "mergeTarget"], { items: rows(item) });
+const message = fields(["id", "recipientAgentId", "summary", "merge", "mergeTarget"], {
+  items: rows(item),
+});
 export const notificationOutputs = {
   message,
   digest: fields([], {

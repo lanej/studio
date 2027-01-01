@@ -1,8 +1,17 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { decisionId, deliveryPolicySchema, deliveryPolicyText, draftDeliveryPolicy } from "./delivery-policy.ts";
+import {
+  decisionId,
+  deliveryPolicySchema,
+  deliveryPolicyText,
+  draftDeliveryPolicy,
+} from "./delivery-policy.ts";
 
-export { deliveryPolicySchema, draftDeliveryPolicy, type DeliveryPolicy } from "./delivery-policy.ts";
+export {
+  deliveryPolicySchema,
+  draftDeliveryPolicy,
+  type DeliveryPolicy,
+} from "./delivery-policy.ts";
 import { checkDecisionOptions, decisionFields, optionSchema } from "../decision/model.ts";
 import { questionEvidence } from "./evidence.ts";
 import {
@@ -39,20 +48,35 @@ const selectionOnlyEvidence = /^(?:the\s+)?(?:user|operator)\s+(?:selected|chose
 
 /** A syntactic safeguard, not a substitute for semantic critique of actual falsifiability. */
 export function authoringGaps(draft: LeadSpecification["draft"]): string[] {
-  if (draft === null) return [];
+  if (draft === null) {
+    return [];
+  }
+
   const gaps: string[] = [];
   for (const requirement of draft.requirements) {
-    if (!normative.test(requirement.outcome))
+    if (!normative.test(requirement.outcome)) {
       gaps.push(`${requirement.id}: state a scoped MUST, MUST NOT, or bounded MUST property`);
-    if (placeholderAcceptance.test(requirement.acceptance))
-      gaps.push(`${requirement.id}: replace generic verification language with an observable pass/fail case`);
+    }
+
+    if (placeholderAcceptance.test(requirement.acceptance)) {
+      gaps.push(
+        `${requirement.id}: replace generic verification language with an observable pass/fail case`,
+      );
+    }
   }
   for (const decision of draft.decisions) {
     const id = "id" in decision ? decision.id : "Decision";
-    if (processDecision.test(decision.decision))
-      gaps.push(`${id}: record a consequential choice and rationale, not an observation or who selected an option`);
-    if (selectionOnlyEvidence.test(decision.evidence))
-      gaps.push(`${id}: record substantive rationale or evidence, not just the option the operator selected`);
+    if (processDecision.test(decision.decision)) {
+      gaps.push(
+        `${id}: record a consequential choice and rationale, not an observation or who selected an option`,
+      );
+    }
+
+    if (selectionOnlyEvidence.test(decision.evidence)) {
+      gaps.push(
+        `${id}: record substantive rationale or evidence, not just the option the operator selected`,
+      );
+    }
   }
   return gaps;
 }
@@ -103,13 +127,16 @@ export const specDraft = z
   })
   .superRefine((value, ctx) => {
     const decisions = new Map(value.decisions.map((entry) => [entry.id, entry]));
-    const replacements = value.decisions.flatMap((entry) => (entry.supersedes === undefined ? [] : [entry.supersedes]));
+    const replacements = value.decisions.flatMap((entry) =>
+      entry.supersedes === undefined ? [] : [entry.supersedes],
+    );
     if (
       decisions.size !== value.decisions.length ||
       new Set(replacements).size !== replacements.length ||
       value.decisions.some(
         (entry) =>
-          (entry.disposition === DecisionDisposition.Superseded && !replacements.includes(entry.id)) ||
+          (entry.disposition === DecisionDisposition.Superseded &&
+            !replacements.includes(entry.id)) ||
           (entry.supersedes !== undefined &&
             (Number(entry.id.slice(1)) <= Number(entry.supersedes.slice(1)) ||
               decisions.get(entry.supersedes)?.disposition !== DecisionDisposition.Superseded)),
@@ -146,9 +173,11 @@ export function applyDraftUpdate(
   const saved = draftCoverage(spec.draft);
   if (review.success && review.data.coverage.domains) {
     const domains = review.data.coverage.domains;
-    if (saved?.domains.some((domain) => !domains.includes(domain)) === true)
+    if (saved?.domains.some((domain) => !domains.includes(domain)) === true) {
       throw new Error("Supply the revised specification when removing a property domain");
+    }
   }
+
   const draft = draftUpdate.parse(
     review.success
       ? {
@@ -162,8 +191,11 @@ export function applyDraftUpdate(
   );
   if (spec.authoringContract === authoringContract && !review.success) {
     const gaps = authoringGaps(draft);
-    if (gaps.length > 0) throw new Error(`Correct requirement/decision authoring: ${gaps.join("; ")}`);
+    if (gaps.length > 0) {
+      throw new Error(`Correct requirement/decision authoring: ${gaps.join("; ")}`);
+    }
   }
+
   requireAnswerInDraft(spec, draft);
   const baseline = coverageBasisCurrent(spec, revision) ? spec.draft : null;
   const coverage = mergeCoverage(baseline, draft);
@@ -173,12 +205,17 @@ export function applyDraftUpdate(
     coverage.focus === undefined &&
     previousFocus !== undefined &&
     coverage.assessments.some(({ propertyId }) => propertyId === previousFocus)
-  )
+  ) {
     coverage.focus = previousFocus;
+  }
+
   return { ...draft, coverage };
 }
 
-export function requireAnswerInDraft(spec: LeadSpecification, draft: z.infer<typeof specDraft>): void {
+export function requireAnswerInDraft(
+  spec: LeadSpecification,
+  draft: z.infer<typeof specDraft>,
+): void {
   if (spec.exchange?.answer) {
     const id = spec.exchange.prompt.decisionId;
     const prior = trackedDecision(spec.draft, id);
@@ -188,10 +225,11 @@ export function requireAnswerInDraft(spec: LeadSpecification, draft: z.infer<typ
       (updated.disposition === prior?.disposition &&
         updated.evidence === prior.evidence &&
         updated.uncertainty === prior.uncertainty)
-    )
+    ) {
       throw new Error(
         `Incorporate the recorded answer in decision ${id}'s evidence, uncertainty, or disposition before saving`,
       );
+    }
   }
 }
 
@@ -203,6 +241,7 @@ export const decisionWithEvidence = z
   })
   .superRefine(checkDecisionOptions);
 export const specQuestion = decisionWithEvidence.safeExtend({ decisionId });
+
 export type SpecQuestion = z.infer<typeof specQuestion>;
 
 /** Keep delivered guidance available across sessions and transcript compaction until incorporated. */
@@ -222,6 +261,7 @@ export const reviewInput = z.object({
     ),
   ]),
 });
+
 export type ReviewInput = z.infer<typeof reviewInput>;
 
 export const specRecord = z.strictObject({
@@ -256,6 +296,7 @@ export const specRecord = z.strictObject({
     .regex(/^[a-f0-9]{64}$/u)
     .optional(),
 });
+
 export type LeadSpecification = z.infer<typeof specRecord>;
 
 function trackedDecision(
@@ -263,7 +304,9 @@ function trackedDecision(
   id: string | undefined,
 ): z.infer<typeof decision> | undefined {
   for (const entry of draft?.decisions ?? []) {
-    if (isTrackedDecision(entry) && entry.id === id) return entry;
+    if (isTrackedDecision(entry) && entry.id === id) {
+      return entry;
+    }
   }
   return undefined;
 }
@@ -282,15 +325,34 @@ export function hasSettledDeliveryPolicy(draft: LeadSpecification["draft"]): boo
 }
 
 /** Remaining decisions and evidence that prevent freezing a daily-driver specification. */
-export function specificationGaps(spec: LeadSpecification, currentRevision: string | null): string[] {
+export function specificationGaps(
+  spec: LeadSpecification,
+  currentRevision: string | null,
+): string[] {
   const draft = spec.draft;
-  if (draft === null) return ["Draft the specification"];
+  if (draft === null) {
+    return ["Draft the specification"];
+  }
+
   const gaps: string[] = [];
-  if (spec.authoringContract === authoringContract) gaps.push(...authoringGaps(draft));
-  if (spec.acceptedRevision !== currentRevision) gaps.push("Refresh the specification against the current brief");
-  if (!specDraft.safeParse(draft).success) gaps.push("Review the saved decisions in the current specification format");
-  if (spec.exchange)
-    gaps.push(!spec.exchange.answer ? "Answer the pending question" : "Incorporate the recorded answer");
+  if (spec.authoringContract === authoringContract) {
+    gaps.push(...authoringGaps(draft));
+  }
+
+  if (spec.acceptedRevision !== currentRevision) {
+    gaps.push("Refresh the specification against the current brief");
+  }
+
+  if (!specDraft.safeParse(draft).success) {
+    gaps.push("Review the saved decisions in the current specification format");
+  }
+
+  if (spec.exchange) {
+    gaps.push(
+      !spec.exchange.answer ? "Answer the pending question" : "Incorporate the recorded answer",
+    );
+  }
+
   const policy = draftDeliveryPolicy(draft);
   if (!policy) {
     gaps.push("Settle which beads produce pull requests and who may merge them");
@@ -299,22 +361,30 @@ export function specificationGaps(spec: LeadSpecification, currentRevision: stri
       `Record the PR production rules in resolved decision ${policy.decisionId} with repository evidence or an operator decision`,
     );
   }
+
   gaps.push(...draft.blockingQuestions);
   for (const decision of draft.decisions) {
-    if (isTrackedDecision(decision) && decision.disposition === DecisionDisposition.Open)
+    if (isTrackedDecision(decision) && decision.disposition === DecisionDisposition.Open) {
       gaps.push(`Resolve decision ${decision.id}`);
+    }
   }
   return [...gaps, ...propertyGaps(spec, currentRevision)];
 }
 
 export function propertyGaps(spec: LeadSpecification, currentRevision: string | null): string[] {
   const gaps: string[] = [];
-  if (draftCoverage(spec.draft) !== undefined && !coverageBasisCurrent(spec, currentRevision))
+  if (draftCoverage(spec.draft) !== undefined && !coverageBasisCurrent(spec, currentRevision)) {
     gaps.push("Reassess properties against the current specification and plan with /morris");
-  if (spec.pendingReview) gaps.push("Review recent changes with /morris and update any affected property assessments");
+  }
+
+  if (spec.pendingReview) {
+    gaps.push("Review recent changes with /morris and update any affected property assessments");
+  }
+
   for (const property of coverageProperties(spec.draft)) {
-    if (property.status !== "satisfied" && property.status !== "not-applicable")
+    if (property.status !== "satisfied" && property.status !== "not-applicable") {
       gaps.push(`${property.label} · ${property.status}`);
+    }
   }
   return gaps;
 }
@@ -326,12 +396,18 @@ type SpecificationTextRow =
 
 type SpecificationSurface = "indie" | "legacy-beads";
 
-export function propertyAssessmentLines(spec: LeadSpecification, revision: string | null): string[] {
+export function propertyAssessmentLines(
+  spec: LeadSpecification,
+  revision: string | null,
+): string[] {
   const coverage = draftCoverage(spec.draft);
   const properties = coverageProperties(spec.draft);
+
   return [
     ...(properties.some(({ recorded }) => recorded) && !coverageBasisCurrent(spec, revision)
-      ? ["Needs review · Reassess the saved evidence against the current brief, specification, plan, and answers."]
+      ? [
+          "Needs review · Reassess the saved evidence against the current brief, specification, plan, and answers.",
+        ]
       : []),
     ...(!spec.pendingReview ? [] : ["Recent changes are pending review."]),
     ...properties.map(
@@ -340,7 +416,9 @@ export function propertyAssessmentLines(spec: LeadSpecification, revision: strin
     ),
     ...(coverage?.focus === undefined
       ? []
-      : [`Saved focus · ${properties.find(({ id }) => id === coverage.focus)?.label ?? coverage.focus}`]),
+      : [
+          `Saved focus · ${properties.find(({ id }) => id === coverage.focus)?.label ?? coverage.focus}`,
+        ]),
   ];
 }
 
@@ -349,14 +427,17 @@ export function specificationTextRows(
   surface: SpecificationSurface = "indie",
 ): SpecificationTextRow[] {
   const draft = spec.draft;
-  if (draft === null)
+  if (draft === null) {
     return [
       "No specification drafted yet.",
       "",
       { heading: "Open properties" },
       ...coverageProperties(null).map(({ label, reason }) => `${label} · open · ${reason}`),
     ];
+  }
+
   const policy = draftDeliveryPolicy(draft);
+
   return [
     `${surface === "legacy-beads" ? "Socrates" : "Morris"} v${String(spec.version)} · ${spec.status}`,
     "",
@@ -376,8 +457,12 @@ export function specificationTextRows(
     { heading: "Decisions" },
     ...draft.decisions.map((entry) => {
       const basis = `${entry.decision} · ${entry.basis}: ${entry.evidence}`;
-      if (!isTrackedDecision(entry)) return { text: basis, bullet: entry.decision };
+      if (!isTrackedDecision(entry)) {
+        return { text: basis, bullet: entry.decision };
+      }
+
       const history = entry.supersedes === undefined ? "" : ` · Supersedes ${entry.supersedes}`;
+
       return {
         id:
           entry.disposition === DecisionDisposition.Resolved
@@ -399,7 +484,9 @@ export function specificationTextRows(
           ...(!spec.exchange.answer ? [] : [`Operator answer · ${spec.exchange.answer.text}`]),
           "",
         ]),
-    ...(draft.blockingQuestions.length > 0 ? [{ heading: "Open questions" }, ...draft.blockingQuestions] : []),
+    ...(draft.blockingQuestions.length > 0
+      ? [{ heading: "Open questions" }, ...draft.blockingQuestions]
+      : []),
   ];
 }
 
@@ -409,18 +496,32 @@ export function specText(spec: LeadSpecification, surface: SpecificationSurface 
     .join("\n");
 }
 
-export function isTrackedDecision(entry: z.infer<typeof legacyDecision>): entry is z.infer<typeof decision> {
+export function isTrackedDecision(
+  entry: z.infer<typeof legacyDecision>,
+): entry is z.infer<typeof decision> {
   return "id" in entry;
 }
 
-export function preserveDecisions(previous: LeadSpecification["draft"], next: z.infer<typeof specDraft>): void {
+export function preserveDecisions(
+  previous: LeadSpecification["draft"],
+  next: z.infer<typeof specDraft>,
+): void {
   // A settled decision from before the rename cannot be rewritten, even when superseded.
   // Enforce the new name only when the agent or document editor authors a decision.
   for (const entry of next.decisions) {
-    if (!morrisNarration.test(entry.decision)) continue;
+    if (!morrisNarration.test(entry.decision)) {
+      continue;
+    }
+
     const prior = trackedDecision(previous, entry.id);
-    if (!prior || (prior.disposition === DecisionDisposition.Open && !isDeepStrictEqual(prior, entry)))
-      throw new Error(`${entry.id}: record a consequential choice and rationale, not who selected an option`);
+    if (
+      !prior ||
+      (prior.disposition === DecisionDisposition.Open && !isDeepStrictEqual(prior, entry))
+    ) {
+      throw new Error(
+        `${entry.id}: record a consequential choice and rationale, not who selected an option`,
+      );
+    }
   }
   const priorPolicy = draftDeliveryPolicy(previous);
   if (priorPolicy && !isDeepStrictEqual(priorPolicy, next.deliveryPolicy)) {
@@ -428,19 +529,31 @@ export function preserveDecisions(previous: LeadSpecification["draft"], next: z.
     if (resolvedDeliveryDecision(prior) || prior?.disposition === DecisionDisposition.Superseded) {
       const successor = deliveryDecision(next);
       let ancestor = successor?.supersedes;
-      while (ancestor !== undefined && ancestor !== priorPolicy.decisionId)
+      while (ancestor !== undefined && ancestor !== priorPolicy.decisionId) {
         ancestor = next.decisions.find((item) => item.id === ancestor)?.supersedes;
-      if (ancestor !== priorPolicy.decisionId || !resolvedDeliveryDecision(successor))
+      }
+      if (ancestor !== priorPolicy.decisionId || !resolvedDeliveryDecision(successor)) {
         throw new Error(
           `Supersede delivery decision ${priorPolicy.decisionId} with an evidenced, resolved decision before changing its PR production rules`,
         );
+      }
     }
   }
+
   for (const entry of previous?.decisions ?? []) {
-    if (!isTrackedDecision(entry)) continue;
+    if (!isTrackedDecision(entry)) {
+      continue;
+    }
+
     const updated = next.decisions.find(({ id }) => id === entry.id);
-    if (!updated) throw new Error(`Retain decision ${entry.id} in the record`);
-    if (entry.disposition === DecisionDisposition.Open) continue;
+    if (!updated) {
+      throw new Error(`Retain decision ${entry.id} in the record`);
+    }
+
+    if (entry.disposition === DecisionDisposition.Open) {
+      continue;
+    }
+
     const allowed =
       entry.disposition === DecisionDisposition.Superseded
         ? [entry.disposition]
@@ -452,8 +565,9 @@ export function preserveDecisions(previous: LeadSpecification["draft"], next: z.
       updated.evidence !== entry.evidence ||
       updated.uncertainty !== entry.uncertainty ||
       updated.supersedes !== entry.supersedes
-    )
+    ) {
       throw new Error(`Preserve settled decision ${entry.id} and link a successor if it changed`);
+    }
   }
 }
 
@@ -463,6 +577,7 @@ export function linkedRequirements(
 ): { id: string; outcome: string; acceptance?: string }[] {
   return ids.map((id) => {
     const requirement = specification?.draft?.requirements.find((entry) => entry.id === id);
+
     return requirement === undefined
       ? { id, outcome: "Definition unavailable in the saved specification" }
       : requirement;

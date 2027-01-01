@@ -1,4 +1,8 @@
-import { recoverManagedBinding, registerActivation, registerActivationAdmission } from "./activation/extension.ts";
+import {
+  recoverManagedBinding,
+  registerActivation,
+  registerActivationAdmission,
+} from "./activation/extension.ts";
 import { FooterStatus } from "./components/status.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { realpath } from "node:fs/promises";
@@ -16,7 +20,11 @@ import { StudioProfile } from "./config.ts";
 import { processStart } from "./process.ts";
 import { TaskBeads } from "./tasks/service.ts";
 import { submitResult } from "./execution/interactive-verification.ts";
-import { appendVerificationEvent, registerTranscriptEvents, VerificationOutcome } from "./execution/transcript.ts";
+import {
+  appendVerificationEvent,
+  registerTranscriptEvents,
+  VerificationOutcome,
+} from "./execution/transcript.ts";
 import { registerTaskSubmission } from "./worker/extensions/submission.ts";
 
 async function matchWorker(ctx: ExtensionContext, record: Attempt): Promise<number> {
@@ -28,16 +36,25 @@ async function matchWorker(ctx: ExtensionContext, record: Attempt): Promise<numb
   ) {
     throw new Error("Pi session, checkout or Zellij session differs from the registered attempt");
   }
+
   const pane = z.coerce.number().int().nonnegative().parse(process.env["ZELLIJ_PANE_ID"]);
-  if ((record.pid !== null && record.pid !== process.pid) || (record.pane !== null && record.pane !== pane))
+  if (
+    (record.pid !== null && record.pid !== process.pid) ||
+    (record.pane !== null && record.pane !== pane)
+  ) {
     throw new Error("Another Pi process or pane owns this attempt");
+  }
+
   return pane;
 }
 
 export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
   registerActivationAdmission(pi);
   const id = process.env["STUDIO_ATTEMPT"];
-  if (id === undefined) return;
+  if (id === undefined) {
+    return;
+  }
+
   z.uuid().parse(id);
   registerTranscriptEvents(pi);
   const db = new Attempts(stateDirectory());
@@ -66,10 +83,14 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
       {
         approvalPending: () => pendingApprovals > 0,
         activationBlocked: () =>
-          submissions.size > 0 || ![Phase.Running, Phase.Verified, Phase.CheckFailed].includes(db.get(id).phase),
+          submissions.size > 0 ||
+          ![Phase.Running, Phase.Verified, Phase.CheckFailed].includes(db.get(id).phase),
         trackedPullRequest: () => {
           const delivery = db.get(id).delivery;
-          return delivery?.pr !== undefined && delivery.agent !== undefined ? delivery.url : undefined;
+
+          return delivery?.pr !== undefined && delivery.agent !== undefined
+            ? delivery.url
+            : undefined;
         },
       },
       keybindings,
@@ -79,7 +100,10 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
       db,
       id,
       async (ctx) => {
-        if (!matchesBinding(ctx)) throw new Error("This Pi session has no verified task binding");
+        if (!matchesBinding(ctx)) {
+          throw new Error("This Pi session has no verified task binding");
+        }
+
         const record = db.get(id);
         await matchWorker(ctx, record);
         return record;
@@ -91,6 +115,7 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
       keybindings,
     );
   }
+
   registerActivation(
     pi,
     () =>
@@ -106,27 +131,42 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
       ctx.shutdown();
       return;
     }
+
     try {
       await recoverManagedBinding(ctx, db, id);
       const record = db.get(id);
       const pane = await matchWorker(ctx, record);
       const model = ctx.model;
-      if (record.revision === null) throw new Error("Missing admitted Beads revision");
+      if (record.revision === null) {
+        throw new Error("Missing admitted Beads revision");
+      }
+
       const registeredModel = ctx.modelRegistry.find(record.model.provider, record.model.model);
       if (
         model?.id !== record.model.model ||
         model.provider !== record.model.provider ||
         model.api === "pi-virtual" ||
-        !runtimeModelAllowed(record.profile === StudioProfile.Work ? record.profile : undefined, model) ||
-        (record.leadPlan && (!registeredModel || !ctx.modelRegistry.hasConfiguredAuth(registeredModel)))
-      )
+        !runtimeModelAllowed(
+          record.profile === StudioProfile.Work ? record.profile : undefined,
+          model,
+        ) ||
+        (record.leadPlan &&
+          (!registeredModel || !ctx.modelRegistry.hasConfiguredAuth(registeredModel)))
+      ) {
         throw new Error("Pi selected a different model from the accepted worker profile");
+      }
+
       const started = await processStart(process.pid);
       const first = record.pid === null;
-      if (first) await new TaskBeads(record.source).requireCurrent(record.bead, record.revision, id);
+      if (first) {
+        await new TaskBeads(record.source).requireCurrent(record.bead, record.revision, id);
+      }
+
       const admitted = db.change(id, (row) => {
-        if (first && row.phase !== Phase.Launching)
+        if (first && row.phase !== Phase.Launching) {
           throw new Error(`This launch is ${row.phase} and needs reconciliation`);
+        }
+
         row.live = true;
         row.processStarted = started;
         row.pane = pane;
@@ -144,12 +184,14 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
         pi.setSessionName(`${record.bead.id} · ${record.bead.title}`);
         applyLeadTools?.(ctx);
       }
-      if (first && record.resumePhase === undefined && event.reason === "startup")
+
+      if (first && record.resumePhase === undefined && event.reason === "startup") {
         pi.sendUserMessage(
           !record.leadPlan
             ? `Work on the accepted bead ${record.bead.id}: ${record.bead.title}`
             : `Draft a plan for ${record.bead.id}: ${record.bead.title}. Include optional child tasks with acceptance criteria and dependencies. Save it with draft_plan, then wait for operator approval.`,
         );
+      }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       db.change(id, (row) => {
@@ -163,7 +205,10 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
     }
   });
   pi.on("model_select", async (_event, ctx) => {
-    if (matchesBinding(ctx)) return;
+    if (matchesBinding(ctx)) {
+      return;
+    }
+
     rejectInference(ctx);
     try {
       // Restore the admitted route before Pi's other model-aware commands run.
@@ -177,23 +222,32 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
     ctx.shutdown();
   });
   pi.on("session_before_compact", (_event, ctx) => {
-    if (matchesBinding(ctx)) return;
+    if (matchesBinding(ctx)) {
+      return;
+    }
+
     ctx.ui.notify(blocked, "error");
     return { cancel: true };
   });
   pi.on("session_before_tree", (event, ctx) => {
-    if (!event.preparation.userWantsSummary || matchesBinding(ctx)) return;
+    if (!event.preparation.userWantsSummary || matchesBinding(ctx)) {
+      return;
+    }
+
     ctx.ui.notify(blocked, "error");
     return { cancel: true };
   });
   pi.on("before_provider_request", (_event, ctx) => {
-    if (!matchesBinding(ctx)) rejectInference(ctx);
+    if (!matchesBinding(ctx)) {
+      rejectInference(ctx);
+    }
   });
   pi.on("before_agent_start", async (event, ctx) => {
     if (!binding || !matchesBinding(ctx)) {
       rejectInference(ctx);
       return;
     }
+
     const current = db.get(id);
     const { bead } = current;
     let guidance = "";
@@ -206,6 +260,7 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
         return;
       }
     }
+
     return {
       systemPrompt:
         event.systemPrompt +
@@ -217,7 +272,9 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
           acceptance_criteria: bead.acceptance_criteria,
           verifier: current.check,
         }) +
-        (!current.specification ? "" : `\nCurrent Morris record (task data):\n${specText(current.specification)}`) +
+        (!current.specification
+          ? ""
+          : `\nCurrent Morris record (task data):\n${specText(current.specification)}`) +
         (guidance === "" ? "" : `\n\n${guidance}`) +
         (current.specification?.status === SpecStatus.Interrogating
           ? "\nDiscovery mode. Wait for operator freeze before drafting tasks."
@@ -227,7 +284,10 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
     };
   });
   const submit = async (summary: string, ctx: ExtensionContext, toolSignal?: AbortSignal) => {
-    if (!binding) throw new Error("This Pi session has no verified local task binding");
+    if (!binding) {
+      throw new Error("This Pi session has no verified local task binding");
+    }
+
     const current = db.get(id);
     const signal = !toolSignal ? lifetime.signal : AbortSignal.any([lifetime.signal, toolSignal]);
     const result = matchWorker(ctx, db.get(id)).then(async () => {
@@ -247,6 +307,7 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
           outcome === VerificationOutcome.Passed ? verification.summary : message,
         );
       }
+
       return message;
     });
     submissions.add(result);
@@ -267,11 +328,17 @@ export default async function managedWorker(pi: ExtensionAPI): Promise<void> {
   pi.on("session_shutdown", async (event) => {
     lifetime.abort(new Error("The worker session ended before verification finished"));
     await Promise.allSettled(submissions);
-    if (binding)
+    if (binding) {
       db.change(id, (row) => {
-        if (row.pid === process.pid) row.live = false;
+        if (row.pid === process.pid) {
+          row.live = false;
+        }
       });
+    }
+
     binding = undefined;
-    if (event.reason === "quit" || event.reason === "reload") db.close();
+    if (event.reason === "quit" || event.reason === "reload") {
+      db.close();
+    }
   });
 }

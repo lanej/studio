@@ -6,7 +6,13 @@ export const commands: CommandSpec[] = [
     route: "read",
     capability: "notifications",
     description: "Read untrusted evidence for a GitHub PR or issue URL, or an existing receipt ID",
-    options: ["--after <sequence>", "--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>"],
+    options: [
+      "--after <sequence>",
+      "--agent-id <id>",
+      "--thread-id <id>",
+      "--harness <name>",
+      "--endpoint <name>",
+    ],
   },
   {
     path: "messages inspect <id>",
@@ -20,14 +26,26 @@ export const commands: CommandSpec[] = [
     route: "digests",
     capability: "notifications",
     description: "List queued message envelopes",
-    options: ["--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>", "--label <topic>"],
+    options: [
+      "--agent-id <id>",
+      "--thread-id <id>",
+      "--harness <name>",
+      "--endpoint <name>",
+      "--label <topic>",
+    ],
   },
   {
     path: "messages ack <id>",
     route: "ack",
     capability: "notifications",
     description: "ack a frozen agent message",
-    options: ["--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>", "--label <topic>"],
+    options: [
+      "--agent-id <id>",
+      "--thread-id <id>",
+      "--harness <name>",
+      "--endpoint <name>",
+      "--label <topic>",
+    ],
   },
   {
     path: "messages merge <id>",
@@ -63,7 +81,13 @@ export const commands: CommandSpec[] = [
     route: "ack",
     capability: "notifications",
     description: "Acknowledge a frozen message",
-    options: ["--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>", "--label <topic>"],
+    options: [
+      "--agent-id <id>",
+      "--thread-id <id>",
+      "--harness <name>",
+      "--endpoint <name>",
+      "--label <topic>",
+    ],
   },
   {
     path: "merge <id>",

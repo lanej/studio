@@ -35,7 +35,10 @@ export async function socratesGuidance(markdown = false, researchCall?: string):
         markdownGuide
       : host;
     const guidance = [dialogue, dataChangePlanning, instructions].join("\n\n");
-    if (researchCall === undefined) return guidance;
+    if (researchCall === undefined) {
+      return guidance;
+    }
+
     // The shared skill and the host each include a generic delegation example.
     return guidance
       .replace(
@@ -47,7 +50,10 @@ export async function socratesGuidance(markdown = false, researchCall?: string):
         researchCall,
       );
   } catch (cause) {
-    throw new Error("Cannot load the shared dialogue procedure for Morris from the installed Indie package", { cause });
+    throw new Error(
+      "Cannot load the shared dialogue procedure for Morris from the installed Indie package",
+      { cause },
+    );
   }
 }
 

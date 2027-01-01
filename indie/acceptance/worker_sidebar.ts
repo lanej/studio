@@ -90,6 +90,7 @@ discoveries.close();
 `;
 
 type TerminalFactory = (session: string, options?: { env?: NodeJS.ProcessEnv }) => PiTerminal;
+
 type ServedBeads = Record<string, { status: string; assignee?: string | undefined }>;
 
 export async function checkWorkerSidebar(
@@ -104,17 +105,28 @@ export async function checkWorkerSidebar(
     .object({
       session: z.string(),
       target: z.unknown(),
-      beads: z.record(z.string(), z.object({ status: z.string(), assignee: z.string().optional() }).loose()),
+      beads: z.record(
+        z.string(),
+        z.object({ status: z.string(), assignee: z.string().optional() }).loose(),
+      ),
     })
     .parse(
       JSON.parse(
-        await seedSession(seed, env, [project, JSON.stringify(authority), question, JSON.stringify(readyDraft)]),
+        await seedSession(seed, env, [
+          project,
+          JSON.stringify(authority),
+          question,
+          JSON.stringify(readyDraft),
+        ]),
       ),
     );
   Object.assign(served, fixture.beads);
   const config = join(dirname(project), "worker-config.json");
   const runtime = { enabled: false, projects: [fixture.target] };
-  const keybindings = { lead: { openPicker: "ctrl+;", openWorkers: "ctrl+," }, picker: { workers: "x", tasks: [] } };
+  const keybindings = {
+    lead: { openPicker: "ctrl+;", openWorkers: "ctrl+," },
+    picker: { workers: "x", tasks: [] },
+  };
   await writeJson(config, { runtime, keybindings });
   const ui = create(fixture.session, { env: { ...env, STUDIO_CONFIG: config } });
   const roster = () => ui.railText().split("Workers")[1] ?? "";
@@ -142,14 +154,21 @@ export async function checkWorkerSidebar(
       [3, 3, 6],
     );
     const graph = (ui.railText().split("Implementation")[1] ?? "").split("Workers")[0] ?? "";
-    for (const title of ["Restore the selected graph node", "Keep the graph visible on resize"])
+    for (const title of ["Restore the selected graph node", "Keep the graph visible on resize"]) {
       assert(
         graph.split("\n").some((line) => line.includes("◐") && line.trimEnd().endsWith(title)),
         graph,
       );
-    assert(flat(roster()).includes(question) && roster().includes("2 active · 1 needs you"), roster());
+    }
+    assert(
+      flat(roster()).includes(question) && roster().includes("2 active · 1 needs you"),
+      roster(),
+    );
     await ui.send(`${workerPrompt}\r`);
-    await ui.wait(() => ui.text().includes("while you decide."), "The lead did not finish its reply");
+    await ui.wait(
+      () => ui.text().includes("while you decide."),
+      "The lead did not finish its reply",
+    );
     for (const retired of ["\x1bw", "\x1bt", "\x1bs"]) {
       await ui.send(retired);
       assert(ui.railStart() !== undefined && !ui.text().includes("Enter inspect"), ui.text());
@@ -165,8 +184,15 @@ export async function checkWorkerSidebar(
     };
     const workerDock = () => {
       const { rows, header, footer } = ui.workerFrame("Workers");
-      assert(rows[header - 1]?.includes("Beads") === true && rows[header]?.includes("1 needs you") === true, ui.text());
-      assert(footer === header + 2 && rows[header + 1]?.includes(question.slice(0, 42)) === true, ui.text());
+      assert(
+        rows[header - 1]?.includes("Beads") === true &&
+          rows[header]?.includes("1 needs you") === true,
+        ui.text(),
+      );
+      assert(
+        footer === header + 2 && rows[header + 1]?.includes(question.slice(0, 42)) === true,
+        ui.text(),
+      );
       return footer;
     };
     const openPicker = async () => {
@@ -179,7 +205,9 @@ export async function checkWorkerSidebar(
         () =>
           ui.screen.display
             .slice(1, -1)
-            .some((_, row) => ui.screen.rowText(row + 1, 0, Math.floor(ui.screen.columns / 2)).includes("› ")),
+            .some((_, row) =>
+              ui.screen.rowText(row + 1, 0, Math.floor(ui.screen.columns / 2)).includes("› "),
+            ),
         "The worker picker did not open in the command area",
       );
       assert(ui.findAttachedFrame("Workers") !== undefined, ui.text());
@@ -205,7 +233,10 @@ export async function checkWorkerSidebar(
     };
     const dismissWorkers = async () => {
       await ui.send("\x1b");
-      await ui.wait(() => !ui.text().includes("Enter inspect"), "Escape did not close the worker pane");
+      await ui.wait(
+        () => !ui.text().includes("Enter inspect"),
+        "Escape did not close the worker pane",
+      );
       await ui.contains(draft);
     };
 
@@ -251,7 +282,10 @@ export async function checkWorkerSidebar(
     const workerFrame = ui.findAttachedFrame("Workers");
     assert(workerFrame !== undefined, ui.text());
     const [top, bottom, left, right] = workerFrame;
-    const transcript = () => [...ui.screen.display.slice(0, top), ...ui.screen.display.slice(bottom + 1)];
+    const transcript = () => [
+      ...ui.screen.display.slice(0, top),
+      ...ui.screen.display.slice(bottom + 1),
+    ];
     const transcriptBefore = transcript();
     await ui.send(
       `\x1b[<64;${String(Math.floor((left + right) / 2) + 1)};${String(Math.floor((top + bottom) / 2) + 1)}M`,
@@ -276,7 +310,10 @@ export async function checkWorkerSidebar(
     ui.attachedInspector("Tasks ·");
     await ui.capture("worker-task");
     await ui.send("\x1b");
-    await ui.wait(() => !ui.text().includes("Brief & acceptance"), "Escape did not leave the task inspector");
+    await ui.wait(
+      () => !ui.text().includes("Brief & acceptance"),
+      "Escape did not leave the task inspector",
+    );
     await ui.contains(draft);
     assert.equal(passiveRoster(), before);
     await ui.resize(60, 24);
@@ -314,7 +351,10 @@ export async function checkWorkerSidebar(
     );
     await ui.send("\r");
     await ui.send("\x1b[C");
-    assert(ui.text().includes("Assignment changed") && !ui.text().includes("Brief & acceptance"), ui.text());
+    assert(
+      ui.text().includes("Assignment changed") && !ui.text().includes("Brief & acceptance"),
+      ui.text(),
+    );
     await ui.send("j");
     await ui.wait(
       () => !ui.text().includes("Assignment changed") && ui.text().includes("Enter inspect"),
@@ -361,31 +401,49 @@ export async function checkWorkerSidebar(
       [100, 32],
       [128, 34],
     ] as const) {
-      if (ui.screen.columns !== columns) await ui.resize(columns, rows);
+      if (ui.screen.columns !== columns) {
+        await ui.resize(columns, rows);
+      }
+
       await ui.contains(second);
       ui.answerDrawer(question, preserved);
       const { header, footer } = ui.workerFrame("Worker question");
       drawerBottom = footer;
-      if (ui.railStart() === undefined) assert.equal(workerDock() + 1, header, ui.text());
-      ui.assertStyledText("Restore the selected graph node", { bg: "surface.raised", lines: [header] });
+      if (ui.railStart() === undefined) {
+        assert.equal(workerDock() + 1, header, ui.text());
+      }
+
+      ui.assertStyledText("Restore the selected graph node", {
+        bg: "surface.raised",
+        lines: [header],
+      });
       const scoped = Array.from({ length: footer - header }, (_, offset) => header + offset);
       ui.assertStyledText("›", { fg: "accent", bg: "surface.raised", lines: scoped });
-      for (const text of [first, second]) ui.assertStyledText(text, { bg: "surface.raised", lines: scoped });
-      replyRow = ui.screen.display.findIndex((line, row) => row >= header && row < footer && line.includes(second));
+      for (const text of [first, second]) {
+        ui.assertStyledText(text, { bg: "surface.raised", lines: scoped });
+      }
+      replyRow = ui.screen.display.findIndex(
+        (line, row) => row >= header && row < footer && line.includes(second),
+      );
       assert(replyRow >= 0, ui.text());
       const cursor = ui.screen.findText(replyRow, second)[0]?.[1];
       assert(cursor !== undefined, ui.text());
       assert(ui.screen.cell(replyRow, cursor).reverse, ui.text());
       for (let y = footer + 1; y < ui.screen.rows - 1; y++) {
-        for (let x = 0; x < (ui.railStart() ?? ui.screen.columns); x++)
+        for (let x = 0; x < (ui.railStart() ?? ui.screen.columns); x++) {
           assert(!ui.screen.cell(y, x).reverse, ui.text());
+        }
       }
       await ui.capture("worker-answer-drawer");
     }
-    const leadRow = ui.screen.display.findIndex((line, row) => row >= drawerBottom && line.includes(draft));
+    const leadRow = ui.screen.display.findIndex(
+      (line, row) => row >= drawerBottom && line.includes(draft),
+    );
     assert(leadRow >= 0 && replyRow >= 0, ui.text());
     const click = (x: number, y: number) =>
-      ui.send(`\x1b[<0;${String(x + 1)};${String(y + 1)}M\x1b[<0;${String(x + 1)};${String(y + 1)}m`);
+      ui.send(
+        `\x1b[<0;${String(x + 1)};${String(y + 1)}M\x1b[<0;${String(x + 1)};${String(y + 1)}m`,
+      );
     const leadEnd = ui.screen.findText(leadRow, preserved)[0]?.[1];
     const selection = ui.screen.findText(replyRow, "select")[0]?.[0];
     assert(leadEnd !== undefined && selection !== undefined, ui.text());
@@ -397,7 +455,10 @@ export async function checkWorkerSidebar(
     await ui.contains("Answer cancelled");
     await ui.contains("Operator decision evidence");
     await ui.send("\x1b");
-    await ui.wait(() => !ui.text().includes("Operator decision evidence"), "Escape did not return to the lead");
+    await ui.wait(
+      () => !ui.text().includes("Operator decision evidence"),
+      "Escape did not return to the lead",
+    );
     await ui.contains(preserved);
     await ui.send("!");
     await ui.contains(`${preserved.slice(0, -1)}!.`);
@@ -408,18 +469,27 @@ export async function checkWorkerSidebar(
     await ui.waitForRail();
     await ui.send("\x15");
     await ui.send("/morris-status min\r");
-    await ui.wait(() => ui.railStart() === undefined, "The status command did not hide the status column");
+    await ui.wait(
+      () => ui.railStart() === undefined,
+      "The status command did not hide the status column",
+    );
     await ui.send("/workers\r");
     await ui.contains("Enter inspect");
     assert(ui.findAttachedFrame("Workers") !== undefined, ui.text());
     await ui.send("\x1b");
-    await ui.wait(() => !ui.text().includes("Enter inspect"), "Escape did not close the command-opened pane");
+    await ui.wait(
+      () => !ui.text().includes("Enter inspect"),
+      "Escape did not close the command-opened pane",
+    );
     await ui.send("Back in the lead.");
     await ui.contains("Back in the lead.");
     assert.equal(ui.railStart(), undefined);
     await writeJson(config, {
       runtime,
-      keybindings: { lead: { openPicker: "ctrl+.", openWorkers: [] }, picker: { ...keybindings.picker, workers: "v" } },
+      keybindings: {
+        lead: { openPicker: "ctrl+.", openWorkers: [] },
+        picker: { ...keybindings.picker, workers: "v" },
+      },
     });
     const offset = ui.raw.length;
     await ui.send("\x15/reload\r");

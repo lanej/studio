@@ -70,10 +70,11 @@ export class TrackingService {
     private now: () => number = Date.now,
     private options: TrackingOptions = {},
   ) {
-    this.handoffs = options.stateDirectory === undefined ? undefined : new Handoffs(options.stateDirectory, now);
+    this.handoffs =
+      options.stateDirectory === undefined ? undefined : new Handoffs(options.stateDirectory, now);
     store.transaction(() => {
       const at = this.now();
-      for (const a of store.attempts().filter((a) => a.outcome.state === "sending"))
+      for (const a of store.attempts().filter((a) => a.outcome.state === "sending")) {
         store.saveAttempt({
           ...a,
           outcome: {
@@ -82,7 +83,8 @@ export class TrackingService {
             reason: "Coordinator restarted during delivery",
           },
         });
-      for (const d of store.deliveries())
+      }
+      for (const d of store.deliveries()) {
         if (d.progress.state === DeliveryState.Sending) {
           store.saveDelivery(
             {
@@ -97,6 +99,7 @@ export class TrackingService {
             "delivery_uncertain",
           );
         }
+      }
     });
     store.prepareSafeRecovery();
   }
@@ -121,20 +124,25 @@ export class TrackingService {
           this.handoffChanged();
         }, failed)
         .then((watcher) => {
-          if (this.stopped) watcher.close();
-          else {
+          if (this.stopped) {
+            watcher.close();
+          } else {
             this.handoffWatcher = watcher;
             this.handoffChanged();
           }
         })
         .catch(failed);
     }
+
     this.task.wake();
   }
 
   private handoffChanged(): void {
-    if (this.handoffWork) this.handoffDirty = true;
-    else this.task?.wake();
+    if (this.handoffWork) {
+      this.handoffDirty = true;
+    } else {
+      this.task?.wake();
+    }
   }
 
   wake(): void {
@@ -142,14 +150,21 @@ export class TrackingService {
   }
 
   inputsChanged(prId?: string): void {
-    for (const [id, value] of this.deliveryNotBefore)
-      if (prId === undefined || value.prId === prId) this.deliveryNotBefore.delete(id);
+    for (const [id, value] of this.deliveryNotBefore) {
+      if (prId === undefined || value.prId === prId) {
+        this.deliveryNotBefore.delete(id);
+      }
+    }
     this.wake();
   }
 
   private validateTarget(target: AgentTarget): void {
-    if (!supportedTrackingTarget(target) || !Object.hasOwn(this.config.endpoints, target.endpoint))
+    if (
+      !supportedTrackingTarget(target) ||
+      !Object.hasOwn(this.config.endpoints, target.endpoint)
+    ) {
       throw new Error("Unsupported harness or endpoint");
+    }
   }
 
   registerAgent(target: AgentTarget) {
@@ -177,13 +192,20 @@ export class TrackingService {
 
   requestRefresh(id: string): void {
     const pr = this.store.pr(id);
-    if (!pr.enabled) throw new Error("PR tracking is disabled");
-    if (this.stopped) throw new Error("Coordinator is stopping");
+    if (!pr.enabled) {
+      throw new Error("PR tracking is disabled");
+    }
+
+    if (this.stopped) {
+      throw new Error("Coordinator is stopping");
+    }
+
     if (this.refreshes.has(pr.id)) {
       this.refreshTriggers.set(pr.id, "manual");
       this.refreshFollowups.set(pr.id, pr.trackingEpoch);
       return;
     }
+
     const old = this.pollState(pr.id);
     const next: PollState = {
       ...old,
@@ -198,7 +220,7 @@ export class TrackingService {
 
   private pollState(id: string): PollState | undefined {
     const saved = this.options.schedules?.get(`tracking:${id}`);
-    if (saved && saved.epoch !== undefined)
+    if (saved && saved.epoch !== undefined) {
       return {
         epoch: saved.epoch,
         active: saved.active === true,
@@ -207,6 +229,8 @@ export class TrackingService {
         ...(saved.deferredReason === undefined ? {} : { deferredReason: saved.deferredReason }),
         ...(saved.signature === undefined ? {} : { signature: saved.signature }),
       };
+    }
+
     return this.pollStates.get(id);
   }
 
@@ -215,7 +239,9 @@ export class TrackingService {
     const previous = this.options.schedules?.get(`tracking:${id}`);
     const lastError = this.store.pr(id).lastRefreshError?.message;
     this.options.schedules?.save({
-      ...(previous?.lastAttemptAtMs === undefined ? {} : { lastAttemptAtMs: previous.lastAttemptAtMs }),
+      ...(previous?.lastAttemptAtMs === undefined
+        ? {}
+        : { lastAttemptAtMs: previous.lastAttemptAtMs }),
       ...(lastError === undefined ? {} : { lastError }),
       key: `tracking:${id}`,
       kind: RefreshKind.Tracking,
@@ -231,16 +257,30 @@ export class TrackingService {
   }
 
   refresh(id: string, trigger: "poll" | "manual" = "manual"): Promise<unknown> {
-    if (this.stopped) return Promise.reject(new Error("Coordinator is stopping"));
+    if (this.stopped) {
+      return Promise.reject(new Error("Coordinator is stopping"));
+    }
+
     const p = this.store.pr(id);
-    if (!p.enabled) return Promise.reject(new Error("PR tracking is disabled"));
+    if (!p.enabled) {
+      return Promise.reject(new Error("PR tracking is disabled"));
+    }
+
     const existing = this.refreshes.get(p.id);
-    if (existing && trigger === "manual") this.refreshTriggers.set(p.id, "manual");
-    if (existing)
+    if (existing && trigger === "manual") {
+      this.refreshTriggers.set(p.id, "manual");
+    }
+
+    if (existing) {
       return this.refreshEpochs.get(p.id) === p.trackingEpoch
         ? existing
         : existing.then(() => this.refresh(id, trigger));
-    if (this.now() < this.githubRetryAt) return Promise.reject(new GitHubRateLimitError(this.githubRetryAt));
+    }
+
+    if (this.now() < this.githubRetryAt) {
+      return Promise.reject(new GitHubRateLimitError(this.githubRetryAt));
+    }
+
     const scheduled = this.options.schedules?.get(`tracking:${p.id}`);
     this.options.schedules?.save({
       ...scheduled,
@@ -275,24 +315,38 @@ export class TrackingService {
           if (accepted.observation?.id !== current.observation?.id) {
             observed = input;
             observedEpoch = accepted.trackingEpoch;
-            if (priorReason !== undefined) this.store.refreshOutcome(p.id, "recovered", priorReason);
+            if (priorReason !== undefined) {
+              this.store.refreshOutcome(p.id, "recovered", priorReason);
+            }
           }
         }
       } catch (error) {
-        if (error instanceof GitHubRateLimitError) this.githubRetryAt = Math.max(this.githubRetryAt, error.retryAtMs);
+        if (error instanceof GitHubRateLimitError) {
+          this.githubRetryAt = Math.max(this.githubRetryAt, error.retryAtMs);
+        }
+
         const cancelled = controller.signal.aborted || error instanceof GitHubRequestCancelledError;
         if (this.store.prContext(p.id).trackingEpoch === p.trackingEpoch) {
-          const reason = (error instanceof Error ? error.message : "GitHub refresh failed").slice(0, 1000);
+          const reason = (error instanceof Error ? error.message : "GitHub refresh failed").slice(
+            0,
+            1000,
+          );
           if (cancelled || (!this.stopped && error instanceof GitHubObservationChangedError)) {
             deferredReason = reason;
             this.store.refreshOutcome(p.id, cancelled ? "cancelled" : "retry_scheduled", reason);
-          } else if (!this.stopped) this.store.refreshError(p.id, reason);
+          } else if (!this.stopped) {
+            this.store.refreshError(p.id, reason);
+          }
         }
       } finally {
-        const minimumMs = this.options.intervalMs ?? this.config.polling?.minimumMs ?? defaultPollPolicy.minimumMs;
+        const minimumMs =
+          this.options.intervalMs ?? this.config.polling?.minimumMs ?? defaultPollPolicy.minimumMs;
         const policy: PollPolicy = {
           minimumMs,
-          maximumMs: Math.max(minimumMs, this.config.polling?.maximumMs ?? defaultPollPolicy.maximumMs),
+          maximumMs: Math.max(
+            minimumMs,
+            this.config.polling?.maximumMs ?? defaultPollPolicy.maximumMs,
+          ),
           activeMaximumMs: Math.max(
             minimumMs,
             this.config.polling?.activeMaximumMs ?? defaultPollPolicy.activeMaximumMs,
@@ -324,17 +378,20 @@ export class TrackingService {
           next.epoch = current.trackingEpoch;
           next.nextAt = Math.max(this.now(), this.githubRetryAt);
         }
+
         this.savePoll(p.id, next, followup);
         if (this.stopped && current.enabled) {
           const interrupted = this.options.schedules?.get(`tracking:${p.id}`);
-          if (interrupted)
+          if (interrupted) {
             this.options.schedules?.save({
               ...interrupted,
               state: ScheduleState.Queued,
               dueAtMs: this.now(),
               deferredReason: "Interrupted refresh queued after restart",
             });
+          }
         }
+
         this.refreshes.delete(p.id);
         this.refreshEpochs.delete(p.id);
         this.refreshTriggers.delete(p.id);
@@ -349,12 +406,16 @@ export class TrackingService {
   }
 
   tick(): number | undefined {
-    if (this.stopped) return;
+    if (this.stopped) {
+      return;
+    }
+
     if (this.handoffWatchFailure) {
       const { error } = this.handoffWatchFailure;
       this.handoffWatchFailure = undefined;
       throw error;
     }
+
     // File intake only needs a fallback while its push channel is unavailable.
     let next = this.handoffs && !this.handoffWatcher ? this.now() + 30000 : Infinity;
     if (this.handoffs && !this.handoffWork) {
@@ -367,12 +428,14 @@ export class TrackingService {
               owner.harness !== request.owner.harness ||
               owner.endpoint !== request.owner.endpoint ||
               owner.sessionId !== request.owner.sessionId
-            )
+            ) {
               return {
                 accepted: false,
                 reason: "PR already belongs to another agent; explicit reassignment is required",
               };
+            }
           }
+
           this.track(request.url, request.owner, request.cwd);
           return { accepted: true };
         })
@@ -385,25 +448,38 @@ export class TrackingService {
           }
         });
     }
-    for (const id of this.store.retirement.expire()) this.refreshControllers.get(id)?.abort();
+
+    for (const id of this.store.retirement.expire()) {
+      this.refreshControllers.get(id)?.abort();
+    }
     const queued = this.options.schedules?.queuedKeys();
     for (const p of this.store.prContexts()) {
-      if (p.state === TrackingState.Draining && p.drainDeadlineAt !== undefined)
+      if (p.state === TrackingState.Draining && p.drainDeadlineAt !== undefined) {
         next = Math.min(next, p.drainDeadlineAt);
+      }
+
       if (
         !p.enabled ||
         (p.state !== TrackingState.Watching &&
           p.state !== TrackingState.Draining &&
           queued?.has(`tracking:${p.id}`) !== true)
-      )
+      ) {
         continue;
+      }
+
       if (this.now() < this.githubRetryAt) {
         next = Math.min(next, this.githubRetryAt);
         continue;
       }
+
       const state = this.pollState(p.id);
-      if (((state?.epoch === p.trackingEpoch ? state.nextAt : undefined) ?? 0) <= this.now()) this.runPoll(p.id);
-      if (!this.refreshes.has(p.id)) next = Math.min(next, Math.max(this.githubRetryAt, state?.nextAt ?? this.now()));
+      if (((state?.epoch === p.trackingEpoch ? state.nextAt : undefined) ?? 0) <= this.now()) {
+        this.runPoll(p.id);
+      }
+
+      if (!this.refreshes.has(p.id)) {
+        next = Math.min(next, Math.max(this.githubRetryAt, state?.nextAt ?? this.now()));
+      }
     }
     if (!this.deliveryBusy) {
       this.deliveryBusy = true;
@@ -415,19 +491,26 @@ export class TrackingService {
         });
       next = Math.min(next, this.deliveryDeadline);
     }
+
     return Number.isFinite(next) ? next : undefined;
   }
 
   private runPoll(id: string): void {
     const saved = this.options.schedules?.get(`tracking:${id}`);
-    const run = () => this.refresh(id, saved?.state === ScheduleState.Queued ? "manual" : "poll").catch(() => {});
-    if (saved?.state === ScheduleState.Queued && this.options.interactive)
+    const run = () =>
+      this.refresh(id, saved?.state === ScheduleState.Queued ? "manual" : "poll").catch(() => {});
+    if (saved?.state === ScheduleState.Queued && this.options.interactive) {
       this.options.interactive(run).catch(() => {});
-    else run().catch(() => {});
+    } else {
+      run().catch(() => {});
+    }
   }
 
   private usesPullInbox(agentId: string): boolean {
-    return usesNativePullInbox(this.store.agent(agentId).harness) || this.options.managedQueue?.(agentId) === true;
+    return (
+      usesNativePullInbox(this.store.agent(agentId).harness) ||
+      this.options.managedQueue?.(agentId) === true
+    );
   }
 
   private deliveryNotBefore = new Map<string, { at: number; prId: string }>();
@@ -436,33 +519,60 @@ export class TrackingService {
     const candidates = this.store.deliveryCandidates();
     const managed = this.options.managedQueueBatch?.([
       ...new Set(
-        candidates.filter((candidate) => candidate.messageRecorded).map((candidate) => candidate.recipientAgentId),
+        candidates
+          .filter((candidate) => candidate.messageRecorded)
+          .map((candidate) => candidate.recipientAgentId),
       ),
     ]);
     for (const d of candidates) {
       // Recorded pull-inbox work belongs to digest reconciliation; direct selection does not need its body.
-      if (d.messageRecorded && (managed?.has(d.recipientAgentId) === true || this.usesPullInbox(d.recipientAgentId)))
+      if (
+        d.messageRecorded &&
+        (managed?.has(d.recipientAgentId) === true || this.usesPullInbox(d.recipientAgentId))
+      ) {
         continue;
+      }
+
       const message = this.store.inbox.get(d.id);
-      if (message?.acknowledgedAt !== undefined || (message && this.usesPullInbox(d.recipientAgentId))) continue;
+      if (
+        message?.acknowledgedAt !== undefined ||
+        (message && this.usesPullInbox(d.recipientAgentId))
+      ) {
+        continue;
+      }
+
       const replaced = this.store.inbox.isReplaced(d.id);
       let at: number | undefined;
       if (replaced) {
-        if (message && (d.progress.state === DeliveryState.Uncertain || d.progress.state === DeliveryState.Delivered))
+        if (
+          message &&
+          (d.progress.state === DeliveryState.Uncertain ||
+            d.progress.state === DeliveryState.Delivered)
+        ) {
           at = message.nextCheckAt;
-      } else if (d.progress.state === DeliveryState.Pending) at = d.progress.nextAttemptAt;
-      else if (d.progress.state === DeliveryState.Uncertain)
+        }
+      } else if (d.progress.state === DeliveryState.Pending) {
+        at = d.progress.nextAttemptAt;
+      } else if (d.progress.state === DeliveryState.Uncertain) {
         at = message?.nextCheckAt ?? this.nextUncertainCheck.get(d.id) ?? 0;
-      else if (d.progress.state === DeliveryState.Delivered && message?.applicable === true) at = message.nextCheckAt;
-      if (at === undefined) continue;
+      } else if (d.progress.state === DeliveryState.Delivered && message?.applicable === true) {
+        at = message.nextCheckAt;
+      }
+
+      if (at === undefined) {
+        continue;
+      }
+
       const action = this.store.action(d.actionId);
       if (
         !replaced &&
         (!this.store.pr(action.prId).enabled ||
           !unfinished(action) ||
           !this.store.subscriptions.includes(action.prId, d.recipientAgentId))
-      )
+      ) {
         continue;
+      }
+
       yield {
         delivery: d,
         at: Math.max(at, this.deliveryNotBefore.get(d.id)?.at ?? 0),
@@ -480,13 +590,19 @@ export class TrackingService {
         plan = candidate;
         break;
       }
+
       this.deliveryDeadline = Math.min(this.deliveryDeadline, candidate.at);
     }
-    if (!plan) return;
+    if (!plan) {
+      return;
+    }
+
     try {
       await this.deliver(plan.delivery);
     } finally {
-      const current = this.store.deliveryCandidates().find((value) => value.id === plan.delivery.id);
+      const current = this.store
+        .deliveryCandidates()
+        .find((value) => value.id === plan.delivery.id);
       const message = this.store.inbox.get(plan.delivery.id);
       const next =
         current?.progress.state === DeliveryState.Pending
@@ -497,12 +613,15 @@ export class TrackingService {
               ? message.nextCheckAt
               : undefined;
       // An unchanged due row needs bounded upkeep rather than another immediate attempt.
-      if (next !== undefined && next <= this.now())
+      if (next !== undefined && next <= this.now()) {
         this.deliveryNotBefore.set(plan.delivery.id, {
           at: this.now() + 30000,
           prId: this.store.action(plan.delivery.actionId).prId,
         });
-      else this.deliveryNotBefore.delete(plan.delivery.id);
+      } else {
+        this.deliveryNotBefore.delete(plan.delivery.id);
+      }
+
       this.task?.wake();
     }
   }
@@ -512,10 +631,18 @@ export class TrackingService {
       await this.reconcileReplaced(d);
       return;
     }
+
     const action = this.store.action(d.actionId),
       pr = this.store.pr(action.prId),
       agent = this.store.agent(d.recipientAgentId);
-    if (!pr.enabled || !unfinished(action) || !this.store.subscriptions.includes(action.prId, agent.id)) return;
+    if (
+      !pr.enabled ||
+      !unfinished(action) ||
+      !this.store.subscriptions.includes(action.prId, agent.id)
+    ) {
+      return;
+    }
+
     try {
       if (d.progress.state === DeliveryState.Pending && !this.store.inbox.get(d.id)) {
         const notice = this.store.noticeForAction(action, agent.id);
@@ -543,7 +670,10 @@ export class TrackingService {
       });
       return;
     }
-    if (this.usesPullInbox(agent.id)) return;
+    if (this.usesPullInbox(agent.id)) {
+      return;
+    }
+
     const message = this.store.inbox.get(d.id);
     const endpoint = this.config.endpoints[agent.endpoint];
     if (!endpoint) {
@@ -561,6 +691,7 @@ export class TrackingService {
       );
       return;
     }
+
     const connection: AgentConnection =
       this.options.connect?.(agent) ?? new CodexConnection(endpoint.socket, endpoint.delivery);
     this.connections.add(connection);
@@ -577,15 +708,30 @@ export class TrackingService {
         );
     try {
       const prepared = await connection.prepare(agent);
-      if (!this.current(d)) return;
-      if (prepared.version !== undefined && prepared.version !== "") this.store.runtime(agent.id, prepared.version);
+      if (!this.current(d)) {
+        return;
+      }
+
+      if (prepared.version !== undefined && prepared.version !== "") {
+        this.store.runtime(agent.id, prepared.version);
+      }
+
       if (reconciling) {
         const found = await connection.find(agent, d.id, message?.body);
         if (message) {
-          if (found.received === true && found.found && this.current(d)) this.store.acknowledgeMessage(d.id, agent.id);
-          else this.store.inbox.defer(d.id, this.now() + 300000);
+          if (found.received === true && found.found && this.current(d)) {
+            this.store.acknowledgeMessage(d.id, agent.id);
+          } else {
+            this.store.inbox.defer(d.id, this.now() + 300000);
+          }
         }
-        if (!this.stopped && found.found && this.current(d, true) && d.progress.state !== DeliveryState.Delivered)
+
+        if (
+          !this.stopped &&
+          found.found &&
+          this.current(d, true) &&
+          d.progress.state !== DeliveryState.Delivered
+        ) {
           this.store.transaction(() => {
             this.store.saveDelivery(
               {
@@ -602,16 +748,22 @@ export class TrackingService {
               "delivery_reconciled",
             );
           });
+        }
+
         // rationale: Bounded absence cannot prove rejection. Replays retain the same ID and immutable body so recipients can recognize duplicates.
         this.nextUncertainCheck.set(d.id, this.now() + 60000);
-        if (found.found || !message) return;
+        if (found.found || !message) {
+          return;
+        }
       }
+
       if (prepared.busy) {
         if (reconciling && d.progress.state !== DeliveryState.Pending) {
           this.store.inbox.defer(d.id, this.now() + 5000);
           return;
         }
-        if (this.current(d))
+
+        if (this.current(d)) {
           this.store.transaction(() => {
             this.store.saveDelivery(
               {
@@ -625,9 +777,15 @@ export class TrackingService {
               "delivery_waiting",
             );
           });
+        }
+
         return;
       }
-      if (!this.current(d) || this.store.inbox.isReplaced(d.id) || !message || !message.notice) return;
+
+      if (!this.current(d) || this.store.inbox.isReplaced(d.id) || !message || !message.notice) {
+        return;
+      }
+
       const previous = this.store.attempts().filter((a) => a.deliveryId === d.id);
       if (
         !reconciling &&
@@ -639,6 +797,7 @@ export class TrackingService {
         this.store.replaceUnsentDelivery(d, "Check notification wording changed before delivery");
         return;
       }
+
       const started: DeliveryAttempt = {
         deliveryId: d.id,
         number: previous.length + 1,
@@ -659,7 +818,10 @@ export class TrackingService {
         );
       });
       const result = await connection.send(agent, d.id, message.body);
-      if (this.stopped) return;
+      if (this.stopped) {
+        return;
+      }
+
       this.store.inbox.defer(d.id, this.now() + 300000);
       this.store.transaction(() => {
         this.store.saveAttempt({
@@ -671,7 +833,7 @@ export class TrackingService {
             ...(result.queueId === undefined ? {} : { queueId: result.queueId }),
           },
         });
-        if (this.current(d, true))
+        if (this.current(d, true)) {
           this.store.saveDelivery(
             {
               ...d,
@@ -686,14 +848,21 @@ export class TrackingService {
             },
             "delivery_delivered",
           );
+        }
       });
     } catch (error) {
-      if (this.stopped) return;
+      if (this.stopped) {
+        return;
+      }
+
       if (!attempt && reconciling) {
         this.store.inbox.defer(d.id, this.now() + 60000);
         this.nextUncertainCheck.set(d.id, this.now() + 60000);
         const reason = error instanceof Error ? error.message : "Receipt lookup unavailable";
-        if (this.current(d) && (d.progress.state !== DeliveryState.Uncertain || d.progress.reason !== reason))
+        if (
+          this.current(d) &&
+          (d.progress.state !== DeliveryState.Uncertain || d.progress.reason !== reason)
+        ) {
           this.store.transaction(() => {
             this.store.saveDelivery(
               {
@@ -708,10 +877,16 @@ export class TrackingService {
               "delivery_receipt_unavailable",
             );
           });
+        }
+
         return;
       }
+
       const applicable = this.current(d, true);
-      if (!attempt && !applicable) return;
+      if (!attempt && !applicable) {
+        return;
+      }
+
       const reason = error instanceof Error ? error.message : "Agent delivery failed";
       const failedAttempt: DeliveryAttempt = attempt ?? {
         deliveryId: d.id,
@@ -737,7 +912,7 @@ export class TrackingService {
             reason,
           },
         });
-        if (applicable)
+        if (applicable) {
           this.store.saveDelivery(
             {
               ...d,
@@ -747,6 +922,7 @@ export class TrackingService {
             },
             `delivery_${progress.state}`,
           );
+        }
       });
       if (uncertain) {
         this.nextUncertainCheck.set(d.id, this.now() + 60000);
@@ -761,23 +937,42 @@ export class TrackingService {
   private async reconcileReplaced(delivery: Delivery): Promise<void> {
     const message = this.store.inbox.get(delivery.id);
     const agent = this.store.agent(delivery.recipientAgentId);
-    if (usesNativePullInbox(agent.harness)) return;
+    if (usesNativePullInbox(agent.harness)) {
+      return;
+    }
+
     const endpoint = this.config.endpoints[agent.endpoint];
-    if (!message || !endpoint) return;
-    const connection = this.options.connect?.(agent) ?? new CodexConnection(endpoint.socket, endpoint.delivery);
+    if (!message || !endpoint) {
+      return;
+    }
+
+    const connection =
+      this.options.connect?.(agent) ?? new CodexConnection(endpoint.socket, endpoint.delivery);
     this.connections.add(connection);
     // A replacement fences sends, while exact historical receipt evidence remains independently reconcilable.
     this.store.inbox.defer(delivery.id, this.now() + 60000);
     const stopped = () => this.stopped;
     try {
       await connection.prepare(agent);
-      if (stopped()) return;
+      if (stopped()) {
+        return;
+      }
+
       const found = await connection.find(agent, delivery.id, message.body);
-      if (stopped() || !found.found) return;
+      if (stopped() || !found.found) {
+        return;
+      }
+
       this.store.transaction(() => {
-        if (found.received === true) this.store.acknowledgeMessageInside(delivery.id, agent.id);
+        if (found.received === true) {
+          this.store.acknowledgeMessageInside(delivery.id, agent.id);
+        }
+
         const current = this.store.deliveries().find((value) => value.id === delivery.id);
-        if (!current || current.progress.state === DeliveryState.Cancelled) return;
+        if (!current || current.progress.state === DeliveryState.Cancelled) {
+          return;
+        }
+
         this.store.saveDelivery(
           {
             ...current,
@@ -806,6 +1001,7 @@ export class TrackingService {
   private current(d: Delivery, includeReceived = false): boolean {
     const value = this.store.deliveries().find((x) => x.id === d.id);
     const action = this.store.action(d.actionId);
+
     return (
       !this.stopped &&
       !!value &&
@@ -820,8 +1016,11 @@ export class TrackingService {
   checkpointable(): boolean {
     const attempts = this.store.attempts();
     const accepted = new Set(
-      attempts.filter((attempt) => attempt.outcome.state === "accepted").map((attempt) => attempt.deliveryId),
+      attempts
+        .filter((attempt) => attempt.outcome.state === "accepted")
+        .map((attempt) => attempt.deliveryId),
     );
+
     return (
       this.handoffWork === undefined &&
       this.refreshes.size === 0 &&
@@ -836,7 +1035,9 @@ export class TrackingService {
             delivery.progress.state === DeliveryState.Sending ||
             delivery.progress.state === DeliveryState.Uncertain,
         ) &&
-      !attempts.some((attempt) => attempt.outcome.state === "sending" || attempt.outcome.state === "uncertain")
+      !attempts.some(
+        (attempt) => attempt.outcome.state === "sending" || attempt.outcome.state === "uncertain",
+      )
     );
   }
 
@@ -845,8 +1046,12 @@ export class TrackingService {
     this.task?.close();
     this.handoffWatcher?.close();
     await this.handoffWatchWork;
-    for (const controller of this.refreshControllers.values()) controller.abort();
-    for (const c of this.connections) c.close();
+    for (const controller of this.refreshControllers.values()) {
+      controller.abort();
+    }
+    for (const c of this.connections) {
+      c.close();
+    }
     await Promise.allSettled([
       ...this.refreshes.values(),
       ...(!this.handoffWork ? [] : [this.handoffWork]),
