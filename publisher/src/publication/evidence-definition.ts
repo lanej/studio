@@ -4,8 +4,21 @@ const id = Type.String({ pattern: "^[a-z][a-z0-9_-]{0,63}$" });
 const name = Type.String({ pattern: "^[A-Za-z0-9][A-Za-z0-9 ./%()+:-]{0,79}$" });
 const revision = Type.Optional(Type.Union([Type.Literal("base"), Type.Literal("head")]));
 const commonField = { name, revision };
+const labels = Type.Array(Type.String({ minLength: 1, maxLength: 80 }), {
+  minItems: 1,
+  maxItems: 32,
+  uniqueItems: true,
+});
 const field = Type.Union([
-  Type.Object({ ...commonField, type: Type.Literal("text") }, { additionalProperties: false }),
+  Type.Object(
+    {
+      ...commonField,
+      type: Type.Literal("text"),
+      enum: Type.Optional(labels),
+      requiredValues: Type.Optional(labels),
+    },
+    { additionalProperties: false },
+  ),
   Type.Object({ ...commonField, type: Type.Literal("code") }, { additionalProperties: false }),
   Type.Object({ ...commonField, type: Type.Literal("link") }, { additionalProperties: false }),
   Type.Object(
@@ -39,6 +52,9 @@ const table = Type.Object(
     id,
     fields: Type.Array(field, { minItems: 1, maxItems: 12 }),
     minRows: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+    coverage: Type.Optional(
+      Type.Record(name, labels, { minProperties: 1, maxProperties: 12, additionalProperties: false }),
+    ),
     distinct: Type.Optional(
       Type.Array(Type.Array(name, { minItems: 2, maxItems: 12, uniqueItems: true }), { maxItems: 8 }),
     ),
@@ -164,6 +180,33 @@ export function satisfiesEvidence(require: EvidenceRequirement, present: Readonl
   return require.anyOf.some((item) => satisfiesEvidence(item, present));
 }
 
+export function substantiveEvidenceText(text: string): boolean {
+  return (
+    /[\p{L}\p{N}]/u.test(text) &&
+    !/^(?:tbd|todo|n\/?a|none|unknown|pending|placeholder|not available|replace me)$/iu.test(text)
+  );
+}
+
+function validLabels(values: string[]): boolean {
+  return values.every(
+    (value) => value.trim() === value && !/[<>\p{C}\p{Zl}\p{Zp}]/u.test(value) && substantiveEvidenceText(value),
+  );
+}
+
+export function coverageAxes(table: EvidenceTable): [string, string[]][] {
+  return Object.entries(table.coverage ?? {});
+}
+
+// Policy validation bounds the expanded matrix to 100 combinations.
+export function coverageCombinations(axes: [string, string[]][]): string[][] {
+  if (axes.length === 0) return [];
+  let combinations: string[][] = [[]];
+  for (const [, values] of axes) {
+    combinations = combinations.flatMap((prefix) => values.map((value) => [...prefix, value]));
+  }
+  return combinations;
+}
+
 export function validateEvidenceProgram(program: EvidenceProgram): string | undefined {
   const ids = new Set(program.tables.map(({ id }) => id));
   if (ids.size !== program.tables.length) return "Use unique table IDs.";
@@ -179,13 +222,42 @@ export function validateEvidenceProgram(program: EvidenceProgram): string | unde
       return "Use unique field names in table " + table.id + ".";
     for (const field of table.fields) {
       if (field.name.trim() !== field.name) return "Trim field names in table " + table.id + ".";
+      if (field.type === "text") {
+        const location = table.id + "." + field.name;
+        if (!validLabels(field.enum ?? []) || !validLabels(field.requiredValues ?? [])) {
+          return "Use trimmed, substantive single-line labels for enum and requiredValues in " + location + ".";
+        }
+        const allowed = field.enum;
+        if (allowed !== undefined && field.requiredValues?.some((value) => !allowed.includes(value)) === true) {
+          return "Required values in " + location + " must belong to its enum.";
+        }
+      }
       if (field.type === "number" && field.min !== undefined && field.max !== undefined && field.min > field.max)
         return "Invalid numeric range for " + table.id + "." + field.name + ".";
+    }
+    const axes = coverageAxes(table);
+    let size = 1;
+    for (const [name, values] of axes) {
+      const field = fields.get(name);
+      if (field?.type !== "text")
+        return "Coverage in table " + table.id + " must reference declared text fields: " + name + ".";
+      if (!validLabels(values))
+        return "Use trimmed, substantive single-line labels for coverage in " + table.id + "." + name + ".";
+      const allowed = field.enum;
+      if (allowed !== undefined && values.some((value) => !allowed.includes(value))) {
+        return "Coverage values in " + table.id + "." + name + " must belong to its enum.";
+      }
+      size *= values.length;
+      if (size > 100) return "Coverage in table " + table.id + " must not exceed 100 combinations.";
     }
     for (const distinct of table.distinct ?? []) {
       const types = distinct.map((name) => fields.get(name)?.type);
       if (types.includes(undefined) || new Set(types).size !== 1)
         return "Distinct groups in table " + table.id + " must reference declared fields of the same type.";
+      const axisValues = axes.filter(([name]) => distinct.includes(name)).flatMap(([, values]) => values);
+      if (new Set(axisValues).size !== axisValues.length) {
+        return "Coverage in table " + table.id + " conflicts with a distinct group.";
+      }
     }
   }
   return undefined;

@@ -1,7 +1,14 @@
 import { decodeHTMLStrict } from "entities";
 import type { Token, Tokens } from "marked";
 import type { TriggeredEvidenceContract } from "./evidence-paths.js";
-import { requirementLabel, type EvidenceField, type EvidenceTable } from "./evidence-definition.js";
+import {
+  coverageAxes,
+  coverageCombinations,
+  requirementLabel,
+  substantiveEvidenceText,
+  type EvidenceField,
+  type EvidenceTable,
+} from "./evidence-definition.js";
 import type { ReviewRevision } from "./review-model.js";
 
 export function evidenceMarker(id: string, revision: ReviewRevision, table?: string) {
@@ -9,8 +16,19 @@ export function evidenceMarker(id: string, revision: ReviewRevision, table?: str
   return table === undefined ? prefix : prefix + " " + table;
 }
 
+function labelList(values: string[]): string {
+  return values.map((value) => JSON.stringify(value)).join(", ");
+}
+
+function boundedList(items: string[]): string {
+  const limit = 8;
+  const omitted = items.length - limit;
+  return items.slice(0, limit).join("; ") + (omitted > 0 ? "; plus " + String(omitted) + " more" : "");
+}
+
 function fieldInstruction(field: EvidenceField): string {
   let instruction: string = field.type;
+  if (field.type === "text" && field.enum !== undefined) instruction = "one of " + labelList(field.enum);
   if (field.type === "image") {
     instruction = "HTTPS Markdown image with descriptive alt text";
     if (field.imageKind === "screenshot") instruction += " (Screenshot: description)";
@@ -35,9 +53,26 @@ export function evidenceScaffold(contract: TriggeredEvidenceContract, revision: 
   for (const table of contract.tables) {
     const columns = table.fields.map(({ name }) => name);
     const distinct = (table.distinct ?? []).map((group) => group.join(" / ")).join("; ");
+    const required = table.fields.flatMap((field) =>
+      field.type === "text" && field.requiredValues !== undefined
+        ? ["Include every value for " + field.name + ": " + labelList(field.requiredValues) + "."]
+        : [],
+    );
+    const axes = coverageAxes(table);
+    const matrix =
+      axes.length === 0
+        ? []
+        : [
+            "Include every coverage combination: " +
+              axes.map(([name, values]) => name + " (" + labelList(values) + ")").join(" × ") +
+              " (" +
+              String(coverageCombinations(axes).length) +
+              " combinations).",
+          ];
+    const constraints = [...required, ...matrix];
     parts.push(
       [
-        `<!-- ${table.id}: at least ${String(table.minRows ?? 1)} row(s). ${table.fields.map(fieldInstruction).join("; ")}.${distinct === "" ? "" : " Distinct within each row: " + distinct + "."} -->\n`,
+        `<!-- ${table.id}: at least ${String(table.minRows ?? 1)} row(s). ${table.fields.map(fieldInstruction).join("; ")}.${distinct === "" ? "" : " Distinct within each row: " + distinct + "."}${constraints.length === 0 ? "" : " " + constraints.join(" ")} -->\n`,
         `<!-- review:${evidenceMarker(contract.id, revision, table.id)} -->\n`,
         "| " + columns.join(" | ") + " |",
         "| " + columns.map(() => "---").join(" | ") + " |",
@@ -60,13 +95,6 @@ function inlineText(token: Token): string {
 
 function cellText(cell: Tokens.TableCell | undefined): string {
   return cell?.tokens.map(inlineText).join("").trim() ?? "";
-}
-
-function substantive(text: string): boolean {
-  return (
-    /[\p{L}\p{N}]/u.test(text) &&
-    !/^(?:tbd|todo|n\/?a|none|unknown|pending|placeholder|not available|replace me)$/iu.test(text)
-  );
 }
 
 function finiteNumber(text: string): boolean {
@@ -113,14 +141,35 @@ function link(cell: Tokens.TableCell | undefined): string | undefined {
   return httpsUrl(token.href);
 }
 
-function fieldValue(field: EvidenceField, cell: Tokens.TableCell | undefined): FieldValue | undefined {
+function labelToken(token: Token): boolean {
+  if (is<Tokens.Text>(token, "text")) return token.tokens?.every(labelToken) ?? true;
+  if (is<Tokens.Codespan>(token, "codespan") || is<Tokens.Escape>(token, "escape")) return true;
+  if (is<Tokens.Strong>(token, "strong") || is<Tokens.Em>(token, "em") || is<Tokens.Link>(token, "link")) {
+    return token.tokens.every(labelToken);
+  }
+  return false;
+}
+
+function fieldValue(
+  field: EvidenceField,
+  cell: Tokens.TableCell | undefined,
+  coverageAxis: boolean,
+): FieldValue | undefined {
   const text = cellText(cell);
   switch (field.type) {
     case "text":
-      return substantive(text) ? { value: text } : undefined;
+      if (
+        (coverageAxis || field.enum !== undefined || field.requiredValues !== undefined) &&
+        cell?.tokens.every(labelToken) !== true
+      ) {
+        return undefined;
+      }
+      return substantiveEvidenceText(text) && (field.enum === undefined || field.enum.includes(text))
+        ? { value: text }
+        : undefined;
     case "code": {
       const token = cell?.tokens[0];
-      return cell?.tokens.length === 1 && is<Tokens.Codespan>(token, "codespan") && substantive(text)
+      return cell?.tokens.length === 1 && is<Tokens.Codespan>(token, "codespan") && substantiveEvidenceText(text)
         ? { value: text }
         : undefined;
     }
@@ -164,10 +213,23 @@ export function checkEvidenceTable(contractId: string, definition: EvidenceTable
   }
   if (table.rows.length < (definition.minRows ?? 1))
     report("Populate the evidence table with at least " + String(definition.minRows ?? 1) + " row(s).");
+  const missingValues = new Map(
+    definition.fields.flatMap((field) =>
+      field.type === "text" && field.requiredValues !== undefined
+        ? [[field.name, new Set(field.requiredValues)] as const]
+        : [],
+    ),
+  );
+  const axes = coverageAxes(definition);
+  const axisNames = new Set(axes.map(([name]) => name));
+  const missingCombinations = new Map(
+    coverageCombinations(axes).map((combination) => [JSON.stringify(combination), combination] as const),
+  );
   for (const [index, row] of table.rows.entries()) {
+    const errorsBefore = errors.length;
     const values = new Map<string, FieldValue>();
     for (const [column, field] of definition.fields.entries()) {
-      const value = fieldValue(field, row[column]);
+      const value = fieldValue(field, row[column], axisNames.has(field.name));
       if (value === undefined) {
         report("Row " + String(index + 1) + " needs " + fieldInstruction(field) + ".");
       } else {
@@ -183,6 +245,31 @@ export function checkEvidenceTable(contractId: string, definition: EvidenceTable
       if (observed.length === group.length && new Set(observed).size !== group.length)
         report("Row " + String(index + 1) + " needs distinct values for " + group.join(", ") + ".");
     }
+    if (errors.length === errorsBefore) {
+      for (const [name, missing] of missingValues) {
+        const value = values.get(name)?.value;
+        if (typeof value === "string") missing.delete(value);
+      }
+      if (missingCombinations.size > 0) {
+        missingCombinations.delete(JSON.stringify(axes.map(([name]) => values.get(name)?.value)));
+      }
+    }
+  }
+  for (const [name, missing] of missingValues) {
+    if (missing.size > 0)
+      report(
+        "Missing required values for " +
+          name +
+          ": " +
+          boundedList([...missing].map((value) => JSON.stringify(value))) +
+          ".",
+      );
+  }
+  if (missingCombinations.size > 0) {
+    const combinations = [...missingCombinations.values()].map((combination) =>
+      axes.map(([name], index) => name + "=" + JSON.stringify(combination[index])).join(", "),
+    );
+    report("Missing " + String(combinations.length) + " coverage combination(s): " + boundedList(combinations) + ".");
   }
   return { images, errors };
 }

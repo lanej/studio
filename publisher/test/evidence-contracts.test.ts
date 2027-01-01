@@ -250,11 +250,13 @@ const generalContract = {
     {
       id: "assertions",
       fields: [
-        { name: "Scenario", type: "text" },
+        { name: "Scenario", type: "text", enum: ["Create", "Conflict", "Retry"], requiredValues: ["Retry"] },
+        { name: "Platform", type: "text", enum: ["Linux", "macOS", "Windows"] },
         { name: "Passed", type: "boolean", equals: true, revision: "head" },
         { name: "Latency", type: "number", min: 0, max: 100, revision: "head" },
       ],
       minRows: 2,
+      coverage: { Scenario: ["Create", "Conflict"], Platform: ["Linux", "macOS"] },
     },
     { id: "log", fields: [{ name: "Test log", type: "link", revision: "head" }] },
     { id: "invocation", fields: [{ name: "Command", type: "code", revision: "head" }] },
@@ -372,13 +374,25 @@ test("a repository-defined contract composes typed fields and alternatives at sa
     if (plan.kind !== "review_plan") throw new Error("Expected review plan");
     expect(plan.descriptionTemplate).toContain("(assertions and (log or (invocation and output)))");
     expect(plan.descriptionTemplate).toContain("Passed: true at head");
+    expect(plan.descriptionTemplate).toContain('Include every value for Scenario: "Retry".');
+    expect(plan.descriptionTemplate).toContain(
+      'Scenario ("Create", "Conflict") × Platform ("Linux", "macOS") (4 combinations).',
+    );
     expect(plan.descriptionTemplate).toContain(evidenceMarker(generalContract.id, plan.revision, "output"));
     const opening = "The create endpoint now returns the expected status to callers.";
     const mark = (id: string, table: string) =>
       `<!-- review:${evidenceMarker(generalContract.id, plan.revision, id)} -->\n\n${table}`;
     const assertions = mark(
       "assertions",
-      "| Scenario | Passed | Latency |\n| --- | --- | --- |\n| Create | true | 42 |\n| Conflict | true | 50 |",
+      [
+        "| Scenario | Platform | Passed | Latency |",
+        "| --- | --- | --- | --- |",
+        "| Create | Linux | true | 42 |",
+        "| Create | macOS | true | 43 |",
+        "| Conflict | Linux | true | 50 |",
+        "| Conflict | macOS | true | 51 |",
+        "| Retry | Windows | true | 60 |",
+      ].join("\n"),
     );
     const log = mark("log", "| Test log |\n| --- |\n| [Integration test log](https://example.com/log.txt) |");
     const invocation = mark("invocation", "| Command |\n| --- |\n| `bun test api` |");
@@ -394,7 +408,29 @@ test("a repository-defined contract composes typed fields and alternatives at sa
     expect(check(withLog.replace("true | 42", "false | 42")).errors.join(" ")).toContain("Passed: true");
     expect(check(withLog.replace("true | 42", "~~true~~ | 42")).valid).toBe(false);
     expect(check(withLog.replace("true | 42", "true | 101")).errors.join(" ")).toContain("finite numeric");
-    expect(check(withLog.replace("| Conflict | true | 50 |", "")).errors.join(" ")).toContain("at least 2");
+    const duplicate = withLog.replace("| Conflict | macOS | true | 51 |", "| Conflict | Linux | true | 50 |");
+    expect(check(duplicate).errors.join(" ")).toContain(
+      'Missing 1 coverage combination(s): Scenario="Conflict", Platform="macOS"',
+    );
+    expect(check(duplicate).satisfiedEvidenceTables).toEqual({ [generalContract.id]: ["log"] });
+    expect(check(withLog.replace("| Retry | Windows | true | 60 |", "")).errors.join(" ")).toContain(
+      'Missing required values for Scenario: "Retry"',
+    );
+    expect(check(withLog.replace("Retry | Windows | true", "Retry | Windows | false")).errors.join(" ")).toContain(
+      'Missing required values for Scenario: "Retry"',
+    );
+    expect(check(withLog.replace("Conflict | macOS | true", "Conflict | macOS | false")).errors.join(" ")).toContain(
+      'Scenario="Conflict", Platform="macOS"',
+    );
+    expect(check(withLog.replace("Create | macOS", "Create | FreeBSD")).errors.join(" ")).toContain(
+      'Platform: one of "Linux", "macOS", "Windows"',
+    );
+    expect(check(withLog.replace("Conflict | macOS", "Conflict | MacOS")).valid).toBe(false);
+    expect(check(withLog.replace("Conflict | macOS", "Conflict | ~~macOS~~Linux")).valid).toBe(false);
+    expect(check(withLog.replace("Conflict | macOS", "Conflict | **macOS**")).valid).toBe(true);
+    expect(check(withLog.replace(/\n\| (?:Conflict|Retry|Create \| macOS)[^\n]*/gu, "")).errors.join(" ")).toContain(
+      "at least 2",
+    );
     expect(check(withOutput.replace("`bun test api`", "bun test api")).errors.join(" ")).toContain("inline code");
     expect(check(withLog.replace("https://example.com/log.txt", "http://example.com/log.txt")).valid).toBe(false);
     expect(check([withLog, log].join("\n\n")).errors.join(" ")).toContain("once");
@@ -436,6 +472,8 @@ test("a repository-defined contract composes typed fields and alternatives at sa
     };
     const intake = () => checkReviewIntake(github, "https://github.com/example/project/pull/1", root, file);
     expect(await rejectionMessage(intake())).toContain("assertions and (log or (invocation and output))");
+    body = duplicate;
+    expect(await rejectionMessage(intake())).toContain('Scenario="Conflict", Platform="macOS"');
     body = withOutput;
     expect(await intake()).toEqual({ targetSha: base, headSha: head, diffBaseSha: base });
   } finally {
@@ -501,4 +539,121 @@ test("qualified table IDs disambiguate identical schemas and generic image field
       body.replace(screenshot("desktop"), "![Diagram: Desktop layout](https://example.com/desktop.svg)"),
     ).valid,
   ).toBe(false);
+});
+
+test("coverage configuration rejects malformed, conflicting, or oversized domains", () => {
+  const parse = (table: unknown) =>
+    parseReviewIntakeContract(
+      JSON.stringify({
+        ...defaultReviewPolicy,
+        evidenceContracts: [{ id: "matrix", paths: ["web/**"], tables: [table], require: "capture" }],
+      }),
+    );
+  const fields = [
+    { name: "Viewport", type: "text", enum: ["desktop", "mobile", "tablet"], requiredValues: ["tablet"] },
+    { name: "Theme", type: "text" },
+    { name: "Capture", type: "image" },
+  ];
+  const valid = { id: "capture", fields, coverage: { Viewport: ["desktop", "mobile"], Theme: ["light", "dark"] } };
+  expect(parse(valid)).toMatchObject({ evidenceContracts: [{ tables: [valid] }] });
+  const wrongFields = (change: object) => [{ ...fields[0], ...change }, ...fields.slice(1)];
+  const many = Array.from({ length: 11 }, (_, index) => "value-" + String(index));
+  const cases: [unknown, string][] = [
+    [{ ...valid, coverage: {} }, "supported review intake schema"],
+    [{ ...valid, coverage: { Viewport: [] } }, "supported review intake schema"],
+    [{ ...valid, coverage: { Viewport: ["desktop", "desktop"] } }, "supported review intake schema"],
+    [{ ...valid, coverage: { Viewport: ["desktop", "phone"] } }, "must belong to its enum"],
+    [{ ...valid, coverage: { Typo: ["desktop"] } }, "must reference declared text fields"],
+    [{ ...valid, coverage: { Capture: ["desktop"] } }, "must reference declared text fields"],
+    [{ ...valid, coverage: { Theme: [" dark"] } }, "substantive single-line labels"],
+    [{ ...valid, coverage: { Theme: ["dark -->"] } }, "substantive single-line labels"],
+    [{ ...valid, fields: wrongFields({ enum: ["desktop", "desktop"] }) }, "supported review intake schema"],
+    [{ ...valid, fields: wrongFields({ requiredValues: ["phone"] }) }, "must belong to its enum"],
+    [{ ...valid, fields: wrongFields({ requiredValues: ["unknown"] }) }, "substantive single-line labels"],
+    [{ ...valid, fields: wrongFields({ requiredValues: ["tablet", "tablet"] }) }, "supported review intake schema"],
+    [{ ...valid, fields: wrongFields({ type: "number" }) }, "supported review intake schema"],
+    [
+      {
+        ...valid,
+        fields: [{ name: "Viewport", type: "text" }, ...fields.slice(1)],
+        coverage: { Viewport: many, Theme: many },
+      },
+      "100 combinations",
+    ],
+    [
+      { ...valid, coverage: { Viewport: ["desktop"], Theme: ["desktop"] }, distinct: [["Viewport", "Theme"]] },
+      "conflicts with a distinct group",
+    ],
+  ];
+  for (const [table, message] of cases) expect(() => parse(table), JSON.stringify(table)).toThrow(message);
+  expect(
+    parse({
+      ...valid,
+      fields: [{ name: "Viewport", type: "text" }, ...fields.slice(1)],
+      coverage: { Viewport: many.slice(0, 10), Theme: many.slice(0, 10) },
+    }),
+  ).toBeDefined();
+});
+
+test("required values alone allow extra labels and matrix coverage counts only rows satisfying distinctness", () => {
+  const revision = {
+    base: "a".repeat(40),
+    diffBase: "a".repeat(40),
+    head: "b".repeat(40),
+    policyDigest: "c".repeat(64),
+  };
+  const assessment: ReviewAssessment = {
+    revision,
+    findings: [
+      {
+        id: "appearance",
+        impact: "visual",
+        reach: "local",
+        status: "observed",
+        consequence: "Changes the preferences display.",
+        sources: [{ side: "after", path: "ui.ts", line: 1 }],
+      },
+    ],
+  };
+  const fields = [
+    { name: "Viewport", type: "text", requiredValues: ["desktop", "mobile"] },
+    { name: "Before", type: "image", imageKind: "screenshot", revision: "base" },
+    { name: "After", type: "image", imageKind: "screenshot", revision: "head" },
+  ] satisfies import("../src/publication/evidence-definition.js").EvidenceField[];
+  const contract = (matrix: boolean): EvidenceContract => ({
+    id: "layouts",
+    paths: ["ui.ts"],
+    tables: [
+      {
+        id: "capture",
+        fields,
+        distinct: [["Before", "After"]],
+        ...(matrix ? { coverage: { Viewport: ["desktop", "mobile"] } } : {}),
+      },
+    ],
+    require: "capture",
+  });
+  const plan = (matrix: boolean) =>
+    resolveReviewPlan(
+      assessment,
+      [],
+      ["ui.ts"],
+      defaultReviewPolicy,
+      triggeredEvidenceContracts([contract(matrix)], ["ui.ts"]),
+    );
+  const row = (label: string, distinct = true) =>
+    `| ${label} | ${screenshot("before")} | ${screenshot(distinct ? "after" : "before")} |`;
+  const body = (...rows: string[]) =>
+    [
+      "The preferences display now adapts to both supported layouts.",
+      `<!-- review:${evidenceMarker("layouts", revision, "capture")} -->`,
+      ["| Viewport | Before | After |", "| --- | --- | --- |", ...rows].join("\n"),
+    ].join("\n\n");
+  expect(checkReviewDescription(plan(false), body(row("desktop"), row("mobile"), row("tablet"))).errors).toEqual([]);
+  expect(checkReviewDescription(plan(true), body(row("desktop"), row("mobile"), row("tablet"))).errors).toEqual([]);
+  const duplicate = checkReviewDescription(plan(false), body(row("desktop"), row("desktop")));
+  expect(duplicate.errors.join(" ")).toContain('Missing required values for Viewport: "mobile"');
+  const invalid = checkReviewDescription(plan(true), body(row("desktop"), row("mobile", false)));
+  expect(invalid.errors.join(" ")).toContain('Missing required values for Viewport: "mobile"');
+  expect(invalid.errors.join(" ")).toContain('Missing 1 coverage combination(s): Viewport="mobile"');
 });
