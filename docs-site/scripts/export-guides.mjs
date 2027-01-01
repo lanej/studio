@@ -70,6 +70,7 @@ const titleOverrides = new Map([
 ]);
 
 const assets = new Set();
+const publicAssetPath = (source) => source.replace(/(^|\/)\.github\/review\//, "$1review-captures/");
 const missingLinks = new Set();
 const imageExtension = /\.(?:avif|gif|jpe?g|png|svg|webp)$/i;
 const externalUrl = /^(?:[\w+.-]+:|\/\/)/;
@@ -100,7 +101,7 @@ function resolveUrl(source, route, url) {
   }
   if (imageExtension.test(target)) {
     assets.add(target);
-    return relativeUrl(route, `${mediaDirectory}/${target}`) + suffix;
+    return relativeUrl(route, `${mediaDirectory}/${publicAssetPath(target)}`) + suffix;
   }
   const kind = statSync(filename).isDirectory() ? "tree" : "blob";
   return `${repository}/${kind}/HEAD/${target}${suffix}`;
@@ -196,7 +197,7 @@ try {
   }
   const publicMedia = path.join("public", mediaDirectory);
   for (const source of assets) {
-    const destination = path.join(staging, publicMedia, source);
+    const destination = path.join(staging, publicMedia, publicAssetPath(source));
     mkdirSync(path.dirname(destination), { recursive: true });
     copyFileSync(path.join(root, source), destination);
   }

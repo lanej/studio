@@ -51,9 +51,61 @@ Already using [dotfiles](https://github.com/lanej/dotfiles)? Run `make studio-in
 
 ## See Indie at work
 
+### Compare two series in the conversation
+
+Start with a question you can check by eye. Try these two prompts in order.
+
+> Our sample weekly signups this year were 12, 18, 26 and 14. Which week had the most signups?
+
+> Last year we had 14, 10, 18 and 11 signups in those weeks. Compare both years on the same chart.
+
+<a href=".github/review/inline-visualizations/comparison.png">
+  <picture>
+    <source media="(max-width: 600px)" srcset=".github/review/inline-visualizations/weekly-signups.png">
+    <img src=".github/review/inline-visualizations/comparison.png" alt="Weekly signups. The green line peaks at 26 in week three, eight above last year’s blue line." width="100%">
+  </picture>
+</a>
+
+*Both years peaked in week three. This year’s signups overtook last year’s in week two. Select the chart to see the full conversation.*
+
+Indie can offer a chart when a comparison or trend would help. Ask for a table when you need exact rows. On a terminal with image support, the chart appears beside the answer. Text-only terminals show the summary and saved PNG path. Run [`/visualization`](docs/guide.md#visualizations-in-the-conversation) to bring the latest chart back after resuming the conversation.
+
+### Trace a request across a system boundary
+
+> A provisioner requests access through an identity proxy. Inside the status service, the API checks the caller’s grants. Show this in a C4 diagram so I can inspect the service boundary.
+
+<a href="docs/assets/diagram-scoped-containers.png">
+  <img src="docs/assets/diagram-scoped-containers.png" alt="The container view follows a provisioner through an identity proxy to the status API. The selected API checks the caller’s grants." width="100%">
+</a>
+
+Open `/diagram` and press **Tab** to move from the systems involved to the applications and data stores inside one system. Select a component with **↑** or **↓**, then press **→** to inspect its connections. Press **v** for a list when the graph gets crowded.
+
+If the question is about timing, ask for a Mermaid sequence diagram instead. For example, “What happens when the webhook arrives but the acknowledgment gets lost?” With [Mermaid CLI configured](docs/guide.md#editable-mermaid-diagrams), Indie saves editable source and a preview. Use `/mermaid` to pan across a large diagram at a readable size.
+
+### Ask a specialist a follow-up
+
+In a project with a retry queue, try this prompt with your own filename.
+
+> Have an explorer trace the retry limit in `queue.ts` and a reviewer named retry_analyst check the retry policy. Keep the investigation read-only.
+
+<a href=".github/review/specialist-sessions/agents-picker-100.png">
+  <picture>
+    <source media="(max-width: 600px)" srcset=".github/review/specialist-sessions/agents-picker-narrow-48.png">
+    <img src=".github/review/specialist-sessions/agents-picker-100.png" alt="Indie’s specialist picker lists retry_analyst and queue_explorer with their assignments and progress." width="100%">
+  </picture>
+</a>
+
+Use `/agents retry_analyst` to ask “Does the first delivery count as an attempt?” The answer stays in the reviewer’s conversation. **Esc** returns to your lead draft. Reopen the same lead session and branch to continue with the reviewer on its original commit. Start a new specialist to review a later change.
+
+[Specialist setup](docs/guide.md#delegation-and-archives) requires a persistent lead session, a configured lead model and an enabled worktree manager. For a side investigation with the lead instead, [branch the conversation with `/tree`](docs/guide.md#bring-a-side-investigation-back-to-a-design-branch) and bring back just the finding you need.
+
 ### Make decisions in context
 
-Run `/morris` to start [Morris](docs/brand/morris.md), Indie’s problem-first planning workflow with OpenSpec. Morris investigates the codebase and asks you about decisions that need your judgment. Use `/plan` to inspect the breakdown. The private Markdown workflow shown below starts with `/morris --markdown`.
+Try `/morris Prevent duplicate webhook deliveries`. [Morris](docs/brand/morris.md) investigates the codebase and asks you to settle decisions such as how long to remember a delivery ID. Open `/plan` to inspect the OpenSpec checklist. You can edit a task in your editor and see the change in the sidebar.
+
+With [local OpenSpec planning](docs/guide.md#native-openspec-discovery), checking off a task records progress. Run `/plan-approve` to review the change and decide whether to implement it locally. If a requirement or task description changes, Indie asks for another review.
+
+The private Markdown workflow shown below starts with `/morris --markdown`.
 
 <a href="docs/assets/studio-specification.png">
   <picture>
@@ -108,7 +160,7 @@ Start with the terminal conversation and add the capabilities you need. These in
 | Publish changes and follow GitHub review | [Publisher](https://github.com/lanej/publisher). Bring PR feedback back to the owning work. [Delivery guide](docs/guide.md#deliver-through-publisher) |
 | Navigate symbols and see diagnostics beside edits | Installed language servers for Go, Rust, or TypeScript/JavaScript, with project execution approval. [Code intelligence](docs/guide.md#code-intelligence) |
 
-Studio can also show architecture through its C4 inspector and export editable Mermaid diagrams when Mermaid CLI is installed. The [guide](docs/guide.md#install) covers diagrams, inline images, and terminal controls.
+The [diagram guide](docs/guide.md#diagrams-in-the-conversation) covers the built-in C4 inspector and the optional Mermaid CLI. [Inline charts](docs/guide.md#visualizations-in-the-conversation) work without either Mermaid CLI or a browser.
 
 ## Explore further
 
