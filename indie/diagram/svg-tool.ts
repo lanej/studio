@@ -11,6 +11,8 @@ import { svgLimit, saveVisualization, verifyVisualization, visualizationPath } f
 
 export const svgTool = "render_svg";
 export const claudeSvgTool = "RenderSVG";
+export const insightTool = "show_insight";
+export const claudeInsightTool = "ShowInsight";
 const root = () => join(stateDirectory(), "artifacts", "visualizations");
 const receipt = z.object({ revision: z.string().regex(/^[a-f0-9]{64}$/u), summary: z.string().max(500) });
 const parameters = Type.Object(
@@ -26,17 +28,22 @@ function label(value: string) {
   return selectorText(value).replace(/\s+/gu, " ").trim();
 }
 
-export function svgDefinition(name = svgTool) {
+export function svgDefinition(
+  name: typeof svgTool | typeof claudeSvgTool | typeof insightTool | typeof claudeInsightTool = svgTool,
+) {
+  const insight = name === insightTool || name === claudeInsightTool;
   return defineTool<typeof parameters, z.infer<typeof receipt> | undefined>({
     name,
-    label: "Render SVG",
+    label: insight ? "Show insight" : "Render SVG",
     exposure: "model-only",
-    description:
-      "Plot inline with static SVG (2048×1600, 2 MP max). Omit background and colors. The tool styles text and CSS classes fill1–fill6, line1–line6 and grid. Summarize findings, units and source. Label sample data.",
-    promptSnippet: "Plot data inline.",
-    promptGuidelines: [
-      `For numeric comparisons, populations or trends, call ${name} before answering, even without a chart request. Prefer a labeled plot over a table unless the user requests text or exact rows.`,
-    ],
+    description: insight
+      ? "Show a finding inline. Label units, source and sample data. Static SVG with themed classes fill1–6, line1–6, grid. Omit colors and background."
+      : "Render a supplied or requested static SVG inline (2048×1600, 2 MP max).",
+    promptGuidelines: insight
+      ? [
+          `Use ${name} proactively for numeric comparisons, populations, distributions and trends. Prefer tables for exact lookups. Respect text-only requests.`,
+        ]
+      : [],
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     parameters,
     async execute(_id, args, signal) {
@@ -82,7 +89,7 @@ function latest(entries: SessionEntry[], requested: string) {
     if (
       !isMessageRole(message, PiMessageRole.ToolResult) ||
       message.isError ||
-      ![svgTool, claudeSvgTool].includes(message.toolName)
+      ![svgTool, claudeSvgTool, insightTool, claudeInsightTool].includes(message.toolName)
     )
       continue;
     const saved = receipt.safeParse(message.details);
@@ -95,6 +102,7 @@ function latest(entries: SessionEntry[], requested: string) {
 
 export function registerSvgTool(pi: ExtensionAPI) {
   pi.registerTool({ ...svgDefinition(), modelOnlyAliases: [claudeSvgTool] });
+  pi.registerTool({ ...svgDefinition(insightTool), modelOnlyAliases: [claudeInsightTool] });
   const replayType = "indie-visualization";
   pi.on("context", (event) => {
     const messages = event.messages.filter((message) => message.role !== "custom" || message.customType !== replayType);

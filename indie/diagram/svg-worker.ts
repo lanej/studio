@@ -29,7 +29,8 @@ function staticSvg(input: string) {
     const attributes = root.replace(/"[^"]*"|'[^']*'/gu, "");
     const namespace = /\sxmlns\s*=/u.test(attributes) ? "" : ' xmlns="http://www.w3.org/2000/svg"';
     const fill = /\sfill\s*=/u.test(attributes) ? "" : ` fill="${colors.text}"`;
-    return `<svg${namespace}${fill}${root.slice(4)}`;
+    const color = /\scolor\s*=/u.test(attributes) ? "" : ` color="${colors.text}"`;
+    return `<svg${namespace}${fill}${color}${root.slice(4)}`;
   });
   return svg.replace(/<\/svg>$/u, `<style>${styles}</style></svg>`);
 }

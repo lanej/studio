@@ -17,7 +17,7 @@ export const diagramParameters = Type.Object(
     title: text(120),
     systemId: Type.String({
       ...id,
-      description: "ID of the software system in scope. All container nodes belong to this system.",
+      description: "System ID owning all containers.",
     }),
     view: Type.Optional(viewParameter),
     nodes: Type.Array(
@@ -26,11 +26,8 @@ export const diagramParameters = Type.Object(
           id,
           kind: Type.Union([Type.Literal("person"), Type.Literal("system"), Type.Literal("container")]),
           label: text(100),
-          detail: text(
-            1000,
-            "The role of this person or the responsibility of this software system, application or data store.",
-          ),
-          technology: Type.Optional(text(100, "Technology used by a container, when known.")),
+          detail: text(1000, "Person’s role or component responsibility."),
+          technology: Type.Optional(text(100, "Known container technology.")),
         },
         strict,
       ),
@@ -41,16 +38,14 @@ export const diagramParameters = Type.Object(
         {
           from: id,
           to: id,
-          label: text(100, "A verb phrase describing what the source does with the target."),
-          technology: Type.Optional(
-            text(100, "Protocol, API, event or data format used by this relationship, when known."),
-          ),
+          label: text(100, "Source-to-target verb phrase."),
+          technology: Type.Optional(text(100, "Known protocol, API, event or format.")),
         },
         strict,
       ),
       { maxItems: 48 },
     ),
-    question: Type.Optional(text(240, "Ask the user to choose an architectural element. Omit for an explanation.")),
+    question: Type.Optional(text(240, "Ask for a selection only.")),
   },
   strict,
 );
