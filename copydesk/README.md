@@ -30,6 +30,7 @@ Install with [lazy.nvim](https://github.com/folke/lazy.nvim):
 ```lua
 {
   "lanej/copydesk",
+  lazy = false,
   opts = {
     keymaps = {
       comment = "<localleader>cc", -- Normal and Visual mode
@@ -39,7 +40,7 @@ Install with [lazy.nvim](https://github.com/folke/lazy.nvim):
 }
 ```
 
-Use `opts = {}` for the defaults. Each action takes a replacement key sequence or `false` to disable it. Use `keymaps = false` to disable all mappings. For another plugin manager, call `require("copydesk").setup(opts)` during configuration. Setup with an options table configures future document buffers and does not open a connection.
+Use `opts = {}` for the defaults. Each action takes a replacement key sequence or `false` to disable it. Use `keymaps = false` to disable all mappings. For another plugin manager, call `require("copydesk").setup(opts)` during configuration. Setup configures future document buffers and starts conversation discovery. Set `auto_connect = false` in the options to keep conversation selection manual or on first use.
 
 | Option | Default | Action |
 | --- | --- | --- |
@@ -69,7 +70,9 @@ Use Neovim's `:write` to submit a revision-checked edit. Clean buffers follow ch
 
 ## Send messages from ordinary files
 
-This workflow does not need a specification, plan, Morris, Beads, or a document pane. Run `:CopydeskSession` (or `:CopydeskConnect`) to discover an existing Indie or compatible Codex conversation, or simply send, queue, or capture a reference from a disconnected editor. A single eligible conversation connects automatically without a selector. Multiple eligible conversations require explicit selection; zero eligible conversations leave the existing selection unchanged. The FZF-Lua selector shows the exact conversation, checkout and, when advertised by Indie, its Zellij session and terminal pane. The selector and destination labels use only provider glyphs (✦ for Indie,  for Codex) followed by the conversation name, with native IDs or terminal context for disambiguation. The selector uses the active Neovim colorscheme, with a green marker for the connected target, a folder for the checkout and a terminal for the Zellij location. It ranks the current checkout first, then the current Zellij session within that checkout, without automatically choosing between multiple candidates. Zellij is optional and never serves as the routing identity. Codex threads without verified terminal context remain selectable by native ID. A queued draft or captured references cannot be retargeted by switching sessions. Indie advertises its private Connect RPC endpoint by default (`integrations.conversationApi.enabled = false` opts out); Codex discovery requires an existing native app-server control socket with queue support. The Codex helper also requires Bun and Copydesk's installed dependencies (`bun install --frozen-lockfile` in this package). It never launches or resumes a conversation.
+When the plugin loads at Neovim startup, Copydesk looks for an existing Indie or compatible Codex conversation in the current checkout. It connects to a unique match and prefers a unique match in the current Zellij session when there are several in the checkout. If the preferred group is ambiguous, Lualine shows `Choose session`. If there is no match, Lualine shows `Disconnected`.
+
+Run `:CopydeskSession` (or `:CopydeskConnect`) to choose from all available checkouts. Sending, queueing, or capturing a reference without a destination also runs discovery. The selector shows the exact conversation, checkout, and advertised Zellij session and pane. A single eligible result connects without a selector. A queued draft or captured references stay bound to the original conversation. Indie advertises its private endpoint by default (`integrations.conversationApi.enabled = false` opts out). Codex discovery requires an existing native app-server control socket with queue support, Bun, and Copydesk's installed dependencies (`bun install --frozen-lockfile` in this package). Discovery uses existing sessions.
 
 | Command | Action |
 | --- | --- |
@@ -103,7 +106,7 @@ for key, command in pairs(bindings) do
 end
 ```
 
-Noice receives the standard Neovim notifications with info, warning, and error severity. Add this component to an existing Lualine section for a colored connection indicator, provider glyph and session title, pending count, and two four-cell delivery rails. The indicator is hidden until a conversation is selected; it signals the selected destination, not a persistent socket heartbeat. Reading the statusline does not load Copydesk.
+Noice receives the standard Neovim notifications with info, warning, and error severity. Add this component to an existing Lualine section for a colored connection indicator, provider glyph and session title, pending count, and two four-cell delivery rails. The indicator shows discovery, disconnection, and the selected destination. Copydesk checks the selected activation every five seconds and marks it offline if it stops responding. Indie shows `Copydesk waiting` until the editor checks in and returns to waiting after 15 seconds without a check-in. Reading the statusline does not load Copydesk.
 
 ```lua
 {
@@ -118,7 +121,7 @@ Noice receives the standard Neovim notifications with info, warning, and error s
 }
 ```
 
-The ↑ rail shows native admission (moving cell until a receipt, full when accepted); the ↓ rail reflects the last observed response state. An empty answer rail after admission means no answer has been observed. Receipt reconciliation updates these rails without replaying the message. The statusline never infers percentage completion or claims a queued message was answered. `:CopydeskLog` keeps the latest 100 events in memory for the current editor; the host retains the conversation. If your plugin manager lazy-loads Copydesk, load it on the commands above or call `require("copydesk").setup({})` at startup. The existing document flow is unchanged.
+The ↑ rail shows native admission (moving cell until a receipt, full when accepted); the ↓ rail reflects the last observed response state. An empty answer rail after admission means no answer has been observed. Receipt reconciliation updates these rails without replaying the message. The statusline never infers percentage completion or claims a queued message was answered. `:CopydeskLog` keeps the latest 100 events in memory for the current editor; the host retains the conversation. Load Copydesk at startup to see discovery in Lualine when Neovim opens. The existing document flow is unchanged.
 
 ## Integrate another host
 

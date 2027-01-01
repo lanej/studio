@@ -53,6 +53,7 @@ const defaultSymbols: typeof sageSymbols = {
 };
 const primaryStatus = new Set<string>([
   FooterStatus.Agents,
+  FooterStatus.Copydesk,
   FooterStatus.Bead,
   FooterStatus.Plan,
   FooterStatus.Morris,
@@ -255,6 +256,13 @@ export function renderSessionFooter(width: number, theme: Theme, session: Sessio
   const agentCount = clean(statuses.get(FooterStatus.Agents) ?? "");
   const agentStatus =
     agentCount === "" ? "" : theme.fg("syntaxType", `${agentGlyph} ${agentCount}`);
+  const copydesk = statuses.get(FooterStatus.Copydesk);
+  const copydeskStatus =
+    copydesk === "connected"
+      ? theme.fg("success", "● Copydesk connected")
+      : copydesk === "waiting"
+        ? theme.fg("muted", "○ Copydesk waiting")
+        : "";
   const role =
     specialist &&
     model.toLowerCase() !== specialist.role.toLowerCase() &&
@@ -276,6 +284,7 @@ export function renderSessionFooter(width: number, theme: Theme, session: Sessio
     unattendedStatus,
     morrisStatus,
     agentStatus,
+    copydeskStatus,
   ].reduce(
     (width, status) => width + (status === "" ? 0 : visibleWidth(status) + visibleWidth(separator)),
     0,
@@ -292,6 +301,7 @@ export function renderSessionFooter(width: number, theme: Theme, session: Sessio
     return value;
   };
 
+  const editor = fit(copydeskStatus);
   const badge = fit(identity);
   const reopen = fit(workspaceStatus);
   const unattended = fit(unattendedStatus);
@@ -369,6 +379,7 @@ export function renderSessionFooter(width: number, theme: Theme, session: Sessio
     reservedStatus.has(key) || value.trim() === "" ? [] : [fit(value)],
   );
   const left = [
+    editor,
     task,
     morris,
     unattended,

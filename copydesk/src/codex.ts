@@ -391,6 +391,28 @@ async function journalPath(id: string): Promise<string> {
   return join(path, "codex-" + createHash("sha256").update(id).digest("hex") + ".json");
 }
 
+async function targetEndpoint(path: string, target: SessionIdentity) {
+  const endpoint = await socketEndpoint(path);
+  if (target.provider !== "codex" || endpoint.generation !== target.generation) {
+    throw new Error("Codex endpoint generation changed");
+  }
+
+  return endpoint;
+}
+
+export async function probeCodexSession(
+  target: SessionIdentity,
+  path = socketPath(),
+): Promise<void> {
+  const endpoint = await targetEndpoint(path, target);
+  const conn = new CodexSocket(endpoint.path);
+  try {
+    await guard(conn, path, endpoint, target);
+  } finally {
+    conn.close();
+  }
+}
+
 export async function codexSubmission(
   submission: ConversationSubmission,
   send: boolean,
@@ -401,14 +423,7 @@ export async function codexSubmission(
     throw new Error("Missing Codex target");
   }
 
-  const endpoint = await socketEndpoint(path);
-  if (
-    submission.target.provider !== "codex" ||
-    endpoint.generation !== submission.target.generation
-  ) {
-    throw new Error("Codex endpoint generation changed");
-  }
-
+  const endpoint = await targetEndpoint(path, submission.target);
   const conn = new CodexSocket(endpoint.path);
   try {
     await guard(conn, path, endpoint, submission.target);

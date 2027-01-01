@@ -5,7 +5,7 @@ local body_limit, header_limit = 65536, 16384
 
 -- One connection per unary call. Identity belongs to the bearer registration,
 -- not to this short-lived socket. No transport failure proves rollback.
-function M.call(connection, method, request, callback, service)
+function M.call(connection, method, request, callback, service, attachment)
 	local ok, body = pcall(wire.encode, method .. "Request", request)
 	if not ok or #body > 33554432 then
 		vim.schedule(function()
@@ -185,7 +185,7 @@ function M.call(connection, method, request, callback, service)
 				finish(nil, { code = "protocol", message = failure })
 			end
 		end)
-		local packet = table.concat({
+		local headers_out = {
 			"POST /" .. (service or "editorinterop.v1.EditorInteropService") .. "/" .. method .. " HTTP/1.1",
 			"Host: localhost",
 			"Content-Type: application/json",
@@ -193,9 +193,11 @@ function M.call(connection, method, request, callback, service)
 			connection.bearerToken and ("Authorization: Bearer " .. connection.bearerToken) or "Accept: application/json",
 			"Content-Length: " .. tostring(#body),
 			"Connection: close",
-			"",
-			body,
-		}, "\r\n")
+		}
+		if attachment and attachment:match("^[%w%-]+$") then
+			table.insert(headers_out, "Copydesk-Attach: " .. attachment)
+		end
+		local packet = table.concat(headers_out, "\r\n") .. "\r\n\r\n" .. body
 		pipe:write(packet, function(write_error)
 			if write_error then
 				uncertain("Write failed before acknowledgment")

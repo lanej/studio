@@ -173,13 +173,17 @@ const readNativePreview = async (filetype: string) => {
 };
 try {
   await wait("rankRates");
+  await wait("Copydesk ● ✦ Shipping API review · shipping:4");
+  await waitAbsent("Session❯");
+  await capture("conversation-auto-connect");
+  send(":CopydeskDisconnect\r");
+  await wait("Copydesk ○ Disconnected");
   // Zero results must never connect; one result bypasses either selector.
-  send(":let g:copydesk_fixture_discovery = 'none' | CopydeskSession\r");
+  send("\r:let g:copydesk_fixture_discovery = 'none' | CopydeskSession\r");
   await wait("No reachable agent conversations");
   send("\r:let g:copydesk_fixture_discovery = 'single' | CopydeskSession\r");
   await wait("● ✦ Shipping API review · shipping:4");
   await waitAbsent("Session❯");
-  await capture("conversation-auto-connect");
   send("\r:CopydeskDisconnect\r");
   await wait("Disconnected");
   await waitAbsent("● ✦ Shipping API review");

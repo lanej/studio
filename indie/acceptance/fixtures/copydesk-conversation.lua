@@ -88,7 +88,6 @@ if vim.env.COPYDESK_FZF_LUA then
 		return original(rows, opts)
 	end
 end
-require("copydesk").setup({})
 local conversation = require("copydesk_conversation")
 _G.CopydeskStatus = function()
 	local text = conversation.statusline()
@@ -121,6 +120,7 @@ if vim.env.COPYDESK_LUALINE then
 	})
 end
 local root = vim.uv.fs_realpath(vim.uv.cwd())
+vim.g.copydesk_fixture_discovery = "single"
 local function target(provider, title, id, zellij)
 	return { codex = true, session = { identity = { provider = provider, project = root, conversationId = id, generation = "fixture" },
 		title = title, available = true, reason = "", zellij = zellij } }
@@ -135,6 +135,7 @@ conversation.codex_sessions = function(callback)
 	elseif scenario == "other" then callback({ codex })
 	else callback({ other, codex, indie }) end
 end
+conversation.codex_probe = function(_, callback) callback(true) end
 local retained
 local attempts = 0
 conversation.codex_call = function(_, method, value, callback)
@@ -160,3 +161,4 @@ conversation.codex_call = function(_, method, value, callback)
 			state = "SUBMISSION_STATE_ANSWERED", reason = "", responseId = "fixture-response" } })
 	end
 end
+require("copydesk").setup({})
