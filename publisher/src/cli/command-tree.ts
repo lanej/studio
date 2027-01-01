@@ -35,6 +35,7 @@ const capabilityTopics: Readonly<Partial<Record<Capability, string>>> = {
 };
 const commandTopics: Readonly<Partial<Record<string, string>>> = { "pr plan": "review", merge: "merge" };
 const optionHelp: Readonly<Record<string, string>> = {
+  "--no-review-intake": "Skip seeding the repository review-intake policy",
   "--base <ref>": "Target Git ref from the PR base",
   "--head <ref>": "Proposed Git ref (default: HEAD)",
   "--assessment <path>": "Assessment JSON pinned to the review briefing",

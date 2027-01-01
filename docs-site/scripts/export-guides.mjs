@@ -38,7 +38,7 @@ const pages = new Map([
     "activity", "agent-digests", "agent-messages", "api", "architecture",
     "categorization", "cli-output", "cli", "dashboard", "diagnostics",
     "issue-flows", "issues", "local-install", "merge-chains", "native-build",
-    "pi-guide", "polling-and-auto-merge", "pr-review-planning", "pr-submission", "rebase-repairs",
+    "pi-guide", "polling-and-auto-merge", "pr-review-planning", "review-contract-cookbook", "pr-submission", "rebase-repairs",
     "receipt-merges", "repository-policy", "retirement", "security",
     "subscriptions", "tracking",
   ].map((name) => [`publisher/docs/${name}.md`, `guides/publisher/${name}`]),

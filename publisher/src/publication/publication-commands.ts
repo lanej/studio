@@ -6,7 +6,13 @@ export const commands: CommandSpec[] = [
     route: "pr init",
     capability: "publication",
     description: "Initialize the local publication contract",
-    options: ["--derive", "--template <path>", "--sample-remote <remote>", "--sample-count <count>"],
+    options: [
+      "--derive",
+      "--template <path>",
+      "--sample-remote <remote>",
+      "--sample-count <count>",
+      "--no-review-intake",
+    ],
   },
   {
     path: "pr instructions",

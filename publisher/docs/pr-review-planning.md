@@ -133,6 +133,8 @@ A second assessor reviewed the dependency bump independently. The initial plan c
 
 ## Path-triggered evidence contracts
 
+See the [contract cookbook](review-contract-cookbook.md) for complete examples and repository-aware initialization.
+
 Version 3 policies may also declare `evidenceContracts`. These rules operate on the complete committed path diff, including deleted paths and both paths of a rename, not on the assessment's selected findings or the path preview. They do not raise the description level. Multiple matched contracts are cumulative. Policies are read from the target commit; a proposed change cannot remove an active requirement.
 
 Define a contract in terms of named evidence tables and a requirement that refers to their IDs. A table's ordered fields describe the visible Markdown columns and the values each row must contain. For example:
