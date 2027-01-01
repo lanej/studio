@@ -2,7 +2,12 @@ import { test, expect } from "bun:test";
 import { serviceDefinition, startService } from "../src/install/service.js";
 import { serviceCommand } from "../src/install/config.js";
 import { packageRoot, workerModule } from "../src/package-root.js";
-import { buildNative, validNativeCompiler, compilerRevision, compilerSource } from "../scripts/build-native.js";
+import {
+  buildNative,
+  validNativeCompiler,
+  compilerRevision,
+  compilerSource,
+} from "../scripts/build-native.js";
 import { join, resolve } from "node:path";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { publisherConfig, publisherState } from "../src/paths.js";
@@ -52,9 +57,13 @@ test("fresh state uses Publisher paths while existing installations retain their
     await writeFile(join(configHome, "octo-manager/config.json"), "{}");
     expect(publisherState(undefined, {}, home)).toBe(legacy);
     expect(publisherConfig(configHome)).toBe(join(configHome, "octo-manager/config.json"));
-    expect(publisherState(undefined, { OCTO_MANAGER_STATE: "/legacy", PUBLISHER_STATE: "/canonical" }, home)).toBe(
-      "/canonical",
-    );
+    expect(
+      publisherState(
+        undefined,
+        { OCTO_MANAGER_STATE: "/legacy", PUBLISHER_STATE: "/canonical" },
+        home,
+      ),
+    ).toBe("/canonical");
     expect(publisherState("/explicit", { PUBLISHER_STATE: "/canonical" }, home)).toBe("/explicit");
     await mkdir(candidate);
     expect(() => publisherState(undefined, {}, home)).toThrow("both state directories");
@@ -93,6 +102,7 @@ test("native release reuse requires the selected compiler provenance", () => {
     { ...metadata, revision: "1.4.5" },
     { ...metadata, source: "unknown" },
     { ...metadata, sha256: "unknown" },
-  ])
+  ]) {
     expect(validNativeCompiler(invalid)).toBe(false);
+  }
 });

@@ -73,7 +73,10 @@ test("expired and near-expiry access tokens require Codex-owned refresh", async 
   fixture(async (directory) => {
     for (const seconds of [-1, 0, 299, 300]) {
       await writeFile(join(directory, "auth.json"), auth(accessToken(now / 1000 + seconds)));
-      await assert.rejects(new CodexSessionReference(directory, () => now).read("openai-codex"), /needs refreshing/);
+      await assert.rejects(
+        new CodexSessionReference(directory, () => now).read("openai-codex"),
+        /needs refreshing/,
+      );
     }
   }));
 test("missing, unsupported, malformed and cancelled credentials expose no source text", async () =>

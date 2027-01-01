@@ -100,7 +100,10 @@ await test("native Pi trust gates automatic diagnostics, LSP queries and rename 
         path: "main.rs",
         edits: [{ oldText: "fn main() {}", newText: "fn main() { panic!() }" }],
       };
-      for (const args of [replacement, ...["", " \t\n", false].map((reason) => ({ ...replacement, reason }))]) {
+      for (const args of [
+        replacement,
+        ...["", " \t\n", false].map((reason) => ({ ...replacement, reason })),
+      ]) {
         const rejected = await context.executeTool("edit", args);
         assert.equal(rejected.isError, true);
         assert.match(JSON.stringify(rejected.result.content), /reason/u);
@@ -113,7 +116,10 @@ await test("native Pi trust gates automatic diagnostics, LSP queries and rename 
         newText: "fn main() { let _value = 1; }",
       });
       assert.equal(edited.isError, false);
-      assert.equal(await readFile(join(root, "main.rs"), "utf8"), "fn main() { let _value = 1; }\n");
+      assert.equal(
+        await readFile(join(root, "main.rs"), "utf8"),
+        "fn main() { let _value = 1; }\n",
+      );
       assert.match(JSON.stringify(edited.result.content), /project trust/u);
       const numeric = await context.executeTool("edit", {
         reason: "Exercise a syntax-only edit in an untrusted project.",
@@ -147,7 +153,11 @@ await test("native Pi trust gates automatic diagnostics, LSP queries and rename 
         assert.equal(result.isError, true);
         assert.match(JSON.stringify(result.result.content), /project trust/u);
       }
-      await assert.rejects(access(marker), /ENOENT/u, "untrusted operations must never launch the executable");
+      await assert.rejects(
+        access(marker),
+        /ENOENT/u,
+        "untrusted operations must never launch the executable",
+      );
       // Native implicit trust alone must not authorize execution; an operator approval enables the same executable.
       settings.setProjectTrusted(true);
       assert.equal(context.isProjectTrusted(), true);
@@ -155,7 +165,11 @@ await test("native Pi trust gates automatic diagnostics, LSP queries and rename 
         action: "diagnostics",
         path: "main.rs",
       });
-      assert.equal(implicit.isError, true, "native implicit trust is not project execution approval");
+      assert.equal(
+        implicit.isError,
+        true,
+        "native implicit trust is not project execution approval",
+      );
       await assert.rejects(access(marker), /ENOENT/u);
       const approval = session.extensionRunner.getCommand("lsp-trust");
       assert.ok(approval !== undefined);
@@ -189,7 +203,11 @@ await test("native Pi trust gates automatic diagnostics, LSP queries and rename 
         action: "diagnostics",
         path: "main.rs",
       });
-      assert.equal(await readFile(marker, "utf8"), "executed", "recorded native approval must enable server startup");
+      assert.equal(
+        await readFile(marker, "utf8"),
+        "executed",
+        "recorded native approval must enable server startup",
+      );
       settings.setProjectTrusted(false);
       await rm(marker);
       const revoked = await context.executeTool(lspTool, {
@@ -207,12 +225,24 @@ await test("native Pi trust gates automatic diagnostics, LSP queries and rename 
       session.dispose();
     }
   } finally {
-    if (previousPath === undefined) delete process.env["PATH"];
-    else process.env["PATH"] = previousPath;
-    if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = previousConfig;
-    if (previousAgentDir === undefined) delete process.env["PI_CODING_AGENT_DIR"];
-    else process.env["PI_CODING_AGENT_DIR"] = previousAgentDir;
+    if (previousPath === undefined) {
+      delete process.env["PATH"];
+    } else {
+      process.env["PATH"] = previousPath;
+    }
+
+    if (previousConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = previousConfig;
+    }
+
+    if (previousAgentDir === undefined) {
+      delete process.env["PI_CODING_AGENT_DIR"];
+    } else {
+      process.env["PI_CODING_AGENT_DIR"] = previousAgentDir;
+    }
+
     await rm(root, { recursive: true, force: true });
   }
 });

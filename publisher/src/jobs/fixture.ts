@@ -43,14 +43,22 @@ async function git(cwd: string, args: string[], signal?: AbortSignal): Promise<s
 async function safeFile(path: string): Promise<string> {
   const file = join(path, policyFile);
   const info = await lstat(file);
-  if (!info.isFile() || info.isSymbolicLink() || info.size > 4096) throw new Error("Invalid fixture policy file");
+  if (!info.isFile() || info.isSymbolicLink() || info.size > 4096) {
+    throw new Error("Invalid fixture policy file");
+  }
+
   return file;
 }
 
-export async function createFixture(directory: string): Promise<{ path: string; conflict: string }> {
+export async function createFixture(
+  directory: string,
+): Promise<{ path: string; conflict: string }> {
   const parent = join(directory, "fixtures");
   await mkdir(parent, { recursive: true, mode: 0o700 });
-  if ((await lstat(parent)).isSymbolicLink()) throw new Error("Fixture directory must not be a symlink");
+  if ((await lstat(parent)).isSymbolicLink()) {
+    throw new Error("Fixture directory must not be a symlink");
+  }
+
   const path = await mkdtemp(join(parent, "attempt-"));
   try {
     await git(path, ["init", "-b", "main"]);
@@ -76,10 +84,15 @@ export async function createFixture(directory: string): Promise<{ path: string; 
     try {
       await git(path, ["merge", "--no-commit", "source"]);
     } catch (error) {
-      if (!(error instanceof Error) || !("code" in error) || error.code !== 1) throw error;
+      if (!(error instanceof Error) || !("code" in error) || error.code !== 1) {
+        throw error;
+      }
     }
     const unmerged = await git(path, ["diff", "--name-only", "--diff-filter=U"]);
-    if (unmerged !== policyFile) throw new Error("Fixture did not produce the expected Git conflict");
+    if (unmerged !== policyFile) {
+      throw new Error("Fixture did not produce the expected Git conflict");
+    }
+
     return { path, conflict: await readFile(join(path, policyFile), "utf8") };
   } catch (error) {
     await rm(path, { recursive: true, force: true });
@@ -92,19 +105,28 @@ export async function readConflict(path: string): Promise<{ brief: string; conte
 }
 
 export async function writeResolution(path: string, policy: unknown): Promise<string> {
-  if (policy === null || typeof policy !== "object" || Array.isArray(policy))
+  if (policy === null || typeof policy !== "object" || Array.isArray(policy)) {
     throw new Error("Policy must be a JSON object");
+  }
+
   const bytes = JSON.stringify(policy);
-  if (bytes.length > 2048) throw new Error("Policy is too large");
+  if (bytes.length > 2048) {
+    throw new Error("Policy is too large");
+  }
+
   await writeFile(await safeFile(path), bytes + "\n");
   return "Policy written. Run validate_resolution before finishing.";
 }
 
-export async function validateResolution(path: string): Promise<{ valid: boolean; reason: string }> {
+export async function validateResolution(
+  path: string,
+): Promise<{ valid: boolean; reason: string }> {
   try {
     const parsed: unknown = JSON.parse(await readFile(await safeFile(path), "utf8"));
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
       return { valid: false, reason: "Resolution must be valid JSON without conflict markers" };
+    }
+
     const value: Record<string, unknown> = Object.fromEntries(Object.entries(parsed));
     const valid =
       Object.keys(value).sort().join() === Object.keys(expected).sort().join() &&
@@ -114,7 +136,10 @@ export async function validateResolution(path: string): Promise<{ valid: boolean
       .split("\n")
       .filter(Boolean)
       .map((line) => line.slice(3));
-    if (paths.some((file) => file !== policyFile)) return { valid: false, reason: "Unrelated fixture paths changed" };
+    if (paths.some((file) => file !== policyFile)) {
+      return { valid: false, reason: "Unrelated fixture paths changed" };
+    }
+
     return {
       valid,
       reason: valid
@@ -128,13 +153,24 @@ export async function validateResolution(path: string): Promise<{ valid: boolean
 
 export async function finishFixture(path: string, signal?: AbortSignal): Promise<string> {
   const validation = await validateResolution(path);
-  if (!validation.valid) throw new Error(validation.reason);
+  if (!validation.valid) {
+    throw new Error(validation.reason);
+  }
+
   signal?.throwIfAborted();
   await git(path, ["add", policyFile], signal);
   await git(path, ["commit", "-m", "resolve retry policy conflict"], signal);
-  if ((await git(path, ["status", "--porcelain"], signal)) !== "") throw new Error("Fixture is not clean after merge");
-  const parents = (await git(path, ["rev-list", "--parents", "-n", "1", "HEAD"], signal)).split(" ");
-  if (parents.length !== 3) throw new Error("Resolution did not create a merge commit");
+  if ((await git(path, ["status", "--porcelain"], signal)) !== "") {
+    throw new Error("Fixture is not clean after merge");
+  }
+
+  const parents = (await git(path, ["rev-list", "--parents", "-n", "1", "HEAD"], signal)).split(
+    " ",
+  );
+  if (parents.length !== 3) {
+    throw new Error("Resolution did not create a merge commit");
+  }
+
   return JSON.stringify({ policy: expected, mergeCommit: parents[0], clean: true });
 }
 
@@ -142,7 +178,9 @@ export async function removeFixture(directory: string, path: string): Promise<vo
   if (
     dirname(resolve(path)) !== resolve(directory, "fixtures") ||
     path.split("/").at(-1)?.startsWith("attempt-") !== true
-  )
+  ) {
     throw new Error("Refusing cleanup outside owned fixtures");
+  }
+
   await rm(path, { recursive: true, force: true });
 }

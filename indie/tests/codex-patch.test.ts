@@ -31,7 +31,12 @@ import { applyPatch, replaceText } from "../model-tools/operations.ts";
 import { shellColorAnsi } from "../model-tools/shell-palette.ts";
 import { registerSearchRendering } from "../model-tools/search-renderer.ts";
 
-async function patchSession(cwd: string, t: TestContext, tools: string[], register: (pi: ExtensionAPI) => void) {
+async function patchSession(
+  cwd: string,
+  t: TestContext,
+  tools: string[],
+  register: (pi: ExtensionAPI) => void,
+) {
   const services = await createAgentSessionServices({
     cwd,
     agentDir: cwd,
@@ -70,6 +75,7 @@ async function patchSession(cwd: string, t: TestContext, tools: string[], regist
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
     },
   });
+
   return {
     session,
     ctx: session.extensionRunner.createToolContext("codex", undefined),
@@ -90,11 +96,17 @@ await test(
     const deleted = join(cwd, "obsolete.txt");
     await writeFile(deleted, "old\n");
     await writeFile(join(cwd, "bunfig.toml"), 'preload = ["./fixture-preload.mjs"]');
-    await writeFile(join(cwd, "fixture-preload.mjs"), 'throw new Error("unexpected checkout preload")');
+    await writeFile(
+      join(cwd, "fixture-preload.mjs"),
+      'throw new Error("unexpected checkout preload")',
+    );
     let blocked = true;
     const { ctx } = await patchSession(cwd, t, ["bash"], (pi) => {
       pi.on("tool_call", (event) => {
-        if (blocked && event.toolName === "bash") return { block: true, reason: "Bash is blocked in this session" };
+        if (blocked && event.toolName === "bash") {
+          return { block: true, reason: "Bash is blocked in this session" };
+        }
+
         return undefined;
       });
     });
@@ -133,11 +145,16 @@ async function conversationFixture(t: TestContext) {
   initTheme("dark", false);
   const cwd = await mkdtemp(join(tmpdir(), "studio-patch-rendering-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  const { ctx, session } = await patchSession(cwd, t, ["read", "edit", "write", "bash", "grep"], (pi) => {
-    registerCodeIntelligence(pi);
-    registerSearchRendering(pi);
-    registerModelTools(pi);
-  });
+  const { ctx, session } = await patchSession(
+    cwd,
+    t,
+    ["read", "edit", "write", "bash", "grep"],
+    (pi) => {
+      registerCodeIntelligence(pi);
+      registerSearchRendering(pi);
+      registerModelTools(pi);
+    },
+  );
   const ui = new TuiMainScreen(new ProcessTerminal());
   const component = (name: string, args: object) => {
     const renderers = session.extensionRunner.resolveToolRenderers(
@@ -145,8 +162,18 @@ async function conversationFixture(t: TestContext) {
       () => session.getToolDefinition(name) ?? session.extensionRunner.getToolDefinition(name),
     );
     assert.ok(renderers !== undefined, name);
-    return new ToolExecutionComponent(name, randomUUID(), args, { showImages: false }, renderers, ui, cwd);
+
+    return new ToolExecutionComponent(
+      name,
+      randomUUID(),
+      args,
+      { showImages: false },
+      renderers,
+      ui,
+      cwd,
+    );
   };
+
   return {
     cwd,
     ctx,
@@ -188,11 +215,16 @@ await test("shell calls preview a GitHub Markdown body and expand to the origina
     assert.doesNotMatch(preview, /EOF|## Acceptance|\*\*saved draft\*\*/u);
     assert.match(preview, /≈\d+ tokens · 1\.4s/u);
     assert.match(preview, /https:\/\/example\.org\/issues\/42/u);
-    if (name === "shell_command") assert.match(preview, /cd -- .*checkout/u);
+    if (name === "shell_command") {
+      assert.match(preview, /cd -- .*checkout/u);
+    }
+
     assert.ok(call.render(44).every((line) => visibleWidth(line) <= 44));
     call.setExpanded(true);
     const source = plain(call, 120);
-    for (const line of command.split("\n")) assert.ok(source.includes(line));
+    for (const line of command.split("\n")) {
+      assert.ok(source.includes(line));
+    }
     call.setExpanded(false);
     assert.equal(plain(call, 120), preview);
   }
@@ -224,7 +256,9 @@ await test("shell tools keep heredoc syntax when expanding to the original sourc
   ] as const) {
     const tagged = component(name, args);
     const original = plain(tagged, 100);
-    for (const line of command.split("\n")) assert.ok(original.includes(line.replaceAll("\t", "   ")));
+    for (const line of command.split("\n")) {
+      assert.ok(original.includes(line.replaceAll("\t", "   ")));
+    }
     tagged.setArgsComplete();
     const preview = tagged.render(100).join("\n");
     assert.match(stripTerminalSequences(preview), /<<'PY' \(timeout 35s\)/u);
@@ -244,6 +278,7 @@ await test("shell tools keep heredoc syntax when expanding to the original sourc
         assert.equal(colored, preview);
         assert.doesNotMatch(transcript, /^\s*(?:PY|SQL|SH)\s*$/mu);
       }
+
       for (const [role, token] of [
         ["syntaxKeyword", "from"],
         ["syntaxNumber", "12"],
@@ -256,7 +291,10 @@ await test("shell tools keep heredoc syntax when expanding to the original sourc
         ["syntaxKeyword", "if"],
         ["syntaxString", "'done'"],
       ] as const) {
-        assert.ok(colored.includes(theme.fg(role, token)), `${name} expanded=${String(expanded)}: ${token}`);
+        assert.ok(
+          colored.includes(theme.fg(role, token)),
+          `${name} expanded=${String(expanded)}: ${token}`,
+        );
       }
       assert.ok(tagged.render(24).every((line) => visibleWidth(line) <= 24));
     }
@@ -276,6 +314,7 @@ await test("shell tools keep heredoc syntax when expanding to the original sourc
         assert.match(preview, /## Review/u);
         assert.match(preview, /\*\*this\*\*/u);
       }
+
       call.setExpanded(true);
       assert.equal(plain(call, 100), original);
     }
@@ -297,13 +336,21 @@ await test("shell tools color Python heredocs from their marker or output file a
       const original = plain(call, 100);
       call.setArgsComplete();
       const colored = call.render(100).join("\n");
-      assert.ok(colored.includes(ctx.ui.theme.fg("syntaxKeyword", "import")), `${name} ${marker} keyword`);
-      assert.ok(colored.includes(ctx.ui.theme.fg("syntaxString", '"ready"')), `${name} ${marker} string`);
+      assert.ok(
+        colored.includes(ctx.ui.theme.fg("syntaxKeyword", "import")),
+        `${name} ${marker} keyword`,
+      );
+      assert.ok(
+        colored.includes(ctx.ui.theme.fg("syntaxString", '"ready"')),
+        `${name} ${marker} string`,
+      );
       assert.match(stripTerminalSequences(colored), /echo finished/u);
       assert.ok(call.render(24).every((line) => visibleWidth(line) <= 24));
       call.setExpanded(true);
       assert.equal(plain(call, 100), original);
-      for (const line of command.split("\n")) assert.ok(original.includes(line));
+      for (const line of command.split("\n")) {
+        assert.ok(original.includes(line));
+      }
       call.setExpanded(false);
       assert.equal(call.render(100).join("\n"), colored);
     }
@@ -329,8 +376,12 @@ await test("shell aliases share the shell prompt and file tools keep their invok
     const call = component(name, args);
     call.setArgsComplete();
     const heading = plain(call, 80).trimStart();
-    if ("command" in args) assert.ok(heading.startsWith(`$ ${command}`), heading);
-    else assert.ok(heading.startsWith(name), heading);
+    if ("command" in args) {
+      assert.ok(heading.startsWith(`$ ${command}`), heading);
+    } else {
+      assert.ok(heading.startsWith(name), heading);
+    }
+
     assert.ok(heading.includes(subject), heading);
   }
 });
@@ -396,12 +447,16 @@ await test("Codex shows JavaScript matches from a home-relative search directory
 
   const [highlighted] = highlightCode(source, "javascript");
   assert.ok(highlighted !== undefined && highlighted !== source);
-  const tokens = Math.ceil(("shell_command".length + JSON.stringify(args).length) / 4) + Math.ceil(text.length / 4);
+  const tokens =
+    Math.ceil(("shell_command".length + JSON.stringify(args).length) / 4) +
+    Math.ceil(text.length / 4);
   for (const expanded of [false, true, false]) {
     shell.setExpanded(expanded);
     const label = expanded ? path : "rpc-mode.js";
     const rows = shell.render(160);
-    const row = rows.find((line) => stripTerminalSequences(line).trimStart().startsWith(`${label}:551:${source}`));
+    const row = rows.find((line) =>
+      stripTerminalSequences(line).trimStart().startsWith(`${label}:551:${source}`),
+    );
     assert.ok(row !== undefined, "Expected a complete search result row");
     assert.ok(row.includes(theme.fg("accent", label)), "Expected the search path color");
     assert.ok(row.includes(theme.fg("muted", ":551:")), "Expected a muted line number");
@@ -432,7 +487,9 @@ await test("native shell styles follow compact search paths and restore full pat
   for (const expanded of [false, true, false]) {
     search.setExpanded(expanded);
     const label = expanded ? filename : "error.ts";
-    const row = search.render(100).find((line) => stripTerminalSequences(line).trim() === `${label}:3: error`);
+    const row = search
+      .render(100)
+      .find((line) => stripTerminalSequences(line).trim() === `${label}:3: error`);
     assert.ok(row !== undefined);
     assert.ok(row.includes(shellColorAnsi(theme, 2, false) + label));
     assert.ok(row.includes(`${shellColorAnsi(theme, 1, false)}error`));
@@ -472,11 +529,12 @@ await test("compact shell and grep paths distinguish matches across the entire r
     const expanded = plain(search, 100)
       .split("\n")
       .map((row) => row.trim());
-    for (const record of text.split("\n"))
+    for (const record of text.split("\n")) {
       assert.ok(
         expanded.some((row) => row.startsWith(record)),
         record,
       );
+    }
     assert.deepEqual(result.content, [{ type: "text", text }]);
   }
 });
@@ -494,11 +552,12 @@ await test("Codex shell excerpts preserve the first source line's indentation", 
     for (const expanded of [false, true]) {
       shell.setExpanded(expanded);
       const rows = shell.render(80).map((row) => stripTerminalSequences(row).trimEnd());
-      for (const line of source)
+      for (const line of source) {
         assert.ok(
           rows.some((row) => row.endsWith(line)),
           `${command}: missing indentation on ${line.trimStart()}`,
         );
+      }
     }
   }
 });
@@ -526,13 +585,28 @@ await test("finished shells align size, hidden rows and slow duration on the com
       shell.setExpanded(expanded);
       const rows = shell.render(100);
       const display = stripTerminalSequences(rows.join("\n"));
-      const heading = rows.findIndex((row) => stripTerminalSequences(row).trimStart().startsWith("$ printf lines"));
+      const heading = rows.findIndex((row) =>
+        stripTerminalSequences(row).trimStart().startsWith("$ printf lines"),
+      );
       assert.ok(heading >= 0);
       const header = rows[heading] ?? "";
-      const label = [...(expanded ? [] : ["1 more line"]), size, ...(durationMs === 1000 ? ["1.0s"] : [])].join(" · ");
-      assert.deepEqual(stripTerminalSequences(header).trim().split(/ {2,}/u), ["$ printf lines", label]);
-      assert.ok(header.includes(inlayText(theme, label)), "Shell metadata uses Studio's inlay foreground");
-      assert.equal(stripTerminalSequences(rows[heading + 1] ?? "").trim(), expanded ? "first" : "two");
+      const label = [
+        ...(expanded ? [] : ["1 more line"]),
+        size,
+        ...(durationMs === 1000 ? ["1.0s"] : []),
+      ].join(" · ");
+      assert.deepEqual(stripTerminalSequences(header).trim().split(/ {2,}/u), [
+        "$ printf lines",
+        label,
+      ]);
+      assert.ok(
+        header.includes(inlayText(theme, label)),
+        "Shell metadata uses Studio's inlay foreground",
+      );
+      assert.equal(
+        stripTerminalSequences(rows[heading + 1] ?? "").trim(),
+        expanded ? "first" : "two",
+      );
       assert.doesNotMatch(display, /ctrl\+[oy]|earlier lines|to expand|Took/u);
       assert.equal(display.includes("first"), expanded);
       assert.match(display, /last/u);
@@ -551,7 +625,9 @@ await test("finished shells align size, hidden rows and slow duration on the com
   const truncated = `${text}\n\n[Showing lines 15-20. Full output: ${path}]`;
   for (const isError of [false, true]) {
     second.updateResult({
-      content: [{ type: "text", text: isError ? `${truncated}\n\nCommand exited with code 2` : truncated }],
+      content: [
+        { type: "text", text: isError ? `${truncated}\n\nCommand exited with code 2` : truncated },
+      ],
       details: {
         fullOutputPath: path,
         truncation: {
@@ -639,22 +715,35 @@ await test("shell failures move only Pi's final exit notice into the command met
     for (const message of ["Command timed out after 5 seconds", `${trailer}\nerror detail`]) {
       shell.updateResult({ content: [{ type: "text", text: message }], isError: true });
       assert.doesNotMatch(plain(shell, 100), /\bexit 2\b/u);
-      for (const line of message.split("\n")) assert.ok(plain(shell, 100).includes(line));
+      for (const line of message.split("\n")) {
+        assert.ok(plain(shell, 100).includes(line));
+      }
     }
     shell.updateResult({ content: [{ type: "text", text: trailer }], isError: true });
-    assert.match(plain(shell, 10), /exit 2/u, "Prioritize a nonzero exit over the token estimate in a narrow pane");
+    assert.match(
+      plain(shell, 10),
+      /exit 2/u,
+      "Prioritize a nonzero exit over the token estimate in a narrow pane",
+    );
   }
 
   const missing = component("bash", { command: "x" });
   missing.setArgsComplete();
-  missing.updateResult({ content: [{ type: "text", text: "err\n\nCommand exited with code 127" }], isError: true });
+  missing.updateResult({
+    content: [{ type: "text", text: "err\n\nCommand exited with code 127" }],
+    isError: true,
+  });
   for (const width of [8, 5]) {
     const rendered = missing.render(width);
     assert.ok(rendered.every((row) => visibleWidth(row) <= width));
     const rows = rendered.map((row) => stripTerminalSequences(row).trim()).filter(Boolean);
     assert.equal(rows[0], "$ x");
     assert.equal(rows.at(-1), "err");
-    assert.equal(rows.slice(1, -1).join("").replaceAll(" ", ""), "exit127", "Wrap the complete exit status");
+    assert.equal(
+      rows.slice(1, -1).join("").replaceAll(" ", ""),
+      "exit127",
+      "Wrap the complete exit status",
+    );
   }
 });
 
@@ -662,7 +751,9 @@ await test("slow failed shells prioritize elapsed time and any reported exit cod
   const { component } = await conversationFixture(t);
   const shell = component("bash", { command: "rg pattern" });
   const result = {
-    content: [{ type: "text", text: "one\ntwo\nthree\nfour\nfive\nsix\n\nCommand exited with code 2" }],
+    content: [
+      { type: "text", text: "one\ntwo\nthree\nfour\nfive\nsix\n\nCommand exited with code 2" },
+    ],
     isError: true,
   };
   shell.setArgsComplete();
@@ -673,7 +764,10 @@ await test("slow failed shells prioritize elapsed time and any reported exit cod
     assert.equal(command, "$ rg pattern");
     const fields = status?.split(" · ") ?? [];
     assert.match(fields.pop() ?? "", /^≈\d+ tokens$/u);
-    assert.deepEqual(fields, durationMs === 1000 ? ["exit 2", "1.0s", "1 more line"] : ["exit 2", "1 more line"]);
+    assert.deepEqual(
+      fields,
+      durationMs === 1000 ? ["exit 2", "1.0s", "1 more line"] : ["exit 2", "1 more line"],
+    );
     assert.equal(firstOutput?.trim(), "two");
   }
 
@@ -684,13 +778,22 @@ await test("slow failed shells prioritize elapsed time and any reported exit cod
   assert.equal(firstOutput?.trim(), "two");
 
   shell.updateResult({
-    content: [{ type: "text", text: "one\ntwo\nthree\nfour\nfive\nsix\n\nCommand timed out after 1 second" }],
+    content: [
+      {
+        type: "text",
+        text: "one\ntwo\nthree\nfour\nfive\nsix\n\nCommand timed out after 1 second",
+      },
+    ],
     isError: true,
     durationMs: 1000,
   });
   const timeout = plain(shell, 14).trim().split("\n");
   assert.equal(timeout[0]?.trim(), "$ rg pattern");
-  assert.equal(timeout[1]?.trim(), "1.0s", "Elapsed time outranks the hidden count when no exit code was reported");
+  assert.equal(
+    timeout[1]?.trim(),
+    "1.0s",
+    "Elapsed time outranks the hidden count when no exit code was reported",
+  );
 });
 
 await test("retained shell commands attach metadata after the last command line and preserve interior blank lines", async (t) => {
@@ -737,7 +840,11 @@ await test("resizing keeps natural command wrapping and continues metadata only 
       .trim()
       .split("\n")
       .map((row) => row.trim());
-    assert.deepEqual(rows, [...(natural.get(width) ?? []), "O1"], "Streaming output follows the command immediately");
+    assert.deepEqual(
+      rows,
+      [...(natural.get(width) ?? []), "O1"],
+      "Streaming output follows the command immediately",
+    );
   }
   shell.updateResult({
     content: [{ type: "text", text: "O1\nO2\nO3\nO4\nO5\nO6" }],
@@ -757,24 +864,48 @@ await test("resizing keeps natural command wrapping and continues metadata only 
         firstOutput,
       );
       const statusRow = header.at(-1) ?? "";
-      const match = /(?:^ *| {2,})((?:1 more line|≈\d+ tokens|1\.3s)(?: · (?:≈\d+ tokens|1\.3s))*)$/u.exec(statusRow);
+      const match =
+        /(?:^ *| {2,})((?:1 more line|≈\d+ tokens|1\.3s)(?: · (?:≈\d+ tokens|1\.3s))*)$/u.exec(
+          statusRow,
+        );
       const command = header.map((row) => row.trim());
       if (match) {
         assert.equal(visibleWidth(statusRow), width - 1, "Right-align to the last content cell");
         const before = statusRow.slice(0, match.index).trim();
-        if (before !== "") command[command.length - 1] = before;
-        else command.pop();
+        if (before !== "") {
+          command[command.length - 1] = before;
+        } else {
+          command.pop();
+        }
       }
-      assert.deepEqual(command, natural.get(width), `Preserve the full command at ${String(width)} columns`);
+
+      assert.deepEqual(
+        command,
+        natural.get(width),
+        `Preserve the full command at ${String(width)} columns`,
+      );
       if (width >= exactFit - 1) {
         assert.match(statusRow, /≈\d+ tokens/u);
         assert.match(statusRow, /1\.3s/u);
         assert.equal(statusRow.includes("1 more line"), !expanded);
       }
-      if (width === 160) assert.match(statusRow, /界 {2,}(?:1 more line|≈)/u);
-      if (width === exactFit) assert.match(statusRow.trim(), /^(?:1 more line|≈)/u);
-      if (width === 6) assert.equal(match?.[1], "1.3s", "Four content cells fit the elapsed field");
-      if (width === 5) assert.equal(match, null, "Three content cells cannot fit a whole field");
+
+      if (width === 160) {
+        assert.match(statusRow, /界 {2,}(?:1 more line|≈)/u);
+      }
+
+      if (width === exactFit) {
+        assert.match(statusRow.trim(), /^(?:1 more line|≈)/u);
+      }
+
+      if (width === 6) {
+        assert.equal(match?.[1], "1.3s", "Four content cells fit the elapsed field");
+      }
+
+      if (width === 5) {
+        assert.equal(match, null, "Three content cells cannot fit a whole field");
+      }
+
       assert.deepEqual(
         rows
           .slice(firstOutput)
@@ -799,141 +930,145 @@ function assertPatchTitle(view: string) {
   assert.doesNotMatch(view, /^\s*(?:edit|Edit)\s/mu);
 }
 
-await test("apply_patch and Edit show the invoked name above the same contextual diff", processDeadline, async (t) => {
-  const { cwd, ctx, component } = await conversationFixture(t);
-  const path = "rates.ts";
-  const before = "  value += 25;";
-  const after = "  value += 50;";
-  const original = [
-    "export function computeRate(value: number) {",
-    ...Array.from({ length: 7 }, (_, i) => `  value += ${String(i + 1)};`),
-    before,
-    "  return value;",
-    "}",
-    "",
-  ].join("\n");
-  const file = join(cwd, path);
-  await writeFile(file, original);
-  const replacement = {
-    file_path: path,
-    old_string: before,
-    new_string: after,
-    reason: "Apply the new rate.",
-  };
-  const claude = component("Edit", replacement);
-  const edit = await replaceText(ctx, {
-    path,
-    oldText: before,
-    newText: after,
-    replaceAll: false,
-    reason: replacement.reason,
-  });
-  assert.equal(edit.isError, false);
-  claude.setArgsComplete();
-  claude.updateResult(edit);
-  assert.equal(await readFile(file, "utf8"), original.replace(before, after));
-  await writeFile(file, original);
-  const patch = [
-    "*** Begin Patch",
-    `*** Update File: ${path}`,
-    `*** Reason: ${replacement.reason}`,
-    "@@",
-    `-${before}`,
-    `+${after}`,
-    "*** End Patch",
-  ].join("\n");
-  const codex = component("apply_patch", {
-    patch: "*** Begin Patch\n*** Update File: rates.ts\n@@",
-  });
-  codex.setExpanded(true);
-  const preview = plain(codex, 62);
-  assertPatchTitle(preview);
-  assert.match(preview, /rates\.ts/u);
-  assert.doesNotMatch(preview, /\*\*\* (?:Begin Patch|Update File)|25 → 50/u);
-  codex.updateArgs({ patch });
-  assert.match(plain(codex, 62), /rates\.ts[^\n]+Apply the new rate\./u);
-  codex.setArgsComplete();
-  const patched = await applyPatch(ctx, patch);
-  assert.equal(patched.isError, false);
-  assert.equal(await readFile(file, "utf8"), original.replace(before, after));
-  // Rendering a retained transcript must use the change that ran even after the file disappears.
-  await rm(file);
-  codex.updateResult(patched);
-  for (const expanded of [false, true]) {
-    claude.setExpanded(expanded);
-    codex.setExpanded(expanded);
-    for (const width of [62, 132]) {
-      const view = plain(codex, width);
-      const canonical = plain(claude, width);
-      assertPatchTitle(view);
-      assert.match(view, /rates\.ts[^\n]+Apply the new rate\./u);
-      assert.match(canonical.trimStart(), /^Edit\s+rates\.ts/u);
-      assert.match(canonical, /rates\.ts[^\n]+Apply the new rate\./u);
-      assert.match(canonical, /╭ function computeRate/u);
-      assert.match(canonical, /~\s*9 .*25 → 50/u);
-      assert.match(canonical, /10 +return value/u);
-      assert.deepEqual(codeRows(codex, width), codeRows(claude, width));
-      assert.ok(codex.render(width).every((row) => visibleWidth(row) <= width));
-      assert.doesNotMatch(view, /\*\*\* (?:Begin Patch|Update File|End Patch)/u);
+await test(
+  "apply_patch and Edit show the invoked name above the same contextual diff",
+  processDeadline,
+  async (t) => {
+    const { cwd, ctx, component } = await conversationFixture(t);
+    const path = "rates.ts";
+    const before = "  value += 25;";
+    const after = "  value += 50;";
+    const original = [
+      "export function computeRate(value: number) {",
+      ...Array.from({ length: 7 }, (_, i) => `  value += ${String(i + 1)};`),
+      before,
+      "  return value;",
+      "}",
+      "",
+    ].join("\n");
+    const file = join(cwd, path);
+    await writeFile(file, original);
+    const replacement = {
+      file_path: path,
+      old_string: before,
+      new_string: after,
+      reason: "Apply the new rate.",
+    };
+    const claude = component("Edit", replacement);
+    const edit = await replaceText(ctx, {
+      path,
+      oldText: before,
+      newText: after,
+      replaceAll: false,
+      reason: replacement.reason,
+    });
+    assert.equal(edit.isError, false);
+    claude.setArgsComplete();
+    claude.updateResult(edit);
+    assert.equal(await readFile(file, "utf8"), original.replace(before, after));
+    await writeFile(file, original);
+    const patch = [
+      "*** Begin Patch",
+      `*** Update File: ${path}`,
+      `*** Reason: ${replacement.reason}`,
+      "@@",
+      `-${before}`,
+      `+${after}`,
+      "*** End Patch",
+    ].join("\n");
+    const codex = component("apply_patch", {
+      patch: "*** Begin Patch\n*** Update File: rates.ts\n@@",
+    });
+    codex.setExpanded(true);
+    const preview = plain(codex, 62);
+    assertPatchTitle(preview);
+    assert.match(preview, /rates\.ts/u);
+    assert.doesNotMatch(preview, /\*\*\* (?:Begin Patch|Update File)|25 → 50/u);
+    codex.updateArgs({ patch });
+    assert.match(plain(codex, 62), /rates\.ts[^\n]+Apply the new rate\./u);
+    codex.setArgsComplete();
+    const patched = await applyPatch(ctx, patch);
+    assert.equal(patched.isError, false);
+    assert.equal(await readFile(file, "utf8"), original.replace(before, after));
+    // Rendering a retained transcript must use the change that ran even after the file disappears.
+    await rm(file);
+    codex.updateResult(patched);
+    for (const expanded of [false, true]) {
+      claude.setExpanded(expanded);
+      codex.setExpanded(expanded);
+      for (const width of [62, 132]) {
+        const view = plain(codex, width);
+        const canonical = plain(claude, width);
+        assertPatchTitle(view);
+        assert.match(view, /rates\.ts[^\n]+Apply the new rate\./u);
+        assert.match(canonical.trimStart(), /^Edit\s+rates\.ts/u);
+        assert.match(canonical, /rates\.ts[^\n]+Apply the new rate\./u);
+        assert.match(canonical, /╭ function computeRate/u);
+        assert.match(canonical, /~\s*9 .*25 → 50/u);
+        assert.match(canonical, /10 +return value/u);
+        assert.deepEqual(codeRows(codex, width), codeRows(claude, width));
+        assert.ok(codex.render(width).every((row) => visibleWidth(row) <= width));
+        assert.doesNotMatch(view, /\*\*\* (?:Begin Patch|Update File|End Patch)/u);
+      }
     }
-  }
 
-  const issue = {
-    path: file,
-    state: "received",
-    diagnostics: [
-      {
-        line: 9,
-        column: 12,
-        endLine: 9,
-        endColumn: 14,
-        severity: "warning",
-        message: "Rate exceeds limit",
+    const issue = {
+      path: file,
+      state: "received",
+      diagnostics: [
+        {
+          line: 9,
+          column: 12,
+          endLine: 9,
+          endColumn: 14,
+          severity: "warning",
+          message: "Rate exceeds limit",
+        },
+      ],
+    };
+    const annotation = JSON.stringify({
+      lsp: { files: [issue], omittedFiles: 0 },
+    });
+    const diagnostic = component("apply_patch", { patch });
+    diagnostic.setArgsComplete();
+    diagnostic.updateResult({
+      ...patched,
+      content: [...patched.content, { type: "text", text: annotation }],
+      details: {
+        ...patched.details,
+        studioPatchDiagnostics: {
+          files: [issue],
+          contentIndex: patched.content.length,
+          omittedFiles: 0,
+        },
       },
-    ],
-  };
-  const annotation = JSON.stringify({
-    lsp: { files: [issue], omittedFiles: 0 },
-  });
-  const diagnostic = component("apply_patch", { patch });
-  diagnostic.setArgsComplete();
-  diagnostic.updateResult({
-    ...patched,
-    content: [...patched.content, { type: "text", text: annotation }],
-    details: {
-      ...patched.details,
-      studioPatchDiagnostics: {
-        files: [issue],
-        contentIndex: patched.content.length,
-        omittedFiles: 0,
+    });
+    const editDetails: unknown = edit.details;
+    assert.ok(typeof editDetails === "object" && editDetails !== null);
+    const annotatedEdit = component("Edit", replacement);
+    annotatedEdit.setArgsComplete();
+    annotatedEdit.updateResult({
+      ...edit,
+      content: [...edit.content, { type: "text", text: annotation }],
+      details: {
+        ...editDetails,
+        studioDiagnostics: {
+          snapshot: issue,
+          contentIndex: edit.content.length,
+        },
       },
-    },
-  });
-  const editDetails: unknown = edit.details;
-  assert.ok(typeof editDetails === "object" && editDetails !== null);
-  const annotatedEdit = component("Edit", replacement);
-  annotatedEdit.setArgsComplete();
-  annotatedEdit.updateResult({
-    ...edit,
-    content: [...edit.content, { type: "text", text: annotation }],
-    details: {
-      ...editDetails,
-      studioDiagnostics: {
-        snapshot: issue,
-        contentIndex: edit.content.length,
-      },
-    },
-  });
-  for (const width of [62, 132]) {
-    assert.deepEqual(codeRows(diagnostic, width), codeRows(annotatedEdit, width));
-  }
-  assert.match(plain(diagnostic, 132), /-\s*9 .*25;.*│.*\+\s*9 .*50;/u);
-  assert.doesNotMatch(plain(diagnostic, 62), /│/u);
-  const annotated = plain(diagnostic, 100);
-  assert.equal(annotated.match(/Rate exceeds limit/gu)?.length, 1);
-  assert.match(annotated, /value \+= 50;[\s\S]*Rate exceeds limit[\s\S]*return value/u);
-  assert.doesNotMatch(annotated, /"lsp":/u);
-});
+    });
+    for (const width of [62, 132]) {
+      assert.deepEqual(codeRows(diagnostic, width), codeRows(annotatedEdit, width));
+    }
+    assert.match(plain(diagnostic, 132), /-\s*9 .*25;.*│.*\+\s*9 .*50;/u);
+    assert.doesNotMatch(plain(diagnostic, 62), /│/u);
+    const annotated = plain(diagnostic, 100);
+    assert.equal(annotated.match(/Rate exceeds limit/gu)?.length, 1);
+    assert.match(annotated, /value \+= 50;[\s\S]*Rate exceeds limit[\s\S]*return value/u);
+    assert.doesNotMatch(annotated, /"lsp":/u);
+  },
+);
 
 await test(
   "multi-file patch rendering shows added and deleted source and preserves preflight errors",

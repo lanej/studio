@@ -14,7 +14,9 @@ const sources = [
 // Public prefixes are shared by direct deliveries and grouped dispatches.
 export function allocateMessageId(db: DatabaseSync, generate: () => string = randomUUID): string {
   const present = sources.filter(
-    ([table]) => db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table) !== undefined,
+    ([table]) =>
+      db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table) !==
+      undefined,
   );
   for (let attempt = 0; attempt < 32; attempt++) {
     const id = generate(),
@@ -25,7 +27,10 @@ export function allocateMessageId(db: DatabaseSync, generate: () => string = ran
         WHERE substr(json_extract(data,'$.dispatchId'),1,8)=? LIMIT 1`,
       )
       .get(prefix);
-    if (grouped) continue;
+    if (grouped) {
+      continue;
+    }
+
     if (
       present.some(
         ([table, column]) =>
@@ -36,8 +41,10 @@ export function allocateMessageId(db: DatabaseSync, generate: () => string = ran
             )
             .get(prefix + "*") !== undefined,
       )
-    )
+    ) {
       continue;
+    }
+
     return id;
   }
   throw new Error("Unable to allocate a unique message receipt ID");

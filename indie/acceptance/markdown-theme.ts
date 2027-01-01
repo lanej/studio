@@ -44,7 +44,9 @@ const colors = {
   comment: "#9CAB9F",
   member: "#8FB9A8",
 } as const;
+
 type Role = keyof typeof colors;
+
 type Attributes = Partial<Pick<TerminalCell, "fg" | "bg" | "bold" | "italic" | "underline">>;
 
 export async function digest(path: string): Promise<string> {
@@ -53,6 +55,7 @@ export async function digest(path: string): Promise<string> {
 
 export async function artifactDigests(output: string) {
   const entries = await readdir(output, { withFileTypes: true });
+
   return Object.fromEntries(
     await Promise.all(
       entries
@@ -78,6 +81,7 @@ const hostColorVariables = new Set([
   "NO_COLOR",
   "FORCE_COLOR",
 ]);
+
 export async function sageFixture(home: string, mode: TerminalColorMode = "truecolor") {
   const { project, agent, env } = await fixtureHome(home, { agentName: "agent" });
   const settings = join(agent, "settings.json");
@@ -87,6 +91,7 @@ export async function sageFixture(home: string, mode: TerminalColorMode = "truec
     quietStartup: true,
     retry: { enabled: false, maxRetries: 0 },
   });
+
   return {
     project,
     agent,
@@ -113,7 +118,11 @@ async function terminalColors(mode: TerminalColorMode): Promise<Map<string, stri
   }
 }
 
-export async function captureSage(terminal: PiTerminal, output: string, name: string): Promise<void> {
+export async function captureSage(
+  terminal: PiTerminal,
+  output: string,
+  name: string,
+): Promise<void> {
   await terminal.screen.settled();
   const screen = terminal.screen;
   const grid = Array.from({ length: screen.rows }, (_, y) =>
@@ -132,8 +141,9 @@ export async function captureSage(terminal: PiTerminal, output: string, name: st
     "Warning: Extension package",
     "Traceback",
     "error: Failed to listen",
-  ])
+  ]) {
     assert(!terminal.raw.includes(text), `Unexpected native diagnostic: ${text}`);
+  }
 }
 
 function cellChecker(terminal: PiTerminal, expected: Map<string, string>) {
@@ -144,20 +154,33 @@ function cellChecker(terminal: PiTerminal, expected: Map<string, string>) {
       line.includes(anchor) ? [{ y, x: line.indexOf(anchor) }] : [],
     );
     const [location] = rows;
-    assert(rows.length === 1 && location !== undefined, `Expected one ${anchor} in native output\n${terminal.text()}`);
+    assert(
+      rows.length === 1 && location !== undefined,
+      `Expected one ${anchor} in native output\n${terminal.text()}`,
+    );
     const columns: number[] = [];
-    for (let start = anchor.indexOf(token); start !== -1; start = anchor.indexOf(token, start + token.length)) {
+    for (
+      let start = anchor.indexOf(token);
+      start !== -1;
+      start = anchor.indexOf(token, start + token.length)
+    ) {
       for (const [offset, char] of Array.from(token).entries()) {
-        if (char.trim() !== "") columns.push(location.x + start + offset);
+        if (char.trim() !== "") {
+          columns.push(location.x + start + offset);
+        }
       }
     }
     const fg = role === undefined ? undefined : expected.get(role);
     if (role === "interpolation" || role === "escape") {
-      for (const x of columns) accents.add(location.y * terminal.screen.columns + x);
+      for (const x of columns) {
+        accents.add(location.y * terminal.screen.columns + x);
+      }
     }
+
     const desired = { ...attrs, ...(fg === undefined ? {} : { fg }) };
     const actual = columns.map((x) => {
       const cell = terminal.screen.cell(location.y, x);
+
       return Object.fromEntries(
         Object.entries(desired).map(([field]) => {
           const key = z.enum(["fg", "bg", "bold", "italic", "underline"]).parse(field);
@@ -166,16 +189,27 @@ function cellChecker(terminal: PiTerminal, expected: Map<string, string>) {
       );
     });
     assert(actual.length > 0, `No ${token} cells at ${anchor}`);
-    for (const values of actual) assert.deepEqual(values, desired, `${anchor}: ${token}`);
-    checks.push({ anchor, token, row: location.y, columns, expected: desired, actual, passed: true });
+    for (const values of actual) {
+      assert.deepEqual(values, desired, `${anchor}: ${token}`);
+    }
+    checks.push({
+      anchor,
+      token,
+      row: location.y,
+      columns,
+      expected: desired,
+      actual,
+      passed: true,
+    });
   };
   return { checks, check, accents };
 }
 
 function auditMarkdown(terminal: PiTerminal, expected: Map<string, string>) {
   const { checks, check } = cellChecker(terminal, expected);
-  for (const heading of ["Service architecture", "Release checklist"])
+  for (const heading of ["Service architecture", "Release checklist"]) {
     check(heading, heading, "heading", { bold: true, bg: "default" });
+  }
   check("Separate policy from mechanism.", undefined, undefined, { fg: "default" });
   check("Decision:", undefined, undefined, { fg: "default", bold: true });
   check("runbook", undefined, "link", { underline: true });
@@ -189,13 +223,20 @@ function auditMarkdown(terminal: PiTerminal, expected: Map<string, string>) {
   check("local retries = 3", "3", "number");
   check("return retries", "return", "exit", { bold: false });
   check("return retries", "retries", "text", { bold: false });
-  for (const item of ["Service", "Evidence"])
+  for (const item of ["Service", "Evidence"]) {
     check("│ Service │ Evidence │", item, "tableHeader", { bold: true, bg: "default" });
+  }
   check("│ Service │ Evidence │", "│", undefined, { fg: "default", bold: false, bg: "default" });
-  for (const item of ["API", "Current", "│"])
+  for (const item of ["API", "Current", "│"]) {
     check("│ API     │ Current  │", item, undefined, { fg: "default", bold: false, bg: "default" });
-  for (const border of ["┌─────────┬──────────┐", "├─────────┼──────────┤", "└─────────┴──────────┘"])
+  }
+  for (const border of [
+    "┌─────────┬──────────┐",
+    "├─────────┼──────────┤",
+    "└─────────┴──────────┘",
+  ]) {
     check(border, undefined, undefined, { fg: "default", bold: false, bg: "default" });
+  }
   for (const anchor of [
     "Keep the runtime independent.",
     "Configure",
@@ -205,8 +246,9 @@ function auditMarkdown(terminal: PiTerminal, expected: Map<string, string>) {
     "API",
     "Current",
     "return retries",
-  ])
+  ]) {
     assert(terminal.text().includes(anchor), anchor);
+  }
   return checks;
 }
 
@@ -253,8 +295,9 @@ function auditCode(terminal: PiTerminal, expected: Map<string, string>) {
     ['"retry\\n"', '"retry', "code"],
     ['"retry\\n"', "\\n", "escape"],
   ];
-  for (const [anchor, token, role] of tokens)
+  for (const [anchor, token, role] of tokens) {
     check(anchor, token, role, { bold: false, italic: false, underline: false });
+  }
   const display = terminal.screen.display;
   const first = display.findIndex((row) => row.includes("// The words"));
   const last = display.findIndex((row) => row.includes("const note"));
@@ -280,7 +323,13 @@ async function checkMarkdown(output: string): Promise<void> {
   const captures: object[] = [];
   for (const [kind, fixture, auditor, first, last] of [
     ["markdown", markdown, auditMarkdown, "Service architecture", "return retries"],
-    ["code", `\`\`\`typescript\n${coding}\`\`\`\n`, auditCode, "// The words return, throw", "const note"],
+    [
+      "code",
+      `\`\`\`typescript\n${coding}\`\`\`\n`,
+      auditCode,
+      "// The words return, throw",
+      "const note",
+    ],
   ] as const) {
     for (const mode of ["truecolor", "256color"] as const) {
       const home = await temporary(`studio-${kind}-`);
@@ -302,10 +351,21 @@ console.log(s.getSessionFile());
           )
         ).trim();
         const expected = await terminalColors(mode);
-        const terminal = new PiTerminal({ project, env, output, session, mode: "regular", columns: 100, rows: 44 });
+        const terminal = new PiTerminal({
+          project,
+          env,
+          output,
+          session,
+          mode: "regular",
+          columns: 100,
+          rows: 44,
+        });
         try {
           for (const columns of [100, 60]) {
-            if (terminal.screen.columns !== columns) await terminal.resize(columns, 44);
+            if (terminal.screen.columns !== columns) {
+              await terminal.resize(columns, 44);
+            }
+
             await terminal.contains(first);
             await terminal.contains(last);
             await terminal.pump(300);
@@ -313,7 +373,15 @@ console.log(s.getSessionFile());
             await captureSage(terminal, output, name);
             const checks = auditor(terminal, expected);
             await writeJson(join(output, `${name}.audit.json`), checks);
-            captures.push({ name, fixture: kind, mode, columns, rows: 44, checks: checks.length, passed: true });
+            captures.push({
+              name,
+              fixture: kind,
+              mode,
+              columns,
+              rows: 44,
+              checks: checks.length,
+              passed: true,
+            });
           }
         } finally {
           await terminal.close();
@@ -357,4 +425,6 @@ console.log(s.getSessionFile());
   );
 }
 
-if (import.meta.main) await checkMarkdown(resolve(outputArgument() ?? join(root, ".aot/markdown-theme")));
+if (import.meta.main) {
+  await checkMarkdown(resolve(outputArgument() ?? join(root, ".aot/markdown-theme")));
+}

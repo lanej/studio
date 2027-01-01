@@ -50,6 +50,7 @@ const parseProgram = registerOneSheetCommand(program);
 const output = (value: unknown): void => {
   console.log(JSON.stringify(value, null, 2));
 };
+
 type ConfigOptions = {
   example?: boolean;
   json?: boolean;
@@ -58,6 +59,7 @@ type ConfigOptions = {
   piCompaction?: string;
   targetInputTokens?: string;
 };
+
 program
   .command("config")
   .description("Inspect configuration without changing settings or credentials")
@@ -81,7 +83,10 @@ program
     ).conflicts(["example", "piModels", "region"]),
   )
   .addOption(
-    new Option("--target-input-tokens <tokens>", "Override the default target of 80% of the first higher pricing tier"),
+    new Option(
+      "--target-input-tokens <tokens>",
+      "Override the default target of 80% of the first higher pricing tier",
+    ),
   )
   .action(async (options: ConfigOptions) => {
     if (options.piCompaction !== undefined) {
@@ -89,27 +94,42 @@ program
       output(await piCompactionSettings(options.piCompaction, options.targetInputTokens));
       return;
     }
-    if (options.targetInputTokens !== undefined) throw new Error("--target-input-tokens requires --pi-compaction");
+
+    if (options.targetInputTokens !== undefined) {
+      throw new Error("--target-input-tokens requires --pi-compaction");
+    }
+
     if (options.piModels !== undefined && options.piModels !== false) {
       const { generatePiModels } = await import("./integrations/pi-models.ts");
       output(
-        await generatePiModels(options.region, typeof options.piModels === "string" ? options.piModels : undefined),
+        await generatePiModels(
+          options.region,
+          typeof options.piModels === "string" ? options.piModels : undefined,
+        ),
       );
       return;
     }
+
     if (options.example === true) {
-      if (options.json === true) output(exampleConfig);
-      else
+      if (options.json === true) {
+        output(exampleConfig);
+      } else {
         process.stdout.write(
           stringify(exampleConfig) +
             '\n# Optional per-project guidance under [[runtime.projects]]\n# [runtime.projects.guidance]\n# mode = "shadow"\n# rules = [{ match = "**/*.go", required = ["go"] }]\n',
         );
+      }
+
       return;
     }
+
     const path = configPath();
     const configuration = await loadConfig(path);
-    if (options.json === true) output({ path, configuration });
-    else process.stdout.write(`# ${stringify({ path })}\n${stringify(configuration)}`);
+    if (options.json === true) {
+      output({ path, configuration });
+    } else {
+      process.stdout.write(`# ${stringify({ path })}\n${stringify(configuration)}`);
+    }
   });
 program
   .command("doctor")
@@ -131,6 +151,7 @@ program
         };
       }
     }
+
     let beadsService: {
       configured: boolean;
       verified: boolean;
@@ -149,6 +170,7 @@ program
         };
       }
     }
+
     const integrations = await inspectIntegrations(config);
     const resources = await inspectPackageResources();
     output({
@@ -191,44 +213,65 @@ program
             db.close();
           }
         }
-        if (options.json === true) output({ projectId, task, attempt });
-        else {
+
+        if (options.json === true) {
+          output({ projectId, task, attempt });
+        } else {
           console.log(taskDetails(taskSchema.parse(task), projectId));
-          if (attempt !== null) console.log(`${attempt.phase} · ${attempt.message}`);
+          if (attempt !== null) {
+            console.log(`${attempt.phase} · ${attempt.message}`);
+          }
         }
       } else {
         const page = await service.list();
         const tasks = z.array(taskSchema).parse(page.items);
-        if (options.json === true) output({ projectId, tasks, possiblyTruncated: page.has_more });
-        else {
-          for (const row of taskTree(tasks)) console.log(taskLabel(row));
-          if (page.has_more) console.error("Additional tasks are available. Inspect a task by its full ID.");
+        if (options.json === true) {
+          output({ projectId, tasks, possiblyTruncated: page.has_more });
+        } else {
+          for (const row of taskTree(tasks)) {
+            console.log(taskLabel(row));
+          }
+          if (page.has_more) {
+            console.error("Additional tasks are available. Inspect a task by its full ID.");
+          }
         }
       }
+
       return;
     }
-    if (!config.beads)
+
+    if (!config.beads) {
       throw new Error(
         `Configure an explicit Beads workspace, database, and branch in ${configPath()}; discovery never initializes one`,
       );
+    }
+
     const reader = new ProducerBeadsReader(config.beads);
     if (id !== undefined && id.length > 0) {
       const task = await reader.show(id);
-      if (options.json === true) output({ workspace: config.beads.workspace, task });
-      else console.log(taskDetails(task, config.beads.workspace));
+      if (options.json === true) {
+        output({ workspace: config.beads.workspace, task });
+      } else {
+        console.log(taskDetails(task, config.beads.workspace));
+      }
     } else {
       const tasks = await reader.list();
-      if (options.json === true)
+      if (options.json === true) {
         output({
           workspace: config.beads.workspace,
           tasks,
           possiblyTruncated: tasks.length === 1000,
         });
-      else {
-        console.log(`Beads: ${config.beads.workspace} / ${config.beads.database}@${config.beads.branch}`);
-        for (const row of taskTree(tasks)) console.log(taskLabel(row));
-        if (tasks.length === 1000)
+      } else {
+        console.log(
+          `Beads: ${config.beads.workspace} / ${config.beads.database}@${config.beads.branch}`,
+        );
+        for (const row of taskTree(tasks)) {
+          console.log(taskLabel(row));
+        }
+        if (tasks.length === 1000) {
           console.error("Result may be truncated at 1000 tasks; inspect a task by its full ID.");
+        }
       }
     }
   });
@@ -238,8 +281,10 @@ program
   .option("--worker", "Start a direct worker without a lead plan")
   .option("--tab-id <id>", "Place a new worker in this Zellij tab")
   .action(async (id: string, verifier: string[], options: { tabId?: string; worker?: boolean }) => {
-    if (verifier.length > 0 && !process.argv.slice(2).includes("--"))
+    if (verifier.length > 0 && !process.argv.slice(2).includes("--")) {
       throw new Error("Place the agreed verification command after --");
+    }
+
     const { tabId } = await import("./integrations/zellij.ts");
     const { startTask } = await import("./execution/interactive-launch.ts");
     output(
@@ -305,7 +350,9 @@ program
 program
   .command("skill")
   .description("Read compact agent guidance without configuration or services")
-  .addOption(new Option("--topic <topic>", "Choose a Indie workflow").choices(Object.values(HelpTopic)))
+  .addOption(
+    new Option("--topic <topic>", "Choose a Indie workflow").choices(Object.values(HelpTopic)),
+  )
   .action((options: { topic?: string }) => {
     const topic = options.topic === undefined ? undefined : z.enum(HelpTopic).parse(options.topic);
     const topics = {
@@ -343,7 +390,10 @@ Candidates are static and offline; no task, branch, credential or service lookup
 // The final word is the prefix at the cursor, including an empty trailing word.
 // Walk Commander metadata only: never parse/execute the requested command.
 function completionCandidates(words: string[]): string[] {
-  if (words.length > 128 || words.some((word) => word.length > 4096)) return [];
+  if (words.length > 128 || words.some((word) => word.length > 4096)) {
+    return [];
+  }
+
   const prefix = words.at(-1) ?? "";
   let command = program;
   let pending: Option | undefined;
@@ -357,23 +407,40 @@ function completionCandidates(words: string[]): string[] {
         pending = undefined;
         continue;
       }
+
       pending = undefined;
     }
-    if (word === "--") return [];
+
+    if (word === "--") {
+      return [];
+    }
+
     if (word.startsWith("-")) {
       const [flag] = word.split("=", 1);
       const option = options().find((item) => item.short === flag || item.long === flag);
-      if (!option) return [];
-      if (!word.includes("=") && (option.required || option.optional)) pending = option;
+      if (!option) {
+        return [];
+      }
+
+      if (!word.includes("=") && (option.required || option.optional)) {
+        pending = option;
+      }
+
       continue;
     }
+
     const child = commands().find((item) => item.name() === word || item.aliases().includes(word));
     if (child && positional === 0) {
       // Commander's implicit help command describes its parent's command tree.
       // Do not switch to that synthetic command, which has no children itself.
-      if (child.name() === "help") help = true;
-      else command = child;
-    } else positional++;
+      if (child.name() === "help") {
+        help = true;
+      } else {
+        command = child;
+      }
+    } else {
+      positional++;
+    }
   }
   let candidates: string[];
   const equals = prefix.indexOf("=");
@@ -381,7 +448,9 @@ function completionCandidates(words: string[]): string[] {
     candidates = pending.argChoices ?? [];
   } else if (prefix.startsWith("-") && equals !== -1) {
     const option = options().find((item) => item.long === prefix.slice(0, equals));
-    candidates = (option?.argChoices ?? []).map((value) => `${prefix.slice(0, equals + 1)}${value}`);
+    candidates = (option?.argChoices ?? []).map(
+      (value) => `${prefix.slice(0, equals + 1)}${value}`,
+    );
   } else if (prefix.startsWith("-")) {
     candidates = options().flatMap((option) =>
       [option.short, option.long].filter((flag): flag is string => flag !== undefined),
@@ -393,6 +462,7 @@ function completionCandidates(words: string[]): string[] {
       candidates.push(...(argument?.argChoices ?? []));
     }
   }
+
   return [...new Set(candidates)].filter((candidate) => candidate.startsWith(prefix)).sort();
 }
 
@@ -401,7 +471,7 @@ function completionScript(shell: string): string {
     .split("\n")
     .map((line) => `# ${line}`)
     .join("\n");
-  if (shell === "bash")
+  if (shell === "bash") {
     return `${header}
 _indie_complete() {
   local candidate word index last=-1 value_prefix=''
@@ -430,7 +500,9 @@ _indie_complete() {
 }
 complete -F _indie_complete indie
 `;
-  if (shell === "zsh")
+  }
+
+  if (shell === "zsh") {
     return `#compdef indie
 ${header}
 _indie() {
@@ -445,6 +517,8 @@ else
   compdef _indie indie
 fi
 `;
+  }
+
   return `${header}
 function __indie_candidates
   set -l words (commandline -opc)
@@ -464,7 +538,10 @@ program
   .addOption(new Option("--query", "Query offline candidates").hideHelp())
   .addHelpText("after", `\n${completionSetup}`)
   .action((shell: string | undefined) => {
-    if (shell === undefined) throw new Error("Usage: indie completion <bash|zsh|fish>");
+    if (shell === undefined) {
+      throw new Error("Usage: indie completion <bash|zsh|fish>");
+    }
+
     console.log(completionScript(shell));
   });
 
@@ -473,9 +550,15 @@ try {
   const queryIndex = process.argv.indexOf("--query");
   if (["completion", "completions"].includes(process.argv[2] ?? "") && queryIndex === 3) {
     const separator = process.argv.indexOf("--", queryIndex);
-    const candidates = completionCandidates(separator === -1 ? [] : process.argv.slice(separator + 1));
-    if (candidates.length > 0) console.log(candidates.join("\n"));
-  } else await parseProgram();
+    const candidates = completionCandidates(
+      separator === -1 ? [] : process.argv.slice(separator + 1),
+    );
+    if (candidates.length > 0) {
+      console.log(candidates.join("\n"));
+    }
+  } else {
+    await parseProgram();
+  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

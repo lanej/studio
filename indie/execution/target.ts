@@ -13,6 +13,7 @@ export const projectSchema = targetSchema.refine(
   (project) => project.id === project.source.projectId,
   "Runtime project identity differs from its Beads source",
 );
+
 export type RuntimeProject = z.infer<typeof projectSchema>;
 
 /**
@@ -31,4 +32,5 @@ export const interactiveTargetSchema = z.object({
   socket: z.string().min(1),
   tab: z.number().int().nonnegative(),
 });
+
 export type InteractiveTarget = z.infer<typeof interactiveTargetSchema>;

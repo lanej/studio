@@ -38,8 +38,15 @@ export const commands: CommandSpec[] = [
     path: "pr plan",
     route: "pr plan",
     capability: "publication",
-    description: "Generate a pinned review briefing, select a review template, or check its PR description",
-    options: ["--base <ref>", "--head <ref>", "--assessment <path>", "--body-file <path>", "--personal"],
+    description:
+      "Generate a pinned review briefing, select a review template, or check its PR description",
+    options: [
+      "--base <ref>",
+      "--head <ref>",
+      "--assessment <path>",
+      "--body-file <path>",
+      "--personal",
+    ],
     afterHelp:
       "Pass --base for the intended target. Checking --body-file also requires --assessment.\nRun publisher skill review for the workflow.",
   },
@@ -47,7 +54,8 @@ export const commands: CommandSpec[] = [
     path: "pr evidence",
     route: "pr evidence",
     capability: "publication",
-    description: "Validate producer evidence against the pinned review policy and render Markdown tables",
+    description:
+      "Validate producer evidence against the pinned review policy and render Markdown tables",
     options: [
       "--base <ref>",
       "--head <ref>",

@@ -44,12 +44,18 @@ fi
     expect(disabled.stdout).toBe("");
     expect(disabled.stderr).toContain('"code":"one_sheet_unavailable"');
 
-    writeFileSync(config, '[integrations.oneSheet]\nenabled = true\nexecutable = "/missing/one-sheet"\n');
+    writeFileSync(
+      config,
+      '[integrations.oneSheet]\nenabled = true\nexecutable = "/missing/one-sheet"\n',
+    );
     const missing = invoke("style");
     expect(missing.status).toBe(1);
     expect(missing.stderr).toContain("Install /missing/one-sheet");
 
-    writeFileSync(config, `[integrations.oneSheet]\nenabled = true\nexecutable = ${JSON.stringify(executable)}\n`);
+    writeFileSync(
+      config,
+      `[integrations.oneSheet]\nenabled = true\nexecutable = ${JSON.stringify(executable)}\n`,
+    );
     expect(invoke("--version").stdout).toBe("one-sheet 0.2.0\n");
     expect(invoke("analyze", "--help").stdout).toBe("Usage: one-sheet analyze\n");
     const success = invoke("focus", "saved capture", "--request", "-", "--");

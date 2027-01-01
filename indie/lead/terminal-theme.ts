@@ -1,7 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { getAgentDir, getPackageDir, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
+import {
+  getAgentDir,
+  getPackageDir,
+  type ExtensionContext,
+  type Theme,
+} from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { configuredThemeName, rememberThemeVariables } from "../components/theme-identity.ts";
 import type { StudioConfig } from "../config.ts";
@@ -21,16 +26,22 @@ export async function loadTerminalTheme(
   ui: ExtensionContext["ui"],
 ): Promise<Theme> {
   const { base, appearance, colors, export: exportColors } = settings;
-  const source = base === bundled.name ? undefined : ui.getAllThemes().find(({ name }) => name === base)?.path;
-  if (base !== bundled.name && (source === undefined || ui.getTheme(base) === undefined))
+  const source =
+    base === bundled.name ? undefined : ui.getAllThemes().find(({ name }) => name === base)?.path;
+  if (base !== bundled.name && (source === undefined || ui.getTheme(base) === undefined)) {
     throw new Error(`display.theme.base must name a valid file-backed Pi theme: ${base}`);
-  const palette = themeDocument.parse(source === undefined ? bundled : JSON.parse(await readFile(source, "utf8")));
+  }
+
+  const palette = themeDocument.parse(
+    source === undefined ? bundled : JSON.parse(await readFile(source, "utf8")),
+  );
   const schema = piThemeSchema.parse(
     JSON.parse(await readFile(join(getPackageDir(), "schemas", "theme.schema.json"), "utf8")),
   );
   for (const role of Object.keys(colors)) {
-    if (!Object.hasOwn(schema.properties.colors.properties, role))
+    if (!Object.hasOwn(schema.properties.colors.properties, role)) {
       throw new Error(`Unknown Pi theme color: display.theme.colors.${role}`);
+    }
   }
   const definition = {
     ...palette,
@@ -55,13 +66,21 @@ export async function loadTerminalTheme(
   try {
     await link(stage, path);
   } catch (error) {
-    if (!z.object({ code: z.literal("EEXIST") }).safeParse(error).success) throw error;
-    if ((await readFile(path, "utf8")) !== contents) throw new Error(`Studio theme cache entry was modified: ${path}`);
+    if (!z.object({ code: z.literal("EEXIST") }).safeParse(error).success) {
+      throw error;
+    }
+
+    if ((await readFile(path, "utf8")) !== contents) {
+      throw new Error(`Studio theme cache entry was modified: ${path}`);
+    }
   } finally {
     await rm(stage, { force: true });
   }
   const theme = ui.getTheme(name);
-  if (theme === undefined) throw new Error("Pi could not load the generated display.theme definition");
+  if (theme === undefined) {
+    throw new Error("Pi could not load the generated display.theme definition");
+  }
+
   rememberThemeVariables(name, definition.vars);
   return theme;
 }

@@ -7,6 +7,7 @@ function picture(dependencies: Record<string, string[]>): string[] {
     key,
     blockedBy,
   }));
+
   return planGraph(tasks).flatMap(({ task, prefix, connectors }) => [
     `${renderGraphPrefix(prefix)} ${task.key}`,
     ...connectors.map((line) => renderGraphPrefix(line).trimEnd()),

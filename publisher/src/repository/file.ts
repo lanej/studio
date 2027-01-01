@@ -6,10 +6,16 @@ export const publisherPolicyNames = ["publisher.toml", "octo-manager.toml"] as c
 export function readRepositoryFile(path: string): string | undefined {
   try {
     const info = lstatSync(path);
-    if (!info.isFile() || info.size > 65536) throw new Error("Policy files must be regular files of at most 64 KiB");
+    if (!info.isFile() || info.size > 65536) {
+      throw new Error("Policy files must be regular files of at most 64 KiB");
+    }
+
     return readFileSync(path, "utf8");
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return undefined;
+    }
+
     throw error;
   }
 }
@@ -17,7 +23,9 @@ export function readRepositoryFile(path: string): string | undefined {
 export function readPublisherPolicy(root: string) {
   for (const name of publisherPolicyNames) {
     const source = readRepositoryFile(join(root, name));
-    if (source !== undefined) return { name, source };
+    if (source !== undefined) {
+      return { name, source };
+    }
   }
   return undefined;
 }

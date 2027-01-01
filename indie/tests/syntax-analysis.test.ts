@@ -15,9 +15,21 @@ const change = async (path: string, source: string, original: string, updated: s
 
 await test("Tree-sitter compares number leaves and extracts enclosing declarations across languages", async () => {
   const fixtures = [
-    ["policy.tsx", "const retry = (job: string) => {\n  return 1500;\n};", "retry = (job: string) =>"],
-    ["policy.py", "class Policy:\n  def retry(self, job):\n    return 1500", "Policy › def retry(self, job):"],
-    ["policy.rb", "class Policy\n  def retry(job)\n    1500\n  end\nend", "Policy › def retry(job)"],
+    [
+      "policy.tsx",
+      "const retry = (job: string) => {\n  return 1500;\n};",
+      "retry = (job: string) =>",
+    ],
+    [
+      "policy.py",
+      "class Policy:\n  def retry(self, job):\n    return 1500",
+      "Policy › def retry(self, job):",
+    ],
+    [
+      "policy.rb",
+      "class Policy\n  def retry(job)\n    1500\n  end\nend",
+      "Policy › def retry(job)",
+    ],
     [
       "policy.go",
       "package p\nfunc (p Policy) Retry(job string) int {\n  return 1500\n}\n",
@@ -28,8 +40,16 @@ await test("Tree-sitter compares number leaves and extracts enclosing declaratio
       "impl Policy {\n  fn retry(&self, job: Job) -> u32 {\n    1500\n  }\n}",
       "Policy › fn retry(&self, job: Job) -> u32",
     ],
-    ["policy.cpp", "class Policy {\n int retry() {\n   return 1500;\n }\n};", "Policy › int retry()"],
-    ["Policy.java", "class Policy {\n  int retry() {\n    return 1500;\n  }\n}", "Policy › int retry()"],
+    [
+      "policy.cpp",
+      "class Policy {\n int retry() {\n   return 1500;\n }\n};",
+      "Policy › int retry()",
+    ],
+    [
+      "Policy.java",
+      "class Policy {\n  int retry() {\n    return 1500;\n  }\n}",
+      "Policy › int retry()",
+    ],
     ["policy.sh", "retry() {\n  local delay=1500\n}", "retry()"],
     ["policy.json", '{\n  "delay": 1500\n}', undefined],
   ] as const;
@@ -93,9 +113,11 @@ await test("edits in comments, quoted prose and regexes, syntax changes, and mal
 });
 
 await test("each numbered hunk has its own scope and inserted or deleted lines use the matching revision", async () => {
-  const before = "class Policy {\n retry() {\n  return 2;\n }\n}\nfunction other() {\n  return 1500;\n}";
+  const before =
+    "class Policy {\n retry() {\n  return 2;\n }\n}\nfunction other() {\n  return 1500;\n}";
   const after = before.replace("return 2", "return 4").replace("1500", "3000");
-  const diff = "   ...\n-3   return 2;\n+3   return 4;\n   ...\n-7   return 1500;\n+7   return 3000;";
+  const diff =
+    "   ...\n-3   return 2;\n+3   return 4;\n   ...\n-7   return 1500;\n+7   return 3000;";
   const result = await analyzeEditSyntax("retry.ts", before, after, diff);
   assert.deepEqual(result?.scopes, [
     { row: 1, label: "Policy › retry()" },
@@ -106,16 +128,23 @@ await test("each numbered hunk has its own scope and inserted or deleted lines u
     [2, 5],
   );
   const removed = before.replace("  return 2;\n", "");
-  assert.deepEqual((await analyzeEditSyntax("retry.ts", before, removed, "-3   return 2;"))?.scopes, [
-    { row: 0, label: "Policy › retry()" },
-  ]);
-  assert.deepEqual((await analyzeEditSyntax("retry.ts", removed, before, "+3   return 2;"))?.scopes, [
-    { row: 0, label: "Policy › retry()" },
-  ]);
-  assert.equal(await analyzeEditSyntax("retry.ts", before, after, "-3   return 9;\n+3   return 4;"), undefined);
+  assert.deepEqual(
+    (await analyzeEditSyntax("retry.ts", before, removed, "-3   return 2;"))?.scopes,
+    [{ row: 0, label: "Policy › retry()" }],
+  );
+  assert.deepEqual(
+    (await analyzeEditSyntax("retry.ts", removed, before, "+3   return 2;"))?.scopes,
+    [{ row: 0, label: "Policy › retry()" }],
+  );
+  assert.equal(
+    await analyzeEditSyntax("retry.ts", before, after, "-3   return 9;\n+3   return 4;"),
+    undefined,
+  );
   const header = "type Policy = {";
   const original = `${header}\n limit: 2;\n};`;
-  assert.deepEqual((await change("policy.ts", original, "2", "4"))?.scopes, [{ row: 0, label: "type Policy" }]);
+  assert.deepEqual((await change("policy.ts", original, "2", "4"))?.scopes, [
+    { row: 0, label: "type Policy" },
+  ]);
   assert.deepEqual(
     (
       await analyzeEditSyntax(

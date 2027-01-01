@@ -52,8 +52,12 @@ async function hookProcess(
   logLevel?: string,
 ): Promise<{ output: string; error: string }> {
   const env = { ...process.env };
-  if (logLevel === undefined) delete env["OCTO_MANAGER_HOOK_LOG_LEVEL"];
-  else env["OCTO_MANAGER_HOOK_LOG_LEVEL"] = logLevel;
+  if (logLevel === undefined) {
+    delete env["OCTO_MANAGER_HOOK_LOG_LEVEL"];
+  } else {
+    env["OCTO_MANAGER_HOOK_LOG_LEVEL"] = logLevel;
+  }
+
   const child = Bun.spawn([process.execPath, "src/cli.ts", "codex-hook", "--state", directory], {
     cwd: process.cwd(),
     env,
@@ -75,7 +79,10 @@ async function hook(directory: string, event: object): Promise<string> {
 
 async function until(check: () => boolean): Promise<void> {
   for (let i = 0; i < 500; i++) {
-    if (check()) return;
+    if (check()) {
+      return;
+    }
+
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   assert.fail("Native integration handoff did not finish");
@@ -321,8 +328,9 @@ test("native PR attachment survives offline intake, preserves ownership and reco
     assert.equal(store.action(notice.actionId).progress.state, ActionState.Open);
     await hook(directory, artifact("other"));
     await until(() => store.prs().length === 1);
-    for (let i = 0; i < 200 && (await handoffs.status("other")).failed.length === 0; i++)
+    for (let i = 0; i < 200 && (await handoffs.status("other")).failed.length === 0; i++) {
       await new Promise((resolve) => setTimeout(resolve, 10));
+    }
     assert.equal((await handoffs.status("other")).failed.length, 1);
     assert.equal(store.pr(pr.id).ownerAgentId, pr.ownerAgentId);
     assert(
@@ -341,8 +349,9 @@ test("native PR attachment survives offline intake, preserves ownership and reco
       sessionId: "other",
     });
     await hook(directory, artifact("other"));
-    for (let i = 0; i < 300 && (await handoffs.status("other")).failed.length !== 0; i++)
+    for (let i = 0; i < 300 && (await handoffs.status("other")).failed.length !== 0; i++) {
       await new Promise((resolve) => setTimeout(resolve, 10));
+    }
     assert.equal((await handoffs.status("other")).failed.length, 0);
     const second = store.track("https://github.com/owner/repo/pull/2", {
       harness: "codex",
@@ -387,7 +396,10 @@ test("native PR attachment survives offline intake, preserves ownership and reco
       outcome: { state: "uncertain", at: 1000, reason: "Lost acceptance response" },
     });
     store.saveDelivery(
-      { ...delivery, progress: { state: DeliveryState.Uncertain, at: 1000, reason: "Lost acceptance response" } },
+      {
+        ...delivery,
+        progress: { state: DeliveryState.Uncertain, at: 1000, reason: "Lost acceptance response" },
+      },
       "delivery_uncertain",
     );
     store.retryDelivery(incoming.id);
@@ -447,11 +459,19 @@ test("queued digest members are left to native receipt reconciliation", async ()
     const target = { harness: "codex", endpoint: "local", sessionId: "owner" };
     const first = store.track(url, target);
     const second = store.track("https://github.com/owner/repo/pull/2", target);
-    for (const pr of [first, second]) store.observe(pr.id, input, trackingConfig);
-    const offlinePR = store.track("https://github.com/owner/repo/pull/3", { ...target, sessionId: "offline" });
+    for (const pr of [first, second]) {
+      store.observe(pr.id, input, trackingConfig);
+    }
+    const offlinePR = store.track("https://github.com/owner/repo/pull/3", {
+      ...target,
+      sessionId: "offline",
+    });
     store.observe(offlinePR.id, input, trackingConfig);
     await coordinator.start();
-    await until(() => coordinator.store.digests.active(offlinePR.ownerAgentId)?.state === DigestState.Unavailable);
+    await until(
+      () =>
+        coordinator.store.digests.active(offlinePR.ownerAgentId)?.state === DigestState.Unavailable,
+    );
     const [fallback] = store.inbox.list(offlinePR.ownerAgentId, 0, false, true).messages;
     assert(fallback !== undefined);
     const recovery = await hook(directory, {
@@ -512,7 +532,11 @@ test("submission notices can recover through the hook after a native preflight f
       draft: false,
       owner,
     });
-    const blocked = store.save({ ...submission, state: SubmissionState.NeedsInput, notificationRevision: 1 });
+    const blocked = store.save({
+      ...submission,
+      state: SubmissionState.NeedsInput,
+      notificationRevision: 1,
+    });
     store.notify(blocked, agent.id);
     await coordinator.start();
     await until(() => store.notices()[0]?.state === "unavailable");
@@ -580,11 +604,21 @@ test("hook installation appends idempotently without rewriting custom hooks and 
     "/home/person/.local/state/octo-manager",
   );
   assert.deepEqual(
-    codexHooks(merged, "/home/person with space/.local/bin/publisher", "/home/person/.local/state/octo-manager"),
+    codexHooks(
+      merged,
+      "/home/person with space/.local/bin/publisher",
+      "/home/person/.local/state/octo-manager",
+    ),
     merged,
   );
-  const alias = { type: "command", command: "'/fixture/bin/octo-manager' codex-hook --state '/fixture/state'" };
-  const canonical = { type: "command", command: "'/fixture/bin/publisher' codex-hook --state '/fixture/state'" };
+  const alias = {
+    type: "command",
+    command: "'/fixture/bin/octo-manager' codex-hook --state '/fixture/state'",
+  };
+  const canonical = {
+    type: "command",
+    command: "'/fixture/bin/publisher' codex-hook --state '/fixture/state'",
+  };
   const unrelated = { type: "command", command: "echo unrelated" };
   const compatibility = codexHooks(
     {
@@ -594,7 +628,11 @@ test("hook installation appends idempotently without rewriting custom hooks and 
     "/fixture/state",
   );
   const configuredHooks = compatibility["hooks"];
-  assert.ok(typeof configuredHooks === "object" && configuredHooks !== null && "SessionStart" in configuredHooks);
+  assert.ok(
+    typeof configuredHooks === "object" &&
+      configuredHooks !== null &&
+      "SessionStart" in configuredHooks,
+  );
   assert.deepEqual(configuredHooks.SessionStart, [{ hooks: [unrelated] }, { hooks: [canonical] }]);
   assert.equal(custom.hooks.SessionStart.length, 1);
   const serialized = JSON.stringify(merged);
@@ -614,7 +652,10 @@ test("hook installation appends idempotently without rewriting custom hooks and 
   const directory = await mkdtemp(join(tmpdir(), "octo-service-"));
   try {
     const file = join(directory, "service.plist");
-    await writeFile(file, launchAgent("/Users/person", "/private/release", "/private/state", "/usr/bin:/bin"));
+    await writeFile(
+      file,
+      launchAgent("/Users/person", "/private/release", "/private/state", "/usr/bin:/bin"),
+    );
     const source = await readFile(file, "utf8");
     assert(source.includes("/private/release/dist/cli.js"));
     assert(source.includes("KeepAlive"));
@@ -680,11 +721,16 @@ test("automatic recovery skips a full historical page before selecting current u
     });
     assert(output.includes("Resolve the merge conflict"));
     assert(store.inbox.get(current.id)?.acknowledgedAt === undefined);
-    assert.equal(store.inbox.get(current.id)?.body, "Current notification after a full historical page");
+    assert.equal(
+      store.inbox.get(current.id)?.body,
+      "Current notification after a full historical page",
+    );
     assert(
       store.inbox
         .list(pr.ownerAgentId, 200, true)
-        .messages.some((message) => message.id !== current.id && message.acknowledgedAt !== undefined),
+        .messages.some(
+          (message) => message.id !== current.id && message.acknowledgedAt !== undefined,
+        ),
     );
     assert.equal(store.inbox.list(pr.ownerAgentId).messages.length, 200);
     assert.equal(store.inbox.list(pr.ownerAgentId, 0, false, true).messages.length, 0);
@@ -708,11 +754,13 @@ test("handoff status tolerates files removed after listing but preserves read an
         },
         "/work/feature",
       );
-      if (folder === "failed")
+      if (folder === "failed") {
         await handoffs.drain(() => ({
           accepted: false,
           reason: "Different owner",
         }));
+      }
+
       const missing = spyOn(filesystem, "readFile").mockRejectedValueOnce(
         Object.assign(new Error("Removed after listing"), { code: "ENOENT" }),
       );
@@ -762,6 +810,7 @@ test("failed handoff publication never exposes a partially written status file",
       await original(path, data, { mode: 0o600, flag: "w" });
       return;
     }
+
     await original(path, data, options);
   });
   const draining = handoffs.drain(() => ({

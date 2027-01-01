@@ -79,26 +79,57 @@ const model: Model<"openai-responses"> = {
 await test("cache expiry follows request start, retention tier and later successful warming", () => {
   const session = SessionManager.inMemory(".");
   const started = Date.now() - 1000;
-  const previous = { ...assistant(started, [{ type: "text", text: "Settled" }]), durationMs: 600_000 };
+  const previous = {
+    ...assistant(started, [{ type: "text", text: "Settled" }]),
+    durationMs: 600_000,
+  };
   session.appendMessage(previous);
   const config = { enabled: true, cacheTtlMsByRoute: {} };
   const check = (elapsedMs: number, ttlMs: number | undefined) =>
-    cacheExpired(session.getBranch(), model, config, { message: previous, ttlMs }, started + elapsedMs);
+    cacheExpired(
+      session.getBranch(),
+      model,
+      config,
+      { message: previous, ttlMs },
+      started + elapsedMs,
+    );
   assert.equal(check(299_999, 300_000), false);
   assert.equal(check(300_000, 300_000), true);
-  assert.equal(check(600_000, 300_000), true, "A long response consumes the request's cache lifetime");
+  assert.equal(
+    check(600_000, 300_000),
+    true,
+    "A long response consumes the request's cache lifetime",
+  );
   assert.equal(check(3_599_999, 3_600_000), false);
   assert.equal(check(3_600_000, 3_600_000), true);
-  assert.equal(cacheExpired(session.getBranch(), model, config, undefined, started + 300_000), false);
-  assert.equal(cacheExpired(session.getBranch(), model, config, undefined, started + 3_600_001), true);
+  assert.equal(
+    cacheExpired(session.getBranch(), model, config, undefined, started + 300_000),
+    false,
+  );
+  assert.equal(
+    cacheExpired(session.getBranch(), model, config, undefined, started + 3_600_001),
+    true,
+  );
 
   const noMetadata = { ...model };
   delete noMetadata.promptCache;
-  assert.equal(cacheExpired(session.getBranch(), noMetadata, config, undefined, started + 3_600_000), false);
-  const configured = { ...config, cacheTtlMsByRoute: { [`openai/${modelId}`]: 300_000 } };
-  assert.equal(cacheExpired(session.getBranch(), noMetadata, configured, undefined, started + 300_000), true);
   assert.equal(
-    cacheExpired(session.getBranch(), { ...model, id: "other-route" }, config, undefined, started + 3_600_000),
+    cacheExpired(session.getBranch(), noMetadata, config, undefined, started + 3_600_000),
+    false,
+  );
+  const configured = { ...config, cacheTtlMsByRoute: { [`openai/${modelId}`]: 300_000 } };
+  assert.equal(
+    cacheExpired(session.getBranch(), noMetadata, configured, undefined, started + 300_000),
+    true,
+  );
+  assert.equal(
+    cacheExpired(
+      session.getBranch(),
+      { ...model, id: "other-route" },
+      config,
+      undefined,
+      started + 3_600_000,
+    ),
     false,
   );
 
@@ -107,14 +138,20 @@ await test("cache expiry follows request start, retention tier and later success
   assert.equal(check(warmedAt + 299_999, 300_000), false);
   assert.equal(check(warmedAt + 300_000, 300_000), true);
   session.appendMessage(previous);
-  assert.equal(check(300_000, 300_000), false, "A refresh during streaming may be persisted before the response");
+  assert.equal(
+    check(300_000, 300_000),
+    false,
+    "A refresh during streaming may be persisted before the response",
+  );
 });
 
 function seedSession(cwd: string, { ageMs = 3_601_000, large = true } = {}) {
   const session = SessionManager.create(cwd, cwd);
   const since = Date.now() - ageMs;
-  const user = (text: string) => session.appendMessage({ role: "user", content: text, timestamp: since });
-  const answer = () => session.appendMessage(assistant(since, [{ type: "text", text: "Acknowledged." }]));
+  const user = (text: string) =>
+    session.appendMessage({ role: "user", content: text, timestamp: since });
+  const answer = () =>
+    session.appendMessage(assistant(since, [{ type: "text", text: "Acknowledged." }]));
   const sourceText = `${"M ✈ ".repeat(3_999)}END🚚\nconst uniqueEvidence = 'parcel-id-format';\n${"source line\n".repeat(1500)}`;
   const recoveryPath = "parcel.ts";
   const { name, description, parameters } = createReadToolDefinition(cwd);
@@ -126,6 +163,7 @@ function seedSession(cwd: string, { ageMs = 3_601_000, large = true } = {}) {
   });
   const read = (id: string, path: string, text: string, name = "read") => {
     session.appendMessage(assistant(since, [{ type: "toolCall", id, name, arguments: { path } }]));
+
     return session.appendMessage({
       role: "toolResult",
       toolCallId: id,
@@ -141,11 +179,17 @@ function seedSession(cwd: string, { ageMs = 3_601_000, large = true } = {}) {
   if (large) {
     read("call_duplicate", "duplicate.ts", duplicate);
     read("call_latest", "duplicate.ts", duplicate);
-    for (let i = 0; i < 7; i++)
-      read(`call_bulk_${String(i)}`, `bulk-${String(i)}.ts`, "Generated source line.\n".repeat(1800));
+    for (let i = 0; i < 7; i++) {
+      read(
+        `call_bulk_${String(i)}`,
+        `bulk-${String(i)}.ts`,
+        "Generated source line.\n".repeat(1800),
+      );
+    }
     read("call_instructions", "AGENTS.md", "Preserved project instruction.\n".repeat(170));
     read("call_external", "logs", "Unrepeatable command evidence.\n".repeat(170), "bash");
   }
+
   answer();
   session.appendMessage({ role: "system", content: promptPatch, timestamp: since });
   user("First recent exchange");
@@ -173,12 +217,19 @@ await test("a large history must offer sufficient independently recoverable outp
   const omissions = selectOmissions(messages, branch, dir, readTools, new Map());
   assert.ok(omissions.size > 0);
   const projected = applyOmissions(messages, omissions);
-  const patches = messages.flatMap((message, index) => (message.role === "system" ? [{ message, index }] : []));
+  const patches = messages.flatMap((message, index) =>
+    message.role === "system" ? [{ message, index }] : [],
+  );
   assert.ok(patches.some(({ message }) => message.content === promptPatch));
-  for (const { message, index } of patches) assert.equal(projected[index], message);
+  for (const { message, index } of patches) {
+    assert.equal(projected[index], message);
+  }
   const disputed = messages.map((message) =>
     message.role === "toolResult" && message.toolCallId === "call_source"
-      ? { ...message, content: [{ type: "text" as const, text: "Changed evidence. ".repeat(2200) }] }
+      ? {
+          ...message,
+          content: [{ type: "text" as const, text: "Changed evidence. ".repeat(2200) }],
+        }
       : message,
   );
   assert.equal(selectOmissions(disputed, branch, dir, readTools, new Map()).size, 0);
@@ -209,7 +260,8 @@ await test("OpenSpec projection retains removed evidence and recovers only prove
     discovery: "staging",
     artifacts: [{ kind: "tasks", path: artifact, digest: digest(text) }],
   });
-  const user = (text: string) => session.appendMessage({ role: "user", content: text, timestamp: Date.now() });
+  const user = (text: string) =>
+    session.appendMessage({ role: "user", content: text, timestamp: Date.now() });
   const read = (id: string, text: string, limit?: number) => {
     session.appendMessage(
       assistant(Date.now(), [
@@ -221,6 +273,7 @@ await test("OpenSpec projection retains removed evidence and recovers only prove
         },
       ]),
     );
+
     return session.appendMessage({
       role: "toolResult",
       toolCallId: id,
@@ -231,10 +284,17 @@ await test("OpenSpec projection retains removed evidence and recovers only prove
     });
   };
   const select = (current = present) =>
-    selectOmissions(session.buildSessionProjection().messages, session.getBranch(), cwd, new Set(["read"]), new Map(), {
-      project: cwd,
-      baseline: baseline(current),
-    });
+    selectOmissions(
+      session.buildSessionProjection().messages,
+      session.getBranch(),
+      cwd,
+      new Set(["read"]),
+      new Map(),
+      {
+        project: cwd,
+        baseline: baseline(current),
+      },
+    );
 
   user("Capture the original plan.");
   const source = read("original", old);
@@ -245,7 +305,11 @@ await test("OpenSpec projection retains removed evidence and recovers only prove
   user("Reconcile the receipt check.");
   assert.equal(select().size, 0, "A limited read cannot establish the current full revision");
   read("current", present);
-  assert.equal(select(present + "External change.\n").size, 0, "An external edit invalidates the replacement anchor");
+  assert.equal(
+    select(present + "External change.\n").size,
+    0,
+    "An external edit invalidates the replacement anchor",
+  );
   const omissions = select();
   assert.deepEqual([...omissions.keys()], ["original"]);
   const messages = session.buildSessionProjection().messages;
@@ -266,7 +330,9 @@ await test("OpenSpec projection retains removed evidence and recovers only prove
   const newer = { ...context, baseline: baseline(present + "External change.\n") };
   assert.equal(retainArtifactOmissions(messages, omissions, newer, unchanged).size, 0);
   assert.equal(retainArtifactOmissions(messages, omissions, context, () => false).size, 0);
-  const withoutAnchor = messages.filter((message) => message.role !== "toolResult" || message.toolCallId !== "current");
+  const withoutAnchor = messages.filter(
+    (message) => message.role !== "toolResult" || message.toolCallId !== "current",
+  );
   assert.equal(retainArtifactOmissions(withoutAnchor, omissions, context, unchanged).size, 0);
 
   const beforeReceipt = session.getBranch();
@@ -276,18 +342,33 @@ await test("OpenSpec projection retains removed evidence and recovers only prove
   });
   const branch = session.getBranch();
   assert.equal(recoverOutput(branch, new Map(), source, 0, "staging").text, old);
-  assert.throws(() => recoverOutput(beforeReceipt, new Map(), source, 0, "staging"), /No omitted tool output/u);
-  assert.throws(() => recoverOutput(branch, new Map(), source, 0, "another-change"), /No omitted tool output/u);
+  assert.throws(
+    () => recoverOutput(beforeReceipt, new Map(), source, 0, "staging"),
+    /No omitted tool output/u,
+  );
+  assert.throws(
+    () => recoverOutput(branch, new Map(), source, 0, "another-change"),
+    /No omitted tool output/u,
+  );
 });
 
 await test("retained shell queries share branch, receipt and exact-text authority", () => {
   const session = SessionManager.inMemory(".");
   const text = "original receipt 🧪\n".repeat(2_000);
-  session.appendMessage({ role: "user", content: "Inspect the complete receipt log.", timestamp: Date.now() });
+  session.appendMessage({
+    role: "user",
+    content: "Inspect the complete receipt log.",
+    timestamp: Date.now(),
+  });
   const priorBranch = session.getBranch();
   session.appendMessage(
     assistant(Date.now(), [
-      { type: "toolCall", id: "shell-original", name: "bash", arguments: { command: "cat receipt" } },
+      {
+        type: "toolCall",
+        id: "shell-original",
+        name: "bash",
+        arguments: { command: "cat receipt" },
+      },
     ]),
   );
   const result = {
@@ -305,7 +386,10 @@ await test("retained shell queries share branch, receipt and exact-text authorit
   const branch = session.getBranch();
   const messages = session.buildSessionProjection().messages;
   assert.deepEqual(readRetainedOutput(branch, entryId), { output: text });
-  assert.throws(() => readRetainedOutput(priorBranch, entryId), /No verified retained shell output/u);
+  assert.throws(
+    () => readRetainedOutput(priorBranch, entryId),
+    /No verified retained shell output/u,
+  );
   assert.throws(() => readRetainedOutput(branch, "unknown"), /No verified retained shell output/u);
   assert.throws(
     () =>
@@ -331,10 +415,15 @@ await test("retained shell queries share branch, receipt and exact-text authorit
   assert(!shortened.content[0].text.includes(text));
   assert.deepEqual(session.buildSessionProjection().messages, messages);
   session.appendContextEdit(entryId, { content: "edited" });
-  assert.throws(() => readRetainedOutput(session.getBranch(), entryId), /No verified retained shell output/u);
+  assert.throws(
+    () => readRetainedOutput(session.getBranch(), entryId),
+    /No verified retained shell output/u,
+  );
 });
 
-const providerInput = z.looseObject({ input: z.array(z.looseObject({ type: z.string().optional() })) });
+const providerInput = z.looseObject({
+  input: z.array(z.looseObject({ type: z.string().optional() })),
+});
 
 function declaresRecovery(request: unknown): boolean {
   return z
@@ -356,6 +445,7 @@ function toolOutput(request: unknown, id: string): string {
       .join(", ")}`,
   );
   const output = item["output"];
+
   return typeof output === "string"
     ? output
     : z
@@ -396,10 +486,18 @@ await test(
     process.env["STUDIO_CONFIG"] = configPath;
     process.env["STUDIO_STATE_DIR"] = join(cwd, "state");
     t.after(async () => {
-      if (former.config === undefined) delete process.env["STUDIO_CONFIG"];
-      else process.env["STUDIO_CONFIG"] = former.config;
-      if (former.state === undefined) delete process.env["STUDIO_STATE_DIR"];
-      else process.env["STUDIO_STATE_DIR"] = former.state;
+      if (former.config === undefined) {
+        delete process.env["STUDIO_CONFIG"];
+      } else {
+        process.env["STUDIO_CONFIG"] = former.config;
+      }
+
+      if (former.state === undefined) {
+        delete process.env["STUDIO_STATE_DIR"];
+      } else {
+        process.env["STUDIO_STATE_DIR"] = former.state;
+      }
+
       await rm(cwd, { recursive: true, force: true });
     });
 
@@ -422,11 +520,14 @@ await test(
         ) {
           item.content[0] = { type: "output_text", text: decision, annotations: [] };
         }
+
         const delta = item?.type === "message" ? item.content[0]?.text : undefined;
         const stream =
           delta !== undefined && delta !== ""
-            ? event("response.output_item.added", { output_index: 0, item: { ...item, content: [] } }) +
-              event("response.output_text.delta", { output_index: 0, delta })
+            ? event("response.output_item.added", {
+                output_index: 0,
+                item: { ...item, content: [] },
+              }) + event("response.output_text.delta", { output_index: 0, delta })
             : "";
         response.writeHead(item === undefined ? 400 : 200, { "Content-Type": "text/event-stream" });
         response.end(
@@ -438,7 +539,11 @@ await test(
                     id: `resp_${String(requests.length)}`,
                     status: "completed",
                     output: [item],
-                    usage: { input_tokens: estimatedTokens, output_tokens: 1, total_tokens: estimatedTokens + 1 },
+                    usage: {
+                      input_tokens: estimatedTokens,
+                      output_tokens: 1,
+                      total_tokens: estimatedTokens + 1,
+                    },
                   },
                 })
             : "Unexpected provider request",
@@ -527,14 +632,21 @@ await test(
       return { session, path, errors, contexts };
     }
 
-    async function firstVisibleText(session: Awaited<ReturnType<typeof open>>["session"], prompt: string) {
+    async function firstVisibleText(
+      session: Awaited<ReturnType<typeof open>>["session"],
+      prompt: string,
+    ) {
       const start = performance.now();
       let latency: number | undefined;
       let answer: AssistantMessage | undefined;
       const off = session.subscribe((event) => {
-        if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta")
+        if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
           latency ??= performance.now() - start;
-        if (event.type === "message_end" && event.message.role === "assistant") answer = event.message;
+        }
+
+        if (event.type === "message_end" && event.message.role === "assistant") {
+          answer = event.message;
+        }
       });
       try {
         await session.prompt(prompt);
@@ -543,7 +655,10 @@ await test(
       }
       assert.ok(latency !== undefined);
       assert.ok(answer);
-      assert.equal(answer.content[0]?.type === "text" ? answer.content[0].text : undefined, decision);
+      assert.equal(
+        answer.content[0]?.type === "text" ? answer.content[0].text : undefined,
+        decision,
+      );
       return { latency, usage: answer.usage };
     }
 
@@ -583,7 +698,8 @@ await test(
     assert.match(toolOutput(trimmed.body, "call_recent"), /^Recent read/u);
     const existingPatch = (context: ContextWithSystemEvent["messages"] | undefined) =>
       context?.findIndex(
-        (message) => message.role === "system" && JSON.stringify(message.content).includes(promptPatch),
+        (message) =>
+          message.role === "system" && JSON.stringify(message.content).includes(promptPatch),
       );
     const controlPatch = existingPatch(control.contexts[0]);
     assert.ok(controlPatch !== undefined && controlPatch !== -1);
@@ -612,9 +728,13 @@ await test(
 
     const afterEdit = nextRequest();
     const afterEditContextIndex = treatment.contexts.length;
-    treatment.session.sessionManager.appendContextEdit(seed.recoverId, { content: seed.sourceText });
+    treatment.session.sessionManager.appendContextEdit(seed.recoverId, {
+      content: seed.sourceText,
+    });
     replies.push(reply("call_edited", { entryId: seed.recoverId }), reply());
-    await treatment.session.prompt("Check an old reference after a context edit.", { source: "extension" });
+    await treatment.session.prompt("Check an old reference after a context edit.", {
+      source: "extension",
+    });
     const afterEditContext = treatment.contexts[afterEditContextIndex];
     const editedResult = afterEditContext?.find(
       (message) => message.role === "toolResult" && message.toolCallId === "call_source",
@@ -625,14 +745,22 @@ await test(
         : undefined,
       seed.sourceText,
     );
-    assert.match(toolOutput(requests[afterEdit + 1]?.body, "call_edited"), /No omitted tool output/u);
+    assert.match(
+      toolOutput(requests[afterEdit + 1]?.body, "call_edited"),
+      /No omitted tool output/u,
+    );
 
     assert.equal((await treatment.session.navigateTree(seed.lastAnswerId)).cancelled, false);
     const navigated = nextRequest();
     replies.push(reply("call_stale", { entryId: seed.recoverId }), reply());
-    await treatment.session.prompt("Check an old reference after navigation.", { source: "extension" });
+    await treatment.session.prompt("Check an old reference after navigation.", {
+      source: "extension",
+    });
     assert.equal(toolOutput(requests[navigated]?.body, "call_source"), seed.sourceText);
-    assert.match(toolOutput(requests[navigated + 1]?.body, "call_stale"), /No omitted tool output/u);
+    assert.match(
+      toolOutput(requests[navigated + 1]?.body, "call_stale"),
+      /No omitted tool output/u,
+    );
     assert.ok((await readFile(treatment.path, "utf8")).startsWith(original));
     assert.deepEqual(treatment.errors, []);
 
@@ -641,7 +769,9 @@ await test(
     replies.push(reply(), reply());
     const started = Promise.withResolvers<true>();
     const unsubscribe = warm.session.subscribe((event) => {
-      if (event.type === "agent_start") started.resolve(true);
+      if (event.type === "agent_start") {
+        started.resolve(true);
+      }
     });
     try {
       const first = warm.session.prompt("Ordinary warm follow-up");

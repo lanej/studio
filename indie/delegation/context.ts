@@ -1,5 +1,9 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
-import { estimateTokens, type AgentSession, type SessionEntry } from "@earendil-works/pi-coding-agent";
+import {
+  estimateTokens,
+  type AgentSession,
+  type SessionEntry,
+} from "@earendil-works/pi-coding-agent";
 import type { StudioConfig } from "../config.ts";
 import { processFailure } from "../process.ts";
 import {
@@ -25,11 +29,15 @@ function route(session: AgentSession): Model<Api> | undefined {
 
 export function parkSpecialist(session: AgentSession, record: Attempt, config: StudioConfig) {
   const model = route(session);
-  if (!model) return;
+  if (!model) {
+    return;
+  }
+
   const last = session.messages.findLast((item) => item.role === "assistant");
   const ttlMs = requestLifetime(model, config.idleTrim);
   const observed = last && sameRoute(model, last) ? { message: last, ttlMs } : undefined;
-  record.cache = observed && ttlMs !== undefined ? { timestamp: observed.message.timestamp, ttlMs } : undefined;
+  record.cache =
+    observed && ttlMs !== undefined ? { timestamp: observed.message.timestamp, ttlMs } : undefined;
   record.idle ??= {};
   const status = record.idle;
   const now = Date.now();
@@ -37,8 +45,13 @@ export function parkSpecialist(session: AgentSession, record: Attempt, config: S
     ? cacheExpiresAt(session.sessionManager.getBranch(), model, config.idleTrim, observed)
     : undefined;
   const candidates: Omissions =
-    expiry !== undefined ? specialistReads(session, record, model, "", config.idleTrim, expiry) : new Map();
-  status.trimAt = expiry !== undefined && trimEffect(candidates, new Set(record.omittedReads)) ? expiry : undefined;
+    expiry !== undefined
+      ? specialistReads(session, record, model, "", config.idleTrim, expiry)
+      : new Map();
+  status.trimAt =
+    expiry !== undefined && trimEffect(candidates, new Set(record.omittedReads))
+      ? expiry
+      : undefined;
   const idle = config.idleCompaction;
   const usage = idle.enabled ? session.getContextUsage() : undefined;
   const due = now + idle.idleMs;
@@ -46,22 +59,36 @@ export function parkSpecialist(session: AgentSession, record: Attempt, config: S
   const shrinks =
     willTrim &&
     usage !== undefined &&
-    contextSize(applyOmissions(session.messages, candidates)) * 100 < idle.minimumContextPercent * usage.contextWindow;
+    contextSize(applyOmissions(session.messages, candidates)) * 100 <
+      idle.minimumContextPercent * usage.contextWindow;
   status.compactAt =
-    usage?.percent != null && usage.percent >= idle.minimumContextPercent && !shrinks ? due : undefined;
+    usage?.percent != null && usage.percent >= idle.minimumContextPercent && !shrinks
+      ? due
+      : undefined;
 }
 
 // Snapshot reads always resolve the same blob. Keep the original call and its ID,
 // so the specialist can recover the exact text with its existing read tool.
 function snapshotReads(branch: readonly SessionEntry[], ids: ReadonlySet<string>): Omissions {
-  const edited = new Set(branch.flatMap((entry) => (entry.type === "context_edit" ? [entry.targetId] : [])));
+  const edited = new Set(
+    branch.flatMap((entry) => (entry.type === "context_edit" ? [entry.targetId] : [])),
+  );
   const omissions = new Map<string, Omission>();
   for (const entry of branch) {
-    if (entry.type !== "message" || !ids.has(entry.id) || edited.has(entry.id)) continue;
+    if (entry.type !== "message" || !ids.has(entry.id) || edited.has(entry.id)) {
+      continue;
+    }
+
     const original = entry.message;
-    if (original.role !== "toolResult" || original.toolName !== "read" || original.isError) continue;
+    if (original.role !== "toolResult" || original.toolName !== "read" || original.isError) {
+      continue;
+    }
+
     const part = original.content[0];
-    if (part?.type !== "text" || original.content.length !== 1) continue;
+    if (part?.type !== "text" || original.content.length !== 1) {
+      continue;
+    }
+
     omissions.set(original.toolCallId, {
       entryId: entry.id,
       original,
@@ -88,13 +115,21 @@ export function specialistReads(
   config: StudioConfig["idleTrim"],
   now: number,
 ): Omissions {
-  if (!config.enabled) return new Map();
+  if (!config.enabled) {
+    return new Map();
+  }
+
   const branch = session.sessionManager.getBranch();
   const last = session.messages.findLast((item) => item.role === "assistant");
   const observed =
-    last && record.cache?.timestamp === last.timestamp ? { message: last, ttlMs: record.cache.ttlMs } : undefined;
+    last && record.cache?.timestamp === last.timestamp
+      ? { message: last, ttlMs: record.cache.ttlMs }
+      : undefined;
   const held = snapshotReads(branch, new Set(record.omittedReads));
-  if (!cacheExpired(branch, model, config, observed, now)) return held;
+  if (!cacheExpired(branch, model, config, observed, now)) {
+    return held;
+  }
+
   const selected = selectOmissions(
     [...session.messages, { role: "user", content: prompt, timestamp: now }],
     branch,
@@ -115,18 +150,30 @@ export async function prepareResume(
   signal: AbortSignal,
 ) {
   const model = route(session);
-  if (!model || signal.aborted) return;
+  if (!model || signal.aborted) {
+    return;
+  }
+
   const record = agent.attempt;
   record.idle ??= {};
   const status = record.idle;
   status.compactAt = status.trimAt = undefined;
   const now = Date.now();
-  const omissions: Omissions = specialistReads(session, record, model, prompt, config.idleTrim, now);
+  const omissions: Omissions = specialistReads(
+    session,
+    record,
+    model,
+    prompt,
+    config.idleTrim,
+    now,
+  );
   const idle = config.idleCompaction;
   const elapsed = now - (record.updatedAt ?? now);
   if (idle.enabled && elapsed >= idle.idleMs) {
     const usage = session.getContextUsage();
-    const history = session.sessionManager.getBranch().findLast((entry) => entry.type === "message")?.id;
+    const history = session.sessionManager
+      .getBranch()
+      .findLast((entry) => entry.type === "message")?.id;
     if (
       history !== undefined &&
       history !== record.lastIdleAttempt &&
@@ -137,7 +184,10 @@ export async function prepareResume(
         (total, item) => total + estimateTokens(item),
         0,
       );
-      if (omissions.size === 0 || retained * 100 >= idle.minimumContextPercent * usage.contextWindow) {
+      if (
+        omissions.size === 0 ||
+        retained * 100 >= idle.minimumContextPercent * usage.contextWindow
+      ) {
         agent.activity = "Compacting";
         record.lastIdleAttempt = history;
         save(record);
@@ -161,9 +211,13 @@ export async function prepareResume(
       }
     }
   }
+
   status.trimmed = trimEffect(omissions, new Set(record.omittedReads)) ?? status.trimmed;
   record.omittedReads = Array.from(omissions.values(), (item) => item.entryId);
-  if (omissions.size === 0) return;
+  if (omissions.size === 0) {
+    return;
+  }
+
   const previous = session.agent.transformContext;
   session.agent.transformContext = async (messages, abort) =>
     applyOmissions(previous ? await previous(messages, abort) : messages, omissions);

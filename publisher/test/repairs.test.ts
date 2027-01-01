@@ -21,7 +21,15 @@ const url = "https://github.com/owner/repo/pull/42";
 async function git(cwd: string, args: string[]): Promise<string> {
   const r = await exec(
     "git",
-    ["-c", "user.name=Repair Test", "-c", "user.email=repair@localhost", "-c", "commit.gpgsign=false", ...args],
+    [
+      "-c",
+      "user.name=Repair Test",
+      "-c",
+      "user.email=repair@localhost",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
     { cwd },
   );
   return r.stdout.trim();
@@ -66,6 +74,7 @@ async function fixture(conflicting = false) {
   });
   const observe = async (): Promise<ObservationInput> => {
     const s = await source();
+
     return {
       observedAt: Date.now(),
       headSha: s.headSha,
@@ -113,8 +122,10 @@ async function wait(coordinator: ApplicationFixture, id: string, state?: RepairS
       state === undefined
         ? ![RepairState.Queued, RepairState.Running, RepairState.AwaitingChecks].includes(a.state)
         : a.state === state
-    )
+    ) {
       return a;
+    }
+
     await new Promise((r) => setTimeout(r, 10));
   }
   throw new Error(`Repair did not settle: ${JSON.stringify(coordinator.store.repairs.get(id))}`);
@@ -324,20 +335,30 @@ test("empty and pending hosted checks cannot pass; transient reads retry without
   let pushes = 0;
   const directory = join(f.root, "state");
   const observe = async (): Promise<ObservationInput> => {
-    if (mode === "unavailable") throw new Error("Temporary GitHub read race");
+    if (mode === "unavailable") {
+      throw new Error("Temporary GitHub read race");
+    }
+
     const o = await f.observe();
-    if (mode === "empty") o.checks = { state: "complete", value: [] };
-    if (mode === "pending" && o.checks.state === "complete")
+    if (mode === "empty") {
+      o.checks = { state: "complete", value: [] };
+    }
+
+    if (mode === "pending" && o.checks.state === "complete") {
       o.checks.value = o.checks.value.map((c) => ({
         ...c,
         status: "in_progress",
         conclusion: "",
       }));
-    if (mode === "failed" && o.checks.state === "complete")
+    }
+
+    if (mode === "failed" && o.checks.state === "complete") {
       o.checks.value = o.checks.value.map((c) => ({
         ...c,
         conclusion: "failure",
       }));
+    }
+
     return o;
   };
   const c = await createApplicationFixture(directory, {
@@ -400,12 +421,14 @@ test("awaiting GitHub verification survives restart and a failing hosted check f
   let failed = false;
   const observe = async () => {
     const o = await f.observe();
-    if (o.checks.state === "complete")
+    if (o.checks.state === "complete") {
       o.checks.value = o.checks.value.map((c) => ({
         ...c,
         status: failed ? "completed" : "in_progress",
         conclusion: failed ? "failure" : "",
       }));
+    }
+
     return o;
   };
   let c = await createApplicationFixture(directory, {
@@ -444,13 +467,15 @@ test("successful named commit statuses satisfy verification as well as completed
   const f = await fixture();
   const observe = async () => {
     const o = await f.observe();
-    if (o.checks.state === "complete")
+    if (o.checks.state === "complete") {
       o.checks.value = o.checks.value.map((c) => ({
         ...c,
         id: "status:1",
         status: "success",
         conclusion: "success",
       }));
+    }
+
     return o;
   };
   const c = await createApplicationFixture(join(f.root, "state"), {
@@ -487,7 +512,10 @@ async function yamlFixture(ambiguous = false) {
   await git(seed, ["commit", "-am", "target first port"]);
   await git(seed, ["push", f.remote, "yaml-main"]);
   await git(seed, ["switch", "yaml-feature"]);
-  await writeFile(join(seed, "config.yaml"), ambiguous ? "ports: [82, 443, 8080]\n" : "ports: [80, 443, 9090]\n");
+  await writeFile(
+    join(seed, "config.yaml"),
+    ambiguous ? "ports: [82, 443, 8080]\n" : "ports: [80, 443, 9090]\n",
+  );
   await git(seed, ["commit", "-am", "source port"]);
   await git(seed, ["push", f.remote, "yaml-feature"]);
   const source = async (): Promise<RebaseSource> => ({
@@ -500,13 +528,17 @@ async function yamlFixture(ambiguous = false) {
   const observe = async (): Promise<ObservationInput> => {
     const s = await source();
     const o = await f.observe();
+
     return {
       ...o,
       headSha: s.headSha,
       targetBase: { ref: s.targetRef, sha: s.targetSha },
       checks: {
         state: "complete",
-        value: o.checks.state === "complete" ? o.checks.value.map((check) => ({ ...check, headSha: s.headSha })) : [],
+        value:
+          o.checks.state === "complete"
+            ? o.checks.value.map((check) => ({ ...check, headSha: s.headSha }))
+            : [],
       },
     };
   };
@@ -643,8 +675,9 @@ test("sequence additions, reorders, duplicates, aliases and invalid YAML remain 
       replayed: "a: &list [a, b, y]\n",
     },
     { base: "a: [a,b,c]\n", target: "a: [x,b,c\n", replayed: "a: [a,b,y]\n" },
-  ])
+  ]) {
     assert.throws(() => expandInlineSequences(versions));
+  }
 });
 
 test("large inline sequences decline within the explicit comparison budget", () => {

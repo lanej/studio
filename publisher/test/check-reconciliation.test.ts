@@ -60,7 +60,10 @@ const workflow: CheckObservation = {
   url,
 };
 
-function observation(checks: CheckObservation[], workflows: CheckObservation[] = []): ObservationInput {
+function observation(
+  checks: CheckObservation[],
+  workflows: CheckObservation[] = [],
+): ObservationInput {
   return {
     observedAt: 1000,
     headSha: "head",
@@ -74,16 +77,27 @@ function observation(checks: CheckObservation[], workflows: CheckObservation[] =
   };
 }
 
-function source(job: (id: number) => unknown, requested: number[] = [], present: readonly CheckObservation[] = []) {
+function source(
+  job: (id: number) => unknown,
+  requested: number[] = [],
+  present: readonly CheckObservation[] = [],
+) {
   return async (path: string): Promise<unknown> => {
     const id = /\/actions\/jobs\/(\d+)$/u.exec(path)?.[1];
     if (id !== undefined) {
       requested.push(Number(id));
       return await Promise.resolve(job(Number(id)));
     }
-    if (/\/pulls\/1$/u.test(path)) return pr;
-    if (path.includes("/git/ref/")) return { object: { sha: "base" } };
-    if (path.includes("/check-runs"))
+
+    if (/\/pulls\/1$/u.test(path)) {
+      return pr;
+    }
+
+    if (path.includes("/git/ref/")) {
+      return { object: { sha: "base" } };
+    }
+
+    if (path.includes("/check-runs")) {
       return {
         check_runs: present.map((check) => ({
           id: Number(check.id.slice(4)),
@@ -95,7 +109,9 @@ function source(job: (id: number) => unknown, requested: number[] = [], present:
           app: { id: 1 },
         })),
       };
-    if (path.includes("/actions/runs"))
+    }
+
+    if (path.includes("/actions/runs")) {
       return {
         workflow_runs: [
           {
@@ -110,12 +126,15 @@ function source(job: (id: number) => unknown, requested: number[] = [], present:
           },
         ],
       };
+    }
+
     return [];
   };
 }
 
 function job(id: number) {
   const checkId = id - 1000;
+
   return {
     id,
     run_id: 9,
@@ -149,8 +168,9 @@ test("check duration uses reported execution timestamps and distinguishes zero f
     { status: "in_progress" },
     { completed_at: "invalid" },
     { completed_at: run.created_at },
-  ])
+  ]) {
     expect(checkRunObservation({ ...run, ...change }, url).durationMs).toBeUndefined();
+  }
 });
 
 test("failed check output is bounded, frozen and available only on explicit inspection", async () => {
@@ -160,17 +180,24 @@ test("failed check output is bounded, frozen and available only on explicit insp
     head_sha: "head",
     status: "completed",
     conclusion: "failure",
-    output: { title: "lint failed", summary: "See the report", text: "setup noise\nerror TS2322: incompatible type" },
+    output: {
+      title: "lint failed",
+      summary: "See the report",
+      text: "setup noise\nerror TS2322: incompatible type",
+    },
   };
   const check = checkRunObservation(raw, url);
   expect(check.errorOutput).toBe("error TS2322: incompatible type");
   expect(checkRunObservation({ ...raw, conclusion: "success" }, url).errorOutput).toBeUndefined();
   expect(checkRunObservation({ ...raw, status: "in_progress" }, url).errorOutput).toBeUndefined();
   expect(checkRunObservation({ ...raw, output: null }, url).errorOutput).toBeUndefined();
-  expect(checkRunObservation({ ...raw, output: { title: "Error: lint failed" } }, url).errorOutput).toBe(
-    "Error: lint failed",
+  expect(
+    checkRunObservation({ ...raw, output: { title: "Error: lint failed" } }, url).errorOutput,
+  ).toBe("Error: lint failed");
+  const long = checkRunObservation(
+    { ...raw, output: { summary: "Error: " + "🔴".repeat(500) } },
+    url,
   );
-  const long = checkRunObservation({ ...raw, output: { summary: "Error: " + "🔴".repeat(500) } }, url);
   expect(Buffer.byteLength(long.errorOutput ?? "")).toBeLessThanOrEqual(480);
   expect(long.errorOutput).toStartWith("Error:");
 
@@ -179,15 +206,25 @@ test("failed check output is bounded, frozen and available only on explicit insp
   try {
     const tracked = store.tracking.track(url, target);
     store.tracking.observe(tracked.id, observation([check]), defaultTrackingConfig());
-    const action = store.tracking.actions(tracked.id).find((row) => row.blocker.kind === "check_failed");
-    if (action === undefined) throw new Error("Missing failed check action");
+    const action = store.tracking
+      .actions(tracked.id)
+      .find((row) => row.blocker.kind === "check_failed");
+    if (action === undefined) {
+      throw new Error("Missing failed check action");
+    }
+
     expect(wireAction(action, true).blocker).toMatchObject({
       case: "checkFailed",
       value: { check: { conclusion: "failure", errorOutput: "error TS2322: incompatible type" } },
     });
     expect(wireAction(action).blocker.case).toBeUndefined();
-    expect(agentMessage(action, url, "12345678-0000-4000-8000-000000000000")).not.toContain("TS2322");
-    expect(storedCheckEvidence(observation([check]).checks)).toEqual({ state: "complete", value: [check] });
+    expect(agentMessage(action, url, "12345678-0000-4000-8000-000000000000")).not.toContain(
+      "TS2322",
+    );
+    expect(storedCheckEvidence(observation([check]).checks)).toEqual({
+      state: "complete",
+      value: [check],
+    });
   } finally {
     store.close();
     await rm(directory, { recursive: true, force: true });
@@ -246,10 +283,16 @@ test("ordinary refresh repairs a persisted old-attempt watch and retains raw fai
     expect(requests.sort()).toEqual([1001, 1002]);
     const latest = store.tracking.pr(tracked.id).observation;
     expect(latest).toBeDefined();
-    if (latest === undefined) throw new Error("Missing observation");
+    if (latest === undefined) {
+      throw new Error("Missing observation");
+    }
+
     expect(currentMergeChecks(latest).map((c) => c.id)).toEqual(["workflow:9:2"]);
     expect(latest.checks.state).toBe("complete");
-    if (latest.checks.state === "unavailable") throw new Error("Missing checks");
+    if (latest.checks.state === "unavailable") {
+      throw new Error("Missing checks");
+    }
+
     expect(latest.checks.value.find((c) => c.id === "run:1")).toMatchObject({
       conclusion: "failure",
       durationMs: 92000,
@@ -283,7 +326,9 @@ test("unknown and mismatched execution lookups remain visible and fail closed", 
       { checks: [old(2)] },
     );
     expect(result.checks.state).toBe("partial");
-    expect(currentMergeChecks(result).some((c) => c.id === "run:2" && c.status === "in_progress")).toBe(true);
+    expect(
+      currentMergeChecks(result).some((c) => c.id === "run:2" && c.status === "in_progress"),
+    ).toBe(true);
   }
   const unavailable = await readObservation(
     url,
@@ -319,7 +364,10 @@ test("ten-lookup budget skips a large present set and progresses beyond a failin
         undefined,
         source(
           (id) => {
-            if (id < 1021) throw new Error("404");
+            if (id < 1021) {
+              throw new Error("404");
+            }
+
             return job(id);
           },
           requests,
@@ -330,7 +378,9 @@ test("ten-lookup budget skips a large present set and progresses beyond a failin
         store.tracking.checks.reconciliationChecks(tracked.id, current.observation),
       );
       expect(requests.length).toBeLessThanOrEqual(10);
-      for (const id of requests) seen.add(id);
+      for (const id of requests) {
+        seen.add(id);
+      }
       expect(result.checks.state).toBe("partial");
       expect(currentMergeChecks(result).some((c) => c.status === "in_progress")).toBe(true);
       store.tracking.observe(tracked.id, result, config);
@@ -349,18 +399,29 @@ test("ten-lookup budget skips a large present set and progresses beyond a failin
 });
 
 test("lineage survives wire/storage roundtrips and only proves same-run later-attempt replacement", () => {
-  const enriched = { ...old(1, "success"), workflowRunId: 9, workflowRunAttempt: 1, durationMs: 12500 };
+  const enriched = {
+    ...old(1, "success"),
+    workflowRunId: 9,
+    workflowRunAttempt: 1,
+    durationMs: 12500,
+  };
   const evidence = { state: "complete" as const, value: [enriched] };
-  expect(unwire(DomainCheckEvidenceSchema, wire(DomainCheckEvidenceSchema, evidence))).toEqual(evidence);
+  expect(unwire(DomainCheckEvidenceSchema, wire(DomainCheckEvidenceSchema, evidence))).toEqual(
+    evidence,
+  );
   expect(storedCheckEvidence(evidence)).toEqual(evidence);
   const legacy = { state: "complete", value: [old(1)] };
-  expect(unwire(DomainCheckEvidenceSchema, wire(DomainCheckEvidenceSchema, legacy))).toEqual(legacy);
+  expect(unwire(DomainCheckEvidenceSchema, wire(DomainCheckEvidenceSchema, legacy))).toEqual(
+    legacy,
+  );
   const halfPair = {
     state: "complete",
     value: [{ ...old(1), workflowRunId: 9 }],
   };
   expect(() =>
-    storedCheckEvidence(unwire(DomainCheckEvidenceSchema, wire(DomainCheckEvidenceSchema, halfPair))),
+    storedCheckEvidence(
+      unwire(DomainCheckEvidenceSchema, wire(DomainCheckEvidenceSchema, halfPair)),
+    ),
   ).toThrow("Invalid");
   expect(storedCheckEvidence({ state: "complete", value: [old(1)] })?.state).toBe("complete");
   expect(checkReplaces(enriched, workflow)).toBe(true);
@@ -369,8 +430,9 @@ test("lineage survives wire/storage roundtrips and only proves same-run later-at
     { ...workflow, id: "workflow:9:1" },
     { ...workflow, headSha: "other" },
     old(2),
-  ])
+  ]) {
     expect(checkReplaces(enriched, candidate)).toBe(false);
+  }
   for (const invalid of [
     { ...old(1), workflowRunId: 9 },
     { ...old(1), workflowRunAttempt: 1 },
@@ -394,6 +456,7 @@ test("late head changes still reject a reconciled observation", async () => {
           reads++;
           return reads === 1 ? pr : { ...pr, head: { sha: "changed" } };
         }
+
         return read(path);
       },
       Date.now,
@@ -424,7 +487,7 @@ test("auxiliary rate limits propagate and later failed workflows remain failed",
     url,
     undefined,
     async (path) => {
-      if (path.includes("/actions/runs"))
+      if (path.includes("/actions/runs")) {
         return {
           workflow_runs: [
             {
@@ -438,6 +501,8 @@ test("auxiliary rate limits propagate and later failed workflows remain failed",
             },
           ],
         };
+      }
+
       return read(path);
     },
     Date.now,
@@ -457,7 +522,10 @@ test("same-named current checks cannot hide unknown execution from another run",
     const tracked = store.tracking.track(url, target);
     store.tracking.observe(tracked.id, observation(checks, [workflow]), defaultTrackingConfig());
     const observed = store.tracking.pr(tracked.id).observation;
-    if (observed === undefined) throw new Error("Missing observation");
+    if (observed === undefined) {
+      throw new Error("Missing observation");
+    }
+
     expect(currentChecks(observed).map((check) => check.id)).toEqual(["run:2", "run:3"]);
     expect(store.tracking.checks.list(tracked.id).at(-1)?.state).toBe(CheckWatchState.Waiting);
   } finally {
@@ -483,7 +551,10 @@ test("refresh reconciles a returning head against its superseded watch before re
           address,
           signal,
           source((id) => {
-            if (!resolved) throw new Error("404");
+            if (!resolved) {
+              throw new Error("404");
+            }
+
             return job(id);
           }, requests),
           now,
@@ -494,18 +565,26 @@ test("refresh reconciles a returning head against its superseded watch before re
     try {
       await service.refresh(tracked.id);
       const first = store.tracking.pr(tracked.id).observation;
-      if (first === undefined) throw new Error("Missing observation");
+      if (first === undefined) {
+        throw new Error("Missing observation");
+      }
+
       expect(first.headSha).toBe("head");
       expect(first.checks.state).toBe("partial");
-      expect(currentMergeChecks(first).some((check) => check.id === "run:1" && check.status === "in_progress")).toBe(
-        true,
-      );
+      expect(
+        currentMergeChecks(first).some(
+          (check) => check.id === "run:1" && check.status === "in_progress",
+        ),
+      ).toBe(true);
       expect(store.tracking.checks.list(tracked.id).at(-1)?.state).toBe(CheckWatchState.Waiting);
       expect(requests).toEqual([1001]);
       resolved = true;
       await service.refresh(tracked.id);
       const repaired = store.tracking.pr(tracked.id).observation;
-      if (repaired === undefined) throw new Error("Missing observation");
+      if (repaired === undefined) {
+        throw new Error("Missing observation");
+      }
+
       expect(repaired.checks.state).toBe("complete");
       expect(currentMergeChecks(repaired).map((check) => check.id)).toEqual([workflow.id]);
       expect(store.tracking.checks.list(tracked.id).at(-1)?.state).toBe(CheckWatchState.Completed);
@@ -535,11 +614,15 @@ test("verified old jobs do not complete a pending or partially observed later at
       undefined,
       async (path) => {
         if (path.includes("/actions/runs")) {
-          if (partial && path.includes("page=2")) throw new Error("later page unavailable");
+          if (partial && path.includes("page=2")) {
+            throw new Error("later page unavailable");
+          }
+
           return {
             workflow_runs: partial ? Array.from({ length: 100 }, () => latest) : [latest],
           };
         }
+
         return read(path);
       },
       Date.now,
@@ -548,7 +631,9 @@ test("verified old jobs do not complete a pending or partially observed later at
     );
     expect(result.workflows?.state).toBe(partial ? "partial" : "complete");
     const evidence = checkEvidence({ ...result, id: 1, prId: "test" });
-    expect(evidence.state === "unavailable" ? [] : evidence.value.map((check) => check.id)).toEqual([workflow.id]);
+    expect(evidence.state === "unavailable" ? [] : evidence.value.map((check) => check.id)).toEqual(
+      [workflow.id],
+    );
     expect(checksFinished(evidence)).toBe(false);
   }
 });
@@ -574,7 +659,10 @@ test("unchanged same-key failed jobs preserve action and delivery identities acr
         address,
         signal,
         async (path) => {
-          if (path.includes("/check-runs")) return { check_runs: checks };
+          if (path.includes("/check-runs")) {
+            return { check_runs: checks };
+          }
+
           return read(path);
         },
         now,
@@ -616,8 +704,13 @@ test("failure actions require exact success or verified replacement using openin
         : { ...old(1, "failure"), workflowRunId: 9, workflowRunAttempt: 1 };
     try {
       store.tracking.observe(tracked.id, observation([failed]), config);
-      const action = store.tracking.actions().find((value) => value.blocker.kind === "check_failed");
-      if (action === undefined) throw new Error("Missing failure action");
+      const action = store.tracking
+        .actions()
+        .find((value) => value.blocker.kind === "check_failed");
+      if (action === undefined) {
+        throw new Error("Missing failure action");
+      }
+
       const replacement =
         kind === "status"
           ? {

@@ -36,11 +36,16 @@ session.appendMessage({role:'user', content:message, timestamp:Date.now()});
 session.appendCustomEntry('studio:discovery', {id:record.id, project:record.project});
 console.log(session.getSessionFile());
 `;
+
   return (
-    await execute(process.execPath, ["--no-env-file", "-e", script, project, JSON.stringify(source), task, message], {
-      cwd: root,
-      env,
-      timeout: 30_000,
-    })
+    await execute(
+      process.execPath,
+      ["--no-env-file", "-e", script, project, JSON.stringify(source), task, message],
+      {
+        cwd: root,
+        env,
+        timeout: 30_000,
+      },
+    )
   ).stdout.trim();
 }

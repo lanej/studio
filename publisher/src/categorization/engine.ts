@@ -1,6 +1,11 @@
 import { codexAuthor, codexHeuristic } from "./heuristics/codex.js";
 import { copilotHeuristic } from "./heuristics/copilot.js";
-import { MessageCategory, type Categorization, type GitHubMessage, type HeuristicClassifier } from "./types.js";
+import {
+  MessageCategory,
+  type Categorization,
+  type GitHubMessage,
+  type HeuristicClassifier,
+} from "./types.js";
 
 const githubAuthors: ReadonlyMap<string, HeuristicClassifier> = new Map([
   [codexAuthor, codexHeuristic],
@@ -13,7 +18,7 @@ export class CategorizationEngine {
 
   categorize(message: GitHubMessage): Categorization {
     const classifier = this.authors.get(message.author.toLowerCase());
-    if (!classifier || message.source === "inline")
+    if (!classifier || message.source === "inline") {
       return {
         author: message.author,
         category: MessageCategory.Unknown,
@@ -28,6 +33,8 @@ export class CategorizationEngine {
           layer: "heuristic",
         },
       };
+    }
+
     return {
       ...classifier.categorize(message),
       author: message.author,

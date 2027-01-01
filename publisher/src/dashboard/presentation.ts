@@ -34,13 +34,22 @@ export function plain(text: string): TextChunk {
 const graphemes = new Intl.Segmenter();
 
 function clip(line: string, width: number): string {
-  if (width <= 0) return "";
-  if (Bun.stringWidth(line) <= width) return line;
+  if (width <= 0) {
+    return "";
+  }
+
+  if (Bun.stringWidth(line) <= width) {
+    return line;
+  }
+
   let result = "";
   let used = 0;
   for (const { segment } of graphemes.segment(line)) {
     const cells = Bun.stringWidth(segment);
-    if (used + cells >= width) break;
+    if (used + cells >= width) {
+      break;
+    }
+
     result += segment;
     used += cells;
   }
@@ -52,8 +61,14 @@ function line(value: string) {
 }
 
 function deliveryColor(delivery: DeliveryPresentation, palette: Palette) {
-  if (delivery.group === "Needs intervention") return palette.warning;
-  if (delivery.group === "Delivered / closed") return palette.success;
+  if (delivery.group === "Needs intervention") {
+    return palette.warning;
+  }
+
+  if (delivery.group === "Delivered / closed") {
+    return palette.success;
+  }
+
   return palette.info;
 }
 
@@ -61,7 +76,12 @@ function linkChunk(label: string, address: string, palette: Palette): TextChunk 
   return link(address)(underline(fg(palette.accent)(label)));
 }
 
-function pillChunk(label: string, tone: StatusTone, palette: Palette, glyph?: DashboardGlyph): TextChunk {
+function pillChunk(
+  label: string,
+  tone: StatusTone,
+  palette: Palette,
+  glyph?: DashboardGlyph,
+): TextChunk {
   const color = tone === "neutral" ? palette.muted : palette[tone];
   const mark = glyph !== undefined ? dashboardGlyph(glyph, palette.ascii) + " " : "";
   return bg(palette.surface)(fg(color)(` ${mark}${line(label)} `));
@@ -81,10 +101,14 @@ export function listContent(
   connection: string,
   palette: Palette,
 ): StyledText {
-  if (rows.length === 0)
+  if (rows.length === 0) {
     return new StyledText([
-      fg(palette.muted)(connection === "Live" ? `No ${screen.toLowerCase()} records` : "Waiting for Publisher…"),
+      fg(palette.muted)(
+        connection === "Live" ? `No ${screen.toLowerCase()} records` : "Waiting for Publisher…",
+      ),
     ]);
+  }
+
   const chunks: TextChunk[] = [];
   let group: DeliveryPresentation["group"] | undefined;
   for (const row of rows) {
@@ -94,16 +118,23 @@ export function listContent(
       chunks.push(fg(palette.muted)(clip(delivery.group, width)), plain("\n"));
       group = delivery.group;
     }
-    const prefix = current ? fg(palette.accent)(bold(dashboardGlyph("selected", palette.ascii) + " ")) : plain("  ");
+
+    const prefix = current
+      ? fg(palette.accent)(bold(dashboardGlyph("selected", palette.ascii) + " "))
+      : plain("  ");
     const text = subject(row, width - 2, palette);
     chunks.push(prefix, current ? bg(palette.tab)(bold(text)) : text, plain("\n"));
     if (delivery) {
       const title = delivery.title;
-      if (title !== undefined && title.trim() !== "")
+      if (title !== undefined && title.trim() !== "") {
         chunks.push(plain("  "), plain(clip(line(title), width - 2)), plain("\n"));
+      }
+
       chunks.push(
         plain("  "),
-        bg(palette.surface)(fg(deliveryColor(delivery, palette))(` ${clip(line(delivery.condition), width - 4)} `)),
+        bg(palette.surface)(
+          fg(deliveryColor(delivery, palette))(` ${clip(line(delivery.condition), width - 4)} `),
+        ),
         plain("\n"),
       );
     }
@@ -131,12 +162,17 @@ function fact(value: DetailLine, palette: Palette): TextChunk[] {
         : pillChunk(value.value, value.tone, palette, value.glyph);
     return [label, content];
   }
+
   const text = safeText(value);
   const separator = text.indexOf(": ");
-  if (separator <= 0 || separator > 26 || text.startsWith("• ")) return [plain(text)];
+  if (separator <= 0 || separator > 26 || text.startsWith("• ")) {
+    return [plain(text)];
+  }
+
   const label = text.slice(0, separator);
   const detail = text.slice(separator + 2);
   const reference = referenceFields.has(label) ? dashboardLink(detail) : undefined;
+
   return [
     fg(palette.muted)(`${label}: `),
     !reference ? plain(detail) : linkChunk(line(reference.label), reference.url, palette),
@@ -173,6 +209,7 @@ function identityAndVerification(delivery: DeliveryPresentation, width: number, 
       plain("\n"),
     ];
   }
+
   const columns: TextChunk[] = [
     ...section("Identity", leftWidth + 1, palette).slice(0, -1),
     plain("    "),
@@ -196,7 +233,10 @@ export function detailContent(
   palette: Palette,
   screen: Screen,
 ): StyledText {
-  if (!row) return new StyledText([]);
+  if (!row) {
+    return new StyledText([]);
+  }
+
   const delivery = row.delivery;
   if (delivery && screen !== "Reviews") {
     const hasFeedback = delivery.feedback.length > 1;
@@ -216,6 +256,7 @@ export function detailContent(
       ...facts(delivery.feedback, palette),
       plain("\n"),
     ];
+
     return new StyledText([
       ...highlighted,
       ...(hasFeedback ? feedback : []),
@@ -226,7 +267,10 @@ export function detailContent(
       ...(hasFeedback ? [] : feedback),
       ...(row.detail.trim() === ""
         ? []
-        : [...section("Additional evidence", width, palette), ...facts(row.detail.split("\n"), palette)]),
+        : [
+            ...section("Additional evidence", width, palette),
+            ...facts(row.detail.split("\n"), palette),
+          ]),
     ]);
   }
 
@@ -235,9 +279,18 @@ export function detailContent(
       safeText(row.detail)
         .split("\n")
         .flatMap((value) => {
-          if (value.endsWith(" quota") || value.startsWith("Recent ") || value === "Scheduler activity")
+          if (
+            value.endsWith(" quota") ||
+            value.startsWith("Recent ") ||
+            value === "Scheduler activity"
+          ) {
             return section(value, width, palette);
-          if (/^[▮░]+$/u.test(value)) return [fg(palette.accent)(value), plain("\n")];
+          }
+
+          if (/^[▮░]+$/u.test(value)) {
+            return [fg(palette.accent)(value), plain("\n")];
+          }
+
           if (/^(REST|GraphQL|Cache): +[·▁-█]+$/u.test(value)) {
             const color = value.startsWith("REST")
               ? palette.accent
@@ -246,9 +299,14 @@ export function detailContent(
                 : palette.warning;
             return [fg(color)(value), plain("\n")];
           }
+
           return facts([value], palette);
         }),
     );
   }
-  return new StyledText([...section(line(row.label), width, palette), ...facts(row.detail.split("\n"), palette)]);
+
+  return new StyledText([
+    ...section(line(row.label), width, palette),
+    ...facts(row.detail.split("\n"), palette),
+  ]);
 }

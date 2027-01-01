@@ -34,11 +34,15 @@ export const IssueConfigSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type IssueConfig = Static<typeof IssueConfigSchema>;
 
 export function loadIssuePolicy(root: string): IssuePolicy {
   const policy = readPublisherPolicy(root);
-  if (policy === undefined) throw new Error("Configure issues.profiles in repository publisher.toml");
+  if (policy === undefined) {
+    throw new Error("Configure issues.profiles in repository publisher.toml");
+  }
+
   const parsed: unknown = Bun.TOML.parse(policy.source);
   if (
     typeof parsed !== "object" ||
@@ -47,12 +51,17 @@ export function loadIssuePolicy(root: string): IssuePolicy {
     parsed.schema_version !== 1 ||
     !("issues" in parsed) ||
     !Check(IssueConfigSchema, parsed.issues)
-  )
+  ) {
     throw new Error(`Configure issues.profiles in repository ${policy.name}`);
+  }
+
   const manifestText = readRepositoryFile(join(root, ".source-code.json"));
   const manifest: unknown = manifestText === undefined ? undefined : JSON.parse(manifestText);
   const stage =
-    typeof manifest === "object" && manifest !== null && "stage" in manifest && typeof manifest.stage === "string"
+    typeof manifest === "object" &&
+    manifest !== null &&
+    "stage" in manifest &&
+    typeof manifest.stage === "string"
       ? manifest.stage
       : "unknown";
   const config = parsed.issues;
@@ -62,6 +71,7 @@ export function loadIssuePolicy(root: string): IssuePolicy {
     instructions: value.instructions ?? "",
     timeoutMs: value.timeout_ms ?? 1800000,
   });
+
   return {
     hash: createHash("sha256").update(policy.source).update(stage).digest("hex"),
     stage,

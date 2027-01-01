@@ -14,7 +14,10 @@ export function registerDiscoveryReview<T extends SocratesState>(
   pi.on("context", (event, ctx) => {
     observed = undefined;
     const record = snapshot(ctx);
-    if (!record?.specification || record.handoff || record.approved !== undefined) return;
+    if (!record?.specification || record.handoff || record.approved !== undefined) {
+      return;
+    }
+
     const spec = record.specification;
     const plan = record.leadPlan?.draft;
     const summary = [
@@ -23,7 +26,8 @@ export function registerDiscoveryReview<T extends SocratesState>(
       ...(spec.markdown !== undefined && draftCoverage(spec.draft) !== undefined
         ? ["Saved property assessments", ...propertyAssessmentLines(spec, record.revision)]
         : []),
-      ...(spec.pendingReview && (spec.markdown === undefined || draftCoverage(spec.draft) === undefined)
+      ...(spec.pendingReview &&
+      (spec.markdown === undefined || draftCoverage(spec.draft) === undefined)
         ? [`Recent changes are pending review · ${spec.pendingReview.cause}`]
         : []),
       ...(!spec.exchange
@@ -53,8 +57,11 @@ export function registerDiscoveryReview<T extends SocratesState>(
           message.timestamp === input.timestamp &&
           isDeepStrictEqual(reviewInput.parse(message).content, input.content),
       );
-      if (index >= 0) cursor = index;
-      else messages.splice(cursor, 0, { role: "user", ...input });
+      if (index >= 0) {
+        cursor = index;
+      } else {
+        messages.splice(cursor, 0, { role: "user", ...input });
+      }
     }
     const current: ContextEvent["messages"][number] = {
       role: "custom",
@@ -70,6 +77,7 @@ export function registerDiscoveryReview<T extends SocratesState>(
     };
     return { messages: [current, ...messages] };
   });
+
   return (record: T, ctx: ExtensionContext): void => {
     if (
       !observed ||
@@ -78,9 +86,10 @@ export function registerDiscoveryReview<T extends SocratesState>(
       observed.record.revision !== record.revision ||
       !isDeepStrictEqual(observed.record.specification, record.specification) ||
       !isDeepStrictEqual(observed.record.leadPlan, record.leadPlan)
-    )
+    ) {
       throw new Error(
         "The discovery changed since the model's last request. Review the current specification, operator input and work breakdown before retrying.",
       );
+    }
   };
 }

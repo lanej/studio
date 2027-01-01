@@ -49,7 +49,9 @@ let stopping=false;const close=()=>{if(stopping)return;stopping=true;clearInterv
       });
       expect(result.success).toBe(true);
     }
-    for (const name of ["package.json", "bun.lock"]) await copyFile(resolve(name), join(release, name));
+    for (const name of ["package.json", "bun.lock"]) {
+      await copyFile(resolve(name), join(release, name));
+    }
     const environment = {
       ...process.env,
       HOME: directory,
@@ -65,11 +67,14 @@ let stopping=false;const close=()=>{if(stopping)return;stopping=true;clearInterv
       stderr: "pipe",
     });
     const cli = async (action: string, nativeId = "") => {
-      const invocation = Bun.spawn([process.execPath, join(release, "dist", "cli.js"), "lifecycle", action], {
-        env: { ...environment, PROJECT_UPDATE_INSTANCE_ID: nativeId },
-        stdout: "pipe",
-        stderr: "pipe",
-      });
+      const invocation = Bun.spawn(
+        [process.execPath, join(release, "dist", "cli.js"), "lifecycle", action],
+        {
+          env: { ...environment, PROJECT_UPDATE_INSTANCE_ID: nativeId },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
       const value: unknown = JSON.parse(await new Response(invocation.stdout).text());
       return { code: await invocation.exited, value };
     };
@@ -93,7 +98,10 @@ let stopping=false;const close=()=>{if(stopping)return;stopping=true;clearInterv
         } catch {
           // The owned coordinator publishes the first status file after startup.
         }
-        if (Date.now() > deadline) throw new Error("Fixture effects did not settle");
+        if (Date.now() > deadline) {
+          throw new Error("Fixture effects did not settle");
+        }
+
         await Bun.sleep(20);
       }
       const inventory = await cli("inventory");
@@ -107,7 +115,10 @@ let stopping=false;const close=()=>{if(stopping)return;stopping=true;clearInterv
       assert.equal(owner["pid"], child.pid);
       const nativeId = owner["native_id"];
       assert.equal(typeof nativeId, "string");
-      if (typeof nativeId !== "string") throw new Error("Native incarnation unavailable");
+      if (typeof nativeId !== "string") {
+        throw new Error("Native incarnation unavailable");
+      }
+
       for (let iteration = 0; iteration < 3; iteration++) {
         expect((await cli("checkpoint", nativeId)).code).toBe(3);
         expect((await cli("verify")).code).toBe(0);
@@ -121,12 +132,15 @@ let stopping=false;const close=()=>{if(stopping)return;stopping=true;clearInterv
       if (fixture === "held" || fixture === "lost") {
         expect(after["sends"]).toBe(1);
         expect(after["delivery"]).toBe(fixture === "held" ? "sending" : "uncertain");
-      } else expect(after["submission"]).toBe(fixture);
+      } else {
+        expect(after["submission"]).toBe(fixture);
+      }
     } finally {
       if (child.exitCode === null) {
         child.kill("SIGTERM");
         await child.exited;
       }
+
       await rm(directory, { recursive: true, force: true });
     }
   }, 15000);

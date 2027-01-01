@@ -20,7 +20,9 @@ export class ProviderError extends Error {
   }
 }
 
-export type SnapshotItem = { kind: "document"; value: DocumentSnapshot } | { kind: "feedback"; value: FeedbackRecord };
+export type SnapshotItem =
+  | { kind: "document"; value: DocumentSnapshot }
+  | { kind: "feedback"; value: FeedbackRecord };
 
 /** One immutable logical read view; close releases its storage snapshot. */
 export interface SnapshotReader {
@@ -56,6 +58,7 @@ export interface LaunchRequest {
   readonly takeFocus: false;
   readonly explicit: boolean;
 }
+
 export type AttachmentState =
   | { state: "open"; attachmentId: string }
   | { state: "closed" }

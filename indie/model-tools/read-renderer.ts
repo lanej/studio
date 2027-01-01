@@ -1,4 +1,8 @@
-import { type ExtensionAPI, getMarkdownTheme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
+import {
+  type ExtensionAPI,
+  getMarkdownTheme,
+  type ToolRenderers,
+} from "@earendil-works/pi-coding-agent";
 import { Container, getCapabilities, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
 import { z } from "zod";
 import { languageFromPath } from "../code-intelligence/languages/resolve.ts";
@@ -26,10 +30,20 @@ const truncatedRead = z.strictObject({
 // A file can contain an exact copy of Pi's notice. For a requested range the
 // notice must occur beyond the requested lines. For a size cap Pi records the
 // exact source it returned, including trailing blanks, in the result details.
-function readContinuation(text: string, { offset, limit }: z.infer<typeof readArgs>, retainedSource?: string) {
-  if (limit == null && retainedSource === undefined) return undefined;
+function readContinuation(
+  text: string,
+  { offset, limit }: z.infer<typeof readArgs>,
+  retainedSource?: string,
+) {
+  if (limit == null && retainedSource === undefined) {
+    return undefined;
+  }
+
   const boundary = text.lastIndexOf("\n\n[");
-  if (boundary < 0) return undefined;
+  if (boundary < 0) {
+    return undefined;
+  }
+
   const notice = text.slice(boundary + 2);
   const source = text.slice(0, boundary);
   if (retainedSource !== undefined) {
@@ -38,18 +52,26 @@ function readContinuation(text: string, { offset, limit }: z.infer<typeof readAr
       /^\[Showing lines \d+-\d+ of \d+(?: \(\d+(?:\.\d+)?(?:B|KB|MB) limit\))?\. Use offset=\d+ to continue\.\]$/u.test(
         notice,
       )
-    )
+    ) {
       return { source, notice };
+    }
+
     return undefined;
   }
-  if (limit == null || !Number.isSafeInteger(limit) || limit < 0) return undefined;
+
+  if (limit == null || !Number.isSafeInteger(limit) || limit < 0) {
+    return undefined;
+  }
+
   const match = /^\[\d+ more lines in file\. Use offset=(\d+) to continue\.\]$/u.exec(notice);
   if (
     match &&
     Number(match[1]) === Math.max(1, offset ?? 1) + limit &&
     (limit === 0 ? source === "" : source.split("\n").length === limit)
-  )
+  ) {
     return { source, notice };
+  }
+
   return undefined;
 }
 
@@ -58,7 +80,11 @@ class ReadBody extends Container {
   source?: string;
 }
 
-type ReadDirectory = (toolCallId: string, currentCwd: string, invalidate: () => void) => string | undefined;
+type ReadDirectory = (
+  toolCallId: string,
+  currentCwd: string,
+  invalidate: () => void,
+) => string | undefined;
 
 export function readRenderers(
   base: ToolRenderers,
@@ -66,11 +92,15 @@ export function readRenderers(
   readDirectory?: ReadDirectory,
 ): ToolRenderers {
   const render = base.renderResult;
-  if (!render) return base;
+  if (!render) {
+    return base;
+  }
+
   return {
     ...base,
     renderResult(result, options, theme, context) {
-      const previous = context.lastComponent instanceof ReadBody ? context.lastComponent : undefined;
+      const previous =
+        context.lastComponent instanceof ReadBody ? context.lastComponent : undefined;
       const nativeContext = previous ? { ...context, lastComponent: undefined } : context;
       const nativeResult = () => {
         previous?.images?.dispose();
@@ -88,21 +118,32 @@ export function readRenderers(
         path == null ||
         result.content.length !== 1 ||
         block?.type !== "text"
-      )
+      ) {
         return nativeResult();
+      }
 
       const ordinary = result.details === undefined || noDetails.safeParse(result.details).success;
-      const retainedSource = ordinary ? undefined : truncatedRead.safeParse(result.details).data?.truncation.content;
+      const retainedSource = ordinary
+        ? undefined
+        : truncatedRead.safeParse(result.details).data?.truncation.content;
       const continuation = readContinuation(block.text, args, retainedSource);
-      if (!ordinary && (retainedSource === undefined || !continuation)) return nativeResult();
+      if (!ordinary && (retainedSource === undefined || !continuation)) {
+        return nativeResult();
+      }
+
       const source = continuation?.source ?? block.text;
       const markdown =
-        languageFromPath(path) === "markdown" && source.trim() !== "" && !/[^\P{Cc}\n\r\t]/u.test(source);
-      if (!markdown && !continuation) return nativeResult();
+        languageFromPath(path) === "markdown" &&
+        source.trim() !== "" &&
+        !/[^\P{Cc}\n\r\t]/u.test(source);
+      if (!markdown && !continuation) {
+        return nativeResult();
+      }
 
       const body = new ReadBody();
       if (markdown) {
-        const protocol = context.showImages && source.includes("![") ? getCapabilities().images : null;
+        const protocol =
+          context.showImages && source.includes("![") ? getCapabilities().images : null;
         const widthCells = context.imageWidthCells ?? "auto";
         let gallery = previous?.images;
         const cwd =
@@ -118,11 +159,14 @@ export function readRenderers(
             previous?.source !== source ||
             gallery.protocol !== protocol ||
             gallery.widthCells !== widthCells
-          )
+          ) {
             gallery = new MarkdownImages(path, cwd, protocol, widthCells, context.invalidate);
+          }
+
           body.images = gallery;
           body.source = source;
         }
+
         const images = body.images;
         body.addChild(
           new Markdown(
@@ -132,12 +176,19 @@ export function readRenderers(
             markdownTheme(),
             undefined,
             images
-              ? { renderImage: (href, alt, _width, occurrence) => images.render(href, alt, occurrence) }
+              ? {
+                  renderImage: (href, alt, _width, occurrence) =>
+                    images.render(href, alt, occurrence),
+                }
               : undefined,
           ),
         );
       }
-      if (previous?.images !== body.images) previous?.images?.dispose();
+
+      if (previous?.images !== body.images) {
+        previous?.images?.dispose();
+      }
+
       if (!markdown || !ordinary) {
         // Pi owns source highlighting and truncation warnings. Capped Markdown already
         // displays the retained source above, so ask Pi for just the warning.
@@ -158,10 +209,12 @@ export function readRenderers(
             : native,
         );
       }
+
       if (continuation) {
         body.addChild(new Spacer());
         body.addChild(new Text(theme.fg("muted", continuation.notice), 0, 0));
       }
+
       return body;
     },
   };

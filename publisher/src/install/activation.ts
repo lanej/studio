@@ -57,16 +57,23 @@ function missing(error: unknown): boolean {
 }
 
 /** Frozen inventory contains no credentials and is read without following links. */
-export async function readCheckpointBinding(environment: NodeJS.ProcessEnv): Promise<CheckpointBinding | undefined> {
+export async function readCheckpointBinding(
+  environment: NodeJS.ProcessEnv,
+): Promise<CheckpointBinding | undefined> {
   const directory = environment["PROJECT_UPDATE_OPERATION_DIR"],
     runID = environment["PROJECT_UPDATE_RUN_ID"];
-  if (directory === undefined && runID === undefined) return undefined;
+  if (directory === undefined && runID === undefined) {
+    return undefined;
+  }
+
   if (
     directory === undefined ||
     runID === undefined ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(runID)
-  )
+  ) {
     throw new IncompleteActivation("native-checkpoint-operation-binding-unavailable");
+  }
+
   const file = await open(
     join(directory, "octo-manager-inventory.json"),
     constants.O_RDONLY | constants.O_NOFOLLOW,
@@ -75,8 +82,15 @@ export async function readCheckpointBinding(environment: NodeJS.ProcessEnv): Pro
   });
   try {
     const info = await file.stat();
-    if (!info.isFile() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0 || info.size > 1024 * 1024)
+    if (
+      !info.isFile() ||
+      info.uid !== process.getuid?.() ||
+      (info.mode & 0o077) !== 0 ||
+      info.size > 1024 * 1024
+    ) {
       throw new IncompleteActivation("native-checkpoint-inventory-is-not-private-and-owned");
+    }
+
     let value: unknown;
     try {
       value = JSON.parse(await file.readFile("utf8"));
@@ -88,16 +102,20 @@ export async function readCheckpointBinding(environment: NodeJS.ProcessEnv): Pro
       value["schema_version"] !== 1 ||
       !Array.isArray(value["targets"]) ||
       value["targets"].length !== 1
-    )
+    ) {
       throw new IncompleteActivation("native-checkpoint-inventory-is-invalid");
+    }
+
     const target: unknown = value["targets"][0];
     if (
       !object(target) ||
       !processIdentity(target["process"]) ||
       typeof target["running_identity"] !== "string" ||
       target["running_identity"] === ""
-    )
+    ) {
       throw new IncompleteActivation("native-checkpoint-process-or-image-is-unavailable");
+    }
+
     return {
       process: target["process"],
       runID,
@@ -114,22 +132,35 @@ function managerPID(definition: ServiceDefinition, run: ServiceRunner): number |
     try {
       output = run("/bin/launchctl", ["print", definition.target]);
     } catch (error) {
-      if (object(error) && (error["status"] === 3 || error["status"] === 113)) return null;
-      throw new IncompleteActivation("native-service-manager-inspection-unavailable", { service: definition.target });
+      if (object(error) && (error["status"] === 3 || error["status"] === 113)) {
+        return null;
+      }
+
+      throw new IncompleteActivation("native-service-manager-inspection-unavailable", {
+        service: definition.target,
+      });
     }
     const state = /^\s*state = ([^\n]+)$/mu.exec(output)?.[1]?.trim();
     const match = /^\s*pid = ([1-9][0-9]*)\s*$/mu.exec(output);
-    if (state === "not running" && !/^\s*pid\s*=/mu.test(output)) return null;
+    if (state === "not running" && !/^\s*pid\s*=/mu.test(output)) {
+      return null;
+    }
+
     if (match?.[1] === undefined) {
       throw new IncompleteActivation("native-service-process-identity-unavailable", {
         service: definition.target,
         state: state ?? "unknown",
       });
     }
+
     const pid = Number(match[1]);
-    if (!Number.isSafeInteger(pid)) throw new IncompleteActivation("native-service-process-identity-invalid");
+    if (!Number.isSafeInteger(pid)) {
+      throw new IncompleteActivation("native-service-process-identity-invalid");
+    }
+
     return pid;
   }
+
   let output: string;
   try {
     output = run("systemctl", [
@@ -141,7 +172,9 @@ function managerPID(definition: ServiceDefinition, run: ServiceRunner): number |
       "--property=MainPID",
     ]);
   } catch {
-    throw new IncompleteActivation("native-service-manager-inspection-unavailable", { service: definition.target });
+    throw new IncompleteActivation("native-service-manager-inspection-unavailable", {
+      service: definition.target,
+    });
   }
   const values = new Map(
     output
@@ -156,8 +189,10 @@ function managerPID(definition: ServiceDefinition, run: ServiceRunner): number |
     (values.get("LoadState") === "not-found" || values.get("LoadState") === "loaded") &&
     values.get("ActiveState") === "inactive" &&
     values.get("MainPID") === "0"
-  )
+  ) {
     return null;
+  }
+
   const pid = Number(values.get("MainPID"));
   if (!Number.isSafeInteger(pid) || pid <= 0) {
     throw new IncompleteActivation("native-service-process-identity-unavailable", {
@@ -167,6 +202,7 @@ function managerPID(definition: ServiceDefinition, run: ServiceRunner): number |
       pid: values.get("MainPID") ?? null,
     });
   }
+
   return pid;
 }
 
@@ -174,19 +210,29 @@ async function ownedSocket(state: string): Promise<boolean> {
   try {
     const info = await lstat(join(state, "run.sock"));
     if (!info.isSocket() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0) {
-      throw new IncompleteActivation("native-owner-socket-is-not-private-and-owned", { path: join(state, "run.sock") });
+      throw new IncompleteActivation("native-owner-socket-is-not-private-and-owned", {
+        path: join(state, "run.sock"),
+      });
     }
+
     return true;
   } catch (error) {
-    if (missing(error)) return false;
+    if (missing(error)) {
+      return false;
+    }
+
     throw error;
   }
 }
 
 // Only the coordinator may unlink the socket, after acquiring its ownership lock.
 async function socketStatus(state: string): Promise<"missing" | "stale" | "listening"> {
-  if (!(await ownedSocket(state))) return "missing";
+  if (!(await ownedSocket(state))) {
+    return "missing";
+  }
+
   const path = join(state, "run.sock");
+
   return new Promise((resolve, reject) => {
     const socket = createConnection({ path });
     const fail = (code: string) => {
@@ -194,8 +240,11 @@ async function socketStatus(state: string): Promise<"missing" | "stale" | "liste
       reject(new IncompleteActivation("native-owner-socket-probe-failed", { path, code }));
     };
     socket.once("error", (error: NodeJS.ErrnoException) => {
-      if (error.code === "ECONNREFUSED") resolve("stale");
-      else fail(error.code ?? "unknown");
+      if (error.code === "ECONNREFUSED") {
+        resolve("stale");
+      } else {
+        fail(error.code ?? "unknown");
+      }
     });
     socket.setTimeout(1000, () => {
       fail("ETIMEDOUT");
@@ -215,14 +264,19 @@ async function coldOwnerAbsent(state: string): Promise<void> {
       throw new IncompleteActivation("native-owner-lock-is-not-private-and-owned", { path });
     }
   } catch (error) {
-    if (missing(error)) return;
+    if (missing(error)) {
+      return;
+    }
+
     throw error;
   }
   const lock = new DatabaseSync(path);
   try {
     lock.exec("PRAGMA busy_timeout=0; BEGIN EXCLUSIVE; ROLLBACK");
   } catch {
-    throw new IncompleteActivation("native-owner-remains-present-without-checkpoint-control", { path });
+    throw new IncompleteActivation("native-owner-remains-present-without-checkpoint-control", {
+      path,
+    });
   } finally {
     lock.close();
   }
@@ -241,6 +295,7 @@ export async function guardServiceReplacement(
     await coldOwnerAbsent(input.state);
     return "cold";
   }
+
   if (pid === null || socket !== "listening" || binding === undefined) {
     throw new IncompleteActivation("native-service-checkpoint-binding-required", {
       service: definition.target,
@@ -250,6 +305,7 @@ export async function guardServiceReplacement(
       checkpoint: binding === undefined ? "missing" : "supplied",
     });
   }
+
   let value: unknown;
   try {
     const response = await runtimeLifecycle(input.state, {
@@ -264,8 +320,10 @@ export async function guardServiceReplacement(
     value["schema_version"] !== 1 ||
     !Array.isArray(value["targets"]) ||
     value["targets"].length !== 1
-  )
+  ) {
     throw new IncompleteActivation("native-service-checkpoint-report-invalid");
+  }
+
   const target: unknown = value["targets"][0];
   if (
     !object(target) ||
@@ -276,10 +334,14 @@ export async function guardServiceReplacement(
     !object(target["checkpoint"]) ||
     target["checkpoint"]["state"] !== "confirmed" ||
     target["checkpoint"]["run_id"] !== binding.runID
-  )
+  ) {
     throw new IncompleteActivation("native-service-checkpoint-or-process-incarnation-differs");
-  if (target["retirement_policy"] !== "successful-exit")
+  }
+
+  if (target["retirement_policy"] !== "successful-exit") {
     throw new IncompleteActivation("native-successful-exit-retirement-policy-unavailable");
+  }
+
   return "checkpointed";
 }
 
@@ -296,14 +358,28 @@ export async function guardClientPromotion(
     const blocker = { service: definition.target, path: join(input.state, "run.sock"), socket };
     try {
       const server = await schedulerClient(input.state).getServerInfo({}, { timeoutMs: 1000 });
-      if (server.apiVersion !== 2) throw new Error("Incompatible native API");
+      if (server.apiVersion !== 2) {
+        throw new Error("Incompatible native API");
+      }
     } catch {
-      throw new IncompleteActivation("native-client-promotion-api-incompatible-or-unavailable", blocker);
+      throw new IncompleteActivation(
+        "native-client-promotion-api-incompatible-or-unavailable",
+        blocker,
+      );
     }
-    if (!available) throw new IncompleteActivation("native-client-promotion-manager-binding-unavailable", blocker);
+    if (!available) {
+      throw new IncompleteActivation(
+        "native-client-promotion-manager-binding-unavailable",
+        blocker,
+      );
+    }
   }
-  if (available) await guardServiceReplacement(definition, input, run, binding);
-  else await coldOwnerAbsent(input.state);
+
+  if (available) {
+    await guardServiceReplacement(definition, input, run, binding);
+  } else {
+    await coldOwnerAbsent(input.state);
+  }
 }
 
 // Kernel process absence and a stopped manager job must both precede any OS
@@ -332,8 +408,10 @@ export async function retireService(
     value["schema_version"] !== 1 ||
     !Array.isArray(value["targets"]) ||
     value["targets"].length !== 1
-  )
+  ) {
     throw new IncompleteActivation("native-stop-report-invalid");
+  }
+
   const target: unknown = value["targets"][0];
   if (
     !object(target) ||
@@ -341,16 +419,21 @@ export async function retireService(
     !sameProcess(target["process"], binding.process) ||
     target["stop_accepted"] !== true ||
     target["retirement_policy"] !== "successful-exit"
-  )
+  ) {
     throw new IncompleteActivation("native-stop-process-or-acceptance-differs");
+  }
+
   const deadline = Date.now() + 60000;
   for (;;) {
     let alive = true;
     try {
       process.kill(binding.process.pid, 0);
     } catch (error) {
-      if (object(error) && error["code"] === "ESRCH") alive = false;
-      else throw new IncompleteActivation("native-retired-process-identity-unavailable");
+      if (object(error) && error["code"] === "ESRCH") {
+        alive = false;
+      } else {
+        throw new IncompleteActivation("native-retired-process-identity-unavailable");
+      }
     }
     let managerGone = false;
     if (definition.kind === "launchd") {
@@ -358,13 +441,20 @@ export async function retireService(
         const output = run("/bin/launchctl", ["print", definition.target]);
         const match = /\bpid = ([1-9][0-9]*)\b/u.exec(output);
         if (match?.[1] === undefined) {
-          if (!/\bstate = /u.test(output)) throw new IncompleteActivation("native-retired-manager-state-unavailable");
+          if (!/\bstate = /u.test(output)) {
+            throw new IncompleteActivation("native-retired-manager-state-unavailable");
+          }
+
           managerGone = true;
-        } else if (Number(match[1]) !== binding.process.pid)
+        } else if (Number(match[1]) !== binding.process.pid) {
           throw new IncompleteActivation("native-service-respawned-before-retirement");
+        }
       } catch (error) {
-        if (object(error) && (error["status"] === 3 || error["status"] === 113)) managerGone = true;
-        else throw error;
+        if (object(error) && (error["status"] === 3 || error["status"] === 113)) {
+          managerGone = true;
+        } else {
+          throw error;
+        }
       }
     } else {
       const output = run("systemctl", [
@@ -375,15 +465,22 @@ export async function retireService(
         "--property=MainPID",
       ]);
       const pid = /^MainPID=([0-9]+)$/mu.exec(output)?.[1];
-      if (pid !== undefined && Number(pid) !== 0 && Number(pid) !== binding.process.pid)
+      if (pid !== undefined && Number(pid) !== 0 && Number(pid) !== binding.process.pid) {
         throw new IncompleteActivation("native-service-respawned-before-retirement");
+      }
+
       managerGone = pid === "0" && /^ActiveState=inactive$/mu.test(output);
     }
+
     if (!alive && managerGone) {
       await coldOwnerAbsent(input.state);
       return;
     }
-    if (Date.now() >= deadline) throw new IncompleteActivation("native-retirement-deadline-process-preserved");
+
+    if (Date.now() >= deadline) {
+      throw new IncompleteActivation("native-retirement-deadline-process-preserved");
+    }
+
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 50);
     });
@@ -400,15 +497,20 @@ export function confirmRetiredService(
     process.kill(binding.process.pid, 0);
     throw new IncompleteActivation("native-retired-owner-remains-present");
   } catch (error) {
-    if (!object(error) || error["code"] !== "ESRCH") throw error;
+    if (!object(error) || error["code"] !== "ESRCH") {
+      throw error;
+    }
   }
   if (definition.kind === "launchd") {
     try {
       const output = run("/bin/launchctl", ["print", definition.target]);
-      if (/\bpid = [1-9][0-9]*\b/u.test(output) || !/\bstate = /u.test(output))
+      if (/\bpid = [1-9][0-9]*\b/u.test(output) || !/\bstate = /u.test(output)) {
         throw new IncompleteActivation("native-owner-appeared-before-service-control");
+      }
     } catch (error) {
-      if (!object(error) || (error["status"] !== 3 && error["status"] !== 113)) throw error;
+      if (!object(error) || (error["status"] !== 3 && error["status"] !== 113)) {
+        throw error;
+      }
     }
   } else {
     const output = run("systemctl", [
@@ -418,8 +520,9 @@ export function confirmRetiredService(
       "--property=ActiveState",
       "--property=MainPID",
     ]);
-    if (!/^MainPID=0$/mu.test(output) || !/^ActiveState=inactive$/mu.test(output))
+    if (!/^MainPID=0$/mu.test(output) || !/^ActiveState=inactive$/mu.test(output)) {
       throw new IncompleteActivation("native-owner-appeared-before-service-control");
+    }
   }
 }
 
@@ -427,7 +530,14 @@ export function confirmRetiredService(
 export function selectedServiceIdentity(input: ServiceInput, run: ServiceRunner): string {
   let value: unknown;
   try {
-    value = JSON.parse(run("/usr/bin/env", ["PATH=" + input.path, ...serviceCommand(input), "lifecycle", "artifact"]));
+    value = JSON.parse(
+      run("/usr/bin/env", [
+        "PATH=" + input.path,
+        ...serviceCommand(input),
+        "lifecycle",
+        "artifact",
+      ]),
+    );
   } catch {
     throw new IncompleteActivation("native-selected-artifact-inspection-unavailable");
   }
@@ -435,8 +545,10 @@ export function selectedServiceIdentity(input: ServiceInput, run: ServiceRunner)
     !object(value) ||
     typeof value["expected_identity"] !== "string" ||
     !/^[0-9a-f]{64}$/u.test(value["expected_identity"])
-  )
+  ) {
     throw new IncompleteActivation("native-selected-artifact-identity-unavailable");
+  }
+
   return value["expected_identity"];
 }
 
@@ -463,8 +575,12 @@ export async function verifyStartedService(
         value = response;
       }
     } catch (error) {
-      if (error instanceof IncompleteActivation && error.message === "native-owner-socket-is-not-private-and-owned")
+      if (
+        error instanceof IncompleteActivation &&
+        error.message === "native-owner-socket-is-not-private-and-owned"
+      ) {
         throw error;
+      }
     }
     if (value !== undefined) {
       if (
@@ -472,8 +588,10 @@ export async function verifyStartedService(
         value["schema_version"] !== 1 ||
         !Array.isArray(value["targets"]) ||
         value["targets"].length !== 1
-      )
+      ) {
         throw new IncompleteActivation("native-started-service-report-invalid");
+      }
+
       const target: unknown = value["targets"][0];
       if (
         !object(target) ||
@@ -484,15 +602,23 @@ export async function verifyStartedService(
         target["retirement_policy"] !== "successful-exit" ||
         target["stop_accepted"] !== false ||
         (original && sameProcess(target["process"], original.process))
-      )
+      ) {
         throw new IncompleteActivation("native-started-service-image-or-process-differs");
+      }
+
       if (target["ready"] === true) {
-        if (managerPID(definition, run) !== target["process"].pid)
+        if (managerPID(definition, run) !== target["process"].pid) {
           throw new IncompleteActivation("native-started-service-manager-owner-changed");
+        }
+
         return;
       }
     }
-    if (Date.now() >= deadline) throw new IncompleteActivation("native-started-service-readiness-unconfirmed");
+
+    if (Date.now() >= deadline) {
+      throw new IncompleteActivation("native-started-service-readiness-unconfirmed");
+    }
+
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 50);
     });

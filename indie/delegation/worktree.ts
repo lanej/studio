@@ -34,11 +34,14 @@ const ownerStatus = z.object({
 
 export function allocationAuthority(executable: string, repository: string) {
   const stateDirectory = process.env["XDG_STATE_HOME"];
+
   return {
     executable: resolve(repository, executable),
     stateDirectory: resolve(
       repository,
-      stateDirectory === undefined || stateDirectory === "" ? join(homedir(), ".local", "state") : stateDirectory,
+      stateDirectory === undefined || stateDirectory === ""
+        ? join(homedir(), ".local", "state")
+        : stateDirectory,
     ),
   };
 }
@@ -57,13 +60,18 @@ export async function observeAllocation(
   );
   const retired = join(bin, "worktree");
   const managedRename =
-    original?.executable === retired && current.executable === join(bin, "stagehand") && !existsSync(retired);
+    original?.executable === retired &&
+    current.executable === join(bin, "stagehand") &&
+    !existsSync(retired);
   if (
     original !== undefined &&
     (original.stateDirectory !== current.stateDirectory ||
       (original.executable !== current.executable && !managedRename))
-  )
-    throw new Error("The configured Worktree Manager or its state directory changed since allocation");
+  ) {
+    throw new Error(
+      "The configured Worktree Manager or its state directory changed since allocation",
+    );
+  }
 
   let stdout: string;
   let commandError: unknown;
@@ -74,7 +82,10 @@ export async function observeAllocation(
     });
   } catch (error) {
     const partial = processFailure(error).stdout;
-    if (partial === undefined || partial.trim() === "") throw error;
+    if (partial === undefined || partial.trim() === "") {
+      throw error;
+    }
+
     commandError = error;
     stdout = partial;
   }
@@ -82,26 +93,42 @@ export async function observeAllocation(
   try {
     result = ownerStatus.parse(JSON.parse(stdout)).result;
   } catch (error) {
-    throw new Error("Worktree manager returned an invalid owner status response", { cause: commandError ?? error });
+    throw new Error("Worktree manager returned an invalid owner status response", {
+      cause: commandError ?? error,
+    });
   }
 
   const task = result.tasks[0];
-  if (result.owner_id !== attempt.id || (task !== undefined && task.owner_id !== attempt.id))
+  if (result.owner_id !== attempt.id || (task !== undefined && task.owner_id !== attempt.id)) {
     throw new Error("Worktree manager returned status for a different allocation owner");
-  if (commandError !== undefined || !result.complete)
-    throw new Error(task?.observation_error ?? "Worktree manager did not complete the owner lookup", {
-      cause: commandError,
-    });
-  if (task === undefined) return undefined;
+  }
+
+  if (commandError !== undefined || !result.complete) {
+    throw new Error(
+      task?.observation_error ?? "Worktree manager did not complete the owner lookup",
+      {
+        cause: commandError,
+      },
+    );
+  }
+
+  if (task === undefined) {
+    return undefined;
+  }
+
   if (
     task.state !== "creating" &&
     task.observation === "missing" &&
     task.observed_path === null &&
     task.observed_branch === null
-  )
+  ) {
     return undefined;
-  if (task.observation !== "available" || task.observed_path === null)
+  }
+
+  if (task.observation !== "available" || task.observed_path === null) {
     throw new Error("Worktree manager returned conflicting checkout observations");
+  }
+
   const receipt = allocation.parse(task);
   return { ...receipt, path: task.observed_path, branch: task.observed_branch ?? receipt.branch };
 }
@@ -115,19 +142,34 @@ export async function allocate(
   try {
     const stdout = await run(
       executable,
-      ["create", "--agent", "pi", "--owner-id", attempt.id, "--base", attempt.source, "--verbose", "--json"],
+      [
+        "create",
+        "--agent",
+        "pi",
+        "--owner-id",
+        attempt.id,
+        "--base",
+        attempt.source,
+        "--verbose",
+        "--json",
+      ],
       { cwd: attempt.repository, timeout: 90_000 },
     );
     attempt.allocationExited = true;
     receipt = createEnvelope.parse(JSON.parse(stdout)).result;
   } catch (error) {
     const failure = processFailure(error);
-    if (typeof failure.code === "number" && failure.signal == null) attempt.allocationExited = true;
+    if (typeof failure.code === "number" && failure.signal == null) {
+      attempt.allocationExited = true;
+    }
+
     const stderr = failure.stderr?.trim();
     const problem = stderr === undefined || stderr === "" ? failure.message : stderr;
     try {
       const recovered = await observeAllocation(attempt, executable);
-      if (recovered !== undefined) attempt.worktree = recovered;
+      if (recovered !== undefined) {
+        attempt.worktree = recovered;
+      }
     } catch (lookupError) {
       throw new Error(
         `Worktree allocation could not be confirmed: ${problem}. Owner lookup failed: ${processFailure(lookupError).message}`,
@@ -141,17 +183,23 @@ export async function allocate(
       },
     );
   }
-  if (receipt.owner_id !== attempt.id || receipt.path !== join(primary, ".worktrees", `pi-${receipt.id.slice(0, 8)}`)) {
+  if (
+    receipt.owner_id !== attempt.id ||
+    receipt.path !== join(primary, ".worktrees", `pi-${receipt.id.slice(0, 8)}`)
+  ) {
     delete attempt.allocationExited;
     throw new Error("Worktree manager returned an unexpected allocation");
   }
+
   attempt.worktree = receipt;
   const cwd = receipt.path;
   const [head, branch] = await Promise.all([
     run("git", ["rev-parse", "--verify", "HEAD"], { cwd }),
     run("git", ["symbolic-ref", "--short", "HEAD"], { cwd }),
   ]);
-  if (head.trim() !== attempt.source || branch.trim() !== receipt.branch)
+  if (head.trim() !== attempt.source || branch.trim() !== receipt.branch) {
     throw new Error("Managed checkout identity changed before launch");
+  }
+
   return receipt;
 }

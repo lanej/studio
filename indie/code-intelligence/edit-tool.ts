@@ -28,7 +28,10 @@ const reasonInput = z.looseObject({ reason: z.string().trim().min(1) });
 // Preserve the rest of the call while validating the reason before Pi coerces scalars.
 export function requireEditReason(input: unknown) {
   const parsed = reasonInput.safeParse(input);
-  if (!parsed.success) throw new Error("Explain why this edit is needed in the reason field.");
+  if (!parsed.success) {
+    throw new Error("Explain why this edit is needed in the reason field.");
+  }
+
   return parsed.data;
 }
 
@@ -57,8 +60,10 @@ async function withSyntax(
     Buffer.byteLength(after) > maxSyntaxSourceBytes ||
     !result.details ||
     result.details.diff.length > 65536
-  )
+  ) {
     return result;
+  }
+
   try {
     const syntax = await analyzeEditSyntax(
       path,
@@ -73,11 +78,19 @@ async function withSyntax(
   }
 }
 
-async function exactEdit(cwd: string, { path, edits }: EditToolInput, mode: "exact" | "all", signal?: AbortSignal) {
+async function exactEdit(
+  cwd: string,
+  { path, edits }: EditToolInput,
+  mode: "exact" | "all",
+  signal?: AbortSignal,
+) {
   const [replacement] = edits;
-  if (!replacement || edits.length !== 1 || replacement.oldText === "")
+  if (!replacement || edits.length !== 1 || replacement.oldText === "") {
     throw new Error("Exact editing requires one non-empty old string.");
+  }
+
   const file = resolve(cwd, path);
+
   return withFileMutationQueue(file, async () => {
     signal?.throwIfAborted();
     const buffer = await readFile(file);
@@ -85,7 +98,10 @@ async function exactEdit(cwd: string, { path, edits }: EditToolInput, mode: "exa
       fatal: true,
       ignoreBOM: true,
     }).decode(buffer);
-    if (raw.includes("\0")) throw new Error("Edit requires a UTF-8 text file.");
+    if (raw.includes("\0")) {
+      throw new Error("Edit requires a UTF-8 text file.");
+    }
+
     const bom = raw.startsWith("\uFEFF") ? "\uFEFF" : "";
     const before = raw.slice(bom.length);
 
@@ -95,10 +111,18 @@ async function exactEdit(cwd: string, { path, edits }: EditToolInput, mode: "exa
     const oldText = fileEndings(replacement.oldText);
     const newText = fileEndings(replacement.newText);
     const first = before.indexOf(oldText);
-    if (first === -1) throw new Error("old_string does not match the file exactly.");
-    if (mode === "exact" && before.indexOf(oldText, first + 1) !== -1)
+    if (first === -1) {
+      throw new Error("old_string does not match the file exactly.");
+    }
+
+    if (mode === "exact" && before.indexOf(oldText, first + 1) !== -1) {
       throw new Error("old_string matches multiple locations. Add context or set replace_all.");
-    if (oldText === newText) throw new Error("old_string and new_string are identical.");
+    }
+
+    if (oldText === newText) {
+      throw new Error("old_string and new_string are identical.");
+    }
+
     // A callback preserves dollar signs literally in the replacement.
     const after = bom + before.replaceAll(oldText, () => newText);
     const start = diffSource(raw);
@@ -111,6 +135,7 @@ async function exactEdit(cwd: string, { path, edits }: EditToolInput, mode: "exa
     };
     signal?.throwIfAborted();
     await writeFile(file, after, "utf8");
+
     return withSyntax(
       path,
       {
@@ -128,14 +153,18 @@ export function registerReasonedEdit(pi: ExtensionAPI): void {
     const edit = pi.getAllTools().find((tool) => tool.name === "edit");
     // SDK base-tool overrides do not carry the native prompt guidelines.
     // Keep custom executors (e.g. remote filesystems) and tool allowlists intact.
-    if (edit?.sourceInfo.path !== "builtin:edit" || !edit.promptGuidelines) return;
+    if (edit?.sourceInfo.path !== "builtin:edit" || !edit.promptGuidelines) {
+      return;
+    }
+
     const { prepareArguments, ...native } = createEditToolDefinition(ctx.cwd);
     const parameters = Type.Object({
       ...native.parameters.properties,
       reason: editReason,
       matchMode: Type.Optional(
         Type.Union([Type.Literal("exact"), Type.Literal("all")], {
-          description: "For a single replacement, require an exact match or replace all exact matches.",
+          description:
+            "For a single replacement, require an exact match or replace all exact matches.",
         }),
       ),
     });
@@ -153,8 +182,14 @@ export function registerReasonedEdit(pi: ExtensionAPI): void {
           }),
       async execute(id, args, signal, update, context) {
         requireEditReason(args);
-        if (args.matchMode !== undefined) return exactEdit(context.cwd, args, args.matchMode, signal);
-        if (!supportsSyntax(args.path)) return native.execute(id, args, signal, update, context);
+        if (args.matchMode !== undefined) {
+          return exactEdit(context.cwd, args, args.matchMode, signal);
+        }
+
+        if (!supportsSyntax(args.path)) {
+          return native.execute(id, args, signal, update, context);
+        }
+
         // Capture this edit's actual read and successful write inside Pi's mutation queue.
         // Reading the path again after execute could observe a subsequent edit.
         let before: Buffer | undefined;
@@ -164,12 +199,17 @@ export function registerReasonedEdit(pi: ExtensionAPI): void {
             access: (path) => access(path, constants.R_OK | constants.W_OK),
             async readFile(path) {
               const buffer = await readFile(path);
-              if (buffer.length <= maxSyntaxSourceBytes) before = buffer;
+              if (buffer.length <= maxSyntaxSourceBytes) {
+                before = buffer;
+              }
+
               return buffer;
             },
             async writeFile(path, content) {
               await writeFile(path, content, "utf8");
-              if (before && Buffer.byteLength(content) <= maxSyntaxSourceBytes) after = content;
+              if (before && Buffer.byteLength(content) <= maxSyntaxSourceBytes) {
+                after = content;
+              }
             },
           },
         });
@@ -177,7 +217,11 @@ export function registerReasonedEdit(pi: ExtensionAPI): void {
         return withSyntax(args.path, result, before, after);
       },
     });
-    const registered = pi.getAllTools().find((tool) => tool.name === "edit" && tool.parameters === parameters);
-    if (registered !== undefined) studioEditSources.set(parameters, registered.sourceInfo);
+    const registered = pi
+      .getAllTools()
+      .find((tool) => tool.name === "edit" && tool.parameters === parameters);
+    if (registered !== undefined) {
+      studioEditSources.set(parameters, registered.sourceInfo);
+    }
   });
 }

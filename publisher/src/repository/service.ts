@@ -36,19 +36,26 @@ export class RepositoryPolicies {
       this.monitor.invalidate();
       this.reconcileAt = undefined;
     }
+
     if (this.watchRetryAt !== undefined && now >= this.watchRetryAt) {
       this.monitor.retryUnavailable();
       this.watchRetryAt = undefined;
     }
+
     const { monitorFiles } = this.tick(false);
     if (!monitorFiles) {
       this.watchRetryAt = undefined;
       return (this.reconcileAt = undefined);
     }
+
     // Watcher failure retries are bounded; a slow safety pass recovers missed filesystem events.
     this.reconcileAt ??= now + 300000;
-    if (this.monitor.retryNeeded()) this.watchRetryAt ??= now + 5000;
-    else this.watchRetryAt = undefined;
+    if (this.monitor.retryNeeded()) {
+      this.watchRetryAt ??= now + 5000;
+    } else {
+      this.watchRetryAt = undefined;
+    }
+
     return Math.min(this.reconcileAt, this.watchRetryAt ?? Infinity);
   }
 
@@ -63,7 +70,10 @@ export class RepositoryPolicies {
   }
 
   bind(prId: string, agentId: string, cwd?: string): void {
-    if (cwd === undefined || this.tracking.pr(prId).ownerAgentId !== agentId) return;
+    if (cwd === undefined || this.tracking.pr(prId).ownerAgentId !== agentId) {
+      return;
+    }
+
     const git = (...args: string[]) =>
       execFileSync("git", ["-C", cwd, ...args], {
         encoding: "utf8",
@@ -74,10 +84,20 @@ export class RepositoryPolicies {
     let root: string;
     try {
       root = realpathSync(git("rev-parse", "--show-toplevel"));
-      const repository = new URL(this.tracking.pr(prId).url).pathname.split("/").slice(1, 3).join("/").toLowerCase();
+      const repository = new URL(this.tracking.pr(prId).url).pathname
+        .split("/")
+        .slice(1, 3)
+        .join("/")
+        .toLowerCase();
       const remotes = git("config", "--get-regexp", "^remote\\..*\\.url$").split("\n");
-      if (!remotes.some((line) => githubRepository(line.slice(line.indexOf(" ") + 1))?.toLowerCase() === repository))
+      if (
+        !remotes.some(
+          (line) =>
+            githubRepository(line.slice(line.indexOf(" ") + 1))?.toLowerCase() === repository,
+        )
+      ) {
         return;
+      }
     } catch {
       return;
     }
@@ -91,14 +111,20 @@ export class RepositoryPolicies {
       status: "missing",
       hash: "",
       autoMerge: false,
-      instructions: prior?.ownerId === agentId && prior.epoch === pr.trackingEpoch ? prior.instructions : {},
-      ...(prior?.nextSteps !== undefined && matchesBinding(prior, pr) ? { nextSteps: prior.nextSteps } : {}),
+      instructions:
+        prior?.ownerId === agentId && prior.epoch === pr.trackingEpoch ? prior.instructions : {},
+      ...(prior?.nextSteps !== undefined && matchesBinding(prior, pr)
+        ? { nextSteps: prior.nextSteps }
+        : {}),
     });
     this.tick();
   }
 
   tick(refresh = true): { monitorFiles: boolean } {
-    if (refresh) this.monitor.invalidate();
+    if (refresh) {
+      this.monitor.invalidate();
+    }
+
     let monitorFiles = false;
     const roots = new Set<string>();
     const contexts = this.tracking.prContexts();
@@ -111,10 +137,17 @@ export class RepositoryPolicies {
     const disable = this.merging.inheritedDisableCandidates(stale.map((pr) => pr.id));
     for (const pr of contexts) {
       const prior = policies.get(pr.id);
-      if (!prior || !pr.enabled) continue;
+      if (!prior || !pr.enabled) {
+        continue;
+      }
+
       if (!matchesBinding(prior, pr)) {
-        if (disable.has(pr.id)) this.merging.disableInherited(pr.id);
-        const error = "Repository policy requires enrollment by the current owner and tracking epoch";
+        if (disable.has(pr.id)) {
+          this.merging.disableInherited(pr.id);
+        }
+
+        const error =
+          "Repository policy requires enrollment by the current owner and tracking epoch";
         if (prior.error !== error) {
           this.store.save({
             ...prior,
@@ -124,8 +157,10 @@ export class RepositoryPolicies {
           });
           this.event("repository_policy_updated", error, pr.id);
         }
+
         continue;
       }
+
       monitorFiles = true;
       roots.add(prior.root);
       const loaded = this.monitor.read(prior.root);
@@ -158,10 +193,12 @@ export class RepositoryPolicies {
         this.store.save(next);
         this.event(
           "repository_policy_updated",
-          next.error ?? `Repository policy ${next.status}${next.stage === undefined ? "" : ` (${next.stage})`}`,
+          next.error ??
+            `Repository policy ${next.status}${next.stage === undefined ? "" : ` (${next.stage})`}`,
           pr.id,
         );
       }
+
       const entries = this.merging.entries(pr.id);
       let checksComplete: boolean | undefined;
       let decision = inheritedAutomation(next, entries, undefined, checksComplete);
@@ -172,10 +209,12 @@ export class RepositoryPolicies {
           (observation.workflows === undefined || observation.workflows.state === "complete");
         decision = inheritedAutomation(next, entries, undefined, checksComplete);
       }
+
       if (decision === "inspect_setting") {
         const explicit = this.merging.settingSource(pr.id) === "explicit";
         decision = inheritedAutomation(next, entries, explicit, checksComplete);
       }
+
       if (decision === "apply" || decision === "revoke") {
         this.merging.autoMerge(
           pr.id,
@@ -193,17 +232,23 @@ export class RepositoryPolicies {
   }
 
   forMessage(message: AgentMessage): string | undefined {
-    const actionId = message.actionId === "" ? this.merging.readinessAction(message.id) : message.actionId;
+    const actionId =
+      message.actionId === "" ? this.merging.readinessAction(message.id) : message.actionId;
     const action = actionId === undefined ? undefined : this.tracking.action(actionId);
     const prId = action?.prId ?? message.workflowPRId;
-    if (prId === undefined) return undefined;
+    if (prId === undefined) {
+      return undefined;
+    }
+
     const noticeEntry = this.merging.noticeEntry(message.id);
     const entry = noticeEntry ?? this.merging.entries(prId).find((value) => !terminal(value.state));
     let state: NotificationState | undefined;
     if (entry && noticeEntry) {
-      if (entry.state === EntryState.Merged) state = NotificationState.Merged;
-      else if (entry.state === EntryState.Uncertain) state = NotificationState.MergeUncertain;
-      else if (entry.state === EntryState.WaitingOwner) {
+      if (entry.state === EntryState.Merged) {
+        state = NotificationState.Merged;
+      } else if (entry.state === EntryState.Uncertain) {
+        state = NotificationState.MergeUncertain;
+      } else if (entry.state === EntryState.WaitingOwner) {
         const pr = this.tracking.pr(prId);
         const failed = this.merging
           .operations(prId)
@@ -218,7 +263,9 @@ export class RepositoryPolicies {
           !isOwnerAssessmentWait(entry) || (failed && !entry.ready)
             ? NotificationState.MergeBlocked
             : NotificationState.OwnerReviewRequired;
-      } else if (entry.state === EntryState.Blocked) state = NotificationState.MergeBlocked;
+      } else if (entry.state === EntryState.Blocked) {
+        state = NotificationState.MergeBlocked;
+      }
     } else if (action) {
       switch (action.blocker.kind) {
         case "review_feedback":
@@ -234,20 +281,30 @@ export class RepositoryPolicies {
         case "check_results": {
           const blocker = action.blocker;
           const pr = this.tracking.pr(prId);
-          if (blocker.state !== CheckWatchState.Completed || blocker.headSha !== pr.observation?.headSha) break;
+          if (
+            blocker.state !== CheckWatchState.Completed ||
+            blocker.headSha !== pr.observation?.headSha
+          ) {
+            break;
+          }
+
           if (
             blocker.checks.some((check) =>
-              ["failure", "timed_out", "cancelled", "action_required", "startup_failure"].includes(check.conclusion),
+              ["failure", "timed_out", "cancelled", "action_required", "startup_failure"].includes(
+                check.conclusion,
+              ),
             )
           ) {
             state = NotificationState.ChecksFailed;
             break;
           }
+
           const dependencies = this.merging
             .dependencies()
             .some(
               (edge) =>
-                edge.dependentId === prId && this.tracking.pr(edge.prerequisiteId).observation?.lifecycle !== "merged",
+                edge.dependentId === prId &&
+                this.tracking.pr(edge.prerequisiteId).observation?.lifecycle !== "merged",
             );
           const cached = this.merging.noticeReadiness(prId);
           state = dependencies
@@ -263,20 +320,32 @@ export class RepositoryPolicies {
         }
       }
     }
-    return state === undefined ? undefined : this.instructions(prId, message.recipientAgentId, [state]);
+
+    return state === undefined
+      ? undefined
+      : this.instructions(prId, message.recipientAgentId, [state]);
   }
 
   nextStep(prId: string, agentId: string, state: NextStep): string | undefined {
     const policy = this.get(prId);
-    if (policy?.nextSteps === undefined || policy.ownerId !== agentId) return undefined;
-    if (!matchesBinding(policy, this.tracking.prContext(prId))) return undefined;
+    if (policy?.nextSteps === undefined || policy.ownerId !== agentId) {
+      return undefined;
+    }
+
+    if (!matchesBinding(policy, this.tracking.prContext(prId))) {
+      return undefined;
+    }
+
     return configuredNextStep(policy.nextSteps, state);
   }
 
   instructions(prId: string, agentId: string, states: NotificationState[]): string | undefined {
     const pr = this.tracking.pr(prId),
       policy = this.get(prId);
-    if (agentId !== pr.ownerAgentId) return undefined;
+    if (agentId !== pr.ownerAgentId) {
+      return undefined;
+    }
+
     const configured: Instructions =
       policy?.ownerId === agentId && policy.epoch === pr.trackingEpoch ? policy.instructions : {};
     const text = [...new Set(states.map((state) => configured[state] ?? defaults[state]))]

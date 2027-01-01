@@ -60,21 +60,40 @@ const ansi = [
 const hex = (value: number) => value.toString(16).padStart(2, "0");
 
 function color(index: number, isDefault: boolean, isRGB: boolean): string {
-  if (isDefault) return "default";
-  if (isRGB) return index.toString(16).padStart(6, "0");
+  if (isDefault) {
+    return "default";
+  }
+
+  if (isRGB) {
+    return index.toString(16).padStart(6, "0");
+  }
+
   const named = ansi[index];
-  if (named !== undefined) return named;
-  if (index >= 232) return hex(8 + (index - 232) * 10).repeat(3);
+  if (named !== undefined) {
+    return named;
+  }
+
+  if (index >= 232) {
+    return hex(8 + (index - 232) * 10).repeat(3);
+  }
+
   const cube = index - 16;
+
   return [Math.floor(cube / 36), Math.floor(cube / 6) % 6, cube % 6]
     .map((channel) => hex(channel === 0 ? 0 : 55 + channel * 40))
     .join("");
 }
 
 function oscColor(value: string): string | undefined {
-  if (/^#[a-f\d]{6}$/iu.test(value)) return value.toLowerCase();
+  if (/^#[a-f\d]{6}$/iu.test(value)) {
+    return value.toLowerCase();
+  }
+
   const rgb = /^rgb:([a-f\d]{1,4})\/([a-f\d]{1,4})\/([a-f\d]{1,4})$/iu.exec(value);
-  if (!rgb) return undefined;
+  if (!rgb) {
+    return undefined;
+  }
+
   return `#${rgb
     .slice(1)
     .map((channel) => {
@@ -94,11 +113,14 @@ const escapeXml = (text: string) =>
 let svgReady: ReturnType<typeof initWasm> | undefined;
 
 export function initializeCaptureSvg(): Promise<void> {
-  svgReady ??= initWasm(Bun.file(new URL(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm"))).arrayBuffer());
+  svgReady ??= initWasm(
+    Bun.file(new URL(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm"))).arrayBuffer(),
+  );
   return svgReady;
 }
 
 let renderer: ReturnType<typeof loadRenderer> | undefined;
+
 async function loadRenderer() {
   const mac = process.platform === "darwin";
   const fontDirectory = join(homedir(), mac ? "Library/Fonts" : ".local/share/fonts");
@@ -122,12 +144,22 @@ async function loadRenderer() {
     ),
     Bun.file(new URL("./fixtures/symbols.ttf", import.meta.url)).bytes(),
     Bun.file(new URL("./fixtures/identity-glyphs.ttf", import.meta.url)).bytes(),
-    readFonts([join(fontDirectory, "HackNerdFontMono-Regular.ttf"), join(fontDirectory, "HackNerdFontMono-Bold.ttf")]),
+    readFonts([
+      join(fontDirectory, "HackNerdFontMono-Regular.ttf"),
+      join(fontDirectory, "HackNerdFontMono-Bold.ttf"),
+    ]),
     initializeCaptureSvg(),
   ]);
-  if (!base.some((font) => font !== undefined))
-    throw new Error("Install a monospace font for native acceptance captures (Menlo or DejaVu Sans Mono)");
-  const available = [...base, bundledSymbols, identities, ...nerd].filter((font) => font !== undefined);
+  if (!base.some((font) => font !== undefined)) {
+    throw new Error(
+      "Install a monospace font for native acceptance captures (Menlo or DejaVu Sans Mono)",
+    );
+  }
+
+  const available = [...base, bundledSymbols, identities, ...nerd].filter(
+    (font) => font !== undefined,
+  );
+
   return {
     fonts: available,
     family: mac ? "Menlo" : "DejaVu Sans Mono",
@@ -149,7 +181,9 @@ export class TerminalScreen {
     reply?: (data: string) => void,
   ) {
     this.#terminal = new Terminal({ cols: columns, rows, scrollback: 0, allowProposedApi: true });
-    if (theme === undefined || reply === undefined) return;
+    if (theme === undefined || reply === undefined) {
+      return;
+    }
 
     const change = (target: number | "foreground" | "background", code: string, value: string) => {
       if (value === "?") {
@@ -164,8 +198,11 @@ export class TerminalScreen {
         reply(`\x1b]${code};rgb:${red}/${green}/${blue}\x1b\\`);
         return;
       }
+
       const rgb = oscColor(value);
-      if (rgb !== undefined) this.#paletteOverrides.set(target, rgb);
+      if (rgb !== undefined) {
+        this.#paletteOverrides.set(target, rgb);
+      }
     };
 
     const { parser } = this.#terminal;
@@ -175,7 +212,9 @@ export class TerminalScreen {
         const slot = fields[offset] ?? "";
         const index = Number(slot);
         const value = fields[offset + 1];
-        if (/^\d{1,3}$/u.test(slot) && index < 256 && value !== undefined) change(index, `4;${slot}`, value);
+        if (/^\d{1,3}$/u.test(slot) && index < 256 && value !== undefined) {
+          change(index, `4;${slot}`, value);
+        }
       }
       return true;
     });
@@ -194,8 +233,9 @@ export class TerminalScreen {
     }
     parser.registerOscHandler(104, (data) => {
       for (const index of this.#paletteOverrides.keys()) {
-        if (typeof index === "number" && (data === "" || data.split(";").includes(String(index))))
+        if (typeof index === "number" && (data === "" || data.split(";").includes(String(index)))) {
           this.#paletteOverrides.delete(index);
+        }
       }
       return true;
     });
@@ -216,7 +256,9 @@ export class TerminalScreen {
 
   feed(data: string | Uint8Array): Promise<void> {
     const text =
-      typeof data === "string" ? this.#decoder.decode() + data : this.#decoder.decode(data, { stream: true });
+      typeof data === "string"
+        ? this.#decoder.decode() + data
+        : this.#decoder.decode(data, { stream: true });
     this.#pending = new Promise<void>((resolve) => {
       this.#terminal.write(text, resolve);
     });
@@ -245,50 +287,92 @@ export class TerminalScreen {
 
   get display(): string[] {
     const buffer = this.#terminal.buffer.active;
+
     return Array.from({ length: this.rows }, (_, row) => {
-      if (!this.#placed.has(row))
-        return buffer.getLine(buffer.viewportY + row)?.translateToString() ?? " ".repeat(this.columns);
-      return Array.from({ length: this.columns }, (_, column) => this.cell(row, column).data).join("");
+      if (!this.#placed.has(row)) {
+        return (
+          buffer.getLine(buffer.viewportY + row)?.translateToString() ?? " ".repeat(this.columns)
+        );
+      }
+
+      return Array.from({ length: this.columns }, (_, column) => this.cell(row, column).data).join(
+        "",
+      );
     });
   }
 
   rowText(row: number, firstColumn = 0, lastColumn = this.columns): string {
     let text = "";
-    for (let column = Math.max(0, firstColumn); column < Math.min(this.columns, lastColumn); column++)
+    for (
+      let column = Math.max(0, firstColumn);
+      column < Math.min(this.columns, lastColumn);
+      column++
+    ) {
       text += this.cell(row, column).data;
+    }
     return text;
   }
 
   /** Find text as half-open cell ranges contained within the requested columns. */
-  findText(row: number, text: string, firstColumn = 0, lastColumn = this.columns): [start: number, end: number][] {
-    if (text.length === 0) return [];
+  findText(
+    row: number,
+    text: string,
+    firstColumn = 0,
+    lastColumn = this.columns,
+  ): [start: number, end: number][] {
+    if (text.length === 0) {
+      return [];
+    }
+
     let content = "";
     const columns: number[] = [];
-    for (let column = Math.max(0, firstColumn); column < Math.min(this.columns, lastColumn); column++) {
+    for (
+      let column = Math.max(0, firstColumn);
+      column < Math.min(this.columns, lastColumn);
+      column++
+    ) {
       const data = this.cell(row, column).data;
       content += data;
       // String searches use UTF-16 units; every unit belongs to a native cell.
-      for (let unit = 0; unit < data.length; unit++) columns.push(column);
+      for (let unit = 0; unit < data.length; unit++) {
+        columns.push(column);
+      }
     }
     const matches: [start: number, end: number][] = [];
-    for (let offset = content.indexOf(text); offset !== -1; offset = content.indexOf(text, offset + 1)) {
+    for (
+      let offset = content.indexOf(text);
+      offset !== -1;
+      offset = content.indexOf(text, offset + 1)
+    ) {
       const first = columns[offset];
       const last = columns[offset + text.length - 1];
-      if (first === undefined || last === undefined) continue;
+      if (first === undefined || last === undefined) {
+        continue;
+      }
+
       const end = Math.min(this.columns, last + Math.max(1, this.cell(row, last).width));
-      if (end <= lastColumn) matches.push([first, end]);
+      if (end <= lastColumn) {
+        matches.push([first, end]);
+      }
     }
     return matches;
   }
 
   cell(row: number, column: number): TerminalCell {
     const placed = this.#placed.get(row)?.get(column);
-    if (placed !== undefined) return placed;
+    if (placed !== undefined) {
+      return placed;
+    }
+
     const buffer = this.#terminal.buffer.active;
     const cell = buffer.getLine(buffer.viewportY + row)?.getCell(column);
-    if (cell === undefined) return emptyCell;
+    if (cell === undefined) {
+      return emptyCell;
+    }
+
     const width = cell.getWidth();
     const characters = cell.getChars();
+
     return {
       data: characters === "" && width !== 0 ? " " : characters,
       fg: color(cell.getFgColor(), cell.isFgDefault(), cell.isFgRGB()),
@@ -307,21 +391,28 @@ export class TerminalScreen {
   place(other: TerminalScreen, x: number, y: number): void {
     for (let row = 0; row < other.rows && row + y < this.rows; row++) {
       const cells = this.#placed.get(row + y) ?? new Map<number, TerminalCell>();
-      for (let column = 0; column < other.columns && column + x < this.columns; column++)
+      for (let column = 0; column < other.columns && column + x < this.columns; column++) {
         cells.set(x + column, other.cell(row, column));
+      }
       this.#placed.set(row + y, cells);
     }
   }
 
   captureTheme(theme = this.theme): CaptureTheme {
-    if (theme === undefined) throw new Error("A terminal palette is required for native screenshots");
+    if (theme === undefined) {
+      throw new Error("A terminal palette is required for native screenshots");
+    }
+
     return {
       ...theme,
       foreground: this.#paletteOverrides.get("foreground") ?? theme.foreground,
       background: this.#paletteOverrides.get("background") ?? theme.background,
       ansiPalette: Array.from(
         { length: 256 },
-        (_, index) => this.#paletteOverrides.get(index) ?? theme.ansiPalette[index] ?? `#${color(index, false, false)}`,
+        (_, index) =>
+          this.#paletteOverrides.get(index) ??
+          theme.ansiPalette[index] ??
+          `#${color(index, false, false)}`,
       ),
     };
   }
@@ -341,7 +432,10 @@ export class TerminalScreen {
     return this.#renderPng(options, this.captureTheme(theme));
   }
 
-  async #renderPng(options: PngOptions, { foreground, background, ansiPalette }: CaptureTheme): Promise<Uint8Array> {
+  async #renderPng(
+    options: PngOptions,
+    { foreground, background, ansiPalette }: CaptureTheme,
+  ): Promise<Uint8Array> {
     renderer ??= loadRenderer();
     const { fonts, family } = await renderer;
     const firstRow = Math.max(0, options.firstRow ?? 0);
@@ -367,21 +461,29 @@ export class TerminalScreen {
             : ((cell.bgAnsi === undefined ? undefined : ansiPalette[cell.bgAnsi]) ?? `#${cell.bg}`);
         const ink = cell.reverse ? bg : fg;
         const paper = cell.reverse ? fg : bg;
-        if (paper !== background)
+        if (paper !== background) {
           backgrounds.push(
             `<rect x="${String(x)}" y="${String(y)}" width="${String(width)}" height="${String(height)}" fill="${paper}"/>`,
           );
-        if (cell.width === 0) continue;
+        }
+
+        if (cell.width === 0) {
+          continue;
+        }
+
         for (const position of [
           cell.underline ? height * 0.87 : undefined,
           cell.strikethrough ? height * 0.52 : undefined,
         ]) {
-          if (position !== undefined)
+          if (position !== undefined) {
             glyphs.push(
               `<rect x="${String(x)}" y="${String(y + position)}" width="${String(width * cell.width)}" height="1" fill="${ink}"/>`,
             );
+          }
         }
-        if (cell.data.trim() === "") continue;
+        if (cell.data.trim() === "") {
+          continue;
+        }
 
         const point = cell.data.codePointAt(0);
         if (point !== undefined && point >= 0x2801 && point <= 0x28ff) {
@@ -397,10 +499,11 @@ export class TerminalScreen {
             [1, 3],
           ];
           positions.forEach(([dx = 0, dy = 0], bit) => {
-            if ((dots & (1 << bit)) !== 0)
+            if ((dots & (1 << bit)) !== 0) {
               glyphs.push(
                 `<circle cx="${String(x + ((dx + 0.5) * width) / 2)}" cy="${String(y + ((dy + 0.5) * height) / 4)}" r="1" fill="${ink}"/>`,
               );
+            }
           });
         } else {
           const font =
@@ -416,7 +519,10 @@ export class TerminalScreen {
       }
     }
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${String((lastColumn - firstColumn) * width)}" height="${String((lastRow - firstRow) * height)}">${backgrounds.join("")}<g xml:space="preserve" font-size="${String(height * 0.75)}">${glyphs.join("")}</g></svg>`;
-    const image = new Resvg(svg, { background, font: { fontBuffers: fonts, monospaceFamily: family } });
+    const image = new Resvg(svg, {
+      background,
+      font: { fontBuffers: fonts, monospaceFamily: family },
+    });
     try {
       const rendered = image.render();
       try {

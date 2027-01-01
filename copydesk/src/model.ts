@@ -16,29 +16,46 @@ const validator = createValidator();
 
 export function checked<S extends DescMessage>(schema: S, value: MessageShape<S>): MessageShape<S> {
   const result = validator.validate(schema, value);
-  if (result.kind !== "valid") throw new ConnectError(`Provider returned invalid ${schema.typeName}`, Code.Internal);
+  if (result.kind !== "valid") {
+    throw new ConnectError(`Provider returned invalid ${schema.typeName}`, Code.Internal);
+  }
+
   return value;
 }
 
 export function required<T>(value: T | undefined, label: string): T {
-  if (value === undefined) throw new ConnectError(`Missing ${label}`, Code.InvalidArgument);
+  if (value === undefined) {
+    throw new ConnectError(`Missing ${label}`, Code.InvalidArgument);
+  }
+
   return value;
 }
 
 export function sameSession(left: SessionRef | undefined, right: SessionRef | undefined): boolean {
-  if (!left || !right) return false;
+  if (!left || !right) {
+    return false;
+  }
+
   return equals(SessionRefSchema, left, right);
 }
 
 export function assertContext(actual: CallContext | undefined, expected: CallContext): void {
-  if (!actual || !sameSession(actual.session, expected.session) || actual.generation !== expected.generation) {
-    throw new ConnectError("The editor activation changed; reconnect explicitly", Code.FailedPrecondition);
+  if (
+    !actual ||
+    !sameSession(actual.session, expected.session) ||
+    actual.generation !== expected.generation
+  ) {
+    throw new ConnectError(
+      "The editor activation changed; reconnect explicitly",
+      Code.FailedPrecondition,
+    );
   }
 }
 
 export function documentKey(ref: DocumentRef | undefined): string {
   const value = required(ref, "document identity");
   const session = required(value.session, "document session");
+
   return JSON.stringify([
     session.providerId,
     session.projectId,

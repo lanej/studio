@@ -38,6 +38,7 @@ export function schedulerClient(directory: string) {
   };
   const raw = createClient(SchedulerService, createConnectTransport(options));
   let ready: Promise<void> | undefined;
+
   return createClient(
     SchedulerService,
     createConnectTransport({
@@ -48,26 +49,30 @@ export function schedulerClient(directory: string) {
             ready ??= raw
               .getServerInfo({})
               .then((info) => {
-                if (info.apiVersion !== 2)
+                if (info.apiVersion !== 2) {
                   throw new ConnectError(
                     "Incompatible Publisher API; update the server, CLI, and dashboard together",
                     Code.FailedPrecondition,
                   );
+                }
               })
               .catch((error: unknown) => {
                 ready = undefined;
                 if (
                   error instanceof ConnectError &&
                   (error.code === Code.Unimplemented || error.code === Code.NotFound)
-                )
+                ) {
                   throw new ConnectError(
                     "Incompatible Publisher API; update the server, CLI, and dashboard together",
                     Code.FailedPrecondition,
                   );
+                }
+
                 throw error;
               });
             await ready;
           }
+
           return next(request);
         },
       ],
@@ -100,14 +105,23 @@ const workerStates: Partial<Record<WorkerState, Snapshot["worker"]>> = {
 };
 
 function job(value?: WireJob): Job {
-  if (!value?.task) throw new Error("Server returned no job task");
+  if (!value?.task) {
+    throw new Error("Server returned no job task");
+  }
+
   const task = parseTask(
     value.task.kind.case === "resolveConflict"
       ? { kind: "resolve_conflict" }
-      : { kind: "summarize_pr", url: value.task.kind.case === "summarizePullRequest" ? value.task.kind.value.url : "" },
+      : {
+          kind: "summarize_pr",
+          url: value.task.kind.case === "summarizePullRequest" ? value.task.kind.value.url : "",
+        },
   );
   const status = jobStatuses[value.status];
-  if (status === undefined) throw new Error("Unsupported job status");
+  if (status === undefined) {
+    throw new Error("Unsupported job status");
+  }
+
   return {
     id: value.id,
     requestId: value.requestId,
@@ -140,6 +154,7 @@ function event(value: WireEvent): JobEvent {
           ...context,
           state: TrackingActionState[context.state].replace(/^ACTION_STATE_/, "").toLowerCase(),
         });
+
   return {
     seq: Number(value.sequence),
     jobId: value.jobId,
@@ -153,10 +168,16 @@ function event(value: WireEvent): JobEvent {
 }
 
 function snapshot(value?: WireSnapshot): Snapshot {
-  if (!value) throw new Error("Server returned no snapshot");
+  if (!value) {
+    throw new Error("Server returned no snapshot");
+  }
+
   const scheduler = schedulerStates[value.scheduler];
   const worker = workerStates[value.worker];
-  if (scheduler === undefined || worker === undefined) throw new Error("Unsupported scheduler or worker state");
+  if (scheduler === undefined || worker === undefined) {
+    throw new Error("Unsupported scheduler or worker state");
+  }
+
   return {
     scheduler,
     worker,
@@ -167,8 +188,11 @@ function snapshot(value?: WireSnapshot): Snapshot {
 }
 
 type SnapshotCommand = { op: "snapshot" };
+
 type PauseCommand = { op: "pause" | "resume" };
+
 type EventsCommand = { op: "events"; id: string; after?: bigint | number | string };
+
 type PauseResult = Pick<Snapshot, "scheduler">;
 
 export function request(directory: string, command: JobCommand): Promise<Job>;
@@ -204,7 +228,9 @@ export async function request(
     }
     case "pause":
     case "resume": {
-      const result = snapshot((await client.setPaused({ paused: command.op === "pause" })).snapshot);
+      const result = snapshot(
+        (await client.setPaused({ paused: command.op === "pause" })).snapshot,
+      );
       return { scheduler: result.scheduler };
     }
     case "events":
@@ -248,7 +274,11 @@ export async function trackingRequest(
     case "register-agent":
       return client.registerAgent({ target: owner });
     case "track":
-      return client.trackPullRequest({ url: options.url ?? "", owner, cwd: options.cwd ?? process.cwd() });
+      return client.trackPullRequest({
+        url: options.url ?? "",
+        owner,
+        cwd: options.cwd ?? process.cwd(),
+      });
     case "tracked":
       return client.listTrackedPullRequests({});
     case "pr":
@@ -293,19 +323,42 @@ export async function trackingRequest(
 }
 
 export function cliJSON(key: string, value: unknown): unknown {
-  if (key === "$typeName") return undefined;
-  if (isMessage(value)) {
-    const schema = file_octomanager_v2_domain.messages.find((schema) => schema.typeName === value.$typeName);
-    if (schema) return unwire(schema, value);
+  if (key === "$typeName") {
+    return undefined;
   }
-  if (typeof value === "bigint") return Number(value);
+
+  if (isMessage(value)) {
+    const schema = file_octomanager_v2_domain.messages.find(
+      (schema) => schema.typeName === value.$typeName,
+    );
+    if (schema) {
+      return unwire(schema, value);
+    }
+  }
+
+  if (typeof value === "bigint") {
+    return Number(value);
+  }
+
   if (value !== null && typeof value === "object" && "$typeName" in value) {
     const data: Record<string, unknown> = Object.fromEntries(Object.entries(value));
     const state = typeof data["state"] === "number" ? data["state"] : 0;
-    if (data["$typeName"] === "octomanager.v2.PendingAction")
-      return { ...data, $typeName: undefined, state: TrackingActionState[state]?.toLowerCase() ?? "unknown" };
-    if (data["$typeName"] === "octomanager.v2.ActionDelivery")
-      return { ...data, $typeName: undefined, state: TrackingDeliveryState[state]?.toLowerCase() ?? "unknown" };
+    if (data["$typeName"] === "octomanager.v2.PendingAction") {
+      return {
+        ...data,
+        $typeName: undefined,
+        state: TrackingActionState[state]?.toLowerCase() ?? "unknown",
+      };
+    }
+
+    if (data["$typeName"] === "octomanager.v2.ActionDelivery") {
+      return {
+        ...data,
+        $typeName: undefined,
+        state: TrackingDeliveryState[state]?.toLowerCase() ?? "unknown",
+      };
+    }
   }
+
   return value;
 }

@@ -11,7 +11,11 @@ export function askWithEvidence(
   workspace?: PaneKeybindings["workspace"],
 ) {
   const annotations = (items: SpecQuestion["evidence"]) =>
-    items?.map((item) => ({ text: renderQuestionEvidence(item, ctx.cwd), accent: !("observation" in item) }));
+    items?.map((item) => ({
+      text: renderQuestionEvidence(item, ctx.cwd),
+      accent: !("observation" in item),
+    }));
+
   return askDecision(
     ctx,
     {

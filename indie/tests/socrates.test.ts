@@ -72,7 +72,11 @@ await test("new Morris authoring requires falsifiable obligations without rewrit
   );
   assert.equal(
     prepareSpecificationFreeze(
-      { revision: "brief-v1", specification: marked, leadPlan: { mode: LeadMode.Planning, draft: null } },
+      {
+        revision: "brief-v1",
+        specification: marked,
+        leadPlan: { mode: LeadMode.Planning, draft: null },
+      },
       "managed",
     ).kind,
     "gaps",
@@ -85,8 +89,10 @@ await test("new Morris authoring requires falsifiable obligations without rewrit
       requirements: [
         {
           id: "R1",
-          outcome: "The archive MUST preserve the original transcript bytes for every accepted session.",
-          acceptance: "Given a saved session, comparing restored bytes to the original fails if any byte differs.",
+          outcome:
+            "The archive MUST preserve the original transcript bytes for every accepted session.",
+          acceptance:
+            "Given a saved session, comparing restored bytes to the original fails if any byte differs.",
         },
         {
           id: "R2",
@@ -114,7 +120,10 @@ await test("new Morris authoring requires falsifiable obligations without rewrit
         decisions: [{ ...firstDecision, decision: `${actor} selected the local archive option.` }],
       },
     };
-    assert.match(specificationGaps(narration, "brief-v1").join("\n"), /not an observation or who selected/u);
+    assert.match(
+      specificationGaps(narration, "brief-v1").join("\n"),
+      /not an observation or who selected/u,
+    );
   }
   const selectionEvidence = {
     ...valid,
@@ -135,7 +144,10 @@ await test("new Morris authoring requires falsifiable obligations without rewrit
   assert.match(specificationGaps(vague, "brief-v1").join("\n"), /MUST/u);
   assert.match(specificationGaps(vague, "brief-v1").join("\n"), /observable pass\/fail/u);
 
-  assert.equal(specRecord.parse({ ...historical, status: SpecStatus.Frozen }).authoringContract, undefined);
+  assert.equal(
+    specRecord.parse({ ...historical, status: SpecStatus.Frozen }).authoringContract,
+    undefined,
+  );
 });
 
 await test("Morris narration is rejected on new decisions without invalidating settled decisions from before the rename", () => {
@@ -149,7 +161,11 @@ await test("Morris narration is rejected on new decisions without invalidating s
     outcome: "The archive MUST retain the transcript.",
     acceptance: "Restored bytes match the accepted transcript.",
   };
-  const spec = { ...saved, authoringContract: "obligations-v1" as const, coverageRevision: coverageToken(saved) };
+  const spec = {
+    ...saved,
+    authoringContract: "obligations-v1" as const,
+    coverageRevision: coverageToken(saved),
+  };
   assert.deepEqual(specificationGaps(spec, "brief-v1"), []);
   const revised = applyDraftUpdate(spec, "brief-v1", { ...draft, objective: "Archive locally" });
   preserveDecisions(draft, revised);
@@ -175,7 +191,10 @@ await test("a settled decision can change through a linked successor", () => {
     ],
   });
   const first = settled.decisions[0];
-  if (!first) throw new Error("Missing fixture decision");
+  if (!first) {
+    throw new Error("Missing fixture decision");
+  }
+
   assert.throws(() => {
     preserveDecisions(settled, {
       ...settled,
@@ -246,7 +265,11 @@ await test("startup and sparse historical coverage expose each missing property 
   assert.match(rows.find(({ id }) => id === "modularity")?.reason ?? "", /boundaries/u);
   const initial = coverageProperties(null);
   assert.equal(initial.length, 13);
-  assert.ok(initial.every(({ status, reason, recorded }) => status === "open" && reason.length > 0 && !recorded));
+  assert.ok(
+    initial.every(
+      ({ status, reason, recorded }) => status === "open" && reason.length > 0 && !recorded,
+    ),
+  );
   const replacement = specDraft.parse({ ...legacy, decisions: [] });
   assert.equal(
     coverageProperties(replacement).every(({ status }) => status === "open"),
@@ -355,13 +378,14 @@ await test("complete coverage requires every universal and selected-domain prope
     for (const assessment of [
       { propertyId: property, status: "unknown", reason: "Need evidence." },
       { propertyId: property, status: "open", reason: "  " },
-    ])
+    ]) {
       assert.ok(
         !coverageSchema.safeParse({
           ...snapshot,
           assessments: [...remaining, assessment],
         }).success,
       );
+    }
   }
 });
 
@@ -416,8 +440,12 @@ await test("a substantive draft edit updates affected evidence and preserves oth
     { ...spec, version: spec.version + 1 },
     { ...spec, coverageRevision: undefined },
     assessedSpecification(),
-  ])
-    assert.throws(() => applyDraftUpdate(baseline, spec.acceptedRevision, draft), /Assess every property/u);
+  ]) {
+    assert.throws(
+      () => applyDraftUpdate(baseline, spec.acceptedRevision, draft),
+      /Assess every property/u,
+    );
+  }
 });
 
 await test("deleted requirements and superseded decisions require targeted updates even inside citation ranges", () => {
@@ -426,15 +454,19 @@ await test("deleted requirements and superseded decisions require targeted updat
   const [requirement] = spec.draft.requirements;
   const [decision] = spec.draft.decisions;
   assert.ok(initial !== undefined && requirement !== undefined && decision !== undefined);
-  for (const id of ["R2", "R3", "R4", "R5"]) spec.draft.requirements.push({ ...requirement, id });
+  for (const id of ["R2", "R3", "R4", "R5"]) {
+    spec.draft.requirements.push({ ...requirement, id });
+  }
   const predecessor = { ...decision, id: "D1" };
   spec.draft.decisions.push(predecessor);
+
   function withReason(propertyId: string, reason: string) {
     const item = initial?.assessments.find((entry) => entry.propertyId === propertyId);
     assert.ok(item !== undefined);
     item.reason = reason;
     return item;
   }
+
   const clarity = withReason("clarity", "R2–R5 define the exchange.");
   const success = withReason("success", "R2-R5 specify observable outcomes.");
   const scope = withReason("scope", "D1/D20 define the milestone.");
@@ -463,10 +495,17 @@ await test("deleted requirements and superseded decisions require targeted updat
       reason: "R3 was dropped. Confirm the acceptance test.",
     },
   ];
-  for (const reason of [scope.reason, "D1 settles the milestone."])
+  for (const reason of [scope.reason, "D1 settles the milestone."]) {
     assert.throws(() => apply([...revisions, { ...scope, reason }]), /scope.*D1/u);
-  assert.throws(() => apply([...revisions, { ...scope, reason: "R3 defines the milestone." }]), /scope.*R3/u);
-  const updated = apply([...revisions, { ...scope, reason: "D21 superseded D1 and defines the new milestone." }]);
+  }
+  assert.throws(
+    () => apply([...revisions, { ...scope, reason: "R3 defines the milestone." }]),
+    /scope.*R3/u,
+  );
+  const updated = apply([
+    ...revisions,
+    { ...scope, reason: "D21 superseded D1 and defines the new milestone." },
+  ]);
   assert.equal(updated.coverage.assessments.length, initial.assessments.length);
 });
 
@@ -573,7 +612,9 @@ await test("Morris readiness requires current evidence for every applicable prop
   const coverage = spec.draft.coverage;
   assert.ok(coverage !== undefined);
   for (const status of ["missing", "partial", "open", "unknown"]) {
-    const assessments = coverage.assessments.filter(({ propertyId }) => propertyId !== "modularity");
+    const assessments = coverage.assessments.filter(
+      ({ propertyId }) => propertyId !== "modularity",
+    );
     const draft = specDraft.parse({
       ...spec.draft,
       coverage: {
@@ -593,7 +634,9 @@ await test("Morris readiness requires current evidence for every applicable prop
     });
     const changed = { ...spec, draft };
     assert.match(
-      specificationGaps({ ...changed, coverageRevision: coverageToken(changed) }, "brief-v1").join("\n"),
+      specificationGaps({ ...changed, coverageRevision: coverageToken(changed) }, "brief-v1").join(
+        "\n",
+      ),
       /modularity/iu,
       status,
     );
@@ -630,11 +673,15 @@ await test("a model recommendation must name an offered option and include a rea
     ],
   };
   const recommendation = { option: "Move it", rationale: "Multiple operators need access." };
-  assert.deepEqual(specQuestion.parse({ ...question, recommendation }).recommendation, recommendation);
+  assert.deepEqual(
+    specQuestion.parse({ ...question, recommendation }).recommendation,
+    recommendation,
+  );
   assert.equal(specQuestion.parse(question).recommendation, undefined);
   assert.equal(specQuestion.safeParse({ ...question, options: [], recommendation }).success, false);
   assert.equal(
-    specQuestion.safeParse({ ...question, recommendation: { ...recommendation, rationale: " " } }).success,
+    specQuestion.safeParse({ ...question, recommendation: { ...recommendation, rationale: " " } })
+      .success,
     false,
   );
 });
@@ -664,7 +711,10 @@ await test("a pending question or open decision blocks an otherwise assessed spe
     },
   ]) {
     const changed = { ...spec, draft: specDraft.parse(draft) };
-    assert.ok(specificationGaps({ ...changed, coverageRevision: coverageToken(changed) }, "brief-v1").length > 0);
+    assert.ok(
+      specificationGaps({ ...changed, coverageRevision: coverageToken(changed) }, "brief-v1")
+        .length > 0,
+    );
   }
 });
 
@@ -707,9 +757,16 @@ await test("a daily-driver freeze requires explicit evidenced PR and merge bound
   const assess = (changes: object) => {
     const draft = specDraft.parse({ ...spec.draft, ...changes });
     const next = { ...spec, draft };
-    return specificationGaps({ ...next, coverageRevision: coverageToken(next) }, spec.acceptedRevision);
+
+    return specificationGaps(
+      { ...next, coverageRevision: coverageToken(next) },
+      spec.acceptedRevision,
+    );
   };
-  assert.match(assess({ deliveryPolicy: undefined }).join(" "), /which beads produce pull requests/u);
+  assert.match(
+    assess({ deliveryPolicy: undefined }).join(" "),
+    /which beads produce pull requests/u,
+  );
   const [source] = spec.draft.decisions;
   assert.ok(source !== undefined);
   for (const changes of [
@@ -717,8 +774,9 @@ await test("a daily-driver freeze requires explicit evidenced PR and merge bound
     { decisions: [{ ...source, basis: "assumed" }] },
     { decisions: [{ ...source, disposition: "open" }] },
     { decisions: [{ ...source, disposition: "accepted-uncertainty" }] },
-  ])
+  ]) {
     assert.match(assess(changes).join(" "), /resolved decision D20/u);
+  }
   assert.deepEqual(
     assess({
       decisions: [
@@ -743,7 +801,7 @@ await test("a daily-driver freeze requires explicit evidenced PR and merge bound
     { pullRequests: "selected", merge: "manual", publish: [] },
     { pullRequests: "selected", merge: "manual", publish: ["patch", "patch"] },
     { pullRequests: "selected", merge: "manual", publish: ["root"] },
-  ])
+  ]) {
     assert.equal(
       specDraft.safeParse({
         ...spec.draft,
@@ -751,6 +809,7 @@ await test("a daily-driver freeze requires explicit evidenced PR and merge bound
       }).success,
       false,
     );
+  }
 });
 
 await test("the reviewed publishing beads, merge rule and source decision are part of the specification", () => {
@@ -786,8 +845,9 @@ await test("the reviewed publishing beads, merge rule and source decision are pa
   assert.match(specText(draft), /Manual merge · D20/u);
   assert.notEqual(token, coverageToken(spec));
   assert.equal(token, coverageToken(withPolicy({ ...selected, publish: ["api", "ui"] })));
-  for (const change of [{ merge: "project-policy" }, { publish: ["api"] }, { decisionId: "D21" }])
+  for (const change of [{ merge: "project-policy" }, { publish: ["api"] }, { decisionId: "D21" }]) {
     assert.notEqual(token, coverageToken(withPolicy({ ...selected, ...change })));
+  }
 });
 
 await test("revising a settled publication policy requires a resolved successor decision", () => {
@@ -825,10 +885,11 @@ await test("revising a settled publication policy requires a resolved successor 
       deliveryPolicy: policy,
       decisions: [superseded, { ...replacement, basis: "assumed" }],
     },
-  ])
+  ]) {
     assert.throws(() => {
       preserveDecisions(prior, specDraft.parse({ ...prior, ...change }));
     }, /Supersede delivery decision/u);
+  }
   const authorized = specDraft.parse({
     ...prior,
     deliveryPolicy: policy,

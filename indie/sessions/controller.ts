@@ -9,6 +9,7 @@ export interface LoopAdmission {
   editorText: string;
   dialogs: number;
 }
+
 export interface LoopHost {
   snapshot(): LoopAdmission;
   dispatch(prompt: string): void;
@@ -32,15 +33,25 @@ export class PromptLoop {
     return this.record;
   }
   private change(update: Partial<LoopRecord>): void {
-    if (this.released) throw new Error("Loop controller has been released");
+    if (this.released) {
+      throw new Error("Loop controller has been released");
+    }
+
     const current = this.store.get(this.record.session);
-    if (current?.owner?.token !== this.owner.token) throw new Error("Another process owns this loop");
+    if (current?.owner?.token !== this.owner.token) {
+      throw new Error("Another process owns this loop");
+    }
+
     this.record = this.store.save({ ...this.record, ...update }, this.record.revision);
     this.host.changed(this.record);
   }
   start(): void {
-    if (this.record.needsInspection || this.record.intent !== null)
-      throw new Error("Inspect the uncertain iteration with /loop status, then /loop resume inspected");
+    if (this.record.needsInspection || this.record.intent !== null) {
+      throw new Error(
+        "Inspect the uncertain iteration with /loop status, then /loop resume inspected",
+      );
+    }
+
     this.change({
       state: "running",
       reason: "Waiting for cadence and idle input",
@@ -67,7 +78,10 @@ export class PromptLoop {
     this.start();
   }
   configure(prompt: string, cadenceMs: number): void {
-    if (this.record.intent !== null) throw new Error("Inspect the uncertain iteration before reconfiguring");
+    if (this.record.intent !== null) {
+      throw new Error("Inspect the uncertain iteration before reconfiguring");
+    }
+
     this.stop();
     this.change({
       prompt,
@@ -95,12 +109,16 @@ export class PromptLoop {
     if (this.record.intent !== null) {
       // Restored uncertainty has no matching run in this host. A manual turn
       // can settle without supplying any evidence about that older operation.
-      if (this.record.intent.id !== this.active) return;
+      if (this.record.intent.id !== this.active) {
+        return;
+      }
+
       this.active = undefined;
       if (aborted) {
         this.pause("Interrupted iteration is uncertain; inspect before resume");
         return;
       }
+
       this.change({
         lastSettled: {
           id: this.record.intent.id,
@@ -109,13 +127,20 @@ export class PromptLoop {
         },
         intent: null,
         count: this.record.count + 1,
-        reason: this.record.state === "running" ? "Iteration settled; waiting for next cadence" : this.record.reason,
+        reason:
+          this.record.state === "running"
+            ? "Iteration settled; waiting for next cadence"
+            : this.record.reason,
       });
     }
+
     this.arm();
   }
   release(): void {
-    if (this.released) return;
+    if (this.released) {
+      return;
+    }
+
     this.pause(
       this.record.intent === null
         ? "Session left; explicit resume required"
@@ -130,7 +155,10 @@ export class PromptLoop {
   }
   private arm(): void {
     this.clear();
-    if (this.record.state !== "running" || this.record.intent !== null) return;
+    if (this.record.state !== "running" || this.record.intent !== null) {
+      return;
+    }
+
     this.cancel = this.host.schedule(() => {
       this.cancel = undefined;
       try {
@@ -139,10 +167,12 @@ export class PromptLoop {
           this.pause("Target is no longer eligible; explicit resume required");
           return;
         }
+
         if (!now.settled || now.pendingInput || now.editorText.length > 0 || now.dialogs > 0) {
           this.arm();
           return;
         }
+
         this.change({
           intent: {
             id: randomUUID(),
@@ -161,7 +191,9 @@ export class PromptLoop {
         this.clear();
         // A dispatch exception is not evidence that the provider received nothing.
         try {
-          this.pause(`Uncertain dispatch: ${error instanceof Error ? error.message : String(error)}`);
+          this.pause(
+            `Uncertain dispatch: ${error instanceof Error ? error.message : String(error)}`,
+          );
         } catch {
           this.released = true;
         }

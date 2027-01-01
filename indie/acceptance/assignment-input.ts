@@ -36,13 +36,18 @@ const runtime = await createAgentSessionRuntime(
         noPromptTemplates: true,
         noContextFiles: true,
         noThemes: true,
-        additionalThemePaths: [fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url))],
+        additionalThemePaths: [
+          fileURLToPath(new URL("../resources/sage-midnight.json", import.meta.url)),
+        ],
         disabledBuiltinExtensions: ["mcp"],
         systemPrompt: "Exercise the supplied fixture tool.",
       },
     });
     const model = services.modelRuntime.getModel(provider, modelId);
-    if (!model) throw new Error("Missing deterministic local model");
+    if (!model) {
+      throw new Error("Missing deterministic local model");
+    }
+
     const created = await createAgentSessionFromServices({
       services,
       sessionManager: target,
@@ -74,5 +79,9 @@ const mode = new InteractiveMode(runtime, {
   initialThemeSetting: "sage-midnight",
 });
 assert.equal(mode.assignmentInputEnabled, true, "Pi input policy is missing");
-assert.equal(Reflect.get(mode, "programResume"), undefined, "An assigned worker must not advertise terminal resume");
+assert.equal(
+  Reflect.get(mode, "programResume"),
+  undefined,
+  "An assigned worker must not advertise terminal resume",
+);
 await mode.run();

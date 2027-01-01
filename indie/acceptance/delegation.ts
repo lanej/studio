@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -23,10 +32,12 @@ enum Scenario {
   Cancel = "--cancel",
   Research = "--research",
 }
+
 enum RpcCommand {
   Prompt = "prompt",
   Abort = "abort",
 }
+
 const root = fileURLToPath(new URL("../", import.meta.url));
 const requestSchema = z.object({
   model: z.enum(AgentRole),
@@ -61,7 +72,9 @@ const childReadReceiptSchema = z.object({
 });
 
 type ModelRequest = z.infer<typeof requestSchema>;
+
 type DelegatedRole = AgentRole.Explorer | AgentRole.Reviewer;
+
 const toolNames = (request: ModelRequest) => request.tools.map((tool) => tool.function.name);
 const settledEvent: string = PiEvent.AgentSettled;
 const costs = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -73,6 +86,7 @@ function bounded<T>(operation: Promise<T>, reason: string): Promise<T> {
       reject(new Error(reason));
     }, 30_000);
   });
+
   return Promise.race([operation, deadline]).finally(() => {
     clearTimeout(timer);
   });
@@ -85,10 +99,13 @@ function fixtureProvider(scenario: Scenario, role: DelegatedRole) {
     markChildStarted = resolve;
   });
   let failure: unknown;
+
   async function reply(incoming: IncomingMessage, response: ServerResponse) {
     incoming.setEncoding("utf8");
     let body = "";
-    for await (const chunk of incoming) body += z.string().parse(chunk);
+    for await (const chunk of incoming) {
+      body += z.string().parse(chunk);
+    }
     const request = requestSchema.parse(JSON.parse(body));
     requests.push(request);
     if (request.model === AgentRole.Explorer && scenario === Scenario.Cancel) {
@@ -138,12 +155,14 @@ function fixtureProvider(scenario: Scenario, role: DelegatedRole) {
     response.writeHead(200, { "Content-Type": "text/event-stream" });
     response.end(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`);
   }
+
   const server = createServer((incoming, response) => {
     reply(incoming, response).catch((error: unknown) => {
       failure = error;
       response.writeHead(400).end();
     });
   });
+
   return {
     server,
     requests,
@@ -173,7 +192,9 @@ async function exercise(scenario: Scenario, fixture: string, role: DelegatedRole
     const config = join(fixture, "config.json");
     const state = join(fixture, "state");
     const env = Object.assign(
-      Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(GIT_|PI_|WORKTREE_)/.test(key))),
+      Object.fromEntries(
+        Object.entries(process.env).filter(([key]) => !/^(GIT_|PI_|WORKTREE_)/.test(key)),
+      ),
       {
         HOME: fixture,
         PI_CODING_AGENT_DIR: agent,
@@ -186,7 +207,8 @@ async function exercise(scenario: Scenario, fixture: string, role: DelegatedRole
       },
     );
     await mkdir(repo);
-    const command = (exe: string, args: string[]) => run(exe, args, { cwd: repo, env, timeout: 30_000 });
+    const command = (exe: string, args: string[]) =>
+      run(exe, args, { cwd: repo, env, timeout: 30_000 });
     let fixtureManager: string | undefined;
     if (allocationFailed) {
       const manager = (await command("sh", ["-c", "command -v stagehand"])).trim();
@@ -246,6 +268,7 @@ process.exit(result.status ?? 1);
       );
       env["PATH"] = `${bin}${delimiter}${env["PATH"] ?? ""}`;
     }
+
     await command("git", ["init", "-q"]);
     await writeFile(join(repo, ".gitignore"), ".worktrees/\n");
     await writeFile(join(repo, "fixture.txt"), "committed fixture evidence\n");
@@ -312,11 +335,15 @@ process.exit(result.status ?? 1);
       }),
     );
 
-    const pi = spawn(await piExecutable(), ["--mode", "rpc", "--offline", "--no-mcp", "--model", "openai-codex/lead"], {
-      env,
-      cwd: repo,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    const pi = spawn(
+      await piExecutable(),
+      ["--mode", "rpc", "--offline", "--no-mcp", "--model", "openai-codex/lead"],
+      {
+        env,
+        cwd: repo,
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
     let spawnError: Error | undefined;
     pi.once("error", (error) => {
       spawnError = error;
@@ -339,11 +366,19 @@ process.exit(result.status ?? 1);
     const wait = async (predicate: (event: z.infer<typeof eventSchema>) => boolean) => {
       for (;;) {
         const line = await events.next();
-        if (line.done === true) throw new Error("Pi closed its RPC stream", { cause: spawnError });
+        if (line.done === true) {
+          throw new Error("Pi closed its RPC stream", { cause: spawnError });
+        }
+
         const event = eventSchema.parse(JSON.parse(line.value));
         recent.push(event);
-        if (recent.length > 12) recent.shift();
-        if (predicate(event)) return event;
+        if (recent.length > 12) {
+          recent.shift();
+        }
+
+        if (predicate(event)) {
+          return event;
+        }
       }
     };
     const rpc = async (id: string, type: RpcCommand, message?: string) => {
@@ -372,12 +407,21 @@ process.exit(result.status ?? 1);
           "The lead did not settle",
         );
       }
+
       assert.equal(provider.failure, undefined);
       const attemptsDir = join(state, "studio", "attempts");
-      const [filename, extra] = (await readdir(attemptsDir)).filter((file) => file.endsWith(".json"));
+      const [filename, extra] = (await readdir(attemptsDir)).filter((file) =>
+        file.endsWith(".json"),
+      );
       assert.ok(filename !== undefined && extra === undefined);
-      const attempt = attemptSchema.parse(JSON.parse(await readFile(join(attemptsDir, filename), "utf8")));
-      const expected = allocationFailed ? "uncertain" : scenario === Scenario.Cancel ? "cancelled" : "complete";
+      const attempt = attemptSchema.parse(
+        JSON.parse(await readFile(join(attemptsDir, filename), "utf8")),
+      );
+      const expected = allocationFailed
+        ? "uncertain"
+        : scenario === Scenario.Cancel
+          ? "cancelled"
+          : "complete";
       assert.equal(attempt.state, expected);
       assert.equal(attempt.source, source);
       assert.equal(attempt.role, role);
@@ -388,12 +432,14 @@ process.exit(result.status ?? 1);
       } else {
         assert.equal(attempt.purpose, undefined);
       }
+
       const [lead] = provider.requests;
       assert.ok(lead !== undefined);
       assert.ok(toolNames(lead).includes("spawn_agent"));
       const instructions = lead.messages
         .flatMap((message) =>
-          (message.role === "system" || message.role === "developer") && typeof message.content === "string"
+          (message.role === "system" || message.role === "developer") &&
+          typeof message.content === "string"
             ? [message.content]
             : [],
         )
@@ -402,10 +448,16 @@ process.exit(result.status ?? 1);
       assert.match(instructions, /Prefer a short name.*retry_analyst/u);
       if (scenario === Scenario.Research) {
         assert.match(instructions, /call `spawn_agent` with `role: "explorer"`/u);
-        assert.match(instructions, /call `spawn_agent` with `\{role:"explorer",purpose:"research"/u);
+        assert.match(
+          instructions,
+          /call `spawn_agent` with `\{role:"explorer",purpose:"research"/u,
+        );
       }
+
       assert.match(instructions, /Do not launch.*Codex.*Claude/iu);
-      assert.ok(!toolNames(lead).some((name) => ["Agent", "SubagentWorkflow", "subagent"].includes(name)));
+      assert.ok(
+        !toolNames(lead).some((name) => ["Agent", "SubagentWorkflow", "subagent"].includes(name)),
+      );
       if (allocationFailed) {
         assert.ok(recent.some((event) => eventSchema.parse(event).message?.isError === true));
         recent.length = 0;
@@ -414,14 +466,18 @@ process.exit(result.status ?? 1);
           wait((event) => event.type === settledEvent),
           "The lead did not settle after retry",
         );
-        const retained = attemptSchema.parse(JSON.parse(await readFile(join(attemptsDir, filename), "utf8")));
+        const retained = attemptSchema.parse(
+          JSON.parse(await readFile(join(attemptsDir, filename), "utf8")),
+        );
         const files = (await readdir(attemptsDir)).filter((file) => file.endsWith(".json"));
         const outcomes = JSON.stringify(provider.requests);
         if (scenario === Scenario.AbsentAllocation) {
           assert.equal(retained.state, "failed");
           const replacement = files.find((file) => file !== filename);
           assert.ok(replacement !== undefined);
-          const dispatched = attemptSchema.parse(JSON.parse(await readFile(join(attemptsDir, replacement), "utf8")));
+          const dispatched = attemptSchema.parse(
+            JSON.parse(await readFile(join(attemptsDir, replacement), "utf8")),
+          );
           assert.equal(dispatched.state, "complete");
         } else {
           assert.deepEqual(files, [filename]);
@@ -441,6 +497,7 @@ process.exit(result.status ?? 1);
             );
           }
         }
+
         if (scenario === Scenario.StatusError) {
           assert.ok(fixtureManager !== undefined);
           const savedConfig = z.looseObject({}).parse(JSON.parse(await readFile(config, "utf8")));
@@ -452,25 +509,36 @@ process.exit(result.status ?? 1);
             }),
           );
           recent.length = 0;
-          await rpc("changed-manager", RpcCommand.Prompt, "Retry after changing the worktree manager.");
+          await rpc(
+            "changed-manager",
+            RpcCommand.Prompt,
+            "Retry after changing the worktree manager.",
+          );
           await bounded(
             wait((event) => event.type === settledEvent),
             "The lead did not settle after changing the manager",
           );
           assert.ok(recent.some((event) => eventSchema.parse(event).message?.isError === true));
-          assert.match(JSON.stringify(provider.requests), /Worktree Manager or its state directory changed/u);
+          assert.match(
+            JSON.stringify(provider.requests),
+            /Worktree Manager or its state directory changed/u,
+          );
           assert.deepEqual(
             (await readdir(attemptsDir)).filter((file) => file.endsWith(".json")),
             [filename],
           );
         }
+
         console.log(`Native Pi delegation recovery verified for ${scenario}.`);
       } else {
         assert.ok(attempt.worktree);
         const checkout = attempt.worktree.path;
         assert.equal(dirname(checkout), join(repo, ".worktrees"));
         assert.equal(attempt.worktree.owner_id, attempt.id);
-        assert.equal(await readFile(join(checkout, "fixture.txt"), "utf8"), "committed fixture evidence\n");
+        assert.equal(
+          await readFile(join(checkout, "fixture.txt"), "utf8"),
+          "committed fixture evidence\n",
+        );
         assert.ok(attempt.session !== undefined && attempt.sessionFile !== undefined);
         if (scenario === Scenario.Cancel) {
           console.log("Native Pi abort settled the child and retained its session locator.");
@@ -490,8 +558,12 @@ process.exit(result.status ?? 1);
           if (scenario === Scenario.Research) {
             assert.match(JSON.stringify(child.messages), /Morris independent research/u);
             assert.match(JSON.stringify(child.messages), /Committed source revision/u);
-            assert.match(JSON.stringify(child.messages), /Counterevidence or unresolved uncertainty/u);
+            assert.match(
+              JSON.stringify(child.messages),
+              /Counterevidence or unresolved uncertainty/u,
+            );
           }
+
           assert.doesNotMatch(JSON.stringify(child.messages), /yellow lighthouse/);
           assert.deepEqual(new Set(toolNames(child)), new Set(["read", "ls", "find", "grep"]));
           const readContents = transcript
@@ -534,7 +606,10 @@ const [argument, extra] = process.argv.slice(2);
 assert.equal(extra, undefined, "Choose at most one scenario");
 const scenario = z.enum(Scenario).parse(argument ?? Scenario.Complete);
 const roles: DelegatedRole[] = [AgentRole.Explorer];
-if (scenario === Scenario.Complete) roles.push(AgentRole.Reviewer);
+if (scenario === Scenario.Complete) {
+  roles.push(AgentRole.Reviewer);
+}
+
 for (const role of roles) {
   const fixture = await mkdtemp(join(tmpdir(), "studio-delegation-"));
   try {

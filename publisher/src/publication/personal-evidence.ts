@@ -10,14 +10,21 @@ export async function personalEvidencePlan(root: string, base: string, head: str
   const path = personalEvidencePath(root);
   const bytes = readEvidenceFile(path, reviewIntakeMaxBytes, "personal evidence policy");
   const policy = parseReviewIntakeContract(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  if (policy.schemaVersion !== 3)
+  if (policy.schemaVersion !== 3) {
     throw new PublicationError("personal_policy", "Use a version 3 personal evidence policy.");
+  }
+
   const personalDigest = evidenceDigest(bytes);
   const revision = {
     ...target.revision,
-    policyDigest: digest({ scope: "personal", personalDigest, target: target.revision.policyDigest }),
+    policyDigest: digest({
+      scope: "personal",
+      personalDigest,
+      target: target.revision.policyDigest,
+    }),
   };
   const files = await changedReviewPaths(root, revision.diffBase, revision.head);
+
   return {
     kind: "personal_evidence_plan" as const,
     referenceScope: "personal" as const,

@@ -11,9 +11,18 @@ export const stagingLog = (shard: number) =>
   ).join("") +
   `Receipt shard ${String(shard)} passed 🧪\n`;
 
-export const modes = ["full-bash", "compact-bash", "code-mode", "filtered-bash", "retained-query"] as const;
+export const modes = [
+  "full-bash",
+  "compact-bash",
+  "code-mode",
+  "filtered-bash",
+  "retained-query",
+] as const;
+
 export type Mode = (typeof modes)[number];
+
 export const scenarios = ["boundary", "interior", "historical", "historical-query"] as const;
+
 export type Scenario = (typeof scenarios)[number];
 
 const failures = [
@@ -31,7 +40,10 @@ const bytes = (value: string) => Buffer.byteLength(value);
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
 export function source(scenario: Scenario): string {
-  if (scenario !== "interior" && scenario !== "historical-query") return stagingLog(1);
+  if (scenario !== "interior" && scenario !== "historical-query") {
+    return stagingLog(1);
+  }
+
   const base = stagingLog(2);
   const lines = base.split("\n");
   for (const [index, event] of [90, 190, 305].entries()) {
@@ -48,6 +60,7 @@ export function prompt(scenario: Scenario): string {
   if (scenario === "interior") {
     return "Inspect the entire staging log. Report every RETRY_FAILED event as an exact line, in order, and the total number. Exclude recovered events.";
   }
+
   return "Inspect the staging log. Report the exact opening and final receipt lines.";
 }
 
@@ -70,9 +83,16 @@ function interior(text: string) {
 }
 
 function oracle(scenario: Scenario) {
-  if (scenario === "interior") return { count: 3, lines: failures };
+  if (scenario === "interior") {
+    return { count: 3, lines: failures };
+  }
+
   const shard = scenario === "historical-query" ? 2 : 1;
-  return { opening: `Shard ${String(shard)} started`, receipt: `Receipt shard ${String(shard)} passed 🧪` };
+
+  return {
+    opening: `Shard ${String(shard)} started`,
+    receipt: `Receipt shard ${String(shard)} passed 🧪`,
+  };
 }
 
 export type Message = {
@@ -81,10 +101,12 @@ export type Message = {
   tool_call_id?: string | undefined;
   tool_calls?: { id: string; function: { name: string } }[] | undefined;
 };
+
 export type Request = {
   messages: Message[];
   tools?: { function: { name: string } }[] | undefined;
 };
+
 export function messageText(message: Message): string {
   return Array.isArray(message.content)
     ? message.content.map((part) => part.text ?? "").join("")
@@ -92,7 +114,9 @@ export function messageText(message: Message): string {
 }
 
 export type Call = { kind: "call"; name: string; args: Record<string, unknown>; id: string };
+
 export type Action = Call | { kind: "say"; content: string };
+
 type ResultBytes = { introduced: number; replayed: number };
 
 export class Measurement {
@@ -117,18 +141,26 @@ export class Measurement {
       ),
     );
     for (const message of request.messages) {
-      if (message.role !== "tool" || message.tool_call_id === undefined) continue;
+      if (message.role !== "tool" || message.tool_call_id === undefined) {
+        continue;
+      }
+
       const name = callNames.get(message.tool_call_id);
       assert(name !== undefined, "Missing call for tool result");
       const totals = this.byTool.get(name) ?? { introduced: 0, replayed: 0 };
-      totals[this.#seen.has(message.tool_call_id) ? "replayed" : "introduced"] += bytes(messageText(message));
+      totals[this.#seen.has(message.tool_call_id) ? "replayed" : "introduced"] += bytes(
+        messageText(message),
+      );
       this.#seen.add(message.tool_call_id);
       this.byTool.set(name, totals);
     }
   }
 
   observeAction(action: Action) {
-    if (action.kind !== "call") return;
+    if (action.kind !== "call") {
+      return;
+    }
+
     this.toolCalls++;
     if (
       action.name === "codemode" &&
@@ -139,8 +171,11 @@ export class Measurement {
     } else if (action.name === "bash" || action.name === "codemode") {
       this.scriptedBashCalls++;
     }
+
     this.toolArgumentBytes += bytes(JSON.stringify(action.args));
-    if (action.id.startsWith("recover-")) this.recoveryCalls++;
+    if (action.id.startsWith("recover-")) {
+      this.recoveryCalls++;
+    }
   }
 
   report() {
@@ -162,6 +197,7 @@ function codeSource(command: string, entryId?: string): string {
   if (entryId !== undefined) {
     return `await tools.${retainedTool}({entryId: ${JSON.stringify(entryId)}})`;
   }
+
   return `await tools.bash({command: ${JSON.stringify(command)}, output_mode: "pipe"})`;
 }
 
@@ -172,6 +208,7 @@ function extractionCode(scenario: Scenario, entryId?: string, history = false): 
   } else if (scenario === "historical" || scenario === "historical-query") {
     command = "cp -- staging.log retained.log && cat retained.log";
   }
+
   const expression =
     scenario === "interior" || history
       ? "const lines = text.match(/^\\d+ RETRY_FAILED .+$/gmu) ?? []; const facts = {count: lines.length, lines};"
@@ -188,10 +225,12 @@ function filteredCommand(scenario: Scenario, historicalQuery = false): string {
   if (scenario === "interior" || historicalQuery) {
     return `grep -E '^[0-9]+ RETRY_FAILED ' ${path}`;
   }
+
   const filter = "head -n 1 staging.log && tail -n 1 staging.log";
   if (scenario === "historical" || scenario === "historical-query") {
     return `cp -- staging.log retained.log && ${filter}`;
   }
+
   return filter;
 }
 
@@ -227,7 +266,10 @@ export class ScriptedWorkload {
   }
 
   private call(request: Request, name: string, args: Record<string, unknown>, id: string): Call {
-    assert(request.tools?.some(({ function: fn }) => fn.name === name) === true, `Missing tool ${name}`);
+    assert(
+      request.tools?.some(({ function: fn }) => fn.name === name) === true,
+      `Missing tool ${name}`,
+    );
     return { kind: "call", name, args, id };
   }
 
@@ -246,18 +288,23 @@ export class ScriptedWorkload {
   }
 
   private recover(request: Request, cursor: number): Call {
-    assert(cursor > this.#lastCursor && cursor < this.expected.length, "Recovery cursor made no progress");
+    assert(
+      cursor > this.#lastCursor && cursor < this.expected.length,
+      "Recovery cursor made no progress",
+    );
     this.#lastCursor = cursor;
     assert(++this.#recoveryCalls <= Math.ceil(this.expected.length / pageLength) + 1);
     const id = `recover-${String(this.#recoveryCalls)}`;
     if (this.#mode === "code-mode" || this.#mode === "retained-query") {
       return this.call(request, "codemode", { code: historicalCode(cursor, this.#entryId) }, id);
     }
+
     if (this.#mode === "filtered-bash") {
       // The fixture's fixed line lengths keep each page below the compaction threshold.
       const command = cursor === 0 ? "head -n 150 retained.log" : "tail -n +151 retained.log";
       return this.call(request, "bash", { command, output_mode: "pipe" }, id);
     }
+
     assert(this.#entryId !== undefined);
     return this.call(request, recoveryTool, { entryId: this.#entryId, cursor }, id);
   }
@@ -280,15 +327,21 @@ export class ScriptedWorkload {
       page = continuation === null ? text : text.slice(0, continuation.index);
       next = continuation === null ? undefined : Number(continuation[1]);
     }
+
     assert(page.length > 0);
     this.#pages += page;
     if (next !== undefined) {
       assert.equal(next, this.#pages.length);
       return this.recover(request, next);
     }
+
     assert.equal(this.#pages, this.expected, "Exact retained log differs from the original");
+
     return historical
-      ? this.accept({ bytes: bytes(this.#pages), sha256: digest(this.#pages) }, this.historicalOracle())
+      ? this.accept(
+          { bytes: bytes(this.#pages), sha256: digest(this.#pages) },
+          this.historicalOracle(),
+        )
       : this.accept(interior(this.#pages), oracle("interior"));
   }
 
@@ -302,13 +355,20 @@ export class ScriptedWorkload {
       this.#entryId = /entryId ([\w-]+)/u.exec(text)?.[1];
       assert(this.#entryId !== undefined, "Missing retained output reference");
     }
+
     return this.recover(request, 0);
   }
 
   private query(request: Request, text: string, historical: boolean): Call {
     const entryId = /entryId ([\w-]+)/u.exec(text)?.[1];
     assert(entryId !== undefined, "Missing verified output reference");
-    return this.call(request, "codemode", { code: extractionCode("interior", entryId, historical) }, "query");
+
+    return this.call(
+      request,
+      "codemode",
+      { code: extractionCode("interior", entryId, historical) },
+      "query",
+    );
   }
 
   step(request: Request): Action {
@@ -327,15 +387,22 @@ export class ScriptedWorkload {
       assert(bytes(text) < 1_024, "Query exposed more than the requested factual record");
       assert(!text.includes(this.expected), "Query leaked the full underlying log");
       const value = record(extracted(text));
-      assert.equal(value["length"], this.expected.length, "Retained reader did not receive complete output");
+      assert.equal(
+        value["length"],
+        this.expected.length,
+        "Retained reader did not receive complete output",
+      );
       return this.accept(value["facts"], oracle("interior"));
     }
+
     if (last.role === "tool" && last.tool_call_id === "filtered-query") {
       return this.accept(interior(messageText(last)), oracle("interior"));
     }
+
     if (last.role === "tool" && last.tool_call_id?.startsWith("recover-") === true) {
       return this.collect(request, messageText(last), historical);
     }
+
     if (historical || historicalQuery) {
       assert.equal(this.#scenario, historical ? "historical" : "historical-query");
       assert.equal(last.role, "user");
@@ -343,21 +410,35 @@ export class ScriptedWorkload {
       assert(original !== undefined);
       const text = messageText(original);
       if (historicalQuery && (this.#mode === "compact-bash" || this.#mode === "retained-query")) {
-        assert.equal(interior(text).count, 1, "The historical preview must hide two original findings");
+        assert.equal(
+          interior(text).count,
+          1,
+          "The historical preview must hide two original findings",
+        );
       }
+
       if (this.#mode === "full-bash") {
         assert.equal(text, this.expected, "Full historical result changed");
+
         return historical
           ? this.accept({ bytes: bytes(text), sha256: digest(text) }, this.historicalOracle())
           : this.accept(interior(text), oracle("interior"));
       }
+
       if (historicalQuery) {
         if (this.#mode === "retained-query") {
           return this.query(request, text, true);
         }
+
         if (this.#mode === "code-mode") {
-          return this.call(request, "codemode", { code: extractionCode(this.#scenario, undefined, true) }, "query");
+          return this.call(
+            request,
+            "codemode",
+            { code: extractionCode(this.#scenario, undefined, true) },
+            "query",
+          );
         }
+
         if (this.#mode === "filtered-bash") {
           return this.call(
             request,
@@ -367,25 +448,35 @@ export class ScriptedWorkload {
           );
         }
       }
+
       return this.beginRecovery(request, text);
     }
+
     assert.equal(messageText(user), prompt(this.#scenario));
     if (last.role === "user") {
       if (this.#mode === "code-mode") {
         return this.call(request, "codemode", { code: extractionCode(this.#scenario) }, initialId);
       }
-      const command = this.#mode === "filtered-bash" ? filteredCommand(this.#scenario) : "cat staging.log";
+
+      const command =
+        this.#mode === "filtered-bash" ? filteredCommand(this.#scenario) : "cat staging.log";
       return this.call(request, "bash", { command, output_mode: "pipe" }, initialId);
     }
+
     assert.equal(last.role, "tool");
     assert.equal(last.tool_call_id, initialId);
     const text = messageText(last);
     if (this.#mode === "code-mode") {
       assert(bytes(text) < 1_024, "Code Mode exposed more than the factual record");
       const value = record(extracted(text));
-      assert.equal(value["length"], this.expected.length, "Code Mode did not receive the complete log");
+      assert.equal(
+        value["length"],
+        this.expected.length,
+        "Code Mode did not receive the complete log",
+      );
       return this.accept(value["facts"], oracle(this.#scenario));
     }
+
     if (this.#mode === "compact-bash" || this.#mode === "retained-query") {
       assert.match(text, /Shell output shortened/u);
       assert(text.includes(retainedTool), "Preview must explain the retained query interface");
@@ -393,11 +484,15 @@ export class ScriptedWorkload {
         // Counting only the preview gives one result, not all three.
         assert.equal(interior(text).count, 1);
         assert.notDeepEqual(interior(text), oracle(this.#scenario));
-        return this.#mode === "retained-query" ? this.query(request, text, false) : this.beginRecovery(request, text);
+
+        return this.#mode === "retained-query"
+          ? this.query(request, text, false)
+          : this.beginRecovery(request, text);
       }
     } else if (this.#mode === "full-bash") {
       assert.equal(text, this.expected);
     }
+
     const facts = this.#scenario === "interior" ? interior(text) : boundary(text);
     return this.accept(facts, oracle(this.#scenario));
   }
@@ -415,11 +510,14 @@ export function compareMatched(results: readonly MeasuredCase[]) {
     assert.equal(cases.length, modes.length);
     const baseline = cases.find((result) => result.mode === "full-bash");
     assert(baseline !== undefined);
+
     return modes.map((mode) => {
       const result = cases.find((item) => item.mode === mode);
       assert(result !== undefined);
       assert.deepEqual(result.acceptedAnswers, baseline.acceptedAnswers);
-      const change = (value: number, reference: number) => Math.round((value / reference - 1) * 1_000) / 10;
+      const change = (value: number, reference: number) =>
+        Math.round((value / reference - 1) * 1_000) / 10;
+
       return {
         scenario,
         mode,
@@ -428,7 +526,10 @@ export function compareMatched(results: readonly MeasuredCase[]) {
         requestDelta: result.requests - baseline.requests,
         recoveryCallDelta: result.recoveryCalls - baseline.recoveryCalls,
         retainedQueryCalls: result.retainedQueryCalls,
-        cumulativeRequestByteChangePct: change(result.cumulativeRequestBytes, baseline.cumulativeRequestBytes),
+        cumulativeRequestByteChangePct: change(
+          result.cumulativeRequestBytes,
+          baseline.cumulativeRequestBytes,
+        ),
         peakRequestByteChangePct: change(result.peakRequestBytes, baseline.peakRequestBytes),
       };
     });

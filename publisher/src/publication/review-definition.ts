@@ -38,7 +38,11 @@ const ruleEvidence = Type.Array(reviewEvidence, { maxItems: 7, uniqueItems: true
 export const LegacyReviewRuleSchema = Type.Object(
   {
     ...ruleFields,
-    minimum: Type.Enum({ Brief: "brief", Focused: "focused", Consequential: "consequential" } as const),
+    minimum: Type.Enum({
+      Brief: "brief",
+      Focused: "focused",
+      Consequential: "consequential",
+    } as const),
     evidence: ruleEvidence,
   },
   { additionalProperties: false },
@@ -47,6 +51,7 @@ const ruleSchema = Type.Object(
   { ...ruleFields, minimum: reviewId, evidence: ruleEvidence },
   { additionalProperties: false },
 );
+
 export type ReviewRule = Static<typeof ruleSchema>;
 
 const words = Type.Integer({ minimum: 1, maximum: 4096 });
@@ -70,13 +75,23 @@ const templateFields = {
   supporting: Type.Union([Type.Literal("gfm"), Type.Literal("marked-only")]),
   scanning: Type.Union([scanning, Type.Null()]),
 };
-export const LegacyReviewTemplateSchema = Type.Object(templateFields, { additionalProperties: false });
-const singleLine = Type.String({ minLength: 1, maxLength: 100, pattern: "^[^\\r\\n]*\\S[^\\r\\n]*$" });
+export const LegacyReviewTemplateSchema = Type.Object(templateFields, {
+  additionalProperties: false,
+});
+const singleLine = Type.String({
+  minLength: 1,
+  maxLength: 100,
+  pattern: "^[^\\r\\n]*\\S[^\\r\\n]*$",
+});
 const section = Type.Object(
   {
     id: reviewId,
     name: singleLine,
-    format: Type.Union([Type.Literal("prose"), Type.Literal("table"), Type.Literal("prose-or-table")]),
+    format: Type.Union([
+      Type.Literal("prose"),
+      Type.Literal("table"),
+      Type.Literal("prose-or-table"),
+    ]),
   },
   { additionalProperties: false },
 );
@@ -91,15 +106,23 @@ const description = Type.Object(
   },
   { additionalProperties: false },
 );
-const status = Type.Union([Type.Literal("observed"), Type.Literal("inferred"), Type.Literal("unknown")]);
+const status = Type.Union([
+  Type.Literal("observed"),
+  Type.Literal("inferred"),
+  Type.Literal("unknown"),
+]);
 const boundary = Type.Object(
   {
     id: Type.String({ pattern: "^[a-z][a-z0-9_.-]{0,63}$" }),
     when: Type.Object(
       {
         status: Type.Optional(Type.Array(status, { minItems: 1, maxItems: 3, uniqueItems: true })),
-        reach: Type.Optional(Type.Array(reviewReach, { minItems: 1, maxItems: 3, uniqueItems: true })),
-        impact: Type.Optional(Type.Array(reviewImpact, { minItems: 1, maxItems: 6, uniqueItems: true })),
+        reach: Type.Optional(
+          Type.Array(reviewReach, { minItems: 1, maxItems: 3, uniqueItems: true }),
+        ),
+        impact: Type.Optional(
+          Type.Array(reviewImpact, { minItems: 1, maxItems: 6, uniqueItems: true }),
+        ),
         hasQuestion: Type.Optional(Type.Boolean()),
       },
       { additionalProperties: false },
@@ -108,7 +131,12 @@ const boundary = Type.Object(
   { additionalProperties: false },
 );
 const reviewLevel = Type.Object(
-  { id: reviewId, name: singleLine, boundaries: Type.Array(boundary, { maxItems: 8 }), schema: description },
+  {
+    id: reviewId,
+    name: singleLine,
+    boundaries: Type.Array(boundary, { maxItems: 8 }),
+    schema: description,
+  },
   { additionalProperties: false },
 );
 export const ReviewIntakeContractSchema = Type.Object(
@@ -117,16 +145,25 @@ export const ReviewIntakeContractSchema = Type.Object(
     schemaVersion: Type.Literal(3),
     levels: Type.Array(reviewLevel, { minItems: 1, maxItems: 8 }),
     rules: Type.Array(ruleSchema, { maxItems: 24 }),
-    observedEvidence: Type.Partial(Type.Record(reviewImpact, ruleEvidence), { additionalProperties: false }),
+    observedEvidence: Type.Partial(Type.Record(reviewImpact, ruleEvidence), {
+      additionalProperties: false,
+    }),
     evidenceContracts: Type.Optional(Type.Array(EvidenceContractSchema, { maxItems: 24 })),
   },
   { additionalProperties: false },
 );
+
 export type ReviewLevel = Static<typeof reviewLevel>;
+
 export type ReviewBoundary = Static<typeof boundary>;
+
 export type ReviewTemplate = Static<typeof description>;
+
 export type ReviewEvidenceByImpact = Static<typeof ReviewIntakeContractSchema>["observedEvidence"];
 
 const defaults: unknown = shipped;
-if (!Check(ReviewIntakeContractSchema, defaults)) throw new Error("Invalid shipped review intake default.");
+if (!Check(ReviewIntakeContractSchema, defaults)) {
+  throw new Error("Invalid shipped review intake default.");
+}
+
 export const defaultReviewPolicy = defaults;

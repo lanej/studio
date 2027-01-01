@@ -108,8 +108,13 @@ const wait = async (needle: string) => {
   for (let i = 0; i < 100; i++) {
     await pty.pump(50);
     await screen.settled();
-    if (feedError !== undefined) throw new Error("Terminal feed failed", { cause: feedError });
-    if (screen.display.join("\n").includes(needle)) return;
+    if (feedError !== undefined) {
+      throw new Error("Terminal feed failed", { cause: feedError });
+    }
+
+    if (screen.display.join("\n").includes(needle)) {
+      return;
+    }
   }
   throw new Error(`Missing ${needle}:\n${screen.display.join("\n")}`);
 };
@@ -117,8 +122,13 @@ const waitAbsent = async (needle: string) => {
   for (let i = 0; i < 100; i++) {
     await pty.pump(50);
     await screen.settled();
-    if (feedError !== undefined) throw new Error("Terminal feed failed", { cause: feedError });
-    if (!screen.display.join("\n").includes(needle)) return;
+    if (feedError !== undefined) {
+      throw new Error("Terminal feed failed", { cause: feedError });
+    }
+
+    if (!screen.display.join("\n").includes(needle)) {
+      return;
+    }
   }
   throw new Error(`Still showing ${needle}:\n${screen.display.join("\n")}`);
 };
@@ -128,13 +138,19 @@ const send = (value: string) => {
 const capture = async (name: string) => {
   await pty.pump(100);
   await screen.settled();
-  if (feedError !== undefined) throw new Error("Terminal feed failed", { cause: feedError });
+  if (feedError !== undefined) {
+    throw new Error("Terminal feed failed", { cause: feedError });
+  }
+
   await writeFile(join(output, `${name}.png`), await screen.png({ cellWidth: 9, cellHeight: 20 }));
 };
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-const readSubmission = async () => fromJsonString(ConversationSubmissionSchema, await readFile(submissionPath, "utf8"));
+
+const readSubmission = async () =>
+  fromJsonString(ConversationSubmissionSchema, await readFile(submissionPath, "utf8"));
 const readNativePreview = async (filetype: string) => {
   for (let i = 0; i < 100; i++) {
     try {
@@ -196,6 +212,7 @@ try {
     await wait("Connected to ✦ Shipping API review · shipping:4");
     send("\r"); // Dismiss the fallback menu’s hit-enter prompt.
   }
+
   await waitAbsent("Session❯");
   await wait("● ✦ Shipping API review · shipping:4");
   send("\r");
@@ -225,6 +242,7 @@ try {
     await wait("Session");
     send("1\r");
   }
+
   await waitAbsent("Session❯");
   await pty.pump(150);
   send("\r");
@@ -241,7 +259,10 @@ try {
       "short message duplicated in preview",
     );
     assert(short.lines.some((line) => line.includes("unsaved review note")));
-    assert(short.highlighted["unsaved review note"] === true, "native TypeScript source syntax missing");
+    assert(
+      short.highlighted["unsaved review note"] === true,
+      "native TypeScript source syntax missing",
+    );
     // Capture both responsive layouts.
     send("\x1b");
     await waitAbsent("Pending❯");
@@ -281,7 +302,10 @@ try {
     await capture("conversation-long-preview");
     const long = await readNativePreview("markdown");
     for (const snippet of ["Acceptance criteria", "const enabled", "unsaved review note"]) {
-      assert(long.highlighted[snippet] === true, `native preview syntax highlighting missing for ${snippet}`);
+      assert(
+        long.highlighted[snippet] === true,
+        `native preview syntax highlighting missing for ${snippet}`,
+      );
     }
     assert(long.lines.some((line) => line.includes("End of long message.")));
     // FZF-Lua's existing Shift-Down preview scroll reaches content beyond the viewport.
@@ -289,11 +313,17 @@ try {
     await pty.pump(150);
     await wait("End of long message.");
     // Wrapped paragraphs may require more than one preview page to expose the reference.
-    for (let page = 0; page < 4 && !screen.display.join("\n").includes("src/rates.ts:3-5"); page++) {
+    for (
+      let page = 0;
+      page < 4 && !screen.display.join("\n").includes("src/rates.ts:3-5");
+      page++
+    ) {
       send("\x1b[1;2B");
       await pty.pump(200);
       await screen.settled();
-      if (feedError !== undefined) throw new Error("Terminal feed failed", { cause: feedError });
+      if (feedError !== undefined) {
+        throw new Error("Terminal feed failed", { cause: feedError });
+      }
     }
     await wait("src/rates.ts:3-5");
     await capture("conversation-long-preview-bottom");
@@ -340,6 +370,7 @@ try {
     await wait("2 messages pending");
     send("\r");
   }
+
   send(":CopydeskSendAll\r");
   console.log("Requested direct send-all");
   await wait("↑ ▰▱▱▱  ↓ ▱▱▱▱");
@@ -365,8 +396,12 @@ try {
   assert.equal(secondReference.path, "src/decision.ts");
   assert(first.text.includes("Keep the original reference."));
   if (hasPicker) {
-    assert(first.text.includes(longMessage.trim()), "long Markdown payload was changed or truncated");
+    assert(
+      first.text.includes(longMessage.trim()),
+      "long Markdown payload was changed or truncated",
+    );
   }
+
   // An admission receipt does not imply an answer. Explicitly reconcile the
   // only submitted batch and observe the second rail fill from the correlated receipt.
   send("\r:CopydeskReceipts\r");
@@ -377,7 +412,11 @@ try {
   await capture("conversation-answered");
   console.log("Direct send-all and answered receipt verified");
   if (hasPicker) {
-    assert(!submitted.messages.some((message: { text: string }) => message.text.includes("Discard this duplicate")));
+    assert(
+      !submitted.messages.some((message: { text: string }) =>
+        message.text.includes("Discard this duplicate"),
+      ),
+    );
     send("\r:CopydeskQueue Send from picker.\r");
     await wait("1 message pending");
     send("\r:CopydeskQueue Another message, not selected.\r");
@@ -400,6 +439,7 @@ try {
     assert.equal(viaPicker.messages[1]?.text, "Another message, not selected.");
     await wait("↑ ▰▰▰▰  ↓ ▱▱▱▱");
   }
+
   // One-off from the ordinary source buffer also gets a native receipt.
   send("\r:3,5CopydeskSend One-off source comment.\r");
   await wait("↑ ▰▱▱▱  ↓ ▱▱▱▱");
@@ -421,6 +461,7 @@ try {
     await wait("Connected to  Carrier rate changes");
     send("\r");
   }
+
   await waitAbsent("Session❯");
   await wait("●  Carrier rate changes · codex-fi");
   await capture("conversation-codex-target");
@@ -460,11 +501,18 @@ try {
   for (let i = 0; i < 100; i++) {
     await pty.pump(50);
     await screen.settled();
-    if (feedError !== undefined) throw new Error("Terminal feed failed", { cause: feedError });
+    if (feedError !== undefined) {
+      throw new Error("Terminal feed failed", { cause: feedError });
+    }
+
     const display = screen.display.join("\n");
-    if (display.includes("Fixture rejected the input") && display.includes("Fixture lost the receipt")) {
+    if (
+      display.includes("Fixture rejected the input") &&
+      display.includes("Fixture lost the receipt")
+    ) {
       break;
     }
+
     if (display.includes("-- More --")) {
       send("G");
       break;

@@ -7,7 +7,9 @@ import { schedulerClient } from "../src/client.js";
 import { runtimeLifecycle } from "../src/lifecycle-rpc.js";
 
 function assert(value: boolean, message: string): asserts value {
-  if (!value) throw new Error(message);
+  if (!value) {
+    throw new Error(message);
+  }
 }
 
 const temporary = await mkdtemp("/tmp/octo-native-acceptance-");
@@ -24,8 +26,10 @@ const env = {
 let daemon: ReturnType<typeof Bun.spawn> | undefined;
 try {
   const compiler = process.env["OCTO_AOT_BUN"];
-  if (compiler === undefined || compiler === "")
+  if (compiler === undefined || compiler === "") {
     throw new Error("Set OCTO_AOT_BUN to verify native supported-provider initialization");
+  }
+
   const providerProbe = join(temporary, "provider-probe");
   buildNative(compiler, providerProbe, "scripts/native-provider-probe.ts");
   const syntheticCodex = join(home, "codex");
@@ -83,15 +87,20 @@ try {
   await rm(syntheticCodex, { recursive: true });
   await mkdir(join(release, "build"), { recursive: true });
   await mkdir(home, { recursive: true });
-  for (const name of ["dist", "node_modules"])
+  for (const name of ["dist", "node_modules"]) {
     await cp(resolve(name), join(release, name), {
       recursive: true,
       verbatimSymlinks: true,
     });
-  for (const name of ["package.json", "bun.lock", "build/publisher"])
+  }
+  for (const name of ["package.json", "bun.lock", "build/publisher"]) {
     await copyFile(resolve(name), join(release, name));
+  }
   const revision = "a".repeat(40);
-  await writeFile(join(release, "release.json"), JSON.stringify({ revision, format: "native-aot" }));
+  await writeFile(
+    join(release, "release.json"),
+    JSON.stringify({ revision, format: "native-aot" }),
+  );
   const binary = join(release, "build/publisher");
   const artifact = Bun.spawnSync([binary, "lifecycle", "artifact"], {
     cwd: home,
@@ -151,7 +160,10 @@ try {
   await client.setPaused({ paused: false });
   const captureOutput = await new Response(captureCommand.stdout).text();
   const captureErrors = await new Response(captureCommand.stderr).text();
-  assert((await captureCommand.exited) === 0, "Native diagnostics capture failed: " + captureErrors);
+  assert(
+    (await captureCommand.exited) === 0,
+    "Native diagnostics capture failed: " + captureErrors,
+  );
   const captureResult: unknown = JSON.parse(captureOutput);
   assert(
     typeof captureResult === "object" &&
@@ -199,11 +211,19 @@ try {
         }, 10000);
         child.once("error", rejected);
         child.once("exit", () => {
-          if (failure) fulfilled();
-          else rejected(new Error(`Native ${kind} exited before rejection: ${diagnostic}`));
+          if (failure) {
+            fulfilled();
+          } else {
+            rejected(new Error(`Native ${kind} exited before rejection: ${diagnostic}`));
+          }
         });
         child.on("message", (message: unknown) => {
-          if (typeof message === "object" && message !== null && "type" in message && message.type === "failure") {
+          if (
+            typeof message === "object" &&
+            message !== null &&
+            "type" in message &&
+            message.type === "failure"
+          ) {
             failure = true;
             child.kill("SIGTERM");
           }
@@ -221,7 +241,9 @@ try {
               }
             : {},
           (error) => {
-            if (error !== null) rejected(error);
+            if (error !== null) {
+              rejected(error);
+            }
           },
         );
       });
@@ -264,5 +286,6 @@ try {
     daemon.kill("SIGTERM");
     await daemon.exited;
   }
+
   await rm(temporary, { recursive: true, force: true });
 }

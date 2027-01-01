@@ -4,7 +4,10 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { getLanguageFromPath } from "@earendil-works/pi-coding-agent";
 import { highlightLanguage } from "../code-intelligence/languages/highlight.ts";
-import { inspectHighlightAsset, inspectLanguageCapabilities } from "../code-intelligence/languages/inspect.ts";
+import {
+  inspectHighlightAsset,
+  inspectLanguageCapabilities,
+} from "../code-intelligence/languages/inspect.ts";
 import { languageDefinitions } from "../code-intelligence/languages/registry.ts";
 import { createLanguageResolver, resolveLanguage } from "../code-intelligence/languages/resolve.ts";
 import { loadParserAsset, withSyntaxTrees } from "../code-intelligence/tree-sitter.ts";
@@ -15,7 +18,11 @@ await test("language resolution records the strongest trusted evidence", () => {
     [{ path: "C:\\work\\View.TSX" }, "tsx", "filename"],
     [{ path: "context.d.ts" }, "typescript", "filename"],
     [{ explicit: "PY", verifiedEmbedded: "bash", path: "build.yml" }, "python", "explicit"],
-    [{ explicit: "invalid", verifiedEmbedded: "Bash", path: "build.yml" }, "bash", "embedded-verified"],
+    [
+      { explicit: "invalid", verifiedEmbedded: "Bash", path: "build.yml" },
+      "bash",
+      "embedded-verified",
+    ],
     [{ path: "build.yml", firstLine: "#!/usr/bin/env python3" }, "yaml", "filename"],
     [{ path: "build", firstLine: "#!/usr/bin/env -S python3 -u\r" }, "python", "shebang"],
     [{ path: "build", firstLine: "#!/bin/zsh" }, "zsh", "shebang"],
@@ -26,8 +33,12 @@ await test("language resolution records the strongest trusted evidence", () => {
     assert.equal(resolution.language.id, language);
     assert.equal(resolution.evidence, evidence);
   }
-  assert.deepEqual(resolveLanguage({ path: "README.unknown", firstLine: "command python3" }), { state: "unknown" });
-  assert.deepEqual(resolveLanguage({ firstLine: "#!/usr/bin/env -i python3" }), { state: "unknown" });
+  assert.deepEqual(resolveLanguage({ path: "README.unknown", firstLine: "command python3" }), {
+    state: "unknown",
+  });
+  assert.deepEqual(resolveLanguage({ firstLine: "#!/usr/bin/env -i python3" }), {
+    state: "unknown",
+  });
 });
 
 await test("exact basename and longest suffix win, and conflicting aliases resolve to plaintext", () => {
@@ -43,7 +54,10 @@ await test("exact basename and longest suffix win, and conflicting aliases resol
   assert.equal(id("dir/fixture.d.ts"), "name");
   assert.equal(id("shim.d.ts"), "compound");
   assert.equal(id("shim.ts"), "short");
-  assert.deepEqual(resolve({ explicit: "shared", path: "shim.ts" }), { state: "ambiguous", evidence: "explicit" });
+  assert.deepEqual(resolve({ explicit: "shared", path: "shim.ts" }), {
+    state: "ambiguous",
+    evidence: "explicit",
+  });
 });
 
 await test("all declared aliases and file selectors resolve without collisions", () => {
@@ -53,7 +67,10 @@ await test("all declared aliases and file selectors resolve without collisions",
       assert.equal(result.state, "resolved", explicit);
       assert.equal(result.language.id, entry.id, explicit);
     }
-    for (const path of [...(entry.basenames ?? []), ...(entry.extensions ?? []).map((suffix) => `fixture${suffix}`)]) {
+    for (const path of [
+      ...(entry.basenames ?? []),
+      ...(entry.extensions ?? []).map((suffix) => `fixture${suffix}`),
+    ]) {
       const result = resolveLanguage({ path });
       assert.equal(result.state, "resolved", path);
       assert.equal(result.language.id, entry.id, path);
@@ -76,12 +93,22 @@ await test("TSX resolves to the JSX-aware parser while using Pi's TypeScript gra
     original: before.descendantsOfType("jsx_element")[0]?.text,
     updated: after.descendantsOfType("jsx_element")[0]?.text,
   }));
-  assert.deepEqual(parsed, { original: '<div title="λ">{1}</div>', updated: '<div title="λ">{2}</div>' });
+  assert.deepEqual(parsed, {
+    original: '<div title="λ">{1}</div>',
+    updated: '<div title="λ">{2}</div>',
+  });
   const capabilities = await inspectLanguageCapabilities("tsx");
-  assert.deepEqual(capabilities.highlighting, { state: "ready", backend: "highlight.js", asset: "typescript" });
+  assert.deepEqual(capabilities.highlighting, {
+    state: "ready",
+    backend: "highlight.js",
+    asset: "typescript",
+  });
   assert.equal(capabilities.parsing.state, "ready");
   assert.match(capabilities.parsing.asset, /tree-sitter-tsx\.wasm$/u);
-  assert.equal(await withSyntaxTrees("View.tsx", "x".repeat(1024 * 1024 + 1), updated, () => "parsed"), undefined);
+  assert.equal(
+    await withSyntaxTrees("View.tsx", "x".repeat(1024 * 1024 + 1), updated, () => "parsed"),
+    undefined,
+  );
 });
 
 await test("lexical and structural capabilities distinguish absent, missing and invalid assets", async () => {
@@ -102,7 +129,10 @@ await test("lexical and structural capabilities distinguish absent, missing and 
   assert.equal(missing.state, "asset-unavailable");
   assert.equal(invalid.state, "failed-to-load");
   assert.notEqual(invalid.reason, "");
-  assert.deepEqual(highlightLanguage('const Café = "λ";\r\n', "unknown"), ['const Café = "λ";\r', ""]);
+  assert.deepEqual(highlightLanguage('const Café = "λ";\r\n', "unknown"), [
+    'const Café = "λ";\r',
+    "",
+  ]);
 });
 
 await test("a failed lexical registration keeps TSX parsing ready and paints plaintext", () => {

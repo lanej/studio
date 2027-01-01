@@ -50,8 +50,9 @@ await test("Mantle generation follows declared APIs for new IDs and preserves Pi
     "contextWindow",
     "maxTokens",
     "thinkingLevelMap",
-  ] as const)
+  ] as const) {
     assert.deepEqual(model[field], future[field], field);
+  }
   assert.doesNotMatch(JSON.stringify(generated), /fixture-private-header/);
   assert.deepEqual(model.compat, { supportsStrictMode: false });
   assert.equal(generated.providers["bedrock-mantle"].apiKey, "$AWS_BEARER_TOKEN_BEDROCK");
@@ -97,6 +98,7 @@ await test("Mantle generation rejects invalid regions and excludes untrusted end
     {
       future: { base_url: `https://bedrock-mantle.\${AWS_REGION}.api.aws/v1` },
     },
-  ])
+  ]) {
     assert.throws(() => mantleModels(models, catalog(api), "us-east-1"));
+  }
 });

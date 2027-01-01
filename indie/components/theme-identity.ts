@@ -6,7 +6,10 @@ export function configuredThemeName(base: string, fingerprint: string): string {
 }
 
 export function usesThemeBase(name: string | undefined, base: string): boolean {
-  if (name === base) return true;
+  if (name === base) {
+    return true;
+  }
+
   const prefix = configuredThemeName(base, "");
   return name?.startsWith(prefix) === true && /^[a-f0-9]{64}$/u.test(name.slice(prefix.length));
 }
@@ -28,12 +31,24 @@ const generatedThemeVariables = z.object({
 });
 const rgb = /^#[0-9a-f]{6}$/iu;
 
-export function configuredThemeVariables(theme: { name?: string | undefined; sourcePath?: string | undefined }) {
+export function configuredThemeVariables(theme: {
+  name?: string | undefined;
+  sourcePath?: string | undefined;
+}) {
   const { name, sourcePath } = theme;
-  if (name === undefined) return undefined;
+  if (name === undefined) {
+    return undefined;
+  }
+
   const remembered = themeVariables.get(name);
-  if (remembered !== undefined) return remembered;
-  if (sourcePath === undefined || !/^studio-toml-.+-[a-f0-9]{64}$/u.test(name)) return undefined;
+  if (remembered !== undefined) {
+    return remembered;
+  }
+
+  if (sourcePath === undefined || !/^studio-toml-.+-[a-f0-9]{64}$/u.test(name)) {
+    return undefined;
+  }
+
   try {
     const definition = generatedThemeVariables.parse(JSON.parse(readFileSync(sourcePath, "utf8")));
     return rememberThemeVariables(name, definition.vars ?? {});

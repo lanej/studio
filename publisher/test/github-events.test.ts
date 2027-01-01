@@ -1,6 +1,9 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { createPullRequestEventListener, GitHubEventsUnavailableError } from "../src/tracking/github-events.js";
+import {
+  createPullRequestEventListener,
+  GitHubEventsUnavailableError,
+} from "../src/tracking/github-events.js";
 import { GitHubReads, GitHubHTTPError, GitHubRateLimitError } from "../src/github/reads.js";
 import { sdkTransports } from "../src/github/sdk.js";
 
@@ -8,9 +11,18 @@ const url = "https://github.com/Owner/Repo/pull/42";
 const review = "com.github.pull_request.review.submitted.v1";
 const head = "com.github.pull_request.head.changed.v1";
 const cloudEvent = (type: string, id: string) =>
-  JSON.stringify({ specversion: "1.0", id, source: "café", type, data: { api_url: "https://untrusted.invalid/" } });
+  JSON.stringify({
+    specversion: "1.0",
+    id,
+    source: "café",
+    type,
+    data: { api_url: "https://untrusted.invalid/" },
+  });
 const response = (value: unknown, status = 200, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } });
+  new Response(JSON.stringify(value), {
+    status,
+    headers: { "content-type": "application/json", ...headers },
+  });
 
 function fixture(reply: (request: Request) => Response | Promise<Response>) {
   const calls: Request[] = [];
@@ -36,12 +48,15 @@ function eventBody(text: string, chunkSize = 17, end = false) {
       if (offset < bytes.length) {
         controller.enqueue(bytes.slice(offset, offset + chunkSize));
         offset += chunkSize;
-      } else if (end) controller.close();
+      } else if (end) {
+        controller.close();
+      }
     },
     cancel() {
       cancelled = true;
     },
   });
+
   return {
     response: new Response(body, { headers: { "content-type": "text/event-stream" } }),
     cancelled: () => cancelled,
@@ -68,7 +83,9 @@ test("Octokit and the SSE parser deliver attachment and named event hints across
     url,
     () => {
       hints++;
-      if (hints === 3) controller.abort();
+      if (hints === 3) {
+        controller.abort();
+      }
     },
     AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]),
   );
@@ -76,7 +93,10 @@ test("Octokit and the SSE parser deliver attachment and named event hints across
   assert.equal(body.cancelled(), true, "cancellation must close the response body");
   assert.equal(source.calls.length, 2, "event and response URLs must not trigger extra requests");
   assert.equal(source.calls[0]?.url, "https://api.github.com/event-subscriptions");
-  assert.equal(source.calls[1]?.url, "https://api.github.com/event-subscriptions/subscription-one/events");
+  assert.equal(
+    source.calls[1]?.url,
+    "https://api.github.com/event-subscriptions/subscription-one/events",
+  );
   const post = source.calls[0];
   const payload: unknown = JSON.parse(await post.text());
   assert.deepEqual(payload, {
@@ -93,8 +113,14 @@ test("Octokit and the SSE parser deliver attachment and named event hints across
 
 test("cancellation before dispatch and callback failure close the SDK listener without leaking diagnostics", async () => {
   const body = eventBody("");
-  const source = fixture((request) => (request.method === "POST" ? response({ id: "one" }) : body.response));
-  await source.listen(url, () => assert.fail("cancelled listener emitted a hint"), AbortSignal.abort());
+  const source = fixture((request) =>
+    request.method === "POST" ? response({ id: "one" }) : body.response,
+  );
+  await source.listen(
+    url,
+    () => assert.fail("cancelled listener emitted a hint"),
+    AbortSignal.abort(),
+  );
   assert.equal(source.calls.length, 0);
   await assert.rejects(
     source.listen(
@@ -116,7 +142,9 @@ test("stream endings close the response and return retryable outcomes to the coo
     ['{"outcome":"unknown","reason":"fixture-secret"}', /unknown outcome/u],
   ] as const) {
     const body = eventBody(`event: github.stream.end\ndata: ${data}\n\n`);
-    const source = fixture((request) => (request.method === "POST" ? response({ id: "one" }) : body.response));
+    const source = fixture((request) =>
+      request.method === "POST" ? response({ id: "one" }) : body.response,
+    );
     let hints = 0;
     await assert.rejects(
       source.listen(
@@ -130,10 +158,16 @@ test("stream endings close the response and return retryable outcomes to the coo
     );
     assert.equal(hints, 1, "terminal events do not masquerade as PR changes");
     assert.equal(body.cancelled(), true);
-    assert.equal(source.calls.length, 2, "the transport must leave reconnect timing to the coordinator");
+    assert.equal(
+      source.calls.length,
+      2,
+      "the transport must leave reconnect timing to the coordinator",
+    );
   }
   const ended = eventBody(": final heartbeat\n\n", 17, true);
-  const source = fixture((request) => (request.method === "POST" ? response({ id: "one" }) : ended.response));
+  const source = fixture((request) =>
+    request.method === "POST" ? response({ id: "one" }) : ended.response,
+  );
   await assert.rejects(
     source.listen(url, () => {}, AbortSignal.timeout(3000)),
     /disconnected/u,
@@ -146,7 +180,10 @@ test("an expired subscription is recreated once and a missing PR does not loop",
     let streams = 0;
     const body = eventBody("");
     const source = fixture((request) => {
-      if (request.method === "POST") return response({ id: `subscription-${String(++subscriptions)}` });
+      if (request.method === "POST") {
+        return response({ id: `subscription-${String(++subscriptions)}` });
+      }
+
       streams++;
       return streams === 1 || !available ? response({ message: "Not Found" }, 404) : body.response;
     });
@@ -164,26 +201,39 @@ test("an expired subscription is recreated once and a missing PR does not loop",
     } else {
       await assert.rejects(
         work,
-        (error: unknown) => error instanceof GitHubEventsUnavailableError && error.scope === "resource",
+        (error: unknown) =>
+          error instanceof GitHubEventsUnavailableError && error.scope === "resource",
       );
     }
+
     assert.equal(subscriptions, 2);
     assert.equal(streams, 2);
-    assert.equal(source.calls[3]?.url, "https://api.github.com/event-subscriptions/subscription-2/events");
+    assert.equal(
+      source.calls[3]?.url,
+      "https://api.github.com/event-subscriptions/subscription-2/events",
+    );
   }
 });
 
 test("preview and authentication failures are distinct from resource access and subscription limits", async () => {
   const examples = [
     { status: 401, value: { message: "fixture-secret" }, scope: "account" },
-    { status: 403, value: { errors: [{ resource: "EventSubscription", code: "not_enabled" }] }, scope: "account" },
+    {
+      status: 403,
+      value: { errors: [{ resource: "EventSubscription", code: "not_enabled" }] },
+      scope: "account",
+    },
     { status: 403, value: { message: "Forbidden" }, scope: "resource" },
     { status: 404, value: { message: "Not Found" }, scope: "resource" },
   ];
   for (const example of examples) {
     const source = fixture(() => response(example.value, example.status));
     await assert.rejects(
-      source.listen(url, () => assert.fail("HTTP rejection emitted a hint"), AbortSignal.timeout(3000)),
+      source.listen(
+        url,
+        () => assert.fail("HTTP rejection emitted a hint"),
+        AbortSignal.timeout(3000),
+      ),
       (error: unknown) => {
         assert(error instanceof GitHubEventsUnavailableError);
         assert.equal(error.scope, example.scope);
@@ -198,7 +248,9 @@ test("preview and authentication failures are distinct from resource access and 
     limited.listen(url, () => {}, AbortSignal.timeout(3000)),
     (error: unknown) => error instanceof GitHubHTTPError && error.status === 422,
   );
-  const rateLimited = fixture(() => response({ message: "rate limit" }, 429, { "retry-after": "60" }));
+  const rateLimited = fixture(() =>
+    response({ message: "rate limit" }, 429, { "retry-after": "60" }),
+  );
   await assert.rejects(
     rateLimited.listen(url, () => {}, AbortSignal.timeout(3000)),
     GitHubRateLimitError,
@@ -211,7 +263,9 @@ test("the SSE library and event limit reject oversized partial and complete fram
     [`event: ${review}\ndata: ${"x".repeat(70000)}\n\n`, 100000, /event size limit/u],
   ] as const) {
     const body = eventBody(text, chunkSize);
-    const source = fixture((request) => (request.method === "POST" ? response({ id: "one" }) : body.response));
+    const source = fixture((request) =>
+      request.method === "POST" ? response({ id: "one" }) : body.response,
+    );
     let hints = 0;
     await assert.rejects(
       source.listen(

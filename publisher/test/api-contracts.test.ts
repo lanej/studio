@@ -49,8 +49,9 @@ test("typed API preserves uncertain reference kinds, literal policy versions, an
     { state: "complete", value: [] },
     { state: "partial", value: [], reason: "Missing page" },
     { state: "unavailable", reason: "Rate limited" },
-  ])
+  ]) {
     expect(roundtrip(DomainCheckEvidenceSchema, evidence)).toEqual(evidence);
+  }
   expect(
     roundtrip(DomainMergeReceiptResultSchema, {
       receipt: "id",
@@ -60,7 +61,9 @@ test("typed API preserves uncertain reference kinds, literal policy versions, an
   expect(() => wire(DomainRepositoryPolicySchema, { schemaVersion: 2 })).toThrow();
 });
 test("v2 contract has no serialized-document or dynamic payload escape hatches", () => {
-  for (const file of readdirSync("proto/octomanager/v2").filter((name) => name.endsWith(".proto"))) {
+  for (const file of readdirSync("proto/octomanager/v2").filter((name) =>
+    name.endsWith(".proto"),
+  )) {
     const source = readFileSync("proto/octomanager/v2/" + file, "utf8");
     expect(source).not.toMatch(/\b(?:string|bytes)\s+\w*_json\b/u);
     expect(source).not.toMatch(/google\.protobuf\.(?:Struct|Value|Any)/u);
@@ -87,7 +90,9 @@ test("the compiled contract check rejects wildcard fields and RPC payloads", asy
                       {
                         name: "value",
                         type: FieldDescriptorProto_Type.MESSAGE,
-                        typeName: wildcard ? ".google.protobuf.ListValue" : ".google.protobuf.Timestamp",
+                        typeName: wildcard
+                          ? ".google.protobuf.ListValue"
+                          : ".google.protobuf.Timestamp",
                       },
                     ],
                   },
@@ -116,8 +121,13 @@ test("the compiled contract check rejects wildcard fields and RPC payloads", asy
         ],
       });
       await writeFile(path, toBinary(FileDescriptorSetSchema, descriptor));
-      const child = Bun.spawn([process.execPath, "scripts/check-proto-json.ts", path], { stderr: "pipe" });
-      const [code, diagnostic] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+      const child = Bun.spawn([process.execPath, "scripts/check-proto-json.ts", path], {
+        stderr: "pipe",
+      });
+      const [code, diagnostic] = await Promise.all([
+        child.exited,
+        new Response(child.stderr).text(),
+      ]);
       return { code, diagnostic };
     };
     expect(await check(false)).toEqual({ code: 0, diagnostic: "" });

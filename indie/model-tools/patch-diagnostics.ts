@@ -24,10 +24,16 @@ export function patchDiagnosticTargets(patch: string) {
   try {
     const paths = new Set<string>();
     for (const hunk of parseApplyPatch(patch)) {
-      if (hunk.kind === "delete" || hunk.moveTo !== undefined) paths.delete(hunk.path);
+      if (hunk.kind === "delete" || hunk.moveTo !== undefined) {
+        paths.delete(hunk.path);
+      }
+
       const target = hunk.moveTo ?? hunk.path;
-      if (hunk.kind !== "delete" && serverForPath(target) !== undefined) paths.add(target);
+      if (hunk.kind !== "delete" && serverForPath(target) !== undefined) {
+        paths.add(target);
+      }
     }
+
     return {
       paths: [...paths].slice(0, fileLimit),
       omittedFiles: Math.max(0, paths.size - fileLimit),
@@ -58,11 +64,20 @@ export function registerPatchDiagnostics(
   display: ReturnType<typeof registerDiagnosticRendering>,
 ): void {
   pi.on("tool_result", async (event, ctx) => {
-    if (event.toolName !== "apply_patch" || event.isError || !intelligence.enabled) return;
+    if (event.toolName !== "apply_patch" || event.isError || !intelligence.enabled) {
+      return;
+    }
+
     const applied = receipt.safeParse(event.details);
-    if (!applied.success) return;
+    if (!applied.success) {
+      return;
+    }
+
     const { paths: selected, omittedFiles } = applied.data.studioPatchTargets;
-    if (selected.length === 0) return;
+    if (selected.length === 0) {
+      return;
+    }
+
     try {
       const cwd = await realpath(ctx.cwd);
       const edits = applied.data.studioPatchEdits ?? [];
@@ -92,7 +107,9 @@ export function registerPatchDiagnostics(
               !edit?.studioSyntax ? edit?.diff : undefined,
             );
             snapshots.push(diagnostics);
-            if (edit && scopes.length > 0) edit.studioDiffScopes = scopes;
+            if (edit && scopes.length > 0) {
+              edit.studioDiffScopes = scopes;
+            }
           } catch (error) {
             snapshots.push(unavailable(path, error));
           }
@@ -101,7 +118,9 @@ export function registerPatchDiagnostics(
       });
       for (const [index, target] of targets.entries()) {
         const file = files[index];
-        if (file) display.finish(target.id, file);
+        if (file) {
+          display.finish(target.id, file);
+        }
       }
       // The full snapshots stay in tool details. Bound the LSP feedback sent to the model.
       const lsp = {
@@ -112,6 +131,7 @@ export function registerPatchDiagnostics(
         })),
         omittedFiles,
       };
+
       return {
         content: [...event.content, { type: "text", text: JSON.stringify({ lsp }) }],
         details: {
@@ -126,7 +146,10 @@ export function registerPatchDiagnostics(
       };
     } catch {
       return {
-        content: [...event.content, { type: "text", text: "Patch applied. LSP feedback is unavailable." }],
+        content: [
+          ...event.content,
+          { type: "text", text: "Patch applied. LSP feedback is unavailable." },
+        ],
       };
     }
   });

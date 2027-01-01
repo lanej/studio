@@ -26,7 +26,9 @@ const sleep = (ms: number) =>
 
 async function until(predicate: () => boolean, timeout = 1000) {
   const deadline = Date.now() + timeout;
-  while (!predicate() && Date.now() < deadline) await sleep(5);
+  while (!predicate() && Date.now() < deadline) {
+    await sleep(5);
+  }
   expect(predicate()).toBe(true);
 }
 
@@ -57,16 +59,27 @@ async function fixture(options: RepairOptions = {}, now: () => number = Date.now
   const scheduler = new WorkScheduler(now, (_key, error) => {
     errors.push(error);
   });
-  const service = new RepairService(store.repairs, tracking, { controlled: profile }, directory, now, options);
+  const service = new RepairService(
+    store.repairs,
+    tracking,
+    { controlled: profile },
+    directory,
+    now,
+    options,
+  );
   const input = (index: number) => {
     const pr = prs[index];
-    if (pr === undefined) throw new Error("Missing fixture PR");
+    if (pr === undefined) {
+      throw new Error("Missing fixture PR");
+    }
+
     return {
       requestId: `repair-${String(index)}`,
       prUrl: pr.url,
       profile: "controlled",
     };
   };
+
   return {
     store,
     service,
@@ -99,7 +112,10 @@ test("blocked repair history sleeps, while a new request starts before the forme
   });
   try {
     const pr = f.prs[0];
-    if (pr === undefined) throw new Error("Missing fixture PR");
+    if (pr === undefined) {
+      throw new Error("Missing fixture PR");
+    }
+
     const old = f.store.repairs.request(f.input(0), profile, pr.id);
     f.store.repairs.save({ ...old, state: RepairState.Blocked });
     f.start();
@@ -111,7 +127,10 @@ test("blocked repair history sleeps, while a new request starts before the forme
       const startedAt = Date.now();
       const request = f.service.request(f.input(1));
       await until(() => entered, process.env["CI"] === undefined ? 200 : 30000);
-      if (process.env["CI"] === undefined) expect(Date.now() - startedAt).toBeLessThan(250);
+      if (process.env["CI"] === undefined) {
+        expect(Date.now() - startedAt).toBeLessThan(250);
+      }
+
       await until(() => f.store.repairs.get(request.id).state === RepairState.Blocked);
     } finally {
       reads.mockRestore();
@@ -138,7 +157,10 @@ test("repair verification follows its fifteen-second and rate-limit deadlines", 
     {
       observe: () => {
         calls++;
-        if (calls === 2) return Promise.reject(new GitHubRateLimitError(90000));
+        if (calls === 2) {
+          return Promise.reject(new GitHubRateLimitError(90000));
+        }
+
         return Promise.resolve(observation);
       },
     },
@@ -146,7 +168,10 @@ test("repair verification follows its fifteen-second and rate-limit deadlines", 
   );
   try {
     const pr = f.prs[0];
-    if (pr === undefined) throw new Error("Missing fixture PR");
+    if (pr === undefined) {
+      throw new Error("Missing fixture PR");
+    }
+
     const queued = f.store.repairs.request(f.input(0), profile, pr.id);
     f.store.repairs.save({
       ...queued,
@@ -194,7 +219,10 @@ test("repair intake while busy coalesces and preserves newest-first dispatch wit
       active++;
       maximum = Math.max(maximum, active);
       try {
-        if (started.length === 1) await release.promise;
+        if (started.length === 1) {
+          await release.promise;
+        }
+
         throw new Error("Controlled source stop");
       } finally {
         active--;

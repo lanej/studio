@@ -14,12 +14,22 @@ import { Store } from "../src/coordinator/store.js";
 
 const fake = fileURLToPath(new URL("./fake-worker.mjs", import.meta.url));
 
-async function waitFor<T>(read: () => T, predicate: (value: T) => boolean, timeout = 10000): Promise<T> {
+async function waitFor<T>(
+  read: () => T,
+  predicate: (value: T) => boolean,
+  timeout = 10000,
+): Promise<T> {
   const end = Date.now() + timeout;
   for (;;) {
     const value = read();
-    if (predicate(value)) return value;
-    if (Date.now() > end) throw new Error(`Timed out: ${JSON.stringify(value)}`);
+    if (predicate(value)) {
+      return value;
+    }
+
+    if (Date.now() > end) {
+      throw new Error(`Timed out: ${JSON.stringify(value)}`);
+    }
+
     await new Promise((r) => setTimeout(r, 20));
   }
 }
@@ -67,8 +77,11 @@ test("real IPC submissions deduplicate, pause, dispatch FIFO and record conflict
     const all = c.snapshot().jobs;
     assert.equal(all.length, 2);
     assert.ok(all.every((j) => j.attempts.length === 1 && j.status === "succeeded"));
-    assert.ok(present(present(present(all[0]).attempts[0]).endedAt) <= present(present(all[1]).attempts[0]).startedAt);
-    for (const j of all)
+    assert.ok(
+      present(present(present(all[0]).attempts[0]).endedAt) <=
+        present(present(all[1]).attempts[0]).startedAt,
+    );
+    for (const j of all) {
       assert.deepEqual(
         c.store
           .events(0, j.id)
@@ -76,6 +89,7 @@ test("real IPC submissions deduplicate, pause, dispatch FIFO and record conflict
           .filter((k) => ["running", "conflicted", "resolving", "succeeded"].includes(k)),
         ["running", "conflicted", "resolving", "succeeded"],
       );
+    }
   });
 });
 test("cancellation wins over late success, waits for exit and releases the slot", async () => {
@@ -157,7 +171,12 @@ test("transient retry waits for injected clock; auth failure does not auto-retry
     );
     c.command({ op: "pause" });
     c.store.save(
-      { ...c.store.get(job.id), result: "obsolete result", fixture: "/tmp/obsolete-fixture", retryCount: 3 },
+      {
+        ...c.store.get(job.id),
+        result: "obsolete result",
+        fixture: "/tmp/obsolete-fixture",
+        retryCount: 3,
+      },
       "fixture",
       "Retry reset fixture",
     );
@@ -166,12 +185,17 @@ test("transient retry waits for injected clock; auth failure does not auto-retry
     assert.equal(queued.status, "queued");
     assert.equal(queued.retryCount, 0);
     assert.equal(queued.attempts.length, 1);
-    for (const key of ["error", "result", "fixture"]) assert.equal(Object.hasOwn(queued, key), false);
+    for (const key of ["error", "result", "fixture"]) {
+      assert.equal(Object.hasOwn(queued, key), false);
+    }
   });
 });
 test("shutdown preserves queued jobs and marks active work interrupted", async () => {
   const directory = await mkdtemp(join(tmpdir(), "pg-"));
-  const c = await createApplicationFixture(directory, { workerPath: fake, workerEnv: { PG_TEST_MODE: "hang" } });
+  const c = await createApplicationFixture(directory, {
+    workerPath: fake,
+    workerEnv: { PG_TEST_MODE: "hang" },
+  });
   try {
     await c.start();
     const active = submit(c, "active");
@@ -201,7 +225,11 @@ test("recovery blocks replacement dispatch while the previous PID remains alive"
     const store = new Store(directory);
     const job = store.submit({ kind: "resolve_conflict" }, "old");
     store.save(
-      { ...job, status: "resolving", attempts: [{ number: 1, startedAt: Date.now(), pid: present(survivor.pid) }] },
+      {
+        ...job,
+        status: "resolving",
+        attempts: [{ number: 1, startedAt: Date.now(), pid: present(survivor.pid) }],
+      },
       "resolving",
     );
     store.close();
@@ -236,9 +264,13 @@ test("a killed coordinator releases ownership and its child stops on disconnect"
   let old: ChildProcess | undefined;
   let replacement: ApplicationFixture | undefined;
   try {
-    old = spawn(process.execPath, [fileURLToPath(new URL("./coordinator-process.mjs", import.meta.url)), directory], {
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    old = spawn(
+      process.execPath,
+      [fileURLToPath(new URL("./coordinator-process.mjs", import.meta.url)), directory],
+      {
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
     await Promise.race([
       once(present(old.stdout), "data"),
       once(old, "exit").then(() => {
@@ -258,6 +290,7 @@ test("a killed coordinator releases ownership and its child stops on disconnect"
         pid = candidate;
         break;
       }
+
       await new Promise((r) => setTimeout(r, 20));
     }
     assert.ok(pid !== undefined && pid > 0);
@@ -288,9 +321,13 @@ test("a killed coordinator releases ownership and its child stops on disconnect"
 test("simultaneous coordinator startup admits exactly one owner", async () => {
   const directory = await mkdtemp(join(tmpdir(), "pg-"));
   const children = Array.from({ length: 2 }, () =>
-    spawn(process.execPath, [fileURLToPath(new URL("./coordinator-process.mjs", import.meta.url)), directory], {
-      stdio: ["ignore", "pipe", "pipe"],
-    }),
+    spawn(
+      process.execPath,
+      [fileURLToPath(new URL("./coordinator-process.mjs", import.meta.url)), directory],
+      {
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    ),
   );
   const errors = children.map(() => "");
   children.forEach((child, i) =>
@@ -301,7 +338,10 @@ test("simultaneous coordinator startup admits exactly one owner", async () => {
   try {
     const outcomes = await Promise.all(
       children.map((child) =>
-        Promise.race([once(child.stdout, "data").then(() => "ready"), once(child, "exit").then(() => "exited")]),
+        Promise.race([
+          once(child.stdout, "data").then(() => "ready"),
+          once(child, "exit").then(() => "exited"),
+        ]),
       ),
     );
     assert.deepEqual(outcomes.sort(), ["exited", "ready"], errors.join("\n"));
@@ -320,7 +360,7 @@ test("simultaneous coordinator startup admits exactly one owner", async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
-for (const boundary of ["crash-before-pid", "crash-after-pid"])
+for (const boundary of ["crash-before-pid", "crash-after-pid"]) {
   test(`worker performs no tools when coordinator dies at ${boundary}`, async () => {
     const directory = await mkdtemp(join(tmpdir(), "pg-"));
     const old = spawn(
@@ -337,13 +377,19 @@ for (const boundary of ["crash-before-pid", "crash-after-pid"])
         }),
       ]);
       const exit = once(old, "exit");
-      const job = await request(directory, { op: "submit", requestId: "boundary", task: { kind: "resolve_conflict" } });
+      const job = await request(directory, {
+        op: "submit",
+        requestId: "boundary",
+        task: { kind: "resolve_conflict" },
+      });
       await exit;
       replacement = await createApplicationFixture(directory, { workerPath: fake });
       await replacement.start();
       assert.equal(replacement.store.get(job.id).status, "interrupted");
       assert.equal(
-        replacement.store.events(0, job.id).filter((e) => e.kind === "tool" || e.kind === "progress").length,
+        replacement.store
+          .events(0, job.id)
+          .filter((e) => e.kind === "tool" || e.kind === "progress").length,
         0,
       );
       const active = replacement;
@@ -366,11 +412,15 @@ for (const boundary of ["crash-before-pid", "crash-after-pid"])
       await rm(directory, { recursive: true, force: true });
     }
   });
+}
 test("production Pi worker fails cleanly without login and releases its slot", async () => {
   const directory = await mkdtemp(join(tmpdir(), "pg-"));
   const c = await createApplicationFixture(directory, {
     workerPath: fileURLToPath(new URL("../dist/worker.js", import.meta.url)),
-    workerEnv: { PI_CODING_AGENT_DIR: join(directory, "no-auth"), CODEX_HOME: join(directory, "no-codex-auth") },
+    workerEnv: {
+      PI_CODING_AGENT_DIR: join(directory, "no-auth"),
+      CODEX_HOME: join(directory, "no-codex-auth"),
+    },
   });
   try {
     await c.start();

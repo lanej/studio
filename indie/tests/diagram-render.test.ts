@@ -74,7 +74,11 @@ const architecture: Diagram = {
 
 function canvas(diagram: Diagram, view: DiagramView, width: number, selected?: string) {
   const result = renderDiagramCanvas(diagram, monochrome, view, selected, width);
-  return { ...result, lines: [...result.lines, ...(result.legend ?? [])].map(stripTerminalSequences) };
+
+  return {
+    ...result,
+    lines: [...result.lines, ...(result.legend ?? [])].map(stripTerminalSequences),
+  };
 }
 
 await test("context draws people and systems with directional relationships in a 60-column terminal", () => {
@@ -98,7 +102,11 @@ await test("containers sit inside the named boundary; verbs and protocols belong
   const firstOutside = lines.findIndex((line) => line.includes("Merchant"));
   const lastOutside = lines.findIndex((line) => line.includes("Carrier network"));
   assert.ok(
-    firstOutside >= 0 && firstOutside < top && top < focusLine && focusLine < lastMember && lastMember < lastOutside,
+    firstOutside >= 0 &&
+      firstOutside < top &&
+      top < focusLine &&
+      focusLine < lastMember &&
+      lastMember < lastOutside,
   );
   assert.match(lines[focusLine] ?? "", /┃\s*Event worker\s*┃/u);
   assert.match(lines.join("\n"), /→ Reads history · SQL\s*│.*┃\s*→ Appends scans · SQL/u);
@@ -136,8 +144,15 @@ await test("model text is painted literally, including diagram syntax, wide char
     ],
   };
   const text = canvas(diagram, "context", 75).lines.join("\n");
-  for (const literal of ['A --> B | "ok"', "API [v2] (a)", "API [v2] (b)", '中 --> "B"', "Calls [v2]"])
+  for (const literal of [
+    'A --> B | "ok"',
+    "API [v2] (a)",
+    "API [v2] (b)",
+    '中 --> "B"',
+    "Calls [v2]",
+  ]) {
     assert.ok(text.includes(literal), literal);
+  }
 });
 
 await test("dense architecture previews are bounded; expansion and the narrow inspector retain full relationships", () => {
@@ -164,13 +179,19 @@ await test("dense architecture previews are bounded; expansion and the narrow in
   const preview = renderDiagram(dense, monochrome, false).render(60);
   assert.ok(preview.length < 18);
   assert.match(preview.join(" "), /17 elements · 16 relationships/u);
-  const full = renderDiagram(dense, monochrome, true).render(60).map(stripTerminalSequences).join(" ");
+  const full = renderDiagram(dense, monochrome, true)
+    .render(60)
+    .map(stripTerminalSequences)
+    .join(" ");
   assert.match(full, /Delivers payload 16/u);
   assert.match(full, /Responsibility 17/u);
   const narrow = canvas(dense, "container", 12, "n16");
   assert.equal(narrow.nodeOrder.length, 17);
   assert.match(narrow.lines[narrow.focusLine] ?? "", /▸Service 16/u);
-  const list = renderDiagramCanvas(dense, monochrome, "container", "n16", 12, { rows: 12, list: true });
+  const list = renderDiagramCanvas(dense, monochrome, "container", "n16", 12, {
+    rows: 12,
+    list: true,
+  });
   assert.match(list.lines[list.focusLine] ?? "", /▸/u);
   assert.match(list.lines.join(" "), /gRPC/u);
   assert.ok(narrow.lines.every((line) => visibleWidth(line) <= 12));
@@ -189,8 +210,9 @@ await test("a parallel relationship or cycle keeps each verb even if the layout 
     ],
   };
   const text = canvas(graph, "context", 80).lines.join("\n");
-  for (const label of ["Reviews history", "Creates label", "Sends status", "Recalculates"])
+  for (const label of ["Reviews history", "Creates label", "Sends status", "Recalculates"]) {
     assert.ok(text.includes(label), label);
+  }
 });
 
 await test("scoped access keeps both incoming paths and the API boundary at wide and narrow sizes", () => {
@@ -200,48 +222,89 @@ await test("scoped access keeps both incoming paths and the API boundary at wide
     [76, 12],
   ] as const) {
     const pane = { rows, list: false };
-    const context = renderDiagramCanvas(scopedAccess, monochrome, "context", "service", width, pane);
-    const containers = renderDiagramCanvas(scopedAccess, monochrome, "container", "api", width, pane);
+    const context = renderDiagramCanvas(
+      scopedAccess,
+      monochrome,
+      "context",
+      "service",
+      width,
+      pane,
+    );
+    const containers = renderDiagramCanvas(
+      scopedAccess,
+      monochrome,
+      "container",
+      "api",
+      width,
+      pane,
+    );
     for (const graph of [context, containers]) {
       assert.ok(graph.lines.length <= rows);
       assert.ok(graph.lines.every((line) => visibleWidth(line) <= width));
-      assert.doesNotMatch(graph.lines.join("\n"), /Supplies the signed|configuration provider|Graph unavailable/u);
+      assert.doesNotMatch(
+        graph.lines.join("\n"),
+        /Supplies the signed|configuration provider|Graph unavailable/u,
+      );
       const end = graph.lines[graph.focusLine] ?? "";
       const direct = graph.lines.find((line) => line.includes("▲")) ?? "";
-      assert.ok(direct.indexOf("▲") > end.indexOf("┃") && direct.indexOf("▲") < end.lastIndexOf("┃"));
-      assert.ok(graph.lines.some((line) => line.includes("└──") && line.indexOf("┘") === direct.indexOf("▲")));
+      assert.ok(
+        direct.indexOf("▲") > end.indexOf("┃") && direct.indexOf("▲") < end.lastIndexOf("┃"),
+      );
+      assert.ok(
+        graph.lines.some(
+          (line) => line.includes("└──") && line.indexOf("┘") === direct.indexOf("▲"),
+        ),
+      );
     }
     assert.match(context.lines.join("\n"), /Client app\s+├┐/u);
     assert.match(context.lines.join("\n"), /Provisioner\s+├┘/u);
-    assert.match(context.lines[context.focusLine] ?? "", /├─+▶│ Identity proxy ├─+▶┃ Status service ┃/u);
+    assert.match(
+      context.lines[context.focusLine] ?? "",
+      /├─+▶│ Identity proxy ├─+▶┃ Status service ┃/u,
+    );
     assert.equal(context.nodeOrder.length, 4);
     assert.equal(containers.nodeOrder.length, 3);
     const boundary = containers.lines.findIndex((line) => line.includes("┌ Status service "));
     assert.ok(boundary >= 0 && boundary < containers.focusLine);
     assert.match(containers.lines[containers.focusLine] ?? "", /│┃\s+Status API and\s+┃│/u);
-    assert.match(containers.lines.join("\n"), /Provisioner\s+├─+▶│ Identity proxy ├─+▶│┃ application policy ┃│/u);
+    assert.match(
+      containers.lines.join("\n"),
+      /Provisioner\s+├─+▶│ Identity proxy ├─+▶│┃ application policy ┃│/u,
+    );
   }
 });
 
 await test("long boundary titles and duplicate prefixes keep distinct selectable nodes", () => {
-  const label = "Shared application identity and grant verification for international parcel tracking workspaces";
+  const label =
+    "Shared application identity and grant verification for international parcel tracking workspaces";
   const diagram: Diagram = {
     title: "Service map",
     systemId: "service",
     nodes: [
-      { id: "service", kind: "system", label: "Parcel visibility and status service", detail: "Boundary" },
+      {
+        id: "service",
+        kind: "system",
+        label: "Parcel visibility and status service",
+        detail: "Boundary",
+      },
       ...["reader", "writer"].map((id) => ({ id, label, kind: "container" as const, detail: id })),
     ],
     edges: [{ from: "reader", to: "writer", label: "Requests update" }],
   };
-  const graph = renderDiagramCanvas(diagram, monochrome, "container", "writer", 110, { rows: 32, list: false });
+  const graph = renderDiagramCanvas(diagram, monochrome, "container", "writer", 110, {
+    rows: 32,
+    list: false,
+  });
   const text = graph.lines.join("\n");
   assert.match(text, /┌ Parcel visibility and s…/u);
   assert.match(text, /… \(reader\)/u);
   assert.match(text, /… \(writer\)/u);
   assert.match(text, /▶/u);
   assert.deepEqual(graph.nodeOrder, ["reader", "writer"]);
-  assert.match(renderDiagram(diagram, monochrome, true, "container").render(140).join("\n"), /workspaces \(writer\)/u);
+  assert.match(
+    renderDiagram(diagram, monochrome, true, "container").render(140).join("\n"),
+    /workspaces \(writer\)/u,
+  );
 });
 
 await test("a wide fan-out follows each focused endpoint across a resize", () => {
@@ -259,7 +322,10 @@ await test("a wide fan-out follows each focused endpoint across a resize", () =>
   };
   for (const node of branches) {
     for (const width of [40, 76, 200, 40]) {
-      const graph = renderDiagramCanvas(diagram, monochrome, "context", node.id, width, { rows: 12, list: false });
+      const graph = renderDiagramCanvas(diagram, monochrome, "context", node.id, width, {
+        rows: 12,
+        list: false,
+      });
       assert.equal(graph.nodeOrder.length, diagram.nodes.length);
       assert.ok(graph.lines.every((line) => visibleWidth(line) <= width));
       const selected = graph.lines[graph.focusLine] ?? "";
@@ -273,7 +339,12 @@ await test("a return edge crossing the title keeps the boundary in one piece", (
     title: "Subscriptions",
     systemId: "service",
     nodes: [
-      { id: "service", label: "Availability notifications service", kind: "system", detail: "Tracks availability" },
+      {
+        id: "service",
+        label: "Availability notifications service",
+        kind: "system",
+        detail: "Tracks availability",
+      },
       { id: "app", label: "Client", kind: "system", detail: "Receives updates" },
       { id: "api", label: "API", kind: "container", detail: "Sends updates" },
     ],
@@ -282,7 +353,10 @@ await test("a return edge crossing the title keeps the boundary in one piece", (
       { from: "api", to: "app", label: "Notify" },
     ],
   };
-  const { lines } = renderDiagramCanvas(diagram, monochrome, "container", "api", 40, { rows: 26, list: false });
+  const { lines } = renderDiagramCanvas(diagram, monochrome, "container", "api", 40, {
+    rows: 26,
+    list: false,
+  });
   assert.ok(lines.every((line) => visibleWidth(line) <= 40));
   assert.match(lines.join("\n"), /┌ Availability notificati… ┐/u);
   assert.match(lines.join("\n"), /▼ │/u);
@@ -303,7 +377,10 @@ await test("compact labels wrap before panning a three-column request path", () 
   };
   for (const view of ["context", "container"] as const) {
     const selected = view === "container" ? "api" : "service";
-    const { lines } = renderDiagramCanvas(diagram, monochrome, view, selected, 76, { rows: 12, list: false });
+    const { lines } = renderDiagramCanvas(diagram, monochrome, view, selected, 76, {
+      rows: 12,
+      list: false,
+    });
     const text = lines.join("\n");
     assert.ok(lines.length <= 12 && lines.every((line) => visibleWidth(line) <= 76));
     assert.doesNotMatch(text, /…|▸/u);
@@ -333,7 +410,10 @@ await test("a shared frame arrow pairs each caller with the right container in b
         { from: "partner", to: "events", label: "Sends scan", technology: "gRPC" },
       ],
     };
-    const { lines } = renderDiagramCanvas(diagram, monochrome, "container", "api", 150, { rows: 24, list: false });
+    const { lines } = renderDiagramCanvas(diagram, monochrome, "container", "api", 150, {
+      rows: 24,
+      list: false,
+    });
     // Each crossing terminates on the shared boundary. Its two endpoints need a matching marker.
     const text = lines.join("\n");
     assert.equal(text.match(/\[1\]/gu)?.length, 2, text);
@@ -346,8 +426,14 @@ await test("expanded transcripts retain full boundaries and container technologi
   const diagram: Diagram = {
     ...scopedAccess,
     nodes: scopedAccess.nodes.map((node) => {
-      if (node.id === scopedAccess.systemId) return { ...node, label: boundary };
-      if (node.kind === "container") return { ...node, technology: "TypeScript" };
+      if (node.id === scopedAccess.systemId) {
+        return { ...node, label: boundary };
+      }
+
+      if (node.kind === "container") {
+        return { ...node, technology: "TypeScript" };
+      }
+
       return node;
     }),
   };
@@ -368,9 +454,14 @@ await test("static transcripts prefer a taller complete path over a clipped hori
     title: "Request chain",
     systemId: "s0",
     nodes,
-    edges: nodes.slice(1).map((node, i) => ({ from: `s${String(i)}`, to: node.id, label: "Invokes" })),
+    edges: nodes
+      .slice(1)
+      .map((node, i) => ({ from: `s${String(i)}`, to: node.id, label: "Invokes" })),
   };
-  const expanded = renderDiagram(diagram, monochrome, true).render(140).map(stripTerminalSequences).join("\n");
+  const expanded = renderDiagram(diagram, monochrome, true)
+    .render(140)
+    .map(stripTerminalSequences)
+    .join("\n");
   assert.match(expanded, /│\s*Service 9\s*│/u);
   assert.equal(expanded.match(/▼/gu)?.length, 9);
   assert.doesNotMatch(expanded, /…/u);
@@ -379,10 +470,18 @@ await test("static transcripts prefer a taller complete path over a clipped hori
 await test("an abbreviated local action has no orphaned number in the inspector", () => {
   const diagram: Diagram = {
     ...scopedAccess,
-    edges: [{ from: "app", to: "service", label: "Calls the service with short-lived credentials" }],
+    edges: [
+      { from: "app", to: "service", label: "Calls the service with short-lived credentials" },
+    ],
   };
-  const pane = renderDiagramCanvas(diagram, monochrome, "context", "app", 156, { rows: 24, list: false });
+  const pane = renderDiagramCanvas(diagram, monochrome, "context", "app", 156, {
+    rows: 24,
+    list: false,
+  });
   assert.doesNotMatch(pane.lines.join("\n"), /\[1\]/u);
   const expanded = renderDiagram(diagram, monochrome, true).render(156).join("\n");
-  assert.match(expanded, /Client app → Status service\s+·\s+Calls the service with short-lived credentials/u);
+  assert.match(
+    expanded,
+    /Client app → Status service\s+·\s+Calls the service with short-lived credentials/u,
+  );
 });

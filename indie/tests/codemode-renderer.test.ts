@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { initTheme, ToolExecutionComponent, type ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { ProcessTerminal, stripTerminalSequences, TuiMainScreen, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  initTheme,
+  ToolExecutionComponent,
+  type ToolRenderers,
+} from "@earendil-works/pi-coding-agent";
+import {
+  ProcessTerminal,
+  stripTerminalSequences,
+  TuiMainScreen,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import { codemodeRenderers } from "../node_modules/@earendil-works/pi-coding-agent/dist/extensions/codemode/renderer.js";
 import { prepareShellSyntax } from "../code-intelligence/shell-syntax.ts";
 import { formatScript, registerCodemodeRendering } from "../model-tools/codemode-renderer.ts";

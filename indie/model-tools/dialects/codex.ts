@@ -4,9 +4,18 @@ import { z } from "zod";
 import { APPLY_PATCH_GRAMMAR } from "../codex-patch-runner.mjs";
 import { patchEditRenderers } from "../codex-rendering.ts";
 import { applyPatch, runShell, searchFiles } from "../operations.ts";
-import { piShellArguments, shellCallOutputMode, shellOutputMode, type ShellRequest } from "../shell.ts";
+import {
+  piShellArguments,
+  shellCallOutputMode,
+  shellOutputMode,
+  type ShellRequest,
+} from "../shell.ts";
 
-export function codexShellRequest(command: string, workdir?: string, timeoutMs?: number): ShellRequest {
+export function codexShellRequest(
+  command: string,
+  workdir?: string,
+  timeoutMs?: number,
+): ShellRequest {
   return { command, workdir, timeoutMs };
 }
 
@@ -27,9 +36,14 @@ const search = defineTool({
       glob: grepFields.glob,
       ignore_case: grepFields.ignoreCase,
       fixed_strings: grepFields.literal,
-      context: Type.Optional(Type.Integer({ minimum: 0, description: "Surrounding lines on each side of a match." })),
+      context: Type.Optional(
+        Type.Integer({ minimum: 0, description: "Surrounding lines on each side of a match." }),
+      ),
       limit: Type.Optional(
-        Type.Integer({ minimum: 1, description: "Maximum matches across all files (default: 100)." }),
+        Type.Integer({
+          minimum: 1,
+          description: "Maximum matches across all files (default: 100).",
+        }),
       ),
     },
     { additionalProperties: false },
@@ -64,7 +78,12 @@ const shell = defineTool({
   ),
   execute(_id, args, _signal, onUpdate, ctx) {
     const request = codexShellRequest(args.command, args.workdir, args.timeout_ms);
-    return runShell(ctx, { ...request, outputMode: shellCallOutputMode(args.output_mode, ctx, _id) }, onUpdate);
+
+    return runShell(
+      ctx,
+      { ...request, outputMode: shellCallOutputMode(args.output_mode, ctx, _id) },
+      onUpdate,
+    );
   },
 });
 
@@ -108,7 +127,11 @@ export const codexTools = [
     display: {
       arguments(raw: unknown, cwd: string) {
         const input = streamedShell.parse(raw);
-        const args = piShellArguments(cwd, codexShellRequest(input.command ?? "", input.workdir, input.timeout_ms));
+        const args = piShellArguments(
+          cwd,
+          codexShellRequest(input.command ?? "", input.workdir, input.timeout_ms),
+        );
+
         return {
           ...args,
           command: input.command === undefined ? undefined : args.command,

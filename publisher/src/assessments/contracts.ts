@@ -16,7 +16,9 @@ export const ResultSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type AssessmentResult = Static<typeof ResultSchema>;
+
 export const InputSchema = Type.Object(
   {
     actionId: Type.String(),
@@ -30,7 +32,9 @@ export const InputSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type AssessmentInput = Static<typeof InputSchema>;
+
 export const StateSchema = Type.Union([
   Type.Literal("pending"),
   Type.Literal("running"),
@@ -50,7 +54,9 @@ export const AssessmentSchema = Type.Object(
           checkId: Type.String({ pattern: "^run:[1-9][0-9]*$" }),
           headSha: Type.String({ pattern: "^[a-f0-9]{40}([a-f0-9]{24})?$" }),
           excerpt: Type.String({ minLength: 1, maxLength: 480 }),
-          source: Type.Optional(Type.Union([Type.Literal("job_log"), Type.Literal("check_annotation")])),
+          source: Type.Optional(
+            Type.Union([Type.Literal("job_log"), Type.Literal("check_annotation")]),
+          ),
           path: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
           line: Type.Optional(Type.Integer({ minimum: 1, maximum: 4294967295 })),
           endLine: Type.Optional(Type.Integer({ minimum: 1, maximum: 4294967295 })),
@@ -69,16 +75,22 @@ export const AssessmentSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type Assessment = Static<typeof AssessmentSchema>;
 
 export function assessment(value: unknown): Assessment {
-  if (!Check(AssessmentSchema, value)) throw new Error("Invalid stored assessment");
+  if (!Check(AssessmentSchema, value)) {
+    throw new Error("Invalid stored assessment");
+  }
+
   return value;
 }
 
 export function result(value: unknown): AssessmentResult {
-  if (!Check(ResultSchema, value) || Buffer.byteLength(JSON.stringify(value)) > outputLimit)
+  if (!Check(ResultSchema, value) || Buffer.byteLength(JSON.stringify(value)) > outputLimit) {
     throw new Error("Invalid assessment output");
+  }
+
   return value;
 }
 

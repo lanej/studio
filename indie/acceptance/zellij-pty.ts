@@ -17,12 +17,15 @@ export class ZellijPty {
     columns = 120,
     private readonly options: { signal?: AbortSignal; attachOnly?: boolean } = {},
   ) {
-    this.pty = new NativePty([binary, "attach", ...(options.attachOnly === true ? [] : ["--create"]), name], {
-      cwd: env["HOME"] ?? "/tmp",
-      env,
-      columns,
-      rows: 32,
-    });
+    this.pty = new NativePty(
+      [binary, "attach", ...(options.attachOnly === true ? [] : ["--create"]), name],
+      {
+        cwd: env["HOME"] ?? "/tmp",
+        env,
+        columns,
+        rows: 32,
+      },
+    );
   }
 
   get output(): Buffer {
@@ -39,7 +42,11 @@ export class ZellijPty {
     await this.pty.pump(400);
   }
 
-  async until<T>(description: string, predicate: () => T | Promise<T>, deadlineMs = 10_000): Promise<T> {
+  async until<T>(
+    description: string,
+    predicate: () => T | Promise<T>,
+    deadlineMs = 10_000,
+  ): Promise<T> {
     const deadline = performance.now() + deadlineMs;
     let lastError: unknown;
     while (performance.now() < deadline) {
@@ -47,7 +54,9 @@ export class ZellijPty {
       try {
         const result = await predicate();
         const observed = Boolean(result);
-        if (observed) return result;
+        if (observed) {
+          return result;
+        }
       } catch (error) {
         lastError = error;
       }
@@ -76,7 +85,9 @@ export class ZellijPty {
     const directory =
       artifactRoot === undefined
         ? undefined
-        : await mkdir(artifactRoot, { recursive: true }).then(() => mkdtemp(join(artifactRoot, "startup-")));
+        : await mkdir(artifactRoot, { recursive: true }).then(() =>
+            mkdtemp(join(artifactRoot, "startup-")),
+          );
     if (directory !== undefined) {
       await writeFile(join(directory, "terminal-output.bin"), this.output);
       await writeFile(
@@ -90,14 +101,18 @@ export class ZellijPty {
       );
       output.push(`Failure artifacts: ${directory}`);
     }
+
     const socketDirectory = this.env["ZELLIJ_SOCKET_DIR"];
     try {
-      const { stdout } = await execute("ps", ["-axo", "pid=,ppid=,stat=,command="], { timeout: 5000 });
+      const { stdout } = await execute("ps", ["-axo", "pid=,ppid=,stat=,command="], {
+        timeout: 5000,
+      });
       const rows = stdout.split("\n").flatMap((line) => {
         const match = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.+)$/u.exec(line);
         const processId = match?.[1];
         const parent = match?.[2];
         const command = match?.[4];
+
         return processId === undefined || parent === undefined || command === undefined
           ? []
           : [{ processId, parent, command, line: line.trim() }];
@@ -111,10 +126,17 @@ export class ZellijPty {
       let previousSize: number;
       do {
         previousSize = selected.size;
-        for (const row of rows) if (selected.has(row.parent)) selected.add(row.processId);
+        for (const row of rows) {
+          if (selected.has(row.parent)) {
+            selected.add(row.processId);
+          }
+        }
       } while (selected.size > previousSize);
       const related = rows.filter((row) => selected.has(row.processId));
-      const snapshot = ["Process snapshot (PID PPID STAT COMMAND):", ...related.map((row) => row.line)].join("\n");
+      const snapshot = [
+        "Process snapshot (PID PPID STAT COMMAND):",
+        ...related.map((row) => row.line),
+      ].join("\n");
       output.push(snapshot);
       if (directory !== undefined) {
         await writeFile(join(directory, "processes.txt"), `${snapshot}\n`);
@@ -123,11 +145,11 @@ export class ZellijPty {
             (item) => item.processId === String(pid) || item.command.includes("--server "),
           )) {
             const sample = join(directory, `process-${row.processId}.sample`);
-            await execute("sample", [row.processId, "1", "1", "-file", sample], { timeout: 5000 }).catch(
-              (error: unknown) => {
-                output.push(`Could not sample process ${row.processId}: ${String(error)}`);
-              },
-            );
+            await execute("sample", [row.processId, "1", "1", "-file", sample], {
+              timeout: 5000,
+            }).catch((error: unknown) => {
+              output.push(`Could not sample process ${row.processId}: ${String(error)}`);
+            });
           }
         }
       }
@@ -141,17 +163,28 @@ export class ZellijPty {
         "zellij-log",
         "zellij.log",
       );
-      if (directory !== undefined) await copyFile(log, join(directory, "zellij.log"));
+      if (directory !== undefined) {
+        await copyFile(log, join(directory, "zellij.log"));
+      }
+
       output.push(`Zellij log:\n${(await readFile(log, "utf8")).slice(-16000)}`);
     } catch (error) {
       output.push(`Could not read isolated Zellij log: ${String(error)}`);
     }
     if (directory !== undefined) {
-      const roots = [this.env["XDG_CACHE_HOME"], join(this.env["HOME"] ?? "/tmp", "Library", "Caches")];
-      const pattern = new Bun.Glob(`*/contract_version_*/session_info/${this.name}/session-metadata.kdl`);
+      const roots = [
+        this.env["XDG_CACHE_HOME"],
+        join(this.env["HOME"] ?? "/tmp", "Library", "Caches"),
+      ];
+      const pattern = new Bun.Glob(
+        `*/contract_version_*/session_info/${this.name}/session-metadata.kdl`,
+      );
       let count = 0;
       for (const root of roots) {
-        if (root === undefined) continue;
+        if (root === undefined) {
+          continue;
+        }
+
         try {
           for await (const metadata of pattern.scan({ cwd: root, absolute: true })) {
             await copyFile(metadata, join(directory, `session-metadata-${String(count)}.kdl`));
@@ -163,6 +196,7 @@ export class ZellijPty {
       }
       await writeFile(join(directory, "diagnostics.txt"), `${output.join("\n")}\n`);
     }
+
     return output.join("\n");
   }
 
@@ -172,8 +206,10 @@ export class ZellijPty {
         env: this.env,
         timeout: 5000,
       });
+
       return !stdout.split(/\r?\n/u).some((line) => {
         const status = line.trim();
+
         return (
           (status === this.name || status.startsWith(`${this.name} `)) &&
           !status.endsWith("(EXITED - attach to resurrect)")
@@ -183,9 +219,13 @@ export class ZellijPty {
       const failure = processFailure(error);
       if (
         failure.code === 1 &&
-        [failure.stdout?.trim(), failure.stderr?.trim()].includes("No active zellij sessions found.")
-      )
+        [failure.stdout?.trim(), failure.stderr?.trim()].includes(
+          "No active zellij sessions found.",
+        )
+      ) {
         return true;
+      }
+
       throw error;
     }
   }
@@ -195,6 +235,7 @@ export class ZellijPty {
       await this.pty.close();
       return;
     }
+
     const failures: unknown[] = [];
     try {
       await execute(this.binary, ["kill-session", this.name], { env: this.env, timeout: 10_000 });
@@ -211,14 +252,21 @@ export class ZellijPty {
     try {
       for (let count = 0; count < 10; count += 1) {
         if (await this.sessionAbsent()) {
-          if (ptyClosed) return;
+          if (ptyClosed) {
+            return;
+          }
+
           break;
         }
+
         await Bun.sleep(100);
       }
     } catch (error) {
       failures.push(error);
     }
-    throw new AggregateError(failures, `Could not confirm cleanup of isolated Zellij session ${this.name}`);
+    throw new AggregateError(
+      failures,
+      `Could not confirm cleanup of isolated Zellij session ${this.name}`,
+    );
   }
 }

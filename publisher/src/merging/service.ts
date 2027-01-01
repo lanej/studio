@@ -33,7 +33,9 @@ import { checkGate, fingerprint, graphKey, readyFor } from "./policy.js";
 export interface MergeOptions {
   issueGate?: (url: string) => boolean;
   repositoryNextStep?: import("./receipt-types.js").RepositoryNextStep;
-  repositoryInstructions?: (message: import("../tracking/inbox.js").AgentMessage) => string | undefined;
+  repositoryInstructions?: (
+    message: import("../tracking/inbox.js").AgentMessage,
+  ) => string | undefined;
   provider?: MergeProvider;
   prepare?: Preparer;
   // No argument identifies roster-wide input; a PR argument identifies only that PR's reference input.
@@ -71,7 +73,12 @@ export class MergeService {
       store,
       tracking,
       (id, observation, checks) =>
-        this.snapshot(id, AbortSignal.any([this.abort.signal, AbortSignal.timeout(15000)]), observation, checks),
+        this.snapshot(
+          id,
+          AbortSignal.any([this.abort.signal, AbortSignal.timeout(15000)]),
+          observation,
+          checks,
+        ),
       now,
       options.repositoryInstructions,
       options.repositoryNextStep,
@@ -89,27 +96,36 @@ export class MergeService {
       const entries = this.store.unfinishedEntries();
       const operations = this.store.unfinishedOperations();
       const readiness = this.store.readinessCandidates();
-      if (entries.length === 0 && operations.length === 0 && readiness.size === 0) return undefined;
+      if (entries.length === 0 && operations.length === 0 && readiness.size === 0) {
+        return undefined;
+      }
+
       const deadlines: number[] = [];
-      for (const entry of entries)
+      for (const entry of entries) {
         if (
           entry.nextAt > now &&
           entry.nextAt < Number.MAX_SAFE_INTEGER &&
           (this.active(entry) || this.manualClosure(entry)) &&
           !this.store.busy(entry.prId)
-        )
+        ) {
           deadlines.push(entry.nextAt);
-      for (const operation of operations)
+        }
+      }
+      for (const operation of operations) {
         if (
           operation.state === OperationState.Running &&
           operation.requestId !== undefined &&
           operation.nextCheckAt !== undefined &&
           operation.nextCheckAt > now
-        )
+        ) {
           deadlines.push(operation.nextCheckAt);
+        }
+      }
       for (const id of readiness) {
         const at = this.store.noticeReadiness(id)?.retryAt;
-        if (at !== undefined && at > now) deadlines.push(at);
+        if (at !== undefined && at > now) {
+          deadlines.push(at);
+        }
       }
       return deadlines.length === 0 ? undefined : Math.min(...deadlines);
     });
@@ -133,7 +149,11 @@ export class MergeService {
         ) &&
       this.store
         .operations()
-        .every((operation) => operation.state === OperationState.Succeeded || operation.state === OperationState.Failed)
+        .every(
+          (operation) =>
+            operation.state === OperationState.Succeeded ||
+            operation.state === OperationState.Failed,
+        )
     );
   }
 
@@ -145,16 +165,32 @@ export class MergeService {
 
   command(value: unknown): unknown {
     const input = checked(CommandSchema, value);
-    if (this.abort.signal.aborted) throw new Error("Coordinator is stopping");
+    if (this.abort.signal.aborted) {
+      throw new Error("Coordinator is stopping");
+    }
+
     return this.dispatch(input);
   }
 
   private dispatch(input: MergeCommand): unknown {
     switch (input.op) {
       case "auto_merge":
-        if (input.inherit === true)
-          return this.store.useDefault(input.pr, input.actorId, input.requestId, input.instructions);
-        return this.store.autoMerge(input.pr, input.actorId, input.enabled, input.requestId, input.instructions);
+        if (input.inherit === true) {
+          return this.store.useDefault(
+            input.pr,
+            input.actorId,
+            input.requestId,
+            input.instructions,
+          );
+        }
+
+        return this.store.autoMerge(
+          input.pr,
+          input.actorId,
+          input.enabled,
+          input.requestId,
+          input.instructions,
+        );
       case "queue":
         return this.store.queue(input.input);
       case "inspect":
@@ -163,17 +199,25 @@ export class MergeService {
         return {
           references: this.store
             .refs()
-            .filter((ref) => input.pr === undefined || ref.prId === this.store.tracking.pr(input.pr).id),
+            .filter(
+              (ref) => input.pr === undefined || ref.prId === this.store.tracking.pr(input.pr).id,
+            ),
         };
       case "dependencies":
         return {
           dependencies: this.store
             .dependencies()
-            .filter((edge) => input.pr === undefined || edge.dependentId === this.store.tracking.pr(input.pr).id),
+            .filter(
+              (edge) =>
+                input.pr === undefined || edge.dependentId === this.store.tracking.pr(input.pr).id,
+            ),
         };
       case "confirm": {
         const profile = input.profile === undefined ? undefined : this.profiles[input.profile];
-        if (input.profile !== undefined && !profile) throw new Error("Unknown configured preparation profile");
+        if (input.profile !== undefined && !profile) {
+          throw new Error("Unknown configured preparation profile");
+        }
+
         return this.store.confirm(
           input.pr,
           input.prerequisite,
@@ -201,14 +245,17 @@ export class MergeService {
         const ids = this.store.operations().map((op) => op.id),
           id = resolveId(input.id, ids),
           operation = this.store.operations().find((op) => op.id === id);
-        if (!operation || operation.state !== OperationState.Uncertain)
+        if (!operation || operation.state !== OperationState.Uncertain) {
           throw new Error("Uncertain operation not found");
+        }
+
         this.store.saveOperation({
           ...operation,
           detail: "Reconciliation requested",
           updatedAt: this.now(),
         });
         this.reconcileRequested.add(operation.id);
+
         return {
           id: operation.id,
           state: operation.state,
@@ -221,8 +268,14 @@ export class MergeService {
   private reconcileRequested = new Set<string>();
 
   tick(): Promise<void> {
-    if (this.work) return this.work;
-    if (this.abort.signal.aborted) return Promise.resolve();
+    if (this.work) {
+      return this.work;
+    }
+
+    if (this.abort.signal.aborted) {
+      return Promise.resolve();
+    }
+
     this.work = this.run().finally(() => {
       this.work = undefined;
     });
@@ -242,8 +295,12 @@ export class MergeService {
         value.receiptId,
         value.receiptContext,
       ]);
-    if (!current || authority(current) !== authority(entry)) return false;
+    if (!current || authority(current) !== authority(entry)) {
+      return false;
+    }
+
     const pr = this.store.tracking.pr(entry.prId);
+
     return (
       this.issueGate(pr.url) &&
       !this.abort.signal.aborted &&
@@ -251,7 +308,8 @@ export class MergeService {
       (entry.autoMerge || entry.receiptId !== undefined) &&
       this.store.chain(entry.chainId).state === ChainState.Active &&
       (op === undefined ||
-        ((entry.receiptId === undefined || receiptContext(this.store, pr) === entry.receiptContext) &&
+        ((entry.receiptId === undefined ||
+          receiptContext(this.store, pr) === entry.receiptContext) &&
           pr.trackingEpoch === op.epoch &&
           pr.ownerAgentId === op.ownerId &&
           pr.observation?.headSha === op.head &&
@@ -266,26 +324,43 @@ export class MergeService {
     if (
       revision === undefined ||
       revision !== this.scannedRevision ||
-      [...this.scannedInputs].some(([id, previous]) => this.referenceInputRevision?.(id) !== previous)
+      [...this.scannedInputs].some(
+        ([id, previous]) => this.referenceInputRevision?.(id) !== previous,
+      )
     ) {
       const prs = this.store.tracking.prContexts();
       const enabled = prs.filter((pr) => pr.enabled);
       const ids = new Set(enabled.map((pr) => pr.id));
-      for (const id of this.scannedInputs.keys()) if (!ids.has(id)) this.scannedInputs.delete(id);
+      for (const id of this.scannedInputs.keys()) {
+        if (!ids.has(id)) {
+          this.scannedInputs.delete(id);
+        }
+      }
       for (const pr of enabled) {
         const input = this.referenceInputRevision?.(pr.id);
-        if (input !== undefined && input === this.scannedInputs.get(pr.id)) continue;
+        if (input !== undefined && input === this.scannedInputs.get(pr.id)) {
+          continue;
+        }
+
         await setImmediate();
-        if (this.abort.signal.aborted) return;
+        if (this.abort.signal.aborted) {
+          return;
+        }
+
         const observation = this.store.tracking.referenceObservation(pr.id);
         this.store.scan({ ...pr, ...(!observation ? {} : { observation }) }, prs);
-        if (input !== undefined) this.scannedInputs.set(pr.id, input);
+        if (input !== undefined) {
+          this.scannedInputs.set(pr.id, input);
+        }
       }
       this.scannedRevision = revision;
     }
+
     for (const operation of this.store
       .unfinishedOperations()
-      .filter((op) => op.state === OperationState.Uncertain && this.reconcileRequested.has(op.id))) {
+      .filter(
+        (op) => op.state === OperationState.Uncertain && this.reconcileRequested.has(op.id),
+      )) {
       this.reconcileRequested.delete(operation.id);
       await this.reconcile(operation);
     }
@@ -293,25 +368,46 @@ export class MergeService {
       .unfinishedOperations()
       .filter(
         (op) =>
-          op.state === OperationState.Running && op.requestId !== undefined && (op.nextCheckAt ?? 0) <= this.now(),
-      ))
+          op.state === OperationState.Running &&
+          op.requestId !== undefined &&
+          (op.nextCheckAt ?? 0) <= this.now(),
+      )) {
       await this.pollMerge(operation);
+    }
     for (const entry of this.store
       .unfinishedEntries()
-      .filter((entry) => !terminal(entry.state) && entry.nextAt <= this.now() && !this.store.busy(entry.prId))) {
-      if (await this.reconcileManualClosure(entry)) continue;
-      if (!this.active(entry)) continue;
+      .filter(
+        (entry) =>
+          !terminal(entry.state) && entry.nextAt <= this.now() && !this.store.busy(entry.prId),
+      )) {
+      if (await this.reconcileManualClosure(entry)) {
+        continue;
+      }
+
+      if (!this.active(entry)) {
+        continue;
+      }
+
       try {
         await this.advance(entry);
       } catch (error) {
         const fresh = this.store.entryById(entry.id);
-        if (!fresh || this.store.busy(entry.prId)) continue;
-        if (error instanceof GitHubObservationChangedError) {
-          if (!terminal(fresh.state) && this.active(entry)) this.retryInspection(fresh);
+        if (!fresh || this.store.busy(entry.prId)) {
           continue;
         }
+
+        if (error instanceof GitHubObservationChangedError) {
+          if (!terminal(fresh.state) && this.active(entry)) {
+            this.retryInspection(fresh);
+          }
+
+          continue;
+        }
+
         const delay =
-          error instanceof GitHubRateLimitError ? Math.max(this.now() + 60000, error.retryAtMs) : this.now() + 60000;
+          error instanceof GitHubRateLimitError
+            ? Math.max(this.now() + 60000, error.retryAtMs)
+            : this.now() + 60000;
         this.store.state(
           fresh,
           EntryState.Blocked,
@@ -346,27 +442,38 @@ export class MergeService {
       entry.state === EntryState.Uncertain ||
       !entry.ready ||
       this.store.busy(entry.prId)
-    )
+    ) {
       return undefined;
+    }
+
     const current = this.store.entryById(entry.id);
-    if (!current || fingerprint(current) !== fingerprint(entry)) return undefined;
+    if (!current || fingerprint(current) !== fingerprint(entry)) {
+      return undefined;
+    }
+
     const pr = this.store.tracking.pr(entry.prId);
     if (
       !pr.enabled ||
       !pr.observation ||
       pr.observation.lifecycle === "open" ||
       this.store.chain(entry.chainId).state !== ChainState.Active
-    )
+    ) {
       return undefined;
+    }
+
     return { pr, observation: pr.observation, ready: entry.ready };
   }
 
   private async reconcileManualClosure(entry: MergeEntry): Promise<boolean> {
     const selected = this.manualClosure(entry);
-    if (!selected) return false;
+    if (!selected) {
+      return false;
+    }
+
     const { pr, observation, ready } = selected;
     const unchanged = () => {
       const current = this.manualClosure(entry);
+
       return (
         current !== undefined &&
         current.pr.url === pr.url &&
@@ -377,51 +484,79 @@ export class MergeService {
         current.observation.lifecycle === observation.lifecycle
       );
     };
-    if (!unchanged()) return true;
+    if (!unchanged()) {
+      return true;
+    }
+
     const signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(15000)]);
     try {
       // Observing an external outcome does not grant authority to prepare, push or merge.
       const snapshot = !this.provider.readiness
         ? await this.provider.inspect(pr.url, signal)
         : await this.provider.readiness(pr.url, observation, signal);
-      if (signal.aborted) throw new Error("External merge inspection cancelled");
-      if (!unchanged()) return true;
+      if (signal.aborted) {
+        throw new Error("External merge inspection cancelled");
+      }
+
+      if (!unchanged()) {
+        return true;
+      }
+
       const observed = snapshot.observation;
-      if (observed.headSha !== observation.headSha || observed.lifecycle === "open")
+      if (observed.headSha !== observation.headSha || observed.lifecycle === "open") {
         throw new Error("PR changed during external merge inspection");
+      }
+
       checked(Sha, observed.headSha);
       if (observed.lifecycle === "merged") {
-        if (snapshot.mergeCommit === undefined) throw new Error("External merge commit is unconfirmed");
+        if (snapshot.mergeCommit === undefined) {
+          throw new Error("External merge commit is unconfirmed");
+        }
+
         checked(Sha, snapshot.mergeCommit);
-        if (observed.headSha === ready.head && pr.ownerAgentId === ready.ownerId)
+        if (observed.headSha === ready.head && pr.ownerAgentId === ready.ownerId) {
           this.store.state(entry, EntryState.Merged, "PR merged externally", {
             mergeCommit: snapshot.mergeCommit,
             nextAt: 0,
           });
-        else
+        } else {
           this.store.state(
             entry,
             EntryState.Cancelled,
             "PR merged externally outside this assessment; entry cancelled",
             { nextAt: 0 },
           );
-      } else if (snapshot.mergeCommit === undefined)
-        this.store.state(entry, EntryState.Cancelled, "PR closed without merging; entry cancelled", { nextAt: 0 });
-      else throw new Error("External closure evidence is inconsistent");
+        }
+      } else if (snapshot.mergeCommit === undefined) {
+        this.store.state(
+          entry,
+          EntryState.Cancelled,
+          "PR closed without merging; entry cancelled",
+          { nextAt: 0 },
+        );
+      } else {
+        throw new Error("External closure evidence is inconsistent");
+      }
     } catch (error) {
-      if (!unchanged()) return true;
+      if (!unchanged()) {
+        return true;
+      }
+
       if (error instanceof GitHubObservationChangedError) {
         this.retryInspection(entry);
         this.tracking.requestRefresh(pr.id);
         return true;
       }
+
       this.store.state(
         entry,
         EntryState.Blocked,
         `External merge confirmation unavailable: ${error instanceof Error ? error.message : "Inspection failed"}`,
         {
           nextAt:
-            error instanceof GitHubRateLimitError ? Math.max(this.now() + 60000, error.retryAtMs) : this.now() + 60000,
+            error instanceof GitHubRateLimitError
+              ? Math.max(this.now() + 60000, error.retryAtMs)
+              : this.now() + 60000,
         },
       );
     }
@@ -446,10 +581,13 @@ export class MergeService {
         result.observation.targetBase?.ref !== cached.targetBase?.ref ||
         result.observation.targetBase?.sha !== cached.targetBase?.sha ||
         result.observation.lifecycle !== cached.lifecycle
-      )
+      ) {
         throw new Error("PR changed during readiness inspection");
+      }
+
       return result;
     }
+
     this.store.tracking.observe(pr.id, result.observation, this.tracking.config, epoch);
     return result;
   }
@@ -461,31 +599,43 @@ export class MergeService {
     if (
       entry.receiptId !== undefined &&
       (receiptContext(this.store, pr) !== entry.receiptContext ||
-        this.store.dependencies().some((d) => d.dependentId === pr.id && d.preparation !== undefined))
+        this.store
+          .dependencies()
+          .some((d) => d.dependentId === pr.id && d.preparation !== undefined))
     ) {
-      this.store.state(entry, EntryState.Blocked, "PR or dependency context changed since the merge notice", {
-        nextAt: Number.MAX_SAFE_INTEGER,
-      });
+      this.store.state(
+        entry,
+        EntryState.Blocked,
+        "PR or dependency context changed since the merge notice",
+        {
+          nextAt: Number.MAX_SAFE_INTEGER,
+        },
+      );
       return;
     }
+
     if (!observation) {
       this.store.state(entry, EntryState.Waiting, "Waiting for initial tracking evidence", {
         nextAt: this.now() + 60000,
       });
       return;
     }
+
     if (observation.lifecycle !== "open") {
       const snapshot = await this.snapshot(pr.id);
-      if (snapshot.observation.lifecycle === "merged" && snapshot.mergeCommit !== undefined)
+      if (snapshot.observation.lifecycle === "merged" && snapshot.mergeCommit !== undefined) {
         this.store.state(entry, EntryState.Merged, "PR merged externally", {
           mergeCommit: snapshot.mergeCommit,
         });
-      else
+      } else {
         this.store.state(entry, EntryState.Blocked, "PR closed without a confirmed merge", {
           nextAt: this.now() + 60000,
         });
+      }
+
       return;
     }
+
     const dependencies = this.store.dependencies().filter((edge) => edge.dependentId === pr.id);
     const preparations: {
       profile: PreparationProfile;
@@ -495,26 +645,42 @@ export class MergeService {
     for (const dependency of dependencies) {
       const upstream = this.store.tracking.pr(dependency.prerequisiteId);
       if (upstream.observation?.lifecycle !== "merged") {
-        this.store.state(entry, EntryState.Waiting, `Waiting for prerequisite ${upstream.url} to merge`, {
-          nextAt: this.now() + 60000,
-        });
+        this.store.state(
+          entry,
+          EntryState.Waiting,
+          `Waiting for prerequisite ${upstream.url} to merge`,
+          {
+            nextAt: this.now() + 60000,
+          },
+        );
         return;
       }
+
       const snapshot = await this.snapshot(upstream.id);
       if (snapshot.observation.lifecycle !== "merged" || snapshot.mergeCommit === undefined) {
-        this.store.state(entry, EntryState.Blocked, `Prerequisite has no confirmed merge commit: ${upstream.url}`, {
-          nextAt: this.now() + 60000,
-        });
+        this.store.state(
+          entry,
+          EntryState.Blocked,
+          `Prerequisite has no confirmed merge commit: ${upstream.url}`,
+          {
+            nextAt: this.now() + 60000,
+          },
+        );
         return;
       }
-      if (dependency.preparation)
+
+      if (dependency.preparation) {
         preparations.push({
           profile: dependency.preparation,
           commit: snapshot.mergeCommit,
           key: fingerprint([dependency.id, dependency.preparation, snapshot.mergeCommit]),
         });
+      }
     }
-    if (!this.active(entry)) return;
+    if (!this.active(entry)) {
+      return;
+    }
+
     const preparation = preparations.find(
       (item) =>
         entry.preparedKey !== fingerprint([item.key, observation.targetBase]) ||
@@ -529,10 +695,17 @@ export class MergeService {
       );
       return;
     }
+
     if (preparation) {
-      if (entry.preparationHold === true) return;
+      if (entry.preparationHold === true) {
+        return;
+      }
+
       const snapshot = await this.snapshot(pr.id);
-      if (!this.active(entry)) return;
+      if (!this.active(entry)) {
+        return;
+      }
+
       const key = fingerprint([preparation.key, snapshot.observation.targetBase]);
       await this.execute(entry, snapshot, expectedGraph, {
         profile: preparation.profile,
@@ -541,6 +714,7 @@ export class MergeService {
       });
       return;
     }
+
     if (!readyFor(entry, pr, this.store.dependencies())) {
       const patch: Partial<MergeEntry> = { nextAt: this.now() + 60000 };
       const changed = entry.ready !== undefined;
@@ -550,43 +724,78 @@ export class MergeService {
         this.store.saveEntry(fresh);
         entry = fresh;
       }
+
       this.store.state(entry, EntryState.WaitingOwner, ownerAssessmentRequired, patch);
       return;
     }
-    if (entry.state === EntryState.WaitingChecks && entry.nextAt === 0)
-      entry = this.store.state(entry, EntryState.WaitingChecks, "Inspecting current GitHub merge eligibility");
+
+    if (entry.state === EntryState.WaitingChecks && entry.nextAt === 0) {
+      entry = this.store.state(
+        entry,
+        EntryState.WaitingChecks,
+        "Inspecting current GitHub merge eligibility",
+      );
+    }
+
     const checks = this.store.expectedChecks(entry, pr);
     const checkPolicy = fingerprint([...checks].sort());
     if (entry.receiptId !== undefined && fingerprint([...entry.checks].sort()) !== checkPolicy) {
-      this.store.state(entry, EntryState.Blocked, "Check policy changed after receipt authorization", {
-        nextAt: Number.MAX_SAFE_INTEGER,
-      });
+      this.store.state(
+        entry,
+        EntryState.Blocked,
+        "Check policy changed after receipt authorization",
+        {
+          nextAt: Number.MAX_SAFE_INTEGER,
+        },
+      );
       return;
     }
+
     const snapshot = await this.snapshot(pr.id, this.abort.signal, undefined, checks);
     pr = this.store.tracking.pr(pr.id);
-    if (!this.active(entry)) return;
+    if (!this.active(entry)) {
+      return;
+    }
+
     if (!readyFor(entry, pr, this.store.dependencies())) {
       const fresh = { ...entry };
       delete fresh.ready;
-      this.store.state(fresh, EntryState.WaitingOwner, "Head, target, ownership, or review feedback changed", {
-        nextAt: this.now() + 60000,
-      });
+      this.store.state(
+        fresh,
+        EntryState.WaitingOwner,
+        "Head, target, ownership, or review feedback changed",
+        {
+          nextAt: this.now() + 60000,
+        },
+      );
       return;
     }
+
     if (fingerprint([...this.store.expectedChecks(entry, pr)].sort()) !== checkPolicy) {
-      this.store.state(entry, EntryState.WaitingChecks, "Inferred check policy changed during eligibility inspection", {
-        nextAt: this.now() + 60000,
-      });
+      this.store.state(
+        entry,
+        EntryState.WaitingChecks,
+        "Inferred check policy changed during eligibility inspection",
+        {
+          nextAt: this.now() + 60000,
+        },
+      );
       return;
     }
+
     const gate = checkGate({ ...entry, checks }, snapshot);
     if (gate !== undefined) {
-      this.store.state(entry, entry.receiptId === undefined ? EntryState.WaitingChecks : EntryState.Blocked, gate, {
-        nextAt: entry.receiptId === undefined ? this.now() + 60000 : Number.MAX_SAFE_INTEGER,
-      });
+      this.store.state(
+        entry,
+        entry.receiptId === undefined ? EntryState.WaitingChecks : EntryState.Blocked,
+        gate,
+        {
+          nextAt: entry.receiptId === undefined ? this.now() + 60000 : Number.MAX_SAFE_INTEGER,
+        },
+      );
       return;
     }
+
     await this.execute(entry, snapshot, expectedGraph, undefined, checkPolicy);
   }
 
@@ -599,7 +808,10 @@ export class MergeService {
   ): Promise<void> {
     const pr = this.store.tracking.pr(entry.prId),
       target = snapshot.observation.targetBase;
-    if (!target) throw new Error("Target branch evidence missing");
+    if (!target) {
+      throw new Error("Target branch evidence missing");
+    }
+
     const at = this.now();
     let operation: MergeOperation = {
       id: randomUUID(),
@@ -626,7 +838,10 @@ export class MergeService {
           }),
     };
     this.store.transaction(() => {
-      if (!this.active(entry, operation)) throw new Error("Merge context changed before operation");
+      if (!this.active(entry, operation)) {
+        throw new Error("Merge context changed before operation");
+      }
+
       this.store.saveOperation(operation);
       this.store.state(
         entry,
@@ -635,7 +850,10 @@ export class MergeService {
       );
     });
     try {
-      if (!this.active(entry, operation)) throw new Error("Merge chain paused, cancelled, or context changed");
+      if (!this.active(entry, operation)) {
+        throw new Error("Merge chain paused, cancelled, or context changed");
+      }
+
       operation = { ...operation, state: OperationState.Running };
       this.store.saveOperation(operation);
       if (preparation) {
@@ -644,8 +862,10 @@ export class MergeService {
           operation,
           signal: this.abort.signal,
           beforePush: (head, workspace) => {
-            if (!this.active(entry, operation))
+            if (!this.active(entry, operation)) {
               throw new Error("Merge chain paused, cancelled, or context changed before push");
+            }
+
             operation = {
               ...operation,
               phase: "pushing",
@@ -679,20 +899,27 @@ export class MergeService {
           },
         );
       } else {
-        const result = await this.provider.merge(pr.url, operation.head, entry.method, this.abort.signal, () => {
-          const current = this.store.tracking.pr(pr.id);
-          try {
-            if (
-              this.active(entry, operation) &&
-              readyFor(entry, current, this.store.dependencies()) &&
-              fingerprint([...this.store.expectedChecks(entry, current)].sort()) === checkPolicy
-            )
-              return;
-          } catch {
-            // Any unavailable policy evidence revokes authorization before the request is sent.
-          }
-          throw new EffectNotStarted("Merge context changed before GitHub dispatch");
-        });
+        const result = await this.provider.merge(
+          pr.url,
+          operation.head,
+          entry.method,
+          this.abort.signal,
+          () => {
+            const current = this.store.tracking.pr(pr.id);
+            try {
+              if (
+                this.active(entry, operation) &&
+                readyFor(entry, current, this.store.dependencies()) &&
+                fingerprint([...this.store.expectedChecks(entry, current)].sort()) === checkPolicy
+              ) {
+                return;
+              }
+            } catch {
+              // Any unavailable policy evidence revokes authorization before the request is sent.
+            }
+            throw new EffectNotStarted("Merge context changed before GitHub dispatch");
+          },
+        );
         if (typeof result !== "string") {
           if (result.state === "pending") {
             this.store.saveOperation({
@@ -704,9 +931,16 @@ export class MergeService {
             });
             return;
           }
-          if (result.state === "failed") throw new MergeDeclined(result.reason);
-          if (result.state !== "merged") throw new Error(result.reason);
+
+          if (result.state === "failed") {
+            throw new MergeDeclined(result.reason);
+          }
+
+          if (result.state !== "merged") {
+            throw new Error(result.reason);
+          }
         }
+
         const sha = typeof result === "string" ? result : result.sha;
         operation = {
           ...operation,
@@ -726,7 +960,10 @@ export class MergeService {
         operation.phase === "local" ||
         error instanceof EffectNotStarted ||
         error instanceof MergeDeclined ||
-        (error instanceof GitHubHTTPError && error.status >= 400 && error.status < 500 && error.status !== 409) ||
+        (error instanceof GitHubHTTPError &&
+          error.status >= 400 &&
+          error.status < 500 &&
+          error.status !== 409) ||
         error instanceof GitHubRateLimitError;
       operation = {
         ...operation,
@@ -754,9 +991,15 @@ export class MergeService {
   }
 
   private async pollMerge(operation: MergeOperation): Promise<void> {
-    if (operation.requestId === undefined || !this.provider.result) return;
+    if (operation.requestId === undefined || !this.provider.result) {
+      return;
+    }
+
     const entry = this.store.entries().find((value) => value.id === operation.entryId);
-    if (!entry) return;
+    if (!entry) {
+      return;
+    }
+
     try {
       const result = await this.provider.result(
         this.store.tracking.pr(operation.prId).url,
@@ -771,6 +1014,7 @@ export class MergeService {
         });
         return;
       }
+
       if (result.state === "merged") {
         this.store.transaction(() => {
           this.store.saveOperation({
@@ -786,6 +1030,7 @@ export class MergeService {
         });
         return;
       }
+
       const uncertain = result.state === "enqueued";
       this.store.saveOperation({
         ...operation,
@@ -812,21 +1057,27 @@ export class MergeService {
         state: missing ? OperationState.Uncertain : OperationState.Running,
         detail: error instanceof Error ? error.message.slice(0, 2000) : "Merge result unavailable",
         nextCheckAt:
-          error instanceof GitHubRateLimitError ? Math.max(this.now() + 60000, error.retryAtMs) : this.now() + 60000,
+          error instanceof GitHubRateLimitError
+            ? Math.max(this.now() + 60000, error.retryAtMs)
+            : this.now() + 60000,
         updatedAt: this.now(),
       });
-      if (missing)
+      if (missing) {
         this.store.state(
           entry,
           EntryState.Uncertain,
           "Asynchronous merge result expired; reconcile the remote PR before proceeding",
         );
+      }
     }
   }
 
   private async reconcile(operation: MergeOperation): Promise<void> {
     const entry = this.store.entries().find((entry) => entry.id === operation.entryId);
-    if (!entry) return;
+    if (!entry) {
+      return;
+    }
+
     try {
       const snapshot = await this.snapshot(operation.prId);
       if (
@@ -841,9 +1092,14 @@ export class MergeService {
           updatedAt: this.now(),
           detail: "PR now merged; original merge attribution remains uncertain",
         });
-        this.store.state(entry, EntryState.Merged, "Merged state confirmed after uncertain attempt", {
-          mergeCommit: snapshot.mergeCommit,
-        });
+        this.store.state(
+          entry,
+          EntryState.Merged,
+          "Merged state confirmed after uncertain attempt",
+          {
+            mergeCommit: snapshot.mergeCommit,
+          },
+        );
       } else if (
         operation.kind === "prepare" &&
         operation.resultHead !== undefined &&
@@ -865,17 +1121,20 @@ export class MergeService {
           "Prepared head confirmed; owner readiness required",
           {
             preparedHead: operation.resultHead,
-            ...(operation.preparationKey === undefined ? {} : { preparedKey: operation.preparationKey }),
+            ...(operation.preparationKey === undefined
+              ? {}
+              : { preparedKey: operation.preparationKey }),
             nextAt: this.now() + 60000,
           },
         );
-      } else
+      } else {
         this.store.state(
           entry,
           EntryState.Uncertain,
           "Remote outcome remains inconclusive; operation will not be replayed",
           { nextAt: this.now() + 60000 },
         );
+      }
     } catch (error) {
       this.store.state(
         entry,

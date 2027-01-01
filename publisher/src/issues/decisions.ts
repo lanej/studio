@@ -15,8 +15,10 @@ export function applyResult(
   value: StageResult,
   policy: IssuePolicy,
 ): IssueRecord {
-  if (assignment.epoch !== issue.epoch || assignment.briefVersion !== (issue.brief?.version ?? 0))
+  if (assignment.epoch !== issue.epoch || assignment.briefVersion !== (issue.brief?.version ?? 0)) {
     throw new Error("Superseded assignment cannot advance this issue");
+  }
+
   const next = {
     ...issue,
     assignmentId: "",
@@ -28,13 +30,16 @@ export function applyResult(
       return { ...next, waiting: Waiting.Blocked };
     case "brief":
     case "clarification": {
-      if (assignment.role !== Role.Investigation || value.brief == null)
+      if (assignment.role !== Role.Investigation || value.brief == null) {
         throw new Error("Investigation brief required");
+      }
+
       validateBrief(value.brief);
       const brief = {
         ...value.brief,
         version: (issue.brief?.version ?? 0) + 1,
       };
+
       return {
         ...next,
         brief,
@@ -49,26 +54,40 @@ export function applyResult(
       };
     }
     case "implemented":
-      if (assignment.role !== Role.Implementation || issue.stage !== IssueStage.InProgress)
+      if (assignment.role !== Role.Implementation || issue.stage !== IssueStage.InProgress) {
         throw new Error("Implementation assignment required");
+      }
+
       return { ...next, stage: IssueStage.Testing };
     case "tested":
-      if (assignment.role !== Role.Implementation || issue.stage !== IssueStage.Testing || value.evidence.length === 0)
+      if (
+        assignment.role !== Role.Implementation ||
+        issue.stage !== IssueStage.Testing ||
+        value.evidence.length === 0
+      ) {
         throw new Error("Testing evidence required");
-      if (value.draft && (policy.publish || issue.publicationVersion === issue.brief?.version))
+      }
+
+      if (value.draft && (policy.publish || issue.publicationVersion === issue.brief?.version)) {
         return {
           ...next,
           waiting: Waiting.Blocked,
           detail: "Publishing tested work through the code host",
         };
-      if (value.prUrl == null)
+      }
+
+      if (value.prUrl == null) {
         return {
           ...next,
           waiting: Waiting.Approval,
           detail: "Tests reported; publication approval or linked PR required",
         };
-      if (!policy.publish && issue.publicationVersion !== issue.brief?.version)
+      }
+
+      if (!policy.publish && issue.publicationVersion !== issue.brief?.version) {
         throw new Error("Publication is not authorized for this brief");
+      }
+
       return {
         ...next,
         stage: IssueStage.InReview,
@@ -81,11 +100,13 @@ export function applyResult(
         issue.stage !== IssueStage.Verification ||
         value.evidence.length === 0 ||
         value.head !== issue.prHead
-      )
+      ) {
         throw new Error("Verification must cover the merged head with acceptance evidence");
+      }
+
       return { ...next, stage: IssueStage.Done, verifiedHead: value.head };
     case "rework":
-      if (assignment.role === Role.Verification)
+      if (assignment.role === Role.Verification) {
         return {
           ...next,
           stage: IssueStage.Investigation,
@@ -101,9 +122,14 @@ export function applyResult(
             },
           ],
         };
+      }
+
       return { ...next, stage: IssueStage.InProgress, waiting: Waiting.None };
     case "no_change":
-      if (assignment.purpose !== "comments") throw new Error("No-change result requires comment assessment");
+      if (assignment.purpose !== "comments") {
+        throw new Error("No-change result requires comment assessment");
+      }
+
       return {
         ...next,
         waiting:
@@ -116,8 +142,10 @@ export function applyResult(
         assignment.role !== Role.Investigation ||
         value.followUpTitle?.trim() == null ||
         value.followUpBody?.trim() == null
-      )
+      ) {
         throw new Error("Follow-up title and body required");
+      }
+
       return {
         ...next,
         waiting: policy.followUps ? Waiting.None : Waiting.Approval,

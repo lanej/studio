@@ -10,11 +10,18 @@ import { defaultVerificationTimeoutMs, selection } from "../config.ts";
 import { verificationSchema } from "./verification-contract.ts";
 import { beadSchema, owner } from "../tasks/service-contracts.ts";
 import { sha } from "./delivery-record.ts";
-import { worktreeReservation, worktreeAllocation } from "../vendor/task-runtime/worktree-contracts.ts";
+import {
+  worktreeReservation,
+  worktreeAllocation,
+} from "../vendor/task-runtime/worktree-contracts.ts";
 import { ExecutionPhase } from "./phase.ts";
 import { initializeUsage, readUsageSnapshot, recordUsage, type UsageSnapshot } from "./usage.ts";
 import { attendanceSchema, RuntimeObservation } from "./observation.ts";
-import { storedHandoffIntentSchema, type HandoffIntent, type RetainedHandoffIntent } from "./handoff-model.ts";
+import {
+  storedHandoffIntentSchema,
+  type HandoffIntent,
+  type RetainedHandoffIntent,
+} from "./handoff-model.ts";
 import {
   executionProfileFields,
   interactiveTargetSchema,
@@ -30,6 +37,7 @@ export enum VerificationPhase {
   Running = "running",
   Complete = "complete",
 }
+
 export const operatorDecisionSchema = z.object({
   id: z.uuid(),
   question: z.string().trim().min(1).max(2000),
@@ -51,7 +59,9 @@ export const operatorDecisionSchema = z.object({
     .optional(),
   appliedHead: z.string().optional(),
 });
+
 export type OperatorDecision = z.infer<typeof operatorDecisionSchema>;
+
 export const executionSchema = z.object({
   guidance: guidanceBinding.optional(),
   id: z.uuid(),
@@ -60,7 +70,9 @@ export const executionSchema = z.object({
   controller: selection.optional(),
   phase: z.enum(ExecutionPhase),
   beadDeletionPending: z.literal(true).optional(),
-  beadDeletionOwner: z.object({ id: z.uuid(), pid: z.number().int().positive(), started: z.string() }).optional(),
+  beadDeletionOwner: z
+    .object({ id: z.uuid(), pid: z.number().int().positive(), started: z.string() })
+    .optional(),
   bead: beadSchema.optional(),
   revision: z.string().optional(),
   reservation: worktreeReservation.optional(),
@@ -134,25 +146,33 @@ export const executionSchema = z.object({
   heartbeatAt: z.number().default(0),
   message: z.string(),
 });
-export type Execution = z.infer<typeof executionSchema>;
-export const latestDecision = (record: Pick<Execution, "operatorDecisions">): OperatorDecision | undefined =>
-  record.operatorDecisions?.at(-1);
 
-export function pendingDecision(record: Pick<Execution, "operatorDecisions">): OperatorDecision | undefined {
+export type Execution = z.infer<typeof executionSchema>;
+
+export const latestDecision = (
+  record: Pick<Execution, "operatorDecisions">,
+): OperatorDecision | undefined => record.operatorDecisions?.at(-1);
+
+export function pendingDecision(
+  record: Pick<Execution, "operatorDecisions">,
+): OperatorDecision | undefined {
   const latest = latestDecision(record);
   return !latest?.answer ? latest : undefined;
 }
 
 export const hasUnappliedAnswer = (record: Execution): boolean =>
-  record.operatorDecisions?.some((decision) => decision.answer !== undefined && decision.appliedHead === undefined) ===
-  true;
+  record.operatorDecisions?.some(
+    (decision) => decision.answer !== undefined && decision.appliedHead === undefined,
+  ) === true;
 export const mergeOverrideSchema = z.object({
   enabled: z.boolean(),
   actor: z.string(),
   reason: z.string().min(1),
   at: z.string(),
 });
+
 export type MergeOverride = z.infer<typeof mergeOverrideSchema>;
+
 export const supervisorSchema = z.object({
   id: z.uuid(),
   pid: z.number().int().positive(),
@@ -161,13 +181,16 @@ export const supervisorSchema = z.object({
   interactiveDispatch: z.literal(true).optional(),
   workerSession: z.string().min(1).optional(),
 });
+
 export type Supervisor = z.infer<typeof supervisorSchema>;
+
 export const allocationOwnerSchema = z.object({
   id: z.uuid(),
   attempt: z.uuid(),
   pid: z.number().int().positive(),
   started: z.string(),
 });
+
 export type AllocationOwner = z.infer<typeof allocationOwnerSchema>;
 
 /** Match the local review to the task's current Beads owner on each inspection. */
@@ -178,7 +201,10 @@ export function activeTaskReviews(
 ): Map<string, TaskReview> {
   const result = new Map<string, TaskReview>();
   const path = join(directory, "runtime.sqlite");
-  if (project === undefined || !existsSync(path)) return result;
+  if (project === undefined || !existsSync(path)) {
+    return result;
+  }
+
   const db = new Database(path, { readonly: true });
   try {
     const attempt = db.query("SELECT record FROM records WHERE kind='attempt' AND id=?");
@@ -189,20 +215,31 @@ export function activeTaskReviews(
         knownTaskStatus(task.status) !== TaskStatus.InProgress ||
         assignee === undefined ||
         !assignee.startsWith(ownerPrefix)
-      )
+      ) {
         continue;
+      }
+
       const row = attempt.get(assignee.slice(ownerPrefix.length));
-      if (row === null) continue;
+      if (row === null) {
+        continue;
+      }
+
       const { record } = z.object({ record: z.string() }).parse(row);
       const current = executionSchema.parse(JSON.parse(record));
-      if (current.project !== project || current.bead?.id !== task.id) continue;
+      if (current.project !== project || current.bead?.id !== task.id) {
+        continue;
+      }
+
       const inReview = current.phase === ExecutionPhase.Reviewing;
       if (
         inReview ||
         (current.reviewFinding !== undefined &&
-          [ExecutionPhase.Running, ExecutionPhase.Parked, ExecutionPhase.Waiting].includes(current.phase))
-      )
+          [ExecutionPhase.Running, ExecutionPhase.Parked, ExecutionPhase.Waiting].includes(
+            current.phase,
+          ))
+      ) {
         result.set(task.id, { finding: current.reviewFinding });
+      }
     }
     return result;
   } finally {
@@ -218,11 +255,20 @@ export class ExecutionStore {
     readonly directory = stateDirectory(),
     readOnly = false,
   ) {
-    if (!readOnly) mkdirSync(directory, { recursive: true, mode: 0o700 });
-    this.db = new Database(join(directory, "runtime.sqlite"), readOnly ? { readonly: true } : { create: true });
+    if (!readOnly) {
+      mkdirSync(directory, { recursive: true, mode: 0o700 });
+    }
+
+    this.db = new Database(
+      join(directory, "runtime.sqlite"),
+      readOnly ? { readonly: true } : { create: true },
+    );
     this.observation = new RuntimeObservation(this.db);
     this.db.run("PRAGMA busy_timeout=5000");
-    if (readOnly) return;
+    if (readOnly) {
+      return;
+    }
+
     this.db.run(
       "CREATE TABLE IF NOT EXISTS records (kind TEXT NOT NULL,id TEXT NOT NULL,record TEXT NOT NULL,PRIMARY KEY(kind,id))",
     );
@@ -257,7 +303,10 @@ export class ExecutionStore {
   }
   private read(kind: string, id: string): unknown {
     const result = this.db.query("SELECT record FROM records WHERE kind=? AND id=?").get(kind, id);
-    return result === null ? undefined : JSON.parse(z.object({ record: z.string() }).parse(result).record);
+
+    return result === null
+      ? undefined
+      : JSON.parse(z.object({ record: z.string() }).parse(result).record);
   }
   private rows(kind: string): unknown[] {
     return this.db
@@ -270,7 +319,9 @@ export class ExecutionStore {
   }
   private save(kind: string, id: string, record: unknown): void {
     this.db
-      .query("INSERT INTO records VALUES (?,?,?) ON CONFLICT(kind,id) DO UPDATE SET record=excluded.record")
+      .query(
+        "INSERT INTO records VALUES (?,?,?) ON CONFLICT(kind,id) DO UPDATE SET record=excluded.record",
+      )
       .run(kind, id, JSON.stringify(record));
   }
   projects(): RuntimeProject[] {
@@ -281,11 +332,19 @@ export class ExecutionStore {
   }
   validateEnrollment(input: RuntimeProject): RuntimeProject {
     const project = { ...input, root: realpathSync(input.root) };
-    const current = this.projects().find((item) => item.id === project.id || item.root === project.root);
-    if (current && (current.root !== project.root || current.id !== project.id))
+    const current = this.projects().find(
+      (item) => item.id === project.id || item.root === project.root,
+    );
+    if (current && (current.root !== project.root || current.id !== project.id)) {
       throw new Error("Project identity is already enrolled with a different repository");
-    if (current && "claimLabel" in current && current.claimLabel !== undefined)
-      throw new Error("Legacy project has a retained claim label; reconcile its claim scope before reenrollment");
+    }
+
+    if (current && "claimLabel" in current && current.claimLabel !== undefined) {
+      throw new Error(
+        "Legacy project has a retained claim label; reconcile its claim scope before reenrollment",
+      );
+    }
+
     if (
       current &&
       !isDeepStrictEqual(
@@ -301,12 +360,16 @@ export class ExecutionStore {
         },
       ) &&
       this.attempts().some(
-        (row) => row.project === current.id && ![ExecutionPhase.Complete, ExecutionPhase.Retired].includes(row.phase),
+        (row) =>
+          row.project === current.id &&
+          ![ExecutionPhase.Complete, ExecutionPhase.Retired].includes(row.phase),
       )
-    )
+    ) {
       throw new Error(
         "Retained attempts pin this project's authority; reconcile them before reenrollment with changed settings",
       );
+    }
+
     return projectSchema.parse(project);
   }
   enroll(input: RuntimeProject): void {
@@ -331,7 +394,12 @@ export class ExecutionStore {
   liveStatusAttempts() {
     return this.db
       .query<
-        { id: string; phase: ExecutionPhase.Running | ExecutionPhase.Reviewing; pid: number; started: string },
+        {
+          id: string;
+          phase: ExecutionPhase.Running | ExecutionPhase.Reviewing;
+          pid: number;
+          started: string;
+        },
         [ExecutionPhase, ExecutionPhase]
       >(
         `SELECT id, json_extract(record, '$.phase') AS phase, json_extract(record, '$.pid') AS pid,
@@ -343,7 +411,10 @@ export class ExecutionStore {
   }
   dashboardAttempts(limit: number, maxRecordBytes: number): Execution[] {
     return this.db
-      .query<{ record: string }, [number, ExecutionPhase, ExecutionPhase, ExecutionPhase, ExecutionPhase, number]>(
+      .query<
+        { record: string },
+        [number, ExecutionPhase, ExecutionPhase, ExecutionPhase, ExecutionPhase, number]
+      >(
         `SELECT record FROM (
            SELECT rowid, record FROM records WHERE kind='attempt' AND length(CAST(record AS BLOB))<=?
            ORDER BY CASE
@@ -394,7 +465,10 @@ export class ExecutionStore {
             ExecutionPhase.Parked,
           ].includes(row.phase),
       );
-      if (holders.length >= limit) return false;
+      if (holders.length >= limit) {
+        return false;
+      }
+
       const row = this.attempt(id);
       update(row);
       this.saveAttempt(row);
@@ -412,23 +486,33 @@ export class ExecutionStore {
   }
   reserveAllocation(owner: AllocationOwner, expected: string | undefined): boolean {
     return this.transaction(() => {
-      if (this.allocationOwner()?.id !== expected) return false;
+      if (this.allocationOwner()?.id !== expected) {
+        return false;
+      }
+
       this.save("allocation", "owner", allocationOwnerSchema.parse(owner));
       return true;
     });
   }
   releaseAllocation(id: string): void {
     this.transaction(() => {
-      if (this.allocationOwner()?.id === id)
+      if (this.allocationOwner()?.id === id) {
         this.db.query("DELETE FROM records WHERE kind='allocation' AND id='owner'").run();
+      }
     });
   }
   override(project: string): MergeOverride | undefined {
     return mergeOverrideSchema.optional().parse(this.read("merge", project));
   }
-  setOverride(project: string, override: MergeOverride | undefined, audit?: { actor: string; reason: string }): void {
-    if (!override && (!audit || audit.reason.trim().length === 0))
+  setOverride(
+    project: string,
+    override: MergeOverride | undefined,
+    audit?: { actor: string; reason: string },
+  ): void {
+    if (!override && (!audit || audit.reason.trim().length === 0)) {
       throw new Error("Record who cleared the project override and why");
+    }
+
     this.transaction(() => {
       this.db.query("INSERT INTO journal(kind,id,record) VALUES (?,?,?)").run(
         "merge",
@@ -440,8 +524,11 @@ export class ExecutionStore {
           at: new Date().toISOString(),
         }),
       );
-      if (!override) this.db.query("DELETE FROM records WHERE kind='merge' AND id=?").run(project);
-      else this.save("merge", project, mergeOverrideSchema.parse(override));
+      if (!override) {
+        this.db.query("DELETE FROM records WHERE kind='merge' AND id=?").run(project);
+      } else {
+        this.save("merge", project, mergeOverrideSchema.parse(override));
+      }
     });
   }
   guidanceImport(key: string): unknown {
@@ -451,7 +538,9 @@ export class ExecutionStore {
     this.save("guidance-import", key, documents);
   }
   recordGuidance(id: string, receipt: unknown): void {
-    this.db.query("INSERT INTO journal(kind,id,record) VALUES ('guidance',?,?)").run(id, JSON.stringify(receipt));
+    this.db
+      .query("INSERT INTO journal(kind,id,record) VALUES ('guidance',?,?)")
+      .run(id, JSON.stringify(receipt));
   }
   guidance(id: string) {
     return guidanceBinding.optional().parse(this.read("guidance", id));
@@ -459,8 +548,10 @@ export class ExecutionStore {
   saveGuidance(id: string, binding: NonNullable<Execution["guidance"]>): void {
     this.transaction(() => {
       const prior = this.guidance(id);
-      if (prior && !isDeepStrictEqual(prior, binding))
+      if (prior && !isDeepStrictEqual(prior, binding)) {
         throw new Error("This work already has a different guidance binding");
+      }
+
       this.save("guidance", id, binding);
     });
   }
@@ -473,9 +564,15 @@ export class ExecutionStore {
         "SELECT id, record FROM records WHERE kind='handoff' AND (json_extract(record,'$.project') IS NULL OR json_extract(record,'$.project')=?) AND EXISTS (SELECT 1 FROM json_each(record,'$.ids') WHERE key!='root' AND value=?)",
       )
       .all(project, bead);
-    if (rows.length > 1) throw new Error("Multiple handoff receipts identify this bead");
+    if (rows.length > 1) {
+      throw new Error("Multiple handoff receipts identify this bead");
+    }
+
     const row = rows[0];
-    if (row === undefined) return undefined;
+    if (row === undefined) {
+      return undefined;
+    }
+
     const { id, record } = z.object({ id: z.uuid(), record: z.string() }).parse(row);
     return { id, ...storedHandoffIntentSchema.parse(JSON.parse(record)) };
   }
@@ -483,6 +580,7 @@ export class ExecutionStore {
     this.save("handoff", id, value);
   }
 }
+
 /** An intentional no-command receipt records completion, not an independent review verdict. */
 export function completedWithoutExecutable(attempt: Execution): boolean {
   return (
@@ -495,6 +593,7 @@ export function completedWithoutExecutable(attempt: Execution): boolean {
 
 export function acceptedVerification(attempt: Execution): boolean {
   const verification = attempt.verification;
+
   return (
     verification !== undefined &&
     attempt.verifier?.phase === VerificationPhase.Complete &&

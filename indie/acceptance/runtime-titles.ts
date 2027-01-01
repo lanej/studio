@@ -33,18 +33,30 @@ const panesSchema = z.array(
 );
 const panes = async () =>
   panesSchema.parse(
-    JSON.parse(await run(binary, ["--session", session, "action", "list-panes", "--json"], { timeout: 5000 })),
+    JSON.parse(
+      await run(binary, ["--session", session, "action", "list-panes", "--json"], {
+        timeout: 5000,
+      }),
+    ),
   );
 
 const escapeCode = "\x1b";
 const bell = "\x07";
-const titles = new RegExp(`${escapeCode}\\]0;([^${bell}${escapeCode}]*)(?:${bell}|${escapeCode}\\\\)`, "gu");
+const titles = new RegExp(
+  `${escapeCode}\\]0;([^${bell}${escapeCode}]*)(?:${bell}|${escapeCode}\\\\)`,
+  "gu",
+);
 const windowTitle = () => [...terminal.output.toString().matchAll(titles)].at(-1)?.[1] ?? "";
 const dashboardTitle = `${session} | Runtime Status`;
-const currentOutput = (marker: string, offset = 0) => terminal.output.subarray(offset).includes(marker);
+const currentOutput = (marker: string, offset = 0) =>
+  terminal.output.subarray(offset).includes(marker);
 const send = (value: string) => terminal.send(value);
+
 async function save(suffix?: string): Promise<void> {
-  if (capture.length === 0) return;
+  if (capture.length === 0) {
+    return;
+  }
+
   const { dir, name } = parse(capture);
   const path = suffix === undefined ? capture : join(dir, `${name}.${suffix}.ansi`);
   await writeFile(path, terminal.output);
@@ -53,20 +65,28 @@ async function save(suffix?: string): Promise<void> {
 let failure: unknown;
 try {
   await terminal.until("native client attached", () => currentOutput("Studio Runtime"));
-  const dashboard = (await panes()).find(({ title, is_plugin }) => title === "Runtime Status" && !is_plugin);
+  const dashboard = (await panes()).find(
+    ({ title, is_plugin }) => title === "Runtime Status" && !is_plugin,
+  );
   assert.ok(dashboard);
   if (config === "dotfiles") {
     let lastOffset = 0;
     for (let count = 0; count < 12; count += 1) {
       const current = windowTitle();
-      if (current === dashboardTitle) break;
+      if (current === dashboardTitle) {
+        break;
+      }
+
       const offset = terminal.output.length;
       if (
         currentOutput("(y/n)", lastOffset) &&
         ["copy-hop", "command-prompt", "pane-navigation"].some((name) => current.includes(name))
-      )
+      ) {
         await send("n");
-      else await send("\x06\t");
+      } else {
+        await send("\x06\t");
+      }
+
       await terminal.pty.pump(250);
       lastOffset = offset;
     }
@@ -74,7 +94,11 @@ try {
     const coordinate = `${String(dashboard.pane_x + 2)};${String(dashboard.pane_y + 1)}`;
     await send(`${escapeCode}[<0;${coordinate}M${escapeCode}[<0;${coordinate}m`);
   }
-  await terminal.until("runtime dashboard focused before jump", () => windowTitle() === dashboardTitle);
+
+  await terminal.until(
+    "runtime dashboard focused before jump",
+    () => windowTitle() === dashboardTitle,
+  );
   await send("r");
   const phase = title.startsWith("Review ") ? "Reviewing" : "Running";
   await terminal.until(
@@ -83,22 +107,37 @@ try {
   );
   await send(`${escapeCode}[H${"j".repeat(row)}`);
   await send("v");
-  await terminal.until("live transcript opens", () => currentOutput("Esc back") && currentOutput("Live"));
+  await terminal.until(
+    "live transcript opens",
+    () => currentOutput("Esc back") && currentOutput("Live"),
+  );
   if (stage === "review") {
     await terminal.until(
       "dashboard shows the Sage Midnight Pi tool card",
       () => currentOutput("more lines") && currentOutput(`${escapeCode}[48;2;18;29;24m`),
     );
-    await terminal.until("worker guidance accepted before review", () => currentOutput("Accepted by Pi"));
+    await terminal.until("worker guidance accepted before review", () =>
+      currentOutput("Accepted by Pi"),
+    );
   }
+
   await save("view");
   let offset = terminal.output.length;
   await send(escapeCode);
   await terminal.until("dashboard restored", () => currentOutput("o pane", offset));
   await send("o");
-  await terminal.until(`dashboard jumped to ${title}`, () => windowTitle() === `${session} | ${title}`);
-  assert.ok((await panes()).some(({ id, is_focused, is_plugin }) => id === paneId && is_focused && !is_plugin));
-  await terminal.until("pane shows the same Pi transcript controls", () => currentOutput("Esc close view"));
+  await terminal.until(
+    `dashboard jumped to ${title}`,
+    () => windowTitle() === `${session} | ${title}`,
+  );
+  assert.ok(
+    (await panes()).some(
+      ({ id, is_focused, is_plugin }) => id === paneId && is_focused && !is_plugin,
+    ),
+  );
+  await terminal.until("pane shows the same Pi transcript controls", () =>
+    currentOutput("Esc close view"),
+  );
   if (stage === "worker") {
     await terminal.until("worker initialized as unattended", () => currentOutput("Unattended"));
     await send("a");
@@ -131,12 +170,16 @@ try {
       currentOutput("unrelated verified progress", offset),
     );
   }
+
   await save();
   if (stage === "review") {
     await send(escapeCode);
     await terminal.until(
       "review pane closed without aborting the in-flight review",
-      async () => !(await panes()).some(({ id, is_plugin, exited }) => id === paneId && !is_plugin && !exited),
+      async () =>
+        !(await panes()).some(
+          ({ id, is_plugin, exited }) => id === paneId && !is_plugin && !exited,
+        ),
     );
   }
 } catch (error) {
@@ -148,8 +191,14 @@ try {
 try {
   await terminal.terminate();
 } catch (error) {
-  if (failure === undefined) failure = error;
-  else console.error("Could not settle the attached fixture client", error);
+  if (failure === undefined) {
+    failure = error;
+  } else {
+    console.error("Could not settle the attached fixture client", error);
+  }
 }
-if (failure !== undefined)
-  throw failure instanceof Error ? failure : new Error("Native runtime title acceptance failed", { cause: failure });
+if (failure !== undefined) {
+  throw failure instanceof Error
+    ? failure
+    : new Error("Native runtime title acceptance failed", { cause: failure });
+}

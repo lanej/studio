@@ -25,14 +25,17 @@ const relationshipSchema = z.object({
 export function registerSessionForks(pi: ExtensionAPI): void {
   pi.on("session_before_fork", (event, ctx) => {
     const path = ctx.sessionManager.getSessionFile();
-    if (path !== undefined)
+    if (path !== undefined) {
       forkPoints.set(
         path,
-        event.position === "at" ? event.entryId : (ctx.sessionManager.getEntry(event.entryId)?.parentId ?? null),
+        event.position === "at"
+          ? event.entryId
+          : (ctx.sessionManager.getEntry(event.entryId)?.parentId ?? null),
       );
+    }
   });
   pi.on("session_start", (event, ctx) => {
-    if (event.reason === "fork" && event.previousSessionFile !== undefined)
+    if (event.reason === "fork" && event.previousSessionFile !== undefined) {
       pi.appendEntry(relationshipType, {
         session: ctx.sessionManager.getSessionId(),
         parent: event.previousSessionFile,
@@ -40,9 +43,17 @@ export function registerSessionForks(pi: ExtensionAPI): void {
           ? forkPoints.get(event.previousSessionFile)
           : ctx.sessionManager.getLeafId(),
       });
-    if (event.previousSessionFile !== undefined) forkPoints.delete(event.previousSessionFile);
+    }
+
+    if (event.previousSessionFile !== undefined) {
+      forkPoints.delete(event.previousSessionFile);
+    }
+
     const relationship = ctx.sessionManager.getEntries().findLast((entry) => {
-      if (!isEntry(entry, PiEntryType.Custom) || entry.customType !== relationshipType) return false;
+      if (!isEntry(entry, PiEntryType.Custom) || entry.customType !== relationshipType) {
+        return false;
+      }
+
       const parsed = relationshipSchema.safeParse(entry.data);
       return parsed.success && parsed.data.session === ctx.sessionManager.getSessionId();
     });
@@ -61,8 +72,12 @@ export function registerSessionForks(pi: ExtensionAPI): void {
 
 export function hasUncertainChildWork(ctx: ExtensionContext): boolean {
   const session = ctx.sessionManager.getSessionId();
+
   return ctx.sessionManager.getEntries().some((entry) => {
-    if (!isEntry(entry, PiEntryType.Custom) || entry.customType !== childWorkType) return false;
+    if (!isEntry(entry, PiEntryType.Custom) || entry.customType !== childWorkType) {
+      return false;
+    }
+
     const marker = childWorkSchema.safeParse(entry.data);
     return marker.success && marker.data.session === session;
   });
@@ -113,11 +128,16 @@ export function registerPromptLoops(
     ctx: ExtensionContext,
     definition?: { prompt: string; cadenceMs: number },
   ): Promise<PromptLoop> => {
-    if (!eligible(ctx, true))
+    if (!eligible(ctx, true)) {
       throw new Error(
         "Loops require an ordinary foreground persistent Studio conversation without active task or activation fences",
       );
-    if (controller) return controller;
+    }
+
+    if (controller) {
+      return controller;
+    }
+
     const storage = store ?? new LoopStore();
     store = storage;
     const session = ctx.sessionManager.getSessionId();
@@ -130,13 +150,20 @@ export function registerPromptLoops(
         try {
           process.kill(previous.owner.pid, 0);
         } catch (cause) {
-          if (z.object({ code: z.literal("ESRCH") }).safeParse(cause).success) live = false;
-          else throw error;
+          if (z.object({ code: z.literal("ESRCH") }).safeParse(cause).success) {
+            live = false;
+          } else {
+            throw error;
+          }
         }
       }
-      if (live)
-        throw new Error(`Loop already owned by live process ${String(previous.owner.pid)}; stop it there first`);
+      if (live) {
+        throw new Error(
+          `Loop already owned by live process ${String(previous.owner.pid)}; stop it there first`,
+        );
+      }
     }
+
     const identity = {
       pid: process.pid,
       started: await processStart(process.pid),
@@ -160,7 +187,10 @@ export function registerPromptLoops(
             reason: "Configured",
             owner: null,
           });
-    if (!record) throw new Error("Configure first: /loop configure SECONDS PROMPT");
+    if (!record) {
+      throw new Error("Configure first: /loop configure SECONDS PROMPT");
+    }
+
     const claimed = storage.save(
       {
         ...record,
@@ -191,6 +221,7 @@ export function registerPromptLoops(
       schedule: (callback, milliseconds) => {
         const timer = setTimeout(callback, milliseconds);
         timer.unref();
+
         return () => {
           clearTimeout(timer);
         };
@@ -203,22 +234,32 @@ export function registerPromptLoops(
     context = ctx;
     dialogs = 0;
     ctx.ui.setStatus("studio-loop", undefined);
-    if (ctx.mode !== "tui" || blocked(ctx)) return;
+    if (ctx.mode !== "tui" || blocked(ctx)) {
+      return;
+    }
+
     removeTerminalInput = ctx.ui.onTerminalInput(() => {
       // Pi's built-in selectors expose no public prompt lifecycle. Pause before
       // any native input handler can replace the editor, including remapped keys.
-      if (controller?.current.state === "running")
+      if (controller?.current.state === "running") {
         controller.pause("Paused for session interaction; inspect /loop status and resume");
+      }
+
       return undefined;
     });
-    if (!existsSync(join(stateDirectory(), "prompt-loops.sqlite"))) return;
+    if (!existsSync(join(stateDirectory(), "prompt-loops.sqlite"))) {
+      return;
+    }
+
     // A fresh extension runtime must never revive persisted running authority.
     const storage = new LoopStore();
     try {
       const record = storage.get(ctx.sessionManager.getSessionId());
       if (record) {
         display(record);
-        if (!blocked(ctx)) await claim(ctx);
+        if (!blocked(ctx)) {
+          await claim(ctx);
+        }
       }
     } catch (error) {
       ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
@@ -233,6 +274,7 @@ export function registerPromptLoops(
   pi.on("session_before_fork", (_event, ctx) => {
     controller?.pause("Fork navigation; explicit resume required");
     const saved = store?.get(ctx.sessionManager.getSessionId());
+
     return !ctx.isIdle() ||
       ctx.hasPendingMessages() ||
       dialogs > 0 ||
@@ -257,13 +299,16 @@ export function registerPromptLoops(
       controller?.pause("Managed delegation started");
       return;
     }
+
     if (couldStartChild(event.toolName)) {
       // Bind uncertainty before the tool effect to its origin, even when the
       // operator later switches sessions or navigates before this marker.
-      if (!hasUncertainChildWork(ctx))
+      if (!hasUncertainChildWork(ctx)) {
         pi.appendEntry(childWorkType, {
           session: ctx.sessionManager.getSessionId(),
         });
+      }
+
       controller?.pause("Child work may remain active; start a new session before looping");
     }
   });
@@ -292,6 +337,7 @@ export function registerPromptLoops(
           ctx.ui.notify("No loop configured. /loop configure SECONDS PROMPT", "info");
           return;
         }
+
         inspected = record.revision;
         ctx.ui.notify(
           `Loop ${record.state}\nPrompt: ${record.prompt}\nTarget: ${record.session}\nCadence: ${String(record.cadenceMs / 1000)}s after settlement\nSettled iterations: ${String(record.count)}\n${record.reason}\n${record.intent === null ? "No uncertain iteration" : `Uncertain/pending iteration #${String(record.intent.ordinal)}: ${record.intent.id}; inspection does not prove provider completion`}\n/loop start · /loop stop · /loop resume inspected`,
@@ -299,30 +345,56 @@ export function registerPromptLoops(
         );
         return;
       }
+
       const configuration = /^configure\s+(\S+)\s+([\s\S]+)$/u.exec(text);
       if (configuration !== null) {
         const cadenceMs = Number(configuration[1]) * 1000;
         const prompt = configuration[2]?.trim() ?? "";
-        if (!Number.isSafeInteger(cadenceMs) || cadenceMs <= 0 || cadenceMs > 2_147_483_647 || prompt.length === 0)
-          throw new Error("Use a nonempty prompt and positive cadence in seconds (maximum 2147483)");
+        if (
+          !Number.isSafeInteger(cadenceMs) ||
+          cadenceMs <= 0 ||
+          cadenceMs > 2_147_483_647 ||
+          prompt.length === 0
+        ) {
+          throw new Error(
+            "Use a nonempty prompt and positive cadence in seconds (maximum 2147483)",
+          );
+        }
+
         const loop = await claim(ctx, { prompt, cadenceMs });
         loop.configure(prompt, cadenceMs);
         return;
       }
+
       if (text === "stop" && controller) {
         controller.stop();
         return;
       }
+
       const loop = await claim(ctx);
-      if (text === "start") loop.start();
-      else if (text === "resume inspected") {
-        if (loop.current.intent !== null && (!ctx.isIdle() || ctx.hasPendingMessages() || dialogs > 0))
-          throw new Error("Wait for current work and queued input to settle before inspecting and resuming");
-        if (inspected !== loop.current.revision)
+      if (text === "start") {
+        loop.start();
+      } else if (text === "resume inspected") {
+        if (
+          loop.current.intent !== null &&
+          (!ctx.isIdle() || ctx.hasPendingMessages() || dialogs > 0)
+        ) {
+          throw new Error(
+            "Wait for current work and queued input to settle before inspecting and resuming",
+          );
+        }
+
+        if (inspected !== loop.current.revision) {
           throw new Error("Read /loop status immediately before /loop resume inspected");
+        }
+
         loop.resume();
         inspected = undefined;
-      } else throw new Error("Use /loop configure SECONDS PROMPT | start | status | stop | resume inspected");
+      } else {
+        throw new Error(
+          "Use /loop configure SECONDS PROMPT | start | status | stop | resume inspected",
+        );
+      }
     },
   });
 }

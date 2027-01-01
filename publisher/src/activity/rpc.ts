@@ -43,7 +43,10 @@ function wireReport(report: ActivityReport) {
 }
 
 function fromWire(input: WireInput | undefined): unknown {
-  if (input === undefined) throw new ConnectError("Activity report is required", Code.InvalidArgument);
+  if (input === undefined) {
+    throw new ConnectError("Activity report is required", Code.InvalidArgument);
+  }
+
   return {
     ...input,
     name: Object.entries(activityNames).find(([, value]) => value === input.name)?.[0],
@@ -62,26 +65,47 @@ export function activityRoutes(
       try {
         return { activity: wireReport(store.record(fromWire(request.report))) };
       } catch (error) {
-        if (error instanceof ConnectError) throw error;
-        if (error instanceof Error && error.message.startsWith("Invalid"))
+        if (error instanceof ConnectError) {
+          throw error;
+        }
+
+        if (error instanceof Error && error.message.startsWith("Invalid")) {
           throw new ConnectError(error.message, Code.InvalidArgument);
-        if (error instanceof Error && error.message.startsWith("Activity request ID already used"))
+        }
+
+        if (
+          error instanceof Error &&
+          error.message.startsWith("Activity request ID already used")
+        ) {
           throw new ConnectError(error.message, Code.AlreadyExists);
+        }
+
         throw new ConnectError("Activity recording failed", Code.Internal);
       }
     },
     listActivity(request: ListActivityRequest) {
-      if (request.limit > 200 || (request.limit !== 0 && request.beforeSequence === undefined))
-        throw new ConnectError("Activity limit requires a recent cursor and must be at most 200", Code.InvalidArgument);
+      if (request.limit > 200 || (request.limit !== 0 && request.beforeSequence === undefined)) {
+        throw new ConnectError(
+          "Activity limit requires a recent cursor and must be at most 200",
+          Code.InvalidArgument,
+        );
+      }
+
       if (request.beforeSequence !== undefined) {
-        if (request.afterSequence !== 0n)
+        if (request.afterSequence !== 0n) {
           throw new ConnectError("Activity cursors cannot be combined", Code.InvalidArgument);
-        const before = request.beforeSequence === 0n ? BigInt(sequence()) + 1n : request.beforeSequence;
-        if (before < 0n || before > BigInt(sequence()) + 1n)
+        }
+
+        const before =
+          request.beforeSequence === 0n ? BigInt(sequence()) + 1n : request.beforeSequence;
+        if (before < 0n || before > BigInt(sequence()) + 1n) {
           throw new ConnectError("Activity cursor is outside retained history", Code.OutOfRange);
+        }
+
         const rows = recent(Number(before)),
           page = rows.slice(0, request.limit === 0 ? 200 : request.limit),
           next = page.at(-1)?.sequence ?? 0n;
+
         return {
           activities: store
             .list(0, Number(before))
@@ -92,16 +116,22 @@ export function activityRoutes(
           hasMore: rows.length > page.length,
         };
       }
-      if (request.afterSequence < 0n || request.afterSequence > BigInt(sequence()))
+
+      if (request.afterSequence < 0n || request.afterSequence > BigInt(sequence())) {
         throw new ConnectError("Activity cursor is outside retained history", Code.OutOfRange);
+      }
+
       const page = events(Number(request.afterSequence));
       const next = page.at(-1)?.sequence ?? request.afterSequence;
+
       return {
         activities: store
           .list(Number(request.afterSequence))
           .filter((entry) => BigInt(entry.sequence) <= next)
           .map(wireReport),
-        events: page.filter((entry) => entry.kind !== "agent_activity" && entry.kind !== "progress"),
+        events: page.filter(
+          (entry) => entry.kind !== "agent_activity" && entry.kind !== "progress",
+        ),
         nextSequence: next,
         hasMore: next < BigInt(sequence()),
       };

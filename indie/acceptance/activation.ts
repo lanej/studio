@@ -56,7 +56,9 @@ for (const kind of ["mapped", "selected"]) {
   assert.throws(() => runInNewContext(`${hostSource}\n${call}`, boundary), /changed/u);
   assert.equal(closed, 1, "Host image descriptor must close on refusal");
 }
-const temporary = await mkdtemp(join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), "st-act-"));
+const temporary = await mkdtemp(
+  join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), "st-act-"),
+);
 const prefix = join(temporary, "prefix");
 const state = join(temporary, "state");
 const agent = join(temporary, "agent");
@@ -97,6 +99,7 @@ const nativeTarget = z.object({
   ),
   checkpoint: z.object({ state: z.string(), run_id: z.uuid() }).optional(),
 });
+
 type Target = z.infer<typeof nativeTarget>;
 
 async function control(path: string, request: object): Promise<Target> {
@@ -105,12 +108,19 @@ async function control(path: string, request: object): Promise<Target> {
     let buffer = "";
     let settled = false;
     const finish = (error?: Error, value?: Target): void => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
+
       settled = true;
       connection.destroy();
-      if (error) reject(error);
-      else if (value) resolve(value);
-      else reject(new Error("Missing native response"));
+      if (error) {
+        reject(error);
+      } else if (value) {
+        resolve(value);
+      } else {
+        reject(new Error("Missing native response"));
+      }
     };
     connection.setTimeout(60_000, () => {
       finish(new Error("Native checkpoint timed out"));
@@ -122,11 +132,16 @@ async function control(path: string, request: object): Promise<Target> {
       finish(error);
     });
     connection.on("close", () => {
-      if (!settled) finish(new Error("Native response was lost"));
+      if (!settled) {
+        finish(new Error("Native response was lost"));
+      }
     });
     connection.on("data", (chunk: Buffer) => {
       buffer += chunk.toString("utf8");
-      if (!buffer.includes("\n")) return;
+      if (!buffer.includes("\n")) {
+        return;
+      }
+
       try {
         const value: unknown = JSON.parse(buffer.slice(0, buffer.indexOf("\n")));
         const error = z.object({ error: z.string() }).safeParse(value);
@@ -134,6 +149,7 @@ async function control(path: string, request: object): Promise<Target> {
           finish(new Error(error.data.error));
           return;
         }
+
         const result = z
           .object({
             schema_version: z.literal(1),
@@ -150,7 +166,10 @@ async function control(path: string, request: object): Promise<Target> {
 
 class Host {
   readonly child: ChildProcessWithoutNullStreams;
-  private readonly pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+  private readonly pending = new Map<
+    string,
+    { resolve: (value: unknown) => void; reject: (error: Error) => void }
+  >();
   errors = "";
   constructor(launcher: string, args: string[], environment: NodeJS.ProcessEnv = env) {
     this.child = spawn(launcher, args, {
@@ -164,23 +183,36 @@ class Host {
     createInterface({ input: this.child.stdout }).on("line", (line) => {
       const value: unknown = JSON.parse(line);
       const response = z.looseObject({ id: z.string(), success: z.boolean() }).safeParse(value);
-      if (!response.success) return;
+      if (!response.success) {
+        return;
+      }
+
       const waiting = this.pending.get(response.data.id);
-      if (!waiting) return;
+      if (!waiting) {
+        return;
+      }
+
       this.pending.delete(response.data.id);
-      if (response.data.success) waiting.resolve(value);
-      else waiting.reject(new Error(JSON.stringify(value)));
+      if (response.data.success) {
+        waiting.resolve(value);
+      } else {
+        waiting.reject(new Error(JSON.stringify(value)));
+      }
     });
   }
   async rpc(type: string, extra: object = {}): Promise<unknown> {
     const id = randomUUID();
+
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       this.child.stdin.write(`${JSON.stringify({ id, type, ...extra })}\n`);
     });
   }
   async stop(): Promise<void> {
-    if (this.child.exitCode !== null || this.child.signalCode !== null) return;
+    if (this.child.exitCode !== null || this.child.signalCode !== null) {
+      return;
+    }
+
     this.child.kill("SIGTERM");
     await new Promise<void>((resolve) => {
       this.child.once("close", () => {
@@ -190,22 +222,30 @@ class Host {
   }
 }
 
-async function record(pid: number): Promise<{ socket: string; process: z.infer<typeof processSchema> }> {
+async function record(
+  pid: number,
+): Promise<{ socket: string; process: z.infer<typeof processSchema> }> {
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
     try {
       for (const name of await readdir(join(state, "activation"))) {
-        if (!name.endsWith(".json")) continue;
+        if (!name.endsWith(".json")) {
+          continue;
+        }
+
         const value = z
           .object({ socket: z.string(), process: processSchema })
           .parse(JSON.parse(await readFile(join(state, "activation", name), "utf8")));
-        if (value.process.pid === pid) return value;
+        if (value.process.pid === pid) {
+          return value;
+        }
       }
     } catch (error) {
       if (z.object({ code: z.literal("ENOENT") }).safeParse(error).success) {
         await delay(20);
         continue;
       }
+
       throw error;
     }
     await delay(20);
@@ -221,6 +261,7 @@ const provider = createServer((request, response) => {
     response.end();
     return;
   }
+
   requests++;
   response.writeHead(200, { "Content-Type": "text/event-stream" });
   response.write(
@@ -234,7 +275,8 @@ const provider = createServer((request, response) => {
           index: 0,
           delta: {
             role: "assistant",
-            content: requests === 1 ? "Native branch fixture is ready." : "interrupted fixture output",
+            content:
+              requests === 1 ? "Native branch fixture is ready." : "interrupted fixture output",
           },
           finish_reason: requests === 1 ? "stop" : null,
         },
@@ -250,7 +292,10 @@ await new Promise<void>((resolve) => {
   provider.listen(0, "127.0.0.1", resolve);
 });
 const address = provider.address();
-if (address === null || typeof address === "string") throw new Error("Fixture provider did not bind a port");
+if (address === null || typeof address === "string") {
+  throw new Error("Fixture provider did not bind a port");
+}
+
 let background: Host | undefined;
 let first: Host | undefined;
 let resumed: Host | undefined;
@@ -276,7 +321,11 @@ try {
   });
   const status = z
     .object({ installed_identity: z.string(), installed_release: z.string() })
-    .parse(JSON.parse(await run(process.execPath, [join(root, "scripts/lifecycle.mjs"), "status"], { env })));
+    .parse(
+      JSON.parse(
+        await run(process.execPath, [join(root, "scripts/lifecycle.mjs"), "status"], { env }),
+      ),
+    );
   const launcher = join(status.installed_release, "scripts/pi");
   const args = ["--mode", "rpc", "--offline", "--model", "fixture/tiny"];
   const delayedReply = join(temporary, "delayed-reply.js");
@@ -332,7 +381,10 @@ export default function (pi) {
     "--extension",
     delayedReply,
   ]);
-  if (first.child.pid === undefined) throw new Error("Native Pi host did not start");
+  if (first.child.pid === undefined) {
+    throw new Error("Native Pi host did not start");
+  }
+
   const published = await record(first.child.pid);
   const suspendedBash = first.rpc("bash", {
     command: "paused-native-bash-fixture",
@@ -409,7 +461,10 @@ export default function (pi) {
   await writeFile(releaseMarker, "settle");
   await pausedCommand;
   const runtimeConfig = join(temporary, "runtime.json");
-  await writeFile(runtimeConfig, JSON.stringify({ runtime: { enabled: true, pollMs: 1000, projects: [] } }));
+  await writeFile(
+    runtimeConfig,
+    JSON.stringify({ runtime: { enabled: true, pollMs: 1000, projects: [] } }),
+  );
   background = new Host(join(status.installed_release, "scripts/indie"), ["runtime", "serve"], {
     ...env,
     STUDIO_CONFIG: runtimeConfig,
@@ -423,12 +478,23 @@ export default function (pi) {
       .object({
         targets: z.array(z.object({ target: z.string(), ready: z.boolean() })),
       })
-      .parse(JSON.parse(await run(process.execPath, [join(root, "scripts/lifecycle.mjs"), "inventory"], { env })));
-    if (runtimeInventory.targets.some((target) => target.target.startsWith("runtime:supervisor:"))) break;
+      .parse(
+        JSON.parse(
+          await run(process.execPath, [join(root, "scripts/lifecycle.mjs"), "inventory"], { env }),
+        ),
+      );
+    if (
+      runtimeInventory.targets.some((target) => target.target.startsWith("runtime:supervisor:"))
+    ) {
+      break;
+    }
+
     await delay(20);
   }
   assert.ok(
-    runtimeInventory.targets.some((target) => target.target.startsWith("runtime:supervisor:") && !target.ready),
+    runtimeInventory.targets.some(
+      (target) => target.target.startsWith("runtime:supervisor:") && !target.ready,
+    ),
     background.errors,
   );
   await assert.rejects(
@@ -470,11 +536,14 @@ export default function (pi) {
   const seedDeadline = Date.now() + 10_000;
   let seedSettled = false;
   while (Date.now() < seedDeadline) {
-    const current = z.object({ data: z.object({ isStreaming: z.boolean() }) }).parse(await first.rpc("get_state"));
+    const current = z
+      .object({ data: z.object({ isStreaming: z.boolean() }) })
+      .parse(await first.rpc("get_state"));
     if (requestCount() === 1 && !current.data.isStreaming) {
       seedSettled = true;
       break;
     }
+
     await delay(20);
   }
   assert.ok(seedSettled, "The native seed conversation must finish before branching");
@@ -491,16 +560,23 @@ export default function (pi) {
     action: "inventory",
   });
   assert.equal(beforeOperation.sessions[0]?.branch_id, selectedBranch.selected);
-  const beforeTranscript = await readFile(z.string().parse(beforeOperation.sessions[0].transcript_path), "utf8");
+  const beforeTranscript = await readFile(
+    z.string().parse(beforeOperation.sessions[0].transcript_path),
+    "utf8",
+  );
   assert.equal(requestCount(), 1, "Branch selection must not invoke the provider");
   await first.rpc("prompt", {
     message: "Begin the controlled interrupted fixture operation.",
   });
   const deadline = Date.now() + 15_000;
-  while (requestCount() < 2 && Date.now() < deadline) await delay(20);
+  while (requestCount() < 2 && Date.now() < deadline) {
+    await delay(20);
+  }
   assert.equal(requestCount(), 2, first.errors);
   const nextSource = join(temporary, "next-source");
-  await run(process.execPath, ["--no-env-file", join(root, "scripts/export.ts"), nextSource], { env });
+  await run(process.execPath, ["--no-env-file", join(root, "scripts/export.ts"), nextSource], {
+    env,
+  });
   const nextReadme = join(nextSource, "README.md");
   await writeFile(
     nextReadme,
@@ -512,10 +588,17 @@ export default function (pi) {
     /Close Studio process \d+ before replacing its installation/u,
   );
   const replacementEnvironment = { ...env, STUDIO_PREFIX: join(temporary, "replacement") };
-  await run(process.execPath, [lifecycle, "build"], { env: replacementEnvironment, timeout: 180_000 });
+  await run(process.execPath, [lifecycle, "build"], {
+    env: replacementEnvironment,
+    timeout: 180_000,
+  });
   const replacement = z
     .object({ installed_identity: z.string(), installed_release: z.string() })
-    .parse(JSON.parse(await run(process.execPath, [lifecycle, "status"], { env: replacementEnvironment })));
+    .parse(
+      JSON.parse(
+        await run(process.execPath, [lifecycle, "status"], { env: replacementEnvironment }),
+      ),
+    );
   assert.notEqual(replacement.installed_identity, status.installed_identity);
   assert.equal(
     (await control(published.socket, { action: "verify" })).running_identity,
@@ -599,7 +682,11 @@ export default function (pi) {
   );
   await assert.rejects(readFile(fencedBash), { code: "ENOENT" });
   await control(published.socket, request);
-  assert.equal(requestCount(), 2, "repeated checkpoint observation must not replay the interrupted request");
+  assert.equal(
+    requestCount(),
+    2,
+    "repeated checkpoint observation must not replay the interrupted request",
+  );
   await control(published.socket, {
     action: "stop",
     expected_session: admitted.sessions[0],
@@ -623,6 +710,7 @@ export default function (pi) {
       resolve();
       return;
     }
+
     stoppedChild.once("close", () => {
       resolve();
     });
@@ -654,7 +742,10 @@ export default function (pi) {
     ],
     { ...env, STUDIO_CONFIG: restoreConfig, STUDIO_ACTIVATION_CHECKPOINT: retainedPath },
   );
-  if (resumed.child.pid === undefined) throw new Error("Restored native Pi host did not start");
+  if (resumed.child.pid === undefined) {
+    throw new Error("Restored native Pi host did not start");
+  }
+
   const newRecord = await record(resumed.child.pid);
   await resumed.rpc("prompt", { message: "/studio-activation-restore" });
   let restored = await control(newRecord.socket, { action: "verify" });
@@ -666,7 +757,10 @@ export default function (pi) {
   assert.equal(restored.ready, true, resumed.errors);
   assert.equal(restored.running_identity, replacement.installed_identity);
   const restoredSession = restored.sessions[0];
-  if (!restoredSession) throw new Error("The native restored session is missing");
+  if (!restoredSession) {
+    throw new Error("The native restored session is missing");
+  }
+
   assert.equal(restoredSession.session_id, retained.session.session_id);
   assert.equal(restoredSession.transcript_path, retained.session.transcript_path);
   assert.equal(restoredSession.branch_id, retained.session.branch_id);
@@ -690,7 +784,10 @@ export default function (pi) {
   const diagnostics = [first?.errors, background?.errors, resumed?.errors].filter(
     (message) => (message?.length ?? 0) > 0,
   );
-  if (diagnostics.length > 0) console.error(diagnostics.join("\n"));
+  if (diagnostics.length > 0) {
+    console.error(diagnostics.join("\n"));
+  }
+
   throw error;
 } finally {
   await background?.stop();

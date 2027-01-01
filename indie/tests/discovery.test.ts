@@ -29,7 +29,12 @@ import {
   runtimeProjectSchema,
   StudioProfile,
 } from "../config.ts";
-import { ExecutionStore, activeTaskReviews, executionSchema, ExecutionPhase } from "../execution/store.ts";
+import {
+  ExecutionStore,
+  activeTaskReviews,
+  executionSchema,
+  ExecutionPhase,
+} from "../execution/store.ts";
 import { retainClaim, writerFence } from "../execution/recovery.ts";
 import { handoffTarget, handoffWorkers } from "../execution/handoff.ts";
 import { ExecutionBeads } from "../execution/beads.ts";
@@ -58,25 +63,39 @@ await test("all projects use the same global model settings, including mixed pro
       integrations: { worktrees: { enabled: true } },
       profile: {
         ...exampleConfig.profile,
-        worker: { provider: DefaultProvider.BedrockMantle, model: "test-worker", reasoning: ReasoningLevel.Medium },
+        worker: {
+          provider: DefaultProvider.BedrockMantle,
+          model: "test-worker",
+          reasoning: ReasoningLevel.Medium,
+        },
       },
     });
     assert.equal(config.profile?.lead.provider, DefaultProvider.ChatGPTSubscription);
-    assert.equal(runtimeProjectSchema.safeParse({ ...projects[0], profile: StudioProfile.Work }).success, false);
+    assert.equal(
+      runtimeProjectSchema.safeParse({ ...projects[0], profile: StudioProfile.Work }).success,
+      false,
+    );
     const targets = records.map((record) => handoffTarget(config, record));
     assert.notEqual(targets[0]?.id, targets[1]?.id);
     assert.match(targets[0]?.profileDigest ?? "", /^[a-f0-9]{64}$/u);
     assert.equal(targets[0]?.profileDigest, targets[1]?.profileDigest);
-    for (const target of targets) assert.equal(target.profile, undefined);
+    for (const target of targets) {
+      assert.equal(target.profile, undefined);
+    }
     const changedMemory = configSchema.parse({
       ...config,
       profile: {
         ...config.profile,
-        memory: { provider: "memory-provider", model: "memory-model", reasoning: ReasoningLevel.Low },
+        memory: {
+          provider: "memory-provider",
+          model: "memory-model",
+          reasoning: ReasoningLevel.Low,
+        },
       },
     });
-    for (const record of records)
+    for (const record of records) {
       assert.equal(handoffTarget(changedMemory, record).profileDigest, targets[0]?.profileDigest);
+    }
     const draft = draftSchema.parse({
       summary: "Global worker",
       tasks: [
@@ -90,11 +109,16 @@ await test("all projects use the same global model settings, including mixed pro
       ],
     });
     assert.deepEqual(handoffWorkers(config, draft), {
-      first: { provider: DefaultProvider.BedrockMantle, model: "test-worker", reasoning: ReasoningLevel.High },
+      first: {
+        provider: DefaultProvider.BedrockMantle,
+        model: "test-worker",
+        reasoning: ReasoningLevel.High,
+      },
     });
     const changed = configSchema.parse({ ...config, profile: exampleConfig.profile });
-    for (const record of records)
+    for (const record of records) {
       assert.notEqual(handoffTarget(changed, record).profileDigest, targets[0]?.profileDigest);
+    }
   } finally {
     store.close();
     await rm(directory, { recursive: true, force: true });
@@ -233,7 +257,13 @@ await test("daily-driver Morris starts by title and resumes the picker selection
       modelsPath: null,
       refreshOnCreate: false,
     });
-    const runner = new ExtensionRunner(extensions, runtime, project, session, new ModelRegistry(modelRuntime));
+    const runner = new ExtensionRunner(
+      extensions,
+      runtime,
+      project,
+      session,
+      new ModelRegistry(modelRuntime),
+    );
     const messages: unknown[] = [];
     runtime.appendEntry = (type, data) => {
       session.appendCustomEntry(type, data);
@@ -268,12 +298,24 @@ await test("daily-driver Morris starts by title and resumes the picker selection
     assert.ok(morris !== undefined && picker !== undefined);
     assert.match(morris.description ?? "", /\/morris \[TITLE\]/u);
     assert.equal(runner.getCommand("socrates"), undefined);
-    const commandNames = ["morris", "morris-end", "morris-status", "morris-validate", "openspec", "spec-freeze"];
+    const commandNames = [
+      "morris",
+      "morris-end",
+      "morris-status",
+      "morris-validate",
+      "openspec",
+      "spec-freeze",
+    ];
     const toolNames = ["ask_user_question", "draft_specification"];
     assert.deepEqual(
       extensions
         .flatMap(({ commands }) => [...commands.keys()])
-        .filter((name) => /^(?:morris|socrates)(?:-|$)/u.test(name) || name === "spec-freeze" || name === "openspec")
+        .filter(
+          (name) =>
+            /^(?:morris|socrates)(?:-|$)/u.test(name) ||
+            name === "spec-freeze" ||
+            name === "openspec",
+        )
         .sort(),
       commandNames,
     );
@@ -288,8 +330,16 @@ await test("daily-driver Morris starts by title and resumes the picker selection
     await morris.handler("", ctx);
     const canonicalProject = await realpath(project);
     assert.deepEqual(
-      store.list(project).map(({ title, openSpec, specification }) => ({ title, openSpec, specification })),
-      [{ title: "Morris discovery", openSpec: { project: canonicalProject }, specification: undefined }],
+      store
+        .list(project)
+        .map(({ title, openSpec, specification }) => ({ title, openSpec, specification })),
+      [
+        {
+          title: "Morris discovery",
+          openSpec: { project: canonicalProject },
+          specification: undefined,
+        },
+      ],
     );
     const native = store.list(project);
     await morris.handler("", ctx);
@@ -349,7 +399,10 @@ await test("daily-driver Morris starts by title and resumes the picker selection
     const duplicateLabels = options.filter((label) => label.includes(title));
     assert.equal(new Set(duplicateLabels).size, 3);
     for (const [index, record] of records.entries()) {
-      if (record.title !== title || record.id === first.id) continue;
+      if (record.title !== title || record.id === first.id) {
+        continue;
+      }
+
       choice = index;
       await picker.handler("", ctx);
       const picked = session.getLeafEntry();
@@ -398,8 +451,12 @@ await test("daily-driver Morris starts by title and resumes the picker selection
     assert.equal(literal.title, first.id);
     assert.notEqual(literal.id, first.id);
   } finally {
-    if (previousState === undefined) delete process.env["STUDIO_STATE_DIR"];
-    else process.env["STUDIO_STATE_DIR"] = previousState;
+    if (previousState === undefined) {
+      delete process.env["STUDIO_STATE_DIR"];
+    } else {
+      process.env["STUDIO_STATE_DIR"] = previousState;
+    }
+
     store.close();
     await rm(directory, { recursive: true, force: true });
   }
@@ -500,7 +557,10 @@ await test("discovery approval freezes the displayed version before effects and 
         }),
       /handoff is pending/u,
     );
-    assert.throws(() => peer.beginHandoff(frozen, authority, undefined, false, workers), /already in progress/u);
+    assert.throws(
+      () => peer.beginHandoff(frozen, authority, undefined, false, workers),
+      /already in progress/u,
+    );
     assert.equal(peer.get(other.id).title, "Separate discovery");
     const retry = peer.beginHandoff(
       peer.get(discovery.id),
@@ -530,16 +590,24 @@ await test("discovery approval freezes the displayed version before effects and 
     );
     assert.throws(
       () =>
-        store.beginHandoff(store.get(discovery.id), authority, { pid: process.pid, started: "recovered-owner" }, true, {
-          first: { ...workers.first, model: "different-fast" },
-        }),
+        store.beginHandoff(
+          store.get(discovery.id),
+          authority,
+          { pid: process.pid, started: "recovered-owner" },
+          true,
+          {
+            first: { ...workers.first, model: "different-fast" },
+          },
+        ),
       /original project authority and draft, including worker selections/u,
     );
 
     peer.change(
       discovery.id,
       (record) => {
-        if (record.handoff) record.handoff.phase = HandoffPhase.Uncertain;
+        if (record.handoff) {
+          record.handoff.phase = HandoffPhase.Uncertain;
+        }
       },
       true,
     );
@@ -554,7 +622,9 @@ await test("discovery approval freezes the displayed version before effects and 
     const completed = peer.change(
       discovery.id,
       (record) => {
-        if (record.handoff) record.handoff.phase = HandoffPhase.Complete;
+        if (record.handoff) {
+          record.handoff.phase = HandoffPhase.Complete;
+        }
       },
       true,
     );
@@ -684,9 +754,15 @@ await test("review-only execution authority refuses mutation before contacting a
   });
   await assert.rejects(service.claimNext(randomUUID()), /review-only/u);
   await assert.rejects(
-    service.createGraph(randomUUID(), "digest", "No writes", draftSchema.parse({ summary: "Read only", tasks: [] }), {
-      root: "fixture-root",
-    }),
+    service.createGraph(
+      randomUUID(),
+      "digest",
+      "No writes",
+      draftSchema.parse({ summary: "Read only", tasks: [] }),
+      {
+        root: "fixture-root",
+      },
+    ),
     /review-only/u,
   );
   const bead = beadSchema.parse({
@@ -775,13 +851,17 @@ await test("configured two and three host limits retain shared admission and rel
           message: "queued",
         }),
       );
-      for (const attempt of attempts) store.saveAttempt(attempt);
+      for (const attempt of attempts) {
+        store.saveAttempt(attempt);
+      }
       const reserve = (id: string) =>
         peer.reserveInference(id, limit, (row) => {
           row.phase = ExecutionPhase.Running;
           row.launchToken = randomUUID();
         });
-      for (const attempt of attempts.slice(0, limit)) assert.equal(reserve(attempt.id), true);
+      for (const attempt of attempts.slice(0, limit)) {
+        assert.equal(reserve(attempt.id), true);
+      }
       const first = attempts[0];
       const waiting = attempts[limit];
       assert.ok(first !== undefined);

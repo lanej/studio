@@ -10,12 +10,18 @@ import { compactId } from "../tracking/identifiers.js";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 
 function integer(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new Error("Invalid inbox integer");
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error("Invalid inbox integer");
+  }
+
   return value;
 }
 
 function text(value: unknown): string {
-  if (typeof value !== "string" || value === "") throw new Error("Invalid inbox text");
+  if (typeof value !== "string" || value === "") {
+    throw new Error("Invalid inbox text");
+  }
+
   return value;
 }
 
@@ -195,7 +201,9 @@ function decode(row: Record<string, unknown>): AgentMessage {
     id: text(row["delivery_id"]),
     actionId: typeof row["action_id"] === "string" ? row["action_id"] : "",
     ...(typeof row["submission_id"] === "string" ? { submissionId: row["submission_id"] } : {}),
-    ...(typeof row["participant_pr_id"] === "string" ? { participantPRId: row["participant_pr_id"] } : {}),
+    ...(typeof row["participant_pr_id"] === "string"
+      ? { participantPRId: row["participant_pr_id"] }
+      : {}),
     ...(typeof row["workflow_pr_id"] === "string" ? { workflowPRId: row["workflow_pr_id"] } : {}),
     ...(typeof row["issue_id"] === "string" ? { issueId: row["issue_id"] } : {}),
     recipientAgentId: text(row["recipient_agent_id"]),
@@ -203,7 +211,9 @@ function decode(row: Record<string, unknown>): AgentMessage {
     createdAt: integer(row["created_at_ms"]),
     nextCheckAt: integer(row["next_check_at_ms"]),
     applicable: row["applicable"] === 1,
-    ...(row["acknowledged_at_ms"] === null ? {} : { acknowledgedAt: integer(row["acknowledged_at_ms"]) }),
+    ...(row["acknowledged_at_ms"] === null
+      ? {}
+      : { acknowledgedAt: integer(row["acknowledged_at_ms"]) }),
   };
 }
 
@@ -231,7 +241,10 @@ export class NotificationRepository {
   }
 
   private issueUrl(issueId: string | undefined): string | undefined {
-    if (issueId === undefined) return undefined;
+    if (issueId === undefined) {
+      return undefined;
+    }
+
     const url = this.db
       .prepare("SELECT json_extract(data,'$.ref.url') AS url FROM managed_issues WHERE id=?")
       .get(issueId)?.["url"];
@@ -257,9 +270,13 @@ export class NotificationRepository {
     const prId = recipient?.["pr_id"];
     const agentId = recipient?.["recipient_id"];
     const nextAction =
-      eligibleAction !== undefined && ownerActionAllowed && typeof prId === "string" && typeof agentId === "string"
+      eligibleAction !== undefined &&
+      ownerActionAllowed &&
+      typeof prId === "string" &&
+      typeof agentId === "string"
         ? this.repositoryNextStep?.(prId, agentId, eligibleAction)
         : undefined;
+
     return renderDirectNotice(
       notice.issueUrl === undefined ? frozen : { ...frozen, issueUrl: notice.issueUrl },
       ownerActionAllowed,
@@ -282,7 +299,9 @@ export class NotificationRepository {
             : undefined;
       const prId = message.participantPRId ?? message.workflowPRId;
       const pr =
-        prId === undefined ? undefined : this.db.prepare("SELECT url FROM tracked_prs WHERE id=?").get(prId)?.["url"];
+        prId === undefined
+          ? undefined
+          : this.db.prepare("SELECT url FROM tracked_prs WHERE id=?").get(prId)?.["url"];
       const issueUrl = this.issueUrl(message.issueId);
       const notice: SafeNotice = {
         version: 1,
@@ -333,7 +352,9 @@ export class NotificationRepository {
 
   supersede(originalId: string, replacementId: string): void {
     this.db
-      .prepare("INSERT OR IGNORE INTO safe_notice_supersessions(original_id,replacement_id) VALUES(?,?)")
+      .prepare(
+        "INSERT OR IGNORE INTO safe_notice_supersessions(original_id,replacement_id) VALUES(?,?)",
+      )
       .run(originalId, replacementId);
   }
 
@@ -362,7 +383,9 @@ export class NotificationRepository {
       ...ids("agent_digest_revisions", "json_extract(data,'$.dispatchId')"),
       id,
     ];
-    const action = this.db.prepare("SELECT action_id FROM deliveries WHERE id=?").get(id)?.["action_id"];
+    const action = this.db.prepare("SELECT action_id FROM deliveries WHERE id=?").get(id)?.[
+      "action_id"
+    ];
     const reference = (value: string, namespace: string[]) =>
       /^[a-f0-9-]{8,36}$/u.test(value) ? shortId(value, namespace) : "unavailable";
     const references = {
@@ -406,10 +429,22 @@ export class NotificationRepository {
   }
 
   private source(message: AgentMessage, notice: SafeNotice | undefined): NotificationSource {
-    if (message.actionId !== "") return { kind: "action", id: message.actionId };
-    if (message.issueId !== undefined) return { kind: "issue", id: message.issueId };
-    if (message.submissionId !== undefined) return { kind: "submission", id: message.submissionId };
-    if (message.participantPRId !== undefined) return { kind: "participants", id: message.participantPRId };
+    if (message.actionId !== "") {
+      return { kind: "action", id: message.actionId };
+    }
+
+    if (message.issueId !== undefined) {
+      return { kind: "issue", id: message.issueId };
+    }
+
+    if (message.submissionId !== undefined) {
+      return { kind: "submission", id: message.submissionId };
+    }
+
+    if (message.participantPRId !== undefined) {
+      return { kind: "participants", id: message.participantPRId };
+    }
+
     if (notice?.subject) {
       switch (notice.subject.kind) {
         case "action":
@@ -424,6 +459,7 @@ export class NotificationRepository {
           return { kind: "submission", id: notice.subject.id };
       }
     }
+
     if (message.workflowPRId !== undefined) {
       const row = this.db
         .prepare(
@@ -436,12 +472,22 @@ export class NotificationRepository {
         .get(message.id, message.id);
       const id = row?.["subject_id"];
       if (typeof id === "string") {
-        if (row?.["subject_kind"] === "reference") return { kind: "reference", id };
-        if (id === `pr-merged:${message.workflowPRId}`) return { kind: "observed_merge", id: message.workflowPRId };
-        if (row?.["subject_kind"] === "entry")
-          return id.startsWith("ready:") ? { kind: "action", id: id.slice(6) } : { kind: "merge", id };
+        if (row?.["subject_kind"] === "reference") {
+          return { kind: "reference", id };
+        }
+
+        if (id === `pr-merged:${message.workflowPRId}`) {
+          return { kind: "observed_merge", id: message.workflowPRId };
+        }
+
+        if (row?.["subject_kind"] === "entry") {
+          return id.startsWith("ready:")
+            ? { kind: "action", id: id.slice(6) }
+            : { kind: "merge", id };
+        }
       }
     }
+
     return { kind: "unavailable" };
   }
 
@@ -451,39 +497,62 @@ export class NotificationRepository {
     const ownerActionAllowed =
       action === undefined ? undefined : this.actionRecipient(message.id)?.["lifecycle"] === "open";
     const issueUrl =
-      notice?.kind === "issue" && notice.issueUrl === undefined ? this.issueUrl(message.issueId) : undefined;
+      notice?.kind === "issue" && notice.issueUrl === undefined
+        ? this.issueUrl(message.issueId)
+        : undefined;
+
     return {
       ...message,
       source: this.source(message, notice),
       ...(ownerActionAllowed === undefined ? {} : { ownerActionAllowed }),
-      ...(ownerActionAllowed === true && action === "checks_failed" ? { checkRepairAllowed: true } : {}),
+      ...(ownerActionAllowed === true && action === "checks_failed"
+        ? { checkRepairAllowed: true }
+        : {}),
       ...(!notice ? {} : { notice: issueUrl === undefined ? notice : { ...notice, issueUrl } }),
     };
   }
 
   get(id: string): AgentMessage | undefined {
     const row = (this.byId ??= this.db.prepare(`${messagesQuery} WHERE delivery_id=?`)).get(id);
-    if (row) return this.withNotice(decode(row));
+    if (row) {
+      return this.withNotice(decode(row));
+    }
+
     const prefix = compactId(id);
-    if (!/^[a-f0-9]{8,32}$/.test(prefix)) return undefined;
+    if (!/^[a-f0-9]{8,32}$/.test(prefix)) {
+      return undefined;
+    }
+
     const matches = (this.byPrefix ??= this.db.prepare(
       `${messagesQuery} WHERE replace(delivery_id,'-','') LIKE ? LIMIT 2`,
     )).all(prefix + "%");
-    if (matches.length > 1) throw new Error("Invalid ambiguous ID prefix; use a longer ID");
+    if (matches.length > 1) {
+      throw new Error("Invalid ambiguous ID prefix; use a longer ID");
+    }
+
     return !matches[0] ? undefined : this.withNotice(decode(matches[0]));
   }
 
   record(id: string, body: string): AgentMessage {
     const previous = this.get(id);
-    if (previous) return previous;
-    if (body === "" || body.length > 1024 * 1024) throw new Error("Invalid inbox message size");
+    if (previous) {
+      return previous;
+    }
+
+    if (body === "" || body.length > 1024 * 1024) {
+      throw new Error("Invalid inbox message size");
+    }
+
     this.db
       .prepare(
         "INSERT INTO delivery_messages(sequence,delivery_id,body,created_at_ms,next_check_at_ms) VALUES(?,?,?,?,?)",
       )
       .run(nextInboxSequence(this.db), id, body, this.now(), this.now());
     const result = this.get(id);
-    if (!result) throw new Error("Message was not recorded");
+    if (!result) {
+      throw new Error("Message was not recorded");
+    }
+
     return result;
   }
 
@@ -512,6 +581,7 @@ export class NotificationRepository {
             `${messagesQuery} WHERE recipient_agent_id=? AND sequence>? AND (?=1 OR acknowledged_at_ms IS NULL) AND (?=0 OR applicable=1) ORDER BY sequence LIMIT 201`,
           )).all(agentId, after, includeAcknowledged ? 1 : 0, applicableOnly ? 1 : 0);
     const messages = rows.slice(0, 200).map((row) => this.withNotice(decode(row)));
+
     return {
       messages,
       nextSequence: messages.at(-1)?.sequence ?? after,
@@ -519,12 +589,16 @@ export class NotificationRepository {
     };
   }
 
-  uncovered(agentId: string, after = 0): { messages: AgentMessage[]; nextSequence: number; hasMore: boolean } {
+  uncovered(
+    agentId: string,
+    after = 0,
+  ): { messages: AgentMessage[]; nextSequence: number; hasMore: boolean } {
     integer(after);
     const rows = (this.uncoveredPage ??= this.db.prepare(
       `${messagesQuery} WHERE recipient_agent_id=? AND sequence>? AND NOT EXISTS(SELECT 1 FROM agent_digest_members c JOIN agent_digests d ON d.id=c.digest_id WHERE c.message_id=delivery_id AND d.agent_id=recipient_agent_id) ORDER BY sequence LIMIT 201`,
     )).all(agentId, after);
     const messages = rows.slice(0, 200).map((row) => this.withNotice(decode(row)));
+
     return {
       messages,
       nextSequence: messages.at(-1)?.sequence ?? after,
@@ -534,9 +608,18 @@ export class NotificationRepository {
 
   acknowledge(id: string, agentId: string): AgentMessage {
     const message = this.get(id);
-    if (!message) throw new Error("Message not found");
-    if (message.recipientAgentId !== agentId) throw new Error("Message belongs to another agent");
-    if (message.acknowledgedAt !== undefined) return message;
+    if (!message) {
+      throw new Error("Message not found");
+    }
+
+    if (message.recipientAgentId !== agentId) {
+      throw new Error("Message belongs to another agent");
+    }
+
+    if (message.acknowledgedAt !== undefined) {
+      return message;
+    }
+
     this.db
       .prepare(
         this.db.prepare("SELECT 1 FROM safe_recovery_messages WHERE id=?").get(message.id)
@@ -553,11 +636,16 @@ export class NotificationRepository {
       )
       .run(this.now(), message.id);
     const result = this.get(message.id);
-    if (!result) throw new Error("Message not found after acknowledgment");
+    if (!result) {
+      throw new Error("Message not found after acknowledgment");
+    }
+
     return result;
   }
 
   defer(id: string, at: number): void {
-    this.db.prepare("UPDATE delivery_messages SET next_check_at_ms=? WHERE delivery_id=?").run(integer(at), id);
+    this.db
+      .prepare("UPDATE delivery_messages SET next_check_at_ms=? WHERE delivery_id=?")
+      .run(integer(at), id);
   }
 }

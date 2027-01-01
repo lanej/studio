@@ -53,7 +53,10 @@ await test("typed conversation input, exact identity, ordered snapshots and priv
     },
     receipt: (id) => {
       const receipt = receipts.get(id);
-      if (!receipt) throw new Error("No such receipt");
+      if (!receipt) {
+        throw new Error("No such receipt");
+      }
+
       return receipt;
     },
   });
@@ -88,7 +91,10 @@ await test("typed conversation input, exact identity, ordered snapshots and priv
         { text: "Also check the caller" },
       ],
     });
-    assert.equal((await client.submitMessages({ submission })).receipt?.state, SubmissionState.QUEUED);
+    assert.equal(
+      (await client.submitMessages({ submission })).receipt?.state,
+      SubmissionState.QUEUED,
+    );
     assert.deepEqual(submissions, [submission]);
     assert.ok(renderSubmission(submission).includes(capturedText));
     assert.equal(
@@ -96,7 +102,9 @@ await test("typed conversation input, exact identity, ordered snapshots and priv
       "request",
     );
     await assert.rejects(
-      client.submitMessages({ submission: { ...submission, target: { ...identity, generation: "other" } } }),
+      client.submitMessages({
+        submission: { ...submission, target: { ...identity, generation: "other" } },
+      }),
     );
     const invalid = clone(ConversationSubmissionSchema, submission);
     const reference = invalid.messages[0]?.references[0];
@@ -140,7 +148,9 @@ await test("immutable ordered message snapshots validate without transport", () 
     validateSubmission(submission);
   });
   assert.ok(renderSubmission(submission).includes(text));
-  assert.ok(renderSubmission(submission).indexOf("First") < renderSubmission(submission).indexOf("Second"));
+  assert.ok(
+    renderSubmission(submission).indexOf("First") < renderSubmission(submission).indexOf("Second"),
+  );
   const invalid = clone(ConversationSubmissionSchema, submission);
   const reference = invalid.messages[0]?.references[0];
   assert.ok(reference);
@@ -176,12 +186,21 @@ await test("optional Zellij location is display context, not routing identity", 
   assert.deepEqual(roundtrip.identity, identity);
   assert.equal(roundtrip.zellij?.session, "shipping");
   assert.equal(roundtrip.zellij.pane, "4");
-  const standalone = create(SessionDescriptionSchema, { identity, title: "Standalone", available: true });
-  assert.equal(fromJson(SessionDescriptionSchema, toJson(SessionDescriptionSchema, standalone)).zellij, undefined);
+  const standalone = create(SessionDescriptionSchema, {
+    identity,
+    title: "Standalone",
+    available: true,
+  });
+  assert.equal(
+    fromJson(SessionDescriptionSchema, toJson(SessionDescriptionSchema, standalone)).zellij,
+    undefined,
+  );
 });
 
 await test("native Codex WebSocket queue admission and receipt reconciliation never replay input", async () => {
-  const directory = await mkdtemp(join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), "copydesk-codex-"));
+  const directory = await mkdtemp(
+    join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), "copydesk-codex-"),
+  );
   const project = await realpath(directory);
   const socket = join(directory, "control.sock");
   const alias = join(directory, "advertised.sock");
@@ -195,17 +214,30 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
   );
   const http = createServer();
   const ws = new WebSocketServer({ server: http });
-  const thread = { id: "codex-thread", cwd: project, name: "Fixture", status: { type: "idle" }, archived: false };
+  const thread = {
+    id: "codex-thread",
+    cwd: project,
+    name: "Fixture",
+    status: { type: "idle" },
+    archived: false,
+  };
   let queued: Record<string, unknown> | undefined;
   let answered = false;
   let adds = 0;
   let retargetOnRead = false;
   ws.on("connection", (connection) => {
     connection.on("message", (data) => {
-      const bytes = Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
+      const bytes = Buffer.isBuffer(data)
+        ? data
+        : Array.isArray(data)
+          ? Buffer.concat(data)
+          : Buffer.from(data);
       const message: unknown = JSON.parse(bytes.toString("utf8"));
       const req = isRecord(message) ? message : {};
-      if (typeof req["id"] !== "number") return;
+      if (typeof req["id"] !== "number") {
+        return;
+      }
+
       const params = isRecord(req["params"]) ? req["params"] : {};
       let result: unknown;
       switch (req["method"]) {
@@ -220,6 +252,7 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
             retargetOnRead = false;
             renameSync(replacementAlias, alias);
           }
+
           result = { thread };
           break;
         case "thread/queue/list":
@@ -238,7 +271,11 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
                     {
                       status: "completed",
                       items: [
-                        { type: "userMessage", clientId: queued["clientUserMessageId"], content: queued["input"] },
+                        {
+                          type: "userMessage",
+                          clientId: queued["clientUserMessageId"],
+                          content: queued["input"],
+                        },
                         { type: "agentMessage", id: "response", text: "Acknowledged." },
                       ],
                     },
@@ -247,15 +284,19 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
           };
           break;
         default:
-          connection.send(JSON.stringify({ id: req["id"], error: { code: -32601, message: "Unknown method" } }));
+          connection.send(
+            JSON.stringify({ id: req["id"], error: { code: -32601, message: "Unknown method" } }),
+          );
           return;
       }
       connection.send(JSON.stringify({ id: req["id"], result }));
     });
   });
+
   function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
   }
+
   try {
     await new Promise<void>((resolve, reject) => {
       http.once("error", reject);
@@ -285,7 +326,9 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
     assert.equal((await codexSubmission(submission, true, alias)).state, SubmissionState.QUEUED);
     assert.equal(adds, 1);
     assert.ok(queued);
-    assert.deepEqual(queued["input"], [{ type: "text", text: renderSubmission(submission), text_elements: [] }]);
+    assert.deepEqual(queued["input"], [
+      { type: "text", text: renderSubmission(submission), text_elements: [] },
+    ]);
     assert.equal((await codexSubmission(submission, true, socket)).state, SubmissionState.QUEUED);
     assert.equal(adds, 1);
     answered = true;
@@ -294,7 +337,11 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
     assert.equal(receipt.responseId, "response");
     assert.equal(adds, 1);
     await assert.rejects(
-      codexSubmission({ ...submission, target: { ...session.identity, generation: "stale" } }, true, socket),
+      codexSubmission(
+        { ...submission, target: { ...session.identity, generation: "stale" } },
+        true,
+        socket,
+      ),
     );
     assert.equal(adds, 1);
 
@@ -313,7 +360,10 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
     retargetOnRead = true;
     await assert.rejects(codexSubmission(submission, true, alias), /endpoint generation changed/u);
     for (const send of [true, false]) {
-      await assert.rejects(codexSubmission(submission, send, alias), /endpoint generation changed/u);
+      await assert.rejects(
+        codexSubmission(submission, send, alias),
+        /endpoint generation changed/u,
+      );
     }
     assert.equal(replacementConnections, 0);
     assert.equal(adds, 1);
@@ -327,24 +377,30 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
       await chmod(directory, 0o700);
     }
   } finally {
-    if (replacement.listening)
+    if (replacement.listening) {
       await new Promise<void>((resolve) => {
         replacement.close(() => {
           resolve();
         });
       });
-    for (const client of ws.clients) client.terminate();
+    }
+
+    for (const client of ws.clients) {
+      client.terminate();
+    }
     await new Promise<void>((resolve) => {
       ws.close(() => {
         resolve();
       });
     });
-    if (http.listening)
+    if (http.listening) {
       await new Promise<void>((resolve) => {
         http.close(() => {
           resolve();
         });
       });
+    }
+
     await rm(directory, { recursive: true, force: true });
     await rm(journal, { force: true });
   }

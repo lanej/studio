@@ -5,7 +5,10 @@ import { StoredAutomationPolicySchema, type AutomationPolicy } from "./contracts
 const policyValidator = Compile(StoredAutomationPolicySchema);
 
 function storedPolicy(value: unknown): AutomationPolicy {
-  if (!policyValidator.Check(value)) throw new Error("Invalid merge-chain data");
+  if (!policyValidator.Check(value)) {
+    throw new Error("Invalid merge-chain data");
+  }
+
   return value;
 }
 
@@ -25,7 +28,9 @@ export class RepositoryPolicyStore {
   save(policy: AutomationPolicy): void {
     storedPolicy(policy);
     this.db
-      .prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+      .prepare(
+        "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      )
       .run(`repository-policy:${policy.prId}`, JSON.stringify(policy));
   }
 

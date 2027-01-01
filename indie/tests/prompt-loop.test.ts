@@ -41,13 +41,17 @@ await test("loop intent survives lost dispatch acknowledgement; stop settles cur
     dispatch: () => {
       dispatches++;
       assert.notEqual(store.get("one")?.intent, null);
-      if (fail) throw new Error("Lost acknowledgement");
+      if (fail) {
+        throw new Error("Lost acknowledgement");
+      }
+
       controller.input(true, "Check progress");
       controller.started(true);
     },
     schedule: (callback, milliseconds) => {
       assert.equal(milliseconds, 100);
       timer = callback;
+
       return () => {
         timer = undefined;
       };
@@ -62,10 +66,22 @@ await test("loop intent survives lost dispatch acknowledgement; stop settles cur
     controller.start();
     for (const guard of ["settled", "pendingInput", "editorText", "dialogs"] as const) {
       const previous = admission[guard];
-      if (guard === "settled") admission.settled = false;
-      if (guard === "pendingInput") admission.pendingInput = true;
-      if (guard === "editorText") admission.editorText = "Unsent draft";
-      if (guard === "dialogs") admission.dialogs = 1;
+      if (guard === "settled") {
+        admission.settled = false;
+      }
+
+      if (guard === "pendingInput") {
+        admission.pendingInput = true;
+      }
+
+      if (guard === "editorText") {
+        admission.editorText = "Unsent draft";
+      }
+
+      if (guard === "dialogs") {
+        admission.dialogs = 1;
+      }
+
       tick();
       assert.equal(dispatches, 0);
       Object.assign(admission, { [guard]: previous });

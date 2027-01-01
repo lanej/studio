@@ -25,11 +25,15 @@ const location = {
 
 function result(value: unknown, isError = false) {
   const serialized = JSON.stringify(value, null, 2);
+
   return {
     content: [
       {
         type: "text" as const,
-        text: serialized.length > 24_000 ? `${serialized.slice(0, 24_000)}\n[truncated; narrow the query]` : serialized,
+        text:
+          serialized.length > 24_000
+            ? `${serialized.slice(0, 24_000)}\n[truncated; narrow the query]`
+            : serialized,
       },
     ],
     details: {},
@@ -51,12 +55,18 @@ export function registerCodeIntelligence(pi: ExtensionAPI): CodeIntelligence {
   let approvedProject: string | undefined;
   let lifecycle = 0;
   const approved = async (ctx: ExtensionContext): Promise<boolean> => {
-    if (!ctx.isProjectTrusted()) return false;
+    if (!ctx.isProjectTrusted()) {
+      return false;
+    }
+
     const root = await realpath(ctx.cwd);
     return approvedProject === root || new ProjectTrustStore(getAgentDir()).get(root) === true;
   };
   const requireTrust = async (ctx: ExtensionContext): Promise<void> => {
-    if (await approved(ctx)) return;
+    if (await approved(ctx)) {
+      return;
+    }
+
     approvedProject = undefined;
     await intelligence.stop();
     throw new Error(
@@ -70,17 +80,30 @@ export function registerCodeIntelligence(pi: ExtensionAPI): CodeIntelligence {
         ctx.ui.notify("Language-server execution is already approved for this project", "info");
         return;
       }
+
       if (!ctx.isProjectTrusted()) {
-        ctx.ui.notify("Approve the project through Pi's normal trust flow first, then use /lsp-trust", "warning");
+        ctx.ui.notify(
+          "Approve the project through Pi's normal trust flow first, then use /lsp-trust",
+          "warning",
+        );
         return;
       }
+
       const generation = lifecycle;
       const root = await realpath(ctx.cwd);
       const allowed = await ctx.ui.confirm(
         "Allow language-server execution?",
         `${root}\n\nLanguage servers can execute project code, including Rust build scripts and proc macros. Allow this for the current session?`,
       );
-      if (!allowed || generation !== lifecycle || !ctx.isProjectTrusted() || (await realpath(ctx.cwd)) !== root) return;
+      if (
+        !allowed ||
+        generation !== lifecycle ||
+        !ctx.isProjectTrusted() ||
+        (await realpath(ctx.cwd)) !== root
+      ) {
+        return;
+      }
+
       approvedProject = root;
       ctx.ui.notify("Language-server execution approved for this project in this session", "info");
     },
@@ -115,6 +138,7 @@ export function registerCodeIntelligence(pi: ExtensionAPI): CodeIntelligence {
       try {
         return await intelligence.serial(async () => {
           await requireTrust(ctx);
+
           return result(
             await intelligence.lookup(
               ctx.cwd,
@@ -152,12 +176,21 @@ export function registerCodeIntelligence(pi: ExtensionAPI): CodeIntelligence {
       try {
         return await intelligence.serial(async () => {
           await requireTrust(ctx);
-          if (args.action === "preview")
+          if (args.action === "preview") {
             return result(
               intelligence.describe(
-                await intelligence.preview(ctx.cwd, args.path, args.line ?? 1, args.column ?? 1, args.newName, signal),
+                await intelligence.preview(
+                  ctx.cwd,
+                  args.path,
+                  args.line ?? 1,
+                  args.column ?? 1,
+                  args.newName,
+                  signal,
+                ),
               ),
             );
+          }
+
           const preview = await intelligence.consume(ctx.cwd, args.token);
           pi.appendEntry("studio:rename-recovery", preview);
           const applied: string[] = [];
@@ -165,33 +198,39 @@ export function registerCodeIntelligence(pi: ExtensionAPI): CodeIntelligence {
           renameCalls.add(_id);
           try {
             for (const file of preview.files) {
-              if (signal?.aborted === true || (await readFile(file.path, "utf8")) !== file.before)
+              if (signal?.aborted === true || (await readFile(file.path, "utf8")) !== file.before) {
                 return result(
                   {
                     error: "Rename interrupted or file changed",
                     applied,
                     recoveryEntry: preview.token,
-                    recovery: "Original and proposed contents are retained in the studio:rename-recovery session entry",
+                    recovery:
+                      "Original and proposed contents are retained in the studio:rename-recovery session entry",
                   },
                   true,
                 );
+              }
+
               const outcome = await ctx.executeTool(
                 "write",
                 { path: file.path, content: file.after },
                 !signal ? {} : { signal },
               );
-              if (outcome.isError)
+              if (outcome.isError) {
                 return result(
                   {
                     error: "Pi blocked or failed a rename write",
                     failed: file.path,
                     applied,
                     recoveryEntry: preview.token,
-                    recovery: "Original and proposed contents are retained in the studio:rename-recovery session entry",
+                    recovery:
+                      "Original and proposed contents are retained in the studio:rename-recovery session entry",
                     writeResult: outcome.result.content,
                   },
                   true,
                 );
+              }
+
               applied.push(file.path);
             }
           } catch (error) {
@@ -215,11 +254,24 @@ export function registerCodeIntelligence(pi: ExtensionAPI): CodeIntelligence {
   });
   registerPatchDiagnostics(pi, intelligence, requireTrust, display);
   pi.on("tool_result", async (event, ctx) => {
-    if (!intelligence.enabled || event.isError || (event.toolName !== "edit" && event.toolName !== "write")) return;
+    if (
+      !intelligence.enabled ||
+      event.isError ||
+      (event.toolName !== "edit" && event.toolName !== "write")
+    ) {
+      return;
+    }
+
     // Nested rename writes run inside the same serialized operation; their diagnostics follow the rename.
-    if (event.parentToolCallId !== undefined && renameCalls.has(event.parentToolCallId)) return;
+    if (event.parentToolCallId !== undefined && renameCalls.has(event.parentToolCallId)) {
+      return;
+    }
+
     const input = z.object({ path: z.string() }).safeParse(event.input);
-    if (!input.success) return;
+    if (!input.success) {
+      return;
+    }
+
     const path = resolve(await realpath(ctx.cwd), input.data.path);
     display.watch(event.toolCallId, path);
     let diagnostics: DiagnosticSnapshot;
@@ -229,10 +281,13 @@ export function registerCodeIntelligence(pi: ExtensionAPI): CodeIntelligence {
     try {
       ({ diagnostics, scopes } = await intelligence.serial(async () => {
         await requireTrust(ctx);
+
         return intelligence.editFeedback(
           ctx.cwd,
           input.data.path,
-          event.toolName === "edit" && typeof diff === "string" && native.data?.["studioSyntax"] === undefined
+          event.toolName === "edit" &&
+            typeof diff === "string" &&
+            native.data?.["studioSyntax"] === undefined
             ? diff
             : undefined,
         );
@@ -246,6 +301,7 @@ export function registerCodeIntelligence(pi: ExtensionAPI): CodeIntelligence {
       };
     }
     display.finish(event.toolCallId, diagnostics);
+
     return {
       content: [...event.content, ...result({ lsp: diagnostics }).content],
       details: {

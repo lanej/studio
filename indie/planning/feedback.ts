@@ -15,6 +15,7 @@ export enum FeedbackState {
   Failed = "failed",
   Uncertain = "uncertain",
 }
+
 export class FeedbackRequestReused extends Error {
   constructor() {
     super("This feedback request ID already belongs to different content");
@@ -39,7 +40,9 @@ export const selectionFeedbackSchema = z.strictObject({
     .max(20_000)
     .refine((value) => value.trim().length > 0),
 });
+
 export type SelectionFeedback = z.infer<typeof selectionFeedbackSchema>;
+
 export const documentChangeSchema = z.strictObject({
   ref: documentRefSchema,
   beforeRevision: z.string(),
@@ -51,7 +54,9 @@ export const documentChangeSchema = z.strictObject({
     })
     .optional(),
 });
+
 export type DocumentChange = z.infer<typeof documentChangeSchema>;
+
 const feedbackSchema = selectionFeedbackSchema.extend({
   generation: z.string(),
   state: z.enum(FeedbackState),
@@ -60,14 +65,18 @@ const feedbackSchema = selectionFeedbackSchema.extend({
   reason: z.string().optional(),
   changes: z.array(documentChangeSchema),
 });
+
 export type FeedbackRecord = z.infer<typeof feedbackSchema>;
+
 export const saveDraftSchema = z.strictObject({
   operationId: z.string().min(1).max(200),
   ref: documentRefSchema,
   expectedRevision: z.string().min(1),
   markdown: z.string().max(2_000_000),
 });
+
 export type SaveDraft = z.infer<typeof saveDraftSchema>;
+
 const saveReceiptSchema = z.strictObject({
   request: saveDraftSchema,
   reservation: z
@@ -81,6 +90,7 @@ const saveReceiptSchema = z.strictObject({
   commitWitnessId: z.uuid().optional(),
   accepted: documentSnapshotSchema.optional(),
 });
+
 export type SaveReceipt = z.infer<typeof saveReceiptSchema>;
 
 /** Retained receipts make a lost IPC reply inspectable without replaying a chat turn. */
@@ -92,8 +102,12 @@ export class DocumentJournal {
       create: true,
     });
     this.db.run("PRAGMA busy_timeout=5000");
-    this.db.run("CREATE TABLE IF NOT EXISTS document_feedback (id TEXT PRIMARY KEY, record TEXT NOT NULL)");
-    this.db.run("CREATE TABLE IF NOT EXISTS document_saves (id TEXT PRIMARY KEY, record TEXT NOT NULL)");
+    this.db.run(
+      "CREATE TABLE IF NOT EXISTS document_feedback (id TEXT PRIMARY KEY, record TEXT NOT NULL)",
+    );
+    this.db.run(
+      "CREATE TABLE IF NOT EXISTS document_saves (id TEXT PRIMARY KEY, record TEXT NOT NULL)",
+    );
   }
   close(): void {
     this.db.close();
@@ -109,8 +123,9 @@ export class DocumentJournal {
       .query(
         "SELECT record FROM document_feedback WHERE json_extract(record,'$.ref.project')=? AND json_extract(record,'$.ref.conversationId')=? ORDER BY rowid",
       )
-      .iterate(project, conversation))
+      .iterate(project, conversation)) {
       yield decode(row, feedbackSchema);
+    }
   }
   reconcile(
     generation: string,
@@ -148,12 +163,22 @@ export class DocumentJournal {
           owner?.id ?? "",
           owner?.kind ?? "",
         );
-      if (owner)
+      if (owner) {
         this.db
           .query(
             "UPDATE document_feedback SET record=json_remove(json_set(record,'$.state',?),'$.reason') WHERE json_extract(record,'$.ref.project')=? AND json_extract(record,'$.ref.conversationId')=? AND json_extract(record,'$.generation')=? AND json_extract(record,'$.state')=? AND json_extract(record,'$.ref.ownerId')=? AND json_extract(record,'$.ref.ownerKind')=?",
           )
-          .run(FeedbackState.Queued, project, conversation, generation, FeedbackState.Parked, owner.id, owner.kind);
+          .run(
+            FeedbackState.Queued,
+            project,
+            conversation,
+            generation,
+            FeedbackState.Parked,
+            owner.id,
+            owner.kind,
+          );
+      }
+
       this.db.run("COMMIT");
     } catch (cause) {
       this.db.run("ROLLBACK");
@@ -171,19 +196,32 @@ export class DocumentJournal {
       .query("INSERT OR IGNORE INTO document_feedback VALUES (?,?)")
       .run(request.requestId, JSON.stringify(record));
     const retained = this.submitted(request);
-    if (!retained) throw new Error("The feedback receipt was not retained");
+    if (!retained) {
+      throw new Error("The feedback receipt was not retained");
+    }
+
     return retained;
   }
   submitted(request: SelectionFeedback): FeedbackRecord | undefined {
-    const row = this.db.query("SELECT record FROM document_feedback WHERE id=?").get(request.requestId);
-    if (row === null) return undefined;
+    const row = this.db
+      .query("SELECT record FROM document_feedback WHERE id=?")
+      .get(request.requestId);
+    if (row === null) {
+      return undefined;
+    }
+
     const retained = decode(row, feedbackSchema);
-    if (!isDeepStrictEqual(selectionFeedbackSchema.parse(stripFeedback(retained)), request))
+    if (!isDeepStrictEqual(selectionFeedbackSchema.parse(stripFeedback(retained)), request)) {
       throw new FeedbackRequestReused();
+    }
+
     return retained;
   }
   get(id: string): FeedbackRecord {
-    return decode(this.db.query("SELECT record FROM document_feedback WHERE id=?").get(id), feedbackSchema);
+    return decode(
+      this.db.query("SELECT record FROM document_feedback WHERE id=?").get(id),
+      feedbackSchema,
+    );
   }
   change(id: string, update: (record: FeedbackRecord) => void): FeedbackRecord {
     this.db.run("BEGIN IMMEDIATE");
@@ -191,7 +229,9 @@ export class DocumentJournal {
       const record = this.get(id);
       update(record);
       const checked = feedbackSchema.parse(record);
-      this.db.query("UPDATE document_feedback SET record=? WHERE id=?").run(JSON.stringify(checked), id);
+      this.db
+        .query("UPDATE document_feedback SET record=? WHERE id=?")
+        .run(JSON.stringify(checked), id);
       this.db.run("COMMIT");
       return checked;
     } catch (error) {
@@ -204,7 +244,10 @@ export class DocumentJournal {
     // never evidence of acceptance; only an authoritative witness proves that.
     const reservation = {
       version: 1,
-      authority: request.ref.ownerKind === DocumentOwnerKind.Attempt ? "attempts.sqlite" : "discoveries.sqlite",
+      authority:
+        request.ref.ownerKind === DocumentOwnerKind.Attempt
+          ? "attempts.sqlite"
+          : "discoveries.sqlite",
       ownerId: request.ref.ownerId,
       command,
     };
@@ -212,22 +255,37 @@ export class DocumentJournal {
       .query("INSERT OR IGNORE INTO document_saves VALUES (?,?)")
       .run(request.operationId, JSON.stringify({ request, reservation }));
     const receipt = this.saved(request, command);
-    if (!receipt) throw new Error("The save reservation was not retained");
+    if (!receipt) {
+      throw new Error("The save reservation was not retained");
+    }
+
     return receipt;
   }
   saved(request: SaveDraft, command = JSON.stringify(request)): SaveReceipt | undefined {
-    const row = this.db.query("SELECT record FROM document_saves WHERE id=?").get(request.operationId);
-    if (row === null) return undefined;
+    const row = this.db
+      .query("SELECT record FROM document_saves WHERE id=?")
+      .get(request.operationId);
+    if (row === null) {
+      return undefined;
+    }
+
     const receipt = decode(row, saveReceiptSchema);
-    if (!isDeepStrictEqual(receipt.request, request)) throw new OperationIdReused();
+    if (!isDeepStrictEqual(receipt.request, request)) {
+      throw new OperationIdReused();
+    }
+
     if (
       receipt.reservation &&
       (receipt.reservation.command !== command ||
         receipt.reservation.ownerId !== request.ref.ownerId ||
         receipt.reservation.authority !==
-          (request.ref.ownerKind === DocumentOwnerKind.Attempt ? "attempts.sqlite" : "discoveries.sqlite"))
-    )
+          (request.ref.ownerKind === DocumentOwnerKind.Attempt
+            ? "attempts.sqlite"
+            : "discoveries.sqlite"))
+    ) {
       throw new OperationIdReused();
+    }
+
     return receipt;
   }
   accept(
@@ -237,11 +295,16 @@ export class DocumentJournal {
     command = JSON.stringify(request),
   ): void {
     const receipt = this.save(request, command);
-    if (receipt.accepted && !isDeepStrictEqual(receipt.accepted, accepted))
+    if (receipt.accepted && !isDeepStrictEqual(receipt.accepted, accepted)) {
       throw new Error("The save receipt already identifies another accepted revision");
+    }
+
     this.db
       .query("UPDATE document_saves SET record=? WHERE id=?")
-      .run(JSON.stringify(saveReceiptSchema.parse({ ...receipt, accepted, commitWitnessId })), request.operationId);
+      .run(
+        JSON.stringify(saveReceiptSchema.parse({ ...receipt, accepted, commitWitnessId })),
+        request.operationId,
+      );
   }
 }
 

@@ -39,7 +39,18 @@ test("CLI enrollment, typed API progress and replay work without a summary worke
   try {
     await coordinator.start();
     const cli = Bun.spawn(
-      [process.execPath, "src/cli.ts", "track", "--url", url, "--thread-id", "test-thread", "--state", dir, "--json"],
+      [
+        process.execPath,
+        "src/cli.ts",
+        "track",
+        "--url",
+        url,
+        "--thread-id",
+        "test-thread",
+        "--state",
+        dir,
+        "--json",
+      ],
       {
         cwd: process.cwd(),
         env: { ...process.env, OCTO_MANAGER_AGENT: "0" },
@@ -50,7 +61,9 @@ test("CLI enrollment, typed API progress and replay work without a summary worke
     const result: unknown = JSON.parse(await new Response(cli.stdout).text());
     assert.ok(typeof result === "object" && result !== null && "pr" in result);
     const pr = result.pr;
-    assert.ok(typeof pr === "object" && pr !== null && "url" in pr && "id" in pr && "ownerAgentId" in pr);
+    assert.ok(
+      typeof pr === "object" && pr !== null && "url" in pr && "id" in pr && "ownerAgentId" in pr,
+    );
     assert.ok(typeof pr.id === "string");
     assert.ok(typeof pr.ownerAgentId === "string");
     assert.equal(await cli.exited, 0);
@@ -82,7 +95,9 @@ test("CLI enrollment, typed API progress and replay work without a summary worke
     const db = new DatabaseSync(join(dir, "jobs.sqlite"));
     db.exec("PRAGMA foreign_keys=ON");
     try {
-      assert.throws(() => db.prepare("UPDATE actions SET state='invented' WHERE id=?").run(action.id));
+      assert.throws(() =>
+        db.prepare("UPDATE actions SET state='invented' WHERE id=?").run(action.id),
+      );
       const second = store.track("https://github.com/owner/private/pull/2", {
         harness: "codex",
         endpoint: "local",
@@ -116,10 +131,19 @@ test("private observations remain separate from public-only Pi tools; partial la
     undefined,
     asyncFixture((path) => {
       paths.push(path);
-      if (path.endsWith("/pulls/1")) return raw;
-      if (path.includes("/git/ref/")) return { object: { sha: "base-tip" } };
+      if (path.endsWith("/pulls/1")) {
+        return raw;
+      }
+
+      if (path.includes("/git/ref/")) {
+        return { object: { sha: "base-tip" } };
+      }
+
       if (path.includes("/reviews?")) {
-        if (path.includes("page=2")) throw new Error("offline");
+        if (path.includes("page=2")) {
+          throw new Error("offline");
+        }
+
         return Array.from({ length: 100 }, (_, i) => ({
           id: i,
           user: { login: "reviewer" },
@@ -128,7 +152,11 @@ test("private observations remain separate from public-only Pi tools; partial la
           submitted_at: "2026-11-09T00:00:00Z",
         }));
       }
-      if (path.includes("check-runs")) return { check_runs: [] };
+
+      if (path.includes("check-runs")) {
+        return { check_runs: [] };
+      }
+
       return [];
     }),
     () => 1000,

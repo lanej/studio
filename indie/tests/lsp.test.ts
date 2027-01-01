@@ -36,7 +36,11 @@ await test("LSP synchronizes edits, rejects stale diagnostics, cancels requests 
     await writeFile(unrelated, "unrelated");
     await client.sync(unrelated);
     const retained = await client.getDiagnostics(path, 20);
-    assert.deepEqual(retained?.items, [], "opening another file must preserve diagnostics for an unchanged document");
+    assert.deepEqual(
+      retained?.items,
+      [],
+      "opening another file must preserve diagnostics for an unchanged document",
+    );
     await rm(unrelated);
     await client.refresh();
     assert.deepEqual(
@@ -97,7 +101,10 @@ await test("LSP reports failed startup and unsupported position encoding", async
       args,
     });
     try {
-      await assert.rejects(client.sync(join(root, "test.ts")), args.length === 0 ? /ENOENT/u : /UTF-16/u);
+      await assert.rejects(
+        client.sync(join(root, "test.ts")),
+        args.length === 0 ? /ENOENT/u : /UTF-16/u,
+      );
       assert.equal(client.state, ServerState.Failed);
     } finally {
       await client.stop();
@@ -125,7 +132,10 @@ await test("semantic rename rejects unsafe edits and stale previews before any w
       await assert.rejects(intelligence.preview(root, path, 1, 1, newName));
       assert.equal(await readFile(path, "utf8"), "old value\n");
     }
-    await assert.rejects(intelligence.lookup(root, Lookup.Implementation, path, 1, 1, ""), /does not support/u);
+    await assert.rejects(
+      intelligence.lookup(root, Lookup.Implementation, path, 1, 1, ""),
+      /does not support/u,
+    );
     const navigation = await intelligence.lookup(root, Lookup.Definition, path, 1, 1, "");
     assert.match(JSON.stringify(navigation), /"line":1,"column":1/u);
     const stale = await intelligence.preview(root, path, 1, 1, "new");
@@ -136,14 +146,22 @@ await test("semantic rename rejects unsafe edits and stale previews before any w
     const fresh = await intelligence.preview(root, path, 1, 1, "new");
     const change = await intelligence.consume(root, fresh.token);
     assert.equal(change.files[0]?.after, "newrator edit\n");
-    assert.equal(await readFile(path, "utf8"), "operator edit\n", "preview and validation are read-only");
+    assert.equal(
+      await readFile(path, "utf8"),
+      "operator edit\n",
+      "preview and validation are read-only",
+    );
     await intelligence.stop();
     await assert.rejects(intelligence.consume(root, fresh.token), /expired/u);
     process.env["PATH"] = "";
     await assert.rejects(new CodeIntelligence().client(root, path), /not installed/u);
   } finally {
-    if (previousPath === undefined) delete process.env["PATH"];
-    else process.env["PATH"] = previousPath;
+    if (previousPath === undefined) {
+      delete process.env["PATH"];
+    } else {
+      process.env["PATH"] = previousPath;
+    }
+
     await intelligence.stop();
     await client.stop();
     await rm(root, { recursive: true, force: true });

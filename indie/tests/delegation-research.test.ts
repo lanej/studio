@@ -1,12 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AgentRole } from "../config.ts";
-import { requireResearchDiscovery, researchAssignment, researchResponse } from "../delegation/research.ts";
+import {
+  requireResearchDiscovery,
+  researchAssignment,
+  researchResponse,
+} from "../delegation/research.ts";
 
 await test("research requires a selected Morris discovery and the existing isolated Explorer role", () => {
-  assert.equal(requireResearchDiscovery(AgentRole.Explorer, "research", "discovery-id"), "discovery-id");
-  assert.throws(() => requireResearchDiscovery(AgentRole.Reviewer, "research", "discovery-id"), /Explorer role/u);
-  assert.throws(() => requireResearchDiscovery(AgentRole.Explorer, "research", undefined), /Select a Morris/u);
+  assert.equal(
+    requireResearchDiscovery(AgentRole.Explorer, "research", "discovery-id"),
+    "discovery-id",
+  );
+  assert.throws(
+    () => requireResearchDiscovery(AgentRole.Reviewer, "research", "discovery-id"),
+    /Explorer role/u,
+  );
+  assert.throws(
+    () => requireResearchDiscovery(AgentRole.Explorer, "research", undefined),
+    /Select a Morris/u,
+  );
   assert.equal(requireResearchDiscovery(AgentRole.Reviewer, undefined, undefined), undefined);
 });
 

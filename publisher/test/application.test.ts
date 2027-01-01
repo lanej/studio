@@ -95,7 +95,17 @@ test("PR observations wake evidence consumers without unrelated capability scans
     submission = spyOn(services.submissions, "wake"),
     submissionNotice = spyOn(services.submissionNotifications, "wake"),
     notifications = spyOn(services.notifications, "wake");
-  const spies = [assessment, merge, digest, tracking, repair, issue, submission, submissionNotice, notifications];
+  const spies = [
+    assessment,
+    merge,
+    digest,
+    tracking,
+    repair,
+    issue,
+    submission,
+    submissionNotice,
+    notifications,
+  ];
   try {
     store.tracking.observe(
       pr.id,
@@ -114,8 +124,12 @@ test("PR observations wake evidence consumers without unrelated capability scans
     expect(merge).toHaveBeenCalledTimes(1);
     expect(digest).toHaveBeenCalledWith(pr.id);
     expect(tracking).toHaveBeenCalledWith(pr.id);
-    for (const spy of [repair, issue, submission, submissionNotice, notifications]) expect(spy).not.toHaveBeenCalled();
-    for (const spy of spies) spy.mockClear();
+    for (const spy of [repair, issue, submission, submissionNotice, notifications]) {
+      expect(spy).not.toHaveBeenCalled();
+    }
+    for (const spy of spies) {
+      spy.mockClear();
+    }
     assembly.inputs.changed({ source: "submissions", recipients: "all" });
     expect(submission).toHaveBeenCalledTimes(1);
     expect(submissionNotice).toHaveBeenCalledTimes(1);
@@ -124,7 +138,9 @@ test("PR observations wake evidence consumers without unrelated capability scans
     expect(issue).not.toHaveBeenCalled();
     expect(notifications).not.toHaveBeenCalled();
   } finally {
-    for (const spy of spies) spy.mockRestore();
+    for (const spy of spies) {
+      spy.mockRestore();
+    }
     await assembly.runtime.close();
     await rm(path, { recursive: true, force: true });
   }

@@ -41,12 +41,21 @@ const fieldMarks = {
   Bead: ["#", "muted"],
 } satisfies Record<ImplementationField["label"], [string, ThemeColor]>;
 
-const assignmentFields: ReadonlySet<ImplementationField["label"]> = new Set(["Worker", "Reasoning", "Model"]);
+const assignmentFields: ReadonlySet<ImplementationField["label"]> = new Set([
+  "Worker",
+  "Reasoning",
+  "Model",
+]);
 
 function metadataValue(field: ImplementationField): string {
-  if (field.label === "Worker" || field.label === "Reasoning")
+  if (field.label === "Worker" || field.label === "Reasoning") {
     return `**${field.value.charAt(0).toUpperCase()}${field.value.slice(1)}**`;
-  if (field.label === "Delivery" && field.pending) return "Choose a delivery policy";
+  }
+
+  if (field.label === "Delivery" && field.pending) {
+    return "Choose a delivery policy";
+  }
+
   return field.value;
 }
 
@@ -101,6 +110,7 @@ export function createPlanInspector(
         }),
       );
     }
+
     header.push("");
     return header;
   }
@@ -119,10 +129,13 @@ export function createPlanInspector(
       const labelText = (label: ImplementationField["label"]) => {
         const [symbol, color] = fieldMarks[label];
         colors.set(symbol, color);
-        const caption = label === "Worker" ? "Capability" : label === "Owns" ? "Owned paths" : label;
+        const caption =
+          label === "Worker" ? "Capability" : label === "Owns" ? "Owned paths" : label;
         return `\`${symbol}\` **${caption}**`;
       };
-      const prose = task.fields.filter(({ label }) => label === "Acceptance" || label === "Verification");
+      const prose = task.fields.filter(
+        ({ label }) => label === "Acceptance" || label === "Verification",
+      );
       const context = task.fields.filter((field) => !prose.includes(field));
       const details = [
         task.description,
@@ -131,15 +144,20 @@ export function createPlanInspector(
       ].join("\n\n");
       const metadata = [
         { title: "Assignment", fields: context.filter(({ label }) => assignmentFields.has(label)) },
-        { title: "Scope and delivery", fields: context.filter(({ label }) => !assignmentFields.has(label)) },
+        {
+          title: "Scope and delivery",
+          fields: context.filter(({ label }) => !assignmentFields.has(label)),
+        },
       ]
         .filter(({ fields }) => fields.length > 0)
         .flatMap(({ title, fields }) => [
           `**${title}**`,
           ...fields.flatMap((field) => {
             const label = labelText(field.label);
-            if (field.label === "Requirements" || field.label === "Proposed requirements")
+            if (field.label === "Requirements" || field.label === "Proposed requirements") {
               return [label, ...field.value.split("\n")];
+            }
+
             return [`${label}  ${metadataValue(field)}`];
           }),
         ])
@@ -165,7 +183,11 @@ export function createPlanInspector(
       for (const [index, graph] of rows.entries()) {
         const item = graph.task;
         const mark = planTaskMark(plan, item.state);
-        const prefix = renderGraphPrefix(graph.prefix, color, statusPaint(options.theme, mark.tone)(mark.glyph));
+        const prefix = renderGraphPrefix(
+          graph.prefix,
+          color,
+          statusPaint(options.theme, mark.tone)(mark.glyph),
+        );
         const label = oneLine(item.label);
         const current = index === selected;
         const pointer = current ? theme.fg("accent", "› ") : "  ";
@@ -179,17 +201,26 @@ export function createPlanInspector(
           ),
           width,
         );
-        if (current) targetLine = body.length;
+        if (current) {
+          targetLine = body.length;
+        }
+
         body.push(current ? options.theme.selected(truncateToWidth(row, width, "", true)) : row);
         body.push(...graph.connectors.map((line) => `  ${renderGraphPrefix(line, color)}`));
       }
-      if (body.length === 0) body.push(theme.fg("muted", oneLine(plan.detail)));
+      if (body.length === 0) {
+        body.push(theme.fg("muted", oneLine(plan.detail)));
+      }
+
       footer = [
         ...(rows.length === 0
           ? []
           : [moveHint === "" ? "" : `${moveHint} select`, paneKeyHint(keys.inspect, "details")]),
         canToggle() && task
-          ? paneKeyHint(keys.toggleDone, task.state === ImplementationState.Closed ? "reopen" : "done")
+          ? paneKeyHint(
+              keys.toggleDone,
+              task.state === ImplementationState.Closed ? "reopen" : "done",
+            )
           : "",
         paneKeyHint(keys.close, "close"),
       ]
@@ -201,8 +232,13 @@ export function createPlanInspector(
     const page = Math.max(1, height - header.length);
     const maximum = Math.max(0, body.length - page);
     let offset = Math.min(showDetail ? detailOffset : graphOffset, maximum);
-    if (!showDetail) offset = Math.min(targetLine, Math.max(offset, targetLine - page + 1));
-    const lines = [...header, ...body.slice(offset, offset + page)].map((line) => truncateToWidth(line, width));
+    if (!showDetail) {
+      offset = Math.min(targetLine, Math.max(offset, targetLine - page + 1));
+    }
+
+    const lines = [...header, ...body.slice(offset, offset + page)].map((line) =>
+      truncateToWidth(line, width),
+    );
     return { lines, footer, offset, maximum, page };
   }
 
@@ -219,13 +255,17 @@ export function createPlanInspector(
         graphOffset = 0;
         detailOffset = 0;
       }
+
       selected = Math.max(index, 0);
       options.requestRender();
     },
     render(width: number) {
       const height = options.height();
       renderedToken = undefined;
-      if (width < 1 || height < 1) return [];
+      if (width < 1 || height < 1) {
+        return [];
+      }
+
       renderedToken = rows[selected]?.task.toggleToken;
       const heading = theme.bold(oneLine(options.title));
       const isSplit = options.workspace === true && width >= 96 && height >= 7 && rows.length > 0;
@@ -235,6 +275,7 @@ export function createPlanInspector(
         detailOffset = detail ? view.offset : detailOffset;
         maximum = view.maximum;
         page = view.page;
+
         return [heading, ...view.lines, theme.fg("dim", view.footer)]
           .slice(0, height)
           .map((line) => truncateToWidth(line, width));
@@ -252,12 +293,20 @@ export function createPlanInspector(
       maximum = focused.maximum;
       page = focused.page;
       const divider = theme.fg("border", " │ ");
-      const body = Array.from({ length: Math.max(graph.lines.length, selectedTask.lines.length) }, (_, index) => {
-        const left = graph.lines[index] ?? "";
-        return (
-          left + " ".repeat(Math.max(0, graphWidth - visibleWidth(left))) + divider + (selectedTask.lines[index] ?? "")
-        );
-      });
+      const body = Array.from(
+        { length: Math.max(graph.lines.length, selectedTask.lines.length) },
+        (_, index) => {
+          const left = graph.lines[index] ?? "";
+
+          return (
+            left +
+            " ".repeat(Math.max(0, graphWidth - visibleWidth(left))) +
+            divider +
+            (selectedTask.lines[index] ?? "")
+          );
+        },
+      );
+
       return [heading, ...context, ...body, theme.fg("dim", focused.footer)].map((line) =>
         truncateToWidth(line, width),
       );
@@ -267,6 +316,7 @@ export function createPlanInspector(
         options.onClose();
         return;
       }
+
       if (detail && matchesPaneKey(input, keys.back)) {
         detail = false;
       } else if (!detail && canToggle() && matchesPaneKey(input, keys.toggleDone)) {
@@ -280,20 +330,31 @@ export function createPlanInspector(
         const last = detail ? maximum : Math.max(0, rows.length - 1);
         const at = detail ? detailOffset : selected;
         let next: number;
-        if (matchesPaneKey(input, keys.first)) next = 0;
-        else if (matchesPaneKey(input, keys.last)) next = last;
-        else if (matchesPaneKey(input, keys.pageDown)) next = at + page;
-        else if (matchesPaneKey(input, keys.pageUp)) next = at - page;
-        else if (matchesPaneKey(input, keys.down)) next = at + 1;
-        else if (matchesPaneKey(input, keys.up)) next = at - 1;
-        else return;
+        if (matchesPaneKey(input, keys.first)) {
+          next = 0;
+        } else if (matchesPaneKey(input, keys.last)) {
+          next = last;
+        } else if (matchesPaneKey(input, keys.pageDown)) {
+          next = at + page;
+        } else if (matchesPaneKey(input, keys.pageUp)) {
+          next = at - page;
+        } else if (matchesPaneKey(input, keys.down)) {
+          next = at + 1;
+        } else if (matchesPaneKey(input, keys.up)) {
+          next = at - 1;
+        } else {
+          return;
+        }
+
         next = Math.max(0, Math.min(last, next));
-        if (detail) detailOffset = next;
-        else if (selected !== next) {
+        if (detail) {
+          detailOffset = next;
+        } else if (selected !== next) {
           selected = next;
           detailOffset = 0;
         }
       }
+
       options.requestRender();
     },
   };

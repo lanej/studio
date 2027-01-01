@@ -17,9 +17,11 @@ import { verifyVisualization } from "../diagram/svg-artifact.ts";
 
 const prompts: [string, string] = ["Plot weekly signups.", "Compare with last year."];
 const answers = ["Week three was the peak.", "The peak was eight higher this year."];
+
 function example(compare: boolean) {
   const series = (values: number[], seriesId: string, year: string) => {
     const points = values.map((value, i) => `${String(70 + i * 150)},${String(256 - value * 6)}`);
+
     return (
       `<polyline points="${points.join(" ")}" class="line${seriesId}" stroke-width="4"/>` +
       values
@@ -30,6 +32,7 @@ function example(compare: boolean) {
         .join("")
     );
   };
+
   return {
     title: "Weekly signups",
     summary: compare ? "Sample W3: 26 this year, 18 last year." : "Sample W3: 26 signups.",
@@ -43,6 +46,7 @@ ${compare ? series([14, 10, 18, 11], "2", "Last year") : ""}
 </svg>`,
   };
 }
+
 const home = await temporary("indie-visualization-");
 const output = outputArgument();
 const followup = "What was the peak?";
@@ -60,38 +64,52 @@ const server = Bun.serve({
       assert.match(messageText(last), /"activeTab":2,"selectedBuffer":"latest"/u);
       return complete({ role: "assistant", content: "Updated both tabs." }, req.model);
     }
+
     if (last.role === "user") {
       if (messageText(last) === "Update my selection.") {
         assert(req.tools?.some((entry) => entry.function.name === "workspace") === true);
         assert(
-          req.messages.some((message) => messageText(message).includes('"activeTab":2,"selectedBuffer":"latest"')),
+          req.messages.some((message) =>
+            messageText(message).includes('"activeTab":2,"selectedBuffer":"latest"'),
+          ),
         );
+
         return complete(
           tool("workspace", { op: "put", id: "latest", ...example(false) }, "update"),
           req.model,
           "tool_calls",
         );
       }
+
       if (messageText(last) === followup) {
-        assert.deepEqual(req.messages.filter((message) => message.role === "user").map(messageText), [
-          ...prompts,
-          followup,
-        ]);
+        assert.deepEqual(
+          req.messages.filter((message) => message.role === "user").map(messageText),
+          [...prompts, followup],
+        );
         return complete({ role: "assistant", content: "The peak was 26." }, req.model);
       }
+
       const i = prompts.indexOf(messageText(last));
       assert(i >= 0);
       const tools = req.tools?.map((entry) => entry.function.name) ?? [];
       assert(tools.includes("render_svg") && tools.includes("show_insight"));
-      if (i === 1) await draftReady.promise;
+      if (i === 1) {
+        await draftReady.promise;
+      }
+
       return complete(
         tool(i === 1 ? "show_insight" : "render_svg", example(i === 1), `plot${String(i)}`),
         req.model,
         "tool_calls",
       );
     }
+
     assert.match(messageText(last), /Visualization: .*\.png/u);
-    return complete({ role: "assistant", content: answers[last.tool_call_id === "plot0" ? 0 : 1] }, req.model);
+
+    return complete(
+      { role: "assistant", content: answers[last.tool_call_id === "plot0" ? 0 : 1] },
+      req.model,
+    );
   },
 });
 const result = z.object({
@@ -120,6 +138,7 @@ try {
         await terminal.contains("Keep my draft");
         draftReady.resolve(undefined);
       }
+
       await terminal.contains(answers[i] ?? "missing");
       const receipts = (await readFile(session, "utf8"))
         .trim()
@@ -132,7 +151,10 @@ try {
       const saved = receipts.at(-1);
       assert(saved);
       assert.equal(saved.toolName, i === 1 ? "show_insight" : "render_svg");
-      const file = await verifyVisualization(join(state, "artifacts", "visualizations"), saved.details.revision);
+      const file = await verifyVisualization(
+        join(state, "artifacts", "visualizations"),
+        saved.details.revision,
+      );
       const data = saved.content.find((part) => part.type === "image")?.data;
       assert(data !== undefined);
       const png = Buffer.from(data, "base64");
@@ -161,7 +183,10 @@ try {
     const offset = restored.raw.length;
     await restored.send("/visualization\r");
     await restored.wait(
-      () => [...kittyPngs(restored.raw.subarray(offset))].some((image) => image.equals(images[1] ?? Buffer.alloc(0))),
+      () =>
+        [...kittyPngs(restored.raw.subarray(offset))].some((image) =>
+          image.equals(images[1] ?? Buffer.alloc(0)),
+        ),
       "Missing comparison after replay",
     );
     await restored.contains("Sample W3: 26 this year, 18 last year.");
@@ -169,7 +194,10 @@ try {
     await restored.send("/workspace latest\r");
     await restored.contains("[1 Latest visualization]");
     await restored.send("/workspace hide\r");
-    await restored.wait(() => !restored.text().includes("[1 Latest visualization]"), "Workspace stayed visible");
+    await restored.wait(
+      () => !restored.text().includes("[1 Latest visualization]"),
+      "Workspace stayed visible",
+    );
     await restored.send("/visualization unknown\r");
     await restored.contains("No matching visualization on this conversation branch.");
     assert.equal(requests, 4);
@@ -182,7 +210,11 @@ try {
     await restored.send("Update my selection.\r");
     await restored.contains("Updated both tabs.");
     await restored.contains("1 Weekly signups [2 Weekly signups]");
-    assert([...kittyPngs(restored.raw.subarray(start))].some((image) => image.equals(images[0] ?? Buffer.alloc(0))));
+    assert(
+      [...kittyPngs(restored.raw.subarray(start))].some((image) =>
+        image.equals(images[0] ?? Buffer.alloc(0)),
+      ),
+    );
   } finally {
     await restored.close();
   }

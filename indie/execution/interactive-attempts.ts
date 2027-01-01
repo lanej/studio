@@ -59,9 +59,12 @@ export const attemptSchema = z.object({
   verification: verificationSchema.nullable(),
   message: z.string(),
 });
+
 export type Attempt = z.infer<typeof attemptSchema>;
+
 const row = z.object({ record: z.string() });
-const decode = (value: unknown): Attempt => attemptSchema.parse(JSON.parse(row.parse(value).record));
+const decode = (value: unknown): Attempt =>
+  attemptSchema.parse(JSON.parse(row.parse(value).record));
 
 /** Each transaction records one local transition; external operations run after the transaction commits. */
 export class Attempts {
@@ -70,7 +73,10 @@ export class Attempts {
     readonly directory: string,
     readOnly = false,
   ) {
-    if (!readOnly) mkdirSync(directory, { recursive: true, mode: 0o700 });
+    if (!readOnly) {
+      mkdirSync(directory, { recursive: true, mode: 0o700 });
+    }
+
     this.db = new Database(
       join(directory, "attempts.sqlite"),
       readOnly ? { readonly: true } : { readwrite: true, create: true },
@@ -88,7 +94,9 @@ export class Attempts {
   }
   archives(): Attempt[] {
     return this.db
-      .prepare("SELECT record FROM attempts WHERE json_extract(record, '$.phase')=? ORDER BY rowid DESC LIMIT 1000")
+      .prepare(
+        "SELECT record FROM attempts WHERE json_extract(record, '$.phase')=? ORDER BY rowid DESC LIMIT 1000",
+      )
       .all(Phase.Archived)
       .map(decode);
   }
@@ -97,7 +105,9 @@ export class Attempts {
   }
   latest(project: string, bead: string): Attempt | null {
     const raw = this.db
-      .prepare("SELECT record FROM attempts WHERE project=? AND bead=? ORDER BY active DESC,rowid DESC LIMIT 1")
+      .prepare(
+        "SELECT record FROM attempts WHERE project=? AND bead=? ORDER BY active DESC,rowid DESC LIMIT 1",
+      )
       .get(project, bead);
     return raw === null ? null : decode(raw);
   }
@@ -134,13 +144,17 @@ export class Attempts {
     update: (record: Attempt) => void,
     result: (record: Attempt) => string,
   ): OperationWitness {
-    return commitOperation(this.db, id, operationId, command, () => result(this.update(id, update)));
+    return commitOperation(this.db, id, operationId, command, () =>
+      result(this.update(id, update)),
+    );
   }
   private update(id: string, update: (record: Attempt) => void): Attempt {
     const current = this.get(id);
     update(current);
     const active =
-      current.phase !== Phase.Closed && current.phase !== Phase.Archived && current.phase !== Phase.Rejected;
+      current.phase !== Phase.Closed &&
+      current.phase !== Phase.Archived &&
+      current.phase !== Phase.Rejected;
     this.db
       .prepare("UPDATE attempts SET record=?,active=? WHERE id=?")
       .run(JSON.stringify(current), Number(active), id);

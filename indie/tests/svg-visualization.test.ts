@@ -13,6 +13,7 @@ async function samplePixels(source: string, columns: number[]) {
   const image = PhotonImage.new_from_byteslice(Buffer.from(png, "base64"));
   try {
     const pixels = Buffer.from(image.get_raw_pixels());
+
     return columns.map((x) => {
       const offset = (5 * image.get_width() + x) * 4;
       return `#${pixels.toString("hex", offset, offset + 3).toUpperCase()}`;
@@ -67,7 +68,10 @@ await test("Each static SVG revision saves exactly the image displayed inline", 
   const root = await mkdtemp(join(tmpdir(), "indie-svg-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const first = await saveVisualization(root, svg);
-  const labeled = await saveVisualization(root, svg.replace("</svg>", '<text x="12" y="40">Week 3</text></svg>'));
+  const labeled = await saveVisualization(
+    root,
+    svg.replace("</svg>", '<text x="12" y="40">Week 3</text></svg>'),
+  );
   assert.notEqual(labeled.png, first.png, "Axis labels must change the rendered pixels");
   assert.notEqual(first.revision, labeled.revision);
   assert.deepEqual(await saveVisualization(root, svg), first);
@@ -94,7 +98,10 @@ await test("An interrupted or failed replacement never publishes a draft or disp
   cancel.abort();
   await assert.rejects(pending);
   await assert.rejects(saveVisualization(root, `<div>${svg}</div>`), /static SVG/u);
-  await assert.rejects(saveVisualization(root, '<svg width="100" height="80"></svg>'), /no drawable content/u);
+  await assert.rejects(
+    saveVisualization(root, '<svg width="100" height="80"></svg>'),
+    /no drawable content/u,
+  );
   await assert.rejects(saveVisualization(root, "<svg><rect/>"), /Close the preview SVG/u);
   await assert.rejects(saveVisualization(root, svg.replace("140", "5000")), /Reduce the SVG/u);
   await assert.rejects(

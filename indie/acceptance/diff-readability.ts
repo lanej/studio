@@ -4,9 +4,19 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { artifactDigests, captureSage, digest, sageFixture, theme } from "./markdown-theme.ts";
-import { PiTerminal, readJson, root, seedSession, temporary, writeJson } from "./pi-terminal-fixture.ts";
+import {
+  PiTerminal,
+  readJson,
+  root,
+  seedSession,
+  temporary,
+  writeJson,
+} from "./pi-terminal-fixture.ts";
 
-const colors = z.object({ colors: z.record(z.string(), z.string()) }).parse(await readJson(theme)).colors;
+const colors = z
+  .object({ colors: z.record(z.string(), z.string()) })
+  .parse(await readJson(theme)).colors;
+
 function color(role: string): string {
   const value = colors[role];
   assert(value !== undefined, `Missing Sage ${role}`);
@@ -54,13 +64,15 @@ const cases = [
   {
     name: "split",
     path: "approval.tsx",
-    source: "const banner = <aside>Ready</aside>;\nfunction approve() {\n  return canPublish(previous);\n}\n",
+    source:
+      "const banner = <aside>Ready</aside>;\nfunction approve() {\n  return canPublish(previous);\n}\n",
     old: "  return canPublish(previous);",
     replacement: "  if (!isReady(current)) return false;\n  return canPublish(current);",
     reason: "Check readiness before publishing.",
     views: [[120, 28]],
   },
 ] as const;
+
 type FixtureCase = (typeof cases)[number];
 
 async function seed(project: string, agent: string, env: NodeJS.ProcessEnv, fixture: FixtureCase) {
@@ -107,6 +119,7 @@ try {
   console.log(JSON.stringify({session:retained.getSessionFile(),details:outcome.result.details}));
 } finally { session.dispose(); }
 `;
+
   return z
     .object({ session: z.string(), details: z.object({ diff: z.string() }).loose() })
     .parse(JSON.parse(await seedSession(source, env, [project, agent, JSON.stringify(args)])));
@@ -122,26 +135,34 @@ function audit(terminal: PiTerminal, fixture: FixtureCase, columns: number) {
     assert(!splitHeader.test(text), text);
     const title = 'title = "Approve Event export and guide"';
     assert.equal(text.split(title).length - 1, 1, text);
-    for (const anchor of ["+ 1084", "- 1084", "- 1085", "+ 1088", "assert_action(label, role)"])
+    for (const anchor of ["+ 1084", "- 1084", "- 1085", "+ 1088", "assert_action(label, role)"]) {
       assert(text.includes(anchor), `Missing ${anchor}\n${text}`);
+    }
     assert.equal(text.includes("↪"), columns === 90, text);
     checks.push({ layout: "unified", columns, passed: true });
     const y = display.findIndex((line) => line.includes(title));
     const x = display[y]?.indexOf(title);
     assert(y >= 0 && x !== undefined && x >= 0, text);
     const target = color("syntaxString");
-    for (let col = x + 8; col < x + title.length; col++)
+    for (let col = x + 8; col < x + title.length; col++) {
       assert.equal(terminal.screen.cell(y, col).fg.toLowerCase(), target, text);
+    }
     checks.push({ token: '"Approve Event export and guide"', role: "syntaxString", passed: true });
   } else {
-    assert(splitHeader.test(text) && /return canPublish\(previous\).*│.*if \(!isReady/u.test(text), text);
+    assert(
+      splitHeader.test(text) && /return canPublish\(previous\).*│.*if \(!isReady/u.test(text),
+      text,
+    );
     checks.push({ layout: "split", columns, passed: true });
     const heading = display.findIndex((line) => splitHeader.test(line));
     const divider = display[heading]?.indexOf("│");
     assert(divider !== undefined && divider > 0, text);
     let cells = 0;
     for (let y = heading; y < terminal.screen.rows; y++) {
-      if (display[y]?.[divider] !== "│") continue;
+      if (display[y]?.[divider] !== "│") {
+        continue;
+      }
+
       for (let x: number = divider - 1; x <= divider + 1; x++) {
         assert.equal(terminal.screen.cell(y, x).bg.toLowerCase(), context, text);
         cells++;
@@ -150,13 +171,16 @@ function audit(terminal: PiTerminal, fixture: FixtureCase, columns: number) {
     assert(cells > 0, text);
     checks.push({ divider: "toolSuccessBg", cells, passed: true });
   }
+
   const changed = new Map<string, Set<string>>();
   for (const [marker, role] of [
     ["-", "toolDiffRemoved"],
     ["+", "toolDiffAdded"],
   ] as const) {
     const pattern = marker === "-" ? /- +\d+ +/gu : /\+ +\d+ +/gu;
-    const rows = display.flatMap((line, y) => Array.from(line.matchAll(pattern), (match) => ({ y, match, line })));
+    const rows = display.flatMap((line, y) =>
+      Array.from(line.matchAll(pattern), (match) => ({ y, match, line })),
+    );
     assert(rows.length > 0, `Missing ${marker} rows\n${text}`);
     const expectedFg = color(role);
     const backgrounds = new Set<string>();
@@ -168,22 +192,38 @@ function audit(terminal: PiTerminal, fixture: FixtureCase, columns: number) {
       const rowColors = new Set<string>();
       for (let x = start; x < (boundary === -1 ? line.length : boundary); x++) {
         const cell = terminal.screen.cell(y, x);
-        if (cell.data.trim() !== "") rowColors.add(cell.bg.toLowerCase());
+        if (cell.data.trim() !== "") {
+          rowColors.add(cell.bg.toLowerCase());
+        }
       }
       assert(
         rowColors.size === 1 && !rowColors.has(context),
         JSON.stringify({ marker, y, backgrounds: [...rowColors] }),
       );
-      for (const background of rowColors) backgrounds.add(background);
+      for (const background of rowColors) {
+        backgrounds.add(background);
+      }
     }
     changed.set(marker, backgrounds);
-    checks.push({ marker, role, rows: rows.length, backgrounds: [...backgrounds].sort(), passed: true });
+    checks.push({
+      marker,
+      role,
+      rows: rows.length,
+      backgrounds: [...backgrounds].sort(),
+      passed: true,
+    });
   }
-  assert.notDeepEqual(changed.get("-"), changed.get("+"), "Added and removed rows must have distinct backgrounds");
+  assert.notDeepEqual(
+    changed.get("-"),
+    changed.get("+"),
+    "Added and removed rows must have distinct backgrounds",
+  );
   return checks;
 }
 
-const { values } = parseArgs({ options: { output: { type: "string" }, "renderer-only": { type: "boolean" } } });
+const { values } = parseArgs({
+  options: { output: { type: "string" }, "renderer-only": { type: "boolean" } },
+});
 const output = resolve(values.output ?? join(root, ".aot/diff-readability"));
 const rendererOnly = values["renderer-only"] === true;
 const launcherName = rendererOnly
@@ -217,6 +257,7 @@ try {
       { mode: 0o700 },
     );
   }
+
   const captures: object[] = [];
   for (const fixture of cases) {
     const retained = await seed(project, agent, env, fixture);
@@ -233,7 +274,9 @@ try {
         launcher,
       });
       try {
-        await terminal.contains(fixture.name === "structural" ? "assert_action(label, role)" : "canPublish(current)");
+        await terminal.contains(
+          fixture.name === "structural" ? "assert_action(label, role)" : "canPublish(current)",
+        );
         await terminal.pump(300);
         const name = `sage-diff-${fixture.name}-${String(columns)}`;
         await captureSage(terminal, output, name);

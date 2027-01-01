@@ -9,4 +9,5 @@ export const verificationSchema = z.object({
   output: z.string(),
   reason: z.string().optional(),
 });
+
 export type Verification = z.infer<typeof verificationSchema>;

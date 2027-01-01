@@ -50,8 +50,10 @@ import { OperationTransfers, SnapshotTransfer } from "./transfers.js";
  */
 export async function createWorkspace(options: WorkspaceOptions): Promise<EditorWorkspace> {
   const activation = clone(CallContextSchema, checked(CallContextSchema, options.context));
-  if (!isAbsolute(options.directory) || !isAbsolute(options.runtimePath))
+  if (!isAbsolute(options.directory) || !isAbsolute(options.runtimePath)) {
     throw new Error("Workspace and runtime paths must be absolute");
+  }
+
   await mkdir(options.directory, { recursive: true, mode: 0o700 });
   const stat = await lstat(options.directory);
   if (
@@ -59,19 +61,29 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
     stat.isSymbolicLink() ||
     (stat.mode & 0o077) !== 0 ||
     (process.getuid && stat.uid !== process.getuid())
-  )
+  ) {
     throw new Error("Workspace directory must be privately owned with mode 0700");
+  }
+
   const directory = await realpath(options.directory);
   const projectionDirectory = join(directory, "documents");
   const spoolDirectory = join(directory, `transfers-${randomUUID()}`);
   await mkdir(projectionDirectory, { recursive: true, mode: 0o700 });
   const projectionStat = await lstat(projectionDirectory);
-  if (projectionStat.isSymbolicLink() || !projectionStat.isDirectory() || (projectionStat.mode & 0o077) !== 0)
+  if (
+    projectionStat.isSymbolicLink() ||
+    !projectionStat.isDirectory() ||
+    (projectionStat.mode & 0o077) !== 0
+  ) {
     throw new Error("Projection directory must remain private and cannot be a symlink");
+  }
+
   await mkdir(spoolDirectory, { mode: 0o700 });
   const socketPath = join(directory, `ipc-${randomBytes(8).toString("hex")}`);
-  if (Buffer.byteLength(socketPath) > 100)
+  if (Buffer.byteLength(socketPath) > 100) {
     throw new Error("Workspace directory is too long for a portable Unix socket");
+  }
+
   const manifestPath = join(directory, "connection.json");
   const queue = new SerialQueue();
   const registrations = new SerialQueue();
@@ -93,9 +105,11 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
   function isDisposed(): boolean {
     return disposed;
   }
+
   function needsRefresh(): boolean {
     return refreshAgain;
   }
+
   function makeLaunch(explicit: boolean): LaunchRequest {
     return {
       launchId,
@@ -107,21 +121,33 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
       explicit,
     };
   }
+
   function validToken(header: string | null): boolean {
     const actual = Buffer.from(header ?? "");
     const expected = Buffer.from(`Bearer ${token}`);
     return actual.length === expected.length && timingSafeEqual(actual, expected);
   }
+
   function guard(context: CallContext | undefined, handler: HandlerContext): void {
-    if (disposed || !validToken(handler.requestHeader.get("authorization")))
+    if (disposed || !validToken(handler.requestHeader.get("authorization"))) {
       throw new ConnectError("Invalid editor credential", Code.Unauthenticated);
+    }
+
     assertContext(context, activation);
-    if (!registration)
-      throw new ConnectError("Register the editor before using this workspace", Code.FailedPrecondition);
+    if (!registration) {
+      throw new ConnectError(
+        "Register the editor before using this workspace",
+        Code.FailedPrecondition,
+      );
+    }
   }
+
   function assertRunning(): void {
-    if (isDisposed()) throw new Error("Workspace is disposed");
+    if (isDisposed()) {
+      throw new Error("Workspace is disposed");
+    }
   }
+
   async function writeManifest(): Promise<void> {
     assertRunning();
     const manifest = create(ConnectionManifestSchema, {
@@ -133,33 +159,53 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
       projectionDirectory,
     });
     const temporary = `${manifestPath}.${randomUUID()}.tmp`;
-    await writeFile(temporary, toJsonString(ConnectionManifestSchema, manifest), { mode: 0o600, flag: "wx" });
+    await writeFile(temporary, toJsonString(ConnectionManifestSchema, manifest), {
+      mode: 0o600,
+      flag: "wx",
+    });
     if (isDisposed()) {
       await rm(temporary, { force: true });
       assertRunning();
     }
+
     await rename(temporary, manifestPath);
   }
+
   async function ensureOpen(explicit: boolean): Promise<AttachmentState> {
     assertRunning();
     if (attachment.state === "open") {
       const inspected = await options.launcher.inspect(attachment.attachmentId);
       assertRunning();
       attachment = inspected;
-      if (attachment.state === "open") return attachment;
-      if (attachment.state === "closed") suppressed = true;
+      if (attachment.state === "open") {
+        return attachment;
+      }
+
+      if (attachment.state === "closed") {
+        suppressed = true;
+      }
     }
+
     if (attachment.state === "uncertain") {
-      if (!explicit) return attachment;
+      if (!explicit) {
+        return attachment;
+      }
+
       const reconciled = await options.launcher.ensure({
         ...launchRequest,
         explicit: true,
       });
       assertRunning();
       attachment = reconciled;
-      if (attachment.state !== "closed") return attachment;
+      if (attachment.state !== "closed") {
+        return attachment;
+      }
     }
-    if (!explicit && (suppressed || attempted)) return attachment;
+
+    if (!explicit && (suppressed || attempted)) {
+      return attachment;
+    }
+
     if (explicit && attempted) {
       await snapshots.close();
       assertRunning();
@@ -171,6 +217,7 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
       await writeManifest();
       assertRunning();
     }
+
     assertRunning();
     suppressed = false;
     attempted = true;
@@ -186,24 +233,32 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
     assertRunning();
     return attachment;
   }
+
   async function refreshNow(): Promise<void> {
     const reader = await options.provider.openSnapshot(clone(CallContextSchema, activation));
     let hasDocument = false;
     const seen = new Set<string>();
     try {
       checked(SyncHeaderSchema, reader.header);
-      if (!sameSession(reader.header.session, activation.session))
+      if (!sameSession(reader.header.session, activation.session)) {
         throw new ConnectError("Foreign projection session", Code.Internal);
+      }
+
       for (let item = await reader.next(); item; item = await reader.next()) {
-        if (item.kind !== "document") continue;
+        if (item.kind !== "document") {
+          continue;
+        }
+
         checked(DocumentSnapshotSchema, item.value);
         const ref = required(item.value.ref, "document ref");
         if (
           !sameSession(ref.session, activation.session) ||
           ref.ownerId !== reader.header.activeOwnerId ||
           seen.has(documentKey(ref))
-        )
+        ) {
           throw new ConnectError("Invalid projection document membership", Code.Internal);
+        }
+
         seen.add(documentKey(ref));
         hasDocument = true;
         await projections.update(item.value);
@@ -211,14 +266,21 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
     } finally {
       await reader.close();
     }
-    if (hasDocument) await ensureOpen(false);
+    if (hasDocument) {
+      await ensureOpen(false);
+    }
   }
+
   function refresh(): Promise<void> {
-    if (disposed) return Promise.reject(new Error("Workspace is disposed"));
+    if (disposed) {
+      return Promise.reject(new Error("Workspace is disposed"));
+    }
+
     if (refreshPromise) {
       refreshAgain = true;
       return refreshPromise;
     }
+
     refreshPromise = queue
       .run(async () => {
         do {
@@ -232,15 +294,22 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
       });
     return refreshPromise;
   }
+
   const authenticate: Interceptor = (next) => async (request) => {
-    if (disposed || !validToken(request.header.get("authorization")))
+    if (disposed || !validToken(request.header.get("authorization"))) {
       throw new ConnectError("Invalid editor credential", Code.Unauthenticated);
+    }
+
     if (
       request.header.get("connect-protocol-version") !== "1" ||
       request.header.get("content-type")?.split(";")[0]?.trim() !== "application/json"
     ) {
-      throw new ConnectError("Application v1 requires Connect JSON protocol version 1", Code.InvalidArgument);
+      throw new ConnectError(
+        "Application v1 requires Connect JSON protocol version 1",
+        Code.InvalidArgument,
+      );
     }
+
     try {
       return await next(request);
     } catch (error) {
@@ -252,6 +321,7 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
         };
         throw new ConnectError(error.message, codes[error.code]);
       }
+
       throw error;
     }
   };
@@ -267,27 +337,55 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
       router.service(EditorInteropService, {
         register(request, context) {
           return registrations.run(async () => {
-            if (disposed || !validToken(context.requestHeader.get("authorization")))
+            if (disposed || !validToken(context.requestHeader.get("authorization"))) {
               throw new ConnectError("Invalid editor credential", Code.Unauthenticated);
+            }
+
             assertContext(request.context, activation);
-            if (request.version?.major !== 1)
-              throw new ConnectError("No compatible Copydesk protocol version", Code.FailedPrecondition);
+            if (request.version?.major !== 1) {
+              throw new ConnectError(
+                "No compatible Copydesk protocol version",
+                Code.FailedPrecondition,
+              );
+            }
+
             const editor = required(request.editor, "editor registration");
             if (
               editor.launchId !== launchId ||
               (registration && !equals(EditorRegistrationSchema, registration, editor))
-            )
-              throw new ConnectError("Registration does not match the issued launch", Code.FailedPrecondition);
+            ) {
+              throw new ConnectError(
+                "Registration does not match the issued launch",
+                Code.FailedPrecondition,
+              );
+            }
+
             const capturedToken = token;
             const verified = await options.launcher.verifyRegistration(launchRequest, editor);
-            if (isDisposed() || token !== capturedToken)
-              throw new ConnectError("Activation changed during registration", Code.FailedPrecondition);
-            if (verified.processIdentity === "" || verified.attachmentId === "")
-              throw new ConnectError("Launcher did not verify process identity", Code.FailedPrecondition);
-            if (attachment.state === "open" && attachment.attachmentId !== verified.attachmentId)
-              throw new ConnectError("Registration belongs to another attachment", Code.FailedPrecondition);
+            if (isDisposed() || token !== capturedToken) {
+              throw new ConnectError(
+                "Activation changed during registration",
+                Code.FailedPrecondition,
+              );
+            }
+
+            if (verified.processIdentity === "" || verified.attachmentId === "") {
+              throw new ConnectError(
+                "Launcher did not verify process identity",
+                Code.FailedPrecondition,
+              );
+            }
+
+            if (attachment.state === "open" && attachment.attachmentId !== verified.attachmentId) {
+              throw new ConnectError(
+                "Registration belongs to another attachment",
+                Code.FailedPrecondition,
+              );
+            }
+
             registration = editor;
             attachment = { state: "open", attachmentId: verified.attachmentId };
+
             return {
               context: activation,
               selectedVersion: { major: 1, minor: 0 },
@@ -299,8 +397,13 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
         sync(request, context) {
           return queue.run(async () => {
             guard(request.context, context);
-            if (backgroundFailure !== undefined)
-              throw new ConnectError("Projection refresh failed; refresh the workspace explicitly", Code.Unavailable);
+            if (backgroundFailure !== undefined) {
+              throw new ConnectError(
+                "Projection refresh failed; refresh the workspace explicitly",
+                Code.Unavailable,
+              );
+            }
+
             return snapshots.call(request.cursor);
           });
         },
@@ -308,30 +411,49 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
           return queue.run(async () => {
             guard(request.context, context);
             const command = required(request.command, "save command");
-            if (!sameSession(command.ref?.session, activation.session))
+            if (!sameSession(command.ref?.session, activation.session)) {
               throw new ConnectError("Foreign document session", Code.FailedPrecondition);
+            }
+
             const key = `save:${createHash("sha256").update(toJsonString(SaveCommandSchema, command)).digest("hex")}`;
-            const response = await results.start(key, ValueKind.SAVE_RESULT, SaveResultSchema, async () => {
-              const result = checked(
-                SaveResultSchema,
-                await options.provider.save(clone(CallContextSchema, activation), clone(SaveCommandSchema, command)),
-              );
-              const value = result.result.value;
-              if (!value || value.operationId !== command.operationId)
-                throw new ConnectError("Save receipt identity mismatch", Code.Internal);
-              if (result.result.case === "accepted") {
-                const document = required(result.result.value.document, "accepted document");
-                if (!document.ref || !command.ref || !equals(DocumentRefSchema, document.ref, command.ref))
-                  throw new ConnectError("Save receipt document mismatch", Code.Internal);
-                // Refresh current authority; a recovered older witness cannot roll back projections.
-                try {
-                  await refreshNow();
-                } catch (error) {
-                  backgroundFailure = error;
+            const response = await results.start(
+              key,
+              ValueKind.SAVE_RESULT,
+              SaveResultSchema,
+              async () => {
+                const result = checked(
+                  SaveResultSchema,
+                  await options.provider.save(
+                    clone(CallContextSchema, activation),
+                    clone(SaveCommandSchema, command),
+                  ),
+                );
+                const value = result.result.value;
+                if (!value || value.operationId !== command.operationId) {
+                  throw new ConnectError("Save receipt identity mismatch", Code.Internal);
                 }
-              }
-              return result;
-            });
+
+                if (result.result.case === "accepted") {
+                  const document = required(result.result.value.document, "accepted document");
+                  if (
+                    !document.ref ||
+                    !command.ref ||
+                    !equals(DocumentRefSchema, document.ref, command.ref)
+                  ) {
+                    throw new ConnectError("Save receipt document mismatch", Code.Internal);
+                  }
+
+                  // Refresh current authority; a recovered older witness cannot roll back projections.
+                  try {
+                    await refreshNow();
+                  } catch (error) {
+                    backgroundFailure = error;
+                  }
+                }
+
+                return result;
+              },
+            );
             return { value: response.value, nextCursor: response.nextCursor };
           });
         },
@@ -339,8 +461,10 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
           return queue.run(async () => {
             guard(request.context, context);
             const command = required(request.command, "feedback command");
-            if (!sameSession(command.ref?.session, activation.session))
+            if (!sameSession(command.ref?.session, activation.session)) {
               throw new ConnectError("Foreign document session", Code.FailedPrecondition);
+            }
+
             const response = await results.start(
               `feedback:${createHash("sha256").update(toJsonString(FeedbackCommandSchema, command)).digest("hex")}`,
               ValueKind.FEEDBACK,
@@ -353,8 +477,10 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
                     clone(FeedbackCommandSchema, command),
                   ),
                 );
-                if (!record.request || !equals(FeedbackCommandSchema, record.request, command))
+                if (!record.request || !equals(FeedbackCommandSchema, record.request, command)) {
                   throw new ConnectError("Feedback receipt identity mismatch", Code.Internal);
+                }
+
                 return record;
               },
             );
@@ -373,16 +499,26 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
   const server = createServer(handler);
   let unsubscribe = () => {};
   let sweepTimer: ReturnType<typeof setInterval> | undefined;
+
   async function dispose(): Promise<void> {
-    if (disposed) return;
+    if (disposed) {
+      return;
+    }
+
     disposed = true;
     unsubscribe();
-    if (sweepTimer !== undefined) clearInterval(sweepTimer);
+    if (sweepTimer !== undefined) {
+      clearInterval(sweepTimer);
+    }
+
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) =>
       server.close((error) => {
-        if (error) reject(error);
-        else resolve();
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
       }),
     );
     await queue.run(async () => {
@@ -393,6 +529,7 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
     await rm(spoolDirectory, { recursive: true, force: true });
     await rm(socketPath, { force: true });
   }
+
   try {
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
@@ -417,6 +554,7 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
     }, 1000);
     sweepTimer.unref();
     await refresh();
+
     return {
       manifestPath,
       open: () => queue.run(() => ensureOpen(true)),
@@ -424,8 +562,12 @@ export async function createWorkspace(options: WorkspaceOptions): Promise<Editor
       dispose,
     };
   } catch (error) {
-    if (server.listening) await dispose();
-    else await rm(spoolDirectory, { recursive: true, force: true });
+    if (server.listening) {
+      await dispose();
+    } else {
+      await rm(spoolDirectory, { recursive: true, force: true });
+    }
+
     throw error;
   }
 }

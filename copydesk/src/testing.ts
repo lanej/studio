@@ -30,15 +30,22 @@ import { assertContext, documentKey, sameSession } from "./model.js";
 
 /** Stable provider case IDs shared by independent and real-host evidence. */
 export const HOST_CONFORMANCE_CASES = {
-  "save.rollback_before_commit": "Neither document mutation nor accepted witness survives a failed transaction.",
-  "save.lost_reply_after_commit": "An exact repeat recovers the original atomic witness after a lost reply.",
+  "save.rollback_before_commit":
+    "Neither document mutation nor accepted witness survives a failed transaction.",
+  "save.lost_reply_after_commit":
+    "An exact repeat recovers the original atomic witness after a lost reply.",
   "save.intervening_writer": "Recovering an earlier witness never overwrites a later writer.",
-  "save.same_text_other_operation": "Identical current text does not prove this operation committed.",
+  "save.same_text_other_operation":
+    "Identical current text does not prove this operation committed.",
   "save.id_reused": "Reusing an operation ID with different content has no second effect.",
-  "save.incomplete_evidence": "Historical incomplete evidence stays uncertain without automatic replay.",
-  "save.stale_candidate": "Whichever writer commits first fences the other writer's stale candidate.",
-  "owner.changed_during_preflight": "Ownership is checked after awaited preflight immediately before effects.",
-  "feedback.exact_unsaved_selection": "The receipt retains the captured unsaved excerpt and instruction exactly.",
+  "save.incomplete_evidence":
+    "Historical incomplete evidence stays uncertain without automatic replay.",
+  "save.stale_candidate":
+    "Whichever writer commits first fences the other writer's stale candidate.",
+  "owner.changed_during_preflight":
+    "Ownership is checked after awaited preflight immediately before effects.",
+  "feedback.exact_unsaved_selection":
+    "The receipt retains the captured unsaved excerpt and instruction exactly.",
   "feedback.duplicate_no_dispatch": "Repeating a feedback ID never causes another dispatch.",
   "feedback.generation_terminal_preserved":
     "Answered and confirmed-failed receipts remain terminal; unfinished receipts become uncertain.",
@@ -81,7 +88,10 @@ export class FakeHostProvider implements HostProvider {
     this.changed();
   }
   setFeedback(record: FeedbackRecord): void {
-    if (!record.request) throw new Error("Feedback record requires request identity");
+    if (!record.request) {
+      throw new Error("Feedback record requires request identity");
+    }
+
     this.receiptsById.set(record.request.requestId, clone(FeedbackRecordSchema, record));
     this.changed();
   }
@@ -89,9 +99,12 @@ export class FakeHostProvider implements HostProvider {
     this.context.generation = generation;
     for (const receipt of this.receiptsById.values()) {
       if (
-        [FeedbackState.QUEUED, FeedbackState.DISPATCHING, FeedbackState.AWAITING, FeedbackState.PARKED].includes(
-          receipt.state,
-        )
+        [
+          FeedbackState.QUEUED,
+          FeedbackState.DISPATCHING,
+          FeedbackState.AWAITING,
+          FeedbackState.PARKED,
+        ].includes(receipt.state)
       ) {
         receipt.state = FeedbackState.UNCERTAIN;
         receipt.reason = "Activation changed before a confirmed terminal outcome";
@@ -107,12 +120,15 @@ export class FakeHostProvider implements HostProvider {
   }
   onChanged(listener: () => void): () => void {
     this.listeners.add(listener);
+
     return () => {
       this.listeners.delete(listener);
     };
   }
   private changed(): void {
-    for (const listener of this.listeners) listener();
+    for (const listener of this.listeners) {
+      listener();
+    }
   }
   openSnapshot(call: CallContext): Promise<SnapshotReader> {
     assertContext(call, this.context);
@@ -128,6 +144,7 @@ export class FakeHostProvider implements HostProvider {
     });
     let index = 0;
     let closed = false;
+
     return Promise.resolve({
       header,
       next: () => Promise.resolve(closed ? undefined : items[index++]),
@@ -144,16 +161,23 @@ export class FakeHostProvider implements HostProvider {
     if (previous) {
       return equals(SaveCommandSchema, previous.command, command)
         ? clone(SaveResultSchema, previous.result)
-        : this.reject(command, RejectionCode.OPERATION_ID_REUSED, "Operation ID already belongs to different content");
+        : this.reject(
+            command,
+            RejectionCode.OPERATION_ID_REUSED,
+            "Operation ID already belongs to different content",
+          );
     }
+
     const incomplete = this.incomplete.get(command.operationId);
     if (incomplete) {
-      if (!equals(SaveCommandSchema, incomplete, command))
+      if (!equals(SaveCommandSchema, incomplete, command)) {
         return this.reject(
           command,
           RejectionCode.OPERATION_ID_REUSED,
           "Operation ID already belongs to historical evidence",
         );
+      }
+
       return create(SaveResultSchema, {
         result: {
           case: "uncertain",
@@ -164,18 +188,33 @@ export class FakeHostProvider implements HostProvider {
         },
       });
     }
+
     const current = this.documentsById.get(documentKey(command.ref));
-    if (!sameSession(command.ref?.session, this.context.session) || command.ref?.ownerId !== this.activeOwner)
-      return this.reject(command, RejectionCode.WRONG_OWNER, "Document owner is no longer active", current);
-    if (!current || current.revision !== command.expectedRevision)
+    if (
+      !sameSession(command.ref?.session, this.context.session) ||
+      command.ref?.ownerId !== this.activeOwner
+    ) {
+      return this.reject(
+        command,
+        RejectionCode.WRONG_OWNER,
+        "Document owner is no longer active",
+        current,
+      );
+    }
+
+    if (!current || current.revision !== command.expectedRevision) {
       return this.reject(command, RejectionCode.CONFLICT, "Document revision changed", current);
-    if (!current.writable)
+    }
+
+    if (!current.writable) {
       return this.reject(
         command,
         RejectionCode.PROTECTED,
         current.reason !== "" ? current.reason : "Document is protected",
         current,
       );
+    }
+
     const accepted = create(DocumentSnapshotSchema, {
       ...current,
       text: command.text,
@@ -207,12 +246,23 @@ export class FakeHostProvider implements HostProvider {
     assertContext(call, this.context);
     const previous = this.receiptsById.get(command.requestId);
     if (previous) {
-      if (!previous.request || !equals(FeedbackCommandSchema, previous.request, command))
-        throw new ProviderError("already_exists", "Feedback ID already belongs to different content");
+      if (!previous.request || !equals(FeedbackCommandSchema, previous.request, command)) {
+        throw new ProviderError(
+          "already_exists",
+          "Feedback ID already belongs to different content",
+        );
+      }
+
       return clone(FeedbackRecordSchema, previous);
     }
-    if (!sameSession(command.ref?.session, this.context.session) || command.ref?.ownerId !== this.activeOwner)
+
+    if (
+      !sameSession(command.ref?.session, this.context.session) ||
+      command.ref?.ownerId !== this.activeOwner
+    ) {
       throw new ProviderError("failed_precondition", "Feedback owner is no longer active");
+    }
+
     const record = create(FeedbackRecordSchema, {
       request: clone(FeedbackCommandSchema, command),
       generation: call.generation,
@@ -223,7 +273,12 @@ export class FakeHostProvider implements HostProvider {
     this.changed();
     return clone(FeedbackRecordSchema, record);
   }
-  private reject(command: SaveCommand, code: RejectionCode, reason: string, current?: DocumentSnapshot): SaveResult {
+  private reject(
+    command: SaveCommand,
+    code: RejectionCode,
+    reason: string,
+    current?: DocumentSnapshot,
+  ): SaveResult {
     return create(SaveResultSchema, {
       result: {
         case: "rejected",
@@ -245,7 +300,9 @@ export class FakeLauncher implements EditorLauncher {
   inspect(): Promise<AttachmentState> {
     return Promise.resolve(this.state);
   }
-  verifyRegistration(request: LaunchRequest): Promise<{ attachmentId: string; processIdentity: string }> {
+  verifyRegistration(
+    request: LaunchRequest,
+  ): Promise<{ attachmentId: string; processIdentity: string }> {
     return Promise.resolve({
       attachmentId: request.launchId,
       processIdentity: `fake:${request.launchId}`,

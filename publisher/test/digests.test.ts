@@ -11,7 +11,12 @@ import { SubmissionState } from "../src/submissions/contracts.js";
 import { DigestService } from "../src/notifications/service.js";
 import { DigestState } from "../src/notifications/types.js";
 import type { AgentRef } from "../src/tracking/types.js";
-import { DeliveryError, type DeliveryInput, type QueueConnection, type QueuedMessage } from "../src/agents/codex.js";
+import {
+  DeliveryError,
+  type DeliveryInput,
+  type QueueConnection,
+  type QueuedMessage,
+} from "../src/agents/codex.js";
 
 const target = {
   harness: "codex",
@@ -41,7 +46,7 @@ class Queue implements QueueConnection {
   queued(): Promise<QueuedMessage[]> {
     this.inspections++;
     this.onInspect?.();
-    if (this.archived)
+    if (this.archived) {
       return Promise.reject(
         new DeliveryError(
           "Codex thread/queue/list rejected (RPC -32600): session synthetic-agent is archived.",
@@ -50,6 +55,8 @@ class Queue implements QueueConnection {
           true,
         ),
       );
+    }
+
     return this.inspectFailure
       ? Promise.reject(new Error("Queue coverage incomplete"))
       : Promise.resolve(structuredClone(this.slots));
@@ -63,6 +70,7 @@ class Queue implements QueueConnection {
       this.loseAdd = false;
       return Promise.reject(new Error("Lost add response"));
     }
+
     return Promise.resolve(item);
   }
 
@@ -72,17 +80,30 @@ class Queue implements QueueConnection {
     const item = this.slots.find((item) => item.queueId === id),
       mode = this.cancelMode;
     this.cancelMode = "normal";
-    if (mode === "lose_before") return Promise.reject(new Error("Lost withdrawal response before effect"));
+    if (mode === "lose_before") {
+      return Promise.reject(new Error("Lost withdrawal response before effect"));
+    }
+
     this.slots = this.slots.filter((item) => item.queueId !== id);
     if (mode === "consume") {
-      if (item?.body !== undefined) this.history.push({ id: item.clientId, body: item.body });
+      if (item?.body !== undefined) {
+        this.history.push({ id: item.clientId, body: item.body });
+      }
+
       return Promise.resolve(false);
     }
-    if (mode === "lose_after") return Promise.reject(new Error("Lost withdrawal response after effect"));
+
+    if (mode === "lose_after") {
+      return Promise.reject(new Error("Lost withdrawal response after effect"));
+    }
+
     return Promise.resolve(item !== undefined);
   }
 
-  received(_agent: AgentRef, deliveries: DeliveryInput[]): Promise<{ ids: string[]; complete: boolean }> {
+  received(
+    _agent: AgentRef,
+    deliveries: DeliveryInput[],
+  ): Promise<{ ids: string[]; complete: boolean }> {
     return Promise.resolve({
       ids: deliveries
         .filter(({ id, body }) => this.history.some((item) => item.id === id && item.body === body))
@@ -110,6 +131,7 @@ async function fixture() {
       queue = new Queue();
       queues.set(socket, queue);
     }
+
     return queue;
   };
   let store = new Store(directory, () => now),
@@ -125,6 +147,7 @@ async function fixture() {
   const actor = tracking.registerAgent(target),
     queue = connect(actor, "/fixture/queue.sock");
   let serial = 0;
+
   return {
     directory,
     config,
@@ -160,7 +183,10 @@ async function fixture() {
       });
       store.submissions.notify(value, actor.id);
       const message = store.submissions.notices().at(-1);
-      if (message === undefined) throw new Error("Missing fixture notice");
+      if (message === undefined) {
+        throw new Error("Missing fixture notice");
+      }
+
       return { id: message.id, submissionId: value.id };
     },
     async flush() {
@@ -179,12 +205,19 @@ async function fixture() {
       tracking = new TrackingService(store.tracking, config, () => now, {
         read: () => Promise.reject(new Error("No GitHub in fixture")),
       });
-      service = new DigestService(store.digests, tracking, store.submissions, directory, () => now, {
-        connect,
-        presentation: () => ({ defer: deferPresentation }),
-        intervalMs: 1000,
-        inputRevision: () => JSON.stringify([store.inputRevision(), config.endpoints]),
-      });
+      service = new DigestService(
+        store.digests,
+        tracking,
+        store.submissions,
+        directory,
+        () => now,
+        {
+          connect,
+          presentation: () => ({ defer: deferPresentation }),
+          intervalMs: 1000,
+          inputRevision: () => JSON.stringify([store.inputRevision(), config.endpoints]),
+        },
+      );
     },
     async close() {
       await service.close();
@@ -203,7 +236,10 @@ test("one digest per agent, immutable revisions, and withdrawal occurs before re
     await f.flush();
     expect(f.queue.slots).toHaveLength(1);
     const initial = f.store.digests.active(f.actor.id);
-    if (initial === undefined) throw new Error("No digest");
+    if (initial === undefined) {
+      throw new Error("No digest");
+    }
+
     const first = f.store.digests.version(initial.id, 1),
       firstQueue = f.queue.slots[0]?.queueId;
     expect(first.messageIds).toEqual([a.id, b.id]);
@@ -226,7 +262,10 @@ test("superseded entries are withdrawn without receipt or action resolution", as
     const a = f.notice("Obsolete failure");
     await f.flush();
     const value = f.store.digests.active(f.actor.id);
-    if (value === undefined) throw new Error("No digest");
+    if (value === undefined) {
+      throw new Error("No digest");
+    }
+
     f.store.submissions.invalidateNotices(a.submissionId);
     await f.flush();
     expect(f.queue.slots).toHaveLength(0);
@@ -243,7 +282,10 @@ test("old-revision receipt covers only its immutable members and remaining items
     const a = f.notice("A");
     await f.flush();
     const value = f.store.digests.active(f.actor.id);
-    if (value === undefined) throw new Error("No digest");
+    if (value === undefined) {
+      throw new Error("No digest");
+    }
+
     const first = f.store.digests.version(value.id, 1);
     const b = f.notice("B");
     await f.flush();
@@ -253,7 +295,10 @@ test("old-revision receipt covers only its immutable members and remaining items
     expect(f.store.tracking.inbox.get(b.id)?.acknowledgedAt).toBeUndefined();
     await f.flush();
     const next = f.store.digests.active(f.actor.id);
-    if (next === undefined) throw new Error("No next digest");
+    if (next === undefined) {
+      throw new Error("No next digest");
+    }
+
     expect(next.id).not.toBe(value.id);
     expect(f.store.digests.version(next.id, 1).messageIds).toEqual([b.id]);
     expect(f.queue.slots).toHaveLength(1);
@@ -268,7 +313,10 @@ test("an old receipt cannot release a newer missing dispatch after restart", asy
     const a = f.notice("A");
     await f.flush();
     const digest = f.store.digests.active(f.actor.id);
-    if (digest === undefined) throw new Error("Fixture digest missing");
+    if (digest === undefined) {
+      throw new Error("Fixture digest missing");
+    }
+
     const first = f.store.digests.version(digest.id, 1);
     const b = f.notice("B");
     await f.flush();
@@ -299,7 +347,10 @@ test("consumed-during-withdrawal reconciles old receipt before adding new inform
     const a = f.notice("A");
     await f.flush();
     const value = f.store.digests.active(f.actor.id);
-    if (value === undefined) throw new Error("No digest");
+    if (value === undefined) {
+      throw new Error("No digest");
+    }
+
     const b = f.notice("B");
     f.queue.cancelMode = "consume";
     await f.flush();
@@ -312,7 +363,10 @@ test("consumed-during-withdrawal reconciles old receipt before adding new inform
     await f.flush();
     expect(f.queue.slots).toHaveLength(1);
     const next = f.store.digests.active(f.actor.id);
-    if (next === undefined) throw new Error("No next digest");
+    if (next === undefined) {
+      throw new Error("No next digest");
+    }
+
     expect(f.store.digests.version(next.id, next.revision).messageIds).toEqual([b.id]);
   } finally {
     await f.close();
@@ -325,7 +379,10 @@ test("response loss and restart reconcile an admitted digest without duplicating
     f.queue.loseAdd = true;
     await f.flush();
     const value = f.store.digests.active(f.actor.id);
-    if (value === undefined) throw new Error("No digest");
+    if (value === undefined) {
+      throw new Error("No digest");
+    }
+
     expect(value.state).toBe(DigestState.Uncertain);
     expect(f.service.checkpointable()).toBe(true);
     const frozen = f.store.digests.version(value.id, value.revision);
@@ -352,7 +409,10 @@ test.each([
     f.queue.loseAdd = loseAdd;
     await f.flush();
     const pending = f.store.digests.active(f.actor.id);
-    if (pending === undefined) throw new Error("Fixture digest missing");
+    if (pending === undefined) {
+      throw new Error("Fixture digest missing");
+    }
+
     expect(pending.state).toBe(loseAdd ? DigestState.Uncertain : DigestState.Queued);
     const version = f.store.digests.version(pending.id, pending.revision);
     f.queue.slots = [];
@@ -385,13 +445,22 @@ test("a confirmed withdrawal releases the matching interrupted admission after r
     await f.flush();
     const pending = f.store.digests.active(f.actor.id);
     const queued = f.queue.slots[0];
-    if (pending === undefined || queued === undefined) throw new Error("Fixture digest missing");
+    if (pending === undefined || queued === undefined) {
+      throw new Error("Fixture digest missing");
+    }
+
     f.notice("Replacement revision");
 
     const withdrawal = { queueId: queued.queueId, clientId: queued.clientId };
-    f.store.digests.save({ ...pending, state: DigestState.Withdrawing }, "queue_cancel_started", withdrawal);
+    f.store.digests.save(
+      { ...pending, state: DigestState.Withdrawing },
+      "queue_cancel_started",
+      withdrawal,
+    );
     expect(await f.queue.cancelQueued(f.actor, queued.queueId)).toBe(true);
-    f.store.digests.event(f.actor.id, pending.id, "queue_cancel_confirmed", { queueId: queued.queueId });
+    f.store.digests.event(f.actor.id, pending.id, "queue_cancel_confirmed", {
+      queueId: queued.queueId,
+    });
 
     await f.reopen();
     await f.flush();
@@ -409,7 +478,10 @@ test("uncertain withdrawal never adds a conflicting replacement", async () => {
     const a = f.notice("A");
     await f.flush();
     const value = f.store.digests.active(f.actor.id);
-    if (value === undefined) throw new Error("No digest");
+    if (value === undefined) {
+      throw new Error("No digest");
+    }
+
     f.notice("B");
     f.queue.cancelMode = "lose_after";
     await f.flush();
@@ -455,7 +527,10 @@ test("foreign and observed client-edited queue content is preserved", async () =
     await f.flush();
     expect(f.queue.slots).toHaveLength(2);
     const own = f.queue.slots.find((value) => value.queueId !== "foreign");
-    if (own === undefined) throw new Error("No own entry");
+    if (own === undefined) {
+      throw new Error("No own entry");
+    }
+
     own.body = "Manual edit";
     await f.flush();
     expect(f.queue.operations).toEqual(["add"]);
@@ -471,16 +546,26 @@ test("bounded digests eventually deliver every remaining item", async () => {
     const notices = Array.from({ length: 25 }, (_, index) => f.notice(`Finding ${String(index)}`));
     await f.flush();
     const first = f.store.digests.active(f.actor.id);
-    if (first === undefined) throw new Error("No digest");
+    if (first === undefined) {
+      throw new Error("No digest");
+    }
+
     const version = f.store.digests.version(first.id, 1);
     expect(version.messageIds.length).toBeLessThanOrEqual(20);
     expect(Buffer.byteLength(version.body)).toBeLessThanOrEqual(6000);
     f.service.acknowledge(first.id, 1, f.actor.id);
     await f.flush();
     const next = f.store.digests.active(f.actor.id);
-    if (next === undefined) throw new Error("No next digest");
+    if (next === undefined) {
+      throw new Error("No next digest");
+    }
+
     f.service.acknowledge(next.id, next.revision, f.actor.id);
-    expect(notices.every((notice) => f.store.tracking.inbox.get(notice.id)?.acknowledgedAt !== undefined)).toBe(true);
+    expect(
+      notices.every(
+        (notice) => f.store.tracking.inbox.get(notice.id)?.acknowledgedAt !== undefined,
+      ),
+    ).toBe(true);
     await f.flush();
     expect(f.queue.slots).toHaveLength(0);
   } finally {
@@ -503,7 +588,9 @@ test("idle queue recipients are not inspected, while new unread work and cleanup
   const f = await fixture();
   try {
     f.queue.inspectFailure = true;
-    for (let i = 0; i < 20; i++) await f.flush();
+    for (let i = 0; i < 20; i++) {
+      await f.flush();
+    }
     expect(f.queue.inspections).toBe(0);
     expect(f.store.eventsSince(0)).toEqual([]);
     f.notice("A");
@@ -513,7 +600,10 @@ test("idle queue recipients are not inspected, while new unread work and cleanup
     f.queue.inspectFailure = false;
     await f.flush();
     const active = f.store.digests.active(f.actor.id);
-    if (active === undefined) throw new Error("No active digest");
+    if (active === undefined) {
+      throw new Error("No active digest");
+    }
+
     f.service.acknowledge(active.id, active.revision, f.actor.id);
     await f.flush();
     expect(f.queue.slots).toHaveLength(0);
@@ -533,7 +623,10 @@ test("unchanged inspection failures back off without repeating events, then reco
     f.queue.inspectFailure = true;
     await f.advance(0);
     const active = f.store.digests.active(f.actor.id);
-    if (active === undefined) throw new Error("No active digest");
+    if (active === undefined) {
+      throw new Error("No active digest");
+    }
+
     await f.advance(4999);
     expect(f.queue.inspections).toBe(1);
     await f.advance(1);
@@ -542,11 +635,13 @@ test("unchanged inspection failures back off without repeating events, then reco
     expect(f.queue.inspections).toBe(2);
     await f.advance(1);
     expect(f.queue.inspections).toBe(3);
-    const failures = f.store.digests.events(active.id).filter((event) => event.kind === "digest_uncertain");
+    const failures = f.store.digests
+      .events(active.id)
+      .filter((event) => event.kind === "digest_uncertain");
     expect(failures).toHaveLength(1);
-    expect(f.store.eventsSince(0).find((event) => event.kind === "digest_uncertain")?.detail).toContain(
-      "Queue coverage incomplete",
-    );
+    expect(
+      f.store.eventsSince(0).find((event) => event.kind === "digest_uncertain")?.detail,
+    ).toContain("Queue coverage incomplete");
     expect(f.store.tracking.inbox.get(notice.id)?.acknowledgedAt).toBeUndefined();
     f.queue.inspectFailure = false;
     await f.advance(20000);
@@ -562,7 +657,10 @@ test("archived legacy cleanup keeps its bounded retry and warning identity acros
   try {
     const notice = f.notice("Legacy");
     const message = f.store.tracking.inbox.get(notice.id);
-    if (message === undefined) throw new Error("Missing fixture message");
+    if (message === undefined) {
+      throw new Error("Missing fixture message");
+    }
+
     f.store.tracking.acknowledgeMessage(notice.id, f.actor.id);
     f.queue.slots.push({
       queueId: "legacy",
@@ -581,14 +679,18 @@ test("archived legacy cleanup keeps its bounded retry and warning identity acros
     await f.advance(899999);
     expect(f.queue.inspections).toBe(1);
     expect(f.queue.slots).toHaveLength(1);
-    expect(f.store.eventsSince(0).filter((event) => event.kind === "queue_inspection_unavailable")).toHaveLength(1);
+    expect(
+      f.store.eventsSince(0).filter((event) => event.kind === "queue_inspection_unavailable"),
+    ).toHaveLength(1);
     f.queue.archived = false;
     await f.advance(1);
     expect(f.queue.inspections).toBe(2);
     expect(f.queue.operations).toContain("cancel");
     expect(f.queue.slots).toHaveLength(0);
     expect(f.store.digests.archivedInspection(f.actor.id)).toBeUndefined();
-    expect(f.store.eventsSince(0).filter((event) => event.kind === "queue_inspection_recovered")).toHaveLength(1);
+    expect(
+      f.store.eventsSince(0).filter((event) => event.kind === "queue_inspection_recovered"),
+    ).toHaveLength(1);
   } finally {
     await f.close();
   }
@@ -601,7 +703,10 @@ test("archived active digests retain unconfirmed members and changed routes bypa
     await f.advance(0);
     await f.advance(1);
     const active = f.store.digests.active(f.actor.id);
-    if (active === undefined) throw new Error("Missing active digest");
+    if (active === undefined) {
+      throw new Error("Missing active digest");
+    }
+
     expect(active.state).toBe(DigestState.Unavailable);
     expect(f.store.tracking.inbox.get(notice.id)?.acknowledgedAt).toBeUndefined();
     const inspections = f.queue.inspections;
@@ -661,7 +766,9 @@ test("persisted archived inspection records reject unexpected fields", async () 
     db.prepare("UPDATE settings SET value=json_set(value,'$.unknown',1) WHERE key=?").run(
       `digest-archive-check:${f.actor.id}`,
     );
-    expect(() => f.store.digests.archivedInspection(f.actor.id)).toThrow("Invalid archived queue inspection");
+    expect(() => f.store.digests.archivedInspection(f.actor.id)).toThrow(
+      "Invalid archived queue inspection",
+    );
   } finally {
     db.close();
     await f.close();
@@ -673,14 +780,21 @@ test("standalone acknowledged and superseded legacy queue entries still receive 
     try {
       const notice = f.notice("Legacy"),
         message = f.store.tracking.inbox.get(notice.id);
-      if (message === undefined) throw new Error("No notice");
+      if (message === undefined) {
+        throw new Error("No notice");
+      }
+
       f.queue.slots.push({
         queueId: "legacy",
         clientId: notice.id,
         body: message.body,
       });
-      if (kind === "acknowledged") f.store.tracking.acknowledgeMessage(notice.id, f.actor.id);
-      else f.store.submissions.invalidateNotices(notice.submissionId);
+      if (kind === "acknowledged") {
+        f.store.tracking.acknowledgeMessage(notice.id, f.actor.id);
+      } else {
+        f.store.submissions.invalidateNotices(notice.submissionId);
+      }
+
       await f.flush();
       expect(f.queue.operations).toEqual(["cancel"]);
       expect(f.queue.slots).toHaveLength(0);
@@ -698,7 +812,10 @@ test("idle legacy cleanup reinspects late admission without polling unused recip
   try {
     const notice = f.notice("Legacy"),
       message = f.store.tracking.inbox.get(notice.id);
-    if (message === undefined) throw new Error("No notice");
+    if (message === undefined) {
+      throw new Error("No notice");
+    }
+
     f.store.tracking.acknowledgeMessage(notice.id, f.actor.id);
     await f.advance(0);
     expect(f.queue.inspections).toBe(1);
@@ -740,7 +857,10 @@ test("restart between confirmed withdrawal and replacement preserves the next re
     f.notice("A");
     await f.flush();
     const value = f.store.digests.active(f.actor.id);
-    if (value === undefined) throw new Error("No digest");
+    if (value === undefined) {
+      throw new Error("No digest");
+    }
+
     f.notice("B");
     f.queue.loseAdd = true;
     await f.flush();
@@ -781,7 +901,10 @@ test("withdrawal rechecks applicability before rendering the replacement", async
     };
     await f.flush();
     const value = f.store.digests.active(f.actor.id);
-    if (value === undefined) throw new Error("No digest");
+    if (value === undefined) {
+      throw new Error("No digest");
+    }
+
     expect(f.store.digests.version(value.id, value.revision).messageIds).toEqual([b.id]);
     expect(f.queue.operations).toEqual(["add", "cancel", "add"]);
   } finally {
@@ -794,7 +917,10 @@ test("consumption during terminal revision cleanup reconciles before a fresh dig
     f.notice("A");
     await f.flush();
     const value = f.store.digests.active(f.actor.id);
-    if (value === undefined) throw new Error("No digest");
+    if (value === undefined) {
+      throw new Error("No digest");
+    }
+
     const b = f.notice("B");
     await f.flush();
     f.service.acknowledge(value.id, 1, f.actor.id);
@@ -826,10 +952,14 @@ test("batch receipt rolls back all member receipts on an invalid member", async 
   const f = await fixture();
   try {
     const a = f.notice("A"),
-      value = f.store.digests.create(f.actor.id, { kind: "codex_queue", socket: "/fixture/queue.sock" }, () => ({
-        body: "Synthetic corrupt membership",
-        messageIds: [a.id, "missing"],
-      }));
+      value = f.store.digests.create(
+        f.actor.id,
+        { kind: "codex_queue", socket: "/fixture/queue.sock" },
+        () => ({
+          body: "Synthetic corrupt membership",
+          messageIds: [a.id, "missing"],
+        }),
+      );
     expect(() => f.service.acknowledge(value.id, 1, f.actor.id)).toThrow();
     expect(f.store.tracking.inbox.get(a.id)?.acknowledgedAt).toBeUndefined();
     expect(f.store.digests.receipts(value.id)).toEqual([]);
@@ -843,7 +973,10 @@ test("terminal queue cleanup stays pinned after switching the agent to direct de
     f.notice("A");
     await f.flush();
     const value = f.store.digests.active(f.actor.id);
-    if (value === undefined) throw new Error("No digest");
+    if (value === undefined) {
+      throw new Error("No digest");
+    }
+
     f.service.acknowledge(value.id, 1, f.actor.id);
     f.config.endpoints["local"] = { delivery: "turn" };
     expect(f.service.managed(f.actor.id)).toBe(true);
@@ -861,7 +994,10 @@ test("terminal cleanup precedes dispatch on a new queue socket", async () => {
     f.notice("A");
     await f.flush();
     const value = f.store.digests.active(f.actor.id);
-    if (value === undefined) throw new Error("No digest");
+    if (value === undefined) {
+      throw new Error("No digest");
+    }
+
     f.service.acknowledge(value.id, 1, f.actor.id);
     f.notice("B");
     f.config.endpoints["local"] = {
@@ -884,7 +1020,10 @@ test("receipt during a legacy withdrawal cannot orphan the previously observed d
     await f.flush();
     const value = f.store.digests.active(f.actor.id),
       message = f.store.tracking.inbox.get(a.id);
-    if (value === undefined || message === undefined) throw new Error("Missing fixture");
+    if (value === undefined || message === undefined) {
+      throw new Error("Missing fixture");
+    }
+
     f.queue.slots.push({
       queueId: "legacy",
       clientId: a.id,
@@ -908,7 +1047,10 @@ test("consumed legacy notification reconciles before the first digest admission 
     const a = f.notice("Legacy A"),
       b = f.notice("New B"),
       message = f.store.tracking.inbox.get(a.id);
-    if (message === undefined) throw new Error("Missing notice");
+    if (message === undefined) {
+      throw new Error("Missing notice");
+    }
+
     f.queue.slots.push({
       queueId: "legacy",
       clientId: a.id,
@@ -920,12 +1062,17 @@ test("consumed legacy notification reconciles before the first digest admission 
     await f.reopen();
     await f.flush();
     const value = f.store.digests.active(f.actor.id);
-    if (value === undefined) throw new Error("No digest");
+    if (value === undefined) {
+      throw new Error("No digest");
+    }
+
     expect(f.store.tracking.inbox.get(a.id)?.acknowledgedAt).toBeDefined();
     expect(f.store.tracking.inbox.get(b.id)?.acknowledgedAt).toBeUndefined();
     expect(f.store.digests.version(value.id, value.revision).messageIds).toEqual([b.id]);
     expect(f.queue.operations).toEqual(["cancel", "add"]);
-    expect(f.store.digests.events(value.id).some((event) => event.kind === "queue_cancel_reconciled")).toBe(true);
+    expect(
+      f.store.digests.events(value.id).some((event) => event.kind === "queue_cancel_reconciled"),
+    ).toBe(true);
   } finally {
     await f.close();
   }
@@ -936,7 +1083,10 @@ test("legacy withdrawal stays uncertain without positive receipt and recovers fr
     const a = f.notice("Legacy A");
     f.notice("New B");
     const message = f.store.tracking.inbox.get(a.id);
-    if (message === undefined) throw new Error("Missing notice");
+    if (message === undefined) {
+      throw new Error("Missing notice");
+    }
+
     f.queue.slots.push({
       queueId: "legacy",
       clientId: a.id,
@@ -962,17 +1112,24 @@ test("digest recovery selects event kinds without losing chronology or full hist
     f.notice("Retained finding");
     await f.flush();
     const value = f.store.digests.active(f.actor.id);
-    if (value === undefined) throw new Error("No digest");
+    if (value === undefined) {
+      throw new Error("No digest");
+    }
+
     f.store.digests.event(f.actor.id, value.id, "queue_cancel_started", {
       queueId: "old",
     });
-    f.store.digests.event(f.actor.id, value.id, "queue_inspection_unavailable", { reason: "offline" });
+    f.store.digests.event(f.actor.id, value.id, "queue_inspection_unavailable", {
+      reason: "offline",
+    });
     f.store.digests.event(f.actor.id, value.id, "queue_cancel_confirmed", {
       queueId: "old",
     });
     const kinds = ["queue_cancel_started", "queue_cancel_confirmed"];
     const all = f.store.digests.events(value.id);
-    expect(f.store.digests.events(value.id, kinds)).toEqual(all.filter((event) => kinds.includes(event.kind)));
+    expect(f.store.digests.events(value.id, kinds)).toEqual(
+      all.filter((event) => kinds.includes(event.kind)),
+    );
     expect(f.store.digests.events(value.id, kinds).map((event) => event.kind)).toEqual(kinds);
     expect(f.store.digests.events(value.id, [])).toEqual([]);
     expect(f.store.digests.events(value.id, ["absent"])).toEqual([]);
@@ -994,26 +1151,38 @@ test("membership projection preserves every revision and filters before inbox pa
   const f = await fixture();
   try {
     const ids = Array.from({ length: 205 }, (_, index) => f.notice(`Notice ${String(index)}`).id);
-    let current = f.store.digests.create(f.actor.id, { kind: "codex_queue", socket: "/fixture/queue.sock" }, () => ({
-      body: "First revision",
-      messageIds: ids.slice(0, 20),
-    }));
-    for (let index = 20; index < 201; index += 20)
+    let current = f.store.digests.create(
+      f.actor.id,
+      { kind: "codex_queue", socket: "/fixture/queue.sock" },
+      () => ({
+        body: "First revision",
+        messageIds: ids.slice(0, 20),
+      }),
+    );
+    for (let index = 20; index < 201; index += 20) {
       current = f.store.digests.revise(current, () => ({
         body: `Revision ${String(index)}`,
         messageIds: ids.slice(index, Math.min(index + 20, 201)),
       }));
+    }
     const last = ids.at(-1);
-    if (last === undefined) throw new Error("Missing message");
+    if (last === undefined) {
+      throw new Error("Missing message");
+    }
+
     f.store.tracking.acknowledgeMessage(last, f.actor.id);
     const other = f.store.tracking.registerAgent({
       ...target,
       sessionId: "other-recipient",
     });
-    f.store.digests.create(other.id, { kind: "codex_queue", socket: "/fixture/queue.sock" }, () => ({
-      body: "Other recipient",
-      messageIds: [last],
-    }));
+    f.store.digests.create(
+      other.id,
+      { kind: "codex_queue", socket: "/fixture/queue.sock" },
+      () => ({
+        body: "Other recipient",
+        messageIds: [last],
+      }),
+    );
     const page = f.store.tracking.inbox.uncovered(f.actor.id);
     expect(page.messages.map((value) => value.id)).toEqual(ids.slice(201));
     expect(page.messages.at(-1)?.acknowledgedAt).toBeDefined();
@@ -1030,7 +1199,9 @@ test("membership projection preserves every revision and filters before inbox pa
       db.close();
     }
     expect(f.store.digests.revisions(current.id)).toEqual(versions);
-    expect(f.store.tracking.inbox.uncovered(f.actor.id).messages.map((value) => value.id)).toEqual(ids.slice(201));
+    expect(f.store.tracking.inbox.uncovered(f.actor.id).messages.map((value) => value.id)).toEqual(
+      ids.slice(201),
+    );
     expect(f.store.digests.coveredMessageIds(f.actor.id)).toHaveProperty("size", 201);
   } finally {
     await f.close();
@@ -1042,10 +1213,14 @@ test("membership migration rolls back invalid history and rejects malformed or d
   const db = new DatabaseSync(join(f.directory, "jobs.sqlite"));
   try {
     const message = f.notice("Membership fixture");
-    const value = f.store.digests.create(f.actor.id, { kind: "codex_queue", socket: "/fixture/queue.sock" }, () => ({
-      body: "Immutable fixture",
-      messageIds: [message.id],
-    }));
+    const value = f.store.digests.create(
+      f.actor.id,
+      { kind: "codex_queue", socket: "/fixture/queue.sock" },
+      () => ({
+        body: "Immutable fixture",
+        messageIds: [message.id],
+      }),
+    );
     const version = f.store.digests.version(value.id, 1);
     expect(f.store.digests.get(value.id.replaceAll("-", "").slice(0, 8))).toEqual(value);
     expect(() => f.store.digests.get("00000000")).toThrow("Digest not found");
@@ -1060,7 +1235,9 @@ test("membership migration rolls back invalid history and rejects malformed or d
     expect(() => {
       migrateDigestMembership(db);
     }).toThrow("Invalid digest revision");
-    expect(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='agent_digest_members'").get()).toBeUndefined();
+    expect(
+      db.prepare("SELECT 1 FROM sqlite_schema WHERE name='agent_digest_members'").get(),
+    ).toBeUndefined();
     db.prepare("DELETE FROM agent_digest_revisions WHERE digest_id=? AND revision=2").run(value.id);
     migrateDigestMembership(db);
     for (const messageIds of [
@@ -1090,18 +1267,28 @@ test("cleanup candidate reads follow persisted terminal cleanup state without re
   const f = await fixture();
   try {
     const message = f.notice("Cleanup fixture");
-    const value = f.store.digests.create(f.actor.id, { kind: "codex_queue", socket: "/fixture/queue.sock" }, () => ({
-      body: "Fixture",
-      messageIds: [message.id],
-    }));
+    const value = f.store.digests.create(
+      f.actor.id,
+      { kind: "codex_queue", socket: "/fixture/queue.sock" },
+      () => ({
+        body: "Fixture",
+        messageIds: [message.id],
+      }),
+    );
     expect(f.store.digests.cleanup(f.actor.id)).toHaveLength(0);
-    const received = f.store.digests.save({ ...value, state: DigestState.Received }, "fixture_received");
+    const received = f.store.digests.save(
+      { ...value, state: DigestState.Received },
+      "fixture_received",
+    );
     expect(f.store.digests.cleanup(f.actor.id)).toEqual([received]);
     expect(f.store.digests.active(f.actor.id)).toBeUndefined();
     f.store.digests.save({ ...received, cleanupPending: false }, "fixture_cleaned");
     expect(f.store.digests.cleanup(f.actor.id)).toHaveLength(0);
     expect(f.store.digests.list(f.actor.id)).toHaveLength(1);
-    const unavailable = f.store.digests.save({ ...received, state: DigestState.Unavailable }, "fixture_unavailable");
+    const unavailable = f.store.digests.save(
+      { ...received, state: DigestState.Unavailable },
+      "fixture_unavailable",
+    );
     expect(f.store.digests.cleanup(f.actor.id)).toHaveLength(0);
     expect(f.store.digests.active(f.actor.id)).toEqual(unavailable);
   } finally {
@@ -1121,7 +1308,10 @@ test("queue probes use exact owned revisions and unresolved withdrawals without 
         body: `Historical ${String(index)}`,
         messageIds: [`historical-${String(index)}`],
       }));
-      f.store.digests.save({ ...value, state: DigestState.Cancelled, cleanupPending: false }, "fixture_terminal");
+      f.store.digests.save(
+        { ...value, state: DigestState.Cancelled, cleanupPending: false },
+        "fixture_terminal",
+      );
       f.store.digests.event(f.actor.id, value.id, "queue_cancel_started", {
         queueId: `old-${String(index)}`,
         clientId: `old-client-${String(index)}`,
@@ -1132,26 +1322,35 @@ test("queue probes use exact owned revisions and unresolved withdrawals without 
     }
     const legacy = f.notice("Consumed legacy"),
       legacyMessage = f.store.tracking.inbox.get(legacy.id);
-    if (legacyMessage === undefined) throw new Error("Missing legacy message");
+    if (legacyMessage === undefined) {
+      throw new Error("Missing legacy message");
+    }
+
     f.store.tracking.acknowledgeMessage(legacy.id, f.actor.id);
     const uncertain = f.store.digests.create(f.actor.id, route, () => ({
       body: "Legacy collapse",
       messageIds: [legacy.id],
     }));
-    f.store.digests.save({ ...uncertain, state: DigestState.Cancelled, cleanupPending: false }, "fixture_terminal");
+    f.store.digests.save(
+      { ...uncertain, state: DigestState.Cancelled, cleanupPending: false },
+      "fixture_terminal",
+    );
     f.store.digests.event(f.actor.id, uncertain.id, "queue_cancel_started", {
       queueId: "consumed-legacy",
       clientId: legacy.id,
     });
-    expect(f.store.digests.withdrawalDigests(f.actor.id, route.socket).map((value) => value.id)).toEqual([
-      uncertain.id,
-    ]);
+    expect(
+      f.store.digests.withdrawalDigests(f.actor.id, route.socket).map((value) => value.id),
+    ).toEqual([uncertain.id]);
     f.notice("Current work");
     await f.flush();
     expect(f.store.digests.withdrawalDigests(f.actor.id, route.socket)).toEqual([]);
     expect(f.store.digests.events(uncertain.id).at(-1)?.kind).toBe("queue_cancel_reconciled");
     const current = f.store.digests.active(f.actor.id);
-    if (current === undefined) throw new Error("Missing active digest");
+    if (current === undefined) {
+      throw new Error("Missing active digest");
+    }
+
     const owned = f.store.digests.version(current.id, current.revision);
     const otherAgent = f.store.tracking.registerAgent({
       harness: "codex",
@@ -1162,7 +1361,10 @@ test("queue probes use exact owned revisions and unresolved withdrawals without 
       body: "Foreign digest",
       messageIds: ["foreign-message"],
     }));
-    f.store.digests.save({ ...foreign, state: DigestState.Cancelled, cleanupPending: false }, "fixture_terminal");
+    f.store.digests.save(
+      { ...foreign, state: DigestState.Cancelled, cleanupPending: false },
+      "fixture_terminal",
+    );
     const foreignRevision = f.store.digests.version(foreign.id, foreign.revision);
     const foreignSlots = [
       {
@@ -1193,7 +1395,9 @@ test("queue probes use exact owned revisions and unresolved withdrawals without 
       expect(versions.mock.calls.length).toBeLessThanOrEqual(2);
       expect(events.mock.calls.length).toBeLessThanOrEqual(2);
       expect(points).toHaveBeenCalledTimes(expectedPointReads);
-      for (const item of foreignSlots) expect(f.queue.slots).toContainEqual(item);
+      for (const item of foreignSlots) {
+        expect(f.queue.slots).toContainEqual(item);
+      }
       expect(f.store.tracking.inbox.get(legacy.id)?.acknowledgedAt).toBeDefined();
     } finally {
       versions.mockRestore();
@@ -1217,14 +1421,19 @@ test("settled withdrawals with malformed identities still fail closed during que
       body: "Malformed withdrawal history",
       messageIds: ["historical-message"],
     }));
-    f.store.digests.save({ ...history, state: DigestState.Cancelled, cleanupPending: false }, "fixture_terminal");
+    f.store.digests.save(
+      { ...history, state: DigestState.Cancelled, cleanupPending: false },
+      "fixture_terminal",
+    );
     f.store.digests.event(f.actor.id, history.id, "queue_cancel_started", {
       queueId: "missing-client",
     });
     f.store.digests.event(f.actor.id, history.id, "queue_cancel_confirmed", {
       queueId: "missing-client",
     });
-    expect(f.store.digests.withdrawalDigests(f.actor.id, route.socket).map((value) => value.id)).toEqual([history.id]);
+    expect(
+      f.store.digests.withdrawalDigests(f.actor.id, route.socket).map((value) => value.id),
+    ).toEqual([history.id]);
     f.notice("Unrelated new work");
     await f.flush();
     expect(f.store.digests.active(f.actor.id)?.error).toBe("Invalid withdrawal identity");
@@ -1241,10 +1450,14 @@ test("terminal withdrawals with canonical receipts need no conversation history"
   );
   try {
     const notice = f.notice("Already received");
-    const digest = f.store.digests.create(f.actor.id, { kind: "codex_queue", socket: "/fixture/queue.sock" }, () => ({
-      body: "Canonically received digest",
-      messageIds: [notice.id],
-    }));
+    const digest = f.store.digests.create(
+      f.actor.id,
+      { kind: "codex_queue", socket: "/fixture/queue.sock" },
+      () => ({
+        body: "Canonically received digest",
+        messageIds: [notice.id],
+      }),
+    );
     const version = f.store.digests.version(digest.id, 1);
     f.service.acknowledge(digest.id, 1, f.actor.id);
     f.store.digests.event(f.actor.id, digest.id, "queue_cancel_started", {
@@ -1270,10 +1483,14 @@ test("terminal cleanup reads only unresolved withdrawal bodies and requires posi
   try {
     const a = f.notice("Received A"),
       b = f.notice("Unconfirmed B");
-    let digest = f.store.digests.create(f.actor.id, { kind: "codex_queue", socket: "/fixture/queue.sock" }, () => ({
-      body: "Canonically received A",
-      messageIds: [a.id],
-    }));
+    let digest = f.store.digests.create(
+      f.actor.id,
+      { kind: "codex_queue", socket: "/fixture/queue.sock" },
+      () => ({
+        body: "Canonically received A",
+        messageIds: [a.id],
+      }),
+    );
     digest = f.store.digests.revise(digest, () => ({
       body: "Unconfirmed withdrawal B",
       messageIds: [b.id],
@@ -1294,7 +1511,9 @@ test("terminal cleanup reads only unresolved withdrawal bodies and requires posi
     f.notice("Replacement work");
     await f.flush();
     expect(history).toHaveBeenCalledTimes(1);
-    expect(history.mock.calls[0]?.[1]).toEqual([{ id: unresolved.dispatchId, body: "Unconfirmed withdrawal B" }]);
+    expect(history.mock.calls[0]?.[1]).toEqual([
+      { id: unresolved.dispatchId, body: "Unconfirmed withdrawal B" },
+    ]);
     expect(f.store.digests.get(digest.id).cleanupPending).toBe(true);
     expect(f.store.tracking.inbox.get(b.id)?.acknowledgedAt).toBeUndefined();
     expect(f.store.digests.active(f.actor.id)?.error).toContain("withdrawal is unconfirmed");
@@ -1302,7 +1521,9 @@ test("terminal cleanup reads only unresolved withdrawal bodies and requires posi
     f.queue.history.push({ id: unresolved.dispatchId, body: "Unconfirmed withdrawal B" });
     await f.flush();
     expect(history).toHaveBeenCalledTimes(2);
-    expect(history.mock.calls[1]?.[1]).toEqual([{ id: unresolved.dispatchId, body: "Unconfirmed withdrawal B" }]);
+    expect(history.mock.calls[1]?.[1]).toEqual([
+      { id: unresolved.dispatchId, body: "Unconfirmed withdrawal B" },
+    ]);
     expect(f.store.digests.get(digest.id).cleanupPending).toBe(false);
     expect(f.store.tracking.inbox.get(b.id)?.acknowledgedAt).toBeDefined();
     expect(f.store.digests.receipts(digest.id).map((value) => value.revision)).toEqual([1, 2]);

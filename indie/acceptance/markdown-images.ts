@@ -54,12 +54,16 @@ const captureStyle = {
 function imagePayloads(terminal: PiTerminal, protocol: string): string[] {
   const kitty = protocol === "kitty";
   const raw = terminal.raw.toString("latin1");
-  const stream = kitty ? raw.replaceAll("\x1b\\\x1b_Gm=1;", "").replaceAll("\x1b\\\x1b_Gm=0;", "") : raw;
+  const stream = kitty
+    ? raw.replaceAll("\x1b\\\x1b_Gm=1;", "").replaceAll("\x1b\\\x1b_Gm=0;", "")
+    : raw;
   const images = new Set<string>();
   for (const frame of stream.split(kitty ? "\x1b_Ga=T," : "\x1b]1337;File=").slice(1)) {
     const header = frame.indexOf(kitty ? ";" : ":");
     const end = frame.indexOf(kitty ? "\x1b\\" : "\x07");
-    if (header >= 0 && end > header) images.add(frame.slice(header + 1, end));
+    if (header >= 0 && end > header) {
+      images.add(frame.slice(header + 1, end));
+    }
   }
   return [...images];
 }
@@ -70,16 +74,23 @@ function checkGrid(hero: Bounds, companions: Bounds[]): void {
   const perRow = companions.length > 2 ? 2 : 1;
   for (const [i, tile] of companions.entries()) {
     assert(tile.x >= hero.x + hero.width, "Companions must sit to the right of Studio");
-    assert(tile.y >= hero.y && tile.y + tile.height <= hero.y + hero.height, "The grid must fit beside the hero");
+    assert(
+      tile.y >= hero.y && tile.y + tile.height <= hero.y + hero.height,
+      "The grid must fit beside the hero",
+    );
     const above = companions[i - perRow];
     if (above) {
       assert.equal(tile.x, above.x, "Companions must share a left edge within each column");
       assert(tile.y >= above.y + above.height, "The lower row must sit below the upper row");
     }
+
     const left = companions[i - 1];
     if (i % perRow !== 0 && left) {
       assert.equal(tile.y, left.y);
-      assert(tile.x >= left.x + left.width, "Companions must appear in brand order across each row");
+      assert(
+        tile.x >= left.x + left.width,
+        "Companions must appear in brand order across each row",
+      );
     }
   }
 }
@@ -98,14 +109,21 @@ function takeTile(canvas: Buffer, canvasWidth: number, png: Uint8Array): Bounds 
   const scanline = source.subarray(middle * tileStride, (middle + 1) * tileStride);
   for (let hit = canvas.indexOf(scanline); hit >= 0; hit = canvas.indexOf(scanline, hit + 1)) {
     const start = hit - middle * canvasStride;
-    if (start < 0 || start % 4 !== 0 || (start % canvasStride) + tileStride > canvasStride) continue;
+    if (start < 0 || start % 4 !== 0 || (start % canvasStride) + tileStride > canvasStride) {
+      continue;
+    }
+
     const matches = Array.from({ length: height }, (_, row) => {
       const offset = start + row * canvasStride;
+
       return canvas
         .subarray(offset, offset + tileStride)
         .equals(source.subarray(row * tileStride, (row + 1) * tileStride));
     });
-    if (!matches.every(Boolean)) continue;
+    if (!matches.every(Boolean)) {
+      continue;
+    }
+
     for (let row = 0; row < height; row++) {
       const offset = start + row * canvasStride;
       canvas.fill(0, offset, offset + tileStride);
@@ -134,8 +152,13 @@ async function checkPiecePixels(payload: string, pieces: string[]): Promise<void
   );
 }
 
-async function checkLeadStartup(terminal: PiTerminal, scenario: string, pieces: string[] = []): Promise<void> {
-  const textAperture = () => terminal.screen.display.some((line) => line.includes("Studio") && /[▀-▟]/u.test(line));
+async function checkLeadStartup(
+  terminal: PiTerminal,
+  scenario: string,
+  pieces: string[] = [],
+): Promise<void> {
+  const textAperture = () =>
+    terminal.screen.display.some((line) => line.includes("Studio") && /[▀-▟]/u.test(line));
   if (scenario === "kitty" || scenario === "iterm2") {
     await terminal.wait(
       () =>
@@ -148,30 +171,43 @@ async function checkLeadStartup(terminal: PiTerminal, scenario: string, pieces: 
     const images = imagePayloads(terminal, scenario);
     assert.equal(images.length, 1, "Studio and its companion grid must use a single graphic");
     assert(images[0] !== undefined);
-    if (pieces.length > 0) await checkPiecePixels(images[0], pieces);
-    else assert.equal(images[0], startupPng);
+    if (pieces.length > 0) {
+      await checkPiecePixels(images[0], pieces);
+    } else {
+      assert.equal(images[0], startupPng);
+    }
+
     assert(!textAperture(), "Startup rendered both the text aperture and the image");
     await terminal.send("kept draft");
     await terminal.contains("kept draft");
     if (scenario === "kitty" && pieces.length > 0) {
       await terminal.resize(64, 27);
       await terminal.wait(
-        () => imagePayloads(terminal, scenario).includes(startupPng) && terminal.text().includes("kept draft"),
+        () =>
+          imagePayloads(terminal, scenario).includes(startupPng) &&
+          terminal.text().includes("kept draft"),
         "A narrow pane should restore the original Studio graphic and retain the draft",
       );
       const offset = terminal.raw.length;
       await terminal.resize(15, 10);
       await terminal.wait(
         () =>
-          terminal.screen.display.some((line) => line.trim() === "Studio") && terminal.text().includes("kept draft"),
+          terminal.screen.display.some((line) => line.trim() === "Studio") &&
+          terminal.text().includes("kept draft"),
         "A tiny viewport should retain the draft and show the Studio label",
       );
-      assert(terminal.raw.subarray(offset).includes("\x1b_Ga=d,"), "The tiny layout retained the old Kitty placement");
+      assert(
+        terminal.raw.subarray(offset).includes("\x1b_Ga=d,"),
+        "The tiny layout retained the old Kitty placement",
+      );
     }
   } else {
     await terminal.wait(textAperture, `Expected the text aperture for ${scenario}`, 30_000);
     if (pieces.length > 0) {
-      await terminal.wait(() => pieces.every((name) => terminal.text().includes(name)), "Missing startup companion");
+      await terminal.wait(
+        () => pieces.every((name) => terminal.text().includes(name)),
+        "Missing startup companion",
+      );
       const screen = terminal.screen.display;
       const y = screen.findIndex((line) => /[▀-▟]/u.test(line));
       const lockup = screen.find((line) => line.includes("Studio") && /[▀-▟]/u.test(line));
@@ -193,8 +229,10 @@ async function checkLeadStartup(terminal: PiTerminal, scenario: string, pieces: 
         assert.equal(terminal.text().includes(name), pieces.includes(name));
       }
     }
+
     assert(!terminal.raw.includes("\x1b]1337;File=") && !terminal.raw.includes("\x1b_Ga=T,"));
   }
+
   assert(!terminal.text().includes("Enabled"), "Startup should have no Enabled heading");
 }
 
@@ -233,6 +271,7 @@ async function captureGraphic(terminal: PiTerminal) {
     ) {
       placement = -1;
     }
+
     offset = stream.indexOf("\x1b_G", end + 2);
   }
   assert(placement >= 0, "The dashboard placement was removed before capture");
@@ -277,7 +316,9 @@ async function captureGraphic(terminal: PiTerminal) {
 }
 
 const entry = z.object({
-  message: z.object({ role: z.string(), toolCallId: z.string().optional(), content: z.unknown() }).optional(),
+  message: z
+    .object({ role: z.string(), toolCallId: z.string().optional(), content: z.unknown() })
+    .optional(),
 });
 const home = await temporary("studio-md-image-");
 let readCalls = 0;
@@ -298,14 +339,21 @@ const server = Bun.serve({
       "Attachment preview guidance must match the terminal’s ability to display the image",
     );
     const last = messages.at(-1);
-    if (last?.role === "user" && messageText(last) === "Check the preview settings.")
+    if (last?.role === "user" && messageText(last) === "Check the preview settings.") {
       return complete({ role: "assistant", content: "Preview settings checked." });
+    }
+
     if (last?.role === "tool") {
       assert.equal(last.content, markdown);
       modelRead = true;
       return complete({ role: "assistant", content: "Report ready." });
     }
-    return complete(tool("read", { path: file }, `read-report-${String(++readCalls)}`), "tiny", "tool_calls");
+
+    return complete(
+      tool("read", { path: file }, `read-report-${String(++readCalls)}`),
+      "tiny",
+      "tool_calls",
+    );
   },
 });
 try {
@@ -338,15 +386,23 @@ console.log(s.getSessionFile());`,
     )
   ).trim();
   const settingsPath = join(agent, "settings.json");
-  const settings = z.looseObject({ terminal: z.looseObject({}).optional() }).parse(await readJson(settingsPath));
+  const settings = z
+    .looseObject({ terminal: z.looseObject({}).optional() })
+    .parse(await readJson(settingsPath));
   for (const scenario of ["kitty", "iterm2", "none", "disabled"]) {
     previewGuidanceExpected = scenario === "kitty" || scenario === "iterm2";
     const protocol = scenario === "disabled" ? "kitty" : scenario;
-    if (scenario === "iterm2" || scenario === "disabled")
+    if (scenario === "iterm2" || scenario === "disabled") {
       await writeJson(settingsPath, {
         ...settings,
-        terminal: { ...settings.terminal, showImages: scenario !== "disabled", imageWidthCells: 36 },
+        terminal: {
+          ...settings.terminal,
+          showImages: scenario !== "disabled",
+          imageWidthCells: 36,
+        },
       });
+    }
+
     const terminalOptions = {
       project,
       env: { ...env, PI_IMAGE_PROTOCOL: protocol },
@@ -370,14 +426,20 @@ console.log(s.getSessionFile());`,
           : { config: all, pieces: ["Producer", "Publisher", "Copydesk", "Stagehand"] };
     const enabledConfig = join(home, "startup-pieces.json");
     await writeJson(enabledConfig, startup.config);
-    const fresh = new PiTerminal({ ...terminalOptions, env: { ...terminalOptions.env, STUDIO_CONFIG: enabledConfig } });
+    const fresh = new PiTerminal({
+      ...terminalOptions,
+      env: { ...terminalOptions.env, STUDIO_CONFIG: enabledConfig },
+    });
     try {
       await checkLeadStartup(fresh, scenario, startup.pieces);
     } finally {
       await fresh.close();
     }
     if (scenario === "kitty") {
-      for (const config of [{}, { display: { startup: "studio-only" }, integrations: { publisher: enabled } }]) {
+      for (const config of [
+        {},
+        { display: { startup: "studio-only" }, integrations: { publisher: enabled } },
+      ]) {
         const configPath = join(home, "startup-studio-only.json");
         await writeJson(configPath, config);
         const compact = new PiTerminal({
@@ -391,21 +453,27 @@ console.log(s.getSessionFile());`,
         }
       }
     }
+
     // Replay the same original read and keep each settings probe out of later transcripts.
     const replay = scenario === "kitty" ? session : join(home, `${scenario}.jsonl`);
-    if (replay !== session) await copyFile(session, replay);
+    if (replay !== session) {
+      await copyFile(session, replay);
+    }
+
     const terminal = new PiTerminal({ ...terminalOptions, session: replay });
     try {
       if (scenario === "kitty") {
         await terminal.contains("Ready for review.");
         await terminal.send("Read the release report.\r");
       }
+
       await terminal.contains("Report ready.");
       // A completed live turn also confirms a replay has bound its editor shortcuts.
       if (scenario !== "kitty") {
         await terminal.send("Check the preview settings.\r");
         await terminal.contains("Preview settings checked.");
       }
+
       await terminal.send("\x0f");
       await terminal.contains(missing);
       if (scenario === "kitty") {
@@ -422,8 +490,9 @@ console.log(s.getSessionFile());`,
       } else {
         await terminal.contains(alt);
         assert(!terminal.raw.includes("\x1b]1337;File=") && !terminal.raw.includes("\x1b_Ga=T"));
-        if (scenario === "none")
+        if (scenario === "none") {
           await terminal.screen.writePng(join(output, "markdown-image-fallback.png"), captureStyle);
+        }
       }
     } finally {
       await terminal.close();
@@ -442,25 +511,38 @@ console.log(s.getSessionFile());`,
   await writeFile(join(destination, "reports/assets/dashboard.png"), changedImage);
   const changedPayload = changedImage.toString("base64");
   const legacy = join(home, "legacy-continuation.jsonl");
-  const replayOptions = { env: { ...env, PI_IMAGE_PROTOCOL: "iterm2" }, mode: "regular", output, columns, rows };
+  const replayOptions = {
+    env: { ...env, PI_IMAGE_PROTOCOL: "iterm2" },
+    mode: "regular",
+    output,
+    columns,
+    rows,
+  };
   const switched = new PiTerminal({ ...replayOptions, project, session });
   try {
     await switched.contains("Report ready.");
     await switched.send("\x0f");
-    await switched.wait(() => switched.raw.includes(dashboardPng), "The original read must be expanded before /cd");
+    await switched.wait(
+      () => switched.raw.includes(dashboardPng),
+      "The original read must be expanded before /cd",
+    );
     const previousBytes = switched.raw.length;
     const destinationOutput = () => switched.raw.subarray(previousBytes);
     await switched.send("/cd ../second-project\r");
     await switched.contains("~/second-project");
     await switched.wait(
-      () => destinationOutput().includes(dashboardPng) || destinationOutput().includes(changedPayload),
+      () =>
+        destinationOutput().includes(dashboardPng) || destinationOutput().includes(changedPayload),
       "The expanded retained read did not display its image after /cd",
     );
     assert(
       destinationOutput().includes(dashboardPng) && !destinationOutput().includes(changedPayload),
       "Retained read displayed an image from the new cwd",
     );
-    await switched.screen.writePng(join(output, "retained-read-directory-switch.png"), captureStyle);
+    await switched.screen.writePng(
+      join(output, "retained-read-directory-switch.png"),
+      captureStyle,
+    );
     await seedSession(
       `
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -488,8 +570,13 @@ await Bun.write(legacy, [manager.getHeader(),...entries].map(e=>JSON.stringify(e
     await old.send("\x0f");
     await old.contains(alt);
     await old.pump(250);
-    for (const image of imagePayloads(old, "iterm2"))
-      assert.equal(image, startupPng, "Legacy read displayed an image despite an unknown original cwd");
+    for (const image of imagePayloads(old, "iterm2")) {
+      assert.equal(
+        image,
+        startupPng,
+        "Legacy read displayed an image despite an unknown original cwd",
+      );
+    }
   } finally {
     await old.close();
   }

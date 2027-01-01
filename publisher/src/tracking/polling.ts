@@ -6,11 +6,13 @@ export interface PollPolicy {
   maximumMs: number;
   activeMaximumMs: number;
 }
+
 export const defaultPollPolicy: PollPolicy = {
   minimumMs: 60000,
   maximumMs: 900000,
   activeMaximumMs: 120000,
 };
+
 export interface PollState {
   epoch: number;
   active: boolean;
@@ -33,7 +35,10 @@ function signature(observation: ObservationInput): string {
 }
 
 function part(
-  value: ObservationInput["checks"] | ObservationInput["reviews"] | NonNullable<ObservationInput["feedback"]>,
+  value:
+    | ObservationInput["checks"]
+    | ObservationInput["reviews"]
+    | NonNullable<ObservationInput["feedback"]>,
 ): unknown {
   return value.state === "unavailable"
     ? value
@@ -48,7 +53,9 @@ function pending(observation: ObservationInput): boolean {
     (value) =>
       value === undefined ||
       value.state !== "complete" ||
-      value.value.some((check) => !["completed", "success", "failure", "error"].includes(check.status)),
+      value.value.some(
+        (check) => !["completed", "success", "failure", "error"].includes(check.status),
+      ),
   );
 }
 
@@ -63,12 +70,22 @@ export function schedulePoll(
 ): PollState {
   const prior = previous?.epoch === epoch ? previous : undefined;
   const nextSignature = !observation ? prior?.signature : signature(observation);
-  const unchanged = prior !== undefined && nextSignature !== undefined && prior.signature === nextSignature;
+  const unchanged =
+    prior !== undefined && nextSignature !== undefined && prior.signature === nextSignature;
   const doubled = !prior ? policy.minimumMs : Math.min(policy.maximumMs, prior.intervalMs * 2);
   let intervalMs =
-    trigger === "manual" ? policy.minimumMs : !observation ? doubled : unchanged ? doubled : policy.minimumMs;
+    trigger === "manual"
+      ? policy.minimumMs
+      : !observation
+        ? doubled
+        : unchanged
+          ? doubled
+          : policy.minimumMs;
   const active = !observation ? (prior?.active ?? false) : pending(observation);
-  if (active) intervalMs = Math.min(intervalMs, policy.activeMaximumMs);
+  if (active) {
+    intervalMs = Math.min(intervalMs, policy.activeMaximumMs);
+  }
+
   return {
     epoch,
     active,

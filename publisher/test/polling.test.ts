@@ -58,7 +58,15 @@ test("idle polling doubles to a bounded ceiling and resets on meaningful changes
     state = schedulePoll(state, 0, observation(), 0, defaultPollPolicy, "poll", 0);
     assert.equal(state.intervalMs, expected);
   }
-  state = schedulePoll(state, 0, { ...observation(), observedAt: 99 }, 0, defaultPollPolicy, "poll", 0);
+  state = schedulePoll(
+    state,
+    0,
+    { ...observation(), observedAt: 99 },
+    0,
+    defaultPollPolicy,
+    "poll",
+    0,
+  );
   assert.equal(state.intervalMs, 900000);
   state = schedulePoll(state, 0, observation("new-head"), 0, defaultPollPolicy, "poll", 0);
   assert.equal(state.intervalMs, 60000);
@@ -83,7 +91,9 @@ test("pending checks cap backoff while manual refresh and hard rate cooldown rem
     ],
   };
   let state: PollState | undefined;
-  for (let i = 0; i < 8; i++) state = schedulePoll(state, 0, input, 0, defaultPollPolicy, "poll", 0);
+  for (let i = 0; i < 8; i++) {
+    state = schedulePoll(state, 0, input, 0, defaultPollPolicy, "poll", 0);
+  }
   assert.equal(state?.intervalMs, 120000);
   state = schedulePoll(state, 0, input, 0, defaultPollPolicy, "manual", 999999);
   assert.equal(state.intervalMs, 60000);
@@ -161,13 +171,20 @@ test("refresh hints during a read coalesce into one prompt observation of the la
   const store = new Store(directory, () => now),
     config = defaultTrackingConfig();
   config.endpoints = {};
-  const pr = store.tracking.track(url, { harness: "codex", endpoint: "local", sessionId: "followup" });
+  const pr = store.tracking.track(url, {
+    harness: "codex",
+    endpoint: "local",
+    sessionId: "followup",
+  });
   const pending = Promise.withResolvers<ObservationInput>();
   const service = new TrackingService(store.tracking, config, () => now, {
     schedules: store.schedules,
     read: () => {
       reads++;
-      return reads === 1 ? pending.promise : Promise.resolve({ ...observation("latest-head"), observedAt: now });
+
+      return reads === 1
+        ? pending.promise
+        : Promise.resolve({ ...observation("latest-head"), observedAt: now });
     },
   });
   const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -201,7 +218,13 @@ test("refresh hints during a read coalesce into one prompt observation of the la
   }
 });
 
-for (const transition of ["rate limit", "disable", "reenrollment", "archive", "shutdown"] as const)
+for (const transition of [
+  "rate limit",
+  "disable",
+  "reenrollment",
+  "archive",
+  "shutdown",
+] as const) {
   test(`an in-flight refresh hint respects ${transition}`, async () => {
     const directory = await mkdtemp(join(tmpdir(), "octo-poll-followup-fence-"));
     let now = 1000,
@@ -212,27 +235,44 @@ for (const transition of ["rate limit", "disable", "reenrollment", "archive", "s
     config.endpoints = {};
     const owner = { harness: "codex", endpoint: "local", sessionId: "followup-fence" };
     const pr = store.tracking.track(url, owner);
-    if (transition === "archive") store.tracking.observe(pr.id, { ...observation(), lifecycle: "closed" }, config);
+    if (transition === "archive") {
+      store.tracking.observe(pr.id, { ...observation(), lifecycle: "closed" }, config);
+    }
+
     const pending = Promise.withResolvers<ObservationInput>();
     const service = new TrackingService(store.tracking, config, () => now, {
       schedules: store.schedules,
       read: () => {
         reads++;
-        return reads === 1 ? pending.promise : Promise.resolve({ ...observation("latest-head"), observedAt: now });
+
+        return reads === 1
+          ? pending.promise
+          : Promise.resolve({ ...observation("latest-head"), observedAt: now });
       },
     });
     const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
     try {
       const first = service.refresh(pr.id, "poll");
       service.requestRefresh(pr.id);
-      if (transition === "disable" || transition === "reenrollment") store.tracking.untrack(pr.id);
+      if (transition === "disable" || transition === "reenrollment") {
+        store.tracking.untrack(pr.id);
+      }
+
       if (transition === "reenrollment") {
         store.tracking.track(url, owner);
         service.requestRefresh(pr.id);
       }
+
       const shutdown = transition === "shutdown" ? service.close() : undefined;
-      if (transition === "rate limit") pending.reject(new GitHubRateLimitError(retryAt));
-      else pending.resolve({ ...observation("earlier-head"), lifecycle: transition === "archive" ? "closed" : "open" });
+      if (transition === "rate limit") {
+        pending.reject(new GitHubRateLimitError(retryAt));
+      } else {
+        pending.resolve({
+          ...observation("earlier-head"),
+          lifecycle: transition === "archive" ? "closed" : "open",
+        });
+      }
+
       await first;
       await shutdown;
 
@@ -244,9 +284,13 @@ for (const transition of ["rate limit", "disable", "reenrollment", "archive", "s
         if (transition === "disable") {
           assert.equal(store.tracking.pr(pr.id).state, TrackingState.Disabled);
           assert.equal(store.schedules.get(`tracking:${pr.id}`)?.state, ScheduleState.Deferred);
-        } else assert.equal(store.schedules.get(`tracking:${pr.id}`)?.state, ScheduleState.Queued);
+        } else {
+          assert.equal(store.schedules.get(`tracking:${pr.id}`)?.state, ScheduleState.Queued);
+        }
+
         return;
       }
+
       if (transition === "rate limit") {
         assert.equal(store.schedules.get(`tracking:${pr.id}`)?.dueAtMs, retryAt);
         service.tick();
@@ -255,8 +299,15 @@ for (const transition of ["rate limit", "disable", "reenrollment", "archive", "s
         assert.equal(reads, 1);
         now = retryAt;
       }
-      if (transition === "archive") assert.equal(store.tracking.pr(pr.id).state, TrackingState.Archived);
-      if (transition === "reenrollment") assert.equal(store.tracking.pr(pr.id).observation, undefined);
+
+      if (transition === "archive") {
+        assert.equal(store.tracking.pr(pr.id).state, TrackingState.Archived);
+      }
+
+      if (transition === "reenrollment") {
+        assert.equal(store.tracking.pr(pr.id).observation, undefined);
+      }
+
       service.tick();
       await settle();
       assert.equal(store.tracking.pr(pr.id).observation?.headSha, "latest-head");
@@ -269,6 +320,7 @@ for (const transition of ["rate limit", "disable", "reenrollment", "archive", "s
       await rm(directory, { recursive: true, force: true });
     }
   });
+}
 
 test("idle tracking schedule reads stay bounded by active PRs and see freshly queued archived work", async () => {
   const directory = await mkdtemp(join(tmpdir(), "octo-idle-schedules-"));
@@ -291,7 +343,10 @@ test("idle tracking schedule reads stay bounded by active PRs and see freshly qu
   const get = spyOn(StatementSync.prototype, "get");
   try {
     for (let number = 1; number <= 96; number++) {
-      const pr = store.tracking.track(`https://github.com/owner/repo/pull/${String(number)}`, owner);
+      const pr = store.tracking.track(
+        `https://github.com/owner/repo/pull/${String(number)}`,
+        owner,
+      );
       const closed = { ...observation(), lifecycle: "closed" } as const;
       store.tracking.observe(pr.id, closed, config);
       store.tracking.observe(pr.id, closed, config);
@@ -316,7 +371,8 @@ test("idle tracking schedule reads stay bounded by active PRs and see freshly qu
       assert.equal(
         contexts.filter(
           (statement) =>
-            statement instanceof StatementSync && /SELECT .* FROM github_schedules/.test(statement.sourceSQL),
+            statement instanceof StatementSync &&
+            /SELECT .* FROM github_schedules/.test(statement.sourceSQL),
         ).length,
         expected,
       );
@@ -336,7 +392,10 @@ test("idle tracking schedule reads stay bounded by active PRs and see freshly qu
     await idleReads(2);
     assert.equal(reads, 0);
     const id = archived[0];
-    if (id === undefined) throw new Error("Missing archived fixture PR");
+    if (id === undefined) {
+      throw new Error("Missing archived fixture PR");
+    }
+
     external
       .prepare(
         "UPDATE github_schedules SET state='queued',data=json_set(data,'$.state','queued','$.subject','unrelated') WHERE key=?",
@@ -364,7 +423,9 @@ test("idle tracking schedule reads stay bounded by active PRs and see freshly qu
       service.tick();
     }, /Invalid stored GitHub schedule data/);
     assert.equal(
-      external.prepare("SELECT state FROM github_schedules WHERE key=?").get(`tracking:${id}`)?.["state"],
+      external.prepare("SELECT state FROM github_schedules WHERE key=?").get(`tracking:${id}`)?.[
+        "state"
+      ],
       ScheduleState.Queued,
     );
     external
@@ -373,7 +434,9 @@ test("idle tracking schedule reads stay bounded by active PRs and see freshly qu
       )
       .run(`tracking:${id}`);
     external
-      .prepare("UPDATE github_schedules SET state='queued',data=json_set(data,'$.state','queued') WHERE key=?")
+      .prepare(
+        "UPDATE github_schedules SET state='queued',data=json_set(data,'$.state','queued') WHERE key=?",
+      )
       .run(`tracking:${active.id}`);
     await idleReads(1);
     assert.equal(reads, 1);

@@ -6,7 +6,8 @@ import { PiTerminal, terminalColor } from "../acceptance/pi-terminal-fixture.ts"
 import { TerminalScreen } from "../acceptance/terminal-screen.ts";
 
 const aperture = "\u{F0104}";
-const at = (row: number, column: number, text: string) => `\x1b[${String(row + 1)};${String(column + 1)}H${text}`;
+const at = (row: number, column: number, text: string) =>
+  `\x1b[${String(row + 1)};${String(column + 1)}H${text}`;
 const ink = (role: string, background = false) => {
   const hex = terminalColor(role);
   const rgb = [0, 2, 4].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16));
@@ -23,9 +24,14 @@ function view(screen: TerminalScreen): PiTerminal {
 
 await test("terminal color replies and PNG pixels share the emulator palette", async (ctx) => {
   const replies: string[] = [];
-  const screen = new TerminalScreen(3, 1, { ...sageCaptureTheme, source: "terminal-emulator" }, (reply) => {
-    replies.push(reply);
-  });
+  const screen = new TerminalScreen(
+    3,
+    1,
+    { ...sageCaptureTheme, source: "terminal-emulator" },
+    (reply) => {
+      replies.push(reply);
+    },
+  );
   ctx.after(() => {
     screen.dispose();
   });
@@ -41,7 +47,10 @@ await test("terminal color replies and PNG pixels share the emulator palette", a
   assert.equal(palette.ansiPalette[42], "#abcdef");
   const image = PhotonImage.new_from_byteslice(await screen.png({ cellWidth: 1, cellHeight: 1 }));
   try {
-    assert.deepEqual([...image.get_raw_pixels().slice(0, 8)], [17, 34, 51, 255, 171, 205, 239, 255]);
+    assert.deepEqual(
+      [...image.get_raw_pixels().slice(0, 8)],
+      [17, 34, 51, 255, 171, 205, 239, 255],
+    );
   } finally {
     image.free();
   }
@@ -68,7 +77,12 @@ await test("rail geometry survives startup and footer Unicode on the same rows",
     screen.dispose();
   });
   const terminal = view(screen);
-  for (const prefix of [` / o--+ ${aperture} Studio`, "界 Studio", "e\u0301 Studio", `${aperture}界e\u0301 Studio`]) {
+  for (const prefix of [
+    ` / o--+ ${aperture} Studio`,
+    "界 Studio",
+    "e\u0301 Studio",
+    `${aperture}界e\u0301 Studio`,
+  ]) {
     screen.reset();
     await screen.feed(
       at(0, 0, prefix) +
@@ -89,11 +103,17 @@ await test("rail geometry survives startup and footer Unicode on the same rows",
     assert.equal(rail[4]?.trimEnd(), "├─╮", prefix);
     assert.equal(rail[6]?.trimEnd(), "├─╯", prefix);
     assert.equal(rail[11]?.trimEnd(), "Reviewing", prefix);
-    terminal.assertStyledText("Reviewing", { fg: "focus", bg: "surface.raised", bold: false, lines: [11] });
-    for (const style of [{ fg: "status.warning" }, { bg: "surface" }, { bold: true }])
+    terminal.assertStyledText("Reviewing", {
+      fg: "focus",
+      bg: "surface.raised",
+      bold: false,
+      lines: [11],
+    });
+    for (const style of [{ fg: "status.warning" }, { bg: "surface" }, { bold: true }]) {
       assert.throws(() => {
         terminal.assertStyledText("Reviewing", { ...style, lines: [11] });
       }, /Missing "Reviewing"/u);
+    }
   }
 });
 
@@ -109,7 +129,11 @@ await test("rail detection requires a divider and heading in the right half", as
       at(2, 0, aperture.repeat(8)) +
       at(2, 47, "│ Implementation"),
   );
-  assert.equal(terminal.railStart(), undefined, "UTF-16 offsets must not move left-hand content into the rail");
+  assert.equal(
+    terminal.railStart(),
+    undefined,
+    "UTF-16 offsets must not move left-hand content into the rail",
+  );
   screen.reset();
   await screen.feed(at(0, 0, aperture) + at(0, 60, "Specification") + at(2, 63, "Implementation"));
   assert.equal(terminal.railStart(), undefined, "headings without a divider must not form a rail");
@@ -151,7 +175,9 @@ await test("attached and worker frames use physical borders around Unicode conte
   assert.match(worker.rows[4] ?? "", /^│.*│$/u);
   assert.equal(worker.rows[4]?.includes(content), true);
 
-  await screen.feed(at(0, 58, "│ Implementation") + at(1, 58, "│ Beads  ●◐○     ") + at(4, 58, "│ ◐  Restore"));
+  await screen.feed(
+    at(0, 58, "│ Implementation") + at(1, 58, "│ Beads  ●◐○     ") + at(4, 58, "│ ◐  Restore"),
+  );
   assert.equal(terminal.railStart(), 60);
   assert.deepEqual(terminal.workerFrame(title), worker);
 
@@ -178,12 +204,17 @@ await test("style checks follow supplementary, wide, and combined cells", async 
   assert.equal(screen.cell(0, 32).width, 0);
   assert.equal(screen.cell(0, 33).data, "e\u0301");
   assert.deepEqual(screen.findText(0, ""), []);
-  assert.deepEqual(screen.findText(0, "界", 31, 32), [], "an exclusive boundary cannot split a wide match");
+  assert.deepEqual(
+    screen.findText(0, "界", 31, 32),
+    [],
+    "an exclusive boundary cannot split a wide match",
+  );
   assert.deepEqual(screen.findText(0, "界", 31, 33), [[31, 33]]);
   assert.equal(screen.rowText(0, 30, 34), label);
   terminal.assertStyledText(label, { fg: "focus", bg: "surface.raised", bold: true });
-  for (const style of [{ fg: "status.warning" }, { bg: "surface" }, { bold: false }])
+  for (const style of [{ fg: "status.warning" }, { bg: "surface" }, { bold: false }]) {
     assert.throws(() => {
       terminal.assertStyledText(label, style);
     }, /Missing/u);
+  }
 });

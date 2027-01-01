@@ -6,7 +6,11 @@ import sage from "../resources/sage-midnight.json" with { type: "json" };
 import { handoffOverview } from "../discovery/handoff-overview.ts";
 import { createHandoffReview } from "../discovery/handoff-review.ts";
 import { draftSchema, planWorkersSchema } from "../planning/plan.ts";
-import { coveragePropertyCatalog, coverageToken, pendingCoverageReview } from "../socrates/assessment.ts";
+import {
+  coveragePropertyCatalog,
+  coverageToken,
+  pendingCoverageReview,
+} from "../socrates/assessment.ts";
 import { specRecord, specText, SpecStatus } from "../socrates/spec.ts";
 
 const theme = new Theme(sage.colors, sage.colors, "truecolor");
@@ -100,7 +104,9 @@ function review(height: number, project = "/work/handbook", guidance?: string[])
       profile: "personal",
       execution: "background",
       guidance,
-      workers: planWorkersSchema.parse({ terms: { provider: "openai-codex", model: "reviewer", reasoning: "high" } }),
+      workers: planWorkersSchema.parse({
+        terms: { provider: "openai-codex", model: "reviewer", reasoning: "high" },
+      }),
     },
     theme,
     () => height,
@@ -136,7 +142,9 @@ await test("the handoff opens on the dependency graph and PR contents in the Stu
     theme.fg("border", ` ${"─".repeat(122 - 5 - title.length)}╮`),
   ].join("");
   assert.ok((rows[0] ?? "").includes(header));
-  for (const task of draft.tasks) assert.ok(plain.includes(task.title), task.key);
+  for (const task of draft.tasks) {
+    assert.ok(plain.includes(task.title), task.key);
+  }
   assert.match(plain, /Write handbook[^\n]*\n[^\n]*After {2}Define glossary/u);
   assert.match(plain, /R1 {2}Find each section/u);
   assert.match(plain, /◆ Frozen.*13 satisfied/u);
@@ -156,7 +164,11 @@ await test("the handoff opens on the dependency graph and PR contents in the Stu
   assert.match(plain, /manual/iu);
   assert.doesNotMatch(plain, /Verify notes independently|Enter to create tasks and implement/u);
   const footer = rows.at(-2) ?? "";
-  assert.ok(footer.includes(theme.inverse(theme.fg("success", theme.bold(" Enter to review specification ")))));
+  assert.ok(
+    footer.includes(
+      theme.inverse(theme.fg("success", theme.bold(" Enter to review specification "))),
+    ),
+  );
   assert.ok(footer.includes(theme.inverse(theme.fg("error", theme.bold(" Esc to cancel ")))));
   assert.match(stripTerminalSequences(rows.at(-1) ?? ""), /^╰─+╯$/u);
 });
@@ -170,7 +182,9 @@ await test("a held bead keeps its prerequisite and distinguishes matching titles
       ...(task.key === "guide" ? { hold: true as const } : {}),
     })),
   };
-  const overview = handoffOverview(theme, 118, duplicateTitles, specification).map(stripTerminalSequences).join("\n");
+  const overview = handoffOverview(theme, 118, duplicateTitles, specification)
+    .map(stripTerminalSequences)
+    .join("\n");
   assert.match(overview, /On hold.*After {2}Prepare text \(terms\)/u);
   assert.match(overview, /Stays local.*\n.*Prepare text \(notes\)/u);
 });
@@ -183,7 +197,9 @@ await test("a follow-up keeps the existing property evidence visible in the hand
       content: "Which PR will contain the glossary?",
     }),
   };
-  const overview = handoffOverview(theme, 110, draft, pending).map(stripTerminalSequences).join("\n");
+  const overview = handoffOverview(theme, 110, draft, pending)
+    .map(stripTerminalSequences)
+    .join("\n");
   assert.match(overview, /13 satisfied/u);
   assert.doesNotMatch(overview, /recheck/u);
 });
@@ -209,10 +225,13 @@ await test("paging a narrow handoff exposes the full reviewed scope before an ex
     const frame = rows.map(stripTerminalSequences).join("\n");
     pages.push(frame);
     if (frame.includes("Enter to create tasks and implement")) {
-      const approve = theme.inverse(theme.fg("success", theme.bold(" Enter to create tasks and implement ")));
+      const approve = theme.inverse(
+        theme.fg("success", theme.bold(" Enter to create tasks and implement ")),
+      );
       assert.ok(rows.some((row) => row.includes(approve)));
       break;
     }
+
     component.handleInput("\r");
     component.handleInput("\r");
     assert.deepEqual(decisions, [], "queued input cannot approve an unseen page");
@@ -255,7 +274,10 @@ await test("spec headings, worker pills and owned-file hyperlinks survive review
     const rows = component.render(69);
     assert.ok(rows.every((row) => visibleWidth(row) <= 69));
     frames.push(...rows);
-    if (rows.some((row) => row.includes("Enter to create tasks and implement"))) break;
+    if (rows.some((row) => row.includes("Enter to create tasks and implement"))) {
+      break;
+    }
+
     component.handleInput("\r");
   }
   for (const heading of ["Scope", "Requirements", "Decisions"]) {
@@ -265,16 +287,22 @@ await test("spec headings, worker pills and owned-file hyperlinks survive review
     );
   }
   assert.ok(
-    frames.some((row) => row.includes(theme.getBgAnsi("selectedBg") + theme.fg("accent", theme.bold(" standard ")))),
-  );
-  assert.ok(
     frames.some((row) =>
-      row.includes(theme.getBgAnsi("selectedBg") + theme.fg("thinkingHigh", theme.bold(" high reasoning "))),
+      row.includes(theme.getBgAnsi("selectedBg") + theme.fg("accent", theme.bold(" standard "))),
     ),
   );
   assert.ok(
     frames.some((row) =>
-      row.includes(theme.getBgAnsi("selectedBg") + theme.fg("muted", theme.bold(" openai-codex/reviewer "))),
+      row.includes(
+        theme.getBgAnsi("selectedBg") + theme.fg("thinkingHigh", theme.bold(" high reasoning ")),
+      ),
+    ),
+  );
+  assert.ok(
+    frames.some((row) =>
+      row.includes(
+        theme.getBgAnsi("selectedBg") + theme.fg("muted", theme.bold(" openai-codex/reviewer ")),
+      ),
     ),
   );
   for (const path of ["docs/terms.md", "docs/guide.md", "docs/index.md", "docs/notes.md"]) {
@@ -290,7 +318,10 @@ await test("Escape can cancel both the first page and the final confirmation", (
     const { component, decisions } = review(30);
     for (let page = 0; page < 100; page++) {
       const frame = component.render(100).map(stripTerminalSequences).join("\n");
-      if (!atEnd || frame.includes("Enter to create tasks and implement")) break;
+      if (!atEnd || frame.includes("Enter to create tasks and implement")) {
+        break;
+      }
+
       component.handleInput("\r");
     }
     component.handleInput("\x1b");
@@ -325,7 +356,8 @@ await test("handoff rules separate requirements and bead details without interru
   const { component } = review(100);
   const width = 50;
   const rule = theme.fg("borderMuted", "─".repeat(width - 4));
-  const lines = (rows: string[]) => rows.slice(3, -1).map((row) => stripTerminalSequences(row).slice(2, -2).trim());
+  const lines = (rows: string[]) =>
+    rows.slice(3, -1).map((row) => stripTerminalSequences(row).slice(2, -2).trim());
   const isRule = (line: string) => /^─+$/u.test(line);
   assert.ok(lines(component.render(width)).every((line) => !isRule(line)));
   component.handleInput("\r");

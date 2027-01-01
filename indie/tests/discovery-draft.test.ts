@@ -26,7 +26,11 @@ import { handoffDraft } from "../discovery/plan.ts";
 import { Discoveries } from "../discovery/store.ts";
 import { exampleConfig, ModelCapability, ReasoningLevel, runtimeProjectSchema } from "../config.ts";
 import { randomUUID } from "node:crypto";
-import { registerPlanningDocuments, getPlanningDocuments, revisionFor } from "../planning/documents.ts";
+import {
+  registerPlanningDocuments,
+  getPlanningDocuments,
+  revisionFor,
+} from "../planning/documents.ts";
 import { DocumentKind } from "../planning/model.ts";
 import { SpecStatus } from "../socrates/spec.ts";
 import { draftSchema, planDigest } from "../planning/plan.ts";
@@ -52,13 +56,27 @@ async function discoveryFixture(t: TestContext) {
   const store = new Discoveries(state);
   const authorities: ReturnType<typeof registerPlanningDocuments>[] = [];
   t.after(async () => {
-    for (const authority of authorities) authority.dispose();
-    if (previousState === undefined) delete process.env["STUDIO_STATE_DIR"];
-    else process.env["STUDIO_STATE_DIR"] = previousState;
-    if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = previousConfig;
-    if (previousPath === undefined) delete process.env["PATH"];
-    else process.env["PATH"] = previousPath;
+    for (const authority of authorities) {
+      authority.dispose();
+    }
+    if (previousState === undefined) {
+      delete process.env["STUDIO_STATE_DIR"];
+    } else {
+      process.env["STUDIO_STATE_DIR"] = previousState;
+    }
+
+    if (previousConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = previousConfig;
+    }
+
+    if (previousPath === undefined) {
+      delete process.env["PATH"];
+    } else {
+      process.env["PATH"] = previousPath;
+    }
+
     store.close();
     await rm(directory, { recursive: true, force: true });
   });
@@ -92,7 +110,9 @@ async function discoveryFixture(t: TestContext) {
     }),
   );
   process.env["STUDIO_CONFIG"] = config;
-  const openLead = () => discoveryLead(project, agentDir, (authority) => authorities.push(authority));
+  const openLead = () =>
+    discoveryLead(project, agentDir, (authority) => authorities.push(authority));
+
   return {
     state,
     config,
@@ -141,7 +161,13 @@ async function discoveryLead(
     modelsPath: null,
     refreshOnCreate: false,
   });
-  const runner = new ExtensionRunner(extensions, runtime, project, session, new ModelRegistry(modelRuntime));
+  const runner = new ExtensionRunner(
+    extensions,
+    runtime,
+    project,
+    session,
+    new ModelRegistry(modelRuntime),
+  );
   runtime.appendEntry = (type, data) => {
     session.appendCustomEntry(type, data);
   };
@@ -195,6 +221,7 @@ async function discoveryLead(
   };
   const save = async (proposal = draft, context = toolContext) => {
     await runner.emitContext([]);
+
     return tool.execute(
       "draft",
       { ...proposal, ...expectedRevision(DocumentKind.Plan, context) },
@@ -207,6 +234,7 @@ async function discoveryLead(
   assert.ok(specTool !== undefined);
   const assess = async (specificationDraft: unknown) => {
     await runner.emitContext([]);
+
     return specTool.execute(
       "spec",
       typeof specificationDraft === "object" && specificationDraft !== null
@@ -256,15 +284,28 @@ async function discoveryLead(
 }
 
 await test("incremental plan edits preserve untouched work and reject stale or invalid batches", async (t) => {
-  const { project, store, runner, toolContext, draft, firstTask, save, expectedRevision, documentHost } =
-    await discoveryFixture(t);
+  const {
+    project,
+    store,
+    runner,
+    toolContext,
+    draft,
+    firstTask,
+    save,
+    expectedRevision,
+    documentHost,
+  } = await discoveryFixture(t);
   const dependent = { ...firstTask, key: "verify", blockedBy: [firstTask.key] };
   const independent = { ...firstTask, key: "publish" };
   await save({ ...draft, tasks: [firstTask, dependent, independent] });
   const record = store.list(project)[0];
   assert(record !== undefined);
   store.change(record.id, (row) => {
-    row.localProgress = { change: LocalTaskStatus.Done, verify: LocalTaskStatus.Done, publish: LocalTaskStatus.Done };
+    row.localProgress = {
+      change: LocalTaskStatus.Done,
+      verify: LocalTaskStatus.Done,
+      publish: LocalTaskStatus.Done,
+    };
   });
   const tool = runner.getToolDefinition("update_plan");
   assert(tool !== undefined);
@@ -273,7 +314,11 @@ await test("incremental plan edits preserve untouched work and reject stale or i
     await runner.emitContext([]);
     return tool.execute("update", { ...revision, operations }, undefined, undefined, toolContext);
   };
-  const amend = { op: "amend", key: firstTask.key, changes: { acceptance: "Check the final output" } };
+  const amend = {
+    op: "amend",
+    key: firstTask.key,
+    changes: { acceptance: "Check the final output" },
+  };
   await assert.rejects(call([amend, { op: "remove", key: firstTask.key }]), /Unknown blocker/u);
   assert.equal(store.get(record.id).leadPlan.draft?.tasks[0]?.acceptance, firstTask.acceptance);
 
@@ -319,13 +364,28 @@ await test("incremental plan edits preserve untouched work and reject stale or i
   );
   const removalReceipt = remove.content.find((item) => item.type === "text");
   assert(removalReceipt !== undefined);
-  assert.deepEqual(JSON.parse(removalReceipt.text), { revision: acceptedRevision, taskKeys: ["report"] });
+  assert.deepEqual(JSON.parse(removalReceipt.text), {
+    revision: acceptedRevision,
+    taskKeys: ["report"],
+  });
   assert.notEqual(expectedRevision(DocumentKind.Plan).expectedRevision, acceptedRevision);
 });
 
 await test("the approving lead supervises its selected Producer goal while runtime is enabled", async (t) => {
-  const { project, config, target, ctx, session, store, save, draft, firstTask, prompt, runner, runtime } =
-    await discoveryFixture(t);
+  const {
+    project,
+    config,
+    target,
+    ctx,
+    session,
+    store,
+    save,
+    draft,
+    firstTask,
+    prompt,
+    runner,
+    runtime,
+  } = await discoveryFixture(t);
   await save(draft);
   assert.match(await prompt(), /requested code changes directly/u);
   const record = store.list(project)[0];
@@ -370,7 +430,8 @@ await test("the approving lead supervises its selected Producer goal while runti
     ownership.dispatched.push("approved");
     ownership.dispatch = { id: previousDispatch, retryAt: 0 };
   });
-  const { promise: retried, resolve } = Promise.withResolvers<Parameters<typeof runtime.sendMessage>[0]>();
+  const { promise: retried, resolve } =
+    Promise.withResolvers<Parameters<typeof runtime.sendMessage>[0]>();
   runtime.sendMessage = (message) => {
     resolve(message);
   };
@@ -379,9 +440,16 @@ await test("the approving lead supervises its selected Producer goal while runti
     await runner.emit({ type: "session_shutdown", reason: "quit" });
   });
   const refresh = () =>
-    runner.emit({ type: "session_tree", oldLeafId: session.getLeafId(), newLeafId: session.getLeafId() });
+    runner.emit({
+      type: "session_tree",
+      oldLeafId: session.getLeafId(),
+      newLeafId: session.getLeafId(),
+    });
   await refresh();
-  const notice = await Promise.race([retried, Bun.sleep(1000).then(() => assert.fail("Supervision did not retry"))]);
+  const notice = await Promise.race([
+    retried,
+    Bun.sleep(1000).then(() => assert.fail("Supervision did not retry")),
+  ]);
   const ownership = store.get(record.id).handoff?.supervision;
   assert.ok(ownership?.dispatch);
   assert.notEqual(ownership.dispatch.id, previousDispatch);
@@ -393,11 +461,20 @@ await test("the approving lead supervises its selected Producer goal while runti
     dispatch: ownership.dispatch.id,
     receipts: ["approved"],
   });
-  session.appendCustomMessageEntry(notice.customType, notice.content, notice.display, notice.details);
+  session.appendCustomMessageEntry(
+    notice.customType,
+    notice.content,
+    notice.display,
+    notice.details,
+  );
   await refresh();
   const receiptDeadline = performance.now() + 1_000;
-  while (performance.now() < receiptDeadline && store.get(record.id).handoff?.supervision?.received.length === 0)
+  while (
+    performance.now() < receiptDeadline &&
+    store.get(record.id).handoff?.supervision?.received.length === 0
+  ) {
     await Bun.sleep(5);
+  }
   assert.deepEqual(store.get(record.id).handoff?.supervision?.received, ["approved"]);
 
   const detach = runner.getCommand("morris-end");
@@ -483,7 +560,11 @@ await test("local checklist reports persist, respect revisions and reset only ch
   await report([{ key: "review", status: "blocked" }], original);
   await report([{ key: "review", status: "in_progress" }], original);
   assert.deepEqual(snapshot(), original);
-  assert.deepEqual(store.get(record.id).localProgress, { change: "done", review: "in_progress", docs: "blocked" });
+  assert.deepEqual(store.get(record.id).localProgress, {
+    change: "done",
+    review: "in_progress",
+    docs: "blocked",
+  });
   const resumed = await prompt();
   assert.match(resumed, /update_plan_progress/u);
   assert.match(JSON.stringify(await runner.emitContext([])), /review\\?":\\?"in_progress/u);
@@ -495,7 +576,10 @@ await test("local checklist reports persist, respect revisions and reset only ch
     /current local plan/u,
   );
   assert.equal(store.get(record.id).localProgress?.["review"], "in_progress");
-  await save({ ...draft, tasks: [{ ...firstTask, acceptance: "Also check the new case" }, review, docs] });
+  await save({
+    ...draft,
+    tasks: [{ ...firstTask, acceptance: "Also check the new case" }, review, docs],
+  });
   assert.deepEqual(store.get(record.id).localProgress, { docs: "blocked" });
   await assert.rejects(report([{ key: "change", status: "done" }], original), /document changed/u);
   assert.equal(store.get(record.id).approved, undefined);
@@ -527,7 +611,10 @@ await test("a daily lead can ask a standalone decision without creating a Morris
   store.change(record.id, (row) => {
     row.specification = readySpecification(record.revision);
   });
-  await assert.rejects(ask.execute("standalone", question, undefined, undefined, ui), /decisionId/u);
+  await assert.rejects(
+    ask.execute("standalone", question, undefined, undefined, ui),
+    /decisionId/u,
+  );
   assert.deepEqual(store.get(record.id).specification?.exchange, undefined);
 });
 
@@ -547,9 +634,14 @@ await test("structured specification edits fence revisions, cited coverage and s
   assert(tool !== undefined);
   assert.equal(runner.getToolDefinition("draft_implementation_plan"), undefined);
   const base = expectedRevision(DocumentKind.Specification);
-  const amend = { op: "amend-requirement", id: "R1", changes: { acceptance: "The transcript bytes and order match." } };
+  const amend = {
+    op: "amend-requirement",
+    id: "R1",
+    changes: { acceptance: "The transcript bytes and order match." },
+  };
   const call = async (input: object, revision = base) => {
     await runner.emitContext([]);
+
     return tool.execute(
       "update-spec",
       { ...revision, coverage: { assessments: [] }, ...input },
@@ -558,10 +650,15 @@ await test("structured specification edits fence revisions, cited coverage and s
       toolContext,
     );
   };
-  await assert.rejects(call({ operations: [amend] }), /Reassess properties whose cited evidence changed/u);
+  await assert.rejects(
+    call({ operations: [amend] }),
+    /Reassess properties whose cited evidence changed/u,
+  );
   await assert.rejects(
     call({
-      operations: [{ op: "amend-decision", id: "D20", changes: { evidence: "A different reason" } }],
+      operations: [
+        { op: "amend-decision", id: "D20", changes: { evidence: "A different reason" } },
+      ],
     }),
     /Preserve settled decision/u,
   );
@@ -580,11 +677,16 @@ await test("structured specification edits fence revisions, cited coverage and s
   const reply = await call({
     operations: [amend, { op: "add-decision", decision: successor }],
     deliveryPolicy: { decisionId: "D21", pullRequests: "none" },
-    coverage: { assessments: coverage.assessments.filter(({ reason }) => reason?.includes("R1") === true) },
+    coverage: {
+      assessments: coverage.assessments.filter(({ reason }) => reason?.includes("R1") === true),
+    },
   });
   const accepted = store.get(record.id).specification;
   assert(accepted?.draft !== undefined && accepted.draft !== null);
-  assert.deepEqual(accepted.draft.decisions, [{ ...fixture.draft.decisions[0], disposition: "superseded" }, successor]);
+  assert.deepEqual(accepted.draft.decisions, [
+    { ...fixture.draft.decisions[0], disposition: "superseded" },
+    successor,
+  ]);
   assert.equal(accepted.draft.requirements[0]?.acceptance, amend.changes.acceptance);
   assert.deepEqual(draftCoverage(accepted.draft), coverage);
   assert.match(JSON.stringify(reply.content), /D20.*D21/u);
@@ -593,11 +695,15 @@ await test("structured specification edits fence revisions, cited coverage and s
     assert(row.specification !== undefined);
     row.specification.status = SpecStatus.Frozen;
   });
-  await assert.rejects(call({ operations: [amend] }, expectedRevision(DocumentKind.Specification)), /spec-reopen/u);
+  await assert.rejects(
+    call({ operations: [amend] }, expectedRevision(DocumentKind.Specification)),
+    /spec-reopen/u,
+  );
 });
 
 await test("Morris requires a complete baseline and merges affected assessments after a plan change", async (t) => {
-  const { project, store, runner, toolContext, save, assess, draft, firstTask, ctx } = await discoveryFixture(t);
+  const { project, store, runner, toolContext, save, assess, draft, firstTask, ctx } =
+    await discoveryFixture(t);
   await save();
   const record = store.list(project)[0];
   assert.ok(record !== undefined);
@@ -634,10 +740,16 @@ await test("Morris requires a complete baseline and merges affected assessments 
   assert.ok(!coverageFresh(pending, record.revision));
   await assert.rejects(freeze.handler("", ctx), /review|assess/iu);
   await assert.rejects(
-    ask.execute("ask", { decisionId: "D1", question: "Apply where?", options: [] }, undefined, undefined, {
-      ...toolContext,
-      hasUI: true,
-    }),
+    ask.execute(
+      "ask",
+      { decisionId: "D1", question: "Apply where?", options: [] },
+      undefined,
+      undefined,
+      {
+        ...toolContext,
+        hasUI: true,
+      },
+    ),
     /review|assessment/iu,
   );
   const verification = {
@@ -646,7 +758,10 @@ await test("Morris requires a complete baseline and merges affected assessments 
     reason: "The linked task checks R1 in CI. A restored-session check is still missing.",
   };
   const coverage = { domains: initial.domains, assessments: [verification] };
-  await assert.rejects(assess({ coverage: { ...coverage, domains: ["engineering", "writing"] } }), /audience/u);
+  await assert.rejects(
+    assess({ coverage: { ...coverage, domains: ["engineering", "writing"] } }),
+    /audience/u,
+  );
   await assert.rejects(
     assess({
       coverage: { ...coverage, assessments: [verification, verification] },
@@ -698,7 +813,10 @@ await test("delivered operator input keeps property evidence and requires a disp
     const freeze = runner.getCommand("spec-freeze");
     assert.ok(freeze !== undefined);
     await assert.rejects(freeze.handler("", ctx), /review|incorporate|assess/iu);
-    await assert.rejects(assess({ coverage: { domains: [], assessments: [] } }), /removing a property domain/u);
+    await assert.rejects(
+      assess({ coverage: { domains: [], assessments: [] } }),
+      /removing a property domain/u,
+    );
     await assess({ coverage: { assessments: [] } });
     assert.deepEqual(snapshot(), spec);
   }
@@ -728,7 +846,13 @@ await test("a lead can acknowledge only the input and plan visible to its model 
   const planTool = lead.runner.getToolDefinition("draft_plan");
   assert.ok(draftTool !== undefined && planTool !== undefined);
   const acknowledge = (revision: ReturnType<typeof lead.expectedRevision>) =>
-    draftTool.execute("assess", { coverage: { assessments: [] }, ...revision }, undefined, undefined, lead.toolContext);
+    draftTool.execute(
+      "assess",
+      { coverage: { assessments: [] }, ...revision },
+      undefined,
+      undefined,
+      lead.toolContext,
+    );
 
   const question = "Which properties are open?";
   const correction = "Limit transcript recovery to the local checkout.";
@@ -785,7 +909,13 @@ await test("a lead can acknowledge only the input and plan visible to its model 
   const changedPlan = lead.store.get(record.id);
   await assert.rejects(acknowledge(beforePlanSpec), staleRequest);
   await assert.rejects(
-    planTool.execute("old-plan", { ...lead.draft, ...beforePlan }, undefined, undefined, lead.toolContext),
+    planTool.execute(
+      "old-plan",
+      { ...lead.draft, ...beforePlan },
+      undefined,
+      undefined,
+      lead.toolContext,
+    ),
     staleRequest,
   );
   assert.deepEqual(lead.store.get(record.id), changedPlan);
@@ -832,7 +962,10 @@ await test("only the current assessed specification and linked plan can reach ha
     tasks: [{ ...firstTask, requirements: ["R1"] }],
   };
   await save(linked);
-  await assert.rejects(save({ ...draft, tasks: [{ ...firstTask, requirements: ["R9"] }] }), /current specification/u);
+  await assert.rejects(
+    save({ ...draft, tasks: [{ ...firstTask, requirements: ["R9"] }] }),
+    /current specification/u,
+  );
   await assert.rejects(approve.handler("", ctx), /assess|review/u);
   store.change(first.id, (row) => {
     const spec = readySpecification(row.revision);
@@ -960,8 +1093,20 @@ await test("only the current assessed specification and linked plan can reach ha
 });
 
 await test("a legacy assessment cannot authorize a plan revised after freeze before the upgrade", async (t) => {
-  const { project, store, save, assess, draft, firstTask, reviewUI, ctx, approve, review, authority, target } =
-    await discoveryFixture(t);
+  const {
+    project,
+    store,
+    save,
+    assess,
+    draft,
+    firstTask,
+    reviewUI,
+    ctx,
+    approve,
+    review,
+    authority,
+    target,
+  } = await discoveryFixture(t);
   await save();
   const record = store.list(project)[0];
   assert.ok(record !== undefined);
@@ -1201,7 +1346,8 @@ await test("a fork requires an explicit selection to reuse a parent discovery", 
 });
 
 await test("a lead can change merge policy only after a handoff to the configured project authority", async (t) => {
-  const { state, project, authority, target, store, runner, toolContext, save, draft } = await discoveryFixture(t);
+  const { state, project, authority, target, store, runner, toolContext, save, draft } =
+    await discoveryFixture(t);
   const policy = runner.getToolDefinition("studio_project_merge_policy");
   assert.ok(policy !== undefined);
   const update = () =>
@@ -1243,8 +1389,11 @@ await test("a lead can change merge policy only after a handoff to the configure
   const socket = join(state, "producer-api", "control.sock");
   process.env["STUDIO_PRODUCER_SOCKET"] = socket;
   t.after(() => {
-    if (previousSocket === undefined) delete process.env["STUDIO_PRODUCER_SOCKET"];
-    else process.env["STUDIO_PRODUCER_SOCKET"] = previousSocket;
+    if (previousSocket === undefined) {
+      delete process.env["STUDIO_PRODUCER_SOCKET"];
+    } else {
+      process.env["STUDIO_PRODUCER_SOCKET"] = previousSocket;
+    }
   });
   let override: { enabled: boolean; actor: string; reason: string; at: string } | undefined;
   const close = await fixtureProducerSocket(socket, {
@@ -1269,7 +1418,8 @@ await test("a lead can change merge policy only after a handoff to the configure
 });
 
 await test("a recorded answer survives draft replays until its decision and question are updated", async (t) => {
-  const { project, store, runner, toolContext, save, assess, expectedRevision } = await discoveryFixture(t);
+  const { project, store, runner, toolContext, save, assess, expectedRevision } =
+    await discoveryFixture(t);
   await save();
   const record = store.list(project)[0];
   assert.ok(record !== undefined);
@@ -1301,29 +1451,35 @@ await test("a recorded answer survives draft replays until its decision and ques
   terminal.hideCursor = () => {};
   const tui = new TuiAltScreen(terminal);
   await runner.emitContext([]);
-  await ask.execute("retention", { decisionId: decision.id, question, options: [] }, undefined, undefined, {
-    ...toolContext,
-    hasUI: true,
-    ui: {
-      ...toolContext.ui,
-      custom(factory, options) {
-        return new Promise((resolve, reject) => {
-          Promise.resolve(factory(tui, theme, new KeybindingsManager(), resolve))
-            .then((component) => {
-              assert.equal(options?.overlay, true);
-              const handle = tui.showOverlay(component, { width: "100%" });
-              options.onHandle?.(handle);
-              component.render(80);
-              component.handleInput?.(`\x1b[200~${answer}\x1b[201~`);
-              component.handleInput?.("\r");
-              handle.hide();
-              component.dispose?.();
-            })
-            .catch(reject);
-        });
+  await ask.execute(
+    "retention",
+    { decisionId: decision.id, question, options: [] },
+    undefined,
+    undefined,
+    {
+      ...toolContext,
+      hasUI: true,
+      ui: {
+        ...toolContext.ui,
+        custom(factory, options) {
+          return new Promise((resolve, reject) => {
+            Promise.resolve(factory(tui, theme, new KeybindingsManager(), resolve))
+              .then((component) => {
+                assert.equal(options?.overlay, true);
+                const handle = tui.showOverlay(component, { width: "100%" });
+                options.onHandle?.(handle);
+                component.render(80);
+                component.handleInput?.(`\x1b[200~${answer}\x1b[201~`);
+                component.handleInput?.("\r");
+                handle.hide();
+                component.dispose?.();
+              })
+              .catch(reject);
+          });
+        },
       },
     },
-  });
+  );
   const answered = store.get(record.id).specification;
   assert.equal(answered?.exchange?.answer?.text, answer);
   const replay = {
@@ -1331,7 +1487,10 @@ await test("a recorded answer survives draft replays until its decision and ques
     coverage: { domains: ["engineering"], assessments: [] },
   };
   await assert.rejects(assess(replay), /recorded answer.*D21/u);
-  await assert.rejects(assess({ ...replay, objective: "Retain transcripts for debugging" }), /recorded answer.*D21/u);
+  await assert.rejects(
+    assess({ ...replay, objective: "Retain transcripts for debugging" }),
+    /recorded answer.*D21/u,
+  );
   assert.deepEqual(store.get(record.id).specification, answered);
 
   const remaining = "How long should sandbox transcripts be retained?";
@@ -1345,7 +1504,11 @@ await test("a recorded answer survives draft replays until its decision and ques
     {
       ...revision,
       operations: [
-        { op: "amend-decision", id: decision.id, changes: { evidence: answer, uncertainty: remaining } },
+        {
+          op: "amend-decision",
+          id: decision.id,
+          changes: { evidence: answer, uncertainty: remaining },
+        },
         { op: "resolve-question", question },
         { op: "add-question", question: remaining },
       ],
@@ -1436,6 +1599,7 @@ Use the current grant.
     await runner.emitContext([]);
     const expected = lead.expectedRevision(DocumentKind.Specification);
     const planRevision = lead.expectedRevision(DocumentKind.Plan).expectedRevision;
+
     return tool.execute(
       "validate",
       { ...expected, ...(planRevision === undefined ? {} : { planRevision }) },

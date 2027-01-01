@@ -90,19 +90,31 @@ await test("Markdown resolves heading links and derives ordered work, holds and 
   assert.equal(taskWaves(draft.tasks).get("dispatch"), 2);
   const renamed = plan.replace("Check grants", "Refresh grants");
   assert.throws(() => parse(renamed), /After.*#check-grants/u);
-  assert.deepEqual(parse(renamed.replace("#check-grants", "#refresh-grants")).tasks[1]?.blockedBy, ["refresh-grants"]);
+  assert.deepEqual(parse(renamed.replace("#check-grants", "#refresh-grants")).tasks[1]?.blockedBy, [
+    "refresh-grants",
+  ]);
   assert.deepEqual(parse(plan.replaceAll("\n", "\r\n")), draft);
 });
 
 await test("Only top-level Markdown controls work and invalid graphs fail validation", () => {
   const example = spec.replace("## Scope", "~~~md\n## Requirements\n### Example\n~~~\n\n## Scope");
-  assert.deepEqual(parseMorrisSpec(example).draft.requirements, parseMorrisSpec(spec).draft.requirements);
+  assert.deepEqual(
+    parseMorrisSpec(example).draft.requirements,
+    parseMorrisSpec(spec).draft.requirements,
+  );
   assert.throws(() => parse(plan.replace("### Dispatch", "### Check grants!")), /ambiguous/u);
   assert.throws(() => parse(plan.replace("**After**", "**Afer**")), /Unknown or repeated/u);
-  assert.throws(() => parse(plan.replace("**Owns**", "**After** [Dispatch](#dispatch)\n\n**Owns**")), /cycle/u);
-  assert.throws(() => parse(plan.replace("spec.md#no-leaks", "spec.md#r2")), /plan.md:.*Check grants.*r2/u);
   assert.throws(
-    () => parseMorrisSpec(spec.replace("Two consecutive rejections leave zero events.", "Verify it")),
+    () => parse(plan.replace("**Owns**", "**After** [Dispatch](#dispatch)\n\n**Owns**")),
+    /cycle/u,
+  );
+  assert.throws(
+    () => parse(plan.replace("spec.md#no-leaks", "spec.md#r2")),
+    /plan.md:.*Check grants.*r2/u,
+  );
+  assert.throws(
+    () =>
+      parseMorrisSpec(spec.replace("Two consecutive rejections leave zero events.", "Verify it")),
     /observable/u,
   );
 });
@@ -142,5 +154,8 @@ Use fixtures only.
   const result = parseMorrisSpec(revised);
   assert.equal(result.draft.decisions[1]?.supersedes, "D1");
   assert.equal(result.draft.deliveryPolicy?.decisionId, "D2");
-  assert.throws(() => parseMorrisSpec(revised.replace("#publish-the-worker", "#missing")), /Supersedes/u);
+  assert.throws(
+    () => parseMorrisSpec(revised.replace("#publish-the-worker", "#missing")),
+    /Supersedes/u,
+  );
 });

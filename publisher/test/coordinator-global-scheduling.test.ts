@@ -73,7 +73,10 @@ test("the shared coordinator scheduler completes assessments from provider intak
       active++;
       maximum = Math.max(maximum, active);
       try {
-        if (seen.length === 1) await firstHeld;
+        if (seen.length === 1) {
+          await firstHeld;
+        }
+
         return {
           disposition: "no_change_suggested",
           analysis: "Controlled assessment completed.",
@@ -95,7 +98,9 @@ test("the shared coordinator scheduler completes assessments from provider intak
   });
   const until = async (predicate: () => boolean) => {
     const deadline = Date.now() + 1000;
-    while (!predicate() && Date.now() < deadline) await sleep(5);
+    while (!predicate() && Date.now() < deadline) {
+      await sleep(5);
+    }
     expect(predicate()).toBe(true);
   };
   try {
@@ -109,20 +114,35 @@ test("the shared coordinator scheduler completes assessments from provider intak
       sessionId: "global-assessment",
     };
     const first = await client.trackPullRequest({ url: firstUrl, owner });
-    if (first.pr === undefined) throw new Error("Missing first tracked PR");
+    if (first.pr === undefined) {
+      throw new Error("Missing first tracked PR");
+    }
+
     await sleep(20);
-    coordinator.store.tracking.observe(first.pr.id, observation(firstUrl), coordinator.tracking.config);
+    coordinator.store.tracking.observe(
+      first.pr.id,
+      observation(firstUrl),
+      coordinator.tracking.config,
+    );
     await until(() => seen.length === 1);
     const second = await client.trackPullRequest({ url: secondUrl, owner });
-    if (second.pr === undefined) throw new Error("Missing second tracked PR");
-    coordinator.store.tracking.observe(second.pr.id, observation(secondUrl), coordinator.tracking.config);
+    if (second.pr === undefined) {
+      throw new Error("Missing second tracked PR");
+    }
+
+    coordinator.store.tracking.observe(
+      second.pr.id,
+      observation(secondUrl),
+      coordinator.tracking.config,
+    );
     await sleep(20);
     expect(seen).toEqual([firstUrl]);
     releaseFirst();
     await until(
       () =>
-        coordinator.store.assessments.list().filter((item) => item.state === "completed" && item.completionNotified)
-          .length === 2,
+        coordinator.store.assessments
+          .list()
+          .filter((item) => item.state === "completed" && item.completionNotified).length === 2,
     );
     const completed = coordinator.store.assessments.list();
     expect(completed.map((item) => item.result)).toEqual([
@@ -137,7 +157,9 @@ test("the shared coordinator scheduler completes assessments from provider intak
     ]);
     expect(seen).toEqual([firstUrl, secondUrl]);
     expect(maximum).toBe(1);
-    expect(completed.every((item) => item.history.some((entry) => entry.state === "running"))).toBe(true);
+    expect(completed.every((item) => item.history.some((entry) => entry.state === "running"))).toBe(
+      true,
+    );
   } finally {
     releaseFirst();
     await coordinator.close();

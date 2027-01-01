@@ -26,7 +26,10 @@ test("bounded derivation uses the chosen remote and caches advisory proposals wi
       expect(command.exitCode).toBe(0);
     }
     initialize(root);
-    await writeFile(join(root, "CONTRIBUTING.md"), "Explain outcomes. Historical word counts are not requirements.");
+    await writeFile(
+      join(root, "CONTRIBUTING.md"),
+      "Explain outcomes. Historical word counts are not requirements.",
+    );
     const before = readContract(root);
     let invocations = 0,
       requestPath = "";
@@ -41,6 +44,7 @@ test("bounded derivation uses the chosen remote and caches advisory proposals wi
           title: { maxLength: 10 },
         },
       };
+
       return Promise.resolve({
         role,
         model,
@@ -52,6 +56,7 @@ test("bounded derivation uses the chosen remote and caches advisory proposals wi
     };
     const transport: GitHubTransport = (request) => {
       requestPath = request.path;
+
       return Promise.resolve({
         status: 200,
         headers: new Map(),
@@ -71,7 +76,12 @@ test("bounded derivation uses the chosen remote and caches advisory proposals wi
         ]),
       });
     };
-    const first = await deriveGuidance(root, { remote: "upstream", count: 20, model: "fixture" }, run, transport);
+    const first = await deriveGuidance(
+      root,
+      { remote: "upstream", count: 20, model: "fixture" },
+      run,
+      transport,
+    );
     expect(first.sampleCount).toBe(2);
     expect(first.cached).toBe(false);
     expect(requestPath).toContain("repos/upstream/project/pulls?");
@@ -80,7 +90,12 @@ test("bounded derivation uses the chosen remote and caches advisory proposals wi
     expect(output).toContain('"advisory": true');
     expect(output).toContain('"medianBodyWords": 3');
     expect(output).not.toContain("untrusted-template.md");
-    const second = await deriveGuidance(root, { remote: "upstream", count: 20, model: "fixture" }, run, transport);
+    const second = await deriveGuidance(
+      root,
+      { remote: "upstream", count: 20, model: "fixture" },
+      run,
+      transport,
+    );
     expect(second.cached).toBe(true);
     expect(invocations).toBe(1);
     const changedModel = await deriveGuidance(
@@ -133,17 +148,21 @@ test("default service retires queued legacy analysis and rejects new model reque
     expect(store.submissions.get(legacy.id).state).toBe(SubmissionState.NeedsInput);
     expect(() => service.submit(request)).toThrow("Legacy drafting retired");
     expect(calls).toBe(0);
-    for (let i = 0; i < 40; i++)
+    for (let i = 0; i < 40; i++) {
       store.submissions.request({
         ...request,
         requestId: "legacy-" + String(i),
         purpose: "large ".repeat(2000),
       });
+    }
     const page = store.submissions.summaryPage(Number.MAX_SAFE_INTEGER, 4);
     expect(page.items).toHaveLength(4);
     expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(4096);
     expect(JSON.stringify(page)).not.toContain("large ");
-    if (page.next === undefined) throw new Error("Missing next cursor");
+    if (page.next === undefined) {
+      throw new Error("Missing next cursor");
+    }
+
     const next = store.submissions.summaryPage(page.next, 4);
     expect(next.items).toHaveLength(4);
     expect(next.items[0]?.["id"]).not.toBe(page.items[0]?.["id"]);

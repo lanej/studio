@@ -28,7 +28,8 @@ import { readySpecification } from "./fixtures/socrates.ts";
 import { SpecStatus } from "../socrates/spec.ts";
 import { DocumentJournal, FeedbackState } from "../planning/feedback.ts";
 
-const expectation = (id: keyof typeof HOST_CONFORMANCE_CASES) => `${id}: ${HOST_CONFORMANCE_CASES[id]}`;
+const expectation = (id: keyof typeof HOST_CONFORMANCE_CASES) =>
+  `${id}: ${HOST_CONFORMANCE_CASES[id]}`;
 
 await test(
   "native discovery document host guards both writers, save receipts, and queued owner identity",
@@ -70,7 +71,13 @@ await test(
         modelsPath: null,
         refreshOnCreate: false,
       });
-      const runner = new ExtensionRunner(extensions, runtime, project, session, new ModelRegistry(model));
+      const runner = new ExtensionRunner(
+        extensions,
+        runtime,
+        project,
+        session,
+        new ModelRegistry(model),
+      );
       runtime.appendEntry = (type, data) => {
         session.appendCustomEntry(type, data);
       };
@@ -116,7 +123,10 @@ await test(
           "CREATE TRIGGER reject_reservation BEFORE INSERT ON document_saves BEGIN SELECT RAISE(ABORT, 'simulated reservation failure'); END",
         );
         await assert.rejects(host.save(request), /simulated reservation failure/u);
-        assert.equal(journal.query("SELECT record FROM document_saves WHERE id=?").get(request.operationId), null);
+        assert.equal(
+          journal.query("SELECT record FROM document_saves WHERE id=?").get(request.operationId),
+          null,
+        );
         assert.equal(
           store.get(snapshot.ref.ownerId).leadPlan.draft?.summary,
           original.summary,
@@ -133,7 +143,9 @@ await test(
           expectation("save.rollback_before_commit"),
         );
         assert.equal(
-          authority.query("SELECT record FROM operation_witnesses WHERE operation_id=?").get(request.operationId),
+          authority
+            .query("SELECT record FROM operation_witnesses WHERE operation_id=?")
+            .get(request.operationId),
           null,
         );
         authority.run("DROP TRIGGER reject_witness");
@@ -157,7 +169,10 @@ await test(
           /historical receipt has no authoritative commit witness/u,
           expectation("save.incomplete_evidence"),
         );
-        await assert.rejects(host.save({ ...request, operationId: randomUUID() }), /draft changed/u);
+        await assert.rejects(
+          host.save({ ...request, operationId: randomUUID() }),
+          /draft changed/u,
+        );
         assert.equal(store.get(snapshot.ref.ownerId).leadPlan.draft?.summary, operator.summary);
       } finally {
         authority.close();
@@ -192,8 +207,15 @@ await test(
         /changed after the agent read/u,
       );
       assert.equal(store.get(snapshot.ref.ownerId).leadPlan.draft?.summary, operator.summary);
-      assert.deepEqual(await host.save(request), accepted, "lost save reply reconciles to the original acceptance");
-      await assert.rejects(host.save({ ...request, markdown: renderPlan(original) }), /operation ID already belongs/u);
+      assert.deepEqual(
+        await host.save(request),
+        accepted,
+        "lost save reply reconciles to the original acceptance",
+      );
+      await assert.rejects(
+        host.save({ ...request, markdown: renderPlan(original) }),
+        /operation ID already belongs/u,
+      );
 
       const read = runner.getToolDefinition("read_planning_documents");
       assert.ok(read !== undefined);
@@ -205,10 +227,22 @@ await test(
         busy,
       );
       assert.match(JSON.stringify(revisionOnly.content), new RegExp(accepted.revision, "u"));
-      assert.doesNotMatch(JSON.stringify(revisionOnly.content), /markdown|Operator's accepted change/u);
-      const selectedTask = await read.execute("task-only", { taskKeys: ["change"] }, undefined, undefined, busy);
+      assert.doesNotMatch(
+        JSON.stringify(revisionOnly.content),
+        /markdown|Operator's accepted change/u,
+      );
+      const selectedTask = await read.execute(
+        "task-only",
+        { taskKeys: ["change"] },
+        undefined,
+        undefined,
+        busy,
+      );
       assert.match(JSON.stringify(selectedTask.content), /A bounded change/u);
-      assert.doesNotMatch(JSON.stringify(selectedTask.content), /markdown|Operator's accepted change/u);
+      assert.doesNotMatch(
+        JSON.stringify(selectedTask.content),
+        /markdown|Operator's accepted change/u,
+      );
       assert.throws(
         () => read.execute("missing-task", { taskKeys: ["missing"] }, undefined, undefined, busy),
         /existing plan task keys/u,
@@ -231,7 +265,13 @@ await test(
         /changed after the agent read/u,
       );
       const agent = { ...original, summary: "Agent's recomputed proposal" };
-      await draftTool.execute("fresh", { ...agent, expectedRevision: accepted.revision }, undefined, undefined, busy);
+      await draftTool.execute(
+        "fresh",
+        { ...agent, expectedRevision: accepted.revision },
+        undefined,
+        undefined,
+        busy,
+      );
       assert.deepEqual(
         await host.save(request),
         accepted,
@@ -263,7 +303,10 @@ await test(
       const queued = await host.feedback(feedback);
       assert.equal(queued.state, FeedbackState.Queued);
       assert.equal((await host.feedback(feedback)).requestId, queued.requestId);
-      await assert.rejects(host.feedback({ ...feedback, message: "Different message" }), /request ID already belongs/u);
+      await assert.rejects(
+        host.feedback({ ...feedback, message: "Different message" }),
+        /request ID already belongs/u,
+      );
 
       const other = store.create(project, session.getSessionId(), "Other discovery");
       session.appendCustomEntry("studio:discovery", {
@@ -274,7 +317,10 @@ await test(
       host.capture(busy);
       assert.equal((await host.sync()).feedback[0]?.state, FeedbackState.Parked);
       assert.equal(store.get(other.id).leadPlan.draft, null);
-      await assert.rejects(host.save({ ...request, operationId: randomUUID() }), /no longer selected/u);
+      await assert.rejects(
+        host.save({ ...request, operationId: randomUUID() }),
+        /no longer selected/u,
+      );
       session.appendCustomEntry("studio:discovery", {
         id: snapshot.ref.ownerId,
         project: snapshot.ref.project,
@@ -293,7 +339,9 @@ await test(
       let delivered: string | undefined;
       runtime.sendUserMessage = (content) => {
         assert.equal(typeof content, "string");
-        if (typeof content === "string") delivered = content;
+        if (typeof content === "string") {
+          delivered = content;
+        }
       };
       const idle = {
         ...ctx,
@@ -312,7 +360,10 @@ await test(
         FeedbackState.Dispatching,
         "sendUserMessage returning does not establish receipt",
       );
-      await runner.emitBeforeAgentStart({ messageType: "user", prompt: delivered }, { cwd: project });
+      await runner.emitBeforeAgentStart(
+        { messageType: "user", prompt: delivered },
+        { cwd: project },
+      );
       assert.equal(
         (await host.sync()).feedback.find((item) => item.requestId === live.requestId)?.state,
         FeedbackState.Awaiting,
@@ -321,7 +372,13 @@ await test(
       assert.ok(outcome !== undefined);
       await assert.rejects(
         async () =>
-          outcome.execute("wrong", { requestId: "wrong", summary: "Not attributable" }, undefined, undefined, idle),
+          outcome.execute(
+            "wrong",
+            { requestId: "wrong", summary: "Not attributable" },
+            undefined,
+            undefined,
+            idle,
+          ),
         /No matching active/u,
       );
       const responseDraft = {
@@ -405,14 +462,17 @@ await test(
           canContinue: false,
         }),
       );
-      const answered = (await host.sync()).feedback.find((item) => item.requestId === live.requestId);
+      const answered = (await host.sync()).feedback.find(
+        (item) => item.requestId === live.requestId,
+      );
       assert.ok(answered !== undefined);
       assert.equal(answered.state, FeedbackState.Answered);
       assert.equal(answered.responseId, responseId);
       assert.equal(answered.changes.length, 1);
       assert.equal(answered.changes[0]?.afterRevision, (await host.sync()).documents[0]?.revision);
       assert.ok(
-        (answered.changes[0]?.range?.endLine ?? Infinity) < renderPlan(responseDraft).split("\n").length,
+        (answered.changes[0]?.range?.endLine ?? Infinity) <
+          renderPlan(responseDraft).split("\n").length,
         "outcome navigation identifies the changed section rather than the whole document",
       );
       await runner.emit({ type: "agent_settled", aborted: false });
@@ -454,11 +514,17 @@ await test(
       });
       host.capture(idle);
       // A prompt persisted before the rename can arrive after a different discovery is selected.
-      const previousPrompt = lostPrompt.replace("not a Morris answer or approval", "not a Socrates answer or approval");
+      const previousPrompt = lostPrompt.replace(
+        "not a Morris answer or approval",
+        "not a Socrates answer or approval",
+      );
       assert.notEqual(previousPrompt, lostPrompt);
       host.dispose();
       await runner.emit({ type: "session_start", reason: "resume" });
-      await runner.emitBeforeAgentStart({ messageType: "user", prompt: previousPrompt }, { cwd: project });
+      await runner.emitBeforeAgentStart(
+        { messageType: "user", prompt: previousPrompt },
+        { cwd: project },
+      );
       host.capture(idle);
       await assert.rejects(
         draftTool.execute("pre-upgrade-wrong-owner", original, undefined, undefined, idle),
@@ -475,7 +541,10 @@ await test(
       await new Promise((resolve) => setTimeout(resolve, 0));
       const successorPrompt = delivered;
       assert.notEqual(successorPrompt, lostPrompt);
-      await runner.emitBeforeAgentStart({ messageType: "user", prompt: lostPrompt }, { cwd: project });
+      await runner.emitBeforeAgentStart(
+        { messageType: "user", prompt: lostPrompt },
+        { cwd: project },
+      );
       host.capture(idle);
       await assert.rejects(
         draftTool.execute("late-wrong-owner", original, undefined, undefined, idle),
@@ -487,7 +556,10 @@ await test(
         FeedbackState.Dispatching,
       );
       await runner.emit({ type: "agent_settled", aborted: true });
-      await runner.emitBeforeAgentStart({ messageType: "user", prompt: successorPrompt }, { cwd: project });
+      await runner.emitBeforeAgentStart(
+        { messageType: "user", prompt: successorPrompt },
+        { cwd: project },
+      );
       assert.equal(
         (await host.sync()).feedback.find((item) => item.requestId === successor.requestId)?.state,
         FeedbackState.Awaiting,
@@ -601,7 +673,9 @@ await test(
         }),
         /conflicts with decision/u,
       );
-      const staleAssessment = host.capture(busy).find((item) => item.ref.kind === DocumentKind.Specification);
+      const staleAssessment = host
+        .capture(busy)
+        .find((item) => item.ref.kind === DocumentKind.Specification);
       assert.ok(staleAssessment !== undefined);
       await host.save({
         operationId: randomUUID(),
@@ -612,7 +686,9 @@ await test(
           summary: "Changed again while assessment was already stale",
         }),
       });
-      const currentAssessment = host.capture(busy).find((item) => item.ref.kind === DocumentKind.Specification);
+      const currentAssessment = host
+        .capture(busy)
+        .find((item) => item.ref.kind === DocumentKind.Specification);
       assert.ok(currentAssessment !== undefined);
       assert.notEqual(
         staleAssessment.revision,
@@ -639,7 +715,9 @@ await test(
         undefined,
         busy,
       );
-      const editableSpec = host.capture(busy).find((item) => item.ref.kind === DocumentKind.Specification);
+      const editableSpec = host
+        .capture(busy)
+        .find((item) => item.ref.kind === DocumentKind.Specification);
       assert.ok(editableSpec?.writable === true);
       await assert.rejects(
         host.save({
@@ -680,8 +758,14 @@ await test(
         row.specification.approvalAt = new Date().toISOString();
       });
       const frozenDocuments = host.capture(busy);
-      assert.equal(frozenDocuments.find((item) => item.ref.kind === DocumentKind.Specification)?.writable, false);
-      assert.equal(frozenDocuments.find((item) => item.ref.kind === DocumentKind.Plan)?.writable, true);
+      assert.equal(
+        frozenDocuments.find((item) => item.ref.kind === DocumentKind.Specification)?.writable,
+        false,
+      );
+      assert.equal(
+        frozenDocuments.find((item) => item.ref.kind === DocumentKind.Plan)?.writable,
+        true,
+      );
       assert.throws(() => handoffDraft(store.get(other.id)), /Reassess properties/u);
       store.change(other.id, (row) => {
         row.specification = {
@@ -689,16 +773,25 @@ await test(
           draft: { ...reviewed.draft, coverage: undefined },
         };
       });
-      const historical = host.capture(busy).find((item) => item.ref.kind === DocumentKind.Specification);
+      const historical = host
+        .capture(busy)
+        .find((item) => item.ref.kind === DocumentKind.Specification);
       assert.ok(historical !== undefined);
       assert.equal(historical.writable, false);
       assert.match(historical.reason ?? "", /complete property assessment/u);
       host.dispose();
     } finally {
-      if (api) getPlanningDocuments(api)?.dispose();
+      if (api) {
+        getPlanningDocuments(api)?.dispose();
+      }
+
       store.close();
-      if (previous === undefined) delete process.env["STUDIO_STATE_DIR"];
-      else process.env["STUDIO_STATE_DIR"] = previous;
+      if (previous === undefined) {
+        delete process.env["STUDIO_STATE_DIR"];
+      } else {
+        process.env["STUDIO_STATE_DIR"] = previous;
+      }
+
       await rm(directory, { recursive: true, force: true });
     }
   },

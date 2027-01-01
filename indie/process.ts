@@ -12,9 +12,15 @@ const failureSchema = z.object({
 });
 
 export function processFailure(error: unknown): z.infer<typeof failureSchema> {
-  if (error instanceof CommandError) return error.failure;
+  if (error instanceof CommandError) {
+    return error.failure;
+  }
+
   const parsed = failureSchema.safeParse(error);
-  return parsed.success ? parsed.data : { message: error instanceof Error ? error.message : String(error) };
+
+  return parsed.success
+    ? parsed.data
+    : { message: error instanceof Error ? error.message : String(error) };
 }
 
 /** Propagate probe failures unless the OS reports that the group is absent. */
@@ -23,7 +29,10 @@ export function processGroupExists(group: number): boolean {
     process.kill(-group, 0);
     return true;
   } catch (error) {
-    if (processFailure(error).code === "ESRCH") return false;
+    if (processFailure(error).code === "ESRCH") {
+      return false;
+    }
+
     throw error;
   }
 }
@@ -31,8 +40,13 @@ export function processGroupExists(group: number): boolean {
 export function processGroupHasLiveMembers(group: number, snapshot: string): boolean {
   for (const row of snapshot.trim().split("\n")) {
     const fields = /^(\d+)\s+(\S+)$/u.exec(row.trim());
-    if (fields === null) throw new Error("Unable to read process group state from ps");
-    if (Number(fields[1]) === group && fields[2]?.[0] !== "Z") return true;
+    if (fields === null) {
+      throw new Error("Unable to read process group state from ps");
+    }
+
+    if (Number(fields[1]) === group && fields[2]?.[0] !== "Z") {
+      return true;
+    }
   }
   return false;
 }
@@ -42,7 +56,10 @@ export function signalProcessGroup(group: number, signal: NodeJS.Signals): void 
     process.kill(-group, signal);
   } catch (error) {
     const code = processFailure(error).code;
-    if (code === "ESRCH") return;
+    if (code === "ESRCH") {
+      return;
+    }
+
     // Darwin reports EPERM when the last group members are zombies awaiting reaping.
     if (process.platform === "darwin" && code === "EPERM") {
       const snapshot = execFileSync("/bin/ps", ["-A", "-o", "pgid=,stat="], {
@@ -50,8 +67,11 @@ export function signalProcessGroup(group: number, signal: NodeJS.Signals): void 
         timeout: 2000,
         maxBuffer: 4 * 1024 * 1024,
       });
-      if (!processGroupHasLiveMembers(group, snapshot)) return;
+      if (!processGroupHasLiveMembers(group, snapshot)) {
+        return;
+      }
     }
+
     throw error instanceof Error ? error : new Error(String(error));
   }
 }
@@ -102,7 +122,10 @@ export async function processMatchesStart(pid: number, started: string): Promise
   try {
     return (await processStart(pid)) === started;
   } catch (error) {
-    if (processFailure(error).code === 1) return false;
+    if (processFailure(error).code === 1) {
+      return false;
+    }
+
     throw error;
   }
 }

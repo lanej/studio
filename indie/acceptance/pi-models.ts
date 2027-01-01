@@ -36,9 +36,14 @@ function assertNeutralCodemode(payload: unknown, context: RegExp) {
   assert.match(prompt, /Be concise in your responses/u);
   assert.doesNotMatch(prompt, /Use codemode to batch|^- codemode:|from codemode scripts/imu);
   assert.ok(tools.some((tool) => tool.name === "apply_patch"));
-  assert.match(tools.find((tool) => tool.name === "codemode")?.description ?? "", /Run JavaScript/u);
+  assert.match(
+    tools.find((tool) => tool.name === "codemode")?.description ?? "",
+    /Run JavaScript/u,
+  );
   for (const tool of tools) {
-    if (tool.name !== "codemode") assert.doesNotMatch(tool.description, /Codemode:|tools\.\w+\(args\)/iu, tool.name);
+    if (tool.name !== "codemode") {
+      assert.doesNotMatch(tool.description, /Codemode:|tools\.\w+\(args\)/iu, tool.name);
+    }
   }
 }
 
@@ -136,6 +141,7 @@ const server = createServer((request, response) => {
         })}\n\ndata: [DONE]\n\n`,
       );
     }
+
     response.end();
   });
 });
@@ -206,7 +212,8 @@ try {
     AWS_DEFAULT_REGION: "us-east-2",
     AWS_BEARER_TOKEN_BEDROCK: "fixture-token",
   };
-  const driver = (...args: string[]) => execute(join(root, "scripts/indie"), args, { env, timeout: 15_000 });
+  const driver = (...args: string[]) =>
+    execute(join(root, "scripts/indie"), args, { env, timeout: 15_000 });
   const emitted = await driver("config", "--pi-models", catalogPath, "--region", "eu-west-3");
   assert.doesNotMatch(emitted.stdout, /fixture-token/);
   await writeFile(join(agent, "models.json"), emitted.stdout);
@@ -233,7 +240,10 @@ try {
     assert.equal(model.reasoning, original.reasoning);
   }
   assert.ok(runtime.getModel("bedrock-mantle", "openai.gpt-6.1-sol") !== undefined);
-  assert.equal(runtime.getModel("amazon-bedrock", "us.openai.gpt-6.1-sol")?.api, "bedrock-converse-stream");
+  assert.equal(
+    runtime.getModel("amazon-bedrock", "us.openai.gpt-6.1-sol")?.api,
+    "bedrock-converse-stream",
+  );
   assert.equal(await readFile(join(agent, "models-store.json"), "utf8"), cache);
   const envOutput = await driver("config", "--pi-models", catalogPath);
   assert.match(envOutput.stdout, /bedrock-mantle\.us-west-2\.api\.aws/u);
@@ -249,10 +259,15 @@ try {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   assert.ok(address !== null && typeof address !== "string");
-  const fixture = mantleModels([...bundled.getModels("amazon-bedrock"), newer], source, "eu-west-3");
+  const fixture = mantleModels(
+    [...bundled.getModels("amazon-bedrock"), newer],
+    source,
+    "eu-west-3",
+  );
   fixture.providers["bedrock-mantle"].apiKey = "fixture-token";
-  for (const model of fixture.providers["bedrock-mantle"].models)
+  for (const model of fixture.providers["bedrock-mantle"].models) {
     model.baseUrl = `http://127.0.0.1:${String(address.port)}${new URL(model.baseUrl).pathname}`;
+  }
   await writeFile(join(agent, "models.json"), JSON.stringify(fixture));
   const local = await ModelRuntime.create({
     authPath: join(agent, "auth.json"),
@@ -276,13 +291,18 @@ try {
     assert.equal(result.stopReason, "stop", result.errorMessage);
     assert.equal(result.content.find((block) => block.type === "text")?.text, "OK");
   }
-  for (const { id, protocol, path } of declarations)
+  for (const { id, protocol, path } of declarations) {
     assert.deepEqual(
       received.filter(({ model }) => model === id).map(({ path: actual }) => actual),
-      [`${path}/${protocol === "responses" ? "responses" : protocol === "messages" ? "messages" : "chat/completions"}`],
+      [
+        `${path}/${protocol === "responses" ? "responses" : protocol === "messages" ? "messages" : "chat/completions"}`,
+      ],
     );
+  }
   assert.ok(
-    received.filter(({ path }) => !path.endsWith("/messages")).every(({ bearer }) => bearer === "Bearer fixture-token"),
+    received
+      .filter(({ path }) => !path.endsWith("/messages"))
+      .every(({ bearer }) => bearer === "Bearer fixture-token"),
   );
   const chat = received.find(({ path }) => path.endsWith("/chat/completions"));
   assert.ok(chat !== undefined);
@@ -310,7 +330,11 @@ try {
     STUDIO_CONFIG: configPath,
     PI_TELEMETRY: "0",
   };
-  const offeredTools = async (launcher: "pi" | "indie", model: string, ...options: string[]): Promise<string[]> => {
+  const offeredTools = async (
+    launcher: "pi" | "indie",
+    model: string,
+    ...options: string[]
+  ): Promise<string[]> => {
     const first = received.length;
     const args = [
       ...(launcher === "indie" ? ["lead", "--"] : []),
@@ -325,11 +349,16 @@ try {
       "--print",
       "Reply OK",
     ];
-    const run = execute(join(root, "scripts", launcher), args, { cwd: temporary, env: launchEnv, timeout: 30_000 });
+    const run = execute(join(root, "scripts", launcher), args, {
+      cwd: temporary,
+      env: launchEnv,
+      timeout: 30_000,
+    });
     run.child.stdin?.end();
     await run;
     const request = received.slice(first).find((item) => item.model === model);
     assert.ok(request, `${launcher} sent no request for ${model} with ${options.join(" ")}`);
+
     return z
       .object({ tools: z.array(z.object({ name: z.string() })).default([]) })
       .parse(request.payload)
@@ -344,16 +373,30 @@ try {
   const result = z
     .object({ input: z.array(z.looseObject({ type: z.string().optional() })) })
     .parse(received.at(-1)?.payload)
-    .input.find((item) => item.type === "function_call_output" && item["call_id"] === codemodeCallId);
+    .input.find(
+      (item) => item.type === "function_call_output" && item["call_id"] === codemodeCallId,
+    );
   assert.match(z.string().parse(result?.["output"]), /THE PARCEL WAS SCANNED/u);
-  for (const name of ["codemode", "rg", "apply_patch"]) assert.ok(gptTools.includes(name), `GPT lacks ${name}`);
+  for (const name of ["codemode", "rg", "apply_patch"]) {
+    assert.ok(gptTools.includes(name), `GPT lacks ${name}`);
+  }
   // RPC keeps the lead alive through the model turn queued by /morris.
   const project = join(temporary, "project");
   await mkdir(project);
   const morrisStart = received.length;
   const rpc = execute(
     join(root, "scripts/indie"),
-    ["lead", "--", "--offline", "--no-session", "--no-mcp", "--model", `bedrock-mantle/${gpt}`, "--mode", "rpc"],
+    [
+      "lead",
+      "--",
+      "--offline",
+      "--no-session",
+      "--no-mcp",
+      "--model",
+      `bedrock-mantle/${gpt}`,
+      "--mode",
+      "rpc",
+    ],
     { cwd: project, env: launchEnv, timeout: 30000 },
   );
   const { stdin, stdout } = rpc.child;
@@ -366,7 +409,9 @@ try {
       stdin.end();
     }
   });
-  stdin.write(`${JSON.stringify({ type: "prompt", message: "/morris --markdown Check prompt" })}\n`);
+  stdin.write(
+    `${JSON.stringify({ type: "prompt", message: "/morris --markdown Check prompt" })}\n`,
+  );
   await rpc;
   assertNeutralCodemode(
     received[morrisStart]?.payload,
@@ -375,20 +420,41 @@ try {
 
   const servers =
     renderServersSection([
-      { entry: { name: "fixture", source: "fixture", config: { command: "fixture", exposure: "codemode" } } },
-      { entry: { name: "lookup", source: "fixture", config: { command: "lookup", exposure: "deferred" } } },
+      {
+        entry: {
+          name: "fixture",
+          source: "fixture",
+          config: { command: "fixture", exposure: "codemode" },
+        },
+      },
+      {
+        entry: {
+          name: "lookup",
+          source: "fixture",
+          config: { command: "lookup", exposure: "deferred" },
+        },
+      },
     ]) ?? "";
   assert.match(servers, /fixture/u);
   assert.match(servers, /Load the tools of `tool_search`/u);
   assert.doesNotMatch(servers, /from codemode scripts/u);
 
   const claudeTools = await offeredTools("indie", "anthropic.claude-opus-4-7");
-  for (const name of ["codemode", "Grep", "Edit"]) assert.ok(claudeTools.includes(name), `Claude lacks ${name}`);
+  for (const name of ["codemode", "Grep", "Edit"]) {
+    assert.ok(claudeTools.includes(name), `Claude lacks ${name}`);
+  }
   const enabled = new Set(gptTools);
   const disabled = new Set(gptTools.filter((name) => name !== "codemode"));
-  assert.deepEqual(new Set(await offeredTools("indie", gpt, "--tools", "-codemode")), disabled, "Pi one-shot opt-out");
+  assert.deepEqual(
+    new Set(await offeredTools("indie", gpt, "--tools", "-codemode")),
+    disabled,
+    "Pi one-shot opt-out",
+  );
   assert.deepEqual(await offeredTools("indie", gpt, "--tools", "read"), ["read"]);
-  assert.ok(!(await offeredTools("pi", gpt)).includes("codemode"), "The bare Pi host received Studio's default");
+  assert.ok(
+    !(await offeredTools("pi", gpt)).includes("codemode"),
+    "The bare Pi host received Studio's default",
+  );
 
   await writeFile(configPath, "[lead.tools]\ncodemode = false\n");
   assert.deepEqual(new Set(await offeredTools("indie", gpt)), disabled, "Indie TOML opt-out");
@@ -397,7 +463,11 @@ try {
     new Set([...disabled, "find"]),
     "An independent Pi modifier preserves the Indie TOML opt-out",
   );
-  assert.deepEqual(new Set(await offeredTools("indie", gpt, "--tools", "+codemode")), enabled, "Pi one-shot opt-in");
+  assert.deepEqual(
+    new Set(await offeredTools("indie", gpt, "--tools", "+codemode")),
+    enabled,
+    "Pi one-shot opt-in",
+  );
 
   await writeFile(configPath, "[lead.tools]\ncodemode = true\n");
   assert.deepEqual(new Set(await offeredTools("indie", gpt)), enabled, "Indie TOML opt-in");
@@ -411,12 +481,17 @@ try {
     "Pi consumed generated Mantle models and dispatched Responses, Chat Completions and Messages with preserved IDs, metadata and region selection.",
   );
 } finally {
-  if (server.listening)
+  if (server.listening) {
     await new Promise<void>((resolve, reject) =>
       server.close((error) => {
-        if (!error) resolve();
-        else reject(error);
+        if (!error) {
+          resolve();
+        } else {
+          reject(error);
+        }
       }),
     );
+  }
+
   await rm(temporary, { recursive: true, force: true });
 }

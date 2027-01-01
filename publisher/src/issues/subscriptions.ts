@@ -48,7 +48,9 @@ const evidence = Type.Object({
   url: Type.String(),
   at: Type.Integer({ minimum: 0 }),
 });
+
 export type IssueNotificationEvidence = Static<typeof evidence>;
+
 export interface IssueSubscription {
   issueId: string;
   agentId: string;
@@ -58,14 +60,20 @@ export interface IssueSubscription {
 }
 
 function parsed(value: unknown): unknown {
-  if (typeof value !== "string") throw new Error("Invalid stored issue subscription");
+  if (typeof value !== "string") {
+    throw new Error("Invalid stored issue subscription");
+  }
+
   const decoded: unknown = JSON.parse(value);
   return decoded;
 }
 
 function events(value: unknown): IssueNotificationKind[] {
   const decoded = parsed(value);
-  if (!Check(selection, decoded)) throw new Error("Invalid stored issue event selection");
+  if (!Check(selection, decoded)) {
+    throw new Error("Invalid stored issue event selection");
+  }
+
   return decoded;
 }
 
@@ -94,18 +102,21 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
     const rows = this.db
       .prepare("SELECT agent_id,events FROM issue_subscriptions WHERE issue_id=? ORDER BY agent_id")
       .all(issue.id);
-    return [issue.ownerId, ...rows.map((row) => String(row["agent_id"])).filter((id) => id !== issue.ownerId)].map(
-      (agentId) => {
-        const row = rows.find((item) => item["agent_id"] === agentId);
-        return {
-          issueId: issue.id,
-          agentId,
-          explicit: row?.["events"] != null,
-          mode: row?.["events"] == null ? ("legacy" as const) : ("selected" as const),
-          events: row?.["events"] == null ? [...defaults] : events(row["events"]),
-        };
-      },
-    );
+
+    return [
+      issue.ownerId,
+      ...rows.map((row) => String(row["agent_id"])).filter((id) => id !== issue.ownerId),
+    ].map((agentId) => {
+      const row = rows.find((item) => item["agent_id"] === agentId);
+
+      return {
+        issueId: issue.id,
+        agentId,
+        explicit: row?.["events"] != null,
+        mode: row?.["events"] == null ? ("legacy" as const) : ("selected" as const),
+        events: row?.["events"] == null ? [...defaults] : events(row["events"]),
+      };
+    });
   }
 
   private atomic<T>(work: () => T): T {
@@ -120,7 +131,11 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
     }
   }
 
-  set(issue: IssueRecord, agentId: string, selected: IssueNotificationKind[] | undefined): IssueSubscription[] {
+  set(
+    issue: IssueRecord,
+    agentId: string,
+    selected: IssueNotificationKind[] | undefined,
+  ): IssueSubscription[] {
     return this.atomic(() => this.setInside(issue, agentId, selected));
   }
 
@@ -129,9 +144,17 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
     agentId: string,
     selected: IssueNotificationKind[] | undefined,
   ): IssueSubscription[] {
-    if (agentId.length === 0 || !this.db.prepare("SELECT id FROM agent_refs WHERE id=?").get(agentId))
+    if (
+      agentId.length === 0 ||
+      !this.db.prepare("SELECT id FROM agent_refs WHERE id=?").get(agentId)
+    ) {
       throw new Error("Registered subscriber agent required");
-    if (selected && !Check(selection, selected)) throw new Error("Invalid issue event selection");
+    }
+
+    if (selected && !Check(selection, selected)) {
+      throw new Error("Invalid issue event selection");
+    }
+
     this.db
       .prepare(
         "INSERT INTO issue_subscriptions VALUES(?,?,?) ON CONFLICT(issue_id,agent_id) DO UPDATE SET events=excluded.events",
@@ -145,9 +168,13 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
       )
       .all(issue.id, agentId)) {
       const kind = row["kind"] == null ? IssueNotificationKind.Coordinator : String(row["kind"]);
-      if (!Check(kindSchema, kind)) throw new Error("Invalid stored issue event kind");
-      if (!effective.includes(kind))
+      if (!Check(kindSchema, kind)) {
+        throw new Error("Invalid stored issue event kind");
+      }
+
+      if (!effective.includes(kind)) {
         this.db.prepare("UPDATE issue_notices SET applicable=0 WHERE id=?").run(String(row["id"]));
+      }
     }
     this.changed?.();
     return this.list(issue);
@@ -155,9 +182,15 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
 
   evidence(id: string): IssueNotificationEvidence | undefined {
     const row = this.db.prepare("SELECT data FROM issue_notification_events WHERE id=?").get(id);
-    if (!row) return undefined;
+    if (!row) {
+      return undefined;
+    }
+
     const value = parsed(row["data"]);
-    if (!Check(evidence, value)) throw new Error("Invalid stored issue event evidence");
+    if (!Check(evidence, value)) {
+      throw new Error("Invalid stored issue event evidence");
+    }
+
     return value;
   }
 
@@ -189,11 +222,23 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
       url,
       at: this.now(),
     };
-    this.db.prepare("INSERT INTO issue_notification_events VALUES(?,?,?)").run(id, issue.id, JSON.stringify(event));
-    if (!this.db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name='issue_notices'").get()) return;
+    this.db
+      .prepare("INSERT INTO issue_notification_events VALUES(?,?,?)")
+      .run(id, issue.id, JSON.stringify(event));
+    if (
+      !this.db
+        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name='issue_notices'")
+        .get()
+    ) {
+      return;
+    }
+
     this.changed?.();
     for (const subscription of this.list(issue)) {
-      if (!subscription.events.includes(kind)) continue;
+      if (!subscription.events.includes(kind)) {
+        continue;
+      }
+
       const messageId = this.notifications?.newMessageId() ?? randomUUID();
       const notice: SafeNotice = {
         version: 1,
@@ -219,19 +264,29 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
           this.now(),
           this.now(),
         );
-      this.db.prepare("INSERT INTO issue_notification_members VALUES(?,?,?)").run(messageId, id, kind);
+      this.db
+        .prepare("INSERT INTO issue_notification_members VALUES(?,?,?)")
+        .run(messageId, id, kind);
     }
   }
 
   failure(issue: IssueRecord, detail: string): void {
     this.atomic(() => {
       const digest = createHash("sha256").update(detail).digest("hex");
-      const previous = this.db.prepare("SELECT data FROM issue_refresh_failures WHERE issue_id=?").get(issue.id);
+      const previous = this.db
+        .prepare("SELECT data FROM issue_refresh_failures WHERE issue_id=?")
+        .get(issue.id);
       if (previous) {
         const value = parsed(previous["data"]);
-        if (!Check(failureEvidence, value)) throw new Error("Invalid stored issue refresh failure");
-        if (value.digest === digest) return;
+        if (!Check(failureEvidence, value)) {
+          throw new Error("Invalid stored issue refresh failure");
+        }
+
+        if (value.digest === digest) {
+          return;
+        }
       }
+
       const value = {
         detail: detail.slice(0, 16000),
         digest,
@@ -248,7 +303,14 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
   }
 
   status(issue: IssueRecord, revision: string, emit = true): void {
-    if (!this.db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name='issue_notices'").get()) return;
+    if (
+      !this.db
+        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name='issue_notices'")
+        .get()
+    ) {
+      return;
+    }
+
     const kind = IssueNotificationKind.Coordinator;
     const actionable = issue.waiting !== Waiting.None || issue.stage === IssueStage.Done;
     const effectiveRevision = actionable ? revision : "inactive";
@@ -261,7 +323,8 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
           "SELECT n.id FROM issue_notices n LEFT JOIN issue_notification_members m ON m.message_id=n.id WHERE n.issue_id=? AND n.applicable=1 AND m.message_id IS NULL ORDER BY n.sequence DESC LIMIT 1",
         )
         .get(issue.id);
-      const prior = typeof legacy?.["id"] === "string" ? this.notifications?.notice(legacy["id"]) : undefined;
+      const prior =
+        typeof legacy?.["id"] === "string" ? this.notifications?.notice(legacy["id"]) : undefined;
       if (
         prior?.kind === "issue" &&
         prior.subject?.kind === "issue" &&
@@ -269,11 +332,17 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
         prior.issueEventKind === undefined &&
         prior.issueRevision === revision
       ) {
-        this.db.prepare("INSERT INTO issue_notification_status VALUES(?,?,?)").run(issue.id, kind, effectiveRevision);
+        this.db
+          .prepare("INSERT INTO issue_notification_status VALUES(?,?,?)")
+          .run(issue.id, kind, effectiveRevision);
         return;
       }
     }
-    if (previous?.["revision"] === effectiveRevision && previous["kind"] === kind) return;
+
+    if (previous?.["revision"] === effectiveRevision && previous["kind"] === kind) {
+      return;
+    }
+
     this.db
       .prepare(
         "INSERT INTO issue_notification_status VALUES(?,?,?) ON CONFLICT(issue_id) DO UPDATE SET kind=excluded.kind,revision=excluded.revision",
@@ -285,7 +354,10 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
         "UPDATE issue_notices SET applicable=0 WHERE issue_id=? AND (id NOT IN (SELECT message_id FROM issue_notification_members) OR id IN (SELECT message_id FROM issue_notification_members WHERE kind='coordinator'))",
       )
       .run(issue.id);
-    if (actionable && emit) this.emit(issue, kind, revision, "", issue.detail);
+    if (actionable && emit) {
+      this.emit(issue, kind, revision, "", issue.detail);
+    }
+
     this.changed?.();
   }
 
@@ -330,7 +402,10 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
   }
 
   private observeInside(issue: IssueRecord, observed: TrackerObservation): void {
-    if (!observed.complete) return;
+    if (!observed.complete) {
+      return;
+    }
+
     const current = {
       title: observed.title,
       body: observed.body,
@@ -341,15 +416,36 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
         revision: comment.revision,
       })),
     };
-    const row = this.db.prepare("SELECT data FROM issue_source_observations WHERE issue_id=?").get(issue.id);
+    const row = this.db
+      .prepare("SELECT data FROM issue_source_observations WHERE issue_id=?")
+      .get(issue.id);
     if (row) {
       const previous = parsed(row["data"]);
-      if (!Check(snapshot, previous)) throw new Error("Invalid stored issue source observation");
-      if (previous.title !== current.title)
-        this.emit(issue, IssueNotificationKind.Title, observed.revision, previous.title, current.title);
-      if (previous.body !== current.body)
-        this.emit(issue, IssueNotificationKind.Description, observed.revision, previous.body, current.body);
-      if (previous.closed !== current.closed)
+      if (!Check(snapshot, previous)) {
+        throw new Error("Invalid stored issue source observation");
+      }
+
+      if (previous.title !== current.title) {
+        this.emit(
+          issue,
+          IssueNotificationKind.Title,
+          observed.revision,
+          previous.title,
+          current.title,
+        );
+      }
+
+      if (previous.body !== current.body) {
+        this.emit(
+          issue,
+          IssueNotificationKind.Description,
+          observed.revision,
+          previous.body,
+          current.body,
+        );
+      }
+
+      if (previous.closed !== current.closed) {
         this.emit(
           issue,
           current.closed ? IssueNotificationKind.Closed : IssueNotificationKind.Reopened,
@@ -357,11 +453,13 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
           String(previous.closed),
           String(current.closed),
         );
+      }
+
       const previousComments = new Set(
         previous.comments.map((comment) => JSON.stringify([comment.id, comment.revision])),
       );
-      for (const comment of observed.comments)
-        if (!previousComments.has(JSON.stringify([comment.id, comment.revision])))
+      for (const comment of observed.comments) {
+        if (!previousComments.has(JSON.stringify([comment.id, comment.revision]))) {
           this.emit(
             issue,
             IssueNotificationKind.Comment,
@@ -372,16 +470,24 @@ CREATE TRIGGER IF NOT EXISTS immutable_issue_notification_event BEFORE UPDATE ON
             comment.revision,
             comment.url,
           );
+        }
+      }
     }
+
     this.db
       .prepare(
         "INSERT INTO issue_source_observations VALUES(?,?) ON CONFLICT(issue_id) DO UPDATE SET data=excluded.data",
       )
       .run(issue.id, JSON.stringify(current));
-    const failure = this.db.prepare("SELECT data FROM issue_refresh_failures WHERE issue_id=?").get(issue.id);
+    const failure = this.db
+      .prepare("SELECT data FROM issue_refresh_failures WHERE issue_id=?")
+      .get(issue.id);
     if (failure) {
       const value = parsed(failure["data"]);
-      if (!Check(failureEvidence, value)) throw new Error("Invalid stored issue refresh failure");
+      if (!Check(failureEvidence, value)) {
+        throw new Error("Invalid stored issue refresh failure");
+      }
+
       this.emit(
         issue,
         IssueNotificationKind.RefreshRecovery,

@@ -48,21 +48,31 @@ type Viewports = { names: string[]; note?: string };
 
 export function viewruleViewports(raw: string): Viewports | undefined {
   const value: unknown = JSON.parse(raw);
-  if (!Check(config, value)) return undefined;
+  if (!Check(config, value)) {
+    return undefined;
+  }
+
   const declared = value.viewports.map(({ name }) => name);
   if (
     new Set(declared).size !== declared.length ||
     new Set(value.pages.map(({ name }) => name)).size !== value.pages.length
-  )
+  ) {
     return undefined;
+  }
+
   const active = new Set<string>();
   let complex = false;
   for (const page of value.pages) {
     if (page.viewports === undefined) {
-      for (const name of declared) active.add(name);
+      for (const name of declared) {
+        active.add(name);
+      }
       continue;
     }
-    const scope = Array.isArray(page.viewports) ? { include: page.viewports, exclude: [] } : page.viewports;
+
+    const scope = Array.isArray(page.viewports)
+      ? { include: page.viewports, exclude: [] }
+      : page.viewports;
     const exclude = scope.exclude ?? [];
     // Exact names and a universal wildcard cover ordinary page restrictions. Do not
     // approximate the rest of Viewrule's glob language or silently discard declarations.
@@ -71,18 +81,32 @@ export function viewruleViewports(raw: string): Viewports | undefined {
       complex = true;
       continue;
     }
-    if (scope.include.some((pattern) => pattern !== "*" && !declared.includes(pattern))) return undefined;
+
+    if (scope.include.some((pattern) => pattern !== "*" && !declared.includes(pattern))) {
+      return undefined;
+    }
+
     const matches = (pattern: string, name: string) =>
       pattern === name || (pattern === "*" && !name.startsWith(".") && !name.includes("/"));
     const selected = declared.filter(
       (name) =>
-        scope.include.some((pattern) => matches(pattern, name)) && !exclude.some((pattern) => matches(pattern, name)),
+        scope.include.some((pattern) => matches(pattern, name)) &&
+        !exclude.some((pattern) => matches(pattern, name)),
     );
-    if (selected.length === 0) return undefined;
-    for (const name of selected) active.add(name);
+    if (selected.length === 0) {
+      return undefined;
+    }
+
+    for (const name of selected) {
+      active.add(name);
+    }
   }
+
   return complex
-    ? { names: declared, note: "Complex page viewport selections were not expanded; inspect the declared matrix." }
+    ? {
+        names: declared,
+        note: "Complex page viewport selections were not expanded; inspect the declared matrix.",
+      }
     : { names: declared.filter((name) => active.has(name)) };
 }
 

@@ -16,4 +16,5 @@ export interface ApplicationApi {
   runtime: Pick<ApplicationRuntime, "lifecycle" | "nativeAdmission" | "isStopping">;
   diagnostics: PerformanceDiagnostics;
 }
+
 export type SnapshotSource = Pick<ApplicationApi, "store" | "services" | "jobs">;

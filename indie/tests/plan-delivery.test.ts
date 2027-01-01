@@ -13,7 +13,13 @@ import { publicationPrerequisites as completedPrerequisites } from "../execution
 import { TaskBeads } from "../tasks/service.ts";
 import { beadSchema } from "../tasks/service-contracts.ts";
 import { startTask } from "../execution/interactive-launch.ts";
-import { configSchema, exampleConfig, ModelCapability, ReasoningLevel, StudioProfile } from "../config.ts";
+import {
+  configSchema,
+  exampleConfig,
+  ModelCapability,
+  ReasoningLevel,
+  StudioProfile,
+} from "../config.ts";
 import { ExecutionBeads } from "../execution/beads.ts";
 import { retainClaim } from "../execution/recovery.ts";
 import { expect, test } from "bun:test";
@@ -158,7 +164,10 @@ test("an older background handoff resolves the approved graph and rejects change
     await retainClaim(store, service, attempt.id, standalone, config);
     assert.equal(store.attempt(attempt.id).bead?.id, standalone.id);
     assert.deepEqual(completedPrerequisites(store, project, attempt), []);
-    assert.throws(() => completedPrerequisites(store, { ...project, base: "release" }, attempt), /target branch/u);
+    assert.throws(
+      () => completedPrerequisites(store, { ...project, base: "release" }, attempt),
+      /target branch/u,
+    );
     assert.throws(
       () =>
         completedPrerequisites(store, project, {
@@ -333,14 +342,16 @@ test("new child delivery selects existing launch paths and rejects mismatches be
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     requests.push(`${request.method ?? "missing"} ${url.pathname}`);
     assert.equal(request.method, "GET");
-    if (url.pathname.endsWith("/context"))
+    if (url.pathname.endsWith("/context")) {
       return reply({
         project_id: projectId,
         backend: "dolt",
         dolt_mode: "server",
         capabilities: ["project.enforce", "issues.get", "issues.create", "issues.update"],
       });
-    if (url.pathname.endsWith("/dependencies"))
+    }
+
+    if (url.pathname.endsWith("/dependencies")) {
       return reply({
         items: linked
           ? [
@@ -353,7 +364,10 @@ test("new child delivery selects existing launch paths and rejects mismatches be
           : [],
         missing: [],
       });
+    }
+
     const parent = url.pathname.endsWith("/parent");
+
     return reply({
       id: parent ? "parent" : "child",
       title: "Child",
@@ -371,7 +385,9 @@ test("new child delivery selects existing launch paths and rejects mismatches be
   const state = join(directory, "state");
   const executed = join(directory, "unexpected-integration");
   const executable = join(directory, "integration");
-  writeFileSync(executable, `#!/bin/sh\nprintf unexpected > '${executed}'\nexit 99\n`, { mode: 0o755 });
+  writeFileSync(executable, `#!/bin/sh\nprintf unexpected > '${executed}'\nexit 99\n`, {
+    mode: 0o755,
+  });
   const priorConfig = process.env["STUDIO_CONFIG"];
   const priorState = process.env["STUDIO_STATE_DIR"];
   const source = { url: `http://127.0.0.1:${String(address.port)}`, projectId };
@@ -420,10 +436,18 @@ test("new child delivery selects existing launch paths and rejects mismatches be
     assert.ok(requests.every((request) => request.startsWith("GET ")));
     assert.equal(existsSync(executed), false);
   } finally {
-    if (priorConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = priorConfig;
-    if (priorState === undefined) delete process.env["STUDIO_STATE_DIR"];
-    else process.env["STUDIO_STATE_DIR"] = priorState;
+    if (priorConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = priorConfig;
+    }
+
+    if (priorState === undefined) {
+      delete process.env["STUDIO_STATE_DIR"];
+    } else {
+      process.env["STUDIO_STATE_DIR"] = priorState;
+    }
+
     server.closeAllConnections();
     await new Promise<void>((resolve) => {
       server.close(() => {

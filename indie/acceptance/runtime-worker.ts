@@ -13,7 +13,13 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { fixtureMetricsEnv } from "./beads-fixture.ts";
 import { withBeadsHttp } from "./beads-http-fixture.ts";
-import { AgentRole, loadConfig, ReasoningLevel, ModelCapability, DefaultProvider } from "../config.ts";
+import {
+  AgentRole,
+  loadConfig,
+  ReasoningLevel,
+  ModelCapability,
+  DefaultProvider,
+} from "../config.ts";
 import { ExecutionBeads } from "../execution/beads.ts";
 import { ExecutionStore, ExecutionPhase } from "../execution/store.ts";
 import { draftSchema, planDigest } from "../planning/plan.ts";
@@ -31,10 +37,19 @@ const program = new Command()
   .requiredOption("--bd <path>")
   .requiredOption("--dolt <path>")
   .option("--producer <path>", "Run the supervisor from a separate Producer checkout")
-  .option("--terminal-launcher <path>", "Verify runtime titles with the supplied installed Studio launcher")
+  .option(
+    "--terminal-launcher <path>",
+    "Verify runtime titles with the supplied installed Studio launcher",
+  )
   .option("--terminal-output <directory>", "Keep native terminal title and focus captures")
-  .option("--dotfiles-zellij-home <path>", "Use a disposable copy of the installed dotfiles Zellij configuration")
-  .option("--recovery-output <directory>", "Keep guarded-retry receipts and native terminal captures");
+  .option(
+    "--dotfiles-zellij-home <path>",
+    "Use a disposable copy of the installed dotfiles Zellij configuration",
+  )
+  .option(
+    "--recovery-output <directory>",
+    "Keep guarded-retry receipts and native terminal captures",
+  );
 program.parse();
 const options = program.opts<{
   bd: string;
@@ -58,7 +73,9 @@ const unrelatedContent =
 await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   const agent = join(fixture.directory, "agent");
   // Darwin activation sockets must fit sockaddr_un, including the per-session suffix.
-  const state = await mkdtemp(join(process.platform === "darwin" ? "/private/tmp" : fixture.directory, "st-recovery-"));
+  const state = await mkdtemp(
+    join(process.platform === "darwin" ? "/private/tmp" : fixture.directory, "st-recovery-"),
+  );
   const configFile = join(fixture.directory, "runtime.json");
   await mkdir(agent);
   const zellijConfig = join(fixture.directory, ".config", "zellij");
@@ -72,12 +89,16 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       );
     } else {
       const configuredHome = options.dotfilesZellijHome;
-      for (const directory of [".config/zellij", ".local/share/zellij/plugins"])
+      for (const directory of [".config/zellij", ".local/share/zellij/plugins"]) {
         await cp(join(configuredHome, directory), join(fixture.directory, directory), {
           recursive: true,
           dereference: true,
         });
-      const cache = process.platform === "darwin" ? "Library/Caches/org.Zellij-Contributors.Zellij" : ".cache/zellij";
+      }
+      const cache =
+        process.platform === "darwin"
+          ? "Library/Caches/org.Zellij-Contributors.Zellij"
+          : ".cache/zellij";
       const permissionFile = join(configuredHome, cache, "permissions.kdl");
       if (existsSync(permissionFile)) {
         await mkdir(join(fixture.directory, cache), { recursive: true });
@@ -90,9 +111,12 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       }
     }
   }
+
   const env: NodeJS.ProcessEnv = {
     ...Object.fromEntries(
-      Object.entries(process.env).filter(([key]) => !/^(GIT_|PI_|WORKTREE_|BEADS_|BD_|DOLT_|STUDIO_)/u.test(key)),
+      Object.entries(process.env).filter(
+        ([key]) => !/^(GIT_|PI_|WORKTREE_|BEADS_|BD_|DOLT_|STUDIO_)/u.test(key),
+      ),
     ),
     ...fixtureMetricsEnv,
     PATH: `${join(root, "scripts")}:${process.env["PATH"] ?? ""}`,
@@ -130,9 +154,14 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       )
       .parse(JSON.parse(await zellij(["--session", session, "action", "list-panes", "--json"])));
   let initialWorker: { id: number; title: string } | undefined;
-  const checkDashboardJump = async (session: string, pane: { id: number; title: string }, label: string) => {
+  const checkDashboardJump = async (
+    session: string,
+    pane: { id: number; title: string },
+    label: string,
+  ) => {
     const active = runtimeAttemptGroups(store.attempts()).inProgress.filter(
-      (attempt) => attempt.phase === ExecutionPhase.Running || attempt.phase === ExecutionPhase.Reviewing,
+      (attempt) =>
+        attempt.phase === ExecutionPhase.Running || attempt.phase === ExecutionPhase.Reviewing,
     );
     const index = active.findIndex((attempt) => attempt.bead?.id === `${parent}.third`);
     const task = active[index];
@@ -142,6 +171,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       await mkdir(options.terminalOutput, { recursive: true });
       capture = join(options.terminalOutput, `${label}.ansi`);
     }
+
     await run(
       process.execPath,
       [
@@ -216,7 +246,9 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   const server = createServer((incoming, response) => {
     void (async () => {
       let body = "";
-      for await (const chunk of incoming) body += String(chunk);
+      for await (const chunk of incoming) {
+        body += String(chunk);
+      }
       const request = z
         .object({
           model: z.union([z.enum(AgentRole), z.literal(fastModel)]),
@@ -233,7 +265,8 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       requests.push(request.model);
       const conversation = JSON.stringify(request.messages);
       const kind =
-        conversation.includes("Recovery overlap") || conversation.includes("Blocked by rejected verification")
+        conversation.includes("Recovery overlap") ||
+        conversation.includes("Blocked by rejected verification")
           ? "recovery-overlap"
           : conversation.includes("Deliberate verifier rejection")
             ? "rejected"
@@ -267,7 +300,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         assert.equal(request.model, kind === "first" ? fastModel : AgentRole.Worker);
         assert.equal(
           request.reasoning_effort,
-          kind === "first" ? ReasoningLevel.Medium : kind === "second" ? ReasoningLevel.High : ReasoningLevel.Low,
+          kind === "first"
+            ? ReasoningLevel.Medium
+            : kind === "second"
+              ? ReasoningLevel.High
+              : ReasoningLevel.Low,
           `Worker reasoning for ${kind}`,
         );
         if (kind === "recovery-overlap") {
@@ -275,24 +312,42 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
             store
               .attempts()
               .some(
-                (row) => row.bead?.title === "Deliberate verifier rejection" && row.phase === ExecutionPhase.Complete,
+                (row) =>
+                  row.bead?.title === "Deliberate verifier rejection" &&
+                  row.phase === ExecutionPhase.Complete,
               ),
             "Queued ownership must stay fenced until retry completes verification/review",
           );
           await new Promise<void>(() => {});
         }
-        if (kind === "first") sawWorker?.();
+
+        if (kind === "first") {
+          sawWorker?.();
+        }
+
         await waitForLeadExit;
-        if (kind === "first") await unrelatedReviewed;
-        if (options.terminalLauncher !== undefined && kind === "third" && toolMessages.length === 0) {
+        if (kind === "first") {
+          await unrelatedReviewed;
+        }
+
+        if (
+          options.terminalLauncher !== undefined &&
+          kind === "third" &&
+          toolMessages.length === 0
+        ) {
           const supervisor = store.supervisor();
           assert(supervisor?.workerSession !== undefined);
           assert.match(supervisor.workerSession, /^studio-runtime-[0-9a-f]{8,12}$/u);
           const panes = await terminalPanes(supervisor.workerSession);
-          assert.equal(panes.filter((pane) => !pane.is_plugin && pane.title === "Runtime Status").length, 1);
+          assert.equal(
+            panes.filter((pane) => !pane.is_plugin && pane.title === "Runtime Status").length,
+            1,
+          );
           const tasks = store
             .attempts()
-            .filter((row) => row.bead?.id === `${parent}.first` || row.bead?.id === `${parent}.third`);
+            .filter(
+              (row) => row.bead?.id === `${parent}.first` || row.bead?.id === `${parent}.third`,
+            );
           assert.equal(tasks.length, 2);
           const workers = tasks.map((task) => {
             assert.equal(task.hostTerminal?.session, supervisor.workerSession);
@@ -301,18 +356,23 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
                 !entry.is_plugin &&
                 !entry.exited &&
                 entry.tab_id === task.hostTerminal?.tab &&
-                entry.terminal_command?.split(/\s+/u).includes(`STUDIO_LAUNCH_TOKEN=${task.launchToken ?? ""}`) ===
-                  true,
+                entry.terminal_command
+                  ?.split(/\s+/u)
+                  .includes(`STUDIO_LAUNCH_TOKEN=${task.launchToken ?? ""}`) === true,
             );
             assert(pane, `No pane for ${task.bead?.id ?? task.id}`);
             assert.match(pane.title, /^Worker [0-9a-f]{8,12} · Update fixture$/u);
-            if (task.bead?.id === `${parent}.third`) initialWorker = pane;
+            if (task.bead?.id === `${parent}.third`) {
+              initialWorker = pane;
+            }
+
             return pane;
           });
           assert.equal(new Set(workers.map((pane) => pane.title)).size, 2);
           assert(initialWorker);
           await checkDashboardJump(supervisor.workerSession, initialWorker, "worker");
         }
+
         if (options.terminalLauncher !== undefined && kind === "third" && toolMessages.length > 0) {
           assert.equal(
             conversation.split("fixture guidance: keep existing checks").length - 1,
@@ -320,10 +380,12 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
             "The active worker must receive operator guidance exactly once",
           );
         }
+
         if (kind === "second") {
           releaseOverlap?.();
           await overlapIntegrated;
         }
+
         if (kind === "overlap") {
           const first = store.attempts().find((row) => row.bead?.id === `${parent}.first`);
           assert.equal(
@@ -334,21 +396,30 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
           sawOverlapAfterCompletion = true;
           await successorStarted;
         }
-        if (kind === "second" && toolMessages.length === 0)
+
+        if (kind === "second" && toolMessages.length === 0) {
           call = {
             name: "read",
             arguments: JSON.stringify({ path: "first.txt" }),
           };
-        else if ((kind !== "second" && toolMessages.length === 0) || (kind === "second" && toolMessages.length === 1)) {
+        } else if (
+          (kind !== "second" && toolMessages.length === 0) ||
+          (kind === "second" && toolMessages.length === 1)
+        ) {
           let updatedContent = content;
-          if (kind === "third") unrelatedWrites++;
+          if (kind === "third") {
+            unrelatedWrites++;
+          }
+
           if (kind === "second") {
             assert.match(
               JSON.stringify(toolMessages),
               /verified prerequisite/u,
               "Successor did not receive predecessor code",
             );
-            const finding = [readabilityFinding, integrationFinding].find((item) => conversation.includes(item));
+            const finding = [readabilityFinding, integrationFinding].find((item) =>
+              conversation.includes(item),
+            );
             if (finding !== undefined) {
               const attempt = store.attempts().find((row) => row.bead?.id === `${parent}.second`);
               assert(attempt !== undefined);
@@ -357,27 +428,39 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
                 [finding],
                 "The correction must retain the original finding on the same attempt",
               );
-              assert.equal(attempt.reviewFinding, finding, "The task panel must be able to show the actionable repair");
+              assert.equal(
+                attempt.reviewFinding,
+                finding,
+                "The task panel must be able to show the actionable repair",
+              );
             }
+
             const flag = finding === undefined ? "flag" : "accepted";
             updatedContent = `export function consume(prerequisite: string, ${flag}: boolean) {\n  return ${flag} ? "consumed " + prerequisite : prerequisite;\n}\n`;
-            if (finding === integrationFinding)
+            if (finding === integrationFinding) {
               updatedContent = `// Prefix the whole prerequisite once, even when it spans lines.\n${updatedContent}`;
+            }
           }
+
           call = {
             name: "write",
             arguments: JSON.stringify({ path, content: updatedContent }),
           };
-        } else
+        } else {
           text = JSON.stringify({
             summary: `${workerNarrative}-summary`,
             // Unused publication fields must not block local verification and review.
             title: "",
             body: null,
           });
+        }
       } else if (request.model === AgentRole.Reviewer) {
         assert.equal(request.reasoning_effort, ReasoningLevel.Low);
-        if (options.terminalLauncher !== undefined && kind === "third" && toolMessages.length === 0) {
+        if (
+          options.terminalLauncher !== undefined &&
+          kind === "third" &&
+          toolMessages.length === 0
+        ) {
           assert(initialWorker);
           const session = store.supervisor()?.workerSession;
           assert(session !== undefined);
@@ -390,28 +473,39 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
             "Installed runtime gave duplicate tasks distinct pane titles and kept the same pane through review.",
           );
         }
+
         const inspectIntegratedInput = kind === "second" && approvedSecondHead !== undefined;
         const readCount = inspectIntegratedInput ? 2 : 1;
         if (toolMessages.length <= readCount) {
-          assert(!conversation.includes(workerNarrative), "The cold read included the author's walkthrough");
           assert(
-            !conversation.includes(readabilityFinding) && !conversation.includes(integrationFinding),
+            !conversation.includes(workerNarrative),
+            "The cold read included the author's walkthrough",
+          );
+          assert(
+            !conversation.includes(readabilityFinding) &&
+              !conversation.includes(integrationFinding),
             "Earlier feedback leaked into a fresh cold read",
           );
-          if (kind === "second")
+          if (kind === "second") {
             assert(
               conversation.includes("behavior verified in both states"),
               "The reviewer did not receive the actual verifier output",
             );
+          }
         }
-        if (toolMessages.length === 0) call = { name: "read", arguments: JSON.stringify({ path }) };
-        else if (inspectIntegratedInput && toolMessages.length === 1)
+
+        if (toolMessages.length === 0) {
+          call = { name: "read", arguments: JSON.stringify({ path }) };
+        } else if (inspectIntegratedInput && toolMessages.length === 1) {
           call = {
             name: "read",
             arguments: JSON.stringify({ path: "first.txt" }),
           };
-        else if (toolMessages.length === readCount) {
-          if (inspectIntegratedInput) assert.match(JSON.stringify(toolMessages[1]?.content), /overlap completed/u);
+        } else if (toolMessages.length === readCount) {
+          if (inspectIntegratedInput) {
+            assert.match(JSON.stringify(toolMessages[1]?.content), /overlap completed/u);
+          }
+
           assert.match(
             JSON.stringify(toolMessages),
             kind === "second"
@@ -458,6 +552,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
             sawConcurrentReview = true;
             releaseFirst?.();
           }
+
           text = JSON.stringify({
             approved: true,
             summary: "Independent fixture review read the exact committed task result",
@@ -469,7 +564,10 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
             );
             const candidate = store.attempts().find((row) => row.bead?.id === `${parent}.second`);
             assert(candidate?.head !== undefined);
-            assert(conversation.includes(candidate.head), "The worker revision is missing from the review");
+            assert(
+              conversation.includes(candidate.head),
+              "The worker revision is missing from the review",
+            );
             const implementation = JSON.stringify(toolMessages[0]?.content);
             if (implementation.includes("flag: boolean")) {
               assert.equal(
@@ -511,14 +609,20 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
                 summary: integrationFinding,
               });
             } else {
-              assert.match(JSON.stringify(toolMessages[0]?.content), /Prefix the whole prerequisite once/u);
+              assert.match(
+                JSON.stringify(toolMessages[0]?.content),
+                /Prefix the whole prerequisite once/u,
+              );
               assert(conversation.includes(integrationFinding));
               assert.notEqual(revision, rejectedIntegration);
               correctedIntegration = revision;
             }
           }
         }
-      } else throw new Error(`Unexpected inference in free/control lead: ${request.model}`);
+      } else {
+        throw new Error(`Unexpected inference in free/control lead: ${request.model}`);
+      }
+
       const delta = !call
         ? { role: "assistant", content: text }
         : {
@@ -597,7 +701,9 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   const proxy = createServer((incoming, response) => {
     void (async () => {
       let body = "";
-      for await (const chunk of incoming) body += String(chunk);
+      for await (const chunk of incoming) {
+        body += String(chunk);
+      }
       const requestUrl = new URL(incoming.url ?? "/", source.url);
       const claim = z
         .object({
@@ -620,8 +726,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         claimRequests++;
         claimActors.set(actor, (claimActors.get(actor) ?? 0) + 1);
       }
+
       const completion =
-        incoming.method === "PATCH" && incoming.url?.endsWith(".first") === true && body.includes('"status":"closed"');
+        incoming.method === "PATCH" &&
+        incoming.url?.endsWith(".first") === true &&
+        body.includes('"status":"closed"');
       if (completion && crashedAttempt === undefined) {
         await interruptedClaimReady;
         assert(interruptedActor !== undefined);
@@ -631,7 +740,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
           "Fault boundary must interrupt the observed unbound claim intent",
         );
         const attempt = store.attempts().find((row) => row.bead?.id === `${parent}.first`);
-        assert(attempt?.integration !== undefined && attempt.resultRef !== undefined && attempt.pid !== undefined);
+        assert(
+          attempt?.integration !== undefined &&
+            attempt.resultRef !== undefined &&
+            attempt.pid !== undefined,
+        );
         assert(supervisor?.pid !== undefined);
         assert.equal((await service.get(`${parent}.first`)).status, "in_progress");
         crashedAttempt = attempt.id;
@@ -648,10 +761,18 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         crashDone?.();
         return;
       }
+
       const headers = new Headers();
-      for (const [name, value] of Object.entries(incoming.headers))
-        if (value !== undefined && name !== "host" && name !== "connection" && name !== "content-length")
+      for (const [name, value] of Object.entries(incoming.headers)) {
+        if (
+          value !== undefined &&
+          name !== "host" &&
+          name !== "connection" &&
+          name !== "content-length"
+        ) {
           headers.set(name, Array.isArray(value) ? value.join(",") : value);
+        }
+      }
       const forwarded = await fetch(`${source.url}${incoming.url ?? "/"}`, {
         method: incoming.method ?? "GET",
         headers,
@@ -670,7 +791,9 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         // unbound admission intent before interrupting the scheduler.
         const pending = store
           .attempts()
-          .filter((attempt) => attempt.phase === ExecutionPhase.Claiming && attempt.bead === undefined);
+          .filter(
+            (attempt) => attempt.phase === ExecutionPhase.Claiming && attempt.bead === undefined,
+          );
         assert.equal(pending.length, 1, "An empty admission read must identify one durable intent");
         const intent = pending[0];
         assert(intent !== undefined);
@@ -679,13 +802,16 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         noteInterruptedClaim?.();
         await interruptedClaimResponse;
       }
+
       if (
         forwarded.ok &&
         incoming.method === "PATCH" &&
         incoming.url?.endsWith(".overlap") === true &&
         body.includes('"status":"closed"')
-      )
+      ) {
         releaseSecond?.();
+      }
+
       response.writeHead(forwarded.status, {
         "Content-Type": "application/json",
       });
@@ -872,7 +998,12 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     },
   );
   // Existing/cross-discovery Beads dependencies must receive accepted code without sharing graph metadata.
-  const ungroup = await fixture.command(["update", `${parent}.first`, "--unset-metadata", "studio.graph"]);
+  const ungroup = await fixture.command([
+    "update",
+    `${parent}.first`,
+    "--unset-metadata",
+    "studio.graph",
+  ]);
   assert.equal(ungroup.code, 0, ungroup.stderr);
   const regroup = await fixture.command([
     "update",
@@ -886,7 +1017,12 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     ["overlap", "1"],
     ["third", "2"],
   ]) {
-    const prioritize = await fixture.command(["update", `${parent}.${key ?? ""}`, "--priority", priority ?? "2"]);
+    const prioritize = await fixture.command([
+      "update",
+      `${parent}.${key ?? ""}`,
+      "--priority",
+      priority ?? "2",
+    ]);
     assert.equal(prioritize.code, 0, prioritize.stderr);
   }
   const store = new ExecutionStore(state);
@@ -933,18 +1069,32 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     const rejectedAdmission = async (reason: string) => {
       const deadline = Date.now() + 10000;
       while (!diagnostics.includes(reason)) {
-        if (Date.now() > deadline) throw new Error(`Runtime did not reject unavailable integration: ${diagnostics}`);
+        if (Date.now() > deadline) {
+          throw new Error(`Runtime did not reject unavailable integration: ${diagnostics}`);
+        }
+
         await new Promise<void>((resolve) => {
           setTimeout(resolve, 50);
         });
       }
-      assert.equal(claimRequests, 0, "An unavailable worktree integration must not claim Beads work");
-      assert.equal(store.attempts().length, 0, "Admission preflight must precede durable claim intent");
+      assert.equal(
+        claimRequests,
+        0,
+        "An unavailable worktree integration must not claim Beads work",
+      );
+      assert.equal(
+        store.attempts().length,
+        0,
+        "Admission preflight must precede durable claim intent",
+      );
       assert.equal((await service.get(`${parent}.first`)).status, "open");
     };
     await rejectedAdmission("Enable integrations.worktrees.enabled");
     runtimeConfig.integrations.worktrees.enabled = true;
-    runtimeConfig.integrations.worktrees.executable = join(fixture.directory, "missing-runtime-worktree");
+    runtimeConfig.integrations.worktrees.executable = join(
+      fixture.directory,
+      "missing-runtime-worktree",
+    );
     await saveConfig();
     await rejectedAdmission(`Install ${runtimeConfig.integrations.worktrees.executable}`);
     runtimeConfig.integrations.worktrees.executable = "stagehand";
@@ -953,18 +1103,33 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       workerStarted,
       new Promise<never>((_resolve, reject) => {
         startupTimer = setTimeout(() => {
-          reject(new Error(`Worker did not start: ${diagnostics}\n${JSON.stringify(store.attempts())}`));
+          reject(
+            new Error(`Worker did not start: ${diagnostics}\n${JSON.stringify(store.attempts())}`),
+          );
         }, 25000);
       }),
     ]);
-    if (startupTimer) clearTimeout(startupTimer);
+    if (startupTimer) {
+      clearTimeout(startupTimer);
+    }
+
     if (options.terminalLauncher !== undefined) {
       release?.();
       const until = Date.now() + completionMs;
-      while (store.attempts().find((row) => row.bead?.id === `${parent}.third`)?.phase !== ExecutionPhase.Complete) {
-        if (providerError !== undefined) throw new Error("Terminal fixture provider failed", { cause: providerError });
-        if (Date.now() >= until)
-          throw new Error(`Terminal fixture did not complete: ${diagnostics}\n${JSON.stringify(store.attempts())}`);
+      while (
+        store.attempts().find((row) => row.bead?.id === `${parent}.third`)?.phase !==
+        ExecutionPhase.Complete
+      ) {
+        if (providerError !== undefined) {
+          throw new Error("Terminal fixture provider failed", { cause: providerError });
+        }
+
+        if (Date.now() >= until) {
+          throw new Error(
+            `Terminal fixture did not complete: ${diagnostics}\n${JSON.stringify(store.attempts())}`,
+          );
+        }
+
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
       const finished = store.attempts().find((row) => row.bead?.id === `${parent}.third`);
@@ -985,10 +1150,15 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
           review: finished.review,
           events: transcript.map(({ role, kind, text }) => ({ role, kind, text })),
         };
-        await writeFile(join(options.terminalOutput, "retained-run.json"), `${JSON.stringify(receipt, null, 2)}\n`);
+        await writeFile(
+          join(options.terminalOutput, "retained-run.json"),
+          `${JSON.stringify(receipt, null, 2)}\n`,
+        );
       }
+
       return;
     }
+
     const requestLead = async (command: "get_state" | "get_commands"): Promise<unknown> =>
       new Promise((resolve, reject) => {
         const id = `free-lead-${randomUUID()}`;
@@ -1000,7 +1170,10 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
           try {
             const value: unknown = JSON.parse(line);
             const envelope = z.looseObject({ id: z.string().optional() }).parse(value);
-            if (envelope.id !== id) return;
+            if (envelope.id !== id) {
+              return;
+            }
+
             const reply = z
               .object({
                 id: z.literal(id),
@@ -1019,7 +1192,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         };
         const timer = setTimeout(() => {
           cleanup();
-          reject(new Error(`Free lead did not respond to ${command} while worker was blocked: ${leadErrors}`));
+          reject(
+            new Error(
+              `Free lead did not respond to ${command} while worker was blocked: ${leadErrors}`,
+            ),
+          );
         }, 5000);
         leadLines.on("line", inspect);
         lead.stdin.write(`${JSON.stringify({ id, type: command })}\n`);
@@ -1039,7 +1216,10 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       leadCommands.commands.some((command) => command.name === "discoveries"),
       "The free lead must expose independent discovery while implementation is blocked",
     );
-    assert.equal(store.attempts().find((row) => row.bead?.id === `${parent}.first`)?.phase, ExecutionPhase.Running);
+    assert.equal(
+      store.attempts().find((row) => row.bead?.id === `${parent}.first`)?.phase,
+      ExecutionPhase.Running,
+    );
     const schedulingOwner = store.supervisor();
     assert(schedulingOwner !== undefined);
     const competing = spawn(producer, ["serve"], {
@@ -1053,25 +1233,39 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       competingError += chunk.toString();
     });
     const competingDeadline = setTimeout(() => {
-      if (competing.pid !== undefined && competing.exitCode === null && competing.signalCode === null)
+      if (
+        competing.pid !== undefined &&
+        competing.exitCode === null &&
+        competing.signalCode === null
+      ) {
         process.kill(-competing.pid, "SIGKILL");
+      }
     }, 10000);
     const competingResult: unknown[] = await once(competing, "close");
     const competingCode = z.number().nullable().parse(competingResult[0]);
     clearTimeout(competingDeadline);
-    assert.notEqual(competingCode, 0, "A second supervisor must not acquire a live scheduler's project");
+    assert.notEqual(
+      competingCode,
+      0,
+      "A second supervisor must not acquire a live scheduler's project",
+    );
     assert.match(competingError, /live Studio runtime already owns scheduling/u);
     assert.equal(store.supervisor()?.id, schedulingOwner.id);
-    if (lead.pid !== undefined) process.kill(-lead.pid, "SIGTERM");
+    if (lead.pid !== undefined) {
+      process.kill(-lead.pid, "SIGTERM");
+    }
+
     await once(lead, "close");
     release?.();
     assert(deadline !== undefined);
     let restarted = false;
     for (;;) {
-      if (providerError !== undefined)
+      if (providerError !== undefined) {
         throw providerError instanceof Error
           ? providerError
           : new Error("Fixture provider failed", { cause: providerError });
+      }
+
       if (crashedAttempt !== undefined && !restarted) {
         await crashed;
         assert.equal(crashError, undefined);
@@ -1080,23 +1274,31 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         startSupervisor();
         restarted = true;
       }
+
       const attempts = store.attempts();
       const completed = attempts.filter((attempt) => attempt.phase === ExecutionPhase.Complete);
       const failed = attempts.find(
         (attempt) =>
-          attempt.bead !== undefined && [ExecutionPhase.Parked, ExecutionPhase.Uncertain].includes(attempt.phase),
+          attempt.bead !== undefined &&
+          [ExecutionPhase.Parked, ExecutionPhase.Uncertain].includes(attempt.phase),
       );
       if (failed || Date.now() >= deadline) {
         const logs = await Promise.all(
           attempts.map((attempt) =>
-            readFile(join(state, "runtime-sessions", attempt.id, "host.log"), "utf8").catch(() => ""),
+            readFile(join(state, "runtime-sessions", attempt.id, "host.log"), "utf8").catch(
+              () => "",
+            ),
           ),
         );
         throw new Error(
           `Unattended fixture ${!failed ? `timed out after ${String(completionMs)} ms` : "failed"}: ${JSON.stringify(attempts)}\n${diagnostics}\n${logs.join("\n")}\nLead: ${leadErrors}`,
         );
       }
-      if (completed.length >= 4) break;
+
+      if (completed.length >= 4) {
+        break;
+      }
+
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     // Let the final queue poll record its claim receipt before checking admission history.
@@ -1130,8 +1332,12 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert(usage && usage.total > 0, "Worker and reviewer responses should record reported tokens");
     assert.equal(usage.total, usageResponses * 25);
     assert.equal(usage.output, usageResponses * 5);
-    for (const attempt of admitted) assert.equal(claimActors.get(`pi:${attempt.id}`), 1);
-    for (const count of claimActors.values()) assert.equal(count, 1);
+    for (const attempt of admitted) {
+      assert.equal(claimActors.get(`pi:${attempt.id}`), 1);
+    }
+    for (const count of claimActors.values()) {
+      assert.equal(count, 1);
+    }
     console.log(
       JSON.stringify({
         interruptedClaimRetained: true,
@@ -1146,20 +1352,38 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert.deepEqual(first.worker, approvedWorkers.first);
     assert.deepEqual(second.worker, approvedWorkers.second);
     assert.equal(first.id, crashedAttempt, "Recovery must retain the admitted attempt identity");
-    assert.equal(first.recoveries, 1, "Known-dead control host must resume the same accepted attempt");
+    assert.equal(
+      first.recoveries,
+      1,
+      "Known-dead control host must resume the same accepted attempt",
+    );
     assert.equal(second.base, first.integration);
     assert(rejectedSecondHead !== undefined && approvedSecondHead !== undefined);
     assert(rejectedIntegration !== undefined && correctedIntegration !== undefined);
-    assert.equal(second.integration, correctedIntegration, "The accepted integration must be the reviewed repair");
+    assert.equal(
+      second.integration,
+      correctedIntegration,
+      "The accepted integration must be the reviewed repair",
+    );
     await git("merge-base", "--is-ancestor", rejectedIntegration, correctedIntegration);
     assert.equal(second.reviewFeedback, undefined);
     assert.equal(second.reviewFinding, undefined);
     assert.equal(unrelatedWrites, 1, "A clear assignment should pass review without a repair");
-    assert.match(await readFile(join(second.checkout.path, "first.txt"), "utf8"), /^verified prerequisite\n/u);
-    assert.equal(first.controllerSession, crashedSession, "Recovery retains the enrolled native controller identity");
+    assert.match(
+      await readFile(join(second.checkout.path, "first.txt"), "utf8"),
+      /^verified prerequisite\n/u,
+    );
+    assert.equal(
+      first.controllerSession,
+      crashedSession,
+      "Recovery retains the enrolled native controller identity",
+    );
     assert.equal((await service.get(`${parent}.held`)).status, "deferred");
     assert.equal(providerError, undefined);
-    assert(sawConcurrentReview, "Unrelated assignment must progress despite an overlapping queued task");
+    assert(
+      sawConcurrentReview,
+      "Unrelated assignment must progress despite an overlapping queued task",
+    );
     assert(sawOverlapAfterCompletion);
     assert(requests.includes(AgentRole.Worker) && requests.includes(AgentRole.Reviewer));
     assert(!requests.includes(AgentRole.Lead));
@@ -1205,10 +1429,12 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     const waitRecovery = async (label: string, predicate: () => boolean | Promise<boolean>) => {
       const until = Date.now() + (process.env["CI"] === "true" ? 90_000 : 30_000);
       while (!(await predicate())) {
-        if (providerError !== undefined)
+        if (providerError !== undefined) {
           throw new Error("Native fixture inference failed", {
             cause: providerError,
           });
+        }
+
         assert(Date.now() < until, `${label}: ${JSON.stringify(store.attempts())}\n${diagnostics}`);
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
@@ -1226,7 +1452,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       return findRejected()?.phase === ExecutionPhase.Parked;
     });
     const rejected = findRejected();
-    assert(rejected?.verification !== undefined && rejected.checkout !== undefined && rejected.base !== undefined);
+    assert(
+      rejected?.verification !== undefined &&
+        rejected.checkout !== undefined &&
+        rejected.base !== undefined,
+    );
     assert.equal(rejected.verification.exitCode, 42);
     assert.match(rejected.verification.output, /EXPECTED_REJECTION/u);
     assert.match(rejected.message, /Agreed verification failed/u);
@@ -1253,13 +1483,20 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       });
       const beadId = `${rootId}.queued`;
       conflicts.push(beadId);
-      await service.createGraph(graphId, planDigest(conflictDraft), "Recovery overlap", conflictDraft, {
-        root: rootId,
-        queued: beadId,
-      });
+      await service.createGraph(
+        graphId,
+        planDigest(conflictDraft),
+        "Recovery overlap",
+        conflictDraft,
+        {
+          root: rootId,
+          queued: beadId,
+        },
+      );
     }
     await waitRecovery("Two overlapping tasks were not queued", async () => {
       await dependentFenced();
+
       return conflicts.every((id) =>
         store.attempts().some((row) => row.bead?.id === id && row.phase === ExecutionPhase.Queued),
       );
@@ -1358,6 +1595,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         },
       );
     }
+
     repairRejected = true;
     const retry = await run(producer, ["retry", rejected.id], {
       cwd: fixture.workspace,
@@ -1366,7 +1604,10 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert.equal(retry.trim(), "");
     await waitRecovery("Same-attempt retry did not complete", async () => {
       const current = store.attempt(rejected.id);
-      if (current.phase !== ExecutionPhase.Complete) await dependentFenced();
+      if (current.phase !== ExecutionPhase.Complete) {
+        await dependentFenced();
+      }
+
       return current.phase === ExecutionPhase.Complete;
     });
     const recovered = store.attempt(rejected.id);
@@ -1374,9 +1615,12 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert.equal(recovered.verification?.exitCode, 0);
     assert.match(recovered.verification.output, /RECOVERY_VERIFIED/u);
     assert(recovered.review !== undefined);
-    assert(recovered.sessions.length > rejected.sessions.length, "Retry must run worker and independent review again");
+    assert(
+      recovered.sessions.length > rejected.sessions.length,
+      "Retry must run worker and independent review again",
+    );
     assert.equal((await service.get(rejectedId)).status, "closed");
-    if (options.recoveryOutput !== undefined)
+    if (options.recoveryOutput !== undefined) {
       await writeFile(
         join(options.recoveryOutput, "recovered-receipt.json"),
         JSON.stringify(
@@ -1390,6 +1634,8 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
           2,
         ),
       );
+    }
+
     console.log(
       JSON.stringify({
         failedCheck: 42,
@@ -1406,7 +1652,10 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     );
   } finally {
     clearTimeout(timeout);
-    if (startupTimer) clearTimeout(startupTimer);
+    if (startupTimer) {
+      clearTimeout(startupTimer);
+    }
+
     release?.();
     releaseFirst?.();
     releaseOverlap?.();
@@ -1419,7 +1668,8 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         /* already closed */
       }
     }
-    for (const attempt of store.attempts())
+
+    for (const attempt of store.attempts()) {
       if (
         attempt.pid !== undefined &&
         attempt.started !== undefined &&
@@ -1431,8 +1681,15 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
           /* already closed */
         }
       }
-    if (supervisor?.pid !== undefined && supervisor.exitCode === null && supervisor.signalCode === null)
+    }
+    if (
+      supervisor?.pid !== undefined &&
+      supervisor.exitCode === null &&
+      supervisor.signalCode === null
+    ) {
       process.kill(-supervisor.pid, "SIGTERM");
+    }
+
     await Promise.race([
       !supervisor || supervisor.exitCode !== null || supervisor.signalCode !== null
         ? Promise.resolve()
@@ -1450,6 +1707,7 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         await zellij(["delete-session", session]).catch(() => undefined);
       }
     }
+
     store.close();
     await rm(state, { recursive: true, force: true });
     server.close();

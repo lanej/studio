@@ -92,8 +92,10 @@ const hintKeys = Array.from("asdfghjkl");
 const maxVisibleChoices = 12;
 
 export function selectorHints(visibleChoices: number): string[] {
-  if (visibleChoices <= hintKeys.length)
+  if (visibleChoices <= hintKeys.length) {
     return hintKeys.slice(0, visibleChoices);
+  }
+
   // Reserve the last key as a prefix when the viewport needs extra hints.
   return [...hintKeys.slice(0, -1), ...hintKeys.map((key) => `l${key}`)].slice(
     0,
@@ -130,7 +132,10 @@ function comparisonRows(
   width: number,
   theme: SelectorTheme,
 ): string[] {
-  if (comparison === undefined) return [];
+  if (comparison === undefined) {
+    return [];
+  }
+
   const points = [
     ...(comparison.heading === undefined
       ? []
@@ -138,12 +143,14 @@ function comparisonRows(
     ...comparison.points.flatMap(({ mark, text }) => {
       const prefix = `${mark} `;
       const indent = visibleWidth(prefix);
+
       return markdownRows(text, Math.max(1, width - indent), theme).map(
         (line, index) => (index === 0 ? prefix : " ".repeat(indent)) + line,
       );
     }),
   ];
   const note = comparison.note;
+
   return note === undefined
     ? points
     : joinBlocks([points, [...createCallout(note, theme).render(width)]]);
@@ -163,6 +170,7 @@ function questionRows(
     prompt.context === undefined
       ? ""
       : theme.muted(selectorLinks(oneLine(prompt.context)));
+
   return wrapTextWithAnsi(
     context === "" ? title : `${title} ${context}`,
     width,
@@ -183,6 +191,7 @@ function details(
     ...markdownRows(choice.description, width, theme),
     ...comparisonRows(choice.comparison, width, theme),
   ];
+
   return joinBlocks([
     questionRows(prompt, theme, width),
     approach,
@@ -222,14 +231,24 @@ function flowOptions(
       choice.length > 1 ||
       visibleWidth(line) + separatorWidth + visibleWidth(first) > width
     ) {
-      if (line !== "") rows.push(line);
+      if (line !== "") {
+        rows.push(line);
+      }
+
       line = "";
     }
+
     starts.push(rows.length);
-    if (choice.length > 1) rows.push(...choice);
-    else line = line === "" ? first : line + separator + first;
+    if (choice.length > 1) {
+      rows.push(...choice);
+    } else {
+      line = line === "" ? first : line + separator + first;
+    }
   }
-  if (line !== "") rows.push(line);
+  if (line !== "") {
+    rows.push(line);
+  }
+
   return { rows, starts };
 }
 
@@ -241,11 +260,16 @@ function panelRow(width: number, text: string): string {
 export function createSelector(options: SelectorOptions): SelectorComponent {
   const { theme, items: choices, requestRender, onSelect } = options;
   const prompt = options;
-  if (choices.length === 0)
+  if (choices.length === 0) {
     throw new RangeError("A selector needs at least one item");
+  }
+
   let finished = false;
   const complete = (index: number | undefined) => {
-    if (finished) return;
+    if (finished) {
+      return;
+    }
+
     finished = true;
     onSelect(index);
   };
@@ -264,15 +288,24 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
   const cancel = () => {
     complete(undefined);
   };
+
   return {
     invalidate() {},
     keyHints(width) {
-      if (view === View.Details)
+      if (view === View.Details) {
         return width >= 40
           ? "j/k or Ctrl+U/Ctrl+D scroll · h back"
           : "j/k scroll · h back";
-      if (view === View.Hints) return "Type a hint · Esc back";
-      if (!focusShown) return "Ctrl+U/Ctrl+D · Enter show choice · Esc";
+      }
+
+      if (view === View.Hints) {
+        return "Type a hint · Esc back";
+      }
+
+      if (!focusShown) {
+        return "Ctrl+U/Ctrl+D · Enter show choice · Esc";
+      }
+
       const labels =
         maxScroll > 0
           ? [
@@ -283,6 +316,7 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
               "j/k move · ; hints · l details · Enter choose · Esc cancel",
               "j/k · ; hints · l details · Enter · Esc",
             ];
+
       return (
         labels.find((label) => visibleWidth(label) <= width) ??
         (maxScroll > 0
@@ -324,6 +358,7 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
             (choice.annotations?.length ?? 0) > 0;
           const available = Math.max(1, inner - visibleWidth(marker));
           const rows = wrapTextWithAnsi(label, available);
+
           return rows.map((line, row) => {
             const suffix =
               expandable &&
@@ -386,6 +421,7 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
         );
         revealFocus = false;
       }
+
       scroll = Math.min(scroll, maxScroll);
       const context =
         selectedStart !== undefined && scroll > selectedStart ? pin : [];
@@ -405,8 +441,10 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
         hintOptions.some(
           (index, position) => index !== nextHintOptions[position],
         )
-      )
+      ) {
         prefix = "";
+      }
+
       hintOptions = nextHintOptions;
       visibleHints = selectorHints(hintOptions.length);
       const displayedOptions =
@@ -425,12 +463,16 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
             ).rows
           : optionsLayout.rows;
       const rows = [...header, ...displayedOptions, ...previewRows];
+
       return [...context, ...rows.slice(scroll, scroll + bodyHeight)].map(
         panel,
       );
     },
     handleInput(input) {
-      if (finished) return;
+      if (finished) {
+        return;
+      }
+
       const escaped = matchesKey(input, NavigationKey.Escape);
       if (matchesKey(input, NavigationKey.Cancel)) {
         cancel();
@@ -468,18 +510,27 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
           }
         }
       } else if (matchesKey(input, NavigationKey.PageDown)) {
-        if (scroll < maxScroll) focusShown = false;
+        if (scroll < maxScroll) {
+          focusShown = false;
+        }
+
         scroll = Math.min(maxScroll, scroll + pageStep);
       } else if (matchesKey(input, NavigationKey.PageUp)) {
-        if (scroll > 0) focusShown = false;
+        if (scroll > 0) {
+          focusShown = false;
+        }
+
         scroll = Math.max(0, scroll - pageStep);
       } else if (view === View.Details) {
         if (escaped || matchesKey(input, SelectorKey.Back)) {
           view = View.Choices;
           scroll = choicesScroll;
           focusShown = false;
-        } else if (down) scroll = Math.min(maxScroll, scroll + 1);
-        else if (up) scroll = Math.max(0, scroll - 1);
+        } else if (down) {
+          scroll = Math.min(maxScroll, scroll + 1);
+        } else if (up) {
+          scroll = Math.max(0, scroll - 1);
+        }
       } else if (escaped) {
         cancel();
         return;
@@ -488,6 +539,7 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
           complete(focused);
           return;
         }
+
         revealFocus = true;
       } else if (
         matchesKey(input, SelectorKey.Hints) &&
@@ -507,6 +559,7 @@ export function createSelector(options: SelectorOptions): SelectorComponent {
         focusShown = false;
         revealFocus = true;
       }
+
       requestRender();
     },
   };

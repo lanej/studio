@@ -31,7 +31,9 @@ import {
 } from "../../sessions/shell-context.ts";
 
 const readAlias = claudeDialect.tools.find(({ operation }) => operation === "read")?.tool;
-const shellAliases = [...claudeDialect.tools, ...codexDialect.tools].filter(({ operation }) => operation === "shell");
+const shellAliases = [...claudeDialect.tools, ...codexDialect.tools].filter(
+  ({ operation }) => operation === "shell",
+);
 
 interface InputObservation {
   session: string;
@@ -69,7 +71,10 @@ export function registerIdleTrim(
 
   const observeEdits = (branch: readonly SessionEntry[]) => {
     const edit = branch.findLast((entry) => entry.type === "context_edit")?.id;
-    if (edit !== latestEdit) omissions = new Map();
+    if (edit !== latestEdit) {
+      omissions = new Map();
+    }
+
     latestEdit = edit;
   };
 
@@ -82,16 +87,21 @@ export function registerIdleTrim(
     persistentLead &&
     compactShell() &&
     pi.getActiveTools().includes(recoveryTool) &&
-    pi.getAllTools().some((tool) => tool.name === recoveryTool && tool.parameters === recoveryParameters);
+    pi
+      .getAllTools()
+      .some((tool) => tool.name === recoveryTool && tool.parameters === recoveryParameters);
   const canQuery = () => recoveryAvailable() && pi.getActiveTools().includes("codemode");
   const ownsQuery = () =>
-    pi.getAllTools().some((tool) => tool.name === retainedOutputTool && tool.parameters === retainedParameters);
+    pi
+      .getAllTools()
+      .some((tool) => tool.name === retainedOutputTool && tool.parameters === retainedParameters);
 
   // The preview introduces the reader. Deferred exposure keeps it out of Code Mode's inline catalog.
   const registerRetainedOutput = () => {
     if (!canQuery() || pi.getAllTools().some((tool) => tool.name === retainedOutputTool)) {
       return;
     }
+
     pi.registerTool({
       name: retainedOutputTool,
       label: "Query retained shell output",
@@ -101,13 +111,20 @@ export function registerIdleTrim(
       outputSchema: Type.Object({ output: Type.String() }),
       exposure: "deferred",
       prepareLoadout: () => ({ hiddenDeclarations: [retainedOutputTool] }),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       execute(_id, args, signal, _update, ctx) {
         signal?.throwIfAborted();
         if (!canQuery() || !ownsQuery()) {
           throw new Error("Retained shell output queries are unavailable in this session.");
         }
+
         const result = readRetainedOutput(ctx.sessionManager.getBranch(), args.entryId);
+
         return Promise.resolve({
           content: [{ type: "text", text: "Verified retained shell output." }],
           structuredContent: result,
@@ -118,9 +135,14 @@ export function registerIdleTrim(
   };
 
   pi.on("tool_call", (event) => {
-    if (event.toolName === retainedOutputTool && event.parentToolCallId === undefined && ownsQuery()) {
+    if (
+      event.toolName === retainedOutputTool &&
+      event.parentToolCallId === undefined &&
+      ownsQuery()
+    ) {
       return { block: true, reason: "Query retained shell output from inside Code Mode." };
     }
+
     return undefined;
   });
 
@@ -148,6 +170,7 @@ export function registerIdleTrim(
         selectedDiscovery?.(ctx),
         compactShell(),
       );
+
       return Promise.resolve({
         content: [
           { type: "text", text },
@@ -185,15 +208,22 @@ export function registerIdleTrim(
       ctx.isIdle() &&
       !ctx.hasPendingMessages() &&
       !blocked(ctx)
-        ? { session: ctx.sessionManager.getSessionId(), leaf: ctx.sessionManager.getLeafId(), text: event.text }
+        ? {
+            session: ctx.sessionManager.getSessionId(),
+            leaf: ctx.sessionManager.getLeafId(),
+            text: event.text,
+          }
         : undefined;
   });
   pi.on("before_agent_start", (event, ctx) => {
     if (
-      ctx.sessionManager.getBranch().some((entry) => entry.type === "custom" && entry.customType === shellReceiptType)
+      ctx.sessionManager
+        .getBranch()
+        .some((entry) => entry.type === "custom" && entry.customType === shellReceiptType)
     ) {
       registerRetainedOutput();
     }
+
     interactiveRequest =
       input !== undefined &&
       event.messageType === "user" &&
@@ -208,23 +238,54 @@ export function registerIdleTrim(
     request = undefined;
   });
   pi.on("message_end", (event) => {
-    if (event.message.role !== "assistant") return;
+    if (event.message.role !== "assistant") {
+      return;
+    }
+
     observed =
-      request && sameRoute(request.model, event.message) ? { message: event.message, ttlMs: request.ttlMs } : undefined;
+      request && sameRoute(request.model, event.message)
+        ? { message: event.message, ttlMs: request.ttlMs }
+        : undefined;
     request = undefined;
   });
   pi.on("tool_result", (event) => {
-    if (!persistentLead || !compactShell() || event.parentToolCallId !== undefined || event.isError) return;
+    if (
+      !persistentLead ||
+      !compactShell() ||
+      event.parentToolCallId !== undefined ||
+      event.isError
+    ) {
+      return;
+    }
+
     const alias = shellAliases.find(({ tool }) => tool.name === event.toolName)?.tool;
-    if (event.toolName !== "bash" && alias === undefined) return;
+    if (event.toolName !== "bash" && alias === undefined) {
+      return;
+    }
+
     const tools = pi.getAllTools();
     const active = new Set(pi.getActiveTools());
-    if (!operationAvailable("shell", active, tools)) return;
-    if (alias !== undefined && !tools.some((info) => info.name === alias.name && info.parameters === alias.parameters))
+    if (!operationAvailable("shell", active, tools)) {
       return;
+    }
+
+    if (
+      alias !== undefined &&
+      !tools.some((info) => info.name === alias.name && info.parameters === alias.parameters)
+    ) {
+      return;
+    }
+
     const details = event.details;
-    if (typeof details === "object" && details !== null && "truncation" in details && details.truncation !== undefined)
+    if (
+      typeof details === "object" &&
+      details !== null &&
+      "truncation" in details &&
+      details.truncation !== undefined
+    ) {
       return;
+    }
+
     const saved = shellReceipt(event);
     if (saved !== undefined) {
       pi.appendEntry(shellReceiptType, saved);
@@ -239,23 +300,39 @@ export function registerIdleTrim(
     const config = configuration();
     const selected = ctx.model;
     const api: unknown = selected?.api;
-    if (!persistentLead || selected === undefined || typeof api !== "string") return;
+    if (!persistentLead || selected === undefined || typeof api !== "string") {
+      return;
+    }
+
     const model: Model<Api> = { ...selected, api };
-    if (config?.enabled === true) request = { model, ttlMs: requestLifetime(model, config) };
+    if (config?.enabled === true) {
+      request = { model, ttlMs: requestLifetime(model, config) };
+    }
+
     const active = new Set(pi.getActiveTools());
     if (
       !active.has(recoveryTool) ||
-      !pi.getAllTools().some((tool) => tool.name === recoveryTool && tool.parameters === recoveryParameters)
-    )
+      !pi
+        .getAllTools()
+        .some((tool) => tool.name === recoveryTool && tool.parameters === recoveryParameters)
+    ) {
       return;
+    }
+
     const branch = ctx.sessionManager.getBranch();
     const messages = compactShell()
       ? compactShellResults(event.messages, branch, recoveryTool, canQuery() && ownsQuery())
       : event.messages;
     const projection = messages === event.messages ? undefined : { messages };
-    if (config?.enabled !== true) return projection;
+    if (config?.enabled !== true) {
+      return projection;
+    }
+
     const native = refinementContext?.();
-    if (!eligible && omissions.size === 0) return projection;
+    if (!eligible && omissions.size === 0) {
+      return projection;
+    }
+
     observeEdits(branch);
     const verified = new Map<string, boolean>();
     const matchesFile = (project: string, path: string, digest: string) => {
@@ -271,7 +348,14 @@ export function registerIdleTrim(
         if (reads.size > 0) {
           const next = retainArtifactOmissions(
             event.messages,
-            selectOmissions(event.messages, branch, ctx.sessionManager.getCwd(), reads, omissions, native),
+            selectOmissions(
+              event.messages,
+              branch,
+              ctx.sessionManager.getCwd(),
+              reads,
+              omissions,
+              native,
+            ),
             native,
             matchesFile,
           );
@@ -281,16 +365,23 @@ export function registerIdleTrim(
                 ? [{ id: item.entryId, digest: item.artifact.digest }]
                 : [],
             );
-            if (entries.length > 0)
-              pi.appendEntry(artifactOmissionType, { discovery: native.baseline.discovery, entries });
+            if (entries.length > 0) {
+              pi.appendEntry(artifactOmissionType, {
+                discovery: native.baseline.discovery,
+                entries,
+              });
+            }
           }
+
           status.trimmed =
-            trimEffect(next, new Set(Array.from(omissions.values(), (item) => item.entryId))) ?? status.trimmed;
+            trimEffect(next, new Set(Array.from(omissions.values(), (item) => item.entryId))) ??
+            status.trimmed;
           omissions = next;
           preview = undefined;
         }
       }
     }
+
     return omissions.size > 0 ? { messages: applyOmissions(messages, omissions) } : projection;
   });
 
@@ -299,10 +390,16 @@ export function registerIdleTrim(
     const reads = new Set<string>();
     if (operationAvailable("read", active, tools)) {
       reads.add("read");
-      if (readAlias && tools.some((tool) => tool.name === readAlias.name && tool.parameters === readAlias.parameters)) {
+      if (
+        readAlias &&
+        tools.some(
+          (tool) => tool.name === readAlias.name && tool.parameters === readAlias.parameters,
+        )
+      ) {
         reads.add(readAlias.name);
       }
     }
+
     return reads;
   }
 
@@ -319,8 +416,10 @@ export function registerIdleTrim(
       typeof api !== "string" ||
       !ctx.isIdle() ||
       ctx.hasPendingMessages()
-    )
+    ) {
       return undefined;
+    }
+
     const leaf = ctx.sessionManager.getLeafId();
     const route = model.provider + "/" + model.id;
     if (preview?.leaf !== leaf || preview.route !== route) {
@@ -338,9 +437,12 @@ export function registerIdleTrim(
           readTools(active),
           omissions,
         );
-        if (candidates.size > omissions.size) preview.at = expiry;
+        if (candidates.size > omissions.size) {
+          preview.at = expiry;
+        }
       }
     }
+
     return preview.at !== undefined && !blocked(ctx) ? preview.at : undefined;
   };
 }

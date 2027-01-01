@@ -14,7 +14,10 @@ export function digestReceipt(
 ) {
   const value = service.store.get(id),
     receipt = service.store.receipt(value.id, number);
-  if (!receipt) throw new Error("Digest receipt not found");
+  if (!receipt) {
+    throw new Error("Digest receipt not found");
+  }
+
   return {
     receipt: wire(DomainDigestReceiptSchema, {
       id: value.id,
@@ -32,12 +35,14 @@ export function digestReceipt(
             ? undefined
             : tracking.pr(message.participantPRId)
         : tracking.pr(action.prId);
+
       return {
         messageId: message.id,
         actionId: message.actionId,
         submissionId: message.submissionId,
         applicable: service.applicable(message),
-        acknowledgedAtMs: message.acknowledgedAt === undefined ? undefined : BigInt(message.acknowledgedAt),
+        acknowledgedAtMs:
+          message.acknowledgedAt === undefined ? undefined : BigInt(message.acknowledgedAt),
         summary: noticeLabel(
           tracking.inbox.automatic(message).notice ?? {
             version: 1,
@@ -46,7 +51,11 @@ export function digestReceipt(
           },
         ),
         prUrl: pr?.url ?? "",
-        recipientRole: !pr ? "" : pr.ownerAgentId === message.recipientAgentId ? "owner" : "observer",
+        recipientRole: !pr
+          ? ""
+          : pr.ownerAgentId === message.recipientAgentId
+            ? "owner"
+            : "observer",
         ownerAgentId: pr?.ownerAgentId ?? "",
       };
     }),

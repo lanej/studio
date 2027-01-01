@@ -1,6 +1,10 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { parseSessionEntries, SessionManager, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import {
+  parseSessionEntries,
+  SessionManager,
+  type ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import { DelegateActivity, inline } from "./activity.ts";
 import { commit, nameSchema, type Attempt } from "./contracts.ts";
 import { stateHome, unresolved } from "./store.ts";
@@ -20,31 +24,48 @@ export function chooseName(
   const taken = new Set(records.map((record) => specialistName(record).toLowerCase()));
   if (requested !== undefined) {
     const name = nameSchema.parse(requested);
-    if (taken.has(name.toLowerCase())) throw new Error(`${name} already exists. Use ${followup} to continue.`);
+    if (taken.has(name.toLowerCase())) {
+      throw new Error(`${name} already exists. Use ${followup} to continue.`);
+    }
+
     return name;
   }
-  if (!taken.has(role)) return role;
+
+  if (!taken.has(role)) {
+    return role;
+  }
+
   for (let i = 2; ; i++) {
     const name = `${role}_${String(i)}`;
-    if (!taken.has(name)) return name;
+    if (!taken.has(name)) {
+      return name;
+    }
   }
 }
 
 interface Owner {
   cwd: string;
-  sessionManager: Pick<ExtensionContext["sessionManager"], "getSessionId" | "getBranch" | "getSessionFile">;
+  sessionManager: Pick<
+    ExtensionContext["sessionManager"],
+    "getSessionId" | "getBranch" | "getSessionFile"
+  >;
 }
 
 export function belongsToLead(record: Attempt, ctx: Owner): boolean {
   return (
     record.parent === ctx.sessionManager.getSessionId() &&
     record.repository === ctx.cwd &&
-    (record.origin === undefined || ctx.sessionManager.getBranch().some((entry) => entry.id === record.origin))
+    (record.origin === undefined ||
+      ctx.sessionManager.getBranch().some((entry) => entry.id === record.origin))
   );
 }
 
 /** Read-only inventory. Never opens child transcripts or allocates worktrees. */
-export function specialistRoster(records: readonly Attempt[], ctx: Owner, live: readonly DelegateActivity[]) {
+export function specialistRoster(
+  records: readonly Attempt[],
+  ctx: Owner,
+  live: readonly DelegateActivity[],
+) {
   return records
     .filter((record) => belongsToLead(record, ctx))
     .map((record) => {
@@ -52,8 +73,10 @@ export function specialistRoster(records: readonly Attempt[], ctx: Owner, live: 
       const running = agent !== undefined && agent.ended === undefined;
       const name = specialistName(record);
       const saved = record.sessionFile !== undefined && existsSync(record.sessionFile);
-      const checkout = record.worktree !== undefined && existsSync(join(record.worktree.path, ".git"));
+      const checkout =
+        record.worktree !== undefined && existsSync(join(record.worktree.path, ".git"));
       const resumable = !running && !unresolved(record) && saved && checkout;
+
       return {
         id: record.id,
         name,
@@ -71,7 +94,10 @@ export function specialistRoster(records: readonly Attempt[], ctx: Owner, live: 
     })
     .sort((a, b) => {
       const active = Number(b.running) - Number(a.running);
-      if (active !== 0) return active;
+      if (active !== 0) {
+        return active;
+      }
+
       const recent = (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
       return recent !== 0 ? recent : a.name.localeCompare(b.name);
     });
@@ -81,8 +107,17 @@ export type SpecialistRow = ReturnType<typeof specialistRoster>[number];
 
 export function filterSpecialists(rows: readonly SpecialistRow[], query: string) {
   const terms = query.trim().toLowerCase().split(/\s+/u);
+
   return rows.filter((row) => {
-    const searchable = [row.name, row.id, row.assignment, row.role, row.agent_status, row.activity, row.source]
+    const searchable = [
+      row.name,
+      row.id,
+      row.assignment,
+      row.role,
+      row.agent_status,
+      row.activity,
+      row.source,
+    ]
       .join(" ")
       .toLowerCase();
     return terms.every((term) => searchable.includes(term));
@@ -90,14 +125,20 @@ export function filterSpecialists(rows: readonly SpecialistRow[], query: string)
 }
 
 export function filterSpecialistPaths(rows: readonly SpecialistRow[], prefix: string) {
-  if (prefix === "" || prefix === "/root") return rows;
+  if (prefix === "" || prefix === "/root") {
+    return rows;
+  }
+
   const path = prefix.startsWith("/") ? prefix : "/root/" + prefix;
   return rows.filter((row) => row.agent_name === path || row.agent_name.startsWith(path + "/"));
 }
 
 export function matchesSpecialist(record: Attempt, query: string): boolean {
   const key = query.trim().toLowerCase();
-  return specialistName(record).toLowerCase() === key || (key.length >= 4 && record.id.startsWith(key));
+
+  return (
+    specialistName(record).toLowerCase() === key || (key.length >= 4 && record.id.startsWith(key))
+  );
 }
 
 // Validate the saved header without opening a writable Pi session. SessionManager.open
@@ -119,6 +160,7 @@ export function readSpecialist(record: Attempt, ctx: ExtensionContext) {
   ) {
     throw new Error("No saved specialist session belongs to this conversation.");
   }
+
   const entries = parseSessionEntries(readFileSync(file, "utf8"));
   const header = entries[0];
   if (
@@ -130,6 +172,7 @@ export function readSpecialist(record: Attempt, ctx: ExtensionContext) {
   ) {
     throw new Error("The saved specialist session or its parent changed.");
   }
+
   return SessionManager.inMemory(header.cwd, undefined, entries).getBranch();
 }
 
@@ -144,11 +187,15 @@ export function restoreSpecialist(record: Attempt, ctx: ExtensionContext) {
 
 export async function verifyResume(record: Attempt, ctx: ExtensionContext, executable: string) {
   const tree = record.worktree;
-  if (!tree || record.sessionFile === undefined)
+  if (!tree || record.sessionFile === undefined) {
     throw new Error("No saved checkout or transcript for this specialist.");
+  }
+
   readSpecialist(record, ctx);
-  if (!existsSync(join(tree.path, ".git")))
+  if (!existsSync(join(tree.path, ".git"))) {
     throw new Error("The original checkout is unavailable. Start a new specialist.");
+  }
+
   const observed = await observeAllocation(record, executable);
   if (
     observed?.id !== tree.id ||
@@ -158,7 +205,11 @@ export async function verifyResume(record: Attempt, ctx: ExtensionContext, execu
   ) {
     throw new Error("The original checkout is unavailable. Start a new specialist.");
   }
+
   const head = await run("git", ["rev-parse", "--verify", "HEAD"], { cwd: tree.path });
-  if (commit.parse(head.trim()) !== record.source) throw new Error("The specialist’s pinned revision changed.");
+  if (commit.parse(head.trim()) !== record.source) {
+    throw new Error("The specialist’s pinned revision changed.");
+  }
+
   return { worktree: tree, resumeSessionFile: record.sessionFile };
 }

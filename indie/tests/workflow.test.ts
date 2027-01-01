@@ -66,7 +66,10 @@ await test("task containment stays separate from blockers, including missing par
   assert.equal(rows.length, 6);
   assert.match(rows[3]?.warning ?? "", /outside/);
   assert.match(rows[4]?.warning ?? "", /Cyclic/);
-  assert.match(taskDetails(rows[1]?.task ?? { id: "", title: "", status: "" }, "/authority"), /Blocked by: blocker/);
+  assert.match(
+    taskDetails(rows[1]?.task ?? { id: "", title: "", status: "" }, "/authority"),
+    /Blocked by: blocker/,
+  );
   assert.doesNotMatch(
     taskLabel({
       task: { id: "bad", title: "escape\x1b[31m\nnewline", status: "open" },
@@ -80,7 +83,12 @@ await test("search rendering highlights only identifiable source, preserving pre
   await prepareShellSyntax();
   const color = (text: string, language: string) => [`[${language}]${text}`];
   assert.equal(
-    highlightSearchOutput("bash", { command: "sed -n '1,4p' 'src/a file.ts'" }, "const a = 1;", color),
+    highlightSearchOutput(
+      "bash",
+      { command: "sed -n '1,4p' 'src/a file.ts'" },
+      "const a = 1;",
+      color,
+    ),
     "[typescript]const a = 1;",
   );
   const hits = "src/a.ts:9:const a = 1;\nsrc/b.py-8-print(a)\nunknown:2:plain";
@@ -92,14 +100,21 @@ await test("search rendering highlights only identifiable source, preserving pre
     highlightSearchOutput("grep", {}, hits, color),
     "src/a.ts:9:[typescript]const a = 1;\nsrc/b.py-8-[python]print(a)\nunknown:2:plain",
   );
-  assert.equal(highlightSearchOutput("bash", { command: "rg --json needle src" }, hits, color), hits);
-  assert.equal(highlightSearchOutput("bash", { command: "sed -n '1,4p' a.ts | wc" }, "4", color), "4");
+  assert.equal(
+    highlightSearchOutput("bash", { command: "rg --json needle src" }, hits, color),
+    hits,
+  );
+  assert.equal(
+    highlightSearchOutput("bash", { command: "sed -n '1,4p' a.ts | wc" }, "4", color),
+    "4",
+  );
 });
 
 await test("CDPATH output is kept separate from discovered source", async () => {
   await prepareShellSyntax();
   const color = (text: string, language: string) => [`[${language}]${text}`];
-  const render = (command: string, text: string) => highlightSearchOutput("bash", { command }, text, color);
+  const render = (command: string, text: string) =>
+    highlightSearchOutput("bash", { command }, text, color);
   const cd = "cd -- project";
   const unnumbered = "rg value src.ts";
   const numbered = "rg -n value src.ts";
@@ -109,13 +124,18 @@ await test("CDPATH output is kept separate from discovered source", async () => 
   assert.equal(render(`${cd} && ${unnumbered}`, source), `[typescript]${source}`);
   assert.equal(render(`${cd} && ${unnumbered}`, combined), combined);
   assert.equal(render(`${cd} && sed -n '1p' src.ts`, combined), combined);
-  assert.equal(render(`${cd} && ${numbered}`, `${directory}\n2:${source}`), `${directory}\n2:[typescript]${source}`);
+  assert.equal(
+    render(`${cd} && ${numbered}`, `${directory}\n2:${source}`),
+    `${directory}\n2:[typescript]${source}`,
+  );
   const ambiguous = `/work/nested.ts:4:path\n2:${source}`;
   assert.equal(render(`${cd} && ${numbered}`, ambiguous), ambiguous);
-  for (const path of ["./project", "../project", "/work/project"])
+  for (const path of ["./project", "../project", "/work/project"]) {
     assert.equal(render(`cd ${path} && ${unnumbered}`, "// value"), "[typescript]// value");
-  for (const option of ["-", "-P project", '"$target"'])
+  }
+  for (const option of ["-", "-P project", '"$target"']) {
     assert.equal(render(`cd ${option} && ${unnumbered}`, combined), combined);
+  }
 });
 
 await test("compact model names preserve versions, variants, and unknown IDs", () => {
@@ -132,7 +152,10 @@ await test("compact model names preserve versions, variants, and unknown IDs", (
 await test("inline GitHub references retain their exact destinations and line anchors", () => {
   const code = "https://github.com/owner/repo/blob/main/src/driver.ts#L4-L9";
   const issue = "https://github.com/owner/repo/issues/12";
-  const rendered = renderReferences(`See [source](${code}) and ${issue}. Local src/driver.ts:4.`, (text) => text);
+  const rendered = renderReferences(
+    `See [source](${code}) and ${issue}. Local src/driver.ts:4.`,
+    (text) => text,
+  );
   assert.ok(rendered.includes(`\x1b]8;;${code}\x1b\\‹› driver.ts:4–9`));
   assert.ok(rendered.includes(`\x1b]8;;${issue}\x1b\\! owner/repo#12`));
   assert.ok(rendered.endsWith("Local src/driver.ts:4."));
@@ -140,100 +163,125 @@ await test("inline GitHub references retain their exact destinations and line an
   assert.equal(githubLink("https://github.com/owner/repo/pull/1\x1b]8;;malicious"), undefined);
 });
 
-await test("CLI reads the explicitly configured source and dispatch never allocates", { timeout: 30_000 }, async () => {
-  const temporary = await mkdtemp(join(tmpdir(), "studio-workflow-"));
-  let stop: (() => Promise<void>) | undefined;
-  try {
-    const workspace = join(temporary, "authority with spaces");
-    await mkdir(join(workspace, ".beads"), { recursive: true });
-    await writeFile(
-      join(workspace, ".beads/metadata.json"),
-      JSON.stringify({ dolt_mode: "server", dolt_database: "fixture" }),
-    );
-    const capture = join(temporary, "calls.jsonl");
-    const boundary = join(temporary, "native-bd");
-    await writeFile(
-      boundary,
-      `#!/usr/bin/env bun\nimport fs from 'node:fs';\nconst args=process.argv.slice(2); fs.appendFileSync(${JSON.stringify(capture)},JSON.stringify(args)+'\\n');\nif (!args.includes('--readonly') || !args.includes('--sandbox')) process.exit(31);\nif(process.env.BEADS_DIR || process.env.BEADS_DOLT_SERVER_PORT) process.exit(32);\nif(args.includes('sql')) console.log(JSON.stringify([{branch:'main'}]));\nelse if(args.includes('list')) console.log(JSON.stringify([{id:'fixture-1',title:'Task tree',status:'open'}]));\nelse if(args.includes('show')) console.log(JSON.stringify([{id:'fixture-1',title:'Task tree',status:'open',description:'Keep state'}]));\nelse process.exit(33);\n`,
-      { mode: 0o755 },
-    );
-    const config = join(temporary, "config.json");
-    await writeFile(
-      config,
-      JSON.stringify({
-        beads: {
-          workspace,
-          database: "fixture",
-          branch: "main",
-          executable: boundary,
-        },
-      }),
-    );
-    const env = {
-      ...process.env,
-      STUDIO_CONFIG: config,
-      BEADS_DIR: "/wrong-workspace",
-      BEADS_DOLT_SERVER_PORT: "1",
-      STUDIO_PRODUCER_SOCKET: join(temporary, "api.sock"),
-    };
-    const reader = new BeadsReader({ workspace, database: "fixture", branch: "main", executable: boundary });
-    stop = await fixtureProducerSocket(env.STUDIO_PRODUCER_SOCKET, {
-      async accessTaskStore({ operation, taskId }) {
-        const tasks = operation === TaskStoreOperation.GET_NATIVE ? await reader.show(taskId) : await reader.list();
-        return { status: 200, payload: fromJson(ValueSchema, z.json().parse(tasks)) };
-      },
-    });
-    const driver = (...args: string[]) =>
-      execute(join(root, "scripts/indie"), args, {
-        cwd: workspace,
-        env,
-        timeout: 10_000,
+await test(
+  "CLI reads the explicitly configured source and dispatch never allocates",
+  { timeout: 30_000 },
+  async () => {
+    const temporary = await mkdtemp(join(tmpdir(), "studio-workflow-"));
+    let stop: (() => Promise<void>) | undefined;
+    try {
+      const workspace = join(temporary, "authority with spaces");
+      await mkdir(join(workspace, ".beads"), { recursive: true });
+      await writeFile(
+        join(workspace, ".beads/metadata.json"),
+        JSON.stringify({ dolt_mode: "server", dolt_database: "fixture" }),
+      );
+      const capture = join(temporary, "calls.jsonl");
+      const boundary = join(temporary, "native-bd");
+      await writeFile(
+        boundary,
+        `#!/usr/bin/env bun\nimport fs from 'node:fs';\nconst args=process.argv.slice(2); fs.appendFileSync(${JSON.stringify(capture)},JSON.stringify(args)+'\\n');\nif (!args.includes('--readonly') || !args.includes('--sandbox')) process.exit(31);\nif(process.env.BEADS_DIR || process.env.BEADS_DOLT_SERVER_PORT) process.exit(32);\nif(args.includes('sql')) console.log(JSON.stringify([{branch:'main'}]));\nelse if(args.includes('list')) console.log(JSON.stringify([{id:'fixture-1',title:'Task tree',status:'open'}]));\nelse if(args.includes('show')) console.log(JSON.stringify([{id:'fixture-1',title:'Task tree',status:'open',description:'Keep state'}]));\nelse process.exit(33);\n`,
+        { mode: 0o755 },
+      );
+      const config = join(temporary, "config.json");
+      await writeFile(
+        config,
+        JSON.stringify({
+          beads: {
+            workspace,
+            database: "fixture",
+            branch: "main",
+            executable: boundary,
+          },
+        }),
+      );
+      const env = {
+        ...process.env,
+        STUDIO_CONFIG: config,
+        BEADS_DIR: "/wrong-workspace",
+        BEADS_DOLT_SERVER_PORT: "1",
+        STUDIO_PRODUCER_SOCKET: join(temporary, "api.sock"),
+      };
+      const reader = new BeadsReader({
+        workspace,
+        database: "fixture",
+        branch: "main",
+        executable: boundary,
       });
-    assert.match((await driver("--help")).stdout, /^Usage: indie /);
-    const { stdout: effectiveToml } = await driver("config");
-    assert.ok(effectiveToml.startsWith(`# path = ${JSON.stringify(config)}\n`));
-    const effective = TOML.parse(effectiveToml);
-    assert.equal(configSchema.parse(effective).beads?.workspace, workspace);
-    assert.deepEqual(JSON.parse((await driver("config", "--json")).stdout), {
-      path: config,
-      configuration: effective,
-    });
-    const listing = z
-      .object({ workspace: z.string(), tasks: z.array(taskSchema) })
-      .parse(JSON.parse((await driver("tasks", "--json")).stdout));
-    assert.equal(listing.workspace, workspace);
-    assert.equal(listing.tasks[0]?.id, "fixture-1");
-    assert.match((await driver("tasks", "fixture-1")).stdout, /Keep state/);
-    const before = await readFile(capture, "utf8");
-    await assert.rejects(driver("start"), /missing required argument/);
-    assert.equal(await readFile(capture, "utf8"), before, "gated start must not call Beads");
-    await writeFile(config, "invalid config");
-    assert.match((await driver("skill")).stdout, /Indie/);
-    const example = TOML.parse((await driver("config", "--example")).stdout);
-    const installedExample = TOML.parse(await readFile(join(root, "config.example.toml"), "utf8"));
-    const publishedDefaults = z.object({
-      lead: z.object({ tools: z.object({ codemode: z.boolean(), web_access: z.boolean() }) }),
-      integrations: z.object({ zellij: z.object({ promptPane: z.string() }) }),
-    });
-    for (const [source, value] of [
-      ["effective defaults", effective],
-      ["indie config --example", example],
-      ["config.example.toml", installedExample],
-    ] as const) {
-      const defaults = publishedDefaults.parse(value);
-      assert.equal(defaults.lead.tools.codemode, true, `${source} should enable lead codemode`);
-      assert.equal(defaults.lead.tools.web_access, true, `${source} should enable lead web access`);
-      assert.equal(defaults.integrations.zellij.promptPane, "tiled", `${source} should tile the prompt editor`);
+      stop = await fixtureProducerSocket(env.STUDIO_PRODUCER_SOCKET, {
+        async accessTaskStore({ operation, taskId }) {
+          const tasks =
+            operation === TaskStoreOperation.GET_NATIVE
+              ? await reader.show(taskId)
+              : await reader.list();
+          return { status: 200, payload: fromJson(ValueSchema, z.json().parse(tasks)) };
+        },
+      });
+      const driver = (...args: string[]) =>
+        execute(join(root, "scripts/indie"), args, {
+          cwd: workspace,
+          env,
+          timeout: 10_000,
+        });
+      assert.match((await driver("--help")).stdout, /^Usage: indie /);
+      const { stdout: effectiveToml } = await driver("config");
+      assert.ok(effectiveToml.startsWith(`# path = ${JSON.stringify(config)}\n`));
+      const effective = TOML.parse(effectiveToml);
+      assert.equal(configSchema.parse(effective).beads?.workspace, workspace);
+      assert.deepEqual(JSON.parse((await driver("config", "--json")).stdout), {
+        path: config,
+        configuration: effective,
+      });
+      const listing = z
+        .object({ workspace: z.string(), tasks: z.array(taskSchema) })
+        .parse(JSON.parse((await driver("tasks", "--json")).stdout));
+      assert.equal(listing.workspace, workspace);
+      assert.equal(listing.tasks[0]?.id, "fixture-1");
+      assert.match((await driver("tasks", "fixture-1")).stdout, /Keep state/);
+      const before = await readFile(capture, "utf8");
+      await assert.rejects(driver("start"), /missing required argument/);
+      assert.equal(await readFile(capture, "utf8"), before, "gated start must not call Beads");
+      await writeFile(config, "invalid config");
+      assert.match((await driver("skill")).stdout, /Indie/);
+      const example = TOML.parse((await driver("config", "--example")).stdout);
+      const installedExample = TOML.parse(
+        await readFile(join(root, "config.example.toml"), "utf8"),
+      );
+      const publishedDefaults = z.object({
+        lead: z.object({ tools: z.object({ codemode: z.boolean(), web_access: z.boolean() }) }),
+        integrations: z.object({ zellij: z.object({ promptPane: z.string() }) }),
+      });
+      for (const [source, value] of [
+        ["effective defaults", effective],
+        ["indie config --example", example],
+        ["config.example.toml", installedExample],
+      ] as const) {
+        const defaults = publishedDefaults.parse(value);
+        assert.equal(defaults.lead.tools.codemode, true, `${source} should enable lead codemode`);
+        assert.equal(
+          defaults.lead.tools.web_access,
+          true,
+          `${source} should enable lead web access`,
+        );
+        assert.equal(
+          defaults.integrations.zellij.promptPane,
+          "tiled",
+          `${source} should tile the prompt editor`,
+        );
+      }
+      assert.equal(configSchema.parse(example).profile?.lead.reasoning, "high");
+      assert.deepEqual(JSON.parse((await driver("config", "--example", "--json")).stdout), example);
+      await assert.rejects(
+        driver("config", "--example", "--pi-models"),
+        /cannot be used with option/,
+      );
+      await assert.rejects(driver("tasks"), /Cannot load/);
+    } finally {
+      await stop?.();
+      await rm(temporary, { recursive: true, force: true });
     }
-    assert.equal(configSchema.parse(example).profile?.lead.reasoning, "high");
-    assert.deepEqual(JSON.parse((await driver("config", "--example", "--json")).stdout), example);
-    await assert.rejects(driver("config", "--example", "--pi-models"), /cannot be used with option/);
-    await assert.rejects(driver("tasks"), /Cannot load/);
-  } finally {
-    await stop?.();
-    await rm(temporary, { recursive: true, force: true });
-  }
-});
+  },
+);
 
 await test(
   "environment-backed entrypoints preserve directory, Pi arguments and exit status",
@@ -244,16 +292,21 @@ await test(
       const bundle = join(temporary, "bundle");
       const checkout = join(temporary, "project with spaces");
       const host = join(bundle, "node_modules/@earendil-works/pi-coding-agent/dist");
-      for (const path of [host, checkout, join(bundle, "scripts"), join(bundle, "resources")])
+      for (const path of [host, checkout, join(bundle, "scripts"), join(bundle, "resources")]) {
         await mkdir(path, { recursive: true });
+      }
       await execute(process.execPath, ["scripts/prepare-delegation.mjs"], {
         cwd: root,
         timeout: 10_000,
       });
-      await execute(process.execPath, ["build", "--target=bun", "cli.ts", "--outfile", join(bundle, "cli.ts")], {
-        cwd: root,
-        timeout: 30_000,
-      });
+      await execute(
+        process.execPath,
+        ["build", "--target=bun", "cli.ts", "--outfile", join(bundle, "cli.ts")],
+        {
+          cwd: root,
+          timeout: 30_000,
+        },
+      );
       for (const name of ["pi", "indie", "runtime.mjs"]) {
         await copyFile(join(root, "scripts", name), join(bundle, "scripts", name));
         await chmod(join(bundle, "scripts", name), 0o755);
@@ -267,8 +320,18 @@ await test(
       const configFile = join(temporary, "config.json");
       const lead = { provider: "bedrock-mantle", model: "bedrock-model", reasoning: "high" };
       const worker = { provider: "openai-codex", model: "subscription-model", reasoning: "low" };
-      await writeFile(configFile, JSON.stringify({ profile: { lead, worker, reviewer: lead, explorer: worker } }));
-      const defaults = ["--provider", lead.provider, "--model", lead.model, "--thinking", lead.reasoning];
+      await writeFile(
+        configFile,
+        JSON.stringify({ profile: { lead, worker, reviewer: lead, explorer: worker } }),
+      );
+      const defaults = [
+        "--provider",
+        lead.provider,
+        "--model",
+        lead.model,
+        "--thinking",
+        lead.reasoning,
+      ];
       const launch = (args: string[], exit = "0") =>
         execute(join(bundle, "scripts/indie"), args, {
           cwd: checkout,
@@ -291,10 +354,18 @@ await test(
         });
       }
       await assert.rejects(launch(["lead"], "23"), { code: 23 });
-      await assert.rejects(launch(["start", "fixture", "--profile", "work"]), /unknown option '--profile'/u);
+      await assert.rejects(
+        launch(["start", "fixture", "--profile", "work"]),
+        /unknown option '--profile'/u,
+      );
       await writeFile(configFile, JSON.stringify({ profiles: { work: { lead, worker } } }));
       await assert.rejects(launch([]), /Move your model settings into the global profile/u);
-      for (const forwarded of [["--help"], ["--version"], ["--list-models", "gpt"], ["--export", "session.jsonl"]]) {
+      for (const forwarded of [
+        ["--help"],
+        ["--version"],
+        ["--list-models", "gpt"],
+        ["--export", "session.jsonl"],
+      ]) {
         const { stdout } = await launch(["lead", "--", ...forwarded]);
         const observed: unknown = JSON.parse(stdout);
         assert.deepEqual(observed, {
@@ -307,7 +378,10 @@ await test(
         ["--", "--help"],
         ["--name", "--version"],
       ]) {
-        await assert.rejects(launch(["lead", "--", ...forwarded]), /Move your model settings into the global profile/u);
+        await assert.rejects(
+          launch(["lead", "--", ...forwarded]),
+          /Move your model settings into the global profile/u,
+        );
       }
     } finally {
       await rm(temporary, { recursive: true, force: true });
@@ -423,7 +497,10 @@ await test("opt-in registration preserves local settings and is idempotent", asy
     await mkdir(join(upgradeAgent, "themes"), { recursive: true });
     await mkdir(join(previous, "resources"), { recursive: true });
     await writeFile(join(previous, "resources/theme.json"), "{}");
-    await symlink(join(previous, "resources/theme.json"), join(upgradeAgent, "themes/dotfiles.json"));
+    await symlink(
+      join(previous, "resources/theme.json"),
+      join(upgradeAgent, "themes/dotfiles.json"),
+    );
     const upgradeSettings = {
       theme: "dotfiles",
       defaultModel: "keep-model",
@@ -454,10 +531,15 @@ await test("opt-in registration preserves local settings and is idempotent", asy
       );
     const upgradeThemes = join(upgradeAgent, "themes");
     const upgradeTheme = join(upgradeThemes, "dotfiles.json");
-    if (process.getuid?.() !== 0) await chmod(upgradeThemes, 0o500);
+    if (process.getuid?.() !== 0) {
+      await chmod(upgradeThemes, 0o500);
+    }
+
     try {
       await upgrade();
-      if (process.getuid?.() !== 0) assert.equal(await readlink(upgradeTheme), join(previous, "resources/theme.json"));
+      if (process.getuid?.() !== 0) {
+        assert.equal(await readlink(upgradeTheme), join(previous, "resources/theme.json"));
+      }
     } finally {
       await chmod(upgradeThemes, 0o700);
     }
@@ -472,7 +554,8 @@ await test("opt-in registration preserves local settings and is idempotent", asy
     assert.equal(await readFile(join(previous, "resources/theme.json"), "utf8"), "{}");
     const ownership = z.object({ packages: z.array(z.string()) });
     assert.deepEqual(
-      ownership.parse(JSON.parse(await readFile(join(upgradeAgent, "studio-package.json"), "utf8"))).packages,
+      ownership.parse(JSON.parse(await readFile(join(upgradeAgent, "studio-package.json"), "utf8")))
+        .packages,
       [previous, root.replace(/\/$/, "")],
     );
     await upgrade();
@@ -489,7 +572,9 @@ await test("opt-in registration preserves local settings and is idempotent", asy
 });
 
 await test("Indie uses the Publisher key and carries forward settings from the Octo alias", () => {
-  const old = configSchema.parse({ integrations: { octo: { enabled: true, executable: "octo-manager" } } });
+  const old = configSchema.parse({
+    integrations: { octo: { enabled: true, executable: "octo-manager" } },
+  });
   assert.deepEqual(old.integrations.publisher, { enabled: true, executable: "publisher" });
   const both = configSchema.parse({
     integrations: {
@@ -498,7 +583,9 @@ await test("Indie uses the Publisher key and carries forward settings from the O
     },
   });
   assert.deepEqual(both.integrations.publisher, { enabled: false, executable: "publisher" });
-  const custom = configSchema.parse({ integrations: { octo: { executable: "/old/custom-publisher" } } });
+  const custom = configSchema.parse({
+    integrations: { octo: { executable: "/old/custom-publisher" } },
+  });
   assert.equal(custom.integrations.publisher.executable, "/old/custom-publisher");
   assert.equal(configSchema.parse({}).integrations.publisher.enabled, false);
 });
@@ -509,7 +596,9 @@ await test("optional integrations stay inactive until enabled and fail before ef
     const config = join(temporary, "config.json");
     const marker = join(temporary, "unexpected-effect");
     const executable = join(temporary, "integration");
-    await writeFile(executable, `#!/bin/sh\nprintf called >> "${marker}"\nexit 99\n`, { mode: 0o755 });
+    await writeFile(executable, `#!/bin/sh\nprintf called >> "${marker}"\nexit 99\n`, {
+      mode: 0o755,
+    });
     const invoke = (...args: string[]) =>
       execute(join(root, "scripts/indie"), args, {
         cwd: temporary,
@@ -536,12 +625,19 @@ await test("optional integrations stay inactive until enabled and fail before ef
           available: z.literal(true),
           paths: z.array(z.string()),
         }),
-        integrations: z.record(z.string(), z.object({ enabled: z.boolean(), available: z.boolean() })),
+        integrations: z.record(
+          z.string(),
+          z.object({ enabled: z.boolean(), available: z.boolean() }),
+        ),
       })
       .parse(JSON.parse((await invoke("doctor")).stdout));
-    assert.ok(report.resources.paths.includes(fileURLToPath(import.meta.resolve("@lanej/copydesk/neovim"))));
     assert.ok(
-      Object.values(report.integrations).every((integration) => !integration.enabled && !integration.available),
+      report.resources.paths.includes(fileURLToPath(import.meta.resolve("@lanej/copydesk/neovim"))),
+    );
+    assert.ok(
+      Object.values(report.integrations).every(
+        (integration) => !integration.enabled && !integration.available,
+      ),
     );
     await assert.rejects(invoke("start", "fixture"), /Enable integrations.zellij.enabled/);
     await writeFile(
@@ -552,7 +648,10 @@ await test("optional integrations stay inactive until enabled and fail before ef
         },
       }),
     );
-    await assert.rejects(invoke("start", "fixture"), /Install .*missing or configure integrations.zellij.executable/);
+    await assert.rejects(
+      invoke("start", "fixture"),
+      /Install .*missing or configure integrations.zellij.executable/,
+    );
     await assert.rejects(invoke("doctor"));
     await assert.rejects(readFile(marker), /ENOENT/);
     await assert.rejects(readFile(join(temporary, "state/attempts.sqlite")), /ENOENT/);
@@ -576,8 +675,9 @@ await test("launchers ignore checkout Bun preloads and dotenv before the host en
       join(bundle, "scripts"),
       join(bundle, "resources"),
       join(temporary, "bin"),
-    ])
+    ]) {
       await mkdir(path, { recursive: true });
+    }
     const preload = join(checkout, "preload.ts");
     await writeFile(
       preload,

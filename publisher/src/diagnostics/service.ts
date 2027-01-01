@@ -32,7 +32,9 @@ export class CaptureError extends Error {
 }
 
 export class PerformanceDiagnostics {
-  private active: { capture: PerformanceCapture; recorder: Recorder; timer: NodeJS.Timeout } | undefined;
+  private active:
+    | { capture: PerformanceCapture; recorder: Recorder; timer: NodeJS.Timeout }
+    | undefined;
   private last: PerformanceCapture | undefined;
   private root: string;
 
@@ -44,7 +46,10 @@ export class PerformanceDiagnostics {
   }
 
   private file(id: string): string {
-    if (!/^[a-f0-9]{32}$/u.test(id)) throw new CaptureError("Invalid capture ID", "invalid");
+    if (!/^[a-f0-9]{32}$/u.test(id)) {
+      throw new CaptureError("Invalid capture ID", "invalid");
+    }
+
     return join(this.root, id + ".json");
   }
 
@@ -53,22 +58,29 @@ export class PerformanceDiagnostics {
       try {
         mkdirSync(path, { mode: 0o700 });
       } catch (error) {
-        if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+        if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) {
+          throw error;
+        }
       }
       const stat = lstatSync(path);
-      if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0)
+      if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0) {
         throw new Error("Unsafe diagnostics directory");
+      }
     }
   }
 
   private save(capture: PerformanceCapture, initial = false): void {
     const data = toJsonString(PerformanceCaptureSchema, capture);
-    if (Buffer.byteLength(data) > maximumFileBytes) throw new Error("Capture exceeds artifact bound");
+    if (Buffer.byteLength(data) > maximumFileBytes) {
+      throw new Error("Capture exceeds artifact bound");
+    }
+
     const file = this.file(capture.id);
     if (initial) {
       writeFileSync(file, data, { mode: 0o600, flag: "wx" });
       return;
     }
+
     const partial = file + "." + randomUUID() + ".partial";
     try {
       writeFileSync(partial, data, { mode: 0o600, flag: "wx" });
@@ -89,26 +101,40 @@ export class PerformanceDiagnostics {
       !Number.isInteger(durationMs) ||
       durationMs < 1000 ||
       durationMs > 300000
-    )
+    ) {
       throw new CaptureError(
         "Capture requires a request ID of 1–200 characters and duration of 1000–300000 ms",
         "invalid",
       );
+    }
+
     const id = createHash("sha256").update(requestId).digest("hex").slice(0, 32);
     try {
       const existing = this.get(id);
-      if (existing.requestId !== requestId || existing.durationMs !== durationMs)
-        throw new CaptureError("Capture request ID already used with different options", "conflict");
+      if (existing.requestId !== requestId || existing.durationMs !== durationMs) {
+        throw new CaptureError(
+          "Capture request ID already used with different options",
+          "conflict",
+        );
+      }
+
       return existing;
     } catch (error) {
-      if (!(error instanceof CaptureError && error.kind === "missing")) throw error;
+      if (!(error instanceof CaptureError && error.kind === "missing")) {
+        throw error;
+      }
     }
-    if (this.active) throw new CaptureError("Capture already active: " + this.active.capture.id, "conflict");
-    if (!this.supported())
+    if (this.active) {
+      throw new CaptureError("Capture already active: " + this.active.capture.id, "conflict");
+    }
+
+    if (!this.supported()) {
       throw new CaptureError(
         "Runtime does not publish sqlite.db.query events; install a supported native build",
         "unsupported",
       );
+    }
+
     const capture = create(PerformanceCaptureSchema, {
       id,
       requestId,
@@ -147,8 +173,14 @@ export class PerformanceDiagnostics {
 
   get(id: string): PerformanceCapture {
     const file = this.file(id);
-    if (this.active?.capture.id === id) return this.active.capture;
-    if (this.last?.id === id) return this.last;
+    if (this.active?.capture.id === id) {
+      return this.active.capture;
+    }
+
+    if (this.last?.id === id) {
+      return this.last;
+    }
+
     let fd: number | undefined;
     try {
       // Do not follow a substituted artifact or accept a FIFO/device as a report.
@@ -159,8 +191,10 @@ export class PerformanceDiagnostics {
         stat.uid !== process.getuid?.() ||
         (stat.mode & 0o077) !== 0 ||
         stat.size > maximumFileBytes
-      )
+      ) {
         throw new Error("Unsafe artifact");
+      }
+
       const capture = fromJsonString(PerformanceCaptureSchema, readFileSync(fd, "utf8"));
       if (
         capture.id !== id ||
@@ -168,19 +202,26 @@ export class PerformanceDiagnostics {
         capture.durationMs < 1000 ||
         capture.durationMs > 300000 ||
         capture.state === State.UNSPECIFIED
-      )
+      ) {
         throw new Error("Invalid artifact");
+      }
+
       if (capture.state === State.COLLECTING) {
         capture.state = State.INTERRUPTED;
         capture.detail = "Owning recorder is no longer running; no terminal report was saved";
       }
+
       return capture;
     } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
         throw new CaptureError("Capture not found", "missing");
+      }
+
       throw new CaptureError("Cannot read a valid private capture artifact", "storage");
     } finally {
-      if (fd !== undefined) closeSync(fd);
+      if (fd !== undefined) {
+        closeSync(fd);
+      }
     }
   }
 
@@ -191,7 +232,10 @@ export class PerformanceDiagnostics {
 
   private finish(state: State): PerformanceCapture {
     const active = this.active;
-    if (!active) throw new Error("No active capture");
+    if (!active) {
+      throw new Error("No active capture");
+    }
+
     clearTimeout(active.timer);
     active.capture.report = active.recorder.stop();
     active.capture.endedAtMs = BigInt(Date.now());
@@ -202,12 +246,15 @@ export class PerformanceDiagnostics {
       this.save(active.capture);
     } catch {
       active.capture.state = State.FAILED;
-      active.capture.detail = "Terminal artifact write failed; report retained only until the next capture or restart";
+      active.capture.detail =
+        "Terminal artifact write failed; report retained only until the next capture or restart";
     }
     return active.capture;
   }
 
   close(): void {
-    if (this.active) this.finish(State.STOPPED);
+    if (this.active) {
+      this.finish(State.STOPPED);
+    }
   }
 }

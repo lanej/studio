@@ -22,15 +22,29 @@ import reportFixture from "./fixtures/viewrule-comparison/after/report.json" wit
 const fixture = fileURLToPath(new URL("./fixtures/viewrule-comparison", import.meta.url));
 const commit = (root: string, ...args: string[]) => {
   const result = Bun.spawnSync(
-    ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args],
+    [
+      "git",
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
     { cwd: root, stdout: "pipe", stderr: "pipe" },
   );
-  if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr.toString());
+  }
+
   return result.stdout.toString().trim();
 };
+
 async function json(file: string, value: unknown) {
   await writeFile(file, JSON.stringify(value) + "\n");
 }
+
 async function setup(root: string) {
   commit(root, "init", "-q");
   await mkdir(join(root, "src"));
@@ -50,10 +64,14 @@ async function setup(root: string) {
   commit(root, "add", "src", "bench");
   commit(root, "commit", "-qm", "change");
   const briefing = await reviewPlan(root, base, "HEAD");
-  if (briefing.kind !== "review_briefing") throw new Error("Expected briefing");
+  if (briefing.kind !== "review_briefing") {
+    throw new Error("Expected briefing");
+  }
+
   expect(briefing.evidenceContracts.map(({ id }) => id)).toEqual(["web-ui", "performance"]);
   return { base, briefing };
 }
+
 function run(root: string, base: string, ...args: string[]) {
   const result = Bun.spawnSync(
     [
@@ -73,8 +91,14 @@ function run(root: string, base: string, ...args: string[]) {
       env: { ...process.env, OCTO_MANAGER_AGENT: "0", PUBLISHER_AGENT: "0" },
     },
   );
-  return { exit: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+
+  return {
+    exit: result.exitCode,
+    stdout: result.stdout.toString(),
+    stderr: result.stderr.toString(),
+  };
 }
+
 const references = {
   "before/capture-1.png": "https://example.com/before-desktop.png",
   "after/capture-1.png": "https://example.com/after-desktop.png",
@@ -138,11 +162,18 @@ test("generic evidence preserves typed booleans and links and escapes literal Ma
   });
   const result = renderEvidenceManifest(context, manifest);
   expect(result.complete).toBe(true);
-  expect(result.markdown).toContain("literal &#124; &#91;test&#93; &#60;tag&#62; &#38; value | true");
-  expect(result.markdown).toContain("[test result &#91;full&#93;](<https://example.com/test(log)?a=1&b=2>)");
+  expect(result.markdown).toContain(
+    "literal &#124; &#91;test&#93; &#60;tag&#62; &#38; value | true",
+  );
+  expect(result.markdown).toContain(
+    "[test result &#91;full&#93;](<https://example.com/test(log)?a=1&b=2>)",
+  );
   const table = manifest.tables[0];
   const row = table?.rows[0];
-  if (table === undefined || row === undefined) throw new Error("Missing manifest");
+  if (table === undefined || row === undefined) {
+    throw new Error("Missing manifest");
+  }
+
   const withPass = (Passed: string | boolean) => ({
     ...manifest,
     tables: [{ ...table, rows: [{ ...row, Passed }] }],
@@ -180,8 +211,13 @@ test("Viewrule comparison and generic performance producer compose into the actu
         ],
       },
     });
-    expect(view.manifest.tables[0]?.rows.map(({ Viewport }) => Viewport)).toEqual(["desktop", "mobile"]);
-    expect(view.markdown).toContain("![Screenshot: Orders desktop before](<https://example.com/before-desktop.png>)");
+    expect(view.manifest.tables[0]?.rows.map(({ Viewport }) => Viewport)).toEqual([
+      "desktop",
+      "mobile",
+    ]);
+    expect(view.markdown).toContain(
+      "![Screenshot: Orders desktop before](<https://example.com/before-desktop.png>)",
+    );
     const cli = run(root, base, "--producer", "viewrule", "--producer-input", input);
     expect(cli.exit, cli.stdout + cli.stderr).toBe(0);
     const fromCLI: unknown = JSON.parse(cli.stdout);
@@ -234,35 +270,66 @@ test("Viewrule comparison and generic performance producer compose into the actu
       ],
     });
     const plan = await reviewPlan(root, base, "HEAD", assessment);
-    if (plan.kind !== "review_plan") throw new Error("Expected review plan");
-    const body = ["The orders interface is updated with lower processing latency.", view.markdown, perf.markdown].join(
-      "\n\n",
-    );
+    if (plan.kind !== "review_plan") {
+      throw new Error("Expected review plan");
+    }
+
+    const body = [
+      "The orders interface is updated with lower processing latency.",
+      view.markdown,
+      perf.markdown,
+    ].join("\n\n");
     expect(checkReviewDescription(plan, body).errors).toEqual([]);
     expect(checkReviewDescription(plan, view.markdown).valid).toBe(false);
     expect(
       checkReviewDescription(
         plan,
-        ["The orders interface is updated with lower processing latency.", view.markdown].join("\n\n"),
+        ["The orders interface is updated with lower processing latency.", view.markdown].join(
+          "\n\n",
+        ),
       ).valid,
     ).toBe(false);
 
-    const combined = { ...view.manifest, tables: [...view.manifest.tables, ...perf.manifest.tables] };
-    expect(renderEvidenceManifest(briefing, combined)).toMatchObject({ complete: true, remainingContracts: [] });
-    const stale = { ...performance, revision: { ...briefing.revision, policyDigest: "0".repeat(64) } };
+    const combined = {
+      ...view.manifest,
+      tables: [...view.manifest.tables, ...perf.manifest.tables],
+    };
+    expect(renderEvidenceManifest(briefing, combined)).toMatchObject({
+      complete: true,
+      remainingContracts: [],
+    });
+    const stale = {
+      ...performance,
+      revision: { ...briefing.revision, policyDigest: "0".repeat(64) },
+    };
     expect(() => renderEvidenceManifest(briefing, stale)).toThrow("policyDigest");
     expect(() =>
-      renderEvidenceManifest(briefing, { ...combined, tables: [...combined.tables, ...view.manifest.tables] }),
+      renderEvidenceManifest(briefing, {
+        ...combined,
+        tables: [...combined.tables, ...view.manifest.tables],
+      }),
     ).toThrow("each evidence table once");
     const table = view.manifest.tables[0];
-    if (table === undefined) throw new Error("Expected web table");
+    if (table === undefined) {
+      throw new Error("Expected web table");
+    }
+
     const desktop = table.rows[0];
-    if (desktop === undefined) throw new Error("Expected desktop row");
+    if (desktop === undefined) {
+      throw new Error("Expected desktop row");
+    }
+
     expect(() =>
-      renderEvidenceManifest(briefing, { ...view.manifest, tables: [{ ...table, rows: [desktop, desktop] }] }),
+      renderEvidenceManifest(briefing, {
+        ...view.manifest,
+        tables: [{ ...table, rows: [desktop, desktop] }],
+      }),
     ).toThrow('Viewport="mobile"');
     expect(() =>
-      renderEvidenceManifest(briefing, { ...view.manifest, tables: [{ ...table, contractId: "untriggered" }] }),
+      renderEvidenceManifest(briefing, {
+        ...view.manifest,
+        tables: [{ ...table, contractId: "untriggered" }],
+      }),
     ).toThrow("No triggered evidence table");
     expect(() =>
       renderEvidenceManifest(briefing, {
@@ -282,7 +349,12 @@ test("Viewrule comparison and generic performance producer compose into the actu
         tables: [
           {
             ...table,
-            rows: [{ ...desktop, Before: { url: "https://secret@example.com/one.png", label: "unsafe image" } }],
+            rows: [
+              {
+                ...desktop,
+                Before: { url: "https://secret@example.com/one.png", label: "unsafe image" },
+              },
+            ],
           },
         ],
       }),
@@ -321,7 +393,10 @@ test("Viewrule adapter rejects stale, missing, tampered and failing evidence wit
     await json(input, request);
     const damaged = structuredClone(comparisonFixture);
     const mobile = damaged.states[1];
-    if (mobile === undefined) throw new Error("Missing fixture");
+    if (mobile === undefined) {
+      throw new Error("Missing fixture");
+    }
+
     mobile.comparable = false;
     // An empty reasons array in the fixture is inferred as never[]; replace the state with a gap.
     await json(comparison, {
@@ -359,7 +434,11 @@ test("Viewrule adapter rejects stale, missing, tampered and failing evidence wit
     });
     expect(produce).toThrow("predates the baseline");
     await cp(join(fixture, "comparison.json"), comparison);
-    await json(report, { ...reportFixture, status: "fail", summary: { ...reportFixture.summary, errors: 1 } });
+    await json(report, {
+      ...reportFixture,
+      status: "fail",
+      summary: { ...reportFixture.summary, errors: 1 },
+    });
     expect(produce).toThrow("report does not match");
     const digest = createHash("sha256")
       .update(await readFile(report))
@@ -434,19 +513,33 @@ test("personal evidence uses private worktree policy and local Viewrule captures
         },
       ],
     };
-    const completeManifest = { ...result.manifest, tables: [...result.manifest.tables, ...performance.tables] };
+    const completeManifest = {
+      ...result.manifest,
+      tables: [...result.manifest.tables, ...performance.tables],
+    };
     const manifestFile = join(root, ".git", "personal-manifest.json");
     await json(manifestFile, completeManifest);
-    expect(run(root, base, "--personal", "--require-complete", "--manifest", manifestFile).exit).toBe(0);
+    expect(
+      run(root, base, "--personal", "--require-complete", "--manifest", manifestFile).exit,
+    ).toBe(0);
 
     expect(JSON.stringify(result.manifest)).toContain("file://");
     expect(
-      run(root, base, "--personal", "--require-complete", "--producer", "viewrule", "--producer-input", input).exit,
+      run(
+        root,
+        base,
+        "--personal",
+        "--require-complete",
+        "--producer",
+        "viewrule",
+        "--producer-input",
+        input,
+      ).exit,
     ).not.toBe(0);
     expect(() => renderEvidenceManifest(briefing, result.manifest)).toThrow("revision");
-    expect(() => renderEvidenceManifest(briefing, { ...result.manifest, revision: briefing.revision })).toThrow(
-      "HTTPS",
-    );
+    expect(() =>
+      renderEvidenceManifest(briefing, { ...result.manifest, revision: briefing.revision }),
+    ).toThrow("HTTPS");
     await writeFile(policyPath, (await readFile(policyPath, "utf8")) + "\n");
     const updated = await personalEvidencePlan(root, base, "HEAD");
     expect(updated.revision.policyDigest).not.toBe(plan.revision.policyDigest);

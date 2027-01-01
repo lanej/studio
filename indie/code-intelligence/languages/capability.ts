@@ -8,7 +8,10 @@ export type CapabilityStatus<Backend extends string> =
       readonly reason: string;
     };
 
-export type DeclaredCapability<Backend extends string> = Exclude<CapabilityStatus<Backend>, { state: "not-declared" }>;
+export type DeclaredCapability<Backend extends string> = Exclude<
+  CapabilityStatus<Backend>,
+  { state: "not-declared" }
+>;
 
 export function failureReason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

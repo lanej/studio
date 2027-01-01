@@ -58,11 +58,15 @@ const sage = z
   .parse(await readJson(join(root, "resources/sage-terminal-ui.json")));
 const { roles } = sage;
 const colorFile = "sage-midnight.json";
-const theme = z.object({ colors: rolesSchema }).parse(await readJson(join(root, "resources", colorFile))).colors;
+const theme = z
+  .object({ colors: rolesSchema })
+  .parse(await readJson(join(root, "resources", colorFile))).colors;
+
 function requireGlyph(value: string | undefined): string {
   assert(value !== undefined, "Missing Sage task glyph");
   return value;
 }
+
 const selection = requireGlyph(sage.symbols["ui.selection"]);
 const running = requireGlyph(sage.states["execution.running"]);
 const open = requireGlyph(sage.symbols["task.open"]);
@@ -134,10 +138,16 @@ const dailyTasks = [
     dependencies: [{ id: "daily-1.1", dependency_type: "blocks" }],
   },
 ];
-const panelTasks = reviewMode ? reviewTasks : dailyTasks.map((task) => ({ ...task, metadata: {}, revision: "r1" }));
+const panelTasks = reviewMode
+  ? reviewTasks
+  : dailyTasks.map((task) => ({ ...task, metadata: {}, revision: "r1" }));
 const listing = (items: typeof panelTasks) => ({ status: 200, body: { items, has_more: false } });
 const unavailable = { status: 503, body: { code: "unavailable", reason: "Service unavailable" } };
-const observations = { reads: 0, responses: 0, page: listing(panelTasks) as { status: number; body: unknown } };
+const observations = {
+  reads: 0,
+  responses: 0,
+  page: listing(panelTasks) as { status: number; body: unknown },
+};
 let issueReadGate: Promise<undefined> | undefined;
 let providerFailure: unknown;
 
@@ -149,6 +159,7 @@ function answer(content: z.infer<typeof completionSchema>): string {
     assert(messageText(user).includes(reviewQuestion), messageText(user));
     return reviewAnswer;
   }
+
   const prompt = messages
     .filter((message) => message.role === "system")
     .map(messageText)
@@ -158,10 +169,19 @@ function answer(content: z.infer<typeof completionSchema>): string {
   assert(title !== undefined, prompt);
   const resumed = messageText(user).includes("Resume Morris discovery");
   if (title === "Explore independently") {
-    const context = messages.map(messageText).find((message) => message.startsWith("Current saved discovery\n")) ?? "";
-    assert(messages.map(messageText).join("\n").includes("Keep the lead free for research"), context);
-    if (resumed) assert(context.includes("Operator answer · After review"), context);
+    const context =
+      messages
+        .map(messageText)
+        .find((message) => message.startsWith("Current saved discovery\n")) ?? "";
+    assert(
+      messages.map(messageText).join("\n").includes("Keep the lead free for research"),
+      context,
+    );
+    if (resumed) {
+      assert(context.includes("Operator answer · After review"), context);
+    }
   }
+
   return `${resumed ? "Discovery resumed" : "Discovery remains open"}: ${title}.`;
 }
 
@@ -174,20 +194,27 @@ const server = Bun.serve({
         observations.responses++;
         return complete({ content: answer(completionSchema.parse(await request.json())) });
       }
+
       const path = new URL(request.url).pathname;
       if (path === "/v0/beads/issues") {
         observations.reads++;
         await issueReadGate;
         return Response.json(observations.page.body, { status: observations.page.status });
       }
-      if (path === "/v0/beads/context")
+
+      if (path === "/v0/beads/context") {
         return Response.json({
           project_id: reviewProject,
           backend: "dolt",
           dolt_mode: "server",
           capabilities: ["project.enforce", "issues.get", "issues.create", "issues.update"],
         });
-      if (path === "/v0/beads/dependencies") return Response.json({ items: [], missing: [] });
+      }
+
+      if (path === "/v0/beads/dependencies") {
+        return Response.json({ items: [], missing: [] });
+      }
+
       const task = panelTasks.find(({ id }) => path === `/v0/beads/issues/${id}`);
       return task === undefined ? Response.json({}, { status: 404 }) : Response.json(task);
     } catch (error) {
@@ -204,10 +231,12 @@ async function capture(terminal: PiTerminal, name: string, startAt?: string): Pr
   const { screen } = terminal;
   const lines = screen.display;
   const occupied = lines.flatMap((line, row) => (line.trim() === "" ? [] : [row]));
-  const start = startAt === undefined ? (occupied[0] ?? 0) : lines.findIndex((line) => line.includes(startAt));
+  const start =
+    startAt === undefined ? (occupied[0] ?? 0) : lines.findIndex((line) => line.includes(startAt));
   const firstRow = reviewMode ? 0 : Math.max(0, start - 1);
   const lastRow = reviewMode ? screen.rows : Math.min(screen.rows, (occupied.at(-1) ?? 0) + 2);
-  const filename = reviewMode && screen.columns === wide.columns ? name : `${name}-${String(screen.columns)}`;
+  const filename =
+    reviewMode && screen.columns === wide.columns ? name : `${name}-${String(screen.columns)}`;
   const staging = await mkdtemp(join(output, ".capture-"));
   try {
     await screen.writePng(join(staging, `${filename}.png`), {
@@ -247,7 +276,9 @@ function seedDiscovery(store: Discoveries, project: string, workspace: string) {
   const draft = {
     objective: "Keep the lead free for research",
     scope: ["Independent discovery"],
-    requirements: [{ id: "R1", outcome: "Review proposed work", acceptance: "No tasks before approval" }],
+    requirements: [
+      { id: "R1", outcome: "Review proposed work", acceptance: "No tasks before approval" },
+    ],
     decisions: [decision],
     blockingQuestions: ["When should work begin?"],
   };
@@ -302,7 +333,13 @@ function seedDiscovery(store: Discoveries, project: string, workspace: string) {
         ...draft,
         blockingQuestions: [],
         decisions: [
-          { ...decision, basis: "decided", evidence: "After review", disposition: "resolved", uncertainty: "None" },
+          {
+            ...decision,
+            basis: "decided",
+            evidence: "After review",
+            disposition: "resolved",
+            uncertainty: "None",
+          },
           {
             id: "D2",
             decision: "Integrate locally without publishing a PR.",
@@ -438,8 +475,13 @@ async function waitAll(terminal: PiTerminal, ...labels: string[]): Promise<void>
 }
 
 async function scrollTo(terminal: PiTerminal, text: string, limit = 24): Promise<void> {
-  for (let index = 0; index < limit && !terminal.text().includes(text); index++) await terminal.send("j");
-  await terminal.wait(() => terminal.text().includes(text), `Missing ${JSON.stringify(text)} after scrolling`);
+  for (let index = 0; index < limit && !terminal.text().includes(text); index++) {
+    await terminal.send("j");
+  }
+  await terminal.wait(
+    () => terminal.text().includes(text),
+    `Missing ${JSON.stringify(text)} after scrolling`,
+  );
 }
 
 async function checkLeadStartup(terminal: PiTerminal): Promise<void> {
@@ -448,7 +490,9 @@ async function checkLeadStartup(terminal: PiTerminal): Promise<void> {
     () => {
       const seen = new Set<string>();
       for (const [row, line] of screen.display.entries()) {
-        for (const block of line.matchAll(/[▀-▟]/gu)) seen.add(screen.cell(row, block.index).fg);
+        for (const block of line.matchAll(/[▀-▟]/gu)) {
+          seen.add(screen.cell(row, block.index).fg);
+        }
       }
       return bladeColors.every((color) => seen.has(color));
     },
@@ -474,13 +518,27 @@ async function exerciseReview(terminal: PiTerminal): Promise<void> {
   await terminal.send("/tasks\r");
   await terminal.contains("No tasks yet");
   const empty = terminal.text();
-  for (const label of ["Tasks · Beads", "Tasks added in Beads"]) assert(empty.includes(label), empty);
-  if (showHints) assert(empty.includes("Esc close"), empty);
-  for (const label of [reviewProject, "Review finding", "Changes requested", ...reviewTasks.map(({ title }) => title)])
+  for (const label of ["Tasks · Beads", "Tasks added in Beads"]) {
+    assert(empty.includes(label), empty);
+  }
+  if (showHints) {
+    assert(empty.includes("Esc close"), empty);
+  }
+
+  for (const label of [
+    reviewProject,
+    "Review finding",
+    "Changes requested",
+    ...reviewTasks.map(({ title }) => title),
+  ]) {
     assert(!empty.includes(label), empty);
+  }
   await capture(terminal, "task-empty");
   await terminal.send(escapeKey);
-  await terminal.wait(() => !terminal.text().includes("No tasks yet"), "Escape did not close the empty panel");
+  await terminal.wait(
+    () => !terminal.text().includes("No tasks yet"),
+    "Escape did not close the empty panel",
+  );
 
   observations.page = listing(reviewTasks);
   await terminal.send("preserved lead draft");
@@ -490,11 +548,17 @@ async function exerciseReview(terminal: PiTerminal): Promise<void> {
   try {
     await terminal.send(taskShortcut);
     await terminal.contains("Loading…");
-    await terminal.wait(() => observations.reads > before.reads, "Tasks did not attempt a service read");
+    await terminal.wait(
+      () => observations.reads > before.reads,
+      "Tasks did not attempt a service read",
+    );
     await terminal.send("j\r");
     await terminal.pump(200);
     await terminal.send(escapeKey);
-    await terminal.wait(() => !terminal.text().includes("Loading…"), "Loading panel did not dismiss");
+    await terminal.wait(
+      () => !terminal.text().includes("Loading…"),
+      "Loading panel did not dismiss",
+    );
   } finally {
     issueReadGate = undefined;
     release.resolve(undefined);
@@ -504,7 +568,10 @@ async function exerciseReview(terminal: PiTerminal): Promise<void> {
   assert(!browserOpen(), terminal.text());
   await terminal.send(taskShortcut);
   await waitAll(terminal, "Diff presentation", "Tasks · Beads");
-  if (showHints) await terminal.contains("Enter inspect");
+  if (showHints) {
+    await terminal.contains("Enter inspect");
+  }
+
   assert(selected("Diff presentation"), terminal.text());
   await capture(terminal, "task-status-panel");
   await terminal.send("\x1bt");
@@ -525,7 +592,10 @@ async function exerciseReview(terminal: PiTerminal): Promise<void> {
   await terminal.send("\x15");
   const responses = observations.responses;
   await terminal.send(`${reviewQuestion}\r`);
-  await terminal.wait(() => observations.responses > responses, "Lead input did not return to the provider");
+  await terminal.wait(
+    () => observations.responses > responses,
+    "Lead input did not return to the provider",
+  );
   await terminal.pump(500);
   observations.page = listing(reviewTasks);
   await terminal.send("/tasks\r");
@@ -534,13 +604,29 @@ async function exerciseReview(terminal: PiTerminal): Promise<void> {
     await waitAll(terminal, "Enter inspect", "z refresh");
     assert(!terminal.text().includes("r refresh"), terminal.text());
   }
+
   const reads = observations.reads;
   await terminal.send("z");
-  await terminal.wait(() => observations.reads > reads, "Configured refresh did not reach the service");
+  await terminal.wait(
+    () => observations.reads > reads,
+    "Configured refresh did not reach the service",
+  );
   await terminal.send("j\r");
-  await waitAll(terminal, "Inline replacements", "The reviewer found:", "chooseLayout()", "renderDiff()");
-  for (const label of ["Changes requested", "Reviewing", "activation/extension.ts", 'Extension "'])
+  await waitAll(
+    terminal,
+    "Inline replacements",
+    "The reviewer found:",
+    "chooseLayout()",
+    "renderDiff()",
+  );
+  for (const label of [
+    "Changes requested",
+    "Reviewing",
+    "activation/extension.ts",
+    'Extension "',
+  ]) {
     assert(!terminal.text().includes(label), terminal.text());
+  }
   await capture(terminal, "task-readability-review");
   await terminal.send("\t\t\t\r");
   await scrollTo(terminal, "refs/studio/results/native-local");
@@ -561,20 +647,32 @@ async function exerciseReview(terminal: PiTerminal): Promise<void> {
   await terminal.send("/tasks ui-12.1\r");
   await terminal.contains("The reviewer found:");
   await terminal.send(left);
-  await terminal.wait(() => selected("Inline replacements"), "Task list did not restore the inspected selection");
+  await terminal.wait(
+    () => selected("Inline replacements"),
+    "Task list did not restore the inspected selection",
+  );
   await terminal.send(escapeKey);
   await terminal.wait(() => !browserOpen(), "Task list did not dismiss");
   await terminal.send("/tasks ui-12.1\r");
   await terminal.contains("The reviewer found:");
   const compact = terminal.screen.rows === narrow.rows;
   // The outage notice sits in the task footer below the fixed dock at 60×20.
-  if (compact) await terminal.resize(narrow.columns, 26);
+  if (compact) {
+    await terminal.resize(narrow.columns, 26);
+  }
+
   observations.page = unavailable;
   await waitAll(terminal, "Beads HTTP 503", "Inline replacements");
   await capture(terminal, "task-status-unavailable");
   observations.page = listing(reviewTasks);
-  await terminal.wait(() => !terminal.text().includes("Beads HTTP 503"), "Task status did not recover");
-  if (compact) await terminal.resize(narrow.columns, narrow.rows);
+  await terminal.wait(
+    () => !terminal.text().includes("Beads HTTP 503"),
+    "Task status did not recover",
+  );
+  if (compact) {
+    await terminal.resize(narrow.columns, narrow.rows);
+  }
+
   await terminal.send(escapeKey);
   await terminal.pump(300);
   const finalReads = observations.reads;
@@ -615,7 +713,9 @@ async function exerciseTitles(
   for (const title of [undefined, "Fix the runtime handoff", "list", "new Another topic"]) {
     const name = title ?? "Discovery";
     titles.push(name);
-    await terminal.send(title === undefined ? "/morris --markdown\r" : `/morris --markdown ${title}\r`);
+    await terminal.send(
+      title === undefined ? "/morris --markdown\r" : `/morris --markdown ${title}\r`,
+    );
     await terminal.contains(`Discovery remains open: ${name}.`);
     const records = store.list(design).reverse();
     assert.deepEqual(
@@ -636,8 +736,12 @@ async function exerciseTitles(
   await terminal.send("/discoveries\r");
   await terminal.contains("#1 Discovery");
   assert(terminal.text().includes("Fix the runtime handoff"), terminal.text());
-  for (const record of records) assert(!terminal.text().includes(record.id), terminal.text());
-  for (let index = 1; index < titles.length; index++) await terminal.send(down);
+  for (const record of records) {
+    assert(!terminal.text().includes(record.id), terminal.text());
+  }
+  for (let index = 1; index < titles.length; index++) {
+    await terminal.send(down);
+  }
   await terminal.send("\r");
   await terminal.pump(300);
   await terminal.send("/discoveries\r");
@@ -646,13 +750,22 @@ async function exerciseTitles(
   await terminal.send(escapeKey);
   await terminal.send("/morris\r");
   await terminal.contains("Discovery resumed: Discovery.");
-  assert.deepEqual(store.list(design).reverse(), records, "Selecting and resuming must preserve records");
+  assert.deepEqual(
+    store.list(design).reverse(),
+    records,
+    "Selecting and resuming must preserve records",
+  );
   await terminal.send(`/morris --markdown ${discovery}\r`);
   await terminal.contains(`Discovery remains open: ${discovery}.`);
   const literal = store.list(design).reverse();
   assert.deepEqual(literal.slice(0, -1), records);
   const last = literal.at(-1);
-  assert(last?.title === discovery && last.id !== discovery && last.graph === undefined && last.approved === undefined);
+  assert(
+    last?.title === discovery &&
+      last.id !== discovery &&
+      last.graph === undefined &&
+      last.approved === undefined,
+  );
 }
 
 async function exerciseDiscovery(
@@ -664,15 +777,22 @@ async function exerciseDiscovery(
   const { changedFiles, addedLines, removedLines, untrackedFiles, branch } = statusSymbols;
   const counts = `${changedFiles} 1 ${addedLines} 2 ${removedLines} 1 ${untrackedFiles} 1`;
   await terminal.contains(counts);
-  const footer = terminal.screen.display.find((line) => line.includes("tiny") && line.includes("dotfiles"));
+  const footer = terminal.screen.display.find(
+    (line) => line.includes("tiny") && line.includes("dotfiles"),
+  );
   assert(
-    footer !== undefined && visibleWidth(footer) === columns && footer.includes(`${branch} main ${counts}`),
+    footer !== undefined &&
+      visibleWidth(footer) === columns &&
+      footer.includes(`${branch} main ${counts}`),
     terminal.text(),
   );
   await capture(terminal, "daily-driver");
   const fullLine = "x".repeat(columns - 2);
   await terminal.send(`${fullLine}end`);
-  await terminal.wait(() => terminal.text().includes(` ${fullLine} \n end`), "Expected one cell around wrapped input");
+  await terminal.wait(
+    () => terminal.text().includes(` ${fullLine} \n end`),
+    "Expected one cell around wrapped input",
+  );
   await terminal.send("\x15");
   await terminal.send("/panes\r");
   await terminal.contains("Studio panes");
@@ -688,11 +808,13 @@ async function exerciseDiscovery(
   await terminal.send("/discoveries\r");
   await terminal.contains("Select a saved discovery");
   assert(
-    terminal.text().includes("#3 Explore independently") && terminal.text().includes("#2 Explore independently"),
+    terminal.text().includes("#3 Explore independently") &&
+      terminal.text().includes("#2 Explore independently"),
     terminal.text(),
   );
-  for (const noise of [ids.discovery, ids.ready, "Foreign discovery"])
+  for (const noise of [ids.discovery, ids.ready, "Foreign discovery"]) {
     assert(!terminal.text().includes(noise), terminal.text());
+  }
   await terminal.send(down);
   await terminal.send("\r");
   await terminal.pump(300);
@@ -707,7 +829,10 @@ async function exerciseDiscovery(
     await capture(terminal, "discovery-question");
     await terminal.contains(hideWorkspace);
     await terminal.send(workspaceKey);
-    await terminal.wait(() => !terminal.text().includes(hideWorkspace), "Decision workspace did not hide");
+    await terminal.wait(
+      () => !terminal.text().includes(hideWorkspace),
+      "Decision workspace did not hide",
+    );
     await terminal.send(workspaceKey);
     await waitAll(terminal, "When should work begin?", hideWorkspace);
     await terminal.send("jj");
@@ -717,15 +842,22 @@ async function exerciseDiscovery(
     await terminal.send("unsent-decision-answer");
     await terminal.contains("unsent-decision-answer");
     await terminal.send(workspaceKey);
-    await terminal.wait(() => !terminal.text().includes(hideWorkspace), "Typed decision did not hide");
+    await terminal.wait(
+      () => !terminal.text().includes(hideWorkspace),
+      "Typed decision did not hide",
+    );
     await terminal.send(workspaceKey);
     await waitAll(terminal, "unsent-decision-answer", hideWorkspace);
     await terminal.send(escapeKey);
-    await terminal.wait(() => !terminal.text().includes(hideWorkspace), "Typed decision did not close");
+    await terminal.wait(
+      () => !terminal.text().includes(hideWorkspace),
+      "Typed decision did not close",
+    );
     await terminal.send("/morris\r");
     await waitAll(terminal, "When should work begin?", hideWorkspace);
     await terminal.send("\r");
   }
+
   await terminal.contains("Discovery resumed: Explore independently.");
   const record = store.get(ids.discovery);
   assert.equal(record.specification?.exchange?.answer?.text, "After review");
@@ -742,8 +874,12 @@ async function exerciseDiscovery(
   assert(!terminal.text().includes("Wave 2"), terminal.text());
   await capture(terminal, "discovery-breakdown");
   await terminal.send("j");
-  if (columns === wide.columns) await waitAll(terminal, "Keep lead available", "Work starts after review");
-  else assert(!terminal.text().includes("Work starts after review"), terminal.text());
+  if (columns === wide.columns) {
+    await waitAll(terminal, "Keep lead available", "Work starts after review");
+  } else {
+    assert(!terminal.text().includes("Work starts after review"), terminal.text());
+  }
+
   await terminal.send("\r");
   await waitAll(terminal, "Check the review flow", "Work starts after review");
   await scrollTo(terminal, "Proposed requirements", 12);
@@ -769,7 +905,10 @@ async function exerciseDiscovery(
   await terminal.pump(100);
   assert.equal(terminal.screen.rowText(workspaceFooter).trim(), hideWorkspace, terminal.text());
   await terminal.send(workspacePress + workspaceRelease);
-  await terminal.wait(() => !terminal.text().includes(hideWorkspace), "Breakdown workspace did not hide");
+  await terminal.wait(
+    () => !terminal.text().includes(hideWorkspace),
+    "Breakdown workspace did not hide",
+  );
   assert.equal(terminal.screen.findText(leadFooterRow, "¶ Morris").length, 1, terminal.text());
   assert(leadFooter().includes(reopenWorkspace), terminal.text());
   await terminal.send("unsent-workspace-draft");
@@ -780,11 +919,17 @@ async function exerciseDiscovery(
   await terminal.send(escapeKey);
   await terminal.contains("Enter details");
   await terminal.send(escapeKey);
-  await terminal.wait(() => !terminal.text().includes(hideWorkspace), "Breakdown workspace did not close");
+  await terminal.wait(
+    () => !terminal.text().includes(hideWorkspace),
+    "Breakdown workspace did not close",
+  );
   await terminal.contains("unsent-workspace-draft");
   await terminal.send("\x15");
   await terminal.send("/attendance unattended\r");
-  await terminal.wait(() => /¶ Morris.*Unattended/u.test(leadFooter()), "Morris did not report unattended mode");
+  await terminal.wait(
+    () => /¶ Morris.*Unattended/u.test(leadFooter()),
+    "Morris did not report unattended mode",
+  );
   await terminal.send("/attendance attended\r");
   await terminal.wait(
     () => leadFooter().includes("¶ Morris") && !leadFooter().includes("Unattended"),
@@ -804,26 +949,41 @@ async function exerciseDiscovery(
   await terminal.send("/morris-status spec\r");
   await waitAll(terminal, "Morris v1", "Keep the lead free for research", hideWorkspace);
   await terminal.send(workspaceKey);
-  await terminal.wait(() => !terminal.text().includes(hideWorkspace), "Specification workspace did not hide");
+  await terminal.wait(
+    () => !terminal.text().includes(hideWorkspace),
+    "Specification workspace did not hide",
+  );
   await terminal.send(workspaceKey);
   await waitAll(terminal, "Morris v1", "Keep the lead free for research", hideWorkspace);
   await terminal.send(escapeKey);
-  await terminal.wait(() => !terminal.text().includes("Morris v1"), "Specification status did not close");
+  await terminal.wait(
+    () => !terminal.text().includes("Morris v1"),
+    "Specification status did not close",
+  );
   if (columns === wide.columns) {
     await terminal.send("/spec-freeze\r");
     await terminal.contains("Freeze specification");
-    for (let action = 0; action < 12 && store.get(ids.ready).specification?.status !== SpecStatus.Frozen; action++) {
+    for (
+      let action = 0;
+      action < 12 && store.get(ids.ready).specification?.status !== SpecStatus.Frozen;
+      action++
+    ) {
       await terminal.send("\r");
       await terminal.pump(200);
     }
     await terminal.pump(500);
   }
+
   const ready = store.get(ids.ready);
   assert.equal(ready.specification?.status, SpecStatus.Frozen);
   assert.equal(ready.graph, undefined);
 }
 
-async function exerciseTasksAndArchives(terminal: PiTerminal, archive: string, originalArchive: Buffer): Promise<void> {
+async function exerciseTasksAndArchives(
+  terminal: PiTerminal,
+  archive: string,
+  originalArchive: Buffer,
+): Promise<void> {
   const { screen } = terminal;
   await restoreTranscript(terminal);
   await terminal.send("/tasks\r");
@@ -847,8 +1007,9 @@ async function exerciseTasksAndArchives(terminal: PiTerminal, archive: string, o
     "Warning: Extension",
     "idle compact",
     "escape/ctrl+c",
-  ])
+  ]) {
     assert(!terminal.text().includes(noise), terminal.text());
+  }
   const containsAccent = screen.display.some((_, y) =>
     Array.from({ length: screen.columns }, (__, x) => screen.cell(y, x)).some(
       ({ fg }) => fg.toUpperCase() === roles["accent"]?.replace(/^#/u, ""),
@@ -865,21 +1026,33 @@ async function exerciseTasksAndArchives(terminal: PiTerminal, archive: string, o
       theme["userMessageBg"]?.replace(/^#/u, ""),
     );
   }
+
   await capture(terminal, "tasks");
-  if (screen.columns === wide.columns) await terminal.contains("Enter inspect");
+  if (screen.columns === wide.columns) {
+    await terminal.contains("Enter inspect");
+  }
+
   await terminal.send("j\r");
   await waitAll(terminal, "Brief & acceptance", "Execution evidence");
-  assert(!terminal.text().includes("Preserve drafts") && !terminal.text().includes("daily-1"), terminal.text());
+  assert(
+    !terminal.text().includes("Preserve drafts") && !terminal.text().includes("daily-1"),
+    terminal.text(),
+  );
   await capture(terminal, "task-inspector");
   for (let index = 0; index < 8; index++) {
     await terminal.send("\t");
-    if (terminal.text().includes("› ▸ Brief & acceptance")) break;
+    if (terminal.text().includes("› ▸ Brief & acceptance")) {
+      break;
+    }
   }
   await terminal.send("\r");
   await terminal.pump(300);
   await scrollTo(terminal, "Preserve drafts", 12);
   await capture(terminal, "task-brief");
-  const focus = () => screen.display.some((line) => line.includes(`${selection} `) && line.includes("Idle compaction"));
+  const focus = () =>
+    screen.display.some(
+      (line) => line.includes(`${selection} `) && line.includes("Idle compaction"),
+    );
   await terminal.send(left);
   await terminal.wait(focus, "Task inspector did not restore selection");
   await terminal.send("r");
@@ -901,7 +1074,10 @@ async function exerciseTasksAndArchives(terminal: PiTerminal, archive: string, o
   await terminal.send(escapeKey);
   await terminal.contains("→ Archive run");
   await terminal.send(escapeKey);
-  await terminal.wait(() => !terminal.text().includes("→ Archive run"), "Archive search did not close");
+  await terminal.wait(
+    () => !terminal.text().includes("→ Archive run"),
+    "Archive search did not close",
+  );
   await terminal.send("/archives Damaged\r");
   await terminal.contains("→ Damaged entry");
   await terminal.send("\r");
@@ -909,13 +1085,17 @@ async function exerciseTasksAndArchives(terminal: PiTerminal, archive: string, o
   await terminal.send(escapeKey);
   await terminal.contains("→ Damaged entry");
   await terminal.send(escapeKey);
-  await terminal.wait(() => !terminal.text().includes("→ Damaged entry"), "Damaged archive search did not close");
+  await terminal.wait(
+    () => !terminal.text().includes("→ Damaged entry"),
+    "Damaged archive search did not close",
+  );
   assert.deepEqual(await readFile(archive), originalArchive);
 
   await terminal.send("!echo remember-cobalt\r");
   await terminal.contains("remember-cobalt");
   await terminal.send("/cd ../../design\r");
-  const footer = () => screen.display.some((line) => line.includes("~/design") && line.includes("tiny"));
+  const footer = () =>
+    screen.display.some((line) => line.includes("~/design") && line.includes("tiny"));
   await terminal.wait(footer, "Working directory did not change");
   await restoreTranscript(terminal);
   await terminal.contains("remember-cobalt");
@@ -934,11 +1114,16 @@ try {
   const workspace = join(home, "beads");
   await mkdir(design);
   await mkdir(join(workspace, ".beads"), { recursive: true });
-  await writeJson(join(workspace, ".beads/metadata.json"), { dolt_mode: "server", dolt_database: "fixture" });
+  await writeJson(join(workspace, ".beads/metadata.json"), {
+    dolt_mode: "server",
+    dolt_database: "fixture",
+  });
 
   const boundary = join(home, "bd");
   const cli = join(home, "beads-fixture.ts");
-  await writeFile(boundary, `#!/bin/sh\nexec "${process.execPath}" --no-env-file "${cli}" "$@"\n`, { mode: 0o755 });
+  await writeFile(boundary, `#!/bin/sh\nexec "${process.execPath}" --no-env-file "${cli}" "$@"\n`, {
+    mode: 0o755,
+  });
   await writeFile(
     cli,
     `
@@ -954,7 +1139,10 @@ else if (args.includes("show")) console.log(JSON.stringify(items.filter(({id}) =
   await mkdir(dirname(join(home, projectName)), { recursive: true });
   const config = reviewMode
     ? {
-        beadsService: { projectId: "11e82880-80f1-4f5a-8939-c29914929522", url: "http://127.0.0.1:1" },
+        beadsService: {
+          projectId: "11e82880-80f1-4f5a-8939-c29914929522",
+          url: "http://127.0.0.1:1",
+        },
         keybindings: { lead: { openTasks: "ctrl+," }, tasks: { refresh: "z" } },
       }
     : {
@@ -966,23 +1154,27 @@ else if (args.includes("show")) console.log(JSON.stringify(items.filter(({id}) =
     port,
     config,
   });
-  for (const kind of ["CACHE", "CONFIG", "DATA", "STATE"])
+  for (const kind of ["CACHE", "CONFIG", "DATA", "STATE"]) {
     env[`XDG_${kind}_HOME`] = join(home, `xdg-${kind.toLowerCase()}`);
+  }
   const settingsPath = join(agent, "settings.json");
   const settings = z.looseObject({}).parse(await readJson(settingsPath));
   await writeJson(settingsPath, {
     ...settings,
     retry: { enabled: false, maxRetries: 0 },
   });
-  if (!reviewMode)
+  if (!reviewMode) {
     await writeJson(join(agent, "keybindings.json"), {
       "tui.editor.cursorLineStart": ["home", "ctrl+a", "ctrl+space"],
     });
+  }
 
   const archive = join(agent, "session-archive.db");
   const db = new Database(archive);
   try {
-    db.run("CREATE TABLE sessions(id TEXT PRIMARY KEY, name TEXT, cwd TEXT, first_message TEXT, archived_at INTEGER)");
+    db.run(
+      "CREATE TABLE sessions(id TEXT PRIMARY KEY, name TEXT, cwd TEXT, first_message TEXT, archived_at INTEGER)",
+    );
     db.run("CREATE TABLE session_data(session_id TEXT PRIMARY KEY, jsonl_gzip BLOB)");
     const session = db.query("INSERT INTO sessions VALUES (?,?,?,?,?)");
     session.run("first", "Archive run", "/fixture", "Preserved dialogue", 2);
@@ -991,7 +1183,12 @@ else if (args.includes("show")) console.log(JSON.stringify(items.filter(({id}) =
     insert.run(
       "first",
       Bun.gzipSync(
-        Buffer.from(JSON.stringify({ type: "message", message: { role: "user", content: "Preserved dialogue" } })),
+        Buffer.from(
+          JSON.stringify({
+            type: "message",
+            message: { role: "user", content: "Preserved dialogue" },
+          }),
+        ),
       ),
     );
     insert.run("second", Buffer.from("corrupt"));
@@ -1027,25 +1224,44 @@ else if (args.includes("show")) console.log(JSON.stringify(items.filter(({id}) =
   const store = new Discoveries(state);
   try {
     const seeded = seedDiscovery(store, project, workspace);
-    if (reviewMode) seedReviews(state);
+    if (reviewMode) {
+      seedReviews(state);
+    }
+
     const scenarios = [
       { ...wide, project },
       { ...narrow, project },
     ];
-    if (!reviewMode) scenarios.unshift({ ...wide, project: design });
+    if (!reviewMode) {
+      scenarios.unshift({ ...wide, project: design });
+    }
+
     for (const scenario of scenarios) {
-      const terminal = new PiTerminal({ ...scenario, env: { ...env, PI_IMAGE_PROTOCOL: "none" }, output });
+      const terminal = new PiTerminal({
+        ...scenario,
+        env: { ...env, PI_IMAGE_PROTOCOL: "none" },
+        output,
+      });
       try {
         await checkLeadStartup(terminal);
-        if (reviewMode) await exerciseReview(terminal);
-        else if (scenario.project === design) await exerciseTitles(terminal, store, design, seeded.discovery);
-        else {
+        if (reviewMode) {
+          await exerciseReview(terminal);
+        } else if (scenario.project === design) {
+          await exerciseTitles(terminal, store, design, seeded.discovery);
+        } else {
           await exerciseDiscovery(terminal, store, seeded);
-          if (!discoveryOnly) await exerciseTasksAndArchives(terminal, archive, originalArchive);
+          if (!discoveryOnly) {
+            await exerciseTasksAndArchives(terminal, archive, originalArchive);
+          }
         }
       } catch (error) {
-        if (providerFailure !== undefined)
-          throw new AggregateError([error, providerFailure], "Native Pi and the loopback fixture failed");
+        if (providerFailure !== undefined) {
+          throw new AggregateError(
+            [error, providerFailure],
+            "Native Pi and the loopback fixture failed",
+          );
+        }
+
         throw error;
       } finally {
         try {
@@ -1063,8 +1279,11 @@ else if (args.includes("show")) console.log(JSON.stringify(items.filter(({id}) =
       ? "Native task review, focus restore, refresh, delivery evidence, and outage recovery passed at 80 and 60 columns."
       : `Native discovery title entry, cancellation, saved-answer resume, and breakdown review passed at ${String(wide.columns)} and 60 columns.`,
   );
-  if (!reviewMode && !discoveryOnly)
-    console.log("Native task selection, archive browsing, directory switching, and draft entry passed.");
+  if (!reviewMode && !discoveryOnly) {
+    console.log(
+      "Native task selection, archive browsing, directory switching, and draft entry passed.",
+    );
+  }
 } finally {
   await server.stop(true);
   await rm(home, { recursive: true, force: true });

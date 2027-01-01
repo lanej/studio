@@ -23,6 +23,7 @@ export const deliveryPolicySchema = z.discriminatedUnion("pullRequests", [
     merge: pullRequestMergeSchema,
   }),
 ]);
+
 export type DeliveryPolicy = z.infer<typeof deliveryPolicySchema>;
 
 export const deliveryPolicyParameter = Type.Optional(
@@ -31,7 +32,11 @@ export const deliveryPolicyParameter = Type.Optional(
       decisionId: Type.String({
         description: "The decision recording the source of the PR and merge rules",
       }),
-      pullRequests: Type.Union([Type.Literal("none"), Type.Literal("per-bead"), Type.Literal("selected")]),
+      pullRequests: Type.Union([
+        Type.Literal("none"),
+        Type.Literal("per-bead"),
+        Type.Literal("selected"),
+      ]),
       publish: Type.Optional(
         Type.Array(Type.String(), {
           description: "For selected only, the exact keys of the beads that produce PRs",
@@ -51,7 +56,8 @@ export const deliveryPolicyParameter = Type.Optional(
       ),
     },
     {
-      description: "Record the evidenced publication arrangement. Omit while the delivery decision is open.",
+      description:
+        "Record the evidenced publication arrangement. Omit while the delivery decision is open.",
     },
   ),
 );
@@ -61,7 +67,10 @@ export function draftDeliveryPolicy(draft: LeadSpecification["draft"]): Delivery
 }
 
 export function deliveryPolicyText(policy: DeliveryPolicy): string {
-  if (policy.pullRequests === "none") return `Local integration for every bead · ${policy.decisionId}`;
+  if (policy.pullRequests === "none") {
+    return `Local integration for every bead · ${policy.decisionId}`;
+  }
+
   const publish =
     policy.pullRequests === "per-bead"
       ? "Open one PR per bead"

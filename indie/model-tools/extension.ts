@@ -1,7 +1,18 @@
-import type { ExtensionAPI, ExtensionContext, ToolDefinition, ToolInfo } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  ToolDefinition,
+  ToolInfo,
+} from "@earendil-works/pi-coding-agent";
 import { getCapabilities } from "@earendil-works/pi-tui";
 import { claudeDiagramTool, diagramDefinition, diagramTool } from "../diagram/extension.ts";
-import { insightTool, claudeInsightTool, svgTool, svgDefinition, claudeSvgTool } from "../diagram/svg-tool.ts";
+import {
+  insightTool,
+  claudeInsightTool,
+  svgTool,
+  svgDefinition,
+  claudeSvgTool,
+} from "../diagram/svg-tool.ts";
 import { claudeMermaidTool, mermaidDefinition, mermaidTool } from "../diagram/mermaid-tool.ts";
 import { claudeDialect } from "./dialects/claude.ts";
 import { codexDialect } from "./dialects/codex.ts";
@@ -9,6 +20,7 @@ import { type CodingOperation, operationAvailable, replacedTools } from "./polic
 import { modelToolRenderers, type ToolDisplay } from "./rendering.ts";
 
 type Dialect = "claude" | "codex";
+
 interface Binding {
   operation: CodingOperation;
   tool: ToolDefinition;
@@ -26,7 +38,9 @@ const dialects: {
 
 // Catalog IDs identify the model even when the provider is a Bedrock or OpenRouter route.
 export function toolDialect(modelId: string | undefined): Dialect | undefined {
-  return modelId === undefined ? undefined : dialects.find((dialect) => dialect.matches.test(modelId))?.name;
+  return modelId === undefined
+    ? undefined
+    : dialects.find((dialect) => dialect.matches.test(modelId))?.name;
 }
 
 interface DiagramAlias {
@@ -37,8 +51,18 @@ interface DiagramAlias {
 }
 
 const diagramAliases: readonly DiagramAlias[] = [
-  { dialect: "claude", operation: "diagram", canonical: insightTool, tool: svgDefinition(claudeInsightTool) },
-  { dialect: "claude", operation: "diagram", canonical: svgTool, tool: svgDefinition(claudeSvgTool) },
+  {
+    dialect: "claude",
+    operation: "diagram",
+    canonical: insightTool,
+    tool: svgDefinition(claudeInsightTool),
+  },
+  {
+    dialect: "claude",
+    operation: "diagram",
+    canonical: svgTool,
+    tool: svgDefinition(claudeSvgTool),
+  },
   {
     dialect: "claude",
     operation: "diagram",
@@ -52,7 +76,9 @@ const diagramAliases: readonly DiagramAlias[] = [
     tool: mermaidDefinition(claudeMermaidTool),
   },
 ];
+
 type ModelTool = (Binding & { dialect: Dialect }) | DiagramAlias;
+
 const codingTools: ModelTool[] = dialects.flatMap((dialect) =>
   dialect.tools.map((binding) => ({ ...binding, dialect: dialect.name })),
 );
@@ -70,13 +96,25 @@ function diagramSource(entry: DiagramAlias, tools: readonly ToolInfo[]) {
 function ownsDiagramAlias(entry: DiagramAlias, tools: readonly ToolInfo[]): boolean {
   const base = diagramSource(entry, tools);
   const alias = tools.find((info) => info.name === entry.tool.name);
-  return base !== undefined && alias?.parameters === base.parameters && alias.sourceInfo === base.sourceInfo;
+
+  return (
+    base !== undefined &&
+    alias?.parameters === base.parameters &&
+    alias.sourceInfo === base.sourceInfo
+  );
 }
 
 // A managed lead admits a dialect spelling only for the same Studio-owned capability.
-export function admittedDiagramAlias(pi: ExtensionAPI, name: string, modelId: string | undefined): string | undefined {
+export function admittedDiagramAlias(
+  pi: ExtensionAPI,
+  name: string,
+  modelId: string | undefined,
+): string | undefined {
   const entry = diagramAliases.find((alias) => alias.tool.name === name);
-  return entry && entry.dialect === toolDialect(modelId) && ownsDiagramAlias(entry, pi.getAllTools())
+
+  return entry &&
+    entry.dialect === toolDialect(modelId) &&
+    ownsDiagramAlias(entry, pi.getAllTools())
     ? entry.canonical
     : undefined;
 }
@@ -111,12 +149,19 @@ export function registerModelTools(pi: ExtensionAPI, { coding = true } = {}): vo
         info === undefined ||
         info.sourceInfo !== owned.get(entry.tool.name) ||
         info.parameters !== entry.tool.parameters
-      )
+      ) {
         continue;
-      if (available(entry, dialect, active, tools)) next.add(entry.tool.name);
-      else next.delete(entry.tool.name);
+      }
+
+      if (available(entry, dialect, active, tools)) {
+        next.add(entry.tool.name);
+      } else {
+        next.delete(entry.tool.name);
+      }
     }
-    if (next.size !== active.size || [...next].some((name) => !active.has(name))) pi.setActiveTools([...next]);
+    if (next.size !== active.size || [...next].some((name) => !active.has(name))) {
+      pi.setActiveTools([...next]);
+    }
   };
 
   pi.on("session_start", (_event, ctx) => {
@@ -126,8 +171,10 @@ export function registerModelTools(pi: ExtensionAPI, { coding = true } = {}): vo
       if (
         existing.has(tool.name) ||
         (entry.operation === "diagram" && diagramSource(entry, pi.getAllTools()) === undefined)
-      )
+      ) {
         continue;
+      }
+
       pi.registerTool({
         ...tool,
         ...(entry.operation === "diagram" ? {} : modelToolRenderers(pi, entry)),
@@ -135,6 +182,7 @@ export function registerModelTools(pi: ExtensionAPI, { coding = true } = {}): vo
         defaultActive: false,
         prepareLoadout(loadout) {
           const active = new Set(loadout.declared.map((item) => item.name));
+
           return {
             hiddenDeclarations: available(entry, dialect, active, pi.getAllTools())
               ? entry.operation === "diagram"
@@ -144,34 +192,57 @@ export function registerModelTools(pi: ExtensionAPI, { coding = true } = {}): vo
           };
         },
         async execute(id, args, signal, update, context) {
-          if (!available(entry, toolDialect(context.model?.id), new Set(pi.getActiveTools()), pi.getAllTools()))
+          if (
+            !available(
+              entry,
+              toolDialect(context.model?.id),
+              new Set(pi.getActiveTools()),
+              pi.getAllTools(),
+            )
+          ) {
             throw new Error(`${tool.name} is unavailable for the current model and active tools.`);
+          }
+
           if (entry.operation === "diagram") {
-            const nested = await context.executeTool(entry.canonical, args, !update ? {} : { onUpdate: update });
+            const nested = await context.executeTool(
+              entry.canonical,
+              args,
+              !update ? {} : { onUpdate: update },
+            );
             const result = { ...nested.result, isError: nested.isError };
             // Pi already charges the canonical call's usage to this alias.
             delete result.usage;
             return result;
           }
+
           return tool.execute(id, args, signal, update, context);
         },
       });
       const registered = pi.getAllTools().find((info) => info.name === tool.name);
-      if (registered !== undefined && registered.parameters === tool.parameters)
+      if (registered !== undefined && registered.parameters === tool.parameters) {
         owned.set(tool.name, registered.sourceInfo);
+      }
     }
     select(ctx.model);
   });
   // A hidden declaration stays active in Pi. Reject a stale canonical call while its alias is selected.
   pi.on("tool_call", (event, ctx) => {
-    if (event.parentToolCallId !== undefined) return;
+    if (event.parentToolCallId !== undefined) {
+      return;
+    }
+
     const entry = diagramAliases.find((alias) => alias.canonical === event.toolName);
-    if (!entry || !pi.getActiveTools().includes(entry.tool.name)) return;
-    if (admittedDiagramAlias(pi, entry.tool.name, ctx.model?.id) === entry.canonical)
+    if (!entry || !pi.getActiveTools().includes(entry.tool.name)) {
+      return;
+    }
+
+    if (admittedDiagramAlias(pi, entry.tool.name, ctx.model?.id) === entry.canonical) {
       return {
         block: true,
         reason: `Use ${entry.tool.name} for the current model.`,
       };
+    }
+
     return;
   });
   pi.on("model_select", (event) => {
@@ -187,10 +258,12 @@ export function registerModelTools(pi: ExtensionAPI, { coding = true } = {}): vo
       pi.getActiveTools().includes("read") &&
       pi.getSettings().terminal?.showImages !== false &&
       getCapabilities().images !== null
-    )
+    ) {
       return {
         systemPrompt: `${event.systemPrompt}\nWhen attaching a generated image to a pull request, display the local image with the file-read tool first unless the image is already visible in this interaction.`,
       };
+    }
+
     return;
   });
 }

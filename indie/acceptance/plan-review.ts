@@ -117,14 +117,17 @@ console.log(session.getSessionFile());
       "Export events as JSON",
       "Task details",
       "Acceptance",
-    ])
+    ]) {
       await terminal.contains(text);
-    const column = (text: string) => terminal.screen.display.find((line) => line.includes(text))?.indexOf(text) ?? -1;
+    }
+    const column = (text: string) =>
+      terminal.screen.display.find((line) => line.includes(text))?.indexOf(text) ?? -1;
     const graphColumn = column("Task dependencies");
     const detailColumn = column("Task details");
     assert(graphColumn >= 0 && graphColumn < detailColumn && detailColumn > 30, terminal.text());
     await terminal.wait(() => {
       const lines = terminal.screen.display;
+
       return Boolean(
         lines[0]?.startsWith("╭─ Approve Event export") === true &&
           lines.at(-1)?.startsWith("╰") === true &&
@@ -136,7 +139,9 @@ console.log(session.getSessionFile());
     for (const [row, line] of terminal.screen.display.entries()) {
       for (let index = 0; index < line.length; index++) {
         const cell = terminal.screen.cell(row, index);
-        if ("│├┤┬┴┼╭╮╰╯●".includes(cell.data) && cell.data.length > 0) colors.add(cell.fg);
+        if ("│├┤┬┴┼╭╮╰╯●".includes(cell.data) && cell.data.length > 0) {
+          colors.add(cell.fg);
+        }
       }
     }
     assert(colors.size > 1, terminal.text());
@@ -164,6 +169,7 @@ console.log(session.getSessionFile());
           greatest = count;
         }
       }
+
       return greatest >= terminal.screen.rows - 4
         ? flat(lines.map((line) => line.slice(0, divider)).join(" ")) +
             "\n" +
@@ -178,7 +184,9 @@ console.log(session.getSessionFile());
       seen += `\n${reviewText()}`;
       if (
         !details &&
-        ["Acceptance", "Requirements", "Owns", "Verification"].every((field) => terminal.text().includes(field))
+        ["Acceptance", "Requirements", "Owns", "Verification"].every((field) =>
+          terminal.text().includes(field),
+        )
       ) {
         await terminal.capture("plan-review-details");
         details = true;
@@ -203,8 +211,9 @@ console.log(session.getSessionFile());
       "Blocked by",
       "R1",
       "Merge manually",
-    ])
+    ]) {
       assert(seen.includes(field), `Review lost ${JSON.stringify(field)}`);
+    }
     assert(seen.replace(/\s/gu, "").includes(project), `Review lost project path ${project}`);
     assert(!existsSync(receipt), "Scrolling submitted the plan");
     await terminal.capture("plan-review-end");

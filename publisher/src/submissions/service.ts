@@ -27,7 +27,13 @@ import { runStage, type RunStage } from "./worker.js";
 import { stageInstructions } from "./prompts.js";
 import type { TrackingService } from "../tracking/service.js";
 
-const terminal = new Set([State.Succeeded, State.NeedsInput, State.Failed, State.Uncertain, State.Cancelled]);
+const terminal = new Set([
+  State.Succeeded,
+  State.NeedsInput,
+  State.Failed,
+  State.Uncertain,
+  State.Cancelled,
+]);
 
 function alive(pid: number): boolean {
   try {
@@ -58,14 +64,22 @@ export class SubmissionService {
     private options: SubmissionOptions = {},
   ) {
     this.github = options.github ?? new GitHubSubmissions();
-    if (!this.legacyExecutionEnabled) return;
-    for (const value of store.list())
-      if (!terminal.has(value.state) && value.state !== State.Queued)
+    if (!this.legacyExecutionEnabled) {
+      return;
+    }
+
+    for (const value of store.list()) {
+      if (!terminal.has(value.state) && value.state !== State.Queued) {
         store.save({
           ...value,
-          state: value.state === State.Publishing || value.state === State.Enrolling ? State.Uncertain : State.Failed,
+          state:
+            value.state === State.Publishing || value.state === State.Enrolling
+              ? State.Uncertain
+              : State.Failed,
           detail: "Coordinator interrupted; retry explicitly after previous workers exit",
         });
+      }
+    }
   }
 
   private get legacyExecutionEnabled(): boolean {
@@ -79,28 +93,47 @@ export class SubmissionService {
           this.store.save({
             ...value,
             state: State.NeedsInput,
-            detail: "Legacy drafting retired. Read pr-description and submit the final title/body with submit-pr.",
+            detail:
+              "Legacy drafting retired. Read pr-description and submit the final title/body with submit-pr.",
           });
         }
       }
       this.task = scheduler.task("legacy-reconciliation", () => {
         this.reconcileLegacy(Date.now());
         let next = Infinity;
-        for (const value of this.store.recoveryCandidates())
-          if (value.brief && [State.Uncertain, State.Publishing, State.Enrolling].includes(value.state))
+        for (const value of this.store.recoveryCandidates()) {
+          if (
+            value.brief &&
+            [State.Uncertain, State.Publishing, State.Enrolling].includes(value.state)
+          ) {
             next = Math.min(next, this.store.reconciliation(value.id).nextAt);
-        if (!Number.isFinite(next)) return;
+          }
+        }
+        if (!Number.isFinite(next)) {
+          return;
+        }
+
         return !this.active ? next : Math.max(next, Date.now() + 30000);
       });
       this.wake();
       return;
     }
-    for (const value of this.store.list())
-      if (terminal.has(value.state) && value.state !== State.Cancelled && value.notificationRevision === 0)
+
+    for (const value of this.store.list()) {
+      if (
+        terminal.has(value.state) &&
+        value.state !== State.Cancelled &&
+        value.notificationRevision === 0
+      ) {
         this.notice(value.id);
+      }
+    }
     this.task = scheduler.task("legacy-submissions", () => {
       this.tick();
-      return this.store.list().some((value) => value.workerPids.some(alive)) ? Date.now() + 5000 : undefined;
+
+      return this.store.list().some((value) => value.workerPids.some(alive))
+        ? Date.now() + 5000
+        : undefined;
     });
     this.task.wake();
   }
@@ -110,7 +143,10 @@ export class SubmissionService {
   }
 
   reconcileLegacy(now: number): void {
-    if (this.legacyExecutionEnabled || this.stopped || this.active) return;
+    if (this.legacyExecutionEnabled || this.stopped || this.active) {
+      return;
+    }
+
     const value = this.store
       .recoveryCandidates()
       .find(
@@ -119,20 +155,35 @@ export class SubmissionService {
           [State.Uncertain, State.Publishing, State.Enrolling].includes(item.state) &&
           this.store.reconciliation(item.id).nextAt <= now,
       );
-    if (!value) return;
+    if (!value) {
+      return;
+    }
+
     const previous = this.store.reconciliation(value.id),
       delays = [60000, 300000, 900000];
-    this.store.deferReconciliation(value.id, previous.attempts + 1, now + (delays[previous.attempts] ?? 3600000));
+    this.store.deferReconciliation(
+      value.id,
+      previous.attempts + 1,
+      now + (delays[previous.attempts] ?? 3600000),
+    );
     this.retry(value.id);
   }
 
   submit(raw: unknown): Submission {
-    if (!this.legacyExecutionEnabled)
+    if (!this.legacyExecutionEnabled) {
       throw new Error(
         "Legacy drafting retired; run pr init, pr validate, then submit-pr --title TITLE --body-file FILE.",
       );
-    if (this.stopped) throw new Error("Coordinator is stopping");
-    if (Buffer.byteLength(JSON.stringify(raw)) > 12000) throw new Error("Submission input exceeds 12000 bytes");
+    }
+
+    if (this.stopped) {
+      throw new Error("Coordinator is stopping");
+    }
+
+    if (Buffer.byteLength(JSON.stringify(raw)) > 12000) {
+      throw new Error("Submission input exceeds 12000 bytes");
+    }
+
     const request = parse(SubmissionInputSchema, raw);
     this.tracking.registerAgent(request.owner);
     const value = this.store.request({
@@ -146,9 +197,17 @@ export class SubmissionService {
   retry(id: string): Submission {
     const value = this.store.get(id);
     if (!this.legacyExecutionEnabled) {
-      if (!value.brief || ![State.Uncertain, State.Publishing, State.Enrolling].includes(value.state))
+      if (
+        !value.brief ||
+        ![State.Uncertain, State.Publishing, State.Enrolling].includes(value.state)
+      ) {
         throw new Error("Legacy drafting is retired; submit a caller-written title/body.");
-      if (this.active) throw new Error("A legacy reconciliation is already active.");
+      }
+
+      if (this.active) {
+        throw new Error("A legacy reconciliation is already active.");
+      }
+
       const abort = new AbortController();
       const active = { id, abort, work: Promise.resolve() };
       this.active = active;
@@ -159,13 +218,13 @@ export class SubmissionService {
           AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
         )
         .then((published) => {
-          if (!published)
+          if (!published) {
             this.store.save({
               ...value,
               state: State.Uncertain,
               detail: "No matching PR confirmed; inspect GitHub before a new submission.",
             });
-          else {
+          } else {
             this.verifyPublished(value, published, `<!-- octo-submission:${id} -->`);
             this.enroll(id, published.url);
           }
@@ -183,10 +242,17 @@ export class SubmissionService {
         });
       return value;
     }
-    if (this.stopped || this.active?.id === value.id || value.workerPids.some(alive))
+
+    if (this.stopped || this.active?.id === value.id || value.workerPids.some(alive)) {
       throw new Error("Wait for the previous workers to exit");
-    if (![State.Failed, State.Uncertain].includes(value.state))
-      throw new Error("Only failed or uncertain submissions can be retried; use a new request for changed facts");
+    }
+
+    if (![State.Failed, State.Uncertain].includes(value.state)) {
+      throw new Error(
+        "Only failed or uncertain submissions can be retried; use a new request for changed facts",
+      );
+    }
+
     this.store.invalidateNotices(value.id);
     const next = this.store.save({
       ...value,
@@ -201,11 +267,22 @@ export class SubmissionService {
 
   cancel(id: string): Submission {
     const value = this.store.get(id);
-    if (terminal.has(value.state)) return value;
-    if (value.state === State.Publishing || value.state === State.Enrolling || value.brief)
-      throw new Error("Publication may have happened; reconcile with retry instead of cancellation");
-    if (this.active?.id === value.id) this.active.abort.abort();
+    if (terminal.has(value.state)) {
+      return value;
+    }
+
+    if (value.state === State.Publishing || value.state === State.Enrolling || value.brief) {
+      throw new Error(
+        "Publication may have happened; reconcile with retry instead of cancellation",
+      );
+    }
+
+    if (this.active?.id === value.id) {
+      this.active.abort.abort();
+    }
+
     this.store.invalidateNotices(value.id);
+
     return this.store.save({
       ...value,
       state: State.Cancelled,
@@ -214,15 +291,27 @@ export class SubmissionService {
   }
 
   private tick(): void {
-    if (this.stopped || this.active || this.store.list().some((value) => value.workerPids.some(alive))) return;
+    if (
+      this.stopped ||
+      this.active ||
+      this.store.list().some((value) => value.workerPids.some(alive))
+    ) {
+      return;
+    }
+
     const value = this.store.list().find((value) => value.state === State.Queued);
-    if (!value) return;
+    if (!value) {
+      return;
+    }
+
     const abort = new AbortController();
     const active = { id: value.id, abort, work: Promise.resolve() };
     this.active = active;
     active.work = this.execute(value.id, abort.signal).finally(() => {
       this.active = undefined;
-      if (!this.stopped) this.task?.wake();
+      if (!this.stopped) {
+        this.task?.wake();
+      }
     });
   }
 
@@ -237,8 +326,13 @@ export class SubmissionService {
     schema: TSchema,
     signal: AbortSignal,
   ): Promise<StageResult> {
-    const existing = this.store.get(id).stages.findLast((stage) => stage.role === role && Check(schema, stage.result));
-    if (existing) return existing;
+    const existing = this.store
+      .get(id)
+      .stages.findLast((stage) => stage.role === role && Check(schema, stage.result));
+    if (existing) {
+      return existing;
+    }
+
     const instructions = await (this.options.instructions ?? stageInstructions)(role);
     const result = await (this.options.run ?? runStage)(
       role,
@@ -250,7 +344,9 @@ export class SubmissionService {
       (pid, active) => {
         const value = this.store.get(id);
         this.update(id, {
-          workerPids: active ? [...value.workerPids, pid] : value.workerPids.filter((item) => item !== pid),
+          workerPids: active
+            ? [...value.workerPids, pid]
+            : value.workerPids.filter((item) => item !== pid),
         });
       },
     );
@@ -260,7 +356,11 @@ export class SubmissionService {
     return result;
   }
 
-  private async policy(id: string, snapshot: RepositorySnapshot, signal: AbortSignal): Promise<RepositoryPolicy> {
+  private async policy(
+    id: string,
+    snapshot: RepositorySnapshot,
+    signal: AbortSignal,
+  ): Promise<RepositoryPolicy> {
     const pinned = this.store.get(id).policyVersion;
     const existing =
       pinned === undefined
@@ -268,7 +368,10 @@ export class SubmissionService {
           ? undefined
           : this.store.cached(snapshot)
         : this.store.policy(snapshot.repository, pinned);
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
+
     if (snapshot.sources.length === 0) {
       const policy = this.store.savePolicy(snapshot, {
         requirements: [],
@@ -281,6 +384,7 @@ export class SubmissionService {
       });
       return policy;
     }
+
     const stage = await this.stage(
       id,
       "policy",
@@ -288,20 +392,30 @@ export class SubmissionService {
         repository: snapshot.repository,
         templateDiscovery: {
           complete: true,
-          paths: snapshot.sources.filter((source) => isPullRequestTemplate(source.path)).map((source) => source.path),
+          paths: snapshot.sources
+            .filter((source) => isPullRequestTemplate(source.path))
+            .map((source) => source.path),
         },
         sources: snapshot.sources.map((source) => ({
           path: source.path,
           sha: source.sha,
-          numberedLines: source.text.split("\n").map((text, index) => `${String(index + 1)}: ${text}`),
+          numberedLines: source.text
+            .split("\n")
+            .map((text, index) => `${String(index + 1)}: ${text}`),
         })),
       },
       PolicyAnalysisSchema,
       signal,
     );
-    const { analysis, corrections } = anchorPolicy(parse(PolicyAnalysisSchema, stage.result), snapshot.sources);
+    const { analysis, corrections } = anchorPolicy(
+      parse(PolicyAnalysisSchema, stage.result),
+      snapshot.sources,
+    );
     const blockers = policyBlockers(analysis, snapshot.sources);
-    if (blockers.length > 0) throw new InputNeeded(blockers.join("; "));
+    if (blockers.length > 0) {
+      throw new InputNeeded(blockers.join("; "));
+    }
+
     const policy = this.store.savePolicy(snapshot, analysis, corrections);
     this.update(id, {
       policyVersion: policy.version,
@@ -318,6 +432,7 @@ export class SubmissionService {
         this.enroll(id, value.prUrl);
         return;
       }
+
       if (value.brief) {
         const recovered = await this.github.find(value.request, marker, signal);
         if (recovered) {
@@ -327,6 +442,7 @@ export class SubmissionService {
           return;
         }
       }
+
       this.update(id, {
         state: State.Analyzing,
         detail: "Analyzing contribution policy and change",
@@ -345,16 +461,31 @@ export class SubmissionService {
         this.notice(id);
         return;
       }
+
       const stages = await Promise.allSettled([
         this.policy(id, snapshot, signal),
-        this.stage(id, "change", { request: value.request, snapshot }, ChangeAnalysisSchema, signal),
+        this.stage(
+          id,
+          "change",
+          { request: value.request, snapshot },
+          ChangeAnalysisSchema,
+          signal,
+        ),
       ]);
       const policyResult = stages[0],
         changeResult = stages[1];
-      if (policyResult.status === "rejected")
-        throw policyResult.reason instanceof Error ? policyResult.reason : new Error("Policy analysis failed");
-      if (changeResult.status === "rejected")
-        throw changeResult.reason instanceof Error ? changeResult.reason : new Error("Change analysis failed");
+      if (policyResult.status === "rejected") {
+        throw policyResult.reason instanceof Error
+          ? policyResult.reason
+          : new Error("Policy analysis failed");
+      }
+
+      if (changeResult.status === "rejected") {
+        throw changeResult.reason instanceof Error
+          ? changeResult.reason
+          : new Error("Change analysis failed");
+      }
+
       const policy = policyResult.value,
         changeStage = changeResult.value;
       signal.throwIfAborted();
@@ -389,7 +520,10 @@ export class SubmissionService {
       };
       this.update(id, { brief });
       const blockers = publicationBlockers(brief, policy, snapshot.files);
-      if (blockers.length > 0) throw new InputNeeded(blockers.join("; "));
+      if (blockers.length > 0) {
+        throw new InputNeeded(blockers.join("; "));
+      }
+
       await this.github.verify(value.request, snapshot.baseSha, signal);
       const recovered = await this.github.find(value.request, marker, signal);
       signal.throwIfAborted();
@@ -398,13 +532,17 @@ export class SubmissionService {
         detail: "Publishing approved structured draft",
       });
       value = this.store.get(id);
-      const published = recovered ?? (await this.github.publish(value.request, brief.draft, marker, signal));
+      const published =
+        recovered ?? (await this.github.publish(value.request, brief.draft, marker, signal));
       this.verifyPublished(value, published, marker);
       this.enroll(id, published.url);
     } catch (error) {
       // WHY: Wait for both parallel stages before releasing the slot or closing durable storage.
       const value = this.store.get(id);
-      if (value.state === State.Cancelled) return;
+      if (value.state === State.Cancelled) {
+        return;
+      }
+
       const state =
         value.state === State.Publishing || value.state === State.Enrolling
           ? State.Uncertain
@@ -422,9 +560,12 @@ export class SubmissionService {
       pr.headSha !== value.request.headSha ||
       !pr.body.includes(marker) ||
       pr.state !== "open" ||
-      !pr.url.toLowerCase().startsWith(`https://github.com/${value.request.repository.toLowerCase()}/pull/`)
-    )
+      !pr.url
+        .toLowerCase()
+        .startsWith(`https://github.com/${value.request.repository.toLowerCase()}/pull/`)
+    ) {
       throw new Error("Published PR identity changed; inspect before enrollment");
+    }
   }
 
   private enroll(id: string, url: string): void {
@@ -444,7 +585,10 @@ export class SubmissionService {
 
   private notice(id: string): void {
     const value = this.store.get(id);
-    if (value.notificationRevision > 0) return;
+    if (value.notificationRevision > 0) {
+      return;
+    }
+
     const owner = this.tracking.store.registerAgent(value.request.owner);
     this.store.notify(value, owner.id);
     this.update(id, { notificationRevision: 1 });

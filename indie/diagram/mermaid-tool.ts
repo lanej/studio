@@ -1,6 +1,13 @@
 import { defaultMermaidLabelCellRatio, loadConfig } from "../config.ts";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getCapabilities, getCellDimensions, getPngDimensions, Image, hyperlink, Text } from "@earendil-works/pi-tui";
+import {
+  getCapabilities,
+  getCellDimensions,
+  getPngDimensions,
+  Image,
+  hyperlink,
+  Text,
+} from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -19,7 +26,11 @@ import {
   type DiagramBounds,
   type DiagramRaster,
 } from "./mermaid-layout.ts";
-import { mermaidSourceLimit, renderMermaidArtifact, type MermaidArtifact } from "./mermaid-artifact.ts";
+import {
+  mermaidSourceLimit,
+  renderMermaidArtifact,
+  type MermaidArtifact,
+} from "./mermaid-artifact.ts";
 
 export const mermaidTool = "render_mermaid";
 export const claudeMermaidTool = "RenderMermaid";
@@ -41,8 +52,13 @@ const parameters = Type.Object(
   { additionalProperties: false },
 );
 
-export type Preview = DiagramBounds & { artifact: Extract<MermaidArtifact, { status: "rendered" }>; data: string };
+export type Preview = DiagramBounds & {
+  artifact: Extract<MermaidArtifact, { status: "rendered" }>;
+  data: string;
+};
+
 type Receipt = MermaidArtifact & { previews?: (Omit<Preview, "data"> & { data?: string })[] };
+
 type DisplayReceipt = MermaidArtifact & { previews?: Preview[] };
 
 export type RasterPreview = Preview & DiagramRaster;
@@ -50,23 +66,36 @@ export type RasterPreview = Preview & DiagramRaster;
 export function rasterPreviews(previews: readonly Preview[]): RasterPreview[] {
   return previews.flatMap((preview) => {
     const dimensions = getPngDimensions(preview.data.slice(0, 32));
-    if (!dimensions || dimensions.widthPx * dimensions.heightPx > 16_000_000) return [];
+    if (!dimensions || dimensions.widthPx * dimensions.heightPx > 16_000_000) {
+      return [];
+    }
+
     return [{ ...preview, pixelWidth: dimensions.widthPx, pixelHeight: dimensions.heightPx }];
   });
 }
 
 function files(artifact: MermaidArtifact) {
   const source = { label: "Mermaid source", path: artifact.sourcePath };
+
   return artifact.status === "rendered"
     ? [source, { label: "SVG", path: artifact.svgPath }, { label: "PNG", path: artifact.pngPath }]
     : [source];
 }
 
 async function inlinePreview(artifact: MermaidArtifact): Promise<Preview | undefined> {
-  if (artifact.status !== "rendered") return undefined;
-  const [png, svg] = await Promise.all([readFile(artifact.pngPath), readFile(artifact.svgPath, "utf8")]);
+  if (artifact.status !== "rendered") {
+    return undefined;
+  }
+
+  const [png, svg] = await Promise.all([
+    readFile(artifact.pngPath),
+    readFile(artifact.svgPath, "utf8"),
+  ]);
   const bounds = diagramBounds(svg);
-  if (!bounds || png.length > 3 * 1024 * 1024) return undefined;
+  if (!bounds || png.length > 3 * 1024 * 1024) {
+    return undefined;
+  }
+
   return { ...bounds, artifact, data: png.toString("base64") };
 }
 
@@ -101,7 +130,10 @@ export class MermaidResultView {
   }
   render(width: number): readonly string[] {
     const cell = getCellDimensions();
-    const available = Math.max(1, Math.min(width - 2, this.widthCells === "auto" ? Infinity : this.widthCells));
+    const available = Math.max(
+      1,
+      Math.min(width - 2, this.widthCells === "auto" ? Infinity : this.widthCells),
+    );
     const rows = Math.max(1, (process.stdout.isTTY ? process.stdout.rows : 32) - 6);
     const previews = rasterPreviews(this.receipt.previews ?? []);
     const viewport = {
@@ -112,7 +144,9 @@ export class MermaidResultView {
       minLabelCellRatio: this.minLabelCellRatio,
     };
     const selected =
-      this.showImages && getCapabilities().images !== null ? chooseDiagram(previews, viewport) : undefined;
+      this.showImages && getCapabilities().images !== null
+        ? chooseDiagram(previews, viewport)
+        : undefined;
     const artifact = selected?.variant.artifact ?? this.receipt;
     const links = [
       ...files(artifact),
@@ -135,8 +169,13 @@ export class MermaidResultView {
               ? "no readable inline preview fits this pane. Use /mermaid to inspect at readable scale."
               : "inline images are unavailable or disabled.")
           : "";
-    const lines = new Text(this.color([notice, links].filter(Boolean).join("\n")), 0, 0).render(width);
-    if (!selected) return lines;
+    const lines = new Text(this.color([notice, links].filter(Boolean).join("\n")), 0, 0).render(
+      width,
+    );
+    if (!selected) {
+      return lines;
+    }
+
     const columns = selected.columns;
     const key = `${selected.variant.artifact.pngPath}:${String(columns)}:${String(cell.widthPx)}:${String(cell.heightPx)}`;
     if (this.imageKey !== key || this.image === undefined) {
@@ -151,11 +190,15 @@ export class MermaidResultView {
       );
       this.imageKey = key;
     }
+
     return [...lines, "", ...this.image.render(width)];
   }
 }
 
-export function mermaidDefinition(name = mermaidTool, labelCellRatio = () => defaultMermaidLabelCellRatio) {
+export function mermaidDefinition(
+  name = mermaidTool,
+  labelCellRatio = () => defaultMermaidLabelCellRatio,
+) {
   return defineTool<typeof parameters, Receipt | undefined>({
     name,
     label: "Render Mermaid",
@@ -173,7 +216,12 @@ export function mermaidDefinition(name = mermaidTool, labelCellRatio = () => def
     },
     parameters,
     async execute(_call, args, signal) {
-      const { timeout_ms: timeoutMs, executable, theme, background } = (await loadConfig()).display.mermaid;
+      const {
+        timeout_ms: timeoutMs,
+        executable,
+        theme,
+        background,
+      } = (await loadConfig()).display.mermaid;
       const root = join(stateDirectory(), "artifacts", "mermaid");
       const render = (source: string) =>
         renderMermaidArtifact(root, source, {
@@ -195,13 +243,18 @@ export function mermaidDefinition(name = mermaidTool, labelCellRatio = () => def
         )
       ).filter((item): item is Preview => item !== undefined);
       const primary = previews.find((item) => item.artifact.sourcePath === artifact.sourcePath);
-      const image = primary ? { type: "image" as const, mimeType: "image/png", data: primary.data } : undefined;
+      const image = primary
+        ? { type: "image" as const, mimeType: "image/png", data: primary.data }
+        : undefined;
       signal?.throwIfAborted();
       const message = [
         artifact.status === "rendered" ? "Rendered Mermaid diagram." : artifact.reason,
-        ...(artifact.status === "rendered" && !image ? ["Open the PNG file to view this diagram."] : []),
+        ...(artifact.status === "rendered" && !image
+          ? ["Open the PNG file to view this diagram."]
+          : []),
         ...files(artifact).map((file) => `${file.label}: ${file.path}`),
       ].join("\n");
+
       return {
         content: [{ type: "text", text: message }, ...(!image ? [] : [image])],
         details: {
@@ -214,27 +267,46 @@ export function mermaidDefinition(name = mermaidTool, labelCellRatio = () => def
     },
     renderCall(args, theme, context) {
       const title =
-        context.argsComplete || !context.isPartial ? selectorText(args.title).replace(/\s+/gu, " ").trim() : "";
-      return new Text(theme.fg("toolTitle", theme.bold(title.length > 0 ? title : "Mermaid diagram")), 0, 0);
+        context.argsComplete || !context.isPartial
+          ? selectorText(args.title).replace(/\s+/gu, " ").trim()
+          : "";
+
+      return new Text(
+        theme.fg("toolTitle", theme.bold(title.length > 0 ? title : "Mermaid diagram")),
+        0,
+        0,
+      );
     },
     renderResult(result, options, theme, ctx) {
       const receipt = result.details;
       if (!receipt || ctx.isError) {
-        const text = result.content.flatMap((part) => (part.type === "text" ? [selectorText(part.text)] : []));
+        const text = result.content.flatMap((part) =>
+          part.type === "text" ? [selectorText(part.text)] : [],
+        );
         return new Text(theme.fg("error", text.join("\n")), 0, 0);
       }
+
       // Older receipts without measured bounds must not fall back to a shrinking generic image.
       const primary = result.content.find((part) => part.type === "image");
       const previews = (receipt.previews ?? []).flatMap((preview) => {
-        const data = preview.data ?? (preview.artifact.sourcePath === receipt.sourcePath ? primary?.data : undefined);
+        const data =
+          preview.data ??
+          (preview.artifact.sourcePath === receipt.sourcePath ? primary?.data : undefined);
         return data !== undefined ? [{ ...preview, data }] : [];
       });
       const display = { ...receipt, previews };
       const existing = ctx.lastComponent;
       if (existing instanceof MermaidResultView) {
-        existing.update(display, options.expanded, ctx.showImages, ctx.imageWidthCells ?? "auto", labelCellRatio());
+        existing.update(
+          display,
+          options.expanded,
+          ctx.showImages,
+          ctx.imageWidthCells ?? "auto",
+          labelCellRatio(),
+        );
         return existing;
       }
+
       return new MermaidResultView(
         display,
         options.expanded,
@@ -274,7 +346,9 @@ export function registerMermaidTool(
 ): void {
   let ratio = initialRatio;
   pi.on("session_start", async () => {
-    ratio = (await loadConfig().catch(() => undefined))?.display.mermaid.min_label_cell_ratio ?? initialRatio;
+    ratio =
+      (await loadConfig().catch(() => undefined))?.display.mermaid.min_label_cell_ratio ??
+      initialRatio;
   });
   pi.registerTool({
     ...mermaidDefinition(mermaidTool, () => ratio),
@@ -283,24 +357,40 @@ export function registerMermaidTool(
   pi.registerCommand("mermaid", {
     description: "Pan a rendered Mermaid diagram from this conversation at readable scale",
     async handler(_args, ctx) {
-      if (!ctx.hasUI || ctx.mode !== "tui") return;
+      if (!ctx.hasUI || ctx.mode !== "tui") {
+        return;
+      }
+
       if (getCapabilities().images === null) {
         ctx.ui.notify("Inline graphics are unavailable; open the linked SVG instead.", "info");
         return;
       }
+
       const diagrams = ctx.sessionManager
         .getBranch()
         .flatMap((entry) => {
-          if (!isEntry(entry, PiEntryType.Message) || !isMessageRole(entry.message, PiMessageRole.ToolResult))
+          if (
+            !isEntry(entry, PiEntryType.Message) ||
+            !isMessageRole(entry.message, PiMessageRole.ToolResult)
+          ) {
             return [];
+          }
+
           const message = entry.message;
-          if (message.isError || ![mermaidTool, claudeMermaidTool].includes(message.toolName)) return [];
+          if (message.isError || ![mermaidTool, claudeMermaidTool].includes(message.toolName)) {
+            return [];
+          }
+
           const parsed = retainedReceipt.safeParse(message.details);
-          if (!parsed.success) return [];
+          if (!parsed.success) {
+            return [];
+          }
+
           const primary = message.content.find((part) => part.type === "image");
           const previews = (parsed.data.previews ?? []).flatMap((preview) => {
             const data =
-              preview.data ?? (preview.artifact.sourcePath === parsed.data.sourcePath ? primary?.data : undefined);
+              preview.data ??
+              (preview.artifact.sourcePath === parsed.data.sourcePath ? primary?.data : undefined);
             return data === undefined ? [] : [{ ...preview, data }];
           });
           return [{ artifact: parsed.data, previews, id: message.toolCallId }];
@@ -310,23 +400,44 @@ export function registerMermaidTool(
         ctx.ui.notify("No rendered Mermaid diagram on this conversation branch.", "info");
         return;
       }
+
       // Recover the title from the corresponding tool call, including retained sessions.
       const titles = new Map<string, string>();
       for (const entry of ctx.sessionManager.getBranch()) {
-        if (!isEntry(entry, PiEntryType.Message) || !isMessageRole(entry.message, PiMessageRole.Assistant)) continue;
+        if (
+          !isEntry(entry, PiEntryType.Message) ||
+          !isMessageRole(entry.message, PiMessageRole.Assistant)
+        ) {
+          continue;
+        }
+
         for (const part of entry.message.content) {
-          if (part.type !== "toolCall") continue;
+          if (part.type !== "toolCall") {
+            continue;
+          }
+
           const parsed = z.object({ title: z.string() }).safeParse(part.arguments);
-          if (parsed.success) titles.set(part.id, selectorText(parsed.data.title));
+          if (parsed.success) {
+            titles.set(part.id, selectorText(parsed.data.title));
+          }
         }
       }
       const choices = diagrams.map(
         (diagram, index) => `${String(index + 1)}. ${titles.get(diagram.id) ?? "Mermaid diagram"}`,
       );
-      const choice = diagrams.length === 1 ? choices[0] : await ctx.ui.select("Inspect Mermaid diagram", choices);
-      if (choice === undefined) return;
+      const choice =
+        diagrams.length === 1
+          ? choices[0]
+          : await ctx.ui.select("Inspect Mermaid diagram", choices);
+      if (choice === undefined) {
+        return;
+      }
+
       const diagram = diagrams[choices.indexOf(choice)];
-      if (!diagram) return;
+      if (!diagram) {
+        return;
+      }
+
       // Older receipts can be inspected from their saved artifact without altering it.
       const previews =
         diagram.previews.length > 0
@@ -352,6 +463,7 @@ export function registerMermaidTool(
               return placement ? [{ variant, placement }] : [];
             })
             .sort((a, b) => a.placement.columns - b.placement.columns)[0]?.variant;
+
         return new MermaidPanView(
           selected,
           titles.get(diagram.id) ?? "Mermaid diagram",

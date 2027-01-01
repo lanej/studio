@@ -28,7 +28,13 @@ export function interrogationContinuation({
   hasProgress,
   postFreeze,
 }: InterrogationContinuation): "continue" | "complete" | "stalled" {
-  if (!hasGaps) return "complete";
-  if (hasProgress || postFreeze) return "continue";
+  if (!hasGaps) {
+    return "complete";
+  }
+
+  if (hasProgress || postFreeze) {
+    return "continue";
+  }
+
   return "stalled";
 }

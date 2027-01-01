@@ -44,8 +44,9 @@ test("verified job diagnostics belong to the requested check, repository, job an
     { check_run_url: "https://api.github.com/repos/fork/repo/check-runs/37" },
     { check_run_url: "https://api.github.com/repos/owner/repo/check-runs/38" },
     { check_run_url: "https://api.github.com.example/repos/owner/repo/check-runs/37" },
-  ])
+  ]) {
     expect(verifiedJobFailure(log, { ...metadata, ...mismatch }, expected)).toBeUndefined();
+  }
   expect(verifiedJobFailure(log, metadata, { ...expected, checkId: "37" })).toBeUndefined();
 });
 
@@ -54,7 +55,10 @@ test("the fatal excerpt and its step come from the same failed execution window"
     excerpt: "FATAL ERROR: out of memory\nat worker.ts:44",
     step: "unit tests",
   });
-  const firstOnly = [`${stamp(8)} Error: compiler failed`, `${stamp(13)} unrelated later step output`].join("\n");
+  const firstOnly = [
+    `${stamp(8)} Error: compiler failed`,
+    `${stamp(13)} unrelated later step output`,
+  ].join("\n");
   expect(verifiedJobFailure(firstOnly, metadata, expected)).toEqual({
     excerpt: "Error: compiler failed",
     step: "compile",
@@ -67,11 +71,17 @@ test("the fatal excerpt and its step come from the same failed execution window"
     excerpt: "SyntaxError: invalid JSON",
     step: "unit tests",
   });
-  const ambiguous = { ...metadata, steps: [step("setup", "success", 1, 10), step("compile", "failure", 10, 19)] };
-  expect(verifiedJobFailure(`${stamp(10)} Error: ambiguous boundary`, ambiguous, expected)).toBeUndefined();
-  const longError = Array.from({ length: 6 }, (_, i) => `${stamp(5)} Error: ${String(i)} ${"界".repeat(400)}`).join(
-    "\n",
-  );
+  const ambiguous = {
+    ...metadata,
+    steps: [step("setup", "success", 1, 10), step("compile", "failure", 10, 19)],
+  };
+  expect(
+    verifiedJobFailure(`${stamp(10)} Error: ambiguous boundary`, ambiguous, expected),
+  ).toBeUndefined();
+  const longError = Array.from(
+    { length: 6 },
+    (_, i) => `${stamp(5)} Error: ${String(i)} ${"界".repeat(400)}`,
+  ).join("\n");
   const bounded = verifiedJobFailure(longError, metadata, expected);
   expect(bounded?.step).toBe("compile");
   expect(Buffer.byteLength(bounded?.excerpt ?? "")).toBeLessThanOrEqual(480);

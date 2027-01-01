@@ -8,7 +8,10 @@ export function parseCommand(args: string[], env: NodeJS.ProcessEnv = process.en
   commandTree(env, (value) => {
     parsed = value;
   }).parse(args, { from: "user" });
-  if (!parsed) throw new Error("Choose a command; see --help");
+  if (!parsed) {
+    throw new Error("Choose a command; see --help");
+  }
+
   return parsed;
 }
 

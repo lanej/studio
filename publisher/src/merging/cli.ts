@@ -7,7 +7,13 @@ import { printResult } from "../cli/output.js";
 import type { parseCommand } from "../cli/arguments.js";
 import { Check } from "typebox/value";
 import { sessionTarget } from "../cli/session-identity.js";
-import { checked, CommandSchema, ExpectedCheckNamesSchema, QueueInputSchema, type MergeCommand } from "./contracts.js";
+import {
+  checked,
+  CommandSchema,
+  ExpectedCheckNamesSchema,
+  QueueInputSchema,
+  type MergeCommand,
+} from "./contracts.js";
 
 export async function mergingCLI(parsed: ReturnType<typeof parseCommand>): Promise<boolean> {
   const [rawCommand, id] = parsed.positionals,
@@ -17,7 +23,10 @@ export async function mergingCLI(parsed: ReturnType<typeof parseCommand>): Promi
   const actorId = values["agent-id"] ?? "";
   const intent = (): unknown => {
     const path = values["intent-file"];
-    if (path === undefined) throw new Error("--intent-file is required");
+    if (path === undefined) {
+      throw new Error("--intent-file is required");
+    }
+
     const value: unknown = JSON.parse(readFileSync(path, "utf8"));
     return value;
   };
@@ -26,13 +35,21 @@ export async function mergingCLI(parsed: ReturnType<typeof parseCommand>): Promi
       const legacy = values.checks;
       const exact = parsed.checkNames;
       const noCi = values.ci === false;
-      if (legacy !== undefined && exact !== undefined) throw new Error("Choose --check or --checks");
+      if (legacy !== undefined && exact !== undefined) {
+        throw new Error("Choose --check or --checks");
+      }
+
       const checks = exact ?? (legacy ?? "").split(",").filter((name) => name !== "");
-      if (noCi && checks.length > 0) throw new Error("Choose expected checks or --no-ci");
-      if (!Check(ExpectedCheckNamesSchema, checks) || (!noCi && checks.length === 0))
+      if (noCi && checks.length > 0) {
+        throw new Error("Choose expected checks or --no-ci");
+      }
+
+      if (!Check(ExpectedCheckNamesSchema, checks) || (!noCi && checks.length === 0)) {
         throw new Error(
           "Provide 1 to 50 unique check names of 1 to 300 characters each, or use --no-ci. Use one --check per name when names contain commas.",
         );
+      }
+
       input = {
         op: "policy",
         pr: id ?? "",
@@ -43,8 +60,10 @@ export async function mergingCLI(parsed: ReturnType<typeof parseCommand>): Promi
       break;
     }
     case "auto-merge":
-      if ([values.on, values.off, values.inherit].filter((value) => value === true).length !== 1)
+      if ([values.on, values.off, values.inherit].filter((value) => value === true).length !== 1) {
         throw new Error("Choose --on, --off, or --inherit");
+      }
+
       input = {
         op: "auto_merge",
         ...(values.inherit === true ? { inherit: true } : {}),
@@ -101,10 +120,14 @@ export async function mergingCLI(parsed: ReturnType<typeof parseCommand>): Promi
   const directory = publisherState(values.state);
   const client = schedulerClient(directory);
   if ("actorId" in input && input.actorId.trim() === "") {
-    if (values["agent-id"] !== undefined) throw new Error("--agent-id requires a nonblank Publisher agent ID.");
+    if (values["agent-id"] !== undefined) {
+      throw new Error("--agent-id requires a nonblank Publisher agent ID.");
+    }
+
     const target = sessionTarget(values);
     input.actorId = (await client.resolveAgentSession({ target })).agentId;
   }
+
   checked(CommandSchema, input);
   const value = await mergeRequest(client, input);
   printResult(parsed, value);

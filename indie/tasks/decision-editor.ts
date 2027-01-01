@@ -9,7 +9,12 @@ import {
   truncateToWidth,
   visibleWidth,
 } from "@earendil-works/pi-tui";
-import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../components/pane-keybindings.ts";
+import {
+  defaultPaneKeybindings,
+  matchesPaneKey,
+  paneKeyHint,
+  paneKeyPair,
+} from "../components/pane-keybindings.ts";
 import { selectorText } from "@lanej/pi-components";
 import { framePaneRows, paintPaneLine, paneMouse } from "../components/floating-pane.ts";
 
@@ -68,6 +73,7 @@ export class DecisionEditor {
         ),
       ].flatMap((action) => resolved[action] ?? []),
     );
+
     return {
       up: this.bindings.decision.pageUp.filter((key) => !reserved.has(key)),
       down: this.bindings.decision.pageDown.filter((key) => !reserved.has(key)),
@@ -75,7 +81,10 @@ export class DecisionEditor {
   }
 
   render(width: number): string[] {
-    if (width < 1) return [];
+    if (width < 1) {
+      return [];
+    }
+
     const height = Math.max(1, Math.min(12, Math.floor(this.tui.terminal.rows / 3)));
     const showHeading = height >= 3;
     const showHints = height >= 4;
@@ -108,12 +117,19 @@ export class DecisionEditor {
     const cancel = keys.getKeys("tui.select.cancel");
     const { up, down } = this.questionScrollKeys();
     const scroll = paneKeyPair(up, down);
-    const instructions = [paneKeyHint(submit, "submit"), paneKeyHint(newline, "newline"), paneKeyHint(cancel, "cancel")]
+    const instructions = [
+      paneKeyHint(submit, "submit"),
+      paneKeyHint(newline, "newline"),
+      paneKeyHint(cancel, "cancel"),
+    ]
       .filter(Boolean)
       .join("  ");
-    const title = this.taskTitle === undefined ? "" : selectorText(this.taskTitle).replace(/\s+/gu, " ").trim();
+    const title =
+      this.taskTitle === undefined ? "" : selectorText(this.taskTitle).replace(/\s+/gu, " ").trim();
     const questionScroll =
-      this.maxOffset > 0 && scroll.length > 0 ? this.theme.fg("muted", `  ${scroll} scroll question`) : "";
+      this.maxOffset > 0 && scroll.length > 0
+        ? this.theme.fg("muted", `  ${scroll} scroll question`)
+        : "";
     const header =
       this.theme.fg("warning", this.theme.bold("Worker question")) +
       questionScroll +
@@ -122,8 +138,10 @@ export class DecisionEditor {
       ...visibleQuestion.map((line) => this.theme.fg("text", line)),
       ...reply.map((line, index) => {
         // At one column Pi can render the end-of-line cursor just past the text.
-        if (bodyWidth === 1 && line.includes(CURSOR_MARKER) && visibleWidth(line) > 1)
+        if (bodyWidth === 1 && line.includes(CURSOR_MARKER) && visibleWidth(line) > 1) {
           return line.slice(line.indexOf(CURSOR_MARKER));
+        }
+
         return (index === 0 ? this.theme.fg("accent", prefix) : " ".repeat(prefix.length)) + line;
       }),
     ];
@@ -155,8 +173,10 @@ export class DecisionEditor {
           width: this.replyArea.width,
         });
       }
+
       return { handled: true, focus: true };
     }
+
     return paneMouse(event, (delta) => {
       this.offset = Math.max(0, Math.min(this.maxOffset, this.offset + delta));
     });
@@ -168,11 +188,16 @@ export class DecisionEditor {
       this.done(undefined);
       return;
     }
+
     const { up, down } = this.questionScrollKeys();
-    if (this.maxOffset > 0 && matchesPaneKey(data, up)) this.offset = Math.max(0, this.offset - this.questionHeight);
-    else if (this.maxOffset > 0 && matchesPaneKey(data, down))
+    if (this.maxOffset > 0 && matchesPaneKey(data, up)) {
+      this.offset = Math.max(0, this.offset - this.questionHeight);
+    } else if (this.maxOffset > 0 && matchesPaneKey(data, down)) {
       this.offset = Math.min(this.maxOffset, this.offset + this.questionHeight);
-    else this.editor.handleInput(data);
+    } else {
+      this.editor.handleInput(data);
+    }
+
     this.tui.requestRender();
   }
 }

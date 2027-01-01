@@ -17,8 +17,10 @@ export function feedbackKey(observation: ObservationInput): string | undefined {
     observation.feedback?.state !== "complete" ||
     observation.reviews.state !== "complete" ||
     observation.reviews.value.some((review) => pendingReview(review.state))
-  )
+  ) {
     return undefined;
+  }
+
   return fingerprint([
     observation.feedback.value
       .filter(actionableFeedback)
@@ -32,46 +34,78 @@ export function feedbackKey(observation: ObservationInput): string | undefined {
 }
 
 export function pendingReviewReason(observation: ObservationInput): string | undefined {
-  if (observation.reviews.state !== "complete") return "Complete review evidence is required";
-  if (observation.reviews.value.some((review) => pendingReview(review.state)))
+  if (observation.reviews.state !== "complete") {
+    return "Complete review evidence is required";
+  }
+
+  if (observation.reviews.value.some((review) => pendingReview(review.state))) {
     return "A pending review must be submitted or dismissed";
+  }
+
   return undefined;
 }
 
-export function reviewGate(observation: ObservationInput, assessment?: MergeEntry["ready"]): string | undefined {
+export function reviewGate(
+  observation: ObservationInput,
+  assessment?: MergeEntry["ready"],
+): string | undefined {
   const pending = pendingReviewReason(observation);
-  if (pending !== undefined) return pending;
+  if (pending !== undefined) {
+    return pending;
+  }
+
   const feedback = feedbackKey(observation);
-  if (feedback === undefined) return "Complete review evidence is required";
+  if (feedback === undefined) {
+    return "Complete review evidence is required";
+  }
+
   if (
     observation.feedback?.state === "complete" &&
     observation.feedback.value.some(actionableFeedback) &&
     (assessment?.source !== ReviewAssessmentSource.Owner ||
       assessment.head !== observation.headSha ||
       assessment.feedback !== feedback)
-  )
+  ) {
     return "Review feedback requires owner assessment";
+  }
+
   return undefined;
 }
 
 export function graphKey(dependencies: Dependency[], prId: string): string {
   return fingerprint(
-    dependencies.filter((edge) => edge.active && edge.dependentId === prId).sort((a, b) => a.id.localeCompare(b.id)),
+    dependencies
+      .filter((edge) => edge.active && edge.dependentId === prId)
+      .sort((a, b) => a.id.localeCompare(b.id)),
   );
 }
 
 export function acyclic(edges: Pick<Dependency, "dependentId" | "prerequisiteId">[]): void {
   const active = new Set<string>(),
     done = new Set<string>();
+
   function visit(id: string): void {
-    if (active.has(id)) throw new Error("Dependency cycle rejected");
-    if (done.has(id)) return;
+    if (active.has(id)) {
+      throw new Error("Dependency cycle rejected");
+    }
+
+    if (done.has(id)) {
+      return;
+    }
+
     active.add(id);
-    for (const edge of edges) if (edge.dependentId === id) visit(edge.prerequisiteId);
+    for (const edge of edges) {
+      if (edge.dependentId === id) {
+        visit(edge.prerequisiteId);
+      }
+    }
     active.delete(id);
     done.add(id);
   }
-  for (const edge of edges) visit(edge.dependentId);
+
+  for (const edge of edges) {
+    visit(edge.dependentId);
+  }
 }
 
 export interface ReferenceSource {
@@ -83,19 +117,29 @@ export interface ReferenceSource {
 // Preserve character offsets so evidence excerpts still point at the original line.
 function referenceProse(text: string): string {
   let fence: string | undefined;
+
   return text
     .split("\n")
     .map((line) => {
       const marker = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
       if (fence !== undefined) {
-        if (marker !== undefined && marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker)
+        if (
+          marker !== undefined &&
+          marker[0] === fence[0] &&
+          marker.length >= fence.length &&
+          line.trim() === marker
+        ) {
           fence = undefined;
+        }
+
         return " ".repeat(line.length);
       }
+
       if (marker !== undefined) {
         fence = marker;
         return " ".repeat(line.length);
       }
+
       return line
         .replace(/(`+)(.*?)\1/gu, (value: string) => " ".repeat(value.length))
         .replace(
@@ -124,8 +168,9 @@ export function references(
     for (const match of matches) {
       let target: string,
         targetKind: "pr" | "issue_or_pr" = "pr";
-      if (match[0].startsWith("https://")) target = canonicalPR(match[0]);
-      else {
+      if (match[0].startsWith("https://")) {
+        target = canonicalPR(match[0]);
+      } else {
         const [repo, number] = match[0].split("#");
         target = canonicalPR(
           `https://github.com/${repo === "" || repo === undefined ? repository : repo}/pull/${number ?? ""}`,
@@ -135,7 +180,11 @@ export function references(
           targetKind = "issue_or_pr";
         }
       }
-      if ((targetKind === "pr" && resolveURL(target) === pr.url) || target.length > 512) continue;
+
+      if ((targetKind === "pr" && resolveURL(target) === pr.url) || target.length > 512) {
+        continue;
+      }
+
       const at = match.index,
         begin = source.text.lastIndexOf("\n", at) + 1,
         end = source.text.indexOf("\n", at);
@@ -169,6 +218,7 @@ export function readyFor(
 ): boolean {
   const ready = entry.ready,
     observation = pr.observation;
+
   return (
     ready !== undefined &&
     observation !== undefined &&
@@ -187,41 +237,75 @@ export function checkGate(
 ): string | undefined {
   const observation = snapshot.observation;
   const review = reviewGate(observation, entry.ready);
-  if (review !== undefined) return review;
-  if (snapshot.draft) return "PR is a draft";
-  if ((snapshot.nativePrerequisites?.length ?? 0) > 0)
+  if (review !== undefined) {
+    return review;
+  }
+
+  if (snapshot.draft) {
+    return "PR is a draft";
+  }
+
+  if ((snapshot.nativePrerequisites?.length ?? 0) > 0) {
     return `Waiting for native stack predecessor: ${snapshot.nativePrerequisites?.[0] ?? ""}`;
-  if (snapshot.queueRequired) return "Repository requires GitHub merge queue; direct merging is disabled";
-  if (!snapshot.methods.includes(entry.method)) return `Repository does not allow ${entry.method} merging`;
-  if (observation.mergeability !== "mergeable") return "Mergeability is not confirmed";
-  if (snapshot.gate !== "BLOCKED" && !["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(snapshot.gate))
+  }
+
+  if (snapshot.queueRequired) {
+    return "Repository requires GitHub merge queue; direct merging is disabled";
+  }
+
+  if (!snapshot.methods.includes(entry.method)) {
+    return `Repository does not allow ${entry.method} merging`;
+  }
+
+  if (observation.mergeability !== "mergeable") {
+    return "Mergeability is not confirmed";
+  }
+
+  if (snapshot.gate !== "BLOCKED" && !["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(snapshot.gate)) {
     return `GitHub merge gate: ${snapshot.gate}`;
-  if (snapshot.review !== null && snapshot.review !== "APPROVED") return `GitHub review gate: ${snapshot.review}`;
-  if (observation.checks.state !== "complete" || observation.workflows?.state !== "complete")
+  }
+
+  if (snapshot.review !== null && snapshot.review !== "APPROVED") {
+    return `GitHub review gate: ${snapshot.review}`;
+  }
+
+  if (observation.checks.state !== "complete" || observation.workflows?.state !== "complete") {
     return "Complete check evidence is required";
+  }
+
   const expected = [
-    ...new Set([...snapshot.required, ...entry.checks.filter((name) => mergeStatusContext(name) === undefined)]),
+    ...new Set([
+      ...snapshot.required,
+      ...entry.checks.filter((name) => mergeStatusContext(name) === undefined),
+    ]),
   ];
-  if (expected.length === 0 && entry.checks.length === 0 && !entry.noCi)
+  if (expected.length === 0 && entry.checks.length === 0 && !entry.noCi) {
     return "Owner must declare expected checks or explicit no CI";
+  }
+
   for (const name of expected) {
     const matches = currentMergeChecks(observation).filter(
       (check) => check.headSha === observation.headSha && check.name === name,
     );
-    if (matches.length === 0) return `Waiting for expected check: ${name}`;
+    if (matches.length === 0) {
+      return `Waiting for expected check: ${name}`;
+    }
+
     if (
       matches.some(
         (check) =>
           !["success", "neutral", "skipped"].includes(check.conclusion) ||
           !["completed", "success"].includes(check.status),
       )
-    )
+    ) {
       return `Waiting for passing check: ${name}`;
+    }
   }
   for (const name of entry.checks) {
     const context = mergeStatusContext(name);
-    if (context !== undefined && snapshot.passingMergeStatuses?.includes(context) !== true)
+    if (context !== undefined && snapshot.passingMergeStatuses?.includes(context) !== true) {
       return `Waiting for passing test-merge status: ${context}`;
+    }
   }
   return snapshot.gate === "BLOCKED" ? "GitHub merge gate: BLOCKED" : undefined;
 }

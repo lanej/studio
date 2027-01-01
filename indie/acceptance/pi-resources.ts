@@ -13,7 +13,15 @@ import { NativePty } from "./native-pty.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), "studio-resources-"));
 const agent = join(temporary, ".pi/agent");
-const webScenarios = z.enum(["rpc", "offline", "headless", "default", "disabled", "no-extensions", "no-tools"]);
+const webScenarios = z.enum([
+  "rpc",
+  "offline",
+  "headless",
+  "default",
+  "disabled",
+  "no-extensions",
+  "no-tools",
+]);
 const webScenario = webScenarios.parse(process.env["STUDIO_TEST_WEB_ACCESS"] ?? "rpc");
 const webAccess = webScenario === "default";
 const interactive = webScenario !== "rpc" && webScenario !== "headless";
@@ -33,17 +41,22 @@ export default function (pi) {
 );
 await writeFile(
   join(agent, "web-search.json"),
-  JSON.stringify({ provider: "exa", toolActivation: "eager", webSearch: { allowedProviders: ["exa"] } }),
+  JSON.stringify({
+    provider: "exa",
+    toolActivation: "eager",
+    webSearch: { allowedProviders: ["exa"] },
+  }),
 );
 const registry = await ModelRuntime.create({
   authPath: join(agent, "auth.json"),
   modelsPath: null,
 });
-for (const [role, selection] of Object.entries(exampleConfig.profile))
+for (const [role, selection] of Object.entries(exampleConfig.profile)) {
   assert.ok(
     registry.getModel(selection.provider, selection.model) !== undefined,
     `The global example's ${role} model is unavailable: ${selection.model}`,
   );
+}
 
 const workModel = {
   provider: "fixture-mantle",
@@ -105,16 +118,26 @@ const executable = join(root, "scripts/indie");
 
 async function verifyWebReceipt(): Promise<void> {
   const receipt = z
-    .object({ policy: z.string(), tools: z.array(z.object({ name: z.string(), description: z.string() })) })
+    .object({
+      policy: z.string(),
+      tools: z.array(z.object({ name: z.string(), description: z.string() })),
+    })
     .parse(JSON.parse(await readFile(webReceipt, "utf8")));
-  assert.equal(receipt.policy, webAccess ? "1" : "0", `${webScenario}: Indie retrieval-only policy`);
+  assert.equal(
+    receipt.policy,
+    webAccess ? "1" : "0",
+    `${webScenario}: Indie retrieval-only policy`,
+  );
   assert.deepEqual(
     receipt.tools.map(({ name }) => name).sort(),
     webAccess ? ["fetch_content", "web_search"] : [],
     `${webScenario}: Indie must respect lead defaults and restrictions`,
   );
   for (const tool of receipt.tools) {
-    assert.ok(tool.description.endsWith("Retrieval-only: no model calls."), `${tool.name} lacks retrieval-only policy`);
+    assert.ok(
+      tool.description.endsWith("Retrieval-only: no model calls."),
+      `${tool.name} lacks retrieval-only policy`,
+    );
   }
 }
 
@@ -140,12 +163,20 @@ exit 127
   });
   try {
     const deadline = performance.now() + (webAccess ? 120_000 : 20_000);
-    while (!(await Bun.file(webReceipt).exists()) && pty.process.exitCode === null && performance.now() < deadline) {
+    while (
+      !(await Bun.file(webReceipt).exists()) &&
+      pty.process.exitCode === null &&
+      performance.now() < deadline
+    ) {
       await pty.pump(100);
     }
     assert.ok(await Bun.file(webReceipt).exists(), pty.raw.toString());
     await verifyWebReceipt();
-    assert.equal(await Bun.file(unsupportedRuntime).exists(), false, "Web extension installation used Node or npm");
+    assert.equal(
+      await Bun.file(unsupportedRuntime).exists(),
+      false,
+      "Web extension installation used Node or npm",
+    );
   } finally {
     await pty.close();
   }
@@ -167,11 +198,16 @@ async function verifyRpc(): Promise<void> {
     lifecycle.closed = true;
   });
   const stop = (signal: NodeJS.Signals): void => {
-    if (pi.pid === undefined) return;
+    if (pi.pid === undefined) {
+      return;
+    }
+
     try {
       process.kill(-pi.pid, signal);
     } catch (cause) {
-      if (!(cause instanceof Error) || !("code" in cause) || cause.code !== "ESRCH") throw cause;
+      if (!(cause instanceof Error) || !("code" in cause) || cause.code !== "ESRCH") {
+        throw cause;
+      }
     }
   };
   const timeout = setTimeout(() => {
@@ -198,24 +234,30 @@ async function verifyRpc(): Promise<void> {
             data: z.object({ commands: z.array(z.object({ name: z.string() })) }),
           })
           .parse(envelope);
-        for (const name of ["tasks", "archives", "studio-profile", "studio-status"])
+        for (const name of ["tasks", "archives", "studio-profile", "studio-status"]) {
           assert.ok(
             event.data.commands.some((command: { name: string }) => command.name === name),
             name,
           );
+        }
         found = true;
         pi.stdin.write('{"id":"profile","type":"prompt","message":"/studio-profile"}\n');
       }
+
       if (envelope.type === "extension_ui_request" && envelope.method === "notify") {
-        const notice = z.object({ message: z.string(), notifyType: z.literal("error") }).parse(envelope);
+        const notice = z
+          .object({ message: z.string(), notifyType: z.literal("error") })
+          .parse(envelope);
         assert.match(notice.message, /Cannot apply fixture-mantle/);
         assert.match(notice.message, /current model is still active/);
         rejectedSwitch = true;
       }
+
       if (envelope.id === "profile") {
         z.object({ success: z.literal(true) }).parse(envelope);
         pi.stdin.write('{"id":"model","type":"get_state"}\n');
       }
+
       if (envelope.id === "model") {
         const state = z
           .object({
@@ -234,8 +276,13 @@ async function verifyRpc(): Promise<void> {
     await verifyWebReceipt();
     assert.ok(checkedModel, "Pi did not return the active model");
     assert.ok(rejectedSwitch, "Pi silently rejected the unauthenticated profile");
-    assert.doesNotMatch(errors, /Failed to load|Error loading|Cannot load|Warning: Extension package/);
-    console.log("Pi 1.8.0 discovered the Studio commands and kept the current model after a rejected profile switch.");
+    assert.doesNotMatch(
+      errors,
+      /Failed to load|Error loading|Cannot load|Warning: Extension package/,
+    );
+    console.log(
+      "Pi 1.8.0 discovered the Studio commands and kept the current model after a rejected profile switch.",
+    );
   } finally {
     clearTimeout(timeout);
     if (!lifecycle.closed) {
@@ -258,8 +305,12 @@ async function verifyRpc(): Promise<void> {
 }
 
 try {
-  if (interactive) await verifyInteractive();
-  else await verifyRpc();
+  if (interactive) {
+    await verifyInteractive();
+  } else {
+    await verifyRpc();
+  }
+
   console.log(`Indie verified web access admission: ${webScenario}`);
 } finally {
   await rm(temporary, { recursive: true, force: true });

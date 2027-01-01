@@ -74,26 +74,45 @@ async function fixture() {
     methods: ["squash"],
   };
   const inspect = mock(() => Promise.resolve(structuredClone(current)));
-  const merge = mock(() => Promise.reject(new Error("No merge effect is authorized in this fixture")));
+  const merge = mock(() =>
+    Promise.reject(new Error("No merge effect is authorized in this fixture")),
+  );
   const provider: MergeProvider = { inspect, merge };
-  const service = new MergeService(store.merging, tracking, {}, directory, store.mergeConflicts, clock, {
-    provider,
-    referenceInputRevision: () => "fixture",
-  });
+  const service = new MergeService(
+    store.merging,
+    tracking,
+    {},
+    directory,
+    store.mergeConflicts,
+    clock,
+    {
+      provider,
+      referenceInputRevision: () => "fixture",
+    },
+  );
   const pr = store.tracking.track(url, {
     harness: "codex",
     endpoint: "local",
     sessionId: "readiness-clock-owner",
   });
   store.tracking.observe(pr.id, current.observation, config);
-  const action = store.tracking.actions(pr.id).find((value) => value.blocker.kind === "check_results");
-  if (action === undefined) throw new Error("Missing completion action");
+  const action = store.tracking
+    .actions(pr.id)
+    .find((value) => value.blocker.kind === "check_results");
+  if (action === undefined) {
+    throw new Error("Missing completion action");
+  }
+
   const delivery = store.tracking.deliveries().find((value) => value.actionId === action.id);
-  if (delivery === undefined) throw new Error("Missing completion delivery");
+  if (delivery === undefined) {
+    throw new Error("Missing completion delivery");
+  }
+
   store.tracking.inbox.record(delivery.id, agentMessage(action, url, delivery.id));
   const initial = service.tick();
   await settle();
   await initial;
+
   return {
     service,
     store,
@@ -109,7 +128,10 @@ async function fixture() {
       const value = store.tracking.inbox
         .list(pr.ownerAgentId, 0, false, true)
         .messages.find((item) => store.merging.readinessAction(item.id) === action.id);
-      if (value === undefined) throw new Error("Missing readiness offer");
+      if (value === undefined) {
+        throw new Error("Missing readiness offer");
+      }
+
       return value;
     },
     advance(milliseconds: number) {
@@ -238,7 +260,10 @@ test("an accepted asynchronous merge sleeps until its result deadline", async ()
       entries: [{ prUrl: f.pr.url, checks: ["CI"] }],
     });
     const entry = f.store.merging.unfinishedEntries()[0];
-    if (entry === undefined) throw new Error("Missing queued entry");
+    if (entry === undefined) {
+      throw new Error("Missing queued entry");
+    }
+
     f.store.merging.state(entry, EntryState.Merging, "GitHub request accepted");
     f.store.merging.saveOperation({
       id: "async-operation",

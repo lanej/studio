@@ -40,10 +40,12 @@ export function buildNative(
       encoding: "utf8",
       maxBuffer: 8 * 1024 * 1024,
     });
-  if (run(["--revision"]).trim() !== compilerRevision)
+  if (run(["--revision"]).trim() !== compilerRevision) {
     throw new Error(
       `Select the verified native AOT compiler ${compilerRevision} explicitly with OCTO_AOT_BUN or --aot-bun; stable Bun ignores --aot.`,
     );
+  }
+
   const probe = mkdtempSync(join(tmpdir(), "octo-native-compiler-"));
   try {
     const source = join(probe, "probe.ts"),
@@ -53,12 +55,21 @@ export function buildNative(
       'try { Array.prototype.push = function () { return 0; }; process.exit(1); } catch { console.log("native-aot"); }\n',
     );
     run(["compile", source, "--outfile", binary]);
-    if (execFileSync(binary, [], { encoding: "utf8" }).trim() !== "native-aot")
+    if (execFileSync(binary, [], { encoding: "utf8" }).trim() !== "native-aot") {
       throw new Error("Compiler did not produce native AOT semantics");
+    }
   } finally {
     rmSync(probe, { recursive: true, force: true });
   }
-  run(["compile", entrypoint, "--define=OCTO_NATIVE_AOT=true", "--sourcemap=external", "--outfile", outfile]);
+  run([
+    "compile",
+    entrypoint,
+    "--define=OCTO_NATIVE_AOT=true",
+    "--sourcemap=external",
+    "--outfile",
+    outfile,
+  ]);
+
   return {
     revision: compilerRevision,
     source: compilerSource,
@@ -68,10 +79,12 @@ export function buildNative(
 
 if (import.meta.main) {
   const compiler = process.env["OCTO_AOT_BUN"];
-  if (compiler === undefined || compiler === "")
+  if (compiler === undefined || compiler === "") {
     throw new Error(
       "Set OCTO_AOT_BUN to the explicitly selected native AOT compiler; no interpreted fallback is installed.",
     );
+  }
+
   const metadata = buildNative(compiler, join(sourceRoot, "build/publisher"));
   writeFileSync(join(sourceRoot, "build/native-compiler.json"), JSON.stringify(metadata) + "\n");
 }

@@ -18,7 +18,10 @@ export async function integrationStatus(config: StudioConfig, name: Integration)
   for (const candidate of candidates) {
     try {
       await access(candidate, constants.X_OK);
-      if (!(await stat(candidate)).isFile()) continue;
+      if (!(await stat(candidate)).isFile()) {
+        continue;
+      }
+
       resolved = candidate;
       break;
     } catch {
@@ -26,6 +29,7 @@ export async function integrationStatus(config: StudioConfig, name: Integration)
     }
   }
   const present = resolved !== undefined;
+
   return {
     enabled,
     present,
@@ -50,9 +54,15 @@ export async function inspectIntegrations(config: StudioConfig) {
   return { zellij, neovim, worktrees, publisher, oneSheet };
 }
 
-export async function requireIntegration(config: StudioConfig, name: Integration | "octo"): Promise<string> {
+export async function requireIntegration(
+  config: StudioConfig,
+  name: Integration | "octo",
+): Promise<string> {
   const canonical = name === "octo" ? "publisher" : name;
   const status = await integrationStatus(config, canonical);
-  if (!status.available) throw new Error(`${canonical}: ${status.reason}`);
+  if (!status.available) {
+    throw new Error(`${canonical}: ${status.reason}`);
+  }
+
   return status.executable;
 }

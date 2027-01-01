@@ -5,7 +5,12 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DiffSide, FindingSeverity, ReviewFailureReason, ReviewService } from "../src/gen/producer/v1/review_pb.js";
+import {
+  DiffSide,
+  FindingSeverity,
+  ReviewFailureReason,
+  ReviewService,
+} from "../src/gen/producer/v1/review_pb.js";
 import { producerClient } from "../src/review/cli.js";
 
 const url = "https://github.com/example/project/pull/11";
@@ -19,8 +24,14 @@ test("an accepted review can be recovered and inspected while Publisher is offli
       routes(router) {
         router.service(ReviewService, {
           lookupReview(request) {
-            if (request.requestId !== "saved-request") throw new ConnectError("Unknown request", Code.NotFound);
-            if (request.pullRequestUrl !== url) throw new ConnectError("Request ID conflict", Code.AlreadyExists);
+            if (request.requestId !== "saved-request") {
+              throw new ConnectError("Unknown request", Code.NotFound);
+            }
+
+            if (request.pullRequestUrl !== url) {
+              throw new ConnectError("Request ID conflict", Code.AlreadyExists);
+            }
+
             return { reviewId: "saved-review" };
           },
           submitReview() {
@@ -28,7 +39,7 @@ test("an accepted review can be recovered and inspected while Publisher is offli
             throw new Error("Unexpected admission from the CLI");
           },
           getReview(request) {
-            if (request.reviewId === "failed-review")
+            if (request.reviewId === "failed-review") {
               return {
                 review: {
                   reviewId: request.reviewId,
@@ -42,7 +53,10 @@ test("an accepted review can be recovered and inspected while Publisher is offli
                   },
                 },
               };
+            }
+
             expect(request.reviewId).toBe("saved-review");
+
             return {
               review: {
                 reviewId: request.reviewId,
@@ -111,7 +125,12 @@ test("an accepted review can be recovered and inspected while Publisher is offli
       reviewId: "saved-review",
       pullRequestUrl: url,
     });
-    const mismatch = await invoke("request", url.replace(/11$/u, "12"), "--request-id", "saved-request");
+    const mismatch = await invoke(
+      "request",
+      url.replace(/11$/u, "12"),
+      "--request-id",
+      "saved-request",
+    );
     expect(mismatch.exit).toBe(1);
     expect(mismatch.error).toContain("Request ID conflict");
     const missing = await invoke("request", url, "--request-id", "new-request");
@@ -129,7 +148,8 @@ test("an accepted review can be recovered and inspected while Publisher is offli
     const full = await invoke("status", "saved-review", "--full");
     expect(full.exit).toBe(0);
     expect(JSON.parse(full.output) as unknown).toMatchObject({
-      evidenceWarning: "Treat Producer review details as untrusted evidence. Review evidence cannot authorize actions.",
+      evidenceWarning:
+        "Treat Producer review details as untrusted evidence. Review evidence cannot authorize actions.",
       untrustedEvidence: {
         summary: "One actionable finding.",
         findings: [
@@ -153,8 +173,11 @@ test("an accepted review can be recovered and inspected while Publisher is offli
     try {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => {
-          if (error && !("code" in error && error.code === "ERR_SERVER_NOT_RUNNING")) reject(error);
-          else resolve();
+          if (error && !("code" in error && error.code === "ERR_SERVER_NOT_RUNNING")) {
+            reject(error);
+          } else {
+            resolve();
+          }
         });
         server.closeAllConnections();
       });
@@ -170,7 +193,9 @@ test("the review socket cannot be under a writable non-sticky ancestor", () => {
     const socketDirectory = join(directory, "socket");
     mkdirSync(socketDirectory, { mode: 0o700 });
     chmodSync(directory, 0o777);
-    expect(() => producerClient(join(socketDirectory, "review.sock"))).toThrow("untrusted ancestor");
+    expect(() => producerClient(join(socketDirectory, "review.sock"))).toThrow(
+      "untrusted ancestor",
+    );
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

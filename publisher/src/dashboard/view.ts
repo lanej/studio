@@ -19,6 +19,7 @@ import { detailContent, listContent, plain, type Palette } from "./presentation.
 import { dashboardGlyph, darkCanvas, terminalPalette } from "./theme.js";
 
 type Theme = "terminal" | "dark" | "light" | "contrast" | "mono";
+
 const mono = {
   ascii: true,
   accent: "#ffffff",
@@ -82,16 +83,24 @@ interface Controls {
   changed(): void;
   action(key: string): void;
 }
+
 interface Selection {
   id: string | undefined;
   first: number;
   inspecting: boolean;
 }
 
-export function dashboardView(renderer: CliRenderer, controls: Controls, theme: Theme = "terminal") {
+export function dashboardView(
+  renderer: CliRenderer,
+  controls: Controls,
+  theme: Theme = "terminal",
+) {
   const palette: Palette = palettes[theme];
   const foreground = palette.foreground === undefined ? {} : { fg: palette.foreground };
-  if (palette.background !== undefined) renderer.setBackgroundColor(palette.background);
+  if (palette.background !== undefined) {
+    renderer.setBackgroundColor(palette.background);
+  }
+
   const header = new TextRenderable(renderer, {
     height: 1,
     fg: palette.accent,
@@ -168,7 +177,9 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
   detailPanel.add(inspector);
   body.add(listPanel);
   body.add(detailPanel);
-  for (const node of [header, tabs, body, status, footer]) renderer.root.add(node);
+  for (const node of [header, tabs, body, status, footer]) {
+    renderer.root.add(node);
+  }
 
   let screen: Screen = "Attention";
   let origin: Screen = screen;
@@ -181,6 +192,7 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
   let prevLog = "";
   let logFocused = false;
   const selections = new Map<Screen, Selection>();
+
   function selection() {
     const current = selections.get(screen) ?? {
       id: undefined,
@@ -190,9 +202,11 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
     selections.set(screen, current);
     return current;
   }
+
   function selected() {
     return rows.find((row) => row.id === selection().id);
   }
+
   function paint() {
     const current = selection();
     const index = rows.findIndex((row) => row.id === current.id);
@@ -204,7 +218,9 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
     const stackedTabs = inDiagnostics && renderer.width < 82;
     tabs.height = stackedTabs ? 2 : 1;
     const fullDetail =
-      current.inspecting && item?.delivery !== undefined && (screen === "Attention" || screen === "Deliveries");
+      current.inspecting &&
+      item?.delivery !== undefined &&
+      (screen === "Attention" || screen === "Deliveries");
     const keys =
       screen === "Activity"
         ? item?.operationId === undefined
@@ -226,7 +242,9 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
     const stamp = ascii ? "P" : "\u{f0d39}";
     const identity = ascii ? "Publisher" : `${stamp} Publisher`;
     const stackedFooter =
-      !compact && renderer.height >= 11 && renderer.width < Bun.stringWidth(`${identity}   ${allHints}`);
+      !compact &&
+      renderer.height >= 11 &&
+      renderer.width < Bun.stringWidth(`${identity}   ${allHints}`);
     const availableHints = stackedFooter ? keys : allHints;
     const hints =
       renderer.width >= Bun.stringWidth(`${stamp} ${availableHints}`)
@@ -247,11 +265,17 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
     );
     const visibleRows = Math.max(1, Math.floor(availableRows / (detailedRows ? 4 : 1)));
     current.first = Math.max(0, Math.min(current.first, rows.length - visibleRows));
-    if (index >= 0) current.first = Math.min(index, Math.max(current.first, index - visibleRows + 1));
+    if (index >= 0) {
+      current.first = Math.min(index, Math.max(current.first, index - visibleRows + 1));
+    }
 
     const indicator = connection === "Live" ? palette.success : palette.warning;
     const connectionGlyph = dashboardGlyph(
-      connection === "Live" ? "connected" : connection === "Connecting" ? "connecting" : "disconnected",
+      connection === "Live"
+        ? "connected"
+        : connection === "Connecting"
+          ? "connecting"
+          : "disconnected",
       palette.ascii,
     );
     header.content = new StyledText([
@@ -263,6 +287,7 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
     tabs.content = new StyledText(
       navigation.flatMap((name, i) => {
         const label = ` ${String(i + 1)} ${name} `;
+
         return [
           name === screen ? bg(palette.tab)(bold(label)) : plain(label),
           plain(stackedTabs && i === 2 ? "\n" : " "),
@@ -273,10 +298,12 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
     tabs.visible = !compact;
     status.visible = !compact && notice !== "";
     header.visible = renderer.height > 1;
-    const listWidth = wide && item && !single ? Math.max(32, Math.floor(renderer.width * 0.35)) : renderer.width;
+    const listWidth =
+      wide && item && !single ? Math.max(32, Math.floor(renderer.width * 0.35)) : renderer.width;
     listPanel.width = listWidth;
     listPanel.title = ` ${screen.toUpperCase()} · ${String(rows.length)} `;
-    listPanel.visible = !compact && (item === undefined || (!single && !fullDetail && (wide || !current.inspecting)));
+    listPanel.visible =
+      !compact && (item === undefined || (!single && !fullDetail && (wide || !current.inspecting)));
     detailPanel.visible = !compact && item !== undefined && (single || wide || current.inspecting);
     const detailWidth = listPanel.visible ? renderer.width - listWidth - 6 : renderer.width - 4;
     const detailTitle = item?.delivery
@@ -301,6 +328,7 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
         previousList = listKey;
       }
     }
+
     details.visible = !logFocused;
     markdown.visible = !logFocused && item?.markdown !== undefined;
     log.visible = logFocused;
@@ -309,11 +337,13 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
       markdown.content = markdownContent;
       prevMarkdown = markdownContent;
     }
+
     const logText = safeText(item?.log ?? "");
     if (logText !== prevLog) {
       log.content = logText === "" ? "No worker events retained" : logText;
       prevLog = logText;
     }
+
     if (detailPanel.visible) {
       const detailText = detailContent(item, Math.max(1, detailWidth), palette, screen);
       const detailKey = JSON.stringify(detailText.chunks);
@@ -325,7 +355,10 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
   }
 
   function changeScreen(next: Screen) {
-    if (next === screen) return;
+    if (next === screen) {
+      return;
+    }
+
     screen = next;
     logFocused = false;
     rows = [];
@@ -339,6 +372,7 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
       controls.quit();
       return;
     }
+
     if (name === "tab" && (screen === "Output" || screen === "Runtime")) {
       logFocused = !logFocused;
       selection().inspecting = true;
@@ -346,6 +380,7 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
       paint();
       return;
     }
+
     const current = selection();
     const inPrimary = primary.some((value) => value === screen);
     const options = inPrimary ? primary : diagnostics;
@@ -354,24 +389,34 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
       changeScreen(destination);
       return;
     }
+
     if (name === "d" || name === "?") {
-      if (inPrimary) origin = screen;
+      if (inPrimary) {
+        origin = screen;
+      }
+
       changeScreen(inPrimary ? "GitHub" : origin);
       return;
     }
+
     if (name === "escape" || name === "backspace") {
       if (current.inspecting) {
         current.inspecting = false;
         logFocused = false;
         controls.changed();
-      } else if (!inPrimary) changeScreen(origin);
+      } else if (!inPrimary) {
+        changeScreen(origin);
+      }
+
       return;
     }
+
     if (name === "return" && selected()) {
       current.inspecting = !current.inspecting;
       controls.changed();
       return;
     }
+
     const down = name === "j" || name === "down";
     const up = name === "k" || name === "up";
     if (
@@ -384,26 +429,32 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
       inspector.scrollBy(name === "[" || name === "pageup" || up ? -3 : 3);
       return;
     }
+
     if (
       down ||
       up ||
-      ((screen === "Output" || screen === "Runtime" || screen === "Issues") && (name === "h" || name === "l"))
+      ((screen === "Output" || screen === "Runtime" || screen === "Issues") &&
+        (name === "h" || name === "l"))
     ) {
       const index = rows.findIndex((row) => row.id === current.id);
-      const next = rows[Math.max(0, Math.min(rows.length - 1, index + (down || name === "l" ? 1 : -1)))];
+      const next =
+        rows[Math.max(0, Math.min(rows.length - 1, index + (down || name === "l" ? 1 : -1)))];
       if (next?.id !== current.id) {
         current.id = next?.id;
         inspector.scrollTop = 0;
         controls.changed();
       }
+
       return;
     }
+
     controls.action(name);
   }
 
   renderer.on("resize", paint);
   renderer.keyInput.on("keypress", keypress);
   paint();
+
   return {
     get screen() {
       return screen;
@@ -418,10 +469,14 @@ export function dashboardView(renderer: CliRenderer, controls: Controls, theme: 
       notice = message;
       const current = selection();
       if (!rows.some((row) => row.id === current.id)) {
-        if (current.id !== undefined) current.inspecting = false;
+        if (current.id !== undefined) {
+          current.inspecting = false;
+        }
+
         current.id = rows[0]?.id;
         inspector.scrollTop = 0;
       }
+
       paint();
     },
   };

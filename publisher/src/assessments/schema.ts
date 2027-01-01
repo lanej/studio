@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+
 export function migrateAssessments(db: DatabaseSync): void {
   // Additive feature tables have their own policy version; existing database migrations remain untouched.
   db.exec(`CREATE TABLE IF NOT EXISTS evidence_assessments (

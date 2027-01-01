@@ -29,27 +29,50 @@ function files(directory: string): string[] {
 
 function loadedHost(): string | null {
   requireBun(process.versions["bun"]);
-  const image = process.platform === "linux" ? `/proc/${String(process.pid)}/exe` : realpathSync(process.execPath);
+  const image =
+    process.platform === "linux"
+      ? `/proc/${String(process.pid)}/exe`
+      : realpathSync(process.execPath);
   const descriptor = openSync(image, "r");
   try {
     const selected = fstatSync(descriptor, { bigint: true });
-    if (!selected.isFile()) return null;
+    if (!selected.isFile()) {
+      return null;
+    }
+
     if (process.platform === "darwin") {
-      const output = execFileSync("/usr/sbin/lsof", ["-a", "-p", String(process.pid), "-d", "txt", "-F", "Dfin"], {
-        encoding: "utf8",
-      });
+      const output = execFileSync(
+        "/usr/sbin/lsof",
+        ["-a", "-p", String(process.pid), "-d", "txt", "-F", "Dfin"],
+        {
+          encoding: "utf8",
+        },
+      );
       let device: bigint | undefined;
       let matched = false;
       for (const line of output.split("\n")) {
-        if (line.startsWith("f")) device = undefined;
-        else if (line.startsWith("D")) device = BigInt(line.slice(1));
-        else if (line.startsWith("i") && device === selected.dev && BigInt(line.slice(1)) === selected.ino)
+        if (line.startsWith("f")) {
+          device = undefined;
+        } else if (line.startsWith("D")) {
+          device = BigInt(line.slice(1));
+        } else if (
+          line.startsWith("i") &&
+          device === selected.dev &&
+          BigInt(line.slice(1)) === selected.ino
+        ) {
           matched = true;
+        }
       }
-      if (!matched) return null;
-    } else if (process.platform !== "linux") return null;
+      if (!matched) {
+        return null;
+      }
+    } else if (process.platform !== "linux") {
+      return null;
+    }
+
     const digest = createHash("sha256").update(readFileSync(descriptor)).digest("hex");
     const current = fstatSync(descriptor, { bigint: true });
+
     return current.dev === selected.dev &&
       current.ino === selected.ino &&
       current.size === selected.size &&
@@ -64,7 +87,10 @@ function loadedHost(): string | null {
 
 /** Identity of the loaded package and kernel-mapped environment host, captured before serving. */
 export function artifactIdentity(): string | null {
-  if (program !== "dist" || !root.includes("/releases/")) return null;
+  if (program !== "dist" || !root.includes("/releases/")) {
+    return null;
+  }
+
   let host: string | null;
   try {
     if (nativeAot) {
@@ -74,16 +100,24 @@ export function artifactIdentity(): string | null {
         metadata === null ||
         !("format" in metadata) ||
         metadata.format !== "native-aot"
-      )
+      ) {
         return null;
+      }
     }
+
     host = loadedHost();
   } catch {
     return null;
   }
-  if (host === null) return null;
+  if (host === null) {
+    return null;
+  }
+
   const hash = createHash("sha256").update("host\0").update(host).update("\0");
-  if (nativeAot) hash.update("native-aot\0");
+  if (nativeAot) {
+    hash.update("native-aot\0");
+  }
+
   const names = [
     ...files(join(root, program)),
     ...files(join(root, "node_modules")),
@@ -93,7 +127,10 @@ export function artifactIdentity(): string | null {
   ];
   for (const path of names) {
     const info = lstatSync(path);
-    if (info.isSymbolicLink() && !realpathSync(path).startsWith(root + "/")) return null;
+    if (info.isSymbolicLink() && !realpathSync(path).startsWith(root + "/")) {
+      return null;
+    }
+
     hash.update(path.slice(root.length));
     hash.update("\0");
     hash.update(info.isSymbolicLink() ? readlinkSync(path) : readFileSync(path));
@@ -108,6 +145,7 @@ export interface ActivationProcess {
   native_id: string;
   owner_verified: boolean;
 }
+
 export interface ActivationTarget {
   target: string;
   expected_identity: string | null;
@@ -121,6 +159,7 @@ export interface ActivationTarget {
   checkpoint?: { state: "confirmed" | "refused" | "pending"; run_id: string };
   reason?: string;
 }
+
 export interface ActivationReport {
   schema_version: 1;
   targets: [ActivationTarget];
@@ -153,11 +192,13 @@ export class Activation {
       retirement_policy: this.retirement ? "successful-exit" : "unknown",
       stop_accepted: this.stopped,
     };
-    if (this.operation !== undefined)
+    if (this.operation !== undefined) {
       target.checkpoint = {
         state: this.checkpointed ? "confirmed" : "pending",
         run_id: this.operation,
       };
+    }
+
     return { schema_version: 1, targets: [target] };
   }
 
@@ -168,19 +209,29 @@ export class Activation {
       incarnation !== this.incarnation ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(operation) ||
       (this.operation !== undefined && this.operation !== operation)
-    )
+    ) {
       throw new Error("Checkpoint process incarnation or owner differs");
+    }
+
     this.operation = operation;
   }
 
   restore(incarnation: string, operation: string): boolean {
-    if (this.stopped) throw new Error("Retirement is irreversible; preserve closed admission");
+    if (this.stopped) {
+      throw new Error("Retirement is irreversible; preserve closed admission");
+    }
+
     if (
       incarnation !== this.incarnation ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(operation)
-    )
+    ) {
       throw new Error("Restore process incarnation or operation differs");
-    if (this.restored.has(operation)) return false;
+    }
+
+    if (this.restored.has(operation)) {
+      return false;
+    }
+
     this.restored.add(operation);
     return true;
   }
@@ -192,9 +243,14 @@ export class Activation {
       !this.checkpointed ||
       this.identity === null ||
       !this.retirement
-    )
+    ) {
       throw new Error("Native retirement policy, checkpoint, or process owner differs");
-    if (this.stopped) return false;
+    }
+
+    if (this.stopped) {
+      return false;
+    }
+
     this.stopped = true;
     return true;
   }
