@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "id": "fixture-after",
+  "createdAt": "2027-01-01T12:01:00.000Z",
+  "project": "/synthetic",
+  "engineVersion": "0.12.0",
+  "browserVersion": "synthetic",
+  "fingerprint": "2222222222222222222222222222222222222222222222222222222222222222",
+  "contract": {
+    "config": {
+      "pages": [
+        {
+          "name": "Orders",
+          "path": "/orders",
+          "ready": "main"
+        }
+      ],
+      "viewports": [
+        {
+          "name": "desktop",
+          "width": 8,
+          "height": 6
+        },
+        {
+          "name": "mobile",
+          "width": 4,
+          "height": 8
+        }
+      ]
+    },
+    "rules": [],
+    "policySHA256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "projectDocuments": []
+  },
+  "status": "pass",
+  "summary": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "pages": [
+    {
+      "name": "Orders",
+      "url": "http://localhost:3000/orders",
+      "viewport": {
+        "name": "desktop",
+        "width": 8,
+        "height": 6
+      },
+      "findings": [],
+      "screenshot": "capture-1.png",
+      "coverage": {
+        "layoutRules": [],
+        "accessibility": false
+      },
+      "details": {
+        "complete": true,
+        "scale": 1,
+        "width": 8,
+        "height": 6,
+        "expectedTiles": 1,
+        "capturedTiles": 1,
+        "tiles": [
+          {
+            "file": "capture-1-detail-1.png"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Orders",
+      "url": "http://localhost:3000/orders",
+      "viewport": {
+        "name": "mobile",
+        "width": 4,
+        "height": 8
+      },
+      "findings": [],
+      "screenshot": "capture-2.png",
+      "coverage": {
+        "layoutRules": [],
+        "accessibility": false
+      },
+      "details": {
+        "complete": true,
+        "scale": 1,
+        "width": 4,
+        "height": 8,
+        "expectedTiles": 1,
+        "capturedTiles": 1,
+        "tiles": [
+          {
+            "file": "capture-2-detail-1.png"
+          }
+        ]
+      }
+    }
+  ],
+  "sourceChecks": []
+}

@@ -37,6 +37,15 @@ export const commands: CommandSpec[] = [
       "Pass --base for the intended target. Checking --body-file also requires --assessment.\nRun publisher skill review for the workflow.",
   },
   {
+    path: "pr evidence",
+    route: "pr evidence",
+    capability: "publication",
+    description: "Validate producer evidence against the pinned review policy and render Markdown tables",
+    options: ["--base <ref>", "--head <ref>", "--manifest <path>", "--producer <name>", "--producer-input <path>"],
+    afterHelp:
+      "Pass --manifest FILE or --producer viewrule --producer-input FILE. Run publisher skill review for the workflow.",
+  },
+  {
     path: "pr validate",
     route: "pr validate",
     capability: "publication",
