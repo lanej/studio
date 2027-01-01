@@ -432,6 +432,13 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
         }
       } else if (argument === "init" || argument === "refresh") {
         const paths = initialize(root, parsed.values.template);
+        const reviewIntake =
+          argument === "init"
+            ? (await import("./evidence-defaults.js")).initializeReviewDefaults(
+                root,
+                parsed.values["review-intake"] !== false,
+              )
+            : undefined;
         if (parsed.values.derive === true || argument === "refresh") {
           const count = Number(parsed.values["sample-count"] ?? 20);
           if (!Number.isInteger(count) || count < 1 || count > 20)
@@ -442,8 +449,8 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
             count,
             model: parsed.values.model ?? "gpt-6.1-terra",
           });
-          emit({ ready: true, ...paths, derived });
-        } else emit({ ready: true, ...paths });
+          emit({ ready: true, ...paths, ...(reviewIntake === undefined ? {} : { reviewIntake }), derived }, 128 * 1024);
+        } else emit({ ready: true, ...paths, ...(reviewIntake === undefined ? {} : { reviewIntake }) }, 128 * 1024);
       } else if (argument === "instructions") {
         console.log(readFileSync(join(root, skillPath), "utf8"));
       } else if (argument === "validate") {

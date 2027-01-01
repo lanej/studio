@@ -1,0 +1,449 @@
+[
+  {
+    "id": "web-ui",
+    "paths": [
+      "web/src/**/*.tsx",
+      "web/src/**/*.css",
+      "!**/*.test.*",
+      "!**/*.spec.*"
+    ],
+    "tables": [
+      {
+        "id": "comparison",
+        "fields": [
+          {
+            "name": "State",
+            "type": "text"
+          },
+          {
+            "name": "Before",
+            "type": "image",
+            "imageKind": "screenshot",
+            "revision": "base"
+          },
+          {
+            "name": "After",
+            "type": "image",
+            "imageKind": "screenshot",
+            "revision": "head"
+          }
+        ],
+        "distinct": [
+          [
+            "Before",
+            "After"
+          ]
+        ]
+      }
+    ],
+    "require": "comparison"
+  },
+  {
+    "id": "terminal-ui",
+    "paths": [
+      "src/tui/**",
+      "!**/*_test.go"
+    ],
+    "tables": [
+      {
+        "id": "sequence",
+        "fields": [
+          {
+            "name": "Scenario",
+            "type": "text"
+          },
+          {
+            "name": "Start",
+            "type": "image",
+            "imageKind": "screenshot",
+            "revision": "head"
+          },
+          {
+            "name": "End",
+            "type": "image",
+            "imageKind": "screenshot",
+            "revision": "head"
+          }
+        ],
+        "distinct": [
+          [
+            "Start",
+            "End"
+          ]
+        ]
+      },
+      {
+        "id": "recording",
+        "fields": [
+          {
+            "name": "Scenario",
+            "type": "text"
+          },
+          {
+            "name": "Recording",
+            "type": "link",
+            "revision": "head"
+          }
+        ]
+      }
+    ],
+    "require": {
+      "anyOf": [
+        "sequence",
+        "recording"
+      ]
+    }
+  },
+  {
+    "id": "performance",
+    "paths": [
+      "benchmarks/**",
+      "**/*.bench.ts"
+    ],
+    "tables": [
+      {
+        "id": "benchmark",
+        "fields": [
+          {
+            "name": "Workload",
+            "type": "text"
+          },
+          {
+            "name": "Metric",
+            "type": "text"
+          },
+          {
+            "name": "Unit",
+            "type": "text"
+          },
+          {
+            "name": "Before",
+            "type": "number",
+            "revision": "base"
+          },
+          {
+            "name": "After",
+            "type": "number",
+            "revision": "head"
+          },
+          {
+            "name": "Environment",
+            "type": "text"
+          },
+          {
+            "name": "Reproduce",
+            "type": "code"
+          }
+        ]
+      }
+    ],
+    "require": "benchmark"
+  },
+  {
+    "id": "migration",
+    "paths": [
+      "db/migrations/**/*.sql"
+    ],
+    "tables": [
+      {
+        "id": "migration",
+        "fields": [
+          {
+            "name": "Migration",
+            "type": "text"
+          },
+          {
+            "name": "Verify",
+            "type": "code",
+            "revision": "head"
+          },
+          {
+            "name": "Result",
+            "type": "text"
+          },
+          {
+            "name": "Recovery",
+            "type": "text"
+          }
+        ]
+      }
+    ],
+    "require": "migration"
+  },
+  {
+    "id": "api-compatibility",
+    "paths": [
+      "proto/**/*.proto",
+      "api/openapi.yaml"
+    ],
+    "tables": [
+      {
+        "id": "compatibility",
+        "fields": [
+          {
+            "name": "Surface",
+            "type": "text"
+          },
+          {
+            "name": "Check",
+            "type": "code",
+            "revision": "head"
+          },
+          {
+            "name": "Result",
+            "type": "text"
+          },
+          {
+            "name": "Consumer impact",
+            "type": "text"
+          }
+        ]
+      }
+    ],
+    "require": "compatibility"
+  },
+  {
+    "id": "infrastructure",
+    "paths": [
+      "infra/**/*.tf",
+      "k8s/**/*.yaml"
+    ],
+    "tables": [
+      {
+        "id": "preview",
+        "fields": [
+          {
+            "name": "Environment",
+            "type": "text"
+          },
+          {
+            "name": "Preview",
+            "type": "link",
+            "revision": "head"
+          },
+          {
+            "name": "Impact",
+            "type": "text"
+          },
+          {
+            "name": "Recovery",
+            "type": "text"
+          }
+        ]
+      }
+    ],
+    "require": "preview"
+  },
+  {
+    "id": "responsive-ui",
+    "paths": [
+      "web/src/components/**"
+    ],
+    "tables": [
+      {
+        "id": "comparison",
+        "fields": [
+          {
+            "name": "Viewport",
+            "type": "text",
+            "enum": [
+              "desktop",
+              "mobile",
+              "tablet"
+            ]
+          },
+          {
+            "name": "Theme",
+            "type": "text",
+            "enum": [
+              "light",
+              "dark"
+            ]
+          },
+          {
+            "name": "Before",
+            "type": "image",
+            "imageKind": "screenshot",
+            "revision": "base"
+          },
+          {
+            "name": "After",
+            "type": "image",
+            "imageKind": "screenshot",
+            "revision": "head"
+          }
+        ],
+        "distinct": [
+          [
+            "Before",
+            "After"
+          ]
+        ],
+        "coverage": {
+          "Viewport": [
+            "desktop",
+            "mobile"
+          ],
+          "Theme": [
+            "light",
+            "dark"
+          ]
+        }
+      }
+    ],
+    "require": "comparison"
+  },
+  {
+    "id": "design-tokens",
+    "paths": [
+      "design/tokens/**"
+    ],
+    "tables": [
+      {
+        "id": "themes",
+        "fields": [
+          {
+            "name": "Theme",
+            "type": "text",
+            "requiredValues": [
+              "light",
+              "dark"
+            ]
+          },
+          {
+            "name": "Before",
+            "type": "image",
+            "imageKind": "screenshot",
+            "revision": "base"
+          },
+          {
+            "name": "After",
+            "type": "image",
+            "imageKind": "screenshot",
+            "revision": "head"
+          }
+        ],
+        "distinct": [
+          [
+            "Before",
+            "After"
+          ]
+        ]
+      }
+    ],
+    "require": "themes"
+  },
+  {
+    "id": "authorization",
+    "paths": [
+      "src/authz/**"
+    ],
+    "tables": [
+      {
+        "id": "reader",
+        "fields": [
+          {
+            "name": "Role",
+            "type": "text",
+            "enum": [
+              "reader"
+            ]
+          },
+          {
+            "name": "Action",
+            "type": "text",
+            "requiredValues": [
+              "read"
+            ],
+            "enum": [
+              "read"
+            ]
+          },
+          {
+            "name": "Allowed",
+            "type": "boolean",
+            "equals": true,
+            "revision": "head"
+          },
+          {
+            "name": "Verify",
+            "type": "code"
+          }
+        ]
+      },
+      {
+        "id": "denied",
+        "fields": [
+          {
+            "name": "Role",
+            "type": "text",
+            "enum": [
+              "reader"
+            ]
+          },
+          {
+            "name": "Action",
+            "type": "text",
+            "requiredValues": [
+              "write"
+            ],
+            "enum": [
+              "write"
+            ]
+          },
+          {
+            "name": "Allowed",
+            "type": "boolean",
+            "equals": false,
+            "revision": "head"
+          },
+          {
+            "name": "Verify",
+            "type": "code"
+          }
+        ]
+      },
+      {
+        "id": "editor",
+        "fields": [
+          {
+            "name": "Role",
+            "type": "text",
+            "enum": [
+              "editor"
+            ]
+          },
+          {
+            "name": "Action",
+            "type": "text",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "requiredValues": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "name": "Allowed",
+            "type": "boolean",
+            "equals": true,
+            "revision": "head"
+          },
+          {
+            "name": "Verify",
+            "type": "code"
+          }
+        ]
+      }
+    ],
+    "require": {
+      "allOf": [
+        "reader",
+        "denied",
+        "editor"
+      ]
+    }
+  }
+]

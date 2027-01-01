@@ -61,6 +61,7 @@ export interface Options extends Record<string, string | boolean | undefined> {
   off?: boolean;
   track?: boolean;
   derive?: boolean;
+  "review-intake"?: boolean;
   legacy?: boolean;
   draft?: boolean;
   json?: boolean;
