@@ -355,6 +355,7 @@ main().catch((error: unknown) => {
         started: false,
         incomplete_activation: true,
         reason: error.message,
+        blocker: error.blocker,
       }),
     );
     process.exitCode = 3;
