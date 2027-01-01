@@ -104,10 +104,11 @@ export default function parcelWorkspace(pi: ExtensionAPI) {
     function hintText() {
       if (prefix === "ctrl-w") return "Ctrl-w   hjkl focus   x exchange   Esc cancel";
       if (prefix === "ctrl-f") return "Ctrl-f   hjkl focus   HJKL swap   Esc cancel";
-      if (!navigating)
+      if (!navigating) {
         return process.env["ZELLIJ"]
           ? "Ctrl-h/j/k/l focus   Ctrl-f f H/J/K/L swap   /workspace navigate   /parcel hide"
           : "Ctrl-h/j/k/l focus   Ctrl-f H/J/K/L swap   /workspace navigate   /parcel hide";
+      }
       if (notice) return notice;
       if (prefix === ",bb") return "1 Total contribution    2 Per prospect";
       if (prefix === "t") return "t › c new   x close   n/p cycle   1–6 select";

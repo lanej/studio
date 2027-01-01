@@ -259,13 +259,14 @@ export function layout(tab: Tab): Tree {
   let charts: Tree;
   if (tab.zoom) charts = leaf(tab.selected);
   else if (tab.panes.length === 1) charts = windowAt(1);
-  else
+  else {
     charts = {
       axis: vertical ? "columns" : "rows",
       firstPercent: 50,
       first: windowAt(1),
       second: windowAt(2),
     };
+  }
   return {
     axis: vertical ? "rows" : "columns",
     firstPercent: chatFirst ? 100 - tab.share : tab.share,
