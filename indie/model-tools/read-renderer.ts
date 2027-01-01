@@ -58,7 +58,7 @@ class ReadBody extends Container {
   source?: string;
 }
 
-type ReadDirectory = (toolCallId: string, currentCwd: string) => string | undefined;
+type ReadDirectory = (toolCallId: string, currentCwd: string, invalidate: () => void) => string | undefined;
 
 export function readRenderers(
   base: ToolRenderers,
@@ -105,7 +105,12 @@ export function readRenderers(
         const protocol = context.showImages && source.includes("![") ? getCapabilities().images : null;
         const widthCells = context.imageWidthCells ?? "auto";
         let gallery = previous?.images;
-        const cwd = readDirectory ? readDirectory(context.toolCallId, context.cwd) : context.cwd;
+        const cwd =
+          protocol === null
+            ? undefined
+            : readDirectory
+              ? readDirectory(context.toolCallId, context.cwd, context.invalidate)
+              : context.cwd;
         if (protocol !== null && cwd !== undefined) {
           if (
             gallery?.path !== path ||
