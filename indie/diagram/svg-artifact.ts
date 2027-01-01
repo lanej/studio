@@ -27,9 +27,12 @@ export async function verifyVisualization(root: string, revision: string) {
       await input.close();
     }
   } catch (error) {
-    throw new Error("The visualization is missing or changed. If the file still exists, move it aside before rendering again.", {
-      cause: error,
-    });
+    throw new Error(
+      "The visualization is missing or changed. If the file still exists, move it aside before rendering again.",
+      {
+        cause: error,
+      },
+    );
   }
   return file;
 }
