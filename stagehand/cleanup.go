@@ -897,6 +897,20 @@ func (p *policy) cleanupInventory(args []string) (int, error) {
 }
 
 func writeCleanupInventory(out *bufio.Writer, state inventory) error {
+	// An ignored child checkout is invisible to the parent's Git status.
+	parents := map[gitText]bool{}
+
+	for _, row := range state.Worktrees {
+		path, ok := row["worktree"].(gitText)
+		if !ok {
+			continue
+		}
+
+		for dir := filepath.Dir(string(path)); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+			parents[gitText(dir)] = true
+		}
+	}
+
 	for _, row := range state.Worktrees {
 		for _, key := range []string{"worktree", "HEAD", "locked", "prunable", "commitTime", "sizeKey", "verified", "task"} {
 			if value, exists := row[key]; exists {
@@ -914,6 +928,12 @@ func writeCleanupInventory(out *bufio.Writer, state inventory) error {
 				if _, writeErr := fmt.Fprintf(out, "%s%c", field, 0); writeErr != nil {
 					return writeErr
 				}
+			}
+		}
+
+		if path, ok := row["worktree"].(gitText); ok && parents[path] {
+			if _, err := out.WriteString("nested\x00"); err != nil {
+				return err
 			}
 		}
 

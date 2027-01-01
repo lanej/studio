@@ -1195,6 +1195,14 @@ restore_task_lock() {
     fi
 }
 
+inspect_registration() {
+    local path="$1" head="$2"
+    if ! CHECK_REASON="$("$WORKTREE_MANAGER_EXECUTABLE" internal-registration-check "$REPOSITORY" "$path" "$head" 2>&1)"; then
+        CHECK_REASON="registration check failed: $CHECK_REASON"
+        return 1
+    fi
+}
+
 inspect_worktree() {
     local path="$1" locked="$2" saved_head="${3:-}" head top status commit_ts merge_status=0 branch_status=0 key slug head_tree base_tree branch branch_head conflict_base
     CHECK_REASON=""
@@ -1220,6 +1228,7 @@ inspect_worktree() {
         *) CHECK_REASON="task protection check failed"; return 1 ;;
     esac
     [[ "$path" == "$PRIMARY_WORKTREE" ]] && { CHECK_REASON="primary"; return 1; }
+    [[ "${scan_nested:-0}" == 0 ]] || { CHECK_REASON="checkout contains a separately registered worktree"; return 1; }
     # The configured Treehouse pool keeps these slots warm between tasks.
     # Its own return/prune commands own their lifecycle, including idle slots.
     if [[ "$path" == "$PRIMARY_WORKTREE"/.worktrees/.treehouse/* ]]; then
@@ -1330,6 +1339,7 @@ inspect_worktree() {
     [[ "$RECHECK" -eq 0 ]] || load_activity
     inspect_activity "$path" || return 1
     if [[ "$RECHECK" -eq 1 ]]; then
+        inspect_registration "$path" "$head" || return 1
         # WARN: Ordinary removal can discard hidden edits created during the activity check.
         if [[ "$ACCEPT_DIRTY" -eq 0 ]]; then
             inspect_index_flags "$path" || return 1
@@ -1442,10 +1452,7 @@ inspect_force() {
     CHECK_ARCHIVE_TASK="" CHECK_ARCHIVED_AT=""
     force_in_preview "$path" "$head" || return 1
     if [[ "$APPLY" -eq 1 || "${scan_verified:-0}" != 1 ]]; then
-        if ! CHECK_REASON="$("$WORKTREE_MANAGER_EXECUTABLE" internal-force-check "$REPOSITORY" "$path" "$head" 2>&1)"; then
-            CHECK_REASON="registration check failed: $CHECK_REASON"
-            return 1
-        fi
+        inspect_registration "$path" "$head" || return 1
     fi
     inspect_force_age "$head" || return 1
     inspect_minimum_size "$path"
@@ -1807,7 +1814,7 @@ scan_repository() {
     local REPOSITORY="$1" BASE_BRANCH="$REQUESTED_BASE" PRIMARY_WORKTREE="" candidate path="" head="" locked=0 prunable=0 line
     local common="${repository_ids[repositories_checked]}"
     local listing="${scan_listings[repositories_checked]}" scan_base_id="${scan_ids[repositories_checked]}"
-    local scan_head="" scan_commit_time="" scan_verified=0 scan_size_key="" scan_task=""
+    local scan_head="" scan_commit_time="" scan_verified=0 scan_nested=0 scan_size_key="" scan_task=""
     if [[ -n "$scan_base_id" ]]; then
         [[ -z "${scan_bases[repositories_checked]}" ]] || BASE_BRANCH="${scan_bases[repositories_checked]}"
     fi
@@ -1848,7 +1855,7 @@ scan_repository() {
         if [[ -z "$line" ]]; then
             [[ -z "$path" ]] || check_worktree "$path" "$locked" "$head" "$prunable"
             path="" head="" locked=0 prunable=0
-            scan_head="" scan_commit_time="" scan_verified=0 scan_size_key="" scan_task=""
+            scan_head="" scan_commit_time="" scan_verified=0 scan_nested=0 scan_size_key="" scan_task=""
             continue
         fi
         case "$line" in
@@ -1865,6 +1872,7 @@ scan_repository() {
                 ;;
             sizeKey\ *) scan_size_key="${line#sizeKey }" ;;
             verified) scan_verified=1 ;;
+            nested) scan_nested=1 ;;
             task\ *) scan_task="${line#task }" ;;
         esac
     done < "$listing"

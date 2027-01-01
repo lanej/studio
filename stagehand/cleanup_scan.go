@@ -465,7 +465,7 @@ func (p *policy) scanRepository(common, requestedBase, target string, taskCheck 
 
 					head, headOK := row["HEAD"].(gitText)
 					if pathOK && headOK && row["prunable"] == nil &&
-						p.forceRegistrationIdentity(string(primary), string(path), string(head)) == nil {
+						p.checkRegistrationIdentity(string(primary), string(path), string(head)) == nil {
 						row["verified"] = true
 					}
 				} else {

@@ -23,7 +23,7 @@ func (p *policy) staleRegistration(args []string) (int, error) {
 	)
 
 	if force {
-		err = p.forceRegistrationIdentity(repo, path, head)
+		err = p.checkRegistrationIdentity(repo, path, head)
 		if err == nil && !missingPath(path) {
 			err = errors.New("checkout path returned")
 		}
@@ -357,7 +357,7 @@ func (p *policy) staleRegistrationProtected(common, path string) (bool, error) {
 // Force bypasses retention policy, not the identity of the selected Git
 // registration. In particular, never remove a replacement directory, primary
 // checkout, common Git directory, or a separately registered nested checkout.
-func (p *policy) forceRegistrationIdentity(repo, path, head string) error {
+func (p *policy) checkRegistrationIdentity(repo, path, head string) error {
 	resolved, err := canonical(path)
 	if err != nil {
 		return err

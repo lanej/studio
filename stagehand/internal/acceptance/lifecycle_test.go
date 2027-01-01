@@ -774,3 +774,17 @@ func TestAllocationProtectsSourceAndHonorsZeroBudget(t *testing.T) {
 	created := f.call("create", "--repo", source, "--branch", "from-source")
 	lifecycleCheck(t, f.exists(source) && !f.exists(old) && f.exists(lifecycleString(t, created, "path")), "byte budget cleanup removed the wrong checkout: %v", created)
 }
+
+func TestAllocationRetainsNestedRegistration(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	outer := filepath.Join(f.root, "outer")
+	child := filepath.Join(outer, ".worktrees", "child")
+	f.git("worktree", "add", "-b", "outer", outer)
+	f.git("worktree", "add", "-b", "child", child)
+	f.write(filepath.Join(child, "tracked"), "unfinished")
+	f.call("limits", "--max-worktrees", "2")
+	denied := f.execute(f.repo, f.binary, "start", "blocked", "--json")
+	lifecycleCheck(t, f.exists(child) && f.read(filepath.Join(child, "tracked")) == "unfinished" && strings.Contains(f.git("worktree", "list", "--porcelain"), "worktree "+child+"\n"), "nested checkout lost: %+v", denied)
+	lifecycleCheck(t, denied.code == 1 && lifecycleObject(t, lifecycleJSON(t, denied.stdout)["error"])["code"] == "budget_full", "unexpected allocation: %+v", denied)
+}
