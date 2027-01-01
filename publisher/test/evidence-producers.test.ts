@@ -15,7 +15,7 @@ import {
 import { evidenceTables } from "../src/publication/evidence-producers/operation.js";
 import { reviewPlan } from "../src/publication/review-planning.js";
 import { checkReviewDescription } from "../src/publication/review-description.js";
-import { reviewIntakePath } from "../src/publication/review-policy.js";
+import { parseReviewIntakeContract, reviewIntakePath } from "../src/publication/review-policy.js";
 import comparisonFixture from "./fixtures/viewrule-comparison/comparison.json" with { type: "json" };
 import reportFixture from "./fixtures/viewrule-comparison/after/report.json" with { type: "json" };
 
@@ -452,7 +452,7 @@ test("personal evidence uses private worktree policy and local Viewrule captures
     expect(updated.revision.policyDigest).not.toBe(plan.revision.policyDigest);
     expect(() => renderEvidenceManifest(updated, result.manifest)).toThrow("revision");
     expect(await reviewPlan(root, base, "HEAD")).toEqual(briefing);
-    const policy = JSON.parse(await readFile(policyPath, "utf8")) as Record<string, unknown>;
+    const policy = parseReviewIntakeContract(await readFile(policyPath, "utf8"));
     await json(policyPath, { ...policy, evidenceContracts: [] });
     expect(run(root, base, "--personal", "--require-complete").exit).toBe(0);
     await writeFile(policyPath, "invalid");
