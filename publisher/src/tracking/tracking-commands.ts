@@ -1,4 +1,5 @@
 import type { CommandSpec } from "../cli/contracts.js";
+import { trackingGuidance } from "./guidance.js";
 
 export const commands: CommandSpec[] = [
   {
@@ -24,6 +25,7 @@ export const commands: CommandSpec[] = [
     route: "track",
     capability: "tracking",
     description: "Track an existing pull request",
+    afterHelp: trackingGuidance,
     options: [
       "--url <url>",
       "--agent-id <id>",

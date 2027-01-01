@@ -1,4 +1,5 @@
 import { fields, rows } from "../cli/projection.js";
+import { trackingGuidance } from "./guidance.js";
 
 const agent = fields(["id", "target", "harnessVersion"]);
 const observation = fields(["observedAtMs", "headSha", "baseSha", "targetBase", "lifecycle", "mergeability"]);
@@ -60,7 +61,7 @@ const actionResponse = fields([], { action, assessment });
 export const trackingOutputs = {
   agents: rows(agent),
   "register-agent": fields([], { agent }),
-  track: prResponse,
+  track: (value: unknown) => ({ ...prResponse(value), guidance: trackingGuidance }),
   tracked: fields([], { prs: rows(pr) }),
   pr: prResponse,
   refresh: prResponse,
