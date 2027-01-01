@@ -129,8 +129,8 @@ exec "$WORKTREE_TEST_GIT" "${args[@]}"
 		t.Fatalf("preview mutated work or emitted duplicate headers: %s", preview)
 	}
 
-	incompatible := scan(1, "--wip-push", "--accept-ignored", "-y")
-	contains(incompatible, "--accept-ignored", "exclude --wip-push")
+	incompatible := scan(1, "--wip-push", "--accept-dirty", "-y")
+	contains(incompatible, "--accept-dirty", "exclude --wip-push")
 
 	if f.exists(calls) || f.gitAt(checkout, "rev-parse", "HEAD") != originalHead {
 		t.Fatal("incompatible flags attempted publication")

@@ -65,7 +65,7 @@ func conflictStats(added, deleted string) (map[string]any, error) {
 }
 
 func cleanupJSON(args []string) error {
-	if len(args) != 9 {
+	if len(args) != 8 {
 		return errors.New("invalid internal cleanup record arguments")
 	}
 
@@ -214,14 +214,14 @@ func cleanupJSON(args []string) error {
 		return err
 	}
 
-	minimum, err := nullableNumber(args[8])
+	minimum, err := nullableNumber(args[7])
 	if err != nil {
 		return err
 	}
 
 	accepted := []string{}
 
-	for i, name := range []string{"dirty", "ignored", "unmerged", "recent"} {
+	for i, name := range []string{"dirty", "unmerged", "recent"} {
 		if args[4+i] == "1" {
 			accepted = append(accepted, name)
 		}

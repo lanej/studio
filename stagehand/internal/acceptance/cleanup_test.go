@@ -125,7 +125,7 @@ func TestCleanupSweep(t *testing.T) {
 	evidence := filepath.Join(app, ".worktrees/evidence")
 	add(app, evidence, "--detach")
 	f.mkdir(filepath.Join(evidence, "evidence"))
-	f.write(filepath.Join(evidence, "evidence/report.txt"), "retain ignored evidence")
+	f.write(filepath.Join(evidence, "evidence/report.txt"), "ignored output")
 	locked := filepath.Join(app, ".worktrees/pinned")
 	add(app, locked, "--detach")
 	f.gitAt(app, "worktree", "lock", "--reason", "Keep this checkout", locked)
@@ -213,7 +213,7 @@ func TestCleanupSweep(t *testing.T) {
 	wrappers := filepath.Join(f.root, "wrappers")
 	f.mkdir(wrappers)
 	cleanupExecutable(f, filepath.Join(wrappers, "git"), `#!/bin/sh
-if [ -n "$WORKTREE_TEST_CHECKED_PATH" ] && [ "$1" = '-C' ] && [ "$3" = 'ls-files' ] && [ "$4" = '--others' ] && [ "$5" = '--ignored' ]; then printf %s "$2" > "$WORKTREE_TEST_CHECKED_PATH"; fi
+if [ -n "$WORKTREE_TEST_CHECKED_PATH" ] && [ "$1" = '-C' ] && [ "$3" = 'status' ] && [ "$4" = '--porcelain' ]; then printf %s "$2" > "$WORKTREE_TEST_CHECKED_PATH"; fi
 before= previous= current=
 for arg do before=$previous; previous=$current; current=$arg; done
 if [ "$before" = 'worktree' ] && [ "$previous" = 'remove' ] && [ ! -e "$WORKTREE_TEST_TRIGGER" ]; then
@@ -316,7 +316,7 @@ exec sleep 600`)
 	cleanupRequire(t, !regexp.MustCompile(`\x1b\[[0-9;]*m *0`).MatchString(zeroLine), "zero styled: %s", zeroLine)
 	preview := regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`).ReplaceAllString(coloredPreview, "")
 	preview = strings.ReplaceAll(strings.ReplaceAll(preview, "\r\n", "\n"), "\r", "\n")
-	cleanupContains(t, preview, "Repositories checked: 2", "REPOSITORY", "BASE", "CODEX SESSION", "5 worktree(s) would be removed", "Estimated reclaimable space", "remove-registration", "reserved Treehouse pool", "ignored files", "hidden index flags", "Git operation in progress")
+	cleanupContains(t, preview, "Repositories checked: 2", "REPOSITORY", "BASE", "CODEX SESSION", "6 worktree(s) would be removed", "Estimated reclaimable space", "remove-registration", "reserved Treehouse pool", "hidden index flags", "Git operation in progress")
 	cleanupRequire(t, strings.Count(preview, "DISK USAGE") == 1, "repeated report: %s", preview)
 
 	if hasSQLite {
@@ -374,16 +374,16 @@ exec sleep 600`)
 
 	result := run(f.root, toolEnv, "-y", root)
 	cleanupRequire(t, !strings.Contains(result, "\x1b["), "nonterminal color: %s", result)
-	cleanupContains(t, result, "Removed 4 worktree(s)", "Removed stale Git registration", "active process", "merge conflicts")
+	cleanupContains(t, result, "Removed 5 worktree(s)", "Removed stale Git registration", "active process", "merge conflicts")
 	cleanupRequire(t, !strings.Contains(f.gitAt(app, "worktree", "list", "--porcelain"), "worktree "+missing+"\n"), "missing checkout is still registered")
-	cleanupRequire(t, !f.exists(disposable) && !f.exists(dependencies) && !f.exists(completed), "eligible candidates retained")
+	cleanupRequire(t, !f.exists(disposable) && !f.exists(dependencies) && !f.exists(completed) && !f.exists(evidence), "eligible candidates retained")
 
 	for _, path := range []string{dirty, active, locked, pooled, nestedCheckout, operation, conflicted} {
 		cleanupRequire(t, f.exists(path), "protected checkout removed: %s", path)
 	}
 
 	cleanupRequire(t, strings.Contains(f.gitAt(app, "worktree", "list", "--porcelain"), pooled), "pool unregistered")
-	cleanupRequire(t, f.read(filepath.Join(dirty, ".gitignore")) == "unfinished edit\n" && f.read(filepath.Join(hidden, ".gitignore")) == "edit hidden from git status\n" && f.read(filepath.Join(evidence, "evidence/report.txt")) == "retain ignored evidence", "retained data changed")
+	cleanupRequire(t, f.read(filepath.Join(dirty, ".gitignore")) == "unfinished edit\n" && f.read(filepath.Join(hidden, ".gitignore")) == "edit hidden from git status\n", "retained data changed")
 	cleanupRequire(t, f.gitAt(app, "show-ref", "--verify", "refs/heads/completed-task") != "", "completed branch missing")
 	cleanupRequire(t, f.gitAt(app, "status", "--porcelain") == "" && f.gitAt(library, "status", "--porcelain") == "", "primary checkout changed")
 	add(library, dependencies, "--detach")
@@ -455,7 +455,7 @@ exec sleep 600`)
 	cleanupRequire(t, strings.HasPrefix(forcePreview, "Dry-run (pass -y to remove).\n\nREPOSITORY"), "force preface: %s", forcePreview)
 	cleanupContains(t, forcePreview, "discard local files", "retention checks overridden")
 
-	for path, status := range map[string]string{forceCheckout: "force-remove", evidence: "force-remove", lateIgnored: "force-remove", lateHidden: "force-remove", pooled: "force-remove", detached: "force-remove", recheck: "force-remove"} {
+	for path, status := range map[string]string{forceCheckout: "force-remove", lateIgnored: "force-remove", lateHidden: "force-remove", pooled: "force-remove", detached: "force-remove", recheck: "force-remove"} {
 		cleanupRequire(t, cleanupStatus(t, forcePreview, path) == status, "wrong status for %s: %s", path, forcePreview)
 	}
 
@@ -468,13 +468,11 @@ exec sleep 600`)
 	accepts := []string{"--accept-dirty", "--accept-ignored", "--accept-unmerged", "--accept-recent"}
 	recentRetained := cleanupRows(t, cleanupObject(t, run(f.root, baseEnv, "--accept-dirty", "--accept-ignored", "--accept-unmerged", "--json", "--worktree", forceCheckout)))[forceCheckout]
 	cleanupRequire(t, recentRetained["reason"] == "too new" && recentRetained["status"] == "skip (dirty,unmerged)", "recent acceptance: %+v", recentRetained)
-	ignoredRetained := cleanupRows(t, cleanupObject(t, run(f.root, baseEnv, "--accept-dirty", "--accept-unmerged", "--accept-recent", "--json", "--worktree", forceCheckout)))[forceCheckout]
-	cleanupRequire(t, ignoredRetained["reason"] == "ignored files" && ignoredRetained["status"] == "skip (dirty,unmerged,recent)", "ignored acceptance: %+v", ignoredRetained)
 	singlePreview := cleanupObject(t, run(f.root, baseEnv, append(append([]string{}, accepts...), "--integrated", "--json", "--worktree", forceCheckout)...))
 	singleRows := cleanupRows(t, singlePreview)
 	single := singleRows[forceCheckout]
-	expectedChecks := []any{"dirty", "ignored", "unmerged", "recent"}
-	cleanupRequire(t, len(singleRows) == 1 && reflect.DeepEqual(singlePreview["accepted_checks"], expectedChecks) && single["action"] == "force-remove" && single["status"] == "force-remove (dirty,ignored,unmerged,recent)" && reflect.DeepEqual(single["accepted_conditions"], expectedChecks), "single acceptance: %+v", singlePreview)
+	expectedChecks := []any{"dirty", "unmerged", "recent"}
+	cleanupRequire(t, len(singleRows) == 1 && reflect.DeepEqual(singlePreview["accepted_checks"], expectedChecks) && single["action"] == "force-remove" && single["status"] == "force-remove (dirty,unmerged,recent)" && reflect.DeepEqual(single["accepted_conditions"], expectedChecks), "single acceptance: %+v", singlePreview)
 	ageText, ok := single["head_age_seconds"].(string)
 	age, parseErr := strconv.Atoi(ageText)
 	cleanupRequire(t, ok && parseErr == nil && age < 24*3600, "wrong recent age: %+v", single)
@@ -500,7 +498,7 @@ printf '%s\n' "$n" > "$counter"
 if [ "$n" -gt 2 ] && [ -f "$WORKTREE_TEST_CHECKED_PATH" ] && [ "$(cat "$WORKTREE_TEST_CHECKED_PATH")" = "$WORKTREE_TEST_RECHECK" ] && [ ! -e "$WORKTREE_TEST_ACTIVITY_MARKER" ]; then
  : > "$WORKTREE_TEST_ACTIVITY_MARKER"
  case "$WORKTREE_TEST_ACTIVITY_EVENT" in
- ignored) mkdir "$WORKTREE_TEST_RECHECK/evidence"; printf 'retain late ignored artifact\n' > "$WORKTREE_TEST_RECHECK/evidence/report.txt" ;;
+ ignored) mkdir "$WORKTREE_TEST_RECHECK/evidence"; printf 'late ignored output\n' > "$WORKTREE_TEST_RECHECK/evidence/report.txt" ;;
  hidden) "$WORKTREE_TEST_GIT" -C "$WORKTREE_TEST_RECHECK" update-index --skip-worktree .gitignore || exit; printf 'retain late hidden edit\n' > "$WORKTREE_TEST_RECHECK/.gitignore" ;;
  merge) "$WORKTREE_TEST_GIT" -c user.name='Cleanup check' -c user.email=cleanup@example.invalid -C "$WORKTREE_TEST_RECHECK" merge main >/dev/null 2>&1; [ "$?" = 1 ] || exit 9 ;;
  *) exit 9 ;;
@@ -517,8 +515,8 @@ exec "$WORKTREE_TEST_LSOF" "$@"
 
 	ignoredRace := run(f.root, ignoredEnv, "--accept-recent", "-y", "--worktree", lateIgnored)
 	cleanupRequire(t, f.exists(ignoredMarker), "ignored race did not run")
-	cleanupContains(t, ignoredRace, "Removed 0 worktree(s)", "Retaining "+lateIgnored+": ignored files")
-	cleanupRequire(t, f.read(filepath.Join(lateIgnored, "evidence/report.txt")) == "retain late ignored artifact\n" && strings.Contains(f.gitAt(app, "worktree", "list", "--porcelain"), lateIgnored), "late ignored data lost")
+	cleanupContains(t, ignoredRace, "Removed 1 worktree(s)")
+	cleanupRequire(t, !f.exists(lateIgnored) && !strings.Contains(f.gitAt(app, "worktree", "list", "--porcelain"), lateIgnored), "ignored output blocked Git removal")
 	hiddenMarker := filepath.Join(f.root, "hidden-edit-during-activity")
 	hiddenEnv := cleanupCopyEnv(ignoredEnv)
 	hiddenEnv["WORKTREE_TEST_ACTIVITY_MARKER"] = hiddenMarker
@@ -529,20 +527,16 @@ exec "$WORKTREE_TEST_LSOF" "$@"
 	cleanupContains(t, hiddenRace, "Removed 0 worktree(s)", "Retaining "+lateHidden+": hidden index flags")
 	cleanupRequire(t, f.read(filepath.Join(lateHidden, ".gitignore")) == "retain late hidden edit\n" && strings.Contains(f.gitAt(app, "worktree", "list", "--porcelain"), lateHidden), "late hidden data lost")
 	dirtyResult := run(f.root, baseEnv, "--accept-dirty", "-y", root)
-	cleanupContains(t, dirtyResult, "Removed 3 worktree(s)", "ignored files", "not merged")
+	cleanupContains(t, dirtyResult, "Removed 3 worktree(s)", "not merged")
 	cleanupRequire(t, strings.HasPrefix(dirtyResult, "Applying cleanup.\n\nREPOSITORY") && cleanupStatus(t, dirtyResult, dirty) == "force-remove (dirty)" && cleanupStatus(t, dirtyResult, forceCheckout) == "skip (dirty)", "dirty acceptance: %s", dirtyResult)
-	cleanupRequire(t, !f.exists(dirty) && !f.exists(hidden) && !f.exists(lateHidden) && f.exists(evidence) && f.exists(forceCheckout) && f.exists(detached), "dirty acceptance removed wrong candidates")
-	cleanupRequire(t, f.read(filepath.Join(evidence, "evidence/report.txt")) == "retain ignored evidence", "ignored evidence changed")
-	ignoredResult := run(f.root, baseEnv, "--accept-ignored", "-y", "--worktree", evidence)
-	cleanupContains(t, ignoredResult, "Removed 1 worktree(s)")
-	cleanupRequire(t, cleanupStatus(t, ignoredResult, evidence) == "remove (ignored)" && !f.exists(evidence) && f.exists(forceCheckout), "ignored acceptance: %s", ignoredResult)
+	cleanupRequire(t, !f.exists(dirty) && !f.exists(hidden) && !f.exists(lateHidden) && f.exists(forceCheckout) && f.exists(detached), "dirty acceptance removed wrong candidates")
 
 	forceEnv := cleanupCopyEnv(ignoredEnv)
 	forceEnv["WORKTREE_TEST_ACTIVITY_MARKER"] = lateMerge
 	forceEnv["WORKTREE_TEST_ACTIVITY_EVENT"] = "merge"
 	forceEnv["WORKTREE_TEST_RECHECK"] = recheck
 	forceResult := run(f.root, forceEnv, append(append([]string{}, accepts...), "-y", root)...)
-	cleanupContains(t, forceResult, "Removed 2 worktree(s)", "Retaining "+recheck+": unresolved conflicts")
+	cleanupContains(t, forceResult, "Removed 1 worktree(s)", "Retaining "+recheck+": unresolved conflicts")
 	cleanupRequire(t, f.exists(lateMerge), "late merge did not run")
 	appRegistration := f.gitAt(app, "worktree", "list", "--porcelain")
 
