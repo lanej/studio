@@ -264,7 +264,7 @@ The JSON result contains the validated `manifest`, `markdown`, `satisfiedContrac
 viewrule compare --before before-run/report.json --after after-run/report.json --output comparison
 ```
 
-Supply the produced `comparison/comparison.json`, a page name (and optional exact `checkpoint`), a triggered table with State, optional Viewport, Before and After screenshot fields, and explicit HTTPS references to its original overview captures. The table's Viewport coverage sets the default selection; use `viewports` in the input to select additional states or a legacy table's desired viewports. The adapter uses Viewrule's page/checkpoint/viewport names and dimensions, not inferred desktop/mobile sizes. If Viewrule uses different names, adapt the authored Publisher policy. For example, given a complete saved comparison:
+Supply the produced `comparison/comparison.json`, a page name (and optional exact `checkpoint`), a triggered table with State, optional Viewport, Before and After screenshot fields, and explicit HTTPS references to its original overview captures. The table's Viewport coverage sets the default selection; use `viewports` in the input to select additional states or a legacy table's desired viewports. The adapter uses Viewrule's page/checkpoint/viewport names and dimensions, not inferred desktop/mobile sizes. Initial repository setup uses the nearest staged Viewrule configuration to seed viewport coverage; adapt an existing authored Publisher policy explicitly if viewport names differ. If coverage spans multiple pages, use a generic manifest or manual evidence rows to combine actual captures rather than claiming one page covers the entire matrix. For example, given a complete saved comparison:
 
 ```sh
 jq -n --slurpfile brief briefing.json '{
