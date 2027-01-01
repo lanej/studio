@@ -45,6 +45,7 @@ export interface TrackingConfig {
 }
 const kinds = ["conflict", "check_failed", "changes_requested", "review_feedback", "check_results"] as const;
 const defaults: TrackingConfig = {
+  eventStreams: true,
   repairs: {},
   profiles: Object.fromEntries(
     kinds.map((kind) => [

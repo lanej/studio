@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { assembleApplication } from "../src/application/composition.js";
 import { WorkScheduler } from "../src/scheduling/work.js";
+import { defaultTrackingConfig } from "../src/tracking/config.js";
 import { TrackingState } from "../src/tracking/retirement.js";
 import type { ObservationInput } from "../src/tracking/types.js";
 
@@ -25,6 +26,7 @@ test("first PR archived by drain expiry wakes the sleeping notification monitor"
   };
   const application = await assembleApplication(directory, {
     now: () => now,
+    trackingConfig: { ...defaultTrackingConfig(), eventStreams: false },
     trackingOptions: {
       read: () => Promise.resolve(observation),
       failureExcerpt: () => Promise.resolve(undefined),
