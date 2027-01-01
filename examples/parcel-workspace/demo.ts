@@ -48,12 +48,105 @@ const replies = [
 ];
 const metrics = ["total", "per_prospect"] as const;
 let turn = 0;
+let waiting = false;
+const release = Promise.withResolvers<void>();
+const title = "Illustrative volume";
+const chart = {
+  op: "put",
+  title,
+  summary: "Modeled monthly labels",
+  svg: '<svg width="300" height="100"><rect width="180" height="60" class="fill1"/></svg>',
+};
+const updates = [
+  {
+    name: "workspace",
+    args: {
+      ...chart,
+      svg: '<svg><image href="file:///private/example"/></svg>',
+    },
+    result: /simple inline SVG/,
+    reply: "Invalid replacement rejected.",
+  },
+  {
+    name: "parcel_dashboard",
+    args: { metric: "total" },
+    result: /Workspace changed.*selected per_prospect/,
+    reply: "Selection change respected.",
+  },
+  {
+    name: "workspace",
+    args: { ...chart, id: "labels" },
+    result: /"selectedBuffer":"labels"/,
+    reply: "Opened label volume.",
+  },
+  {
+    name: "workspace",
+    args: { op: "dismiss" },
+    result: /"hidden":true/,
+    reply: "Dismissed label volume.",
+  },
+  {
+    name: "workspace",
+    args: {
+      ...chart,
+      title: "Adjusted volume",
+      svg: chart.svg.replace("180", "220"),
+    },
+    result:
+      /"hidden":true.*"selectedBuffer":"labels".*"title":"Adjusted volume"/,
+    reply: "Updated while hidden.",
+  },
+  {
+    name: "workspace",
+    args: { op: "inspect" },
+    result: /"buffers":\[\]/,
+    reply: "New session is empty.",
+  },
+];
+let step = 0;
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
   async fetch(request) {
     const req = completionSchema.parse(await request.json());
     const last = req.messages.at(-1)!;
+    if (turn === 4) {
+      if (
+        last.role === "user" &&
+        messageText(last) === "Begin Morris discovery."
+      ) {
+        return complete(
+          { role: "assistant", content: "Review the planning assumptions." },
+          req.model,
+        );
+      }
+      const action = updates[step];
+      assert(action);
+      if (last.role === "user") {
+        if (action.name === "parcel_dashboard") {
+          waiting = true;
+          await release.promise;
+        }
+        if (
+          "id" in action.args ||
+          ("op" in action.args && action.args.op === "inspect")
+        ) {
+          assert(
+            !req.messages.some((m) =>
+              messageText(m).includes("Visual workspace at submission"),
+            ),
+          );
+        }
+        return complete(
+          tool(action.name, action.args, "update" + step),
+          req.model,
+          "tool_calls",
+        );
+      }
+      assert.match(messageText(last), action.result);
+      step++;
+      return complete({ role: "assistant", content: action.reply }, req.model);
+    }
     if (turn === 3) {
       if (last.role === "user") {
         return complete(
@@ -70,6 +163,7 @@ const server = Bun.serve({
         messageText(last),
         /"axis":"rows","firstPercent":75,"first":\{"axis":"columns".*"second":"conversation"/,
       );
+      turn++;
       return complete(
         { role: "assistant", content: "Charts above the conversation." },
         req.model,
@@ -132,6 +226,8 @@ try {
       "--indie-pane-navigation",
       "--extension",
       join(import.meta.dir, "extension.ts"),
+      "--extension",
+      join(import.meta.dir, "fixture.ts"),
     ],
   });
   try {
@@ -166,7 +262,7 @@ try {
     assert(!terminal.text().includes("Parcel study"));
     await terminal.send("/parcel\r");
     await terminal.contains("Parcel study / Per prospect");
-    await terminal.send("/workspace\r");
+    await terminal.send("/workspace navigate\r");
     await terminal.contains("NAV");
     await terminal.keys(",bb1tc,bi");
     await terminal.contains("1 Totals [2 Per prospect]");
@@ -254,10 +350,109 @@ try {
     await terminal.contains(
       "Parcel study / Per prospect Lower volume −$9.85 / Higher volume +$24.72",
     );
+    await terminal.send("Try a malformed update.\r");
+    await terminal.contains("Invalid replacement rejected.");
+    await terminal.send("/workspace hide\r");
+    await terminal.wait(
+      () => !terminal.text().includes("› Parcel study"),
+      "Panel did not hide",
+    );
+    const redraw = terminal.raw.length;
+    await terminal.resize(136, 36);
+    await terminal.send("/workspace show\r");
+    await terminal.contains("› Parcel study / Per prospect");
+    const previous = await dashboard("per_prospect");
+    await terminal.capture("last-good");
+    await terminal.wait(
+      () =>
+        [...kittyPngs(terminal.raw.subarray(redraw))].some((png) =>
+          png.equals(previous.png),
+        ),
+      "Missing last good PNG",
+    );
+
+    await terminal.send("/workspace t1\r");
+    await terminal.contains("[1 Totals]");
+    await terminal.send("Update this measure.\r");
+    await terminal.wait(() => waiting, "Waiting for stale edit");
+    await terminal.send("\x0c");
+    await terminal.contains("NAV");
+    await terminal.keys("t2i");
+    await terminal.contains("1 Totals [2 Per prospect]");
+    release.resolve();
+    await terminal.contains("Selection change respected.");
+    await terminal.contains("› Parcel study / Per prospect");
+
+    await terminal.send("/fixture-branch fresh\r");
+    await terminal.contains("Visited fresh");
+    assert(!terminal.text().includes("› Parcel study"));
+    await terminal.send("Open a volume chart.\r");
+    await terminal.contains("Opened label volume.");
+    await terminal.contains("› " + title);
+    await terminal.send("Dismiss that chart.\r");
+    await terminal.contains("Dismissed label volume.");
+    assert(!terminal.text().includes("› " + title));
+    await terminal.send("Update the selected chart.\r");
+    await terminal.contains("Updated while hidden.");
+    assert(!terminal.text().includes("› Adjusted volume"));
+    await terminal.send("/workspace show\r");
+    await terminal.contains("› Adjusted volume");
+    await terminal.capture("updated-buffer");
+    await terminal.send("/fixture-branch return\r");
+    await terminal.contains("Visited return");
+    await terminal.contains("1 Totals [2 Per prospect]");
+    assert(!terminal.text().includes("› Adjusted volume"));
+
+    await terminal.send("/morris --markdown Parcel planning\r");
+    await terminal.waitForRail();
+    await terminal.contains("Review the planning assumptions.");
+    await terminal.contains("Lower volume −$9.85 / Higher volume +$24.72");
+    assert(terminal.railText().includes("Problem First"));
+    await terminal.capture("morris-compact");
+    const wide = terminal.raw.length;
+    await terminal.resize(196, 36);
+    await terminal.waitForRail();
+    await terminal.contains("› Parcel study / Per prospect");
+    await terminal.wait(
+      () =>
+        [...kittyPngs(terminal.raw.subarray(wide))].some((png) =>
+          png.equals(previous.png),
+        ),
+      "Missing chart beside Morris",
+    );
+    await terminal.capture("morris-wide");
+    await terminal.send("/morris-status inspect\r");
+    await terminal.contains("Alt+M hide to conversation");
+    assert(!terminal.text().includes("› Parcel study"));
+    await terminal.send("\x1bm");
+    await terminal.contains("› Parcel study / Per prospect");
+    await terminal.send("Review draft");
+    await terminal.send("\x1bm");
+    await terminal.contains("Alt+M hide to conversation");
+    await terminal.send("\x1b");
+    await terminal.contains("› Parcel study / Per prospect");
+    await terminal.waitForRail();
+    await terminal.contains("Review draft");
+    await terminal.send("\x15");
+    await terminal.send("/workspace hide\r");
+    await terminal.wait(
+      () => !terminal.text().includes("› Parcel study"),
+      "Panel did not hide",
+    );
+    await terminal.waitForRail();
+    await terminal.send("/workspace show\r");
+    await terminal.contains("› Parcel study / Per prospect");
+    await terminal.send("/new\r");
+    await terminal.contains("New session started");
+    assert(!terminal.text().includes("Parcel study"));
+    await terminal.send("Inspect the workspace.\r");
+    await terminal.contains("New session is empty.");
+    assert.equal(step, updates.length);
     console.log(
-      "Verified draft, hide/restore, directional focus, Ctrl-f swaps, Ctrl-w x, model handoff, split graphics, zoom, tabs and compact layout.",
+      "Verified native graphics, draft, navigation, stale and failed updates, branch restoration, hidden updates, Morris, compact layout and conversation isolation.",
     );
   } finally {
+    release.resolve();
     await terminal.close();
   }
 } finally {

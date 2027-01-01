@@ -9,10 +9,16 @@ export default function parcelWorkspace(pi: ExtensionAPI) {
   pi.events.on("indie:workspace", (host) => {
     workspace = host as WorkspaceHost;
   });
-  async function show(metric: Metric, signal?: AbortSignal) {
+  async function show(
+    metric: Metric,
+    signal?: AbortSignal,
+    source?: "command",
+  ) {
     const host = workspace;
-    if (!host) throw new Error("Install Indie with visual workspace support.");
-    const revision = host.revision();
+    if (!host) {
+      throw new Error("Install Indie with visual workspace support.");
+    }
+    const revision = host.revision(source);
     const buffers = await Promise.all(
       (["total", "per_prospect"] as const).map(async (id) => {
         const view = await dashboard(id);
@@ -30,13 +36,15 @@ export default function parcelWorkspace(pi: ExtensionAPI) {
     );
     signal?.throwIfAborted();
     const views = new Map(buffers);
-    host.update(metric, views, revision);
+    host.update(metric, views, revision, source);
     return views.get(metric)!;
   }
   pi.registerCommand("parcel", {
     description: "Show or hide sample cohorts",
     async handler() {
-      if (!workspace?.toggle()) await show("total");
+      if (!workspace?.toggle()) {
+        await show("total", undefined, "command");
+      }
     },
   });
   pi.registerTool({

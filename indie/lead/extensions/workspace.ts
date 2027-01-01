@@ -5,7 +5,14 @@ import { selectorText } from "@lanej/pi-components";
 import { previewSvg } from "../../diagram/svg-preview.ts";
 import { svgLimit } from "../../diagram/svg-artifact.ts";
 import { latestVisualization } from "../../diagram/svg-tool.ts";
-import type { View } from "../../visual-workspace/layout.ts";
+import { currentPaneFocus } from "../../components/floating-pane.ts";
+import {
+  caption,
+  replaceViews,
+  type Display,
+  type View,
+  type Placement,
+} from "../../visual-workspace/buffers.ts";
 import { compose } from "../../visual-workspace/layout.ts";
 import {
   layout,
@@ -16,19 +23,16 @@ import {
   describe,
   initial,
   operations,
+  requireRevision,
   selected,
   type Action,
 } from "../../visual-workspace/workspace.ts";
 
 const key = "indie-workspace";
 
-type Views = Map<string, View>;
-
-const clean = (s: string) => selectorText(s).replace(/\s+/gu, " ").trim();
-
 export interface WorkspaceHost {
-  revision(): number;
-  update(id: string, views: ReadonlyMap<string, View>, expected: number): void;
+  revision(source?: "command"): number;
+  update(id: string, views: ReadonlyMap<string, View>, expected: number, source?: "command"): void;
   toggle(): boolean;
 }
 
@@ -36,6 +40,7 @@ export function registerWorkspace(
   pi: ExtensionAPI,
   shortcuts: boolean,
   inPlanning: (ctx: ExtensionContext) => boolean,
+  reservedColumns: (width: number) => number,
 ) {
   pi.registerFlag("indie-pane-navigation", {
     type: "boolean",
@@ -47,7 +52,10 @@ export function registerWorkspace(
   let pending = false;
   let epoch = 0;
   let state = initial("");
-  const cache: Views = new Map();
+  let cache: Display["cache"] = new Map();
+  const branches = new Map<string, Display>();
+  let occupied = () => false;
+  // Keyboard changes must not silently retarget a tool call that is still in flight.
   let observed = 0;
   let navigating = false;
   let prefix = "";
@@ -55,41 +63,50 @@ export function registerWorkspace(
   let remove: (() => void) | undefined;
   let generation = 0;
 
-  pi.on("session_start", (_event, ctx) => {
-    shortcuts = shortcuts || pi.getFlag("indie-pane-navigation") === true;
+  function publishHost(ctx: ExtensionContext) {
+    const branch = generation;
+
+    function assertActive() {
+      if (branch !== generation) {
+        throw new Error("Workspace branch changed.");
+      }
+    }
+
     const host: WorkspaceHost = {
-      update(id, views, expected) {
-        if (expected !== state.revision) {
-          throw new Error("Workspace changed. Inspect before retrying.");
+      update(id, views, expected, source) {
+        assertActive();
+        commit(id, views, expected, "show");
+        if (source !== "command") {
+          observed = state.revision;
         }
 
-        for (const [name, view] of views) {
-          if (!cache.has(name)) {
-            put(name, view, state.revision);
-          }
-        }
-        const selectedView = views.get(id);
-        if (!selectedView) {
-          throw new Error("Unknown view.");
-        }
-
-        put(id, selectedView, state.revision, "show");
-        observed = state.revision;
-        paint(ctx, cache);
+        paint(ctx);
       },
-      revision: () => state.revision,
+      revision(source) {
+        assertActive();
+        return source === "command" ? state.revision : observed;
+      },
       toggle() {
+        assertActive();
         if (cache.size === 0) {
           return false;
         }
 
         state = change(state, { op: "toggle_visibility" }, state.revision);
-        paint(ctx, cache);
+        paint(ctx);
         return true;
       },
     };
     pi.events.emit("indie:workspace", host);
+  }
+
+  pi.on("session_start", (_event, ctx) => {
+    branches.clear();
+    reset(ctx);
+    publishHost(ctx);
+    shortcuts = shortcuts || pi.getFlag("indie-pane-navigation") === true;
     detachNavigation?.();
+    detachNavigation = undefined;
     const session = process.env["ZELLIJ_SESSION_NAME"];
     if (
       !ctx.hasUI ||
@@ -102,7 +119,7 @@ export function registerWorkspace(
     }
 
     detachNavigation = ctx.ui.onTerminalInput((data) => {
-      if (isKeyRelease(data)) {
+      if (occupied() || isKeyRelease(data)) {
         return;
       }
 
@@ -122,7 +139,7 @@ export function registerWorkspace(
           state = next;
           navigating = current(state).chatFocused !== true;
           prefix = notice = "";
-          paint(ctx, cache);
+          paint(ctx);
           return { consume: true };
         }
       }
@@ -134,10 +151,10 @@ export function registerWorkspace(
         const edge = action.direction;
         void import("../../integrations/zellij.ts")
           .then(async ({ Zellij }) => {
-            if (token === epoch && state === snapshot) {
+            if (token === epoch && state === snapshot && !occupied()) {
               await new Zellij(session).moveFocusAtEdge(
                 edge,
-                () => token === epoch && state === snapshot,
+                () => token === epoch && state === snapshot && !occupied(),
               );
             }
           })
@@ -157,7 +174,8 @@ export function registerWorkspace(
     });
   });
 
-  function paint(ctx: ExtensionContext, views: Views) {
+  function paint(ctx: ExtensionContext) {
+    const views = cache;
     if (!ctx.hasUI) {
       return;
     }
@@ -169,7 +187,7 @@ export function registerWorkspace(
     }
 
     if (!remove) {
-      listen(ctx, views);
+      listen(ctx);
     }
 
     const tab = current(state);
@@ -246,20 +264,24 @@ export function registerWorkspace(
           ]),
           footer,
         ].map((l) => truncateToWidth(l, width));
+      occupied = () => tui.hasOverlay() || currentPaneFocus(tui)?.capturesViewportInput === true;
       const frame = compose(tui, layout(tab), {
+        reservedColumns,
         header,
         footer,
         views,
         title,
-        enabled: () => pi.getSettings().terminal?.showImages !== false,
+        enabled: () => !occupied() && pi.getSettings().terminal?.showImages !== false,
       });
       hasLayout = frame?.available ?? (() => false);
 
       return {
-        render: (width: number) => (frame?.available() === true ? [] : compact(width)),
+        render: (width: number) =>
+          occupied() || frame?.available() === true ? [] : compact(width),
         invalidate() {},
         dispose() {
           frame?.dispose();
+          occupied = hasLayout = () => false;
         },
       };
     });
@@ -272,9 +294,9 @@ export function registerWorkspace(
     prefix = notice = "";
   }
 
-  function listen(ctx: ExtensionContext, views: Views) {
+  function listen(ctx: ExtensionContext) {
     remove = ctx.ui.onTerminalInput((data) => {
-      if (isKeyRelease(data)) {
+      if (occupied() || isKeyRelease(data)) {
         return;
       }
 
@@ -340,31 +362,54 @@ export function registerWorkspace(
         }
       }
 
-      paint(ctx, views);
+      paint(ctx);
       return { consume: true };
     });
   }
 
-  function reset(ctx: ExtensionContext) {
+  function reset(ctx: ExtensionContext, restored?: Display) {
     generation++;
     epoch++;
     pending = false;
     leave();
-    state = initial("");
-    observed = 0;
     if (cache.size > 0 && ctx.hasUI) {
       ctx.ui.setWidget(key, undefined);
     }
 
-    cache.clear();
+    state = { ...(restored?.state ?? initial("")), revision: state.revision + 1 };
+    cache = restored?.cache ?? new Map();
+    observed = state.revision;
+    if (cache.size > 0) {
+      paint(ctx);
+    }
   }
 
-  pi.on("session_tree", (_event, ctx) => {
-    reset(ctx);
+  pi.on("session_tree", ({ oldLeafId, newLeafId }, ctx) => {
+    if (oldLeafId === newLeafId) {
+      return;
+    }
+
+    // Only restore an exact visited tip. A new sibling must not inherit another branch's images.
+    const restored = newLeafId === null ? undefined : branches.get(newLeafId);
+    if (newLeafId !== null) {
+      branches.delete(newLeafId);
+    }
+
+    if (oldLeafId !== null && cache.size > 0) {
+      branches.set(oldLeafId, { state, cache });
+      const oldest = branches.keys().next().value;
+      if (branches.size > 3 && oldest !== undefined) {
+        branches.delete(oldest);
+      }
+    }
+
+    reset(ctx, restored);
+    publishHost(ctx);
   });
   pi.on("session_shutdown", (_event, ctx) => {
     detachNavigation?.();
     detachNavigation = undefined;
+    branches.clear();
     reset(ctx);
   });
 
@@ -394,31 +439,21 @@ export function registerWorkspace(
     };
   });
 
-  function put(id: string, view: View, expected: number, placement?: "split" | "new_tab" | "show") {
-    if (expected !== state.revision) {
-      throw new Error("Workspace changed. Inspect before retrying.");
-    }
-
-    if (!cache.has(id) && cache.size >= 9) {
-      throw new Error("Nine buffers open. Update an existing ID.");
-    }
-
-    if (cache.size === 0) {
-      state = initial(id);
-      state.revision = expected + 1;
-    } else if (placement !== undefined || !cache.has(id)) {
-      state = change(state, { op: placement ?? "show", metric: id }, expected);
-    } else {
-      state = { ...state, revision: expected + 1 };
-    }
-
-    cache.set(id, view);
+  function commit(
+    id: string,
+    views: ReadonlyMap<string, View>,
+    expected: number,
+    placement?: Placement,
+  ) {
+    const next = replaceViews({ state, cache }, id, views, expected, placement);
+    requireRevision(state, expected);
+    ({ state, cache } = next);
   }
 
   pi.registerCommand("workspace", {
     description: "Navigate visual panes, pin latest inline image, show or hide",
     async handler(args, ctx) {
-      const command = args.trim();
+      const command = args.trim() === "navigate" ? "" : args.trim();
       const revision = state.revision;
       const session = generation;
       try {
@@ -428,7 +463,7 @@ export function registerWorkspace(
           }
 
           if (cache.size > 0) {
-            paint(ctx, cache);
+            paint(ctx);
           }
 
           return;
@@ -448,9 +483,11 @@ export function registerWorkspace(
             return;
           }
 
-          put(
+          commit(
             "latest",
-            { title: "Latest visualization", summary: clean(saved.summary), png: saved.png },
+            new Map([
+              ["latest", { title: "Latest visualization", summary: saved.summary, png: saved.png }],
+            ]),
             revision,
             "show",
           );
@@ -478,7 +515,7 @@ export function registerWorkspace(
           navigating && current(next).chatFocused === true
             ? change(next, { op: "resume_chart" }, next.revision)
             : next;
-        paint(ctx, cache);
+        paint(ctx);
       } catch (error) {
         ctx.ui.notify(String(error), "warning");
       }
@@ -492,13 +529,13 @@ export function registerWorkspace(
       return deferred ? { hiddenDeclarations: ["workspace"] } : undefined;
     },
     description:
-      "Manage shared visual tabs and panes alongside chat. put requires id, title, summary and a complete static SVG (themed classes fill1–6, line1–6, grid, omit colors and background). Reuse id to update in place, or use a new id with placement split or new_tab. show/split/new_tab take a saved buffer id. arrange sets chat edge and chartPercent. focus or move by direction. select_tab takes tab ID. Inspect after conflicting edits. Close only on request.",
+      "Manage shared visual tabs and panes alongside chat. put requires title, summary and a complete static SVG (themed classes fill1–6, line1–6, grid, omit colors and background). Omit id to update the selected buffer. Supply an id to open the first buffer, or use a new id with placement split or new_tab. show/split/new_tab take a saved buffer id. arrange sets chat edge and chartPercent. focus or move by direction. select_tab takes tab ID. Inspect after conflicting edits. Use dismiss only on request. Only the user can restore a hidden workspace.",
     promptGuidelines: [
       "Use workspace put for dashboards, persistent visuals and side-by-side comparisons. Follow up in the same buffer unless asked otherwise. Use show_insight for one-off inline findings. Respect text-only requests.",
     ],
     parameters: Type.Object(
       {
-        op: Type.Enum([...operations, "put"]),
+        op: Type.Enum([...operations, "put", "dismiss"]),
         id: Type.Optional(Type.String({ pattern: "^[a-zA-Z0-9_-]{1,48}$" })),
         title: Type.Optional(Type.String({ maxLength: 80 })),
         summary: Type.Optional(Type.String({ maxLength: 500 })),
@@ -529,21 +566,41 @@ export function registerWorkspace(
       signal?.throwIfAborted();
       const expected = observed;
       const session = generation;
-      const { op, id } = args;
+      const { op } = args;
+      if (op !== "inspect") {
+        requireRevision(state, expected);
+      }
+
+      const id = args.id ?? (op === "put" && cache.size > 0 ? selected(current(state)) : undefined);
       if (op === "put") {
-        const title = clean(args.title ?? "");
-        const summary = clean(args.summary ?? "");
-        if (id === undefined || title === "" || summary === "" || args.svg === undefined) {
+        if (
+          id === undefined ||
+          args.title === undefined ||
+          args.summary === undefined ||
+          args.svg === undefined
+        ) {
           throw new Error("Supply id, title, summary and svg.");
         }
 
+        if ((args.placement === "split" || args.placement === "new_tab") && cache.has(id)) {
+          throw new Error(
+            "Supply a new ID to keep the existing view, or use split/new_tab to reuse it.",
+          );
+        }
+
+        const title = caption(args.title, 80);
+        const summary = caption(args.summary, 500);
         const png = await previewSvg(args.svg, signal);
         signal?.throwIfAborted();
         if (session !== generation) {
           throw new Error("Session changed.");
         }
 
-        put(id, { title, summary, png }, expected, args.placement);
+        commit(id, new Map([[id, { title, summary, png }]]), expected, args.placement);
+      } else if (op === "dismiss") {
+        if (cache.size > 0 && !state.hidden) {
+          state = change(state, { op: "toggle_visibility" }, expected);
+        }
       } else if (op !== "inspect") {
         if (cache.size === 0) {
           throw new Error("Create a buffer with put first.");
@@ -583,7 +640,7 @@ export function registerWorkspace(
       }
 
       if (op !== "inspect") {
-        paint(ctx, cache);
+        paint(ctx);
       }
 
       observed = state.revision;

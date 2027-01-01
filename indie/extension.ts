@@ -219,7 +219,7 @@ export function registerStudio(
   if (discovery !== undefined) {
     const inPlanning = (ctx: ExtensionContext) =>
       discovery.supervisionActive() || discovery.selectedId(ctx) !== undefined;
-    registerWorkspace(pi, workspaceShortcuts, inPlanning);
+    registerWorkspace(pi, workspaceShortcuts, inPlanning, discovery.reservedColumns);
     registerLeadToolSearch(pi, toolSearchRoutes, inPlanning);
   }
 

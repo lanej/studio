@@ -6,7 +6,7 @@ This sample data extension uses Indie’s built-in visual workspace and accompan
 
 Use an installed Indie with a configured model. Run `bun install --frozen-lockfile --ignore-scripts` in this directory once, then run `./start` to open the conversation with the first question. The prompt goes to the configured model. To replace the current view, ask “What does that look like per prospect?” Use `/parcel` to hide or restore the dashboard. A hidden dashboard stays hidden during updates.
 
-Use Indie in fullscreen mode in a graphics-capable terminal with at least 108 columns and 22 rows. The example was tested with Kitty graphics at 136 × 36. Smaller and text-only displays get a compact summary. Use a dedicated lead session. Indie wraps the existing Pi fullscreen layout and leaves other sessions unchanged. It reads Pi’s internal layoutRoot because the public interface only supplies a setter. If the root is unavailable, it uses a compact summary. Its view is transient and clears on tree navigation or shutdown.
+Use Indie in fullscreen mode in a graphics-capable terminal with at least 108 columns and 22 rows. The example was tested with Kitty graphics at 136 × 36. Smaller and text-only displays get a compact summary. Use a dedicated lead session. Indie wraps the existing Pi fullscreen layout and leaves other sessions unchanged. It reads Pi’s internal layoutRoot because the public interface only supplies a setter. If the root is unavailable, it uses a compact summary. The split needs 108 columns after Morris reserves its sidebar. If the remaining space is narrower, the summary stays beside Morris. The workspace yields input to focused reviews and drawers. Tree navigation starts an unvisited branch empty and restores the last three visited tips when you return to them. Switching conversations clears this in-memory history.
 
 ## Share the controls
 
@@ -34,11 +34,17 @@ The launcher opts in with `indie lead -- --indie-pane-navigation` followed by th
 
 The outer split reserves 30–75% for the chart group, subject to editor minimums. A nested split divides that group equally. Exchanging windows preserves the split sizes. Zoom temporarily restores the conversation to its outer position.
 
-For a single action, submit a sequence directly, such as `/workspace tc`. Tab numbers are positions. The model receives both positions and stable IDs. Only the user can enter keyboard navigation or hide the workspace. Closing a pane leaves both buffers in the picker.
+For a single action, submit a sequence directly, such as `/workspace tc`. Tab numbers are positions. The model receives both positions and stable IDs. Only the user can enter keyboard navigation or restore a hidden workspace. The model can dismiss it on request. Closing a pane leaves both buffers in the picker.
 
 ## Reading the example
 
 The illustrative 36-month routing contributions are before fixed launch costs. The lower-volume cohort has 900 prospects at 400 monthly labels each and a modeled loss of $8,864. The higher-volume cohort has 100 prospects at 4,000 monthly labels each and a modeled gain of $2,472. The follow-up divides each total by its prospect count. These inputs are fixed examples, not a live connection to a study or an estimate of realized demand.
+
+## Check a rejected update
+
+While Indie is answering, change the selected tab. A stale tool call reports the current tab and buffer so Indie can inspect the new selection before retrying. A failed render leaves the previous image and summary available. In this 136 × 36 Headland capture, the per-prospect summary remains above the editor after two rejected edits. Morris keeps its full status column.
+
+![Native Indie terminal with rejected updates, the selected per-prospect summary and Morris](review/morris-compact.png)
 
 ## Verify the Zellij handoff
 
@@ -46,4 +52,4 @@ On the configured dotfiles workstation, run `uv run zellij-demo.py` from this di
 
 ## Reproduce offline
 
-Install the pinned dependencies in the repository's `indie` directory for the native terminal fixture. From this directory, run `bun demo.ts /tmp/indie-parcel-demo`. The fixture supplies deterministic model replies and runs the handoff through the real Indie TUI. It checks the PNG transmitted for each turn, the retained editor draft, dismissal, restoration, keyboard selection, model-created split, zoom, tab switching and narrow layout. The terminal text and graphics protocol stream are saved separately from the dashboard PNGs. Run `../../indie/node_modules/.bin/tsc -p .` to check the example.
+Install the pinned dependencies in the repository's `indie` directory for the native terminal fixture. From this directory, run `bun demo.ts /tmp/indie-parcel-demo`. The fixture supplies deterministic model replies and runs the handoff through the real Indie TUI. It checks the PNG transmitted for each turn, the retained editor draft, dismissal, restoration, keyboard selection, model-created split, zoom, tab switching and narrow layout. It rejects a file-backed SVG, redraws the last good PNG, changes the selection while a model reply is pending, visits a new tree branch and returns, updates a hidden buffer, checks the Morris sidebar at two widths and starts a fresh conversation. The terminal text and graphics protocol stream are saved separately from the dashboard PNGs. Run `../../indie/node_modules/.bin/tsc -p .` to check the example.

@@ -8,9 +8,8 @@ import {
   type Component,
   type TUI,
 } from "@earendil-works/pi-tui";
+import type { View } from "./buffers.ts";
 import type { Tree } from "./workspace.ts";
-
-export type View = { title: string; summary: string; png: string; short?: string; label?: string };
 
 type Controls = {
   header: string;
@@ -18,6 +17,7 @@ type Controls = {
   title: (index: number) => string;
   views: ReadonlyMap<string, View>;
   enabled: () => boolean;
+  reservedColumns: (width: number) => number;
 };
 
 function component(value: unknown): value is Component {
@@ -43,8 +43,9 @@ export function compose(tui: TUI, tree: Tree, controls: Controls) {
   }
 
   const conversation = candidate;
+  const columns = () => tui.terminal.columns - controls.reservedColumns(tui.terminal.columns);
   const available = () =>
-    tui.terminal.columns >= 108 &&
+    columns() >= 108 &&
     tui.terminal.rows >= 22 &&
     getCapabilities().images !== null &&
     controls.enabled();
@@ -114,11 +115,7 @@ export function compose(tui: TUI, tree: Tree, controls: Controls) {
   const layout = new VStack([
     { component: label(controls.header), basis: 1 },
     {
-      component: build(
-        tree,
-        () => tui.terminal.rows - 2,
-        () => tui.terminal.columns,
-      ),
+      component: build(tree, () => tui.terminal.rows - 2, columns),
       basis: 0,
       grow: 1,
     },

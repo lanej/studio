@@ -71,14 +71,20 @@ export type Action = {
   direction?: Edge;
 };
 
+export function requireRevision(state: Workspace, expected: number) {
+  if (expected !== state.revision) {
+    throw new Error(
+      `Workspace changed. Revision ${String(state.revision)}, tab ${String(current(state).id)}, selected ${selected(current(state))}. Inspect before retrying.`,
+    );
+  }
+}
+
 export function change(state: Workspace, action: Action, expected: number): Workspace {
   if (action.op === "inspect") {
     return state;
   }
 
-  if (expected !== state.revision) {
-    throw new Error("Workspace changed. Inspect before retrying.");
-  }
+  requireRevision(state, expected);
 
   const next = structuredClone(state);
   const tab = current(next);

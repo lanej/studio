@@ -417,6 +417,13 @@ export function registerSocratesPresentation(
     mounted = false;
     render();
   };
+
+  function reservedColumns(width: number) {
+    return sidebarOpen && snapshot && !decisionActive && !drawerVisible && inspecting !== "attached"
+      ? sidebarWidth(width)
+      : 0;
+  }
+
   const refresh = (ctx: ExtensionContext) => {
     if (!ctx.hasUI) {
       return;
@@ -473,14 +480,7 @@ export function registerSocratesPresentation(
               ).map((line) => surface(theme, line, width));
             },
           },
-          (width) =>
-            sidebarOpen &&
-            snapshot &&
-            !decisionActive &&
-            !drawerVisible &&
-            inspecting !== "attached"
-              ? sidebarWidth(width)
-              : 0,
+          reservedColumns,
         );
 
         return {
@@ -833,6 +833,7 @@ export function registerSocratesPresentation(
   }
 
   return {
+    reservedColumns,
     workerProfile: () => workerProfile,
     setWorkerProfile: (profile: ImplementationSource["workerProfile"]) => {
       workerProfile = profile;

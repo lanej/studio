@@ -2002,6 +2002,7 @@ export function registerDiscovery(
   pi.on("session_before_tree", () => (documentActionBusy() ? { cancel: true } : undefined));
 
   return {
+    reservedColumns: socrates.reservedColumns,
     setWorkerProfile: socrates.setWorkerProfile,
     pending: documentActionBusy,
     blocksConversationInput(ctx: ExtensionContext): boolean {
