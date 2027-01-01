@@ -166,7 +166,7 @@ Patterns use a deliberately limited GitHub Actions-style subset: literal path se
 
 | Field type | Required cell | Optional constraints |
 | --- | --- | --- |
-| `text` | Substantive visible text, not a placeholder | |
+| `text` | Substantive visible text, not a placeholder | `enum` (allowed labels), `requiredValues` (mandatory labels across valid rows) |
 | `code` | One substantive inline code span, e.g. a command or short output | |
 | `link` | One descriptive HTTPS Markdown link, e.g. a recording or long output | |
 | `image` | One HTTPS Markdown image with descriptive alt text | `imageKind`: `image`, `screenshot`, or `diagram`; the latter two require the matching colon-prefixed alt text |
@@ -174,6 +174,35 @@ Patterns use a deliberately limited GitHub Actions-style subset: literal path se
 | `boolean` | Literal `true` or `false` | `equals` for a required value |
 
 Any field may declare `revision: "base"` (the merge base, not the target tip) or `"head"`. The table's hidden marker binds both revisions; the field annotation tells the reviewer which revision the value claims to represent. The validator does not establish the provenance of the value. Field names are unique, plain Markdown-safe column names. Every field is required in every row. `minRows` defaults to one. Optional `distinct` groups name two or more fields of the same type whose parsed values must differ within each row; links and images compare normalized HTTPS URLs without fragments.
+
+### Require value and matrix coverage
+
+A row count does not establish coverage. A text field's optional `enum` restricts every row to an allowed value, and `requiredValues` requires each listed value to appear in at least one valid row. The lists are independent: if an enum exists, required values must belong to it; otherwise extra substantive labels are allowed. For example, `{"name":"Viewport","type":"text","enum":["desktop","mobile","tablet"],"requiredValues":["desktop","mobile"]}` requires desktop and mobile evidence and permits tablet.
+
+To require a verification matrix, add `coverage` to a table. Its keys refer to text columns, and each list defines the values that must be combined with all the other axes. For example, a complete screenshot table for two viewports and two themes:
+
+```json
+{
+  "id": "comparison",
+  "fields": [
+    { "name": "Viewport", "type": "text", "enum": ["desktop", "mobile", "tablet"] },
+    { "name": "Theme", "type": "text", "enum": ["light", "dark"] },
+    { "name": "Before", "type": "image", "imageKind": "screenshot", "revision": "base" },
+    { "name": "After", "type": "image", "imageKind": "screenshot", "revision": "head" }
+  ],
+  "distinct": [["Before", "After"]],
+  "coverage": {
+    "Viewport": ["desktop", "mobile"],
+    "Theme": ["light", "dark"]
+  }
+}
+```
+
+Publisher requires four valid rows: desktop/light, desktop/dark, mobile/light and mobile/dark. The combinations must co-occur within individual rows, not merely appear somewhere in the columns. Multiple rows with the same combination do not cover a missing combination. Extra valid rows (for example tablet/light) are permitted; coverage does not itself restrict allowed values. Independent `requiredValues`, `minRows`, and `distinct` constraints remain cumulative. Invalid rows never contribute to value or matrix coverage. A table must satisfy all its constraints before it can satisfy an enclosing `allOf` or `anyOf` requirement.
+
+Labels compare exactly, case-sensitively, after extracting and trimming visible Markdown text. Use substantive, trimmed, single-line labels (at most 80 characters each) without control characters or angle brackets. Ordinary emphasis and inline code are accepted; hidden or struck-through text, images and other non-label markup do not count. Nonempty, unique lists are limited to 32 labels each; a matrix may contain at most 100 combinations. Coverage axes must name declared text columns, and their values must belong to the field's enum when one is specified. A matrix that forces equal values in a declared distinct group is rejected. The scaffold describes the required axes and the number of combinations; diagnostics name missing labels and combinations, showing the first eight with a remaining count when necessary. Existing policies without these options remain unchanged. Configure evidence and visible-word budgets to fit the matrix, and upgrade Publisher before adopting the new fields in a target policy.
+
+### Compose tables
 
 A requirement is a table ID, `{"allOf": [...]}` (every member), or `{"anyOf": [...]}` (at least one member). Members may be nested requirements. For example, `{"allOf":["assertions",{"anyOf":["recording",{"allOf":["command","output"]}]}]}` requires assertions plus either a recording or both command and output. Every referenced table must exist, and every declared table must be referenced. No empty groups, executable expressions, negation, or arbitrary provider calls are supported. The schema bounds a contract to 12 tables, 12 columns per table, eight members per group and three levels of groups; the policy remains within the existing 16 KiB limit.
 
