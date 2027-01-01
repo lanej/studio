@@ -26,6 +26,7 @@ export const ContractSchema = Type.Object(
         {
           requiredHeadings: Type.Optional(strings),
           requiredText: Type.Optional(strings),
+          screenshotPaths: Type.Optional(strings),
         },
         { additionalProperties: false },
       ),
@@ -158,7 +159,19 @@ export function parseContract(raw: string): Contract {
   return value;
 }
 
-export function validateDraft(draft: Draft, contract: Contract): Finding[] {
+function hasEmbeddedImage(body: string): boolean {
+  let found = false;
+  new HTMLRewriter()
+    .on("img[src]", {
+      element(image) {
+        if ((image.getAttribute("src") ?? "").startsWith("https://")) found = true;
+      },
+    })
+    .transform(Bun.markdown.html(body, { tagFilter: true }));
+  return found;
+}
+
+export function validateDraft(draft: Draft, contract: Contract, changedPaths?: readonly string[]): Finding[] {
   const findings: Finding[] = [];
   const add = (code: string, fix: string) => {
     findings.push({ code, fix });
@@ -195,6 +208,13 @@ export function validateDraft(draft: Draft, contract: Contract): Finding[] {
     if (!headings.has(heading.trim().toLowerCase())) add("heading_missing", `Add the required heading: ${heading}.`);
   for (const text of contract.body?.requiredText ?? [])
     if (!draft.body.includes(text)) add("text_missing", `Include the required text: ${text}.`);
+  if (
+    (contract.body?.screenshotPaths ?? []).some((path) =>
+      (changedPaths ?? []).some((changed) => changed === path || (path.endsWith("/") && changed.startsWith(path))),
+    ) &&
+    !hasEmbeddedImage(draft.body)
+  )
+    add("screenshot_missing", "Embed a final-state screenshot using an HTTPS Markdown image or HTML img tag.");
   if (/<!--\s*octo:[^>]*-->/u.test(draft.body))
     add("template_unfilled", "Replace the Publisher template prompts with the actual description.");
   if (Buffer.byteLength(draft.body) > 65536) add("body_size", "Keep the description within GitHub's 64 KiB limit.");

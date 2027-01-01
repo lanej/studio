@@ -28,6 +28,7 @@ import {
   type Contract,
   githubRepository,
 } from "./contract.js";
+import { screenshotDiff } from "./changed-paths.js";
 import { PublicationStore, receipt, type Publication, type PublicationInput } from "./store.js";
 
 const exec = promisify(execFile);
@@ -73,8 +74,8 @@ function draft(parsed: Parsed): Draft {
   return { title, body };
 }
 
-function check(root: string, value: Draft, contract?: Contract, agent = false): boolean {
-  const findings = validateDraft(value, contract ?? readContract(root).contract);
+function check(value: Draft, contract: Contract, agent: boolean, paths?: readonly string[]): boolean {
+  const findings = validateDraft(value, contract, paths);
   if (findings.length === 0) return true;
   process.exitCode = 1;
   if (agent) {
@@ -355,7 +356,13 @@ async function typedPublication(parsed: Parsed, state: string): Promise<void> {
         root,
         supplied,
       );
-      const findings = validateDraft(supplied, selected.contract);
+      const paths = await screenshotDiff(
+        root,
+        selected.contract,
+        selected.headSha,
+        "refs/remotes/origin/" + selected.baseRef,
+      );
+      const findings = validateDraft(supplied, selected.contract, paths);
       if (findings.length > 0) {
         throw new PublicationError("validation_failed", findings.map(({ fix }) => fix).join(" "));
       }
@@ -454,7 +461,14 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
       } else if (argument === "instructions") {
         console.log(readFileSync(join(root, skillPath), "utf8"));
       } else if (argument === "validate") {
-        if (check(root, draft(parsed), undefined, parsed.output.agent)) emit({ valid: true });
+        const value = draft(parsed);
+        const { contract } = readContract(root);
+        const selected =
+          (contract.body?.screenshotPaths?.length ?? 0) > 0 ? await input(parsed, root, value) : undefined;
+        const paths =
+          selected &&
+          (await screenshotDiff(root, contract, selected.headSha, "refs/remotes/origin/" + selected.baseRef));
+        if (check(value, contract, parsed.output.agent, paths)) emit({ valid: true });
       } else
         throw new PublicationError(
           "usage",
@@ -470,9 +484,15 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
         );
       const root = await rootPath(parsed),
         value = draft(parsed);
-      if (!check(root, value, undefined, parsed.output.agent)) return true;
+      if (!check(value, readContract(root).contract, parsed.output.agent)) return true;
       const selected = await input(parsed, root, value);
-      if (!check(root, value, selected.contract, parsed.output.agent)) return true;
+      const paths = await screenshotDiff(
+        root,
+        selected.contract,
+        selected.headSha,
+        "refs/remotes/origin/" + selected.baseRef,
+      );
+      if (!check(value, selected.contract, parsed.output.agent, paths)) return true;
       const store = new PublicationStore(state);
       try {
         const result = await acceptPublication(store, state, selected, parsed.values["request-id"]);
