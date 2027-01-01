@@ -12,7 +12,7 @@ const series = [
   colors["status.info"],
 ];
 const styles = [
-  `svg { fill: ${colors.text} } .grid { stroke: ${colors.border}; fill: none }`,
+  `.grid { stroke: ${colors.border}; fill: none }`,
   ...series.map((color, index) => {
     const n = String(index + 1);
     return `.fill${n} { fill: ${color} } .line${n} { stroke: ${color}; fill: none }`;
@@ -25,9 +25,12 @@ function staticSvg(input: string) {
   if (!source.endsWith("</svg>")) throw new Error("Close the preview SVG with </svg> and retry.");
   if (/<(?:[\w.-]+:)?(?:image|use|filter|pattern|foreignObject|script|fe\w+)\b|<!ENTITY/iu.test(source))
     throw new Error("Use simple inline SVG shapes and text without scripts or embedded resources.");
-  const svg = /^<svg\s[^>]*\s?\bxmlns\s*=/u.test(source)
-    ? source
-    : source.replace(/^<svg/u, '<svg xmlns="http://www.w3.org/2000/svg"');
+  const svg = source.replace(/^<svg(?:[^"'<>]|"[^"]*"|'[^']*')*>/u, (root) => {
+    const attributes = root.replace(/"[^"]*"|'[^']*'/gu, "");
+    const namespace = /\sxmlns\s*=/u.test(attributes) ? "" : ' xmlns="http://www.w3.org/2000/svg"';
+    const fill = /\sfill\s*=/u.test(attributes) ? "" : ` fill="${colors.text}"`;
+    return `<svg${namespace}${fill}${root.slice(4)}`;
+  });
   return svg.replace(/<\/svg>$/u, `<style>${styles}</style></svg>`);
 }
 

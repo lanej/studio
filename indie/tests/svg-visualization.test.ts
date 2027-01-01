@@ -8,30 +8,47 @@ import { PhotonImage } from "@silvia-odwyer/photon-node";
 import { previewSvg } from "../diagram/svg-preview.ts";
 import sage from "../resources/sage-terminal-ui.json" with { type: "json" };
 
+async function samplePixels(source: string, columns: number[]) {
+  const png = await previewSvg(source);
+  const image = PhotonImage.new_from_byteslice(Buffer.from(png, "base64"));
+  try {
+    const pixels = Buffer.from(image.get_raw_pixels());
+    return columns.map((x) => {
+      const offset = (5 * image.get_width() + x) * 4;
+      return `#${pixels.toString("hex", offset, offset + 3).toUpperCase()}`;
+    });
+  } finally {
+    image.free();
+  }
+}
+
 await test("SVG marks, lines, guides, default ink and background use the bundled theme", async () => {
-  const png = await previewSvg(`<svg width="50" height="10">
+  const samples = await samplePixels(
+    `<svg width="50" height="10">
     <rect width="10" height="10" class="fill1"/>
     <path d="M10 5H20" stroke-width="4" class="line2"/>
     <path d="M20 5H30" stroke-width="4" class="grid"/>
     <rect x="30" width="10" height="10"/>
-  </svg>`);
-  const image = PhotonImage.new_from_byteslice(Buffer.from(png, "base64"));
-  try {
-    const pixels = Buffer.from(image.get_raw_pixels());
-    const samples = [5, 15, 25, 35, 45].map((x) => {
-      const offset = (5 * image.get_width() + x) * 4;
-      return "#" + pixels.toString("hex", offset, offset + 3).toUpperCase();
-    });
-    const colors = sage.roles;
-    assert.deepEqual(samples, [
-      colors["status.success"],
-      colors["syntax.keyword"],
-      colors.border,
-      colors.text,
-      colors.surface,
-    ]);
-  } finally {
-    image.free();
+  </svg>`,
+    [5, 15, 25, 35, 45],
+  );
+  const colors = sage.roles;
+  assert.deepEqual(samples, [
+    colors["status.success"],
+    colors["syntax.keyword"],
+    colors.border,
+    colors.text,
+    colors.surface,
+  ]);
+});
+
+await test("Explicit SVG root fills preserve hollow shapes and authored colors", async () => {
+  for (const [fill, expected] of [
+    ["none", sage.roles.surface],
+    ["#FF0000", "#FF0000"],
+  ] as const) {
+    const source = `<svg width="10" height="10" fill="${fill}"><circle cx="5" cy="5" r="4" stroke="blue"/></svg>`;
+    assert.deepEqual(await samplePixels(source, [5]), [expected]);
   }
 });
 
