@@ -1200,7 +1200,7 @@ await test("a fork requires an explicit selection to reuse a parent discovery", 
   assert.deepEqual(store.get(first.id), parentRecord);
 });
 
-await test("a lead can change merge policy only after a handoff to the configured project authority", async (t) => {
+await test("[unix-socket] a lead can change merge policy only after a handoff to the configured project authority", async (t) => {
   const { state, project, authority, target, store, runner, toolContext, save, draft } = await discoveryFixture(t);
   const policy = runner.getToolDefinition("studio_project_merge_policy");
   assert.ok(policy !== undefined);

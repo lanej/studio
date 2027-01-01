@@ -166,7 +166,7 @@ async function fixture(
   }
 }
 
-test("a definitive delete refusal clears intent without releasing the claim or retiring work", async () => {
+test("[unix-socket] a definitive delete refusal clears intent without releasing the claim or retiring work", async () => {
   await fixture(async ({ store, attempt, mode, command }) => {
     mode.refuseDelete = true;
     const refused = await command();
@@ -185,7 +185,7 @@ test("a definitive delete refusal clears intent without releasing the claim or r
   });
 });
 
-test("missing authority is not evidence of a deleted bead; exact bead absence reconciles pending intent", async () => {
+test("[unix-socket] missing authority is not evidence of a deleted bead; exact bead absence reconciles pending intent", async () => {
   await fixture(async ({ store, attempt, mode, command }) => {
     store.change(attempt, (row) => {
       row.beadDeletionPending = true;
@@ -205,7 +205,7 @@ test("missing authority is not evidence of a deleted bead; exact bead absence re
   });
 });
 
-test("a live deletion owner prevents overlapping destructive requests", async () => {
+test("[unix-socket] a live deletion owner prevents overlapping destructive requests", async () => {
   await fixture(async ({ store, attempt, mode, command }) => {
     const started = await processStart(process.pid);
     store.change(attempt, (row) => {
@@ -220,7 +220,7 @@ test("a live deletion owner prevents overlapping destructive requests", async ()
   });
 });
 
-test("an amendment hold still forbids deletion of a settled claim", async () => {
+test("[unix-socket] an amendment hold still forbids deletion of a settled claim", async () => {
   await fixture(async ({ store, attempt, mode, command }) => {
     mode.amendmentHeld = true;
     const refused = await command();
