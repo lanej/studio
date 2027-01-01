@@ -1,0 +1,16 @@
+name: Publisher Event Streams probe
+on:
+  pull_request:
+    types: [synchronize]
+    paths:
+      - .github/workflows/publisher-event-probe.yml
+permissions: {}
+jobs:
+  fail-early:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 20; exit 1
+  finish-late:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 150
