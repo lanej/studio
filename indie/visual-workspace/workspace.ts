@@ -1,5 +1,3 @@
-import type { Metric } from "./dashboard.ts";
-
 export const edges = ["left", "right", "top", "bottom"] as const;
 type Edge = (typeof edges)[number];
 type Slot = "conversation" | number;
@@ -9,23 +7,26 @@ type Tab = {
   chat: Edge;
   share: number;
   id: number;
-  panes: Metric[];
+  panes: string[];
   selected: number;
   zoom: boolean;
 };
 export type Workspace = { nextId: number; revision: number; tabs: Tab[]; active: number; hidden: boolean };
-export const initial = (): Workspace => ({
+export const initial = (id: string): Workspace => ({
   nextId: 2,
   revision: 0,
   active: 0,
   hidden: false,
-  tabs: [{ chat: "left", share: 48, id: 1, panes: ["total"], selected: 0, zoom: false }],
+  tabs: [{ chat: "left", share: 48, id: 1, panes: [id], selected: 0, zoom: false }],
 });
-export const current = (state: Workspace) => state.tabs[state.active]!;
-export const selected = (tab: Tab) => tab.panes[tab.selected]!;
-export const other = (metric: Metric) => (metric === "total" ? "per_prospect" : "total");
+function item<T>(items: readonly T[], index: number): T {
+  const value = items[index];
+  if (value === undefined) throw new Error("Unknown workspace position.");
+  return value;
+}
+export const current = (state: Workspace) => item(state.tabs, state.active);
+export const selected = (tab: Tab) => item(tab.panes, tab.selected);
 export const operations = [
-  "resume_chart",
   "focus",
   "move",
   "exchange_next",
@@ -42,12 +43,11 @@ export const operations = [
   "new_tab",
   "select_tab",
   "close_tab",
-  "toggle_visibility",
 ] as const;
 export type Action = {
-  op: (typeof operations)[number];
+  op: (typeof operations)[number] | "resume_chart" | "toggle_visibility";
   fromEditor?: boolean;
-  metric?: Metric;
+  metric?: string;
   tab?: number;
   chat?: Edge;
   chartPercent?: number;
@@ -67,11 +67,11 @@ export function change(state: Workspace, action: Action, expected: number): Work
     case "focus":
     case "move":
     case "exchange_next": {
-      const from = action.fromEditor ? "conversation" : focused(tab);
+      const from = action.fromEditor === true ? "conversation" : focused(tab);
       const tree = layout(tab);
       let to: Slot | undefined;
       if (action.op === "exchange_next") to = nextWindow(tree, from);
-      else if (action.direction) to = neighbor(tree, from, action.direction, tab.selected);
+      else if (action.direction !== undefined) to = neighbor(tree, from, action.direction, tab.selected);
       else throw new Error("Choose a direction.");
       if (to === undefined) return state;
       tab.chatFocused = from === "conversation";
@@ -95,7 +95,7 @@ export function change(state: Workspace, action: Action, expected: number): Work
       ) {
         throw new Error("Charts can occupy 30–75 percent.");
       }
-      if (action.chat) {
+      if (action.chat !== undefined) {
         tab.chat = action.chat;
         delete tab.slots;
       }
@@ -114,23 +114,25 @@ export function change(state: Workspace, action: Action, expected: number): Work
       tab.selected = 1 - tab.selected;
       break;
     case "show":
-      if (!action.metric) throw new Error("Choose a metric.");
+      if (action.metric === undefined) throw new Error("Choose a buffer.");
       tab.panes[tab.selected] = action.metric;
       break;
     case "split":
       if (tab.panes.length > 1) throw new Error("Already split. Select a pane instead.");
       tab.slots?.push(1);
-      tab.panes.push(action.metric ?? other(selected(tab)));
+      tab.zoom = false;
+      tab.panes.push(action.metric ?? selected(tab));
       tab.chatFocused = false;
       tab.selected = 1;
       break;
     case "above":
-    case "below":
+    case "below": {
       if (tab.panes.length < 2) throw new Error("Only one pane.");
       tab.chatFocused = false;
       const charts = order(layout({ ...tab, zoom: false })).filter((slot) => slot !== "conversation");
-      tab.selected = charts[action.op === "above" ? 0 : 1]!;
+      tab.selected = item(charts, action.op === "above" ? 0 : 1);
       break;
+    }
     case "zoom":
       if (tab.panes.length < 2) throw new Error("Split first.");
       tab.zoom = !tab.zoom;
@@ -181,13 +183,13 @@ export function describe(state: Workspace) {
       id: t.id,
       layout: layout(t),
       selected: t.selected + 1,
-      focused: t.chatFocused ? "conversation" : t.selected + 1,
+      focused: t.chatFocused === true ? "conversation" : t.selected + 1,
       zoom: t.zoom,
     })),
   };
 }
 
-export function binding(keys: string, state: Workspace): Action | undefined {
+export function binding(keys: string, state: Workspace, ids: readonly string[]): Action | undefined {
   const tabs = state.tabs;
   const tab = current(state);
   switch (keys) {
@@ -207,7 +209,8 @@ export function binding(keys: string, state: Workspace): Action | undefined {
         ["j", "bottom"],
         ["k", "top"],
         ["l", "right"],
-      ]).get(key)!;
+      ]).get(key);
+      if (direction === undefined) return;
       return { op: keys === key ? "focus" : "move", direction };
     }
     case "+":
@@ -216,14 +219,12 @@ export function binding(keys: string, state: Workspace): Action | undefined {
       return { op: "arrange", chartPercent: Math.max(30, tab.share - 5) };
     case ",bo":
     case ",bi":
-      return { op: "show", metric: other(selected(current(state))) };
-    case ",bb1":
-      return { op: "show", metric: "total" };
-    case ",bb2":
-      return { op: "show", metric: "per_prospect" };
-    case "s":
-      return { op: "split" };
-
+    case "s": {
+      const index = ids.indexOf(selected(tab));
+      const metric = ids[(index + (keys === ",bo" ? -1 : 1) + ids.length) % ids.length];
+      if (metric === undefined) return;
+      return { op: keys === "s" ? "split" : "show", metric };
+    }
     case "q":
       return { op: "close_pane" };
     case "z":
@@ -234,10 +235,15 @@ export function binding(keys: string, state: Workspace): Action | undefined {
       return { op: "close_tab" };
     case "tn":
     case "tp":
-      return { op: "select_tab", tab: tabs[(state.active + (keys === "tn" ? 1 : -1) + tabs.length) % tabs.length]!.id };
+      return {
+        op: "select_tab",
+        tab: item(tabs, (state.active + (keys === "tn" ? 1 : -1) + tabs.length) % tabs.length).id,
+      };
     default: {
+      const metric = /^,bb[1-9]$/u.test(keys) && ids[Number(keys[3]) - 1];
+      if (typeof metric === "string") return { op: "show", metric };
       const target = /^t[1-6]$/.test(keys) && tabs[Number(keys[1]) - 1];
-      if (target) return { op: "select_tab", tab: target.id };
+      if (target !== false && target !== undefined) return { op: "select_tab", tab: target.id };
       return undefined;
     }
   }
@@ -245,12 +251,12 @@ export function binding(keys: string, state: Workspace): Action | undefined {
 
 export type Tree =
   | "conversation"
-  | { pane: number; metric: Metric }
+  | { pane: number; metric: string }
   | { axis: "rows" | "columns"; firstPercent: number; first: Tree; second: Tree };
 export function layout(tab: Tab): Tree {
   const vertical = tab.chat === "top" || tab.chat === "bottom";
   const chatFirst = tab.chat === "left" || tab.chat === "top";
-  const leaf = (index: number) => ({ pane: index + 1, metric: tab.panes[index]! });
+  const leaf = (index: number) => ({ pane: index + 1, metric: item(tab.panes, index) });
   const slots = tab.zoom ? undefined : tab.slots;
   const windowAt = (n: number): Tree => {
     const id = slots?.[n] ?? (n === 0 ? "conversation" : n - 1);
@@ -281,7 +287,7 @@ function swapSlot(slot: Slot, from: Slot, to: Slot): Slot {
 }
 
 function focused(tab: Tab): Slot {
-  return tab.chatFocused ? "conversation" : tab.selected;
+  return tab.chatFocused === true ? "conversation" : tab.selected;
 }
 function contains(tree: Tree, slot: Slot): boolean {
   if (tree === "conversation") return slot === tree;

@@ -15,7 +15,7 @@ import {
 } from "./pi-terminal-fixture.ts";
 import { verifyVisualization } from "../diagram/svg-artifact.ts";
 
-const prompts = ["Plot weekly signups.", "Compare with last year."];
+const prompts: [string, string] = ["Plot weekly signups.", "Compare with last year."];
 const answers = ["Week three was the peak.", "The peak was eight higher this year."];
 function example(compare: boolean) {
   const series = (values: number[], seriesId: string, year: string) => {
@@ -56,7 +56,22 @@ const server = Bun.serve({
     const req = completionSchema.parse(await http.json());
     const last = req.messages.at(-1);
     assert(last);
+    if (last.role === "tool" && last.tool_call_id === "update") {
+      assert.match(messageText(last), /"activeTab":2,"selectedBuffer":"latest"/u);
+      return complete({ role: "assistant", content: "Updated both tabs." }, req.model);
+    }
     if (last.role === "user") {
+      if (messageText(last) === "Update my selection.") {
+        assert(req.tools?.some((entry) => entry.function.name === "workspace") === true);
+        assert(
+          req.messages.some((message) => messageText(message).includes('"activeTab":2,"selectedBuffer":"latest"')),
+        );
+        return complete(
+          tool("workspace", { op: "put", id: "latest", ...example(false) }, "update"),
+          req.model,
+          "tool_calls",
+        );
+      }
       if (messageText(last) === followup) {
         assert.deepEqual(req.messages.filter((message) => message.role === "user").map(messageText), [
           ...prompts,
@@ -95,13 +110,12 @@ try {
   delete env["PI_IMAGE_PROTOCOL"];
   env["TERM_PROGRAM"] = "kitty";
   const settings = { project, env, session, output, columns: 114, rows: 44 };
-  const terminal = new PiTerminal(settings);
+  const terminal = new PiTerminal({ ...settings, args: [prompts[0]] });
   const images: Buffer[] = [];
   try {
-    await terminal.contains("~/project");
     for (const [i, prompt] of prompts.entries()) {
-      await terminal.send(`${prompt}\r`);
       if (i === 1) {
+        await terminal.send(`${prompt}\r`);
         await terminal.send("Keep my draft");
         await terminal.contains("Keep my draft");
         draftReady.resolve(undefined);
@@ -152,12 +166,23 @@ try {
     );
     await restored.contains("Sample W3: 26 this year, 18 last year.");
     await restored.capture("visualization-reopened");
+    await restored.send("/workspace latest\r");
+    await restored.contains("[1 Latest visualization]");
+    await restored.send("/workspace hide\r");
+    await restored.wait(() => !restored.text().includes("[1 Latest visualization]"), "Workspace stayed visible");
     await restored.send("/visualization unknown\r");
     await restored.contains("No matching visualization on this conversation branch.");
     assert.equal(requests, 4);
     await restored.send(`${followup}\r`);
     await restored.contains("The peak was 26.");
     assert.equal(requests, 5);
+    await restored.send("/workspace tc\r");
+    await restored.contains("1 Latest visualization [2 Latest visualization]");
+    const start = restored.raw.length;
+    await restored.send("Update my selection.\r");
+    await restored.contains("Updated both tabs.");
+    await restored.contains("1 Weekly signups [2 Weekly signups]");
+    assert([...kittyPngs(restored.raw.subarray(start))].some((image) => image.equals(images[0] ?? Buffer.alloc(0))));
   } finally {
     await restored.close();
   }
@@ -165,7 +190,7 @@ try {
     ...settings,
     env: { ...env, TERM_PROGRAM: "", PI_IMAGE_PROTOCOL: "none" },
     columns: 80,
-    rows: 24,
+    rows: 44,
   });
   try {
     await plain.contains("Sample W3: 26 this year, 18 last year.");

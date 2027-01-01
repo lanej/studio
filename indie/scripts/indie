@@ -23,4 +23,13 @@ if ! command -v bun >/dev/null 2>&1; then
     exit 1
 fi
 bun --no-env-file "--config=$package/resources/bunfig.toml" "$package/scripts/runtime.mjs"
+# The Zellij navigator recognizes a participating lead from its foreground argv.
+if [ -t 0 ] && [ -t 1 ] && [ -n "${ZELLIJ_SESSION_NAME:-}" ] && [ -n "${ZELLIJ_PANE_ID:-}" ]; then
+    if [ "${1:-lead}" = lead ] && [ "${2:---}" = -- ] && [ "${3:-}" != --indie-pane-navigation ] &&
+        bun --no-env-file "--config=$package/resources/bunfig.toml" "$package/scripts/pane-navigation.ts"; then
+        if [ "$#" -gt 0 ]; then shift; fi
+        if [ "$#" -gt 0 ]; then shift; fi
+        set -- lead -- --indie-pane-navigation "$@"
+    fi
+fi
 exec bun --no-env-file "--config=$package/resources/bunfig.toml" "$package/cli.ts" "$@"

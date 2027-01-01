@@ -64,6 +64,9 @@ def main():
             configuration = config.read_text()
             config.unlink()
             config.write_text(configuration)
+        studio_config = home / "studio.toml"
+        studio_config.write_text("[integrations.zellij]\nenabled = true\n")
+        env["STUDIO_CONFIG"] = str(studio_config)
         binary = shutil.which("zellij")
         indie = shutil.which("indie")
         assert binary and indie, "Install Indie and Zellij first"
@@ -103,7 +106,6 @@ def main():
                 indie,
                 "lead",
                 "--",
-                "--indie-pane-navigation",
                 "--offline",
                 "--no-mcp",
                 "--no-approve",

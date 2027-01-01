@@ -1,3 +1,4 @@
+import { registerWorkspace } from "./lead/extensions/workspace.ts";
 import { defaultPaneKeybindings, type PaneKeybindings } from "./components/pane-keybindings.ts";
 import { hasUncertainChildWork, registerSessionForks, registerPromptLoops } from "./sessions/extension.ts";
 import { registerUserApproval } from "./lead/extensions/user-approval.ts";
@@ -76,6 +77,7 @@ export default async function studioExtension(pi: ExtensionAPI, managed?: Manage
     config?.profile,
     config?.display.mermaid.min_label_cell_ratio,
     config?.lead.tools.tool_search_routes,
+    config?.integrations.zellij.enabled === true,
   );
   if (managed === undefined && config?.mantleCacheTrace.enabled === true) registerMantleCacheTrace(pi);
   if (managed === undefined) await registerPersonalMemory(pi);
@@ -88,6 +90,7 @@ export function registerStudio(
   startupProfile?: StudioConfig["profile"],
   startupMermaidRatio?: number,
   toolSearchRoutes: readonly string[] = [],
+  workspaceShortcuts = false,
 ): OpenTasks {
   registerPlanningDocuments(pi);
   registerAttendance(pi);
@@ -184,12 +187,12 @@ export function registerStudio(
     (sessionId) => documentPending() || delegation.blocks(sessionId) || discovery?.pending() === true,
   );
   registerDiagrams(pi, keybindings.diagram);
-  if (discovery !== undefined)
-    registerLeadToolSearch(
-      pi,
-      toolSearchRoutes,
-      (ctx) => discovery.supervisionActive() || discovery.selectedId(ctx) !== undefined,
-    );
+  if (discovery !== undefined) {
+    const inPlanning = (ctx: ExtensionContext) =>
+      discovery.supervisionActive() || discovery.selectedId(ctx) !== undefined;
+    registerWorkspace(pi, workspaceShortcuts, inPlanning);
+    registerLeadToolSearch(pi, toolSearchRoutes, inPlanning);
+  }
   registerMermaidPreview(pi);
   registerMermaidTool(pi, keybindings.diagram, startupMermaidRatio);
   registerSvgTool(pi);

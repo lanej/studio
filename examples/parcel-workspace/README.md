@@ -1,12 +1,12 @@
 # Parcel coordination workspace
 
-This opt-in prototype accompanies [Studio #355](https://github.com/lanej/studio/issues/355). You and Indie share a set of tabs, each with a live conversation and one or two charts. The charts show total or per-prospect contribution. Takumi renders a local HTML and CSS template to PNG inside Bun. The model receives a snapshot on each turn. It uses `parcel_dashboard` to show a metric and `parcel_workspace` to inspect or change the arrangement. A revision check rejects stale changes until the model inspects the workspace again. No model-supplied HTML, external images or scripts are accepted.
+This sample data extension uses Indie’s built-in visual workspace and accompanies [Studio #355](https://github.com/lanej/studio/issues/355). You and Indie share a set of tabs, each with a live conversation and one or two charts. The charts show total or per-prospect contribution. Takumi renders a local HTML and CSS template to PNG inside Bun. The model receives a snapshot on each turn. It uses `parcel_dashboard` to show a metric and `workspace` to inspect or change the arrangement. A revision check rejects stale changes until the model inspects the workspace again. No model-supplied HTML, external images or scripts are accepted.
 
 ## Try it
 
 Use an installed Indie with a configured model. Run `bun install --frozen-lockfile --ignore-scripts` in this directory once, then run `./start` to open the conversation with the first question. The prompt goes to the configured model. To replace the current view, ask “What does that look like per prospect?” Use `/parcel` to hide or restore the dashboard. A hidden dashboard stays hidden during updates.
 
-Use Indie in fullscreen mode in a graphics-capable terminal with at least 108 columns and 22 rows. The example was tested with Kitty graphics at 136 × 36. Smaller and text-only displays get a compact summary. Use a dedicated lead session. The example wraps the existing Pi fullscreen layout and leaves other sessions unchanged. It reads Pi’s internal layoutRoot because the public interface only supplies a setter. If the root is unavailable, it uses a compact summary. Its view is transient and clears on tree navigation or shutdown.
+Use Indie in fullscreen mode in a graphics-capable terminal with at least 108 columns and 22 rows. The example was tested with Kitty graphics at 136 × 36. Smaller and text-only displays get a compact summary. Use a dedicated lead session. Indie wraps the existing Pi fullscreen layout and leaves other sessions unchanged. It reads Pi’s internal layoutRoot because the public interface only supplies a setter. If the root is unavailable, it uses a compact summary. Its view is transient and clears on tree navigation or shutdown.
 
 ## Share the controls
 

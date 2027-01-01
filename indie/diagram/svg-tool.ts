@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { defineTool, type ExtensionAPI, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { Container, Image, getCapabilities, hyperlink, Text } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
@@ -151,4 +152,13 @@ export function registerSvgTool(pi: ExtensionAPI) {
       }
     },
   });
+}
+
+export async function latestVisualization(entries: SessionEntry[]) {
+  const saved = latest(entries, "");
+  if (!saved) return;
+  await verifyVisualization(root(), saved.revision);
+  if (createHash("sha256").update(Buffer.from(saved.image.data, "base64")).digest("hex") !== saved.revision)
+    throw new Error("Visualization content changed.");
+  return { summary: saved.summary, png: saved.image.data };
 }
