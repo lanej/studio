@@ -236,8 +236,9 @@ export class Zellij {
           !p.is_suppressed &&
           !p.is_fullscreen,
       )
-    )
+    ) {
       return;
+    }
     return { client: owner.client, tab: owner.tab.tab_id };
   }
 

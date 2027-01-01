@@ -17,6 +17,11 @@ const original = initial();
 const moved = change(original, { op: "new_tab", metric: "per_prospect" }, original.revision);
 assert.throws(() => change(moved, { op: "split" }, original.revision), /Workspace changed/);
 assert.equal(describe(moved).selectedBuffer, "per_prospect");
+const split = change(original, { op: "split" }, 0);
+const swapped = change(split, { op: "move", direction: "top" }, split.revision);
+const upper = change(swapped, { op: "above" }, swapped.revision);
+assert.equal(describe(upper).selectedBuffer, "per_prospect");
+assert.equal(describe(change(upper, { op: "below" }, upper.revision)).selectedBuffer, "total");
 const home = await temporary("parcel-demo-");
 const output = process.argv[2] ?? join(home, "demo");
 const prompts = [
@@ -36,12 +41,13 @@ const server = Bun.serve({
     const req = completionSchema.parse(await request.json());
     const last = req.messages.at(-1)!;
     if (turn === 3) {
-      if (last.role === "user")
+      if (last.role === "user") {
         return complete(
           tool("parcel_workspace", { op: "arrange", chat: "bottom", chartPercent: 75 }, "arrange"),
           req.model,
           "tool_calls",
         );
+      }
       assert.match(
         messageText(last),
         /"axis":"rows","firstPercent":75,"first":\{"axis":"columns".*"second":"conversation"/,
@@ -135,6 +141,10 @@ try {
     assert(titles.indexOf("Total contribution") >= 68);
     assert(terminal.screen.display.findIndex((line) => line.includes("Unsent draft")) >= 27);
     await terminal.capture("compare");
+    await terminal.send("\x15");
+    await terminal.send("/workspace s\r");
+    await terminal.contains("Already split");
+    await terminal.send("Unsent draft");
     await terminal.send("\x0b");
     await terminal.contains("NAV");
     await terminal.send("\x08");

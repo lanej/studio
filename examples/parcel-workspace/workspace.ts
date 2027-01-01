@@ -69,13 +69,10 @@ export function change(state: Workspace, action: Action, expected: number): Work
     case "exchange_next": {
       const from = action.fromEditor ? "conversation" : focused(tab);
       const tree = layout(tab);
-      const to =
-        action.op === "exchange_next"
-          ? nextWindow(tree, from)
-          : action.direction
-            ? neighbor(tree, from, action.direction, tab.selected)
-            : undefined;
-      if (action.op !== "exchange_next" && !action.direction) throw new Error("Choose a direction.");
+      let to: Slot | undefined;
+      if (action.op === "exchange_next") to = nextWindow(tree, from);
+      else if (action.direction) to = neighbor(tree, from, action.direction, tab.selected);
+      else throw new Error("Choose a direction.");
       if (to === undefined) return state;
       tab.chatFocused = from === "conversation";
       if (action.op === "focus") {
@@ -84,18 +81,20 @@ export function change(state: Workspace, action: Action, expected: number): Work
       } else {
         if (tab.zoom) throw new Error("Unzoom before moving a pane.");
         const slots = tab.slots ?? ["conversation", ...tab.panes.keys()];
-        tab.slots = slots.map((slot) => (slot === from ? to : slot === to ? from : slot));
+        tab.slots = slots.map((slot) => swapSlot(slot, from, to));
       }
       break;
     }
     case "arrange": {
-      if (action.chat === undefined && action.chartPercent === undefined)
+      if (action.chat === undefined && action.chartPercent === undefined) {
         throw new Error("Choose a conversation edge or chart percentage.");
+      }
       if (
         action.chartPercent !== undefined &&
         (!Number.isInteger(action.chartPercent) || action.chartPercent < 30 || action.chartPercent > 75)
-      )
+      ) {
         throw new Error("Charts can occupy 30–75 percent.");
+      }
       if (action.chat) {
         tab.chat = action.chat;
         delete tab.slots;
@@ -106,9 +105,7 @@ export function change(state: Workspace, action: Action, expected: number): Work
     case "exchange": {
       if (tab.zoom) throw new Error("Unzoom before exchanging windows.");
       const slots = tab.slots ?? ["conversation", ...tab.panes.keys()];
-      tab.slots = slots.map((slot) =>
-        slot === "conversation" ? tab.selected : slot === tab.selected ? "conversation" : slot,
-      );
+      tab.slots = slots.map((slot) => swapSlot(slot, "conversation", tab.selected));
       break;
     }
     case "swap":
@@ -131,7 +128,8 @@ export function change(state: Workspace, action: Action, expected: number): Work
     case "below":
       if (tab.panes.length < 2) throw new Error("Only one pane.");
       tab.chatFocused = false;
-      tab.selected = action.op === "above" ? 0 : 1;
+      const charts = order(layout({ ...tab, zoom: false })).filter((slot) => slot !== "conversation");
+      tab.selected = charts[action.op === "above" ? 0 : 1]!;
       break;
     case "zoom":
       if (tab.panes.length < 2) throw new Error("Split first.");
@@ -204,7 +202,12 @@ export function binding(keys: string, state: Workspace): Action | undefined {
     case "K":
     case "L": {
       const key = keys.toLowerCase();
-      const direction = key === "h" ? "left" : key === "j" ? "bottom" : key === "k" ? "top" : "right";
+      const direction = new Map<string, Edge>([
+        ["h", "left"],
+        ["j", "bottom"],
+        ["k", "top"],
+        ["l", "right"],
+      ]).get(key)!;
       return { op: keys === key ? "focus" : "move", direction };
     }
     case "+":
@@ -253,22 +256,27 @@ export function layout(tab: Tab): Tree {
     const id = slots?.[n] ?? (n === 0 ? "conversation" : n - 1);
     return id === "conversation" ? id : leaf(id);
   };
-  const charts: Tree = tab.zoom
-    ? leaf(tab.selected)
-    : tab.panes.length === 1
-      ? windowAt(1)
-      : {
-          axis: vertical ? "columns" : "rows",
-          firstPercent: 50,
-          first: windowAt(1),
-          second: windowAt(2),
-        };
+  let charts: Tree;
+  if (tab.zoom) charts = leaf(tab.selected);
+  else if (tab.panes.length === 1) charts = windowAt(1);
+  else
+    charts = {
+      axis: vertical ? "columns" : "rows",
+      firstPercent: 50,
+      first: windowAt(1),
+      second: windowAt(2),
+    };
   return {
     axis: vertical ? "rows" : "columns",
     firstPercent: chatFirst ? 100 - tab.share : tab.share,
     first: chatFirst ? windowAt(0) : charts,
     second: chatFirst ? charts : windowAt(0),
   };
+}
+
+function swapSlot(slot: Slot, from: Slot, to: Slot): Slot {
+  if (slot === from) return to;
+  return slot === to ? from : slot;
 }
 
 function focused(tab: Tab): Slot {
@@ -295,12 +303,12 @@ function neighbor(tree: Tree, from: Slot, direction: Edge, preferred: number): S
   return contains(target, 0) ? 0 : 1;
 }
 
+function order(node: Tree): Slot[] {
+  if (node === "conversation") return [node];
+  if ("pane" in node) return [node.pane - 1];
+  return [...order(node.first), ...order(node.second)];
+}
 function nextWindow(tree: Tree, from: Slot): Slot | undefined {
-  function order(node: Tree): Slot[] {
-    if (node === "conversation") return [node];
-    if ("pane" in node) return [node.pane - 1];
-    return [...order(node.first), ...order(node.second)];
-  }
   const windows = order(tree);
   const index = windows.indexOf(from);
   return windows[index + 1] ?? windows[index - 1];

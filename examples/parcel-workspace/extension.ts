@@ -42,8 +42,9 @@ export default function parcelWorkspace(pi: ExtensionAPI) {
   pi.on("session_start", (_event, ctx) => {
     detachNavigation?.();
     const session = process.env["ZELLIJ_SESSION_NAME"];
-    if (!ctx.hasUI || !session || !process.env["ZELLIJ_PANE_ID"] || pi.getFlag("indie-pane-navigation") !== true)
+    if (!ctx.hasUI || !session || !process.env["ZELLIJ_PANE_ID"] || pi.getFlag("indie-pane-navigation") !== true) {
       return;
+    }
     detachNavigation = ctx.ui.onTerminalInput((data) => {
       if (isKeyRelease(data)) return;
       const key = (["h", "j", "k", "l"] as const).find((k) => matchesKey(data, `ctrl+${k}`));
@@ -67,8 +68,9 @@ export default function parcelWorkspace(pi: ExtensionAPI) {
         const edge = action.direction;
         void import("../../indie/integrations/zellij.ts")
           .then(async ({ Zellij }) => {
-            if (token === epoch && state === snapshot)
+            if (token === epoch && state === snapshot) {
               await new Zellij(session).moveFocusAtEdge(edge, () => token === epoch && state === snapshot);
+            }
           })
           .catch((error: unknown) => {
             if (token === epoch) ctx.ui.notify(String(error), "warning");
@@ -93,35 +95,26 @@ export default function parcelWorkspace(pi: ExtensionAPI) {
     const panes = tab.zoom ? [selected(tab)] : tab.panes;
     const labels = state.tabs
       .map((t, i) => {
-        const title =
-          t.panes.length === 2
-            ? t.panes[0] === t.panes[1]
-              ? "Split"
-              : "Both"
-            : selected(t) === "total"
-              ? "Totals"
-              : "Per prospect";
+        let title = selected(t) === "total" ? "Totals" : "Per prospect";
+        if (t.panes.length === 2) title = t.panes[0] === t.panes[1] ? "Split" : "Both";
         const name = state.tabs.length > 3 && t !== tab ? String(i + 1) : i + 1 + " " + title;
         return t === tab ? "[" + name + "]" : name;
       })
       .join("   ");
-    const hint =
-      prefix === "ctrl-w"
-        ? "Ctrl-w   hjkl focus   x exchange   Esc cancel"
-        : prefix === "ctrl-f"
-          ? "Ctrl-f   hjkl focus   HJKL swap   Esc cancel"
-          : !navigating
-            ? process.env["ZELLIJ"]
-              ? "Ctrl-h/j/k/l focus   Ctrl-f f H/J/K/L swap   /workspace navigate   /parcel hide"
-              : "Ctrl-h/j/k/l focus   Ctrl-f H/J/K/L swap   /workspace navigate   /parcel hide"
-            : notice ||
-              (prefix === ",bb"
-                ? "1 Total contribution    2 Per prospect"
-                : prefix === "t"
-                  ? "t › c new   x close   n/p cycle   1–6 select"
-                  : prefix.startsWith(",")
-                    ? " ,bb list    ,bo previous    ,bi next"
-                    : "NAV  hjkl focus  HJKL swap  Ctrl-w x exchange   +/- size   s split   z zoom   t tabs   ,b buffers   i type");
+    function hintText() {
+      if (prefix === "ctrl-w") return "Ctrl-w   hjkl focus   x exchange   Esc cancel";
+      if (prefix === "ctrl-f") return "Ctrl-f   hjkl focus   HJKL swap   Esc cancel";
+      if (!navigating)
+        return process.env["ZELLIJ"]
+          ? "Ctrl-h/j/k/l focus   Ctrl-f f H/J/K/L swap   /workspace navigate   /parcel hide"
+          : "Ctrl-h/j/k/l focus   Ctrl-f H/J/K/L swap   /workspace navigate   /parcel hide";
+      if (notice) return notice;
+      if (prefix === ",bb") return "1 Total contribution    2 Per prospect";
+      if (prefix === "t") return "t › c new   x close   n/p cycle   1–6 select";
+      if (prefix.startsWith(",")) return " ,bb list    ,bo previous    ,bi next";
+      return "NAV  hjkl focus  HJKL swap  Ctrl-w x exchange   +/- size   s split   z zoom   t tabs   ,b buffers   i type";
+    }
+    const hint = hintText();
     ctx.ui.setWidget(key, (tui, theme) => {
       const header = theme.fg("accent", "  " + labels);
       const footer = theme.fg(navigating ? "accent" : "muted", "  " + hint);
@@ -245,15 +238,20 @@ export default function parcelWorkspace(pi: ExtensionAPI) {
     description: "Navigate parcel tabs and panes",
     handler: async (args, ctx) => {
       const views = await load();
-      leave();
-      if (state.hidden) state = change(state, { op: "toggle_visibility" }, state.revision);
+      let next = state;
+      if (next.hidden) next = change(next, { op: "toggle_visibility" }, next.revision);
       if (args.trim()) {
-        const action = binding(args.trim(), state);
+        const action = binding(args.trim(), next);
         if (!action) throw new Error("Unknown parcel binding.");
-        apply(action, ctx, views, state.revision);
+        next = change(next, action, next.revision);
+      }
+      leave();
+      state = next;
+      navigating = !args.trim();
+      if (!navigating) {
+        paint(ctx, views);
         return;
       }
-      navigating = true;
       if (current(state).chatFocused) state = change(state, { op: "resume_chart" }, state.revision);
       paint(ctx, views);
     },
