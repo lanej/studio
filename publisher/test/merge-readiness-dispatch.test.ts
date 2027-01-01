@@ -1,3 +1,4 @@
+import { GitHubObservationChangedError } from "../src/tracking/github.js";
 import assert from "node:assert/strict";
 import { test, expect } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -127,6 +128,8 @@ test("fresh GitHub closure or mergeability changes cannot reuse cached Ready fac
     reviews: { state: "complete", value: [] },
   };
   for (const change of [
+    { headRefOid: "d".repeat(40) },
+    { baseRef: { target: { oid: "e".repeat(40) }, branchProtectionRule: null } },
     { state: "CLOSED" },
     { state: "MERGED", merged: true },
     { mergeable: "CONFLICTING" },
@@ -166,7 +169,7 @@ test("fresh GitHub closure or mergeability changes cannot reuse cached Ready fac
     });
     await assert.rejects(
       readMergeReadiness("https://github.com/owner/repo/pull/38", observation, new AbortController().signal, reader),
-      /changed/u,
+      GitHubObservationChangedError,
     );
     expect(requests).toBe(1);
   }

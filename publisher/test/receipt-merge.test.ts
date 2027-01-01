@@ -1,3 +1,4 @@
+import { GitHubObservationChangedError } from "../src/tracking/github.js";
 import { DatabaseSync } from "node:sqlite";
 import { feedbackRevision } from "../src/tracking/feedback.js";
 import { ReviewState } from "../src/tracking/states.js";
@@ -90,7 +91,7 @@ async function fixture(
     reads = 0,
     writes = 0,
     uncertain = false,
-    readError: string | undefined;
+    readError: Error | undefined;
   current.review = options.initialReview ?? null;
   if (options.pendingReview === true) {
     current.observation.reviews = {
@@ -122,7 +123,7 @@ async function fixture(
   const provider: MergeProvider = {
     inspect: () => {
       reads++;
-      if (readError !== undefined) return Promise.reject(new Error(readError));
+      if (readError !== undefined) return Promise.reject(readError);
       return Promise.resolve(structuredClone(current));
     },
     merge: (_url, pinned, _method, _signal, beforeSend) => {
@@ -207,8 +208,8 @@ async function fixture(
     set current(value: MergeSnapshot) {
       current = value;
     },
-    failReads(value?: string) {
-      readError = value;
+    failReads(value?: string | Error) {
+      readError = typeof value === "string" ? new Error(value) : value;
     },
     uncertain() {
       uncertain = true;
@@ -796,6 +797,41 @@ test("another recipient cannot use the merge receipt and stale head requests ack
     await f.close();
   }
 });
+for (const mode of ["auto", "receipt"] as const) {
+  test(`a stale ${mode} inspection retries without a blocker or duplicate merge`, async () => {
+    const f = await fixture({ autoMerge: mode === "auto", startServer: mode === "receipt" });
+    try {
+      const store = f.coordinator.store.merging;
+      if (mode === "auto") store.ready(url, f.pr.ownerAgentId, head);
+      else await f.merge();
+      f.failReads(new GitHubObservationChangedError());
+      await f.coordinator.merging.tick();
+      const pending = store.entry(url);
+      expect(pending.state).toBe(EntryState.WaitingChecks);
+      expect(pending.ready?.head).toBe(head);
+      expect(store.operations()).toHaveLength(0);
+      expect(
+        f.coordinator.store.tracking.inbox
+          .list(f.pr.ownerAgentId)
+          .messages.some((message) => message.applicable && message.notice?.mergeState === EntryState.Blocked),
+      ).toBe(false);
+      f.failReads();
+      if (mode === "auto") {
+        f.current.observation.targetBase = { ref: "main", sha: "e".repeat(40) };
+        await f.reopen();
+      }
+      await f.coordinator.merging.tick();
+      expect(f.writes).toBe(0);
+      f.advance();
+      await f.coordinator.merging.tick();
+      expect(f.coordinator.store.merging.entryById(pending.id)?.state).toBe(EntryState.Merged);
+      expect(f.writes).toBe(1);
+    } finally {
+      await f.close();
+    }
+  });
+}
+
 test("fresh review gates stop a one-shot request and clearing the gate cannot trigger a later merge", async () => {
   const f = await fixture();
   try {

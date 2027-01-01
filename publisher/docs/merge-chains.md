@@ -47,6 +47,8 @@ For a GitHub Actions workflow that publishes a commit status on the test merge c
 
 A readiness head that differs from the latest enrolled observation is rejected with `FailedPrecondition`, the requested and observed heads, and a refresh command. Refresh is asynchronous: wait until the observed head matches before assessing it again. An accepted merge request first reports that fresh eligibility inspection is queued, then reports inspection in progress or its observed blocking gate. Retries retain the last observed gate until a fresh result changes it. Passed checks alone do not establish GitHub review, mergeability, dependency, or repository eligibility. Inspection uses the shared GitHub read queue; acceptance does not promise an immediate merge.
 
+If GitHub reports different revisions, mergeability, or PR states during one eligibility inspection, Publisher discards the inconsistent result and schedules a fresh inspection in one minute. This retry sends no blocker notice. It rechecks the original authorization against the current PR and dependencies. A new head still needs owner assessment. An uncertain merge or push follows the separate reconciliation process.
+
 Readiness is rechecked after provider reads and when the shared GitHub queue dispatches the merge. The asynchronous REST merge request includes the expected head `sha`; its accepted UUID is durably polled. Native stacked PRs wait for open predecessors rather than implicitly merging unselected targets. Authorization persists across later heads, but owner assessment does not: the owner must assess each resulting head. GitHub remains authoritative for branch protection and concurrent remote changes. Publisher cannot make a remote comment and a merge atomic.
 
 ## Deterministic preparation

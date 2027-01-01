@@ -8,6 +8,7 @@ import { EntryState, OperationState } from "../src/merging/contracts.js";
 import type { MergeProvider, MergeSnapshot } from "../src/merging/github.js";
 import { WorkScheduler } from "../src/scheduling/work.js";
 import { defaultTrackingConfig } from "../src/tracking/config.js";
+import { GitHubObservationChangedError } from "../src/tracking/github.js";
 import { TrackingService } from "../src/tracking/service.js";
 import { agentMessage } from "../src/tracking/messages.js";
 
@@ -190,6 +191,32 @@ test("an expired readiness cache without eligible recipients sleeps until input 
     expect(f.merge).not.toHaveBeenCalled();
   } finally {
     ticks.mockRestore();
+    await f.close();
+  }
+});
+
+test("a stale inspection wakes automatically and a different head needs new approval", async () => {
+  const f = await fixture();
+  try {
+    const store = f.store.merging;
+    store.autoMerge(f.pr.url, f.pr.ownerAgentId, true, "enabled");
+    store.ready(f.pr.url, f.pr.ownerAgentId, f.current.observation.headSha);
+    f.inspect.mockRejectedValueOnce(new GitHubObservationChangedError());
+    f.service.start(f.scheduler);
+    f.scheduler.start();
+    await settle();
+    expect(store.entry(f.pr.url).state).toBe(EntryState.WaitingChecks);
+    f.current.observation.headSha = "d".repeat(40);
+    f.current.observation.checks = { state: "complete", value: [] };
+    f.advance(59999);
+    await settle();
+    expect(store.entry(f.pr.url).state).toBe(EntryState.WaitingChecks);
+    f.advance(1);
+    await settle();
+    expect(store.entry(f.pr.url).state).toBe(EntryState.WaitingOwner);
+    expect(store.entry(f.pr.url).ready).toBeUndefined();
+    expect(f.merge).not.toHaveBeenCalled();
+  } finally {
     await f.close();
   }
 });

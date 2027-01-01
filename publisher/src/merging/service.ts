@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { GitHubHTTPError, GitHubRateLimitError } from "../github/reads.js";
+import { GitHubObservationChangedError } from "../tracking/github.js";
 import type { TrackingService } from "../tracking/service.js";
 import type { ConflictStore } from "../repairs/cases.js";
 import { resolveId } from "../tracking/identifiers.js";
@@ -305,6 +306,10 @@ export class MergeService {
       } catch (error) {
         const fresh = this.store.entryById(entry.id);
         if (!fresh || this.store.busy(entry.prId)) continue;
+        if (error instanceof GitHubObservationChangedError) {
+          if (!terminal(fresh.state) && this.active(entry)) this.retryInspection(fresh);
+          continue;
+        }
         const delay =
           error instanceof GitHubRateLimitError ? Math.max(this.now() + 60000, error.retryAtMs) : this.now() + 60000;
         this.store.state(
@@ -319,6 +324,17 @@ export class MergeService {
     }
     this.store.completeChains();
     await this.receipts.refresh();
+  }
+
+  private retryInspection(entry: MergeEntry): void {
+    this.store.state(
+      entry,
+      EntryState.WaitingChecks,
+      "GitHub revisions changed during inspection. Retrying automatically.",
+      {
+        nextAt: this.now() + 60000,
+      },
+    );
   }
 
   private manualClosure(entry: MergeEntry) {
@@ -393,18 +409,21 @@ export class MergeService {
         this.store.state(entry, EntryState.Cancelled, "PR closed without merging; entry cancelled", { nextAt: 0 });
       else throw new Error("External closure evidence is inconsistent");
     } catch (error) {
-      if (unchanged())
-        this.store.state(
-          entry,
-          EntryState.Blocked,
-          `External merge confirmation unavailable: ${error instanceof Error ? error.message : "Inspection failed"}`,
-          {
-            nextAt:
-              error instanceof GitHubRateLimitError
-                ? Math.max(this.now() + 60000, error.retryAtMs)
-                : this.now() + 60000,
-          },
-        );
+      if (!unchanged()) return true;
+      if (error instanceof GitHubObservationChangedError) {
+        this.retryInspection(entry);
+        this.tracking.requestRefresh(pr.id);
+        return true;
+      }
+      this.store.state(
+        entry,
+        EntryState.Blocked,
+        `External merge confirmation unavailable: ${error instanceof Error ? error.message : "Inspection failed"}`,
+        {
+          nextAt:
+            error instanceof GitHubRateLimitError ? Math.max(this.now() + 60000, error.retryAtMs) : this.now() + 60000,
+        },
+      );
     }
     return true;
   }

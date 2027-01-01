@@ -1,3 +1,4 @@
+import { GitHubObservationChangedError } from "../src/tracking/github.js";
 import { jest, test } from "bun:test";
 import { setImmediate } from "node:timers/promises";
 import { WorkScheduler } from "../src/scheduling/work.js";
@@ -168,6 +169,25 @@ async function fixture(
     await rm(directory, { recursive: true, force: true });
   }
 }
+
+test("a changing external merge observation retries without granting merge authority", () =>
+  fixture(async (f) => {
+    const entry = f.ready();
+    f.closePR();
+    f.preferReadiness();
+    f.intercept(() => {
+      throw new GitHubObservationChangedError();
+    });
+    await f.current().merging.tick();
+    const pending = f.current().store.merging.entryById(entry.id);
+    assert.equal(pending?.state, EntryState.WaitingChecks);
+    assert.equal(pending.nextAt, f.clock() + 60000);
+    f.intercept(undefined);
+    f.advance(60000);
+    await f.current().merging.tick();
+    assert.equal(f.current().store.merging.entryById(entry.id)?.state, EntryState.Merged);
+    assert.equal(f.effects(), 0);
+  }));
 
 test("persisted manual assessments reconcile externally merged heads and complete without effects", () =>
   fixture(async (f) => {
