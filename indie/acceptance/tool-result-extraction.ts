@@ -47,6 +47,15 @@ async function run(mode: Mode, scenario: Scenario) {
           const last = request.messages.at(-1);
           assert(last !== undefined);
           if (last.role === "user") {
+            assert(request.tools?.some(({ function: fn }) => fn.name === "tool_search") === true);
+            return complete(
+              tool("tool_search", { query: "studio_read_retained_output", limit: 1 }, "search-retained"),
+              request.model,
+              "tool_calls",
+            );
+          }
+          if (last.tool_call_id === "search-retained") {
+            assert.match(messageText(last), /studio_read_retained_output/u);
             return complete(
               tool(
                 "codemode",
@@ -135,7 +144,7 @@ console.log(session.getSessionFile());`,
     assert.equal(policy.answers.length, scenario === "historical" || scenario === "historical-query" ? 2 : 1);
     if (mode === "retained-query" && scenario === "historical-query") {
       probing = true;
-      const terminal = new PiTerminal({ project, env, session });
+      const terminal = new PiTerminal({ project, env, session, args: ["--tools", "+tool_search"] });
       try {
         await terminal.contains("STUDIO_ACCEPTED");
         await terminal.send("Try a nonexistent retained output reference.\r");

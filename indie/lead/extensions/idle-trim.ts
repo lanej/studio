@@ -100,6 +100,7 @@ export function registerIdleTrim(
       parameters: retainedParameters,
       outputSchema: Type.Object({ output: Type.String() }),
       exposure: "deferred",
+      prepareLoadout: () => ({ hiddenDeclarations: [retainedOutputTool] }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       execute(_id, args, signal, _update, ctx) {
         signal?.throwIfAborted();
