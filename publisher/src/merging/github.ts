@@ -1,7 +1,7 @@
 import { mergeProgress, type MergeProgress } from "./async-merge.js";
 import { Type, type Static } from "typebox";
 import { githubReads } from "../github/reads.js";
-import { readObservation } from "../tracking/github.js";
+import { GitHubObservationChangedError, readObservation } from "../tracking/github.js";
 import { canonicalPR } from "../github/pr-identity.js";
 import type { ObservationInput } from "../tracking/types.js";
 import { checked, Sha, type MergeEntry } from "./contracts.js";
@@ -173,7 +173,7 @@ export async function readMergeReadiness(
     (pr.baseRefName !== observation.targetBase?.ref && observation.lifecycle === "open") ||
     (pr.baseRef?.target.oid !== observation.targetBase?.sha && observation.lifecycle === "open")
   ) {
-    throw new Error("PR changed during eligibility inspection");
+    throw new GitHubObservationChangedError();
   }
 
   const testCommit = pr.potentialMergeCommit;
