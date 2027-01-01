@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, expect } from "bun:test";
-import { mkdtemp, mkdir, copyFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, copyFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { schedulerClient } from "../src/client.js";
@@ -52,7 +52,9 @@ test("native v2 checkpoint preserves pending work and fences all RPC admission b
       OCTO_MANAGER_STATE: state,
       PROJECT_UPDATE_RETIREMENT_POLICY: "successful-exit",
     };
-  const child = Bun.spawn([process.execPath, executable, "serve"], {
+  const config = join(directory, "tracking.json");
+  await writeFile(config, '{"eventStreams":false}');
+  const child = Bun.spawn([process.execPath, executable, "serve", "--config", config], {
     env: environment,
     stdout: "pipe",
     stderr: "pipe",
