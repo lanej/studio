@@ -39,6 +39,10 @@ async function run(mode: Mode, scenario: Scenario) {
       try {
         const raw = await http.text();
         const request = completionSchema.parse(JSON.parse(raw));
+        assert(
+          !JSON.stringify(request.tools).includes("studio_read_retained_output"),
+          "Retained shell queries must not change the outgoing tool declarations",
+        );
         if (probing) {
           const last = request.messages.at(-1);
           assert(last !== undefined);

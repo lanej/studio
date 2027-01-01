@@ -87,8 +87,7 @@ export function registerIdleTrim(
   const ownsQuery = () =>
     pi.getAllTools().some((tool) => tool.name === retainedOutputTool && tool.parameters === retainedParameters);
 
-  // Register only after a shell receipt exists, avoiding a Code Mode declaration on unrelated requests.
-  // Code-only tools remain callable outside the direct active set; recheck authority at execution.
+  // The preview introduces the reader. Deferred exposure keeps it out of Code Mode's inline catalog.
   const registerRetainedOutput = () => {
     if (!canQuery() || pi.getAllTools().some((tool) => tool.name === retainedOutputTool)) {
       return;
@@ -100,7 +99,7 @@ export function registerIdleTrim(
         "Read verified retained shell text by entryId without rerunning Bash. Filter or aggregate output in Code Mode; print only needed facts or exact excerpts.",
       parameters: retainedParameters,
       outputSchema: Type.Object({ output: Type.String() }),
-      exposure: "codemode",
+      exposure: "deferred",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       execute(_id, args, signal, _update, ctx) {
         signal?.throwIfAborted();
@@ -116,6 +115,13 @@ export function registerIdleTrim(
       },
     });
   };
+
+  pi.on("tool_call", (event) => {
+    if (event.toolName === retainedOutputTool && event.parentToolCallId === undefined && ownsQuery()) {
+      return { block: true, reason: "Query retained shell output from inside Code Mode." };
+    }
+    return undefined;
+  });
 
   pi.registerTool({
     name: recoveryTool,
