@@ -154,7 +154,7 @@ function configure(packagePath: string, agent: string): void {
         if (legacyTarget() === priorTarget) rmSync(legacyTheme, { force: true });
       } catch (error) {
         console.warn(
-          `Indie registered Sage Midnight. Retry configuration to remove the old theme link: ${String(error)}`,
+          `Indie registered Headland. Retry configuration to remove the old theme link: ${String(error)}`,
         );
       }
     }
