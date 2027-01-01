@@ -349,3 +349,18 @@ test("agent failures preserve diagnostics and structured codes on stderr", () =>
     write.mockRestore();
   }
 });
+
+test("PR enrollment tells agents when Publisher takes over monitoring", () => {
+  const guidance = "Do not poll for PR events separately. Publisher will notify the owner of actionable results.";
+  const pr = { id: "p", enabled: true };
+  expect(output(["pr", "track", "--url", "https://github.com/o/r/pull/1"], { pr })).toEqual({ pr, guidance });
+  const show = ["publication", "show", "r"];
+  expect(output(show, { tracking: "active" })).toEqual({ tracking: "active", guidance });
+  expect(output(["pr", "publish"], { id: "r", tracking: "pending" })).toMatchObject({
+    guidance:
+      "Confirm tracking with publisher publication show r. Once active, Publisher will notify the owner of actionable results. Do not poll for PR events separately.",
+  });
+  for (const receipt of [{ tracking: "unavailable" }, { state: "published" }]) {
+    expect(output(show, receipt)).toEqual(receipt);
+  }
+});
