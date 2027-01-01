@@ -32,10 +32,10 @@ export function svgDefinition(name = svgTool) {
     label: "Render SVG",
     exposure: "model-only",
     description:
-      "Proactively plot numeric comparisons, populations and trends inline unless declined. Static SVG (2048×1600, 2 MP max). Omit background and colors. The tool styles text and CSS classes fill1–fill6, line1–line6 and grid. Summarize findings, units and source. Label sample data.",
+      "Plot inline with static SVG (2048×1600, 2 MP max). Omit background and colors. The tool styles text and CSS classes fill1–fill6, line1–line6 and grid. Summarize findings, units and source. Label sample data.",
     promptSnippet: "Plot data inline.",
     promptGuidelines: [
-      `For numeric comparisons, populations or trends, call  before answering, even without a chart request. Prefer a labeled plot over a table unless the user requests text or exact rows.`,
+      `For numeric comparisons, populations or trends, call ${name} before answering, even without a chart request. Prefer a labeled plot over a table unless the user requests text or exact rows.`,
     ],
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     parameters,
