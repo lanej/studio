@@ -6,7 +6,7 @@ import { defaultPaneKeybindings, type PaneKeybindings } from "../../components/p
 import type { OpenTasks } from "../../tasks/panel.ts";
 import { admittedDiagramAlias } from "../../model-tools/extension.ts";
 import { diagramTool } from "../../diagram/extension.ts";
-import { htmlTool } from "../../diagram/html-tool.ts";
+import { svgTool } from "../../diagram/svg-tool.ts";
 import { mermaidTool } from "../../diagram/mermaid-tool.ts";
 import { registerHistoricalPlanRenderer, renderPlanCall } from "../../planning/renderer.ts";
 import { planSummaryGuidance } from "../../planning/summary.ts";
@@ -55,7 +55,7 @@ const inspectTools = new Set([
   planTool,
   diagramTool,
   mermaidTool,
-  htmlTool,
+  svgTool,
 ]);
 const implementationTools = new Set(["write", "edit", "task_submit_result", renameTool]);
 

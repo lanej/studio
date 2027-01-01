@@ -7,10 +7,10 @@ import { Type } from "typebox";
 import { z } from "zod";
 import { stateDirectory } from "../config/state.ts";
 import { isEntry, isMessageRole, PiEntryType, PiMessageRole } from "../integrations/pi-contract.ts";
-import { htmlLimit, saveVisualization, verifyVisualization, visualizationPath } from "./html-artifact.ts";
+import { svgLimit, saveVisualization, verifyVisualization, visualizationPath } from "./svg-artifact.ts";
 
-export const htmlTool = "render_html";
-export const claudeHtmlTool = "RenderHTML";
+export const svgTool = "render_svg";
+export const claudeSvgTool = "RenderSVG";
 const root = () => join(stateDirectory(), "artifacts", "visualizations");
 const receipt = z.object({ revision: z.string().regex(/^[a-f0-9]{64}$/u), summary: z.string().max(500) });
 const parameters = Type.Object(
@@ -21,11 +21,11 @@ const parameters = Type.Object(
       maxLength: 500,
       description: "Key finding, units and source or sample status for text-only readers.",
     }),
-    html: Type.String({
+    svg: Type.String({
       minLength: 1,
-      maxLength: htmlLimit,
+      maxLength: svgLimit,
       description:
-        "Complete self-contained HTML. The first inline SVG is the terminal image. Use valid XML, explicit dimensions, a background, readable labels and inline styling. Put optional scripts outside SVG.",
+        "One complete static SVG with explicit dimensions, a background, readable labels and inline styling.",
     }),
   },
   { additionalProperties: false },
@@ -35,14 +35,14 @@ function label(value: string) {
   return selectorText(value).replace(/\s+/gu, " ").trim();
 }
 
-export function htmlDefinition(name = htmlTool) {
+export function svgDefinition(name = svgTool) {
   return defineTool<typeof parameters, z.infer<typeof receipt> | undefined>({
     name,
-    label: "Render visualization",
+    label: "Render SVG",
     exposure: "model-only",
     description:
-      "Save a self-contained HTML visualization and show its first static SVG inline. Use simple shapes, paths and text, up to 2048 × 1600 and 2 million pixels. No external assets, image, use, filter, pattern, foreignObject or script elements inside SVG. Browser-only controls may enhance the initial graphic. Send complete replacements for revisions.",
-    promptSnippet: "Display data, trends, distributions and diagrams inline from self-contained HTML with SVG.",
+      "Render one static SVG inline and save the resulting PNG. Use simple shapes, paths and text, up to 2048 × 1600 and 2 million pixels. No external assets, image, use, filter, pattern, foreignObject or script elements inside SVG. Send complete replacements for revisions.",
+    promptSnippet: "Display data, trends, distributions and diagrams inline as static SVG.",
     promptGuidelines: [
       "Use observed or supplied data and identify illustrative values. Keep the graphic meaningful without JavaScript. Refer to the rendered result without repeating the markup.",
     ],
@@ -52,7 +52,7 @@ export function htmlDefinition(name = htmlTool) {
       const summary = label(args.summary);
       if (summary.length === 0 || label(args.title).length === 0)
         throw new Error("Supply a visible title and summary.");
-      const { revision, png } = await saveVisualization(root(), args.html, signal);
+      const { revision, png } = await saveVisualization(root(), args.svg, signal);
       return {
         content: [
           { type: "text", text: `${summary}\nVisualization: ${visualizationPath(root(), revision)}` },
@@ -91,7 +91,7 @@ function latest(entries: SessionEntry[], requested: string) {
     if (
       !isMessageRole(message, PiMessageRole.ToolResult) ||
       message.isError ||
-      ![htmlTool, claudeHtmlTool].includes(message.toolName)
+      ![svgTool, claudeSvgTool].includes(message.toolName)
     )
       continue;
     const saved = receipt.safeParse(message.details);
@@ -102,8 +102,8 @@ function latest(entries: SessionEntry[], requested: string) {
   return undefined;
 }
 
-export function registerHtmlTool(pi: ExtensionAPI) {
-  pi.registerTool({ ...htmlDefinition(), modelOnlyAliases: [claudeHtmlTool] });
+export function registerSvgTool(pi: ExtensionAPI) {
+  pi.registerTool({ ...svgDefinition(), modelOnlyAliases: [claudeSvgTool] });
   const replayType = "indie-visualization";
   pi.on("context", (event) => {
     const messages = event.messages.filter((message) => message.role !== "custom" || message.customType !== replayType);

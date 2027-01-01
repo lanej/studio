@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFile, readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import {
@@ -13,7 +13,7 @@ import {
   temporary,
   tool,
 } from "./pi-terminal-fixture.ts";
-import { verifyVisualization } from "../diagram/html-artifact.ts";
+import { verifyVisualization } from "../diagram/svg-artifact.ts";
 
 const prompts = ["Plot weekly signups.", "Compare with last year."];
 const answers = ["Week three was the peak.", "The peak was eight higher this year."];
@@ -33,8 +33,7 @@ function example(compare: boolean) {
   return {
     title: "Weekly signups",
     summary: compare ? "Sample W3: 26 this year, 18 last year." : "Sample W3: 26 signups.",
-    html: `<!doctype html><style>body{margin:0;background:#0d1513;color:#d7dfd9;font:16px system-ui}svg{width:100%;max-width:720px;display:block}button{margin:12px}</style>
-<svg width="640" height="310" viewBox="0 0 640 310" xmlns="http://www.w3.org/2000/svg" fill="#d7dfd9" font-family="sans-serif" font-size="16">
+    svg: `<svg width="640" height="310" viewBox="0 0 640 310" xmlns="http://www.w3.org/2000/svg" fill="#d7dfd9" font-family="sans-serif" font-size="16">
 <rect width="640" height="310" fill="#0d1513"/>
 <text x="32" y="38" font-size="22">Weekly signups</text>
 <text x="360" y="38" fill="#a6cd82">This year</text>${compare ? '<text x="480" y="38" fill="#95b5d3">Last year</text>' : ""}
@@ -42,8 +41,7 @@ ${[0, 10, 20, 30].map((n) => `<path d="M70 ${String(256 - n * 6)}h490" stroke="#
 ${[1, 2, 3, 4].map((n) => `<text x="${String(58 + (n - 1) * 150)}" y="284">W${String(n)}</text>`).join("")}
 ${series([12, 18, 26, 14], "#a6cd82", "This year")}
 ${compare ? series([14, 10, 18, 11], "#95b5d3", "Last year") : ""}
-</svg><button>Inspect W3</button><output></output>
-<script>document.querySelector('button').onclick=()=>document.querySelector('output').textContent=Array.from(document.querySelectorAll('circle:nth-of-type(4n+3) title'),t=>t.textContent).join(' / ')</script>`,
+</svg>`,
   };
 }
 const home = await temporary("indie-visualization-");
@@ -70,19 +68,19 @@ const server = Bun.serve({
       const i = prompts.indexOf(messageText(last));
       assert(i >= 0);
       assert.equal(
-        req.tools?.some((t) => t.function.name === "render_html"),
+        req.tools?.some((t) => t.function.name === "render_svg"),
         true,
       );
       if (i === 1) await draftReady.promise;
-      return complete(tool("render_html", example(i === 1), `plot${String(i)}`), req.model, "tool_calls");
+      return complete(tool("render_svg", example(i === 1), `plot${String(i)}`), req.model, "tool_calls");
     }
-    assert.match(messageText(last), /Visualization: .*\.html/u);
+    assert.match(messageText(last), /Visualization: .*\.png/u);
     return complete({ role: "assistant", content: answers[last.tool_call_id === "plot0" ? 0 : 1] }, req.model);
   },
 });
 const result = z.object({
   role: z.literal("toolResult"),
-  toolName: z.literal("render_html"),
+  toolName: z.literal("render_svg"),
   details: z.object({ revision: z.string() }),
   content: z.array(z.object({ type: z.string(), data: z.string().optional() })),
 });
@@ -122,6 +120,7 @@ try {
       const data = saved.content.find((part) => part.type === "image")?.data;
       assert(data !== undefined);
       const png = Buffer.from(data, "base64");
+      assert.deepEqual(await readFile(file), png);
       images.push(png);
       await terminal.wait(
         () => [...kittyPngs(terminal.raw)].some((image) => image.equals(png)),
@@ -130,7 +129,6 @@ try {
       assert(!terminal.text().includes("<svg"));
       await terminal.capture(`visualization-${String(i)}`);
       if (output !== undefined) {
-        await copyFile(file, join(output, `plot-${String(i)}.html`));
         await writeFile(join(output, `plot-${String(i)}.png`), png);
       }
     }
@@ -175,7 +173,7 @@ try {
   } finally {
     await plain.close();
   }
-  console.log("Verified both inline HTML previews and local replay after restarting Indie.");
+  console.log("Verified both inline SVG previews and local replay after restarting Indie.");
 } finally {
   await server.stop(true);
   await rm(home, { recursive: true, force: true });

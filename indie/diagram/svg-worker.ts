@@ -1,28 +1,15 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
-import { parse, type DefaultTreeAdapterTypes } from "parse5";
 
-function staticSvg(html: string) {
-  const nodes: DefaultTreeAdapterTypes.ChildNode[] = [
-    ...parse(html, { sourceCodeLocationInfo: true }).childNodes,
-  ].reverse();
-  while (nodes.length > 0) {
-    const node = nodes.pop();
-    if (!node || !("tagName" in node)) continue;
-    if (node.tagName !== "svg") {
-      for (const child of node.childNodes.toReversed()) nodes.push(child);
-      continue;
-    }
-    const location = node.sourceCodeLocation;
-    if (!location?.endTag) throw new Error("Close the preview SVG with </svg> and retry.");
-    const source = html.slice(location.startOffset, location.endOffset);
-    if (/<(?:image|use|filter|pattern|foreignObject|script|fe\w+)\b|<!ENTITY/iu.test(source))
-      throw new Error("Use simple inline SVG shapes and text for the preview. Put scripts outside the SVG.");
-    return node.attrs.some((a) => a.name === "xmlns")
-      ? source
-      : source.replace(/^<svg/iu, '<svg xmlns="http://www.w3.org/2000/svg"');
-  }
-  throw new Error("Include a static inline SVG in the HTML so Indie can display the visualization.");
+function staticSvg(input: string) {
+  const source = input.trim();
+  if (!/^<svg(?:\s|>)/u.test(source)) throw new Error("Supply one static SVG without surrounding HTML.");
+  if (!source.endsWith("</svg>")) throw new Error("Close the preview SVG with </svg> and retry.");
+  if (/<(?:[\w.-]+:)?(?:image|use|filter|pattern|foreignObject|script|fe\w+)\b|<!ENTITY/iu.test(source))
+    throw new Error("Use simple inline SVG shapes and text without scripts or embedded resources.");
+  return /^<svg\s[^>]*\s?\bxmlns\s*=/u.test(source)
+    ? source
+    : source.replace(/^<svg/u, '<svg xmlns="http://www.w3.org/2000/svg"');
 }
 
 async function previewFont(svg: string) {

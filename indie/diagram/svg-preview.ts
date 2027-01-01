@@ -4,9 +4,9 @@ import { z } from "zod";
 
 const reply = z.union([z.object({ png: z.string() }), z.object({ error: z.string() })]);
 
-export async function previewHtml(html: string, signal?: AbortSignal): Promise<string> {
+export async function previewSvg(svg: string, signal?: AbortSignal): Promise<string> {
   signal?.throwIfAborted();
-  const worker = new Worker(fileURLToPath(new URL("./html-worker.ts", import.meta.url)), { workerData: html, env: {} });
+  const worker = new Worker(fileURLToPath(new URL("./svg-worker.ts", import.meta.url)), { workerData: svg, env: {} });
   const timeout = AbortSignal.timeout(5000);
   const stop = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
   try {
@@ -14,12 +14,12 @@ export async function previewHtml(html: string, signal?: AbortSignal): Promise<s
       worker.once("message", resolve);
       worker.once("error", reject);
       worker.once("exit", () => {
-        reject(new Error("HTML preview stopped before completing."));
+        reject(new Error("SVG preview stopped before completing."));
       });
       stop.addEventListener(
         "abort",
         () => {
-          reject(new Error("HTML preview timed out or was cancelled. Try a simpler SVG."));
+          reject(new Error("SVG preview timed out or was cancelled. Try a simpler SVG."));
         },
         { once: true },
       );
