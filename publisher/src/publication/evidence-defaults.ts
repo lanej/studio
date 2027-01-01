@@ -369,6 +369,12 @@ export function initializeReviewDefaults(root: string, enabled: boolean) {
     }
   }
   const raw = serialize();
+  if (Buffer.byteLength(raw) > reviewIntakeMaxBytes) {
+    return {
+      status: "unavailable" as const,
+      reason: "Shipped levels and existing scoped rules exceed 16 KiB; configure review intake manually.",
+    };
+  }
   parseReviewIntakeContract(raw);
   safePath(root, ".publisher");
   try {

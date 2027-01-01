@@ -228,3 +228,29 @@ test("real pr init supports opt-out, no confident signals, preserved authored po
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("oversized retained scoped rules do not produce an unusable review policy", async () => {
+  const root = await repo({ "README.md": "no detected surfaces" });
+  try {
+    initialize(root);
+    const review = Array.from({ length: 24 }, (_, index) => ({
+      id: "rule-" + String(index),
+      impact: "behavior",
+      minimum: "brief",
+      pathPrefix: "src/" + "x".repeat(490) + "/",
+      evidence: ["example", "compatibility", "recovery", "boundary_test", "runtime_check", "screenshot", "diagram"],
+    }));
+    await write(
+      root,
+      contractPath,
+      JSON.stringify({ schemaVersion: 1, template: ".github/pull_request_template.md", review }),
+    );
+    expect(initializeReviewDefaults(root, true)).toMatchObject({
+      status: "unavailable",
+      reason: "Shipped levels and existing scoped rules exceed 16 KiB; configure review intake manually.",
+    });
+    expect(await Bun.file(join(root, reviewIntakePath)).exists()).toBe(false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
