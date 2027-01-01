@@ -1,3 +1,4 @@
+import { registerWorkspace } from "./lead/extensions/workspace.ts";
 import { defaultPaneKeybindings, type PaneKeybindings } from "./components/pane-keybindings.ts";
 import { hasUncertainChildWork, registerSessionForks, registerPromptLoops } from "./sessions/extension.ts";
 import { registerUserApproval } from "./lead/extensions/user-approval.ts";
@@ -69,6 +70,7 @@ export async function loadLeadKeybindings(): Promise<PaneKeybindings> {
 
 export default async function studioExtension(pi: ExtensionAPI, managed?: ManagedLead): Promise<void> {
   const config = await loadStartupConfig();
+  if (!managed) registerWorkspace(pi, config?.integrations.zellij.enabled === true);
   registerStudio(
     pi,
     managed,

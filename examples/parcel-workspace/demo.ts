@@ -12,16 +12,30 @@ import {
   kittyPngs,
 } from "../../indie/acceptance/pi-terminal-fixture.ts";
 import { dashboard } from "./dashboard.ts";
-import { change, initial, describe } from "./workspace.ts";
-const original = initial();
-const moved = change(original, { op: "new_tab", metric: "per_prospect" }, original.revision);
-assert.throws(() => change(moved, { op: "split" }, original.revision), /Workspace changed/);
+import {
+  change,
+  initial,
+  describe,
+} from "../../indie/visual-workspace/workspace.ts";
+const original = initial("total");
+const moved = change(
+  original,
+  { op: "new_tab", metric: "per_prospect" },
+  original.revision,
+);
+assert.throws(
+  () => change(moved, { op: "split" }, original.revision),
+  /Workspace changed/,
+);
 assert.equal(describe(moved).selectedBuffer, "per_prospect");
-const split = change(original, { op: "split" }, 0);
+const split = change(original, { op: "split", metric: "per_prospect" }, 0);
 const swapped = change(split, { op: "move", direction: "top" }, split.revision);
 const upper = change(swapped, { op: "above" }, swapped.revision);
 assert.equal(describe(upper).selectedBuffer, "per_prospect");
-assert.equal(describe(change(upper, { op: "below" }, upper.revision)).selectedBuffer, "total");
+assert.equal(
+  describe(change(upper, { op: "below" }, upper.revision)).selectedBuffer,
+  "total",
+);
 const home = await temporary("parcel-demo-");
 const output = process.argv[2] ?? join(home, "demo");
 const prompts = [
@@ -43,7 +57,11 @@ const server = Bun.serve({
     if (turn === 3) {
       if (last.role === "user") {
         return complete(
-          tool("parcel_workspace", { op: "arrange", chat: "bottom", chartPercent: 75 }, "arrange"),
+          tool(
+            "workspace",
+            { op: "arrange", chat: "bottom", chartPercent: 75 },
+            "arrange",
+          ),
           req.model,
           "tool_calls",
         );
@@ -52,25 +70,50 @@ const server = Bun.serve({
         messageText(last),
         /"axis":"rows","firstPercent":75,"first":\{"axis":"columns".*"second":"conversation"/,
       );
-      return complete({ role: "assistant", content: "Charts above the conversation." }, req.model);
+      return complete(
+        { role: "assistant", content: "Charts above the conversation." },
+        req.model,
+      );
     }
     if (turn === 2) {
       if (last.role === "user") {
-        const snapshot = req.messages.map(messageText).find((text) => text.includes("Parcel workspace at submission:"));
-        assert.match(snapshot ?? "", /"activeTab":2,"selectedBuffer":"per_prospect"/);
-        return complete(tool("parcel_workspace", { op: "split" }, "split"), req.model, "tool_calls");
+        const snapshot = req.messages
+          .map(messageText)
+          .find((text) => text.includes("Visual workspace at submission"));
+        assert.match(
+          snapshot ?? "",
+          /"activeTab":2,"selectedBuffer":"per_prospect"/,
+        );
+        return complete(
+          tool("workspace", { op: "split" }, "split"),
+          req.model,
+          "tool_calls",
+        );
       }
-      assert.match(messageText(last), /"metric":"per_prospect".*"metric":"total".*"selected":2/);
+      assert.match(
+        messageText(last),
+        /"metric":"per_prospect".*"metric":"total".*"selected":2/,
+      );
       turn++;
-      return complete({ role: "assistant", content: "Totals are below your selection." }, req.model);
+      return complete(
+        { role: "assistant", content: "Totals are below your selection." },
+        req.model,
+      );
     }
     if (last.role === "user") {
       assert.equal(messageText(last), prompts[turn]);
       assert(req.tools?.some((t) => t.function.name === "parcel_dashboard"));
-      return complete(tool("parcel_dashboard", { metric: metrics[turn] }, "metric" + turn), req.model, "tool_calls");
+      return complete(
+        tool("parcel_dashboard", { metric: metrics[turn] }, "metric" + turn),
+        req.model,
+        "tool_calls",
+      );
     }
     assert.match(messageText(last), turn === 0 ? /2,472/ : /24\.72/);
-    return complete({ role: "assistant", content: replies[turn++]! }, req.model);
+    return complete(
+      { role: "assistant", content: replies[turn++]! },
+      req.model,
+    );
   },
 });
 try {
@@ -85,7 +128,11 @@ try {
     output,
     columns: 136,
     rows: 36,
-    args: ["--extension", join(import.meta.dir, "extension.ts")],
+    args: [
+      "--indie-pane-navigation",
+      "--extension",
+      join(import.meta.dir, "extension.ts"),
+    ],
   });
   try {
     await terminal.contains("~/project");
@@ -96,7 +143,9 @@ try {
       const offset = terminal.raw.length;
       await terminal.send(prompts[index] + "\r");
       if (index === 1) await terminal.send("Keep this draft");
-      await terminal.contains(index === 0 ? "before launch costs." : "common basis.");
+      await terminal.contains(
+        index === 0 ? "before launch costs." : "common basis.",
+      );
       await terminal.pump(300);
       await terminal.contains("Parcel study / " + view.title);
       if (index === 1) {
@@ -106,7 +155,9 @@ try {
       }
       await terminal.capture(metric);
       assert(
-        [...kittyPngs(terminal.raw.subarray(offset))].some((bytes) => bytes.equals(view.png)),
+        [...kittyPngs(terminal.raw.subarray(offset))].some((bytes) =>
+          bytes.equals(view.png),
+        ),
         "Missing dashboard graphic",
       );
     }
@@ -132,14 +183,23 @@ try {
         "Missing split graphic for " + metric,
       );
     }
-    await terminal.send("Put chat below both charts. Give charts 75 percent.\r");
+    await terminal.send(
+      "Put chat below both charts. Give charts 75 percent.\r",
+    );
     await terminal.send("Unsent draft");
     await terminal.contains("Charts above the conversation.");
     await terminal.contains("Unsent draft");
     const titles = terminal.screen.rowText(1);
-    assert(titles.indexOf("Per prospect") >= 0 && titles.indexOf("Per prospect") < 68);
+    assert(
+      titles.indexOf("Per prospect") >= 0 &&
+        titles.indexOf("Per prospect") < 68,
+    );
     assert(titles.indexOf("Total contribution") >= 68);
-    assert(terminal.screen.display.findIndex((line) => line.includes("Unsent draft")) >= 27);
+    assert(
+      terminal.screen.display.findIndex((line) =>
+        line.includes("Unsent draft"),
+      ) >= 27,
+    );
     await terminal.capture("compare");
     await terminal.send("\x15");
     await terminal.send("/workspace s\r");
@@ -164,11 +224,23 @@ try {
     await terminal.keys(["\x06", "K"]);
     await terminal.pump(200);
     await terminal.contains("Unsent draft retained");
-    assert(terminal.screen.display.findIndex((line) => line.includes("Unsent draft retained")) < 27);
-    assert(terminal.screen.display.some((row) => row.startsWith("─") && !row.endsWith("─")));
+    assert(
+      terminal.screen.display.findIndex((line) =>
+        line.includes("Unsent draft retained"),
+      ) < 27,
+    );
+    assert(
+      terminal.screen.display.some(
+        (row) => row.startsWith("─") && !row.endsWith("─"),
+      ),
+    );
     await terminal.keys(["\x06", "J"]);
     await terminal.pump(200);
-    assert(terminal.screen.display.findIndex((line) => line.includes("Unsent draft retained")) >= 27);
+    assert(
+      terminal.screen.display.findIndex((line) =>
+        line.includes("Unsent draft retained"),
+      ) >= 27,
+    );
     await terminal.send("\x15");
     await terminal.keys(["\x06", "k"]);
     await terminal.contains("NAV");
@@ -179,7 +251,9 @@ try {
     await terminal.keys("tnzlqi");
     await terminal.contains("1 Totals [2 Per prospect]");
     await terminal.resize(85, 30);
-    await terminal.contains("Parcel study / Per prospect Lower volume −$9.85 / Higher volume +$24.72");
+    await terminal.contains(
+      "Parcel study / Per prospect Lower volume −$9.85 / Higher volume +$24.72",
+    );
     console.log(
       "Verified draft, hide/restore, directional focus, Ctrl-f swaps, Ctrl-w x, model handoff, split graphics, zoom, tabs and compact layout.",
     );

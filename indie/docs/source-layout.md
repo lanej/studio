@@ -12,6 +12,7 @@ Studio groups application source by the capability that owns its behavior. A dir
 | [`config/`](../config/) | Supporting application configuration concerns. [`state.ts`](../config/state.ts) supplies shared `stateDirectory()` resolution from `STUDIO_STATE_DIR` or the XDG default; individual capabilities own their records and stores. |
 | [`decision/`](../decision/) | The shared operator-question contract, model tool and focused decision panel. Morris uses the same panel as standalone questions. |
 | [`delegation/`](../delegation/) | Delegated-work contracts, retained records, snapshot tools, worktree handling and isolated child execution. The runner and its declaration stay together; lead command/tool registration lives in [`lead/extensions/delegation.ts`](../lead/extensions/delegation.ts). |
+| [`visual-workspace/`](../visual-workspace/) | Shared tab and buffer state, directional navigation and fullscreen composition for the daily lead. |
 | [`diagram/`](../diagram/) | Diagram models, projection, rendering, artifacts and the inspector/tool adapters. Diagram-specific views stay with this capability. |
 | [`discovery/`](../discovery/) | Saved discovery, project/conversation binding, draft ownership, handoff review and supervision of the approved goal. Its store owns the corresponding atomic guards. |
 | [`documents/`](../documents/) | The Studio document host and editor/workspace adapters. Translate editor requests into planning operations; planning owns accepted document revisions. |

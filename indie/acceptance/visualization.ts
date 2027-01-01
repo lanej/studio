@@ -56,7 +56,22 @@ const server = Bun.serve({
     const req = completionSchema.parse(await http.json());
     const last = req.messages.at(-1);
     assert(last);
+    if (last.role === "tool" && last.tool_call_id === "update") {
+      assert.match(messageText(last), /"activeTab":2,"selectedBuffer":"latest"/u);
+      return complete({ role: "assistant", content: "Updated both tabs." }, req.model);
+    }
     if (last.role === "user") {
+      if (messageText(last) === "Update my selection.") {
+        assert(req.tools?.some((entry) => entry.function.name === "workspace") === true);
+        assert(
+          req.messages.some((message) => messageText(message).includes('"activeTab":2,"selectedBuffer":"latest"')),
+        );
+        return complete(
+          tool("workspace", { op: "put", id: "latest", ...example(false) }, "update"),
+          req.model,
+          "tool_calls",
+        );
+      }
       if (messageText(last) === followup) {
         assert.deepEqual(req.messages.filter((message) => message.role === "user").map(messageText), [
           ...prompts,
@@ -152,12 +167,23 @@ try {
     );
     await restored.contains("Sample W3: 26 this year, 18 last year.");
     await restored.capture("visualization-reopened");
+    await restored.send("/workspace latest\r");
+    await restored.contains("[1 Latest visualization]");
+    await restored.send("/workspace hide\r");
+    await restored.wait(() => !restored.text().includes("[1 Latest visualization]"), "Workspace stayed visible");
     await restored.send("/visualization unknown\r");
     await restored.contains("No matching visualization on this conversation branch.");
     assert.equal(requests, 4);
     await restored.send(`${followup}\r`);
     await restored.contains("The peak was 26.");
     assert.equal(requests, 5);
+    await restored.send("/workspace tc\r");
+    await restored.contains("1 Latest visualization [2 Latest visualization]");
+    const start = restored.raw.length;
+    await restored.send("Update my selection.\r");
+    await restored.contains("Updated both tabs.");
+    await restored.contains("1 Weekly signups [2 Weekly signups]");
+    assert([...kittyPngs(restored.raw.subarray(start))].some((image) => image.equals(images[0] ?? Buffer.alloc(0))));
   } finally {
     await restored.close();
   }
@@ -165,7 +191,7 @@ try {
     ...settings,
     env: { ...env, TERM_PROGRAM: "", PI_IMAGE_PROTOCOL: "none" },
     columns: 80,
-    rows: 24,
+    rows: 44,
   });
   try {
     await plain.contains("Sample W3: 26 this year, 18 last year.");

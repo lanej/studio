@@ -19,7 +19,7 @@ export async function startSession(args: string[] = []): Promise<void> {
     }
     throw error;
   });
-  const lead = args.length === 0 ? config?.profile?.lead : undefined;
+  const lead = args.every((arg) => arg === "--indie-pane-navigation") ? config?.profile?.lead : undefined;
   const defaults = !lead ? [] : ["--provider", lead.provider, "--model", lead.model, "--thinking", lead.reasoning];
   const toolDefaults = config?.lead.tools.codemode === false ? ["--studio-no-default-codemode"] : [];
   // Only the ordinary lead gets the default. Explicit native resource restrictions take precedence.

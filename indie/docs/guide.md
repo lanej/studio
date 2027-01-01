@@ -160,6 +160,14 @@ The model chooses between `show_insight` for explaining a finding and `render_sv
 
 Each distinct PNG is saved under `$STUDIO_STATE_DIR/artifacts/visualizations`, which defaults to `${XDG_STATE_HOME:-~/.local/state}/studio/artifacts/visualizations`. The saved image and conversation history can contain the supplied data. For sensitive populations, ask the lead to aggregate locally and include only the totals.
 
+### Keep a dashboard beside chat
+
+In a normal Indie session, ask “Open a workspace dashboard for weekly signups of 12, 18, 26 and 14.” Then ask “Keep that chart and add last year’s 14, 10, 18 and 11 in a second pane.” Indie can update a named chart in place, open a tab, or move the conversation. It sees your current layout on each turn. The workspace starts empty. Use fullscreen mode with images enabled and at least 108 columns by 22 rows for the split view. Smaller or text-only terminals show summaries.
+
+Use `/workspace latest` to pin the latest saved inline visualization. Use `/workspace hide` and `/workspace show` to collapse and restore your layout. Tabs and buffers clear on session shutdown or conversation tree changes.
+
+Enter `/workspace` for navigation. Use `h j k l` to focus, `H J K L` to swap, `Ctrl-w x` to exchange, `s` to split, `q` to close a split, `z` to zoom and `+` or `-` to resize. Use `tc` for a new tab, `t1` through `t6` to select one and `tx` to close it. Cycle buffers with `,bi` and `,bo` or select by number with `,bb`. Press `i` to type again. With Zellij integration enabled and the Indie-aware navigation plugin installed, use Ctrl-h/j/k/l to move through Indie and into adjacent Zellij panes.
+
 ## Web research
 
 Web access is enabled by default for ordinary interactive lead sessions and is independent of the selected inference provider. This includes the ordinary lead conversation opened by `producer lead`, but not Producer execution agents, managed task leads, or isolated Explorers.
