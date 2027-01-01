@@ -11,7 +11,7 @@ function singleReceipt(value: unknown): Record<string, unknown> {
     case "pending":
       return {
         ...result,
-        guidance: `Confirm tracking with publisher publication show ${String(result["id"])}. Once active, Publisher will notify the owner of actionable results. Do not poll for PR events separately.`,
+        guidance: `Confirm tracking with publisher publication show ${String(result["id"])}. ${trackingGuidance}`,
       };
     default:
       return result;
