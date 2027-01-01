@@ -16,6 +16,10 @@
             "type": "text"
           },
           {
+            "name": "Viewport",
+            "type": "text"
+          },
+          {
             "name": "Before",
             "type": "image",
             "imageKind": "screenshot",
@@ -33,7 +37,13 @@
             "Before",
             "After"
           ]
-        ]
+        ],
+        "coverage": {
+          "Viewport": [
+            "desktop",
+            "mobile"
+          ]
+        }
       }
     ],
     "require": "comparison"

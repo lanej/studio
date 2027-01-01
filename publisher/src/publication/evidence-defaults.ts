@@ -203,7 +203,7 @@ function detect(
   );
   if (verification.length > 0)
     notes.add(
-      "Verification configuration found; explicitly choose supported viewport, theme, platform and environment values rather than inferring a matrix.",
+      "Verification configuration found; adapt the default evidence coverage to supported viewports, themes, platforms and environments. Workflow axes are advisory.",
     );
   for (const file of files) {
     const { path } = file;
