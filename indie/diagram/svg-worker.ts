@@ -1,5 +1,23 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
+import sage from "../resources/sage-terminal-ui.json" with { type: "json" };
+
+const colors = sage.roles;
+const series = [
+  colors["status.success"],
+  colors["syntax.keyword"],
+  colors["status.warning"],
+  colors.focus,
+  colors["status.error"],
+  colors["status.info"],
+];
+const styles = [
+  `.grid { stroke: ${colors.border}; fill: none }`,
+  ...series.map((color, index) => {
+    const n = String(index + 1);
+    return `.fill${n} { fill: ${color} } .line${n} { stroke: ${color}; fill: none }`;
+  }),
+].join("\n");
 
 function staticSvg(input: string) {
   const source = input.trim();
@@ -7,9 +25,13 @@ function staticSvg(input: string) {
   if (!source.endsWith("</svg>")) throw new Error("Close the preview SVG with </svg> and retry.");
   if (/<(?:[\w.-]+:)?(?:image|use|filter|pattern|foreignObject|script|fe\w+)\b|<!ENTITY/iu.test(source))
     throw new Error("Use simple inline SVG shapes and text without scripts or embedded resources.");
-  return /^<svg\s[^>]*\s?\bxmlns\s*=/u.test(source)
-    ? source
-    : source.replace(/^<svg/u, '<svg xmlns="http://www.w3.org/2000/svg"');
+  const svg = source.replace(/^<svg(?:[^"'<>]|"[^"]*"|'[^']*')*>/u, (root) => {
+    const attributes = root.replace(/"[^"]*"|'[^']*'/gu, "");
+    const namespace = /\sxmlns\s*=/u.test(attributes) ? "" : ' xmlns="http://www.w3.org/2000/svg"';
+    const fill = /\sfill\s*=/u.test(attributes) ? "" : ` fill="${colors.text}"`;
+    return `<svg${namespace}${fill}${root.slice(4)}`;
+  });
+  return svg.replace(/<\/svg>$/u, `<style>${styles}</style></svg>`);
 }
 
 async function previewFont(svg: string) {
@@ -42,7 +64,7 @@ async function previewFont(svg: string) {
 async function render(source: string) {
   const svg = staticSvg(source);
   await initWasm(Bun.file(new URL(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm"))).arrayBuffer());
-  const renderer = new Resvg(svg, { font: await previewFont(svg) });
+  const renderer = new Resvg(svg, { background: colors.surface, font: await previewFont(svg) });
   try {
     if (renderer.width > 2048 || renderer.height > 1600 || renderer.width * renderer.height > 2000000)
       throw new Error("Reduce the SVG to at most 2048 × 1600 and two million pixels.");

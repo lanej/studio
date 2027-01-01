@@ -18,14 +18,14 @@ import { verifyVisualization } from "../diagram/svg-artifact.ts";
 const prompts = ["Plot weekly signups.", "Compare with last year."];
 const answers = ["Week three was the peak.", "The peak was eight higher this year."];
 function example(compare: boolean) {
-  const series = (values: number[], color: string, year: string) => {
+  const series = (values: number[], seriesId: string, year: string) => {
     const points = values.map((value, i) => `${String(70 + i * 150)},${String(256 - value * 6)}`);
     return (
-      `<polyline points="${points.join(" ")}" fill="none" stroke="${color}" stroke-width="4"/>` +
+      `<polyline points="${points.join(" ")}" class="line${seriesId}" stroke-width="4"/>` +
       values
         .map(
           (value, i) =>
-            `<circle cx="${String(70 + i * 150)}" cy="${String(256 - value * 6)}" r="6" fill="${color}"><title>${year} W${String(i + 1)}: ${String(value)}</title></circle>`,
+            `<circle cx="${String(70 + i * 150)}" cy="${String(256 - value * 6)}" r="6" class="fill${seriesId}"><title>${year} W${String(i + 1)}: ${String(value)}</title></circle>`,
         )
         .join("")
     );
@@ -33,14 +33,13 @@ function example(compare: boolean) {
   return {
     title: "Weekly signups",
     summary: compare ? "Sample W3: 26 this year, 18 last year." : "Sample W3: 26 signups.",
-    svg: `<svg width="640" height="310" viewBox="0 0 640 310" xmlns="http://www.w3.org/2000/svg" fill="#d7dfd9" font-family="sans-serif" font-size="16">
-<rect width="640" height="310" fill="#0d1513"/>
+    svg: `<svg width="640" height="310" viewBox="0 0 640 310" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="16">
 <text x="32" y="38" font-size="22">Weekly signups</text>
-<text x="360" y="38" fill="#a6cd82">This year</text>${compare ? '<text x="480" y="38" fill="#95b5d3">Last year</text>' : ""}
-${[0, 10, 20, 30].map((n) => `<path d="M70 ${String(256 - n * 6)}h490" stroke="#30433d"/><text x="32" y="${String(262 - n * 6)}">${String(n)}</text>`).join("")}
+<text x="360" y="38" class="fill1">This year</text>${compare ? '<text x="480" y="38" class="fill2">Last year</text>' : ""}
+${[0, 10, 20, 30].map((n) => `<path d="M70 ${String(256 - n * 6)}h490" class="grid"/><text x="32" y="${String(262 - n * 6)}">${String(n)}</text>`).join("")}
 ${[1, 2, 3, 4].map((n) => `<text x="${String(58 + (n - 1) * 150)}" y="284">W${String(n)}</text>`).join("")}
-${series([12, 18, 26, 14], "#a6cd82", "This year")}
-${compare ? series([14, 10, 18, 11], "#95b5d3", "Last year") : ""}
+${series([12, 18, 26, 14], "1", "This year")}
+${compare ? series([14, 10, 18, 11], "2", "Last year") : ""}
 </svg>`,
   };
 }
