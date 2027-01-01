@@ -123,7 +123,7 @@ function cellMarkdown(field: EvidenceField, value: EvidenceCell | undefined): st
       break;
     case "link":
     case "image":
-      if (typeof value === "object" && value !== null) {
+      if (typeof value === "object") {
         const url = URL.parse(value.url);
         if (
           url?.protocol !== "https:" ||

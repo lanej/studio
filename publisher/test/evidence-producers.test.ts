@@ -10,6 +10,7 @@ import {
   parseEvidenceManifest,
   renderEvidenceManifest,
   type EvidenceManifest,
+  type EvidenceContext,
 } from "../src/publication/evidence-producers/manifest.js";
 import { evidenceTables } from "../src/publication/evidence-producers/operation.js";
 import { reviewPlan } from "../src/publication/review-planning.js";
@@ -87,6 +88,67 @@ test("versioned evidence manifest schema matches the shipped producer contract",
     await readFile(new URL("../schemas/evidence-manifest.v1.schema.json", import.meta.url), "utf8"),
   );
   expect(raw).toEqual(EvidenceManifestSchema);
+});
+
+test("generic evidence preserves typed booleans and links and escapes literal Markdown", () => {
+  const revision = {
+    base: "a".repeat(40),
+    diffBase: "a".repeat(40),
+    head: "b".repeat(40),
+    policyDigest: "c".repeat(64),
+  };
+  const context: EvidenceContext = {
+    revision,
+    evidenceContracts: [
+      {
+        id: "checks",
+        matchedPaths: ["src/check.ts"],
+        omittedPaths: 0,
+        tables: [
+          {
+            id: "result",
+            fields: [
+              { name: "Test", type: "text" },
+              { name: "Passed", type: "boolean", equals: true },
+              { name: "Log", type: "link" },
+            ],
+          },
+        ],
+        require: "result",
+      },
+    ],
+  };
+  const manifest = parseEvidenceManifest({
+    schemaVersion: 1,
+    revision,
+    producer: "test-runner",
+    tables: [
+      {
+        contractId: "checks",
+        tableId: "result",
+        rows: [
+          {
+            Test: "literal | [test] <tag> & value",
+            Passed: true,
+            Log: { label: "test result [full]", url: "https://example.com/test(log)?a=1&b=2" },
+          },
+        ],
+      },
+    ],
+  });
+  const result = renderEvidenceManifest(context, manifest);
+  expect(result.complete).toBe(true);
+  expect(result.markdown).toContain("literal &#124; &#91;test&#93; &#60;tag&#62; &#38; value | true");
+  expect(result.markdown).toContain("[test result &#91;full&#93;](<https://example.com/test(log)?a=1&b=2>)");
+  const table = manifest.tables[0];
+  const row = table?.rows[0];
+  if (table === undefined || row === undefined) throw new Error("Missing manifest");
+  const withPass = (Passed: string | boolean) => ({
+    ...manifest,
+    tables: [{ ...table, rows: [{ ...row, Passed }] }],
+  });
+  expect(() => renderEvidenceManifest(context, withPass("true"))).toThrow("typed boolean");
+  expect(() => renderEvidenceManifest(context, withPass(false))).toThrow("Passed: true");
 });
 
 test("Viewrule comparison and generic performance producer compose into the actual assessed PR description", async () => {
@@ -280,6 +342,23 @@ test("Viewrule adapter rejects stale, missing, tampered and failing evidence wit
     await cp(join(fixture, "after/capture-2.png"), capture);
 
     const report = join(bundle, "after/report.json");
+    const stalePages = reportFixture.pages.map((page) => ({
+      ...page,
+      evidence: { kind: "reused", createdAt: "2027-01-01T11:59:00.000Z" },
+    }));
+    await json(report, { ...reportFixture, pages: stalePages });
+    const staleDigest = createHash("sha256")
+      .update(await readFile(report))
+      .digest("hex");
+    await json(comparison, {
+      ...comparisonFixture,
+      after: { ...comparisonFixture.after, sha256: staleDigest },
+      artifacts: comparisonFixture.artifacts.map((entry) =>
+        entry.file === "after/report.json" ? { ...entry, sha256: staleDigest } : entry,
+      ),
+    });
+    expect(produce).toThrow("predates the baseline");
+    await cp(join(fixture, "comparison.json"), comparison);
     await json(report, { ...reportFixture, status: "fail", summary: { ...reportFixture.summary, errors: 1 } });
     expect(produce).toThrow("report does not match");
     const digest = createHash("sha256")

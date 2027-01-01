@@ -176,7 +176,7 @@ function imageFor(
   const detail = page.details;
   if (
     !page.coverage ||
-    !detail?.complete ||
+    detail?.complete !== true ||
     detail.scale !== 1 ||
     detail.expectedTiles < 1 ||
     detail.capturedTiles !== detail.expectedTiles ||
