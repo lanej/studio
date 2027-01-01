@@ -354,7 +354,11 @@ test("staged Viewrule settings seed the exact active matrix through real initial
         detected: [
           {
             contract: { id: "web-ui", tables: [{ coverage: { Viewport: ["wide", "compact"] } }] },
-            signals: expect.arrayContaining(["Viewrule viewport matrix: .ui-review/config.json"]),
+            signals: [
+              "Viewrule viewport matrix: .ui-review/config.json",
+              ".ui-review/config.json + app/index.html",
+              ".ui-review/config.json + app/style.css",
+            ],
           },
         ],
         verification: [".ui-review/config.json"],

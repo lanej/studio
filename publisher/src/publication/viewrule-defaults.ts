@@ -66,7 +66,7 @@ export function viewruleViewports(raw: string): Viewports | undefined {
     const exclude = scope.exclude ?? [];
     // Exact names and a universal wildcard cover ordinary page restrictions. Do not
     // approximate the rest of Viewrule's glob language or silently discard declarations.
-    const simple = (pattern: string) => pattern === "*" || !/[*?\[\]{}()!+@\\]/u.test(pattern);
+    const simple = (pattern: string) => pattern === "*" || !/[*?[\]{}()!+@\\]/u.test(pattern);
     if (![...scope.include, ...exclude].every(simple)) {
       complex = true;
       continue;
