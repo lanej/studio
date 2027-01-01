@@ -1,0 +1,12 @@
+{
+  "name": "indie-parcel-workspace",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@takumi-rs/core": "2.26.3"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "csstype": "3.2.4"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "extends": "../../indie/tsconfig.json",
+  "compilerOptions": {
+    "resolveJsonModule": true,
+    "typeRoots": ["../../indie/node_modules"],
+    "paths": {
+      "@earendil-works/pi-coding-agent": ["../../indie/node_modules/@earendil-works/pi-coding-agent"],
+      "@earendil-works/pi-tui": ["../../indie/node_modules/@earendil-works/pi-tui"],
+      "typebox": ["../../indie/node_modules/typebox"]
+    }
+  },
+  "include": ["*.ts"]
+}
