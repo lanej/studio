@@ -66,8 +66,8 @@ const server = Bun.serve({
       }
       const i = prompts.indexOf(messageText(last));
       assert(i >= 0);
-      const tools = req.tools?.map((entry) => entry.function.name);
-      assert(tools?.includes("render_svg") && tools.includes("show_insight"));
+      const tools = req.tools?.map((entry) => entry.function.name) ?? [];
+      assert(tools.includes("render_svg") && tools.includes("show_insight"));
       if (i === 1) await draftReady.promise;
       return complete(
         tool(i === 1 ? "show_insight" : "render_svg", example(i === 1), `plot${String(i)}`),
