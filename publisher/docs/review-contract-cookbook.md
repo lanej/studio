@@ -10,14 +10,14 @@ Detection uses regular stage-zero Git index entries and bounded local blob reads
 
 | Detection | Default recipe |
 | --- | --- |
-| Web dependency (React, Vue, Svelte, Angular, Preact, Solid, Next) plus JSX, component or stylesheet paths | Web UI |
+| Web dependency (React, Vue, Svelte, Angular, Preact, Solid, Next) plus JSX, component or stylesheet paths | Web UI with desktop and mobile before/after coverage |
 | OpenTUI, Ink, Blessed, Bubble Tea or Ratatui dependency plus terminal/UI-specific paths | Terminal UI |
 | Source files inside bench/benches/benchmark/benchmarks directories or explicit benchmark filenames | Performance |
 | SQL migration files or numbered source migrations in migrate/migrations directories | Migrations |
 | Protobuf files or named OpenAPI/Swagger specifications | API compatibility |
 | Terraform files or Kubernetes YAML with apiVersion and kind in k8s/kubernetes directories | Infrastructure |
 
-Tracked GitHub workflow and browser/test configuration paths are reported as verification context. Publisher also reports bounded, literal GitHub Actions matrix axes under `observedWorkflowAxes`; these are raw declarations, not expanded combinations (dynamic expressions, include/exclude, and conditions are not evaluated). Publisher does not execute configuration or infer device, theme, browser, role, workload or deployment support from a dependency or a CI matrix. Opt into the responsive, design-token and authorization recipes after confirming the actual supported values. There are no automatic artifact uploads. Use accessible, existing evidence links, redacted screenshots and reproducible commands.
+Tracked GitHub workflow and browser/test configuration paths are reported as verification context. Publisher also reports bounded, literal GitHub Actions matrix axes under `observedWorkflowAxes`; these are raw declarations, not expanded combinations (dynamic expressions, include/exclude, and conditions are not evaluated). For detected web UI, Publisher installs desktop and mobile coverage as a deliberate default, even without a browser test configuration. This is a starting policy, not proof of supported devices. It does not execute configuration or automatically expand unrelated workflow axes into evidence requirements. Edit the generated viewport values for desktop-only or other supported layouts; use the responsive recipe with the detected path globs to add a theme dimension rather than requiring both tables. Design-token and authorization recipes remain explicit opt-ins. There are no automatic artifact uploads. Use accessible, existing evidence links, redacted screenshots and reproducible commands.
 
 Detection is deliberately bounded: 2 MiB of index output / 20,000 index entries, 64 manifests, 32 candidate Kubernetes YAML files and 16 workflow files, 64 KiB per blob, 32 globs per contract, 16 KiB total policy. Check the JSON before committing it to the target branch; only then do the review intake gates take effect. Adapt the word budgets for required evidence and avoid costly globs. Never commit a generated requirement that the contributors cannot reasonably satisfy.
 
@@ -25,7 +25,7 @@ Detection is deliberately bounded: 2 MiB of index output / 20,000 index entries,
 
 ### Web UI
 
-Compare a representative affected state at the merge base and candidate head; require distinct screenshots. For entirely new states, capture what the prior interface showed or adapt the contract to a candidate-only screenshot.
+Compare a representative affected state at the merge base and candidate head for both desktop and mobile; each viewport needs a valid row with distinct before/after screenshots (four screenshot entries total). Additional viewport rows are allowed. Publisher checks labels and image references, not image contents or viewport provenance. For entirely new states, capture what the prior interface showed or adapt the contract to candidate-only screenshots. Desktop and mobile are defaults, not immutable constraints: edit the coverage values in the generated policy to match the application.
 
 ```json
 {
@@ -42,6 +42,10 @@ Compare a representative affected state at the merge base and candidate head; re
       "fields": [
         {
           "name": "State",
+          "type": "text"
+        },
+        {
+          "name": "Viewport",
           "type": "text"
         },
         {
@@ -62,7 +66,13 @@ Compare a representative affected state at the merge base and candidate head; re
           "Before",
           "After"
         ]
-      ]
+      ],
+      "coverage": {
+        "Viewport": [
+          "desktop",
+          "mobile"
+        ]
+      }
     }
   ],
   "require": "comparison"
@@ -302,7 +312,7 @@ Link to a readable Terraform plan, Kubernetes diff or equivalent preview. State 
 
 ### Responsive UI matrix
 
-Require both desktop and mobile in light and dark themes: four valid before/after comparison rows. Extra tablet rows are allowed. Choose real viewport/theme labels; do not apply this recipe when the UI supports only a single theme.
+Replace the default web UI contract with this recipe to require both desktop and mobile in light and dark themes: four valid before/after comparison rows. Extra tablet rows are allowed. Choose real viewport/theme labels; do not apply this recipe when the UI supports only a single theme.
 
 ```json
 {

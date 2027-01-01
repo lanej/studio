@@ -8,6 +8,8 @@ import { triggeredEvidenceContracts } from "../src/publication/evidence-paths.js
 import { defaultReviewPolicy } from "../src/publication/review-definition.js";
 import { parseReviewIntakeContract, reviewIntakePath } from "../src/publication/review-policy.js";
 import { reviewPlan } from "../src/publication/review-planning.js";
+import { evidenceMarker } from "../src/publication/evidence-description.js";
+import { checkReviewDescription } from "../src/publication/review-description.js";
 import { Check } from "typebox/value";
 import { EvidenceContractSchema } from "../src/publication/evidence-definition.js";
 import cookbook from "../src/publication/evidence-cookbook.json" with { type: "json" };
@@ -41,6 +43,15 @@ async function policy(root: string) {
   const parsed = parseReviewIntakeContract(raw);
   if (parsed.schemaVersion !== 3) throw new Error("Expected v3 policy");
   return parsed;
+}
+function cli(root: string, ...args: string[]) {
+  const response = Bun.spawnSync(
+    [process.execPath, fileURLToPath(new URL("../src/cli.ts", import.meta.url)), "pr", "init", "--cwd", root, ...args],
+    { stdout: "pipe", stderr: "pipe", env: { ...process.env, OCTO_MANAGER_AGENT: "0" } },
+  );
+  if (response.exitCode !== 0) throw new Error(response.stdout.toString() + response.stderr.toString());
+  const value: unknown = JSON.parse(response.stdout.toString());
+  return value;
 }
 const webManifest = JSON.stringify({ dependencies: { "react-dom": "^19.0.0" } });
 const terminalManifest = JSON.stringify({ dependencies: { "@opentui/core": "^0.9.0" } });
@@ -174,7 +185,44 @@ test("indexed monorepo signals seed scoped executable policy and leave target-br
     if (beforePlan.kind !== "review_briefing" || adoptedPlan.kind !== "review_briefing")
       throw new Error("Expected briefings");
     expect(beforePlan.evidenceContracts).toEqual([]);
-    expect(adoptedPlan.evidenceContracts.map(({ id }) => id)).toEqual(["web-ui"]);
+    expect(adoptedPlan.evidenceContracts).toMatchObject([
+      { id: "web-ui", tables: [{ id: "comparison", coverage: { Viewport: ["desktop", "mobile"] } }] },
+    ]);
+    expect(adoptedPlan.evidenceContracts[0]?.tables[0]?.coverage).toEqual({ Viewport: ["desktop", "mobile"] });
+    const assessment = join(root, "assessment.json");
+    await writeFile(
+      assessment,
+      JSON.stringify({
+        revision: adoptedPlan.revision,
+        findings: [
+          {
+            id: "button",
+            status: "observed",
+            impact: "visual",
+            reach: "local",
+            consequence: "Changes the button display.",
+            sources: [{ side: "after", path: "apps/web/src/components/button.tsx", line: 1 }],
+          },
+        ],
+      }),
+    );
+    const plan = await reviewPlan(root, adopted, "HEAD", assessment);
+    if (plan.kind !== "review_plan") throw new Error("Expected plan");
+    expect(plan.descriptionTemplate).toContain('Viewport ("desktop", "mobile") (2 combinations).');
+    const row = (viewport: string, after = viewport + "-after") =>
+      `| Button | ${viewport} | ![Screenshot: previous button state](https://example.com/${viewport}-before.png) | ![Screenshot: updated button state](https://example.com/${after}.png) |`;
+    const body = (...rows: string[]) =>
+      [
+        "The button display now adapts to different widths.",
+        `<!-- review:${evidenceMarker("web-ui", plan.revision, "comparison")} -->`,
+        ["| State | Viewport | Before | After |", "| --- | --- | --- | --- |", ...rows].join("\n"),
+      ].join("\n\n");
+    const check = (...rows: string[]) => checkReviewDescription(plan, body(...rows));
+    expect(check(row("desktop"), row("mobile")).errors).toEqual([]);
+    expect(check(row("desktop"), row("mobile"), row("tablet")).errors).toEqual([]);
+    expect(check(row("desktop"), row("desktop")).errors.join(" ")).toContain('Viewport="mobile"');
+    expect(check(row("mobile")).errors.join(" ")).toContain('Viewport="desktop"');
+    expect(check(row("desktop"), row("mobile", "mobile-before")).errors.join(" ")).toContain('Viewport="mobile"');
     const raw = await readFile(join(root, reviewIntakePath), "utf8");
     expect(initializeReviewDefaults(root, true).status).toBe("preserved");
     expect(await readFile(join(root, reviewIntakePath), "utf8")).toBe(raw);
@@ -187,25 +235,8 @@ test("indexed monorepo signals seed scoped executable policy and leave target-br
 
 test("real pr init supports opt-out, no confident signals, preserved authored policy and legacy scoped rules", async () => {
   const root = await repo({ "README.md": "No detected source", "package.json": "malformed" });
-  const cli = (...args: string[]) => {
-    const response = Bun.spawnSync(
-      [
-        process.execPath,
-        fileURLToPath(new URL("../src/cli.ts", import.meta.url)),
-        "pr",
-        "init",
-        "--cwd",
-        root,
-        ...args,
-      ],
-      { stdout: "pipe", stderr: "pipe", env: { ...process.env, OCTO_MANAGER_AGENT: "0" } },
-    );
-    if (response.exitCode !== 0) throw new Error(response.stdout.toString() + response.stderr.toString());
-    const value: unknown = JSON.parse(response.stdout.toString());
-    return value;
-  };
   try {
-    expect(cli("--no-review-intake")).toMatchObject({ ready: true, reviewIntake: { status: "disabled" } });
+    expect(cli(root, "--no-review-intake")).toMatchObject({ ready: true, reviewIntake: { status: "disabled" } });
     expect(await Bun.file(join(root, reviewIntakePath)).exists()).toBe(false);
     const rule = { id: "legacy", impact: "behavior", minimum: "focused", pathPrefix: "src/", evidence: ["example"] };
     await write(
@@ -213,17 +244,45 @@ test("real pr init supports opt-out, no confident signals, preserved authored po
       contractPath,
       JSON.stringify({ schemaVersion: 1, template: ".github/pull_request_template.md", review: [rule] }),
     );
-    expect(cli()).toMatchObject({
+    expect(cli(root)).toMatchObject({
       ready: true,
       reviewIntake: { status: "created", detected: [], notes: ["Skipped malformed indexed manifests."] },
     });
     expect(await policy(root)).toMatchObject({ rules: [rule], evidenceContracts: [] });
     const authored = '{"schemaVersion":1}\n';
     await write(root, reviewIntakePath, authored);
-    expect(cli()).toMatchObject({ ready: true, reviewIntake: { status: "preserved" } });
+    expect(cli(root)).toMatchObject({ ready: true, reviewIntake: { status: "preserved" } });
     expect(await readFile(join(root, reviewIntakePath), "utf8")).toBe(authored);
-    expect(cli("--no-review-intake")).toMatchObject({ ready: true, reviewIntake: { status: "disabled" } });
+    expect(cli(root, "--no-review-intake")).toMatchObject({ ready: true, reviewIntake: { status: "disabled" } });
     expect(await readFile(join(root, reviewIntakePath), "utf8")).toBe(authored);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("real pr init installs viewport coverage without a workflow and preserves an edited matrix", async () => {
+  const root = await repo({
+    "package.json": webManifest,
+    "src/button.tsx": "export const button = true;",
+  });
+  try {
+    expect(cli(root, "--no-review-intake")).toMatchObject({ ready: true, reviewIntake: { status: "disabled" } });
+    expect(await Bun.file(join(root, reviewIntakePath)).exists()).toBe(false);
+    expect(cli(root)).toMatchObject({
+      ready: true,
+      reviewIntake: {
+        status: "created",
+        detected: [{ contract: { id: "web-ui", tables: [{ coverage: { Viewport: ["desktop", "mobile"] } }] } }],
+        observedWorkflowAxes: [],
+      },
+    });
+    const generated = await readFile(join(root, reviewIntakePath), "utf8");
+    const customized = generated.replace('"mobile"', '"tablet"');
+    expect(customized).not.toBe(generated);
+    parseReviewIntakeContract(customized);
+    await writeFile(join(root, reviewIntakePath), customized);
+    expect(cli(root)).toMatchObject({ ready: true, reviewIntake: { status: "preserved" } });
+    expect(await readFile(join(root, reviewIntakePath), "utf8")).toBe(customized);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

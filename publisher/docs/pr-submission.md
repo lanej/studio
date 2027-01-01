@@ -6,7 +6,7 @@ The calling agent writes the title and description. Publisher installs local wri
 
 Run `publisher pr init` in the repository. Publisher preserves existing templates and authored instructions, installs `.agents/skills/pr-description/SKILL.md`, and records the selected template and mechanical rules in `.publisher/pr-contract.json`. If several templates exist, choose one with `--template PATH`. Read that skill, the selected template, and the applicable repository contribution/development guidance before drafting.
 
-Initialization also seeds a review-intake policy from bounded Git-index detection when none exists. Review the [contract cookbook and detection rules](review-contract-cookbook.md) and commit the policy only when ready to enforce it; use `--no-review-intake` to skip this step.
+Initialization also seeds a review-intake policy from bounded Git-index detection when none exists, including desktop and mobile screenshot coverage for detected web UI. Existing policies are preserved; the generated defaults are editable. Review the [contract cookbook and detection rules](review-contract-cookbook.md) and commit the policy only when ready to enforce it; use `--no-review-intake` to skip this step.
 
 Optionally run `publisher pr init --derive` or `publisher pr guidance refresh` to derive concise advisory guidance from bounded repository signal files and recent merged PRs. Choose `--sample-remote origin|upstream` and at most 20 samples with `--sample-count N`. Derivation may invoke one model; validation and submission never do. Historical medians and proposed rules remain advisory in `.publisher/pr-style.json`; only rules explicitly configured in the active format contract block publication.
 

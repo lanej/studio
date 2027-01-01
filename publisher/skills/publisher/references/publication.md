@@ -1,6 +1,6 @@
 # Publish a caller-written PR
 
-Read the repository's PR instructions and template. In an initialized checkout, `publisher pr instructions` prints the configured writing guidance. For an authorized first-time setup, `publisher pr init` installs the local publication contract and preserves existing authored templates and review-intake policies. For a new review policy, inspect the reported detected contracts and commit the policy only when the repository is ready to enforce it; pass `--no-review-intake` to skip seeding. Use `publisher skill review` when the PR needs a pinned assessment or description preflight.
+Read the repository's PR instructions and template. In an initialized checkout, `publisher pr instructions` prints the configured writing guidance. For an authorized first-time setup, `publisher pr init` installs the local publication contract and preserves existing authored templates and review-intake policies. For a new review policy, initialization seeds detected evidence contracts, including desktop and mobile screenshot coverage for web UI. Customize the defaults if needed and commit the policy when the repository is ready to enforce it; pass `--no-review-intake` to skip seeding. Use `publisher skill review` when the PR needs a pinned assessment or description preflight.
 
 Write and validate the title and Markdown before publication. Replace the placeholders with your draft and the full SHA of the pushed head.
 
