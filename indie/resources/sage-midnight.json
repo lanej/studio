@@ -60,7 +60,6 @@
     "infoBg": "#17231E"
   },
   "vars": {
-    "searchPath": "#C4B2D9",
     "syntaxNull": "#D89DAE",
     "framePassiveBorder": "#3C4D44",
     "frameIdleBorder": "#3C4D44",
@@ -80,6 +79,7 @@
     "footerBg": "#1C2B23",
     "footerDirectoryBg": "#35493E",
     "footerModelBg": "#2A4034",
+    "searchPath": "#C4B2D9",
     "statusAttention": "#DDA783"
   }
 }

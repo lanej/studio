@@ -5,7 +5,7 @@ import sage from "../resources/sage-terminal-ui.json" with { type: "json" };
 const colors = sage.roles;
 const series = [
   colors["status.success"],
-  colors["syntax.keyword"],
+  "#95B5D3", // Headland blue for the second chart series.
   colors["status.warning"],
   colors.focus,
   colors["status.error"],

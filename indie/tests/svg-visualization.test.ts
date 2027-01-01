@@ -36,7 +36,7 @@ await test("SVG marks, lines, guides, default ink and background use the bundled
   const colors = sage.roles;
   assert.deepEqual(samples, [
     colors["status.success"],
-    colors["syntax.keyword"],
+    "#95B5D3",
     colors.border,
     colors.text,
     colors.surface,

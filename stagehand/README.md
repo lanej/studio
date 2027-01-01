@@ -100,7 +100,7 @@ Budgets are disabled by default and cover linked checkouts, excluding primary ch
 
 Run `stagehand config` to see the selected file, effective settings and commands to change them. Inspection is read-only. Use `stagehand config --json` in scripts.
 
-Help and settings use Charmed’s Sage Midnight colors in a terminal. Set `NO_COLOR` for plain text. Pipes, `TERM=dumb`, and JSON output omit terminal styling.
+Help and settings use Charmed’s Headland colors in a terminal. Set `NO_COLOR` for plain text. Pipes, `TERM=dumb`, and JSON output omit terminal styling.
 
 ![Stagehand showing archive cleanup enabled, zero grace period and commands to change the settings](docs/screenshots/config.png)
 

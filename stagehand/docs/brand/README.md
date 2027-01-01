@@ -4,14 +4,14 @@
 
 The hand truck carries the worktrees Stagehand manages. Use the two-color [standalone mark](stagehand-mark.svg) for the website and the [horizontal lockup](stagehand-lockup-midnight.svg) for the repository masthead.
 
-| Element | Sage Midnight color |
+| Element | Headland color |
 | --- | --- |
 | Frame and wheel | Lichen `#B7CB91` |
 | Crates | Periwinkle `#B7BDE3` |
 | Wordmark | Snow `#EEF1EE` |
 | Lockup background | Midnight `#0D1513` |
 
-Interactive `stagehand --help` pairs the Stagehand name with a lichen `nf-md-dolly` glyph (`U+F0E9E`). A Nerd Font provides the glyph. Charmed supplies the Sage Midnight palette. Setting `NO_COLOR` uses the terminal’s foreground. Piped help and `TERM=dumb` use the plain Stagehand heading.
+Interactive `stagehand --help` pairs the Stagehand name with a lichen `nf-md-dolly` glyph (`U+F0E9E`). A Nerd Font provides the glyph. Charmed supplies the Headland palette. Setting `NO_COLOR` uses the terminal’s foreground. Piped help and `TERM=dumb` use the plain Stagehand heading.
 
 ![Stagehand help with worktree commands, configuration, and examples](../screenshots/stagehand-help.png)
 
