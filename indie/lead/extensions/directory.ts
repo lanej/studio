@@ -36,15 +36,23 @@ function imageReadId(entry: SessionEntry): string | undefined {
 
 export function registerDirectory(pi: ExtensionAPI, hasChildWork: (sessionId: string) => boolean) {
   const inherited = new Map<string, string | null>();
-  const readDirectory = (toolCallId: string, cwd: string): string | undefined => {
+  const waiting = new Set<() => void>();
+  let boundDirectory: string | undefined;
+  const readDirectory = (toolCallId: string, cwd: string, invalidate?: () => void): string | undefined => {
+    // A resumed terminal can paint before session_start has loaded the copied read origins.
+    if (cwd !== boundDirectory) {
+      if (invalidate !== undefined) waiting.add(invalidate);
+      return undefined;
+    }
     const origin = inherited.get(toolCallId);
     return origin === null ? undefined : (origin ?? cwd);
   };
   pi.on("session_start", (_event, { sessionManager }) => {
     inherited.clear();
-    if (sessionManager.getHeader()?.parentSession === undefined) return;
     let crossedDirectory = false;
-    for (const entry of sessionManager.getEntries().reverse()) {
+    const retained =
+      sessionManager.getHeader()?.parentSession === undefined ? [] : sessionManager.getEntries().reverse();
+    for (const entry of retained) {
       if (entry.type === "custom_message" && entry.customType === "studio:directory") crossedDirectory = true;
       if (!crossedDirectory && !("studioReadCwd" in entry)) continue;
       const id = imageReadId(entry);
@@ -57,6 +65,10 @@ export function registerDirectory(pi: ExtensionAPI, hasChildWork: (sessionId: st
         inherited.set(id, null);
       }
     }
+    boundDirectory = sessionManager.getCwd();
+    const ready = [...waiting];
+    waiting.clear();
+    for (const invalidate of ready) invalidate();
   });
   const blocked = (ctx: ExtensionCommandContext): string | undefined => {
     if (process.env["STUDIO_ATTEMPT"] !== undefined) return "Managed tasks stay in their assigned checkout.";

@@ -22,7 +22,13 @@ import {
   type CacheRequest,
   type Omissions,
 } from "../../sessions/idle-trim.ts";
-import { compactShellResults, shellReceipt, shellReceiptType } from "../../sessions/shell-context.ts";
+import {
+  compactShellResults,
+  readRetainedOutput,
+  retainedOutputTool,
+  shellReceipt,
+  shellReceiptType,
+} from "../../sessions/shell-context.ts";
 
 const readAlias = claudeDialect.tools.find(({ operation }) => operation === "read")?.tool;
 const shellAliases = [...claudeDialect.tools, ...codexDialect.tools].filter(({ operation }) => operation === "shell");
@@ -71,11 +77,58 @@ export function registerIdleTrim(
     entryId: Type.String({ minLength: 1 }),
     cursor: Type.Optional(Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })),
   });
+  const retainedParameters = Type.Object({ entryId: Type.String({ minLength: 1 }) });
+  const recoveryAvailable = () =>
+    persistentLead &&
+    compactShell() &&
+    pi.getActiveTools().includes(recoveryTool) &&
+    pi.getAllTools().some((tool) => tool.name === recoveryTool && tool.parameters === recoveryParameters);
+  const canQuery = () => recoveryAvailable() && pi.getActiveTools().includes("codemode");
+  const ownsQuery = () =>
+    pi.getAllTools().some((tool) => tool.name === retainedOutputTool && tool.parameters === retainedParameters);
+
+  // The preview introduces the reader. Deferred exposure keeps it out of Code Mode's inline catalog.
+  const registerRetainedOutput = () => {
+    if (!canQuery() || pi.getAllTools().some((tool) => tool.name === retainedOutputTool)) {
+      return;
+    }
+    pi.registerTool({
+      name: retainedOutputTool,
+      label: "Query retained shell output",
+      description:
+        "Read verified retained shell text by entryId without rerunning Bash. Filter or aggregate output in Code Mode; print only needed facts or exact excerpts.",
+      parameters: retainedParameters,
+      outputSchema: Type.Object({ output: Type.String() }),
+      exposure: "deferred",
+      prepareLoadout: () => ({ hiddenDeclarations: [retainedOutputTool] }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      execute(_id, args, signal, _update, ctx) {
+        signal?.throwIfAborted();
+        if (!canQuery() || !ownsQuery()) {
+          throw new Error("Retained shell output queries are unavailable in this session.");
+        }
+        const result = readRetainedOutput(ctx.sessionManager.getBranch(), args.entryId);
+        return Promise.resolve({
+          content: [{ type: "text", text: "Verified retained shell output." }],
+          structuredContent: result,
+          details: undefined,
+        });
+      },
+    });
+  };
+
+  pi.on("tool_call", (event) => {
+    if (event.toolName === retainedOutputTool && event.parentToolCallId === undefined && ownsQuery()) {
+      return { block: true, reason: "Query retained shell output from inside Code Mode." };
+    }
+    return undefined;
+  });
+
   pi.registerTool({
     name: recoveryTool,
     label: "Recover earlier tool output",
     description:
-      "Retrieve exact earlier output by the entryId shown in a shortened result. Follow the returned cursor for more text.",
+      "Recover exact output by entryId; follow cursor for more. For facts, filter Bash at source or use Code Mode; query retained shell text when available.",
     parameters: recoveryParameters,
     exposure: "model-only",
     prepareLoadout() {
@@ -136,6 +189,11 @@ export function registerIdleTrim(
         : undefined;
   });
   pi.on("before_agent_start", (event, ctx) => {
+    if (
+      ctx.sessionManager.getBranch().some((entry) => entry.type === "custom" && entry.customType === shellReceiptType)
+    ) {
+      registerRetainedOutput();
+    }
     interactiveRequest =
       input !== undefined &&
       event.messageType === "user" &&
@@ -168,7 +226,10 @@ export function registerIdleTrim(
     if (typeof details === "object" && details !== null && "truncation" in details && details.truncation !== undefined)
       return;
     const saved = shellReceipt(event);
-    if (saved !== undefined) pi.appendEntry(shellReceiptType, saved);
+    if (saved !== undefined) {
+      pi.appendEntry(shellReceiptType, saved);
+      registerRetainedOutput();
+    }
   });
   // Pi's conversation-only hook coalesces system and tool patches when it edits a message.
   // Replacing only the result text here preserves the historical patches in place.
@@ -188,7 +249,9 @@ export function registerIdleTrim(
     )
       return;
     const branch = ctx.sessionManager.getBranch();
-    const messages = compactShell() ? compactShellResults(event.messages, branch, recoveryTool) : event.messages;
+    const messages = compactShell()
+      ? compactShellResults(event.messages, branch, recoveryTool, canQuery() && ownsQuery())
+      : event.messages;
     const projection = messages === event.messages ? undefined : { messages };
     if (config?.enabled !== true) return projection;
     const native = refinementContext?.();

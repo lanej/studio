@@ -446,17 +446,21 @@ console.log(s.getSessionFile());`,
   const switched = new PiTerminal({ ...replayOptions, project, session });
   try {
     await switched.contains("Report ready.");
+    await switched.send("\x0f");
+    await switched.wait(() => switched.raw.includes(dashboardPng), "The original read must be expanded before /cd");
+    const previousBytes = switched.raw.length;
+    const destinationOutput = () => switched.raw.subarray(previousBytes);
     await switched.send("/cd ../second-project\r");
     await switched.contains("~/second-project");
-    await switched.send("\x0f");
     await switched.wait(
-      () => switched.raw.includes(dashboardPng) || switched.raw.includes(changedPayload),
-      "The retained read did not display its image",
+      () => destinationOutput().includes(dashboardPng) || destinationOutput().includes(changedPayload),
+      "The expanded retained read did not display its image after /cd",
     );
     assert(
-      switched.raw.includes(dashboardPng) && !switched.raw.includes(changedPayload),
+      destinationOutput().includes(dashboardPng) && !destinationOutput().includes(changedPayload),
       "Retained read displayed an image from the new cwd",
     );
+    await switched.screen.writePng(join(output, "retained-read-directory-switch.png"), captureStyle);
     await seedSession(
       `
 import { SessionManager } from "@earendil-works/pi-coding-agent";

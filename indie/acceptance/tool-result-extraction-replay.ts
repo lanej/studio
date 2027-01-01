@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   compareMatched,
+  historicalQueryPrompt,
   Measurement,
   modes,
   prompt,
@@ -32,7 +33,7 @@ function preview(text: string): string {
   let tail = data.length - 4_096;
   while (continuation(head)) head--;
   while (continuation(tail)) tail++;
-  const reference = `[Shell output shortened. To retrieve the exact retained output, call ${recovery} with entryId ${entryId}.]`;
+  const reference = `[Shell output shortened. To retrieve the exact retained output, call ${recovery} with entryId ${entryId}. For targeted facts, use tools.studio_read_retained_output inside codemode with that entryId and print only the evidence needed.]`;
   return [data.subarray(0, head).toString(), reference, data.subarray(tail).toString()].join("\n");
 }
 
@@ -57,7 +58,13 @@ function execute(call: Call, cwd: string, retained: string | undefined): string 
   assert(typeof call.args["code"] === "string");
   // Execute the exact generated Code Mode program in a separate local process.
   const program = `import { execFileSync } from "node:child_process";
-const tools = { bash: async ({command}) => ({output: execFileSync("bash", ["-c", command], {encoding: "utf8"})}) };
+const tools = {
+  bash: async ({command}) => ({output: execFileSync("bash", ["-c", command], {encoding: "utf8"})}),
+  studio_read_retained_output: async ({entryId}) => {
+    if (entryId !== ${JSON.stringify(entryId)} || ${String(retained === undefined)}) throw Error("No verified retained shell output");
+    return {output: ${JSON.stringify(retained ?? "")}};
+  }
+};
 ${call.args["code"]}`;
   return execFileSync(process.execPath, ["-e", program], { cwd, encoding: "utf8" });
 }
@@ -79,7 +86,9 @@ async function run(mode: Mode, scenario: Scenario) {
       messages.push({ role: "user", content: question });
       for (let count = 0; count < 12; count++) {
         const projected = messages.map((message) =>
-          mode === "compact-bash" && message.role === "tool" && message.tool_call_id === "inspect"
+          (mode === "compact-bash" || mode === "retained-query") &&
+          message.role === "tool" &&
+          message.tool_call_id === "inspect"
             ? { ...message, content: preview(retained ?? "") }
             : message,
         );
@@ -103,13 +112,16 @@ async function run(mode: Mode, scenario: Scenario) {
       assert.fail("Replay exceeded request budget");
     };
     turn(prompt(scenario));
-    if (scenario === "historical") {
-      if (mode === "code-mode") assert.equal(await readFile(join(home, "retained.log"), "utf8"), policy.expected);
-      else assert.equal(retained, policy.expected);
+    if (scenario === "historical" || scenario === "historical-query") {
+      if (mode === "code-mode" || mode === "filtered-bash") {
+        assert.equal(await readFile(join(home, "retained.log"), "utf8"), policy.expected);
+      } else {
+        assert.equal(retained, policy.expected);
+      }
       await writeFile(path, "Replaced after the original run.\n");
-      turn(recallPrompt);
+      turn(scenario === "historical" ? recallPrompt : historicalQueryPrompt);
     }
-    assert.equal(policy.answers.length, scenario === "historical" ? 2 : 1);
+    assert.equal(policy.answers.length, scenario === "historical" || scenario === "historical-query" ? 2 : 1);
     return {
       scenario,
       mode,
