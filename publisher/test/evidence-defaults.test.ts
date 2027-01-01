@@ -9,6 +9,7 @@ import { defaultReviewPolicy } from "../src/publication/review-definition.js";
 import { parseReviewIntakeContract, reviewIntakePath } from "../src/publication/review-policy.js";
 import { reviewPlan } from "../src/publication/review-planning.js";
 import { evidenceMarker } from "../src/publication/evidence-description.js";
+import { renderEvidenceManifest, type EvidenceManifest } from "../src/publication/evidence-producers/manifest.js";
 import { checkReviewDescription } from "../src/publication/review-description.js";
 import { Check } from "typebox/value";
 import { EvidenceContractSchema } from "../src/publication/evidence-definition.js";
@@ -309,6 +310,177 @@ test("oversized retained scoped rules do not produce an unusable review policy",
       reason: "Shipped levels and existing scoped rules exceed 16 KiB; configure review intake manually.",
     });
     expect(await Bun.file(join(root, reviewIntakePath)).exists()).toBe(false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+function viewruleConfig(
+  viewports: string[],
+  pages: { name: string; viewports?: string[] | { include: string[]; exclude: string[] } }[] = [{ name: "main" }],
+) {
+  return JSON.stringify({
+    version: 1,
+    sourcePaths: ["."],
+    accessibility: true,
+    pages: pages.map((page) => ({ path: "/", ready: "main", ...page })),
+    viewports: viewports.map((name, index) => ({ name, width: 1440 + index * 240, height: 900 })),
+  });
+}
+
+test("staged Viewrule settings seed the exact active matrix through real initialization and target intake", async () => {
+  const root = await repo({
+    ".ui-review/config.json": viewruleConfig(
+      ["wide", "compact", "unused"],
+      [
+        { name: "dashboard", viewports: { include: ["*"], exclude: ["unused"] } },
+        { name: "settings", viewports: ["compact"] },
+      ],
+    ),
+    "app/index.html": "<main>Hello</main>",
+    "app/style.css": "main {}",
+    "app/style.test.css": "/* test */",
+    ".ui-review/runs/old/report.html": "<main>old</main>",
+  });
+  try {
+    expect(cli(root, "--no-review-intake")).toMatchObject({ ready: true, reviewIntake: { status: "disabled" } });
+    expect(await Bun.file(join(root, reviewIntakePath)).exists()).toBe(false);
+    // The unstaged worktree cannot replace the staged configuration.
+    await write(root, ".ui-review/config.json", viewruleConfig(["unstaged"]));
+    expect(cli(root)).toMatchObject({
+      ready: true,
+      reviewIntake: {
+        status: "created",
+        detected: [
+          {
+            contract: { id: "web-ui", tables: [{ coverage: { Viewport: ["wide", "compact"] } }] },
+            signals: [
+              "Viewrule viewport matrix: .ui-review/config.json",
+              ".ui-review/config.json + app/index.html",
+              ".ui-review/config.json + app/style.css",
+            ],
+          },
+        ],
+        verification: [".ui-review/config.json"],
+      },
+    });
+    const generated = await readFile(join(root, reviewIntakePath), "utf8");
+    const { evidenceContracts = [] } = await policy(root);
+    expect(affected(evidenceContracts, "app/future.html")).toEqual(["web-ui"]);
+    expect(affected(evidenceContracts, "app/style.test.css")).toEqual([]);
+    expect(affected(evidenceContracts, ".ui-review/runs/new/report.html")).toEqual([]);
+    git(root, "add", reviewIntakePath);
+    git(root, "commit", "-qm", "adopt Viewrule coverage");
+    const base = git(root, "rev-parse", "HEAD");
+    await write(root, "app/index.html", "<main>Changed</main>");
+    git(root, "add", "app/index.html");
+    git(root, "commit", "-qm", "UI change");
+    const plan = await reviewPlan(root, base, "HEAD");
+    if (plan.kind !== "review_briefing") throw new Error("Expected briefing");
+    expect(plan.evidenceContracts).toMatchObject([
+      { id: "web-ui", tables: [{ coverage: { Viewport: ["wide", "compact"] } }] },
+    ]);
+    const row = (viewport: string) => ({
+      State: "Home",
+      Viewport: viewport,
+      Before: { label: "Before " + viewport, url: "https://example.com/before-" + viewport + ".png" },
+      After: { label: "After " + viewport, url: "https://example.com/after-" + viewport + ".png" },
+    });
+    const evidence = (viewports: string[]): EvidenceManifest => ({
+      schemaVersion: 1,
+      producer: "test-capture",
+      revision: plan.revision,
+      tables: [{ contractId: "web-ui", tableId: "comparison", rows: viewports.map(row) }],
+    });
+    expect(() => renderEvidenceManifest(plan, evidence(["desktop", "mobile"]))).toThrow('Viewport="wide"');
+    expect(() => renderEvidenceManifest(plan, evidence(["wide"]))).toThrow('Viewport="compact"');
+    expect(renderEvidenceManifest(plan, evidence(["wide", "compact"]))).toMatchObject({
+      complete: true,
+      satisfiedContracts: ["web-ui"],
+    });
+    const customized = generated.replace('"compact"', '"handheld"');
+    expect(customized).not.toBe(generated);
+    parseReviewIntakeContract(customized);
+    await writeFile(join(root, reviewIntakePath), customized);
+    expect(cli(root)).toMatchObject({ reviewIntake: { status: "preserved" } });
+    expect(await readFile(join(root, reviewIntakePath), "utf8")).toBe(customized);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Viewrule projects keep separate viewport matrices; nearest invalid or linked configs retain fallback", async () => {
+  const root = await repo({
+    "apps/desk/package.json": webManifest,
+    "apps/desk/.ui-review/config.json": viewruleConfig(["ultrawide"]),
+    "apps/desk/src/app.tsx": "// desktop only",
+    "apps/desk/nested/.ui-review/config.json": viewruleConfig(["compact", "large"]),
+    "apps/desk/nested/src/app.tsx": "// independently configured",
+    "apps/desk/invalid/.ui-review/config.json": viewruleConfig(["duplicate", "duplicate"]),
+    "apps/desk/invalid/src/app.tsx": "// invalid child config",
+    "apps/desk/linked/src/app.tsx": "// linked child config",
+    "apps/desk/oversized/.ui-review/config.json": " ".repeat(65537),
+    "apps/desk/oversized/src/app.tsx": "// oversized child config",
+    "apps/desk/future/.ui-review/config.json": viewruleConfig(["unsupported"]).replace('"version":1', '"version":2'),
+    "apps/desk/future/src/app.tsx": "// unsupported config version",
+    "apps/desk/bad-label/.ui-review/config.json": viewruleConfig(["unknown"]),
+    "apps/desk/bad-label/src/app.tsx": "// unusable label",
+    "apps/unconfigured/package.json": webManifest,
+    "apps/unconfigured/src/app.tsx": "// fallback despite untracked config",
+    "apps/tui/package.json": terminalManifest,
+    "apps/tui/.ui-review/config.json": viewruleConfig(["not-a-terminal-size"]),
+    "apps/tui/src/tui/view.tsx": "// terminal",
+    "examples/example/.ui-review/config.json": viewruleConfig(["example"]),
+    "examples/example/index.html": "<main>example</main>",
+  });
+  try {
+    await mkdir(join(root, "apps/desk/linked/.ui-review"));
+    await symlink("../../.ui-review/config.json", join(root, "apps/desk/linked/.ui-review/config.json"));
+    git(root, "add", "apps/desk/linked/.ui-review/config.json");
+    await write(root, "apps/unconfigured/.ui-review/config.json", viewruleConfig(["untracked"]));
+    initialize(root);
+    const result = initializeReviewDefaults(root, true);
+    if (result.status !== "created") throw new Error("Expected created policy");
+    const { evidenceContracts = [] } = await policy(root);
+    const coverage = (path: string) =>
+      triggeredEvidenceContracts(evidenceContracts, [path]).map(({ tables }) => tables[0]?.coverage);
+    expect(coverage("apps/desk/src/new.tsx")).toEqual([{ Viewport: ["ultrawide"] }]);
+    expect(coverage("apps/desk/nested/src/new.tsx")).toEqual([{ Viewport: ["compact", "large"] }]);
+    for (const path of ["invalid", "linked", "oversized", "future", "bad-label"])
+      expect(coverage("apps/desk/" + path + "/src/app.tsx"), path).toEqual([{ Viewport: ["desktop", "mobile"] }]);
+    expect(coverage("apps/unconfigured/src/app.tsx")).toEqual([{ Viewport: ["desktop", "mobile"] }]);
+    expect(affected(evidenceContracts, "apps/tui/src/tui/view.tsx")).toEqual(["terminal-ui"]);
+    expect(affected(evidenceContracts, "examples/example/index.html")).toEqual([]);
+    expect(result.detected).toHaveLength(4);
+    expect(result.notes.join(" ")).toContain("invalid/.ui-review/config.json");
+    expect(result.notes.join(" ")).toContain("oversized/.ui-review/config.json");
+    expect(result.notes.join(" ")).toContain("future/.ui-review/config.json");
+    expect(result.notes.join(" ")).toContain("bad-label/.ui-review/config.json");
+    expect(result.notes.join(" ")).toContain("linked or non-regular");
+    expect(result.verification).not.toContain("apps/unconfigured/.ui-review/config.json");
+    const distinct = affected(evidenceContracts, "apps/desk/src/new.tsx");
+    expect(distinct[0]).toMatch(/^web-ui-apps-desk-/u);
+    expect(affected(evidenceContracts, "apps/desk/nested/src/new.tsx")[0]).not.toBe(distinct[0]);
+    await rm(join(root, reviewIntakePath));
+    expect(initializeReviewDefaults(root, true)).toMatchObject(result);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("complex Viewrule page scopes preserve declared viewport names with an explicit calibration note", async () => {
+  const root = await repo({
+    ".ui-review/config.json": viewruleConfig(["wide", "compact"], [{ name: "main", viewports: ["comp*"] }]),
+    "app/index.html": "<main>review</main>",
+  });
+  try {
+    initialize(root);
+    const result = initializeReviewDefaults(root, true);
+    if (result.status !== "created") throw new Error("Expected created policy");
+    expect(result.detected).toMatchObject([
+      { contract: { tables: [{ coverage: { Viewport: ["wide", "compact"] } }] } },
+    ]);
+    expect(result.notes.join(" ")).toContain("Complex page viewport selections were not expanded");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

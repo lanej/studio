@@ -1,19 +1,27 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { lstatSync, realpathSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { Check } from "typebox/value";
 import { parse as parseYaml } from "yaml";
-import { EvidenceContractSchema, type EvidenceContract } from "./evidence-definition.js";
+import {
+  EvidenceContractSchema,
+  evidenceProgram,
+  validateEvidenceProgram,
+  type EvidenceContract,
+} from "./evidence-definition.js";
 import { supportedEvidenceGlob } from "./evidence-paths.js";
 import { readContract, safePath } from "./contract.js";
 import { defaultReviewPolicy } from "./review-definition.js";
 import { parseReviewIntakeContract, reviewIntakeMaxBytes, reviewIntakePath } from "./review-policy.js";
 import cookbook from "./evidence-cookbook.json" with { type: "json" };
+import { isViewruleConfig, viewruleConfigName, viewruleProject, viewruleViewports } from "./viewrule-defaults.js";
 
 const kinds = ["web-ui", "terminal-ui", "performance", "migration", "api-compatibility", "infrastructure"] as const;
 type Kind = (typeof kinds)[number];
 type IndexedFile = { path: string; oid: string };
 type Candidate = { paths: Set<string>; signals: Set<string> };
+type WebCandidate = Candidate & { viewports: string[]; config?: string };
 type DetectedContract = { contract: EvidenceContract; signals: string[]; omittedSignals: number };
 const ignored = ["node_modules", "vendor", "dist", "build", "generated", "fixtures", "examples", "docs", ".git"];
 const uiTests = ["test", "tests", "__tests__"];
@@ -27,6 +35,29 @@ function preset(kind: Kind): EvidenceContract {
   const value: unknown = cookbook.find((item) => item.id === kind);
   if (!Check(EvidenceContractSchema, value)) throw new Error("Invalid evidence cookbook preset: " + kind);
   return value;
+}
+
+function webPreset(viewports: string[]): EvidenceContract {
+  const template = preset("web-ui");
+  if ("kind" in template) throw new Error("Expected declarative web evidence preset.");
+  return {
+    ...template,
+    tables: template.tables.map((table) =>
+      table.id === "comparison" ? { ...table, coverage: { Viewport: viewports } } : table,
+    ),
+  };
+}
+
+function webId(config: string): string {
+  const project = viewruleProject(config);
+  const slug =
+    project === "."
+      ? "root"
+      : project
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/gu, "-")
+          .slice(0, 36);
+  return "web-ui-" + slug + "-" + createHash("sha256").update(config).digest("hex").slice(0, 12);
 }
 
 function git(root: string, args: string[], maxBuffer: number): string {
@@ -167,10 +198,54 @@ function workflowAxes(files: IndexedFile[], read: (file: IndexedFile) => string 
 function detect(
   files: IndexedFile[],
   manifestPaths: ReadonlySet<string>,
+  viewrulePaths: ReadonlySet<string>,
   read: (file: IndexedFile) => string | undefined,
 ) {
   const candidates = new Map<Kind, Candidate>();
+  const web = new Map<string, WebCandidate>();
   const notes = new Set<string>();
+  const viewrule = new Map<string, string[]>();
+  const configs = files.filter(({ path }) => isViewruleConfig(path));
+  for (const file of configs.slice(0, 16)) {
+    const raw = read(file);
+    try {
+      const observed = raw === undefined ? undefined : viewruleViewports(raw);
+      if (observed === undefined) throw new Error("Unsupported config");
+      const candidate = webPreset(observed.names);
+      if (
+        !Check(EvidenceContractSchema, candidate) ||
+        validateEvidenceProgram(evidenceProgram(candidate)) !== undefined
+      )
+        throw new Error("Unsupported viewport names");
+      viewrule.set(file.path, observed.names);
+      if (observed.note !== undefined) notes.add(file.path + ": " + observed.note);
+    } catch {
+      notes.add(
+        "Skipped unreadable, invalid or unsupported Viewrule viewport configuration: " +
+          file.path +
+          "; web dependency detection retains desktop/mobile fallback.",
+      );
+    }
+  }
+  if (configs.length > 16) notes.add("Viewrule configuration scan bounded to the first 16 indexed configs.");
+  if (viewrulePaths.size > configs.length) notes.add("Skipped linked or non-regular indexed Viewrule configuration.");
+  const addWeb = (path: string, glob: string, signal: string) => {
+    const config = manifestPath(path, viewruleConfigName, viewrulePaths);
+    const key = config !== undefined && viewrule.has(config) ? config : "";
+    const viewports = viewrule.get(key);
+    let item = web.get(key);
+    if (item === undefined) {
+      item = {
+        paths: new Set(),
+        signals: new Set(),
+        viewports: viewports ?? ["desktop", "mobile"],
+        ...(config !== undefined && viewports !== undefined ? { config } : {}),
+      };
+      web.set(key, item);
+    }
+    item.paths.add(glob);
+    item.signals.add(signal);
+  };
   const manifests = files.filter(({ path }) => ["package.json", "go.mod", "Cargo.toml"].includes(posix.basename(path)));
   const parsed = new Map<string, Manifest>();
   for (const file of manifests.slice(0, 64)) {
@@ -199,7 +274,8 @@ function detect(
   const verification = files.filter(
     ({ path }) =>
       /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(path) ||
-      /(?:^|\/)(?:playwright|vitest|jest|cypress)\.config\.[^/]+$/u.test(path),
+      /(?:^|\/)(?:playwright|vitest|jest|cypress)\.config\.[^/]+$/u.test(path) ||
+      isViewruleConfig(path),
   );
   if (verification.length > 0)
     notes.add(
@@ -232,47 +308,75 @@ function detect(
         add("infrastructure", [scope(path, ext)], path);
       }
     }
-    if (excluded(path, uiTests) || /\.(?:test|spec)\.[^.]+$|_test\.go$/u.test(path)) continue;
+    if (excluded(path, [...uiTests, ".ui-review"]) || /\.(?:test|spec)\.[^.]+$|_test\.go$/u.test(path)) continue;
     let manifestName = "package.json";
     if (ext === ".go") manifestName = "go.mod";
     if (ext === ".rs") manifestName = "Cargo.toml";
     const owner = manifestPath(path, manifestName, manifestPaths);
     const manifest = owner === undefined ? undefined : parsed.get(owner);
-    if (manifest === undefined || owner === undefined) continue;
-    const relative = posix.relative(posix.dirname(owner), path);
+    const relative = owner === undefined ? path : posix.relative(posix.dirname(owner), path);
     const terminalDir = matchingDirectory(relative, ["tui", "terminal"]);
     const sharedDir = matchingDirectory(relative, ["ui", "dashboard", "screens", "views", "components"]);
     const terminalFile = /^(?:tui|terminal)\.(?:ts|tsx|js|jsx|go|rs)$/u.test(base);
     const terminalCode = /\.(?:ts|tsx|js|jsx|mjs|cjs|go|rs)$/u.test(path);
     const terminalSource =
       terminalCode &&
-      (terminalDir !== undefined || terminalFile || (manifest.web.length === 0 && sharedDir !== undefined));
+      (terminalDir !== undefined || terminalFile || ((manifest?.web.length ?? 0) === 0 && sharedDir !== undefined));
     const webSource = /\.(?:tsx|jsx|vue|svelte|css|scss|sass|less)$/u.test(path) || /\.component\.ts$/u.test(path);
     const explicitWeb = matchingDirectory(relative, ["web", "frontend", "pages", "app", "routes"]) !== undefined;
-    if (manifest.terminal.length > 0 && terminalSource) {
+    if (manifest !== undefined && owner !== undefined && manifest.terminal.length > 0 && terminalSource) {
       add(
         "terminal-ui",
         [terminalFile ? path : scope(path, ext)],
         owner + ": " + manifest.terminal.join(", ") + " + " + path,
       );
     } else if (
+      manifest !== undefined &&
+      owner !== undefined &&
       manifest.web.length > 0 &&
       webSource &&
       terminalDir === undefined &&
       (manifest.terminal.length === 0 || explicitWeb)
     ) {
       const extension = path.endsWith(".component.ts") ? ".component.ts" : ext;
-      add("web-ui", [scope(path, extension)], owner + ": " + manifest.web.join(", ") + " + " + path);
-    } else if (manifest.web.length > 0 && manifest.terminal.length > 0 && webSource) {
+      addWeb(path, scope(path, extension), owner + ": " + manifest.web.join(", ") + " + " + path);
+    } else if (manifest !== undefined && manifest.web.length > 0 && manifest.terminal.length > 0 && webSource) {
       notes.add("Skipped ambiguous UI paths in packages declaring both web and terminal libraries.");
+    } else if (
+      (manifest?.terminal.length ?? 0) === 0 &&
+      terminalDir === undefined &&
+      !terminalFile &&
+      (webSource || /\.html?$/u.test(path))
+    ) {
+      const config = manifestPath(path, viewruleConfigName, viewrulePaths);
+      if (config !== undefined && viewrule.has(config)) {
+        addWeb(path, scope(path, path.endsWith(".component.ts") ? ".component.ts" : ext), config + " + " + path);
+      }
     }
   }
   if (kubeReads === 32) notes.add("Kubernetes manifest inspection bounded to 32 indexed YAML files.");
   const detected: DetectedContract[] = [];
+  for (const [key, candidate] of [...web].sort(([left], [right]) => left.localeCompare(right, "en"))) {
+    const id = key === "" || web.size === 1 ? "web-ui" : webId(key);
+    const exclusions = [...ignoredGlobs, ...uiExclusions];
+    const paths = [...candidate.paths].sort();
+    const signals = [...candidate.signals].sort();
+    if (paths.length + exclusions.length > 32) {
+      notes.add("Skipped " + id + ": too many distinct source scopes; configure narrower globs manually.");
+      continue;
+    }
+    if (candidate.config !== undefined) signals.unshift("Viewrule viewport matrix: " + candidate.config);
+    detected.push({
+      contract: { ...webPreset(candidate.viewports), id, paths: [...paths, ...exclusions] },
+      signals: signals.slice(0, 8),
+      omittedSignals: Math.max(0, signals.length - 8),
+    });
+  }
   for (const kind of kinds) {
+    if (kind === "web-ui") continue;
     const candidate = candidates.get(kind);
     if (candidate === undefined) continue;
-    const exclusions = kind === "web-ui" || kind === "terminal-ui" ? [...ignoredGlobs, ...uiExclusions] : ignoredGlobs;
+    const exclusions = kind === "terminal-ui" ? [...ignoredGlobs, ...uiExclusions] : ignoredGlobs;
     const paths = [...candidate.paths].sort();
     const signals = [...candidate.signals].sort();
     if (paths.length + exclusions.length > 32) {
@@ -338,6 +442,11 @@ export function initializeReviewDefaults(root: string, enabled: boolean) {
       .map((line) => line.slice(line.indexOf("\t") + 1))
       .filter((path) => ["package.json", "go.mod", "Cargo.toml"].includes(posix.basename(path))),
   );
+  const viewrulePaths = new Set(
+    indexed
+      .map((line) => line.slice(line.indexOf("\t") + 1))
+      .filter((path) => isViewruleConfig(path) && literalPath(path) && !excluded(path, ignored)),
+  );
   const files = indexed.flatMap((line) => {
     const match = /^100(?:644|755) ([a-f0-9]{40}(?:[a-f0-9]{24})?) 0\t([\s\S]+)$/u.exec(line);
     const oid = match?.[1],
@@ -346,7 +455,7 @@ export function initializeReviewDefaults(root: string, enabled: boolean) {
       ? [{ path, oid }]
       : [];
   });
-  const result = detect(files, manifestPaths, (file) => {
+  const result = detect(files, manifestPaths, viewrulePaths, (file) => {
     try {
       return git(root, ["cat-file", "blob", file.oid], 64 * 1024);
     } catch {
@@ -362,6 +471,10 @@ export function initializeReviewDefaults(root: string, enabled: boolean) {
       2,
     ) + "\n";
   for (const candidate of result.detected) {
+    if (adopted.length >= 24) {
+      result.notes.push("Skipped " + candidate.contract.id + ": policy would exceed 24 evidence contracts.");
+      continue;
+    }
     adopted.push(candidate);
     if (Buffer.byteLength(serialize()) > reviewIntakeMaxBytes) {
       adopted.pop();
