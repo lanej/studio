@@ -2,6 +2,8 @@
 
 Studio organizes source by capability. Pi and CLI entrypoints compose the capabilities needed by each host. Following Pragmatic Hexagonal Architecture, the owning capability supplies the rules and state vocabulary, and its shell gathers facts, calls integrations, and records their outcomes. The [source layout](source-layout.md) documents each directory's purpose, dependency rules and the modules deliberately kept at the package root.
 
+The opt-in parcel example owns split navigation. At an outer edge, the Zellij integration uses the existing session socket to check the originating terminal, focused tab and sole attached client twice before requesting a directional focus change. Local movement does not contact the server. The host retains control of typing, and model layout actions cannot request a Zellij focus change.
+
 ## Where to put code
 
 | Change | Location and contract |

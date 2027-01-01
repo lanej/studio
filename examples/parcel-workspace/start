@@ -1,4 +1,4 @@
 #!/bin/sh
 set -eu
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-exec indie lead -- --extension "$here/extension.ts" "Show me the parcel coordination dashboard. Compare routing contribution for the two sample cohorts using the built-in figures only."
+exec indie lead -- --indie-pane-navigation --extension "$here/extension.ts" "Show me the parcel coordination dashboard. Compare routing contribution for the two sample cohorts using the built-in figures only."
