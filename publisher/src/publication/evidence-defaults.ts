@@ -370,6 +370,7 @@ export function initializeReviewDefaults(root: string, enabled: boolean) {
   }
   const raw = serialize();
   parseReviewIntakeContract(raw);
+  safePath(root, ".publisher");
   try {
     writeFileSync(target, raw, { flag: "wx" });
   } catch (error) {

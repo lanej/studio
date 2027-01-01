@@ -1,4 +1,3 @@
-import { initializeReviewDefaults } from "./evidence-defaults.js";
 import { publisherState } from "../paths.js";
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import {
@@ -434,7 +433,12 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
       } else if (argument === "init" || argument === "refresh") {
         const paths = initialize(root, parsed.values.template);
         const reviewIntake =
-          argument === "init" ? initializeReviewDefaults(root, parsed.values["review-intake"] !== false) : undefined;
+          argument === "init"
+            ? (await import("./evidence-defaults.js")).initializeReviewDefaults(
+                root,
+                parsed.values["review-intake"] !== false,
+              )
+            : undefined;
         if (parsed.values.derive === true || argument === "refresh") {
           const count = Number(parsed.values["sample-count"] ?? 20);
           if (!Number.isInteger(count) || count < 1 || count > 20)

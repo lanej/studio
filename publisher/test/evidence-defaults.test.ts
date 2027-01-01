@@ -206,7 +206,7 @@ test("real pr init supports opt-out, no confident signals, preserved authored po
   };
   try {
     expect(cli("--no-review-intake")).toMatchObject({ ready: true, reviewIntake: { status: "disabled" } });
-    await expect(readFile(join(root, reviewIntakePath))).rejects.toThrow();
+    expect(await Bun.file(join(root, reviewIntakePath)).exists()).toBe(false);
     const rule = { id: "legacy", impact: "behavior", minimum: "focused", pathPrefix: "src/", evidence: ["example"] };
     await write(
       root,
