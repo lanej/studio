@@ -36,12 +36,16 @@ function imageReadId(entry: SessionEntry): string | undefined {
 
 export function registerDirectory(pi: ExtensionAPI, hasChildWork: (sessionId: string) => boolean) {
   const inherited = new Map<string, string | null>();
+  let boundDirectory: string | undefined;
   const readDirectory = (toolCallId: string, cwd: string): string | undefined => {
+    // A resumed terminal can paint before session_start has loaded the copied read origins.
+    if (cwd !== boundDirectory) return undefined;
     const origin = inherited.get(toolCallId);
     return origin === null ? undefined : (origin ?? cwd);
   };
   pi.on("session_start", (_event, { sessionManager }) => {
     inherited.clear();
+    boundDirectory = sessionManager.getCwd();
     if (sessionManager.getHeader()?.parentSession === undefined) return;
     let crossedDirectory = false;
     for (const entry of sessionManager.getEntries().reverse()) {
