@@ -219,6 +219,7 @@ export function selectOmissions(
   readTools: ReadonlySet<string>,
   previous: Omissions,
   native?: ArtifactContext,
+  manual = false,
 ): Omissions {
   let recent = messages.length;
   for (let remaining = 3; remaining > 0; remaining--) {
@@ -226,7 +227,8 @@ export function selectOmissions(
     if (index < 0) return previous;
     recent = index;
   }
-  const largerContext = messages.reduce((size, message) => size + estimateTokens(message), 0) >= minimumContextTokens;
+  const largerContext =
+    manual || messages.reduce((size, message) => size + estimateTokens(message), 0) >= minimumContextTokens;
   if (!largerContext && native === undefined) return previous;
 
   const current = new Map(native?.baseline.artifacts.map(({ path, digest }) => [path, digest]));
@@ -353,7 +355,7 @@ export function selectOmissions(
     savings += estimateTokens(message) - estimateTokens(replacement);
     generic.set(message.toolCallId, { entryId: source.id, original: source.message, text, replacement });
   }
-  if (savings >= minimumSavings) for (const [id, omission] of generic) next.set(id, omission);
+  if (savings >= (manual ? 1 : minimumSavings)) for (const [id, omission] of generic) next.set(id, omission);
   return next.size > previous.size ? next : previous;
 }
 

@@ -180,7 +180,7 @@ For a credential-free native registration smoke test with the pinned extension i
 
 ## Attendance
 
-Studio conversations start Attended. When a Morris discovery is selected, the footer displays **¶ Morris** and adds **Unattended** when operator input is disabled. Use `/attendance unattended TASK` to start a task in the same conversation without user interaction. Use `/attendance unattended` during a turn to switch its mode without restarting it. A consequential decision retains its question in the transcript and pauses the affected work. Switch back with `/attendance attended` before answering or sending guidance. Existing permissions still apply.
+Studio conversations start Attended. The daily lead omits the default attendance label and displays **Unattended** when operator input is disabled. When a Morris discovery is selected, the footer also displays **¶ Morris**. Use `/attendance unattended TASK` to start a task in the same conversation without user interaction. Use `/attendance unattended` during a turn to switch its mode without restarting it. A consequential decision retains its question in the transcript and pauses the affected work. Switch back with `/attendance attended` before answering or sending guidance. Existing permissions still apply.
 
 Delegated work starts Unattended. In the worker view, press **a** to switch to Attended before pressing **s** to steer. Answering a retained worker decision resumes that work as Attended.
 
@@ -335,7 +335,7 @@ Keep Pi's native auto-compaction enabled. Pi uses the per-model reserve between 
 
 ## Idle compaction
 
-Both idle policies and their indicators are on by default. The status line shows upcoming work and recent results for the conversation you are in. Longer updates appear just above it. After compaction, the estimate shows context tokens before and after. After trimming, it shows how many older reads were omitted and the estimated tokens saved. Results stay visible for one minute. These are context estimates, not provider billing measurements.
+Both idle policies and their indicators are on by default. The status line shows upcoming work and recent results for the conversation you are in. Longer updates appear just above it. After compaction, the estimate shows context tokens before and after. After trimming, it shows how many older reads were omitted and the estimated tokens saved. Compaction results and parked specialist trim results stay visible for one minute. In the daily lead, the latest trim result remains visible for the active conversation branch until navigation or reload. These are context estimates, not provider billing measurements.
 
 Compaction requires five settled idle minutes **and** at least 60% context-window usage. Configure `idleCompaction.idleMs` and `idleCompaction.minimumContextPercent`; set `enabled` to `false` to disable this extension's policy. Pi's normal near-limit compaction remains unchanged.
 
@@ -349,7 +349,9 @@ Parked specialists make no model requests. Their countdown shows when compaction
 
 The lead and each specialist track cache lifetime separately. When eligible reads would save enough context, `Trim eligible in` counts down to the estimated cache expiry. `Trim next turn` means the next eligible request can omit those reads. The timer itself sends no request. Studio rechecks eligibility when it builds the prompt. It requires at least 64,000 estimated tokens and 8,000 estimated tokens of savings. The full transcript stays in Pi. The lead can recover omitted text from its transcript. Specialists can repeat the original read against their pinned commit. The latest three user turns, instruction files and failed reads are protected. The projected prefix stays stable through tool calls and warm follow-ups.
 
-Studio uses the lifetime Pi reports for the model and accounts for successful Pi cache warming. When Pi has no lifetime metadata, set a lifetime in milliseconds under `idleTrim.cacheTtlMsByRoute` with a quoted `provider/model` key. Unknown lifetimes and prompts rewritten before Pi accepts them bypass trim admission. Set `idleTrim.enabled = false` in Studio's [configuration](../config.example.toml) to opt out independently of idle compaction.
+Studio uses the lifetime Pi reports for the model and accounts for successful Pi cache warming. When Pi has no lifetime metadata, set a lifetime in milliseconds under `idleTrim.cacheTtlMsByRoute` with a quoted `provider/model` key. Unknown lifetimes and prompts rewritten before Pi accepts them bypass trim admission. Set `idleTrim.enabled = false` in Studio's [configuration](../config.example.toml) to opt out of automatic trim independently of idle compaction.
+
+Use `/trim` in a settled daily lead to request a manual trim on your next accepted interactive prompt, even when automatic trim is off. It bypasses cache expiry and automatic context/savings thresholds, so it can invalidate a warm cache. It protects the same recent turns, instructions, failed reads and non-read evidence, and retains exact original output. The command itself sends no model request. The footer says `Trim requested · next prompt`, then reports either the estimated tokens saved, no eligible reads, or a blocked attempt. Branch changes, compaction and restarting the session cancel a pending request.
 
 ### Large shell results
 

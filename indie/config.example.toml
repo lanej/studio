@@ -182,7 +182,8 @@ enabled = true
 idleMs = 300000
 minimumContextPercent = 60
 
-# Trim eligible older reads on the next turn after estimated prompt-cache expiry.
+# Automatically trim eligible older reads on the next turn after estimated prompt-cache expiry.
+# /trim requests a trim independently of this setting.
 [idleTrim]
 enabled = true
 # Set a quoted provider/model key only when Pi does not provide a lifetime.

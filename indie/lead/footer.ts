@@ -86,7 +86,7 @@ export function installFooter(
   reasoning: () => string,
   trackedPullRequest: (() => string | undefined) | undefined,
   refreshMs: number,
-  idle: () => string[] = () => [],
+  idle: () => { labels: string[]; refresh: boolean } = () => ({ labels: [], refresh: false }),
 ): void {
   ctx.ui.setFooter((tui, theme, data) => {
     const cwd = ctx.cwd;
@@ -132,8 +132,8 @@ export function installFooter(
       },
       invalidate() {},
       render(width) {
-        const labels = idle();
-        if (labels.length > 0 && tick === undefined) {
+        const { labels, refresh } = idle();
+        if (refresh && tick === undefined) {
           tick = setTimeout(() => {
             tick = undefined;
             if (!disposed) tui.requestRender();
