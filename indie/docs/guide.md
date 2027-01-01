@@ -8,13 +8,14 @@ Use this guide for detailed setup, everyday commands, planning, task execution, 
 | --- | --- |
 | Installation and configuration | [Install](#install), [optional integrations](#optional-integrations), [shell completion](#shell-completion) |
 | Everyday coding | [Start a session](#start-a-daily-driver-session), [working directory](#working-directory), [session forks and prompt loops](#session-forks-and-prompt-loops) |
-| Planning and approval | [Discovery and approved work](#discovery-and-approved-work) |
+| Exploring a question | [Inline charts](#visualizations-in-the-conversation), [C4 diagrams](#diagrams-in-the-conversation), [Mermaid](#editable-mermaid-diagrams), [specialist conversations](#delegation-and-archives) |
+| Planning and approval | [Native OpenSpec discovery](#native-openspec-discovery), [discovery and approved work](#discovery-and-approved-work) |
 | Tasks and models | [Inspection and model settings](#task-inspection-and-global-model-settings), [model-facing coding tools](#model-facing-coding-tools) |
 | Execution and delivery | [Run a bead locally](#run-a-bead-locally), [deliver through Publisher](#deliver-through-publisher), [delegation and archives](#delegation-and-archives) |
 | Editing and presentation | [Code intelligence](#code-intelligence), [themes](#sage-midnight), [idle compaction](#idle-compaction), [rendering diagnostics](#diagnose-terminal-rendering) |
 | Development | [Package layout](#package-layout), [checks](#checks), [standalone acceptance](#standalone-acceptance) |
 
-Start Studio in any checkout and ask it to read code, make a change, run commands, or verify a fix. Ordinary coding runs directly in the Pi session. For task-bound work, Studio can also run an existing Beads task in an interactive Pi lead session, guide it in Zellij, and inspect the result from another terminal. Beads owns the task and the native worktree manager allocates its checkout. Studio uses one global model profile across all checkouts.
+Start Indie in any checkout and ask it to read code, make a change, run commands, or verify a fix. Ordinary coding runs directly in the Pi session. For task-bound work, Studio can also run an existing Beads task in an interactive Pi lead session, guide it in Zellij, and inspect the result from another terminal. Beads owns the task and the native worktree manager allocates its checkout. Studio uses one global model profile across all checkouts.
 
 Studio also provides Sage Midnight, the task browser and idle compaction. The [runtime guide](../RUNTIME.md) covers independent discovery, approved background work, Pi-owned Publisher delivery, and recovery.
 
@@ -34,7 +35,7 @@ For standalone installation, provide Bun 1.4.5 or newer on `PATH`. The `engines.
 
 ```sh
 git clone https://github.com/lanej/studio.git ~/src/studio
-cd ~/src/studio
+cd ~/src/studio/indie
 bun install --frozen-lockfile --ignore-scripts
 bun run install:local
 ```
@@ -75,6 +76,8 @@ Expanded Markdown reads display local PNG, JPEG, GIF, and WebP images in documen
 
 Missing assets, remote URLs, text-only terminals, and table cells show the Markdown alt text. To keep large documents responsive, a read previews up to 32 image placements within a shared byte budget. Fenced code and inline code keep their literal source. To preview a generated PR attachment on a graphics-capable terminal, read the image file before uploading it. A Markdown image reference inside a displayed shell command remains part of the command text.
 
+### Diagrams in the conversation
+
 A lead can show software architecture in two C4 views. **System context** shows the system in scope, the people who use it, and the other systems it talks to. **Containers** opens that boundary to show the applications and data stores inside, with labeled connections and known protocols. Both views come from the same model. For example, ask “Show the system boundary for parcel tracking, then let me inspect how carrier events reach the scan store.”
 
 Use `/diagram` to explore the latest architecture in the current conversation branch. Press ↑ or ↓ to select an element and Tab to switch between system context and containers. If the labels crowd the graph, Studio keeps the connections visible and moves the longer text into the details. Larger diagrams pan to follow the selection. Press → for the full name, responsibilities, incoming and outgoing relationships, and any supplied protocols. Press Escape to return to the graph or list. When the lead asks you to choose an element, Enter submits your selection. Escape from the graph or list dismisses the question. You can reopen the architecture after resuming the conversation.
@@ -83,17 +86,31 @@ Press `v` to switch between the graph and a list of relationships for the same s
 
 [System context at 160×40](assets/diagram-scoped-context.png) · [Containers at 80×24](assets/diagram-scoped-containers.png)
 
-For a diagram you can edit or share, ask the lead to render Mermaid. For example, “Render a sequence diagram showing how a merchant handles a webhook retry after the acknowledgment is lost.” The lead supplies standard Mermaid source. Studio saves the editable `.mmd`, a scalable SVG and a PNG under `$STUDIO_STATE_DIR/artifacts/mermaid` (the default state directory is `${XDG_STATE_HOME:-~/.local/state}/studio`). The tool result links to the files and retains a preview in the conversation. For top-level TD/TB/LR flowcharts, Indie also renders the alternate direction and chooses a readable fit when the pane changes size; request a fixed layout to preserve the supplied direction. If the diagram is taller than the viewport, Indie can scroll vertically without shrinking it to fit. The smallest estimated displayed label em must be at least 90% of the terminal cell height by default, after accounting for whole-cell placement and PNG resolution. Set `display.mermaid.min_label_cell_ratio` in `config.toml` (0.5–2.0) and start a new Indie session to change this presentation minimum, including retained diagrams. It does not change the Mermaid source, SVG or export cache key. Image width is an inline maximum, not permission to shrink below the label minimum. If neither direction fits the available width, use `/mermaid` to select a rendered diagram and pan it with the arrow keys at readable scale; Escape returns to the conversation. If the raster cannot satisfy the minimum or exceeds the image budget, open the full-size SVG instead. The preview links correspond to the displayed orientation and the original source remains available. Expand it to see the full paths. Exports use the bundled Sage Midnight palette for dark surfaces, readable labels and structural lines. Identical source and render settings reuse the saved images; palette changes create a new export while preserving the editable source and previous images. See the [editable webhook example](assets/webhook-redelivery.mmd) and [rendered SVG](assets/webhook-redelivery.svg), or the [grouped review flow](assets/mermaid-review-flow.mmd).
+### Editable Mermaid diagrams
+
+For a diagram you can edit or share, ask the lead to render Mermaid. For example, “Render a sequence diagram showing how a merchant handles a webhook retry after the acknowledgment is lost.” The lead supplies standard Mermaid source. Studio saves the editable `.mmd`, a scalable SVG and a PNG under `$STUDIO_STATE_DIR/artifacts/mermaid` (the default state directory is `${XDG_STATE_HOME:-~/.local/state}/studio`). The tool result links to the files and retains a preview in the conversation.
+
+For top-level TD/TB/LR flowcharts, Indie also renders the alternate direction and chooses a readable fit when the pane changes size; request a fixed layout to preserve the supplied direction. If the diagram is taller than the viewport, Indie can scroll vertically without shrinking it to fit.
+
+By default, Indie keeps the smallest diagram label at a nominal font size of at least 90% of the terminal cell height. It accounts for whole-cell placement and PNG resolution. Set `display.mermaid.min_label_cell_ratio` in `config.toml` (0.5–2.0) and start a new Indie session to change this presentation minimum, including retained diagrams. It does not change the Mermaid source, SVG or export cache key. Image width is an inline maximum, not permission to shrink below the label minimum.
+
+If neither direction fits the available width, use `/mermaid` to select a rendered diagram and pan it with the arrow keys at readable scale; Escape returns to the conversation. If the raster cannot satisfy the minimum or exceeds the image budget, open the full-size SVG instead. The preview links correspond to the displayed orientation and the original source remains available. Expand it to see the full paths.
+
+Exports use the bundled Headland palette for dark surfaces, readable labels and structural lines. Identical source and render settings reuse the saved images; palette changes create a new export while preserving the editable source and previous images. See the [editable webhook example](assets/webhook-redelivery.mmd) and [rendered SVG](assets/webhook-redelivery.svg), or the [grouped review flow](assets/mermaid-review-flow.mmd).
 
 Rendering requires [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) (`mmdc` on `PATH`) with a working browser. Studio first uses Puppeteer’s existing browser configuration and cache. If its bundled Chrome is missing, Studio searches absolute `PATH` entries and standard Chrome/Chromium installation locations, including macOS applications, then retries with the same export settings. An explicit `PUPPETEER_EXECUTABLE_PATH` remains authoritative; repair that path if it is invalid. Discovery does not download a browser or change its sandbox settings. Studio starts the renderer only when the lead calls the Mermaid tool. Mermaid diagrams can refer to external images, which the local browser may fetch during export. Drafting and the C4 inspector work without it. If the renderer is missing or rejects the source, Studio returns the saved `.mmd` path and the diagnostic. The PNG displays inline in Kitty and in Zellij panes that confirm Kitty graphics support. Terminals without a compatible image protocol still show the files. [View the diagram in a running Studio terminal](assets/mermaid-sage-terminal.png).
 
+### Inline image size
+
 In Studio’s terminal, inline tool images use their native pixel size when they fit. Press `Ctrl+O` to expand tool output and magnify smaller images to fit the pane. To use a fixed width, open `/settings` and change **Image width** from **auto** to a column count. A monochrome Nerd Font brain icon marks each thinking block. When Pi retains the effort or thinking token count for a response, the first visible block shows those details in both its folded and expanded states. Expanded thinking reflows to the available conversation width. Click a block to fold it individually, or press `Ctrl+T` to toggle thinking across the conversation.
+
+### Configuration files
 
 Run `indie config --example` for a TOML example or `indie config` to print your effective settings as TOML with the selected path in a comment. Add `--json` to either command for JSON output. Studio reads `${XDG_CONFIG_HOME:-~/.config}/studio/config.toml` first and falls back to `config.json` when TOML is absent. Set `STUDIO_CONFIG` to select an explicit TOML or JSON file. If you already use JSON and switch to TOML, carry your existing settings over to the TOML file. Studio reads one file. Without a default configuration file, Studio uses its built-in defaults. A missing explicitly selected file is an error. Configuration inspection and `indie skill` need no services or credentials.
 
 ## Start a daily-driver session
 
-Run `studio` or `indie lead` from the directory where you want to work. Studio opens its bundled Pi host in the current terminal and loads the Studio extension. A bead, Zellij, and the worktree manager are not required. Pi retains its normal session persistence, project trust checks, provider authentication, and model selection. With a global profile configured, a plain `studio` or `indie lead` launch starts with its lead model. Explicit Pi arguments keep their native behavior. Use `/studio-profile` without arguments to apply the global lead model in an existing session.
+Run `indie` or `indie lead` from the directory where you want to work. Studio opens its bundled Pi host in the current terminal and loads the Studio extension. A bead, Zellij, and the worktree manager are not required. Pi retains its normal session persistence, project trust checks, provider authentication, and model selection. With a global profile configured, a plain `indie` or `indie lead` launch starts with its lead model. Explicit Pi arguments keep their native behavior. Use `/studio-profile` without arguments to apply the global lead model in an existing session.
 
 Press **Ctrl+Enter** to start a new line in your prompt. Use **Ctrl+J** if your terminal sends **Ctrl+Enter** as **Enter**. The editor highlights Markdown as you type and keeps the punctuation visible and editable. Press **Enter** to send the whole draft. An explicit `tui.input.newLine` in Pi’s `keybindings.json` overrides these defaults.
 
@@ -112,7 +129,7 @@ Studio records the latest 2,000 distinct prompts up to 64 KiB each in `studio-pr
 Use `indie lead` to pass native Pi options or an initial prompt. Place Pi options after `--` so they reach Pi, including its own help:
 
 ```sh
-studio
+indie
 indie lead -- --continue
 indie lead -- --resume
 indie lead -- "Help me understand this project"
@@ -130,6 +147,8 @@ Sage Midnight is the bundled theme and the default for new Indie installations a
 ![Native Sage Midnight discovery review with a selected task, graph connectors, and Git status in the footer](assets/sage-discovery-review.png)
 
 ## Visualizations in the conversation
+
+[Try a two-year comparison](../README.md#compare-two-series-in-the-conversation) with eight sample values.
 
 Indie encourages the lead to plot numeric comparisons, populations and trends even when you don’t explicitly ask for a chart. The renderer supplies the Headland (`sage-midnight`) background and default text color. Use matching SVG classes `fill1` through `fill6` for marks and `line1` through `line6` for strokes, plus `grid` for guides. Ask for text only to skip the graphic.
 
@@ -385,7 +404,7 @@ In an ordinary coding session, Studio selects the core tool names and arguments 
 | GPT and Codex | Studio’s dedicated `rg(pattern, path?, glob?, context?, limit?)` for matching lines, `shell_command(command, workdir?, timeout_ms?, output_mode?)`, and `apply_patch` for file additions, changes, moves, and deletions. Pi sends the raw patch on transports that advertise grammar support. A JSON function carries the same text in `patch` on other transports, including the generated Bedrock Mantle profile. Pi’s bounded `read` also supports images. |
 | Other models | The session’s configured Pi tools, including `grep` in the default coding session. |
 
-Daily leads (`studio` or `indie lead`) offer Pi’s `codemode` by default. Code Mode describes scripting in its own tool definition. Enabling it leaves other tool descriptions intact and adds no scripting instructions to the system prompt. A model can still choose it or use it on request. With Pi’s default `codemode.mode` of `"on"`, direct search and edit tools stay available alongside it. To turn off Studio’s default for new leads, set this in `~/.config/studio/config.toml` (or the file selected by `STUDIO_CONFIG`).
+Daily leads (`indie` or `indie lead`) offer Pi’s `codemode` by default. Code Mode describes scripting in its own tool definition. Enabling it leaves other tool descriptions intact and adds no scripting instructions to the system prompt. A model can still choose it or use it on request. With Pi’s default `codemode.mode` of `"on"`, direct search and edit tools stay available alongside it. To turn off Studio’s default for new leads, set this in `~/.config/studio/config.toml` (or the file selected by `STUDIO_CONFIG`).
 
 ```toml
 [lead.tools]

@@ -1,7 +1,7 @@
 export const componentLeads = {
   'guides/indie': {
-    introduction: 'Work with a coding agent in your terminal. Start with a conversation, or turn a larger change into a specification and approve the plan before execution.',
-    links: [['Install Indie', '#install'], ['See Indie at work', '#see-indie-at-work'], ['Read the guide', 'docs/guide.md']],
+    introduction: 'Work with a coding agent in your terminal. Compare data in the conversation, trace a request through a system, or ask a specialist a follow-up. For larger changes, review the decisions and approve a plan before work starts.',
+    links: [['Install Indie', '#install'], ['Try a comparison', '#compare-two-series-in-the-conversation'], ['Ask a specialist', '#ask-a-specialist-a-follow-up'], ['Read the guide', 'docs/guide.md']],
     image: 'docs/assets/socrates-recommendation-callout.png',
     narrowImage: 'docs/assets/socrates-recommendation-callout-narrow.png',
     alt: 'Indie’s decision panel showing a CSV validation option, its trade-offs, and the model’s recommendation',
