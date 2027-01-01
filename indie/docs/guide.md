@@ -131,7 +131,7 @@ Sage Midnight is the bundled theme and the default for new Indie installations a
 
 ## Visualizations in the conversation
 
-Indie encourages the lead to plot numeric comparisons, populations and trends even when you don’t explicitly ask for a chart. The default chart palette comes from Headland (`sage-midnight`). Ask for text only to skip the graphic.
+Indie encourages the lead to plot numeric comparisons, populations and trends even when you don’t explicitly ask for a chart. The renderer supplies the Headland (`sage-midnight`) background and default text color. Use matching SVG classes `fill1` through `fill6` for marks and `line1` through `line6` for strokes, plus `grid` for guides. Ask for text only to skip the graphic.
 
 Ask “Plot weekly signups for the last quarter,” then “Compare them with last year on the same axes.” Supply the data or tell the lead where to find it. Indie shows each finished graphic directly in the conversation on terminals with inline images enabled. The editor stays available. A text summary and a link or path to the saved PNG accompany the image, including on terminals without graphics support.
 
